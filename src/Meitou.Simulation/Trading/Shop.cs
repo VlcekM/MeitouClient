@@ -30,7 +30,7 @@ public sealed class Shop
 
     /// <summary>
     /// The stock: a squad shop's own goods, a building shop's trader window (<see cref="ShopView"/>); cells hold <see cref="StockStackMult"/> x each
-    /// item's <c>stackable</c>. A building shop's grows while its view is built.
+    /// item's <c>stackable</c>. The trader window grows on demand as items are added to it.
     /// </summary>
     public Inventory Stock { get; internal set; } = new(Width, Height) { StackBonusMult = StockStackMult };
     /// <summary>

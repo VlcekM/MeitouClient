@@ -29,7 +29,16 @@ public sealed class Inventory(int width, int height)
     /// <summary>
     /// The height of the grid in cells.
     /// </summary>
-    public int Height { get; } = height;
+    public int Height { get; private set; } = height;
+
+    /// <summary>
+    /// Adds <paramref name="rows"/> rows to the bottom of the grid (the trader window's stock section grows on demand,
+    /// <c>ShopTraderInventorySection::addItem</c> <c>FUN_140954ba0</c>).
+    /// </summary>
+    internal void Grow(int rows)
+    {
+        if (rows > 0) Height += rows;
+    }
     /// <summary>
     /// The items, each with its section and cell.
     /// </summary>

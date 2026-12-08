@@ -1778,8 +1778,9 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         long price = Price(world, m, item, units, true, shop.Terms, cold.Faction);
         bool equipped = InventoryCommands.IsEquipmentSection(item.Section);
         int placed = item.Contents is not null
-            ? TransferContainer(cold.Inventory!, sell.Item, shop.Window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null)
-            : sell.X is { } sx ? PlaceAt(shop.Window, sold, units, "main", sx, sell.Y) : Place(shop.Window, sold, units);
+            ? TransferContainer(cold.Inventory!, sell.Item, shop.Window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null,
+                grow: true)
+            : sell.X is { } sx ? PlaceAt(shop.Window, sold, units, "main", sx, sell.Y, grow: true) : PlaceStock(shop.Window, sold, units);
 
         if (placed == 0)
         {
@@ -1925,7 +1926,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// animal's shut grid (<see cref="InventoryCommands.MainClosed"/>) takes none, only its bag slot.
     /// </summary>
     static int TransferContainer(Inventory from, InventoryItemToken token, Inventory into, string? section, int x, int y, bool equip,
-        CharacterCold? wearer)
+        CharacterCold? wearer, bool grow = false)
     {
         if (section is not (null or "main" or "backpack_attach")) return 0;
         if (section == "backpack_attach")
@@ -1935,8 +1936,12 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (section == "main" && InventoryCommands.Transfer(from, token, into, section, x, y)) return 1;
 
         var item = Find(from, token);
-        return item is not null && into.FindCell("main", item.Width, item.Height, out int cx, out int cy)
-            && InventoryCommands.Transfer(from, token, into, "main", cx, cy) ? 1 : 0;
+        if (item is null) return 0;
+
+        bool found = grow
+            ? ShopView.FindCell(into, item.Width, item.Height, out int cx, out int cy)
+            : into.FindCell("main", item.Width, item.Height, out cx, out cy);
+        return found && InventoryCommands.Transfer(from, token, into, "main", cx, cy) ? 1 : 0;
     }
 
     /// <summary>
@@ -1991,9 +1996,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// Puts the units at the cell they were dropped on (the trade window's <c>placeItemFromMouse</c>): the cell of <paramref name="section"/> in
     /// <paramref name="root"/> (the backpack's contents for <c>backpack_content</c>) when the footprint is inside the grid, free and the stack within
-    /// the limit; otherwise wherever they fit, as <see cref="Place"/>. <paramref name="mainShut"/>: the main grid takes nothing.
+    /// the limit; otherwise wherever they fit, as <see cref="Place"/> (or <see cref="PlaceStock"/> when <paramref name="grow"/> is set).
+    /// <paramref name="mainShut"/>: the main grid takes nothing.
     /// </summary>
-    static int PlaceAt(Inventory root, ItemInstance copy, int units, string section, int x, int y, bool mainShut = false)
+    static int PlaceAt(Inventory root, ItemInstance copy, int units, string section, int x, int y, bool mainShut = false, bool grow = false)
     {
         var grid = section == "main" && !mainShut ? root
             : section == "backpack_content" ? root.Backpack?.Contents
@@ -2009,8 +2015,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return units;
         }
 
-        return Place(root, copy, units, mainShut);
+        return grow ? PlaceStock(root, copy, units) : Place(root, copy, units, mainShut);
     }
+
+    /// <summary>
+    /// Puts the sold units into the trader window's grid, growing it when full (<see cref="ShopView.Put"/>); the units placed.
+    /// </summary>
+    static int PlaceStock(Inventory window, ItemInstance copy, int units) => ShopView.Put(window, copy) ? units : units - copy.Quantity;
 
     /// <summary>
     /// Puts the units wherever they fit in <paramref name="into"/> (<see cref="Inventory.Add"/>; <paramref name="mainShut"/>: its backpack only); the

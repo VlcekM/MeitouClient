@@ -41,7 +41,7 @@ sealed class ShopView
         foreach (var box in boxes)
         {
             foreach (var item in box.Grid.Items)
-                if (item.ItemFunction != PlayerSystem.MoneyFunction) Put(shop, item.Copy());
+                if (item.ItemFunction != PlayerSystem.MoneyFunction) Put(shop.Window, item.Copy());
         }
 
         InventoryCommands.Arrange(world, shop.Window, ItemOwner.Stock, InventoryArrangeReason.StockShown);
@@ -105,24 +105,31 @@ sealed class ShopView
     }
 
     /// <summary>
-    /// Auto-adds <paramref name="item"/> to the grid, which grows by twice the item's height while it has no room; an item wider than the grid stays
-    /// out of it.
+    /// Auto-adds <paramref name="item"/> to the trader window's grid (<c>ShopTraderInventorySection::addItem</c>, <c>FUN_140954ba0</c>), growing
+    /// it by twice the item's height while it has no room; false when the item is wider than the grid.
     /// </summary>
-    static void Put(Shop shop, ItemInstance item)
+    internal static bool Put(Inventory window, ItemInstance item)
     {
-        if (item.Width > shop.Window.Width) return;
+        if (item.Width > window.Width || item.Height <= 0) return false;
 
-        while (!shop.Window.AddTo("main", item)) shop.Window = Taller(shop.Window, 2 * item.Height);
+        while (!window.AddTo("main", item)) window.Grow(2 * item.Height);
+        return true;
     }
 
     /// <summary>
-    /// <paramref name="grid"/> with <paramref name="rows"/> more rows, holding its items.
+    /// First free cell in the trader window's grid for a <paramref name="width"/> x <paramref name="height"/> footprint, growing the grid by twice
+    /// <paramref name="height"/> while it has no room (<c>FUN_140954ba0</c>); false when the footprint is wider than the grid.
     /// </summary>
-    static Inventory Taller(Inventory grid, int rows)
+    internal static bool FindCell(Inventory window, int width, int height, out int x, out int y)
     {
-        var taller = new Inventory(grid.Width, grid.Height + rows) { StackBonusMult = grid.StackBonusMult };
-        taller.Items.AddRange(grid.Items);
-        return taller;
+        if (width > window.Width || height <= 0)
+        {
+            x = y = 0;
+            return false;
+        }
+
+        while (!window.FindCell("main", width, height, out x, out y)) window.Grow(2 * height);
+        return true;
     }
 
     /// <summary>
