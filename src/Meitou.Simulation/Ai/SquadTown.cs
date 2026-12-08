@@ -64,8 +64,7 @@ internal static class SquadTown
     /// the trader's drawn town and the refugee's (<see cref="Blackboard.Destination"/>); the passing assault's and the occupation's the town their
     /// leader stands in, else the home town the base start they run first set (<c>FUN_1402900c0</c>, <c>FUN_140288fe0</c>); the shipping's
     /// and the cannibal retreat's town (<see cref="Blackboard.MissionTown"/>, the retreat's else the home town); none for the patrols, whose start
-    /// (<c>FUN_140287060</c>) only stamps its hour; the bar classes' bar town (<c>FUN_1402916b0</c>: the town of the home building, else the home
-    /// town; <see cref="BarSite"/>); the war packages' campaign target (<c>FUN_14028fc80</c>, the campaign's vfunc 0xa0; with no campaign the home town); the contracts'
+    /// (<c>FUN_140287060</c>) only stamps its hour; the bar classes' bar town (<see cref="BarTown"/>); the war packages' campaign target (<c>FUN_14028fc80</c>, the campaign's vfunc 0xa0; with no campaign the home town); the contracts'
     /// as <see cref="ContractHand"/>; for every other class the base start (<c>FUN_1402856c0</c>) makes it the home town.
     /// </summary>
     static CampaignTown RunningTown(World world, Squad squad, Blackboard board) => board.CurrentClass switch
@@ -77,17 +76,23 @@ internal static class SquadTown
         PackageClass.Patrol or PackageClass.PatrolRunning => CampaignTown.None,
         PackageClass.WarBase or PackageClass.WarAssault or PackageClass.WarAssaultCannibal => WarTown(world, squad, board),
         PackageClass.Contract or PackageClass.CampaignDefend => ContractHand(world, squad, board),
-        PackageClass.Bar or PackageClass.BarOutdoors or PackageClass.CannibalsAtHome => BarSite(squad, board) is >= 0 and var bar
-            ? CampaignTown.OfSite(bar)
-            : Home(world, squad, board),
+        PackageClass.Bar or PackageClass.BarOutdoors or PackageClass.CannibalsAtHome => BarTown(world, squad, board),
         _ => Home(world, squad, board),
     };
 
     /// <summary>
-    /// The town a bar package uses: for a squad that is not a town's own, the placed town it is in; else its own town (<see cref="Blackboard.Town"/>,
-    /// -1 without one).
+    /// The town a bar package uses, its mission town and the town of its table (<c>FUN_1402916b0</c>, <b>Verified</b>): the squad's home town
+    /// (<see cref="Home"/>, a nest included), so a nest's Bandit Raiders that stopped in a foreign bar town patrol back to their nest (#2213). A
+    /// homeless squad takes the placed town it stands in (engine choice, in place of the original's nearest town of its faction), so a caravan
+    /// stopped in a foreign town sits in that town's bar; none outside every placed town.
     /// </summary>
-    internal static int BarSite(Squad squad, Blackboard board) => !squad.TownOwn && board.InTown.Site >= 0 ? board.InTown.Site : board.Town;
+    internal static CampaignTown BarTown(World world, Squad squad, Blackboard board)
+    {
+        var home = Home(world, squad, board);
+        if (!home.IsNone) return home;
+
+        return board.InTown.Site >= 0 ? CampaignTown.OfSite(board.InTown.Site) : CampaignTown.None;
+    }
 
     /// <summary>
     /// A war package's mission town: with a campaign its target (none when that is not a town or nest), else the home town.

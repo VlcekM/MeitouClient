@@ -5271,9 +5271,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         }
 
         /// <summary>
-        /// The town a bar package uses: for a squad that is not a town's own, the placed town it is in; else its own town.
+        /// The placed town whose tables a bar package uses (<see cref="SquadTown.BarTown"/>); -1 for an outpost, a nest or none, which have no bar.
         /// </summary>
-        int BarTown(Blackboard board) => SquadTown.BarSite(_squad, board);
+        int BarTown(Blackboard board) => SquadTown.BarTown(_world, _squad, board).Site;
 
         /// <summary>
         /// Whether the running package of class <paramref name="kind"/> is finished for the bound squad (the class's finished test).
