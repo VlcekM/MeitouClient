@@ -260,7 +260,7 @@ internal sealed class HudComposer : IDisposable
         _motion.Step(dt);
         _squad.ForgetTiles();
 
-        bool blockedByWindow = EditOverlay.Active || _input.ContainsOverlay(player.Mouse)
+        bool blockedByWindow = EditOverlay.Active || player.ModalOpen || _input.ContainsOverlay(player.Mouse)
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
         _input.PlayClick = () => player.InterfaceSounds.Sound("General_Click");
@@ -340,7 +340,7 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale,
             cmd => player.Say(cmd));
 
-        _input.BlockedByWindow = EditOverlay.Active;
+        _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);

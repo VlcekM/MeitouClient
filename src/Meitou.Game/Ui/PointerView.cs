@@ -18,9 +18,9 @@ sealed class PointerView(PlayerInterface player)
     #region State
 
     /// <summary>
-    /// Whether the mouse was over a control in the last arranged UI (ArrangeUi), so the pointer needs no arrange of its own.
+    /// Whether the mouse was over a MyGUI control in the last arranged UI (ArrangeUi), so the pointer needs no arrange of its own.
     /// </summary>
-    internal bool PointerOverUi;
+    internal bool PointerOverMyGui;
 
     /// <summary>
     /// Whether that control is one a click acts on (an enabled button, or a control with an action: as UiClickables takes them), for the enhanced
@@ -86,6 +86,11 @@ sealed class PointerView(PlayerInterface player)
     #endregion
 
     #region Pointer and hover
+
+    /// <summary>
+    /// Whether the mouse is over any interface control (MyGUI or the native Meitou HUD and its floating panels).
+    /// </summary>
+    internal bool PointerOverUi => PointerOverMyGui || player.NativeMeitouHud && player.HudComposer!.Contains(player.Mouse);
 
     /// <summary>
     /// The mouse pointer (kenshi_pointers.xml) for what the right button would do under the cursor (docs/game/ui-input.md, pointers): the quick
