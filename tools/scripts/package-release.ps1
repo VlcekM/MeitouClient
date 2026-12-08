@@ -77,6 +77,9 @@ if (-not $windows) {
 if ($mac) {
     $dylibs = if ($Rid -eq "osx-arm64") { @(Get-ChildItem $stage -Filter *.dylib | ForEach-Object FullName) } else { @() }
     foreach ($file in @($programs) + $dylibs) {
+        # Strip any existing signature before ad-hoc signing so codesign does not reject a pre-existing broken timestamp
+        # (e.g. .NET 10.0.16's libclrgc.dylib: "timestamps differ by 182 seconds").
+        codesign --remove-signature $file 2>$null
         codesign --force --sign - $file
         if ($LASTEXITCODE -ne 0) { throw "codesign $file failed" }
     }
