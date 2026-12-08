@@ -144,7 +144,19 @@ public static class PermaJobs
     /// companion (unchecked, as the original), and turns the jobs switch on. False when the type is no job or the list refuses it: a job of the type
     /// is there and the type allows one (+8 clear), or the same job on the same target is.
     /// </summary>
-    public static bool Add(CharacterCold cold, TaskType ordered, PermaJob target)
+    public static bool Add(CharacterCold cold, TaskType ordered, PermaJob target) => Add(cold, ordered, target, withCompanion: true);
+
+    /// <summary>
+    /// Puts a saved job back at the end of the list: <see cref="Add"/> without the companion, since the saved list holds the companion in its own
+    /// place. <b>Engine rule</b>: the original's loader (<c>FUN_140508e10</c>) adds the companion too, so a Staying close the player moved away
+    /// from its Bodyguard comes back right after it and the saved one is refused as a duplicate (docs/game/ai-tasks.md "Perma-jobs").
+    /// </summary>
+    public static bool Restore(CharacterCold cold, TaskType saved, PermaJob target) => Add(cold, saved, target, withCompanion: false);
+
+    /// <summary>
+    /// The add rule shared by <see cref="Add"/> and <see cref="Restore"/>; <paramref name="withCompanion"/> appends the row's companion job.
+    /// </summary>
+    static bool Add(CharacterCold cold, TaskType ordered, PermaJob target, bool withCompanion)
     {
         if (JobOf(ordered) is not { } type) return false;
         var rule = Rules[type];
@@ -154,7 +166,7 @@ public static class PermaJobs
 
         // The companion's own row decides nothing here; 31 becomes 289 for an animal receiver (vfunc +0x248, asAnimal: FUN_1405e1f50 returns the
         // animal itself, FUN_1405e5950 of a person 0).
-        if (rule.Companion != 0)
+        if (withCompanion && rule.Companion != 0)
         {
             cold.Jobs.Add(target with { Type = rule.Companion == TaskType.StayCloseToTarget && SquadRegistry.IsAnimal(cold)
                 ? TaskType.Unnamed289

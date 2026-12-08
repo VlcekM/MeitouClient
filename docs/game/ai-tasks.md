@@ -2039,7 +2039,11 @@ A character's job list (the Orders menu's "Perma-Jobs"; class `OrdersReceiver`, 
   The other options of the panel: [Squad AI options](#squad-ai-options). Feed and share: [eating](character-stats.md#eating).
 - **Save** (**Verified**, `OrdersReceiver` vfunc 1 / 2; 4122 GAMESTATE_AI records of the owner's saves, 199 jobs, types 187 and 57 only): record
   `ai` (GAMESTATE_AI); bool `jobs` = the switch; per job i from 0, int `pjob<i>` (type) and handle `pjobT<i>`. The loader re-adds each job
-  through the add function (so companions and the switch are re-run) until `pjob<i>` is missing, then reads `jobs`. `AITaskSytem` vfunc 1 / 2
+  through the add function with the permanent flag (`FUN_140508e10`; so companions and the switch are re-run) until `pjob<i>` is missing, then reads
+  `jobs`. So a list whose Staying close the player dragged away from its Bodyguard loads with 31 right after 45 again, the saved 31 refused as a
+  same-target duplicate (**Verified**, decompile; **Observed** in the original 1.0.65 through the harness: a Meitou save listing 45, 57, 58, 250, 31
+  loaded as 45, 31, 57, 58, 250, read from `OrdersReceiver` +0x88). Meitou (engine rule, #2166): `PermaJobSave.Read` puts each saved job back
+  without its companion (`PermaJobs.Restore`), so the list loads in its saved order. `AITaskSytem` vfunc 1 / 2
   also saves the order queue (+0x40 deque, [format](../formats/save.md#order-queue)). The GAMESTATE_CHARACTER bool `chase mode` is the
   same switch (**Verified**: the writer `FUN_1406280a0` stores the byte +0x35 of the orders receiver at character +0x650 → +0x20; the loader
   `FUN_140626f50` passes it back as toggle 15); the orders panel's `OrdersChaseButton` (captioned JOBS) is this switch.

@@ -121,7 +121,8 @@ public static class PermaJobSave
     }
 
     /// <summary>
-    /// Reads them back as the original does: each job is added again through <see cref="PermaJobs.Add"/> (which turns the switch on), then the mods'
+    /// Reads them back in their saved order: each job is put back through <see cref="PermaJobs.Restore"/> (the add rule without the companion, which
+    /// the saved list holds in its own place; the original's loader adds it, docs/game/ai-tasks.md "Perma-jobs"), then the mods'
     /// own jobs go back in their places while their type is registered (<paramref name="modJobs"/>; a job of a mod no longer loaded is dropped), then
     /// the switch is read. Meitou's <see cref="Orders.JobsKey"/> in <paramref name="state"/> wins when present (older Meitou saves have only it,
     /// with a stale <c>jobs</c>).
@@ -143,7 +144,7 @@ public static class PermaJobSave
                     && sites.Find(key[(colon + 1)..]) is not null
                     ? key[(colon + 1)..]
                     : null;
-            PermaJobs.Add(cold, (TaskType)type, new PermaJob((TaskType)type, site, site is null ? hand : Hand.Null));
+            PermaJobs.Restore(cold, (TaskType)type, new PermaJob((TaskType)type, site, site is null ? hand : Hand.Null));
             lengths.Add(cold.Jobs.Count);
         }
 
