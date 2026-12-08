@@ -41,11 +41,18 @@ public sealed record OpenLootOrder(IReadOnlyList<CharacterId> Looters, Character
 /// <summary>
 /// A right click on an item of the open loot (<see cref="Item"/>: worn gear and the bag's contents included, <see cref="Items.Inventory.All"/>
 /// order): <see cref="Count"/> units (0: until one fails) move into the looter's (<see cref="Items.InventoryCommands.MoveInto"/>: its open bag first
-/// with <see cref="BagFirst"/>, then its slots, then its grid). A theft as a loot is (<see cref="Crime.CrimeSystem.IsLootTheft"/>); a locked-on item
-/// stays. Dragging goes through the held item (<see cref="Items.LiftItem"/>).
+/// with <see cref="BagFirst"/>, then its slots, then its grid), or into <see cref="Receiver"/>'s. A theft as a loot is
+/// (<see cref="Crime.CrimeSystem.IsLootTheft"/>); a locked-on item stays. Dragging goes through the held item (<see cref="Items.LiftItem"/>).
 /// </summary>
 public sealed record TakeLootItem(Items.InventoryItemToken Item) : SimCommand
 {
+    /// <summary>
+    /// The player's character the inventory window shows when it is not the looter (the original's window pair keeps the loot open when the
+    /// selection changes and moves items into the newly shown character, with no reach test, <b>Observed</b>); none: the looter. The looter's
+    /// rolls and crimes apply either way.
+    /// </summary>
+    public CharacterId Receiver { get; init; } = CharacterId.None;
+
     /// <summary>
     /// How many units move; 0: until one fails.
     /// </summary>
@@ -57,8 +64,8 @@ public sealed record TakeLootItem(Items.InventoryItemToken Item) : SimCommand
 }
 
 /// <summary>
-/// A right click on the looter's (<see cref="Character"/>, the one who opened it) <see cref="Item"/>: units into the open loot, as
-/// <see cref="TakeLootItem"/> the other way.
+/// A right click on <see cref="Item"/> of <see cref="Character"/>, the looter or another of the player's characters the inventory window shows
+/// (<see cref="TakeLootItem.Receiver"/>): units into the open loot, as <see cref="TakeLootItem"/> the other way.
 /// </summary>
 public sealed record PutLootItem(CharacterId Character, Items.InventoryItemToken Item) : SimCommand
 {
