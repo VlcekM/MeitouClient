@@ -514,6 +514,77 @@ public readonly record struct Binding
     public override string ToString() => IsMouse ? "Mouse:" + Button : Prefix(_modifiers) + Key;
 
     /// <summary>
+    /// A short readable key label for player-facing UI (for example "T", "1", "Num 7", "Page Up", "Ctrl+T", or "Mouse Right").
+    /// Separate from <see cref="ToString"/> (Meitou's config format) and <see cref="GameControls"/> (Kenshi's <c>controls.cfg</c> token names).
+    /// </summary>
+    public string DisplayName() => IsMouse ? MouseLabel(Button) : Prefix(_modifiers) + KeyLabel(Key);
+
+    /// <summary>
+    /// A mouse button's player-facing label ("Mouse Right", "Mouse 4").
+    /// </summary>
+    static string MouseLabel(MouseButton button) =>
+        button switch
+        {
+            MouseButton.Left => "Mouse Left",
+            MouseButton.Right => "Mouse Right",
+            MouseButton.Middle => "Mouse Middle",
+            MouseButton.Button4 => "Mouse 4",
+            MouseButton.Button5 => "Mouse 5",
+            _ => "Mouse " + button,
+        };
+
+    /// <summary>
+    /// A key's player-facing label: digits and punctuation as their symbol, keypad keys as "Num 7", others spelt out ("Page Up").
+    /// </summary>
+    static string KeyLabel(Key key) =>
+        key switch
+        {
+            Key.D0 => "0",
+            Key.D1 => "1",
+            Key.D2 => "2",
+            Key.D3 => "3",
+            Key.D4 => "4",
+            Key.D5 => "5",
+            Key.D6 => "6",
+            Key.D7 => "7",
+            Key.D8 => "8",
+            Key.D9 => "9",
+            Key.Keypad0 => "Num 0",
+            Key.Keypad1 => "Num 1",
+            Key.Keypad2 => "Num 2",
+            Key.Keypad3 => "Num 3",
+            Key.Keypad4 => "Num 4",
+            Key.Keypad5 => "Num 5",
+            Key.Keypad6 => "Num 6",
+            Key.Keypad7 => "Num 7",
+            Key.Keypad8 => "Num 8",
+            Key.Keypad9 => "Num 9",
+            Key.KeypadAdd => "Num +",
+            Key.KeypadSubtract => "Num -",
+            Key.PageUp => "Page Up",
+            Key.PageDown => "Page Down",
+            Key.PrintScreen => "Print Screen",
+            Key.LeftShift => "Left Shift",
+            Key.RightShift => "Right Shift",
+            Key.LeftControl => "Left Ctrl",
+            Key.RightControl => "Right Ctrl",
+            Key.LeftAlt => "Left Alt",
+            Key.RightAlt => "Right Alt",
+            Key.Semicolon => ";",
+            Key.Comma => ",",
+            Key.Period => ".",
+            Key.Minus => "-",
+            Key.Equal => "=",
+            Key.Slash => "/",
+            Key.Backslash => "\\",
+            Key.Grave => "`",
+            Key.LeftBracket => "[",
+            Key.RightBracket => "]",
+            Key.Apostrophe => "'",
+            _ => key.ToString(),
+        };
+
+    /// <summary>
     /// A chord's modifiers as written before its key, in the order Ctrl, Shift, Alt.
     /// </summary>
     static string Prefix(KeyModifiers modifiers) =>

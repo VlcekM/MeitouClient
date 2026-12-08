@@ -134,9 +134,9 @@ world grid {coarseSize}² every {CoarseStep * WorldLayout.SampleSpacing} units;
 {FileName} is not a JSON object.
 {Keys("", InputAction.TogglePhotoMode)} / Esc leave
 {Keys("Tab / H", InputAction.ToggleInterface)} hide    {Keys("Enter", InputAction.Screenshot)} picture    
-{Label(action)} bound to {binding}, taken from {string.Join(", ", conflicts.Select(Label))}.
-{Label(action)} bound to {binding}.
-{Label(action)} bound to {binding}; {Label(other)} moved to {previous}.
+{Label(action)} bound to {binding.DisplayName()}, taken from {string.Join(", ", conflicts.Select(Label))}.
+{Label(action)} bound to {binding.DisplayName()}.
+{Label(action)} bound to {binding.DisplayName()}; {Label(other)} moved to {previous.DisplayName()}.
 {Label(binding)}: press a key or mouse button.\nDelete clears the binding. Esc cancels.
 {Lights.ChosenName} placed here
 {Lights.ChosenName}, mark at {at.X:0} {at.Y:0}
