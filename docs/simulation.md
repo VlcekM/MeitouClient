@@ -1238,6 +1238,8 @@ Every witness that sees the culprit reacts, not only the first after the booking
 stop there, a police 1480 off in sight range booked a slave hunter's assault at Sho-Battai's gate and the gate guards 40 away never reacted
 (**Observed**, headless, a player save).
 The setter itself refuses no NPC code (**Verified**, `FUN_140852c80`): any other crime a caller sets on an NPC (the cuffing task's Enslaving) is pending too and witnessed the same.
+A player character seen carrying a slave (state 1 or 2) is set a pending code 7 by a witness of the slave's owner faction, or a Kidnapping by an `anti slavery` one that regards the slave as friendly
+(`CrimeSystem.MindCarried`, [carry-loot](game/carry-loot.md#the-kidnap-victim-flag)): the 3 s crime of lifting a slave out of its cage lapses unseen and is set again at 20 in the owners' sight.
 An Assault on a Diplomat standing in its faction's `biomes` is set as code 9, Terrorism ([economy 11.6](game/economy.md#116-booking-factions-and-police-hits-observed), `CrimeSystem.DiplomatVictim`). A police-like witness not fighting re-fires the witness event (41 for an Assault or code 9, 42 for a Looting) at it every
 sweep, since the guards' lines (e.g. "Shek guard witness crime": DA 29, 33, 6) need it within 260 and not running; not a Trespassing
 (an NPC gets one from a DA 33 in a private home), whose event-17 line only restarts a chase forever (#519). So a town's
