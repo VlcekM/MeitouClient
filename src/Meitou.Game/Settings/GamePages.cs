@@ -852,6 +852,11 @@ sealed class GamePages(SettingsMenu menu)
             + "The game seats it on the furniture's middle, so it lies across the foot of the bed.",
             Toggle: new("Beds used as seats", () => menu.Config.FixSeatBeds,
                 v => menu.SetWorldSwitch(WorldSwitch.SeatBeds, v), Remaster: true, OnOff: true)));
+        result.Add(new("Sleepers lie along mod beds",
+            "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. "
+            + "The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed.",
+            Toggle: new("Sleepers lie along mod beds", () => menu.Config.FixBedNodes,
+                v => menu.SetWorldSwitch(WorldSwitch.BedNodes, v), Remaster: true, OnOff: true)));
         result.Add(new("Carried squad mates are put down",
             "Someone carrying a member of their own squad puts them down once they have come round and can walk. "
             + "In the game most squads never do, so a raid whose leader woke up on a shoulder waits outside your base without ever attacking.",

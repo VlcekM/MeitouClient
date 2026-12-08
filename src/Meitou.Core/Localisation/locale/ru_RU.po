@@ -6745,3 +6745,9 @@ msgstr "Короткие чёткие тени в местах касания м
 
 msgid "Softens bump lighting at low sun angles to avoid harsh patches."
 msgstr "Смягчает освещение рельефа при низком солнце без резких пятен."
+
+msgid "Sleepers lie along mod beds"
+msgstr "Спящие лежат вдоль кроватей из модов"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "Персонаж, спящий на кровати, которую мод скопировал с базовой кровати, например в Town Furniture Variety, лежит вдоль матраса, как на базовой кровати. Игра кладёт его посередине копии, потому что у копии пропали места для сна базовой кровати, и он лежит поперёк, в ногах кровати."

@@ -6739,3 +6739,9 @@ msgstr "小さな物体が面に接する部分の短く鮮明な影。"
 
 msgid "Softens bump lighting at low sun angles to avoid harsh patches."
 msgstr "低い太陽角度での凹凸の明暗むらを和らげます。"
+
+msgid "Sleepers lie along mod beds"
+msgstr "Mod製ベッドでも寝る向きを揃える"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "基本の「ベッド」をMODが複製したベッド（Town Furniture Variety のものなど）で眠るキャラクターは、基本のベッドと同じようにマットレスに沿って横たわります。ゲームでは複製が基本ベッドの就寝位置を失っているため、複製の中央に寝かされ、ベッドの足元側に横向きに寝てしまいます。"

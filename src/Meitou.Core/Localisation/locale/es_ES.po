@@ -6742,3 +6742,9 @@ msgstr "Sombras cortas y nítidas donde objetos pequeños tocan superficies."
 
 msgid "Softens bump lighting at low sun angles to avoid harsh patches."
 msgstr "Suaviza la luz en relieve con sol bajo para evitar manchas bruscas."
+
+msgid "Sleepers lie along mod beds"
+msgstr "Los durmientes se tumban a lo largo en camas de mods"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "Un personaje que duerme en una cama que un mod ha copiado de la Cama base, como las de Town Furniture Variety, se tumba a lo largo del colchón igual que en la cama base. El juego lo tumba en el centro de la copia, porque la copia perdió los puntos de descanso de la cama base, así que queda atravesado a los pies de la cama."

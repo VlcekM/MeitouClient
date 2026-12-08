@@ -167,3 +167,16 @@ original's behaviour), or is to get one.
 - **Fix** (Fixes setting "Steady slave hunger", `World.HungerFloorFix`, on by default): `MedicalState.TickHunger`
   (`MedicalContext.HoldHungerFloor`) stops positive hunger drain at `HungerFloor` when hunger is already at or above the floor, so characters kept
   fed by free food stay at their floor without dipping below it. Characters below the floor still recover through the stomach buffer as normal.
+
+## Beds without use nodes (#2129)
+
+- **Original** (**Observed**: decompile reading of `FUN_140549720` and a headless probe of #2129's save under its load order, no harness run;
+  [lie spot](game/locks.md#beds)): a bed is lain in at its nearest `Node Use` instance, or at its position marker facing its own yaw when it has none.
+  `sleepinbed` holds the pelvis 11.8 to the body's side, which the base `Bed`'s two nodes (Z +11.18 and -11.05) cancel; from the origin the body lies
+  across the foot of the mattress. Town Furniture Variety (workshop 3847396949) swaps the town's `Bed` for 102 `Bed (lived-in, ...)` copies that keep
+  `bed1_part` and the `sleeping` functionality but hold no instance, so their sleepers lie across. Old Bed, Camp Bed and Fish Bed have none either.
+- **Fix** (Fixes setting "Sleepers lie along mod beds", `World.BedNodeFix`, on by default; Meitou's, not the original's behaviour): a bed with no nodes
+  of its own uses the nodes of the bed that lists the same first part and plays the same clip (the lowest record id when several do), placed by its own
+  `scale` (`BedNodeDonors`). The probe's `sleeper` mode shows the lent nodes. It catches the 102 `Bed (lived-in, ...)` copies; Old Bed, Camp Bed, Fish
+  Bed and Town Furniture Variety's 103 `Camp Bed (lived-in, ...)` copies have no such donor and stay as they are, and so does a bed with nodes. Off keeps
+  the original's lie spot.

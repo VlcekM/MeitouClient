@@ -752,6 +752,11 @@ sealed class UserConfig
     /// </summary>
     public bool FixSeatBeds { get; set; } = true;
     /// <summary>
+    /// A bed with no use nodes that shares its mattress part and clip with one that has some (a mod's copy of the base Bed) lies its sleeper at that
+    /// bed's nodes (Fixes settings; off: on the bed's position marker, across the foot of the bed, as the game does; <c>World.BedNodeFix</c>).
+    /// </summary>
+    public bool FixBedNodes { get; set; } = true;
+    /// <summary>
     /// An NPC puts down a member of its own squad that came round on its shoulder and can walk, whatever its AI package (Fixes settings; off:
     /// only where the package lists the put-down goal, as the game does; docs/game/carry-loot.md "Goal 169").
     /// </summary>

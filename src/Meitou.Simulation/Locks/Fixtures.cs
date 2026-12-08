@@ -107,6 +107,17 @@ public readonly record struct BedData(int Function, string? Clip, float Material
     /// Below 1 counts as 1 (<see cref="Fixture.Capacity"/>).
     /// </summary>
     public int Operators { get; init; } = 1;
+
+    /// <summary>
+    /// For a bed with no <see cref="Nodes"/>: the nodes <see cref="BedNodeDonors"/> lends it (a bed sharing its mattress part and clip that has
+    /// some), placed by this bed's own <c>scale</c>; null for a bed with nodes or with no donor.
+    /// </summary>
+    public UseNode[]? LentNodes { get; init; }
+
+    /// <summary>
+    /// The nodes a sleeper lies at: the bed's own, else with <paramref name="borrow"/> the lent ones (null: none, the position marker then).
+    /// </summary>
+    public UseNode[]? NodesFor(bool borrow) => Nodes ?? (borrow ? LentNodes : null);
 }
 
 /// <summary>

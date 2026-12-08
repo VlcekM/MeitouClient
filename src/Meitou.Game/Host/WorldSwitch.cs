@@ -22,6 +22,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.SeatBedFix, (w, on) => w.SeatBedFix = on);
 
     /// <summary>
+    /// "Sleepers lie along mod beds" (<see cref="UserConfig.FixBedNodes"/>, <see cref="World.BedNodeFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch BedNodes = new(c => c.FixBedNodes, (c, on) => c.FixBedNodes = on,
+        w => w.BedNodeFix, (w, on) => w.BedNodeFix = on);
+
+    /// <summary>
     /// "Carried squad mates are put down" (<see cref="UserConfig.FixWokenCarry"/>, <see cref="World.WokenCarryFix"/>).
     /// </summary>
     internal static readonly WorldSwitch WokenCarry = new(c => c.FixWokenCarry, (c, on) => c.FixWokenCarry = on,
@@ -164,7 +170,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     /// </summary>
     internal static readonly WorldSwitch[] All =
     [
-        BenchFacing, SeatBeds, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
+        BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, TalkOverStarter, FreedThanks, HungerFloor, CounterTalk,
         AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,

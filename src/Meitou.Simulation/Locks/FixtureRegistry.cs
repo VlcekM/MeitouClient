@@ -921,10 +921,26 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// A BUILDING's bed data when one of its functionalities is a bed (<c>function</c> 6 BF_BED or 25 BF_SKELETON_BED): the function, the
-    /// functionality's <c>animation</c> (the clip it is lain in) and the sum of its construction materials
-    /// (<see cref="Meitou.Data.Gameplay.Construction.BuildingBuildData.Target"/>). Null for anything else.
+    /// functionality's <c>animation</c> (the clip it is lain in), the sum of its construction materials
+    /// (<see cref="Meitou.Data.Gameplay.Construction.BuildingBuildData.Target"/>) and its use nodes; a bed with none also carries the nodes
+    /// <see cref="BedNodeDonors"/> would lend it (<see cref="BedData.LentNodes"/>). Null for anything else.
     /// </summary>
     public static BedData? BedDataOf(GameDatabase db, GameRecord building)
+    {
+        if (BedFunctionOf(db, building) is not { } f) return null;
+
+        var nodes = UseNodes(db, building);
+        return new BedData(f.GetInt("function"), BedClip(db, f), Data.Gameplay.Construction.BuildingBuildData.From(building).Target, nodes)
+        {
+            Operators = BedOperators(building, f),
+            LentNodes = nodes is null ? BedNodeDonors.For(db, building) : null,
+        };
+    }
+
+    /// <summary>
+    /// The first bed functionality (<c>function</c> 6 BF_BED or 25 BF_SKELETON_BED) the BUILDING lists, null when it has none.
+    /// </summary>
+    internal static GameRecord? BedFunctionOf(GameDatabase db, GameRecord building)
     {
         foreach (var list in building.ReferenceLists)
         {
@@ -932,19 +948,18 @@ public sealed partial class FixtureRegistry
             {
                 if (db.Find(r.TargetStringId) is { Type: FcsRecordType.BuildingFunctionality } f && f.GetInt("function") is TownBuildings.BedFunction
                         or TownBuildings.SkeletonBedFunction)
-                {
-                    return new BedData(f.GetInt("function"),
-                            f.GetReferences("animation").Select(a => db.Find(a.TargetStringId)?.Name).FirstOrDefault(n => n is not null),
-                        Data.Gameplay.Construction.BuildingBuildData.From(building).Target, UseNodes(db, building))
-                    {
-                        Operators = BedOperators(building, f),
-                    };
-                }
+                    return f;
             }
         }
 
         return null;
     }
+
+    /// <summary>
+    /// The name of the first <c>animation</c> a bed functionality lists: the clip its sleeper lies in.
+    /// </summary>
+    internal static string? BedClip(GameDatabase db, GameRecord functionality) =>
+        functionality.GetReferences("animation").Select(a => db.Find(a.TargetStringId)?.Name).FirstOrDefault(n => n is not null);
 
     /// <summary>
     /// A bed's raw <c>max operators</c> (the exe's <c>+0x3ac</c>, as for machines, <c>FUN_1402a3750</c>): the BUILDING's unless below 0, then its bed
@@ -961,24 +976,45 @@ public sealed partial class FixtureRegistry
     /// A BUILDING's NODE_USE instances (<see cref="UseNode"/>) in instance id order, placed by the building's <c>scale</c> as its parts are; null with
     /// none (a bed with none is lain in at its position marker, <see cref="Fixture.Marker"/>).
     /// </summary>
-    internal static UseNode[]? UseNodes(GameDatabase db, GameRecord building)
+    internal static UseNode[]? UseNodes(GameDatabase db, GameRecord building) => Scaled(UnscaledUseNodes(db, building), ScaleOf(building));
+
+    /// <summary>
+    /// A BUILDING's NODE_USE instances in instance id order, as the record holds them (before its <c>scale</c>); null with none.
+    /// </summary>
+    internal static UseNode[]? UnscaledUseNodes(GameDatabase db, GameRecord building)
     {
-        float scale = building.GetFloat("scale", 1) is > 0 and var s ? s : 1;
         UseNode[] nodes = [.. building.Instances.Values.Where(i => !i.IsCleared && db.Find(i.Target) is { } n && n.GetBool("is node")
                 && n.GetInt("node type") == UseNodeType)
             .OrderBy(i => i.Id, StringComparer.Ordinal)
-            .Select(i => new UseNode(i.Position * scale, TownBuildings.YawOf(i.Rotation) - MathF.PI / 2))];
+            .Select(i => new UseNode(i.Position, TownBuildings.YawOf(i.Rotation) - MathF.PI / 2))];
         return nodes.Length > 0 ? nodes : null;
     }
+
+    /// <summary>
+    /// A BUILDING's <c>scale</c> (1 when it has none or it is not positive), which places its parts and use nodes.
+    /// </summary>
+    internal static float ScaleOf(GameRecord building) => building.GetFloat("scale", 1) is > 0 and var s ? s : 1;
+
+    /// <summary>
+    /// <paramref name="nodes"/> placed by <paramref name="scale"/>; null stays null.
+    /// </summary>
+    internal static UseNode[]? Scaled(UseNode[]? nodes, float scale) =>
+        nodes is null ? null : [.. nodes.Select(n => n with { At = n.At * scale })];
 
     /// <summary>
     /// Where a sleeper is put in a bed and the way it faces (<c>Building::getPositionMarker</c> / <c>getDirectionMarkerQuat</c>, docs/game/locks.md
     /// "Beds"): the use node nearest <paramref name="from"/>, facing its way (a lone node is the position marker the original reads with fewer than
     /// 2: Forgotten Buildings' one-node "Bed with Pillow", #718), else the bed's position marker (its origin without a flagged part) facing the bed's way.
     /// </summary>
-    public static (Vector3 At, float Yaw) LieSpot(Fixture bed, Vector3 from, double now = 0)
+    public static (Vector3 At, float Yaw) LieSpot(Fixture bed, Vector3 from, double now = 0) => LieSpot(bed, from, now, borrowNodes: false);
+
+    /// <summary>
+    /// <see cref="LieSpot(Fixture, Vector3, double)"/> where a bed with no use nodes of its own may lie its sleeper at the ones
+    /// <see cref="BedNodeDonors"/> lends it when <paramref name="borrowNodes"/> (<see cref="World.BedNodeFix"/>, Meitou; off: the original's rule).
+    /// </summary>
+    public static (Vector3 At, float Yaw) LieSpot(Fixture bed, Vector3 from, double now, bool borrowNodes)
     {
-        if (bed.Bed.Nodes is not { Length: > 0 } nodes) return (bed.Marker ?? bed.Position, bed.Yaw);
+        if (bed.Bed.NodesFor(borrowNodes) is not { Length: > 0 } nodes) return (bed.Marker ?? bed.Position, bed.Yaw);
 
         Func<int, bool>? skip = bed.BadNodes is { Count: > 0 } ? i => IsBad(bed, i, now) : null;
         return Nearest(bed, nodes, from, skip)!.Value;
@@ -1001,7 +1037,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public static void MarkBadNode(World world, Fixture bed, Vector3 at)
     {
-        if (bed.Bed.Nodes is not { Length: >= 2 } nodes) return;
+        if (bed.Bed.NodesFor(world.Fixtures.BorrowBedNodes) is not { Length: >= 2 } nodes) return;
         var turn = NodeTurn(bed);
         int best = -1;
         float bestD = BadNodeReach * BadNodeReach;
@@ -1032,7 +1068,7 @@ public sealed partial class FixtureRegistry
     public Vector3? PositionMarker(string fixtureId, Vector3 from, double now = 0)
     {
         if (Find(fixtureId) is not { } f) return null;
-        if (f.Kind == FixtureKind.Bed) return LieSpot(f, from, now).At;
+        if (f.Kind == FixtureKind.Bed) return LieSpot(f, from, now, BorrowBedNodes).At;
         return Nearest(f, f.UseNodes, from)?.At ?? f.Marker ?? f.Position;
     }
 
@@ -1268,7 +1304,7 @@ public sealed partial class FixtureRegistry
             // and a fade from that one (held while a load stays paused) twisted the body across the mattress.
             if (c.InSomething == HeldState.Bed)
             {
-                var (at, yaw) = LieSpot(f, next[s].Position, world.GameHours);
+                var (at, yaw) = LieSpot(f, next[s].Position, world.GameHours, BorrowBedNodes);
                 table.Place(s, at, yaw, CharacterTask.Sleep);
                 c.OperateClip = f.Bed.Clip;
                 if (c.Animation is { } shown) shown.Count = 0;
@@ -1677,6 +1713,12 @@ public sealed partial class FixtureRegistry
     /// <c>FUN_1408cfe00</c>).
     /// </summary>
     public const float InsideWallsBedFactor = 4;
+
+    /// <summary>
+    /// Whether a bed with no use nodes of its own lies its sleeper at the ones <see cref="BedNodeDonors"/> lends it (<see cref="World.BedNodeFix"/>,
+    /// Meitou, on by default); off, such a bed is lain in at its position marker, as the game does (docs/game/locks.md "Beds").
+    /// </summary>
+    public bool BorrowBedNodes { get; set; } = true;
 
     /// <summary>
     /// Raised (serially) by every <see cref="Imprison"/> once the captive is held and its sentence set: where a captive's bounty is claimed
@@ -2219,7 +2261,7 @@ public sealed partial class FixtureRegistry
 
         c.BedUsedHours = world.GameHours;   // Task_UseBed's update stamps the status clock (+0xc0)
         ref var n = ref table.Next[s];
-        var (at, yaw) = LieSpot(f, n.Position, world.GameHours);
+        var (at, yaw) = LieSpot(f, n.Position, world.GameHours, world.Fixtures.BorrowBedNodes);
         if (n.Position == at && n.Yaw == yaw) return;
         (byte task, var time) = (n.Task, n.TaskTime);
         table.Place(s, at, yaw);
@@ -2408,7 +2450,7 @@ public sealed partial class FixtureRegistry
         c.InSomething = HeldState.Bed;
         c.InWhat = bed.Id;
         TaskStart.Stand(table, s);
-        var (at, yaw) = LieSpot(bed, table.Next[s].Position, world.GameHours);
+        var (at, yaw) = LieSpot(bed, table.Next[s].Position, world.GameHours, BorrowBedNodes);
         Hold(table, s, c, at, yaw);
         TaskStart.Step(table, s, CharacterTask.Sleep);
         table.Next[s].Velocity = Vector3.Zero;

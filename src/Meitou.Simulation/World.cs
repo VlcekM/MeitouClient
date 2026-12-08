@@ -507,6 +507,16 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool SeatBedFix { get; set; } = true;
     /// <summary>
+    /// A bed with no use nodes that shares its mattress part and clip with one that has some (a mod's copy of <c>Bed</c> that lost its two
+    /// <c>Node Use</c> instances) lies its sleeper at that bed's nodes, along the mattress (Fixes settings, Meitou; off: at its position marker,
+    /// across the foot of the bed, as the game does; docs/optional-fixes.md).
+    /// </summary>
+    public bool BedNodeFix
+    {
+        get => Fixtures.BorrowBedNodes;
+        set => Fixtures.BorrowBedNodes = value;
+    }
+    /// <summary>
     /// An NPC carrier puts down a member of its own squad that has come round on its shoulder and can walk, whatever its package lists (Fixes
     /// settings, Meitou; <see cref="Carrying.PutDownGoals.OwnGoalOf"/>); off, only a package that lists goal 169 does, as the game does, so a raid
     /// whose leader woke on a shoulder waits for good (docs/game/carry-loot.md "Goal 169", #1702).

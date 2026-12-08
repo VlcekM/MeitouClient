@@ -6739,3 +6739,9 @@ msgstr "작은 물체가 표면에 닿는 곳의 짧고 선명한 그림자."
 
 msgid "Softens bump lighting at low sun angles to avoid harsh patches."
 msgstr "낮은 태양 각도에서 요철 조명을 부드럽게 하여 거친 얼룩을 줄입니다."
+
+msgid "Sleepers lie along mod beds"
+msgstr "모드 침대에서 침대 방향으로 눕기"
+
+msgid "A character sleeping in a bed that a mod copied from the base Bed, such as Town Furniture Variety's, lies along the mattress as in the base bed. The game lies it at the copy's middle, because the copy lost the base bed's sleeping spots, so it lies across the foot of the bed."
+msgstr "모드가 기본 침대를 복사해 만든 침대(Town Furniture Variety의 침대 등)에서 자는 캐릭터는 기본 침대처럼 매트리스를 따라 눕습니다. 게임에서는 복사본이 기본 침대의 취침 위치를 잃었기 때문에 복사본의 한가운데에 눕혀져 침대 발치 쪽에 가로로 눕습니다."

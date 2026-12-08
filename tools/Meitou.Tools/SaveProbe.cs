@@ -1225,10 +1225,11 @@ static class SaveProbe
         if (what is not null && probe.World.Fixtures.Find(what) is null) probe.Tick(1);
         if (what is null || probe.World.Fixtures.Find(what) is not { Kind: FixtureKind.Bed } bed) return;
 
-        var nodes = string.Join(", ", bed.Bed.Nodes?.Select(n => $"{n.At:F1} yaw {Degrees(n.Yaw):F1}") ?? []);
-        var (spot, yaw) = FixtureRegistry.LieSpot(bed, me.Position, probe.World.GameHours);
+        bool borrow = probe.World.BedNodeFix;
+        var nodes = string.Join(", ", bed.Bed.NodesFor(borrow)?.Select(n => $"{n.At:F1} yaw {Degrees(n.Yaw):F1}") ?? []);
+        var (spot, yaw) = FixtureRegistry.LieSpot(bed, me.Position, probe.World.GameHours, borrow);
         Console.WriteLine($"bed {bed.Id} '{probe.Db.Find(bed.RecordId)?.Name}' at {bed.Position:F1} marker={bed.Marker:F1} yaw={Degrees(bed.Yaw):F1} "
-            + $"clip={bed.Bed.Clip} nodes=[{nodes}]");
+            + $"clip={bed.Bed.Clip} nodes=[{nodes}] lent={bed.Bed.Nodes is null && bed.Bed.LentNodes is not null}");
         float up = bed.Rotation is { } whole ? Vector3.Transform(Vector3.UnitY, whole).Y : 1;
         Console.WriteLine($"lie spot {spot:F1} yaw={Degrees(yaw):F1} tilt={Degrees(MathF.Acos(Math.Clamp(up, -1, 1))):F1} "
             + $"lean={FixtureRegistry.LeanOf(bed)?.ToString() ?? "none"}");
