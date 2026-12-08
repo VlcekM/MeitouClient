@@ -252,13 +252,17 @@ static class GtaoShaders
         """;
 
     /// <summary>
-    /// The lit fragment's shading normal where it wrote one and it faces the eye (a normal map can tilt it past the silhouette); else the depth's.
+    /// The lit fragment's shading normal where it wrote one and it faces the eye (a normal map can tilt it past the silhouette); else the depth's. A grass
+    /// blade's (receiver 1 without the resolve's bit 8 or a character's bit 19) is straight up, the normal its lighting takes, as KenshiNative's
+    /// occlusion reads the up vector the game's grass writes to the G-buffer (**Verified**, its foliage and fx shaders: grass writes no geometric
+    /// normal and the occlusion falls back to the G-buffer's). The blade's face from the depth looked at the eye, so the grass took almost no occlusion.
     /// </summary>
     const string NormalFromSurface = SurfaceSampler + """
 
         vec3 normalAt(ivec2 c, vec3 p, float z, vec3 view)
         {
             uvec4 s = texelFetch(uSurface, c, 0);
+            if ((s.w & (256u | 524288u | 393216u)) == 131072u) return vec3(0.0, 1.0, 0.0);
             if ((s.w & 256u) != 0u)
             {
                 vec3 n = giOctDir(vec2(s.xy) / 65535.0 * 2.0 - 1.0);

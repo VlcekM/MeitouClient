@@ -336,7 +336,11 @@ static class FoliageShaders
                 atmoSelfShadow = mix(1.0, exp(-0.55 * depth / max(l.y, 0.4)), far);
                 albedo *= mix(1.0, 1.0 - 0.25 * depth, far);
             }
-            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5) colour = kenshiLight(albedo, grassNormal, normalize(uEye - vWorld), grassGloss, vWorld);
+            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
+            {
+                colour = kenshiLight(albedo, grassNormal, normalize(uEye - vWorld), grassGloss, vWorld);
+                giAlbedoOut.w |= 131072u;   // a blade, the traced sun's receiver 1 even where it does not reach (GtaoShaders: its normal is up)
+            }
             colour = colour * vHazeMul + vHazeAdd;
             fragColour = vec4(colour, coverage);
         }
