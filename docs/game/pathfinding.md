@@ -396,6 +396,12 @@ walked off the ramp's edge and stood on the level below, under its leader).
 Outdoor slopes keep their formation slots: **Verified** (`MovementTests`), rising and falling terrain preserve caravan spacing while another
 building floor still redirects to the leader. **Observed** (#2125's save, real-navmesh headless replay, 1161 ticks): four Merchant Nomads followers
 clustered 12..19 units from the leader with the unqualified height test; with the interior check they keep their places 271..382 behind it.
+A squad shut against a wall presses at it until its patrol leads away: **Observed** (harness, #2155's save, a Land Bat pack in a canyon a player's
+`Defensive Wall II` closes, its leader down inside the walls): the stand-in leader on PATROL (22) and its followers stood at the wall's foot for
+about 20 s, each a few units off its spot with speed 3..7 and the moving flag flipping, then the patrol went off along the canyon and the pack
+with it; none crossed the wall. Two whose saved spots lay in the wall's footprint were put on its walkway (height 1111) by the load. Meitou
+(headless probe of the same save, 6000 ticks): the same stand at the wall, longer (the leader's patrol points there are all unreachable,
+`PathResult.ShutOff`, until one lies in the canyon), and no crossing.
 
 **Speed groups** (Group speed, mode 3). `PlayerInterface::assignSpeedGroup` / `useSpeedGroup` give the selected characters one shared
 `SpeedGroup`; nothing else creates one (**Observed**: no other callers), so NPC squads never use it. `SpeedGroup::getSpeed` (`1407f5740`),
