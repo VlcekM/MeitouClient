@@ -51,7 +51,10 @@ body covers ends the walk short. Arrival also needs the goal's floor (**Verified
 (`MovementSystem.OnEndFloor`, `FinalRise`): within 10 in height, or on the layer the goal is on there (the same surface found from either height;
 Meitou's path keeps no faces). One at its goal on X/Z but on another floor stands and asks for its whole path again, at most every 2 s
 (`LeftUnderEnd`, engine choice; **Observed**, #2051's save: counted as arrived, a follower that had walked off the Ancient Lab's ramp stood on the
-level below, under its leader, for good). **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
+level below, under its leader, for good). Each asking counts as a [blocked step's](#own-builder), so a walk whose new path ends over the walker
+again is given up after 3 (**Observed**, a new game under #2202's load order, Sho-Battai: a turret guard at 53629, 1187, -93487, under the wall
+top at 1208 whose mesh the turret cuts, was given a 2-point path that began on the top over it every 2 s and stood there in its walk for more than
+2,200 ticks). **Observed** (original 1.0.65 through the harness, a run order of ~310 units, position polled ~25 Hz): the walker
 follows sqrt(2 a d) to a stop, 61 u/s with 8.9 left, 42 at 3.9, 22 at 0.9, 6 just before stopping, about 1.1 s from 230 u/s. Meitou
 (`MovementSystem.StopSpeed`) takes sqrt(2 a d) for the distance left after the tick's step, -a dt + sqrt((a dt)² + 2 a d): taken at the tick's start
 the 30 Hz step lagged the curve and a walker reached its goal at ~36 u/s and stopped dead (#742). A re-issued order within 2 units of the last goal is ignored. Facing is instantaneous (**Verified**, `FUN_14065ffa0`'s path branch after the agent step: CharMovement `+0xd0` takes the way the agent moved, agent `+0x60`, when that is faster than 4 u/s (`DAT_14168bf24`) and no body pushes it (agent `+0xc0` left at 11 by `FUN_1401476f0`); else the funnel's steering direction, agent `+0x50`, which is zero once the agent's state `+0x88` leaves 2, and then the facing stays); the drawn node turns after it at a limited rate ([animation](../animation.md):
@@ -470,7 +473,11 @@ Off the mesh means no layer over the spot within `StandRise`/`StandDrop` of the 
 not count. **Observed** (Holy Nation patrol followers on the ground at -56098,1079,-12942 under a ramp whose slope polygon lies 12.4 above,
 `meitou-tools probe watch --nav`): counted on the mesh, every path started on the slope and ran into the ramp, so they stood for good while their squad left;
 now the next start, the ground 5 east, takes them round the ramp's foot. Movement turns early for the next waypoint (within 5) only where it can stand along
-the first 10 units of the straight line to it and that line crosses no wall ([walls](#walking-through-walls)), else it walks to within 2 of the corner. A step blocked on the navmesh part asks for the path again from where the walker
+the first 10 units of the straight line to it and that line crosses no wall ([walls](#walking-through-walls)), else it walks to within 2 of the corner
+(`CornerReach`), or, where the next leg climbs or drops more than 4, to within half its step, 0.5 at least (`CornerReachOf`, `StairCornerReach`,
+engine choice: the corner at a stair's foot lies on the edge the stair is entered by, and a walker turning from beside it crosses that edge's line
+past its end. **Observed**, the same new game, the Storm House at 53591, -93643: its stair's first step is 4 past the corner at 53623, 1054, -93603;
+turning 1.8 before the corner, a walker met the stair's side 0.04 past the foot, slid along it on the floor and stood under its goal on the roof). A step blocked on the navmesh part asks for the path again from where the walker
 stands, up to 3 times since its last waypoint more than a stride (`ArriveRadius` 10) from where the count began (`CharacterCold.BlockedAt`) or order (`BlockedRepathLimit`), before the path and an engine GoTo are dropped (a player's move order is kept and
 asks again every 5 s, [walls](#blocked-walkers)); a GoTo sent again to the goal of a walk given up (blocked past the limits, or no path) asks for its path only 5 s after
 (`BlockedRetrySeconds`, `MovementSystem.WaitsAfterGivingUp`; a player's move order at once). **Observed** (#1054, a pack beast herd blocked on a slope at -91300, -118900, `probe cost`): the waypoint a new path starts

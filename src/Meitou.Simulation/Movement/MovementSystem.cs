@@ -1785,6 +1785,12 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     public const float CornerReach = 2;
 
     /// <summary>
+    /// How near (units) a walker comes to a corner it may not cut whose next leg climbs or drops more than <see cref="CorridorSlack"/> before it
+    /// turns for the next waypoint (<see cref="CornerReachOf"/>; engine choice).
+    /// </summary>
+    public const float StairCornerReach = 0.5f;
+
+    /// <summary>
     /// How far a walker's height may be from its path's before the step looks for a layer at the path's height (<see cref="CorridorHeight"/>).
     /// </summary>
     const float CorridorSlack = 4;
@@ -2332,7 +2338,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             }
             else
             {
-                reached = near && (dist <= CornerReach || Cuts(walk, p.Position, next, climbs, pass))
+                reached = near && (dist <= CornerReachOf(p, climbs, s.Dt) || Cuts(walk, p.Position, next, climbs, pass))
                     || CarriedPast(walk, p, to, dist, next, climbs, pass)
                     || AtFeet(p.Position, next);
             }
@@ -2349,7 +2355,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         if (offFloor)
         {
-            LeftUnderEnd(world, ref n, cold, ref s);
+            LeftUnderEnd(world, i, ref n, cold, ref s);
             return;
         }
 
@@ -2391,12 +2397,19 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// <summary>
     /// A walker at its path's end on X/Z but on another floor (under it or over it; the original's agent does not arrive there either) stands and
     /// asks for the whole way again from where it is, at most every <see cref="ProvisionalRepathSeconds"/> (engine choice: counted as arrived, a
-    /// follower that had walked off a ramp stood on the level below, under its leader, for good, <b>Observed</b> on #2051's save).
+    /// follower that had walked off a ramp stood on the level below, under its leader, for good, <b>Observed</b> on #2051's save). Each asking
+    /// counts as a blocked step's (<see cref="AsksAgainBlocked"/>), so one whose new path ends over it again is given up as a blocked walk is
+    /// (<see cref="DropBlocked"/>; <b>Observed</b>, #2202's load order, Sho-Battai: a turret guard under a wall's top whose mesh the turret cuts
+    /// was given a path that began on the top over it every 2 s, and stood there walking for good).
     /// </summary>
-    static void LeftUnderEnd(World world, ref CharacterHot n, CharacterCold cold, ref StepState s)
+    static void LeftUnderEnd(World world, int slot, ref CharacterHot n, CharacterCold cold, ref StepState s)
     {
         (s.Dir, s.Desired) = (Vector2.Zero, 0);
-        if (world.Tick >= cold.ProvisionalRepathTick) Reroute(world, ref n, cold, now: true);
+
+        bool asked = (n.Flags & (ushort)(MoveFlags.NeedPath | MoveFlags.Pending)) != 0;
+        if (asked || world.Tick < cold.ProvisionalRepathTick) return;
+
+        if (!AsksAgainBlocked(world, ref n, cold)) DropBlocked(world, slot, ref n, cold, n.Position.X, n.Position.Z);
     }
 
     /// <summary>
@@ -3187,6 +3200,22 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         float length2 = past.LengthSquared();
         return length2 >= dist * dist && length2 > ArriveRadius * ArriveRadius;
+    }
+
+    /// <summary>
+    /// How near a walker comes to a corner it may not cut (<see cref="Cuts"/>) before it turns for the next waypoint: <see cref="CornerReach"/>,
+    /// but where the next leg <paramref name="climbs"/> or drops, half its step of this tick, <see cref="StairCornerReach"/> at least and
+    /// <see cref="CornerReach"/> at most, so it cannot step past the corner without passing it. The path's corner at a stair's foot lies on the
+    /// edge the stair is entered by, and a walker turning from beside it crosses that edge's line past its end (engine choice; <b>Observed</b>,
+    /// #2202's load order, Sho-Battai's Storm House: turning 1.8 from the corner 4 before the stair's first step, a walker met the stair's side
+    /// 0.04 past the foot, slid along it on the floor and stood under its goal on the roof).
+    /// </summary>
+    static float CornerReachOf(in CharacterHot p, bool climbs, float dt)
+    {
+        if (!climbs) return CornerReach;
+
+        float step = MathF.Sqrt(p.Velocity.X * p.Velocity.X + p.Velocity.Z * p.Velocity.Z) * dt;
+        return Math.Clamp(step * 0.5f, StairCornerReach, CornerReach);
     }
 
     /// <summary>
