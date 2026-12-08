@@ -6694,3 +6694,51 @@ msgstr "Le modifiche si applicano subito. Clicca un numero per digitare un valor
 
 msgid "MEITOU MODE"
 msgstr "MODALITÀ MEITOU"
+
+msgid "Load"
+msgstr "Carica"
+
+msgid "Water"
+msgstr "Acqua"
+
+msgid "Exit"
+msgstr "Esci"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Cascate d'ombre morbide o ombre solari ray-traced per pixel."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "SSAO veloce in spazio schermo o GTAO preciso basato sull'orizzonte."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Sonde di luce ray-traced, o sonde con cache vicino alla telecamera."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Ombre di sole e lampade su terreno, edifici e personaggi."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Distanza massima delle ombre; zero disattiva le ombre."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Risoluzione delle texture d'ombra; più alta dà bordi più nitidi."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Ammorbidisce i bordi delle ombre con campioni di filtro extra."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Numero di suddivisioni di distanza delle ombre; più migliora la nitidezza."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Scurisce fessure, angoli e punti di contatto."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Luce ambientale riflessa da sonde ray-traced."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Edifici, rocce e personaggi bloccano la luce delle lampade (richiede ray tracing)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Ombre corte e nitide dove piccoli oggetti toccano le superfici."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Attenua la luce sui rilievi a sole basso evitando chiazze nette."

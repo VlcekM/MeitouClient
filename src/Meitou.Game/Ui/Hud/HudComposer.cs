@@ -255,7 +255,8 @@ internal sealed class HudComposer : IDisposable
             && !player.TitleOpen
             && !player.CharacterEditor.EditorOpen
             && !player.DialogueWindow.ConversationShown
-            && !player.Build.Active;
+            && !player.Build.Active
+            && !player.HideHudForSettings;
 
         if (!showHud && !EditOverlay.Active) return;
 

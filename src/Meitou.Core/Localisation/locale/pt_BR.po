@@ -7121,3 +7121,48 @@ msgstr "As alterações valem na hora. Clique em qualquer número para digitar u
 
 msgid "MEITOU MODE"
 msgstr "MODO MEITOU"
+
+msgid "Load"
+msgstr "Carregar"
+
+msgid "Exit"
+msgstr "Sair"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Cascatas de sombra suaves ou sombras solares com ray tracing por pixel."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "SSAO rápido em espaço de tela ou GTAO preciso baseado no horizonte."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Sondas de luz com ray tracing, ou sondas com cache próximo à câmera."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Sombras do sol e de lâmpadas em terreno, construções e personagens."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Distância máxima das sombras; zero desativa as sombras."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Resolução da textura de sombras; maior deixa as bordas mais nítidas."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Suaviza as bordas das sombras com amostras extras de filtro."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Número de divisões de distância das sombras; mais melhora a nitidez."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Escurece frestas, cantos e áreas de contato."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Luz ambiente rebatida por sondas de ray tracing."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Construções, rochas e personagens bloqueiam lâmpadas (requer ray tracing)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Sombras curtas e nítidas onde pequenos objetos tocam superfícies."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Suaviza a luz de relevo com sol baixo para evitar manchas duras."

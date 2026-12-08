@@ -6694,3 +6694,51 @@ msgstr "Los cambios se aplican al instante. Haz clic en un valor para escribir u
 
 msgid "MEITOU MODE"
 msgstr "MODO MEITOU"
+
+msgid "Load"
+msgstr "Cargar"
+
+msgid "Water"
+msgstr "Agua"
+
+msgid "Exit"
+msgstr "Salir"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Cascadas de sombras suaves o sombras solares por trazado de rayos por píxel."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "SSAO rápido en espacio de pantalla o GTAO preciso basado en horizonte."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Sondas de luz con trazado de rayos, o sondas con caché cercana a la cámara."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Sombras de sol y lámparas en terreno, edificios y personajes."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Distancia máxima de sombras; cero las desactiva."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Resolución de textura de sombras; más alta da bordes más nítidos."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Suaviza los bordes de las sombras con muestras de filtro adicionales."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Número de divisiones de distancia de sombras; más mejora la nitidez."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Oscurece grietas, esquinas y zonas de contacto."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Luz ambiental rebotada mediante sondas de trazado de rayos."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Edificios, rocas y personajes bloquean la luz de lámparas (requiere trazado de rayos)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Sombras cortas y nítidas donde objetos pequeños tocan superficies."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Suaviza la luz en relieve con sol bajo para evitar manchas bruscas."

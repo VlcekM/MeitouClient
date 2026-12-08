@@ -260,9 +260,9 @@ sealed class ScreenshotScenes(GameHost host)
     /// </summary>
     void StillPanel(string? panelName, VulkanDisplay display, GpuContext context, GpuTexture target, DebugOverlay? overlay, int w, int h)
     {
-        if (panelName == "settings" && overlay is not null)
+        if (panelName is not null && panelName.StartsWith("settings", StringComparison.OrdinalIgnoreCase) && overlay is not null)
         {
-            StillSettings(overlay, display, target, w, h, StillPicturePath(panelName));
+            StillSettings(panelName, overlay, display, target, w, h, StillPicturePath(panelName));
             return;
         }
         if (panelName == "trade" && !ShowcaseTrade()) return;
@@ -605,9 +605,10 @@ sealed class ScreenshotScenes(GameHost host)
     }
 
     /// <summary>
-    /// Captures a single settled screenshot of the Meitou Settings window (Graphics -> Lighting with Shadows open) into <paramref name="output"/>.
+    /// Captures settled screenshot(s) of the Meitou Settings window (<c>settings</c>, <c>settings:display</c>, <c>settings:faithful</c>, or
+    /// <c>settings:all</c> for all three views in one boot) into <paramref name="output"/>.
     /// </summary>
-    void StillSettings(DebugOverlay overlay, VulkanDisplay display, GpuTexture target, int w, int h, string output)
+    void StillSettings(string panelName, DebugOverlay overlay, VulkanDisplay display, GpuTexture target, int w, int h, string output)
     {
         var values = WorldFrame.CreateSettingsPanel(overlay, host.Gpu, host.Render,
             switches: WorldFrame.LiveSwitches(host.WorldOptions, () => host.Gpu, () => host.Camera, () => host.Render));
@@ -615,22 +616,63 @@ sealed class ScreenshotScenes(GameHost host)
             new Slider("Frame limit", 0, 360, () => 150, _ => { }, "0"),
             new UserConfig())
         { NoDiskWrites = true, ModFolders = host.Modding.EnabledModFolders };
-        menu.ShowGraphicsTab(0);
-        menu.Grouping.ShowcaseOpen("Shadows", "Ambient occlusion");
-        for (int f = 0; f < 40; f++)
+
+        void Capture(string path)
         {
-            host.FrameRunner.DrawWorld(w, h);
-            overlay.Target = target;
-            host.CameraSync.UpdateView(w, h);
-            host.Player.Draw(overlay, w, h);
-            menu.Draw(w, h);
-            display.EndFrame();
-            Thread.Sleep(10);
+            for (int f = 0; f < 35; f++)
+            {
+                host.FrameRunner.DrawWorld(w, h);
+                overlay.Target = target;
+                host.CameraSync.UpdateView(w, h);
+                host.Player.Draw(overlay, w, h);
+                menu.Draw(w, h);
+                display.EndFrame();
+                Thread.Sleep(10);
+            }
+
+            display.Context.Finish();
+            FramebufferCapture.SavePng(display.Context, target, path, w, h);
+            Console.WriteLine($"saved     {Path.GetFullPath(path)}");
         }
 
-        display.Context.Finish();
-        FramebufferCapture.SavePng(display.Context, target, output, w, h);
-        Console.WriteLine($"saved     {Path.GetFullPath(output)}");
+        if (panelName.Equals("settings:all", StringComparison.OrdinalIgnoreCase))
+        {
+            string dir = Path.GetDirectoryName(output) ?? "";
+            string stem = Path.GetFileNameWithoutExtension(output);
+
+            menu.Visible = true;
+            menu.Navigate(0);
+            Capture(Path.Combine(dir, $"{stem}-display.png"));
+
+            menu.ShowGraphicsTab(0);
+            menu.Grouping.ShowcaseOpen("Shadows", "Ambient occlusion");
+            Capture(Path.Combine(dir, $"{stem}-graphics-meitou.png"));
+
+            menu.LookPresets.SetFaithful(true);
+            menu.ShowGraphicsTab(0);
+            menu.Grouping.ShowcaseOpen("Shadows");
+            Capture(Path.Combine(dir, $"{stem}-graphics-faithful.png"));
+            return;
+        }
+
+        if (panelName.Equals("settings:display", StringComparison.OrdinalIgnoreCase))
+        {
+            menu.Visible = true;
+            menu.Navigate(0);
+        }
+        else if (panelName.Equals("settings:faithful", StringComparison.OrdinalIgnoreCase))
+        {
+            menu.LookPresets.SetFaithful(true);
+            menu.ShowGraphicsTab(0);
+            menu.Grouping.ShowcaseOpen("Shadows");
+        }
+        else
+        {
+            menu.ShowGraphicsTab(0);
+            menu.Grouping.ShowcaseOpen("Shadows", "Ambient occlusion");
+        }
+
+        Capture(output);
     }
 
     /// <summary>

@@ -6694,3 +6694,51 @@ msgstr "Änderungen wirken sofort. Auf eine Reglerzahl klicken, um einen Wert ei
 
 msgid "MEITOU MODE"
 msgstr "MEITOU-MODUS"
+
+msgid "Load"
+msgstr "Laden"
+
+msgid "Water"
+msgstr "Wasser"
+
+msgid "Exit"
+msgstr "Beenden"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Weiche Schattenkaskaden oder pixelgenaue Raytracing-Sonnenschatten."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "Schnelles Screen-Space-SSAO oder präzises horizontbasiertes GTAO."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Raytracing-Lichtproben oder Proben mit kameranahem Detail-Cache."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Sonnen- und Lampenschatten über Gelände, Gebäude und Charaktere."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Maximale Schattendistanz; null schaltet Schatten ab."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Auflösung der Schattentextur; höher ergibt schärfere Kanten."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Glättet Schattenkanten mit zusätzlichen Filterproben."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Anzahl der Schatten-Distanzstufen; mehr erhöht die Schärfe."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Dunkelt Spalten, Ecken und Kontaktstellen ab."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Reflektiertes Umgebungslicht aus Raytracing-Lichtproben."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Gebäude, Felsen und Charaktere blockieren Lampenlicht (erfordert Raytracing)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Kurze scharfe Schatten, wo kleine Objekte Flächen berühren."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Mildert Relieflicht bei tief stehender Sonne gegen harte Flecken."

@@ -17,7 +17,7 @@ sealed class SettingsMenuArt
     /// <summary>
     /// The texture name prefix of the surfaces (versioned).
     /// </summary>
-    public static string SurfacePrefix => Prefix + "v3:";
+    public static string SurfacePrefix => Prefix + "v6:";
 
     /// <summary>
     /// The window plate's pixels per UI unit; it is drawn nine-sliced, <see cref="WindowBorder"/> pixels per edge (shadow margin + corner radius).
@@ -27,7 +27,7 @@ sealed class SettingsMenuArt
     /// <summary>
     /// The window plate's nine-slice border in pixels.
     /// </summary>
-    public const int WindowBorder = (int)((16 + 10) * WindowDensity);
+    public const int WindowBorder = (int)((16 + 6) * WindowDensity);
 
     /// <summary>
     /// The picture under the luckyren Mode setting: <c>assets/luckyren-mode.png</c>, embedded; <c>ImageTexture</c> name.
@@ -42,11 +42,11 @@ sealed class SettingsMenuArt
         if (!meitou || painter.HasTexture(SurfacePrefix + "button")) return;
 
         var atlas = uiAtlas() ?? throw new FileNotFoundException("Kenshi_UI.png not found or unreadable.");
-        painter.SetImage(SurfacePrefix + "button", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.7f), srgb: false);
-        painter.SetImage(SurfacePrefix + "button-hover", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.85f), srgb: false);
-        painter.SetImage(SurfacePrefix + "button-selected", MenuArt.Plate(atlas, new(741, 766, 118, 45), 160, 40, 1, 0.85f), srgb: false);
-        painter.SetImage(SurfacePrefix + "paper", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1), srgb: false);
-        painter.SetImage(SurfacePrefix + "paper-hover", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1.1f), srgb: false);
+        painter.SetImage(SurfacePrefix + "button", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.76f, cornerRadius: 0), srgb: false);
+        painter.SetImage(SurfacePrefix + "button-hover", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.92f, cornerRadius: 0), srgb: false);
+        painter.SetImage(SurfacePrefix + "button-selected", MenuArt.Plate(atlas, new(741, 766, 118, 45), 160, 40, 1, 0.88f, cornerRadius: 0), srgb: false);
+        painter.SetImage(SurfacePrefix + "paper", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1, cornerRadius: 4), srgb: false);
+        painter.SetImage(SurfacePrefix + "paper-hover", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1.1f, cornerRadius: 4), srgb: false);
 
         // A fifth of the 1120x720 window, same aspect, so the stretched rust keeps its proportions.
         painter.SetImage(

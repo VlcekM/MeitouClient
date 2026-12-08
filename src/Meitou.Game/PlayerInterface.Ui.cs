@@ -61,6 +61,11 @@ sealed partial class PlayerInterface
     internal bool SettingsOpen;
 
     /// <summary>
+    /// The game HUD is hidden while the Settings window is docked on the Graphics tab so the live world shows unobstructed.
+    /// </summary>
+    internal bool HideHudForSettings;
+
+    /// <summary>
     /// Closes the settings panel (the original's options panel) for Esc's close-all; set by the panel when it opens.
     /// </summary>
     /// <summary>
@@ -1016,8 +1021,8 @@ sealed partial class PlayerInterface
     internal IReadOnlyList<UiControl> ArrangeUi()
     {
         SyncScreens();
-        // The conversation panel covers the HUD bar (engine reading of its layout).
-        bool hud = !TitleOpen && !CharacterEditor.EditorOpen && !DialogueWindow.ConversationShown;
+        // The conversation panel covers the HUD bar (engine reading of its layout); Graphics settings also hides the HUD for live preview.
+        bool hud = !TitleOpen && !CharacterEditor.EditorOpen && !DialogueWindow.ConversationShown && !HideHudForSettings;
         TownPanel.SyncTownPanel(hud);
         if (!TitleOpen) TitleMenu.ReleaseTitleLogo();
         var controls = ArrangedBase(hud);

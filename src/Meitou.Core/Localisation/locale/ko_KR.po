@@ -6691,3 +6691,51 @@ msgstr "변경 사항은 즉시 적용됩니다. 슬라이더 숫자를 클릭�
 
 msgid "MEITOU MODE"
 msgstr "MEITOU 모드"
+
+msgid "Load"
+msgstr "불러오기"
+
+msgid "Water"
+msgstr "물"
+
+msgid "Exit"
+msgstr "종료"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "부드러운 캐스케이드 그림자 또는 픽셀별 레이 트레이싱 태양 그림자."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "빠른 화면 공간 SSAO 또는 정확한 지평선 기반 GTAO."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "레이 트레이싱 광원 프로브 또는 카메라 근접 캐시 포함 프로브."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "지형, 건물, 캐릭터에 드리우는 태양 및 램프 그림자."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "최대 그림자 표시 거리. 0이면 그림자를 끕니다."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "그림자 텍스처 해상도. 높을수록 경계가 선명해집니다."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "추가 필터 샘플로 그림자 경계를 부드럽게 합니다."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "그림자 거리 분할 수. 많을수록 선명도가 높아집니다."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "틈새, 모서리, 접촉 부위에 음영을 더합니다."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "레이 트레이싱 광원 프로브의 간접 반사광."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "건물, 바위, 캐릭터가 램프 빛을 가립니다(레이 트레이싱 필요)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "작은 물체가 표면에 닿는 곳의 짧고 선명한 그림자."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "낮은 태양 각도에서 요철 조명을 부드럽게 하여 거친 얼룩을 줄입니다."

@@ -39,11 +39,11 @@ static class MenuArt
     /// line, 1px faint line, 10px wear), corners rounded to 10, over a drop shadow (6 down, ~14 soft, 55% black) in a margin of
     /// <paramref name="margin"/> pixels.
     /// </summary>
-    public static RgbaImage Card(RgbaImage atlas, UiRect paper, int width, int height, float s, float margin, float bright)
+    public static RgbaImage Card(RgbaImage atlas, UiRect paper, int width, int height, float s, float margin, float bright, float cornerRadius = 10)
     {
         int m = (int)MathF.Ceiling(margin), w = width + 2 * m, h = height + 2 * m;
         var image = new RgbaImage(w, h);
-        float radius = 10 * s;
+        float radius = cornerRadius * s;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -74,10 +74,10 @@ static class MenuArt
     /// A plate button (kit .mt-btn): the 9-slice skin (6-pixel slices) stretched to size at <paramref name="bright"/> brightness, corners rounded to
     /// 7.
     /// </summary>
-    public static RgbaImage Plate(RgbaImage atlas, UiRect skin, int width, int height, float s, float bright)
+    public static RgbaImage Plate(RgbaImage atlas, UiRect skin, int width, int height, float s, float bright, float cornerRadius = 7)
     {
         var image = new RgbaImage(width, height);
-        float slice = 6 * s, radius = 7 * s;
+        float slice = 6 * s, radius = cornerRadius * s;
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
             {
@@ -231,8 +231,8 @@ static class MenuArt
             for (int x = 0; x < image.Width; x++)
             {
                 float px = x + 0.5f - margin, py = y + 0.5f - margin;
-                float distance = RoundedDistance(px, py, width, height, 10 * s);
-                float shadow = 0.55f * Smooth(1 - Math.Clamp((RoundedDistance(px, py - 6 * s, width, height, 10 * s) + 3 * s) / (14 * s), 0, 1));
+                float distance = RoundedDistance(px, py, width, height, 6 * s);
+                float shadow = 0.55f * Smooth(1 - Math.Clamp((RoundedDistance(px, py - 6 * s, width, height, 6 * s) + 3 * s) / (14 * s), 0, 1));
 
                 // Seamless mirrored tiling of the 200x510 rust sheet at its native aspect ratio (zero horizontal stretch)
                 float u = MirrorTile(px, 80f * s);

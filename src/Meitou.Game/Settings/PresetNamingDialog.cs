@@ -48,10 +48,11 @@ sealed class PresetNamingDialog(SettingsMenu menu)
     {
         menu.Hits.Clear();
         menu.Canvas.Rect(menu.Bounds, new(8 / 255f, 6 / 255f, 5 / 255f, 0.8f));
-        menu.Canvas.Surface(menu.Canvas.R(290, 230, 540, 236), "window");
-        menu.Canvas.Text("Save as a new preset", menu.Canvas.R(316, 244, 488, 30), 20, SettingsCanvas.LightInk);
-        menu.Canvas.Text("Name", menu.Canvas.R(316, 282, 488, 18), 12, SettingsCanvas.MainInk);
-        var box = menu.Canvas.R(316, 302, 488, 32);
+        float dx = (menu.WindowWidth - 540) / 2, dy = (menu.WindowHeight - 236) / 2;
+        menu.Canvas.Surface(menu.Canvas.R(dx, dy, 540, 236), "window");
+        menu.Canvas.Text("Save as a new preset", menu.Canvas.R(dx + 26, dy + 14, 488, 30), 20, SettingsCanvas.LightInk);
+        menu.Canvas.Text("Name", menu.Canvas.R(dx + 26, dy + 52, 488, 18), 12, SettingsCanvas.MainInk);
+        var box = menu.Canvas.R(dx + 26, dy + 72, 488, 32);
         menu.Canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.95f));
         menu.Canvas.Rect(box with { Y = box.Y + box.Height - menu.Scale, Height = menu.Scale }, SettingsCanvas.Brass with { W = 0.6f });
         var editAt = box with { X = box.X + 8 * menu.Scale, Width = box.Width - 16 * menu.Scale };
@@ -65,9 +66,9 @@ sealed class PresetNamingDialog(SettingsMenu menu)
                 ["SelectionStart"] = "0",
                 ["SelectionLength"] = "0",
             }, Vector4.Zero, SettingsCanvas.LightInk, Pickable: false));
-        menu.Canvas.Text(LookSummary(), menu.Canvas.R(316, 342, 488, 40), 12, SettingsCanvas.MutedInk, "Left Top", wrap: true);
-        menu.Canvas.Button("Cancel", menu.Canvas.R(500, 418, 138, 32), () => Open = false);
-        menu.Canvas.Button("Save preset", menu.Canvas.R(650, 418, 154, 32), Finish, primary: true);
+        menu.Canvas.Text(LookSummary(), menu.Canvas.R(dx + 26, dy + 112, 488, 40), 12, SettingsCanvas.MutedInk, "Left Top", wrap: true);
+        menu.Canvas.Button("Cancel", menu.Canvas.R(dx + 210, dy + 188, 138, 32), () => Open = false);
+        menu.Canvas.Button("Save preset", menu.Canvas.R(dx + 360, dy + 188, 154, 32), Finish, primary: true);
     }
 
     /// <summary>

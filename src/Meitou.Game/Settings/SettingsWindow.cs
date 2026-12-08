@@ -75,9 +75,9 @@ sealed class SettingsWindow(SettingsMenu menu)
     internal float Opacity => Math.Clamp(menu.Config.SettingsOpacity, UserConfig.MinSettingsOpacity, 1);
 
     /// <summary>
-    /// The full-screen backdrop's alpha: 0.64 at full opacity, fading out to 0 at 35% opacity so the live world shows through.
+    /// The full-screen backdrop's alpha: 0.64 at full opacity, fading out to 0 at 35% opacity or when docked on Graphics so the live world shows unobstructed.
     /// </summary>
-    internal float BackdropAlpha => 0.64f * Math.Clamp((Opacity - 0.35f) / 0.65f, 0, 1);
+    internal float BackdropAlpha => 0.64f * Math.Clamp((Opacity - 0.35f) / 0.65f, 0, 1) * (1f - menu.Dock);
 
     /// <summary>
     /// The opacity slider (25% to 100%, in 5% steps, default 100%).
@@ -117,6 +117,7 @@ sealed class SettingsWindow(SettingsMenu menu)
         menu.Focus = -1;
 
         if (menu.MenuOpen) menu.Player.SetSettingsOpen(!value);
+        menu.SyncHudVisibility();
     }
 
     #endregion
@@ -129,12 +130,19 @@ sealed class SettingsWindow(SettingsMenu menu)
     /// </summary>
     internal UiRect Place(int width, int height, float scale, float slideOffset)
     {
-        float w = MathF.Round(1120 * scale), h = MathF.Round(720 * scale);
+        float w = MathF.Round(menu.WindowWidth * scale), h = MathF.Round(menu.WindowHeight * scale);
         float centerX = (width - w) / 2, centerY = (height - h) / 2;
-        float x = Math.Clamp(centerX + _offset.X * scale, 0, Math.Max(0, width - w));
-        float y = Math.Clamp(centerY + _offset.Y * scale, 0, Math.Max(0, height - h));
+        float freeX = Math.Clamp(centerX + _offset.X * scale, 0, Math.Max(0, width - w));
+        float freeY = Math.Clamp(centerY + _offset.Y * scale, 0, Math.Max(0, height - h));
 
-        if (!Minimized && scale > 0) _offset = new((x - centerX) / scale, (y - centerY) / scale);
+        float dock = menu.Dock;
+        if (!Minimized && dock <= 0.001f && scale > 0) _offset = new((freeX - centerX) / scale, (freeY - centerY) / scale);
+
+        float dockMargin = MathF.Round(14 * scale);
+        float dockX = Math.Clamp(dockMargin, 0, Math.Max(0, width - w));
+        float dockY = Math.Clamp(dockMargin, 0, Math.Max(0, height - h));
+        float x = freeX + (dockX - freeX) * dock;
+        float y = freeY + (dockY - freeY) * dock;
 
         float barW = MathF.Round(MinimizedWidth * scale), barH = MathF.Round(MinimizedHeight * scale);
         float barX = Math.Clamp(centerX + _offset.X * scale, 0, Math.Max(0, width - barW));
@@ -153,7 +161,9 @@ sealed class SettingsWindow(SettingsMenu menu)
     /// </summary>
     internal bool BeginDrag(Vector2 at)
     {
-        var bar = Minimized ? MinimizedBounds : menu.Canvas.R(0, 0, 1120, HeaderHeight);
+        if (menu.GraphicsDocked) return false;
+
+        var bar = Minimized ? MinimizedBounds : menu.Canvas.R(0, 0, menu.WindowWidth, HeaderHeight);
         if (!bar.Contains(at.X, at.Y)) return false;
 
         long now = Stopwatch.GetTimestamp();
@@ -212,10 +222,11 @@ sealed class SettingsWindow(SettingsMenu menu)
     {
         var canvas = menu.Canvas;
         var slider = OpacitySlider;
+        float w = menu.WindowWidth;
 
-        canvas.Text("Opacity", canvas.R(554, 10, 58, 24), 11, SettingsCanvas.MutedInk, "Right VCenter");
+        canvas.Text("Opacity", canvas.R(w - 566, 10, 58, 24), 11, SettingsCanvas.MutedInk, "Right VCenter");
 
-        var track = canvas.R(620, 21, 82, 4);
+        var track = canvas.R(w - 500, 21, 82, 4);
         canvas.Rect(track, new(10 / 255f, 8 / 255f, 7 / 255f, 0.90f));
         canvas.Rect(track with { Width = track.Width * slider.Fraction }, SettingsCanvas.LightInk with { W = 0.72f });
 
@@ -224,9 +235,9 @@ sealed class SettingsWindow(SettingsMenu menu)
         canvas.Rect(knob, SettingsCanvas.LightInk);
 
         string percent = ((int)MathF.Round(Opacity * 100)).ToString(CultureInfo.InvariantCulture) + "%";
-        canvas.Text(percent, canvas.R(706, 10, 40, 24), 11, SettingsCanvas.MainInk, "Right VCenter", translate: false);
+        canvas.Text(percent, canvas.R(w - 414, 10, 40, 24), 11, SettingsCanvas.MainInk, "Right VCenter", translate: false);
 
-        var hit = canvas.R(614, 10, 94, 24);
+        var hit = canvas.R(w - 506, 10, 94, 24);
         menu.Hits.Add(new(hit, () => { }, slider, track, "Opacity"));
     }
 
@@ -236,7 +247,7 @@ sealed class SettingsWindow(SettingsMenu menu)
     void DrawMinimizeButton()
     {
         var canvas = menu.Canvas;
-        var at = canvas.R(1030, 6, 31, 32);
+        var at = canvas.R(menu.WindowWidth - 90, 6, 31, 32);
         bool hovered = at.Contains(menu.Pointer.X, menu.Pointer.Y);
 
         canvas.Surface(at, "button", hovered && menu.PointerDown, hovered);

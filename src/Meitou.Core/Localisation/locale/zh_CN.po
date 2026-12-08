@@ -7518,3 +7518,48 @@ msgstr "更改会立即生效。点击滑块数值可直接输入精确数字。
 
 msgid "MEITOU MODE"
 msgstr "MEITOU 模式"
+
+msgid "Load"
+msgstr "读取"
+
+msgid "Exit"
+msgstr "退出"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "柔和级联阴影，或逐像素光线追踪太阳阴影。"
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "快速的屏幕空间 SSAO，或更精准的地平线 GTAO。"
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "光线追踪光照探针，或带相机近处缓存的探针。"
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "地形、建筑与角色上的太阳及灯光阴影。"
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "阴影最大绘制距离；设为 0 可关闭阴影。"
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "阴影贴图分辨率；越高边缘越锐利。"
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "通过更多滤波采样柔化阴影边缘。"
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "阴影距离级联分段数；越多越清晰。"
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "加深缝隙、角落与物体接触处的阴影。"
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "来自光线追踪探针的间接反射环境光。"
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "建筑、岩石和角色会遮挡灯光（需要光线追踪）。"
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "小物体接触表面时的短而锐利的阴影。"
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "柔化低太阳角度下的凹凸光照，避免出现生硬色块。"

@@ -6697,3 +6697,51 @@ msgstr "Изменения применяются сразу. Нажмите н�
 
 msgid "MEITOU MODE"
 msgstr "РЕЖИМ MEITOU"
+
+msgid "Load"
+msgstr "Загрузить"
+
+msgid "Water"
+msgstr "Вода"
+
+msgid "Exit"
+msgstr "Выход"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Мягкие каскады теней или попиксельная трассировка солнечных теней."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "Быстрый экранный SSAO или точный горизонтный GTAO."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Световые зонды с трассировкой лучей или зонды с кэшем у камеры."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Тени от солнца и ламп на рельефе, зданиях и персонажах."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Максимальная дальность теней; ноль отключает тени."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Разрешение текстур теней; выше делает края чётче."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Смягчает края теней дополнительными выборками фильтра."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Число каскадов теней; больше повышает чёткость."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Затемняет щели, углы и места соприкосновения."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Отражённый рассеянный свет от зондов трассировки лучей."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Здания, скалы и персонажи перекрывают свет ламп (нужна трассировка)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Короткие чёткие тени в местах касания мелких объектов."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Смягчает освещение рельефа при низком солнце без резких пятен."

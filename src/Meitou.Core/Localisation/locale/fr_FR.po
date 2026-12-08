@@ -6694,3 +6694,51 @@ msgstr "Les changements s'appliquent en direct. Cliquez sur un nombre pour saisi
 
 msgid "MEITOU MODE"
 msgstr "MODE MEITOU"
+
+msgid "Load"
+msgstr "Charger"
+
+msgid "Water"
+msgstr "Eau"
+
+msgid "Exit"
+msgstr "Quitter"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "Cascades d'ombres douces ou ombres solaires ray-tracées par pixel."
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "SSAO rapide à l'écran ou GTAO précis basé sur l'horizon."
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "Sondes lumineuses ray-tracées, ou sondes avec cache proche de la caméra."
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "Ombres du soleil et des lampes sur le terrain, les bâtiments et les personnages."
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "Distance maximale d'affichage des ombres ; zéro les désactive."
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "Résolution des textures d'ombre ; plus élevée affine les contours."
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "Adoucit les bords d'ombre avec davantage d'échantillons de filtrage."
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "Nombre de tranches de distance d'ombre ; plus améliore la netteté."
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "Assombrit les crevasses, les coins et les zones de contact."
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "Lumière ambiante rebondie issue des sondes ray-tracées."
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "Bâtiments, rochers et personnages bloquent les lampes (ray tracing requis)."
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "Ombres courtes et nettes au contact des petits objets."
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "Adoucit l'éclairage du relief en lumière rasante pour éviter les taches."

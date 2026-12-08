@@ -6691,3 +6691,51 @@ msgstr "変更は即座に反映されます。数値をクリックして正確
 
 msgid "MEITOU MODE"
 msgstr "MEITOUモード"
+
+msgid "Load"
+msgstr "ロード"
+
+msgid "Water"
+msgstr "水面"
+
+msgid "Exit"
+msgstr "終了"
+
+msgid "Soft shadow cascades or per-pixel ray-traced sun shadows."
+msgstr "ソフトカスケード影、またはピクセル単位のレイトレース太陽光影。"
+
+msgid "Fast screen-space SSAO or accurate horizon-based GTAO."
+msgstr "高速なスクリーンスペースSSAO、または高精度なホライズンGTAO。"
+
+msgid "Ray-traced light probes, or probes with a near-camera cache."
+msgstr "レイトレース光プローブ、またはカメラ近傍キャッシュ付きプローブ。"
+
+msgid "Sun and lamp shadows across terrain, buildings and characters."
+msgstr "地形・建物・キャラクターに落ちる太陽光とランプの影。"
+
+msgid "Maximum shadow draw distance; zero disables shadows."
+msgstr "影の最大描画距離。0で影を無効化します。"
+
+msgid "Shadow texture resolution; higher gives sharper edges."
+msgstr "影テクスチャの解像度。高いほど輪郭が鮮明になります。"
+
+msgid "Softens shadow edges with extra filter samples."
+msgstr "追加サンプルで影の輪郭を滑らかにします。"
+
+msgid "Number of shadow distance splits; more improves sharpness."
+msgstr "影の距離分割数。多いほど近景から遠景まで鮮明になります。"
+
+msgid "Darkens crevices, corners and contact areas."
+msgstr "隙間や角、接地部分に自然な陰影を加えます。"
+
+msgid "Bounced ambient light from ray-traced light probes."
+msgstr "レイトレース光プローブによる間接反射光。"
+
+msgid "Buildings, rocks and characters block lamp light (needs ray tracing)."
+msgstr "建物・岩・キャラクターがランプの光を遮ります（レイトレーシング必須）。"
+
+msgid "Short sharp shadows where small objects meet surfaces."
+msgstr "小さな物体が面に接する部分の短く鮮明な影。"
+
+msgid "Softens bump lighting at low sun angles to avoid harsh patches."
+msgstr "低い太陽角度での凹凸の明暗むらを和らげます。"

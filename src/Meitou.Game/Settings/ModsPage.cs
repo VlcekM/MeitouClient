@@ -166,6 +166,16 @@ sealed class ModsPage(SettingsMenu menu)
     #region Drawing
 
     /// <summary>
+    /// The compact mods summary text (e.g. "Mods: 0 loaded"), or null when no mod report is loaded.
+    /// </summary>
+    internal string? FooterSummary => menu.Player.TitleMenu.Mods?.Summary;
+
+    /// <summary>
+    /// Whether the loaded mod report has any data problems.
+    /// </summary>
+    internal bool HasProblems => (menu.Player.TitleMenu.Mods?.Problems ?? 0) > 0;
+
+    /// <summary>
     /// The summary line under the version text, left of the page buttons' divider; a click opens the MODS page.
     /// </summary>
     internal void DrawModsSummary()

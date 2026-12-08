@@ -260,7 +260,7 @@ sealed class SettingsSearch(SettingsMenu menu)
     internal void DrawBox()
     {
         var canvas = menu.Canvas;
-        var box = canvas.R(758, 9, 262, 26);
+        var box = canvas.R(menu.WindowWidth - 362, 9, 262, 26);
         bool lit = Focused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
         canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.94f));
         float line = MathF.Max(1, MathF.Round(menu.Scale));

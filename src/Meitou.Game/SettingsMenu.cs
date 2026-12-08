@@ -123,9 +123,46 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal bool MenuOpen, ResetPending;
     /// <summary>
-    /// The page shown (<see cref="Pages"/>), the Graphics tab, and the row the keys focus (-1: none).
+    /// The page shown (<see cref="Pages"/>), the Graphics tab, the last non-Graphics page (for returning from docked Graphics), and the row the keys
+    /// focus (-1: none).
     /// </summary>
     internal int Page, GraphicsPage, Focus = -1;
+    /// <summary>
+    /// The page to return to when leaving the docked Graphics view.
+    /// </summary>
+    int _lastNonGraphicsPage;
+    /// <summary>
+    /// The window's current logical height (720 when centered; stretches to viewport height when docked on Graphics).
+    /// </summary>
+    internal float WindowHeight { get; private set; } = 720;
+    /// <summary>
+    /// Whether the Graphics live-preview docked layout is active (hides the HUD and nav sidebar, docks the panel on the left).
+    /// </summary>
+    internal bool GraphicsDocked => Page == GraphicsPageIndex && !Search.Active && !Window.Minimized;
+    /// <summary>
+    /// Eased dock progress (0: full centered window with sidebar; 1: left-docked Graphics panel without sidebar).
+    /// </summary>
+    internal float Dock => MenuMotion.Ease(Motion.DockProgress);
+    /// <summary>
+    /// Current logical window width (1120 centered, 928 when sidebar is docked away).
+    /// </summary>
+    internal float WindowWidth => 1120 - 192 * Dock;
+    /// <summary>
+    /// Horizontal offset applied to content-column coordinates (0 centered, -192 when sidebar is hidden).
+    /// </summary>
+    internal float ContentOffset => -192 * Dock;
+    /// <summary>
+    /// Top logical Y of the footer bar.
+    /// </summary>
+    internal float FooterTop => WindowHeight - 48;
+    /// <summary>
+    /// Bottom logical Y of the scrolled settings list viewport.
+    /// </summary>
+    internal float ViewportBottom => FooterTop - 6;
+    /// <summary>
+    /// Syncs <see cref="PlayerInterface.HideHudForSettings"/> so the game HUD hides cleanly whenever Graphics settings is active.
+    /// </summary>
+    internal void SyncHudVisibility() => Player.HideHudForSettings = MenuOpen && GraphicsDocked;
     /// <summary>
     /// The page's scroll (shown and aimed at), its limit, and the window's scale (1 at 1120 × 720).
     /// </summary>
@@ -351,12 +388,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             {
                 Window.SetMinimized(false);
                 Motion.LastFrameAt = 0;
+                Motion.DockProgress = GraphicsDocked ? 1f : 0f;
                 Player.SetSettingsOpen(true);
                 Player.CloseOptions = () => Visible = false;
+                SyncHudVisibility();
             }
             else
             {
                 Window.SetMinimized(false);
+                SyncHudVisibility();
                 save();
             }
         }
@@ -387,12 +427,14 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     internal void ShowGraphicsTab(int tab)
     {
         Visible = true;
-        Page = 1;
+        Page = GraphicsPageIndex;
         GraphicsPage = tab;
         ActiveChoice = null;
         PresetNaming.Open = false;
         Search.Clear();
         ScrollOffset = ScrollTarget = 0;
+        Motion.DockProgress = 1f;
+        SyncHudVisibility();
     }
 
     /// <summary>
@@ -412,6 +454,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal void Navigate(int next)
     {
+        if (Page != GraphicsPageIndex && next == GraphicsPageIndex) _lastNonGraphicsPage = Page;
+        else if (next != GraphicsPageIndex) _lastNonGraphicsPage = next;
+
         Page = next;
         ScrollOffset = ScrollTarget = 0;
         Motion.ContentProgress = 0;
@@ -420,6 +465,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Rebinding = null;
         Notice = "";
         Search.Clear();
+        SyncHudVisibility();
     }
 
     /// <summary>
@@ -693,14 +739,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     static readonly (string Choice, int First, string Label, string[] Options, string Hint, string Section)[] Techniques =
     [
         (WorldFrame.SunShadowsChoice, 2, "Sun shadow technique", ["Soft cascades", "Ray traced"],
-            "Soft cascaded maps to the horizon, or a ray to the sun from every pixel: as sharp as the caster is close, grass shadows too "
-                + "(needs ray tracing).",
+            "Soft shadow cascades or per-pixel ray-traced sun shadows.",
             "Lighting"),
         (WorldFrame.OcclusionChoice, 1, "Ambient occlusion technique", ["SSAO", "GTAO"],
-            "SSAO is a cheap estimate; GTAO measures how much sky each pixel sees and keeps the colour of the light bounced in corners. Costs more.",
+            "Fast screen-space SSAO or accurate horizon-based GTAO.",
             "Lighting"),
         (WorldFrame.GiChoice, 1, "Indirect light technique", ["Probes", "Probes and cache"],
-            "Ray-traced probes, or the probes moved out of walls with a fine cache of traced rays near the camera.", "Lighting"),
+            "Ray-traced light probes, or probes with a near-camera cache.", "Lighting"),
     ];
     /// <summary>
     /// The technique each effect had when it was last on (this session), by its choice: turning the effect back on returns to it.
@@ -999,13 +1044,36 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The sun shadows' master switch, the head of the Shadows feature (the lamps' and the contact shadows are under it): off, the game's cascades,
-    /// or Meitou's (their technique is the row under it).
+    /// Original Kenshi graphics sliders kept visible when the Faithful look is selected (uncapped, with Faithful default range markers).
+    /// </summary>
+    static readonly HashSet<string> FaithfulGraphicsSliders =
+    [
+        WorldFrame.SunShadowsChoice, WorldFrame.ShadowDistanceSlider, WorldFrame.ShadowMapSlider,
+        WorldFrame.WaterReflectionSlider, WorldFrame.ReflectionRangeSlider,
+        WorldFrame.TerrainErrorSlider, WorldFrame.MaterialDistanceSlider,
+        WorldFrame.FoliageDistanceSlider, WorldFrame.FoliageLodSlider, WorldFrame.GrassDistanceSlider, WorldFrame.GrassDensitySlider,
+        WorldFrame.ObjectDistanceSlider, WorldFrame.DistantTownsSlider, WorldFrame.ObjectLodSlider,
+        WorldFrame.CharacterDistanceSlider,
+        WorldFrame.ParticleSliders[0], WorldFrame.ParticleSliders[1], WorldFrame.HazeDistanceSlider,
+    ];
+
+    /// <summary>
+    /// Indices into <see cref="GraphicsPages"/> that hold Faithful (base Kenshi) graphics settings (omitting Meitou-only Colour, Post FX, Interface).
+    /// </summary>
+    static readonly int[] FaithfulGraphicsTabs = [0, 1, 2, 3, 4, 5, 6];
+
+    /// <summary>
+    /// The sun shadows' master switch, the head of the Shadows feature: Off | On in Faithful look, or Off | Faithful | Meitou in Meitou look.
     /// </summary>
     Entry SunShadowsRow(Slider choice)
     {
-        const string hint = "The sun's shadows: off, the game's cascades, or Meitou's, soft and to the horizon or ray traced. "
-            + "The lamps' shadows are inside.";
+        const string hint = "Sun and lamp shadows across terrain, buildings and characters.";
+        if (LookPresets.FaithfulLook)
+        {
+            var faithfulShadows = new Choice(() => ["Off", "On"], () => choice.Get() >= 0.5f ? 1 : 0, i => choice.Set(i == 0 ? 0 : 1));
+            return new("Shadows", hint, Segmented: true, Choice: faithfulShadows, Raw: choice.Label);
+        }
+
         var shadows = new Choice(() => ["Off", "Faithful", "Meitou"], () => Math.Min((int)MathF.Round(choice.Get()), 2), i => SetEffect(choice, 2, i));
 
         return new("Shadows", hint, Segmented: true, Choice: shadows, Raw: choice.Label);
@@ -1116,20 +1184,24 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     List<Entry> GraphicsRows(string section)
     {
         var changes = LookPresets.LookChanges();
-        var result = Values.Toggles
-            .Where(toggle => ToggleSection(toggle.Label) == section && ShownSwitch(toggle.Label))
-            .OrderBy(toggle => LauncherSchema.Order(SwitchKey(toggle.Label)))
-            .Select(toggle => LookSwitchRow(toggle, changes))
-            .Concat(Values.Sliders
-                .Where(s => GraphicsSliderShown(s, section))
-                .OrderBy(s => LauncherSchema.Order(s.Label))
-                .Select(s => LookSliderRow(s, changes)))
-            .Concat(TechniqueRows(section))
+        bool faithfulLook = LookPresets.FaithfulLook;
+        var switches = faithfulLook
+            ? Enumerable.Empty<Entry>()
+            : Values.Toggles
+                .Where(toggle => ToggleSection(toggle.Label) == section && ShownSwitch(toggle.Label))
+                .OrderBy(toggle => LauncherSchema.Order(SwitchKey(toggle.Label)))
+                .Select(toggle => LookSwitchRow(toggle, changes));
+        var sliders = Values.Sliders
+            .Where(s => GraphicsSliderShown(s, section) && (!faithfulLook || FaithfulGraphicsSliders.Contains(s.Label)))
+            .OrderBy(s => LauncherSchema.Order(s.Label))
+            .Select(s => LookSliderRow(s, changes));
+        var result = switches
+            .Concat(sliders)
+            .Concat(faithfulLook ? [] : TechniqueRows(section))
             .ToList();
 
-        // Graphics > Characters, in the Skin feature: after the switch, one row per person race of the loaded data (mods too), on or off against its
-        // default.
-        if (section == "Characters")
+        // Graphics > Characters, in the Skin feature (Meitou look only): one row per person race of the loaded data (mods too).
+        if (section == "Characters" && !faithfulLook)
         {
             foreach (var (id, name, byDefault) in SkinRaceList)
             {
@@ -1960,6 +2032,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         if (!Visible || Player.SettingsPainter is not { } painter) return;
 
+        SyncHudVisibility();
         Motion.AdvanceMotion();
         Art.Ensure(painter, Canvas.Meitou, Player.UiAtlas);
         PlaceWindow(width, height);
@@ -1993,103 +2066,120 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The window's scale and bounds for a <paramref name="width"/> x <paramref name="height"/> screen (physical pixels, so a high-DPI display's is
-    /// larger than its points: Retina's twice), slid by the opening motion and offset by any title-bar drag. The scale has no upper limit: the
-    /// window keeps its share of the screen at any resolution.
+    /// The window's scale and bounds for a <paramref name="width"/> x <paramref name="height"/> screen (larger centered window; smoothly transitions
+    /// to a left-docked full-height panel on the Graphics tab so the right half of the screen shows the live world unobstructed).
     /// </summary>
     void PlaceWindow(int width, int height)
     {
-        Scale = Math.Max(0.35f, Math.Min(height / 900f, width / 1280f));
+        float fullScale = Math.Max(0.35f, Math.Min(height / 790f, width / 1200f));
+        float dockScale = Math.Max(0.35f, Math.Min(fullScale, Math.Min((width * 0.49f) / 928f, (height - 28f) / 720f)));
+        float dock = Dock;
+        Scale = fullScale + (dockScale - fullScale) * dock;
+        float targetDockHeight = Math.Clamp((height - 28f) / Math.Max(0.35f, dockScale), 720f, 1080f);
+        WindowHeight = 720f + (targetDockHeight - 720f) * dock;
         Canvas.TextViewportHeight = height;
         float slide = (1 - MenuMotion.Ease(Motion.MenuProgress)) * 8 * Scale;
         Bounds = Window.Place(width, height, Scale, slide);
     }
 
     /// <summary>
-    /// The window's chrome: the surface, the header with its opacity slider, search box, minimize and close buttons, the page buttons, the mode
-    /// and version and the mods summary.
+    /// The window's chrome: the surface, the header with its back button (when docked), opacity slider, search box, minimize and close buttons,
+    /// and the fading left navigation sidebar.
     /// </summary>
     void DrawFrame()
     {
+        float w = WindowWidth, h = WindowHeight, footerY = FooterTop, dock = Dock;
         Canvas.Surface(Bounds, "window");
 
         if (Canvas.Meitou)
         {
-            // Dark header, sidebar, and footer washes with 1px warm iron-brass dividers (v12 settings layout)
             var rim = new Vector4(196 / 255f, 174 / 255f, 140 / 255f, 0.22f);
-            Canvas.Rect(Canvas.R(0, 0, 1120, 46), new(10 / 255f, 8 / 255f, 7 / 255f, 0.46f));
-            Canvas.Rect(Canvas.R(0, 46, 192, 626), new(12 / 255f, 10 / 255f, 9 / 255f, 0.44f));
-            Canvas.Rect(Canvas.R(0, 672, 1120, 48), new(10 / 255f, 8 / 255f, 7 / 255f, 0.46f));
-            Canvas.Rect(Canvas.R(0, 46, 1120, 1), rim);
-            Canvas.Rect(Canvas.R(192, 46, 1, 626), rim);
-            Canvas.Rect(Canvas.R(0, 672, 1120, 1), rim);
+            Canvas.Rect(Canvas.R(0, 0, w, 46), new(10 / 255f, 8 / 255f, 7 / 255f, 0.46f));
+            if (dock < 0.99f)
+            {
+                float sideAlpha = 1f - dock;
+                Canvas.Rect(Canvas.R(0, 46, 192, footerY - 46), new(12 / 255f, 10 / 255f, 9 / 255f, 0.44f * sideAlpha));
+                Canvas.Rect(Canvas.R(192, 46, 1, footerY - 46), rim with { W = rim.W * sideAlpha });
+            }
+
+            Canvas.Rect(Canvas.R(0, footerY, w, 48), new(10 / 255f, 8 / 255f, 7 / 255f, 0.46f));
+            Canvas.Rect(Canvas.R(0, 46, w, 1), rim);
+            Canvas.Rect(Canvas.R(0, footerY, w, 1), rim);
         }
         else
         {
-            Controls.Add(new("settings-header", "Panel", Canvas.R(6, 4, 1108, 36), "", "", "Kenshi_GenericWindowHeaderSkin", true,
+            Controls.Add(new("settings-header", "Panel", Canvas.R(6, 4, w - 12, 36), "", "", "Kenshi_GenericWindowHeaderSkin", true,
                 new Dictionary<string, string>(), Vector4.Zero, Pickable: false));
-            Canvas.Rect(Canvas.R(20, 44, 1080, 1), SettingsCanvas.MainInk with { W = 0.12f });
-            Canvas.Rect(Canvas.R(192, 56, 1, 610), SettingsCanvas.MainInk with { W = 0.12f });
+            Canvas.Rect(Canvas.R(20, 44, w - 40, 1), SettingsCanvas.MainInk with { W = 0.12f });
+            if (dock < 0.99f) Canvas.Rect(Canvas.R(192, 56, 1, footerY - 62), SettingsCanvas.MainInk with { W = 0.12f * (1f - dock) });
         }
 
-        Canvas.Text("Settings", Canvas.R(22, 6, 520, 34), 21, SettingsCanvas.LightInk);
+        if (dock > 0.01f)
+        {
+            int backStart = Controls.Count;
+            var backR = Canvas.R(16, 9, 104, 28);
+            Canvas.Button("Settings", backR, () => Navigate(_lastNonGraphicsPage), prefix: "< ");
+            Canvas.Text("Graphics", Canvas.R(132, 6, 220, 34), 21, SettingsCanvas.LightInk);
+            Motion.Opacity(backStart, dock);
+        }
+
+        if (dock < 0.99f)
+        {
+            int titleStart = Controls.Count;
+            Canvas.Text("Settings", Canvas.R(22, 6, 520, 34), 21, SettingsCanvas.LightInk);
+            Motion.Opacity(titleStart, 1f - dock);
+        }
+
         Window.DrawHeaderControls();
-        var close = Canvas.R(1072, 7, 30, 30);
+        var close = Canvas.R(w - 48, 7, 30, 30);
         Controls.Add(new("settings-close", "Button", close, "", "settings:close", "Kenshi_CloseButtonSkin", true,
             new Dictionary<string, string>(), Vector4.Zero));
         Hits.Add(new(close, () => Visible = false, Label: "Close"));
         Search.DrawBox();
 
-        for (int i = 0; i < Pages.Length; i++)
+        if (dock < 0.99f)
         {
-            int index = i;
-            string? badge = i == ModsPageIndex && Player.TitleMenu.Mods is { } mods && mods.Rows.Count > 0
-                ? mods.Rows.Count(r => !r.Separator).ToString(CultureInfo.InvariantCulture)
-                : null;
-            Canvas.SidebarButton(Pages[i], Canvas.R(20, 56 + i * 34, 156, 30), () => Navigate(index),
-                selected: Page == i && !Search.Active, badge: badge);
+            int sidebarStart = Controls.Count;
+            bool interactive = dock < 0.5f;
+            for (int i = 0; i < Pages.Length; i++)
+            {
+                int index = i;
+                string? badge = i == ModsPageIndex && Player.TitleMenu.Mods is { } mods && mods.Rows.Count > 0
+                    ? mods.Rows.Count(r => !r.Separator).ToString(CultureInfo.InvariantCulture)
+                    : null;
+                Canvas.SidebarNavItem(Pages[i], Canvas.R(12, 58 + i * 32, 168, 30), () => Navigate(index),
+                    selected: Page == i && !Search.Active, badge: badge, interactive: interactive);
+            }
+
+            if (!Player.TitleOpen) DrawGameMenuActions(interactive);
+            Motion.Opacity(sidebarStart, 1f - dock);
         }
-
-        if (!Player.TitleOpen) DrawGameMenuActions();
-
-        Canvas.Text(Canvas.Meitou ? "MEITOU MODE" : "FAITHFUL", Canvas.R(24, 604, 152, 16), 11,
-            Canvas.Meitou ? SettingsCanvas.Brass : SettingsCanvas.MutedInk);
-        Canvas.Text($"{BuildVersion.Tag}  {BuildVersion.Commit}", Canvas.R(24, 622, 152, 16), 10.5f,
-            SettingsCanvas.MutedInk, translate: false);
-        ModsPage.DrawModsSummary();
     }
 
     /// <summary>
-    /// Draws the integrated Esc-menu gameplay actions (Save, Load, New game, Main menu, Exit game) in the left sidebar.
+    /// Draws the integrated Esc-menu gameplay actions as quiet borderless rows at the bottom of the left sidebar.
     /// </summary>
-    void DrawGameMenuActions()
+    void DrawGameMenuActions(bool interactive)
     {
-        Canvas.Rect(Canvas.R(20, 368, 156, 1), SettingsCanvas.MainInk with { W = 0.14f });
+        float baseY = FooterTop - 164;
+        Canvas.Rect(Canvas.R(16, baseY - 10, 160, 1), SettingsCanvas.MainInk with { W = 0.14f });
 
-        float y = 378;
-        const float step = 32;
-        Canvas.SidebarButton("Save game", Canvas.R(20, y, 156, 28), () =>
+        Canvas.SidebarAction("Save game", Canvas.R(12, baseY, 168, 28), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "SaveGameButton", "save-menu"));
-        });
-        y += step;
-
-        Canvas.SidebarButton("Load game", Canvas.R(20, y, 156, 28), () =>
+        }, interactive: interactive);
+        Canvas.SidebarAction("Load game", Canvas.R(12, baseY + 30, 168, 28), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
-        });
-        y += step;
-
-        Canvas.SidebarButton("New game", Canvas.R(20, y, 156, 28), () =>
+        }, interactive: interactive);
+        Canvas.SidebarAction("New game", Canvas.R(12, baseY + 60, 168, 28), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
-        });
-        y += step;
-
-        Canvas.SidebarButton("Main menu", Canvas.R(20, y, 156, 28), () =>
+        }, interactive: interactive);
+        Canvas.SidebarAction("Main menu", Canvas.R(12, baseY + 90, 168, 28), () =>
         {
             ConfirmTitle = "Return to main menu?";
             Confirmation = Player.Session.World.Player.Exists ? "Unsaved progress will be lost." : "";
@@ -2101,10 +2191,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             };
             ActiveChoice = null;
             Focus = -1;
-        });
-        y += step;
-
-        Canvas.SidebarButton("Exit game", Canvas.R(20, y, 156, 28), () =>
+        }, interactive: interactive);
+        Canvas.SidebarAction("Exit game", Canvas.R(12, baseY + 120, 168, 28), () =>
         {
             ConfirmTitle = "Exit game";
             Confirmation = Player.Session.World.Player.Exists
@@ -2118,57 +2206,56 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             };
             ActiveChoice = null;
             Focus = -1;
-        }, danger: true);
-
-        Canvas.Rect(Canvas.R(20, 594, 156, 1), SettingsCanvas.MainInk with { W = 0.12f });
+        }, danger: true, interactive: interactive);
     }
 
     /// <summary>
-    /// The page's title, the Graphics page's look bar and tabs, its entries (or the mods, or the search's results) and the scroll bar.
+    /// Short display labels for the single-row Graphics underline tab strip (matching <see cref="GraphicsPages"/>).
+    /// </summary>
+    static readonly string[] GraphicsTabLabels =
+        ["Lighting", "Water", "Terrain", "Vegetation", "Objects", "Characters", "Sky", "Colour", "Post FX", "Interface"];
+
+    /// <summary>
+    /// The page's title, the Graphics page's look bar and single-row underline tabs, its entries (or the mods, or the search's results) and the scroll bar.
     /// </summary>
     void DrawPage()
     {
-        var titleR = Canvas.R(212, 56, 888, 34);
-        if (Canvas.Meitou)
-        {
-            Canvas.Rect(titleR, new(0x16 / 255f, 0x0d / 255f, 0x0a / 255f, 1f));
-            float inset = MathF.Max(2, MathF.Round(2.5f * Scale));
-            Canvas.Surface(new(titleR.X + inset, titleR.Y + inset, titleR.Width - inset * 2, titleR.Height - inset * 2), "paper");
-        }
-        else
-        {
-            Canvas.Surface(titleR, "paper");
-        }
+        var titleR = Canvas.C(212, 56, 888, 32);
+        Canvas.Surface(titleR, "paper");
 
-        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.R(226, 56, 680, 34), 17, PaperInk.On(Player));
+        Canvas.Text(Search.Active ? "Search results" : Pages[Page], Canvas.C(226, 56, 650, 32), 16.5f, PaperInk.On(Player));
         DrawFoldButtons();
-        float top = 98;
+        float top = 96;
 
         if (Page == GraphicsPageIndex && !Search.Active)
         {
-            // The Look and Quality rows (LookBar), then the tabs, one per subject, on two rows across the page.
-            LookBar.DrawLookBar();
-            const float tabGap = 6, tabHeight = 26;
-            int perRow = (GraphicsPages.Length + 1) / 2;
-            float tabWidth = (888 - tabGap * (perRow - 1)) / perRow;
+            bool faithfulLook = LookPresets.FaithfulLook;
+            if (faithfulLook && !FaithfulGraphicsTabs.Contains(GraphicsPage)) GraphicsPage = 0;
 
-            for (int i = 0; i < GraphicsPages.Length; i++)
+            float afterLook = LookBar.DrawLookBar();
+            float tabY = afterLook + 8;
+            const float tabHeight = 28;
+            int[] visibleTabs = faithfulLook ? FaithfulGraphicsTabs : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+            float tabWidth = 888f / visibleTabs.Length;
+
+            Canvas.Rect(Canvas.C(212, tabY + tabHeight - 1, 888, 1), SettingsCanvas.MainInk with { W = 0.14f });
+            for (int i = 0; i < visibleTabs.Length; i++)
             {
-                int index = i;
-                var bounds = Canvas.R(212 + i % perRow * (tabWidth + tabGap), 174 + i / perRow * (tabHeight + 4), tabWidth, tabHeight);
-                Canvas.Button(GraphicsPages[i], bounds, () =>
+                int tabIndex = visibleTabs[i];
+                var bounds = Canvas.C(212 + i * tabWidth, tabY, tabWidth, tabHeight);
+                Canvas.UnderlineTab(GraphicsTabLabels[tabIndex], bounds, () =>
                 {
-                    GraphicsPage = index;
+                    GraphicsPage = tabIndex;
                     ScrollOffset = ScrollTarget = 0;
                     Motion.ContentProgress = 0;
                     Focus = -1;
-                }, GraphicsPage == i);
+                }, GraphicsPage == tabIndex);
             }
 
-            top = 238;
+            top = tabY + tabHeight + 8;
         }
 
-        Viewport = Canvas.R(212, top, 888, 666 - top);
+        Viewport = Canvas.C(212, top, 888, ViewportBottom - top);
         if (Page == ModsPageIndex && !Search.Active) ModsPage.DrawMods();
         else Canvas.DrawEntries(top);
 
@@ -2215,21 +2302,41 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// The footer: Restore defaults, the notice and Save.
+    /// The footer: Restore defaults, the centered notice or single-row version + mods summary, and Resume / Save.
     /// </summary>
     void DrawFooter()
     {
-        if (!Canvas.Meitou) Canvas.Rect(Canvas.R(20, 676, 1080, 1), SettingsCanvas.MainInk with { W = 0.12f });
-        Canvas.Button("Restore defaults", Canvas.R(20, 682, 156, 28), () =>
+        float w = WindowWidth, fy = FooterTop;
+        if (!Canvas.Meitou) Canvas.Rect(Canvas.R(20, fy + 4, w - 40, 1), SettingsCanvas.MainInk with { W = 0.12f });
+        Canvas.Button("Restore defaults", Canvas.R(20, fy + 10, 156, 28), () =>
         {
             ResetPending = true;
             ActiveChoice = null;
             Focus = -1;
         }, uppercase: true);
-        if (Notice.Length > 0)
-            Canvas.Text(Notice, Canvas.R(192, 682, 748, 28), 11.5f, SettingsCanvas.Brass);
 
-        Canvas.Button(Player.TitleOpen ? "Save" : "Resume", Canvas.R(960, 680, 140, 32), () => Visible = false, primary: true, uppercase: true);
+        var mid = Canvas.R(192, fy + 10, w - 368, 28);
+        if (Notice.Length > 0)
+        {
+            Canvas.Text(Notice, mid, 11.5f, SettingsCanvas.Brass, "Center");
+        }
+        else
+        {
+            string version = $"{BuildVersion.Tag} {BuildVersion.Commit}";
+            if (ModsPage.FooterSummary is { } mods)
+            {
+                bool over = mid.Contains(Pointer.X, Pointer.Y);
+                var ink = over ? SettingsCanvas.LightInk : ModsPage.HasProblems ? SettingsCanvas.Brass : SettingsCanvas.MutedInk;
+                Canvas.Text($"{version}   |   {mods}", mid, 11.5f, ink, "Center", translate: false);
+                Hits.Add(new(mid, () => Navigate(ModsPageIndex), Label: "Mods"));
+            }
+            else
+            {
+                Canvas.Text(version, mid, 11.5f, SettingsCanvas.MutedInk, "Center", translate: false);
+            }
+        }
+
+        Canvas.Button(Player.TitleOpen ? "Save" : "Resume", Canvas.R(w - 160, fy + 8, 140, 32), () => Visible = false, primary: true, uppercase: true);
     }
 
     #endregion
