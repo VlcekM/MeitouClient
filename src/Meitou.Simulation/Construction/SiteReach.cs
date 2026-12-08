@@ -140,13 +140,21 @@ public static class SiteReach
     /// few units of its ground floor, so the ring search sent builders to the outside of the wall, and they built the piece through it (#2038).
     /// </summary>
     public static Vector3 WorkSpot(IWalkability walk, Func<BuildSite, Vector2, float?>? edge, BuildSite site, float floorY, float heightLimit,
-        float reach, Vector3 from, Func<Vector3, bool>? inRoom)
+        float reach, Vector3 from, Func<Vector3, bool>? inRoom) =>
+        SpotOnFloor(walk, edge, site, floorY, heightLimit, reach, from, inRoom) ?? site.Position;
+
+    /// <summary>
+    /// <see cref="WorkSpot(IWalkability, Func{BuildSite, Vector2, float?}?, BuildSite, float, float, float, Vector3, Func{Vector3, bool}?)"/>
+    /// without its last fallback: null when no spot lies on the floor.
+    /// </summary>
+    internal static Vector3? SpotOnFloor(IWalkability walk, Func<BuildSite, Vector2, float?>? edge, BuildSite site, float floorY,
+        float heightLimit, float reach, Vector3 from, Func<Vector3, bool>? inRoom)
     {
         var at = site.Position;
         if (OnFloor(walk, at.X, at.Z, floorY, heightLimit, out float y) && inRoom?.Invoke(new Vector3(at.X, y, at.Z)) != false)
             return new Vector3(at.X, y, at.Z);
 
-        return NearestOnFloor(walk, edge, site, floorY, heightLimit, reach, from, inRoom) ?? at;
+        return NearestOnFloor(walk, edge, site, floorY, heightLimit, reach, from, inRoom);
     }
 
     /// <summary>

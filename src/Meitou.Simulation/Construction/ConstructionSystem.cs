@@ -1298,9 +1298,15 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     bool OnSiteFloor(World world, int slot, in CharacterHot n, BuildSite site)
     {
-        if ((site.Parent is null || site.Outside) && site.Floor == 0 && world.Sight.Outdoors(slot)) return true;
+        if (OutdoorGroundSite(site) && world.Sight.Outdoors(slot)) return true;
         return SiteReach.AtHeight(n, site, FloorHeight(world, site), HasDoor(world, site));
     }
+
+    /// <summary>
+    /// A floor-0 site outside any building (no parent, or snapped to a building's outside): an outdoor worker is on its floor whatever the height
+    /// (<see cref="OnSiteFloor"/>).
+    /// </summary>
+    static bool OutdoorGroundSite(BuildSite site) => (site.Parent is null || site.Outside) && site.Floor == 0;
 
     /// <summary>
     /// Whether the site is a building with a door, for <see cref="SiteReach.HeightLimit"/>.
@@ -1308,24 +1314,34 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     static bool HasDoor(World world, BuildSite site) => world.Fixtures.DoorsByBuilding[site.Id].Any();
 
     /// <summary>
-    /// Sends the worker toward its goal: for a site, to the spot on the site's floor within its reach nearest the worker
-    /// (<see cref="SiteReach.WorkSpot"/>), which <see cref="Arrived"/> then passes; for a ground item, to the item. The spot's height is the walk's
-    /// floor: a site upstairs is walked to, not stood under (#353).
+    /// Sends the worker toward its goal: for a site, to its work spot (<see cref="SiteSpot"/>), which <see cref="Arrived"/> then passes; for a ground
+    /// item, to the item. The spot's height is the walk's floor: a site upstairs is walked to, not stood under (#353).
     /// </summary>
     void WalkTo(World world, ref CharacterHot n, CharacterCold cold, (Vector3 At, BuildSite? Site, float Reach) goal)
     {
-        var spot = goal.At;
-        if (goal.Site is { } site)
-        {
-            float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
-            float floorY = FloorHeight(world, site);
-            bool InRoom(Vector3 at) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(at));
-            spot = SiteReach.WorkSpot(world.Walkability, Settings.EdgeGap, site, floorY, limit, goal.Reach, n.Position, InRoom);
-        }
-
+        var spot = goal.Site is { } site ? SiteSpot(world, site, goal.Reach, n.Position) : goal.At;
         n.Goal = new Vector2(spot.X, spot.Z);
         (cold.GoalHeight, cold.GoalHeightAt) = (spot.Y, n.Goal);
         n.Flags |= (ushort)MoveFlags.NeedPath;
+    }
+
+    /// <summary>
+    /// The spot on the site's floor within <paramref name="reach"/> nearest <paramref name="from"/> (<see cref="SiteReach.WorkSpot"/>). With none, an
+    /// outdoor ground site's (<see cref="OutdoorGroundSite"/>) on the surface under it, whose outdoor worker is on its floor at any height; else the
+    /// site's position. A Searchlight on a gate's top, 90 over the ground, was walked to at its own height, which no path reaches, so the walk was
+    /// impossible at once and the Engineer put its fetched materials back, again and again (#2200, docs/game/buildings-production.md "Work distance").
+    /// </summary>
+    Vector3 SiteSpot(World world, BuildSite site, float reach, Vector3 from)
+    {
+        var walk = world.Walkability;
+        var at = site.Position;
+        float limit = SiteReach.HeightLimit(HasDoor(world, site), SiteReach.InBuilding(site));
+        bool InRoom(Vector3 spot) => world.Sight.InRoomOfSite(site, world.Sight.PlaceAt(spot));
+        if (SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, FloorHeight(world, site), limit, reach, from, InRoom) is { } onFloor) return onFloor;
+        if (!OutdoorGroundSite(site)) return at;
+
+        float ground = walk.GroundHeight(at.X, at.Z, at.Y);
+        return SiteReach.SpotOnFloor(walk, Settings.EdgeGap, site, ground, limit, reach, from, InRoom) ?? at;
     }
 
     /// <summary>
