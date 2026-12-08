@@ -143,6 +143,102 @@ public class FoliageGrassGpuTests
     }
 
     /// <summary>
+    /// A store grown from a full one (a kept place came in) culls as the old one did: its slot table and prefixes are copied where they were, so
+    /// the pages keep drawing instead of being made again (docs/render-foliage.md, "Grass").
+    /// </summary>
+    [Fact]
+    [Slow]
+    public void Grown_store_culls_the_old_stores_pages_as_they_were()
+    {
+        using var d = TryCreate();
+
+        Assert.SkipWhen(d is null, "No Vulkan 1.3 device");
+
+        var random = new Random(9);
+        const float ex = -37000, ez = -80000;
+        using var ctx = new GpuContext(d!);
+
+        Assert.SkipUnless(FoliageGrassGpu.Supported(ctx), "no indirect count or push descriptors");
+
+        var pages = MakePages(600, random, ex, ez);
+        var zoneRows = new GrassZoneRow[pages.Length];
+        var patchRows = new GrassPatchRow[pages.Length];
+        var old = new FoliageGrassGpu(ctx, 1 << 20, 600);
+        ctx.BeginFrame();
+        WriteSlots(old, pages, zoneRows, patchRows);
+        using var grown = new FoliageGrassGpu(ctx, 2 << 20, 1200, old);
+        ctx.DeferDelete(old.Dispose);
+        ctx.EndFrame();
+        d!.Frames.WaitAll();
+        int draws = 0, views = 0;
+        foreach (var fraction in new[] { 0.25f, 1f })
+            foreach (var planes in RandomPlaneSets(random, ex, ez))
+                draws += CullOneView(d, ctx, grown, pages, zoneRows, patchRows, planes, ex, ez, fraction, views++);
+
+        Assert.True(draws > 20, "the synthetic views draw something");
+        Assert.Same(grown, old.Current);
+        Assert.True(d.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", d.ValidationLog));
+    }
+
+    /// <summary>
+    /// A store that takes another's over keeps its blade bytes and ranges, its slots and counts, and gets the ranges and slots the old one freed in
+    /// the frames still in flight; it fits a smaller size only while everything in use lies below it.
+    /// </summary>
+    [Fact]
+    public void Taken_over_store_keeps_blades_and_slots_and_gets_late_frees()
+    {
+        using var d = TryCreate();
+
+        Assert.SkipWhen(d is null, "No Vulkan 1.3 device");
+
+        using var ctx = new GpuContext(d!);
+        var old = new FoliageGrassGpu(ctx, 64 << 10, 16);
+        byte[] first = Pattern(800, 1), third = Pattern(1200, 3);
+        ctx.BeginFrame();
+        var ranges = new[] { old.AllocateBlades(100), old.AllocateBlades(50), old.AllocateBlades(150) };
+        int[] slots = [.. Enumerable.Range(0, 5).Select(_ => old.AllocateSlot())];
+        old.WriteBlades(ranges[0], 0, first);
+        old.WriteBlades(ranges[2], 0, third);
+        old.FreeBlades(ranges[1]);
+        old.FreeSlot(slots[3]);
+        using var grown = new FoliageGrassGpu(ctx, 128 << 10, 32, old);
+        ctx.DeferDelete(old.Dispose);
+        ctx.EndFrame();
+        d!.Frames.WaitAll();
+        var bytes = ReadBlades(d, ctx, grown, ranges[2].Offset + ranges[2].Size);
+
+        Assert.Same(grown, old.Current);
+        Assert.Equal(first, bytes[(int)ranges[0].Offset..(int)(ranges[0].Offset + ranges[0].Size)]);
+        Assert.Equal(third, bytes[(int)ranges[2].Offset..(int)(ranges[2].Offset + ranges[2].Size)]);
+        Assert.Equal(4, grown.SlotsUsed);
+        Assert.Equal(5, grown.SlotHigh);
+        Assert.Equal(slots[3], grown.AllocateSlot());
+        Assert.Equal(ranges[1], grown.AllocateBlades(50));
+        Assert.True(grown.Fits(ranges[2].Offset + ranges[2].Size, 5));
+        Assert.False(grown.Fits(ranges[2].Offset + ranges[2].Size - 8, 5));
+        Assert.False(grown.Fits(64 << 10, 4));
+        Assert.True(d.ValidationErrors == 0, "Validation errors:\n" + string.Join("\n", d.ValidationLog));
+    }
+
+    /// <summary>
+    /// <paramref name="length"/> bytes counting up from <paramref name="seed"/>.
+    /// </summary>
+    static byte[] Pattern(int length, int seed) => [.. Enumerable.Range(0, length).Select(i => (byte)(i * 7 + seed))];
+
+    /// <summary>
+    /// The first <paramref name="length"/> bytes of a store's blade arena, read back after a frame.
+    /// </summary>
+    static byte[] ReadBlades(VulkanDevice d, GpuContext ctx, FoliageGrassGpu store, ulong length)
+    {
+        using var readback = ReadbackBuffer.Create(ctx, length, "grass test blades");
+        ctx.BeginFrame();
+        using (var batch = ctx.Uploads.Begin()) batch.Commands.CopyBuffer(store.BladeBuffer, readback.Handle, new GpuBufferCopy(0, 0, length));
+        ctx.EndFrame();
+        d.Frames.WaitAll();
+        return readback.Read(0, length).ToArray();
+    }
+
+    /// <summary>
     /// Six random frustums round the eye (the last of four planes), each further out than the one before.
     /// </summary>
     static List<Vector4[]> RandomPlaneSets(Random random, float ex, float ez)
