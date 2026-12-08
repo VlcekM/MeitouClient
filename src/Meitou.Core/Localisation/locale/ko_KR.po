@@ -6769,3 +6769,9 @@ msgstr "능력치"
 
 msgid "Skills"
 msgstr "기술"
+
+msgid "Kick with an arm out"
+msgstr "팔을 못 쓸 때 발차기"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "쓸 수 없는 팔이 필요한 공격만 가진 맨손 전투원(왼팔이 부러진 약한 주먹꾼 등)은 대신 발차기를 합니다. 게임에서는 공격을 찾지 못해 적과 마주 선 채 한 번도 때리지 않습니다."

@@ -180,3 +180,11 @@ original's behaviour), or is to get one.
   `scale` (`BedNodeDonors`). The probe's `sleeper` mode shows the lent nodes. It catches the 102 `Bed (lived-in, ...)` copies; Old Bed, Camp Bed, Fish
   Bed and Town Furniture Variety's 103 `Camp Bed (lived-in, ...)` copies have no such donor and stay as they are, and so does a bed with nodes. Off keeps
   the original's lie spot.
+
+## One-armed brawlers never strike (#2189)
+
+- **Original** (**Observed**: decompile of the chooser `FUN_140888030` / `FUN_1408876d0`, limbs `FUN_140886030`, arm bytes `FUN_140649320`, and a headless
+  probe of #2189's save with the base load order, no harness run): an unarmed person under martial arts 5 whose left arm is out has no attack, so it and a
+  foe in the same state face each other and never swing ([consequences](game/combat.md#attack-technique-choice)).
+- **Fix** (Fixes setting "Kick with an arm out", `CombatSystem.ArmOutKickFix`, on by default): such a fighter kicks ([the fallback](game/combat.md#attack-technique-choice)).
+  **Observed** (the same probe, its `fight` mode run with the fix set on the combat system): the Dust Bandit's first "ma kicklow" landed and the fight ended. Off keeps the standoff.

@@ -7196,3 +7196,9 @@ msgstr "Atributos"
 
 msgid "Skills"
 msgstr "Habilidades"
+
+msgid "Kick with an arm out"
+msgstr "Chute com um braço inutilizado"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "Lutadores desarmados cujos únicos ataques precisam de um braço inutilizado, como quem dá socos fracos com o braço esquerdo quebrado, chutam no lugar. O jogo não encontra nenhum ataque para eles, então ficam encarando o inimigo sem nunca golpear."

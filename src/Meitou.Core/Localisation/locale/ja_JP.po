@@ -6769,3 +6769,9 @@ msgstr "能力値"
 
 msgid "Skills"
 msgstr "スキル"
+
+msgid "Kick with an arm out"
+msgstr "腕が使えないときは蹴る"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "使えない腕を必要とする攻撃しか持たない素手の戦士（左腕が折れた弱いパンチの使い手など）は、代わりに蹴ります。ゲームでは攻撃が見つからず、敵と向き合ったまま一度も攻撃しません。"

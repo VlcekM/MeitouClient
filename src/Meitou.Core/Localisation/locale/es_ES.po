@@ -6772,3 +6772,9 @@ msgstr "Atributos"
 
 msgid "Skills"
 msgstr "Habilidades"
+
+msgid "Kick with an arm out"
+msgstr "Patada con un brazo inutilizado"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "Los luchadores desarmados cuyos únicos ataques necesitan un brazo inutilizado, como quien da puñetazos débiles con el brazo izquierdo roto, dan patadas en su lugar. El juego no les encuentra ningún ataque, así que se quedan frente a su enemigo sin golpear nunca."

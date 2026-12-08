@@ -117,6 +117,13 @@ a target that is not fighting. Fists: `Fighter.Fists` (its length here, its mult
 Meitou fix (Fixes page `Weak punch reach`, on by default; `CombatSystem.PunchReachFix`): a fist attack whose `attack distance` is
 below 0 and above −100 reads it as positive, so "ma badpunch" reaches a gap of 13 like the other basic punches; off is the game.
 
+With the left arm out and fists (no hip weapon, [Arms](#arms)), a person under martial arts 5 has no attack: "ma badpunch" and "ma shotei L"
+strike with the left arm (f 0), "ma kicklow" needs 5. The failed attack start (`FUN_1402b4570`) only walks it closer, so two such fighters
+face each other and never swing (**Observed**, #2189's save with the base load order, Meitou headless: a player character with a left stump
+and a Dust Bandit whose left arm is stunned below 0, both under martial arts 2). Meitou fix (Fixes page `Kick with an arm out`, on by default;
+`CombatSystem.ArmOutKickFix`): when no pass lets any technique through, a person takes the unarmed attacks it passes but for `min skill`,
+whose blows need no arm that is out, those of the lowest `min skill` ("ma kicklow" in the base data); off is the game.
+
 ## Hit reactions
 
 **Verified** (`FUN_1404391f0` from `FUN_1404394f0` on a hit): damage = cut+blunt+pierce+stun against the

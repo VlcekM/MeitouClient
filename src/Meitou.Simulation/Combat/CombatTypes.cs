@@ -162,6 +162,12 @@ public sealed record CombatOptions
     public bool AnimalMovesFix { get; init; }
 
     /// <summary>
+    /// A person whose only unarmed attacks need an arm that is out kicks instead (Meitou fix); false: it finds no attack and never swings, as the
+    /// game does.
+    /// </summary>
+    public bool ArmOutKickFix { get; init; }
+
+    /// <summary>
     /// Most bolts left stuck in the world per bolt mesh (the original's <c>harpoonLimit</c> setting, 10 to 10000).
     /// </summary>
     public int StuckLimit { get; init; } = RangedTuning.DefaultStuckLimit;

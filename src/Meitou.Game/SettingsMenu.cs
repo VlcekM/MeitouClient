@@ -600,6 +600,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     public Action<bool>? AnimalMovesChanged { get; set; }
 
     /// <summary>
+    /// Applies the arm-out kick fix (<see cref="UserConfig.FixArmOutKick"/>) to the running combat system.
+    /// </summary>
+    public Action<bool>? ArmOutKickChanged { get; set; }
+
+    /// <summary>
     /// Applies the turret assault fix (<see cref="UserConfig.FixTurretAssault"/>) to the running combat system.
     /// </summary>
     public Action<bool>? TurretAssaultChanged { get; set; }
@@ -1990,6 +1995,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         IndoorShotsChanged?.Invoke(true);
         Config.FixAnimalMoves = true;
         AnimalMovesChanged?.Invoke(true);
+        Config.FixArmOutKick = true;
+        ArmOutKickChanged?.Invoke(true);
         Config.FixTurretAssault = true;
         TurretAssaultChanged?.Invoke(true);
         Config.FixHeadTurnBack = false;

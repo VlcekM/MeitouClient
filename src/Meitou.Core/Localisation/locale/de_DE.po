@@ -6772,3 +6772,9 @@ msgstr "Attribute"
 
 msgid "Skills"
 msgstr "Fertigkeiten"
+
+msgid "Kick with an arm out"
+msgstr "Treten mit ausgefallenem Arm"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "Unbewaffnete Kämpfer, deren einzige Angriffe einen ausgefallenen Arm brauchen, etwa ein schwacher Schläger mit gebrochenem linken Arm, treten stattdessen. Das Spiel findet für sie keinen Angriff, sodass sie ihrem Gegner gegenüberstehen und nie zuschlagen."

@@ -77,6 +77,13 @@ public readonly record struct AttackQuery
     /// Whether a leg is down.
     /// </summary>
     public bool LegDown { get; init; }
+
+    /// <summary>
+    /// A person left with no attack at any distance takes the unarmed attacks beyond its skill whose blows need no arm that is out, those of
+    /// the lowest <c>min skill</c> (<see cref="CombatSystem.ArmOutKickFix"/>, Meitou fix; base data: "ma kicklow"); false: no attack, as the
+    /// game does.
+    /// </summary>
+    public bool ArmOutKick { get; init; }
 }
 
 /// <summary>
@@ -93,7 +100,8 @@ public static class TechniqueChooser
     /// <summary>
     /// The attack technique to start, by weighted pick (<paramref name="roll"/> in [0, 1)); -1 when none. Up to three passes over the attack
     /// techniques (not disabled, not a block or dodge): the weapon's category and skill; then, for a person only, the unarmed techniques at
-    /// <see cref="AttackQuery.UnarmedSkill"/>; then those again accepting hurt limbs. <paramref name="maxReach"/> is the longest reach (<c>attack
+    /// <see cref="AttackQuery.UnarmedSkill"/>; then those again accepting hurt limbs; with none let through, <see cref="AttackQuery.ArmOutKick"/>'s
+    /// (Meitou). <paramref name="maxReach"/> is the longest reach (<c>attack
     /// distance</c> + L / 2, at least 1) among the techniques the filters let through, whatever the distance: the original's CharStats +0x150, which
     /// sets how close the fighter walks in.
     /// </summary>
@@ -101,13 +109,16 @@ public static class TechniqueChooser
     {
         maxReach = 1;
         Span<float> weights = all.Count <= 256 ? stackalloc float[all.Count] : new float[all.Count];
-        float total = Pass(all, q, q.Category, q.Skill, false, weights, ref maxReach);
+        int candidates = 0;
+        float total = Pass(all, q, q.Category, q.Skill, false, weights, ref maxReach, ref candidates);
         if (total <= 0 && !q.Animal)
         {
-            total = Pass(all, q, (int)WeaponCategory.Unarmed, q.UnarmedSkill, false, weights, ref maxReach);
-            if (total <= 0) total = Pass(all, q, (int)WeaponCategory.Unarmed, q.UnarmedSkill, true, weights, ref maxReach);
+            total = Pass(all, q, (int)WeaponCategory.Unarmed, q.UnarmedSkill, false, weights, ref maxReach, ref candidates);
+            if (total <= 0) total = Pass(all, q, (int)WeaponCategory.Unarmed, q.UnarmedSkill, true, weights, ref maxReach, ref candidates);
         }
 
+        // Only a fighter that no pass let any technique through falls back: one with an attack out of reach walks in to it.
+        if (candidates == 0 && q.ArmOutKick && !q.Animal) total = ArmOutKickPass(all, q, weights, ref maxReach);
         if (total <= 0) return -1;
 
         float target = roll * total;
@@ -277,7 +288,8 @@ public static class TechniqueChooser
     }
 
     /// <summary>
-    /// One pass of <c>FUN_1408876d0</c>: fills <paramref name="weights"/> and returns their sum.
+    /// One pass of <c>FUN_1408876d0</c>: fills <paramref name="weights"/> and returns their sum. <paramref name="candidates"/> counts the techniques
+    /// the filters let through, whatever the distance.
     /// </summary>
     static float Pass(
         IReadOnlyList<CombatTechnique> all,
@@ -286,40 +298,101 @@ public static class TechniqueChooser
         float skill,
         bool hurtLimbs,
         Span<float> weights,
-        ref float maxReach)
+        ref float maxReach,
+        ref int candidates)
     {
         float total = 0;
-        float half = q.WeaponLength * 0.5f;
-        float burden = (1 - q.Encumbrance) * 100;
         for (int i = 0; i < all.Count; i++)
         {
             weights[i] = 0;
             var t = all[i];
-            if (t.Disabled || t.IsBlock || t.IsDodge || !Fits(t, category)) continue;
-            if (skill > t.MaxSkill || skill < t.MinSkill || burden > t.MaxEncumbrance || t.IsProne != q.Prone) continue;
+            if (!Usable(t, q, category, skill) || skill < t.MinSkill) continue;
 
             float limbs = LimbFactor(t, q);
             if (limbs <= 0 || !hurtLimbs && limbs < 1) continue;
 
-            float reach = t.AttackDistance + half;
-            maxReach = MathF.Max(maxReach, reach);
-            if (q.Gap > reach) continue;
-
-            // Closeness of the gap to the technique's own distance (attack distance + L / 4, times the size), both + 3: the smaller over the larger.
-            float actual = q.Gap + 3;
-            float ideal = q.Scale * (t.AttackDistance + half * 0.5f) + 3;
-            float w = (ideal <= actual ? ideal / actual : actual / ideal) * limbs;
-            if (q.Gap < t.AttackDistanceMinVsStatic) w *= 0.02f;
-            if (i == q.Previous && !q.TargetStaggered) w *= 0.2f;
-
-            w *= t.Chance;
-            if (w <= 0) continue;
-
-            weights[i] = w;
-            total += w;
+            candidates++;
+            total += Weigh(t, i, q, limbs, weights, ref maxReach);
         }
 
         return total;
+    }
+
+    /// <summary>
+    /// The pass of <see cref="AttackQuery.ArmOutKick"/> (Meitou): the unarmed techniques the filters would let through at any skill and whose
+    /// blows need no arm that is out, only those of the lowest <c>min skill</c>. Fills <paramref name="weights"/> and returns their sum.
+    /// </summary>
+    static float ArmOutKickPass(IReadOnlyList<CombatTechnique> all, in AttackQuery q, Span<float> weights, ref float maxReach)
+    {
+        float floor = float.MaxValue;
+        foreach (var t in all)
+            if (ArmOutKickFits(t, q)) floor = MathF.Min(floor, t.MinSkill);
+
+        float total = 0;
+        for (int i = 0; i < all.Count; i++)
+        {
+            weights[i] = 0;
+            var t = all[i];
+            if (t.MinSkill != floor || !ArmOutKickFits(t, q)) continue;
+
+            total += Weigh(t, i, q, LimbFactor(t, q), weights, ref maxReach);
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="t"/> is one of <see cref="ArmOutKickPass"/>'s: an unarmed attack usable but for its <c>min skill</c>, with a limb
+    /// factor above 0 and no blow by an arm that is out.
+    /// </summary>
+    static bool ArmOutKickFits(CombatTechnique t, in AttackQuery q)
+    {
+        if (!Usable(t, q, (int)WeaponCategory.Unarmed, q.UnarmedSkill) || LimbFactor(t, q) <= 0) return false;
+
+        for (int blow = 1; blow <= t.Blows; blow++)
+        {
+            int limb = t.LimbOf(blow);
+            if (limb == 0 && !q.LeftArm || limb == 1 && !q.RightArm) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The filters of a pass but the <c>min skill</c> and the limbs: an enabled attack of <paramref name="category"/>, <paramref name="skill"/> at
+    /// most its <c>max skill</c>, the burden within its <c>max encumbrance</c> and the posture its own.
+    /// </summary>
+    static bool Usable(CombatTechnique t, in AttackQuery q, int category, float skill)
+    {
+        if (t.Disabled || t.IsBlock || t.IsDodge || !Fits(t, category)) return false;
+
+        float burden = (1 - q.Encumbrance) * 100;
+        return skill <= t.MaxSkill && burden <= t.MaxEncumbrance && t.IsProne == q.Prone;
+    }
+
+    /// <summary>
+    /// A technique let through a pass: its reach raises <paramref name="maxReach"/>, and in reach its weight goes into
+    /// <paramref name="weights"/>. Returns that weight (0 out of reach).
+    /// </summary>
+    static float Weigh(CombatTechnique t, int i, in AttackQuery q, float limbs, Span<float> weights, ref float maxReach)
+    {
+        float half = q.WeaponLength * 0.5f;
+        float reach = t.AttackDistance + half;
+        maxReach = MathF.Max(maxReach, reach);
+        if (q.Gap > reach) return 0;
+
+        // Closeness of the gap to the technique's own distance (attack distance + L / 4, times the size), both + 3: the smaller over the larger.
+        float actual = q.Gap + 3;
+        float ideal = q.Scale * (t.AttackDistance + half * 0.5f) + 3;
+        float w = (ideal <= actual ? ideal / actual : actual / ideal) * limbs;
+        if (q.Gap < t.AttackDistanceMinVsStatic) w *= 0.02f;
+        if (i == q.Previous && !q.TargetStaggered) w *= 0.2f;
+
+        w *= t.Chance;
+        if (w <= 0) return 0;
+
+        weights[i] = w;
+        return w;
     }
 
     /// <summary>

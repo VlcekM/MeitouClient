@@ -6775,3 +6775,9 @@ msgstr "Характеристики"
 
 msgid "Skills"
 msgstr "Навыки"
+
+msgid "Kick with an arm out"
+msgstr "Удар ногой при выведенной из строя руке"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "Безоружные бойцы, чьи единственные атаки требуют выведенной из строя руки (например, слабый боец со сломанной левой рукой), вместо этого бьют ногой. Игра не находит для них ни одной атаки, и они стоят лицом к противнику, так и не нанося ударов."

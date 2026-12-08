@@ -767,6 +767,10 @@ sealed class UserConfig
     /// </summary>
     public bool FixAnimalMoves { get; set; } = true;
     /// <summary>
+    /// An unarmed fighter whose only attacks need an arm that is out kicks instead (Fixes settings; off: it never strikes, as in the game).
+    /// </summary>
+    public bool FixArmOutKick { get; set; } = true;
+    /// <summary>
     /// A player gunner's turret harpoon that hits its target is an Assault, as an unprovoked attack is (Fixes settings; off: no crime, as the game
     /// does; docs/game/economy.md "Turret fire").
     /// </summary>

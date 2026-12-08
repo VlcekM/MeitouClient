@@ -7593,3 +7593,9 @@ msgstr "基础属性"
 
 msgid "Skills"
 msgstr "技能"
+
+msgid "Kick with an arm out"
+msgstr "手臂失能时改用踢击"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "徒手战斗者若仅有的攻击都需要一条已失能的手臂（例如左臂骨折、只会弱拳的人），会改用踢击。游戏中找不到可用的攻击，他们只会与敌人对峙，始终不出手。"

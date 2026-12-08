@@ -35,6 +35,7 @@ static class SettingsLink
         menu.GunnerFacingChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.GunnerFacesBarrel = on);
         menu.PunchReachChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.PunchReachFix = on);
         menu.AnimalMovesChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.AnimalMovesFix = on);
+        menu.ArmOutKickChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.ArmOutKickFix = on);
         menu.TurretAssaultChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.TurretAssault = on);
         menu.IndoorShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.IndoorTargetsNeedSight = on);
         menu.WorldSwitchChanged = (s, on) => s.Set(host.Session.World, on);

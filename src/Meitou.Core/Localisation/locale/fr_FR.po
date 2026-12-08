@@ -6772,3 +6772,9 @@ msgstr "Attributs"
 
 msgid "Skills"
 msgstr "Compétences"
+
+msgid "Kick with an arm out"
+msgstr "Coup de pied avec un bras hors d'usage"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "Les combattants à mains nues dont les seules attaques exigent un bras hors d'usage, comme un piètre cogneur au bras gauche cassé, donnent des coups de pied à la place. Le jeu ne leur trouve aucune attaque : ils restent face à leur ennemi sans jamais frapper."

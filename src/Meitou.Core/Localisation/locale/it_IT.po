@@ -6772,3 +6772,9 @@ msgstr "Attributi"
 
 msgid "Skills"
 msgstr "Abilità"
+
+msgid "Kick with an arm out"
+msgstr "Calcio con un braccio fuori uso"
+
+msgid "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. The game finds no attack for them, so they stand facing their enemy and never strike."
+msgstr "I combattenti disarmati i cui unici attacchi richiedono un braccio fuori uso, come chi tira pugni deboli con il braccio sinistro rotto, tirano invece calci. Il gioco non trova per loro alcun attacco, così restano di fronte al nemico senza mai colpire."

@@ -827,6 +827,11 @@ sealed class GamePages(SettingsMenu menu)
             + "The game's data gives it a negative reach, so they throw it only when nearly touching their target.",
             Toggle: new("Weak punch reach", () => menu.Config.FixPunchReach,
                 v => { menu.Config.FixPunchReach = v; menu.PunchReachChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
+        result.Add(new("Kick with an arm out",
+            "Unarmed fighters whose only attacks need an arm that is out, such as a weak puncher with a broken left arm, kick instead. "
+            + "The game finds no attack for them, so they stand facing their enemy and never strike.",
+            Toggle: new("Kick with an arm out", () => menu.Config.FixArmOutKick,
+                v => { menu.Config.FixArmOutKick = v; menu.ArmOutKickChanged?.Invoke(v); }, Remaster: true, OnOff: true)));
         result.Add(new("Shots into buildings",
             "Turrets and crossbowmen do not shoot at someone inside another building that they cannot see; a crossbowman walks closer instead. "
             + "In the game many buildings' walls only stop shots near the floor, so turrets outside keep hitting people indoors through the walls.",

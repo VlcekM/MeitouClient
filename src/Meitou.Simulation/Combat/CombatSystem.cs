@@ -130,6 +130,7 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
         GunnerFacesBarrel = Settings.GunnerFacesBarrel;
         PunchReachFix = Settings.PunchReachFix;
         AnimalMovesFix = Settings.AnimalMovesFix;
+        ArmOutKickFix = Settings.ArmOutKickFix;
         TurretAssault = Settings.TurretAssault;
         IndoorTargetsNeedSight = Settings.IndoorTargetsNeedSight;
         StuckLimit = Math.Clamp(Settings.StuckLimit, RangedTuning.MinStuckLimit, RangedTuning.MaxStuckLimit);
@@ -179,6 +180,13 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     /// cref="CombatOptions.AnimalMovesFix"/>, Meitou fix; docs/game/animals.md "Natural weapon"); off: its weapon's own, as the game does.
     /// </summary>
     public bool AnimalMovesFix { get; set; }
+
+    /// <summary>
+    /// A person left with no attack at any distance, as one whose only unarmed attacks at its skill strike with an arm that is out, takes the
+    /// lowest unarmed attacks beyond its skill that need no such arm (<see cref="AttackQuery.ArmOutKick"/>, <see cref="CombatOptions.ArmOutKickFix"/>,
+    /// Meitou fix; docs/game/combat.md "Attack technique choice"); off: it never swings, as the game does.
+    /// </summary>
+    public bool ArmOutKickFix { get; set; }
 
     /// <summary>
     /// A harpoon from a player gunner's turret that hits its intended victim books an Assault as Attack Unprovoked does, under the same gates

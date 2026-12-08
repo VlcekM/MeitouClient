@@ -926,6 +926,7 @@ public sealed partial class CombatSystem
             LeftArm = medical.ArmWorks(left: true),
             RightArm = medical.ArmWorks(left: false),
             LegDown = LegDown(medical),
+            ArmOutKick = ArmOutKickFix,
         };
         float roll = CombatRolls.Float(world.Seed, key, CombatRoll.Technique, (ulong)(s.AttackSeq + 1));
         int pick = TechniqueChooser.ChooseAttack(_techniques, query, roll, out s.Reach);

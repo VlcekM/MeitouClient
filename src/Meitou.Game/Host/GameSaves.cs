@@ -975,7 +975,7 @@ sealed class GameSaves(GameHost host)
                 AttackSlots = host.Config.AttackSlotsOption, StuckLimit = Gameplay.HarpoonLimit, LateDefences = host.Config.LateDefences,
                 GunnerFacesBarrel = host.Config.FixGunnerFacing, PunchReachFix = host.Config.FixPunchReach,
                 AnimalMovesFix = host.Config.FixAnimalMoves, TurretAssault = host.Config.FixTurretAssault,
-                IndoorTargetsNeedSight = host.Config.FixIndoorShots },
+                IndoorTargetsNeedSight = host.Config.FixIndoorShots, ArmOutKickFix = host.Config.FixArmOutKick },
             AnimalsPickUp = host.Config.AnimalsPickUp,
             AnimationLengths = host.AnimationLengths,
             AnimationLibrary = host.AnimationLibrary,
