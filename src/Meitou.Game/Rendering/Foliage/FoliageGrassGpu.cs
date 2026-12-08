@@ -255,6 +255,11 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// </summary>
     readonly List<int> _freeSlots = [];
     /// <summary>
+    /// Slots freed while no frame was open (for instance when <see cref="FoliageRenderer.SetPlayerTowns"/> drops a zone between frames): their
+    /// blade counts are zeroed in one batch before the next write, copy or dispatch (<see cref="FlushZeroes"/>).
+    /// </summary>
+    readonly List<int> _pendingZero = [];
+    /// <summary>
     /// Whether the slot table has been cleared (<see cref="Initialise"/>).
     /// </summary>
     bool _initialised;
@@ -302,23 +307,29 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     {
         if (prefix.Length != PrefixStride) throw new ArgumentException($"{PrefixStride} prefix counts", nameof(prefix));
         Initialise();
+        FlushZeroes();
         using var batch = _ctx.Uploads.Begin();
         batch.Write(_slots, (ulong)slot * GrassSlot.Size, MemoryMarshal.AsBytes(new ReadOnlySpan<GrassSlot>(in record)));
         batch.Write(_prefixes, (ulong)slot * PrefixStride * 4, MemoryMarshal.AsBytes(prefix));
     }
 
     /// <summary>
-    /// Stops a slot drawing now (its blade count written as 0, when a frame is open) and gives it back after the frames in flight.
+    /// Stops a slot drawing (its blade count written as 0, or queued for the next open frame when freed between frames) and gives it back after
+    /// the frames in flight.
     /// </summary>
     public void FreeSlot(int slot)
     {
-        if (_ctx.Frame.Open && _initialised)
+        if (_initialised)
         {
-            uint zero = 0;
+            if (_ctx.Frame.Open)
+            {
+                uint zero = 0;
 
-            // The count is the sixth field of the record.
-            using var batch = _ctx.Uploads.Begin();
-            batch.Write(_slots, (ulong)slot * GrassSlot.Size + 20, MemoryMarshal.AsBytes(new ReadOnlySpan<uint>(in zero)));
+                // The count is the sixth field of the record.
+                using var batch = _ctx.Uploads.Begin();
+                batch.Write(_slots, (ulong)slot * GrassSlot.Size + 20, MemoryMarshal.AsBytes(new ReadOnlySpan<uint>(in zero)));
+            }
+            else _pendingZero.Add(slot);
         }
         _ctx.DeferDelete(() => ReturnSlot(slot));
     }
@@ -390,6 +401,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
             from._successor = this;
         }
 
+        from.FlushZeroes();
         using var batch = _ctx.Uploads.Begin();
         var cmd = batch.Commands;
         cmd.FillBuffer(_slots.Handle, 0, _slots.Size, 0);
@@ -406,6 +418,21 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
     /// </summary>
     static void CopyHead(IGpuCommandList cmd, DeviceBuffer from, DeviceBuffer to) =>
         cmd.CopyBuffer(from.Handle, to.Handle, new GpuBufferCopy(0, 0, Math.Min(from.Size, to.Size)));
+
+    /// <summary>
+    /// Writes 0 into the blade count of every slot freed between frames (<see cref="_pendingZero"/>) in one upload batch.
+    /// </summary>
+    void FlushZeroes()
+    {
+        if (_pendingZero.Count == 0) return;
+
+        uint zero = 0;
+        var bytes = MemoryMarshal.AsBytes(new ReadOnlySpan<uint>(in zero));
+        using var batch = _ctx.Uploads.Begin();
+        foreach (int slot in _pendingZero)
+            batch.Write(_slots, (ulong)slot * GrassSlot.Size + 20, bytes);
+        _pendingZero.Clear();
+    }
 
     /// <summary>
     /// The slot table starts as zeros (every slot has no blades), written once by the first frame that needs it.
@@ -502,6 +529,7 @@ public sealed unsafe class FoliageGrassGpu : IDisposable
         if (n == 0 || tables.PatchCount == 0) return default;
         if (planes.Length > 8) throw new ArgumentException("at most 8 planes", nameof(planes));
         Initialise();
+        FlushZeroes();
         CollectTimes();
         NewFrame();
         var scratch = this._scratch!;
