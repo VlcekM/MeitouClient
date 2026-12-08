@@ -485,14 +485,13 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public float DrawText(string text, float x, float y, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool uppercase = false)
     {
         if (string.IsNullOrEmpty(text) || colour.W <= 0.001f) return 0f;
-        var font = FontFor(pixelSize);
+        var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return 0f;
 
         if (uppercase) text = text.ToUpperInvariant();
         font.CheckFallbacks();
         font.Ensure(text);
 
-        float scale = pixelSize / Math.Max(FontKey(pixelSize), 1);
         float startX = x;
         float baseline = y + font.Baseline * scale;
         float gy = font.Snapped ? MathF.Round(baseline) : baseline;
@@ -529,12 +528,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public float MeasureText(string text, float pixelSize, float letterSpacing = 0f, bool uppercase = false)
     {
         if (string.IsNullOrEmpty(text)) return 0f;
-        var font = FontFor(pixelSize);
+        var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return text.Length * pixelSize * 0.55f;
 
         if (uppercase) text = text.ToUpperInvariant();
         font.CheckFallbacks();
-        float scale = pixelSize / Math.Max(FontKey(pixelSize), 1);
         float w = 0f;
         int prev = -1;
         foreach (var rune in MyGuiText.Runes(text))
@@ -553,9 +551,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public float LineHeight(float pixelSize)
     {
-        var font = FontFor(pixelSize);
+        var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return pixelSize * 1.25f;
-        float scale = pixelSize / Math.Max(FontKey(pixelSize), 1);
         return font.LineHeight * scale;
     }
 
@@ -641,16 +638,21 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     static int FontKey(float pixelSize) => Math.Clamp((int)MathF.Round(pixelSize), 9, 48);
 
     /// <summary>
-    /// Gets or creates the cached <see cref="UiFont"/> for <paramref name="pixelSize"/>.
+    /// Gets or creates the cached <see cref="UiFont"/> for <paramref name="pixelSize"/> and its draw scale: <c>1</c> when the font is
+    /// rasterised at the requested integer size (keeping 1:1 texel-to-pixel snapping and subpixel phases crisp), scaling only outside the
+    /// clamped range or on cache fallback.
     /// </summary>
-    UiFont? FontFor(float pixelSize)
+    (UiFont? Font, float Scale) ResolveFont(float pixelSize)
     {
-        if (_fontPath is null) return null;
+        if (_fontPath is null) return (null, 1f);
         int key = FontKey(pixelSize);
-        if (_fonts.TryGetValue(key, out var existing)) return existing;
+        float exactScale = pixelSize is >= 9f and <= 48f ? 1f : pixelSize / Math.Max(key, 1);
+        if (_fonts.TryGetValue(key, out var existing)) return (existing, exactScale);
+
         if (_fonts.Count >= MaxFonts)
         {
             UiFont? nearest = null;
+            int bestKey = key;
             int bestDiff = int.MaxValue;
             foreach (var (k, v) in _fonts)
             {
@@ -658,16 +660,17 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
                 if (diff < bestDiff)
                 {
                     bestDiff = diff;
+                    bestKey = k;
                     nearest = v;
                 }
             }
 
-            if (nearest is not null) return nearest;
+            if (nearest is not null) return (nearest, pixelSize / Math.Max(bestKey, 1));
         }
 
         var font = new UiFont(_gpu, new UiFontOptions(_fontPath, key * 64L, 72, Faithful: false, Snapped: true, Resource: null));
         _fonts[key] = font;
-        return font;
+        return (font, exactScale);
     }
 
     /// <summary>
