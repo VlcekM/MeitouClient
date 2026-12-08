@@ -48,8 +48,8 @@
     "areas": "Mod settings"
   },
   "teppum": {
-    "commits": 394,
-    "areas": "Mod hooks, Meitou HUD, Navmesh"
+    "commits": 397,
+    "areas": "Hooks, Navmesh, HUD, Map patches"
   },
   "robgreen490": {
     "commits": 4,
@@ -118,5 +118,9 @@
   "depressoexpressomusic-star": {
     "commits": 1,
     "areas": "No listed commits"
+  },
+  "alexnidhogg": {
+    "commits": 1,
+    "areas": "Stealth KO, Looting"
   }
 }
