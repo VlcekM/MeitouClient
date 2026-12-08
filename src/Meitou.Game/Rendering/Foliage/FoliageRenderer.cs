@@ -1556,6 +1556,17 @@ public sealed unsafe partial class FoliageRenderer : IDisposable
     float GrassRange(FoliageGrassPatch patch) => patch.Layer.Range * GrassRangeSetting * Scale;
 
     /// <summary>
+    /// The original's longest "grass range" (its options slider's end, docs/formats/settings.md).
+    /// </summary>
+    const float OriginalGrassRangeMax = 3;
+
+    /// <summary>
+    /// How far a grass layer draws every blade: as far as the original reaches it at its longest grass range. The GPU cull thins the pages past it
+    /// (FoliageGrassShaders.CullCompute).
+    /// </summary>
+    float GrassDenseRange(FoliageGrassPatch patch) => patch.Layer.Range * OriginalGrassRangeMax * Scale;
+
+    /// <summary>
     /// Whether the last settled or stalled page walk still stands (<see cref="_grassSettled"/>, <see cref="_grassStalled"/>): nothing it read has
     /// changed beyond the slack.
     /// </summary>

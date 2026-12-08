@@ -214,6 +214,7 @@ static class FoliageShaders
         uniform float uSway;                     // sway amplitude along X (units)
         uniform vec3 uEye;
         uniform float uRange;                    // the grass layer's range
+        uniform float uDense;                    // how far every blade draws (FoliageGrassShaders, the cull, thins the pages past it)
         uniform float uFogDistance;
         out vec3 vHazeMul;
         out vec3 vHazeAdd;
@@ -232,7 +233,7 @@ static class FoliageShaders
             float s = float(sy & 255u) * (1.0 / 255.0);
             float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
             float width = mix(uSize.x, uSize.y, s), height = mix(uSize.z, uSize.w, s);
-            width *= clamp(distance(uEye.xz, root.xz) / 1500.0, 1.0, 8.0);   // far pages draw fewer blades (FoliageGrassShaders, the cull): each as much wider
+            width *= clamp(distance(uEye.xz, root.xz) / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
             float yaw = baseYaw + (quad == 1 ? 1.5707963 : 0.0);
             vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
             float u = float(cu[corner]), v = float(cv[corner]);
@@ -350,7 +351,7 @@ static class FoliageShaders
         uniform vec4 uSize;
         uniform vec4 uPageBounds;                // x0, yMin, z0, yMax - yMin
         uniform float uPageSize;
-        uniform float uTime, uPreviousTime, uFrequency, uSway, uRange;
+        uniform float uTime, uPreviousTime, uFrequency, uSway, uRange, uDense;
         uniform vec3 uEye;
         out vec2 vUv;
         out vec4 vNow;
@@ -365,7 +366,7 @@ static class FoliageShaders
             float s = float(sy & 255u) * (1.0 / 255.0);
             float baseYaw = float(sy >> 8u) * (6.2831853 / 255.0);
             float width = mix(uSize.x, uSize.y, s), height = mix(uSize.z, uSize.w, s);
-            width *= clamp(distance(uEye.xz, root.xz) / 1500.0, 1.0, 8.0);   // far pages draw fewer blades (FoliageGrassShaders, the cull): each as much wider
+            width *= clamp(distance(uEye.xz, root.xz) / uDense, 1.0, 8.0);   // past uDense the cull draws fewer blades: each as much wider
             float yaw = baseYaw + (quad == 1 ? 1.5707963 : 0.0);
             vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
             float u = float(cu[corner]), v = float(cv[corner]);
@@ -476,6 +477,7 @@ static class FoliageShaders
         ["uSway"] = "pc.sway",
         ["uRange"] = "pc.range",
         ["uFrequency"] = "pc.frequency",
+        ["uDense"] = "1e30",   // the draws without the GPU cull draw every blade
         ["uCross"] = "pc.cross",
         ["uHasColourMap"] = "pc.hasColourMap",
         ["uCoverage"] = "pc.coverage",
