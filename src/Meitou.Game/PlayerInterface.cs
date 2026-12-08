@@ -1104,8 +1104,18 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         TooltipRuntime.HideTooltip();   // a press captures the mouse, which hides a tooltip (MyGUI)
         if (button == MouseButton.Left && Formations.CancelPress()) return true;   // a formation drag's cancel: the selection stays
         if (button == MouseButton.Left && FeedbackPanel.FeedbackButtonDown(p)) return true;
-        if (NativeMeitouHud && (HudComposer!.EditOverlay.Active || !FaithfulScreens.Contains(p)) && HudComposer.MouseDown(button, p, shift, ctrl))
-            return true;
+        bool overPopup = OverPopupOverlay(p);
+        if (NativeMeitouHud)
+        {
+            if (HudComposerTakesPointer(p, overPopup))
+            {
+                if (HudComposer!.MouseDown(button, p, shift, ctrl)) return true;
+            }
+            else
+            {
+                HudComposer!.CommitEdit();
+            }
+        }
         if (CharacterEditor.EditorPointerDown(button, p)) return true;
         if (button != MouseButton.Left && ModButtonDown(button, p)) return true;
         if (Session.Bindings.Get(InputAction.RotateItem).Contains(Binding.Of(button)) && InventoryWindows.RotateAt(p)) return true;
@@ -1116,8 +1126,9 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildDiscard()) return true;
         if (button == MouseButton.Right && !OverHud(p) && Build.BuildPickUp(p)) return true;
         if (button == MouseButton.Left) return LeftDown(p);
-        if (button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
+        if (!overPopup && button == MouseButton.Right && WorldMap.InventoryRightClick(p, shift)) return true;
         if (button == MouseButton.Right && ContextMenuWindow.CloseContextMenu()) return true;
+        if (overPopup) return true;
         if (button == MouseButton.Right && WorldMap.MapRightDown(p)) return true;
 
         // A right press on a squad bar portrait held 0.25 s opens the member's context menu; a quicker release over it selects the member and

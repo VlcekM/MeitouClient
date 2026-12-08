@@ -993,6 +993,11 @@ sealed partial class PlayerInterface
         int Input, int Town, int? Tutorial, double Speed, bool Paused, bool Hud, bool Ctrl, bool Alt, bool ShotWithoutMenus);
 
     /// <summary>
+    /// Whether the pointer lay over a <see cref="UiOverlayLayer.Popup"/> mod overlay control in the last <see cref="ArrangeUi"/> frame.
+    /// </summary>
+    internal bool PointerOverPopupOverlay { get; private set; }
+
+    /// <summary>
     /// Arranges this frame's controls: the base (reused while nothing it is made from changed), then what moves every frame on top.
     /// </summary>
     internal IReadOnlyList<UiControl> ArrangeUi()
@@ -1005,6 +1010,7 @@ sealed partial class PlayerInterface
         var controls = ArrangedBase(hud);
         AddFrameControls(controls, hud);
         var top = MyGuiPresentation.HitTest(controls, Mouse.X, Mouse.Y);
+        PointerOverPopupOverlay = _uiHost.HasOverlayNodes && top is not null && UiHost.LayerOf(top) == UiOverlayLayer.Popup;
         PointerPanel.PointerOverUi = FaithfulScreens.Contains(Mouse) || top is not null;
         PointerPanel.PointerOverButton = top is { Enabled: true } && (top.Type == "Button" || top.Action.Length > 0);
         _uiHost.Hover(top, Mouse);
@@ -1247,13 +1253,48 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// A button press on the interface: to the first that takes it (the inventory, the map, the squad windows, the screens, the HUD's controls);
-    /// false when none did.
+    /// The topmost <see cref="UiOverlayLayer.Popup"/> mod overlay control at <paramref name="p"/> in <paramref name="controls"/>, or null.
+    /// Popup overlays draw over <see cref="FaithfulScreens"/> and the native Meitou HUD, so their input is tested before either.
+    /// </summary>
+    UiControl? PopupOverlayAt(IReadOnlyList<UiControl> controls, Vector2 p) =>
+        _uiHost.HasOverlayNodes && MyGuiPresentation.HitTest(controls, p.X, p.Y) is { } c && UiHost.LayerOf(c) == UiOverlayLayer.Popup ? c : null;
+
+    /// <summary>
+    /// Whether <paramref name="p"/> lies over a <see cref="UiOverlayLayer.Popup"/> mod overlay control.
+    /// </summary>
+    internal bool OverPopupOverlay(Vector2 p) => UiVisible && PopupOverlayAt(ArrangeUi(), p) is not null;
+
+    /// <summary>
+    /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over its floating overlay layer,
+    /// otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
+    /// </summary>
+    bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
+        HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup;
+
+    /// <summary>
+    /// Sends a left press on overlay control <paramref name="c"/> to an overlay edit box if it is one, else blurs any focused edit box and
+    /// forwards the press to <see cref="_uiHost"/>.
+    /// </summary>
+    void PressOverlayControl(UiControl c, Vector2 p)
+    {
+        if (FaithfulScreens.PressOverlayEdit(c, p)) return;
+        FaithfulScreens.Blur();
+        _uiHost.Press(c, p);
+    }
+
+    /// <summary>
+    /// A button press on the interface: to the first that takes it (popup mod overlays, then the inventory, the map, the squad windows, the screens,
+    /// and the HUD's controls); false when none did.
     /// </summary>
     bool UiMouseDown(Vector2 p)
     {
         if (!UiVisible) return false;
         var controls = ArrangeUi();
+        if (PopupOverlayAt(controls, p) is { } popup)
+        {
+            PressOverlayControl(popup, p);
+            return true;
+        }
         if (ModScreenPointerDown(p, MouseButton.Left)) return true;
         if (InventoryWindows.InventoryPointerDown(p)) return true;
         if (ItemsWindow.PointerDown(p)) return true;
@@ -1289,8 +1330,7 @@ sealed partial class PlayerInterface
             else ScrollBars.HudScrollAction(key, c.Action);
             return true;
         }
-        if (FaithfulScreens.PressOverlayEdit(c, p)) return true;
-        _uiHost.Press(c, p);
+        PressOverlayControl(c, p);
         return true;
     }
 
@@ -1302,12 +1342,13 @@ sealed partial class PlayerInterface
         _uiHost.HasScreenControls && FaithfulScreens.HitTest(p) is { } hit && _uiHost.PressScreen(hit.Screen, hit.Control.Name, p, button);
 
     /// <summary>
-    /// A press of another button than the left on an extension's node asking for it (<see cref="UiPointerEvents.Buttons"/>): in a faithful
-    /// screen, else on the overlay. False when none takes it, so the game handles the press.
+    /// A press of another button than the left on an extension's node asking for it (<see cref="UiPointerEvents.Buttons"/>): on a popup overlay,
+    /// then in a faithful screen, else on the HUD overlay. False when none takes it, so the game handles the press.
     /// </summary>
     bool ModButtonDown(MouseButton button, Vector2 p)
     {
         if (!UiVisible) return false;
+        if (_uiHost.HasOverlayNodes && PopupOverlayAt(ArrangeUi(), p) is { } popup) return _uiHost.ButtonPress(popup, p, button);
         if (FaithfulScreens.HitTest(p) is not null) return ModScreenPointerDown(p, button);
 
         return _uiHost.HasOverlayNodes && MyGuiPresentation.HitTest(ArrangeUi(), p.X, p.Y) is { } c && _uiHost.ButtonPress(c, p, button);
@@ -1865,11 +1906,13 @@ sealed partial class PlayerInterface
     /// </summary>
     public bool UiScroll(Vector2 p, float steps)
     {
-        UiInput++;
         if (!UiVisible) return false;
-        if (NativeMeitouHud && !FaithfulScreens.Contains(p) && HudComposer!.Wheel(p, steps)) return true;
         var controls = ArrangeUi();
+        UiInput++;
+        bool overPopup = PopupOverlayAt(controls, p) is not null;
+        if (NativeMeitouHud && HudComposerTakesPointer(p, overPopup) && HudComposer!.Wheel(p, steps)) return true;
         if (_uiHost.HasOverlayNodes && _uiHost.Wheel(MyGuiPresentation.HitTest(controls, p.X, p.Y), p, steps)) return true;
+        if (overPopup) return true;
         if (ScrollBars.InventoryWheel(p, steps)) return true;
         if (WorldMap.MapWheel(p, steps)) return true;
         if (!FaithfulScreens.Contains(p) && PortraitBar.SquadBarWheel(p, steps)) return true;

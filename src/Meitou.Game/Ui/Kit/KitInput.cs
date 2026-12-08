@@ -23,6 +23,11 @@ internal sealed class KitInput
     readonly List<UiRect> _hitRects = new(16);
 
     /// <summary>
+    /// Floating overlay panel rectangles drawn above <c>FaithfulScreens</c> and <see cref="UiOverlayLayer.Popup"/> overlays.
+    /// </summary>
+    readonly List<UiRect> _overlayHitRects = new(4);
+
+    /// <summary>
     /// Scroll offsets keyed by stable <see cref="ulong"/> scroll-well ID.
     /// </summary>
     readonly Dictionary<ulong, float> _scrollOffsets = new(16);
@@ -200,6 +205,7 @@ internal sealed class KitInput
         _time = time;
         BlockedByWindow = blockedByWindow;
         _hitRects.Clear();
+        _overlayHitRects.Clear();
         _focusOrder.Clear();
         HoveredId = 0;
         HoveredTooltip = null;
@@ -232,12 +238,33 @@ internal sealed class KitInput
     }
 
     /// <summary>
+    /// Registers an interactive floating panel bounding box drawn above <c>FaithfulScreens</c> and popup overlays.
+    /// </summary>
+    public void RegisterOverlayHitArea(UiRect rect)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        _overlayHitRects.Add(rect);
+        RegisterHitArea(rect);
+    }
+
+    /// <summary>
     /// Returns whether <paramref name="p"/> falls inside any registered HUD dock or native panel.
     /// </summary>
-    public bool Contains(Vector2 p)
+    public bool Contains(Vector2 p) => ContainsAny(_hitRects, p);
+
+    /// <summary>
+    /// Returns whether <paramref name="p"/> falls inside any floating native panel drawn above <c>FaithfulScreens</c> and popup overlays.
+    /// </summary>
+    public bool ContainsOverlay(Vector2 p) => ContainsAny(_overlayHitRects, p);
+
+    /// <summary>
+    /// Returns whether <paramref name="p"/> falls inside any rectangle in <paramref name="rects"/>.
+    /// </summary>
+    static bool ContainsAny(List<UiRect> rects, Vector2 p)
     {
-        for (int i = 0; i < _hitRects.Count; i++)
-            if (_hitRects[i].Contains(p.X, p.Y)) return true;
+        for (int i = 0; i < rects.Count; i++)
+            if (rects[i].Contains(p.X, p.Y)) return true;
+
         return false;
     }
 
