@@ -479,7 +479,7 @@ internal sealed class ModHudHost
             if (panel.Options.Draggable)
             {
                 var dragArea = new UiRect(headR.X, headR.Y, headR.Width - 32f * baseScale, headR.Height);
-                var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7550u, i), dragArea);
+                var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7550u, i), dragArea, silent: true);
                 if (pressed && !panel.Dragging)
                 {
                     panel.Dragging = true;

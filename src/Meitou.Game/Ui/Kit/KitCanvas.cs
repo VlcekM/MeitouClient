@@ -345,7 +345,7 @@ internal sealed class KitCanvas
     /// </summary>
     public float ForgedSlider(ulong id, UiRect r, float value, float min, float max, string? tooltip = null)
     {
-        var (hovered, pressed, _, _, _) = Input.Interact(id, r, tooltip, focusable: true);
+        var (hovered, pressed, _, _, _) = Input.Interact(id, r, tooltip, focusable: true, silent: true);
         float frac = max > min ? Math.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
 
         float trackH = 6f * Scale;

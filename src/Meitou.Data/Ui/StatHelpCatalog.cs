@@ -91,8 +91,13 @@ public sealed class StatHelpCatalog
             StatsEnumerated.Polearms => (955, 681, 684, 688, 0),
             _ => (0, 0, 0, 0, 0),
         };
-        string[] Between(int from, int to) => _entries.SelectMany(e => e.Lines.Where(l => l > from && l < to).Select(l => (Line: l, e.English)))
-            .OrderBy(e => e.Line).Select(e => Loc.Tr(e.English)).Distinct().ToArray();
+        string[] Between(int from, int to) => _entries
+            .Where(e => !e.English.Contains("{1", StringComparison.Ordinal))
+            .SelectMany(e => e.Lines.Where(l => l > from && l < to).Select(l => (Line: l, e.English)))
+            .OrderBy(e => e.Line)
+            .Select(e => Loc.Tr(e.English))
+            .Distinct()
+            .ToArray();
         return new(TextAt(description), Between(affected, training), Between(training, end + 1), TextAt(physical));
     }
 }

@@ -256,7 +256,7 @@ internal sealed class HudComposer : IDisposable
         bool blockedByWindow = EditOverlay.Active || _input.ContainsOverlay(player.Mouse)
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
-        _input.PlayClick = () => player.InterfaceSounds.Sound("button_click");
+        _input.PlayClick = () => player.InterfaceSounds.Sound("General_Click");
 
         _renderer.BeginFrame(width, height);
 

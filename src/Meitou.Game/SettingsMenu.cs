@@ -1585,10 +1585,15 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         if (hit.Slider is not null)
         {
+            Player.InterfaceSounds.Sound("Slider");
             _dragging = hit;
             MouseMove(at);
         }
-        else hit.Activate();
+        else
+        {
+            Player.InterfaceSounds.Sound("General_Click");
+            hit.Activate();
+        }
 
         return true;
     }
@@ -1730,7 +1735,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             var hit = Hits[Focus];
             if (hit.Slider is { } slider && key is Key.Left or Key.Right)
                 slider.SetFraction(slider.Fraction + (key == Key.Left ? -1 : 1) * slider.KeyStep);
-            else if (key is Key.Enter or Key.Space) hit.Activate();
+            else if (key is Key.Enter or Key.Space)
+            {
+                Player.InterfaceSounds.Sound("General_Click");
+                hit.Activate();
+            }
         }
 
         return true;
@@ -2048,7 +2057,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.SetUiMode(UiMode.Meitou);
         Player.MeitouMainMenu = Config.MeitouMainMenu = true;
         Player.SpeedUnit = Config.SpeedUnit = SpeedUnit.Mph;
-        Player.RunSpeedLabels = Config.RunSpeedLabels = RunSpeedLabelMode.IconAndText;
+        Config.RunSpeedLabels = RunSpeedLabelMode.IconAndText;
         Player.Floaters = Config.Floaters = FloaterMode.Simple;
         Player.GreyUnavailableVerbs = Config.GreyUnavailableVerbs = true;
         Player.InterfaceScale = Config.InterfaceScale = 1;

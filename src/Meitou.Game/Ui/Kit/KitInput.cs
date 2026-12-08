@@ -380,6 +380,7 @@ internal sealed class KitInput
         if ((key == Key.Enter || key == Key.Space) && FocusedId != 0)
         {
             ClickedId = FocusedId;
+            PlayClick?.Invoke();
             return true;
         }
 
@@ -407,9 +408,10 @@ internal sealed class KitInput
 
     /// <summary>
     /// Evaluates hover, press, click, double-click, and right-click state for a widget at <paramref name="rect"/>.
+    /// Set <paramref name="silent"/> to suppress the default click sound (e.g. for drag handles or widgets with their own sound).
     /// </summary>
     public (bool Hovered, bool Pressed, bool Clicked, bool DoubleClicked, bool RightClicked) Interact(
-        ulong id, UiRect rect, string? tooltip = null, bool focusable = false)
+        ulong id, UiRect rect, string? tooltip = null, bool focusable = false, bool silent = false)
     {
         if (focusable) _focusOrder.Add(id);
 
@@ -435,7 +437,7 @@ internal sealed class KitInput
             {
                 clicked = true;
                 ClickedId = id;
-                PlayClick?.Invoke();
+                if (!silent) PlayClick?.Invoke();
 
                 if (_lastClickId == id && (_time - _lastClickTime) <= DoubleClickSeconds)
                 {

@@ -450,7 +450,7 @@ and the banner (`New_Biome`, `BiomeBanner`).
 48 `Wall_Station_House`, 49 `Wall_Stone`, 50 `Wall_Wood`, 51 `Wood_Obj_Big`, 52 `Wood_Obj_Small`). `Building_Lock_Unlock`: Meitou's stand-in for the Security button is the
 building menu's Lock Doors / Unlock Doors verb (all the doors at once; `Build_Lock` is the state before the press). `Create_or_Load_Game` comes from `MusicDirector.OnCreateOrLoadGame`, `Hover` from the poll.
 `UI_Generator` comes from the building panel's power toggles ([above](#machine-sounds-meitou)); `Create_Character` on a release from the jailer's release (`LockSystem.FreeBy`,
-`SoundKind.ReleasedFromPrison`, same test as the exe). `Slider`: a press on an advanced options slider's track (`MyGuiEvent.Press`) or arrow, on the new game and import screens (`InterfaceSounds.SoundForAdvancedSlider`); the drag after it is silent, and so are the editor's bars. Meitou's own settings menu posts no interface sounds, so its autosave and font size sliders are silent. `Building_Place` is `Indoors` for a ghost on a building's floor (a parent building), else `Outdoors`.
+`SoundKind.ReleasedFromPrison`, same test as the exe). `Slider`: a press on an advanced options slider's track (`MyGuiEvent.Press`) or arrow, on the new game and import screens (`InterfaceSounds.SoundForAdvancedSlider`), and on sliders in Meitou's settings menu (`SettingsMenu`); the drag after it is silent, and so are the editor's bars. Meitou's native HUD kit (`KitInput.PlayClick`, wired by `HudComposer`) and settings menu post `General_Click` on button/element clicks (floor arrows post `Change_Level`). `Building_Place` is `Indoors` for a ghost on a building's floor (a parent building), else `Outdoors`.
 
 ## Meitou's player
 

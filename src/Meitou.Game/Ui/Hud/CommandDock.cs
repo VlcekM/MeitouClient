@@ -166,20 +166,28 @@ internal sealed class CommandDock
 
         var atlas = canvas.Renderer.Atlas;
         var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnHitR,
-            HudHotkeyTips.For(canvas, dnHitR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: true);
+            HudHotkeyTips.For(canvas, dnHitR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: true, silent: true);
         if (atlas.HasAtlas && atlas.FloorDownNormal.Valid)
             canvas.Renderer.Sprite(dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR, new Vector4(1f, 1f, 1f, floor <= 0 ? 0.30f : 1f));
         else
             canvas.DrawCenteredText("v", dnR, 11f * s, floor <= 0 ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
-        if (dnClick && floor > 0) player.Floor?.Step(-1);
+        if (dnClick && floor > 0)
+        {
+            player.InterfaceSounds.Sound("Change_Level");
+            player.Floor?.Step(-1);
+        }
 
         var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upHitR,
-            HudHotkeyTips.For(canvas, upHitR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true);
+            HudHotkeyTips.For(canvas, upHitR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true, silent: true);
         if (atlas.HasAtlas && atlas.FloorUpNormal.Valid)
             canvas.Renderer.Sprite(upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR, Vector4.One);
         else
             canvas.DrawCenteredText("^", upR, 11f * s, canvas.Tokens.PaperLight);
-        if (upClick) player.Floor?.Step(1);
+        if (upClick)
+        {
+            player.InterfaceSounds.Sound("Change_Level");
+            player.Floor?.Step(1);
+        }
 
         string readout = Loc.Tr("Floor {1}", floor);
         var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
@@ -507,7 +515,7 @@ internal sealed class CommandDock
 
                 // Drag-to-reorder detection
                 var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i),
-                    new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height));
+                    new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height), silent: true);
                 if (pressed && _dragJobIndex < 0) _dragJobIndex = i;
                 if (_dragJobIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) dropTarget = i;
 

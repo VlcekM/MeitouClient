@@ -36,7 +36,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Logical rust body plate height.
     /// </summary>
-    const float BodyHeight = 596f;
+    const float BodyHeight = 648f;
 
     /// <summary>
     /// Total logical window height (<see cref="HeadHeight"/> + <see cref="HeadGap"/> + <see cref="BodyHeight"/>).
@@ -71,7 +71,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Height of the bottom detail inspector well.
     /// </summary>
-    const float DetailHeight = 184f;
+    const float DetailHeight = 232f;
 
     /// <summary>
     /// Vertical height of one skill row including its 2px XP hairline.
@@ -99,6 +99,11 @@ internal sealed class MeitouStatsWindow
     const float DetailHeadingPx = 10.5f, TrainingPx = 11.5f, DescriptionPx = 12f, DescriptionLineGap = 1.5f;
 
     /// <summary>
+    /// Opening and closing animation durations (seconds) and vertical glide distance in logical pixels.
+    /// </summary>
+    const float OpenDuration = 0.16f, CloseDuration = 0.10f, OpenSlidePx = 14f;
+
+    /// <summary>
     /// User drag offset in logical units from the default centered position.
     /// </summary>
     Vector2 _dragOffset;
@@ -118,6 +123,11 @@ internal sealed class MeitouStatsWindow
     /// </summary>
     Vector2 _dragStartOffset;
 
+    /// <summary>
+    /// Current open/close animation progress (<c>0</c> closed .. <c>1</c> open).
+    /// </summary>
+    float _openProgress;
+
     #endregion
 
     #region Entry Point
@@ -127,12 +137,6 @@ internal sealed class MeitouStatsWindow
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
     {
-        if (!player.FaithfulScreens.IsOpen("stats"))
-        {
-            _dragging = false;
-            return false;
-        }
-
         bool hidden = !player.UiVisible
             || player.TitleOpen
             || player.CharacterEditor.EditorOpen
@@ -142,19 +146,35 @@ internal sealed class MeitouStatsWindow
         if (hidden)
         {
             _dragging = false;
+            _openProgress = 0f;
             return false;
         }
 
+        bool isOpen = player.FaithfulScreens.IsOpen("stats");
+        if (!isOpen) _dragging = false;
+
+        float dt = canvas.Motion.DeltaTime;
+        _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
+        if (_openProgress <= 0.001f) return false;
+
+        float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         float prevScale = canvas.Scale;
+        bool prevBlocked = canvas.Input.BlockedByWindow;
         float s = baseScale;
         canvas.Scale = s;
+        if (!isOpen) canvas.Input.BlockedByWindow = true;
 
         var lead = player.Selected().FirstOrDefault();
-        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s);
-        canvas.Input.RegisterOverlayHitArea(winR);
+        float slideY = (1f - ease) * OpenSlidePx * s;
+        var (winR, headR, bodyR) = ResolveBounds(viewportW, viewportH, s, slideY);
+        if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
+
+        canvas.Renderer.PushOpacity(ease);
 
         if (DrawHeader(canvas, player, lead, headR, s))
         {
+            canvas.Renderer.PopOpacity();
+            canvas.Input.BlockedByWindow = prevBlocked;
             canvas.Scale = prevScale;
             return true;
         }
@@ -183,6 +203,8 @@ internal sealed class MeitouStatsWindow
         float detailH = MathF.Max(DetailHeight * s, bodyR.Y + bodyR.Height - PadY * s - y);
         DrawDetailBar(canvas, player, lead, new UiRect(innerX, y, innerW, detailH), s);
 
+        canvas.Renderer.PopOpacity();
+        canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
         return true;
     }
@@ -194,7 +216,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Computes the clamped screen-space window, header and body rectangles, seated above the bottom HUD by default.
     /// </summary>
-    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s)
+    (UiRect Win, UiRect Head, UiRect Body) ResolveBounds(float viewportW, float viewportH, float s, float slideY)
     {
         float w = LogicalWidth * s;
         float h = LogicalHeight * s;
@@ -208,7 +230,7 @@ internal sealed class MeitouStatsWindow
         float maxY = MathF.Max(margin, viewportH - headH - margin);
 
         float x = MathF.Round(Math.Clamp(defaultX + _dragOffset.X * s, margin, maxX));
-        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, maxY));
+        float y = MathF.Round(Math.Clamp(defaultY + _dragOffset.Y * s, margin, maxY) + slideY);
 
         var winR = new UiRect(x, y, w, h);
         var headR = new UiRect(x, y, w, headH);
@@ -229,7 +251,6 @@ internal sealed class MeitouStatsWindow
         if (canvas.ForgedButton(KitMotion.Id(0x6100u), closeR, "x", fontSize: 12f, uppercase: false))
         {
             player.FaithfulScreens.Close("stats");
-            player.InterfaceSounds.Sound("Stats_Close");
             _dragging = false;
             return true;
         }
@@ -252,7 +273,7 @@ internal sealed class MeitouStatsWindow
     /// </summary>
     void HandleHeaderDrag(KitCanvas canvas, UiRect dragArea, float s)
     {
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x6101u), dragArea);
+        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x6101u), dragArea, silent: true);
         if (pressed && !_dragging)
         {
             _dragging = true;
@@ -539,7 +560,7 @@ internal sealed class MeitouStatsWindow
         float bonusW = 0f;
         if (StatsWindow.FormatRaceBonus(raceMult) is { } bonusText)
         {
-            float bPx = 9.5f * s;
+            float bPx = 11.5f * s;
             bonusW = canvas.Renderer.MeasureText(bonusText, bPx);
             float bY = rowR.Y + (textH - canvas.Renderer.LineHeight(bPx)) * 0.5f;
             var bCol = (raceMult > 1f ? canvas.Tokens.Good : canvas.Tokens.BadBright) with { W = 0.85f };
@@ -853,7 +874,7 @@ internal sealed class MeitouStatsWindow
     {
         if (StatsWindow.FormatRaceBonus(multiplier) is not { } text) return 0f;
 
-        float px = 10f * s;
+        float px = 11.5f * s;
         float textW = canvas.Renderer.MeasureText(text, px);
         float textH = canvas.Renderer.LineHeight(px);
         float chipW = textW + 8f * s;

@@ -286,7 +286,7 @@ internal sealed class HudEditOverlay
 
         // Body drag
         ulong dragId = KitMotion.Id(0x610u, idx);
-        var (_, pressed, _, _, _) = resizeHandled ? default : canvas.Input.Interact(dragId, r);
+        var (_, pressed, _, _, _) = resizeHandled ? default : canvas.Input.Interact(dragId, r, silent: true);
         if (pressed && _draggingDockId is null && _resizingDockId is null)
             StartDrag(dock.Id, canvas.Input.Pointer, r);
 
@@ -411,7 +411,7 @@ internal sealed class HudEditOverlay
         {
             var (edge, hr, subId) = handles[i];
             canvas.Input.RegisterHitArea(hr);
-            var (hov, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x660u, idx, subId), hr, tip);
+            var (hov, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x660u, idx, subId), hr, tip, silent: true);
             if (hov) hoveredAny = true;
 
             if (pressed && _resizingDockId is null && _draggingDockId is null)
@@ -693,7 +693,7 @@ internal sealed class HudEditOverlay
 
         // Draggable label portion of the header pill
         var pillDragR = new UiRect(pillR.X, pillR.Y, MathF.Max(20f, visR.X - pillR.X - 4f * s), pillR.Height);
-        var (_, pillPressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x615u, idx), pillDragR);
+        var (_, pillPressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x615u, idx), pillDragR, silent: true);
         if (pillPressed && _draggingDockId is null && _resizingDockId is null)
             StartDrag(dock.Id, canvas.Input.Pointer, dockR);
     }

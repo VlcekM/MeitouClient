@@ -112,6 +112,16 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly Stack<UiRect> _clips = new(8);
 
     /// <summary>
+    /// Active opacity multiplier stack (<c>0..1</c>) applied to emitted quads.
+    /// </summary>
+    readonly Stack<float> _opacities = new(4);
+
+    /// <summary>
+    /// Current effective opacity multiplier (<c>0..1</c>).
+    /// </summary>
+    float _opacity = 1f;
+
+    /// <summary>
     /// Opaque plate rectangles accumulated during the current frame.
     /// </summary>
     readonly List<UiRect> _opaqueRects = new(16);
@@ -196,6 +206,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _floatCount = 0;
         _runs.Clear();
         _clips.Clear();
+        _opacities.Clear();
+        _opacity = 1f;
         _previousOpaqueRects.Clear();
         _previousOpaqueRects.AddRange(_opaqueRects);
         _opaqueRects.Clear();
@@ -292,6 +304,23 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public void PopClip()
     {
         if (_clips.Count > 0) _clips.Pop();
+    }
+
+    /// <summary>
+    /// Pushes an opacity multiplier (<c>0..1</c>) combined with the current opacity for subsequent draws.
+    /// </summary>
+    public void PushOpacity(float opacity)
+    {
+        _opacities.Push(_opacity);
+        _opacity = Math.Clamp(_opacity * opacity, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Pops the top opacity multiplier.
+    /// </summary>
+    public void PopOpacity()
+    {
+        _opacity = _opacities.Count > 0 ? _opacities.Pop() : 1f;
     }
 
     /// <summary>
@@ -700,6 +729,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     void RecordOpaque(UiRect r)
     {
+        if (_opacity < 0.98f) return;
         var clipped = _clips.Count > 0 ? r.Intersect(_clips.Peek()) : r.Intersect(new(0, 0, _width, _height));
         if (clipped.Width > 0 && clipped.Height > 0) _opaqueRects.Add(clipped);
     }
@@ -709,8 +739,26 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     void EmitQuad(SampledTexture texture, UiRect quad, UiRect sdfBox, Vector4 uv, Vector4 color, Vector4 color2, Vector4 parms, Vector4 rectUv)
     {
+        if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(quad);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f)
+        {
+            if (parms.Z == MeitouUiShader.ModeRustPlate)
+            {
+                uv.X *= _opacity;
+            }
+            else if (parms.Z is MeitouUiShader.ModeWell or MeitouUiShader.ModeNineSlice)
+            {
+                color.W *= _opacity;
+            }
+            else
+            {
+                color.W *= _opacity;
+                color2.W *= _opacity;
+            }
+        }
 
         EnsureCapacity(MeitouUiShader.VertexFloats * 6);
         int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
@@ -737,8 +785,16 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     void EmitSpriteQuad(SampledTexture texture, UiRect r, float u0, float v0, float u1, float v1, Vector4 tint,
         float radius, Vector4? border, float borderWidth, float bottomFade = 0f, float sideFade = 0f, float topFade = 0f)
     {
+        if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(r);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        var bCol = border ?? Vector4.Zero;
+        if (_opacity < 0.999f)
+        {
+            tint.W *= _opacity;
+            bCol.W *= _opacity;
+        }
 
         EnsureCapacity(MeitouUiShader.VertexFloats * 6);
         int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
@@ -746,7 +802,6 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float hw = r.Width * 0.5f, hh = r.Height * 0.5f;
         float x0 = r.X, y0 = r.Y, x1 = r.X + r.Width, y1 = r.Y + r.Height;
         var parms = new Vector4(radius, border is not null ? borderWidth : 0f, MeitouUiShader.ModeSprite, bottomFade);
-        var bCol = border ?? Vector4.Zero;
 
         WriteVertex(x0, y0, -hw, -hh, hw, hh, new(u0, v0, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
         WriteVertex(x1, y0, hw, -hh, hw, hh, new(u1, v0, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
@@ -763,8 +818,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     void EmitGlyphQuad(SampledTexture texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1, Vector4 colour)
     {
+        if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(new UiRect(x, y, w, h));
         if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f) colour.W *= _opacity;
 
         EnsureCapacity(MeitouUiShader.VertexFloats * 6);
         int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
