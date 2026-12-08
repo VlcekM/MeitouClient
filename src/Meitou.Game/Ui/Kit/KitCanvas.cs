@@ -317,7 +317,7 @@ internal sealed class KitCanvas
         DrawCenteredText(label, midR, 11f * Scale, Tokens.Secondary, 0.5f * Scale, uppercase: true);
         if (ForgedButton(id ^ 0x22UL, nextR, ">", disabled: !canNext, fontSize: 11f, uppercase: false)) delta = 1;
 
-        if (!string.IsNullOrEmpty(tooltip) && r.Contains(Input.Pointer.X, Input.Pointer.Y)) Input.HoveredTooltip = tooltip;
+        if (!string.IsNullOrEmpty(tooltip) && Input.Hovers(r)) Input.HoveredTooltip = tooltip;
         return delta;
     }
 

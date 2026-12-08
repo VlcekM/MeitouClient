@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 using Meitou.Simulation;
@@ -38,17 +39,28 @@ internal sealed class CommandDock
     const string WikiUrl = "https://kenshi.wiki";
 
     /// <summary>
-    /// Stance toggles displayed in Column 2.
+    /// Stance toggles displayed in Column 2 with their localized tooltip keys and rebindable hotkeys.
     /// </summary>
-    static readonly (string Label, CharacterOrders Order)[] Stances =
+    static readonly (string Label, string Tip, CharacterOrders Order, InputAction Action)[] Stances =
     [
-        ("BLOCK", CharacterOrders.Block),
-        ("HOLD", CharacterOrders.Hold),
-        ("PASSIVE", CharacterOrders.Passive),
-        ("JOBS", CharacterOrders.Jobs),
-        ("RANGED", CharacterOrders.Ranged),
-        ("TAUNT", CharacterOrders.Taunt),
-        ("SNEAK", CharacterOrders.Sneak),
+        ("BLOCK", "Block", CharacterOrders.Block, InputAction.ToggleBlock),
+        ("HOLD", "Hold", CharacterOrders.Hold, InputAction.ToggleHold),
+        ("PASSIVE", "Passive", CharacterOrders.Passive, InputAction.TogglePassive),
+        ("JOBS", "Jobs", CharacterOrders.Jobs, InputAction.ToggleJobs),
+        ("RANGED", "Ranged", CharacterOrders.Ranged, InputAction.ToggleRanged),
+        ("TAUNT", "Taunt", CharacterOrders.Taunt, InputAction.ToggleTaunt),
+        ("SNEAK", "Sneak", CharacterOrders.Sneak, InputAction.ToggleSneak),
+    ];
+
+    /// <summary>
+    /// Simulation speed buttons with their localized tooltip keys and rebindable hotkeys.
+    /// </summary>
+    static readonly (string Fallback, string Tip, InputAction Action)[] SpeedButtons =
+    [
+        ("||", "Pause Game", InputAction.Pause),
+        ("1x", "Normal game speed", InputAction.Speed1),
+        ("2x", "Faster game speed", InputAction.Speed2),
+        ("5x", "Fastest game speed", InputAction.Speed3),
     ];
 
     /// <summary>
@@ -153,14 +165,16 @@ internal sealed class CommandDock
         var upR = new UiRect(r.X + r.Width - 5f * s - btnW, by, btnW, btnH);
 
         var atlas = canvas.Renderer.Atlas;
-        var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnR, Loc.Tr("Floor down"), focusable: true);
+        var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnR,
+            HudHotkeyTips.For(canvas, dnR, player, Loc.Tr("Floor down"), InputAction.FloorDown), focusable: true);
         if (atlas.HasAtlas && atlas.FloorDownNormal.Valid)
             canvas.Renderer.Sprite(dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR, new Vector4(1f, 1f, 1f, floor <= 0 ? 0.30f : 1f));
         else
             canvas.DrawCenteredText("v", dnR, 11f * s, floor <= 0 ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
         if (dnClick && floor > 0) player.Floor?.Step(-1);
 
-        var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upR, Loc.Tr("Floor up"), focusable: true);
+        var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upR,
+            HudHotkeyTips.For(canvas, upR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true);
         if (atlas.HasAtlas && atlas.FloorUpNormal.Valid)
             canvas.Renderer.Sprite(upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR, Vector4.One);
         else
@@ -181,7 +195,6 @@ internal sealed class CommandDock
         var sim = player.Session.Simulation;
         int activeIdx = sim.IsPaused ? 0 : Math.Clamp(sim.StepOf(sim.Speed) + 1, 1, 3);
         double[] speeds = [0.0, sim.Speeds.Count > 0 ? sim.Speeds[0] : 1.0, sim.Speeds.Count > 1 ? sim.Speeds[1] : 2.0, sim.Speeds.Count > 2 ? sim.Speeds[2] : 5.0];
-        string[] fallbacks = ["||", "1x", "2x", "5x"];
 
         float btnW = 30f * s, btnH = 32f * s;
         float padX = 4f * s;
@@ -193,7 +206,9 @@ internal sealed class CommandDock
         {
             var btnR = new UiRect(r.X + padX + i * (btnW + gap), by, btnW, btnH);
             bool active = i == activeIdx;
-            var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, focusable: true);
+            var (fallback, tipKey, action) = SpeedButtons[i];
+            string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
+            var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
             int state = active ? 2 : hov ? 1 : 0;
 
             if (atlas.HasAtlas && atlas.SpeedButtons[i, state].Valid)
@@ -202,7 +217,7 @@ internal sealed class CommandDock
             }
             else
             {
-                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, fallbacks[i], selected: active, fontSize: 10.5f, uppercase: false);
+                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, fallback, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
             }
 
             if (click)
@@ -240,7 +255,8 @@ internal sealed class CommandDock
         canvas.Plate(r);
         var btnR = new UiRect(r.X + 3f * s, r.Y + 3f * s, r.Width - 6f * s, r.Height - 6f * s);
         bool active = player.Build.Active;
-        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x320u), btnR, Loc.Tr("Build"), focusable: true);
+        string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr("Build"), InputAction.ToggleBuild);
+        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x320u), btnR, tip, focusable: true);
         var atlas = canvas.Renderer.Atlas;
 
         if (atlas.HasAtlas && atlas.BuildNormal.Valid)
@@ -250,7 +266,7 @@ internal sealed class CommandDock
         }
         else
         {
-            canvas.ForgedButton(KitMotion.Id(0x321u), btnR, Loc.Tr("Bld"), selected: active, fontSize: 10.5f);
+            canvas.ForgedButton(KitMotion.Id(0x321u), btnR, Loc.Tr("Bld"), selected: active, fontSize: 10.5f, tooltip: tip);
         }
 
         if (click) player.Build.ToggleBuildMode();
@@ -296,29 +312,37 @@ internal sealed class CommandDock
         bool overviewOpen = player.FaithfulScreens.IsOpen("overview");
         int overviewTab = overviewOpen ? player.FaithfulScreens.GetTab("overview", "TabsMain") : -1;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 0), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("INV"),
-            selected: player.FaithfulScreens.IsOpen("inventory"), fontSize: 12f, tooltip: Loc.Tr("Inventory")))
+        var invR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 0), invR, Loc.Tr("INV"),
+            selected: player.FaithfulScreens.IsOpen("inventory"), fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, invR, player, Loc.Tr("Inventory"), InputAction.ToggleInventory)))
         {
             player.ToggleWindow("inventory");
         }
         y += btnH + gap;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 1), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("STA"),
-            selected: player.FaithfulScreens.IsOpen("stats"), fontSize: 12f, tooltip: Loc.Tr("Stats")))
+        var staR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 1), staR, Loc.Tr("STA"),
+            selected: player.FaithfulScreens.IsOpen("stats"), fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, staR, player, Loc.Tr("Stats"), InputAction.ToggleCharacterStats)))
         {
             player.ToggleWindow("stats");
         }
         y += btnH + gap;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 2), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("MAP"),
-            selected: overviewOpen && overviewTab == 0, fontSize: 12f, tooltip: Loc.Tr("Map")))
+        var mapR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 2), mapR, Loc.Tr("MAP"),
+            selected: overviewOpen && overviewTab == 0, fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, mapR, player, Loc.Tr("Map"), InputAction.ToggleMap)))
         {
             ToggleOverviewTab(player, 0);
         }
         y += btnH + gap;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x330u, 3), new UiRect(r.X + padX, y, w, btnH), Loc.Tr("TEC"),
-            selected: overviewOpen && overviewTab == 2, fontSize: 12f, tooltip: Loc.Tr("Technology")))
+        var tecR = new UiRect(r.X + padX, y, w, btnH);
+        if (canvas.ForgedButton(KitMotion.Id(0x330u, 3), tecR, Loc.Tr("TEC"),
+            selected: overviewOpen && overviewTab == 2, fontSize: 12f,
+            tooltip: HudHotkeyTips.For(canvas, tecR, player, Loc.Tr("Technology"), InputAction.ToggleResearch)))
         {
             ToggleOverviewTab(player, 2);
         }
@@ -356,9 +380,11 @@ internal sealed class CommandDock
 
         for (int i = 0; i < Stances.Length; i++)
         {
-            var (label, order) = Stances[i];
+            var (label, tipKey, order, action) = Stances[i];
+            var stanceR = new UiRect(r.X + padX, y, w, rowH);
             bool isOn = (orders & order) != 0;
-            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), new UiRect(r.X + padX, y, w, rowH), label, isOn, disabled: !hasSelected))
+            if (canvas.StanceToggle(KitMotion.Id(0x340u, i), stanceR, label, isOn, disabled: !hasSelected,
+                tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action)))
                 player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.World.Tick });
             y += rowH + gap;
         }
@@ -367,15 +393,17 @@ internal sealed class CommandDock
         float runH = 25f * s;
         var runR = new UiRect(r.X + padX, r.Y + r.Height - padY - runH, w, runH);
         canvas.Renderer.Rect(runR, UiTokens.Rgba(10, 8, 7, 0.58f), 4f * s, canvas.Tokens.Main with { W = 0.15f }, 1f);
+        string? runTip = HudHotkeyTips.For(canvas, runR, player, Loc.Tr("Cycle movement speed"), InputAction.CycleRunSpeed);
+        if (!string.IsNullOrEmpty(runTip)) canvas.Input.HoveredTooltip = runTip;
 
         float arrowW = 19f * s;
         float ay = runR.Y + (runR.Height - arrowW) * 0.5f;
         var leftR = new UiRect(runR.X + 3f * s, ay, arrowW, arrowW);
         var rightR = new UiRect(runR.X + runR.Width - 3f * s - arrowW, ay, arrowW, arrowW);
 
-        if (canvas.ForgedButton(KitMotion.Id(0x348u, 0), leftR, "<", disabled: !hasSelected, fontSize: 10f, uppercase: false))
+        if (canvas.ForgedButton(KitMotion.Id(0x348u, 0), leftR, "<", disabled: !hasSelected, fontSize: 10f, uppercase: false, tooltip: runTip))
             player.Say(new RunSpeedCommand(player.SelectedIds(), -1) { Tick = player.Session.World.Tick });
-        if (canvas.ForgedButton(KitMotion.Id(0x348u, 1), rightR, ">", disabled: !hasSelected, fontSize: 10f, uppercase: false))
+        if (canvas.ForgedButton(KitMotion.Id(0x348u, 1), rightR, ">", disabled: !hasSelected, fontSize: 10f, uppercase: false, tooltip: runTip))
             player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
 
         int speedIdx = Math.Clamp((int)(own?.RunSpeed ?? 0), 0, 3);
@@ -502,20 +530,26 @@ internal sealed class CommandDock
         float actW = (w - actGap * 2f) / 3f;
         bool hasSelected = player.Selected().Count > 0;
 
-        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 0), new UiRect(r.X + padX, actY, actW, actH), Loc.Tr("RESCUE"),
-            selected: own?.Body?.RescueJob == true, disabled: !hasSelected, fontSize: 11f))
+        var rescueR = new UiRect(r.X + padX, actY, actW, actH);
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 0), rescueR, Loc.Tr("RESCUE"),
+            selected: own?.Body?.RescueJob == true, disabled: !hasSelected, fontSize: 11f,
+            tooltip: HudHotkeyTips.For(canvas, rescueR, player, Loc.Tr("Rescue"), InputAction.Rescue)))
         {
             player.Say(new RescueJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
         }
 
-        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 1), new UiRect(r.X + padX + actW + actGap, actY, actW, actH), Loc.Tr("MEDIC"),
-            selected: own?.Body?.MedicJob == true, disabled: !hasSelected, fontSize: 11f))
+        var medicR = new UiRect(r.X + padX + actW + actGap, actY, actW, actH);
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 1), medicR, Loc.Tr("MEDIC"),
+            selected: own?.Body?.MedicJob == true, disabled: !hasSelected, fontSize: 11f,
+            tooltip: HudHotkeyTips.For(canvas, medicR, player, Loc.Tr("Medic"), InputAction.Medic)))
         {
             player.Say(new MedicJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
         }
 
-        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 2), new UiRect(r.X + padX + (actW + actGap) * 2f, actY, actW, actH), Loc.Tr("PROSPECT"),
-            selected: player.FaithfulScreens.IsOpen("prospect"), disabled: !hasSelected && !player.FaithfulScreens.IsOpen("prospect"), fontSize: 11f))
+        var prospectR = new UiRect(r.X + padX + (actW + actGap) * 2f, actY, actW, actH);
+        if (canvas.ForgedButton(KitMotion.Id(0x3A0u, 2), prospectR, Loc.Tr("PROSPECT"),
+            selected: player.FaithfulScreens.IsOpen("prospect"), disabled: !hasSelected && !player.FaithfulScreens.IsOpen("prospect"), fontSize: 11f,
+            tooltip: HudHotkeyTips.For(canvas, prospectR, player, Loc.Tr("Prospect"), InputAction.Prospect)))
         {
             player.Prospecting.ProspectAction();
         }

@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Ui.Kit;
+using Meitou.Localisation;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
@@ -206,9 +208,15 @@ internal sealed class SquadDock
             bool isHurt = PortraitBar.InDangerAway(m, cam.Eye, cam.Target);
             bool isCombat = m.CombatMode;
 
+            string shownName = player.ShownName(m, ShownPlace.Squad);
+            bool inGrid = totalRows <= visibleRows || gridR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+            string? portraitTip = i < 10 && inGrid
+                ? HudHotkeyTips.For(canvas, tileR, player, shownName, InputAction.SelectMember1 + i, onlyWhenBound: true)
+                : null;
+
             var (clicked, dbl, right) = canvas.PortraitTile(
                 KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
-                player.ShownName(m, ShownPlace.Squad), m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode);
+                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip);
 
             drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
 
@@ -370,7 +378,8 @@ internal sealed class SquadDock
 
         var cur = squads[idx];
         string lbl = string.Format(CultureInfo.InvariantCulture, "{0} ({1})", player.ShownName(cur), cur.Members.Count);
-        int delta = canvas.StepperPill(KitMotion.Id(0x240u), r, lbl, canPrev: squads.Count > 1, canNext: squads.Count > 1);
+        string? tip = HudHotkeyTips.For(canvas, r, player, Loc.Tr("Cycle squads"), InputAction.ChangeSquad);
+        int delta = canvas.StepperPill(KitMotion.Id(0x240u), r, lbl, canPrev: squads.Count > 1, canNext: squads.Count > 1, tooltip: tip);
         if (delta != 0)
         {
             int next = (idx + delta + squads.Count) % squads.Count;

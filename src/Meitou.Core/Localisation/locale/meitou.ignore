@@ -183,6 +183,8 @@ Currently not enough wind to generate any power
 Currently out of fuel, so power output is zero
 Cutting damage
 Cutting: {1,num}
+Cycle movement speed
+Cycle squads
 DISMISS
 Damage resistance:
 Damage vs
@@ -273,6 +275,8 @@ Failed!
 Farmers Skill:
 Farming
 Fast zone hopping
+Faster game speed
+Fastest game speed
 Feed Animals
 Feet Burning!
 Female
@@ -439,6 +443,7 @@ Max efficiency:
 Max possible efficiency:
 Max possible speed:
 Max speed:
+Medic
 Medium
 Melee Attack:
 Melee attack
@@ -486,6 +491,7 @@ Nobody is working at this machine at the present moment, so nothing is getting d
 None
 Normal
 Normal Growth Time:
+Normal game speed
 Not Raining
 Not currently in disguise.
 Nothing
@@ -524,6 +530,7 @@ Output full
 Overloaded
 Overwrite save '{1}'?
 PAUSE CONSTRUCTION
+Pause Game
 Paid
 Paid c.{1}
 Paid c.{1} for bed rental.
@@ -560,6 +567,7 @@ Press
 Pressing this button will order your selected characters to automatically heal everyone else in the squad, including themselves. They will need a medkit in their inventory.
 Private
 Production speed
+Prospect
 Prospecting
 Prospector Skill:
 Public
@@ -592,6 +600,7 @@ Repair
 Repairs
 Required skill:
 Requirements:
+Rescue
 Rescue Allies
 Research Blueprint
 Research already known
