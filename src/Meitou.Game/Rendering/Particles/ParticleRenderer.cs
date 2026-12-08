@@ -746,6 +746,16 @@ public sealed unsafe class ParticleRenderer : IDisposable
     }
 
     /// <summary>
+    /// Drops the building effects of the placement <paramref name="placementId"/> and of its layout objects
+    /// (<see cref="EffectGroupSet.RemovePlacementEffects"/>).
+    /// </summary>
+    public void RemovePlacementEffects(string placementId)
+    {
+        Sync();
+        _groups.RemovePlacementEffects(placementId);
+    }
+
+    /// <summary>
     /// Hides the building effects of each layout object while <paramref name="hides"/> says the floor view hides the object (docs/formats/lights.md,
     /// "Effects on buildings"): neither simulated nor drawn.
     /// </summary>

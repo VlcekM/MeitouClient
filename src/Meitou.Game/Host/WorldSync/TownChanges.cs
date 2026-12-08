@@ -206,7 +206,9 @@ sealed class TownChanges(GameHost host)
 
     /// <summary>
     /// Replaces a town building's particle effects (its own and its layouts', under its key and <c>key/item</c>, as the world's are laid out,
-    /// <see cref="BuildingEffects.ForBuilding"/>) with those of <paramref name="shown"/>, standing; none when null.
+    /// <see cref="BuildingEffects.ForBuilding"/>) with those of <paramref name="shown"/>, standing; none when null. Everything under its key goes,
+    /// whichever layout laid it: the world's read laid the level state's layout, where a loaded save's residents can name another
+    /// (<see cref="BuildingPlacement.InteriorLayout"/>), so the level layout's fires stayed in a bought, emptied house (#2175).
     /// </summary>
     void ReplaceEffects(TownBuilding building, BuildingPlacement? shown)
     {
@@ -215,9 +217,8 @@ sealed class TownChanges(GameHost host)
             return;
 
         if (host.Gpu.BuildingEffects is not null) _effectsPending = true;
-        var whole = resolved.Placement with { DestroyedOverride = false, WithoutInterior = false };
-        var every = BuildingEffects.ForBuilding(db, objects.Levels, resolved with { Placement = whole, Destroyed = false }, objects.Layouts);
-        foreach (string id in every.Select(e => e.PlacementId).Append(building.Key).Distinct()) particles.RemoveBuildingEffects(id);
+        particles.RemovePlacementEffects(resolved.Placement.Key);
+        if (building.Key != resolved.Placement.Key) particles.RemovePlacementEffects(building.Key);
         if (shown is null) return;
 
         var standing = BuildingEffects.ForBuilding(db, objects.Levels, resolved with { Placement = shown, Destroyed = false }, objects.Layouts);

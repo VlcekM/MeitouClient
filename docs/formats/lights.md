@@ -145,6 +145,10 @@ mapping stays gated on tangents. In Hub and Stack at noon no lamp building has a
 - **Meitou**: world buildings (not destroyed, whatever their state's `power on`), their exterior layout objects and, unless bought (furniture
   gone), their interior layout objects get their effects. A layout object's effects show, simulated and drawn, while the floor view
   shows its meshes (`WorldObjectRenderer.FloorViewHides`): an interior one only in the interior view, none above the viewed floor.
+  A bought house's or a re-laid ruin's effects are replaced by its building key, whichever layout laid them: the world's read lays the
+  level state's layout, a loaded save's residents can name another (**Observed**, #2175: a Blister Hill house bought under CATO V4,
+  level layout Weapon Shop, saved with no layout names: taking only its saved layout's objects left that layout's four torch flames
+  floating on its emptied ground floor).
   Player buildings get them once complete. The effects' sounds are not played: the buildings' own emitters play the fire.
   The world's effects are read on a worker and go to the world's particle renderer (`WorldGpu.MakeParticles`), not the one the frame
   draws with: the title draws with its own. **Observed** (`meitou-tools objects` at the title's focus, radius 2,500, base game): no building

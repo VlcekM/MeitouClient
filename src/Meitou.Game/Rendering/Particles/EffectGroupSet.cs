@@ -174,6 +174,17 @@ sealed class EffectGroupSet(ParticleLibrary library, EffectWorld world)
     }
 
     /// <summary>
+    /// Drops the building effects of the placement <paramref name="placementId"/>: its own (the key itself) and its layout objects'
+    /// (<c>placementId/item</c>), whichever layout laid them.
+    /// </summary>
+    public void RemovePlacementEffects(string placementId)
+    {
+        string items = placementId + "/";
+        var keys = _buildingEffects.Keys.Where(k => k == placementId || k.StartsWith(items, StringComparison.Ordinal)).ToArray();
+        foreach (string key in keys) RemoveBuildingEffects(key);
+    }
+
+    /// <summary>
     /// Hides the effects of each layout object while <paramref name="hides"/> says the floor view hides the object (its meshes).
     /// </summary>
     public void HideLayoutEffects(Func<Data.World.LayoutObjectView, bool> hides)
