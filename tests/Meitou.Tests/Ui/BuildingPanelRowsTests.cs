@@ -32,6 +32,21 @@ public class BuildingPanelRowsTests
     }
 
     [Fact]
+    public void ABarKeepsItsPressAndStep()
+    {
+        var host = new UiHost();
+        Action press = () => { };
+        Action<int> step = _ => { };
+        var bar = new UiBuildingRow("Hold", 0.5f) { Press = press, Step = step };
+        using var module = host.Register(new Extension("a", r => r.AddBuildingRows(_ => [bar])));
+
+        var row = Assert.Single(host.BuildingRows(Context()));
+
+        Assert.Same(press, row.Press);
+        Assert.Same(step, row.Step);
+    }
+
+    [Fact]
     public void FractionsAreClampedAndTextsPutOnOneLineAndCut()
     {
         var host = new UiHost();

@@ -710,6 +710,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         /// A key / value tooltip in place of <see cref="Tooltip"/> (the Hunger row's).
         /// </summary>
         public IReadOnlyList<(string Key, string Value)>? TooltipRows { get; init; }
+        /// <summary>
+        /// A mod's bar: its index in the bars the panel last showed (<see cref="Building.BuildingModButtons.Bar"/>), for its click and its - and +
+        /// buttons; null for the game's own rows.
+        /// </summary>
+        public int? ModBar { get; init; }
     }
 
     /// <summary>

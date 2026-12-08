@@ -307,7 +307,7 @@ internal sealed class BuildingInspector
         }
 
         var barsArea = new UiRect(rightR.X, rightR.Y, rightR.Width, MathF.Max(0f, rightR.Height - wellH - wellGap));
-        DrawBars(canvas, player.BuildingSelection.BuildingRows(focus), barsArea, s);
+        DrawBars(canvas, player, player.BuildingSelection.BuildingRows(focus), barsArea, s);
 
         if (extended.Length > 0 && wellH > 20f * s)
             DrawExtendedLines(canvas, extended, new UiRect(rightR.X, barsArea.Y + barsArea.Height + wellGap, rightR.Width, wellH), s);
@@ -318,7 +318,7 @@ internal sealed class BuildingInspector
     /// <summary>
     /// Draws <paramref name="bars"/> inside <paramref name="area"/>, clipped and wheel-scrollable when they overflow.
     /// </summary>
-    static void DrawBars(KitCanvas canvas, List<PlayerInterface.MedicalRow> bars, UiRect area, float s)
+    static void DrawBars(KitCanvas canvas, PlayerInterface player, List<PlayerInterface.MedicalRow> bars, UiRect area, float s)
     {
         float rowH = 18f * s, rowGap = 4f * s;
         float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
@@ -334,8 +334,13 @@ internal sealed class BuildingInspector
             {
                 var spec = InspectorDock.ToSpec(bars[i]);
                 if (!inArea) spec = spec with { Tooltip = null };
-                canvas.MedicalBar(KitMotion.Id(0x170u, i), new UiRect(area.X, y, trackW, rowH),
-                    new UiRect(area.X + trackW + 8f * s, y, valueW, rowH), spec, cleanStyle: true);
+
+                var track = new UiRect(area.X, y, trackW, rowH);
+                if (bars[i].ModBar is { } k && player.BuildingSelection.ModButtons.Bar(k) is { } mod)
+                    track = ModBarControls(canvas, player, k, mod, track, i);
+
+                var value = new UiRect(area.X + trackW + 8f * s, y, valueW, rowH);
+                canvas.MedicalBar(KitMotion.Id(0x170u, i), track, value, spec, cleanStyle: true);
             }
 
             y += rowH + rowGap;
@@ -343,6 +348,33 @@ internal sealed class BuildingInspector
 
         EndClip(canvas, prevBlocked);
     }
+
+    /// <summary>
+    /// A mod's bar's controls (<see cref="UiBuildingRow.Press"/>, <see cref="UiBuildingRow.Step"/>): square - and + buttons at the track's
+    /// right end and the rest of the track a click target. Returns the track left for the bar.
+    /// </summary>
+    static UiRect ModBarControls(KitCanvas canvas, PlayerInterface player, int k, UiBuildingRow mod, UiRect track, int i)
+    {
+        if (mod.Step is not null)
+        {
+            float side = track.Height;
+            track = track with { Width = Math.Max(0, track.Width - 2 * (side + 2)) };
+            var minus = new UiRect(track.X + track.Width + 2, track.Y, side, side);
+            var plus = minus with { X = minus.X + side + 2 };
+            if (canvas.PaperButton(KitMotion.Id(0x171u, i), minus, "-", uppercase: false)) PressBar(player, k, -1);
+            if (canvas.PaperButton(KitMotion.Id(0x172u, i), plus, "+", uppercase: false)) PressBar(player, k, 1);
+        }
+
+        if (mod.Press is not null && canvas.Input.Interact(KitMotion.Id(0x173u, i), track, mod.Tooltip).Clicked) PressBar(player, k, 0);
+
+        return track;
+    }
+
+    /// <summary>
+    /// Runs a mod's bar's click (<paramref name="step"/> 0) or its - or + button through the interface action, as the classic panel does.
+    /// </summary>
+    static void PressBar(PlayerInterface player, int k, int step) =>
+        player.ExecuteUiAction(BuildingModButtons.BarAction, BuildingModButtons.BarArgument(k, step));
 
     /// <summary>
     /// Draws the extended lines (such as turret workers and efficiency) in a scrollable well under the bars.
