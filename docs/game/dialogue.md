@@ -361,7 +361,8 @@ owner's own once it passes; the end (`FUN_140674830`) clears the owner's when it
 the UI's Talk entry and cursor; **Verified**, decompile of `FUN_14067aa50`) never checks `+0x2a0`, whereas `FUN_140684990` refuses event 1 without a
 pending interrupt while `+0x2a0` still talks (`FUN_140671c60`). So even an ambient monologue targeting an NPC blocks talking to them while Talk
 remains offered. Meitou (`ConversationStarters`, hashed) keeps `+0x2a0` for the starter test; with `World.TalkOverStarterFix` on (default), event 1
-checks only whether `+0x2a0` is in an open player conversation (`DialogueSystem.StarterRefuses`); the token walk's override through it is not
+checks only whether `+0x2a0` is in an open player conversation (`DialogueSystem.StarterRefuses`), and the [never-the-speaker](#conditions)
+conditions read it (`ConversationStarters.Of`); the token walk's override through it is not
 modelled, so speakers are the flagged path in every walk.
 
 Interjectors (`FUN_140679bc0`): members of the **owner's own squad**, awake, not the owner, not an animal, not talking, not already an
@@ -676,6 +677,10 @@ relation to the player's faction, DC 2 = the player's money, DC 3 = the player f
 true (DC 10 included; DC 11 and 12 never get here). DC 1, 2, 3 reach the same function even with a subject (DC 1/3 then read the subject's
 faction), and DC 2 and 12 never read it. **Verified** (decompile). Meitou: `Condition` / `SubjectFallback`; the target is stored unless the
 Talk menu's dry run is picking.
+- **Never the speaker** (`FUN_1406717c0`, **Verified**, decompile): for DC 16, 18, 20, 50, 52-55, 61 and 65 a subject that is the speaker
+  (`who` 0, or a target that is the speaker) becomes the target the line check was given (none: no subject, so the faction-level test, true),
+  else, when that is the speaker too, the state's target (`+0x158`), else its starter (`+0x2a0`). So DC 65 with `who` 0 compares the target's race
+  group with the speaker's (Playable Eyegore's Lesser Eyegore recruit asks it as "not the same race", #2199). Meitou: `AnotherThanSpeaker`.
 - A code the switch does not handle (0, 80 and up: mod and plugin codes too) passes whatever its value: it ends in `FUN_140671530`, which
   answers true for any code but 1-3 (**Verified**, the disassembly's paths traced for codes 0-1009, with and without a subject). The loader
   (`FUN_14067b070`) keeps every code but 23 and 26 in the list, and the check (`FUN_140678f30`) tests all of them.
@@ -698,7 +703,7 @@ Talk menu's dry run is picking.
 | 14 IS_IMPRISONED | S is caged | Bool |
 | 16 TARGET_IN_TALKING_RANGE | S on Me's floor (`getFloor`, vfunc `+0x60`, the RootObject's `floorNum` `+0xA4`; outdoors 0) and nearer than 260 (squared distance below 67600, `DAT_1416fdfec`); another floor reads false at any distance (**Verified**, case 0x10 of `FUN_140676950`). Meitou `DialogueSystem.InTalkingRange` (floors `SightMap.FloorOf`) | Bool |
 | 17 IN_MY_BUILDING | S is inside Me's building | Bool |
-| 18 TARGET_LAST_SEEN_X_HOURS_AGO | hours since Me's squad last noted S ([memory](#squad-memory)), 9999.99 never; `who` 0 asks about Me itself | Num2 |
+| 18 TARGET_LAST_SEEN_X_HOURS_AGO | hours since Me's squad last noted S ([memory](#squad-memory)), 9999.99 never | Num2 |
 | 19 IS_LEADER | S leads its squad | Bool |
 | 20 MET_TARGET_BEFORE | Me's squad memory has an entry for S | Bool |
 | 21 / 22 WEAKER / STRONGER_THAN_ME | status float `+0x90` (Character `+0x1a0`): 21 is Me's > S's × 1.5, 22 is S's > Me's × 1.5, strict (**Observed**, re-read in `FUN_140676950`). The float is written every update by `FUN_140852a30`: (strength x stat scale + melee attack rating `FUN_140884ee0` + defence rating `FUN_140886290`) / 3, x 0.1 for a non-animal with no weapon equipped (**Observed**; Meitou `CombatSystem.Rating`, computed when asked) | Bool |

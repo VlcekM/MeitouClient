@@ -20,6 +20,11 @@ sealed class ConversationStarters
     public int Count => _starter.Count;
 
     /// <summary>
+    /// The starter of <paramref name="character"/>'s last conversation when it is another character; null otherwise.
+    /// </summary>
+    public CharacterId? Of(CharacterId character) => _starter.TryGetValue(character, out var starter) ? starter : null;
+
+    /// <summary>
     /// A conversation of <paramref name="owner"/> with <paramref name="target"/> started: the owner is the starter of both.
     /// </summary>
     public void Started(CharacterId owner, CharacterId target)
