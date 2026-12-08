@@ -5,7 +5,20 @@ namespace Meitou.Game.Ui;
 /// <paramref name="Fraction"/> (0 to 1) how full it is, <paramref name="Value"/> in the number column ("" none) and <paramref name="Tooltip"/> (null
 /// or blank: none).
 /// </summary>
-public sealed record UiBuildingRow(string Name, float Fraction, string Value = "", string? Tooltip = null);
+public sealed record UiBuildingRow(string Name, float Fraction, string Value = "", string? Tooltip = null)
+{
+    /// <summary>
+    /// Run on the host thread when the player clicks the bar (its - and + buttons aside); null: the bar is not clickable. Engine API, not in the
+    /// original.
+    /// </summary>
+    public Action? Press { get; init; }
+
+    /// <summary>
+    /// With a value, the bar has square - and + buttons at its right end; a click runs it on the host thread with -1 or +1, Shift+click with -10
+    /// or +10. Engine API, not in the original.
+    /// </summary>
+    public Action<int>? Step { get; init; }
+}
 
 /// <summary>
 /// The extensions' building panel bar sources (docs/modding.md "Building panel bars"), asked whenever the selected building's bars are bound.
@@ -75,7 +88,7 @@ sealed class BuildingPanelRows
     {
         float fraction = float.IsNaN(row.Fraction) ? 0 : Math.Clamp(row.Fraction, 0, 1);
         string? tooltip = string.IsNullOrWhiteSpace(row.Tooltip) ? null : Text(row.Tooltip);
-        return new UiBuildingRow(Text(row.Name), fraction, Text(row.Value ?? ""), tooltip);
+        return row with { Name = Text(row.Name), Fraction = fraction, Value = Text(row.Value ?? ""), Tooltip = tooltip };
     }
 
     /// <summary>

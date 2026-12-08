@@ -1779,7 +1779,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   Each `UiBuildingRow` has a name on the bar, a fraction (0 to 1, clamped) for how full it is, a number-column value ("" none) and a tooltip
   or null; texts are shown as given, put on one line and cut to 80 characters. At most 6 bars from all sources together, in registration
   order (the rest left out, logged once per extension). The source gets the same `UiBuildingContext` as the buttons and the same rules (host thread, possibly every frame, cheap, never
-  touches the world); bars show state and have no press. A source that throws, or returns a bar without a name, is logged once and dropped
+  touches the world). A bar may set `Press` (a click on the bar runs it) and `Step` (square - and + buttons at its right end run it with -1 or
+  +1, Shift+click -10 or +10), both on the host thread while its building is still the one selected, in both HUDs; a bar with neither only
+  shows state. A source that throws, or returns a bar without a name, is logged once and dropped
   for the session. Engine API, not in the original.
 - <a id="item-picker-categories"></a>**Item picker categories:** `AddItemPickerCategory(record, category, subCategory = "")` puts an item
   record under a category and sub-category of the mod's in the debug menu's item picker (F10, Items), in place of the game's grouping by

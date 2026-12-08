@@ -16,6 +16,22 @@ sealed class BuildingModButtons(PlayerInterface player)
     internal const string Action = "building-mod";
 
     /// <summary>
+    /// The interface action a click on a mod's bar or its - and + buttons runs (registered by Meitou's own extension); its argument is the bar's
+    /// index in <see cref="_bars"/>, then <c>-</c> or <c>+</c> for a step (<see cref="BarArgument"/>).
+    /// </summary>
+    internal const string BarAction = "building-mod-bar";
+
+    /// <summary>
+    /// The bars the panel last showed.
+    /// </summary>
+    IReadOnlyList<UiBuildingRow> _bars = [];
+
+    /// <summary>
+    /// The building <see cref="_bars"/> was laid out for (its instance key).
+    /// </summary>
+    string? _barsFor;
+
+    /// <summary>
     /// The registered key of <see cref="Action"/>, which the button line names.
     /// </summary>
     const string LineAction = "meitou:" + Action;
@@ -78,10 +94,44 @@ sealed class BuildingModButtons(PlayerInterface player)
     /// </summary>
     internal IEnumerable<PlayerInterface.MedicalRow> Rows(BuildingSelection.SelectedBuilding focus)
     {
-        if (!player.HasModBuildingRows) return [];
+        if (!player.HasModBuildingRows)
+        {
+            _bars = [];
+            return [];
+        }
 
-        return player.ModBuildingRows(Selected(focus), player.Session.CurrentSnapshot)
-            .Select(r => new PlayerInterface.MedicalRow(r.Name, r.Fraction, 0, 0, r.Value, "", false, r.Tooltip));
+        _bars = player.ModBuildingRows(Selected(focus), player.Session.CurrentSnapshot);
+        _barsFor = focus.Instance;
+        return _bars.Select((r, k) => new PlayerInterface.MedicalRow(r.Name, r.Fraction, 0, 0, r.Value, "", false, r.Tooltip) { ModBar = k });
+    }
+
+    /// <summary>
+    /// The mod's bar <paramref name="k"/> the panel last showed; null past them.
+    /// </summary>
+    internal UiBuildingRow? Bar(int k) => (uint)k < (uint)_bars.Count ? _bars[k] : null;
+
+    /// <summary>
+    /// The <see cref="BarAction"/> argument of bar <paramref name="k"/>: a click on it (<paramref name="step"/> 0) or its - (-1) or + (+1) button.
+    /// </summary>
+    internal static string BarArgument(int k, int step) =>
+        k.ToString(CultureInfo.InvariantCulture) + (step < 0 ? "-" : step > 0 ? "+" : "");
+
+    /// <summary>
+    /// A click on a mod's bar or its - or + button (<see cref="BarArgument"/>): runs its <see cref="UiBuildingRow.Press"/> or
+    /// <see cref="UiBuildingRow.Step"/> (Shift: ten steps) with the click sound while its building is still the one selected.
+    /// </summary>
+    internal void PressBar(string argument)
+    {
+        int step = argument.EndsWith('-') ? -1 : argument.EndsWith('+') ? 1 : 0;
+        string index = step == 0 ? argument : argument[..^1];
+        if (!int.TryParse(index, NumberStyles.Integer, CultureInfo.InvariantCulture, out int k) || Bar(k) is not { } bar) return;
+        if (player.BuildingSelection.BuildingFocus()?.Instance != _barsFor) return;
+
+        Action? run = step == 0 ? bar.Press : bar.Step is { } stepBy ? () => stepBy(step * (player.SlowModifier ? 10 : 1)) : null;
+        if (run is null) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        run();
     }
 
     /// <summary>

@@ -194,13 +194,43 @@ internal sealed class BuildingInspector
         float y = rightR.Y;
         for (int i = 0; i < bars.Count && y + 20f * s <= rightR.Y + rightR.Height - 36f * s; i++)
         {
-            canvas.MedicalBar(KitMotion.Id(0x170u, i), new UiRect(rightR.X, y, trackW, 18f * s),
-                new UiRect(rightR.X + trackW + 8f * s, y, valueW, 18f * s), InspectorDock.ToSpec(bars[i]), cleanStyle: true);
+            var track = new UiRect(rightR.X, y, trackW, 18f * s);
+            if (bars[i].ModBar is { } k && player.BuildingSelection.ModButtons.Bar(k) is { } mod) track = ModBarControls(canvas, player, k, mod, track, i);
+
+            canvas.MedicalBar(KitMotion.Id(0x170u, i), track, new UiRect(rightR.X + trackW + 8f * s, y, valueW, 18f * s),
+                InspectorDock.ToSpec(bars[i]), cleanStyle: true);
             y += 22f * s;
         }
 
         return y;
     }
+
+    /// <summary>
+    /// A mod's bar's controls (<see cref="UiBuildingRow.Press"/>, <see cref="UiBuildingRow.Step"/>): square - and + buttons at the track's right
+    /// end and the rest of the track a click target. Returns the track left for the bar.
+    /// </summary>
+    static UiRect ModBarControls(KitCanvas canvas, PlayerInterface player, int k, UiBuildingRow mod, UiRect track, int i)
+    {
+        if (mod.Step is not null)
+        {
+            float side = track.Height;
+            track = track with { Width = Math.Max(0, track.Width - 2 * (side + 2)) };
+            var minus = new UiRect(track.X + track.Width + 2, track.Y, side, side);
+            var plus = minus with { X = minus.X + side + 2 };
+            if (canvas.PaperButton(KitMotion.Id(0x171u, i), minus, "-", uppercase: false)) PressBar(player, k, -1);
+            if (canvas.PaperButton(KitMotion.Id(0x172u, i), plus, "+", uppercase: false)) PressBar(player, k, 1);
+        }
+
+        if (mod.Press is not null && canvas.Input.Interact(KitMotion.Id(0x173u, i), track, mod.Tooltip).Clicked) PressBar(player, k, 0);
+
+        return track;
+    }
+
+    /// <summary>
+    /// Runs a mod's bar's click (<paramref name="step"/> 0) or its - or + button through the interface action, as the classic panel does.
+    /// </summary>
+    static void PressBar(PlayerInterface player, int k, int step) =>
+        player.ExecuteUiAction(BuildingModButtons.BarAction, BuildingModButtons.BarArgument(k, step));
 
     /// <summary>
     /// Draws the extended lines (production, power, efficiency) in a well under the bars, as many as it holds.

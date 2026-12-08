@@ -787,7 +787,7 @@ sealed class HudPanels(PlayerInterface player)
     void AddMedicalText(List<UiControl> controls, float sidePixels)
     {
         _medicalPanelRect = _medicalHiddenRows > 0 ? controls.FirstOrDefault(c => c.Name == "MedicalPanel_Back")?.Bounds : null;
-        foreach (var (bar, name, arrows) in _medicalRows)
+        foreach (var (bar, name, arrows, modBar) in _medicalRows)
         {
             // The names made once per row: inside the predicates they were a new string for every control compared, every frame.
             string panelName = bar + "Datapanel", valueName = bar + "Value";
@@ -800,7 +800,8 @@ sealed class HudPanels(PlayerInterface player)
                 new Dictionary<string, string> { ["FontPixels"] = pixels, ["TextAlign"] = "Center", ["TextColour"] = MyGuiColours.InkText },
                 Vector4.Zero, Pickable: false, Clip: host.Clip));
 
-            if (arrows.Length > 0)
+            if (modBar is { } k && player.BuildingSelection.ModButtons.Bar(k) is { } mod) AddModBarControls(controls, bar, k, mod, fullBar, pixels, host.Clip);
+            else if (arrows.Length > 0)
             {
                 controls.Add(new($"{bar}-arrows", "TextBox", textBounds, arrows, "", "", true,
                     new Dictionary<string, string>
@@ -828,9 +829,37 @@ sealed class HudPanels(PlayerInterface player)
     }
 
     /// <summary>
-    /// The medical rows bound this frame: the bar widget, the row's name and its arrows (<see cref="BindMedicalBars"/>).
+    /// A mod's bar's controls (<see cref="UiBuildingRow.Press"/>, <see cref="UiBuildingRow.Step"/>): square - and + buttons
+    /// (<c>Kenshi_Button1Skin</c>) at the bar's right end and, for a clickable bar, the rest of the bar a button without a face.
     /// </summary>
-    readonly List<(string Bar, string Name, string Arrows)> _medicalRows = [];
+    static void AddModBarControls(List<UiControl> controls, string bar, int k, UiBuildingRow mod, UiRect fullBar, string pixels, UiRect? clip)
+    {
+        const string action = "meitou:" + Building.BuildingModButtons.BarAction;
+        float side = mod.Step is null ? 0 : fullBar.Height;
+        var plus = new UiRect(fullBar.X + fullBar.Width - side, fullBar.Y, side, side);
+        var minus = plus with { X = plus.X - side };
+        if (mod.Press is not null)
+        {
+            var rest = fullBar with { Width = Math.Max(0, minus.X - fullBar.X) };
+            // The bar's tooltip carried on the button, which covers the bar's own tooltip widget.
+            var tip = mod.Tooltip is { Length: > 0 } text ? UiTooltips.TextProperties(text, "fixed") : new Dictionary<string, string>();
+            controls.Add(new($"{bar}-mod-press", "Button", rest, "", action, "", true, tip, Vector4.Zero, Pickable: true,
+                Argument: Building.BuildingModButtons.BarArgument(k, 0), Clip: clip));
+        }
+
+        if (mod.Step is null) return;
+
+        var face = new Dictionary<string, string> { ["FontPixels"] = pixels, ["TextAlign"] = "Center", ["TextColour"] = PlayerInterface.MainColour };
+        controls.Add(new($"{bar}-mod-down", "Button", minus, "-", action, "Kenshi_Button1Skin", true, new Dictionary<string, string>(face),
+            Vector4.Zero, Pickable: true, Argument: Building.BuildingModButtons.BarArgument(k, -1), Clip: clip));
+        controls.Add(new($"{bar}-mod-up", "Button", plus, "+", action, "Kenshi_Button1Skin", true, face, Vector4.Zero, Pickable: true,
+            Argument: Building.BuildingModButtons.BarArgument(k, 1), Clip: clip));
+    }
+
+    /// <summary>
+    /// The medical rows bound this frame: the bar widget, the row's name, its arrows and a mod's bar's index (<see cref="BindMedicalBars"/>).
+    /// </summary>
+    readonly List<(string Bar, string Name, string Arrows, int? ModBar)> _medicalRows = [];
 
     /// <summary>
     /// The first of a character's medical rows the panel shows when it has more rows than bars (<see cref="ScrolledRows"/>); 0 otherwise.
@@ -1056,6 +1085,6 @@ sealed class HudPanels(PlayerInterface player)
             ["TextAlign"] = "Center",
             ["TextColour"] = MyGuiColours.TemplateInk(player.UiResources, "Kenshi_TextboxStandardText"),
         };
-        _medicalRows.Add((name, r.Name, r.Arrows));
+        _medicalRows.Add((name, r.Name, r.Arrows, r.ModBar));
     }
 }

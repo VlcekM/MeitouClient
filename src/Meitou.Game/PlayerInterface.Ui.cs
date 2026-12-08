@@ -1387,6 +1387,7 @@ sealed partial class PlayerInterface
         else if (action == "rescue") Say(new Simulation.Carrying.RescueJobCommand(SelectedIds(), SlowModifier) { Tick = Session.World.Tick });
         else if (action == "prospect") Prospecting.ProspectAction();
         else if (action == BuildingModButtons.Action) BuildingSelection.ModButtons.Press(argument);
+        else if (action == BuildingModButtons.BarAction) BuildingSelection.ModButtons.PressBar(argument);
         else if (action == CharacterModLines.Action) HudPanels.ModLines.Press(argument);
         else if (action == JobModButtons.Action) OrdersPanel.ModButtons.Press(argument);
         else if (action.StartsWith("building-", StringComparison.Ordinal) || action.StartsWith("machine-", StringComparison.Ordinal))
