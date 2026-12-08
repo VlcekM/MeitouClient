@@ -149,17 +149,26 @@ sealed class BuildingSync(GameHost host)
     (Simulation.Navigation.NavSystem? Nav, Meitou.Data.GameDatabase? Db, int DbVersion, int Faction) _foliageKey;
 
     /// <summary>
-    /// Gives the navmesh the player's outposts (centre, the template's <c>no-foliage range</c>, owned by the player's faction or not) as towns that
-    /// keep <c>avoid towns</c> foliage away, and the foliage renderer the same list. Before the sites are diffed, so a building added in the same
-    /// snapshot is built with them. A new list whose towns are the same (only a grid's power moved) is not given again.
+    /// Gives the navmesh the player's outposts as towns that keep <c>avoid towns</c> foliage away, then the foliage renderer the navmesh's list, so
+    /// the renderer is never handed a list the same frame replaces. Before the sites are diffed, so a building added in the same snapshot is built
+    /// with them.
     /// </summary>
     void UpdateFoliageTowns(WorldSnapshot snapshot)
     {
         if (host.Nav is null || host.Scene.Database is not { } db) return;
 
+        UpdateNavFoliageTowns(host.Nav, db, snapshot);
         host.ActiveFoliage?.SetPlayerTowns(host.Nav.Runtime.FoliageTowns);
+    }
+
+    /// <summary>
+    /// Gives <paramref name="nav"/> the snapshot's outposts as towns (centre, the template's <c>no-foliage range</c>, owned by the player's faction
+    /// or not). A new list whose towns are the same (only a grid's power moved) is not given again.
+    /// </summary>
+    void UpdateNavFoliageTowns(Simulation.Navigation.NavSystem nav, Meitou.Data.GameDatabase db, WorldSnapshot snapshot)
+    {
         int player = host.Session.World.Player.Faction;
-        var key = (host.Nav, db, db.Version, player);
+        var key = (nav, db, db.Version, player);
         bool sameKey = key == _foliageKey;
         if (sameKey && ReferenceEquals(snapshot.Outposts, _foliageOutposts)) return;
 
@@ -168,8 +177,7 @@ sealed class BuildingSync(GameHost host)
         if (sameTowns) return;
 
         float range = FoliageWorld.OutpostRange(db);
-        host.Nav.SetPlayerTowns([.. snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, o.Owner == player))]);
-        host.ActiveFoliage?.SetPlayerTowns(host.Nav.Runtime.FoliageTowns);
+        nav.SetPlayerTowns([.. snapshot.Outposts.Select(o => new FoliageTown(new Vector2(o.Position.X, o.Position.Z), range, o.Owner == player))]);
     }
 
     /// <summary>
