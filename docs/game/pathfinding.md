@@ -268,7 +268,10 @@ Every move of the nav agent, the animation-driven one (root motion, mode 3) incl
 - Meitou: `IWalkability.Slide` (`NavmeshWalkability.Slide`) for root motion (`AnimationSystem.Relocate`) and the combat approach step (`CombatSystem`): the walls are the edges that lead
   nowhere (no neighbour or tile link, not a zone-border edge the next zone links or that borders an unloaded zone, not into a closed door), within `SnapRange` (16) of the walker's height (engine choice: the mesh's own error on stairs);
   the radius is the agent's (footprint x size, above). Before, only the end point was tested, and with the 2-unit edge tolerance a step could cross a thin wall (Observed: on the Hub's
-  navmesh about 3% of 1-unit random moves crossed a wall edge, none with the sweep).
+  navmesh about 3% of 1-unit random moves crossed a wall edge, none with the sweep). As the original's, a wall whose line the move does not close on is skipped, its ends too, also
+  for a body already touching it (**Verified**, decompile `FUN_1401445d0`: the end-point test is nested in the closing test). **Observed** (#2151, headless probe, Stack's Storm House `19.29:16-Newwworld-INGAME`, four player characters ordered up and down its stair):
+  tested by the nearest point instead, a walker pushed by one coming up onto a bend of the stair's side edge at -55451,1199,-12582 touched both edges there; its step
+  down closed on the one, its slide along that one closed on the bend's corner of the other, every step came out zero and it stood on the stair for good; with the rule it walks on.
 - <a id="walking-through-walls"></a>Meitou path walking (`MovementSystem.CrossesWall`, `OffTheWall`): a walker's step that crosses one of those walls (swept with a circle of
   `CutClearance` 0.05, engine choice: at the agent's radius Meitou's paths, which run nearer the walls than that, left 21 of 58 squad orders short) keeps to its side as the
   original's agent does: a step pushed through it is the walker's own step alone, and a walker whose own step crosses a wall that its path's current leg (from
