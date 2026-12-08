@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data;
 using Meitou.Data.World;
 using Meitou.Simulation.Population;
 
@@ -75,10 +76,7 @@ sealed class WorkFunctionality(PopulationData data)
     /// <summary>
     /// Reads the <c>use range</c> of building record <paramref name="id"/>'s functionality (<see cref="RangeOf(string)"/>).
     /// </summary>
-    float ReadRange(string id) =>
-        data.Db.Find(id)?.GetReferences("functionality") is [var link, ..] && data.Db.Find(link.TargetStringId) is { } function
-            ? function.GetFloat("use range", AiSystem.WorkReach)
-            : AiSystem.WorkReach;
+    float ReadRange(string id) => FunctionalityRecordOf(data.Db, id)?.GetFloat("use range", AiSystem.WorkReach) ?? AiSystem.WorkReach;
 
     /// <summary>
     /// The position marker of building record <paramref name="id"/> placed at <paramref name="position"/> turned by <paramref name="yaw"/>
@@ -133,22 +131,29 @@ sealed class WorkFunctionality(PopulationData data)
     /// The clip a worker plays at a building: its functionality's <c>animation</c>, else <c>stonemine</c> (<c>Task_OperateMachine</c>,
     /// docs/game/buildings-production.md).
     /// </summary>
-    public string ClipOf(TownBuilding b) => _clips.GetOrAdd(b.BuildingId, id =>
-        data.Db.Find(id)?.GetReferences("functionality") is [var link, ..]
-            && data.Db.Find(link.TargetStringId)?.GetReferences("animation") is [var anim, ..]
-            && data.Db.Find(anim.TargetStringId) is { } clip ? clip.Name : "stonemine");
+    public string ClipOf(TownBuilding b) => ClipOf(b.BuildingId);
 
     /// <summary>
     /// The clip of a home piece pretend-operated (a workstation): its record's functionality's <c>animation</c>, else <c>stonemine</c>.
     /// </summary>
-    public string PieceClipOf(HomeSpot piece)
-    {
-        var record = data.Db.Find(piece.Record ?? "");
-        return _clips.GetOrAdd(piece.Record ?? "", _ =>
-            record?.GetReferences("functionality") is [var link, ..]
-                && data.Db.Find(link.TargetStringId)?.GetReferences("animation") is [var anim, ..]
-                && data.Db.Find(anim.TargetStringId) is { } found ? found.Name : "stonemine");
-    }
+    public string PieceClipOf(HomeSpot piece) => ClipOf(piece.Record ?? "");
+
+    /// <summary>
+    /// The work clip of building record <paramref name="id"/> (<see cref="ClipOf(TownBuilding)"/>, <see cref="PieceClipOf"/>).
+    /// </summary>
+    string ClipOf(string id) => _clips.GetOrAdd(id, record => AnimationOf(data.Db, FunctionalityRecordOf(data.Db, record)) ?? "stonemine");
+
+    /// <summary>
+    /// The BUILDING_FUNCTIONALITY record the <c>functionality</c> list of building record <paramref name="id"/> names first; null without one.
+    /// </summary>
+    internal static GameRecord? FunctionalityRecordOf(GameDatabase db, string id) =>
+        db.Find(id)?.GetReferences("functionality") is [var link, ..] ? db.Find(link.TargetStringId) : null;
+
+    /// <summary>
+    /// The clip a functionality's <c>animation</c> names first (the ANIMATION record's name); null for none or no functionality.
+    /// </summary>
+    internal static string? AnimationOf(GameDatabase db, GameRecord? functionality) =>
+        functionality?.GetReferences("animation") is [var anim, ..] && db.Find(anim.TargetStringId) is { } clip ? clip.Name : null;
 
     /// <summary>
     /// The BUILDING_FUNCTIONALITY (string id) of a home piece pretend-operated (a workstation or training dummy), null without one: its
@@ -177,21 +182,17 @@ sealed class WorkFunctionality(PopulationData data)
     /// alike.
     /// </summary>
     public float HungerRateOf(TownBuilding b) => _hungerRates.GetOrAdd(b.BuildingId, id =>
-        data.Db.Find(id)?.GetReferences("functionality") is [var link, ..]
-            && data.Db.Find(link.TargetStringId) is { } function ? function.GetFloat("hunger rate", 1) : 1);
+        FunctionalityRecordOf(data.Db, id)?.GetFloat("hunger rate", 1) ?? 1);
 
     /// <summary>
     /// A workplace's functionality <c>max operators</c> (1 when the key is missing); no limit for a building without a functionality record.
     /// </summary>
     public int MaxOperatorsOf(TownBuilding building) => _maxOperators.GetOrAdd(building.BuildingId, id =>
-        data.Db.Find(id)?.GetReferences("functionality") is [var link, ..] && data.Db.Find(link.TargetStringId) is { } function
-            ? function.GetInt("max operators", 1) : int.MaxValue);
+        FunctionalityRecordOf(data.Db, id)?.GetInt("max operators", 1) ?? int.MaxValue);
 
     /// <summary>
     /// The BuildingFunction of building record <paramref name="record"/>: its functionality's <c>function</c>, as a level building's
     /// (<see cref="TownBuilding.Function"/>); -1 without one.
     /// </summary>
-    public int FunctionOf(string record) => _functions.GetOrAdd(record, id =>
-        data.Db.Find(id)?.GetReferences("functionality") is [var link, ..] && data.Db.Find(link.TargetStringId) is { } function
-            ? function.GetInt("function", -1) : -1);
+    public int FunctionOf(string record) => _functions.GetOrAdd(record, id => FunctionalityRecordOf(data.Db, id)?.GetInt("function", -1) ?? -1);
 }

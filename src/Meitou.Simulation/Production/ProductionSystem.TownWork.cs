@@ -641,10 +641,11 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// The residents pretend-operating a workstation or training dummy of their home (row 221, <see cref="Ai.AiMind.PretendAt"/>, set once the seat
-    /// act has them there): at a dummy its training; at a workstation <see cref="TownOperate"/> on the piece's own machine (<see cref="PieceWork"/>),
-    /// as <c>Task_OperateMachine</c>'s update does for any machine (<c>FUN_14035bc90</c>: the operating XP, then the building's work step, slot
-    /// <c>0x4b0</c>), so a refinery or hydroponic farm at home fills its output; a research or crafting piece's step makes nothing for them (the
-    /// player's faction only, a queued craft only). A piece with no machine data gives the operating XP alone.
+    /// act has them there), or relaxing at an outdoor table they operate (a Campfire; row 87 under 214): at a dummy its training; at a workstation
+    /// <see cref="TownOperate"/> on the piece's own machine (<see cref="PieceWork"/>), as <c>Task_OperateMachine</c>'s update does for any machine
+    /// (<c>FUN_14035bc90</c>: the operating XP, then the building's work step, slot <c>0x4b0</c>), so a refinery or hydroponic farm at home fills its
+    /// output; a research or crafting piece's step makes nothing for them (the player's faction only, a queued craft only). A piece with no machine
+    /// data, or none of the house's layout (an outdoor table), gives the operating XP alone.
     /// </summary>
     void HomePretenders(World world, float dt)
     {
@@ -653,7 +654,7 @@ public sealed partial class ProductionSystem
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { Ai: { PretendAt: { Record: { } record } spot } mind } cold) continue;
 
-            bool there = mind.Behaviour == Ai.AiBehaviour.Sit && (CharacterTask)table.Next[i].Task == CharacterTask.Idle;
+            bool there = mind.Behaviour is Ai.AiBehaviour.Sit or Ai.AiBehaviour.Relax && (CharacterTask)table.Next[i].Task == CharacterTask.Idle;
             if (!Able(cold) || !there || Data(record) is not { } data) continue;
 
             if (data.IsTraining) TrainingXp(cold, data, dt);

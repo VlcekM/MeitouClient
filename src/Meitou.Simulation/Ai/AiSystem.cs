@@ -2203,19 +2203,21 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// At a piece it pretend-operates (221, <see cref="PretendOperate"/>): staying home at a workstation or training dummy of the home, or sitting
-    /// around at a training dummy (275 leads to 221 too).
+    /// At a piece it pretend-operates (221, <see cref="PretendOperate"/>): staying home at a workstation or training dummy of the home, sitting
+    /// around at a training dummy (275 leads to 221 too), or relaxing at an outdoor table with a clip (214 operates it, row 87).
     /// </summary>
     static bool PretendsAtHome(Blackboard board, int slot, AiBehaviour behaviour, TaskType type) =>
-        behaviour == AiBehaviour.Sit && PretendedClaim(board, slot, type) is not null;
+        behaviour is AiBehaviour.Sit or AiBehaviour.Relax && PretendedClaim(board, slot, type) is not null;
 
     /// <summary>
     /// The piece a goal of <paramref name="type"/> pretend-operates (<see cref="PretendsAtHome"/>): staying home's claimed workstation or training
-    /// dummy, sitting around's claimed dummy; null for any other claim or goal.
+    /// dummy, relaxing's outdoor table with a clip (<see cref="TownPlaceClaims"/> claims it as a workstation), sitting around's claimed dummy; null
+    /// for any other claim or goal.
     /// </summary>
     static HomeSpot? PretendedClaim(Blackboard board, int slot, TaskType type)
     {
-        if (type == TaskType.StayInHome) return board.SeatClaims.TryGetValue(slot, out var claim) && Pretended(claim.Kind) ? claim : null;
+        if (type is TaskType.StayInHome or TaskType.RelaxInTownPackage)
+            return board.SeatClaims.TryGetValue(slot, out var claim) && Pretended(claim.Kind) ? claim : null;
 
         bool dummy = type == TaskType.SitAround && board.SitClaims.TryGetValue(slot, out var sitting) && sitting.Spot.Kind == HomeSpotKind.Training;
         return dummy ? board.SitClaims[slot].Spot : null;
@@ -3333,9 +3335,9 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// Whether relaxing stands at its spot: at an outdoor table, which has no seats. Row 214 operates the piece (row 87), and its functionality
-    /// stands (a table has no clip, a corpse disposal plays "stand 1"), so the relaxer does not sit down there. Sitting cleared the finished
-    /// walk's arrival short of the piece, so it walked and sat again every 15 ticks (#1758).
+    /// Whether relaxing stands at its spot: at an outdoor table, which has no seats. Row 214 operates the piece (row 87): one whose functionality
+    /// names a clip is pretend-operated at it (a Campfire's <c>medic</c>, #2196), one with none (a <c>table</c>) is stood at, so the relaxer does
+    /// not sit down there. Sitting cleared the finished walk's arrival short of the piece, so it walked and sat again every 15 ticks (#1758).
     /// </summary>
     static bool StandsAtTable(Blackboard board, TaskType type) => type == TaskType.RelaxInTownPackage && board.Home is { IsOutdoorTable: true };
 

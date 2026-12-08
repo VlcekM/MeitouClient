@@ -257,11 +257,28 @@ sealed class TownPlaceClaims(PopulationData data)
         if (had >= 0) taken.Remove(had);
 
         int seat = relaxes ? BarSeat(building, board.BarTable, taken) : FreeFurniture(world, seats, taken, id);
-        if (seat < 0 && relaxes && building.IsOutdoorTable) board.SeatClaims[slot] = new HomeSpot(HomeSpotKind.General, building.Position, building.Yaw);
+        if (seat < 0 && relaxes && building.IsOutdoorTable) board.SeatClaims[slot] = OutdoorTableSpot(building);
         if (seat < 0) return;
 
         taken.Add(seat);
         Claim(world, board, slot, seats.At(seat));
+    }
+
+    /// <summary>
+    /// A relaxer's spot at an outdoor table, which has no seats: 214 operates the piece (row 87, <c>Task_OperateMachine</c>, docs/simulation.md
+    /// "AI"), so one whose functionality names a clip (a Campfire's <c>medic</c>) is a workstation pretend-operated at that clip and hunger rate,
+    /// and one with none (a <c>table</c>) is stood at, at its origin.
+    /// </summary>
+    HomeSpot OutdoorTableSpot(TownBuilding table)
+    {
+        var functionality = WorkFunctionality.FunctionalityRecordOf(data.Db, table.BuildingId);
+        if (WorkFunctionality.AnimationOf(data.Db, functionality) is null) return new HomeSpot(HomeSpotKind.General, table.Position, table.Yaw);
+
+        return new HomeSpot(HomeSpotKind.Workstation, table.Position, table.Yaw)
+        {
+            Record = table.BuildingId,
+            HungerRate = functionality!.GetFloat("hunger rate", 1),
+        };
     }
 
     /// <summary>

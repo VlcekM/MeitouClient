@@ -2633,9 +2633,12 @@ member on the package cadence, and the wanderer walks to the nearest town. A bar
 one table per squad as the original (`AiSystem.PickTable`: public bars tried from a random one, first table no
 other bar squad holds; the outdoors kind: a free table placed outdoors in the town; a town without bars gives
 the normal kind none, as the original; none free: the squad keeps its home and does not relax); its members take the free seats nearest that table (engine choice),
-at an outdoor table they stand (idle) at its origin, never sit: 214 operates the piece (row 87), and its functionality stands (`table` has no clip,
-`Corpse disposal` plays `stand 1`; **Verified**, gamedata.base). A walk that ends short of it counts as arrival (#1758: End Poem's corpse-disposal
-Holy Sinner Torch in a Holy Nation town: sitting there re-walked every 15 ticks). A home node goal takes a
+at an outdoor table they never sit: 214 operates the piece (row 87, `Task_OperateMachine`), so they play its functionality's clip (`Campfire`:
+`medic`, the crouch round the fire, `use range` 15; `Corpse disposal`: `stand 1`; **Verified**, gamedata.base) as a pretended workstation
+(`TownPlaceClaims.OutdoorTableSpot`, `AiSystem.AtPiece`: within the use range of its nearest use node, facing it, with its operating XP), and
+stand idle at the origin of one with none (`table`), where a walk that ends short of it counts as arrival (#1758: sitting there re-walked
+every 15 ticks). **Observed** headless on #2196's save: the Empire Peasants of the `homeless town vagrants` package relax at their camp's
+Campfires playing `medic`. A home node goal takes a
 node of its kind, a guard post a general node next (as the original), then any node but a shopkeeper's
 (engine; only the shopkeeper goal falls back onto the counter). Static town guard (157) holds a guard post of its town
 instead (`AiMind.TownPost`, `TownPlaceClaims.ClaimTownPosts`, on the package cadence): the one it holds while its goal stays 157,
