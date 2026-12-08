@@ -150,7 +150,7 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws the <c>Floor N</c> stepper plate.
+    /// Draws the <c>Floor N</c> stepper plate: the arrows step the viewed floor, and so do clicks on the readout between them (left up, right down).
     /// </summary>
     static void DrawFloorPill(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
@@ -160,10 +160,20 @@ internal sealed class CommandDock
         float by = r.Y + (r.Height - btnH) * 0.5f;
         var dnR = new UiRect(r.X + 5f * s, by, btnW, btnH);
         var upR = new UiRect(r.X + r.Width - 5f * s - btnW, by, btnW, btnH);
+        var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
 
-        float halfW = r.Width * 0.5f;
-        var dnHitR = new UiRect(r.X, r.Y, halfW, r.Height);
-        var upHitR = new UiRect(r.X + halfW, r.Y, r.Width - halfW, r.Height);
+        DrawFloorArrows(canvas, player, r, dnR, upR, midR, floor, s);
+        DrawFloorReadout(canvas, player, midR, floor, s);
+    }
+
+    /// <summary>
+    /// Draws the floor stepper's down and up arrows in <paramref name="dnR"/> and <paramref name="upR"/>; each takes the plate's press beside
+    /// <paramref name="midR"/> on its side.
+    /// </summary>
+    static void DrawFloorArrows(KitCanvas canvas, PlayerInterface player, UiRect r, UiRect dnR, UiRect upR, UiRect midR, int floor, float s)
+    {
+        var dnHitR = new UiRect(r.X, r.Y, midR.X - r.X, r.Height);
+        var upHitR = new UiRect(midR.X + midR.Width, r.Y, r.X + r.Width - (midR.X + midR.Width), r.Height);
 
         var atlas = canvas.Renderer.Atlas;
         var (dnHov, _, dnClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x301u), dnHitR,
@@ -172,11 +182,7 @@ internal sealed class CommandDock
             canvas.Renderer.Sprite(dnHov ? atlas.FloorDownHover : atlas.FloorDownNormal, dnR, new Vector4(1f, 1f, 1f, floor <= 0 ? 0.30f : 1f));
         else
             canvas.DrawCenteredText("v", dnR, 11f * s, floor <= 0 ? canvas.Tokens.Greyed : canvas.Tokens.PaperLight);
-        if (dnClick && floor > 0)
-        {
-            player.InterfaceSounds.Sound("Change_Level");
-            player.Floor?.Step(-1);
-        }
+        if (dnClick) StepFloor(player, floor, -1);
 
         var (upHov, _, upClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x302u), upHitR,
             HudHotkeyTips.For(canvas, upHitR, player, Loc.Tr("Floor up"), InputAction.FloorUp), focusable: true, silent: true);
@@ -184,15 +190,31 @@ internal sealed class CommandDock
             canvas.Renderer.Sprite(upHov ? atlas.FloorUpHover : atlas.FloorUpNormal, upR, Vector4.One);
         else
             canvas.DrawCenteredText("^", upR, 11f * s, canvas.Tokens.PaperLight);
-        if (upClick)
-        {
-            player.InterfaceSounds.Sound("Change_Level");
-            player.Floor?.Step(1);
-        }
+        if (upClick) StepFloor(player, floor, 1);
+    }
+
+    /// <summary>
+    /// Draws the floor stepper's <c>Floor N</c> readout in <paramref name="midR"/>: a left click on it steps the floor up, a right click down.
+    /// </summary>
+    static void DrawFloorReadout(KitCanvas canvas, PlayerInterface player, UiRect midR, int floor, float s)
+    {
+        var (_, _, clicked, _, rightClicked) = canvas.Input.Interact(KitMotion.Id(0x303u), midR, silent: true);
+        if (clicked) StepFloor(player, floor, 1);
+        if (rightClicked) StepFloor(player, floor, -1);
 
         string readout = Loc.Tr("Floor {1}", floor);
-        var midR = new UiRect(dnR.X + dnR.Width, r.Y, upR.X - (dnR.X + dnR.Width), r.Height);
         canvas.DrawCenteredText(readout, midR, 12.5f * s, canvas.Tokens.PaperLight);
+    }
+
+    /// <summary>
+    /// Steps the viewed floor by <paramref name="step"/> from <paramref name="floor"/> with the level sound; the stepper goes no lower than floor 0.
+    /// </summary>
+    static void StepFloor(PlayerInterface player, int floor, int step)
+    {
+        if (step < 0 && floor <= 0) return;
+
+        player.InterfaceSounds.Sound("Change_Level");
+        player.Floor?.Step(step);
     }
 
     /// <summary>
@@ -440,7 +462,20 @@ internal sealed class CommandDock
             player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
 
         var midR = new UiRect(leftR.X + leftR.Width + 2f * s, runR.Y, rightR.X - (leftR.X + leftR.Width) - 4f * s, runR.Height);
+        if (hasSelected) CycleRunSpeedOnLabel(canvas, player, midR, runTip);
         DrawRunSpeedLabel(canvas, midR, s, Math.Clamp(speed, 0, 3), runSpeedLabels);
+    }
+
+    /// <summary>
+    /// Clicks on the run speed label in <paramref name="midR"/> step the selection's mode as the arrows do: a left click forward, a right click back.
+    /// </summary>
+    static void CycleRunSpeedOnLabel(KitCanvas canvas, PlayerInterface player, UiRect midR, string? runTip)
+    {
+        var (_, _, clicked, _, rightClicked) = canvas.Input.Interact(KitMotion.Id(0x348u, 2), midR, runTip, silent: true);
+        if (!clicked && !rightClicked) return;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new RunSpeedCommand(player.SelectedIds(), clicked ? 1 : -1) { Tick = player.Session.World.Tick });
     }
 
     /// <summary>
