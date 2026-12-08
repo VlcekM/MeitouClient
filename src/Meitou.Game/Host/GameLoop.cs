@@ -1821,18 +1821,20 @@ sealed class GameLoop(GameHost host)
         if (_photo.Active && _photo.PanelShown && _photo.Panel.Group == PhotoMode.PoseGroup && _photo.Poses.Selected is { } chosen
                 && !host.ScreenshotRequested && takeFile is null)
             host.Gpu.HoverKeys = [(host.Characters.DrawKey(chosen), PhotoPanel.ChosenOutline)];
+        if (host.ActiveObjects is { } objs) objs.MeitouGhosts = host.Player.NativeMeitouHud;
         host.Gpu.OutlinedBuildings = OutlinedObjects(outlines, pointerWorld);
     }
 
     /// <summary>
-    /// The buildings and objects to outline: the selected and hovered building (Building outline on), then the mods' object outlines
-    /// (docs/modding.md "Object outlines", whatever the setting); none where <paramref name="outlines"/> is off.
+    /// The buildings and objects to outline: the selected and hovered building (Building outline on), Meitou build-mode movable furniture outlines,
+    /// then the mods' object outlines (docs/modding.md "Object outlines", whatever the setting); none where <paramref name="outlines"/> is off.
     /// </summary>
     List<(string Key, float Floor, Vector4 Colour)> OutlinedObjects(bool outlines, bool pointerWorld)
     {
         if (!outlines) return [];
 
         var list = host.Config.BuildingOutline ? host.Player.BuildingSelection.OutlinedBuildings(hover: pointerWorld) : [];
+        host.Player.Build.Gizmo.AddOutlines(host.Player.Build, list);
         host.Modding.AppendModOutlines(list);
         return list;
     }

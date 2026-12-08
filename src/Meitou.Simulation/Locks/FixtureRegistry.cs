@@ -839,6 +839,20 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Updates the position and rotation of every fixture belonging to a moved player building or furniture piece (<see cref="Construction.MoveBuilding"/>).
+    /// </summary>
+    internal void RelocateBuilding(string building, Vector3 position, Quaternion rotation)
+    {
+        if (!_byBuilding.TryGetValue(building, out var list) || list.Count == 0) return;
+
+        float yaw = TownBuildings.YawOf(rotation);
+        Quaternion? whole = Whole(rotation);
+        foreach (var f in list) f.MoveTo(position, yaw, whole);
+
+        SyncDoors(building);
+    }
+
+    /// <summary>
     /// Registers a camp building's cage, lock or bed (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit camp's bedroll, #362),
     /// owned by the camp's faction: a nest's is marked (<see cref="Fixture.Nest"/>) and has its <paramref name="wild"/> site, a town's has the town's
     /// <paramref name="site"/>. Then binds the held characters whose <see cref="CharacterCold.InWhat"/> names it. A piece with none is left out.

@@ -645,10 +645,21 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         Invalid,
 
         /// <summary>
-        /// Queued, waiting for Confirm: tinted blue.
+        /// Queued, waiting for Confirm: tinted blue in Faithful mode, settled with brass outline in Meitou mode.
         /// </summary>
-        Queued
+        Queued,
+
+        /// <summary>
+        /// Queued and currently selected with the translation gizmo (Meitou mode): settled normal colour with bright brass-light outline.
+        /// </summary>
+        QueuedSelected
     }
+
+    /// <summary>
+    /// When true (Meitou UI mode), placement ghosts render in normal material colours with a white highlight sheen and crisp green/red/brass
+    /// silhouette outlines instead of the Faithful flat green/red/blue ghost tints.
+    /// </summary>
+    public bool MeitouGhosts { get; set; }
 
     /// <summary>
     /// The placement ghosts of Build mode (docs/render-objects.md "Placement ghost"): each list of parts is laid out once (the same list keeps its
@@ -698,15 +709,22 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     }
 
     /// <summary>
-    /// The ghosts' instances into the batches at their LOD levels, dithered to 65 % coverage and tinted by their state; an instance whose mesh was
-    /// unloaded waits for it again.
+    /// The ghosts' instances into the batches at their LOD levels, tinted by their state (or drawn in normal colours with white highlight + outline
+    /// masks when <see cref="MeitouGhosts"/> is set); an instance whose mesh was unloaded waits for it again.
     /// </summary>
     void DrawGhosts(Vector3 eye, Vector4[] frustum, long now)
     {
+        bool meitou = MeitouGhosts;
         foreach (var slot in _ghostSlots)
         {
-            int tint = slot.State switch { GhostState.Valid => BatchKind.Ghost, GhostState.Invalid => BatchKind.GhostBad,
-                _ => BatchKind.GhostQueued };
+            int tint = slot.State switch
+            {
+                GhostState.Valid => BatchKind.Ghost,
+                GhostState.Invalid => BatchKind.GhostBad,
+                _ => BatchKind.GhostQueued,
+            };
+            bool queued = slot.State is GhostState.Queued or GhostState.QueuedSelected;
+            float coverage = meitou ? (queued ? 0.82f : 1.0f) : 0.65f;
             foreach (var inst in slot.Instances)
             {
                 if (inst.Gpu is not { } gpu) continue;
@@ -721,8 +739,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                 DrawnInstances++;
                 int level = Math.Max(gpu.Curve.Select(Math.Max(value, 0) * LodBias), gpu.MinLevel);
 
-                // A dither coverage of 65 %: the building shows through as a screen-door.
-                Add(gpu, inst.Materials!, level, inst.Transform, 0, 0.65f, value, ghost: tint);
+                Add(gpu, inst.Materials!, level, inst.Transform, 0, coverage, value, ghost: tint);
+                if (meitou)
+                    RecordGhostOutline(slot.State, gpu, inst.Materials!, level, inst.Transform, value, inst.Centre, inst.Radius);
             }
         }
     }
@@ -2948,9 +2967,13 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
                     var pm = b.Materials.Parts[Math.Min(i, b.Materials.Parts.Length - 1)];
                     Material(ref d, gp, pm, options);
 
-                    // The placement ghost: the shader tints a draw whose flat colour is non-zero.
-                    if (b.Ghost != 0) d.Push.FlatColour = b.Ghost == 1 ? new Vector3(0.35f, 1f, 0.45f) : b.Ghost == 2 ? new Vector3(1f, 0.3f,
-                            0.25f) : new Vector3(0.5f, 0.7f, 1f);
+                    // The placement ghost: Faithful mode tints via positive RGB; Meitou mode uses negative-x sentinel modes for normal colours + white sheen.
+                    if (b.Ghost != 0)
+                    {
+                        d.Push.FlatColour = MeitouGhosts
+                            ? b.Ghost == 1 ? new Vector3(-1f, 0f, 0f) : b.Ghost == 2 ? new Vector3(-2f, 0f, 0f) : new Vector3(-3f, 0f, 0f)
+                            : b.Ghost == 1 ? new Vector3(0.35f, 1f, 0.45f) : b.Ghost == 2 ? new Vector3(1f, 0.3f, 0.25f) : new Vector3(0.5f, 0.7f, 1f);
+                    }
                     if (b.Highlight) d.Push.FlatColour = new Vector3(1f, 1f, 0f);
 
                     // A part whose diffuse map is not resident yet is drawn plain grey (pop-in the benchmark counts).

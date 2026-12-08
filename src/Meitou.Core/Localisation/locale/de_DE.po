@@ -6817,3 +6817,12 @@ msgstr "Nur Symbol"
 
 msgid "Text only"
 msgstr "Nur Text"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Precision"
+msgstr "Präzision"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > Drehen  |  + - Höhe  |  [ ] Neigung  |  RMB Abbrechen"

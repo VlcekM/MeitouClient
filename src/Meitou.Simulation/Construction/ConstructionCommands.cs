@@ -123,3 +123,10 @@ public sealed record RenameTown(int Town, string Name) : SimCommand;
 /// The town panel's Open to public tick on the player's outpost <see cref="Town"/> (<see cref="PlayerTown.Public"/>).
 /// </summary>
 public sealed record SetTownPublic(int Town, bool Public) : SimCommand;
+
+/// <summary>
+/// Moves an already-placed player building or furniture piece in build mode (Meitou UI): updates its world transform, floor, parent and outside
+/// flag in place while keeping its construction progress, machine inventory, locks and occupants intact.
+/// </summary>
+public sealed record MoveBuilding(string Site, Vector3 Position, Quaternion Rotation, int Floor = 0, string? Parent = null,
+    bool Outside = false) : SimCommand;

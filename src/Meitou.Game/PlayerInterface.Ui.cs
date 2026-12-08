@@ -1133,7 +1133,7 @@ sealed partial class PlayerInterface
     void AddScreens(List<UiControl> controls)
     {
         FaithfulScreens.WindowScale = InterfaceScale;
-        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id == "stats" : null;
+        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id is "stats" or "build" : null;
         _modalControlsStart = -1;
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {

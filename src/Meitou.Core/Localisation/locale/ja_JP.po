@@ -6814,3 +6814,12 @@ msgstr "アイコンのみ"
 
 msgid "Text only"
 msgstr "テキストのみ"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+msgid "Precision"
+msgstr "精密"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > 回転  |  + - 高さ  |  [ ] 傾き  |  右クリック 解除"

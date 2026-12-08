@@ -76,6 +76,11 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouStatsWindow _statsWindow = new();
 
     /// <summary>
+    /// Native Meitou Build Mode selector, details plate, actions plate, and 3D translation gizmo.
+    /// </summary>
+    readonly MeitouBuildWindow _buildWindow = new();
+
+    /// <summary>
     /// Reusable edit-mode dock list (zero per-frame allocation).
     /// </summary>
     readonly List<HudEditOverlay.EditableDock> _editableDocks = new(12);
@@ -126,19 +131,19 @@ internal sealed class HudComposer : IDisposable
     public float OpaqueCoverage => _renderer.OpaqueCoverage;
 
     /// <summary>
-    /// Whether the pointer is currently over a native Meitou HUD dock or mod panel.
+    /// Whether the pointer is currently over a native Meitou HUD dock, mod panel, or build gizmo arrow.
     /// </summary>
-    public bool PointerOverHud => _input.PointerOverKit || EditOverlay.Active;
+    public bool PointerOverHud => _input.PointerOverKit || _buildWindow.PointerOverGizmo || EditOverlay.Active;
 
     /// <summary>
     /// Whether the pointer is currently hovering an interactive kit control.
     /// </summary>
-    public bool PointerOverButton => _input.PointerOverInteractive;
+    public bool PointerOverButton => _input.PointerOverInteractive || _buildWindow.PointerOverGizmo;
 
     /// <summary>
-    /// Whether a native kit widget or inline editor is currently capturing pointer or keyboard input.
+    /// Whether a native kit widget, inline editor, or build gizmo drag is currently capturing pointer or keyboard input.
     /// </summary>
-    public bool CapturesPointer => _input.CapturesPointer || EditOverlay.Active;
+    public bool CapturesPointer => _input.CapturesPointer || _buildWindow.CapturesGizmo || EditOverlay.Active;
 
     /// <summary>
     /// Whether an inline editable label (e.g. Outpost name) currently has keyboard focus.
@@ -341,8 +346,16 @@ internal sealed class HudComposer : IDisposable
             cmd => player.Say(cmd));
 
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
+        if (player.Build.Active)
+        {
+            var cfg = Config;
+            _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
+                _renderer.Atlas.PaperInkColour);
+        }
+
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
+        bool drewBuild = _buildWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
@@ -380,7 +393,7 @@ internal sealed class HudComposer : IDisposable
         }
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
-        if (drewStats || drewPanels || drewEdit) _renderer.Flush(target);
+        if (drewStats || drewBuild || drewPanels || drewEdit) _renderer.Flush(target);
         _input.EndFrame();
     }
 
@@ -388,13 +401,13 @@ internal sealed class HudComposer : IDisposable
 
     #region Input Routing
 
-    /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock or panel.</summary>
-    public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p);
+    /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock, panel, or active build gizmo.</summary>
+    public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p) || _buildWindow.PointerOverGizmo;
 
     /// <summary>
-    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels or HUD Edit Mode).
+    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels, build window/gizmo, or HUD Edit Mode).
     /// </summary>
-    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _input.ContainsOverlay(p);
+    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _input.ContainsOverlay(p) || _buildWindow.PointerOverGizmo;
 
     /// <summary>
     /// Commits any active inline label edit so an outside click on another window releases keyboard focus.
@@ -407,20 +420,27 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public Simulation.CharacterId? SquadMemberAt(Vector2 p) => ContainsOverlay(p) ? null : _squad.MemberAt(p);
 
-    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD.</summary>
-    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl) =>
-        _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active);
+    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD or build gizmo.</summary>
+    public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl)
+    {
+        if (button == MouseButton.Left && !EditOverlay.Active && _buildWindow.TryStartGizmoDrag(p)) return true;
+        return _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active);
+    }
 
     /// <summary>Feeds a mouse move.</summary>
     public void MouseMove(Vector2 p) => _input.OnMouseMove(p);
 
-    /// <summary>Feeds a mouse release; returns true if consumed by the native HUD.</summary>
-    public bool MouseUp(MouseButton button, Vector2 p, bool shift) => _input.OnMouseUp(button, p, shift);
+    /// <summary>Feeds a mouse release; returns true if consumed by the native HUD or build gizmo.</summary>
+    public bool MouseUp(MouseButton button, Vector2 p, bool shift)
+    {
+        if (button == MouseButton.Left && _buildWindow.TryEndGizmoDrag()) return true;
+        return _input.OnMouseUp(button, p, shift);
+    }
 
     /// <summary>Feeds a mouse wheel scroll; returns true if consumed by a native HUD scroll well.</summary>
     public bool Wheel(Vector2 p, float steps) => _input.OnWheel(p, steps);
 
-    /// <summary>Feeds a key press; handles Escape in Edit Mode, Esc-closable mod panels, inline editing, and Tab focus.</summary>
+    /// <summary>Feeds a key press; handles Escape in Edit Mode, gizmo drag cancel, Esc-closable mod panels, inline editing, and Tab focus.</summary>
     public bool KeyDown(Key key, bool ctrl, bool shift)
     {
         if (EditOverlay.Active && key == Key.Escape)
@@ -429,6 +449,7 @@ internal sealed class HudComposer : IDisposable
             return true;
         }
 
+        if (key == Key.Escape && _buildWindow.TryCancelGizmoDrag()) return true;
         if (key == Key.Escape && ModHost.CloseTopPanelOnEscape()) return true;
         return _input.OnKey(key, ctrl, shift);
     }

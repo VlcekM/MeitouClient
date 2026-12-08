@@ -7638,3 +7638,12 @@ msgstr "仅图标"
 
 msgid "Text only"
 msgstr "仅文字"
+
+msgid "Undo"
+msgstr "撤销"
+
+msgid "Precision"
+msgstr "精确"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > 旋转  |  + - 高度  |  [ ] 坡度  |  右键 取消"

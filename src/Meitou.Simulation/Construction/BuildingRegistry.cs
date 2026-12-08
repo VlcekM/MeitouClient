@@ -91,10 +91,32 @@ public sealed class BuildSite
     /// Moves it with the carrier that carries it (<see cref="BuildingRegistry.Move"/>).
     /// </summary>
     internal void MoveTo(Vector3 position, Quaternion rotation) => (_position, _rotation) = (position, rotation);
+
+    /// <summary>
+    /// Relocates a player-placed building or furniture piece in build mode (<see cref="MoveBuilding"/>).
+    /// </summary>
+    internal void Relocate(Vector3 position, Quaternion rotation, int floor, string? parent, bool outside)
+    {
+        _position = position;
+        _rotation = rotation;
+        _floor = floor;
+        Parent = parent;
+        Outside = outside;
+    }
+
+    /// <summary>
+    /// <see cref="Floor"/>'s value.
+    /// </summary>
+    int _floor;
+
     /// <summary>
     /// Its floor.
     /// </summary>
-    public int Floor { get; init; }
+    public int Floor
+    {
+        get => _floor;
+        init => _floor = value;
+    }
     /// <summary>
     /// The instance id of the building this one stands in (null outdoors).
     /// </summary>

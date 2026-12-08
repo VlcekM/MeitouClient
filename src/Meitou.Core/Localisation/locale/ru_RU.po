@@ -6820,3 +6820,12 @@ msgstr "Только значок"
 
 msgid "Text only"
 msgstr "Только текст"
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "Precision"
+msgstr "Точность"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > Поворот  |  + - Высота  |  [ ] Наклон  |  ПКМ Сброс"

@@ -6814,3 +6814,12 @@ msgstr "아이콘만"
 
 msgid "Text only"
 msgstr "텍스트만"
+
+msgid "Undo"
+msgstr "실행 취소"
+
+msgid "Precision"
+msgstr "정밀"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > 회전  |  + - 높이  |  [ ] 기울기  |  우클릭 해제"

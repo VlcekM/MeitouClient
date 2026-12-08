@@ -22,6 +22,11 @@ public readonly record struct HoverMask(GpuTexture Colour, GpuTexture Depth, flo
     IReadOnlyList<(Vector3 Centre, float Radius)> Spheres, bool Through = false)
 {
     /// <summary>
+    /// Draws only the silhouette outline with no interior colour tint (Meitou build mode ghosts: normal material colour + white highlight with a
+    /// clean green/red/brass outline).
+    /// </summary>
+    public bool OutlineOnly { get; init; }
+    /// <summary>
     /// The signature before <c>Through</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public HoverMask(GpuTexture colour, GpuTexture depth, float near, float far, Vector4 tint, IReadOnlyList<(Vector3 Centre, float Radius)> spheres)
@@ -103,19 +108,19 @@ public sealed class HoverOutlineRenderer
                 float character = depthViewZ(texelFetch(uMaskDepth, p, 0).r, uMaskPlanes);
                 float scene = depthViewZ(texelFetch(uSceneDepth, ivec2(gl_FragCoord.xy * uDepthScale), 0).r, uScenePlanes);
                 bool hidden = character > scene * 1.01 + 1.0;
-                if (uThrough != 0)
+                if (uThrough == 1)
                 {
                     if (!hidden) discard;
                     vec3 seen = mix(texelFetch(uMask, p, 0).rgb, uColour.rgb, 0.5);
                     fragColour = vec4(seen * uColour.a, uColour.a);
                     return;
                 }
-                if (hidden) discard;
+                if (uThrough == 2 || hidden) discard;
                 float a = uColour.a * 0.11;
                 fragColour = vec4(uColour.rgb * a, a);
                 return;
             }
-            if (uThrough != 0 || emptyAround(p)) discard;
+            if (uThrough == 1 || emptyAround(p)) discard;
             float nearest = 1e9;
             for (int y = -uRadius; y <= uRadius; y++)
                 for (int x = -uRadius; x <= uRadius; x++)
@@ -125,7 +130,8 @@ public sealed class HoverOutlineRenderer
                 }
             float d = sqrt(nearest);
             if (d > float(uRadius) + 0.5) discard;
-            float a = uColour.a * 0.6 * clamp(1.0 - (d - 1.0) / (float(uRadius) + 0.5), 0.0, 1.0);
+            float strength = uThrough == 2 ? 0.85 : 0.6;
+            float a = uColour.a * strength * clamp(1.0 - (d - 1.0) / (float(uRadius) + 0.5), 0.0, 1.0);
             fragColour = vec4(uColour.rgb * a, a);
         }
         """;
@@ -209,7 +215,7 @@ public sealed class HoverOutlineRenderer
                 _program.Set(_scenePlanes, sceneNear, sceneFar);
                 _program.Set(_colour, hover.Tint.X, hover.Tint.Y, hover.Tint.Z, hover.Tint.W);
                 _program.Set(_radius, outline);
-                _program.Set(_through, hover.Through ? 1 : 0);
+                _program.Set(_through, hover.Through ? 1 : hover.OutlineOnly ? 2 : 0);
                 var state = DrawState.For(over.Formats, _gpu.DepthClamp,
                     blend: new BlendState(true, BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha));
                 state.Record(cmd, over);

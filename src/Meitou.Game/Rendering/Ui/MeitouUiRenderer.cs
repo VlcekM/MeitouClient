@@ -509,6 +509,80 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws an analytical SDF anti-aliased rounded-cap line segment between <paramref name="a"/> and <paramref name="b"/>.
+    /// </summary>
+    public void Line(Vector2 a, Vector2 b, float thickness, Vector4 colour)
+    {
+        if (_opacity <= 0.001f || thickness <= 0f || colour.W <= 0.001f) return;
+
+        var d = b - a;
+        float len = d.Length();
+        if (len < 0.001f) return;
+
+        var u = d / len;
+        var n = new Vector2(-u.Y, u.X);
+        float halfLen = len * 0.5f + thickness * 0.5f;
+        float halfThick = thickness * 0.5f;
+        float padLen = halfLen + 1f;
+        float padThick = halfThick + 1f;
+
+        var mid = (a + b) * 0.5f;
+        var p0 = mid - u * padLen - n * padThick;
+        var p1 = mid + u * padLen - n * padThick;
+        var p2 = mid + u * padLen + n * padThick;
+        var p3 = mid - u * padLen + n * padThick;
+
+        float minX = MathF.Min(MathF.Min(p0.X, p1.X), MathF.Min(p2.X, p3.X));
+        float minY = MathF.Min(MathF.Min(p0.Y, p1.Y), MathF.Min(p2.Y, p3.Y));
+        float maxX = MathF.Max(MathF.Max(p0.X, p1.X), MathF.Max(p2.X, p3.X));
+        float maxY = MathF.Max(MathF.Max(p0.Y, p1.Y), MathF.Max(p2.Y, p3.Y));
+        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f) colour.W *= _opacity;
+
+        EnsureCapacity(MeitouUiShader.VertexFloats * 6);
+        int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
+        var parms = new Vector4(halfThick, 0f, MeitouUiShader.ModeSolid, 0f);
+
+        WriteVertex(p0.X, p0.Y, -padLen, -padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p1.X, p1.Y, padLen, -padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p2.X, p2.Y, padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p0.X, p0.Y, -padLen, -padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p2.X, p2.Y, padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p3.X, p3.Y, -padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+
+        AppendRun(Atlas.Atlas, scissor, firstVertex, 6);
+    }
+
+    /// <summary>
+    /// Draws a solid filled 2D triangle (used for gizmo arrowheads).
+    /// </summary>
+    public void Triangle(Vector2 a, Vector2 b, Vector2 c, Vector4 colour)
+    {
+        if (_opacity <= 0.001f || colour.W <= 0.001f) return;
+
+        float minX = MathF.Min(a.X, MathF.Min(b.X, c.X));
+        float minY = MathF.Min(a.Y, MathF.Min(b.Y, c.Y));
+        float maxX = MathF.Max(a.X, MathF.Max(b.X, c.X));
+        float maxY = MathF.Max(a.Y, MathF.Max(b.Y, c.Y));
+        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f) colour.W *= _opacity;
+
+        EnsureCapacity(MeitouUiShader.VertexFloats * 3);
+        int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
+        var parms = new Vector4(0f, 0f, MeitouUiShader.ModeSolid, 0f);
+
+        WriteVertex(a.X, a.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(b.X, b.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(c.X, c.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
+
+        AppendRun(Atlas.Atlas, scissor, firstVertex, 3);
+    }
+
+    /// <summary>
     /// Draws single-line text using <see cref="UiFont"/> at <paramref name="pixelSize"/> with optional <paramref name="letterSpacing"/>.
     /// </summary>
     public float DrawText(string text, float x, float y, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool uppercase = false)

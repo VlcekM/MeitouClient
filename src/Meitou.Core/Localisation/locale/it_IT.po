@@ -6817,3 +6817,12 @@ msgstr "Solo icona"
 
 msgid "Text only"
 msgstr "Solo testo"
+
+msgid "Undo"
+msgstr "Annulla"
+
+msgid "Precision"
+msgstr "Precisione"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > Ruota  |  + - Altezza  |  [ ] Inclinazione  |  Tasto destro Pulisci"

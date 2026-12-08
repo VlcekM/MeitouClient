@@ -1753,6 +1753,25 @@ public sealed partial class UiPainter : IDisposable
     public bool RenderedIconReady(string name) => RenderedIcons?.Invoke(name) is not null;
 
     /// <summary>
+    /// Resolves a building or item icon to a GPU <see cref="SampledTexture"/> for <see cref="MeitouUiRenderer"/> (requesting async decode or
+    /// offscreen render when not yet resident; returns null while loading).
+    /// </summary>
+    internal (SampledTexture Sampled, bool FlipV)? TryGetIconSampled(string? filePath, string? renderedName)
+    {
+        if (filePath is not null)
+        {
+            return IconReady(filePath) && _textures.TryGetValue(IconTexture(filePath), out var tex)
+                ? (tex.Sampled, false)
+                : null;
+        }
+
+        if (renderedName is not null && RenderedIcons?.Invoke(renderedName) is { } rendered)
+            return (rendered.Sampled, true);
+
+        return null;
+    }
+
+    /// <summary>
     /// The <c>ImageTexture</c> name under which the image file <paramref name="path"/> is shown once <see cref="IconReady"/>.
     /// </summary>
     public static string IconTexture(string path) => IconPrefix + path;

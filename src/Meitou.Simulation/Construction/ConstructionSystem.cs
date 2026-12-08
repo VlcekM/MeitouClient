@@ -404,6 +404,9 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                     Swap(world, downgraded, lower, DowngradeProgressCap, upgrade: false);
 
                 break;
+            case MoveBuilding move:
+                RelocateSite(world, move);
+                break;
             default:
                 ApplySetting(world, command);
                 break;
@@ -425,6 +428,23 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         // Confirm ends by sending the selection to build the last building created (FUN_1404d72a0: order 2 through FUN_1407f9e20, Shift ignored).
         if (placed.Count > 0) OrderBuild(world, world.Player.Selection.ToArray(), Root(reg, placed[^1]), queued: false);
+    }
+
+    /// <summary>
+    /// Relocates an already-placed player building or furniture piece in place (<see cref="MoveBuilding"/>), keeping its construction progress,
+    /// machine inventory and fixture locks intact while updating the host's runtime geometry and navmesh via <see cref="BuildingRegistry.Changed"/>.
+    /// </summary>
+    static void RelocateSite(World world, MoveBuilding move)
+    {
+        if (!float.IsFinite(move.Position.X) || !float.IsFinite(move.Position.Y) || !float.IsFinite(move.Position.Z)) return;
+        if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != world.Player.Faction) return;
+        if (site.Destroyed || site.Carried is not null) return;
+
+        var rot = move.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
+        site.Relocate(move.Position, rot, move.Floor, move.Parent, move.Outside);
+        if (world.Machines.Find(site.Id) is { } machine) machine.MoveTo(move.Position);
+        world.Fixtures.RelocateBuilding(site.Id, move.Position, rot);
+        world.Buildings.Changed();
     }
 
     /// <summary>

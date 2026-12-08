@@ -98,6 +98,18 @@ sealed class BuildSearchBar(PlayerInterface player)
     }
 
     /// <summary>
+    /// Sets the search query directly from the native Meitou build window (matching categories, buildings, and subtypes together).
+    /// </summary>
+    internal bool SetNativeQuery(string query)
+    {
+        if (query.Length > MaxLength) query = query[..MaxLength];
+        var next = new BuildMenuSearch(query, BuildSearchScope.All);
+        if (Filter == next) return false;
+        Filter = next;
+        return true;
+    }
+
+    /// <summary>
     /// Esc while the box has the keys: empties a filled box, leaves an empty one; false (not taken) while the box does not have the keys.
     /// </summary>
     internal bool Escape()

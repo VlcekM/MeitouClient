@@ -7241,3 +7241,12 @@ msgstr "Só ícone"
 
 msgid "Text only"
 msgstr "Só texto"
+
+msgid "Undo"
+msgstr "Desfazer"
+
+msgid "Precision"
+msgstr "Precisão"
+
+msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
+msgstr "< > Girar  |  + - Altura  |  [ ] Inclinação  |  Botão dir. Limpar"
