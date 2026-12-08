@@ -34,8 +34,8 @@ namespace Meitou.Simulation.FirstAid;
 /// <item><b>Auto</b> (<c>SlowWorld</c>, each NPC every <see cref="FirstAidSettings.AutoEveryTicks"/> ticks on its slot's turn, serial in slot order):
 /// an idle, wandering or following NPC looks for a patient with the original's Medic finder (<see cref="FindPatient"/>, FirstAidSystem.Finder.cs), as
 /// the decision step asks for the player characters' medic, robotics and splint jobs (<see cref="RegisterSources"/>).</item>
-/// <item><b>Rest</b> (<see cref="CharacterTask.Rest"/>): <see cref="RestOrder"/>; <see cref="BodySystem"/> reads the task as
-/// <see cref="MedicalContext.Resting"/>. Lying in a bed is
+/// <item><b>Rest</b> (<see cref="CharacterTask.Rest"/>): <see cref="RestOrder"/>; <see cref="BodySystem"/> counts the sitter as idle
+/// (<see cref="MedicalContext.Idle"/>). Lying in a bed is
 /// <see cref="Locks.BedSystem"/>'s (<see cref="CharacterTask.Sleep"/>); <see cref="BodySystem"/> gives it the bed's healing.</item>
 /// </list>
 /// Placed after the movement system (a later move order replaces a treatment, since it sets the task) and before the body system.

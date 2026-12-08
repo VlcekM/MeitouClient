@@ -40,8 +40,8 @@ public enum CharacterTask : byte
     Treat = 5,
 
     /// <summary>
-    /// Sits on the ground resting: blood recovers at <c>resting heal rate mult</c> and hunger falls at <c>bed hunger rate</c>
-    /// (<see cref="FirstAid.FirstAidSystem"/>); any other order replaces it.
+    /// Sits down: the player's rest order (<see cref="FirstAid.FirstAidSystem"/>; hunger at the idle rate, the resting rates are a bed's), an AI
+    /// sitting on its seat or asleep at its bed spot; any other order replaces it.
     /// </summary>
     Rest = 6,
 
