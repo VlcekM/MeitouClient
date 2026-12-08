@@ -216,7 +216,10 @@ not of an animals-only squad, not in combat, not running, not knocked out and in
 DA 33. So a thief caught again within 0.33 h of the last "Thief.", or out of those conditions, is told nothing and not attacked. A crawling thief
 (a leg down or a stump) is talked to but not fought: DA 6's Assault row ends on state 7 `isTargetDown`, true for a crawler, and the chooser leaves
 crippled candidates out ([combat](combat.md#crippled-flag)), so the watcher only runs to it (DA 33's order 67) and stands (**Observed** with a
-probe on #2121's save: the same watcher fights the thief once its leg is restored).
+probe on #2121's save: the same watcher fights the thief once its leg is restored; **Verified** in the original 1.0.65 with the kh harness on that
+save, in Black Desert City: a crawling thief (right leg a stump) putting an item into a Skeleton-owned container and taking it out again was caught, its
+watcher said "Thieves deserve no mercy." (a variant of the line) and the town raised an alarm, but no one took Assault (goal 101) or attacked, and the
+watchers went back to Static guard; a healthy thief doing the same was attacked at once by the watchers (goal 101 Assault, knocked out in seconds)).
 
 Witnesses must be eligible and care about victim for theft/fencing/looting/kidnapping;
 assault/murder have separate branches. Ordinary witness reacts; only police-like witness with
