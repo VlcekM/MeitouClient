@@ -98,6 +98,11 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
     /// </summary>
     public Func<Vector2, int?>? CaretAt { get; set; }
 
+    /// <summary>
+    /// Optional predicate of open screen IDs rendered natively outside MyGUI so <see cref="Arrange"/> omits them from layout and hit-testing.
+    /// </summary>
+    internal Func<string, bool>? SkipScreen { get; set; }
+
     #endregion
 
     #region Screens
@@ -393,6 +398,7 @@ public sealed partial class MyGuiScreenHost(MyGuiResources resources)
         RepeatTick();
         foreach (string id in _open.OrderBy(i => _screens[i].Modal ? 1 : 0).ToArray())
         {
+            if (SkipScreen?.Invoke(id) == true) continue;
             var s = _screens[id];
             var b = bind(id);
             foreach (var t in s.Tabs) b.SelectedTabs[t.Key] = t.Value;

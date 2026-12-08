@@ -217,6 +217,85 @@ static class HudTips
     }
 
     /// <summary>
+    /// Effective skill levels indexed by <see cref="StatsEnumerated"/>, matching <see cref="Lines"/> for combat/attribute stats and applying
+    /// <see cref="CombatSystem.GearBonus"/> and <see cref="MedicalState.StatMultiplier"/> across all stored stats.
+    /// </summary>
+    public static float[] EffectiveSkills(
+        CharacterCold cold, MedicalState med, CharacterStats stats, HudCombat? hc, GameConstants? constants, bool inBuilding, bool inside,
+        ExtendedStats? extended = null)
+    {
+        var p = new StatPanel(cold, med, stats, hc, constants, inBuilding, inside, extended ?? cold.Extended);
+        var result = new float[StatsInfo.Count];
+
+        for (int i = 1; i < result.Length; i++)
+        {
+            var stat = (StatsEnumerated)i;
+            if (StatsInfo.StorageOf(stat) != stat) continue;
+            result[i] = EffectiveStatValue(p, stat);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// One stat's effective value under gear, injury, hunger, weather, indoors, encumbrance and stance modifiers.
+    /// </summary>
+    static float EffectiveStatValue(in StatPanel p, StatsEnumerated stat) => stat switch
+    {
+        StatsEnumerated.MeleeAttack => EffectiveAttack(p),
+        StatsEnumerated.MeleeDefence => EffectiveDefense(p),
+        StatsEnumerated.MartialArts => EffectiveMartialArts(p),
+        StatsEnumerated.Dodge => EffectiveDodge(p),
+        StatsEnumerated.Toughness => p.Stats.ScaledToughness,
+        StatsEnumerated.Athletics => p.Stored(stat) * p.Med.StatMultiplier(stat, StatUse.All, p.Factors) * (p.Fighter?.AthleticsFactor ?? 1),
+        StatsEnumerated.Stealth => p.Stored(stat) * (p.Fighter?.StealthMult ?? 1) * p.Med.LegItemFactor(stat) * p.Med.ArmItemFactor(stat),
+        _ => (p.Stored(stat) + CombatSystem.GearBonus(p.Cold, stat)) * p.Med.StatMultiplier(stat, StatUse.All, p.Factors),
+    };
+
+    /// <summary>
+    /// Effective Melee Attack matching <see cref="AddAttackAndDefense"/>.
+    /// </summary>
+    static float EffectiveAttack(in StatPanel p)
+    {
+        int gear = (int)((p.Fighter?.AttackBonus ?? 0) + (p.Weapon?.AttackMod ?? 0));
+        int change = p.Indoors(gear, p.IndoorsMod) - p.Dust;
+        return change * p.Age + p.Eff(StatsEnumerated.MeleeAttack);
+    }
+
+    /// <summary>
+    /// Effective Melee Defence matching <see cref="AddDefense"/>.
+    /// </summary>
+    static float EffectiveDefense(in StatPanel p)
+    {
+        int def = (int)((p.Fighter?.DefenceBonus ?? 0) + (p.Weapon?.DefenceMod ?? 0));
+        int defChange = def + (p.Inside ? p.IndoorsMod : 0) + (p.Defensive ? 20 : 0);
+        return defChange + p.Eff(StatsEnumerated.MeleeDefence);
+    }
+
+    /// <summary>
+    /// Effective Martial Arts matching <see cref="AddMartialArts"/>.
+    /// </summary>
+    static float EffectiveMartialArts(in StatPanel p)
+    {
+        int gear = (int)(p.Fighter?.UnarmedBonus ?? 0);
+        int bonus = p.Indoors(gear, p.Fighter?.FistsItem?.Stats.IndoorsMod ?? 8) - p.Dust;
+        return (0.2f + 0.8f * p.E) * (bonus + p.Eff(StatsEnumerated.MartialArts));
+    }
+
+    /// <summary>
+    /// Effective Dodge matching <see cref="AddDodge"/>.
+    /// </summary>
+    static float EffectiveDodge(in StatPanel p)
+    {
+        var fighter = p.Fighter;
+        float dodge = p.Stats[StatsEnumerated.Dodge];
+        float encumbrance = -(1 - Math.Clamp(p.E, 0.4f, 1)) * dodge;
+        float legs = -(1 - Math.Clamp(Speed.LegFactor(p.Med), 0.5f, 1)) * dodge;
+        float gear = dodge * (fighter?.DodgeMult ?? 1) - dodge;
+        return dodge + encumbrance + legs + gear + (p.Defensive && (fighter is null || fighter.Unarmed) ? 20 : 0);
+    }
+
+    /// <summary>
     /// An animal's Age line.
     /// </summary>
     static void AddAge(in StatPanel p, List<HudStatLine> lines)

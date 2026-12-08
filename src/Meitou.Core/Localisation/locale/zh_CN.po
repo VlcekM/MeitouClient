@@ -7584,3 +7584,6 @@ msgstr "经验细线"
 
 msgid "Show thin XP progress hairlines beneath character combat stats."
 msgstr "在角色战斗属性下方显示细长的经验进度线。"
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "将鼠标悬停在属性上以查看其效果和训练方式"

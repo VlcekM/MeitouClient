@@ -1198,7 +1198,9 @@ public sealed partial class World
             ExtendedTips = extended is { } x ? HudTips.Extended(cold, med, race, stats, x, constants, stealthMode) : null,
             Skill = SkillLine(id, cold, med, race, stats, hot, combat, mode),
             KoPoint = constants is null ? null : MedicalState.KoPoint(constants, stats.ScaledToughness),
-            StatReadouts = HudTips.StatsWindow(cold, med, race, stats, hc, constants, db, rawExtended)
+            StatReadouts = HudTips.StatsWindow(cold, med, race, stats, hc, constants, db, rawExtended),
+            RaceName = race.Name,
+            EffectiveSkills = Array.AsReadOnly(HudTips.EffectiveSkills(cold, med, stats, hc, constants, inBuilding, inside, rawExtended)),
         };
     }
 

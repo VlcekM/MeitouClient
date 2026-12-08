@@ -189,6 +189,15 @@ public sealed record HudView(float Blood, float BloodCapacity, float Bleeding, f
     /// The stats window's "Stats Affected" numbers by stat (<see cref="HudTips.StatsWindow"/>); stats without numbers are absent.
     /// </summary>
     public IReadOnlyDictionary<Meitou.Data.Gameplay.Bodies.StatsEnumerated, IReadOnlyList<StatReadout>>? StatReadouts { get; init; }
+    /// <summary>
+    /// The character's race display name (<see cref="Meitou.Data.Gameplay.Bodies.RaceData.Name"/>).
+    /// </summary>
+    public string? RaceName { get; init; }
+    /// <summary>
+    /// Effective skill values by stat number after gear, injury, hunger, encumbrance, weather and stance modifiers
+    /// (<see cref="HudTips.EffectiveSkills"/>); empty when unavailable.
+    /// </summary>
+    public IReadOnlyList<float> EffectiveSkills { get; init; } = [];
 }
 
 /// <summary>

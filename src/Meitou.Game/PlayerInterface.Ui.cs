@@ -1127,6 +1127,7 @@ sealed partial class PlayerInterface
     void AddScreens(List<UiControl> controls)
     {
         FaithfulScreens.WindowScale = InterfaceScale;
+        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id == "stats" : null;
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {
             if (FeedbackPanel.ShotWithoutMenus && FeedbackPanel.FeedbackShotHides.Contains(screen.Id)) continue;
@@ -1683,8 +1684,11 @@ sealed partial class PlayerInterface
         }
         if (panel is not ("inventory" or "stats" or "limbs"))
             throw new ArgumentException("Unknown UI panel.", nameof(panel));
-        var control = ArrangeUi().First(c => c.Action == $"meitou:{(panel == "limbs" ? "inventory" : panel)}");
-        _uiHost.Dispatch(control);
+        string target = panel == "limbs" ? "inventory" : panel;
+        if (ArrangeUi().FirstOrDefault(c => c.Action == $"meitou:{target}") is { } control)
+            _uiHost.Dispatch(control);
+        else
+            ExecuteUiAction(target, "");
         if (panel == "limbs")
         {
             InventoryWindows.LimbsOwner = InventoryWindows.InventoryOwner()?.Id ?? CharacterId.None;

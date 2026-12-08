@@ -6760,3 +6760,6 @@ msgstr "経験値ライン"
 
 msgid "Show thin XP progress hairlines beneath character combat stats."
 msgstr "キャラクターの戦闘ステータスの下に細い経験値進捗ラインを表示します。"
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "ステータスにカーソルを合わせると効果と鍛え方を確認できます"

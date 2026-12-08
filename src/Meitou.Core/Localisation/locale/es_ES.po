@@ -6763,3 +6763,6 @@ msgstr "Líneas de EXP"
 
 msgid "Show thin XP progress hairlines beneath character combat stats."
 msgstr "Muestra finas líneas de progreso de EXP bajo las estadísticas de combate del personaje."
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "Pasa el cursor por una estadística para ver sus efectos y entrenamiento"

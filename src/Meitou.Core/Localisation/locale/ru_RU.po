@@ -6766,3 +6766,6 @@ msgstr "Полоски опыта"
 
 msgid "Show thin XP progress hairlines beneath character combat stats."
 msgstr "Показывать тонкие полоски прогресса опыта под боевыми характеристиками персонажа."
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "Наведите курсор на характеристику, чтобы увидеть эффекты и способ тренировки"

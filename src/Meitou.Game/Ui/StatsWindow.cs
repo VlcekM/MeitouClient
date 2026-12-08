@@ -42,7 +42,7 @@ sealed class StatsWindow(PlayerInterface player)
     /// The category titles are the catalog's own words in dashes ("-Weapons-"): the layout has no text for them (docs/native-ui.md). Each column's
     /// headings: the row they come before and the caption.
     /// </summary>
-    static readonly (int Before, string Caption)[][] StatHeadings =
+    internal static readonly (int Before, string Caption)[][] StatHeadings =
     [
         [], [(0, "Weapons")], [(0, "Combat"), (4, "Ranged")],
         [(0, "Thievery"), (4, "Athletics")], [(0, "Sciences"), (4, "Trades")],
@@ -81,7 +81,7 @@ sealed class StatsWindow(PlayerInterface player)
     /// <summary>
     /// The prefix of a code mod's skill in <see cref="SelectedStat"/> and its rows' actions, before its index in <see cref="ModSkills.All"/>.
     /// </summary>
-    const string ModSkillPrefix = "mod:";
+    internal const string ModSkillPrefix = "mod:";
 
     /// <summary>
     /// The stats window's geometry: 980 x 650 at the inventory scale, the attributes and skills titles placed, the derived stats hidden.
@@ -388,12 +388,38 @@ sealed class StatsWindow(PlayerInterface player)
     /// <summary>
     /// The index in <see cref="ModSkills.All"/> of the selected code mod's skill; null when a game stat (or none) is selected.
     /// </summary>
-    int? SelectedModSkill() =>
+    internal int? SelectedModSkill() =>
         SelectedStat.StartsWith(ModSkillPrefix, StringComparison.Ordinal)
         && int.TryParse(SelectedStat.AsSpan(ModSkillPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int index)
         && index < ModSkills.All.Count
             ? index
             : null;
+
+    /// <summary>
+    /// Formats a signed race XP bonus percentage (e.g. <c>+20%</c>, <c>-20%</c>) when <paramref name="multiplier"/> differs from 1; null otherwise.
+    /// </summary>
+    internal static string? FormatRaceBonus(float multiplier) =>
+        multiplier > 0 && Math.Abs(multiplier - 1) > 0.001f
+            ? ((multiplier - 1) * 100).ToString("+0;-0;0", CultureInfo.InvariantCulture) + "%"
+            : null;
+
+    /// <summary>
+    /// Builds the full description body (placeholders stripped, optional physical effect, optional race XP bonus paragraph) and records
+    /// <see cref="_raceBonusLine"/> for screen state extensions.
+    /// </summary>
+    internal string FormatDescriptionBody(StatHelpCatalog.Help help, float multiplier)
+    {
+        _raceBonusLine = "";
+        string description = System.Text.RegularExpressions.Regex.Replace(help.Description, @"\{[12]\}", "");
+        if (help.PhysicalEffect.Length > 0) description += "\n\n" + help.PhysicalEffect;
+        if (FormatRaceBonus(multiplier) is { } bonus)
+        {
+            _raceBonusLine = StatHelp.TextAt(451) + " " + bonus;
+            description += "\n\n" + _raceBonusLine;
+        }
+
+        return description;
+    }
 
     /// <summary>
     /// A code mod's skill's description panels: its name, the mod's Affects and Training lines, the lead's progress and the mod's description.
@@ -492,14 +518,7 @@ sealed class StatsWindow(PlayerInterface player)
         DescriptionText(controls, scale, "stat-description-heading", new(bar.X + 10 * scale, bar.Y + 12 * scale, bar.Width - 20 * scale, row),
             StatHelp.TextAt(440), PlayerInterface.MainColour, 14, rightClip);
 
-        string description = System.Text.RegularExpressions.Regex.Replace(help.Description, @"\{[12]\}", "");
-        if (help.PhysicalEffect.Length > 0) description += "\n\n" + help.PhysicalEffect;
-        if (multiplier > 0 && Math.Abs(multiplier - 1) > 0.001f)
-        {
-            _raceBonusLine = StatHelp.TextAt(451) + " " + ((multiplier - 1) * 100).ToString("+0;-0;0", CultureInfo.InvariantCulture) + "%";
-            description += "\n\n" + _raceBonusLine;
-        }
-
+        string description = FormatDescriptionBody(help, multiplier);
         var body = new UiRect(bar.X + 10 * scale, bar.Y + 28 * scale, bar.Width - 20 * scale, Math.Max(0, right.Bounds.Height - 36 * scale));
         DescriptionText(controls, scale, "stat-description-body", body, description, statInk, 14, rightClip, wrap: true);
     }

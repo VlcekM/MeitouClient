@@ -71,6 +71,11 @@ internal sealed class HudComposer : IDisposable
     readonly HudBanners _banners = new();
 
     /// <summary>
+    /// Native Meitou floating Character Stats window.
+    /// </summary>
+    readonly MeitouStatsWindow _statsWindow = new();
+
+    /// <summary>
     /// Reusable edit-mode dock list (zero per-frame allocation).
     /// </summary>
     readonly List<HudEditOverlay.EditableDock> _editableDocks = new(12);
@@ -247,7 +252,8 @@ internal sealed class HudComposer : IDisposable
         _lastTimestamp = now;
         _motion.Step(dt);
 
-        bool blockedByWindow = EditOverlay.Active || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
+        bool blockedByWindow = EditOverlay.Active || _input.ContainsOverlay(player.Mouse)
+            || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
         _input.PlayClick = () => player.InterfaceSounds.Sound("button_click");
 
@@ -327,6 +333,7 @@ internal sealed class HudComposer : IDisposable
 
         _input.BlockedByWindow = EditOverlay.Active;
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
+        bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
@@ -364,7 +371,7 @@ internal sealed class HudComposer : IDisposable
         }
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
-        if (drewPanels || drewEdit) _renderer.Flush(target);
+        if (drewStats || drewPanels || drewEdit) _renderer.Flush(target);
         _input.EndFrame();
     }
 

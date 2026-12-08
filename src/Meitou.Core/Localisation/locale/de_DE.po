@@ -6763,3 +6763,6 @@ msgstr "EP-Linien"
 
 msgid "Show thin XP progress hairlines beneath character combat stats."
 msgstr "Dünne EP-Fortschrittslinien unter den Kampfwerten der Figur anzeigen."
+
+msgid "Hover a stat to inspect its effects and training"
+msgstr "Zeige auf einen Wert, um Auswirkungen und Training anzuzeigen"

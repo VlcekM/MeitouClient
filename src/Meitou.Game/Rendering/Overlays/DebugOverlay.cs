@@ -334,7 +334,14 @@ public sealed unsafe class DebugOverlay : IDisposable
     /// <summary>
     /// Lines of at most <paramref name="width"/>, broken at spaces and, in scripts written without them (CJK), between characters.
     /// </summary>
-    public IReadOnlyList<string> WrapText(string text, float width, float scale = 1)
+    public IReadOnlyList<string> WrapText(string text, float width, float scale = 1) =>
+        WrapLines(text, width, s => MeasureText(s, scale), (s, w) => FitText(s, w, scale));
+
+    /// <summary>
+    /// Wraps <paramref name="text"/> into lines fitting within <paramref name="width"/> using caller-supplied measurement and fitting delegates,
+    /// breaking at spaces and between CJK pieces.
+    /// </summary>
+    internal static IReadOnlyList<string> WrapLines(string text, float width, Func<string, float> measure, Func<string, float, string> fit)
     {
         var result = new List<string>();
         foreach (string paragraph in text.ReplaceLineEndings("\n").Split('\n'))
@@ -346,16 +353,16 @@ public sealed unsafe class DebugOverlay : IDisposable
                 foreach (string piece in Pieces(word))
                 {
                     string next = line.Length == 0 ? piece : glued ? line + piece : line + " " + piece;
-                    if (line.Length > 0 && MeasureText(next, scale) > width)
+                    if (line.Length > 0 && measure(next) > width)
                     {
-                        result.Add(FitText(line, width, scale));
+                        result.Add(fit(line, width));
                         line = piece;
                     }
                     else line = next;
                     glued = true;
                 }
             }
-            result.Add(FitText(line, width, scale));
+            result.Add(fit(line, width));
         }
         return result;
     }

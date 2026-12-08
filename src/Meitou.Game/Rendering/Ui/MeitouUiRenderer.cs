@@ -583,6 +583,35 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         return lo > 0 ? text[..lo] + ellipsis : ellipsis;
     }
 
+    /// <summary>
+    /// Wraps <paramref name="text"/> into lines fitting within <paramref name="maxWidth"/> pixels at <paramref name="pixelSize"/>, preserving
+    /// explicit newlines.
+    /// </summary>
+    public IReadOnlyList<string> WrapText(string text, float maxWidth, float pixelSize)
+    {
+        if (string.IsNullOrEmpty(text)) return [];
+        if (maxWidth <= 0f) return text.Split('\n');
+        return Overlays.DebugOverlay.WrapLines(text, maxWidth, s => MeasureText(s, pixelSize), (s, w) => FitText(s, w, pixelSize));
+    }
+
+    /// <summary>
+    /// Draws word-wrapped <paramref name="text"/> starting at (<paramref name="x"/>, <paramref name="y"/>) within <paramref name="maxWidth"/>;
+    /// returns the total vertical height consumed.
+    /// </summary>
+    public float DrawWrappedText(string text, float x, float y, float maxWidth, float pixelSize, Vector4 colour, float lineGap = 1f)
+    {
+        var lines = WrapText(text, maxWidth, pixelSize);
+        if (lines.Count == 0) return 0f;
+
+        float step = LineHeight(pixelSize) + lineGap;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].Length > 0) DrawText(lines[i], x, y + i * step, pixelSize, colour);
+        }
+
+        return lines.Count * step;
+    }
+
     #endregion
 
     #region Private Helpers
