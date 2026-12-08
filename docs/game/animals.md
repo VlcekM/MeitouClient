@@ -157,7 +157,7 @@ moving an item out of its inventory clears it, and a loot take (or an item moved
 - So the stats multiplier (= age) keeps growing to 1.1, the size to lerp(1.1). Spawn ages come from the squad template ([factions 5.1](factions-squads-towns.md));
   ages above 1.1 do not grow.
 - **Observed** (original executable, `FUN_1405cdf00` and `FUN_14064f5c0` disassembly): growth changes the maximum's size multiplier without
-  adding flesh. The ordinary [self-healing tick](character-stats.md) fills the difference; Meitou's self-healing keeps up the same way.
+  adding flesh. The ordinary [self-healing tick](character-stats.md) fills the difference; Meitou's self-healing keeps up the same way. A code mod's raised part multiplier (Limb Toughness, `HealthPart.HpMultiplier`) grows with the size instead of being overwritten by it: overwritten, the medical tick healed only to the plain maximum and a growing animal showed a permanent wound of the mod's bonus (#2133, **Observed** with the port loaded on the reporter's save: a Golden Wolf teen's stomach and chest stuck 5 HP under the raised maximum, healing again after the change).
 - Saves: GAMESTATE_CHARACTER float `age` = slot 0x398 (`FUN_1406280a0`), read back through slot 0x388 (**Verified**: 159 828 vanilla platoon
   records all have it, people 1, animals 0.00002 .. 2.07). Loading an animal below 0.99 rebuilds its look (`FUN_140627b30`).
 - Age word (slot 0x3a0, `FUN_1408882b0`): below 0.4 "Pup", below 0.6 "Teen", up to 1.1 "Adult", above "Elder".
@@ -166,7 +166,7 @@ moving an item out of its inventory clears it, and a loot take (or an item moved
   `FUN_1405c8150`). Gameplay reads the live age (slot 0x398, `FUN_1405e2010` returns `+0x700`): the mouth-food update `FUN_1405dc650`, the dog-play scores
   `FUN_140599720` / `FUN_140599800` and the limb finder `FUN_1409993a0`.
 
-Meitou: `BodySystem.Age` grows `CharacterStats.Scale` (`CharacterCold.Age`, what gameplay reads) and resets the body's size each tick, `CharacterCold.ShownAge`
+Meitou: `BodySystem.Age` grows `CharacterStats.Scale` (`CharacterCold.Age`, what gameplay reads) and sets the body's size each tick (`MedicalState.SetAnimalBody`: a part's multiplier at the old size takes the new one, a mod's changed one is carried along by the size ratio), `CharacterCold.ShownAge`
 is `+0x6fc` (the drawn size only; it is not refreshed above 0.95, unlike the original), the save writes and reads `age`.
 Growth and the Meitou-only [`animalage` console command](ui-input.md#dev-console) share `BodySystem.SetAnimalAge`; explicit edits also refresh
 `ShownAge` immediately, including shrinking an animal and setting an adult or elder. Natural growth retains the step gate described above.

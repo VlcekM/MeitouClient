@@ -357,13 +357,23 @@ public sealed partial class MedicalState
     /// <summary>
     /// Makes this an animal's body (docs/game/animals.md "Body"): no humanoid stats object, size <paramref name="size"/> (slot 0x390) as the parts'
     /// HP multiplier and <paramref name="hpMult"/> (slot 0x238) as their body scale. A save holds neither, so a loaded animal gets them here; the
-    /// ageing calls it with the new size every tick, as the original reads slot 0x390 into the parts' multiplier every tick.
+    /// ageing calls it with the new size every tick, as the original reads slot 0x390 into the parts' multiplier every tick. A part whose multiplier
+    /// is the size last set takes the new size as it is; one a code mod has changed (Limb Toughness's bonus) keeps its factor on the size, so the
+    /// medical tick of a growing animal heals to the maximum the mod set, not to the plain one.
     /// </summary>
     public void SetAnimalBody(float size, float hpMult)
     {
+        float before = ScaleK;
         (HasStatsObject, ScaleK, ScaleZ) = (false, size, hpMult);
-        foreach (var p in _parts) (p.HpMultiplier, p.BodyScale) = (size, hpMult);
+        foreach (var p in _parts) (p.HpMultiplier, p.BodyScale) = (GrownMultiplier(p.HpMultiplier, before, size), hpMult);
     }
+
+    /// <summary>
+    /// A part's multiplier <paramref name="current"/> after the size went from <paramref name="before"/> to <paramref name="size"/>: the size itself
+    /// for a part still at the old size (so a body no code touched gets exactly the size), else carried along with it.
+    /// </summary>
+    static float GrownMultiplier(float current, float before, float size) =>
+        current == before || before <= 0 || !float.IsFinite(current) ? size : current * (size / before);
 
     /// <summary>
     /// This character's blood capacity under <paramref name="ctx"/> (its stats object and scale factors applied).
