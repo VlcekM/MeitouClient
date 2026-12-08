@@ -132,6 +132,19 @@ original's behaviour), or is to get one.
   get-out-of-bed rows as a person does (`Repertoire.CanLeaveBed`, `Repertoire.ProvidersOf`) and gets up to fight; out of danger it lies on as in the
   original, so an animal laid in a bed to heal stays there.
 
+## Squads stand by their relaxing leader (#2203)
+
+- **Original** (**Verified** by the merged base data and the decompile): rebirth.mod's `town thugs night patrol + day bar` (signal 17, the United
+  Heroes League's `UC town racists`) lists Relaxing (214, `obey the AI package (non urgent)`, 8-19 h, weight 100) for the leader only; its Squad list
+  holds Protect squad and Follow leader (141). So the members follow the relaxing leader at 0.5 x its `followMe` of 0.1
+  ([desires](game/ai-tasks.md#desire-and-commitment)), and the follow update (`14033b350`) reads no seated state: they stand at their formation
+  slots round the seated leader ([following](game/pathfinding.md#squads-travelling-together)). **Observed** (headless, #2203's save, Meitou with
+  the setting off): the three City Heroes stand 35 to 57 from their seated Hero Boss.
+- **Fix** (Fixes setting "Squads relax with their leader", `World.RelaxWithLeaderFix`, on by default): under a package whose Leader list has 214 and
+  whose Squad or Squad2 list has 141 without 214, a member's list also holds the leader's 214 goal (its hours and weight) while the acting leader's
+  current goal is 214 (`RelaxWithLeader`, `AiSystem.PackageRoles`), so it takes a seat of the squad's bar as a relaxing member does and gets up to
+  follow again when the leader leaves. A member with no free seat, or that cannot relax (an animal), follows as in the original.
+
 ## Upgrades that owe nothing (#1786)
 
 - **Original** (**Verified**, decompile of 1.0.68 `kenshi_x64.exe` and the base data): an upgrade keeps each delivered amount and caps progress at 50

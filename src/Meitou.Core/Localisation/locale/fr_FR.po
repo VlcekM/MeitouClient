@@ -6266,6 +6266,12 @@ msgstr "Les animaux sortent du lit pour se battre"
 msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
 msgstr "Un animal couché dans un lit en sort et se défend quand on l'attaque ou qu'un ennemi est proche, comme le font les gens. Dans le jeu, un animal mis dans un lit n'en sort jamais de lui-même, on peut donc le frapper sans qu'il riposte."
 
+msgid "Squads relax with their leader"
+msgstr "Les escouades se détendent avec leur chef"
+
+msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgstr "Quand le chef d'une escouade s'assoit pour boire un verre dans un bar, le reste de l'escouade s'y installe aussi. Dans le jeu, ils restent debout autour du chef assis jusqu'à ce qu'il se lève."
+
 msgid "Talk past ambient speech"
 msgstr "Parler malgré les répliques ambiantes"
 

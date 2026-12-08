@@ -289,6 +289,12 @@ public sealed class Blackboard
     public IReadOnlyList<AiGoal>[] Roles { get; private set; } = NoRoles;
 
     /// <summary>
+    /// The members' lists widened with the leader's Relaxing goal while the leader relaxes (Fixes setting, <see cref="World.RelaxWithLeaderFix"/>), made
+    /// from <see cref="Roles"/> when a package starts.
+    /// </summary>
+    public RelaxWithLeader RelaxWithLeader { get; } = new();
+
+    /// <summary>
     /// How many members act out each goal type (the crowding count of the original's <c>TaskInfo</c>), as counted on the last package cadence.
     /// </summary>
     public Dictionary<TaskType, int> Crowd { get; } = [];
@@ -703,6 +709,7 @@ public sealed class Blackboard
         CurrentSlot = slot;
         CurrentIndex = slot >= 0 && _slots.TryGetValue(slot, out var list) ? list.IndexOf(package) : -1;
         Roles = package.Roles;
+        RelaxWithLeader.Load(Roles);
         Version++;
         Home = OwnHome;
         BarTable = -1;

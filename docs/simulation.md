@@ -2632,7 +2632,7 @@ public shop that sells what the character's shopping list wants, else (not in a 
 member on the package cadence, and the wanderer walks to the nearest town. A bar package (both kinds) reserves
 one table per squad as the original (`AiSystem.PickTable`: public bars tried from a random one, first table no
 other bar squad holds; the outdoors kind: a free table placed outdoors in the town; a town without bars gives
-the normal kind none, as the original; none free: the squad keeps its home and does not relax); its members take the free seats nearest that table (engine choice),
+the normal kind none, as the original; none free: the squad keeps its home and does not relax); its members take the free seats nearest that table (engine choice; a member whose list only follows the leader joins it there under the Fixes setting, [optional fixes](optional-fixes.md#squads-stand-by-their-relaxing-leader-2203)),
 at an outdoor table they never sit: 214 operates the piece (row 87, `Task_OperateMachine`), so they play its functionality's clip (`Campfire`:
 `medic`, the crouch round the fire, `use range` 15; `Corpse disposal`: `stand 1`; **Verified**, gamedata.base) as a pretended workstation
 (`TownPlaceClaims.OutdoorTableSpot`, `AiSystem.AtPiece`: within the use range of its nearest use node, facing it, with its operating XP), and

@@ -622,6 +622,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool AnimalBedFix { get; set; } = true;
     /// <summary>
+    /// Under a package that gives only its leader Relaxing (214) and its members Follow leader (141), the members take seats of the squad's bar
+    /// while the leader relaxes (Fixes settings, Meitou, #2203; <see cref="Ai.RelaxWithLeader"/>); off, they stand at their formation slots beside
+    /// the seated leader, as the game does (docs/optional-fixes.md "Squads stand by their relaxing leader").
+    /// </summary>
+    public bool RelaxWithLeaderFix { get; set; } = true;
+    /// <summary>
     /// Event 1 ignores a starter that is only speaking an ambient bubble (<see cref="Dialogue.DialogueSystem"/>; Fixes settings, Meitou, #1899); off,
     /// talking to someone greeted by a bystander's ambient line fails silently until that bystander finishes talking, as the game does
     /// (docs/optional-fixes.md "Ambient lines block talking to their target").

@@ -6263,6 +6263,12 @@ msgstr "동물이 싸우려고 침대에서 나옴"
 msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
 msgstr "침대에 누운 동물은 공격받거나 적이 가까이 있으면 사람처럼 침대에서 나와 반격합니다. 게임에서는 침대에 눕힌 동물이 스스로 나오지 않아서, 반격당하지 않고 계속 때릴 수 있습니다."
 
+msgid "Squads relax with their leader"
+msgstr "분대가 리더와 함께 쉰다"
+
+msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgstr "분대 리더가 술집에 앉아 한잔할 때 나머지 분대원도 그곳에 자리를 잡습니다. 게임에서는 리더가 일어날 때까지 분대원들이 앉아 있는 리더 주위에 서 있습니다."
+
 msgid "Talk past ambient speech"
 msgstr "주변 대사 중에도 대화하기"
 

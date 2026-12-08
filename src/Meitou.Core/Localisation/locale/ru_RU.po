@@ -6269,6 +6269,12 @@ msgstr "Животные встают с кровати, чтобы дратьс
 msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
 msgstr "Животное, лежащее в кровати, встаёт и даёт отпор, когда на него нападают или рядом враг, как это делают люди. В игре животное, уложенное в кровать, никогда не встаёт само, поэтому его можно бить, а оно не отвечает."
 
+msgid "Squads relax with their leader"
+msgstr "Отряды отдыхают вместе с лидером"
+
+msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgstr "Когда лидер отряда садится выпить в баре, остальные бойцы отряда тоже занимают там места. В игре они стоят вокруг сидящего лидера, пока он не встанет."
+
 msgid "Talk past ambient speech"
 msgstr "Говорить поверх фоновых реплик"
 

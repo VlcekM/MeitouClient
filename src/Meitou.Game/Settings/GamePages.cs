@@ -960,6 +960,11 @@ sealed class GamePages(SettingsMenu menu)
             + "In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back.",
             Toggle: new("Animals get out of bed to fight", () => menu.Config.FixAnimalBed,
                 v => menu.SetWorldSwitch(WorldSwitch.AnimalBed, v), Remaster: true, OnOff: true)));
+        result.Add(new("Squads relax with their leader",
+            "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. "
+            + "In the game they stand around the seated leader until it gets up.",
+            Toggle: new("Squads relax with their leader", () => menu.Config.FixRelaxWithLeader,
+                v => menu.SetWorldSwitch(WorldSwitch.RelaxWithLeader, v), Remaster: true, OnOff: true)));
         result.Add(new("Talk past ambient speech",
             "You can talk to someone even while a bystander is speaking a line at them. "
             + "In the game, clicking Talk does nothing until the speaker finishes talking.",

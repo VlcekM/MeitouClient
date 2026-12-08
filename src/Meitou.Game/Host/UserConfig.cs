@@ -900,6 +900,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixAnimalBed { get; set; } = true;
     /// <summary>
+    /// The members of a squad whose leader alone relaxes in a bar sit down in the bar with it (Fixes settings,
+    /// <see cref="Simulation.World.RelaxWithLeaderFix"/>; off: they stand round the seated leader, as in the game; docs/optional-fixes.md
+    /// "Squads stand by their relaxing leader").
+    /// </summary>
+    public bool FixRelaxWithLeader { get; set; } = true;
+    /// <summary>
     /// You can talk to someone even while a bystander is speaking a line at them (Fixes settings,
     /// <see cref="Simulation.World.TalkOverStarterFix"/>; off: clicking Talk does nothing until the bystander finishes talking, as the game does;
     /// docs/optional-fixes.md "Ambient lines block talking to their target").

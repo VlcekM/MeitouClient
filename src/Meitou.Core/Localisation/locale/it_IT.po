@@ -6266,6 +6266,12 @@ msgstr "Gli animali si alzano dal letto per combattere"
 msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
 msgstr "Un animale sdraiato in un letto si alza e reagisce quando viene attaccato o c'è un nemico vicino, come fanno le persone. Nel gioco un animale messo in un letto non si alza mai da solo, quindi lo si può picchiare senza che reagisca."
 
+msgid "Squads relax with their leader"
+msgstr "Le squadre si rilassano con il loro capo"
+
+msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgstr "Quando il capo di una squadra si siede a bere qualcosa in un bar, anche il resto della squadra prende posto lì. Nel gioco restano in piedi attorno al capo seduto finché non si alza."
+
 msgid "Talk past ambient speech"
 msgstr "Parla nonostante i dialoghi ambientali"
 

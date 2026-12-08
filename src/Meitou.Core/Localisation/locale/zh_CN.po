@@ -7096,6 +7096,12 @@ msgstr "动物会下床战斗"
 msgid "An animal lying in a bed gets out and fights back when it is attacked or an enemy is near, as people do. In the game an animal put in a bed never gets out on its own, so it can be beaten without fighting back."
 msgstr "躺在床上的动物在受到攻击或附近有敌人时会像人一样下床反击。在游戏中，被放到床上的动物永远不会自己下床，所以可以随意殴打它而它不会还手。"
 
+msgid "Squads relax with their leader"
+msgstr "小队与队长一起休息"
+
+msgid "When a squad's leader sits down for a drink in a bar, the rest of the squad takes seats there too. In the game they stand around the seated leader until it gets up."
+msgstr "当小队队长在酒吧坐下喝一杯时，小队其他成员也会在那里找座位坐下。在原版游戏中，他们会一直站在坐着的队长周围，直到队长起身。"
+
 msgid "Talk past ambient speech"
 msgstr "无视环境台词直接交谈"
 

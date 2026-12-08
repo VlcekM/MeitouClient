@@ -328,13 +328,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The serial schedule step: drops the blackboards' lapsed requests (<see cref="BoardRequests"/>), stamps every character's <c>followMe</c>
-    /// before the parallel think, gives every member of a player's squad that lacks one its player-faction mind (<see cref="PlayerSideMinds"/>) and
+    /// and every squad's relaxing leader (<see cref="RelaxWithLeader"/>) before the parallel think, gives every member of a player's squad that lacks one its player-faction mind (<see cref="PlayerSideMinds"/>) and
     /// every new member of a squad with a board its mind (<see cref="NewMinds"/>).
     /// </summary>
     public void Schedule(World world)
     {
         BoardRequests.LapseAll(world);
         _followMe.Stamp(world);
+        RelaxWithLeader.StampAll(world);
         PlayerSideMinds(world);
         NewMinds(world);
     }
@@ -394,7 +395,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// any other player squad). An obeying slave's master's Slave list is the job passes' (<see cref="ObeyedRoles"/>).
     /// </summary>
     internal static IReadOnlyList<AiGoal> PlayerSideRoles(World world, Squad squad, CharacterId id, CharacterCold cold) =>
-        PlayerSideBoard(squad).Roles[(int)RoleOf(world, squad, id, cold)];
+        PackageRoles(world, squad, PlayerSideBoard(squad), id, cold);
+
+    /// <summary>
+    /// The list of <paramref name="board"/>'s running package a member plans with for its role (<see cref="RoleOf(World, Squad, CharacterId,
+    /// CharacterCold)"/>): the role's list, widened with the leader's Relaxing goal while the leader relaxes under the Fixes setting
+    /// (<see cref="RelaxWithLeader"/>). An obeying slave's master's Slave list (<see cref="ObeyedRoles"/>) goes before it where the caller weighs one.
+    /// </summary>
+    internal static IReadOnlyList<AiGoal> PackageRoles(World world, Squad squad, Blackboard board, CharacterId id, CharacterCold cold)
+    {
+        var role = RoleOf(world, squad, id, cold);
+        return board.RelaxWithLeader.Of(world, role) ?? board.Roles[(int)role];
+    }
 
     /// <summary>
     /// One character's chooser (<see cref="Ladder"/>), one ladder per think: first the order step for everyone, whose pick (an order that runs or can
@@ -419,7 +431,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             return;
         }
 
-        var roles = board.Roles[(int)RoleOf(world, squad, id, cold)];
+        var roles = PackageRoles(world, squad, board, id, cold);
         ThinkNpc(world, i, id, cold, mind, squad, board, roles, hour, row, replan);
     }
 
@@ -953,7 +965,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         int hour = world.Hour;
 
-        var roles = ObeyedRoles(world, squad, cold) ?? board.Roles[(int)RoleOf(world, squad, world.Characters.IdOf(slot), cold)];
+        var roles = ObeyedRoles(world, squad, cold) ?? PackageRoles(world, squad, board, world.Characters.IdOf(slot), cold);
         return Lists(roles, type, hour) || Lists(mind.RaceGoals, type, hour);
     }
 
