@@ -33,54 +33,18 @@ sealed class StatsTextScroll(PlayerInterface player)
             return null;
         }
 
-        var area = host.Bounds;
-        float maximum = content - area.Height;
-        if (maximum <= 0)
-        {
-            Clear();
-            return (area, 0);
-        }
-
-        float barWidth = 20 * player.UiScale;
-        float scroll = Register(area, maximum);
-        var bar = new UiRect(area.X + area.Width - barWidth, area.Y, barWidth, area.Height);
-        player.ScrollBars.AddScrollBar(Panel, controls, bar, area.Height, area.Height + maximum, scroll, maximum, host.Clip, Prefix);
-        return (area with { Width = Math.Max(0, area.Width - barWidth) }, scroll);
+        var view = host.Bounds;
+        float scroll = player.ScrollBars.DatapanelView(Panel, Prefix, controls, ref view, content, 16 * player.UiScale, host.Clip);
+        return (view, scroll);
     }
 
     /// <summary>
     /// Forgets the panel's view and offset (its lines fit, or the HUD shows none).
     /// </summary>
-    internal void Clear()
-    {
-        var bars = player.ScrollBars;
-        bars.InventoryScroll.Remove(Panel);
-        bars.InventoryViews.Remove(Panel);
-        bars.InventoryTracks.Remove(Panel);
-        bars.ViewSteps.Remove(Panel);
-    }
+    internal void Clear() => player.ScrollBars.ForgetView(Panel);
 
     /// <summary>
     /// The wheel over the panel while its bar shows: 50 pixels a step (up shows earlier lines); false elsewhere, and always while the lines fit.
     /// </summary>
-    internal bool Wheel(Vector2 p, float steps)
-    {
-        var bars = player.ScrollBars;
-        if (!bars.InventoryViews.TryGetValue(Panel, out var view) || !view.View.Contains(p.X, p.Y) || steps == 0) return false;
-
-        float scroll = bars.InventoryScroll.GetValueOrDefault(Panel) - steps * 50 * player.UiScale;
-        bars.InventoryScroll[Panel] = Math.Clamp(scroll, 0, view.Maximum);
-        return true;
-    }
-
-    /// <summary>
-    /// Keeps the panel's view (<paramref name="area"/>, for the wheel), its greatest offset and its arrows' step; returns its offset within range.
-    /// </summary>
-    float Register(UiRect area, float maximum)
-    {
-        var bars = player.ScrollBars;
-        bars.InventoryViews[Panel] = (area, maximum);
-        bars.ViewSteps[Panel] = 16 * player.UiScale;
-        return bars.InventoryScroll[Panel] = Math.Clamp(bars.InventoryScroll.GetValueOrDefault(Panel), 0, maximum);
-    }
+    internal bool Wheel(Vector2 p, float steps) => player.ScrollBars.ViewWheel(Panel, p, steps, 50 * player.UiScale);
 }

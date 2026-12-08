@@ -1188,6 +1188,15 @@ and a negative visible muscle definition label for Cooking and Science (437).
 no click. It keeps the last stat pointed at once the pointer leaves the rows, and a click pins nothing: pointing at another row shows that one.
 The description is empty each time the window opens, until the pointer reaches a row. Meitou: the same; a click on a row still shows it.
 
+**Description scrolling** (**Verified**, decompile of `FUN_1408ba700`, `FUN_1408b9270`, the vtable slots read from 1.0.68 `kenshi_x64.exe`): both
+description panels are DatapanelGUIs made with the scroll flag (`CharacterStats_Description_1/2`; the attribute and skill panels without it), so
+each shows a vertical bar once its lines pass its bottom (the scroll view of the text panels above), its canvas the bar's width narrower whether the
+bar shows or not. Description_1 keeps the constructor's 55 lines a screen; Description_2 is set to 80 (`FUN_1406f62a0` through slot `+0xe0`). The
+panels are filled anew only when the stat pointed at differs from the one shown, and a panel filled anew shows its top (its clear, slot `+8`
+`FUN_1406fd9a0`, sets the canvas back to the view's size). Meitou (`StatsWindow`, `ScrollBars.DatapanelView`): both panels scroll so, refilled and
+back at their tops when the stat changes; the left panel's lines one row each at its 55-a-screen pitch; the arrows 16 pixels and the wheel 50 at the
+interface scale.
+
 **Levels and Next Level** (**Verified** decompile): a row's value is `floorf(stat × character vfunc 0x398)` (`FUN_1408aaa10`), the bar and its
 `{1,num}%` the fraction `stat - floorf(stat)` (`FUN_1408ab4d0`); both read the raw stat (`FUN_140884ac0` with flag 1, no injury factor). So
 the number only rises when the bar fills.
@@ -1379,7 +1388,7 @@ Overview tab 2 (`ResearchTab`), part of `ManagementScreen` (constructor `FUN_140
 Overview tab 3 (`CraftingQueue`, constructor `FUN_1402bf0f0`; Meitou: `ProductionWindows`; the rules are in [buildings-production](buildings-production.md#crafting)). STATIONS
 (`CraftingStationsList`, filled by `FUN_1402bed80`) lists every loaded building of functionality 6 (crafting) whose faction is the player's or an ally of it
 (`FUN_140a00690` over all towns with the player's faction, `FUN_1406b2630`: the same faction or relation 50 or more), each by its name (**Verified**,
-decompile); a town bench of any other faction is not listed. Meitou: `ProductionSystem.CraftStationsView` (#1445). ITEMS (`QueueItemsPanel`) is a DatapanelGUI filled by `FUN_1402be110` (its rows through `FUN_1406ff780`, the empty list's line through `FUN_1406fe9f0`); its ScrollView is `Kenshi_ScrollViewEmpty` (`FUN_1406fb740`), whose `VScroll` is 20 wide at the right, shown once a line passes the bottom ([characters](../characters.md), `FUN_1406fd4e0`) (**Verified**, decompile and `kenshi_templates.xml`). Meitou: `ProductionWindows.DatapanelScroll` draws that bar while the rows overflow, narrows them by it, and scrolls them a row with its arrows and the wheel, a page with its track and by its thumb (#1773). A layout with a
+decompile); a town bench of any other faction is not listed. Meitou: `ProductionSystem.CraftStationsView` (#1445). ITEMS (`QueueItemsPanel`) is a DatapanelGUI filled by `FUN_1402be110` (its rows through `FUN_1406ff780`, the empty list's line through `FUN_1406fe9f0`); its ScrollView is `Kenshi_ScrollViewEmpty` (`FUN_1406fb740`), whose `VScroll` is 20 wide at the right, shown once a line passes the bottom ([characters](../characters.md), `FUN_1406fd4e0`) (**Verified**, decompile and `kenshi_templates.xml`). Meitou: `ScrollBars.DatapanelView` draws that bar while the rows overflow, narrows them by it, and scrolls them a row with its arrows and the wheel, a page with its track and by its thumb (#1773). A layout with a
 `QueuePanel` (older ones, e.g. the Dark UI mod's, which have no `CraftQueue`) gets a `CraftQueue` ItemBox created inside it, skin `Kenshi_ItemBoxEmpty`, align
 stretch; the research tab does the same with `ResearchQueueList` in `ResearchQueuePanel` (`FUN_14049f5b0`) (**Verified**, decompile; Meitou: `QueueBox`, #463). The skin `Kenshi_ItemBoxEmpty` (`gui/templates/kenshi_templates.xml`) gives the box a `VScroll` 15 wide (`Kenshi_ScrollBarV`), so a queue taller than the box scrolls (**Observed**, the template); Meitou: `QueueView` draws that bar when the queue overflows and scrolls the rows with its arrows, track, thumb and the wheel (#1224). ITEMS (`QueueItemsPanel`, filled by `FUN_1402be110`, **Verified**, decompile) is a DatapanelGUI line per entry of the bench's list ([Crafting](buildings-production.md#crafting)) in the order below, or "No items available to craft. You need to buy blueprints or research new items to craft them here" when empty.
 - **ITEMS order** (`FUN_1402bbd20`, **Verified**, decompile): the weapons first, then the `item crafts`, `armour crafts`, `crossbow crafts`,

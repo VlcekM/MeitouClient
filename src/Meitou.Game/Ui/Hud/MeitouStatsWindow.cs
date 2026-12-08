@@ -94,6 +94,11 @@ internal sealed class MeitouStatsWindow
     const float DetailLeftWidth = 316f;
 
     /// <summary>
+    /// The right pane's text sizes at scale 1: the headings', the Training strip's and the description's, and the gap between wrapped lines.
+    /// </summary>
+    const float DetailHeadingPx = 10.5f, TrainingPx = 11.5f, DescriptionPx = 12f, DescriptionLineGap = 1.5f;
+
+    /// <summary>
     /// User drag offset in logical units from the default centered position.
     /// </summary>
     Vector2 _dragOffset;
@@ -659,63 +664,87 @@ internal sealed class MeitouStatsWindow
     }
 
     /// <summary>
-    /// Draws the right detail pane: Training strip and scrollable word-wrapped Description body.
+    /// Draws the right detail pane: the Training strip and the word-wrapped Description body, scrolled together so a long Training list cannot
+    /// push the description out of the pane.
     /// </summary>
     static void DrawDetailRightPane(KitCanvas canvas, PlayerInterface player, in SelectedStatInfo info, UiRect r, float s)
     {
         float padX = 12f * s;
         float padY = 8f * s;
-        float x = r.X + padX;
-        float w = r.Width - padX * 2f;
-        float y = r.Y + padY;
+        var paneR = new UiRect(r.X + padX, r.Y + padY, r.Width - padX * 2f, MathF.Max(0f, r.Height - padY * 2f));
+        if (paneR.Height < 10f * s) return;
 
-        float headPx = 10.5f * s;
-        float headH = canvas.Renderer.LineHeight(headPx);
-
-        if (info.Help.Training.Count > 0)
-        {
-            string trainingHeading = player.StatsWindow.StatHelp.TextAt(684).TrimEnd(':');
-            canvas.Renderer.DrawText(trainingHeading, x, y, headPx, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
-            y += headH + 2f * s;
-
-            string trainingJoined = string.Join(", ", info.Help.Training);
-            float trainPx = 11.5f * s;
-            float usedH = canvas.Renderer.DrawWrappedText(trainingJoined, x, y, w, trainPx, canvas.Tokens.PaperLight, 1f * s);
-            y += usedH + 4f * s;
-
-            canvas.Rule(x, y, w, soft: true);
-            y += 5f * s;
-        }
-
-        string descHeading = player.StatsWindow.StatHelp.TextAt(440).TrimEnd(':');
-        canvas.Renderer.DrawText(descHeading, x, y, headPx, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
-        y += headH + 2f * s;
-
-        float availH = MathF.Max(0f, r.Y + r.Height - padY - y);
-        if (availH < 10f * s) return;
-
+        string training = string.Join(", ", info.Help.Training);
         string description = player.StatsWindow.FormatDescriptionBody(info.Help, info.RaceMultiplier);
-        float bodyPx = 12f * s;
-        float lineGap = 1.5f * s;
-        var lines = canvas.Renderer.WrapText(description, w, bodyPx);
-        float step = canvas.Renderer.LineHeight(bodyPx) + lineGap;
-        float contentH = lines.Count * step;
+        var lines = canvas.Renderer.WrapText(description, paneR.Width, DescriptionPx * s);
+        float descriptionH = DetailHeadingHeight(canvas, s) + lines.Count * DescriptionStep(canvas, s);
+        float contentH = TrainingHeight(canvas, info, training, paneR.Width, s) + descriptionH;
+        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6420u), paneR, contentH);
 
-        var descR = new UiRect(x, y, w, availH);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6420u), descR, contentH);
+        canvas.Renderer.PushClip(paneR);
+        float y = DrawTraining(canvas, player, info, training, paneR.X, paneR.Y - scroll, paneR.Width, s);
+        DrawDescription(canvas, player, lines, paneR, y, s);
+        canvas.Renderer.PopClip();
 
-        canvas.Renderer.PushClip(descR);
-        float curY = descR.Y - scroll;
+        if (contentH > paneR.Height + 1f)
+            DrawScrollThumb(canvas, new UiRect(r.X, paneR.Y, r.Width, paneR.Height), paneR.Height, contentH, scroll, s);
+    }
+
+    /// <summary>
+    /// A right-pane heading's height with the gap under it.
+    /// </summary>
+    static float DetailHeadingHeight(KitCanvas canvas, float s) => canvas.Renderer.LineHeight(DetailHeadingPx * s) + 2f * s;
+
+    /// <summary>
+    /// The step from one wrapped description line to the next.
+    /// </summary>
+    static float DescriptionStep(KitCanvas canvas, float s) => canvas.Renderer.LineHeight(DescriptionPx * s) + DescriptionLineGap * s;
+
+    /// <summary>
+    /// The Training strip's height in a pane <paramref name="width"/> wide (<see cref="DrawTraining"/>): its heading, the wrapped list and the rule
+    /// under it; 0 without training ways.
+    /// </summary>
+    static float TrainingHeight(KitCanvas canvas, in SelectedStatInfo info, string training, float width, float s)
+    {
+        if (info.Help.Training.Count == 0) return 0f;
+
+        float step = canvas.Renderer.LineHeight(TrainingPx * s) + 1f * s;
+        return DetailHeadingHeight(canvas, s) + canvas.Renderer.WrapText(training, width, TrainingPx * s).Count * step + 9f * s;
+    }
+
+    /// <summary>
+    /// Draws the Training heading, the wrapped list and a rule from <paramref name="y"/>; returns the top of what follows.
+    /// </summary>
+    static float DrawTraining(KitCanvas canvas, PlayerInterface player, in SelectedStatInfo info, string training, float x, float y, float w, float s)
+    {
+        if (info.Help.Training.Count == 0) return y;
+
+        string trainingHeading = player.StatsWindow.StatHelp.TextAt(684).TrimEnd(':');
+        canvas.Renderer.DrawText(trainingHeading, x, y, DetailHeadingPx * s, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
+        y += DetailHeadingHeight(canvas, s);
+
+        y += canvas.Renderer.DrawWrappedText(training, x, y, w, TrainingPx * s, canvas.Tokens.PaperLight, 1f * s) + 4f * s;
+        canvas.Rule(x, y, w, soft: true);
+        return y + 5f * s;
+    }
+
+    /// <summary>
+    /// Draws the Description heading and the description's wrapped <paramref name="lines"/> from <paramref name="y"/>, only the lines within
+    /// <paramref name="paneR"/>.
+    /// </summary>
+    static void DrawDescription(KitCanvas canvas, PlayerInterface player, IReadOnlyList<string> lines, UiRect paneR, float y, float s)
+    {
+        string descHeading = player.StatsWindow.StatHelp.TextAt(440).TrimEnd(':');
+        canvas.Renderer.DrawText(descHeading, paneR.X, y, DetailHeadingPx * s, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
+        y += DetailHeadingHeight(canvas, s);
+
+        float step = DescriptionStep(canvas, s);
         for (int i = 0; i < lines.Count; i++)
         {
-            if (curY + step >= descR.Y && curY <= descR.Y + descR.Height && lines[i].Length > 0)
-                canvas.Renderer.DrawText(lines[i], x, curY, bodyPx, canvas.Tokens.Main);
-            curY += step;
+            if (y + step >= paneR.Y && y <= paneR.Y + paneR.Height && lines[i].Length > 0)
+                canvas.Renderer.DrawText(lines[i], paneR.X, y, DescriptionPx * s, canvas.Tokens.Main);
+            y += step;
         }
-
-        canvas.Renderer.PopClip();
-        if (contentH > descR.Height + 1f)
-            DrawScrollThumb(canvas, new UiRect(r.X, descR.Y, r.Width, descR.Height), descR.Height, contentH, scroll, s);
     }
 
     #endregion

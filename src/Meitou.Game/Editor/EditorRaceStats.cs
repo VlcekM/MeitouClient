@@ -62,10 +62,10 @@ sealed class EditorRaceStats(PlayerInterface player, CharacterEditorPanel panel)
         float maximum = Math.Max(0, lines.Count * row - area.Height);
         if (maximum < 0.01f) maximum = 0;
         float scroll = Math.Clamp(player.ScrollBars.InventoryScroll.GetValueOrDefault(EditorStatsScroll), 0, maximum);
-        // The panel's ScrollView (Kenshi_ScrollViewEmpty: its bars 20 pixels): the lines are laid out on a canvas the bar's width narrower than the
-        // panel; with the bar (overflow) the canvas fills the client, without it the canvas sits 13 pixels in from the panel's left and top (Observed
-        // at 1440 lines, a Hive Prince's and a skeleton's stats against the base game's: the same 355-pixel rows, 13 pixels right and down without
-        // the bar; the text 6 pixels above the panel's top).
+        // The panel's ScrollView (Kenshi_ScrollViewEmpty: its bars 20 pixels, unscaled here as observed, so not ScrollBars.DatapanelView's bar of 20
+        // at 1080 lines): the lines are laid out on a canvas the bar's width narrower than the panel; with the bar (overflow) the canvas fills the
+        // client, without it the canvas sits 13 pixels in from the panel's left and top (Observed at 1440 lines, a Hive Prince's and a skeleton's
+        // stats against the base game's: the same 355-pixel rows, 13 pixels right and down without the bar; the text 6 pixels above the panel's top).
         const float barWidth = 20, edgeInset = 13, textLift = 6;
         float bar = maximum > 0 ? barWidth : 0, width = area.Width - barWidth, inset = maximum > 0 ? 0 : edgeInset;
         var clip = area.Intersect(host.Clip ?? area);

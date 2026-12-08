@@ -1473,7 +1473,7 @@ sealed class ProductionWindows(PlayerInterface player)
     };
 
     /// <summary>
-    /// The scroll view of the blueprint rows (the DatapanelGUI's own ScrollView in the original, <see cref="DatapanelScroll"/>).
+    /// The scroll view of the blueprint rows (the DatapanelGUI's own ScrollView in the original, <see cref="ScrollBars.DatapanelView"/>).
     /// </summary>
     const string ResearchRowsView = "overview-research-blueprints";
 
@@ -1719,8 +1719,8 @@ sealed class ProductionWindows(PlayerInterface player)
             var panelClip = area.Intersect(blueprints.Clip ?? area);
             var rows = research.Available.Where(r => r.Category == ResearchCategory).OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
             _researchArea = panelClip;
-            float scroll = DatapanelScroll(controls, ResearchRowsView, ResearchRowsBar, ref area, rows.Count * pitch + 0.15f * unit, pitch,
-                panelClip);
+            float canvas = rows.Count * pitch + 0.15f * unit;
+            float scroll = player.ScrollBars.DatapanelView(ResearchRowsView, ResearchRowsBar, controls, ref area, canvas, pitch, panelClip);
             var clip = area.Intersect(panelClip);
             float w = area.Width;
 
@@ -1892,7 +1892,7 @@ sealed class ProductionWindows(PlayerInterface player)
     string? _craftStation, _craftFocus;
 
     /// <summary>
-    /// The scroll view of the item rows (the DatapanelGUI's own ScrollView in the original, <see cref="DatapanelScroll"/>).
+    /// The scroll view of the item rows (the DatapanelGUI's own ScrollView in the original, <see cref="ScrollBars.DatapanelView"/>).
     /// </summary>
     const string CraftItemsView = "overview-craft-items";
 
@@ -2071,7 +2071,7 @@ sealed class ProductionWindows(PlayerInterface player)
         _craftArea = area;
         var lines = CraftLines(area.Height, rows.Count, out float pitch);
         float canvas = lines.Length > 0 ? lines[^1].Top + lines[^1].Height : 0;
-        float scroll = DatapanelScroll(controls, CraftItemsView, CraftItemsBar, ref area, canvas, pitch, panel.Bounds);
+        float scroll = player.ScrollBars.DatapanelView(CraftItemsView, CraftItemsBar, controls, ref area, canvas, pitch, panel.Bounds);
         // The canvas is the panel less the ScrollView's VScroll whether the bar shows or not (the scroll flag, docs/game/ui-screens.md "Text panel
         // lines across").
         float w = panel.Bounds.Width - 20 * player.UiScale;
@@ -2270,48 +2270,6 @@ sealed class ProductionWindows(PlayerInterface player)
         player.ScrollBars.InventoryTracks.Remove(OverviewScreen);
         player.ScrollBars.ViewSteps.Remove(OverviewScreen);
         _queueOwner = default;
-    }
-
-    /// <summary>
-    /// The scrolling of a DatapanelGUI list (the Craft tab's ITEMS, <c>FUN_1402be110</c>, and the research blueprints): the panel's ScrollView
-    /// (<c>Kenshi_ScrollViewEmpty</c>, made by <c>FUN_1406fb740</c>; its <c>VScroll</c> 20 wide at the right) shows its vertical bar when a line
-    /// passes the bottom (<c>FUN_1406fd4e0</c>, <b>Verified</b>, decompile), and the bar's arrows, track and thumb and the wheel scroll it
-    /// (<see cref="ScrollBars"/> view <paramref name="id"/>, the bar's parts named and acting by <paramref name="prefix"/>: the overview's queue holds
-    /// the screen's own view). Returns the scroll offset and narrows <paramref name="area"/> by the bar while it shows; the arrows and the wheel
-    /// move it <paramref name="step"/>.
-    /// </summary>
-    float DatapanelScroll(List<UiControl> controls, string id, string prefix, ref UiRect area, float canvas, float step, UiRect clip)
-    {
-        var bars = player.ScrollBars;
-        float maximum = MathF.Max(0, canvas - area.Height);
-
-        if (maximum <= 0)
-        {
-            ClearListScroll(id);
-            return 0;
-        }
-
-        bars.ViewSteps[id] = step;
-        bars.InventoryViews[id] = (area, maximum);
-        float scroll = bars.InventoryScroll[id] = Math.Clamp(bars.InventoryScroll.GetValueOrDefault(id), 0, maximum);
-
-        float barWidth = 20 * player.UiScale;
-        var bar = new UiRect(area.X + area.Width - barWidth, area.Y, barWidth, area.Height);
-        bars.AddScrollBar(id, controls, bar, area.Height, canvas, scroll, maximum, clip, prefix);
-
-        area = area with { Width = MathF.Max(0, area.Width - barWidth) };
-        return scroll;
-    }
-
-    /// <summary>
-    /// A DatapanelGUI list that fits its panel: no bar, no offset.
-    /// </summary>
-    void ClearListScroll(string id)
-    {
-        player.ScrollBars.InventoryScroll.Remove(id);
-        player.ScrollBars.InventoryViews.Remove(id);
-        player.ScrollBars.InventoryTracks.Remove(id);
-        player.ScrollBars.ViewSteps.Remove(id);
     }
 
     /// <summary>

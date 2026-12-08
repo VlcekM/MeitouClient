@@ -46,6 +46,11 @@ sealed class ScrollBars(PlayerInterface player)
     const string ScreenPrefix = "inventory-scroll";
 
     /// <summary>
+    /// The width of a DatapanelGUI's vertical bar: 20 pixels at 1080 lines (<see cref="DatapanelView"/>).
+    /// </summary>
+    internal float DatapanelBarWidth => 20 * player.UiScale;
+
+    /// <summary>
     /// A vertical scrollbar as the original's <c>Kenshi_ScrollBarV</c> template draws it in <paramref name="bar"/>: arrows at both ends, the track
     /// between them and a thumb <c>MinTrackSize</c> (10) or more tall, sized to the visible share of the canvas. The arrows scroll by steps, a click
     /// on the track beside the thumb by a page, the thumb drags.
@@ -74,6 +79,57 @@ sealed class ScrollBars(PlayerInterface player)
         Part(prefix + "-page-down", new(track.X, top + thumb, track.Width, track.Y + track.Height - top - thumb), "", prefix + "-page:-1");
         Part(prefix + "-thumb", new(track.X, top, track.Width, thumb), "Kenshi_SmallBarSkin", pickable: true);
         InventoryTracks[id] = (track, thumb);
+    }
+
+    /// <summary>
+    /// The scroll view of a DatapanelGUI made with its scroll flag (<c>FUN_14073ffe0</c>'s fourth argument; <c>FUN_1406fb740</c> makes its
+    /// <c>Kenshi_ScrollViewEmpty</c>, its <c>VScroll</c> 20 pixels wide at 1080 lines at the right): the bar shows once the lines,
+    /// <paramref name="canvas"/> pixels high together, pass the bottom of <paramref name="area"/> (<c>FUN_1406fd4e0</c>, <b>Verified</b>,
+    /// decompile). Keeps view <paramref name="id"/> (for the wheel, and the arrows' <paramref name="step"/>), adds its bar,
+    /// its parts named and acting by <paramref name="prefix"/>, and narrows <paramref name="area"/> by it; returns the offset the lines are scrolled
+    /// by, 0 and no bar while they fit.
+    /// </summary>
+    internal float DatapanelView(string id, string prefix, List<UiControl> controls, ref UiRect area, float canvas, float step, UiRect? clip)
+    {
+        float maximum = canvas - area.Height;
+        if (maximum < 0.01f)
+        {
+            ForgetView(id);
+            return 0;
+        }
+
+        ViewSteps[id] = step;
+        InventoryViews[id] = (area, maximum);
+        float scroll = InventoryScroll[id] = Math.Clamp(InventoryScroll.GetValueOrDefault(id), 0, maximum);
+
+        var bar = new UiRect(area.X + area.Width - DatapanelBarWidth, area.Y, DatapanelBarWidth, area.Height);
+        AddScrollBar(id, controls, bar, area.Height, canvas, scroll, maximum, clip, prefix);
+
+        area = area with { Width = MathF.Max(0, area.Width - DatapanelBarWidth) };
+        return scroll;
+    }
+
+    /// <summary>
+    /// Forgets view <paramref name="id"/>: its offset, area, track and step (its lines fit, or it shows none).
+    /// </summary>
+    internal void ForgetView(string id)
+    {
+        InventoryScroll.Remove(id);
+        InventoryViews.Remove(id);
+        InventoryTracks.Remove(id);
+        ViewSteps.Remove(id);
+    }
+
+    /// <summary>
+    /// The wheel over view <paramref name="id"/> while its bar shows: <paramref name="step"/> pixels a step (up shows earlier lines); false
+    /// elsewhere, and always while its lines fit.
+    /// </summary>
+    internal bool ViewWheel(string id, Vector2 p, float steps, float step)
+    {
+        if (steps == 0 || !InventoryViews.TryGetValue(id, out var view) || !view.View.Contains(p.X, p.Y)) return false;
+
+        InventoryScroll[id] = Math.Clamp(InventoryScroll.GetValueOrDefault(id) - steps * step, 0, view.Maximum);
+        return true;
     }
 
     /// <summary>
