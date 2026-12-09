@@ -1619,7 +1619,14 @@ sealed partial class PlayerInterface
         float minimumTextPixels = TitleOpen ? 0 : StandardPixels;
         if (_underHudLayer.Count > 0)
             UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
-        if (NativeMeitouHud) HudComposer!.DrawHudLayer(this, overlay.Target, width, height);
+        if (NativeMeitouHud)
+        {
+            // Flush anything queued in the overlay (camera grid, floaters, drag box) and any queued under-HUD runs when the caller shares an
+            // OverlayPass across the frame (MetalGameLoop), so nameplates and floaters stay behind the Meitou HUD docks.
+            overlay.Flush(width, height, null, pass);
+            pass?.Flush();
+            HudComposer!.DrawHudLayer(this, overlay.Target, width, height);
+        }
         if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
             controls = [.. controls, .. bar.Controls(UiResources, width, height)];
         if (NativeMeitouHud)
@@ -1628,9 +1635,11 @@ sealed partial class PlayerInterface
             int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, controls.Count) : controls.Count;
             if (modalStart > 0)
                 UiPainter?.Draw([.. controls.Take(modalStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            pass?.Flush();
             HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height);
             if (messageStart > modalStart)
                 UiPainter?.Draw([.. controls.Skip(modalStart).Take(messageStart - modalStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            pass?.Flush();
             HudComposer!.DrawFrontendLayer(this, overlay.Target, width, height);
             if (messageStart < controls.Count)
                 UiPainter?.Draw([.. controls.Skip(messageStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
