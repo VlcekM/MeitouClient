@@ -18,19 +18,19 @@ internal sealed class MeitouNewGameDialog
     #region Constants & Fields
 
     /// <summary>
-    /// Logical window dimensions.
+    /// Logical window dimensions (scaled with the same 16:9 unit density as <see cref="MeitouLoadDialog"/>).
     /// </summary>
-    const float LogicalWidth = 1180f, LogicalHeight = 760f;
+    const float LogicalWidth = 1080f, LogicalHeight = 660f;
 
     /// <summary>
-    /// Layout proportions in logical pixels.
+    /// Compact layout proportions in logical pixels matching <see cref="MeitouLoadDialog"/>.
     /// </summary>
-    const float HeaderHeight = 46f, FooterHeight = 52f, Pad = 16f, LeftWidth = 340f, ColumnGap = 16f;
+    const float HeaderHeight = 42f, FooterHeight = 44f, Pad = 12f, LeftWidth = 296f, ColumnGap = 12f;
 
     /// <summary>
-    /// Open/close animation timings (seconds) and vertical glide distance.
+    /// Open/close animation timings (seconds) and vertical glide distance (matching <see cref="MeitouLoadDialog"/>).
     /// </summary>
-    const float OpenDuration = 0.16f, CloseDuration = 0.10f, OpenSlidePx = 14f;
+    const float OpenDuration = 0.22f, CloseDuration = 0.13f, OpenSlidePx = 28f;
 
     /// <summary>
     /// Stable widget IDs for <see cref="KitInput"/>.
@@ -150,8 +150,8 @@ internal sealed class MeitouNewGameDialog
 
         MeitouDialogWidgets.DrawBackdrop(canvas, viewportW, viewportH, 0.58f * ease);
 
-        float winW = LogicalWidth * s;
-        float winH = LogicalHeight * s;
+        float winW = MathF.Round(LogicalWidth * s);
+        float winH = MathF.Round(LogicalHeight * s);
         float winX = MathF.Round((viewportW - winW) * 0.5f);
         float winY = MathF.Round((viewportH - winH) * 0.5f + (1f - ease) * OpenSlidePx * s);
         var winR = new UiRect(winX, winY, winW, winH);
@@ -163,8 +163,8 @@ internal sealed class MeitouNewGameDialog
         DrawHeader(canvas, player, winR, s);
 
         float pad = Pad * s;
-        float bodyY = winR.Y + HeaderHeight * s + 10f * s;
-        float bodyH = winR.Height - HeaderHeight * s - FooterHeight * s - 20f * s;
+        float bodyY = winR.Y + HeaderHeight * s + 8f * s;
+        float bodyH = winR.Height - HeaderHeight * s - FooterHeight * s - 16f * s;
         float leftW = LeftWidth * s;
         float colGap = ColumnGap * s;
 
@@ -214,35 +214,35 @@ internal sealed class MeitouNewGameDialog
         var t = canvas.Tokens;
         var starts = player.Frontend.Starts;
 
-        float searchH = 30f * s;
+        float searchH = 28f * s;
         var searchR = new UiRect(r.X, r.Y, r.Width, searchH);
         _searchQuery = MeitouDialogWidgets.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _searchQuery,
             Loc.Tr("Search starts..."), s);
 
         FilterStarts(starts);
 
-        float countY = searchR.Y + searchH + 6f * s;
-        float countPx = 11f * s;
+        float countY = searchR.Y + searchH + 5f * s;
+        float countPx = 10.5f * s;
         string countText = _searchQuery.Length > 0
             ? Loc.Tr("{1} of {2} starts", _filtered.Count, starts.Count)
             : Loc.Tr("{1} starts", starts.Count);
         canvas.Renderer.DrawText(countText, r.X + 2f * s, countY, countPx, t.GreyedBright, 0.4f * s, uppercase: true);
 
-        float listY = countY + canvas.Renderer.LineHeight(countPx) + 6f * s;
+        float listY = countY + canvas.Renderer.LineHeight(countPx) + 5f * s;
         var listR = new UiRect(r.X, listY, r.Width, MathF.Max(40f, r.Y + r.Height - listY));
         canvas.Well(listR, 6f);
 
         if (_filtered.Count == 0)
         {
-            canvas.DrawCenteredText(Loc.Tr("No matching starts"), listR, 12.5f * s, t.GreyedBright);
+            canvas.DrawCenteredText(Loc.Tr("No matching starts"), listR, 12f * s, t.GreyedBright);
             return;
         }
 
-        float rowH = 50f * s;
-        float rowGap = 3f * s;
-        float padIn = 6f * s;
+        float rowH = 42f * s;
+        float rowGap = 2f * s;
+        float padIn = 5f * s;
         float contentH = padIn * 2f + _filtered.Count * (rowH + rowGap) - rowGap;
-        float scroll = canvas.Input.Scroll(IdStartScroll, listR, contentH, 48f * s, barPadY: 4f * s, barHitW: 14f * s);
+        float scroll = canvas.Input.Scroll(IdStartScroll, listR, contentH, 42f * s, barPadY: 4f * s, barHitW: 14f * s);
         float innerW = listR.Width - padIn * 2f - (contentH > listR.Height + 1f ? 8f * s : 0f);
 
         canvas.Renderer.PushClip(listR);
@@ -271,16 +271,16 @@ internal sealed class MeitouNewGameDialog
             string style = ShownText.Record(start.Id, start.Style, "style");
             string cash = "c." + start.Money.ToString("N0", CultureInfo.InvariantCulture);
 
-            float textX = rowR.X + 11f * s;
-            float textW = rowR.Width - 18f * s;
-            float namePx = 13.5f * s;
-            float metaPx = 11f * s;
+            float textX = rowR.X + 9f * s;
+            float textW = rowR.Width - 16f * s;
+            float namePx = 12f * s;
+            float metaPx = 10.5f * s;
             string fittedName = canvas.Renderer.FitText(name, textW, namePx);
-            canvas.Renderer.DrawText(fittedName, textX, rowR.Y + 7f * s, namePx, selected ? t.PaperLight : t.Main);
+            canvas.Renderer.DrawText(fittedName, textX, rowR.Y + 5f * s, namePx, selected ? t.PaperLight : t.Main);
 
             string meta = string.Join(" | ", new[] { diff, cash, style }.Where(x => !string.IsNullOrWhiteSpace(x)));
             string fittedMeta = canvas.Renderer.FitText(meta, textW, metaPx);
-            canvas.Renderer.DrawText(fittedMeta, textX, rowR.Y + 28f * s, metaPx, selected ? t.BrassLight : t.GreyedBright);
+            canvas.Renderer.DrawText(fittedMeta, textX, rowR.Y + 23f * s, metaPx, selected ? t.BrassLight : t.GreyedBright);
 
             if (clicked) player.Frontend.StartIndex = startIdx;
             if (dbl)
@@ -305,14 +305,14 @@ internal sealed class MeitouNewGameDialog
             ? starts[Math.Clamp(player.Frontend.StartIndex, 0, starts.Count - 1)]
             : null;
 
-        float detailH = 236f * s;
+        float detailH = 188f * s;
         var detailR = new UiRect(r.X, r.Y, r.Width, detailH);
         DrawStartDetail(canvas, start, detailR, s);
 
-        float sepY = detailR.Y + detailH + 10f * s;
+        float sepY = detailR.Y + detailH + 8f * s;
         canvas.Rule(r.X, sepY, r.Width);
 
-        float advY = sepY + 12f * s;
+        float advY = sepY + 9f * s;
         var advR = new UiRect(r.X, advY, r.Width, MathF.Max(120f * s, r.Y + r.Height - advY));
         MeitouDialogWidgets.DrawDifficultyPanel(canvas, player, advR, IdDifficultyPrefix, ref _hoveredOption, twoColumnSliders: true, s);
     }
@@ -326,17 +326,17 @@ internal sealed class MeitouNewGameDialog
         if (start is null)
         {
             canvas.Well(r, 6f);
-            canvas.DrawCenteredText(Loc.Tr("No game starts available"), r, 13f * s, t.GreyedBright);
+            canvas.DrawCenteredText(Loc.Tr("No game starts available"), r, 12f * s, t.GreyedBright);
             return;
         }
 
         string name = ShownText.Record(start.Id, start.Name);
-        float titlePx = 22f * s;
+        float titlePx = 16.5f * s;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(name, r.Width, titlePx), r.X, r.Y, titlePx, t.PaperLight);
 
-        float chipY = r.Y + canvas.Renderer.LineHeight(titlePx) + 8f * s;
-        float chipH = 26f * s;
-        float chipGap = 8f * s;
+        float chipY = r.Y + canvas.Renderer.LineHeight(titlePx) + 6f * s;
+        float chipH = 24f * s;
+        float chipGap = 6f * s;
         float chipW = (r.Width - chipGap * 2f) / 3f;
 
         string diff = ShownText.Record(start.Id, start.Difficulty, "difficulty");
@@ -347,17 +347,17 @@ internal sealed class MeitouNewGameDialog
         DrawMetaChip(canvas, new UiRect(r.X + chipW + chipGap, chipY, chipW, chipH), Loc.Tr("Cash"), cash, t.BrassLight, s);
         DrawMetaChip(canvas, new UiRect(r.X + (chipW + chipGap) * 2f, chipY, chipW, chipH), Loc.Tr("Play Style"), style, t.PaperLight, s);
 
-        float descY = chipY + chipH + 10f * s;
+        float descY = chipY + chipH + 8f * s;
         var descR = new UiRect(r.X, descY, r.Width, MathF.Max(48f * s, r.Y + r.Height - descY));
         canvas.Well(descR, 6f);
 
         string desc = ShownText.Record(start.Id, start.Description, "description");
-        float padX = 12f * s, padY = 10f * s;
+        float padX = 10f * s, padY = 8f * s;
         var innerR = new UiRect(descR.X + padX, descR.Y + padY, MathF.Max(20f, descR.Width - padX * 2f - 6f * s),
             MathF.Max(16f, descR.Height - padY * 2f));
-        float bodyPx = 13f * s;
+        float bodyPx = 12f * s;
         var lines = canvas.Renderer.WrapText(desc, innerR.Width, bodyPx);
-        float step = canvas.Renderer.LineHeight(bodyPx) + 2.5f * s;
+        float step = canvas.Renderer.LineHeight(bodyPx) + 2f * s;
         float contentH = lines.Count * step;
         float scroll = canvas.Input.Scroll(IdDescScroll, descR, contentH, 28f * s, barPadY: 4f * s, barHitW: 14f * s);
 
@@ -380,8 +380,8 @@ internal sealed class MeitouNewGameDialog
     {
         var t = canvas.Tokens;
         canvas.Renderer.Rect(r, UiTokens.Rgba(16, 12, 10, 0.70f), 4f * s, t.PlateRimSoft, 1f * s);
-        var inner = new UiRect(r.X + 10f * s, r.Y, MathF.Max(10f, r.Width - 20f * s), r.Height);
-        canvas.KeyValueRow(inner, label, value, valueColour, 12f);
+        var inner = new UiRect(r.X + 8f * s, r.Y, MathF.Max(10f, r.Width - 16f * s), r.Height);
+        canvas.KeyValueRow(inner, label, value, valueColour, 11.5f);
     }
 
     /// <summary>
@@ -396,24 +396,24 @@ internal sealed class MeitouNewGameDialog
 
         if (MeitouDialogWidgets.HasCustomDifficulty(player.AdvancedOptions.NewGameOptions))
         {
-            float notePx = 12f * s;
+            float notePx = 11.5f * s;
             canvas.Renderer.DrawText(Loc.Tr("Custom difficulty settings active"), winR.X + Pad * s,
                 footY + (footH - canvas.Renderer.LineHeight(notePx)) * 0.5f, notePx, t.BrassLight);
         }
 
-        float btnH = 34f * s;
+        float btnH = 30f * s;
         float btnY = footY + (footH - btnH) * 0.5f;
-        float beginW = 160f * s;
-        float cancelW = 112f * s;
-        float gap = 10f * s;
+        float beginW = 148f * s;
+        float cancelW = 104f * s;
+        float gap = 8f * s;
 
         var beginR = new UiRect(winR.X + winR.Width - Pad * s - beginW, btnY, beginW, btnH);
         var cancelR = new UiRect(beginR.X - gap - cancelW, btnY, cancelW, btnH);
 
-        if (canvas.ForgedButton(IdCancel, cancelR, Loc.Tr("Cancel"), fontSize: 12.5f))
+        if (canvas.ForgedButton(IdCancel, cancelR, Loc.Tr("Cancel"), fontSize: 12f))
             Close(player);
 
-        if (canvas.PaperButton(IdBegin, beginR, Loc.Tr("Begin"), disabled: player.Frontend.Starts.Count == 0, fontSize: 13.5f))
+        if (canvas.PaperButton(IdBegin, beginR, Loc.Tr("Begin"), disabled: player.Frontend.Starts.Count == 0, fontSize: 13f))
             BeginSelected(player);
     }
 

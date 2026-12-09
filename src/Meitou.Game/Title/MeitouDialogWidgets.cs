@@ -14,16 +14,15 @@ internal static class MeitouDialogWidgets
     #region Layout & Chrome
 
     /// <summary>
-    /// Computes a responsive scale so a dialog of size <paramref name="logicalW"/> × <paramref name="logicalH"/> fits cleanly inside the
-    /// framebuffer with a comfortable margin, matching <c>SettingsMenu</c>'s scaling behaviour across 1080p, 1440p, 4K and smaller windows.
+    /// Computes the shared Meitou dialog scale (matching <see cref="MeitouLoadDialog"/> and <c>SettingsMenu</c>'s 16:9 unit density so font sizes
+    /// stay identical across New Game, Load/Save, and Import), clamped down only if a narrow viewport needs extra fit.
     /// </summary>
     public static float ComputeScale(float viewportW, float viewportH, float logicalW, float logicalH)
     {
-        float marginW = MathF.Max(32f, viewportW * 0.04f);
-        float marginH = MathF.Max(32f, viewportH * 0.05f);
-        float fitW = (viewportW - marginW) / logicalW;
-        float fitH = (viewportH - marginH) / logicalH;
-        return Math.Clamp(MathF.Min(fitW, fitH), 0.45f, 2.25f);
+        float baseScale = MathF.Min(viewportW / (1440f * 1.2f), viewportH / (810f * 1.2f));
+        float fitW = (viewportW - MathF.Max(24f, viewportW * 0.04f)) / logicalW;
+        float fitH = (viewportH - MathF.Max(24f, viewportH * 0.04f)) / logicalH;
+        return Math.Max(0.35f, MathF.Min(baseScale, MathF.Min(fitW, fitH)));
     }
 
     /// <summary>
@@ -329,25 +328,25 @@ internal static class MeitouDialogWidgets
         int sliderCount = NewGameSettings.Options.Length;
 
         // Section header + Reset defaults button.
-        float headH = 24f * s;
-        float headingPx = 12f * s;
+        float headH = 22f * s;
+        float headingPx = 11.5f * s;
         canvas.Renderer.DrawText(Loc.Tr("Advanced settings"), r.X, r.Y + (headH - canvas.Renderer.LineHeight(headingPx)) * 0.5f,
             headingPx, t.BrassLight, 0.8f * s, uppercase: true);
 
         bool custom = HasCustomDifficulty(settings);
-        float resetW = 114f * s;
+        float resetW = 110f * s;
         var resetR = new UiRect(r.X + r.Width - resetW, r.Y, resetW, headH);
         if (canvas.ForgedButton(idPrefix ^ 0x100UL, resetR, Loc.Tr("Reset defaults"), disabled: !custom, fontSize: 10.5f, uppercase: true))
             adv.NewGameOptions = new NewGameSettings();
 
-        float curY = r.Y + headH + 6f * s;
+        float curY = r.Y + headH + 5f * s;
         canvas.Rule(r.X, curY, r.Width, soft: true);
-        curY += 8f * s;
+        curY += 6f * s;
 
         // Sliders grid (2 columns in New Game wide view, or 1 compact column in narrower Import modal).
-        float rowH = twoColumnSliders ? 32f * s : 28f * s;
-        float rowGap = twoColumnSliders ? 5f * s : 3f * s;
-        float colGap = 14f * s;
+        float rowH = 27f * s;
+        float rowGap = 3f * s;
+        float colGap = 12f * s;
         int leftRows = twoColumnSliders ? 4 : sliderCount;
         float colW = twoColumnSliders ? (r.Width - colGap) * 0.5f : r.Width;
 
@@ -368,7 +367,7 @@ internal static class MeitouDialogWidgets
         curY += leftRows * (rowH + rowGap) + 4f * s;
 
         // Two checkboxes side by side (Bandits loot the player + Easy prospecting) with inline summary tags.
-        float tickH = twoColumnSliders ? 42f * s : 44f * s;
+        float tickH = 38f * s;
         float tickColW = (r.Width - colGap) * 0.5f;
         for (int i = 0; i < NewGameSettings.Ticks.Length; i++)
         {
@@ -385,8 +384,8 @@ internal static class MeitouDialogWidgets
             var cardRim = hoveredOption == optIdx ? t.BrassLight with { W = 0.45f } : t.PlateRimSoft;
             canvas.Renderer.Rect(tickR, cardFill, 4f * s, cardRim, 1f * s);
 
-            float boxSz = 18f * s;
-            var boxR = new UiRect(tickR.X + 9f * s, tickR.Y + (tickR.Height - boxSz) * 0.5f, boxSz, boxSz);
+            float boxSz = 17f * s;
+            var boxR = new UiRect(tickR.X + 8f * s, tickR.Y + (tickR.Height - boxSz) * 0.5f, boxSz, boxSz);
             ulong rowId = idPrefix ^ ((ulong)(i + 1) * 0x7000UL);
             var (_, _, clicked, _, _) = canvas.Input.Interact(rowId, tickR, null, focusable: true);
             DrawCheckboxVisual(canvas, boxR, isChecked, isHovered, s);
@@ -396,17 +395,17 @@ internal static class MeitouDialogWidgets
                 hoveredOption = optIdx;
             }
 
-            float textX = boxR.X + boxSz + 9f * s;
+            float textX = boxR.X + boxSz + 8f * s;
             float textW = MathF.Max(20f, tickR.X + tickR.Width - textX - 8f * s);
-            float titlePx = 12f * s;
-            float subPx = 10.5f * s;
+            float titlePx = 11.5f * s;
+            float subPx = 10f * s;
             string fittedTitle = canvas.Renderer.FitText(Loc.Tr(tick.Label), textW, titlePx);
             string fittedSub = canvas.Renderer.FitText(TickShortSummary(i), textW, subPx);
-            canvas.Renderer.DrawText(fittedTitle, textX, tickR.Y + 5f * s, titlePx, isChecked ? t.PaperLight : t.Main);
-            canvas.Renderer.DrawText(fittedSub, textX, tickR.Y + 23f * s, subPx, t.GreyedBright);
+            canvas.Renderer.DrawText(fittedTitle, textX, tickR.Y + 4f * s, titlePx, isChecked ? t.PaperLight : t.Main);
+            canvas.Renderer.DrawText(fittedSub, textX, tickR.Y + 20f * s, subPx, t.GreyedBright);
         }
 
-        curY += tickH + 8f * s;
+        curY += tickH + 6f * s;
 
         // Detailed Help Explanation Box filling the remaining height of the difficulty section.
         float helpH = MathF.Max(58f * s, r.Y + r.Height - curY);
