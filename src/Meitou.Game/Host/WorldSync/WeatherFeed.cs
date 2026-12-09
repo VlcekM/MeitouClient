@@ -52,13 +52,13 @@ sealed class WeatherFeed(GameHost host)
     /// </summary>
     internal void UpdateWeatherSource()
     {
-        WeatherSource ??= new HostWeather(() => host.Gpu.Weather);
+        WeatherSource ??= new HostWeather(() => host.ActiveWeather);
         host.Session.World.Weather = WeatherSource;
         var zones = WeatherSource.ZoneList;
         zones.Clear();
-        if (host.Gpu.Particles is not { } particles) return;
-        Collect(particles.Groups);
-        Collect(particles.PlacerGroups);
+        if (host.ActiveEffects is not { } effects) return;
+        Collect(effects.Groups);
+        Collect(effects.PlacerGroups);
 
         void Collect(IReadOnlyList<EffectGroup> groups)
         {

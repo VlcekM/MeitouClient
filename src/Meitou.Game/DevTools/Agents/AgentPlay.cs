@@ -344,7 +344,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        if (host.Gpu.Characters is not { } crowd)
+        if (host.ActiveCharacters is not { } crowd)
         {
             con.Error("bloody: no character renderer");
             return;
@@ -369,7 +369,7 @@ sealed class AgentPlay(GameHost host)
         int at = args.ToList().IndexOf("--count");
         if (at >= 0 && at + 1 < args.Count && int.TryParse(args[at + 1], out count))
             args = [.. args.Take(at), .. args.Skip(at + 2)];
-        if (host.Gpu.Decals is not { Surfaces: true } surfaces)
+        if (host.Gpu?.Decals is not { Surfaces: true } surfaces)
         {
             con.Error("bloodmark: needs the 'Blood on surfaces' row on");
             return;

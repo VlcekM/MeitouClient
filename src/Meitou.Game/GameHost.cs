@@ -526,7 +526,7 @@ sealed partial class GameHost(
     #region Renderer services
 
     /// <summary>
-    /// The world's renderers.
+    /// The world's renderers; null in a <c>--no-gpu</c> run (<see cref="HeadlessGameLoop"/>), where the <c>Active*</c> services below stand in.
     /// </summary>
     internal WorldGpu Gpu = null!;
     /// <summary>
@@ -568,6 +568,14 @@ sealed partial class GameHost(
     /// The ground height for a host without a terrain in <see cref="Gpu"/>.
     /// </summary>
     Func<float, float, float>? _hostGround = null;
+    /// <summary>
+    /// The effect groups of a host without a particle renderer (<c>--no-gpu</c>).
+    /// </summary>
+    Rendering.Particles.HeadlessEffects? _hostEffects = null;
+    /// <summary>
+    /// The buildings of a host without an object renderer (<c>--no-gpu</c>).
+    /// </summary>
+    HeadlessObjects? _hostSpace = null;
 
     /// <summary>
     /// The weather drawn: the renderer's, else the fallback.
@@ -577,6 +585,10 @@ sealed partial class GameHost(
     /// The object renderer: the renderer's, else the fallback.
     /// </summary>
     internal WorldObjectRenderer? ActiveObjects => Gpu is null ? _hostObjects : Gpu.Objects ?? _hostObjects;
+    /// <summary>
+    /// The buildings as the game asks about them: the object renderer, else a <c>--no-gpu</c> run's (<see cref="HeadlessObjects"/>).
+    /// </summary>
+    internal IObjectSpace? ObjectSpace => ActiveObjects is { } objects ? objects : _hostSpace;
     /// <summary>
     /// The foliage renderer: the renderer's, else the fallback.
     /// </summary>
@@ -593,6 +605,22 @@ sealed partial class GameHost(
     /// The ground height at a point: the fallback's, else the terrain's (0 without a renderer).
     /// </summary>
     internal float ActiveGround(float x, float z) => _hostGround?.Invoke(x, z) ?? (Gpu is null ? 0 : Gpu.Terrain.HeightAt(x, z));
+    /// <summary>
+    /// The world's effect groups (the weather's, the placers', the buildings'): the particle renderer's, else the <c>--no-gpu</c> run's.
+    /// </summary>
+    internal Rendering.Particles.IEffectGroups? ActiveEffects => Gpu is null ? _hostEffects : Gpu.Particles;
+    /// <summary>
+    /// The level's building effects are still being read: a building's own set before they are in would be put back by them.
+    /// </summary>
+    internal bool LevelEffectsPending => Gpu is null ? _hostEffects?.BuildingEffectsPending == true : Gpu.BuildingEffects is not null;
+
+    /// <summary>
+    /// The <c>--no-gpu</c> loop's weather, ground, effect groups and buildings, kept as the host's own (<see cref="ActiveWeather"/>,
+    /// <see cref="ActiveGround"/>, <see cref="ActiveEffects"/>, <see cref="ObjectSpace"/>).
+    /// </summary>
+    internal void KeepCpuWorld(WorldWeather? weather, Func<float, float, float> ground, Rendering.Particles.HeadlessEffects? effects,
+        HeadlessObjects? objects) =>
+        (_fallbackWeather, _hostGround, _hostEffects, _hostSpace) = (weather, ground, effects, objects);
 
     #endregion
 
@@ -610,6 +638,7 @@ sealed partial class GameHost(
         ActionLogs.Scope = WorldOptions.ActionLog;
         try
         {
+            if (WorldOptions.NoGpu) return new HeadlessGameLoop(this).Run();
 #if MEITOU_METAL
             if (GameOptions.Renderer == "metal") return Metal();
 #endif

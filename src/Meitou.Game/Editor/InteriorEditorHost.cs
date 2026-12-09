@@ -64,7 +64,7 @@ sealed class InteriorEditorHost(GameHost host)
         }
         if (!_interiorEditorPlacements.Value.ByKey.TryGetValue(key, out var placement)) return null;
         if (BuildingPlacements.Resolve(placement, objects.Database, objects.Levels,
-                (x, z) => host.Gpu.Terrain.HeightAt((float)x, (float)z)) is not { } resolved)
+                (x, z) => host.ActiveGround((float)x, (float)z)) is not { } resolved)
             return null;
         var state = placement.StateId is { } id && objects.Levels.Zones.TryGetValue(placement.Zone, out var zone) ? zone.Find(id) : null;
         return (resolved, state);

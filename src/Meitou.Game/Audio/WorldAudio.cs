@@ -290,7 +290,7 @@ sealed class WorldAudio(GameHost host)
     /// simulation's own generators.
     /// </summary>
     float LevelWindShare(Vector3 at, (float Min, float Max) rotor) =>
-        host.Gpu.Weather?.World is { } weather ? RotorSpec.WindShare(weather.WindAt(at.X, at.Z).Speed, rotor.Min, rotor.Max) : 0;
+        host.ActiveWeather?.World is { } weather ? RotorSpec.WindShare(weather.WindAt(at.X, at.Z).Speed, rotor.Min, rotor.Max) : 0;
 
     /// <summary>
     /// Forgets the emitters' world, the level's emitters and the player's buildings, so they are made again.

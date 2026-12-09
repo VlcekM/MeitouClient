@@ -514,6 +514,11 @@ sealed class ObjectStreamer(WorldObjects objects, ObjectMeshCache meshes) : IDis
     public Zone? ZoneAt(ZoneCoordinate coordinate) => _zones.GetValueOrDefault(coordinate);
 
     /// <summary>
+    /// The loaded zones' indoor volumes, asked by zone (<see cref="InteriorIndex"/>).
+    /// </summary>
+    internal InteriorIndex Rooms => field ??= new InteriorIndex(_zones);
+
+    /// <summary>
     /// Zones in range not laid out yet, and those being laid out.
     /// </summary>
     public int Pending => _jobs.Count + Wanted + _fills.Count;

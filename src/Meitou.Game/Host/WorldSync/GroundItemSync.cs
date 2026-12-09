@@ -68,7 +68,7 @@ sealed class GroundItemSync(GameHost host)
         for (int i = 0; i < _gone.Count; i++)
         {
             int id = _gone[i];
-            host.ActiveObjects?.RemoveRuntime(GroundId(id));
+            host.ObjectSpace?.RemoveRuntime(GroundId(id));
             _shownGround.Remove(id);
             host.Debris.Falls.RemoveAll(f => f.Ground.Id == id);
             host.Debris.RestLimbs.Remove(id);
@@ -102,7 +102,7 @@ sealed class GroundItemSync(GameHost host)
     void ShowMoved(GroundItemSnapshot g, Quaternion first)
     {
         _groundAt[g.Id] = (g.Position, g.Rotation, first);
-        host.ActiveObjects?.RemoveRuntime(GroundId(g.Id));
+        host.ObjectSpace?.RemoveRuntime(GroundId(g.Id));
         if (host.Debris.Falls.Count > 0) host.Debris.Falls.RemoveAll(f => f.Ground.Id == g.Id);
         host.Debris.RestLimbs.Remove(g.Id);
         if (!g.Dropped)
@@ -159,7 +159,7 @@ sealed class GroundItemSync(GameHost host)
     /// The placement of a ground item: its record's mesh at its place, turned by <paramref name="rotation"/> and set at height <paramref name="y"/>.
     /// </summary>
     internal void ShowGround(GroundItemSnapshot g, Quaternion rotation, float y) =>
-        host.ActiveObjects?.AddRuntime(new BuildingPlacement(WorldLayout.ZoneOf(g.Position.X, g.Position.Z), GroundId(g.Id), g.Record, g.Position,
+        host.ObjectSpace?.AddRuntime(new BuildingPlacement(WorldLayout.ZoneOf(g.Position.X, g.Position.Z), GroundId(g.Id), g.Record, g.Position,
             rotation, null, y) { Key = GroundId(g.Id), ItemMaterial = g.Material });
 
     /// <summary>
@@ -312,7 +312,7 @@ sealed class GroundItemSync(GameHost host)
     internal bool StartFall(GroundItemSnapshot g, FallSource stump, Quaternion lying, float y)
     {
         if (host.Scene.Database?.Find(g.Record) is not { } record || WorldObjectLayout.ItemMesh(record) is not { Length: > 0 } mesh) return false;
-        if (host.Gpu.Debris?.Extent(mesh, null, host.Debris.LimbLookOf(g.Record)) is null)
+        if (host.Gpu?.Debris?.Extent(mesh, null, host.Debris.LimbLookOf(g.Record)) is null)
             return false;   // the debris renderer draws only meshes it has loaded
         // Hanging: the mesh's long axis down, turned by the item's yaw (the same yaw the rest pose keeps).
         var yaw = new Quaternion(0, g.Rotation.Y, 0, g.Rotation.W);

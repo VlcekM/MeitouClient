@@ -61,7 +61,7 @@ sealed class HiddenHatLooks(GameHost host)
         if (!Applies(c) || Bare(look) is not { } bare || ReferenceEquals(bare, look)) return look;
 
         bool everywhere = host.Config.HideHats == HideHats.On;
-        if (everywhere && (host.Gpu.Characters is not { } characters || characters.IsPrepared(bare) || !characters.IsPrepared(look))) return bare;
+        if (everywhere && (host.ActiveCharacters is not { } characters || characters.IsPrepared(bare) || !characters.IsPrepared(look))) return bare;
 
         // Portraits only: the hatless look is listed for a character with a portrait alone, not built for everyone in reach.
         if (everywhere || host.Characters.PortraitWanted(c.Id)) hidden = bare;

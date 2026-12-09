@@ -604,15 +604,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     public void Draw(DebugOverlay o, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
-        InterfaceSounds.PollUiSounds();
-        StatsWindow.PollStatHover();
-        Width = width;
-        Height = height;
-        BiomeBanner.PollBiome();
-        MessageRoller.PollNotice();
-        Prospecting.PollProspect();
-        TutorialWindow.PollTutorials();
-        StealthView.UpdateStealthArrows();
+        PollFrame(width, height);
         DamageFloaters.DrawFloaters(o);
 
         // The box.
@@ -629,6 +621,23 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
 
         DrawGameUi(o, width, height, pass);
         o.Flush(width, height, null, pass);
+    }
+
+    /// <summary>
+    /// The interface's frame before anything is drawn: its size, then what it follows each frame (sounds, the stat hover, the biome banner, the
+    /// notices, prospecting, the tutorials and the stealth arrows). A <c>--no-gpu</c> run calls it alone, then arranges the controls.
+    /// </summary>
+    public void PollFrame(int width, int height)
+    {
+        InterfaceSounds.PollUiSounds();
+        StatsWindow.PollStatHover();
+        Width = width;
+        Height = height;
+        BiomeBanner.PollBiome();
+        MessageRoller.PollNotice();
+        Prospecting.PollProspect();
+        TutorialWindow.PollTutorials();
+        StealthView.UpdateStealthArrows();
     }
 
     /// <summary>

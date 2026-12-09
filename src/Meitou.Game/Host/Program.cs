@@ -70,6 +70,7 @@ static class Program
             return 2;
         }
         if (CheckScreenshotOptions(game, world) is { } screenshotExit) return screenshotExit;
+        if (CheckNoGpuOptions(game, world) is { } noGpuExit) return noGpuExit;
         if (StartBenchmark(game, world) is { } benchmarkExit) return benchmarkExit;
         PlaceDefaultView(game, world);
         var install = LocateInstall();
@@ -131,6 +132,20 @@ static class Program
             return 2;
         }
         return null;
+    }
+
+    /// <summary>
+    /// The options that need a picture, refused with <c>--no-gpu</c>: an exit code when one is given with it.
+    /// </summary>
+    static int? CheckNoGpuOptions(GameOptions game, WorldOptions world)
+    {
+        if (!world.NoGpu) return null;
+
+        string? needsPicture = world.Screenshot is not null ? "--screenshot" : game.Benchmark is not null ? "--benchmark" : null;
+        if (needsPicture is null) return null;
+
+        Console.Error.WriteLine($"--no-gpu draws nothing: drop {needsPicture} (--headless draws offscreen on a GPU).");
+        return 2;
     }
 
     /// <summary>

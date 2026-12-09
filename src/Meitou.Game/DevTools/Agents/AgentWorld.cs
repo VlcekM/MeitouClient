@@ -961,7 +961,7 @@ sealed class AgentWorld(GameHost host)
                 return;
             }
         }
-        float y = host.Gpu.Terrain.HeightAt(px, pz) + lift;
+        float y = host.ActiveGround(px, pz) + lift;
         var ghost = new Building.QueuedGhost(data, new Vector3(px, y, pz),
             Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw * MathF.PI / 180f), 0, null);
         int before = host.LevelEditorHost.LevelEdits.Added.Count;
@@ -1059,12 +1059,12 @@ sealed class AgentWorld(GameHost host)
         {
             for (float dz = -r; dz <= r; dz += step)
             {
-                float h = host.Gpu.Terrain.HeightAt(hx + dx, hz + dz);
+                float h = host.ActiveGround(hx + dx, hz + dz);
                 lo = Math.Min(lo, h);
                 hi = Math.Max(hi, h);
             }
         }
-        con.Print($"height {host.Gpu.Terrain.HeightAt(hx, hz):F2} min {lo:F2} max {hi:F2} spread {hi - lo:F2}");
+        con.Print($"height {host.ActiveGround(hx, hz):F2} min {lo:F2} max {hi:F2} spread {hi - lo:F2}");
     }
 
     /// <summary>
@@ -1081,7 +1081,7 @@ sealed class AgentWorld(GameHost host)
 
         uint? biome = ground.BiomeAt(x, z);
         string biomeText = biome is { } b ? $"0x{b:X6}" : "?";
-        var feet = new System.Numerics.Vector3(x, host.Gpu.Terrain.HeightAt(x, z), z);
+        var feet = new System.Numerics.Vector3(x, host.ActiveGround(x, z), z);
         string slot = host.DryGround.SlotAt(ground, x, z) is { } s ? $"{s.System} speed>={s.MinSpeed:0} chance {s.Chance:0.##}" : "none";
         con.Print($"({x:0},{z:0}) biome {biomeText} channel {ground.ChannelAt(x, z)} type {ground.At(x, z)} "
             + $"floor {host.Sound.Characters.FloorSurface(feet)} dust {slot}");
@@ -1155,7 +1155,7 @@ sealed class AgentWorld(GameHost host)
         foreach (var f in list.Where(f => f.Kind == FixtureKind.Door))
         {
             con.Print($"door {f.Id} #{f.DoorIndex} pos {f.Position.X:F1} {f.Position.Y:F1} {f.Position.Z:F1} "
-                + $"terrainY {host.Gpu.Terrain.HeightAt(f.Position.X, f.Position.Z):F2} "
+                + $"terrainY {host.ActiveGround(f.Position.X, f.Position.Z):F2} "
                 + $"spot {(reg.DoorSpotOf(f) is { } sp ? $"centre {sp.Centre.X:F1} {sp.Centre.Y:F1} {sp.Centre.Z:F1} "
                     + $"normal {sp.Normal.X:F2} {sp.Normal.Z:F2}" : "none")} "
                 + $"motion {f.Motion} lock level {f.Lock?.Level} locked {f.Lock?.Locked} owner {f.Owner}");
@@ -1742,7 +1742,7 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
-        if (float.IsNaN(y)) y = host.Gpu.Terrain.HeightAt(x, z);
+        if (float.IsNaN(y)) y = host.ActiveGround(x, z);
         host.Session.World.Commands.Enqueue(new DebugPlaceItem(item.Id, Math.Clamp((int)q, 1, 1000), new Vector3(x, y, z),
             yaw * MathF.PI / 180f) { Tick = host.Session.World.Tick, Exact = exact });
         con.Print($"placed {item.Name} ({item.Id}) at {x:F1} {y:F1} {z:F1}");

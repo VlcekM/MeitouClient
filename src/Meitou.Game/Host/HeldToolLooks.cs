@@ -25,7 +25,7 @@ sealed class HeldToolLooks(GameHost host)
         if (tool is null || host.Scene.Database is not { } db) return look;
         var byTool = _heldLooks.GetOrCreateValue(look);
         if (!byTool.TryGetValue(tool, out var held)) byTool[tool] = held = db.Find(tool) is { } item ? look.WithHeld(item) : look;
-        if (host.Gpu.Characters is not { } characters || characters.IsPrepared(held)) return held;
+        if (host.ActiveCharacters is not { } characters || characters.IsPrepared(held)) return held;
         pending = held;
         return look;
     }

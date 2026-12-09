@@ -41,7 +41,7 @@ sealed class TownRangeRing(GameHost host)
     /// </summary>
     internal void Update()
     {
-        if (host.Gpu.TownRangeOverlay is not { } overlay) return;
+        if (host.Gpu?.TownRangeOverlay is not { } overlay) return;
 
         var towns = Placing() ? PlayerTowns() : null;
         if (towns is null or [] || host.Nav is null)

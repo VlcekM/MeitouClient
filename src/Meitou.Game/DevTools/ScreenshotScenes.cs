@@ -386,7 +386,7 @@ sealed class ScreenshotScenes(GameHost host)
             case "bed":
                 return StageBed(world, tick, leader, at);
             case "acid":
-                host.WeatherFeed.WeatherSource ??= new WeatherFeed.HostWeather(() => host.Gpu.Weather);
+                host.WeatherFeed.WeatherSource ??= new WeatherFeed.HostWeather(() => host.ActiveWeather);
                 host.WeatherFeed.WeatherSource.Forced = new WeatherHere(Data.World.WeatherAffecting.Acid, 1, 0, 0);
                 Console.WriteLine("scene     acid: acid rain of strength 1 forced on every point");
                 return null;

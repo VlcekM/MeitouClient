@@ -781,14 +781,9 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnScreenAction(MyGuiEvent e)
     {
-        if (e.Action == "save") host.Saves.SaveRequestedFolder = Data.Save.SaveCatalog.SlotFolder(Simulation.Saving.QuickSave.DefaultRoot, e.Text);
-        else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, host.Player.Frontend.LoadResetsSquads(e));
-        else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, host.Player.Frontend.ImportFlags);
-        else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
-        else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);
-        else if (e.Action == "main-menu") host.NewGame.MainMenuRequested = true;
-        else if (e.Widget == "OptionsButton" && _panel is not null) _panel.Visible = true;
-        else if (e.Widget == "ExitGameButton") _quit = true;
+        var rest = host.Input.TakeScreenAction(e);
+        if (rest == HostInput.ScreenActionRest.Options && _panel is not null) _panel.Visible = true;
+        else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
     }
 
     /// <summary>
@@ -816,12 +811,7 @@ sealed class GameLoop(GameHost host)
             FoliageGpuCull.CountTriangles = host.DebugMenu.StatsVisible;
         }
         if (actions.Pressed(InputAction.ToggleFps)) host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
-        if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
-        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
-        // PageUp / PageDown step the viewed floor in the strategy camera: in the free camera and on a held one the cinema takes them for the lens.
-        if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
-        if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
-        host.Modding.PressKeyActions(actions);
+        host.Input.TakeGameActions(actions);
         if (actions.Pressed(InputAction.CycleProfiler) && host.DebugMenu.Profiler is not null)
             host.DebugMenu.Profiler.Showing = (FrameProfiler.Mode)(((int)host.DebugMenu.Profiler.Showing + 1) % 3);
         // The camera the cinema left (a cut, a scrub, the end of a flight) goes back to the rig at the first camera input: the free camera at
@@ -1592,14 +1582,7 @@ sealed class GameLoop(GameHost host)
         host.PlayBench.PlayBenchUpdated(advanceMs);   // before SimProfile, which clears the world's tick profile
         if (host.DebugMenu.Profiler is not null) _simProfile.SimProfile(host.DebugMenu.Profiler, advanceMs);   // F12's sim row and its parts
         host.PlayBench.BenchLap(1);
-        host.News.Pump();
-        host.Saves.HandleSaves(frameDt);   // a quicksave or quickload asked for by a key, the autosave: between ticks, none in flight
-        host.NewGame.HandleNewGame();
-        host.NewGame.HandleMainMenu();
-        host.Transitions.StepSceneLoad();
-        host.AnimSeconds += frameDt;
-        host.AnimClock = true;
-        host.NavStreamer.UpdateNav();
+        host.FrameRunner.StepBetweenTicks(frameDt);
         host.DebugOverlays.UpdateNavOverlay();
         host.DebugOverlays.UpdateInspectorOverlay();
         host.TownRangeRing.Update();

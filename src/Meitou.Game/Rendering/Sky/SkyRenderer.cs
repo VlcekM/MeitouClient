@@ -888,15 +888,18 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// Sets <see cref="WeatherFogScale"/> for an eye <paramref name="height"/> above the ground under it (1 with the ground unknown, not finite).
     /// </summary>
-    public void SetFlightHeight(float height)
+    public void SetFlightHeight(float height) => WeatherFogScale = WeatherFogScaleAt(height);
+
+    /// <summary>
+    /// <see cref="WeatherFogScale"/> for an eye <paramref name="height"/> above the ground under it (1 with the ground unknown, not finite); a
+    /// <c>--no-gpu</c> run's weather effects stop where it is 0, as the renderer's do.
+    /// </summary>
+    public static float WeatherFogScaleAt(float height)
     {
-        if (!float.IsFinite(height))
-        {
-            WeatherFogScale = 1;
-            return;
-        }
+        if (!float.IsFinite(height)) return 1;
+
         float t = Math.Clamp((KenshiCamera.FlightHeight - height) / FlightFogFade, 0, 1);
-        WeatherFogScale = t * t * (3 - 2 * t);
+        return t * t * (3 - 2 * t);
     }
 
     /// <summary>

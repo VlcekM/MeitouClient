@@ -101,7 +101,7 @@ sealed class DuelScenario(GameHost host)
     internal Vector3 DuelStart()
     {
         var spot = host.GameOptions.DuelAt is { } at ? new Vector2(at.X, at.Z) : DuelSpot;
-        _duelSpot = new Vector3(spot.X, host.Gpu.Terrain.HeightAt(spot.X, spot.Y), spot.Y);
+        _duelSpot = new Vector3(spot.X, host.ActiveGround(spot.X, spot.Y), spot.Y);
         var db = host.Scene.Database!;
         _duelRecord = db.OfType(FcsRecordType.Character).FirstOrDefault(r => r.BaseName == DuelRecord)?.StringId
             ?? throw new InvalidOperationException($"--duel: no CHARACTER named '{DuelRecord}' in the game data");

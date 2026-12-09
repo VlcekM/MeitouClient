@@ -390,12 +390,12 @@ sealed class DebugOverlays(GameHost host)
     {
         if (!host.Player.Inspector.InspectorDrawing)
         {
-            if (host.Gpu.InspectorOverlay is { Visible: true } hidden) hidden.Visible = false;
+            if (host.Gpu?.InspectorOverlay is { Visible: true } hidden) hidden.Visible = false;
             _inspectorShown = -1;
             return;
         }
 
-        if (host.Gpu.InspectorOverlay is not { } overlay) return;
+        if (host.Gpu?.InspectorOverlay is not { } overlay) return;
         overlay.Visible = true;
         if (_inspectorShown == host.Player.Inspector.InspectorRevision) return;
         _inspectorShown = host.Player.Inspector.InspectorRevision;

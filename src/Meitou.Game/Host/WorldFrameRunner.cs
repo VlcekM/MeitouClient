@@ -5,7 +5,8 @@ using Meitou.Game.Rendering.Profiling;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// Drives each rendered world frame (mod graphics overrides, clocks, per-frame effects, tick-ahead overlap) and decides dynamic tick-ahead.
+/// Drives each world frame (mod graphics overrides, clocks, per-frame effects, tick-ahead overlap), the host's steps between the world's ticks, and
+/// decides dynamic tick-ahead.
 /// </summary>
 sealed class WorldFrameRunner(GameHost host)
 {
@@ -38,7 +39,7 @@ sealed class WorldFrameRunner(GameHost host)
     {
         double shownSeconds = host.Session.Clock.GameSeconds + host.Session.SimulationAlpha * host.Session.Simulation.TickSeconds;
 
-        if (host.Gpu.Surfaces is { } wetSurfaces) wetSurfaces.Seconds = (float)(shownSeconds % 4096);
+        if (host.Gpu?.Surfaces is { } wetSurfaces) wetSurfaces.Seconds = (float)(shownSeconds % 4096);
 
         return (float)(shownSeconds / 600 % 1e4);
     }
@@ -98,22 +99,23 @@ sealed class WorldFrameRunner(GameHost host)
     }
 
     /// <summary>
-    /// Hands the renderers and the sim's sight this frame's times: the foliage sway, the heat haze, the interior lamps and the weather's time bases.
+    /// Hands the renderers and the sim's sight this frame's times: the foliage sway, the heat haze, the interior lamps and the weather's time bases
+    /// (a <c>--no-gpu</c> run's weather too).
     /// </summary>
-    void FeedFrameClocks()
+    internal void FeedFrameClocks()
     {
         double seconds = host.EffectSeconds;
-        if (host.Gpu.Foliage is { } foliage && host.WorldOptions.Screenshot is null) foliage.SwaySeconds = seconds;
+        if (host.Gpu?.Foliage is { } foliage && host.WorldOptions.Screenshot is null) foliage.SwaySeconds = seconds;
 
         // The heat haze's gameTime: game hours since the start (it stops while paused, as in the game).
-        host.Gpu.GameHours = host.Session.Clock.HoursSinceStart;
+        if (host.Gpu is { } gpu) gpu.GameHours = host.Session.Clock.HoursSinceStart;
 
         // The sim's sight counts the interior lamps the renderer shows (the interiorlamps switch).
-        host.Session.World.Sight.InteriorLampsAllDay = host.Gpu.Lamps?.InteriorAllDay ?? host.WorldOptions.InteriorLamps;
+        host.Session.World.Sight.InteriorLampsAllDay = host.ActiveLamps?.InteriorAllDay ?? host.WorldOptions.InteriorLamps;
 
         // The weather's three time bases: the game day and time of day (the hour DrawFrame passes), the game speed (the last non-zero one while
         // paused) and the paused flag.
-        if (host.Gpu.Weather is { } weather)
+        if (host.ActiveWeather is { } weather)
         {
             var sim = host.Session.Simulation;
             weather.Day = (int)host.Session.Clock.Day;
@@ -165,6 +167,26 @@ sealed class WorldFrameRunner(GameHost host)
         }
 
         if (TickAhead) host.News.NoteAheadTick();
+    }
+
+    #endregion
+
+    #region Between ticks
+
+    /// <summary>
+    /// After the frame's ticks, what the host does between them (the Vulkan and <c>--no-gpu</c> loops): the world's notices, the saves and loads,
+    /// a new game or the main menu, the next stage of a scene load, the navmesh streaming and the player's buildings.
+    /// </summary>
+    internal void StepBetweenTicks(double frameDt)
+    {
+        host.News.Pump();
+        host.Saves.HandleSaves(frameDt);   // a quicksave or quickload asked for by a key, the autosave: between ticks, none in flight
+        host.NewGame.HandleNewGame();
+        host.NewGame.HandleMainMenu();
+        host.Transitions.StepSceneLoad();
+        host.AnimSeconds += frameDt;
+        host.AnimClock = true;
+        host.NavStreamer.UpdateNav();
     }
 
     #endregion

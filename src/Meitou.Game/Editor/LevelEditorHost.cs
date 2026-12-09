@@ -77,7 +77,7 @@ sealed class LevelEditorHost(GameHost host)
                 objects.Levels.ApplyEdit(added.Zone, LevelEdits.ClearedFile(added), LevelEdits.ModName);
                 host.Nav?.LevelChanged(added.Position);
                 host.ActiveLamps?.RemoveRuntime(added.InstanceId);
-                host.Gpu.Particles?.RemoveBuildingEffects(added.InstanceId);
+                host.ActiveEffects?.RemoveBuildingEffects(added.InstanceId);
                 host.Session.World.Commands.Enqueue(new DebugClearBuilding(added.Key) { Tick = host.Session.World.Tick });
             }
             foreach (var cleared in LevelEdits.Cleared)
@@ -88,7 +88,7 @@ sealed class LevelEditorHost(GameHost host)
                 TownPlaced(townBuilder, cleared);
             }
         }
-        foreach (var cleared in LevelEdits.Cleared) host.Gpu.Objects?.SetCleared(cleared, false);
+        foreach (var cleared in LevelEdits.Cleared) host.ObjectSpace?.SetCleared(cleared, false);
         LevelEdits.Forget();
     }
 
@@ -97,7 +97,7 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     TownBuildingBuilder? MakeTownBuilder(WorldObjects objects) =>
         host.PopData is null || host.Scene.Database is not { } database ? null
-            : new TownBuildingBuilder(database, objects.Levels, objects.Layouts, (x, z) => host.Gpu.Terrain.HeightAt((float)x, (float)z));
+            : new TownBuildingBuilder(database, objects.Levels, objects.Layouts, (x, z) => host.ActiveGround((float)x, (float)z));
 
     /// <summary>
     /// The edits a game save holds (<see cref="SaveGame.LevelEdits"/>), applied to the world just loaded as the live edits were: Called once the host
@@ -170,7 +170,7 @@ sealed class LevelEditorHost(GameHost host)
         foreach (var ghost in ghosts)
         {
             var placement = LevelEdits.Add(ghost.Building.Id, ghost.Position, ghost.Rotation,
-                host.Gpu.Terrain.HeightAt(ghost.Position.X, ghost.Position.Z), objects.Levels, PlaceInterior, PlaceExterior);
+                host.ActiveGround(ghost.Position.X, ghost.Position.Z), objects.Levels, PlaceInterior, PlaceExterior);
             ApplyPlaced(objects, placement, ghost.Building.PathMode, townBuilder);
         }
     }
@@ -183,7 +183,7 @@ sealed class LevelEditorHost(GameHost host)
     {
         objects.Levels.ApplyEdit(placement.Zone,
             LevelEdits.PlacedFile(placement, host.Scene.Database?.Find(placement.BuildingId)?.Name ?? placement.BuildingId), LevelEdits.ModName);
-        host.Gpu.Objects?.AddRuntime(placement);
+        host.ObjectSpace?.AddRuntime(placement);
         if (pathMode != 0) host.Nav?.AddRuntimeBuilding(placement);
         else host.Nav?.LevelChanged(placement.Position);
         LightPlaced(objects, placement);
@@ -209,10 +209,10 @@ sealed class LevelEditorHost(GameHost host)
     {
         if (host.Scene.Database is not { } db
                 || BuildingPlacements.Resolve(placement, db, objects.Levels,
-                (x, z) => host.Gpu.Terrain.HeightAt((float)x, (float)z)) is not { } resolved)
+                (x, z) => host.ActiveGround((float)x, (float)z)) is not { } resolved)
             return;
         host.ActiveLamps?.SetRuntime(placement.InstanceId, WorldLights.ForBuilding(db, objects.Levels, resolved, objects.Layouts));
-        host.Gpu.Particles?.SetBuildingEffects(placement.InstanceId, BuildingEffects.ForBuilding(db, objects.Levels, resolved, objects.Layouts));
+        host.ActiveEffects?.SetBuildingEffects(placement.InstanceId, BuildingEffects.ForBuilding(db, objects.Levels, resolved, objects.Layouts));
     }
 
     /// <summary>
@@ -237,17 +237,17 @@ sealed class LevelEditorHost(GameHost host)
                 // Placed in this session: it leaves the level data again (an entry with no target), the renderer and the navmesh.
                 objects.Levels.ApplyEdit(placement.Zone, LevelEdits.ClearedFile(placement), LevelEdits.ModName);
                 // The renderer's and the navmesh's runtime placements are named by the key.
-                host.Gpu.Objects?.RemoveRuntime(placement.Key);
+                host.ObjectSpace?.RemoveRuntime(placement.Key);
                 if (host.Nav is not null && host.Nav.Runtime.All().Any(p => p.Key == placement.Key)) host.Nav.RemoveRuntimeBuilding(placement.Key);
                 else host.Nav?.LevelChanged(placement.Position);
                 host.ActiveLamps?.RemoveRuntime(placement.InstanceId);
-                host.Gpu.Particles?.RemoveBuildingEffects(placement.InstanceId);
+                host.ActiveEffects?.RemoveBuildingEffects(placement.InstanceId);
                 return true;
             case false:
                 // A level building: gone from the level data (the picking, the panel, the lights), hidden in the renderer, and the navmesh zones it
                 // shaped are built again without it.
                 objects.Levels.ApplyEdit(placement.Zone, LevelEdits.ClearedFile(placement), LevelEdits.ModName);
-                host.Gpu.Objects?.SetCleared(placement, true);
+                host.ObjectSpace?.SetCleared(placement, true);
                 host.Nav?.LevelChanged(placement.Position);
                 host.ActiveLamps?.SetRuntime(placement.InstanceId, []);   // replaces the world's lamps of it with none
                 return true;

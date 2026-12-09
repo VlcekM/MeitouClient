@@ -114,7 +114,7 @@ sealed partial class InteriorView
         host.Render.SurfaceHiddenOutside = null;
         host.Render.SurfaceHiddenBuilding = null;
         if (host.Player is { } player) player.Picking.GroundHidden = false;
-        if (host.ActiveObjects is { } objects) objects.HiddenSurfaceBuilding = null;
+        if (host.ObjectSpace is { } objects) objects.HiddenSurfaceBuilding = null;
     }
 
     /// <summary>
@@ -137,7 +137,7 @@ sealed partial class InteriorView
     /// Sets <see cref="SurfaceHiddenAround"/> from the last mod whose held building is currently open in the interior view (viewed, furnished or
     /// held open) and hands it to the renderer and picking.
     /// </summary>
-    void ShowHiddenSurface(Rendering.Objects.WorldObjectRenderer objects)
+    void ShowHiddenSurface(Rendering.Objects.IObjectSpace objects)
     {
         SyncHoldsWorld();
         SurfaceHiddenAround = null;
@@ -179,5 +179,5 @@ sealed partial class InteriorView
     /// <summary>
     /// The building whose hull holds <paramref name="at"/> among the loaded ones, or null.
     /// </summary>
-    internal InteriorVolume? InteriorAt(System.Numerics.Vector3 at) => host.ActiveObjects?.InteriorAt(at, InsideMargin);
+    internal InteriorVolume? InteriorAt(System.Numerics.Vector3 at) => host.ObjectSpace?.InteriorAt(at, InsideMargin);
 }

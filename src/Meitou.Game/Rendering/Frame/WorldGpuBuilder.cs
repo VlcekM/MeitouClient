@@ -21,11 +21,6 @@ namespace Meitou.Game.Rendering.Frame;
 static class WorldGpuBuilder
 {
     /// <summary>
-    /// The weather scheduler's random seed (the default of <c>meitou-tools weather</c>, so the two agree).
-    /// </summary>
-    const int WeatherSeed = 1;
-
-    /// <summary>
     /// The water reflection's range, a multiple of the haze distance (the game's own <c>reflection range</c> is 0.6; the viewer reflects further; the
     /// Tab slider moves it).
     /// </summary>
@@ -241,20 +236,8 @@ static class WorldGpuBuilder
 
         gpu.Sky.LoadWorld(b.Install, skyDb);   // the ambient map and the CONSTANTS exposure band (docs/formats/lighting.md)
 
-        // Created on day 0; WorldWeather replays the schedule up to --day.
-        var world = WeatherWorld.Create(skyDb, b.Install, WeatherSeed, WeatherTime.At(0));
-        gpu.Weather = new WorldWeather(world, skyDb) { Day = o.Day ?? 0 };
-        if (!o.AutoWeather)
-        {
-            if (!world.ForceWeather(o.Weather))
-            {
-                throw new ArgumentException($"no weather named '{o.Weather}'; "
-                    + $"known: {string.Join(", ", SkyWeather.Names(skyDb).Distinct().Take(12))} ...");
-            }
-
-            gpu.Sky.Weather = SkyWeather.Find(skyDb, o.Weather) ?? SkyWeather.Default;
-        }
-        Console.WriteLine($"weather   {(o.AutoWeather ? $"scheduler, seed {WeatherSeed}, from day {o.Day ?? 0}" : $"forced {o.Weather}")}");
+        gpu.Weather = WorldWeather.Create(skyDb, b.Install, o);
+        if (!o.AutoWeather) gpu.Sky.Weather = SkyWeather.Find(skyDb, o.Weather) ?? SkyWeather.Default;
 
         // Wetness, dust and rain for the surface shaders come from the weather state every frame (Draw).
         gpu.Surfaces = new WeatherSurfaces(b.Context, b.Assets);
@@ -293,23 +276,34 @@ static class WorldGpuBuilder
     static void CreateLamps(GpuBuild b, WorldGpu gpu)
     {
         if (b.Scene.Database is not { } lampDb || b.Scene.Heightmap is not { } lampMap) return;
-        var install = b.Install;
-        var levels = new Lazy<(WorldLevelData Levels, BuildingLayouts Layouts)>(() =>
-        {
-            var l = WorldLevelData.Load(install, includeInteriors: true);
-            var layouts = new BuildingLayouts(lampDb, l.Interiors);
-            l.ApplyBuildingSwaps(lampDb, layouts);   // as the scene's objects: a swapped building or piece of furniture brings its own lamps
-            ResidentRuins.Apply(lampDb, l, layouts);
-            return (l, layouts);
-        });
+        var levels = LaidLevels(lampDb, b.Install);
 
         gpu.Lamps = new WorldLamps(b.Context, () => WorldLights.ForWorld(lampDb, levels.Value.Levels, lampMap.HeightAt, levels.Value.Layouts))
         {
             InteriorAllDay = b.Options.InteriorLamps,
         };
-        if (gpu.MakeParticles is not null)
-            gpu.BuildingEffects = Task.Run(() => BuildingEffects.ForWorld(lampDb, levels.Value.Levels, lampMap.HeightAt, levels.Value.Layouts));
+        if (gpu.MakeParticles is not null) gpu.BuildingEffects = ReadBuildingEffects(lampDb, levels, lampMap);
     }
+
+    /// <summary>
+    /// The level data with its building layouts as the scene's objects lay them out, read once on first use: the swaps applied (a swapped building
+    /// or piece of furniture brings its own lamps and effects) and the residents' ruins.
+    /// </summary>
+    internal static Lazy<(WorldLevelData Levels, BuildingLayouts Layouts)> LaidLevels(Data.GameDatabase db, GameInstall install) => new(() =>
+    {
+        var levels = WorldLevelData.Load(install, includeInteriors: true);
+        var layouts = new BuildingLayouts(db, levels.Interiors);
+        levels.ApplyBuildingSwaps(db, layouts);
+        ResidentRuins.Apply(db, levels, layouts);
+        return (levels, layouts);
+    });
+
+    /// <summary>
+    /// The buildings' effects of the whole world (docs/formats/lights.md "Effects on buildings"), read on a worker.
+    /// </summary>
+    internal static Task<List<PlacedEffect>> ReadBuildingEffects(Data.GameDatabase db, Lazy<(WorldLevelData Levels, BuildingLayouts Layouts)> levels,
+        TerrainHeightmap map) =>
+        Task.Run(() => BuildingEffects.ForWorld(db, levels.Value.Levels, map.HeightAt, levels.Value.Layouts));
 
     /// <summary>
     /// The water and its reflection pass, from the files read on a worker (<paramref name="source"/>).

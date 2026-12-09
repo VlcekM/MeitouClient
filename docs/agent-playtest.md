@@ -37,6 +37,7 @@ WAYLAND_DISPLAY= ./MeitouClient --windowed --load "<save folder>" --control-dir 
 | `--exec "cmd; cmd"` (alias `--setup`) | run commands once after the world has loaded and settled; first failing one stops the rest, exit code 3 |
 | `--screenshot-after <s>` [`--screenshot-out <png>`] | after the setup wait s seconds, save one frame, quit; exit 0, 3 setup failed, 4 no picture. Default file `<dir>/shot.png` |
 | `--windowed`, `--headless`, `--low-end` | window / no window (agents only on request) / plain UI |
+| `--no-gpu` | no graphics device at all: no pictures, the pointer only through the channel ([launch options](launch-options.md#without-a-gpu)) |
 Timing seen: window in about 5 s, a save loaded at about 18 s, other characters appear about 300 ticks after load. A game that you started and that gets no answer for 10 minutes while a person is supposed to test: stop it by its pid.
 Which data: a test normally runs on both the modded copy and a clean copy, one after the other, never at once (project rule; record which case shows a result).
 

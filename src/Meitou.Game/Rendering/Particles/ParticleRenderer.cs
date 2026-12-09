@@ -22,7 +22,7 @@ namespace Meitou.Game.Rendering.Particles;
 /// (<see cref="CollectFogVolumes"/>). Nothing is recorded while no unit has a particle and there is no <see cref="Tracers"/> streak, so a clear
 /// weather with no placer in sight draws exactly what it did.
 /// </summary>
-public sealed unsafe class ParticleRenderer : IDisposable
+public sealed unsafe class ParticleRenderer : IEffectGroups, IDisposable
 {
     #region Shaders
 

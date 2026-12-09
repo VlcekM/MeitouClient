@@ -846,7 +846,12 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// The distance within which a character may be drawn this frame (<see cref="DrawDistance"/> plus the margin): the simulation's near radius for
     /// its far cadence.
     /// </summary>
-    public float NearReach => DrawDistance + ReachMargin;
+    public float NearReach => NearReachOf(DrawDistance);
+
+    /// <summary>
+    /// <see cref="NearReach"/> for a draw distance: what the simulation's near radius is in a run without the renderer (<c>--no-gpu</c>).
+    /// </summary>
+    internal static float NearReachOf(float drawDistance) => drawDistance + ReachMargin;
 
     /// <summary>
     /// The planes of the view the characters are shown in this frame (the host sets them before <see cref="Update"/>), for the off-screen rule

@@ -55,6 +55,27 @@ Used by automated playtesting ([agent playtest](agent-playtest.md)); not intende
 | `--screenshot-after <s>` | seconds | none | Waits `s` seconds after setup, saves a screenshot, and exits (`0` ok, `3` setup failed, `4` screenshot failed). |
 | `--screenshot-out <png>` | file path | `<control-dir>/shot.png` or `./meitou-shot.png` | Output file for `--screenshot-after`. |
 
+### Without a GPU
+
+`--no-gpu` (or `MEITOU_NO_GPU=1`) runs the whole game with no graphics device, window or sound (`HeadlessGameLoop`); `--renderer` is ignored.
+No native Vulkan, Metal, GLFW, OpenAL, FreeType or Steam library is loaded (**Verified**: `/proc/<pid>/maps` of a Linux `--no-gpu --new-game`
+run lists none; only their managed wrapper assemblies are mapped).
+
+- Each frame steps what the drawn loops step besides drawing: the world's ticks, saves, loads, a new game and the main menu, the camera rig, the
+  interface's screens and control-tick actions, the code and Lua mods' frames, the interior view, the weather scheduler and the hazards the
+  simulation reads, the effect groups (weather effects, map placers, building effects) and the control channel. Frames run at `--fps-limit`
+  (default 30, `0` uncapped; `--play-bench` uncapped).
+- Buildings: the zones within one zone width (4608 units) of the camera's target and of each player character are laid out on workers as the
+  object renderer lays them out, and kept for their indoor volumes; a runtime building lays its zone out again (once a frame, not for ground
+  items). The interior view, the picks on building floors, the floor ground types and the interiors shown to the simulation are asked of them.
+  The interior view opens the buildings a drawn run opens (**Verified**: in a `--headless` new game `interior-view 0` over 40 of The Hub's
+  buildings opens one Small Shack; in a `--no-gpu` one that shack, the leader ordered into it, a building placed with `place-building` and the
+  same after a quicksave and quickload all show in `state`'s `interior.views`, and none after `clear-building`).
+- Scene changes have no sky arrival and no loading cover wait.
+- No pictures: `--screenshot` and `--benchmark` are refused (exit `2`); the channel's `screenshot` and `--screenshot-after` fail with
+  `--no-gpu draws no picture`; a feedback report is taken without one. `--play-bench` writes its summary with the GPU columns at 0.
+- The pointer moves only through the control channel (`mouse`, `click`, `press`, `release`). The run never writes `meitou.user.json`.
+
 ### Graphics and UI
 
 | Option | Value | Default | What it does |
@@ -148,6 +169,7 @@ When an option maps to a settings row, it overrides that setting for the current
 | `--background` | | off | Shows the window behind the others without taking the focus; it comes forward when the user brings it there (taskbar, Dock icon, Alt/Cmd+Tab), and full screen (or maximising) waits until then. On Linux the window manager may still focus it. On macOS without it, the game takes the focus once at start, and a window the user left while it loads is shown behind the others the same way. |
 | `--hidden-window` | | off | Creates an invisible window (implies `--windowed`) for unattended runs like `--play-bench`. Renders and presents normally. |
 | `--headless` | | off | Runs without a window, swapchain, or audio, rendering offscreen at `--size` (default `1920x1080`, 30 FPS unless `--fps-limit` is set). Designed for the agent channel. Also enabled by `MEITOU_HEADLESS=1`. |
+| `--no-gpu` | | off | Game only: runs without any graphics device ([Without a GPU](#without-a-gpu)). Implies `--headless` and `--no-audio`. Also enabled by `MEITOU_NO_GPU=1`. |
 | `--gpu <n or name>` | number in log.txt's `gpu` list, or a part of the name | the Graphics card setting | Draws on that Vulkan device for this run; a missing or unusable one falls back to the best ([native renderer](renderer-native.md#which-gpu)). |
 | `--monitor <n>` | 1-based index | the Monitor setting | Starts the window and its full screen on monitor `n` (GLFW's order) for this run; a missing one is automatic ([viewer](viewer.md), Alt+Enter). |
 | `--show-keys` | | off | Opens the F10 key list on startup. |
@@ -337,6 +359,7 @@ All environment variables starting with `MEITOU_` are automatically recorded in 
 | `MEITOU_MODS_CFG` | `src/Meitou.Game/Host/Program.cs` | Same as `--mods-cfg <file>` (the CLI flag wins if both are set). |
 | `MEITOU_CONTROL_DIR` | `src/Meitou.Game/DevTools/Agents/AgentChannel.cs` | Same as `--control-dir <dir>` (the CLI flag wins). |
 | `MEITOU_HEADLESS` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--headless`. |
+| `MEITOU_NO_GPU` | `src/Meitou.Game/Rendering/Frame/WorldCommandLine.cs` | `1`: same as `--no-gpu`. |
 | `DYLD_LIBRARY_PATH` | `src/Meitou.Game/Rendering/Gpu/Core/VulkanDevice.cs`, `launcher/Meitou.Launcher/MacSupport.cs` | macOS Vulkan loader search path (set by the launcher). |
 | `SteamAppId` | `src/Meitou.Game/Host/SteamSession.cs` | Steam app ID (set by the launcher on Windows and Linux). |
 | `MEITOU_STEAM_API_PATH` | `src/Meitou.Game/Host/SteamApiLibrary.cs` | Linux: the Steamworks SDK's `libsteam_api.so` or its folder, tried after a copy beside the executable ([launcher](launcher.md#linux-steam-api-library)). |

@@ -1282,14 +1282,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             _hud.ScreenAction += e =>
             {
-                if (e.Action == "save") host.Saves.SaveRequestedFolder = SaveCatalog.SlotFolder(QuickSave.DefaultRoot, e.Text);
-                else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, _hud.Frontend.LoadResetsSquads(e));
-                else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, _hud.Frontend.ImportFlags);
-                else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
-                else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);
-                else if (e.Action == "main-menu") host.NewGame.MainMenuRequested = true;
-                else if (e.Widget == "OptionsButton" && _settings is not null) _settings.Visible = true;
-                else if (e.Widget == "ExitGameButton" || e.Action == "exit") _quit = true;
+                var rest = host.Input.TakeScreenAction(e);
+                if (rest == HostInput.ScreenActionRest.Options && _settings is not null) _settings.Visible = true;
+                else if (rest == HostInput.ScreenActionRest.Exit) _quit = true;
             };
             if (showTitle) _hud.Frontend.ShowTitle();
         }
@@ -2270,11 +2265,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (actions.Pressed(InputAction.ToggleFps)) host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
         if (actions.Pressed(InputAction.CycleProfiler) && host.DebugMenu.Profiler is { } profiler)
             profiler.Showing = (FrameProfiler.Mode)(((int)profiler.Showing + 1) % 3);
-        if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
-        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
-        if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
-        if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
-        host.Modding.PressKeyActions(actions);
+        host.Input.TakeGameActions(actions);
         if (_hud is not null)
         {
             // Panning, or leaving for the free camera, lets go of the character the camera follows; turning and

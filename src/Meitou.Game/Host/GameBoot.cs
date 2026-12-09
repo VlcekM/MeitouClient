@@ -50,29 +50,51 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// </summary>
     internal void Boot(VulkanDisplay display, bool interactive)
     {
+        PrepareStart();
+
+        // The simulation's data (the navmesh system, the towns' homes, the population's data and systems) is read on a worker while the renderer is
+        // made here, a step at a time with a loading frame between the steps (docs/engine.md "Loading").
+        var simulation = Task.Run(() => BootSimulation(StartHeights(), interactive));
+        CreateRenderer(display, interactive);
+
+        host.Loader.LoadingStep("people");
+        var (walkability, systems, constants) = host.Loader.AwaitLoading(simulation);
+
+        host.Loader.LoadingStep("world");
+        CreateSession(host.Gpu.Terrain.HeightAt, walkability, systems, constants);
+        BootPlayer(display.Context, interactive);
+    }
+
+    /// <summary>
+    /// Boots the world without a graphics device (<c>--no-gpu</c>, <see cref="HeadlessGameLoop"/>): the simulation's side of <see cref="Boot"/>,
+    /// the session on the host's ground (<see cref="GameHost.ActiveGround"/>) and the player, with no renderer, loading screen or overlay.
+    /// </summary>
+    internal void BootWithoutGpu()
+    {
+        PrepareStart();
+        var (walkability, systems, constants) = BootSimulation(StartHeights(), interactive: true);
+        SetUpCamera();
+        CreateSession(host.ActiveGround, walkability, systems, constants);
+        BootPlayer(null, interactive: true);
+    }
+
+    /// <summary>
+    /// The start's options before the boot: the weather schedule's first day, and <c>--crowd</c> as the game's simulated characters.
+    /// </summary>
+    void PrepareStart()
+    {
         host.WorldOptions.Day ??= (int)GameClock.DefaultStartDay;   // the weather schedule starts on the clock's first day (--day moves both)
 
         // --crowd in the game: simulated characters (SpawnCrowd), not the viewer's posed harness, which would take the renderer's place.
         host.Sandbox.Crowd = host.WorldOptions.Crowd;
         host.WorldOptions.Crowd = 0;
-
-        // The simulation's data (the navmesh system, the towns' homes, the population's data and systems) is read on a worker while the renderer is
-        // made here, a step at a time with a loading frame between the steps (docs/engine.md "Loading").
-        var simulation = Task.Run(() =>
-        {
-            var grid = new GroundHeights(host.Scene.Window, host.Scene.Coarse, host.Scene.CoarseSize, WorldFrame.CoarseStep,
-                TerrainEditLayer.Shared);
-            return (Grid: grid, Parts: BootSimulation(grid, interactive));
-        });
-        CreateRenderer(display, interactive);
-
-        host.Loader.LoadingStep("people");
-        var (_, (walkability, systems, constants)) = host.Loader.AwaitLoading(simulation);
-
-        host.Loader.LoadingStep("world");
-        CreateSession(host.Gpu.Terrain.HeightAt, walkability, systems, constants);
-        BootPlayer(display, interactive);
     }
+
+    /// <summary>
+    /// The simulation's ground at the start: the scene's window and whole-world grid under the terrain patches (any thread).
+    /// </summary>
+    GroundHeights StartHeights() =>
+        new(host.Scene.Window, host.Scene.Coarse, host.Scene.CoarseSize, WorldFrame.CoarseStep, TerrainEditLayer.Shared);
 
     /// <summary>
     /// Lets the session's world move the characters standing on ground a terrain patch changes (docs/game/terrain-patches.md,
@@ -156,6 +178,14 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         if (host.Gpu.Post is { } vendorPost)
             vendorPost.UpscalerFactory = VendorUpscalers.Factory(context, host.Streamline, host.Ngx);
 
+        SetUpCamera();
+    }
+
+    /// <summary>
+    /// The camera and the render options the command line asks for.
+    /// </summary>
+    void SetUpCamera()
+    {
         (host.Camera, host.Render) = WorldFrame.Setup(host.Scene, host.WorldOptions);
         host.Render.Grid = host.Battle.IsFlat;
     }
@@ -194,8 +224,9 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Session.World.ActionLog = host.ActionLogs.Log;
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
-        if (host.ActiveCharacters is { } nearChars)
-            host.Session.World.NearRadius = nearChars.NearReach;   // every drawn character steps every tick (docs/simulation.md "Far cadence")
+        // Every drawn character steps every tick (docs/simulation.md "Far cadence"); without the renderer, every one it would draw.
+        if (host.ActiveCharacters is { } nearChars) host.Session.World.NearRadius = nearChars.NearReach;
+        else if (host.Gpu is null) host.Session.World.NearRadius = CharacterRenderer.NearReachOf(GameplaySettings.NpcRange(host.Install));
     }
 
     /// <summary>
@@ -245,14 +276,14 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// The rest of <see cref="Boot"/> once the session exists: bindings, the player's interface, the start (a new game's squad, the sandbox, the
     /// duel), the camera, a <c>--load</c> save.
     /// </summary>
-    void BootPlayer(VulkanDisplay display, bool interactive)
+    void BootPlayer(GpuContext? context, bool interactive)
     {
-        var context = display.Context;
         var target = host.Camera.Target;
         MigrateBindings();
 
         host.Loader.LoadingStep("interface");
-        CreatePlayer(context);
+        CreatePlayer();
+        if (context is not null) CreatePlayerOverlays(context);
         ConnectPicking();
         host.InterfaceServices.Configure(host.Player);
         host.Player.LevelEditorPanel.LevelHost = host.LevelEditorHost.MakeLevelEditorServices();
@@ -262,11 +293,11 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         target = PlaceStart(target, interactive);
 
         host.Loader.LoadingStep("characters");
-        CreateCharacterRenderer(context);
+        if (context is not null) CreateCharacterRenderer(context);
         PlaceCamera(target);
         LoadStartSave(interactive);
 
-        if (interactive)
+        if (interactive && context is not null)
         {
             host.Loader.LoadingStep("finishing");
             WorldFrame.FinishLoading(context);
@@ -318,12 +349,14 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     bool BoundOnlyTo(InputAction action, Binding binding) => host.Session.Bindings.Get(action).SequenceEqual([binding]);
 
     /// <summary>
-    /// Makes the player's interface with the config's settings, and the overlays it draws with.
+    /// Makes the player's interface with the config's settings.
     /// </summary>
-    void CreatePlayer(GpuContext context)
+    void CreatePlayer()
     {
         // Picks against the drawn terrain (the streamed fine window): the boot window's heights fall back to a 144-unit grid away from the start.
-        host.Player = new PlayerInterface(host.Session, host.Gpu.Terrain.HeightAt, host.Characters.DrawnPosition);
+        // Without the renderer, the host's ground (the whole heightmap, --no-gpu).
+        Func<float, float, float> pickGround = host.Gpu is null ? host.ActiveGround : host.Gpu.Terrain.HeightAt;
+        host.Player = new PlayerInterface(host.Session, pickGround, host.Characters.DrawnPosition);
         host.Player.LoadUi(host.GameOptions.UiMode ?? host.Config.UiMode, host.Assets.Find);
         host.Player.MeitouMainMenu = host.GameOptions.MeitouMainMenu ?? host.Config.MeitouMainMenu;
         host.Player.SpeedUnit = host.Config.SpeedUnit;
@@ -339,17 +372,20 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.FixFloaterRange = host.Config.FixFloaterRange;
         host.Player.FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow;
         host.Player.FeedbackButtonInPlay = host.Config.FeedbackButton;
-        host.Player.MemoryWarning.GuardActive = () => host.Gpu.Guard?.Active == true;
+        host.Player.MemoryWarning.GuardActive = () => host.Gpu?.Guard?.Active == true;
         host.Player.MemoryWarning.Enabled = host.Config.MemoryWarning;
         host.Player.Frontend.FixLoadButton = host.Config.FixLoadButton;
         host.Player.BuildingSelection.DeselectBuildings = host.Config.DeselectBuildings;
         host.Player.InventoryWindows.RotateItems = host.Config.RotateItems;
         host.Player.InventoryWindows.AutoOpenBags = host.Config.AutoOpenBags;
         GearBlood.KeptStains = host.Config.KeptStains;
+    }
 
-        // The region (BIOME_GROUP) under a point, for the biome banner.
-        host.Player.BiomeBanner.RegionAt = (x, z) => host.Gpu.Weather?.World.RegionAt(x, z).Def is { } def ? (def.StringId, def.Name) : null;
-
+    /// <summary>
+    /// The overlays the player's interface draws with: the markers, the blood and trails, the outlines and the navmesh views.
+    /// </summary>
+    void CreatePlayerOverlays(GpuContext context)
+    {
         host.Player.Markers = host.Gpu.Markers ??= MarkerRenderer.Create(context, host.Assets.Find);
         host.BloodDecals.SetUpBlood(context);
         host.Trails.SetUpTrails(context);
@@ -365,23 +401,23 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// </summary>
     void ConnectPicking()
     {
-        host.Player.Picking.MeshHit = (id, origin, direction) => host.Gpu.Characters?.RayHit(host.Characters.DrawKey(id), origin, direction);
+        host.Player.Picking.MeshHit = (id, origin, direction) => host.ActiveCharacters?.RayHit(host.Characters.DrawKey(id), origin, direction);
         host.Player.Picking.BuildingMoveHit = (origin, direction, distance) =>
-            host.Gpu.Objects?.MoveHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
-        host.Player.Picking.CutGroundReach = (origin, direction, ground) => host.Gpu.Objects?.CutGroundReach(origin, direction, ground);
+            host.ObjectSpace?.MoveHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
+        host.Player.Picking.CutGroundReach = (origin, direction, ground) => host.ActiveObjects?.CutGroundReach(origin, direction, ground);
         host.Player.Picking.SurfaceMoveHit = host.Interiors.SurfaceMoveHit;
         host.Player.Picking.CarrierHidden = host.Interiors.Carriers.Hides;
         host.Player.Picking.InteriorFaceHit = (origin, direction, distance) =>
-            host.Gpu.Objects?.FaceHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
-        host.Player.Picking.HasRooms = key => host.Gpu.Objects?.InteriorFor(key) is not null;
+            host.ObjectSpace?.FaceHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
+        host.Player.Picking.HasRooms = key => host.ObjectSpace?.InteriorFor(key) is not null;
         host.Player.Picking.SurfaceBelow = host.Interiors.SurfaceBelow;
         host.Player.Picking.ClosedBuildingHit = (origin, direction, distance, drawn) =>
-            host.Gpu.Objects?.ClosedBuildingHit(origin, direction, distance, drawn);
-        host.Player.Picking.ShownInteriorHit = (origin, direction, distance) => host.Gpu.Objects?.ShownInteriorHit(origin, direction, distance);
+            host.ActiveObjects?.ClosedBuildingHit(origin, direction, distance, drawn);
+        host.Player.Picking.ShownInteriorHit = (origin, direction, distance) => host.ObjectSpace?.ShownInteriorHit(origin, direction, distance);
 
         host.Player.Floor = (() => host.Interiors.ViewedFloorValue, host.Interiors.StepFloor);
         host.Player.StealthView.HiddenInWorld = host.Interiors.HiddenIndoors.Contains;
-        host.Player.StealthView.DrawnHead = id => host.Gpu.Characters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
+        host.Player.StealthView.DrawnHead = id => host.ActiveCharacters?.BonePosition(host.Characters.DrawKey(id), "Bip01 Head");
         host.Player.Furniture.AboveViewedFloor = host.Interiors.AboveViewedFloor;
         host.Player.Furniture.FloorAboveViewed = host.Interiors.FloorAboveViewed;
         host.Player.Furniture.CarrierSiteHidden = host.Interiors.Carriers.Sites.Contains;

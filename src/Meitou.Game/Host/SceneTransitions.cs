@@ -180,8 +180,9 @@ sealed class SceneTransitions(GameHost host)
 
         host.DebugMenu.DebugMenuOpen = false;
         ActiveSceneLoad = new() { From = host.Session.World };
-        bool flies = mainMenuTransition ? host.Player.MeitouMainMenu && host.Config.MainMenuTransitions
-            : host.Player.UiMode == UiMode.Meitou && host.Config.InGameTransitions;
+        // The sky arrival is a picture: a run without one (--no-gpu) loads at once.
+        bool flies = host.Gpu is not null && (mainMenuTransition ? host.Player.MeitouMainMenu && host.Config.MainMenuTransitions
+            : host.Player.UiMode == UiMode.Meitou && host.Config.InGameTransitions);
         if (flies)
             SkyArrival = new(host.Camera,
                 PresentationHour ?? (host.TitleScreen.TitleVisible ? host.TitleScreen.TitleHour : (float)host.Session.Clock.HourOfDay),
@@ -246,7 +247,7 @@ sealed class SceneTransitions(GameHost host)
     /// </summary>
     internal void BeginWarm()
     {
-        if (host.Gpu.Characters is { } characters) characters.LoadingFocus = null;   // an earlier warm-up cut short may have left it
+        if (host.ActiveCharacters is { } characters) characters.LoadingFocus = null;   // an earlier warm-up cut short may have left it
         if (host.Loader.Screen is null)
         {
             SkyArrival?.Arrive();
@@ -282,7 +283,7 @@ sealed class SceneTransitions(GameHost host)
         {
             if (host.Loader.Screen is { SplashPlaying: true }) return;
             Warming = false;
-            if (host.Gpu.Characters is { } titleCharacters) titleCharacters.LoadingFocus = null;
+            if (host.ActiveCharacters is { } titleCharacters) titleCharacters.LoadingFocus = null;
             host.Loader.Screen?.Finish();
             host.Loader.ReportLoading("the Faithful title shows");
             return;
@@ -293,19 +294,20 @@ sealed class SceneTransitions(GameHost host)
         // A game's view waits for the characters round the camera's focus only (CharacterRenderer.LoadingFocus); the rest are prepared once the
         // screen lifts.
         var focus = host.Session.Camera.Current.Target;
-        if (!host.TitleScreen.TitleVisible && host.Gpu.Characters is { } near) near.LoadingFocus = new Vector2(focus.X, focus.Z);
-        bool charactersReady = host.Gpu.Characters is not { } characters || !characters.ContentPending &&
+        if (!host.TitleScreen.TitleVisible && host.ActiveCharacters is { } near) near.LoadingFocus = new Vector2(focus.X, focus.Z);
+        bool charactersReady = host.ActiveCharacters is not { } characters || !characters.ContentPending &&
             !host.Session.CurrentSnapshot.Characters.Any(c => AwaitsLook(c, characters));
         bool sceneReady = host.TitleScreen.TitleVisible ? host.TitleScreen.TitleSceneReady : populationReady && charactersReady &&
-            host.Gpu.Streamer is not { Idle: false } && !(host.Gpu.Objects?.LoadingPending > 0) && !(host.Gpu.Foliage?.LoadingPending > 0);
-        _guardSeconds = host.Gpu.Guard is { Pressure: true } ? _guardSeconds + seconds : 0;
+            host.Gpu?.Streamer is not { Idle: false } && !(host.Gpu?.Objects?.LoadingPending > 0) && !(host.Gpu?.Foliage?.LoadingPending > 0);
+        var guard = host.Gpu?.Guard;
+        _guardSeconds = guard is { Pressure: true } ? _guardSeconds + seconds : 0;
         if (!sceneReady && _guardSeconds >= GuardWait && (host.TitleScreen.TitleVisible || populationReady))
         {
             sceneReady = true;
             if (_guardSeconds - seconds < GuardWait)
             {
-                Console.WriteLine($"loading   stopped waiting for content held back by memory pressure (VramGuard, {host.Gpu.Guard!.Fraction * 100:0}% "
-                    + $"of the {host.Gpu.Guard.BudgetBytes / 1048576} MB budget)");
+                Console.WriteLine($"loading   stopped waiting for content held back by memory pressure (VramGuard, {guard!.Fraction * 100:0}% "
+                    + $"of the {guard.BudgetBytes / 1048576} MB budget)");
             }
         }
         if (host.CharacterEditor.PendingCreation is not null && !host.TitleScreen.TitleVisible && charactersReady)
@@ -313,7 +315,7 @@ sealed class SceneTransitions(GameHost host)
             // A new game shows the character editor before the world: the loading screen lifts once the squad is drawable, no sky arrival, and the
             // world's own warm-up runs when the editor closes (ResumeAfterCreation).
             (Warming, SkyArrival, PresentationHour) = (false, null, null);
-            if (host.Gpu.Characters is { } editorCharacters) editorCharacters.LoadingFocus = null;
+            if (host.ActiveCharacters is { } editorCharacters) editorCharacters.LoadingFocus = null;
             host.Loader.Screen?.Finish();
             host.Loader.ReportLoading($"the squad was ready in {_warmSeconds:0.0} s; the editor opens first");
             return;
@@ -340,7 +342,7 @@ sealed class SceneTransitions(GameHost host)
         // A machine that cannot draw the view at the smooth pace is let in after WarmLimit seconds of ready content, on the title as in play.
         if ((host.TitleScreen.TitleVisible ? SmoothSeconds < TitleSmoothRun : SmoothSeconds < SmoothRun) && ReadySeconds < WarmLimit) return;
         Warming = false;
-        if (host.Gpu.Characters is { } world) world.LoadingFocus = null;
+        if (host.ActiveCharacters is { } world) world.LoadingFocus = null;
         host.Loader.Screen?.Finish();
         SkyArrival?.Arrive();
         host.Loader.ReportLoading($"the view warmed up in {_warmSeconds:0.0} s");
@@ -396,25 +398,25 @@ sealed class SceneTransitions(GameHost host)
     void ReportPreparing(bool populationReady, bool charactersReady)
     {
         _nextWarmReport = _warmSeconds + 5;
-        int pendingLooks = host.Gpu.Characters is { } characterRenderer
+        int pendingLooks = host.ActiveCharacters is { } characterRenderer
             ? host.TitleScreen.TitleVisible ? characterRenderer.PendingLoads
                 : host.Session.CurrentSnapshot.Characters.Count(c => AwaitsLook(c, characterRenderer))
             : 0;
         bool charactersDone = host.TitleScreen.TitleVisible ? host.TitleScreen.TitleCharactersReady : charactersReady;
         Console.WriteLine($"loading   {(host.TitleScreen.TitleVisible ? "menu" : "game")} still preparing: "
-            + $"terrain {(host.Gpu.Streamer?.Idle == false ? "pending" : "ready")}, "
-            + $"objects {host.Gpu.Objects?.LoadingPending ?? 0}{(host.Gpu.Objects is { LoadingPending: > 0 } po ? $" ({po.PendingDetail})" : "")}, "
-            + $"foliage {host.Gpu.Foliage?.LoadingPending ?? 0}{(host.Gpu.Foliage is { LoadingPending: > 0 } pf ? $" ({pf.PendingDetail})" : "")}, "
+            + $"terrain {(host.Gpu?.Streamer?.Idle == false ? "pending" : "ready")}, "
+            + $"objects {host.Gpu?.Objects?.LoadingPending ?? 0}{(host.Gpu?.Objects is { LoadingPending: > 0 } po ? $" ({po.PendingDetail})" : "")}, "
+            + $"foliage {host.Gpu?.Foliage?.LoadingPending ?? 0}{(host.Gpu?.Foliage is { LoadingPending: > 0 } pf ? $" ({pf.PendingDetail})" : "")}, "
             + $"population {(populationReady ? "ready" : "pending")}, "
-            + $"characters {(charactersDone ? "ready" : $"pending ({pendingLooks} looks; {host.Gpu.Characters?.PendingLoads ?? 0} assets/textures)")}, "
+            + $"characters {(charactersDone ? "ready" : $"pending ({pendingLooks} looks; {host.ActiveCharacters?.PendingLoads ?? 0} assets/textures)")}, "
             + $"streaming {BackgroundWork.Describe()}, "
-            + $"guard {(host.Gpu.Guard is { } gd ? $"{gd.Fraction:0.00} pressure {gd.Pressure}" : "-")}");
+            + $"guard {(host.Gpu?.Guard is { } gd ? $"{gd.Fraction:0.00} pressure {gd.Pressure}" : "-")}");
     }
 
     /// <summary>
     /// Whether a character is one the loading screen waits for (within the renderer's <see cref="CharacterRenderer.LoadingReach"/> of its focus).
     /// </summary>
-    bool InLoadingReach(CharacterSnapshot c) => host.Gpu.Characters is not { LoadingFocus: { } f } r
+    bool InLoadingReach(CharacterSnapshot c) => host.ActiveCharacters is not { LoadingFocus: { } f } r
         || Vector2.DistanceSquared(new Vector2(c.Position.X, c.Position.Z), f) <= r.LoadingReach * r.LoadingReach;
 
     /// <summary>

@@ -1,14 +1,69 @@
 using System.Numerics;
+using Meitou.Data.Save;
+using Meitou.Game.Ui;
+using Meitou.Simulation.Saving;
 using EngineButton = Meitou.Game.Host.Input.MouseButton;
 
 namespace Meitou.Game.Host.Input;
 
 /// <summary>
-/// Input helpers shared by the Vulkan (<see cref="GameLoop"/>) and Metal (<see cref="MetalGameLoop"/>) loops: camera input, orbit/highlight holds,
-/// remapped interface mouse buttons and pointer pinning.
+/// Input helpers shared by the Vulkan (<see cref="GameLoop"/>), Metal (<see cref="MetalGameLoop"/>) and <c>--no-gpu</c>
+/// (<see cref="HeadlessGameLoop"/>) loops: camera input, orbit/highlight holds, remapped interface mouse buttons, pointer pinning, and the screens'
+/// and the control tick's game actions.
 /// </summary>
 sealed class HostInput(GameHost host)
 {
+    /// <summary>
+    /// What a game screen's action leaves to the loop (<see cref="TakeScreenAction"/>).
+    /// </summary>
+    internal enum ScreenActionRest
+    {
+        /// <summary>
+        /// Nothing: the host took it, or it is not a host action.
+        /// </summary>
+        None,
+
+        /// <summary>
+        /// The options button: the loop's settings panel opens.
+        /// </summary>
+        Options,
+
+        /// <summary>
+        /// The exit button: the run ends.
+        /// </summary>
+        Exit,
+    }
+
+    /// <summary>
+    /// An action of the game's screens, the host's part: save, load, import and new game requests, the feedback form and the main menu; the
+    /// options and exit buttons are left to the loop.
+    /// </summary>
+    internal ScreenActionRest TakeScreenAction(MyGuiEvent e)
+    {
+        if (e.Action == "save") host.Saves.SaveRequestedFolder = SaveCatalog.SlotFolder(QuickSave.DefaultRoot, e.Text);
+        else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, host.Player.Frontend.LoadResetsSquads(e));
+        else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, host.Player.Frontend.ImportFlags);
+        else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
+        else if (e.Action.StartsWith("feedback-", StringComparison.Ordinal)) host.FeedbackCapture.FeedbackAction(e);
+        else if (e.Action == "main-menu") host.NewGame.MainMenuRequested = true;
+        else if (e.Widget == "OptionsButton") return ScreenActionRest.Options;
+        else if (e.Widget == "ExitGameButton" || e.Action == "exit") return ScreenActionRest.Exit;
+        return ScreenActionRest.None;
+    }
+
+    /// <summary>
+    /// After a control tick, its game actions every loop takes: quicksave and quickload, the viewed floor's keys and the code mods' key actions.
+    /// </summary>
+    internal void TakeGameActions(ActionState actions)
+    {
+        if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
+        if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
+        // PageUp / PageDown step the viewed floor in the strategy camera: in the free camera and on a held one the cinema takes them for the lens.
+        if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
+        if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
+        host.Modding.PressKeyActions(actions);
+    }
+
     /// <summary>
     /// The player moved, turned, zoomed or switched the camera this tick (what hands a camera the cinema left back to the rig).
     /// </summary>

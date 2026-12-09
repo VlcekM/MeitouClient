@@ -147,7 +147,7 @@ sealed class ModMeshHost
             _made[key] = made = built;
         }
 
-        var poses = host.Gpu.Objects?.Joints.Turrets;
+        var poses = host.Gpu?.Objects?.Joints.Turrets;
         var pose = turret is not null && poses is not null && poses.TryGetValue(turret, out var found) ? found : null;
         _transforms.Clear();
         for (int i = 0; i < made.Meshes.Length; i++) _transforms.Add(Turned(made.Meshes[i].Transform, made.Joints[i], pose) * transform);
@@ -163,7 +163,7 @@ sealed class ModMeshHost
     {
         if (_drawn.Count == 0 && _before.Count == 0 || Host is not { } host) return;
 
-        host.Gpu.Objects?.Moving.Keep(_drawn);
+        host.Gpu?.Objects?.Moving.Keep(_drawn);
         foreach (var key in _before)
         {
             if (_drawn.Contains(key)) continue;
@@ -185,12 +185,12 @@ sealed class ModMeshHost
     {
         _drawn.Add(key);
         var host = Host!;
-        if (host.Gpu.Objects is { } objects)
+        if (host.Gpu?.Objects is { } objects)
         {
             objects.Moving.Set(key, made.Meshes, _transforms, carrier);
             objects.Moving.Tint(key, tint);
         }
-        else if (host.Gpu.Debris is { } debris && !(carrier is { } on && host.Interiors.Carriers.Hides(on))) Loose(host, key, made, debris);
+        else if (host.Gpu?.Debris is { } debris && !(carrier is { } on && host.Interiors.Carriers.Hides(on))) Loose(host, key, made, debris);
     }
 
     /// <summary>

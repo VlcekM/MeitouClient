@@ -28,5 +28,5 @@ sealed class HostGroundTypes(GameHost host, GameDatabase db) : IGroundTypes
     /// The building floor's material at the point, or null when no building's floor is known there yet.
     /// </summary>
     public GroundType? Building(Vector3 point, bool inside) =>
-        host.ActiveObjects?.FloorMaterialUnder(point, inside) is >= 0 and <= (int)GroundType.Dirt and var type ? (GroundType)type : null;
+        host.ObjectSpace?.FloorMaterialUnder(point, inside) is >= 0 and <= (int)GroundType.Dirt and var type ? (GroundType)type : null;
 }

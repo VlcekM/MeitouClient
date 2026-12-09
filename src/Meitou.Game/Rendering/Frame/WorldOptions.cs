@@ -609,6 +609,13 @@ sealed class WorldOptions
     public bool Headless;
 
     /// <summary>
+    /// The game without a graphics device (<c>--no-gpu</c> or <c>MEITOU_NO_GPU=1</c>; implies <see cref="Headless"/> and <see cref="NoAudio"/>): no
+    /// Vulkan, Metal, window or sound is loaded and no texture, mesh or shader is read; the world, the mods, the saves, the interface's controls and
+    /// the control channel run on the CPU alone (docs/launch-options.md "Without a GPU").
+    /// </summary>
+    public bool NoGpu;
+
+    /// <summary>
     /// Offscreen pictures: seconds the grass sway advances every frame (tests the grass motion under a temporal upscaler; 0 holds it still).
     /// </summary>
     public float SwayStep;

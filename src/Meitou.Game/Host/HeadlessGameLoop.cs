@@ -1,0 +1,435 @@
+using System.Diagnostics;
+using System.Numerics;
+using Meitou.Game.DevTools;
+using Meitou.Game.Host.Input;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Game.Rendering.Objects;
+using Meitou.Game.Rendering.Particles;
+using Meitou.Game.Rendering.Profiling;
+using Meitou.Game.Rendering.Sky;
+using Meitou.Game.Ui;
+using Meitou.Simulation.Session;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// The game loop without a graphics device (<c>--no-gpu</c>, docs/launch-options.md "Without a GPU"): the world boots on the CPU
+/// (<see cref="GameBoot.BootWithoutGpu"/>) and each frame steps what the rendered loops step besides drawing: the world's ticks and what follows them,
+/// the camera rig, the interface's controls, the code and Lua mods' frames, the weather and hazards the simulation reads, the interior view and the
+/// control channel. No Vulkan, Metal, window or sound is loaded; frames run at the frame limit (30 unless <c>--fps-limit</c>, 0 uncapped).
+/// </summary>
+sealed class HeadlessGameLoop(GameHost host)
+{
+    #region Run
+
+    /// <summary>
+    /// The frame rate without <c>--fps-limit</c>: the control tick's.
+    /// </summary>
+    const int DefaultFpsLimit = 30;
+
+    /// <summary>
+    /// The frame limit (0: uncapped).
+    /// </summary>
+    int _fpsLimit;
+
+    /// <summary>
+    /// The run's clock, from the first frame.
+    /// </summary>
+    readonly Stopwatch _clock = new();
+
+    /// <summary>
+    /// The clock's seconds at the last frame.
+    /// </summary>
+    double _last;
+
+    /// <summary>
+    /// The frames stepped.
+    /// </summary>
+    long _frames;
+
+    /// <summary>
+    /// The world's effect groups (null with <c>--no-particles</c>, as the renderer's).
+    /// </summary>
+    HeadlessEffects? _effects;
+
+    /// <summary>
+    /// The world's buildings (null with <c>--no-objects</c>, as the renderer's).
+    /// </summary>
+    HeadlessObjects? _objects;
+
+    /// <summary>
+    /// The points <see cref="_objects"/> lays out zones around (the camera's target, the player's characters), refilled each frame.
+    /// </summary>
+    readonly List<Vector3> _objectPoints = [];
+
+    /// <summary>
+    /// The run ends after this frame (the exit button, Esc, the script's end).
+    /// </summary>
+    bool _quit;
+
+    /// <summary>
+    /// Boots the world, connects the interface and the control channel, then steps frames until the run ends; returns the exit code.
+    /// </summary>
+    internal int Run()
+    {
+        if (LoadWorld() is { } exit) return exit;
+
+        ConnectInterface();
+        host.AgentChannel.InitControl();
+        ConnectPlayBench();
+        _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
+        Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
+            + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
+
+        _clock.Start();
+        while (!_quit && Frame()) { }
+
+        ShutDown();
+        return host.AgentChannel.ControlExitCode;
+    }
+
+    /// <summary>
+    /// The scene, the weather, the ground and the boot; the exit code when the run ends here (the scene could not be read), else null.
+    /// </summary>
+    int? LoadWorld()
+    {
+        // The game's methods compiled ahead (with code mods: once they are initialized), as the rendered loops do.
+        if (!host.GameOptions.NoPrecompile) host.Modding.StartWarmup();
+        if (host.LoadScene is { } readScene)
+        {
+            if (readScene() is not { } scene) return 1;
+            host.Scene = host.OwnedScene = scene;
+        }
+
+        // The whole heightmap under the patches is the ground the picks and the session stand on (the renderers stream a window of it).
+        var weather = host.Scene.Database is { } db ? WorldWeather.Create(db, host.Install, host.WorldOptions) : null;
+        var effects = host.WorldOptions.NoParticles ? null : HeadlessEffects.Create(host.Install, host.Assets, host.Scene, host.Scene.GroundAt, weather);
+        var objects = host.Scene.Objects is { } placed ? new HeadlessObjects(placed) : null;
+        host.KeepCpuWorld(weather, host.Scene.GroundAt, effects, objects);
+        (_effects, _objects) = (effects, objects);
+        host.BootHost.BootWithoutGpu();
+        host.Transitions.BeginWarm();
+        return null;
+    }
+
+    /// <summary>
+    /// The interface's settings from the config, its screens' actions, the control tick's actions and a clipboard of the run's own.
+    /// </summary>
+    void ConnectInterface()
+    {
+        SettingsLink.ApplyUserConfig(host, host.Player);
+        host.Player.ScreenAction += OnScreenAction;
+        host.Session.Ticked += OnTicked;
+
+        string? clipboard = null;
+        host.Player.ClipboardRead = () => clipboard;
+        host.Player.ClipboardWrite = text => clipboard = text;
+    }
+
+    /// <summary>
+    /// The play benchmark's description of the run and its video memory: none without a device.
+    /// </summary>
+    void ConnectPlayBench()
+    {
+        host.PlayBench.RunDescription = () => $"no GPU (--no-gpu), frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}";
+        host.PlayBench.VideoMemoryMb = () => double.NaN;
+    }
+
+    /// <summary>
+    /// An action of the game's screens: the host takes it; the exit button ends the run (there is no settings panel to open).
+    /// </summary>
+    void OnScreenAction(MyGuiEvent e)
+    {
+        if (host.Input.TakeScreenAction(e) == HostInput.ScreenActionRest.Exit) _quit = true;
+    }
+
+    /// <summary>
+    /// After each control tick, its game actions; Esc ends the run as in the Vulkan loop (not in the duel), and panning lets go of the followed
+    /// character.
+    /// </summary>
+    void OnTicked(ActionState actions)
+    {
+        if (actions.Pressed(InputAction.Quit) && !host.Duel.IsDuel && host.GameOptions.TerrainSandbox is null) _quit = true;
+        if (actions.Held(InputAction.MoveForward) || actions.Held(InputAction.MoveBack) || actions.Held(InputAction.MoveLeft)
+            || actions.Held(InputAction.MoveRight) || actions.Pressed(InputAction.ToggleFreeCamera)) host.Player.Follow = null;
+        host.Input.TakeGameActions(actions);
+    }
+
+    /// <summary>
+    /// The play bench's report, the save in flight and the run's logs; the settings are left as they were (the run changes none).
+    /// </summary>
+    void ShutDown()
+    {
+        host.PlayBench.WritePlayBench(new(host.WorldOptions.Width, host.WorldOptions.Height));
+        // A save still being written finishes before the game closes, as in the rendered loops.
+        try
+        {
+            host.Saves.SaveWrite?.Wait();
+        }
+        catch (AggregateException)
+        {
+        }
+
+        if (SpikeLog.Enabled) SpikeLog.PrintSummary();
+        host.Player.DisposeUi();
+        double seconds = Math.Max(_clock.Elapsed.TotalSeconds, 1e-3);
+        Console.WriteLine($"no-gpu    {_frames} frames in {seconds:0.0} s: {_frames / seconds:0} fps on average, "
+            + $"{host.Session.Simulation.TotalTicks} simulation ticks, game time {host.Session.Clock.TimeText}");
+    }
+
+    #endregion
+
+    #region Frame
+
+    /// <summary>
+    /// One frame: the time, the world's ticks, the camera, the control channel and the pointer, the world's per-frame feeds and the interface;
+    /// false ends the run.
+    /// </summary>
+    bool Frame()
+    {
+        Rendering.Frame.FrameTick.Advance();
+        host.PlayBench.BenchLap(PlayBench.BenchTail);
+        if (host.DevConsoleHost.ControlQuit) return false;
+
+        double now = _clock.Elapsed.TotalSeconds, dt = now - _last;
+        _last = now;
+        long work = Stopwatch.GetTimestamp();
+        if (!BeginFrameTime(dt)) return false;
+
+        AdvanceWorld(dt);
+        MoveCamera();
+        host.AgentChannel.PollControl();
+        StepPointer();
+        UpdateWorldFeeds();
+        UpdateInterface();
+        RefusePictures();
+        host.PlayBench.PlayBenchRendered(Stopwatch.GetElapsedTime(work).TotalMilliseconds, 0);
+        _frames++;
+
+        if (host.GameOptions.QuitAfter is { } quitAfter && now >= quitAfter) return false;
+        if (_fpsLimit > 0) GameLoop.Limit(_clock, now, 1.0 / _fpsLimit);
+        return true;
+    }
+
+    /// <summary>
+    /// The frame's time for the scene loads, the scenarios and the play benchmark; false once the benchmark's script is done.
+    /// </summary>
+    bool BeginFrameTime(double dt)
+    {
+        // A covered frame lets a scene load's next stage run (nothing is drawn under the cover here).
+        if (host.Transitions.Covered) host.Transitions.CoveredFrame(dt);
+        host.Transitions.AdvanceSkyArrival(dt);
+        host.Duel.DuelFrame(false);
+        host.Battle.BattleFrame();
+
+        bool goesOn = host.PlayBench.PlayBenchFrame(dt, null);
+        host.PlayBench.BenchLap(0);
+        return goesOn;
+    }
+
+    /// <summary>
+    /// The world's ticks for the frame, then what follows them between ticks: news, saves, loads, the navmesh and the buildings.
+    /// </summary>
+    void AdvanceWorld(double dt)
+    {
+        long started = Stopwatch.GetTimestamp();
+        host.Session.Camera.Strategy.EdgePointer = null;   // no window edge to scroll at
+        host.CameraSync.UpdateCameraLeash(false);
+        host.Session.World.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+        host.CameraSync.UpdateLoadingPause();
+
+        if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
+
+        host.Duel.DuelHoldClock();
+        double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        host.AdvanceTotal += ms;
+        host.PlayBench.PlayBenchUpdated(ms);
+        host.PlayBench.BenchLap(1);
+        host.FrameRunner.StepBetweenTicks(dt);
+        host.BuildingSync.UpdateBuildings();
+        host.PlayBench.BenchLap(2);
+    }
+
+    /// <summary>
+    /// The camera: the rig's, a timed control-channel move, the scenes that place it themselves (the sandbox, the editor, the title), then the
+    /// focus and the view the streaming and the simulation's far cadence read.
+    /// </summary>
+    void MoveCamera()
+    {
+        host.AgentWorld.ControlCameraMoveTick();
+        host.CameraSync.ApplyCamera(host.Session.CameraAt());
+        host.Session.ViewEye = null;
+        host.Session.StorageLevelsApply = host.Player.UiMode == Data.Ui.UiMode.Meitou;   // the storages' own levels are the Meitou UI's
+
+        host.CameraSync.SendFocus();
+        host.Sandbox.SandboxFollowCamera();
+        host.Sandbox.FollowCamera();
+        host.CharacterEditor.EditorCamera();
+        host.CharacterEditor.OpenPendingEditor();
+        host.CharacterEditor.ResumeAfterCreation();
+        host.TitleScreen.ApplyTitleCamera();
+
+        int width = host.WorldOptions.Width, height = host.WorldOptions.Height;
+        host.CameraSync.ViewAspect = width / (float)Math.Max(height, 1);
+        host.CameraSync.SendView();
+        host.CameraSync.UpdateView(width, height);
+        host.PlayBench.BenchLap(3);
+    }
+
+    /// <summary>
+    /// What the world reads from the host each frame besides its ticks, in the rendered frame's order: the buildings near the camera and the
+    /// player's characters, the interior view (the buildings it shows the simulation), the weather's clocks, the code and Lua mods' frames, the weather and hazards the simulation reads (<see cref="WeatherFeed"/>),
+    /// then the weather scheduler and the effect groups stepped, as the world's draw steps them.
+    /// </summary>
+    void UpdateWorldFeeds()
+    {
+        if (host.TitleScreen.TitleVisible || host.Player.CharacterEditor.EditorOpen) return;
+
+        StepObjects();
+        host.Interiors.UpdateInteriorView();
+        host.FrameRunner.FeedFrameClocks();
+        host.Modding.UpdateModsFrame();
+        host.WeatherFeed.UpdateWeatherSource();
+        StepWeather();
+        StepEffects();
+        host.PlayBench.BenchLap(4);
+    }
+
+    /// <summary>
+    /// Lays out the buildings' zones around the camera's target and the player's characters, as the object renderer streams them around the eye.
+    /// </summary>
+    void StepObjects()
+    {
+        if (_objects is null) return;
+
+        _objectPoints.Clear();
+        _objectPoints.Add(host.Camera.Target);
+        foreach (var c in host.Session.CurrentSnapshot.Characters)
+            if (c.IsPlayer) _objectPoints.Add(host.Characters.DrawnPosition(c));
+        _objects.Update(_objectPoints);
+    }
+
+    /// <summary>
+    /// The weather scheduler at the camera and the game's hour, as the renderer's frame steps it.
+    /// </summary>
+    void StepWeather()
+    {
+        if (host.ActiveWeather is not { } weather) return;
+
+        float hour = (float)host.Session.Clock.HourOfDay;
+        weather.Update(host.Camera.Eye, hour, host.Scene.Clock, held: false);
+    }
+
+    /// <summary>
+    /// The effect groups on the shown game time (still while paused), at the camera, as the renderer's particles step.
+    /// </summary>
+    void StepEffects()
+    {
+        if (_effects is null) return;
+
+        var eye = host.Camera.Eye;
+        double seconds = host.FrameRunner.ShownGameTime() * WorldFrame.SecondsPerTimeUnit;
+        _effects.Update(seconds, eye, host.Camera.Forward, eye.Y - host.ActiveGround(eye.X, eye.Z), host.ActiveWeather);
+    }
+
+    /// <summary>
+    /// The interface's frame without a picture: steering, its per-frame polls and its controls arranged (what the control channel's
+    /// <c>ui-tree</c> and clicks read), as the rendered loops' interface draw does.
+    /// </summary>
+    void UpdateInterface()
+    {
+        bool covered = host.Transitions.Covered;
+        host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !covered && !host.GameOptions.NoPopulation;
+        if (!host.GameOptions.NoPopulation && !covered) host.Player.Steer();
+        host.Player.MoveMarker.FadeMarker();
+
+        host.Player.PollFrame(host.WorldOptions.Width, host.WorldOptions.Height);
+        if (host.Player.UiVisible) host.Player.ArrangeUi();
+        host.PlayBench.BenchLap(5);
+    }
+
+    /// <summary>
+    /// The pictures a frame would be saved as: refused (the control channel's screenshot says why), and the feedback form opens without one.
+    /// </summary>
+    void RefusePictures()
+    {
+        if (host.ScreenshotRequested && host.AgentChannel.ShotPath is not null)
+            host.AgentChannel.ControlShotFailed("--no-gpu draws no picture (use --headless for screenshots)");
+        host.ScreenshotRequested = false;
+
+        if (host.FeedbackCapture.FeedbackShotRequested)
+            host.FeedbackCapture.FeedbackCaptured(null, host.WorldOptions.Width, host.WorldOptions.Height);
+    }
+
+    #endregion
+
+    #region Pointer
+
+    /// <summary>
+    /// The control channel's pointer last put into the interface (<see cref="DevTools.DevConsoleHost.HeadlessMouse"/>).
+    /// </summary>
+    Vector2? _appliedMouse;
+
+    /// <summary>
+    /// The control channel's pointer: its <c>mouse</c> position, then one step of a <c>click</c>, <c>press</c> or <c>release</c> per frame, through the
+    /// interface's own pointer path.
+    /// </summary>
+    void StepPointer()
+    {
+        host.DevConsoleHost.PumpPendingSay();
+        FeedMouse();
+        if (host.DevConsoleHost.PointerSteps.Count == 0) return;
+
+        var (kind, right, at) = host.DevConsoleHost.PointerSteps.Dequeue();
+        var button = right ? MouseButton.Right : MouseButton.Left;
+        if (kind == 'm') MovePointer(at);
+        else if (kind == 'd' && !host.Transitions.Covered) PointerDown(button, at);
+        else if (kind == 'u' && !host.Transitions.Covered) PointerUp(button, at);
+    }
+
+    /// <summary>
+    /// The control channel's <c>mouse</c> position, when it changed.
+    /// </summary>
+    void FeedMouse()
+    {
+        if (host.DevConsoleHost.HeadlessMouse is not { } fed || _appliedMouse == fed) return;
+
+        _appliedMouse = fed;
+        MovePointer(fed);
+    }
+
+    /// <summary>
+    /// The pointer moves to <paramref name="at"/> (screen pixels of <c>--size</c>).
+    /// </summary>
+    void MovePointer(Vector2 at)
+    {
+        host.DevConsoleHost.HeadlessMouse = _appliedMouse = at;
+        host.DevConsoleHost.ConsolePointer = at;
+        host.Session.Input.SetMousePosition(at.X, at.Y);
+        if (!host.Transitions.Covered) host.Player.MouseMove(at);
+    }
+
+    /// <summary>
+    /// A pointer button's press: the interface first, else the camera's bindings.
+    /// </summary>
+    void PointerDown(MouseButton button, Vector2 at)
+    {
+        host.Session.Input.SetPointer(button, true);
+        host.Player.UiVisible = !host.AgentChannel.InterfaceHidden && !host.GameOptions.NoPopulation;
+        if (host.Player.MouseDown(host.Input.PlayerButton(button), at, false, false, host.Input.HighlightHeld())) return;
+
+        host.Session.Input.SetMouseButton(button, true);
+    }
+
+    /// <summary>
+    /// A pointer button's release (see <see cref="PointerDown"/>).
+    /// </summary>
+    void PointerUp(MouseButton button, Vector2 at)
+    {
+        host.Session.Input.SetPointer(button, false);
+        host.Player.MouseUp(host.Input.PlayerButton(button), at, false);
+        host.Session.Input.SetMouseButton(button, false);
+    }
+
+    #endregion
+}

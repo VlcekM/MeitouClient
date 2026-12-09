@@ -28,6 +28,7 @@ static class WorldCommandLine
           --screenshot <out.png> --size <W>x<H>          render offscreen to a PNG and exit
           --monitor <n>                                  open the window on monitor n (1-based)
           --headless                                     no window, swapchain or presentation: the interactive loop draws into an offscreen picture of --size (default 1920x1080), 30 fps unless --fps-limit; no sound; for the control channel (--control-dir) and its screenshot command; env MEITOU_HEADLESS=1
+          --no-gpu                                       no graphics device at all: the game, its mods, saves, interface controls and the control channel on the CPU alone (no window, picture or sound; --screenshot and the control channel's screenshot are refused); env MEITOU_NO_GPU=1
           --windowed                                     a bordered window: the --size asked, else maximized (default: borderless full screen; Alt+Enter toggles)
           --background                                   start behind the other windows without taking the focus (full screen waits until the window first gets the focus)
           --no-objects             skip buildings and map features
@@ -139,6 +140,8 @@ static class WorldCommandLine
 
         if (o.Radius <= 0) throw new ArgumentException("--radius must be positive");
         if (Environment.GetEnvironmentVariable("MEITOU_HEADLESS") == "1") o.Headless = true;
+        if (Environment.GetEnvironmentVariable("MEITOU_NO_GPU") == "1") o.NoGpu = true;
+        if (o.NoGpu) (o.Headless, o.NoAudio) = (true, true);
         if (o.Headless && !o.SizeGiven) (o.Width, o.Height) = (1920, 1080);
         if (!o.SizeGiven && (o.BenchFrames > 0 || o.Ab is not null)) (o.Width, o.Height) = WorldOptions.BenchSize;
         return o;
@@ -345,6 +348,7 @@ static class WorldCommandLine
             case "--gpu": o.Gpu = r.Next(); break;
             case "--windowed": o.Windowed = true; break;
             case "--headless": o.Headless = true; break;
+            case "--no-gpu": o.NoGpu = true; break;
             case "--hidden-window": o.HiddenWindow = o.Windowed = true; break;
             case "--background": o.Background = true; break;
             case "--sway-step": o.SwayStep = r.Float(); break;

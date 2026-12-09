@@ -84,6 +84,35 @@ public sealed class WorldWeather
     public WorldWeather(WeatherWorld world, Data.GameDatabase? database = null) => (World, this._database) = (world, database);
 
     /// <summary>
+    /// The weather scheduler's random seed (the default of <c>meitou-tools weather</c>, so the two agree).
+    /// </summary>
+    const int WeatherSeed = 1;
+
+    /// <summary>
+    /// The world's weather as the options ask for it (the renderer's and a <c>--no-gpu</c> run's): the scheduler, created on day 0 and replaying
+    /// the schedule up to <c>--day</c>, or the one weather <c>--weather</c> forces everywhere (an unknown name throws).
+    /// </summary>
+    internal static WorldWeather Create(Data.GameDatabase database, Content.GameInstall install, Frame.WorldOptions o)
+    {
+        var world = WeatherWorld.Create(database, install, WeatherSeed, WeatherTime.At(0));
+        var weather = new WorldWeather(world, database) { Day = o.Day ?? 0 };
+        if (!o.AutoWeather && !world.ForceWeather(o.Weather))
+        {
+            throw new ArgumentException($"no weather named '{o.Weather}'; "
+                + $"known: {string.Join(", ", SkyWeather.Names(database).Distinct().Take(12))} ...");
+        }
+
+        Console.WriteLine($"weather   {(o.AutoWeather ? $"scheduler, seed {WeatherSeed}, from day {o.Day ?? 0}" : $"forced {o.Weather}")}");
+        return weather;
+    }
+
+    /// <summary>
+    /// One frame of the scheduler at the camera <paramref name="eye"/> and the game's <paramref name="hour"/>, the sun's height read from
+    /// <paramref name="clock"/> (the renderer's frame and a <c>--no-gpu</c> run's).
+    /// </summary>
+    public WeatherState Update(Vector3 eye, float hour, SkyClock clock, bool held) => Update(eye, hour, clock.SunDirection(hour).Y, held);
+
+    /// <summary>
     /// The weather scheduler: regions, their weathers and the current state.
     /// </summary>
     public WeatherWorld World { get; }

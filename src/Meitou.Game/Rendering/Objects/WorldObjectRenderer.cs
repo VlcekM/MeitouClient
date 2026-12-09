@@ -28,7 +28,7 @@ namespace Meitou.Game.Rendering.Objects;
 /// </list>
 /// <see cref="Draw"/> can be called with any camera (e.g. the water reflection's) between <see cref="Update"/> calls.
 /// </summary>
-public sealed unsafe partial class WorldObjectRenderer : IDisposable
+public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposable
 {
     #region Setup
 
@@ -1452,7 +1452,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// How far beyond its zone a building's interior volume may reach (a building can stand over the zone's edge), and the most a memo keeps an
     /// answer for as its point moves (world units).
     /// </summary>
-    const float InteriorOver = 200, InteriorKeep = 50;
+    const float InteriorOver = InteriorIndex.Over, InteriorKeep = InteriorIndex.Keep;
 
     /// <summary>
     /// <see cref="FloorViewHides(Data.World.LayoutObjectView)"/> as a delegate, made once (<see cref="LayoutEffectHides"/>).
@@ -1506,6 +1506,9 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// </summary>
     internal string? HiddenSurfaceBuilding { get; set; }
 
+    /// <inheritdoc/>
+    string? IObjectSpace.HiddenSurfaceBuilding { get => HiddenSurfaceBuilding; set => HiddenSurfaceBuilding = value; }
+
     /// <summary>
     /// The nearest loaded building's movement destination, using collision up to the viewed floor, before the terrain.
     /// </summary>
@@ -1515,21 +1518,8 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// <summary>
     /// <see cref="MoveHit"/> with the building whose collision was hit.
     /// </summary>
-    public (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
-    {
-        (Vector3, InteriorVolume)? best = null;
-        foreach (var zone in _streamer.AllZones)
-            foreach (var room in zone.Interiors)
-            {
-                if ((HiddenSurfaceBuilding is { } only && room.PlacementId != only) || RoomCutAway(room)) continue;
-                if (room.MoveHit(origin, direction, floor, maxDistance) is { } hit)
-                {
-                    maxDistance = hit.Distance;
-                    best = (hit.Position, room);
-                }
-            }
-        return best;
-    }
+    public (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        _streamer.Rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites);
 
     /// <summary>
     /// How far outside a room's hull a terrain hit is still tested against its drawn mask (engine choice): the cheap test before the mask's.
@@ -1559,17 +1549,8 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// The nearest distance within <paramref name="maxDistance"/> at which the ray first meets a loaded building's collision on a face nobody
     /// stands on (<see cref="InteriorVolume.FaceHit"/>, floors up to <paramref name="floor"/>); null for none.
     /// </summary>
-    public float? FaceHit(Vector3 origin, Vector3 direction, int floor, float maxDistance)
-    {
-        float? best = null;
-        foreach (var zone in _streamer.AllZones)
-            foreach (var room in zone.Interiors)
-            {
-                if ((HiddenSurfaceBuilding is { } only && room.PlacementId != only) || RoomCutAway(room)) continue;
-                if (room.FaceHit(origin, direction, floor, best ?? maxDistance) is { } t) best = t;
-            }
-        return best;
-    }
+    public float? FaceHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        _streamer.Rooms.FaceHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites);
 
     /// <summary>
     /// <see cref="ClosedBuildingHit(Vector3, Vector3, float, bool)"/> for a target that is not drawn wherever it stands (an item, furniture).
@@ -1640,17 +1621,8 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// <paramref name="maxDistance"/>: what lies beyond is not pointed at (game: the pick's walk ends at such a building's hit,
     /// <c>FUN_140800250</c>). Null when none is in the way.
     /// </summary>
-    public float? ShownInteriorHit(Vector3 origin, Vector3 direction, float maxDistance)
-    {
-        if (InteriorView.Count == 0) return null;
-
-        float? best = null;
-        foreach (var zone in _streamer.AllZones)
-            foreach (var room in zone.Interiors)
-                if (InteriorView.TryGetValue(room.PlacementId, out int floor) && room.MoveHit(origin, direction, floor,
-                        best ?? maxDistance) is { } hit) best = hit.Distance;
-        return best;
-    }
+    public float? ShownInteriorHit(Vector3 origin, Vector3 direction, float maxDistance) =>
+        _streamer.Rooms.ShownHit(origin, direction, maxDistance, InteriorView);
 
     /// <summary>
     /// The indoor volume of a loaded building that contains <paramref name="p"/> (widened by <paramref name="margin"/>), or null.
@@ -1660,12 +1632,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// <summary>
     /// Every loaded building's indoor volume.
     /// </summary>
-    public IEnumerable<InteriorVolume> LoadedInteriors()
-    {
-        foreach (var zone in _streamer.AllZones)
-            foreach (var room in zone.Interiors)
-                yield return room;
-    }
+    public IEnumerable<InteriorVolume> LoadedInteriors() => _streamer.Rooms.All();
 
     /// <summary>
     /// <see cref="InteriorAt(Vector3, float)"/> without a margin, asked again only once <paramref name="p"/> has moved farther than the nearest
@@ -1704,38 +1671,14 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// The loaded volume of <paramref name="volume"/>'s building (the same, or its zone's re-laid one), or null once its zone is unloaded or the
     /// building removed or destroyed.
     /// </summary>
-    public InteriorVolume? LoadedInterior(InteriorVolume volume)
-    {
-        if (volume.Footprint.Length == 0) return null;
-        var at = volume.Footprint[0];
-        var (lo, hi) = (WorldLayout.ZoneOf(at.X - InteriorOver, at.Y - InteriorOver), WorldLayout.ZoneOf(at.X + InteriorOver, at.Y + InteriorOver));
-        for (int x = lo.X; x <= hi.X; x++)
-            for (int y = lo.Y; y <= hi.Y; y++)
-                if (_streamer.ZoneAt(new ZoneCoordinate(x, y)) is { Interiors.Length: > 0 } zone)
-                    foreach (var v in zone.Interiors)
-                        if (ReferenceEquals(v, volume) || v.PlacementId == volume.PlacementId) return v;
-        return null;
-    }
+    public InteriorVolume? LoadedInterior(InteriorVolume volume) => _streamer.Rooms.Loaded(volume);
 
     /// <summary>
     /// The indoor volume of a loaded building straight above or below the ground point (<paramref name="x"/>, <paramref name="z"/>), whatever the
     /// height: what a ray cast down from far above hits (the game's interior ambience test, docs/audio.md "Interiors"). The highest one when several
     /// overlap; null when none.
     /// </summary>
-    public InteriorVolume? InteriorUnder(float x, float z)
-    {
-        InteriorVolume? best = null;
-        foreach (var zone in _streamer.AllZones)
-        {
-            if (zone.Interiors.Length + zone.GateHulls.Length == 0 || ObjectStreamer.ZoneDistance(zone.X0, zone.Z0,
-                    new Vector3(x, 0, z)) > 200) continue;
-            foreach (var v in zone.Interiors)
-                if ((best is null || v.YMax > best.YMax) && v.ContainsGround(x, z)) best = v;
-            foreach (var v in zone.GateHulls)
-                if ((best is null || v.YMax > best.YMax) && v.ContainsGround(x, z)) best = v;
-        }
-        return best;
-    }
+    public InteriorVolume? InteriorUnder(float x, float z) => _streamer.Rooms.Under(x, z);
 
     /// <summary>
     /// The GroundType a character at <paramref name="feet"/> stands on when the floor under it is a building's: its <c>interior material</c> when
@@ -1759,15 +1702,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// <summary>
     /// The loaded mask of a building or one of its layout objects (building id / item id).
     /// </summary>
-    internal InteriorVolume? InteriorFor(string placementId)
-    {
-        int slash = placementId.IndexOf('/');
-        var owner = slash < 0 ? placementId.AsSpan() : placementId.AsSpan(0, slash);
-        foreach (var zone in _streamer.AllZones)
-            foreach (var room in zone.Interiors)
-                if (owner.SequenceEqual(room.PlacementId)) return room;
-        return null;
-    }
+    public InteriorVolume? InteriorFor(string placementId) => _streamer.Rooms.For(placementId);
 
     /// <summary>
     /// The loaded mask of the building a placed fixture names as its parent: a site's id or a level building's bare instance id (what a fixture in
@@ -1780,7 +1715,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         foreach (var zone in _streamer.AllZones)
             foreach (var room in zone.Interiors)
             {
-                if (!IsKeyOf(room.PlacementId, parent)) continue;
+                if (!InteriorIndex.IsKeyOf(room.PlacementId, parent)) continue;
 
                 float distance = room.Distance(near);
                 if (distance < bestDistance) (best, bestDistance) = (room, distance);
@@ -1985,7 +1920,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
         if (p.OwnFloor is not { } own || p.ContainerId is not { } parent) return null;
 
         foreach (var (key, viewed) in view)
-            if (IsKeyOf(key, parent)) return own > viewed;
+            if (InteriorIndex.IsKeyOf(key, parent)) return own > viewed;
         return false;
     }
 
@@ -2078,33 +2013,7 @@ public sealed unsafe partial class WorldObjectRenderer : IDisposable
     /// id,
     /// <see cref="PlacedMesh.ContainerId"/>) when its volume is one of those containing the point.
     /// </summary>
-    InteriorVolume? InteriorAt(Vector3 p, float margin, string? prefer)
-    {
-        InteriorVolume? first = null;
-
-        // The zones within 200 units of the point (a building may stand over its zone's edge): the one it is in and at most three beside it.
-        var (lo, hi) = (WorldLayout.ZoneOf(p.X - InteriorOver, p.Z - InteriorOver), WorldLayout.ZoneOf(p.X + InteriorOver, p.Z + InteriorOver));
-        for (int x = lo.X; x <= hi.X; x++)
-            for (int y = lo.Y; y <= hi.Y; y++)
-            {
-                if (_streamer.ZoneAt(new ZoneCoordinate(x, y)) is not { Interiors.Length: > 0 } zone || ObjectStreamer.ZoneDistance(zone.X0, zone.Z0,
-                        p) > InteriorOver) continue;
-                foreach (var v in zone.Interiors)
-                    if (v.Contains(p, margin))
-                    {
-                        if (prefer is null || IsKeyOf(v.PlacementId, prefer)) return v;
-                        first ??= v;
-                    }
-            }
-        return first;
-    }
-
-    /// <summary>
-    /// Whether placement key <paramref name="key"/> is building <paramref name="id"/>'s: a site's key is its id, a level building's ends in ":" and
-    /// its instance id (<see cref="BuildingKey"/>).
-    /// </summary>
-    static bool IsKeyOf(string key, string id) =>
-        key == id || key.Length > id.Length && key[key.Length - id.Length - 1] == ':' && key.EndsWith(id, StringComparison.Ordinal);
+    InteriorVolume? InteriorAt(Vector3 p, float margin, string? prefer) => _streamer.Rooms.At(p, margin, prefer);
 
     /// <summary>
     /// Whether the interior view leaves a building part out: an interior part (or inside-only furniture) of a building seen from outside, or, in the

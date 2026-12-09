@@ -28,7 +28,7 @@ sealed class AgentInterior(GameHost host)
     /// <summary>
     /// Called by <see cref="InteriorView.UpdateInteriorView"/>: puts the building over the camera target in the view at the forced floor.
     /// </summary>
-    internal void ApplyForcedInteriorView(WorldObjectRenderer objects)
+    internal void ApplyForcedInteriorView(IObjectSpace objects)
     {
         if (_forcedViewFloor is null) return;
 
@@ -176,7 +176,7 @@ sealed class AgentInterior(GameHost host)
     /// </summary>
     void ControlVram(IReadOnlyList<string> args, DevConsole con)
     {
-        if (host.Gpu.Guard is not { } g)
+        if (host.Gpu?.Guard is not { } g)
         {
             con.Error("no memory guard");
             return;
@@ -329,7 +329,7 @@ sealed class AgentInterior(GameHost host)
         float cz = float.Parse(args[2], inv);
         float lift = float.Parse(args[3], inv);
         float reach = args.Count > 4 ? float.Parse(args[4], inv) : 300;
-        var place = new Vector3(cx, host.Gpu.Terrain.HeightAt(cx, cz) + lift, cz);
+        var place = new Vector3(cx, host.ActiveGround(cx, cz) + lift, cz);
         lamps.DebugCarried = new WorldLight(place, new Vector3(1, 0.9f, 0.6f), 0.8f, reach,
             WorldLightType.Point, -Vector3.UnitY, 0, 0, 1, default, default, false, 0, "debug", "debug",
             "debug-carried");
