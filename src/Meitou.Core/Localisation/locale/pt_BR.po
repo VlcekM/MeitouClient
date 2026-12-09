@@ -7605,6 +7605,9 @@ msgstr "Alcance máx."
 msgid "Drag to move (X/Z)"
 msgstr "Arraste para mover (X/Z)"
 
+msgid "Drag to rotate"
+msgstr "Arraste para girar"
+
 msgid "Right-click to pick up"
 msgstr "Botão direito para pegar"
 

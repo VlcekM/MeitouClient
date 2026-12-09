@@ -7178,6 +7178,9 @@ msgstr "최대 범위"
 msgid "Drag to move (X/Z)"
 msgstr "드래그하여 이동 (X/Z)"
 
+msgid "Drag to rotate"
+msgstr "드래그하여 회전"
+
 msgid "Right-click to pick up"
 msgstr "우클릭하여 다시 들기"
 

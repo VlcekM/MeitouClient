@@ -1702,7 +1702,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// Wraps an angle difference in radians to <c>(-pi, pi]</c>.
     /// </summary>
-    static float WrapAngle(float radians)
+    internal static float WrapAngle(float radians)
     {
         while (radians > MathF.PI) radians -= MathF.Tau;
         while (radians <= -MathF.PI) radians += MathF.Tau;

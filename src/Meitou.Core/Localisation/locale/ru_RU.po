@@ -7184,6 +7184,9 @@ msgstr "Макс. дистанция"
 msgid "Drag to move (X/Z)"
 msgstr "Перетащите для перемещения (X/Z)"
 
+msgid "Drag to rotate"
+msgstr "Перетащите для поворота"
+
 msgid "Right-click to pick up"
 msgstr "ПКМ, чтобы снова поднять"
 

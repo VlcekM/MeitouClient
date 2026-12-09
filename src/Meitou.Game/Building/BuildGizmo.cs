@@ -35,6 +35,11 @@ internal enum GizmoAxis
     /// Horizontal X/Z plane handle (center dot: moves freely along X and Z while keeping Y locked).
     /// </summary>
     XZ,
+
+    /// <summary>
+    /// Horizontal rotation ring (brass): turns the target about +Y, following the cursor round its pivot.
+    /// </summary>
+    Yaw,
 }
 
 /// <summary>
@@ -169,6 +174,21 @@ internal sealed class BuildGizmo(PlayerInterface player)
     Vector3 _dragStartPlaneHit;
 
     /// <summary>
+    /// Cursor bearing round the pivot at the last <see cref="GizmoAxis.Yaw"/> drag update (radians; null until the cursor is clear of the pivot).
+    /// </summary>
+    float? _dragLastCursorAngle;
+
+    /// <summary>
+    /// Unsnapped turn accumulated during the current <see cref="GizmoAxis.Yaw"/> drag (radians).
+    /// </summary>
+    float _dragRawYaw;
+
+    /// <summary>
+    /// Turn applied so far by the current <see cref="GizmoAxis.Yaw"/> drag, after Grid Snap (radians, for the live readout).
+    /// </summary>
+    public float DragYawRadians { get; private set; }
+
+    /// <summary>
     /// Signed displacement vector in world units during the current drag (for live UI readout).
     /// </summary>
     public Vector3 DragDeltaVector { get; private set; }
@@ -244,6 +264,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
         float stepRad = stepDegrees * (MathF.PI / 180f);
         return MathF.Round(radians / stepRad) * stepRad;
     }
+
+    /// <summary>
+    /// World point the gizmo handles sit on for a target at <paramref name="position"/>: lifted into the visual centre of the item.
+    /// </summary>
+    public static Vector3 HandleOrigin(Vector3 position, Vector3 boundsSize) => position + new Vector3(0f, MathF.Max(3f, boundsSize.Y * 0.35f), 0f);
 
     #endregion
 
@@ -405,13 +430,16 @@ internal sealed class BuildGizmo(PlayerInterface player)
         DragRotation = info.Rotation;
         DragDeltaUnits = 0f;
         DragDeltaVector = Vector3.Zero;
+        DragYawRadians = 0f;
+        _dragRawYaw = 0f;
+        _dragLastCursorAngle = null;
         MoveLimitReached = false;
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
         _dragFloor = null;
         _dragHull = null;
 
-        if (axis != GizmoAxis.XZ)
+        if (axis is not (GizmoAxis.XZ or GizmoAxis.Yaw))
         {
             var axisDir = AxisVector(axis);
             _dragStartParam = ClosestParamOnAxis(_dragOriginPos, axisDir, ray.Origin, ray.Direction);
@@ -489,6 +517,13 @@ internal sealed class BuildGizmo(PlayerInterface player)
     {
         if (player.Ray(mouse) is not { } ray || TargetInfo(build) is not { } info) return;
 
+        if (ActiveAxis == GizmoAxis.Yaw)
+        {
+            UpdateYawDrag(ray, info.BoundsSize, precision, gridSnap);
+            JudgeDrag(build, info.Data, info.Parent, info.Floor);
+            return;
+        }
+
         Vector3 next;
         if (ActiveAxis == GizmoAxis.XZ)
         {
@@ -532,10 +567,44 @@ internal sealed class BuildGizmo(PlayerInterface player)
             ? new Vector2(DragDeltaVector.X, DragDeltaVector.Z).Length()
             : Vector3.Dot(DragDeltaVector, AxisVector(ActiveAxis));
         DragPosition = next;
+        JudgeDrag(build, info.Data, info.Parent, info.Floor);
+    }
 
-        string? ignoreSite = SelectedSiteId;
-        int ignoreQueue = SelectedQueuedIndex;
-        var check = build.JudgeGizmoPosition(info.Data, next, DragRotation, info.Parent, info.Floor, ignoreSite, ignoreQueue);
+    /// <summary>
+    /// Turns <see cref="DragRotation"/> about +Y by how far the cursor has swept round the target's handle origin on its horizontal plane (as the
+    /// placement drag does): Precision slows the turn, Grid Snap locks it to 15° (5° with Precision). The position stays put.
+    /// </summary>
+    void UpdateYawDrag((Vector3 Origin, Vector3 Direction) ray, Vector3 boundsSize, bool precision, bool gridSnap)
+    {
+        var pivot = HandleOrigin(_dragOriginPos, boundsSize);
+        if (TryHitHorizontalPlane(ray, pivot.Y, out var hit))
+        {
+            float dx = hit.X - pivot.X;
+            float dz = hit.Z - pivot.Z;
+            if (dx * dx + dz * dz >= 1.5f * 1.5f)
+            {
+                float angle = MathF.Atan2(dx, dz);
+                if (_dragLastCursorAngle is { } prev)
+                {
+                    float step = BuildMode.WrapAngle(angle - prev);
+                    _dragRawYaw += precision ? step * PrecisionScale : step;
+                }
+
+                _dragLastCursorAngle = angle;
+            }
+        }
+
+        DragYawRadians = gridSnap ? SnapAngle(_dragRawYaw, precision ? 5f : 15f) : _dragRawYaw;
+        DragRotation = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, DragYawRadians) * _dragOriginRot);
+        DragPosition = _dragOriginPos;
+    }
+
+    /// <summary>
+    /// Judges the dragged transform (<see cref="DragPosition"/>, <see cref="DragRotation"/>) for placement and moves a queued ghost along with it.
+    /// </summary>
+    void JudgeDrag(BuildMode build, BuildingBuildData data, string? parent, int floor)
+    {
+        var check = build.JudgeGizmoPosition(data, DragPosition, DragRotation, parent, floor, SelectedSiteId, SelectedQueuedIndex);
         DragFailure = check.Failure;
         DragRefusal = check.Refusal;
         _dragFloor = check.Floor;

@@ -7181,6 +7181,9 @@ msgstr "Portata max"
 msgid "Drag to move (X/Z)"
 msgstr "Trascina per spostare (X/Z)"
 
+msgid "Drag to rotate"
+msgstr "Trascina per ruotare"
+
 msgid "Right-click to pick up"
 msgstr "Tasto destro per riprendere"
 

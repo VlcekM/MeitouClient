@@ -97,6 +97,21 @@ internal sealed class MeitouBuildWindow
     Vector2 _gizmoOrigin;
 
     /// <summary>
+    /// Number of segments the projected <see cref="GizmoAxis.Yaw"/> rotation ring is drawn and hit-tested with.
+    /// </summary>
+    const int RingSegments = 48;
+
+    /// <summary>
+    /// Projected screen-space points of the <see cref="GizmoAxis.Yaw"/> rotation ring recorded during the last draw (closed loop).
+    /// </summary>
+    readonly Vector2[] _gizmoRing = new Vector2[RingSegments];
+
+    /// <summary>
+    /// Whether <see cref="_gizmoRing"/> holds a fully projected ring this frame.
+    /// </summary>
+    bool _gizmoRingVisible;
+
+    /// <summary>
     /// Camera-facing axis signs (+1 or -1) so gizmo arrows perform a 180° flip to stay reachable from any orbit angle.
     /// </summary>
     float _gizmoSignX = 1f, _gizmoSignY = 1f, _gizmoSignZ = 1f;
@@ -1404,8 +1419,7 @@ internal sealed class MeitouBuildWindow
             return;
         }
 
-        // Lift gizmo origin slightly into the visual center of the item.
-        var origin3 = info.Position + new Vector3(0f, MathF.Max(3f, info.BoundsSize.Y * 0.35f), 0f);
+        var origin3 = BuildGizmo.HandleOrigin(info.Position, info.BoundsSize);
         if (player.Project(origin3) is not { } origin2) return;
         if (origin2.X < -140f || origin2.X > viewportW + 140f || origin2.Y < -140f || origin2.Y > viewportH + 140f) return;
 
@@ -1439,10 +1453,12 @@ internal sealed class MeitouBuildWindow
 
         _gizmoOrigin = origin2;
         _gizmoVisible = true;
+        _gizmoRingVisible = ProjectRing(player, origin3, worldLen * 0.8f);
         gizmo.HoveredAxis = !pointerOverPlates && !gizmo.Dragging ? HitTestGizmo(canvas.Input.Pointer) : gizmo.ActiveAxis;
+        DrawRotationRing(canvas, gizmo, origin2, s);
 
         // Subtle guide lines along the actively dragged axis (or X and Z axes during center-dot plane drag).
-        if (gizmo.Dragging)
+        if (gizmo.Dragging && gizmo.ActiveAxis != GizmoAxis.Yaw)
         {
             if (gizmo.ActiveAxis == GizmoAxis.XZ)
             {
@@ -1520,7 +1536,12 @@ internal sealed class MeitouBuildWindow
         if (gizmo.Dragging)
         {
             string deltaStr;
-            if (gizmo.ActiveAxis == GizmoAxis.XZ)
+            if (gizmo.ActiveAxis == GizmoAxis.Yaw)
+            {
+                int deg = (int)MathF.Round(gizmo.DragYawRadians * 180f / MathF.PI);
+                deltaStr = string.Format(CultureInfo.InvariantCulture, "{0}{1}°", deg >= 0 ? "+" : "-", Math.Abs(deg));
+            }
+            else if (gizmo.ActiveAxis == GizmoAxis.XZ)
             {
                 float dx = gizmo.DragDeltaVector.X * 0.1f;
                 float dz = gizmo.DragDeltaVector.Z * 0.1f;
@@ -1554,6 +1575,53 @@ internal sealed class MeitouBuildWindow
         {
             DrawCursorHintPill(canvas, Loc.Tr("Drag to move (X/Z)"), canvas.Input.Pointer, viewportW, viewportH, s, highlight: false);
         }
+        else if (gizmo.HoveredAxis == GizmoAxis.Yaw && !pointerOverPlates && string.IsNullOrEmpty(canvas.Input.HoveredTooltip))
+        {
+            DrawCursorHintPill(canvas, Loc.Tr("Drag to rotate"), canvas.Input.Pointer, viewportW, viewportH, s, highlight: false);
+        }
+    }
+
+    /// <summary>
+    /// Projects the <see cref="GizmoAxis.Yaw"/> ring of world radius <paramref name="radius"/> round <paramref name="origin3"/> on its horizontal
+    /// plane into <see cref="_gizmoRing"/>; false when any point falls behind the camera.
+    /// </summary>
+    bool ProjectRing(PlayerInterface player, Vector3 origin3, float radius)
+    {
+        for (int k = 0; k < RingSegments; k++)
+        {
+            float a = k * MathF.Tau / RingSegments;
+            if (player.Project(origin3 + new Vector3(MathF.Sin(a), 0f, MathF.Cos(a)) * radius) is not { } p) return false;
+            _gizmoRing[k] = p;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Draws the brass <see cref="GizmoAxis.Yaw"/> rotation ring (brighter when hovered or dragged, faint while another handle drags), and while
+    /// it drags a spoke from the pivot to the cursor.
+    /// </summary>
+    void DrawRotationRing(KitCanvas canvas, BuildGizmo gizmo, Vector2 origin2, float s)
+    {
+        if (!_gizmoRingVisible) return;
+
+        bool hot = gizmo.ActiveAxis == GizmoAxis.Yaw || (!gizmo.Dragging && gizmo.HoveredAxis == GizmoAxis.Yaw);
+        bool dimmed = gizmo.Dragging && !hot;
+        var col = canvas.Tokens.BrassLight with { W = dimmed ? 0.22f : hot ? 0.95f : 0.60f };
+        var shCol = GizmoShadow with { W = dimmed ? 0.10f : 0.30f };
+        float width = (hot ? 3.4f : 2.2f) * s;
+        var shadowOff = new Vector2(1.0f * s, 1.4f * s);
+
+        for (int k = 0; k < RingSegments; k++)
+        {
+            var a = _gizmoRing[k];
+            var b = _gizmoRing[(k + 1) % RingSegments];
+            canvas.Renderer.Line(a + shadowOff, b + shadowOff, width, shCol);
+            canvas.Renderer.Line(a, b, width, col);
+        }
+
+        if (gizmo.ActiveAxis == GizmoAxis.Yaw)
+            canvas.Renderer.Line(origin2, canvas.Input.Pointer, 1.6f * s, canvas.Tokens.BrassLight with { W = 0.60f });
     }
 
     /// <summary>
@@ -1639,7 +1707,12 @@ internal sealed class MeitouBuildWindow
             }
         }
 
-        return best;
+        if (best != GizmoAxis.None || !_gizmoRingVisible) return best;
+
+        for (int k = 0; k < RingSegments; k++)
+            if (DistanceToSegment(mouse, _gizmoRing[k], _gizmoRing[(k + 1) % RingSegments]) < _gizmoHitRadius) return GizmoAxis.Yaw;
+
+        return GizmoAxis.None;
     }
 
     #endregion

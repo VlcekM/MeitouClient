@@ -7181,6 +7181,9 @@ msgstr "Max. Reichweite"
 msgid "Drag to move (X/Z)"
 msgstr "Ziehen zum Verschieben (X/Z)"
 
+msgid "Drag to rotate"
+msgstr "Ziehen zum Drehen"
+
 msgid "Right-click to pick up"
 msgstr "Rechtsklick zum Aufnehmen"
 

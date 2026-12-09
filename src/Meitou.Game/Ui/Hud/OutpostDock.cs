@@ -108,10 +108,12 @@ internal sealed class OutpostDock
             canvas.TickBox(KitMotion.Id(0x404u), tickR, town.Public);
         y += checkRowH + 7f * s;
 
-        // Research meter
+        // Research meter: a research takes game hours, so the bar alone barely moves; the percentage shows it advancing.
         var research = player.Session.CurrentSnapshot.Research.Queue;
-        string resVal = research.Count > 0 ? research[0].Name : Loc.Tr("None");
         float resFrac = research.Count > 0 ? Math.Clamp(research[0].Progress, 0f, 1f) : 0f;
+        string resVal = research.Count > 0
+            ? string.Format(CultureInfo.InvariantCulture, "{0}  {1:0.0}%", research[0].Name, resFrac * 100f)
+            : Loc.Tr("None");
         DrawMeter(canvas, KitMotion.Id(0x410u, 0), x, ref y, w, Loc.Tr("Research"), resVal, resFrac, s);
 
         // Power meter

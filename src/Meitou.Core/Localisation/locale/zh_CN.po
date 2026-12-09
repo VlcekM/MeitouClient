@@ -7999,6 +7999,9 @@ msgstr "最大范围"
 msgid "Drag to move (X/Z)"
 msgstr "拖动移动 (X/Z)"
 
+msgid "Drag to rotate"
+msgstr "拖动旋转"
+
 msgid "Right-click to pick up"
 msgstr "右键重新拾起"
 
