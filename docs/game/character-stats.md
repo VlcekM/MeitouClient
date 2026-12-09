@@ -282,8 +282,10 @@ below the threshold (0, -25 with `+0x163`) and was not below it before this step
   Meitou: `MedicalState.KoBlood`, used by `PutDownKoSeconds` ([carry-loot](carry-loot.md)).
 - The KO toughness XP (`FUN_1408c6720`) is paid only on the vital-part branch of `FUN_14064f300`, not for a leg or blood KO (**Verified**).
   Meitou pays it for every KO event: a gap.
-- **Unknown**: vtable slot 0x410 that `FUN_14064edc0` calls after a leg's line; the fifth argument of
-  `FUN_14064f300` (a blow is taken to sever under the setting rule).
+- **Unknown**: vtable slot 0x410 that `FUN_14064edc0` calls after a leg's line.
+- Every combat blow takes the sever test (**Verified**, disassembly of `FUN_1406508d0`: its call of `FUN_14064f300` passes 1 as the fifth
+  argument), a blunt one too. Blunt damage lands in stun (`blunt permanent organ damage` 0), so a limb cut off by stun keeps its flesh
+  ([stumps](#first-aid-update)).
 - Meitou: `MedicalState.ApplyHit`, `CheckPart`, `Sever`, `LegCollapse` (after a blow, the tick's part loop and a bite; `LegLossKoSeconds`), the posture of the last
   tick's end (`Standing` then; not saved, the live `Standing` before the first tick).
 
@@ -330,6 +332,14 @@ skill x 0.8 when treating oneself and q = min(skill, kit quality):
   Meitou (engine choice, `FirstAidSystem.RoomLeft`): a part counts as bandaged up within 1e-4 of its M. A growing animal's parts gain HP every
   tick (its size, [animals](animals.md)), about 2.5e-6 of M for a Skin Spider, so a fully bandaged animal otherwise always had a new sliver
   to bandage and its medic treated it for ever, a kit drained each update.
+  A part whose bandaged pool is at 100000 or more takes nothing (**Verified**, `FUN_140649a00`; never reached in play).
+- **Stumps** (**Verified**, decompile of the sever `FUN_14064edc0`, the limb table setter `FUN_1400cfdd0`, `FUN_14064f5c0`, `FUN_140649a00`,
+  `FUN_140644e60`): cutting a limb off writes neither its flesh nor its wear, and the part tick forces its base HP to 5, so its M is 5 x multiplier
+  x scale - wear: zero or less on a robotic limb with wear 5 or more. Bandaging and healing stop at M and nothing lowers a flesh above it, so a
+  limb cut off by stun keeps its old flesh, and the row's number (h - s) climbs back to it as the stun wears off. With M <= 0 and h + b > 0 the
+  [need score](#first-aid-need-score)'s 100 / M x (h + b) is negative, so the patient keeps a need that no bandaging can meet: each treatment
+  ends at once and the medic's job picks the patient again, with no kit drained (**Observed** in Meitou: a skeleton's robotics medic on a worn
+  leg stump cut off by stun).
 - **Drain** = lerp(`medkit drain 99`, `medkit drain 1`, (100 - skill) / 100) x dt (skill, not q), x `robot medic speed mult` for a
   robot kit (function 12).
 - **Reach.** **Observed** (one run, an original save with a prisoner caged upstairs in the Rebirth
@@ -357,6 +367,8 @@ skill x 0.8 when treating oneself and q = min(skill, kit quality):
   robot repair kit phase; the skill is CharStats +0x98 (`medic`) in the first, +0xdc (`robotics`) in the second, and the trained stat 9
   or 6 likewise; the race's `heal stat` is not read here. The task reads the raw field, no injury/hunger stat multiplier (**Verified**,
   `FUN_14033c5a0`, x0.8 for self; the splint passes the raw field too, `FUN_14034ef20`); Meitou matches (`FirstAidSystem.SkillOf`).
+  The step pays the medic XP (`FUN_1408c6130`) on every update, also one that closes no wound and bandages nothing (**Verified**,
+  `FUN_14033c5a0`); Meitou pays it only on an update that closes a wound or bandages: a gap.
 - **Kit search** (**Verified**): vtable +0x38 of `Task_FirstAid` and `Task_FirstAidRig` is `FUN_14033c740` (the rig task passes
   function 2). It searches the medic's main grid, else its worn backpack's contents (`FUN_1405cb320`: the item with slot id 12 at +0xb8,
   type 46 CONTAINER; Meitou's `Backpack` is the `backpack_attach` section). `FUN_140746480`
