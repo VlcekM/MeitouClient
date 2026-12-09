@@ -7568,3 +7568,6 @@ msgstr "Renomear pasta de campanha '{1}':"
 
 msgid "This save is currently in use."
 msgstr "Este jogo salvo está em uso no momento."
+
+msgid "Grid Snap"
+msgstr "Alinhar à grade"

@@ -7144,3 +7144,6 @@ msgstr "Renombrar carpeta de partida '{1}':"
 
 msgid "This save is currently in use."
 msgstr "Esta partida está actualmente en uso."
+
+msgid "Grid Snap"
+msgstr "Ajuste a rejilla"

@@ -7144,3 +7144,6 @@ msgstr "Renommer le dossier de partie « {1} » :"
 
 msgid "This save is currently in use."
 msgstr "Cette sauvegarde est actuellement utilisée."
+
+msgid "Grid Snap"
+msgstr "Grille aimantée"

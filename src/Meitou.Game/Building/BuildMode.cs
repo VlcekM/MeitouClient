@@ -153,6 +153,11 @@ sealed class BuildMode(PlayerInterface player)
         public float StartYaw;
 
         /// <summary>
+        /// Unsnapped accumulated yaw (radians) during the drag so grid-snapped angle steps stay smooth without drift.
+        /// </summary>
+        public float RawYaw;
+
+        /// <summary>
         /// Last ground-plane angle from <see cref="Anchor"/> to the cursor; null until dragging begins.
         /// </summary>
         public float? LastCursorAngle;
@@ -872,14 +877,20 @@ sealed class BuildMode(PlayerInterface player)
         var footprint = host.Placement.Footprint(building.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
         bool level = on is not null || surface is not null || PlacementCheck.SnappingGhost(building);
-        var rotation = GhostTilt(host, building, level, new Vector2(origin.X, origin.Z), box);
 
         // A ceiling light hangs CeilingHang below the ceiling over the floor point (its mesh hangs below its origin, so on the floor it was buried
         // under it).
         float y = building.CeilingPlacement && on?.Ceiling is { } ceiling ? ceiling - CeilingHang : hit.Y;
         var position = new Vector3(origin.X, y + _ghostLift, origin.Z);
         if (player.NativeMeitouHud && Gizmo.IsGridSnap)
-            position = BuildGizmo.SnapToGrid(position);
+        {
+            float step = Gizmo.GridStepFor(position, Gizmo.IsPrecision(player.SlowModifier));
+            position = BuildGizmo.SnapHorizontal(position, step);
+            if (on is null && surface is null && !building.CeilingPlacement)
+                position = position with { Y = host.Placement.Ground(position.X, position.Z) + _ghostLift };
+        }
+
+        var rotation = GhostTilt(host, building, level, new Vector2(position.X, position.Z), box);
 
         // On a raised walkway the walls under the ghost carry it (engine choice).
         var snapshot = player.Session.CurrentSnapshot;
@@ -1593,6 +1604,7 @@ sealed class BuildMode(PlayerInterface player)
                 Anchor = g.Position,
                 StartScreen = player.Mouse,
                 StartYaw = _ghostYaw,
+                RawYaw = _ghostYaw,
                 LastMouseX = player.Mouse.X,
             };
             return true;
@@ -1659,7 +1671,7 @@ sealed class BuildMode(PlayerInterface player)
                     if (drag.LastCursorAngle is { } prev)
                     {
                         float step = WrapAngle(angle - prev);
-                        _ghostYaw += precision ? step * BuildGizmo.PrecisionScale : step;
+                        drag.RawYaw += precision ? step * BuildGizmo.PrecisionScale : step;
                     }
 
                     drag.LastCursorAngle = angle;
@@ -1671,10 +1683,13 @@ sealed class BuildMode(PlayerInterface player)
         if (!rotatedByPlane)
         {
             float dx = player.Mouse.X - drag.LastMouseX;
-            _ghostYaw += dx * 0.008f * (precision ? BuildGizmo.PrecisionScale : 1f);
+            drag.RawYaw += dx * 0.008f * (precision ? BuildGizmo.PrecisionScale : 1f);
             drag.LastCursorAngle = null;
         }
 
+        _ghostYaw = player.NativeMeitouHud && Gizmo.IsGridSnap
+            ? BuildGizmo.SnapAngle(drag.RawYaw, precision ? 5f : 15f)
+            : drag.RawYaw;
         drag.LastMouseX = player.Mouse.X;
     }
 

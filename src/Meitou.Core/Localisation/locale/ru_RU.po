@@ -7147,3 +7147,6 @@ msgstr "Переименовать папку прохождения «{1}»:"
 
 msgid "This save is currently in use."
 msgstr "Это сохранение сейчас используется."
+
+msgid "Grid Snap"
+msgstr "Привязка к сетке"

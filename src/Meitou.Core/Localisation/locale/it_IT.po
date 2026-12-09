@@ -7144,3 +7144,6 @@ msgstr "Rinomina cartella partita '{1}':"
 
 msgid "This save is currently in use."
 msgstr "Questo salvataggio è attualmente in uso."
+
+msgid "Grid Snap"
+msgstr "Aggancia griglia"

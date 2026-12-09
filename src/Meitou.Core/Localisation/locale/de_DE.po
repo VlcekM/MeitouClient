@@ -7144,3 +7144,6 @@ msgstr "Durchlauf-Ordner „{1}“ umbenennen:"
 
 msgid "This save is currently in use."
 msgstr "Dieser Spielstand wird derzeit verwendet."
+
+msgid "Grid Snap"
+msgstr "Rasterfang"

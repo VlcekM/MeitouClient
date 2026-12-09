@@ -7962,3 +7962,6 @@ msgstr "重命名游玩文件夹“{1}”："
 
 msgid "This save is currently in use."
 msgstr "此存档当前正在使用中。"
+
+msgid "Grid Snap"
+msgstr "网格吸附"

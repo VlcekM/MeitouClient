@@ -7141,3 +7141,6 @@ msgstr "プレイフォルダー「{1}」の名前を変更:"
 
 msgid "This save is currently in use."
 msgstr "このセーブは現在使用中です。"
+
+msgid "Grid Snap"
+msgstr "グリッドスナップ"

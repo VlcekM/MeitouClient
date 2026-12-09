@@ -42,9 +42,9 @@ internal sealed class BuildGizmo(PlayerInterface player)
     #region Constants & State
 
     /// <summary>
-    /// World-unit snap increment for the 1 mm grid (1 Kenshi unit = 1 dm = 100 mm, so 0.01 units = 1 mm).
+    /// Default world-unit snap increment for the building grid (10 Kenshi units = 1 m).
     /// </summary>
-    public const float GridSnapUnits = 0.01f;
+    public const float DefaultGridUnits = 10f;
 
     /// <summary>
     /// Movement and rotation speed multiplier while precision mode is active (slows smoothly without snapping).
@@ -73,7 +73,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public bool PrecisionToggled { get; set; }
 
     /// <summary>
-    /// Whether the user toggled 1 mm grid lock and the 1 mm building grid overlay on via the Actions plate option.
+    /// Whether the user toggled Grid Snap and the world building grid overlay on via the Actions plate option.
     /// </summary>
     public bool GridSnapToggled { get; set; }
 
@@ -173,19 +173,51 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public bool IsPrecision(bool shiftHeld) => PrecisionToggled || shiftHeld;
 
     /// <summary>
-    /// Whether 1 mm grid snapping and the 1 mm grid overlay option are enabled.
+    /// Whether world grid snapping and the building grid overlay are enabled.
     /// </summary>
     public bool IsGridSnap => GridSnapToggled;
 
     /// <summary>
-    /// Snaps <paramref name="value"/> to the exact 1 mm grid (<see cref="GridSnapUnits"/>).
+    /// Active grid cell size in world units (10 units = 1 m) matched to camera distance from <paramref name="anchor"/> and
+    /// <paramref name="precision"/>, shared identically by placement snapping, gizmo axis snapping, and the drawn world grid overlay.
     /// </summary>
-    public static float SnapAxis(float value) => MathF.Round(value / GridSnapUnits) * GridSnapUnits;
+    public float GridStepFor(Vector3 anchor, bool precision)
+    {
+        float dist = Vector3.Distance(player.Eye, anchor);
+        float baseStep = dist < 75f ? 1f : dist < 220f ? 5f : DefaultGridUnits;
+        return precision ? baseStep * 0.1f : baseStep;
+    }
 
     /// <summary>
-    /// Snaps <paramref name="position"/> onto the exact 1 mm grid (<see cref="GridSnapUnits"/>).
+    /// Human-readable metric label for a world-unit grid step (10 Kenshi units = 1 m).
     /// </summary>
-    public static Vector3 SnapToGrid(Vector3 position) => new(SnapAxis(position.X), SnapAxis(position.Y), SnapAxis(position.Z));
+    public static string FormatGridStep(float units) => units switch
+    {
+        >= 9.5f => "1 m",
+        >= 4.5f => "0.5 m",
+        >= 0.95f => "10 cm",
+        >= 0.45f => "5 cm",
+        _ => "1 cm",
+    };
+
+    /// <summary>
+    /// Snaps <paramref name="value"/> to the grid increment <paramref name="step"/>.
+    /// </summary>
+    public static float SnapAxis(float value, float step) => MathF.Round(value / step) * step;
+
+    /// <summary>
+    /// Snaps <paramref name="position"/> horizontally (X and Z) onto the grid increment <paramref name="step"/>, preserving Y.
+    /// </summary>
+    public static Vector3 SnapHorizontal(Vector3 position, float step) => new(SnapAxis(position.X, step), position.Y, SnapAxis(position.Z, step));
+
+    /// <summary>
+    /// Snaps an angle in radians to multiples of <paramref name="stepDegrees"/> degrees.
+    /// </summary>
+    public static float SnapAngle(float radians, float stepDegrees)
+    {
+        float stepRad = stepDegrees * (MathF.PI / 180f);
+        return MathF.Round(radians / stepRad) * stepRad;
+    }
 
     #endregion
 
@@ -409,7 +441,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
     /// <summary>
     /// Updates <see cref="DragPosition"/> from the cursor ray projected onto <see cref="ActiveAxis"/>: Precision slows movement smoothly without
-    /// snapping, while Ctrl/Grid locks the coordinate onto the exact 1 mm grid (<see cref="GridSnapUnits"/>).
+    /// snapping, while Grid Snap locks the dragged axis onto the exact visible grid increment (<see cref="GridStepFor"/>).
     /// </summary>
     void UpdateAxisDrag(BuildMode build, Vector2 mouse, bool precision, bool gridSnap)
     {
@@ -423,11 +455,12 @@ internal sealed class BuildGizmo(PlayerInterface player)
         var next = _dragOriginPos + axisDir * delta;
         if (gridSnap)
         {
+            float step = GridStepFor(_dragOriginPos, precision);
             next = ActiveAxis switch
             {
-                GizmoAxis.X => next with { X = SnapAxis(next.X) },
-                GizmoAxis.Y => next with { Y = SnapAxis(next.Y) },
-                GizmoAxis.Z => next with { Z = SnapAxis(next.Z) },
+                GizmoAxis.X => next with { X = SnapAxis(next.X, step) },
+                GizmoAxis.Y => next with { Y = SnapAxis(next.Y, step) },
+                GizmoAxis.Z => next with { Z = SnapAxis(next.Z, step) },
                 _ => next,
             };
         }

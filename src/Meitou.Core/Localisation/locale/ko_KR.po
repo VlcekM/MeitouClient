@@ -7141,3 +7141,6 @@ msgstr "플레이 폴더 '{1}' 이름 변경:"
 
 msgid "This save is currently in use."
 msgstr "이 저장 파일은 현재 사용 중입니다."
+
+msgid "Grid Snap"
+msgstr "격자 맞춤"

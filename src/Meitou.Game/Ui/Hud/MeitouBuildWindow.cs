@@ -1144,7 +1144,7 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Draws the 1 mm Grid option toggle button (locks placement and gizmo movement to the 1 mm grid and shows the world grid overlay).
+    /// Draws the Grid Snap toggle button (snaps placement, drag-rotation, and gizmo movement directly onto the visible world grid overlay).
     /// </summary>
     static bool DrawGridToggle(KitCanvas canvas, UiRect r, bool active, float s)
     {
@@ -1170,7 +1170,7 @@ internal sealed class MeitouBuildWindow
         float lblX = gx + gs + 6f * s;
         float lblW = MathF.Max(10f, dotX - dotR - lblX - 4f * s);
         float px = 10.5f * s;
-        string lbl = canvas.Renderer.FitText(Loc.Tr("1mm Grid"), lblW, px, uppercase: true);
+        string lbl = canvas.Renderer.FitText(Loc.Tr("Grid Snap"), lblW, px, uppercase: true);
         canvas.Renderer.DrawText(lbl, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
             active || hovered ? t.PaperLight : textCol, letterSpacing: 0.3f * s, uppercase: true);
         return clicked;
@@ -1196,9 +1196,8 @@ internal sealed class MeitouBuildWindow
     #region World Gizmo, 1mm Grid Overlay & Floating Delete X
 
     /// <summary>
-    /// Draws a hierarchical world-space building grid overlay locked to the 1 mm lattice (<see cref="BuildGizmo.GridSnapUnits"/>) around the
-    /// active cursor ghost or selected gizmo target whenever the 1 mm Grid option is enabled. Subdivisions step automatically across
-    /// 1 mm / 1 cm / 10 cm / 1 m based on zoom distance so close views reveal crisp 1 mm squares without aliasing at wide angles.
+    /// Draws a world-space snap grid overlay around the active cursor ghost or selected gizmo target whenever Grid Snap is enabled, matching the
+    /// exact cell step (<see cref="BuildGizmo.GridStepFor"/>) used by placement and gizmo snapping.
     /// </summary>
     static void DrawWorldGridOverlay(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s)
     {
@@ -1223,19 +1222,12 @@ internal sealed class MeitouBuildWindow
         if (player.Project(anchor) is not { } anchor2) return;
         if (anchor2.X < -200f || anchor2.X > viewportW + 200f || anchor2.Y < -200f || anchor2.Y > viewportH + 200f) return;
 
-        // Measure pixels per world unit at the anchor so grid spacing stays crisp and resolves down to 0.01 units (1 mm) when zoomed in.
-        var camRight = CameraRight(player);
-        float pxPerUnit = player.Project(anchor + camRight) is { } right2
-            ? MathF.Max(0.25f, Vector2.Distance(anchor2, right2))
-            : 10f;
+        bool precision = build.Gizmo.IsPrecision(player.SlowModifier);
+        float fineStep = build.Gizmo.GridStepFor(anchor, precision);
+        float majorStep = fineStep >= 4.5f ? fineStep * 5f : fineStep * 10f;
 
-        float fineStep = BuildGizmo.GridSnapUnits; // 0.01 units = 1 mm
-        float minSpacingPx = 11f * s;
-        while (fineStep * pxPerUnit < minSpacingPx && fineStep < 10f) fineStep *= 10f;
-        float majorStep = fineStep * 10f;
-
-        float extent = Math.Clamp(MathF.Max(bounds.X, bounds.Z) * 1.15f, fineStep * 10f, fineStep * 18f);
-        int halfCells = Math.Clamp((int)MathF.Ceiling(extent / fineStep), 6, 18);
+        float extent = Math.Clamp(MathF.Max(bounds.X, bounds.Z) * 1.15f, fineStep * 8f, fineStep * 16f);
+        int halfCells = Math.Clamp((int)MathF.Ceiling(extent / fineStep), 6, 16);
         float radius = halfCells * fineStep;
 
         float baseX = MathF.Round(anchor.X / fineStep) * fineStep;
@@ -1274,9 +1266,9 @@ internal sealed class MeitouBuildWindow
         DrawProjectedGridLine(canvas, player, new Vector3(anchor.X, y, anchor.Z - cross), new Vector3(anchor.X, y, anchor.Z + cross),
             2.0f * s, t.Good with { W = 0.78f });
 
-        // Compact floating grid-scale readout at the outer corner of the overlay.
-        string scaleTag = fineStep <= 0.015f ? "1mm" : fineStep <= 0.15f ? "1cm" : fineStep <= 1.5f ? "10cm" : "1m";
-        string label = fineStep <= 0.015f ? Loc.Tr("1mm Grid") : $"{Loc.Tr("1mm Grid")}  |  {scaleTag}";
+        // Compact floating grid-scale readout showing the exact active snap increment.
+        string scaleTag = BuildGizmo.FormatGridStep(fineStep);
+        string label = $"{Loc.Tr("Grid Snap")}  |  {scaleTag}";
         float px = 10f * s;
         float pw = canvas.Renderer.MeasureText(label, px) + 16f * s;
         float ph = 20f * s;
@@ -1490,12 +1482,13 @@ internal sealed class MeitouBuildWindow
         if (gizmo.Dragging)
         {
             string axisName = gizmo.ActiveAxis switch { GizmoAxis.X => "X", GizmoAxis.Y => "Y", _ => "Z" };
-            float mm = gizmo.DragDeltaUnits * 100f;
-            string deltaStr = gizmo.IsGridSnap
-                ? $"{axisName}  {(mm >= 0f ? "+" : "-")}{MathF.Abs(mm).ToString("0", CultureInfo.InvariantCulture)} mm"
-                : $"{axisName}  {(mm >= 0f ? "+" : "-")}{(MathF.Abs(mm) / 1000f).ToString("0.00", CultureInfo.InvariantCulture)} m";
+            float meters = gizmo.DragDeltaUnits * 0.1f;
+            string sign = meters >= 0f ? "+" : "-";
+            string deltaStr = MathF.Abs(meters) < 1f && gizmo.IsGridSnap
+                ? $"{axisName}  {sign}{(MathF.Abs(meters) * 100f).ToString("0", CultureInfo.InvariantCulture)} cm"
+                : $"{axisName}  {sign}{MathF.Abs(meters).ToString("0.00", CultureInfo.InvariantCulture)} m";
             if (gizmo.IsPrecision(player.SlowModifier)) deltaStr += "  |  " + Loc.Tr("Precision");
-            if (gizmo.IsGridSnap) deltaStr += "  |  " + Loc.Tr("1mm Grid");
+            if (gizmo.IsGridSnap) deltaStr += "  |  " + Loc.Tr("Grid Snap");
 
             float pPx = 11f * s;
             float pw = canvas.Renderer.MeasureText(deltaStr, pPx) + 20f * s;
