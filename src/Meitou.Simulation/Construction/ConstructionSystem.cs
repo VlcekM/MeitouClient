@@ -271,10 +271,6 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     public const float UpgradeProgressCap = 50, DowngradeProgressCap = 80;
 
-    /// <summary>
-    /// The characters an order names, else the player's selection.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
 
     /// <summary>
     /// Whether the player may order work on a site (the build verb, <c>FUN_1407a6bc0</c>, Verified): its own, and any other faction's that is
@@ -381,7 +377,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 RepairDoor(world, order, door);
                 break;
             case BuildOrder order:
-                OrderBuild(world, Who(world, order.Characters), Root(reg, reg.Find(order.Site)), order.Queued);
+                OrderBuild(world, world.Ordered(order, order.Characters), Root(reg, reg.Find(order.Site)), order.Queued);
                 break;
             case DismantleOrder order:
                 OrderDismantle(world, order);
@@ -433,7 +429,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         Settle(world, placed);
 
         // Confirm ends by sending the selection to build the last building created (FUN_1404d72a0: order 2 through FUN_1407f9e20, Shift ignored).
-        if (placed.Count > 0) OrderBuild(world, world.Player.Selection.ToArray(), Root(reg, placed[^1]), queued: false);
+        if (placed.Count > 0) OrderBuild(world, world.Ordered(place, []), Root(reg, placed[^1]), queued: false);
     }
 
     /// <summary>
@@ -556,7 +552,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (door.Owner != world.Player.Faction || !DoorNeedsWork(door)) return;
 
         var table = world.Characters;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (table.TryResolveNext(id, out int slot))
                 PlayerOrders.Give(world, slot, new OrderEntry(TaskType.Repair, this) { Site = door.Id }, order.Queued);
@@ -573,7 +569,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (Root(reg, reg.Find(order.Site)) is not { LevelPlacement: null } site || site.Owner != world.Player.Faction) return;
 
         var table = world.Characters;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (table.TryResolveNext(id, out int slot))
                 PlayerOrders.Give(world, slot, new OrderEntry(TaskType.Dismantle, this) { Site = site.Id }, order.Queued);

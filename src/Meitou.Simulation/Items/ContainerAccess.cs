@@ -114,7 +114,7 @@ public static class ContainerAccess
         var table = world.Characters;
         int best = -1;
         float bestDistance = float.MaxValue;
-        foreach (var id in order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s)
                     || table.Cold(s) is not { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } c

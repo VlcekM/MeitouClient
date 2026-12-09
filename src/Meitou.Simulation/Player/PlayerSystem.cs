@@ -115,12 +115,14 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     /// character it reaches, which is none getting up (<see cref="OrderGiver"/> skips them); one playing dead gets up (staying low when sneaking).
     /// Internal orders (an empty selection, or none of it) leave it.
     /// </summary>
-    static void WantsToGetUp(World world, IReadOnlyList<CharacterId> ordered)
+    static void WantsToGetUp(World world, SimCommand command, IReadOnlyList<CharacterId> ordered)
     {
+        if (world.Players.SeatOf(command) is not { } seat) return;
+
         var table = world.Characters;
-        foreach (var id in ordered.Count > 0 ? ordered : world.Player.Selection)
+        foreach (var id in world.Ordered(command, ordered))
         {
-            if (!world.Player.Selection.Contains(id) || !table.TryResolveNext(id, out int slot)
+            if (!seat.Selection.Contains(id) || !table.TryResolveNext(id, out int slot)
                     || table.Cold(slot) is not { IsPlayer: true, Medical: { } medical } cold)
                 continue;
             if (!medical.PlayingDead) continue;
@@ -134,7 +136,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
 
     /// <summary>
     /// Applies the player's commands of this tick in order; a right-click order first gets its characters up (<see cref="WantsToGetUp"/>) and
-    /// regroups their speed groups (<see cref="OrderGiver.AssignSpeedGroup(World, IReadOnlyList{CharacterId})"/>, Bodyguard excepted).
+    /// regroups their speed groups (<see cref="OrderGiver.AssignSpeedGroup(World, SimCommand, IReadOnlyList{CharacterId})"/>, Bodyguard excepted).
     /// </summary>
     public void Inputs(World world, IReadOnlyList<SimCommand> commands)
     {
@@ -142,8 +144,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         {
             if (OrderGiver.Ordered(command) is { } ordered)
             {
-                WantsToGetUp(world, ordered);
-                if (command is not FollowOrder { Guard: true }) OrderGiver.AssignSpeedGroup(world, ordered);
+                WantsToGetUp(world, command, ordered);
+                if (command is not FollowOrder { Guard: true }) OrderGiver.AssignSpeedGroup(world, command, ordered);
             }
             if (!ApplyViewCommand(world, command)) ApplyActionCommand(world, command);
         }
@@ -283,43 +285,57 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// Selects player characters (<see cref="SelectCommand"/>): alone, added or toggled; the dead are never selected.
+    /// Selects player characters (<see cref="SelectCommand"/>) into the selection of the seat that gave it: alone, added or toggled; the dead are
+    /// never selected.
     /// </summary>
     void Select(World world, SelectCommand select)
     {
+        if (world.Players.SeatOf(select) is not { } seat) return;
+
         var table = world.Characters;
-        var player = world.Player;
-        var candidates = select.Characters.Where(id =>
-            table.TryResolveNext(id, out int slot) && table.Cold(slot) is { IsPlayer: true } c && !world.Squads.IsIndependent(c.SquadId)).ToArray();
+        var candidates = select.Characters.Where(id => Selectable(world, seat, id)).ToArray();
         if (candidates.Length == 0)
         {
-            if (select.Clear && !select.Additive && select.Characters.Count == 0) player.Selection.Clear();
+            if (select.Clear && !select.Additive && select.Characters.Count == 0) seat.Selection.Clear();
             return;
         }
         // A non-additive select with any candidate clears the selection first; the gate then keeps out the dead (FUN_1407f3b50,
         // FUN_1407f7f20).
-        if (!select.Additive && !(select.Toggle && candidates.Length == 1 && player.Selection.Contains(candidates[0])))
-            player.Selection.Clear();
+        if (!select.Additive && !(select.Toggle && candidates.Length == 1 && seat.Selection.Contains(candidates[0])))
+            seat.Selection.Clear();
         var selectable = candidates.Where(id => !(table.TryResolveNext(id, out int living)
                 && table.Cold(living)!.Medical is { Dead: true })).ToArray();
         if (selectable.Length == 0) return;
         // A shift-click on a selected character takes it out, never emptying the selection (it stays when it is the only one).
-        if (select.Toggle && selectable.Length == 1 && player.Selection.Contains(selectable[0]))
+        if (select.Toggle && selectable.Length == 1 && seat.Selection.Contains(selectable[0]))
         {
-            if (player.Selection.Count >= 2) player.Selection.Remove(selectable[0]);
+            if (seat.Selection.Count >= 2) seat.Selection.Remove(selectable[0]);
             return;
         }
-        // Selecting meets the owner's faction (FUN_1407f7f20), here the player's.
-        player.Meet(player.Faction);
+        // Selecting meets the owner's faction (FUN_1407f7f20), here the seat's.
+        seat.Faction.Meet(seat.Faction.Index);
         // Picking one of your own shows them: the inspected character of another faction no longer takes the HUD.
-        player.Inspected = CharacterId.None;
-        if (!select.Additive) player.Selection.Clear();
+        seat.Inspected = CharacterId.None;
+        if (!select.Additive) seat.Selection.Clear();
         foreach (var id in selectable)
-            if (!player.Selection.Contains(id)) player.Selection.Add(id);
+            if (!seat.Selection.Contains(id)) seat.Selection.Add(id);
         // Selecting someone of another squad shows that squad (engine reading of the original's cached squad).
         if (!select.Additive && table.TryResolveNext(selectable[0], out int first)
                 && world.Squads.Find(table.Cold(first)!.SquadId) is { } theirs
-            && theirs.Faction == player.Faction) player.Squad = theirs.Id;
+            && theirs.Faction == seat.Faction.Index) seat.Squad = theirs.Id;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="seat"/> may select <paramref name="id"/>: a player character of a squad the player leads (not
+    /// <see cref="Squad.Independent"/>), and for a seat other than 0 one of its faction's (<see cref="PlayerSeat.MayOrder"/>).
+    /// </summary>
+    static bool Selectable(World world, PlayerSeat seat, CharacterId id)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } c) return false;
+        if (world.Squads.IsIndependent(c.SquadId)) return false;
+
+        return seat.Id == 0 || seat.MayOrder(table, id);
     }
 
     /// <summary>
@@ -329,8 +345,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     void Stop(World world, StopCommand stop)
     {
         var table = world.Characters;
-        var player = world.Player;
-        foreach (var id in stop.Characters.Count > 0 ? stop.Characters : player.Selection.ToArray())
+        foreach (var id in world.Ordered(stop, stop.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
             PlayerOrders.Stop(world, slot, cold);

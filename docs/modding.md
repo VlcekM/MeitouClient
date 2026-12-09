@@ -1479,8 +1479,9 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and reads them back for a given tick; `allow(world, command)` (optional) decides whether a world takes one received from another machine.
   The type is known everywhere as `<mod id>:<name>` (name: 1 to 64 letters, digits, dots, dashes, underscores); a key or type registered twice
   refuses the mod. `SimulationExtensions.Commands` (`ModCommands`) holds them: `Encode` gives the key, the tick (little-endian `Int64`) and
-  the payload (`BinaryWriter`, UTF-8 strings), `TryDecode` reads them back (false for an unknown key or unreadable bytes, a codec's throw
-  logged under its mod), `Allows` runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
+  the payload (`BinaryWriter`, UTF-8 strings), `TryDecode(bytes, seat)` reads them back stamped with the seat of the connection they came over
+  (`SimCommand.Seat`, never taken from the payload; false for an unknown key or unreadable bytes, a codec's throw logged under its mod), `Allows`
+  refuses a seat not at the world and runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
   any command. Engine API, not in the original. **Verified** by `ModCommandsTests`.
 - <a id="carriers"></a>**Carriers** (`Meitou.Simulation.Carriers`; engine API, not in the original): moving things a mod simulates that carry
   characters, bodies and buildings (a vehicle, a ship, a lift). A carrier's id is a `CarrierId`: the owning mod and the mod's own number,

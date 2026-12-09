@@ -120,7 +120,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         if (!table.TryResolveNext(order.Wearer, out int w) || WornShackles(table.Cold(w)) is null) return;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
                     || !c.CarriedBy.IsNone)
@@ -174,7 +174,7 @@ public sealed partial class LockSystem
         if (!table.TryResolveNext(order.Wearer, out int w) || !CanBeShackled(table.Cold(w), table.Next[w].Alive))
             return;
 
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (id == order.Wearer || !table.TryResolveNext(id, out int s)
                     || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c || !c.CarriedBy.IsNone)

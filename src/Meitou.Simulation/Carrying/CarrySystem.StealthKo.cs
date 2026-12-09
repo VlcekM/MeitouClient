@@ -146,7 +146,7 @@ public sealed partial class CarrySystem
 
         // The first that can go, in the order given (the selection's order), so the chance the interface showed is the one rolled.
         var entry = new OrderEntry(Meitou.Data.Gameplay.Ai.TaskType.StealthKnockout, this) { Target = order.Target };
-        foreach (var id in Who(world, order.Attackers))
+        foreach (var id in world.Ordered(order, order.Attackers))
             if (table.TryResolveNext(id, out int attacker) && PlayerOrders.CanRun(world, attacker, entry).CanRun)
             {
                 PlayerOrders.Give(world, attacker, entry, order.Queued);

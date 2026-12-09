@@ -793,7 +793,7 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
 ## Player
 
 `PlayerSystem` / Orders: selection, stop, move/queued move, attack, treat/rest/medic, carry/rescue,
-loot, stances and squad toggles are commands. Resolve empty-ID orders against current selection.
+loot, stances and squad toggles are commands. Resolve empty-ID orders against the giving seat's selection (`World.Ordered`).
 New-game start data seeds squad/appearance/gear/money; the start's characters are then remade in the
 character editor while `PlayerState.InCreation` ([characters](characters.md#character-editor)); original start
 relation/research semantics remain partly unknown. Picking/HUD are host responsibilities, never simulation input.
@@ -809,6 +809,10 @@ windows, the held item. A faction holds what its players share: money, rename, h
 cheats and the character creation. `Of(index)` finds the played faction at a faction list place (none for a negative one). `World.Player`
 (`PlayerState`) is seat 0 and its faction as one object, which every single-player path and the mod API use. The state hash's `player` part hashes
 seat 0 and its faction in the order they were hashed as one object, then the other factions and seats, so a single player's hash is unchanged.
+Every command carries the `Seat` that gave it: 0 for the host's own and the world's commands; a machine receiving one from another stamps the
+seat of the connection (`ModCommands.TryDecode`), never the payload's. `World.Ordered(command, named)` is the characters an order acts on: the
+named ones, else the seat's selection. Seat 0 orders anybody, as a single player's game always has; another seat only its faction's characters,
+and a `SelectCommand` fills the giving seat's selection with its faction's characters only. **Verified** by `SeatCommandTests`.
 
 ### Order toggles
 

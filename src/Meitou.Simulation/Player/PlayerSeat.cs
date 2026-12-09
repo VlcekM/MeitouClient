@@ -35,6 +35,13 @@ public sealed class PlayerSeat
         Faction = faction;
     }
 
+    /// <summary>
+    /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's (seat 0 is not asked:
+    /// <see cref="PlayerRoster.Ordered"/>).
+    /// </summary>
+    internal bool MayOrder(CharacterTable table, CharacterId id) =>
+        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot)?.Faction == Faction.Index;
+
     #endregion
 
     #region Selection and inspection

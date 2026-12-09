@@ -228,7 +228,7 @@ public sealed partial class LockSystem
                 : TaskType.OpenDoor;
         var point = DoorPoint(world, order, door, barred);
         bool given = false;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { IsPlayer: true }) continue;
 
@@ -255,7 +255,7 @@ public sealed partial class LockSystem
         int best = -1;
         float bestDistance = float.MaxValue;
         var row = order.Lock ? TaskType.LockDoor : TaskType.UnlockDoorPlayerOrder;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c
                     || !c.CarriedBy.IsNone || !TaskStart.Eligible(world, c, row))

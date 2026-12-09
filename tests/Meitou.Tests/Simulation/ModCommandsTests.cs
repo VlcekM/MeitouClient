@@ -51,14 +51,14 @@ public class ModCommandsTests
     }
 
     [Fact]
-    public void A_command_reads_back_as_it_was_written_with_its_tick()
+    public void A_command_reads_back_as_it_was_written_with_its_tick_and_the_connection_seat()
     {
         var commands = Registry();
 
-        byte[] bytes = commands.Encode(new Probe(41) { Tick = 1234 });
+        byte[] bytes = commands.Encode(new Probe(41) { Tick = 1234, Seat = 5 });
 
-        Assert.True(commands.TryDecode(bytes, out var back));
-        Assert.Equal(new Probe(41) { Tick = 1234 }, back);
+        Assert.True(commands.TryDecode(bytes, 2, out var back));
+        Assert.Equal(new Probe(41) { Tick = 1234, Seat = 2 }, back);
     }
 
     [Fact]
@@ -70,10 +70,10 @@ public class ModCommandsTests
         other.Add(ModCommandType.Of<Probe>("other", "probe", new ProbeCodec(), null));
         byte[] otherKey = other.Encode(new Probe(41) { Tick = 1 });
 
-        Assert.False(commands.TryDecode(bytes[..^2], out var cut));
+        Assert.False(commands.TryDecode(bytes[..^2], 0, out var cut));
         Assert.Null(cut);
-        Assert.False(commands.TryDecode([200], out _));
-        Assert.False(commands.TryDecode(otherKey, out _));
+        Assert.False(commands.TryDecode([200], 0, out _));
+        Assert.False(commands.TryDecode(otherKey, 0, out _));
         Assert.Throws<ArgumentException>(() => commands.Encode(new Unregistered { Tick = 1 }));
     }
 
@@ -89,7 +89,7 @@ public class ModCommandsTests
     }
 
     [Fact]
-    public void The_check_decides_and_a_throwing_check_or_an_unregistered_type_refuses()
+    public void The_check_decides_and_a_throwing_check_an_unregistered_type_or_a_missing_seat_refuses()
     {
         var commands = Registry();
         using var world = SyntheticTown.World(1, 1);
@@ -97,5 +97,6 @@ public class ModCommandsTests
         Assert.True(commands.Allows(world, new Probe(0) { Tick = 1 }));
         Assert.False(commands.Allows(world, new Probe(-1) { Tick = 1 }));
         Assert.False(commands.Allows(world, new Unregistered { Tick = 1 }));
+        Assert.False(commands.Allows(world, new Probe(0) { Tick = 1, Seat = 1 }));
     }
 }

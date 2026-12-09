@@ -887,7 +887,7 @@ static class DebugCheats
     static void Teleport(World world, DebugTeleport teleport)
     {
         var table = world.Characters;
-        var who = teleport.Characters.Count > 0 ? teleport.Characters : world.Player.Selection.ToArray();
+        var who = world.Ordered(teleport, teleport.Characters);
         int k = 0;
         foreach (var id in who)
         {

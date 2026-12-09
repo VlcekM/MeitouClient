@@ -39,7 +39,7 @@ public sealed partial class LockSystem
             return;
 
         if (!Conscious(pc)) return;
-        int best = NearestWorker(world, order.Characters, cage, TaskType.ReleasePrisoner);
+        int best = NearestWorker(world, order, order.Characters, cage, TaskType.ReleasePrisoner);
         if (best >= 0)
             StartWork(world, best, CharacterTask.GoTo, TaskType.ReleasePrisoner, cage.Id, order.Prisoner, queued: order.Queued);
     }
@@ -58,7 +58,7 @@ public sealed partial class LockSystem
         if (world.Fixtures.Find(order.Cage) is not { Kind: FixtureKind.Cage } cage || !FixtureRegistry.IsFree(table, cage))
             return;
 
-        int best = NearestWorker(world, order.Characters, cage, TaskType.UseCage);
+        int best = NearestWorker(world, order, order.Characters, cage, TaskType.UseCage);
         if (best < 0 || !table.Cold(best)!.Carrying.IsNone) return;
         var point = OrderEntry.AtBuilding(world, order, cage.Position);
         StartWork(world, best, CharacterTask.GoTo, TaskType.UseCage, cage.Id, queued: order.Queued, point: point);
@@ -66,14 +66,14 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// The slot of the player's free, awake, uncarried character whose repertoire has <paramref name="row"/> nearest <paramref name="where"/> among
-    /// <paramref name="who"/> (the selection when empty); -1 when none.
+    /// <paramref name="who"/> (the selection of <paramref name="order"/>'s seat when empty); -1 when none.
     /// </summary>
-    static int NearestWorker(World world, IReadOnlyList<CharacterId> who, Fixture where, TaskType row)
+    static int NearestWorker(World world, SimCommand order, IReadOnlyList<CharacterId> who, Fixture where, TaskType row)
     {
         var table = world.Characters;
         int best = -1;
         float bestDistance = float.MaxValue;
-        foreach (var id in Who(world, who))
+        foreach (var id in world.Ordered(order, who))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c
                     || !c.CarriedBy.IsNone

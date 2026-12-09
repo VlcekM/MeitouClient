@@ -43,6 +43,26 @@ public sealed class PlayerRoster
     public PlayerSeat? Seat(int id) => id >= 0 && id < _seats.Count ? _seats[id] : null;
 
     /// <summary>
+    /// The seat that gave <paramref name="command"/>, or null for a seat not at the world.
+    /// </summary>
+    public PlayerSeat? SeatOf(SimCommand command) => Seat(command.Seat);
+
+    /// <summary>
+    /// The characters <paramref name="command"/> orders: the ones it names (<paramref name="named"/>), else its seat's selection (a copy, so the
+    /// order may change the selection). Seat 0 (the host's and the world's own commands) orders anybody, as a single player's game always has;
+    /// another seat only its faction's characters (<see cref="PlayerSeat.MayOrder"/>). None for a seat not at the world.
+    /// </summary>
+    internal IReadOnlyList<CharacterId> Ordered(CharacterTable table, SimCommand command, IReadOnlyList<CharacterId> named)
+    {
+        if (SeatOf(command) is not { } seat) return [];
+
+        var who = named.Count > 0 ? named : seat.Selection.ToArray();
+        if (seat.Id == 0) return who;
+
+        return [.. who.Where(id => seat.MayOrder(table, id))];
+    }
+
+    /// <summary>
     /// The human faction at <paramref name="faction"/> in the world's faction list, or null when that faction is not played (none for a negative one).
     /// </summary>
     public PlayerFaction? Of(int faction)

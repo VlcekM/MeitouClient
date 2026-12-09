@@ -412,10 +412,6 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     static float FloorUnder(World world, Vector3 body) => world.Walkability.GroundHeight(body.X, body.Z, body.Y);
 
-    /// <summary>
-    /// The characters an order names, or the player's selection when it names none.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
     #endregion
 
     #region Orders
@@ -488,7 +484,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         }
 
         // The order's checks test the body against each carrier (a standing friend regards one carrier, not another).
-        if (Nearest(table, Who(world, order.Carriers), body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
+        if (Nearest(table, world.Ordered(order, order.Carriers), body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
             PlayerOrders.Give(world, carrier, lift, order.Queued);
     }
 
@@ -500,7 +496,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var entry = new OrderEntry(TaskType.LootTarget, this) { Target = loot.Target };
         if (table.TryResolveNext(loot.Target, out int victim) && CanBeLooted(table.Cold(victim)!)
-            && Nearest(table, Who(world, loot.Looters), victim, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int looter)
+            && Nearest(table, world.Ordered(loot, loot.Looters), victim, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int looter)
         {
             PlayerOrders.Give(world, looter, entry, loot.Queued);
         }
@@ -514,7 +510,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var entry = new OrderEntry(TaskType.LootTarget, this) { Target = open.Target, Detail = OpenInventory };
         if (table.TryResolveNext(open.Target, out int body2) && Openable(world, body2, CharacterId.None)
-            && Nearest(table, Who(world, open.Looters), body2, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int opener)
+            && Nearest(table, world.Ordered(open, open.Looters), body2, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int opener)
         {
             InventoryPause.Told(world, opener);
             PlayerOrders.Give(world, opener, entry, open.Queued);
@@ -527,7 +523,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void GivePutDown(World world, PutDownOrder put)
     {
         var table = world.Characters;
-        foreach (var id in Who(world, put.Carriers))
+        foreach (var id in world.Ordered(put, put.Carriers))
         {
             if (table.TryResolveNext(id, out int slot) && table.Cold(slot) is { Carrying.IsNone: false } c)
                 PlayerOrders.Give(world, slot, new OrderEntry(TaskType.PutDownObject, this) { Target = c.Carrying }, put.Queued);
@@ -540,7 +536,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void GiveRescueJob(World world, RescueJobCommand job)
     {
         var table = world.Characters;
-        foreach (var id in Who(world, job.Characters))
+        foreach (var id in world.Ordered(job, job.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
 

@@ -53,7 +53,7 @@ public sealed partial class LockSystem
         var table = world.Characters;
         int best = -1;
         float bestDistance = float.MaxValue;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
                     || c.IsImprisoned && !PrisonerReaches(world, c, fixture, table.Next[s].Position) || !c.CarriedBy.IsNone

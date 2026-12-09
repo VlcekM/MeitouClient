@@ -334,7 +334,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         if (!table.TryResolveNext(order.Target, out int led)) return;
 
-        foreach (var id in order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || s == led
                 || table.Cold(s) is not { IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } cold)
@@ -470,7 +470,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (!table.TryResolveNext(follow.Target, out int led)) return;
 
         var slots = new List<int>();
-        foreach (var id in follow.Characters.Count > 0 ? follow.Characters : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(follow, follow.Characters))
             if (table.TryResolveNext(id, out int s)) slots.Add(s);
 
         if (!follow.Guard && world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
@@ -491,7 +491,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // An empty list orders the selection (the UI sends orders for whatever is selected when the click happens), the last selected first: the
         // original's order loop (FUN_1407f9e20) walks PlayerInterface's selectedCharacters set from its head, where each new one goes, so the
         // clicked point goes to the last one selected (docs/game/pathfinding.md "Speed and orders").
-        var who = order.Characters.Count > 0 ? order.Characters : Enumerable.Reverse(world.Player.Selection).ToArray();
+        var who = world.Ordered(order, order.Characters);
+        if (order.Characters.Count == 0) who = [.. Enumerable.Reverse(who)];
         var slots = new List<int>();
         var own = new List<Vector3?>();
         var facings = new List<float?>();

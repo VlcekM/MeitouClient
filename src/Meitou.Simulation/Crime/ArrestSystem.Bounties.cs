@@ -83,7 +83,7 @@ public sealed partial class ArrestSystem : IOrderOwner
                     PayBail(world, bail.Prisoner);
                     break;
                 case PutInCageOrder put:
-                    foreach (var id in put.Carriers.Count > 0 ? put.Carriers : world.Player.Selection.ToArray())
+                    foreach (var id in world.Ordered(put, put.Carriers))
                         StartCaging(world, id, put);
                     break;
             }

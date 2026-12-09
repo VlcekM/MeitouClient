@@ -762,7 +762,7 @@ public sealed partial class ProductionSystem
     {
         var table = world.Characters;
         var at = Site(world, order.Site) is { } site ? OrderEntry.AtBuilding(world, order, site.Position) : default;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int slot)) continue;
 

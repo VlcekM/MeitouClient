@@ -683,6 +683,12 @@ public sealed partial class World : IDisposable
     /// Every human player's seat and faction (docs/simulation.md "Players"); seat 0 is <see cref="Player"/>.
     /// </summary>
     public PlayerRoster Players { get; }
+
+    /// <summary>
+    /// The characters <paramref name="command"/> orders: the ones it names (<paramref name="named"/>), else the selection of the seat that gave it
+    /// (<see cref="PlayerRoster.Ordered"/>). In the inputs phase.
+    /// </summary>
+    public IReadOnlyList<CharacterId> Ordered(SimCommand command, IReadOnlyList<CharacterId> named) => Players.Ordered(Characters, command, named);
     /// <summary>
     /// Doors, lockable containers, cages and beds of the registered towns, with their occupants (docs/simulation.md "Cages, beds and locks").
     /// </summary>

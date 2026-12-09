@@ -46,7 +46,7 @@ public sealed partial class ProductionSystem
         bool door = world.Fixtures.Find(add.Site) is { Kind: Locks.FixtureKind.Door };
         if (!door && (Site(world, add.Site) ?? TownMachineSite(world, add.Site)) is null) return;
         var table = world.Characters;
-        foreach (var id in Who(world, add.Characters))
+        foreach (var id in world.Ordered(add, add.Characters))
         {
             if (table.TryResolveNext(id, out int slot) && table.Cold(slot) is { } cold)
                 PermaJobs.Give(cold, add.Type, new PermaJob(add.Type, add.Site));
@@ -63,7 +63,7 @@ public sealed partial class ProductionSystem
         if (!offer.OwnedBy(site.Owner, world.Player.Faction) || !offer.On(site.Record)) return;
 
         var table = world.Characters;
-        foreach (var id in Who(world, add.Characters))
+        foreach (var id in world.Ordered(add, add.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (cold is { IsPlayer: true, DiedTick: < 0 } && offer.Takes(CharacterFacts.Animal(cold)))
@@ -86,7 +86,7 @@ public sealed partial class ProductionSystem
         // Follow (31) and Bodyguard (45) on a character become the jobs that follow it (docs/game/ai-tasks.md "Finders of the jobs": they act on the
         // job's own target).
         bool onCharacter = ordered is TaskType.Bodyguard or TaskType.StayCloseToTarget;
-        foreach (var id in Who(world, add.Characters))
+        foreach (var id in world.Ordered(add, add.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (!onCharacter) PermaJobs.Give(cold, ordered, PermaJob.Untargeted(ordered));

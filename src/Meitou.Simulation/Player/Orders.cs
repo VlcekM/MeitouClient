@@ -399,7 +399,7 @@ public static class Orders
             case OrdersCommand set:
                 // A toggle sets the whole selection to the opposite of the first character's state, so a mixed selection ends up all on or all off.
                 bool? on = set.On;
-                foreach (var id in set.Characters.Count > 0 ? set.Characters : world.Player.Selection.ToArray())
+                foreach (var id in world.Ordered(set, set.Characters))
                 {
                     if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
                     on ??= (cold.Orders & set.Order) == 0;
@@ -415,7 +415,7 @@ public static class Orders
             case RunSpeedCommand speed:
                 int? mode = null;
                 int group = -1;
-                var targets = speed.Characters.Count > 0 ? speed.Characters : world.Player.Selection.ToArray();
+                var targets = world.Ordered(speed, speed.Characters);
                 // The arrows do not step while anyone selected is staying low (posture 1, FUN_1407f3a20): the lead's displayed mode is applied to
                 // everyone as it is.
                 int step = speed.Step;
@@ -444,7 +444,7 @@ public static class Orders
             case ManoeuvreCommand manoeuvre:
                 // setStandingOrder 8 / 9 (Verified): FAR is ROAM_FAR and clears the centre of movement, NEAR is STAY_CLOSE with the centre at the
                 // character's position.
-                foreach (var id in manoeuvre.Characters.Count > 0 ? manoeuvre.Characters : world.Player.Selection.ToArray())
+                foreach (var id in world.Ordered(manoeuvre, manoeuvre.Characters))
                 {
                     if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
                     cold.Manoeuvre = manoeuvre.Mode;

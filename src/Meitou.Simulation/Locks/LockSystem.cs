@@ -54,10 +54,6 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     /// </summary>
     public Crime.CrimeSystem? Crimes { get; set; }
 
-    /// <summary>
-    /// The characters an order names, else the player's selection.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
 
     /// <summary>
     /// The lock orders: buying a house, picking and forcing locks, cages, shackles, doors and the gate regions.
@@ -133,7 +129,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
         }
 
         if (cage is null) return;
-        foreach (var id in Who(world, pick.Characters))
+        foreach (var id in world.Ordered(pick, pick.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
                     || !c.CarriedBy.IsNone)
@@ -183,7 +179,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     void GetOutInput(World world, GetOutOrder getOut)
     {
         var table = world.Characters;
-        foreach (var id in Who(world, getOut.Characters))
+        foreach (var id in world.Ordered(getOut, getOut.Characters))
             if (table.TryResolveNext(id, out int s) && table.Cold(s) is { IsPlayer: true })
                 PlayerOrders.Give(world, s, CageEscape.Order(world, s), getOut.Queued);
     }

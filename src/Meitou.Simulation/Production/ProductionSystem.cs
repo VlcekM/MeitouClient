@@ -442,10 +442,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     const float RoomFaceReach = 10;
 
-    /// <summary>
-    /// The characters an order names, else the player's selection.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
 
     /// <summary>
     /// Applies the player's commands: operating, turret and prospecting orders, the job lists, putting into and taking out of machines, research,
@@ -470,7 +466,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                         // job; a function 13 one has no 124 (FUN_1407a6bc0 offers it only with the vfunc 0x2f8 cast).
                         if (machine.Data.IsStorageBuilding && machine.Storage is not null && !machine.Data.Operable)
                         {
-                            foreach (var id in Who(world, order.Characters))
+                            foreach (var id in world.Ordered(order, order.Characters))
                             {
                                 if (table.TryResolveNext(id, out int hauler))
                                     PlayerOrders.Give(world, hauler, Clicked(world, TaskType.OperateStorage, site, order), order.Queued);
@@ -481,7 +477,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
                         if (!(machine.Data.Operable || machine.Data.IsTraining || IsSeat(machine))) break;
                         var row = OperateRow(machine);
-                        foreach (var id in Who(world, order.Characters))
+                        foreach (var id in world.Ordered(order, order.Characters))
                         {
                             if (table.TryResolveNext(id, out int slot)
                                 && PlayerOrders.Give(world, slot, Clicked(world, row, site, order), order.Queued) is { Posted: true })
@@ -567,7 +563,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var table = world.Characters;
         int best = -1;
         float bestGap = float.MaxValue;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (table.TryResolveNext(id, out int slot) && table.Cold(slot) is { } cold && AbleToMan(cold)
                 && TaskStart.Eligible(world, cold, TaskType.UseTurret) && Gap(table.Next[slot].Position, spot) is var gap && gap < bestGap)
