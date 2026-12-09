@@ -454,12 +454,15 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// Whether a witness of faction <paramref name="wf"/> takes the carrying of a kidnapped <paramref name="body"/> for a kidnapping
-    /// (<c>FUN_1408549f0</c>, <b>Verified</b>; carry-loot.md 4.6): never an enemy of the body's faction; one that is friendly to it always; any
-    /// other only while the carrier stands in a town, the body's faction is real and the body has no bounty with the witness's faction.
+    /// (<c>FUN_1408549f0</c>, <b>Verified</b>; carry-loot.md 4.6): never one that regards the body as an enemy (its slot 125 with the disguise flag
+    /// set); one that is friendly to it always; any other only while the carrier stands in a town, the body's faction is real and the body has no
+    /// bounty with the witness's faction.
     /// </summary>
-    bool MindsKidnapping(int wf, CharacterCold carrier, CharacterCold body)
+    bool MindsKidnapping(World world, int w, CharacterCold wc, CharacterCold carrier, int b, CharacterCold body)
     {
-        if (AggroSystem.IsEnemy(Relations, wf, body.Faction)) return false;
+        int wf = wc.Faction;
+        var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+        if (Bodies.CharacterFacts.RegardsEnemy(world, memory, Relations, w, wc, b, body, disguise: true)) return false;
         if (Friendly(wf, body.Faction)) return true;
 
         return !carrier.StatusTown.IsNone && !Factions.NotReal(body.Faction) && !(body.Bounties?.AmountFor(wf) > 0);
@@ -481,7 +484,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         if (Bodies.CharacterFacts.Kidnapped(body))
         {
-            if (MindsKidnapping(wc.Faction, c, body)) SeenKidnapping(world, culprit, c, body);
+            if (MindsKidnapping(world, w, wc, c, bodySlot, body)) SeenKidnapping(world, culprit, c, body);
             return;
         }
 
@@ -594,7 +597,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         var culpritId = table.IdOf(culprit);
         int wf = wc.Faction;
         bool friendly = RegardsFriendly(world, w, culprit);
-        if (!Reacts(world, wc, c, p, friendly)) return;
+        if (!Reacts(world, w, wc, c, p, friendly)) return;
         if (SlaveBurglary(world, w, wf, culprit, c, p.Code)) return;
 
         if (friendly && Betrays(p.Code)) Betrayed(world, wc, culpritId, c.Faction, p.Code);
@@ -1093,9 +1096,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     };
 
     /// <summary>
-    /// The witness function's tests for one witness and one pending crime (see <see cref="Witnesses"/>).
+    /// The witness function's tests for one witness <paramref name="ws"/> (<paramref name="w"/>) and one pending crime (see
+    /// <see cref="Witnesses"/>); an assault's victim the witness regards as an enemy is no one's business (its slot 125 with the disguise flag set,
+    /// <c>FUN_140854d10</c>, <b>Verified</b> by decompile).
     /// </summary>
-    bool Reacts(World world, CharacterCold w, CharacterCold culprit, PendingCrime p, bool friendlySuspect)
+    bool Reacts(World world, int ws, CharacterCold w, CharacterCold culprit, PendingCrime p, bool friendlySuspect)
     {
         int wf = w.Faction, vf = p.VictimFaction;
         if (!Relations.Contains(vf) || Relations.IsHostile(wf, vf) || Factions.Lawless(vf)) return false;
@@ -1109,7 +1114,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             CrimeCode.Theft or CrimeCode.Fencing => cares,
             CrimeCode.Looting => cares && !friendlySuspect,
             CrimeCode.Kidnapping => victim is not null && cares,
-            CrimeCode.Assault => victim is not null && !AggroSystem.IsEnemy(Relations, wf, victim.Faction),
+            CrimeCode.Assault => victim is not null && !Bodies.CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, Relations,
+                ws, w, v, victim, disguise: true),
             _ => true,
         };
     }

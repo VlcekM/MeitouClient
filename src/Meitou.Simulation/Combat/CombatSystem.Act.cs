@@ -1483,9 +1483,7 @@ public sealed partial class CombatSystem
             ref readonly var p = ref table.Previous[c];
             if (!p.Alive || MathF.Abs(p.Position.Y - q.At.Y) >= FlockHeight) return;
             if (table.Cold(c) is not { } oc || CombatSteering.OutOfFlock(p, oc)) return;
-            ref readonly var o = ref q.Self._read[c];
-            if (o.TargetSlot == q.Me && o.TargetGeneration == table.Previous[q.Me].Generation) return;
-            if (CharacterFacts.RegardsEnemy(q.Self.Relations, q.Faction, oc.Faction)) return;
+            if (q.Self.IsEnemyOf(q.World, c, oc, q.Me, q.Faction)) return;
             float d = Vector3.Distance(p.Position, q.At);
             if (d < q.Nearest) q.Nearest = d;
         });

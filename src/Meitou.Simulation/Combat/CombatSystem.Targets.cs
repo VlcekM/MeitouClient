@@ -336,8 +336,8 @@ public sealed partial class CombatSystem
         int own = _read[subject].TargetSlot;
         if (own >= 0 && own != looker && (uint)own < (uint)prev.Length && prev[own].Generation == _read[subject].TargetGeneration && Joinable(own)
             && table.Cold(own) is { } oc
-            && (CharacterFacts.RegardsEnemy(world, Memory, Relations, own, oc, looker, cold)
-                || CharacterFacts.RegardsEnemy(world, Memory, Relations, looker, cold, own, oc)))
+            && (CharacterFacts.RegardsEnemy(world, Memory, Relations, own, oc, looker, cold, disguise: true)
+                || CharacterFacts.RegardsEnemy(world, Memory, Relations, looker, cold, own, oc, disguise: true)))
             Consider(world, ref q, own, looker != subject);
 
         return q.Best;
@@ -692,7 +692,7 @@ public sealed partial class CombatSystem
         if (_read[c].TargetSlot == me && _read[c].TargetGeneration == prev[me].Generation) return true;
         if (_read[me].TargetSlot == c && _read[me].TargetGeneration == prev[c].Generation) return true;
 
-        if (world.Characters.Cold(me) is { } mc) return CharacterFacts.RegardsEnemy(world, Memory, Relations, c, oc, me, mc);
+        if (world.Characters.Cold(me) is { } mc) return CharacterFacts.RegardsEnemy(world, Memory, Relations, c, oc, me, mc, disguise: true);
 
         return CharacterFacts.RegardsEnemy(Relations, oc.Faction, myFaction);
     }
