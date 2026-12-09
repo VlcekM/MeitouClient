@@ -1090,6 +1090,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float NearRadius { get; set; } = 8000;
     /// <summary>
+    /// <see cref="NearRadius"/> for a character of a gigantic race (<see cref="Meitou.Data.Gameplay.Bodies.RaceData.Gigantic"/>), which is drawn
+    /// <see cref="Meitou.Data.Gameplay.Bodies.RaceData.GiganticDrawScale"/> times further. The host sets it with <see cref="NearRadius"/>.
+    /// </summary>
+    public float GiganticNearRadius { get; set; } = 8000;
+    /// <summary>
     /// Within this distance of a player character everyone is near for the far cadence (engine choice: what the player's people fight, trade and talk
     /// with).
     /// </summary>
@@ -1726,7 +1731,7 @@ public sealed partial class World : IDisposable
         for (int i = 0; i < n; i++)
             if (prev[i].Alive && table.Cold(i) is { IsPlayer: true } led && Led(led)) _playerSpots.Add(prev[i].Position);
 
-        float near2 = NearRadius * NearRadius;
+        float near2 = NearRadius * NearRadius, giant2 = GiganticNearRadius * GiganticNearRadius;
         int skipped = 0;
 
         for (int i = 0; i < n; i++)
@@ -1743,7 +1748,8 @@ public sealed partial class World : IDisposable
             var cold = table.Cold(i);
             bool farTick = (Tick + i) % period == 0 && !(cold is { IsPlayer: true } && Squads.IsDormant(cold.SquadId));
             bool led = cold is { IsPlayer: true } && Led(cold);
-            bool near = farTick || System.Numerics.Vector3.DistanceSquared(at, eye) <= near2 || led || NearPlayer(at);
+            bool near = farTick || System.Numerics.Vector3.DistanceSquared(at, eye) <= (cold?.Race is { Gigantic: true } ? giant2 : near2) || led
+                || NearPlayer(at);
 
             if (!near)
             {

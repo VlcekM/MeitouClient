@@ -131,10 +131,10 @@ public sealed class WorldSession : IDisposable
     /// </summary>
     public bool StorageLevelsApply { get; set; } = true;
     /// <summary>
-    /// The near radius of the far cadence (<see cref="World.NearRadius"/>, taken at each tick's start): the host's character renderer's reach, so it
-    /// follows the NPC View Range as it changes. Null, or a null answer: the world keeps its own.
+    /// The near radii of the far cadence (<see cref="World.NearRadius"/> and <see cref="World.GiganticNearRadius"/>, taken at each tick's start): the
+    /// host's character renderer's reach, so they follow the NPC View Range as it changes. Null, or a null answer: the world keeps its own.
     /// </summary>
-    public Func<float?>? NearReach { get; set; }
+    public Func<(float Near, float Gigantic)?>? NearReach { get; set; }
     /// <summary>
     /// Where the frame is between the previous and the current control tick (camera interpolation).
     /// </summary>
@@ -162,7 +162,7 @@ public sealed class WorldSession : IDisposable
         var list = systems.ToList();
         var next = new World(_worldSettings, _worldWalkability, list);
         next.Floaters = World.Floaters;   // the host keeps drawing the floaters across the swap
-        next.NearRadius = World.NearRadius;   // the host's (NearReach)
+        (next.NearRadius, next.GiganticNearRadius) = (World.NearRadius, World.GiganticNearRadius);   // the host's (NearReach)
         next.FormationDrag = World.FormationDrag;
         next.SquadFormations = World.SquadFormations;
         WorldSwitch.CopyAll(World, next);
@@ -331,7 +331,7 @@ public sealed class WorldSession : IDisposable
     void TakeViewInputs()
     {
         World.ViewPosition = ViewEye ?? Camera.Current.Eye;
-        if (NearReach?.Invoke() is { } near) World.NearRadius = near;
+        if (NearReach?.Invoke() is { } near) (World.NearRadius, World.GiganticNearRadius) = near;
         World.ShownInteriors = ShownInteriors;
         World.StorageLevelsApply = StorageLevelsApply;
     }

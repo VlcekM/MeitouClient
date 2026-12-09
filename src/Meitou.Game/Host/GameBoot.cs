@@ -195,7 +195,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
         // Every drawn character steps every tick (docs/simulation.md "Far cadence"); the renderer is made later, and its draw distance can change.
-        host.Session.NearReach = () => host.ActiveCharacters?.NearReach;
+        host.Session.NearReach = () => host.ActiveCharacters is { } c
+            ? (c.NearReach, c.NearReachAt(Meitou.Data.Gameplay.Bodies.RaceData.GiganticDrawScale)) : null;
     }
 
     /// <summary>

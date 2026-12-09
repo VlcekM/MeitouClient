@@ -836,8 +836,8 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// with a margin for the largest bodies' size: the host leaves out the poses and the ragdoll of the rest, which <see cref="Update"/> never reads
     /// (only their look and place, for loading).
     /// </summary>
-    public bool InReach(Vector3 position, Vector3 eye, float distanceScale = 1) => Vector3.DistanceSquared(position,
-        eye) <= (DrawDistance * distanceScale + ReachMargin) * (DrawDistance * distanceScale + ReachMargin);
+    public bool InReach(Vector3 position, Vector3 eye, float distanceScale = 1) =>
+        Vector3.DistanceSquared(position, eye) <= NearReachAt(distanceScale) * NearReachAt(distanceScale);
     /// <summary>
     /// The margin added to <see cref="DrawDistance"/> for the largest bodies' size, in world units.
     /// </summary>
@@ -846,7 +846,12 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
     /// The distance within which a character may be drawn this frame (<see cref="DrawDistance"/> plus the margin): the simulation's near radius for
     /// its far cadence.
     /// </summary>
-    public float NearReach => DrawDistance + ReachMargin;
+    public float NearReach => NearReachAt(1);
+    /// <summary>
+    /// The distance within which a character drawn <paramref name="distanceScale"/> times further (<see cref="CharacterInstance.DrawDistanceScale"/>)
+    /// may be drawn this frame: the one place the draw distance and its margin make a reach.
+    /// </summary>
+    public float NearReachAt(float distanceScale) => DrawDistance * distanceScale + ReachMargin;
 
     /// <summary>
     /// The planes of the view the characters are shown in this frame (the host sets them before <see cref="Update"/>), for the off-screen rule
