@@ -125,6 +125,47 @@ public static class CharacterFacts
         fightsPlayer || relations is null || player < 0 || !relations.Contains(faction) || relations.IsHostile(player, faction);
 
     /// <summary>
+    /// The one place the interface's Hostile is answered (<c>FUN_14079cbe0</c>, <b>Verified</b> by decompile, docs/game/ui-input.md "Quick right
+    /// click on a character"; the published <c>CharacterSnapshot.HostileToPlayer</c>): never the player's faction; else the faction part
+    /// (<see cref="HostileToPlayer(FactionRelations?, int, int, bool)"/>), or the character in <paramref name="i"/> senses one of the player's
+    /// characters, not tagged ally, neutral or knocked out, that it regards as an enemy (<see cref="RegardsEnemy(World, SquadMemory?,
+    /// FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>, disguise flag set). Never test the faction part alone for "hostile to
+    /// the player". Cost: the faction part, then one walk of the character's sense list asking only its entries of the player's faction.
+    /// </summary>
+    public static bool HostileToPlayer(
+        World world, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold, bool fightsPlayer)
+    {
+        int player = world.Player.Faction;
+        if (cold.Faction == player) return false;
+        if (HostileToPlayer(relations, player, cold.Faction, fightsPlayer)) return true;
+
+        return SensesPlayerEnemy(world, memory, relations, senses, i, cold);
+    }
+
+    /// <summary>
+    /// The senses step of <see cref="HostileToPlayer(World, SquadMemory?, FactionRelations?, SenseBlock?, int, CharacterCold, bool)"/>.
+    /// </summary>
+    static bool SensesPlayerEnemy(World world, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold)
+    {
+        int player = world.Player.Faction;
+        if (player < 0 || senses is null) return false;
+
+        var table = world.Characters;
+        var prev = table.Previous;
+        foreach (var e in senses.EntryList)
+        {
+            if ((e.Tags & (SenseTag.Ally | SenseTag.Neutral | SenseTag.Ko)) != 0) continue;
+
+            int t = e.Target;
+            if ((uint)t >= (uint)table.HighWater || prev[t].Generation != e.Generation) continue;
+            if (table.Cold(t) is not { } tc || tc.Faction != player) continue;
+            if (RegardsEnemy(world, memory, relations, i, cold, t, tc, disguise: true)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The "getting up" byte (<c>Character</c> <c>+0x278</c>): set while the character rises from a knock-down
     /// (<see cref="CharacterCold.GettingUpUntil"/>).
     /// </summary>

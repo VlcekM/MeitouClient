@@ -459,7 +459,7 @@ local PlayerInterfaceMT = {
         return out
       end
     end
-    if k == "getFaction" then return function() return __kl_make_faction(1, true) end end
+    if k == "getFaction" then return function() return __kl_make_faction(__kl_player_faction(), true) end end
     return nil
   end
 }

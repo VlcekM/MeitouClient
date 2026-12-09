@@ -2101,7 +2101,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// 41 ATTACK_ENEMIES_OF_MY_SLAVEMASTER (finder <c>FUN_14059ee50</c>, <b>Verified</b>; docs/game/perception.md "Sense tags"): for a slave (state
     /// 1) whose master resolves (its squad), the entries of its senses with the master-enemy tag (bit 12: the master counts the character as an
-    /// enemy, slot 125 from the master's side; here the master squad's faction attacks it on sight, or its squad tag TEMP_ENEMY) and none of KO,
+    /// enemy, slot 125 from the master's side; here the master squad's leader's, <see cref="EnemyOfMaster"/>) and none of KO,
     /// imprisoned or crawling (bits 3, 9, 14); not of the slave's own squad, not a slave of the same owner; the best by the target score. The area
     /// test <c>FUN_140599f30</c> and the Hold post test <c>FUN_140598630</c> follow the look's (the area is not modelled). A pure read (any thread in
     /// the think).

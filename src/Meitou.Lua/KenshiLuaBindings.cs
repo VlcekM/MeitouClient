@@ -236,6 +236,7 @@ internal sealed class KenshiLuaBindings
         _sandbox.Expose("", "__kl_faction_relation", FactionRelation);
         _sandbox.Expose("", "__kl_faction_enemy", FactionEnemy);
         _sandbox.Expose("", "__kl_char_is_enemy", CharacterIsEnemy);
+        _sandbox.Expose("", "__kl_player_faction", PlayerFaction);
 
         _sandbox.Expose("", "__kl_building_by_id", BuildingById);
         _sandbox.Expose("", "__kl_doors", Doors);
@@ -369,6 +370,11 @@ internal sealed class KenshiLuaBindings
 
         return DynValue.NewBoolean(_bridge.FactionEnemy((int)a[0].Number, (int)a[1].Number));
     }
+
+    /// <summary>
+    /// The player's faction (<see cref="ILuaWorldBridge.PlayerFaction"/>); -1 without a world.
+    /// </summary>
+    private DynValue PlayerFaction(CallbackArguments a) => DynValue.NewNumber(_bridge.PlayerFaction);
 
     /// <summary>
     /// Whether character A (slot, generation) regards character B (slot, generation) as an enemy (<see cref="ILuaWorldBridge.RegardsEnemy"/>).

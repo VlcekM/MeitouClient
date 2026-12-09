@@ -285,7 +285,7 @@ the circling's friend scan, the turrets, the medics' finders, the sight crimes a
 treason and a kidnapping, the shoo, goal 204's finder and perceived bounty (`ArrestSystem.Enemy`), the bail offers and the forager (flag
 clear), the warden, goal 169's put-down, the liberators, the test of a protected character's own target when a mate joins its fight
 (`CombatSystem.BestAttackerOf`, #2235: a squad that picked the fight, such as Hungry Bandits at relation -10, is joined whatever the
-relation), the context menu's medic verbs and sneak click (`World.RegardsEnemy`, the lead's), the interface's Hostile and Lua's
+relation), the context menu's medic verbs (`World.RegardsEnemy`, the lead's), the interface's Hostile and Lua's
 `Character:isEnemy`. Checked on the save of #1239 (a maxed fighter against a squad of Hungry Bandits, 30 s windows):
 before, 23 blows thrown and 18 landed, never two victims to a blow; after, 11 thrown and 18 landed.
 
@@ -440,7 +440,8 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   (`FlockingTools::getDistanceToClosestCharacter`, called to count non-enemies only) takes the least `range` of the flocking list, 99 when empty;
   r is the race's raw `pathfind footprint radius` (CombatClass +0x280 = r + 2.5, ctor `FUN_14060a9e0`). The list (`FUN_14085a070`) holds every
   other character not down or dead (`FUN_1407d1440`), in a bed or cage (+0x2f8) or sitting on a chair or throne (StateBroadcast +0xb8 `isSitting`, **Verified**; a sitting looker builds none) whose centre is within getRadius_self + getRadius_other + 40
-  horizontally and 20 in height; `range` = the 3D centre distance, `isEnemy` = Character vfunc 1000 (**Observed**).
+  horizontally and 20 in height; `range` = the 3D centre distance, `isEnemy` = the looker's slot 125 (vfunc 1000) on the other character with the disguise flag
+  set (**Verified**, decompile of `FUN_14085a070`; Meitou: `CombatSystem.NearestFriend`).
   If the ask fails: being attacked → defend; engaged → state 5; else state 6.
 - **State 5** (`CircleStateAI`, update `FUN_1402b3180`): walk to the target until the body gap reaches max'
   (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus m = 1.5rk; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each

@@ -143,8 +143,7 @@ internal sealed class WardenGoals(LockSystem locks)
     Fixture? Served(World world, int jailer, CharacterCold jc, int s) =>
         world.Characters.Cold(s) is { IsImprisoned: true, InWhat: { } where } c && c.Medical is not { Incapacitated: true }
             && FixtureRegistry.SentenceServed(c, world.GameHours) && world.Fixtures.Find(where) is { } cage
-            && !CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, _locks.Crimes?.Relations, jailer, jc, s, c,
-                disguise: true)
+            && !JailerHates(world, jailer, jc, s, c)
             ? cage
             : null;
 
@@ -369,6 +368,14 @@ internal sealed class WardenGoals(LockSystem locks)
             _ => null,
         };
     }
+
+    /// <summary>
+    /// Whether the jailer regards the prisoner as an enemy (<see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int,
+    /// CharacterCold, int, CharacterCold, bool)"/>); never in a world with no crime system, which has no relations to ask.
+    /// </summary>
+    bool JailerHates(World world, int jailer, CharacterCold jc, int s, CharacterCold c) =>
+        _locks.Crimes is { } crimes
+        && CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, crimes.Relations, jailer, jc, s, c, disguise: true);
 
     /// <summary>
     /// A release round on the prisoner's cage while it is still held there and due (<see cref="Served"/>).

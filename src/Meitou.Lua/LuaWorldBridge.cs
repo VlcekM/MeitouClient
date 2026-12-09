@@ -202,6 +202,11 @@ public interface ILuaWorldBridge
     /// false for an unknown faction or without relations.
     /// </summary>
     bool FactionEnemy(int a, int b) => false;
+
+    /// <summary>
+    /// The player's faction (its index in the faction list); -1 before a world is loaded or without one.
+    /// </summary>
+    int PlayerFaction => -1;
 }
 
 /// <summary>
@@ -339,6 +344,9 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
 
     /// <inheritdoc />
     public bool FactionEnemy(int a, int b) => _relations is { } relations && Simulation.Bodies.CharacterFacts.FactionEnemy(relations, a, b);
+
+    /// <inheritdoc />
+    public int PlayerFaction => _world is { Player.Exists: true } world ? world.Player.Faction : -1;
 
     /// <inheritdoc />
     public LuaGameDataRecord? LookupGameData(string name, int? kind)
