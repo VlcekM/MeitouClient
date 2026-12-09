@@ -611,6 +611,7 @@ sealed class BuildingSync(GameHost host)
             StaticPlacementsIn = zone => footprints.PlacementsIn(zone).Where(b => Pickable(b.BuildingId)),
             StaticAlong = (origin, direction, length) => footprints.Along(origin, direction, length).Where(b => Pickable(b.Placement.BuildingId)),
             FloorAlong = GhostFloorAlong,
+            SnapNodeFloorAt = (building, at) => host.ObjectSpace?.InteriorFor(building)?.FloorAt(at),
             Readout = Readout,
             Waive = host.Modding.Mods is { HasPlacementRules: true } waivers ? (q, failure) => waivers.WaivePlacement(Ask(q), failure) : null,
             Refuse = host.Modding.Mods is { HasPlacementRules: true } refusers ? q => refusers.RefusePlacement(Ask(q)) : null,

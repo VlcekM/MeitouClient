@@ -219,7 +219,7 @@ sealed class BuildMode(PlayerInterface player)
     /// The ghost now: where the cursor meets the ground or a building's floor (On), its rotation (tilt included), the first failure.
     /// </summary>
     internal (Vector3 Position, Quaternion Rotation, PlacementFailure Failure, BuildingBuildData Building, Vector2[]? Hull, GhostFloor? On,
-        string? Refusal)? Ghost;
+        string? Refusal, int Floor)? Ghost;
     /// <summary>
     /// The build map's keys held down (the ghost's controls run while held).
     /// </summary>
@@ -942,7 +942,7 @@ sealed class BuildMode(PlayerInterface player)
             : !Unlocked().Contains(building.Id) ? PlacementFailure.NotAvailable
             : PlacementCheck.Evaluate(query, out refusal);
         var hull = footprint?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
-        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal);
+        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor);
     }
 
     /// <summary>
@@ -1063,7 +1063,7 @@ sealed class BuildMode(PlayerInterface player)
         if (GhostSnap.Find(building, cursor, candidates, ray) is not { } target)
             return needsSnap ? q with { NeedsSnap = true } : null;
 
-        if (target.Host is { } hostBuilding) return SnapToNode(q, target, hostBuilding, needsSnap);
+        if (target.Host is { } hostBuilding) return SnapToNode(host, q, target, hostBuilding, needsSnap);
 
         bool onWall = IsWall(target.Record);
         return q with
@@ -1083,10 +1083,10 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost on the snap node <paramref name="target"/> of <paramref name="hostBuilding"/>: the node's place and turn, a turret's turned
-    /// <see cref="TurretNodeTurn"/> about its own up. Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway,
-    /// so the next wall piece's footprint reaches it).
+    /// <see cref="TurretNodeTurn"/> about its own up, and its floor on <paramref name="hostBuilding"/> (<see cref="SnapNodeFloor"/>).
+    /// Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway, so the next wall piece's footprint reaches it).
     /// </summary>
-    PlacementQuery SnapToNode(PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
+    PlacementQuery SnapToNode(BuildServices host, PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
     {
         bool turret = q.Building.HasGunTurret;
         var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, TurretNodeTurn) : target.Rotation;
@@ -1095,7 +1095,7 @@ sealed class BuildMode(PlayerInterface player)
             Position = target.Position,
             Rotation = rotation,
             Yaw = PlacementCheck.YawOf(rotation),
-            Floor = 0,
+            Floor = SnapNodeFloor(host, target, hostBuilding),
             On = null,
             Surface = null,
             StoodOn = null,
@@ -1105,6 +1105,16 @@ sealed class BuildMode(PlayerInterface player)
             NeedsSnap = needsSnap,
         };
     }
+
+    /// <summary>
+    /// The floor a building snapped to <paramref name="target"/> on <paramref name="hostBuilding"/> stores as its <c>floornum</c> (engine choice,
+    /// independent of the viewed floor and cursor): the host building's interior floor under the node when non-zero, else the node's holder part
+    /// <c>building floor</c>.
+    /// </summary>
+    static int SnapNodeFloor(BuildServices host, SnapTarget target, SnapHost hostBuilding) =>
+        host.Placement.SnapNodeFloorAt(hostBuilding.Id, target.Position) is { } floor && floor != 0
+            ? floor
+            : target.Floor;
 
     /// <summary>
     /// The <c>node type</c> of the snap nodes <paramref name="building"/> snaps to; null when it snaps to buildings (or not at all) (<b>Verified</b>,
@@ -1204,7 +1214,7 @@ sealed class BuildMode(PlayerInterface player)
 
                 var worldPos = hostPos + Vector3.Transform(n.Position, rot);
                 var worldRot = NormalizeQuaternion(rot * n.Rotation);
-                _nodeTargets.Add(new SnapTarget(n.Record, worldPos, worldRot, snapHost));
+                _nodeTargets.Add(new SnapTarget(n.Record, worldPos, worldRot, snapHost) { Floor = n.Floor });
             }
         }
 
@@ -1773,7 +1783,7 @@ sealed class BuildMode(PlayerInterface player)
         string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
         bool outside = g.On is null && _ghostSnappedOn is not null;
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
-        var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside) { Boxes = boxes };
+        var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, parent, outside) { Boxes = boxes };
         BuildQueue.Add(added);
         RecordEdit(new QueueAddEdit(BuildQueue.Count - 1, added));
         player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
