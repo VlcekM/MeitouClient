@@ -82,7 +82,13 @@ public sealed class CameraRig
     /// A rig on <paramref name="ground"/> (the ground or the sea, whichever is higher, at a point), starting in the strategy camera;
     /// <paramref name="settings"/> are shared by both cameras.
     /// </summary>
-    public CameraRig(Func<float, float, float> ground, CameraSettings? settings = null)
+    public CameraRig(Func<float, float, float> ground, CameraSettings? settings = null) : this(ground, settings, freeGround: null) { }
+
+    /// <summary>
+    /// <see cref="CameraRig(Func{float, float, float}, CameraSettings?)"/> with a separate floor callback <paramref name="freeGround"/> for the
+    /// free camera (null uses <paramref name="ground"/>), allowing free/photo cameras to descend below the water plane down to the seabed.
+    /// </summary>
+    public CameraRig(Func<float, float, float> ground, CameraSettings? settings, Func<float, float, float>? freeGround)
     {
         this._ground = ground;
         Settings = settings ?? new CameraSettings();
@@ -91,7 +97,8 @@ public sealed class CameraRig
             InBasement = (x, z) => BasementFloors?.Invoke(x, z) is not null,
             Bounds = () => Bounds,
         };
-        Free = new FreeCamera((x, z) => BasementFloors?.Invoke(x, z) ?? _ground(x, z), Settings);
+        var freeFloor = freeGround ?? _ground;
+        Free = new FreeCamera((x, z) => BasementFloors?.Invoke(x, z) ?? freeFloor(x, z), Settings);
         _states = new Interpolated<CameraState>(Strategy.State, CameraState.Lerp);
     }
 

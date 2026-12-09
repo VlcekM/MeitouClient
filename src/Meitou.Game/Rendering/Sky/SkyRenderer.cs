@@ -1416,17 +1416,23 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// No GL state is changed (phase 8 stage 2): the GL code turned the depth test and write off around the draw and back on after it, and every
     /// caller turns the depth test on after the sky itself (docs/renderer-native.md 8.6).
     /// </summary>
-    public void Draw(Matrix4x4 viewProjection, SkyColours colours, bool behind = false)
+    public void Draw(Matrix4x4 viewProjection, SkyColours colours, bool behind = false) => Draw(viewProjection, colours, behind, hideClouds: false);
+
+    /// <summary>
+    /// <see cref="Draw(Matrix4x4, SkyColours, bool)"/> with optional suppression of cloud layers (used by the water reflection pass when
+    /// <see cref="Water.WaterFeatures.CloudReflections"/> is off).
+    /// </summary>
+    public void Draw(Matrix4x4 viewProjection, SkyColours colours, bool behind, bool hideClouds)
     {
         if (!Matrix4x4.Invert(viewProjection, out var inverse)) return;
         Poll();   // a timestamp pair is readable only for a few frames after its own (the arena's ring), so collect them as they come
         _skyTimer.Begin();
         var program = !PhysicalDrawn || !_state.Valid
             ? _simple
-            : HighClouds.Enabled && !_highCloudsFaulted
+            : HighClouds.Enabled && !_highCloudsFaulted && !hideClouds
                 ? (_skyHighClouds ??= new SkyProg(Gpu, Vertex, SkyHighCloudsFragment, "sky high clouds"))
                 : _sky;
-        Prepare(program, inverse, colours);
+        Prepare(program, inverse, colours, hideClouds);
         Record(program, behind);
         _skyTimer.End();
     }
@@ -1434,12 +1440,12 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// Sets a program's inverse view-projection, colours (and the physical sky's own uniforms) and applies the frame globals.
     /// </summary>
-    void Prepare(SkyProg program, in Matrix4x4 inverse, SkyColours colours)
+    void Prepare(SkyProg program, in Matrix4x4 inverse, SkyColours colours, bool hideClouds)
     {
         var p = program.P;
         p.Set(program.InverseViewProjection, in inverse);
         program.Colours.Set(p, colours);
-        if (program != _simple) SetSkyUniforms(program);
+        if (program != _simple) SetSkyUniforms(program, hideClouds);
         p.ApplyGlobals();   // the atmosphere's uniforms and textures, through the frame globals
     }
 
@@ -1480,15 +1486,17 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// The physical sky's own uniforms: the stars, the planets and the clouds, then which textures it has and the textures themselves.
     /// </summary>
-    void SetSkyUniforms(SkyProg program)
+    void SetSkyUniforms(SkyProg program, bool hideClouds)
     {
-        float coverage = CloudDensity;
+        float coverage = hideClouds ? 0f : CloudDensity;
         program.SetStars(MeitouStars, _state.Sun.Y, StarLayers, StarSeconds, StarGain);
         program.SetCelestialAxes(Clock, Day, Hour);
         program.SetExtra(PlanetFill, coverage, StarHours);
         program.SetPlanets(Day, Hour, PlanetTurn);
-        program.SetClouds(CloudPass());
-        program.SetHighClouds(HighClouds.Uniform, (float)(_highCloudSeconds % HighClouds.Period));
+        program.SetClouds(hideClouds
+            ? CloudPassValues.Of(in _state, 0f, Vector2.Zero, false, false, Eye, PixelAngle)
+            : CloudPass());
+        program.SetHighClouds(hideClouds ? Vector4.Zero : HighClouds.Uniform, (float)(_highCloudSeconds % HighClouds.Period));
         _textures.SetPresence(program);
         BindSkyTextures(program);
     }

@@ -1774,6 +1774,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     void AddWaterSettings(List<Slider> sliders, List<Toggle> toggles)
     {
         toggles.Add(SwitchToggle("contactfoam"));
+        toggles.Add(SwitchToggle("watershadows"));
+        toggles.Add(SwitchToggle("waterpbr"));
+        toggles.Add(SwitchToggle("waterclouds"));
+        toggles.Add(SwitchToggle("watercaustics"));
+        toggles.Add(SwitchToggle("waterscum"));
+        toggles.Add(SwitchToggle("underwater"));
         // Water reflection: the same game setting and reflection range the Vulkan panel exposes; the reflection pass is seam-neutral.
         if (_worldGpu.Reflection is { } reflection)
         {

@@ -107,6 +107,7 @@ static partial class NativeShaders
             float grassRayReach;
             float wetClock;
             float wetWorld;
+            float waterShore;
             vec4 wetSplash[8];
             vec4 atmoLayerLight;
             vec4 atmoLayerSun;
@@ -262,6 +263,7 @@ static partial class NativeShaders
         ["uWeatherGround"] = "textures2D[frame.weatherGround]", ["uWeatherDustNoise"] = "textures2D[frame.weatherDustNoise]",
         ["uFogVolumeEye"] = "frame.fogVolumeEye", ["uFogVolumeInfo"] = "frame.fogVolumeInfo", ["uFogVolumeData"] = "frame.fogVolumeData",
         ["uGrassRayReach"] = "frame.grassRayReach", ["uWetClock"] = "frame.wetClock", ["uWetWorld"] = "frame.wetWorld",
+        ["uWaterShore"] = "frame.waterShore",
         ["uWetSplash"] = "frame.wetSplash", ["uFoliageNear"] = "frame.foliageNear",
         ["uModLight"] = "frame.modLight",
         ["uModTexture0"] = "textures2D[frame.modTexture0]", ["uModTexture1"] = "textures2D[frame.modTexture1]",
@@ -683,6 +685,12 @@ unsafe struct FrameConstants
     [FieldOffset(8704)] public float WetWorld;
 
     /// <summary>
+    /// 1 while physical water shading caps and fades the waterline wet sheen across the shallow shore (<c>uWaterShore</c>,
+    /// <c>WaterFeatures.PhysicalShading</c>).
+    /// </summary>
+    [FieldOffset(8708)] public float WaterShore;
+
+    /// <summary>
     /// The last feet in the puddles (<c>uWetSplash[8]</c>, <c>WeatherSurfaces.AddSplash</c>): x, z, the wet clock at the step, the strength (0:
     /// none).
     /// </summary>
@@ -790,7 +798,7 @@ unsafe struct FrameConstants
         ("uFogVolumeEye", 288, 16), ("uFogVolumeInfo", 304, 16), ("uFogVolumeData", 320, FogVolumeShaders.MaxData * 16),
         ("uGiParams", 8512, 16), ("uGiGrid", 8528, 64),
         ("uLightGrid", 8608, 16), ("uAtmoNight", 8640, 16), ("uAtmoCloud", 8656, 16), ("uAtmoCloudWind", 8672, 16),
-        ("uGrassRayReach", 8696, 4), ("uWetClock", 8700, 4), ("uWetWorld", 8704, 4), ("uWetSplash", 8720, 128),
+        ("uGrassRayReach", 8696, 4), ("uWetClock", 8700, 4), ("uWetWorld", 8704, 4), ("uWaterShore", 8708, 4), ("uWetSplash", 8720, 128),
         ("uAtmoLayerLight", 8848, 16), ("uAtmoLayerSun", 8864, 16), ("uAtmoLayerWind", 8880, 16), ("uAtmoLayerMeitou", 8896, 16),
         ("uAtmoLayerKey", 8912, 16), ("uAtmoLayerKeyDir", 8928, 16), ("uAtmoLayerAmbient", 8944, 16),
         ("uFoliageNear", 8976, 16), ("uModLight", 8992, Sky.LightingHooks.MaxVectors * 16), ("uGiRoom", 9520, 32),

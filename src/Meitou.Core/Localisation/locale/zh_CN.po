@@ -3876,6 +3876,42 @@ msgstr "地面痕迹"
 msgid "Water contact foam, wakes and ripples"
 msgstr "水面接触泡沫、尾迹和涟漪"
 
+msgid "Water surface shadows"
+msgstr "水面阴影"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "将太阳和云层阴影投射到水面、阳光闪烁与焦散上。"
+
+msgid "Physical water shading"
+msgstr "物理水面着色"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "物理单次散射吸收、下行阳光衰减、GGX 太阳高光以及柔和的岸边水光过渡。"
+
+msgid "Clouds in water reflections"
+msgstr "水面反射云层"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "在反射天空中包含体积云与天气雾效。"
+
+msgid "Optical wave caustics"
+msgstr "光学波浪焦散"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "根据波浪曲率光学聚焦阳光到水底，而非滚动纹理。"
+
+msgid "Water algae and scum"
+msgstr "水面浮藻与浮沫"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "在沼泽和浑浊水面上绘制带光照与阴影的漂浮藻类和浮沫。"
+
+msgid "Underwater view"
+msgstr "水下视角"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "以斯涅耳窗口、全内反射与水下光柱渲染水面以下的场景。"
+
 msgid "foam, waves"
 msgstr "泡沫、波浪"
 

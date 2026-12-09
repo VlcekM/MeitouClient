@@ -126,6 +126,7 @@ static class AtmosphereShaders
         uniform sampler2D uAtmoLayerClouds, uAtmoLayerTile, uAtmoLayerNormal;
         {{CloudShadow}}
         uniform vec4 uWeatherWet;     // the weather's shared surface values (WeatherSurfaces): x wetness, y rainAmount = saturate(rain / 50), z gameTime (hours), w the water's height
+        uniform float uWaterShore;    // 1 while physical water shading caps and fades the waterline wet sheen (WaterFeatures.PhysicalShading)
         uniform vec4 uWeatherDust;    // xyz: dustAmount (current, inside, slope; docs/formats/weather.md "Dust")
         uniform sampler2D uWeatherDustNoise;   // the dust noise (Turbulent.dds), sampled at world.xz * 0.002
         uniform sampler2D uWeatherGround;      // the terrain's whole-world ground colour map: the dust colour (the BIOMES `ground colour` where the object is)
@@ -154,7 +155,14 @@ static class AtmosphereShaders
             float darken = (1.0 - 1.0 / (wet + 0.7)) * absorbance;
             float shine = 2.0 * pow(max(0.0, wet - 0.15 * absorbance), 1.0 + 4.0 * absorbance);
             darken = min(darken + underwater * 0.2, 0.4);
-            shine *= clamp((1.0 - underwater) * 100.0, 0.0, 1.0);   // underwater things do not go shiny
+            if (uWaterShore > 0.5 && waterRel > -edge)
+            {
+                // Cap the waterline's added shine at 0.25 (never below rain's own) and fade smoothly across 1.5 units under water
+                // so calm shores transition naturally without a bright white rim at the waterline (docs/render-water.md).
+                float rainShine = 2.0 * pow(max(0.0, amount - 0.15 * absorbance), 1.0 + 4.0 * absorbance);
+                shine = min(shine, max(rainShine, 0.25)) * (1.0 - smoothstep(0.0, 1.5, waterRel));
+            }
+            else shine *= clamp((1.0 - underwater) * 100.0, 0.0, 1.0);   // underwater things do not go shiny
             frag.rgb *= 1.0 - max(darken, 0.0) * 0.5;
             frag.a = mix(frag.a, 0.5, clamp(shine, 0.0, 1.0));
         }

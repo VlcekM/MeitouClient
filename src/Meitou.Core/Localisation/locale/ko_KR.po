@@ -3880,6 +3880,42 @@ msgstr "물 투명도 x (Meitou)"
 msgid "Water contact foam, wakes and ripples"
 msgstr "물 접촉 거품, 항적, 물결"
 
+msgid "Water surface shadows"
+msgstr "수면 그림자"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "태양과 구름 그림자를 수면, 태양 반짝임, 커스틱스에 드리웁니다."
+
+msgid "Physical water shading"
+msgstr "물리 기반 수면 셰이딩"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "물리적 단일 산란 흡수, 하향 태양광 감쇠, GGX 태양 반짝임, 부드러운 해안 광택을 적용합니다."
+
+msgid "Clouds in water reflections"
+msgstr "수면 반사의 구름"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "반사되는 하늘에 볼류메트릭 구름과 날씨 안개를 포함합니다."
+
+msgid "Optical wave caustics"
+msgstr "광학 파도 커스틱스"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "스크롤 텍스처 대신 파도의 곡률로 바닥에 태양광을 광학적으로 집광합니다."
+
+msgid "Water algae and scum"
+msgstr "수면 조류 및 부유물"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "늪과 탁한 물 위의 부유 조류와 부유물을 조명과 그림자와 함께 그립니다."
+
+msgid "Underwater view"
+msgstr "수중 시점"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "수면 아래 장면을 스넬의 창, 전반사, 수중 빛줄기와 함께 렌더링합니다."
+
 msgid "Water grid segments"
 msgstr "물 격자 분할 수"
 

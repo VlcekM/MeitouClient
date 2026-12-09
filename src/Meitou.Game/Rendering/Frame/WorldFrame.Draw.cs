@@ -121,6 +121,12 @@ static partial class WorldFrame
         public bool Reflecting;
 
         /// <summary>
+        /// FinishOpaqueLight: whether the GI resolve, the lamps' traced shadows and the characters' gathered light are on the scene (before the
+        /// water's capture when the eye is under water, else in FinishScene).
+        /// </summary>
+        public bool OpaqueLit;
+
+        /// <summary>
         /// DrawSky: the scene's pass host.
         /// </summary>
         public SceneHost Host;
@@ -1588,6 +1594,12 @@ static partial class WorldFrame
     }
 
     /// <summary>
+    /// Whether the fullscreen underwater pass runs this frame (the eye is below <see cref="WorldWater.Height"/> with Meitou underwater view on).
+    /// </summary>
+    static bool IsUnderwater(in FrameState f) =>
+        f.Render.Water && f.Render.SurfaceHiddenOutside is null && f.Gpu.Water is { } w && w.IsUnderwater(f.Eye.Y);
+
+    /// <summary>
     /// The "water" stage: transparent water refracts the scene and measures its depth through it (water that needs neither takes no copy or pass
     /// restart), then the water itself.
     /// </summary>
@@ -1597,14 +1609,25 @@ static partial class WorldFrame
         var post = f.Post;
         var host = f.Host;
         bool water = f.Render.Water && f.Render.SurfaceHiddenOutside is null;
-        if (water && gpu.Water is { } capturing && capturing.NeedsCapture(near))
+        if (water && gpu.Water is { } capturing && capturing.NeedsCapture(near, f.Eye.Y))
         {
             host.Close();
 
-            // The GI resolve first: the water shows the scene it copies here, which must hold the light the ground beside the water will have
-            // (PostProcess.RunGiResolve).
-            post.RunGiResolve(early: true);
-            StageClock.Lap(14, "gi resolve");
+            // When submerged, finish opaque lighting and SSAO on the seabed before the underwater pass replaces the whole frame so above-water
+            // silhouettes in the depth buffer never bleed through the underwater fog in FinishScene.
+            if (capturing.IsUnderwater(f.Eye.Y))
+            {
+                FinishOpaqueLight(ref f);
+                post.ApplySsao();
+                StageClock.Lap(10, "occlusion");
+            }
+            else
+            {
+                // The GI resolve first: the water shows the scene it copies here, which must hold the light the ground beside the water will have
+                // (PostProcess.RunGiResolve).
+                post.RunGiResolve(early: true);
+                StageClock.Lap(14, "gi resolve");
+            }
             capturing.CaptureScene(post.SceneColour, post.SceneDepth, near, far);
             host.Open(9, post.WithShadingRate(post.SceneTargets));
         }
@@ -1625,18 +1648,15 @@ static partial class WorldFrame
     /// </summary>
     static void FinishScene(ref FrameState f)
     {
+        // The fullscreen underwater pass already composited the submerged scene and light shafts after FinishOpaqueLight + ApplySsao in DrawWater:
+        // running aerial shafts, fog volumes, reflections or SSAO over it stamps above-water horizon silhouettes through the underwater fog.
+        if (IsUnderwater(in f)) return;
+
         var gpu = f.Gpu;
         var post = f.Post;
         var camera = f.Camera;
 
-        post.RunGiResolve();
-        StageClock.Lap(14, "gi resolve");
-
-        post.Context.BeginTransientPhase(TransientPhase.LampShadows);
-        gpu.Post?.RunLampShadows(gpu.Gi, gpu.Lamps);
-        gpu.ProbeGi?.FinishScene(post, gpu.Lamps, gpu.Characters?.SkinTable ?? 0);
-        post.Context.BeginTransientPhase(TransientPhase.CharacterOcclusion);
-        gpu.Post?.RunCharacterOcclusion(gpu.Probes, ProbesLight(gpu) ? gpu.Gi : null);
+        FinishOpaqueLight(ref f);
         gpu.Post?.RunRoomMask(ProbesLight(gpu) ? gpu.Gi : null, gpu.Objects?.EyeIndoors(f.Eye) == true);
         StageClock.Lap(StageClock.LampShadows);
 
@@ -1666,6 +1686,26 @@ static partial class WorldFrame
         // composite). Its own lap (the post stage's): unlapped, the occlusion's time went to the particles'.
         post.ApplySsao();
         StageClock.Lap(10, "occlusion");
+    }
+
+    /// <summary>
+    /// The light the opaque scene still takes once drawn, once a frame: the GI resolve, the lamps' traced shadows and the characters' gathered light.
+    /// </summary>
+    static void FinishOpaqueLight(ref FrameState f)
+    {
+        if (f.OpaqueLit) return;
+
+        f.OpaqueLit = true;
+        var gpu = f.Gpu;
+        var post = f.Post;
+        post.RunGiResolve();
+        StageClock.Lap(14, "gi resolve");
+
+        post.Context.BeginTransientPhase(TransientPhase.LampShadows);
+        gpu.Post?.RunLampShadows(gpu.Gi, gpu.Lamps);
+        gpu.ProbeGi?.FinishScene(post, gpu.Lamps, gpu.Characters?.SkinTable ?? 0);
+        post.Context.BeginTransientPhase(TransientPhase.CharacterOcclusion);
+        gpu.Post?.RunCharacterOcclusion(gpu.Probes, ProbesLight(gpu) ? gpu.Gi : null);
     }
 
     /// <summary>
@@ -1721,6 +1761,8 @@ static partial class WorldFrame
     /// </summary>
     static void DrawParticles(ref FrameState f)
     {
+        if (IsUnderwater(in f)) return;
+
         var gpu = f.Gpu;
         var post = f.Post;
         var host = f.Host;
@@ -1786,7 +1828,7 @@ static partial class WorldFrame
         int width = f.Width, height = f.Height;
 
         post.MarkParticles();
-        post.Particles = gpu.Particles;
+        post.Particles = IsUnderwater(in f) ? null : gpu.Particles;
         post.SetCloudMotion(gpu.Sky.Clouds.CloudMotion);
         post.End();
 
