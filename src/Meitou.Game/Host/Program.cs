@@ -69,6 +69,7 @@ static class Program
             Console.WriteLine(GameOptions.Usage);
             return 2;
         }
+        if (game.Utf8Names) GameNameEncoding.UseUtf8();
         if (CheckScreenshotOptions(game, world) is { } screenshotExit) return screenshotExit;
         if (CheckNoGpuOptions(game, world) is { } noGpuExit) return noGpuExit;
         if (StartBenchmark(game, world) is { } benchmarkExit) return benchmarkExit;

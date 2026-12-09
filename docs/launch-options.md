@@ -24,6 +24,7 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--new-game [start]` | start name | `Wanderer` | Jumps straight into a new game with your squad at its starting town. |
 | `--list-starts` | | | Lists all available game starts and exits. |
 | `--mods-cfg <file>` | file path | `data/mods.cfg` | Loads enabled mods, load order, language, and code mods from a custom file instead of `data/mods.cfg` (relative paths resolve from the working directory; exits with code `2` if missing). Overrides `MEITOU_MODS_CFG`. Read-only: the launcher still writes `data/mods.cfg`. |
+| `--utf8-names` | | off | File and mod names as UTF-8 on Windows too, as on Linux and macOS ([name encoding](formats/overview.md#name-encoding)): for multiplayer sessions across systems; a `mods.cfg` with non-ASCII names written in the Windows code page is then misread. |
 | `--data-check` | | | Scans the active load order for data and level file errors (missing mods, changed record types, etc.) and exits (`0` = clean, `1` = problems found). |
 | `--load <folder>` | save folder | none | Loads a Meitou or vanilla Kenshi save directly. Works with `--screenshot`. |
 | `--continue` | | off | Loads the newest save across all save folders (`SaveModList.Roots`) without verifying that its mods match the current load order. Cannot be combined with `--load`; exits with code `1` if no save exists. |
