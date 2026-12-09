@@ -1989,8 +1989,8 @@ optional), `EdgeGap` (site, point -> gap to its footprint hull; the host's).
   engineering stat times its injury multiplier (engine choice), dt = `TickSeconds`, k the builders that already worked
   the site this tick (capped at 15, above
   100 it restarts), engineering XP (`XpService.Engineering`); a rate of 0 or less completes at once; at
-  `progress >= target` the site completes (`Complete`, message "Building '<name>' construction complete." for the player's
-  faction); a repair (complete, never stalled, no materials) stops at the target. *DeliverMaterials*: the bar fills at
+  `progress >= target` the site completes (`Complete`, for the player's faction posting "Building '<name>' construction complete
+  at '<town>'." when its town belongs to the player's faction, else "Building '<name>' construction complete."); a repair (complete, never stalled, no materials) stops at the target. *DeliverMaterials*: the bar fills at
   0.2 per second (`CharacterCold.BuildBar`); full, it hands over one unit of each missing type (inventory first, then
   backpack) and the task returns to *Build*.
   *FetchMaterials* (`CharacterCold.FetchSite` / `FetchItem` / `FetchRecord`, hashed with the site): `Source` follows the

@@ -167,7 +167,7 @@ sealed class HudPanels(PlayerInterface player)
         }
 
         PlayerInterface.HudLine[] rest =
-            [new(Loc.Tr("Goal:"), lead.Activity ?? TaskText(lead.Task), Tooltip: Loc.Tr("Current goal of this character.")), EncumbranceLine(lead)];
+            [new(Loc.Tr("Goal:"), lead.Activity is { } activity ? Loc.Tr(activity) : TaskText(lead.Task), Tooltip: Loc.Tr("Current goal of this character.")), EncumbranceLine(lead)];
         if (state is not null && lead.Effects.Count > 0) (state, colour, tooltip) = WithEffects(lead.Effects, state, colour, tooltip, normal);
 
         var stateLine = new PlayerInterface.HudLine(Loc.Tr("State:"), state ?? "", ValueColour: colour, Tooltip: tooltip) { Fill = fill };
