@@ -1376,6 +1376,13 @@ public sealed class CharacterCold
     public int SlaveOwner { get; set; } = -1;
 
     /// <summary>
+    /// The character owning a slave or escaped slave (the original's owner handle names a character, saved as <c>slaver</c>); none: the leader of
+    /// <see cref="SlaveMaster"/> stands in (<see cref="Kidnap.ObedientSlave.OwnerOf"/>). Set by a mod (<see cref="Locks.FixtureRegistry.SetSlaveOwner"/>)
+    /// or from the save's <c>slaver</c>; cleared when the slave is freed or handed to another master. Hashed with <see cref="SlaveState"/>.
+    /// </summary>
+    public CharacterId SlaveOwnerCharacter { get; set; } = CharacterId.None;
+
+    /// <summary>
     /// The last character whose melee blow left this one knocked out or dead (Character <c>+0x2c0</c>, written only by the melee take-hit
     /// <c>FUN_1404394f0</c>, <b>Verified</b>; the bolt hit <c>FUN_140439c90</c> has no write to it). Read by a slave's escape as its savior
     /// (<see cref="Kidnap.SlaveEscape"/>). Not saved; hashed while set.
@@ -2449,6 +2456,7 @@ public sealed class CharacterTable
             hasher.Add(0x536C7653);
             hasher.Add(k.SlaveState);
             hasher.Add(k.SlaveOwner);
+            if (!k.SlaveOwnerCharacter.IsNone) hasher.Add(k.SlaveOwnerCharacter);
             if (k.SlaveState > 1) hasher.Add(k.SlaveSince);
         }
 
