@@ -556,7 +556,7 @@ public sealed partial class CombatSystem
         /// </summary>
         bool FactionEnemy(FactionRelations? relations, int o, CharacterCold oc) =>
             read[o].TargetSlot == g && read[o].TargetGeneration == generation
-            || (relations is not null ? AggroSystem.IsEnemy(relations, gc.Faction, oc.Faction) : oc.Faction != gc.Faction);
+            || CharacterFacts.RegardsEnemy(relations, gc.Faction, oc.Faction);
 
         /// <summary>
         /// Shoot first (the squad AI option): with no enemy in its sights a player gunner also takes dangerous neutrals (entries tagged NEUTRAL),
