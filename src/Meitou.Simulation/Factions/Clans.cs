@@ -12,13 +12,17 @@ static class Clans
 {
     /// <summary>
     /// Founds the clan of <paramref name="found"/> (only in <see cref="PlayerMode.FreeClans"/>; <see cref="Add"/>) and moves the named characters
-    /// of <paramref name="seat"/>'s faction into a new squad of it. Inputs phase.
+    /// of <paramref name="seat"/>'s faction into a new squad of it; nothing when none of them can move. Inputs phase.
     /// </summary>
     internal static void Found(World world, PopulationData data, PlayerSeat seat, FoundClanCommand found)
     {
         if (world.Players.Mode != PlayerMode.FreeClans) return;
 
-        if (Add(world, data, found.Id, found.Name) is { } clan) Join(world, data, seat, clan, found);
+        var table = world.Characters;
+        var movers = world.Ordered(found, found.Characters).Where(id => Movable(table, seat, id)).ToList();
+        if (movers.Count == 0) return;   // a clan with nobody comes only of a seat join (SessionCommands)
+
+        if (Add(world, data, found.Id, found.Name) is { } clan) Join(world, data, clan, found.Name, movers);
     }
 
     /// <summary>
@@ -36,17 +40,14 @@ static class Clans
     }
 
     /// <summary>
-    /// Moves the living player characters <paramref name="found"/> names, of <paramref name="seat"/>'s faction, into a new squad of
-    /// <paramref name="clan"/> at the first one's place; they leave every seat's selection.
+    /// Moves <paramref name="movers"/> (living characters of the founding seat's faction, <see cref="Movable"/>) into a new squad of
+    /// <paramref name="clan"/> named <paramref name="name"/> at the first one's place; they leave every seat's selection.
     /// </summary>
-    static void Join(World world, PopulationData data, PlayerSeat seat, PlayerFaction clan, FoundClanCommand found)
+    static void Join(World world, PopulationData data, PlayerFaction clan, string name, List<CharacterId> movers)
     {
         var table = world.Characters;
-        var movers = world.Ordered(found, found.Characters).Where(id => Movable(table, seat, id)).ToList();
-        if (movers.Count == 0) return;
-
         var at = table.Next[movers[0].Slot].Position;
-        var squad = SquadManagement.NewSquad(world, clan, data.Db, at, found.Name);
+        var squad = SquadManagement.NewSquad(world, clan, data.Db, at, name);
         foreach (var id in movers)
         {
             Leave(world, id);

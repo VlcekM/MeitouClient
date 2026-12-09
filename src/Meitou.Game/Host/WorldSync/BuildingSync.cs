@@ -747,12 +747,13 @@ sealed class BuildingSync(GameHost host)
     /// The owner a building's name bar shows (Building slot 113, <c>FUN_1402fdea0</c>, <b>Verified</b> decompile): the player's faction always (as
     /// renamed); another faction only while the building's <paramref name="town"/> (a town site, or the nest whose camp stood it up) is explored
     /// (town slot 0x340, the same for a nest) and not <c>is secret</c> (+0x111, read by the TownBase constructor <c>FUN_140931090</c>); else none,
-    /// as for a building of no town. The name as the mods' text sources show it: display only.
+    /// as for a building of no town. Another human faction's (a clan's, <b>Engine</b>) shows like the player's. The name as the mods' text sources
+    /// show it: display only.
     /// </summary>
     internal string? OwnerName(int owner, FixtureTown town)
     {
-        if (host.PopData is not { } d || owner < 0 || owner >= d.Factions.Count) return null;
-        if (owner == host.Session.World.Player.Faction)
+        if (host.PopData is not { } d || !d.Relations.Knows(owner)) return null;
+        if (host.Session.World.Players.Of(owner) is not null)
             return host.InterfaceServices.FactionNameOf(owner) is { } own ? d.ShownFactionName(owner, own) : null;
 
         var snapshot = host.Session.CurrentSnapshot;

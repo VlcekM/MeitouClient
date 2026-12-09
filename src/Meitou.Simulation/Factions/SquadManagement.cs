@@ -61,7 +61,8 @@ public sealed record DismissCommand(CharacterId Character) : SquadCommand;
 
 /// <summary>
 /// Founds a clan, a human faction beyond the game data's (<see cref="Clans"/>; <b>Engine</b>), known as <paramref name="Id"/> and named
-/// <paramref name="Name"/>; the giving seat's faction's <paramref name="Characters"/> (none: nobody) leave for a squad of the clan.
+/// <paramref name="Name"/>; the giving seat's faction's <paramref name="Characters"/> (none: its selection) leave for a squad of the clan. Nothing
+/// is founded when none of them can leave.
 /// </summary>
 public sealed record FoundClanCommand(string Id, string Name, IReadOnlyList<CharacterId> Characters) : SquadCommand;
 

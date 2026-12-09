@@ -811,7 +811,8 @@ cheats and the character creation. `Of(index)` finds the played faction at a fac
 seat 0 and its faction in the order they were hashed as one object, then the other factions and seats, so a single player's hash is unchanged.
 Every command carries the `Seat` that gave it: 0 for the host's own and the world's commands; a machine receiving one from another stamps the
 seat of the connection (`ModCommands.TryDecode`), never the payload's. `World.Ordered(command, named)` is the characters an order acts on: the
-named ones, else the seat's selection. Seat 0 orders anybody, as a single player's game always has; another seat only its faction's characters,
+named ones, else the seat's selection. Seat 0 orders anybody but another human faction's characters (debug and mod orders reach NPCs and
+animals as in a single player's game); another seat only its faction's characters,
 and a `SelectCommand` fills the giving seat's selection with its faction's characters only. **Verified** by `SeatCommandTests`.
 Relations (**Engine**): the relation table (`FactionRelations`) answers for clans, human factions beyond the game data's (`AddClan(id, name)`):
 numbered from `Count` in the order added (`Total`, `IsClan`, `IsHuman`, `FactionOf`), each a copy of the player faction's record renamed with rows of
@@ -833,7 +834,8 @@ seats it as it stands (its squads, money and treaties from the save), and one na
 save and load through the control channel). **Verified** by `SeatJoinTests`; **Observed** through the control
 channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
 Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
-once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan.
+once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
+(nothing is founded when none can leave).
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
 (the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
 the previous game's clans, then restores the saved game's (`ClanSave`, below). The original's files never name a clan (the factions met are written for
@@ -853,7 +855,7 @@ A player character's look puts a sneaking player character of another side throu
 spot meters on sneakers only while two human factions on different sides play (`AggroSystem`, worked out once per tick). Attack on sight, turret
 targets and fights follow the relation table as for NPCs, so they fight only at war; no crime or bounty comes of a fight between human factions. A
 squad's shared sightings stop ageing once a member leaves, as in the original, so the squad a clan's founders left keeps seeing them.
-**Verified** by `PvpTests` (spotting, attack on sight, no bounty; the turrets through the same enemy tags, not tested on their own).
+**Verified** by `PvpTests` (spotting, attack on sight, a turret aiming at a clan only at war, no bounty).
 Who "the player" is (**Engine**): `CharacterCold.IsPlayer` means "of a human faction" (it always equals "of the player's faction" in a game,
 **Observed** on four saves at load and 300 ticks on). Faction state and identity are found from the character or thing concerned through the
 roster (`OfCharacter`, `IsPlayed`, `SideOwns`, `OfOrFirst`): money paid or earned, cheats, squad AI options, map knowledge, recruits (they join the

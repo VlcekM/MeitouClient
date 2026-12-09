@@ -384,7 +384,7 @@ sealed partial class PlayerInterface
         var name = FactionName?.Invoke(faction);
         if (name is null || !ShownText.Any) return name;
 
-        return PopulationOf?.Invoke() is { } d && faction >= 0 && faction < d.Factions.Count
+        return PopulationOf?.Invoke() is { } d && d.Relations.Knows(faction)
             ? d.ShownFactionName(faction, name)
             : ShownName("faction", "", name);
     }

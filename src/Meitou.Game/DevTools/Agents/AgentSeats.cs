@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,8 @@ namespace Meitou.Game.DevTools.Agents;
 /// </summary>
 sealed class AgentSeats(GameHost host)
 {
+    #region Commands
+
     /// <summary>
     /// Registers the seat commands with the control channel's command table.
     /// </summary>
@@ -129,7 +132,10 @@ sealed class AgentSeats(GameHost host)
             return;
         }
 
-        Give(con, new PlayerModeCommand(mode.Value) { Tick = Tick }, $"mode {mode} issued");
+        var players = host.Session.World.Players;
+        Give(con, new PlayerModeCommand(mode.Value) { Tick = Tick }, () => players.Mode == mode
+            ? (true, $"mode {mode}")
+            : (false, $"refused: mode stays {players.Mode}"));
     }
 
     /// <summary>
@@ -155,8 +161,11 @@ sealed class AgentSeats(GameHost host)
             }
         }
 
-        int seat = host.Session.World.Players.Seats.Count;
-        Give(con, new SeatJoinCommand(clanId, clanName, start) { Tick = Tick }, $"join of seat {seat} issued");
+        var players = host.Session.World.Players;
+        int seat = players.Seats.Count;
+        Give(con, new SeatJoinCommand(clanId, clanName, start) { Tick = Tick }, () => players.Seat(seat) is { } joined
+            ? (true, $"seat {seat} joined on faction {joined.Faction.Index} ({FactionRecord(joined.Faction.Index)?.Id})")
+            : (false, "refused: no seat joined (coop needs no clan; clans needs a free clan id and a known start)"));
     }
 
     /// <summary>
@@ -176,7 +185,10 @@ sealed class AgentSeats(GameHost host)
         if (!none && !TryCharacters(args, 1, con, out ids)) return;
 
         var select = new SelectCommand(ids) { Tick = Tick, Seat = seat };
-        Give(con, select, $"select for seat {seat} issued");
+        var players = host.Session.World.Players;
+        Give(con, select, () => players.Seat(seat) is { } chosen
+            ? Outcome($"seat {seat} selected", ids, chosen.Selection.ToArray())
+            : (false, $"refused: no seat {seat}"));
     }
 
     /// <summary>
@@ -193,7 +205,8 @@ sealed class AgentSeats(GameHost host)
         if (!TryCharacters(args, 3, con, out var ids)) return;
 
         var move = new MoveOrder(ids, new Vector3(x, 0, z)) { Tick = Tick, Seat = seat };
-        Give(con, move, $"move for seat {seat} issued to {ids.Count} at {x:0.#} {z:0.#}");
+        var world = host.Session.World;
+        Give(con, move, () => Outcome($"seat {seat} moved to {x:0.#} {z:0.#}", ids, world.Ordered(move, ids)));
     }
 
     /// <summary>
@@ -210,7 +223,9 @@ sealed class AgentSeats(GameHost host)
         if (!TryCharacters(args, 3, con, out var ids)) return;
 
         var found = new FoundClanCommand(args[1], args[2], ids) { Tick = Tick, Seat = seat };
-        Give(con, found, $"clan {args[1]} for seat {seat} issued with {ids.Count}");
+        Give(con, found, () => host.PopData?.Relations.IndexOf(args[1]) is >= 0 and var clan
+            ? Outcome($"clan {args[1]} founded as faction {clan}", ids, InFaction(ids, clan))
+            : (false, "refused: no clan founded (clans mode, a free id and at least one of the seat's own living characters)"));
     }
 
     /// <summary>
@@ -225,7 +240,9 @@ sealed class AgentSeats(GameHost host)
             return;
         }
 
-        Give(con, new TreatyCommand(args[0], args[1], treaty) { Tick = Tick }, $"treaty {treaty} issued");
+        Give(con, new TreatyCommand(args[0], args[1], treaty) { Tick = Tick }, () => TreatyOf(args[0], args[1]) == treaty
+            ? (true, $"treaty {treaty}")
+            : (false, $"refused: the treaty stays {TreatyOf(args[0], args[1])} (both must be human factions, the host's command)"));
     }
 
     /// <summary>
@@ -252,11 +269,89 @@ sealed class AgentSeats(GameHost host)
     long Tick => host.Session.World.Tick;
 
     /// <summary>
-    /// Queues <paramref name="command"/> and prints <paramref name="text"/>.
+    /// The treaty between the factions of record ids <paramref name="a"/> and <paramref name="b"/>.
     /// </summary>
-    void Give(DevConsole con, SimCommand command, string text)
+    FactionTreaty? TreatyOf(string a, string b) =>
+        host.PopData?.Relations is { } relations ? relations.Treaty(relations.IndexOf(a), relations.IndexOf(b)) : null;
+
+    /// <summary>
+    /// Those of <paramref name="ids"/> now of faction <paramref name="faction"/>.
+    /// </summary>
+    List<CharacterId> InFaction(IReadOnlyList<CharacterId> ids, int faction) =>
+        [.. ids.Where(id => host.Session.World.Characters.Cold(id.Slot)?.Faction == faction)];
+
+    /// <summary>
+    /// The reply for a command that named <paramref name="named"/> and took <paramref name="taken"/>: done with the count, the ones the world refused
+    /// listed; refused when it took none.
+    /// </summary>
+    static (bool Ok, string Text) Outcome(string done, IReadOnlyList<CharacterId> named, IReadOnlyCollection<CharacterId> taken)
     {
-        host.Session.World.Commands.Enqueue(command);
-        con.Print(text);
+        var refused = named.Where(id => !taken.Contains(id)).Select(id => $"c:{id.Slot}.{id.Generation}").ToList();
+        if (named.Count > 0 && refused.Count == named.Count) return (false, "refused: none of them is the seat's to order");
+
+        return (true, refused.Count == 0 ? $"{done}: {taken.Count}" : $"{done}: {taken.Count}; refused {string.Join(' ', refused)}");
     }
+
+    #endregion
+
+    #region Replies
+
+    /// <summary>
+    /// The replies waiting for the tick that applies their command: the control id, the tick it was given at, its outcome and a real-time deadline.
+    /// </summary>
+    readonly List<(string Id, long Tick, Func<(bool Ok, string Text)> Outcome, long Deadline)> _pending = [];
+
+    /// <summary>
+    /// Queues <paramref name="command"/> and replies with <paramref name="outcome"/> read once the world has applied it: at once in a paused game,
+    /// which steps that one tick (as <c>order move --wait</c> does), else when the running world has ticked past it.
+    /// </summary>
+    void Give(DevConsole con, SimCommand command, Func<(bool Ok, string Text)> outcome)
+    {
+        var session = host.Session;
+        session.World.Commands.Enqueue(command);
+        if (session.Simulation.IsPaused)
+        {
+            session.Step(1);
+            Reply(con, outcome());
+            return;
+        }
+
+        long deadline = Stopwatch.GetTimestamp() + 30 * Stopwatch.Frequency;
+        _pending.Add((host.AgentChannel.CurrentControlId ?? "0", command.Tick, outcome, deadline));
+        host.AgentChannel.ControlReplyDeferred = true;
+        con.Print("pending");
+    }
+
+    /// <summary>
+    /// Every poll: answers the replies whose command the world has applied, or gives up on one past its deadline.
+    /// </summary>
+    internal void ControlSeatPoll()
+    {
+        for (int i = _pending.Count - 1; i >= 0; i--)
+        {
+            var (id, tick, outcome, deadline) = _pending[i];
+            if (host.Session.World.Tick > tick)
+            {
+                _pending.RemoveAt(i);
+                var (ok, text) = outcome();
+                host.AgentChannel.ControlWrite(id, ok, text);
+            }
+            else if (Stopwatch.GetTimestamp() >= deadline)
+            {
+                _pending.RemoveAt(i);
+                host.AgentChannel.ControlWrite(id, false, "the world did not tick (gave up)");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Prints <paramref name="outcome"/> as the reply: its text, or its error.
+    /// </summary>
+    static void Reply(DevConsole con, (bool Ok, string Text) outcome)
+    {
+        if (outcome.Ok) con.Print(outcome.Text);
+        else con.Error(outcome.Text);
+    }
+
+    #endregion
 }

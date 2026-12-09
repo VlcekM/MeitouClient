@@ -390,6 +390,7 @@ sealed class AgentChannel(GameHost host)
             host.Player.AgentOrders.Combat.ControlCombatSample();
             host.AgentPlay.ControlSpawnPoll();
             host.AgentPlay.ControlMoveWaitPoll();
+            host.AgentSeats.ControlSeatPoll();
         }
 
         if (_lastSnap is { } old && ControlEvents && old != now)

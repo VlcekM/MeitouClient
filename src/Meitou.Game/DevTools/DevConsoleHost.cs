@@ -640,7 +640,7 @@ sealed class DevConsoleHost(GameHost host)
         }
 
         var inv = CultureInfo.InvariantCulture;
-        con.Print($"{relations.Factions[a].Name} -> {relations.Factions[other].Name}: {relations.Get(a, other).ToString("0.#", inv)}, "
+        con.Print($"{relations.Record(a).Name} -> {relations.Record(other).Name}: {relations.Get(a, other).ToString("0.#", inv)}, "
             + $"back: {relations.Get(other, a).ToString("0.#", inv)}");
     }
 
@@ -658,20 +658,21 @@ sealed class DevConsoleHost(GameHost host)
 
         Send(tick => new DebugSetRelation(a, b, value) { Tick = tick });
         host.DebugMenu.ApplyWhilePaused();
-        string whom = b is { } other ? relations.Factions[other].Name : "every faction";
-        con.Print($"{relations.Factions[a].Name} and {whom}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
+        string whom = b is { } other ? relations.Record(other).Name : "every faction";
+        con.Print($"{relations.Record(a).Name} and {whom}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
     }
 
     /// <summary>
-    /// The faction a <c>relation</c> argument names (<c>player</c>, a record id or a name, any case); else prints the error and returns null.
+    /// The faction a <c>relation</c> argument names (<c>player</c>, a record id or a name, any case; a clan's too); else prints the error and
+    /// returns null.
     /// </summary>
     int? RelationFaction(FactionRelations relations, string name, DevConsole con)
     {
         if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Session.World.Player.Faction;
 
-        for (int i = 0; i < relations.Count; i++)
+        for (int i = 0; i < relations.Total; i++)
         {
-            var f = relations.Factions[i];
+            var f = relations.Record(i);
             if (f.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
         }
 

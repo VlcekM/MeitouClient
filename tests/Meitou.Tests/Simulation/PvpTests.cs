@@ -1,10 +1,15 @@
 using System.Numerics;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Aggro;
+using Meitou.Simulation.Combat;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Production;
 using SimWorld = Meitou.Simulation.World;
 
 namespace Meitou.Tests.Simulation;
@@ -33,11 +38,27 @@ public class PvpTests
     }
 
     /// <summary>
+    /// A turret building (<c>64-t</c>) with a gun of range 500.
+    /// </summary>
+    static FcsRecord[] TurretRecords()
+    {
+        var function = SyntheticTown.Rec("92-t", FcsRecordType.BuildingFunctionality, "Turret function");
+        function.Ints["function"] = ObjectRanges.TurretFunction;
+        function.Floats["use range"] = 10;
+        var gun = SyntheticTown.Rec("93-t", FcsRecordType.GunData, "Test gun");
+        gun.Ints["range"] = 500;
+        var turret = SyntheticTown.Rec("64-t", FcsRecordType.Building, "Test Turret");
+        turret.References["functionality"] = [new FcsReference("92-t", 0, 0, 0)];
+        turret.References["gun turret"] = [new FcsReference("93-t", 0, 0, 0)];
+        return [function, gun, turret];
+    }
+
+    /// <summary>
     /// The game of <see cref="Game"/>, two ticks run.
     /// </summary>
     static Game Start(FactionTreaty treaty)
     {
-        var db = SyntheticTown.Database(anatomy: true, items: true);
+        var db = SyntheticTown.Database(anatomy: true, items: true, extra: TurretRecords());
         var data = SyntheticTown.Data(db);
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
         var systems = SyntheticTown.Standard(data, walk, StandardParts.All, new PopulationSettings { CheckEveryTicks = 1 });
@@ -97,5 +118,37 @@ public class PvpTests
 
         Assert.Equal(fight, g.Members.Any(m => g.Cold(m).InCombat));
         Assert.All(g.Members, m => Assert.True(g.Cold(m).Bounties?.Entries.All(e => e.Amount == 0) ?? true));
+    }
+
+    /// <summary>
+    /// A player character manning the player's turret aims it at a clan's characters standing in range while the two factions are at war, and at
+    /// nobody while they are neutral or allied: turrets follow the treaty through the enemy tags.
+    /// </summary>
+    [Theory]
+    [InlineData(FactionTreaty.War, true)]
+    [InlineData(FactionTreaty.Neutral, false)]
+    [InlineData(FactionTreaty.Allied, false)]
+    public void A_turret_fires_on_a_clan_only_at_war(FactionTreaty treaty, bool aims)
+    {
+        using var g = Start(treaty);
+        var gunner = g.Members[0];
+        var at = g.World.Characters.Previous[gunner.Slot].Position;
+        string site = g.World.Buildings.NewId(WorldLayout.ZoneOf(at.X, at.Z));
+        g.World.Buildings.Add(new BuildSite { Id = site, Record = "64-t", Position = at + new Vector3(3, 0, 0), Owner = g.World.Player.Faction,
+            Materials = [], Complete = true });
+        foreach (var rival in g.Members.Skip(2))
+            g.Cold(rival).Orders |= Meitou.Simulation.Player.CharacterOrders.Hold | Meitou.Simulation.Player.CharacterOrders.Passive;
+        g.World.Commands.Enqueue(new DebugTeleport([.. g.Members.Skip(2)], at + new Vector3(150, 0, 0)) { Tick = g.World.Tick });
+        g.World.Commands.Enqueue(new UseTurretOrder([gunner], site) { Tick = g.World.Tick });
+
+        bool aimed = false;
+        var combat = g.World.SystemOf<CombatSystem>()!;
+        for (int t = 0; t < 600 && !aimed; t++)
+        {
+            g.World.RunTick();
+            aimed = combat.TurretOf(g.Cold(gunner).Gunning)?.Aim is not null;
+        }
+
+        Assert.Equal(aims, aimed);
     }
 }

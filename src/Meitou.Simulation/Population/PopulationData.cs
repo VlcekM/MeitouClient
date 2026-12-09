@@ -409,7 +409,7 @@ public sealed class PopulationData
     /// sources show it, asked with the faction's record (<see cref="GameDatabase.ShownName"/>); display only.
     /// </summary>
     public string ShownFactionName(int faction, string? name = null) =>
-        Db.ShownName("faction", Factions[faction].Id, name ?? Factions[faction].Name);
+        Db.ShownName("faction", FactionRecord(faction).Id, name ?? FactionRecord(faction).Name);
 
     /// <summary>
     /// Rolls the characters' looks; null leaves them without (headless tests, markers only).
