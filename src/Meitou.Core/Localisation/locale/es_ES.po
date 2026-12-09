@@ -1257,6 +1257,24 @@ msgstr "Hora del juego"
 msgid "Gear sway"
 msgstr "Balanceo del equipo"
 
+msgid "Big head mode"
+msgstr "Modo cabezón"
+
+msgid "big heads"
+msgstr "cabezas grandes"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "modo cabezón arcade clásico: agranda la cabeza de cada personaje (humanos, razas personalizadas y animales), junto con mandíbula, pelo, barba, cascos y equipo acoplado a la cabeza, desde la articulación del cuello (solo visual; desactivado por defecto)"
+
+msgid "Bobblehead wobble"
+msgstr "Cabeceo con muelle"
+
+msgid "spring wobble"
+msgstr "balanceo elástico"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "balanceo elástico opcional para el modo cabezón: las cabezas oscilan con el movimiento, los giros y el combate, en tiempo de juego y en pausa limpia (solo visual; desactivado por defecto)"
+
 msgid "German"
 msgstr "Alemán"
 

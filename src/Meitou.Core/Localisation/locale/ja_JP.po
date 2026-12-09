@@ -1257,6 +1257,24 @@ msgstr "ゲーム内時間"
 msgid "Gear sway"
 msgstr "装備の揺れ"
 
+msgid "Big head mode"
+msgstr "ビッグヘッドモード"
+
+msgid "big heads"
+msgstr "大きな頭"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "クラシックなアーケード風ビッグヘッドモード：すべてのキャラクター（人間・カスタム種族・動物）の頭部（顎・髪・髭・兜・頭部装備を含む）を首関節を中心に拡大します（描画のみ、デフォルトは無効）"
+
+msgid "Bobblehead wobble"
+msgstr "ボブルヘッド揺れ"
+
+msgid "spring wobble"
+msgstr "バネ揺れ"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "ビッグヘッドモード用のバネ減衰揺れオプション：移動・旋回・戦闘に応じて頭部が揺れ、ゲーム時間で進行し一時停止で正確に止まります（描画のみ、デフォルトは無効）"
+
 msgid "German"
 msgstr "ドイツ語"
 

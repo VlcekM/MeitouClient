@@ -1257,6 +1257,24 @@ msgstr "게임 시간"
 msgid "Gear sway"
 msgstr "장비 흔들림"
 
+msgid "Big head mode"
+msgstr "대두 모드"
+
+msgid "big heads"
+msgstr "큰 머리"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "클래식 아케이드 대두 모드: 모든 캐릭터(인간, 커스텀 종족, 동물)의 머리와 턱, 머리카락, 수염, 투구 및 머리 부착 장비를 목 관절 기준으로 확대합니다(표시 전용, 기본값 꺼짐)"
+
+msgid "Bobblehead wobble"
+msgstr "보블헤드 흔들림"
+
+msgid "spring wobble"
+msgstr "스프링 흔들림"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "대두 모드용 선택형 스프링 흔들림: 이동, 회전, 전투에 반응하여 머리가 흔들리며 게임 시간으로 계산되고 일시정지 시 깔끔하게 멈춥니다(표시 전용, 기본값 꺼짐)"
+
 msgid "German"
 msgstr "독일어"
 
