@@ -277,8 +277,16 @@ HitMaterialType: `HIT_MISSED` dodged 0.2 s, `HIT_SWORD` blocked 0.3 s, flesh or 
 memory, makes an enemy; B tagged TEMP_ALLY (bit 3) in A's squad's memory makes none. Only then the disguise, slave-owner and faction relation
 tests run. So a squad that remembers the player as a temporary enemy is the enemy of every member of the
 player's faction whatever the faction relation, and a sweep takes all of its members in the attack zone. Meitou:
-`CharacterFacts.RegardsEnemy(World, SquadMemory, ...)` (the squad memory part `SquadMemoryEnemy`, then the faction relations), used by the attack
-zone, the line of fire, the steering's repulsion, the medics' finders, the sight crimes, the test of a protected character's own target when a mate joins its fight (`CombatSystem.BestAttackerOf`, #2235: a squad that picked the fight, such as Hungry Bandits at relation -10, is joined whatever the relation) and, through `SquadMemoryEnemy` and the faction part with the disguise flag (`ArrestSystem.FactionEnemy`, [perception](perception.md#sense-tags-who-is-an-enemy) "Slot 125"), goal 204's finder and perceived bounty (`ArrestSystem.Enemy`). Checked on the save of #1239 (a maxed fighter against a squad of Hungry Bandits, 30 s windows):
+`CharacterFacts.RegardsEnemy(World, SquadMemory?, FactionRelations?, a, ac, b, bc, disguise)` is the whole test (the squad memory part
+`SquadMemoryEnemy`, then the faction part as [perception](perception.md#sense-tags-who-is-an-enemy) "Slot 125" gives it, with no coexistence
+test), and every caller of the original's slot 125 asks it with the caller's disguise flag: the look's sense tags and through them the attack
+finders, the master's enemies (goal 41), the threat test's innocent victim, the attack zone, the line of fire, the steering's repulsion and
+the circling's friend scan, the turrets, the medics' finders, the sight crimes and the premises trespass, the witnesses of an assault, a
+treason and a kidnapping, the shoo, goal 204's finder and perceived bounty (`ArrestSystem.Enemy`), the bail offers and the forager (flag
+clear), the warden, goal 169's put-down, the liberators, the test of a protected character's own target when a mate joins its fight
+(`CombatSystem.BestAttackerOf`, #2235: a squad that picked the fight, such as Hungry Bandits at relation -10, is joined whatever the
+relation), the context menu's medic verbs and sneak click (`World.RegardsEnemy`, the lead's), the interface's Hostile and Lua's
+`Character:isEnemy`. Checked on the save of #1239 (a maxed fighter against a squad of Hungry Bandits, 30 s windows):
 before, 23 blows thrown and 18 landed, never two victims to a blow; after, 11 thrown and 18 landed.
 
 **Verified** (disassembly of `FUN_1406087a0`): "attack start" is `CombatClass` +0x15c, written at each attack's start by `FUN_1402b4570` (the fight start's write is only the initial

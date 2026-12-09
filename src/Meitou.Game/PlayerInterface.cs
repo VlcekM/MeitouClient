@@ -1333,13 +1333,13 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     }
 
     /// <summary>
-    /// The sneaking quick click on a standing character that is not imprisoned (<c>FUN_1407fb410</c>, docs/game/ui-input.md "Quick right click on
-    /// a character"): loot (26) on a slave (state 1) the lead does not regard as an enemy (the lead's slot 125 with the disguise flag set,
-    /// <see cref="Simulation.World.RegardsEnemy"/>), else stealth KO (228). Loot is refused on a standing slave, so that click does nothing, as in
-    /// the original.
+    /// The sneaking quick click on a standing character that is not imprisoned: loot (26) on a slave (state 1), else stealth KO (228). Engine:
+    /// the slave's loot only when its inventory opens (<see cref="CharacterSnapshot.CanOpenInventory"/>, a slave asleep in a bed), else the
+    /// stealth KO; the original gives the loot only on a slave the lead is not an enemy of, a test Meitou does not model, and loot is refused on a
+    /// standing slave, so the click did nothing (docs/game/ui-input.md "Quick right click on a character").
     /// </summary>
-    (string Pointer, CharacterId Target, Action? Do) SneakOrder(CharacterSnapshot c, CharacterSnapshot lead, Action? loot, Action? knockOut) =>
-        c.Slave is { State: 1 } && !Session.World.RegardsEnemy(lead.Id, c.Id) ? ("scavenge", c.Id, loot) : ("knockout", c.Id, knockOut);
+    static (string Pointer, CharacterId Target, Action? Do) SneakOrder(CharacterSnapshot c, Action? loot, Action? knockOut) =>
+        c.Slave is { State: 1 } && c.CanOpenInventory ? ("scavenge", c.Id, loot) : ("knockout", c.Id, knockOut);
 
     /// <summary>
     /// The talk pointer:<c>s_talk</c> while the character holds a line for the player (Dialogue <c>playerInterruptionDialog</c> +0xc8,
@@ -1411,7 +1411,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
                     Say(new Simulation.Locks.PickLockOrder([doer], id) { Tick = tick });
                     Say(new Simulation.Locks.ShackleOrder([doer], id, Simulation.Locks.ShackleWork.Pick) { Tick = tick });
                 }));
-            return SneakOrder(c, lead, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
+            return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
         }
 
         // Order 12 (Task_PlayerTalkto) walks over and starts the conversation, a trader's included: its trade window is a reply of that conversation
@@ -1436,7 +1436,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         Action? One(Action a) => doer.IsNone ? null : a;
 
         if (c.Down) return animalsOnly ? null : ("search", id, loot);
-        if (c.CanStealthKo) return SneakOrder(c, lead, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
+        if (c.CanStealthKo) return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
         if (c.Prison is not null) return animalsOnly ? null : ("search", id, loot);
         if (animalsOnly || c.InCombat || !(c.IsDiplomat || c.Slave is { State: 1 }) || !world.CanTalk(id, lead.Id))
             return ("attk", id, selection.Count == 0 ? null : AttackClick(c, selection, lead, tick));

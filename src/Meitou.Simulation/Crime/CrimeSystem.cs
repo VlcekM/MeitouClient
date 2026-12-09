@@ -523,11 +523,13 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// of the culprit's faction, not carried, not imprisoned (nor is the culprit), with no pending crime of its own; nothing when its faction is hostile to the victim's, when the
     /// victim's is lawless, when it books bounties and the victim's is a bandit faction, or when it regards the culprit as friendly and the victim is
     /// of another faction. Theft and Looting need it to care about the victim (same faction or allied); Looting also that it does not regard the
-    /// culprit as friendly; Kidnapping a victim and that care; an Assault a victim that it does not regard as an enemy; a Murder nothing more. One
+    /// culprit as friendly; Kidnapping a victim and that care; an Assault a victim that it does not regard as an enemy, a Treason none or such a
+    /// victim; a Murder nothing more. One
     /// that regards the culprit as friendly costs it <see cref="BetrayalDelta"/>. A witness then sets the timer to 20 (not for a culprit that is
     /// down) and, police-like of a faction that books bounties, books the crime. With <paramref name="carrying"/>, a witness that minds
     /// the carried body first sets a pending Kidnapping or Terrorism (timer 20) on the carrier (<see cref="MindCarried"/>, the carrying check that runs before the crime check); with <paramref name="premises"/> (the culprit
-    /// inside premises while the sight pass does not run: <b>engine</b> fallback), a witness that does not regard it as an enemy and
+    /// inside premises while the sight pass does not run: <b>engine</b> fallback), a witness that does not regard it as an enemy (slot 125, as the
+    /// sight pass asks) and
     /// <see cref="Trespasses"/> sets a pending Trespassing against its own faction. A culprit is seen by the sight test with the sight ray
     /// (<see cref="SightRay.Sees"/>), a sneaking one only through a full spot meter (<see cref="Spotted"/>). A witness that is the crime's victim keeps
     /// the culprit on its threats list for the sweep's period <paramref name="every"/>, until the next sweep renews it.
@@ -542,6 +544,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         var culpritId = table.IdOf(culprit);
         int bodySlot = -1;
         CharacterCold? body = carrying && table.TryResolveNext(c.Carrying, out bodySlot) ? table.Cold(bodySlot) : null;
+        var memory = premises ? world.SystemOf<Dialogue.DialogueSystem>()?.Memory : null;
         for (int w = 0; w < table.HighWater; w++)
         {
             if (w == culprit || !next[w].Alive || MayWitness(table, w, c) is not { } wc) continue;
@@ -554,7 +557,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             }
             else if (SightRay.Sees(world, w, culprit, next[w].Position, at, range) <= 0) continue;
             if (body is not null && !Friendly(wf, c.Faction)) MindCarried(world, culprit, c, w, wc, body, bodySlot);
-            if (premises && !AggroSystem.IsEnemy(Relations, wf, c.Faction) && Trespasses(world, w, culprit))
+            if (premises && !Bodies.CharacterFacts.RegardsEnemy(world, memory, Relations, w, wc, culprit, c, disguise: true)
+                && Trespasses(world, w, culprit))
                 SetPending(world, culprit, CrimeCode.Trespassing, wf, table.IdOf(w), MinTimer);
             if (c.Pending is { } p) React(world, w, wc, culprit, c, p, world.Tick + every);
         }

@@ -265,21 +265,26 @@ not be equated with the attack planner or discarded immediately after a lost sig
 **Observed** (decompile of the perception update `FUN_1408580d0`; bit names from the senses debug panel `FUN_1407981b0`). Each sensed
 entry has a tag word (entry +0x30 → +0x30): bit 0 SENSE_ALLY, 1 SENSE_NEUTRAL, 2 SENSE_ENEMY, 3 SENSE_KO, 14 SENSE_CRAWLING; others
 are set by `FUN_1408580d0` (**Verified**): 4 dead (the only bit then set), 3 down or carried (`FUN_1407d1440`, vfunc 0x30), 10 same faction as the looker, 11 the target's race is a robot (`is robot`, race `+0x7c`),
-12 the looker is a slave whose owner (hand at looker `+0x328`: a character or a squad) calls the target an enemy (owner's slot 125; goal 41's filter), 13 the target's faction has a player flag (`+0x250`), 14 crawling or
+12 the looker is a slave whose owner (hand at looker `+0x328`, type 1 or 0x5b, each resolved to a character) calls the target an enemy (the owner's
+slot 125 with the flag set, **Verified** by decompile; goal 41's filter; Meitou keeps the owner as its squad and asks the slot 125 of the squad's leader,
+`AggroSystem.EnemyOfMaster`), 13 the target's faction has a player flag (`+0x250`), 14 crawling or
 staying low and not in combat mode, 15 carried (`+0x3d4`), 7 the status object's `+0xdc` (vfunc 0x70) 1 or 2, 5 / 6 slave state 1 / 2, 9 imprisoned (`+0x2f8` 2). A tag filter `FUN_140853960(m1, m2)` keeps entries with `tag & m1` non-zero and `tag & m2` zero. The combat finders read it ([ai-tasks](ai-tasks.md#combat-goals)).
 - Not the looker's enemy (Character slot 125, `vfunc_125` at 0x3e8): ALLY when slot 126 (0x3f0) says ally, else NEUTRAL.
 - Enemy: NEUTRAL when the target has diplomatic status (`Character::isDiplomaticStatus` `FUN_140796240`, flag = the looker is not with the player, `FUN_140856bc0`), else ENEMY (unless the looker's platoon object lacks a sensor that accepts it); a TEMP_ENEMY tag does not change it. **Verified** by disassembly: the function returns NPC class (`+0x1a0` -> `+0xdc`) = 5 Diplomat and, with the flag, `FactionWarMgr::isBiomeHomeTerritory` (`FUN_1409c3b30`: the BIOME_GROUP at the target's position is in its faction's war manager list `+0x88`, filled from FACTION `biomes` by `FUN_1409cabd0`); the war manager forces lookup it also makes is discarded. So a player-side looker never senses an enemy diplomat as ENEMY, another looker not while the diplomat stands in its faction's biomes; a campaign force's member is sensed like anyone. Meitou `AggroSystem.Regards`, `CharacterFacts.DiplomaticStatus`.
 - **Slot 125** (`CharacterAnimal::vfunc_125`, shared by all characters): never the same faction (**Verified** `FUN_14079c950`: its first test, on the
-  real factions, before the disguise is read, so a uniform never turns a faction on its own member; Meitou `AggroSystem.RegardsEnemy` and the finders' `TakenAsEnemy`, #1057; the arrests' `ArrestSystem.Enemy` with the disguise flag). Across platoons the looker's squad's
+  real factions, before the disguise is read, so a uniform never turns a faction on its own member; Meitou: every caller asks `CharacterFacts.RegardsEnemy`, [combat](combat.md#enemy-test), #1057). Across platoons the looker's squad's
   TEMP_ENEMY tag (or, for a looker whose faction has +0x250, the target's tag on it) makes an enemy and TEMP_ALLY prevents one. A disguise
   (uniform faction at +0x108 while +0x100 > 0.6 and +0x110 <= 0) stands in for the target's faction, only with the third argument set, which then
   also skips the slave-target test below (**Verified**, decompile). A slave target: not when its owner
   is the looker's, and only when the looker is hostile to the owner's faction; it then still takes the faction test below on its own faction,
   so hostility to the slavers alone does not make their slaves enemies (#694: a raid on Slave Traders turned the squad on their Outlaw slaves,
   default relation 0, which the report's save then held at -100, **Observed**). A slave looker (state 1) whose owner hand resolves: never the owner's faction (**Verified**, the tags come first). A target of the
-  faction the looker's platoon object +0x80 names is an enemy. Otherwise hostile(looker faction → target faction),
+  faction the looker's platoon object +0x80 names is an enemy (the town its squad occupies; Meitou: the running occupation's destination,
+  `CharacterFacts.OccupiedTownFaction`). Otherwise hostile(looker faction → target faction),
   relation <= -30, when `FUN_1408569a0` fails and the looker's +0xea flag is clear (and the target's is clear, or the looker's faction is
-  not real or its default relation, relations `+0x60`, is strictly below -30; **Verified** `FUN_14079c950`). +0xea is "freed": set by a release
+  not real or its default relation, relations `+0x60`, is strictly below -30; **Verified** `FUN_14079c950`). The relation test is
+  `FUN_1406b25d0`, which decompiles the same as `FactionRelations::isEnemy` (`FUN_1406b26d0`): no coexistence (the attack finders drop
+  coexisting factions afterwards; Meitou `CharacterFacts.FactionEnemy`). +0xea is "freed": set by a release
   (`Task_ReleasePrisoner` `FUN_1403570a0`), a paid bail (`FUN_1406ae170`) and a slave bought free (`FUN_1406add20`; **Verified**). Cleared by the status update
   `FUN_1405a4f50` (`AI::vfunc_9`) on every update while the status object's current town (`+0x88`) is null, i.e. once the character is out of every town (**Verified**; an earlier
   reading, "while the 8 bytes at `+0x110` are zero", was wrong: that function never reads `+0x110`), and by a pending crime set through the wrapper `FUN_140852e10` when the setter
@@ -289,7 +294,7 @@ staying low and not in combat mode, 15 carried (`+0x3d4`), 7 the status object's
 - **`FUN_1408569a0`'s obedient-slave branch** (**Verified**, decompile): for a looker whose faction has +0x250, in slave state 1, holding job 187 (`FUN_140597380`), whose owner hand
   resolves and whose owner calls the target friendly (slot 126 `FUN_1407923d0`, asked to read the target's disguise: only its last test, the alliance, takes the faction a working uniform
   gives, `FUN_1407c0520`; the same-faction and tag tests read the real one), it holds, so slot 125 says not an enemy: an obedient player slave takes
-  none of its master's friends for an enemy (the tags still make one). Meitou (`AggroSystem.MasterSpares`): both slave-looker rules, the owner being the slave's master squad
+  none of its master's friends for an enemy (the tags still make one). Meitou (`CharacterFacts.RegardsEnemy`'s faction part): both slave-looker rules, the owner being the slave's master squad
   (`CharacterCold.SlaveMaster`, after a load from the save's or the job's owner handle; its faction, its squad memory for slot 126's tags, the disguise through
   `ArrestSystem.SeenFaction`). The rest of `FUN_1408569a0` (for an NPC looker it never drops a
   target its faction is hostile to) is applied by the finders, not here ([ai-tasks](ai-tasks.md#combat-goals)).
