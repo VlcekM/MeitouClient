@@ -345,7 +345,7 @@ public sealed partial class PopulationSystem
                 // The race it comes back as: a kept character's own (SavedPopulation.Spawn respawns it), else the one SavedCharacters.Again makes it
                 // with, with its own modifier set; not its record's first.
                 var race = m.Cold is { } kept ? world.Modifiers.RaceOf(kept)
-                    : Saving.SavedCharacters.RaceOf(m.Source, record, _data.Db, _recoverRaces) is { } savedRace
+                    : Saving.SavedCharacters.RaceOf(m, record, _data.Db, _recoverRaces) is { } savedRace
                         ? world.Modifiers.RaceOf(savedRace, m.Stats?.TableModifiers)
                         : null;
                 if (race is null) continue;
