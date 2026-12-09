@@ -870,7 +870,8 @@ of -10..10 kept within 0..100, limbs 0 to 3 (left arm, right arm, left leg, righ
 non-finite value does nothing. An item to remove, and `world.gamedata:getDataByName`, match a record's string id or untranslated name
 (`GameRecord.BaseName`) before its shown name, and a character's `race_id` is its race's untranslated name, so a script finds the same records in
 every language. **Observed** (2026-12-09, Linux, `--no-gpu --new-game`, a scratch Lua mod): `giveItem` of Hashish x2 and `medical.blood = 42` on the
-start's character put two Hashish in its main grid and its blood at 42 at the tick after the script ran.
+start's character put two Hashish in its main grid and its blood at 42 at the tick after the script ran. **Verified** by `ScriptCommandTests` (main
+grid, the untranslated name, the bounds, the next tick).
 
 ## Movement and paths
 

@@ -132,7 +132,8 @@ The namespace `Meitou.Modding` spans two assemblies. `Meitou.Simulation.dll` hol
 `ModApi`, `IModDataPhase` and `ModDataContext`, `IModSaveData`, `IModDependents`, the settings (`SettingAttribute`, `SettingsTabAttribute`,
 `GraphicsTab`, `ModSetting`, `ModSettingKind`, `ModSettingsGroup`), `ModTerrain`, `ModMaps`, `ModNavigation`, `PlacementRule` and `PlacementAsk`.
 `MeitouClient.dll` holds `IMod`, `ModContext` and the rest, whose members name the interface, input and renderer types, and forwards each moved
-type to `Meitou.Simulation.dll` (`[TypeForwardedTo]`, `AssemblyInfo.cs`), so a mod built when they were in the game binds unchanged.
+type to `Meitou.Simulation.dll` (`[TypeForwardedTo]`, `AssemblyInfo.cs`), so a mod built when they were in the game binds unchanged
+(**Verified** by `ModContractForwardTests`).
 Registration records into the mod's pending set only, so a mod's interface and GPU calls in `Initialize` succeed under `--no-gpu` as well
 ([launch options](launch-options.md#without-a-gpu); observed below for `MeitouUi`, `AddPostPass` and `AddKeyAction`).
 **Observed** (2026-12-09, Linux, `--no-gpu --new-game`, scratch mods outside the repo): a mod built against the `Meitou.References` 0.26.2
@@ -1480,7 +1481,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   refuses the mod. `SimulationExtensions.Commands` (`ModCommands`) holds them: `Encode` gives the key, the tick (little-endian `Int64`) and
   the payload (`BinaryWriter`, UTF-8 strings), `TryDecode` reads them back (false for an unknown key or unreadable bytes, a codec's throw
   logged under its mod), `Allows` runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
-  any command. Engine API, not in the original.
+  any command. Engine API, not in the original. **Verified** by `ModCommandsTests`.
 - <a id="carriers"></a>**Carriers** (`Meitou.Simulation.Carriers`; engine API, not in the original): moving things a mod simulates that carry
   characters, bodies and buildings (a vehicle, a ship, a lift). A carrier's id is a `CarrierId`: the owning mod and the mod's own number,
   made by `context.Carrier(number)` or `CarrierId.Of(modId, number)`, so two mods' carriers never share one. Every hook is inert while no mod
