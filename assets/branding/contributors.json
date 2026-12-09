@@ -47,10 +47,6 @@
     "commits": 1,
     "areas": "Mod settings"
   },
-  "teppum": {
-    "commits": 397,
-    "areas": "Hooks, Navmesh, HUD, Map patches"
-  },
   "robgreen490": {
     "commits": 4,
     "areas": "UI scaling, Inventory rendering"

@@ -12,7 +12,7 @@ Code is cheap today; sharing the vision, short/medium/long-term goals, and revie
 ## Who decides what
 
 - Final say on what lands in `master` is VlcekM's.
-- **Core team:** VlcekM (`_sashkaa`), pupumer (Bazouz660) and DemitriX.
+- **Core team:** VlcekM (`_sashkaa`), pupumer (Bazouz660), DemitriX and teppuM.
   The core team owns the core gameplay systems:
   simulation, AI, combat, economy, dialogue and the overall vision.
 

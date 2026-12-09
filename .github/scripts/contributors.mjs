@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { all, api } from './github.mjs';
 
 const creator = 'VlcekM';
-const core = [creator, 'Bazouz660', 'Demitrix2k'];
+const core = [creator, 'Bazouz660', 'Demitrix2k', 'teppuM'];
 // Commit authors that are not people on the project: Co-Authored-By trailers map to these accounts.
 const excluded = new Set(['claude']);
 // What a contributor outside the core team is known for, shown under their name.
