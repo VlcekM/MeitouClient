@@ -238,23 +238,33 @@ Limits: no HDR metadata; pictures presented without the interface layer (the fir
 The `gtao` switch (`PostOptions.Gtao`, off by default, on from the High tier) replaces the SSAO gather while `ao` is on; with it off `Ssao` runs unchanged.
 Port of KenshiNative's `fx_gtao_ps` (Jimenez et al. 2016), adapted to a forward scene. Own programs (`GtaoShaders`, `PostProcess.Gtao.cs`). Metal runs the same programs in the shared composite (`CompositeGtao`, from
 `PostComposite.ApplyScene`): its camera up axis turned round for top-down rows, the surface target while the GI resolve writes it, the SSAO's
-targets and blur; the Metal panel's Ground-truth occlusion row.
+targets; the Metal panel's Ground-truth occlusion row. The Metal side of the blur, the reach and the apply below is untested.
 
 - **Gather** (`Gather`): per pixel, slices through the view ray, each searching both ways along the screen for the horizon, with the closed-form integral.
-  The result is divided by what the same slices see with nothing on the surface, so open ground stays near 1 at any slice count (**Observed**, a numeric run of the gather on an authored wall and floor: 0.98 to 1 before the blur; the taps snap to texels, so they leave the slice a little). Radius 20 units, 96 to 12 pixels at 1440 rows.
-  Horizons start at the surface's own (a faded tap cannot fall below it) and decay after an occluder is passed (`GtaoThickness`).
+  The result is divided by what the same slices see with nothing on the surface, so open ground stays near 1 at any slice count (**Observed**, a numeric run of the gather on an authored wall and floor: 0.98 to 1 before the blur; the taps snap to texels, so they leave the slice a little). Radius 20 units, 96 to 12 pixels of the gather's target at 1440 rows (`PostOptions.GtaoReach`): KenshiNative counts its bounds in its target's pixels
+  (`knFrame`), so at half size (the preset compared, `gtao.half_res`) they span twice the render pixels. Six taps a side spread evenly over the radius,
+  at least a pixel out. A tap fades over the radius to straight behind the eye (-1), where XeGTAO fades it to the surface's own horizon and left
+  every faded tap some occlusion; horizons never fall below the surface's own and are kept after an occluder is passed (`GtaoThickness` 1, every
+  occluder solid behind). All as KenshiNative's `fx_gtao_ps` and its Pipi preset (**Verified**, its shader and `OgreVulkanFxEffects.cpp`).
 - **Normals**: the lit fragment's shading normal from the surface target when the GI resolve is on, for the fragments that wrote it (terrain, objects, buildings);
   straight up on a grass blade (it marks the surface target, the traced sun's receiver 1), the normal its lighting takes, as KenshiNative's occlusion
   reads the up vector the game's grass writes (**Verified**, its foliage and fx shaders: grass writes no geometric normal, the occlusion falls back to
   the G-buffer's); else from depth (foliage meshes, characters, impostors, or no GI resolve). A blade's face from the depth looked at the eye and the
   grass took almost no occlusion.
 - **Characters' gathered light** (`PostOptions.CharacterOcclusion`, **on**, the GI traced on characters switch; needs GTAO, the GI resolve, a probe trace this frame and the characters in the traced scene; `PostProcess.RunCharacterOcclusion`, `Gi.CharacterOcclusionPass.Apply`): rays gather the indirect light each character pixel (surface bit 19, hair excluded) takes from the scene and from the character itself, and the apply replaces the ambient light `kenshiLight` gave it by that gather, the sky's gloss included. The method, the apply and the measurements are in [render-gi](render-gi.md#characters). The apply is full size over the scene colour, with the haze's transmittance and `CharacterOcclusionStrength` 1.
-- **Same rules as SSAO**: character occluder share and mask, `SsaoBlur`, distance fade, air and water visibility, 1 on the sky.
+- **Same rules as SSAO**: character occluder share and mask, distance fade, air and water visibility, 1 on the sky.
+- **Blur** (`BlurGuide`, `Blur`): KenshiNative's `fx_ao_guide_ps` and `fx_gtao_blur_ps` (**Verified**, its shaders and the Pipi preset): a guide at the
+  occlusion's size holds each texel's normal (a blade's straight up) and view depth; then two separable passes of 4 taps a side, one occlusion texel
+  apart (two render pixels at full size), each tap weighted by `exp2(-i^2 / 16)` and by `1 - |depth difference| / (depth x 0.056)`, refused where the
+  normals' dot is below 0.866, the sky left open. The character mask is taken off in the second pass, as the SSAO's.
 - **Depth** (`Pack`): a pass at the render size writes each pixel's view depth, 0 on the sky, negative on a character's pixel (the scene's alpha), and the gather's taps read that alone: the character mask was a second, filtered lookup of the half-size mask at every tap (36 a pixel at 3 x 6). The occluder share is now by the tap's own pixel, not the mask's blur. **Observed** (desert close-up, 2560x1440, quality 2): the occlusion 0.945 -> 0.840 ms of GPU; the ground of a paused view unchanged.
 - **Depth levels** (`DepthLevel`, XeGTAO's depth filter): four coarser levels of that depth, each texel the average of the four below weighted by how near they are to the farthest (none a radius nearer: a level holds the surface behind), the sky when one is the sky. A tap whose reach is r pixels reads level log2(r) - 3.3, rounded, so the far taps' texels lie together. **Observed** (2560x1440, quality 2, one session, paused, alternated): the occlusion 0.87 -> 0.70 ms on the desert close-up, 0.88 -> 0.80 in the town; the pictures differ as two frames of the same setting do (mean 0.25 to 0.67 / 255 against 0.36 to 0.47). `MEITOU_GTAO_LEVELS=0`: every tap reads the pixels.
 - **Apply** (`Apply`): full size, after the merged layers: the merged pass's factor is grey, so `layer-merge` runs with its occlusion off and this pass multiplies over it,
-  which is the old order (shafts, fog, occlusion). Four nearest occlusion texels by depth, none near: open. Then KenshiNative's curve (power 1.6, strength 0.55) and the multi-bounce fit
-  per channel of the surface target's albedo (`GtaoAlbedo` where none was written). A caller without `ApplySsao` gets the grey blurred occlusion in the composite.
+  which is the old order (shafts, fog, occlusion). Four nearest occlusion texels by depth, none near: open. Then KenshiNative's curve (power 1.6, strength 0.55), multiplied as it is: KenshiNative scales the
+  game's ambient by the visibility with no multi-bounce, which it gives its GI's bounce alone (**Verified**, its deferred shader `KN_AOVIS`). A caller
+  without `ApplySsao` gets the grey blurred occlusion in the composite.
+  **Observed** (Howler Maze reference view, 09:36, clear, blue grass colour map, 1080 rows, rows 300-1080 in four bands): the AO darkens the grass's
+  median by 15 % (KenshiNative 12 %), its sunlit blades by 10 % (5 to 16 %); with the old blur, gather and multi-bounce 25 % and 20 %.
 - **Sun kept out** (`KeepSunOutOfOcclusion`): the occlusion darkens the ambient, bounced and lamp light, not the sun, as KenshiNative's (**Verified**, its
   deferred lighting shader: the occlusion scales the environment's diffuse light and its specular occlusion, the bounce through `ao_on_bounce`; the sun and
   emissive terms are added untouched). With the GI resolve the sun is written apart for GTAO (`OcclusionWantsSunApart`, the contact shadows' circuit when

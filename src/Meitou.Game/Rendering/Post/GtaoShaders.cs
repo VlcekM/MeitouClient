@@ -5,14 +5,13 @@ namespace Meitou.Game.Rendering.Post;
 /// <summary>
 /// Ground-truth ambient occlusion (the <c>gtao</c> switch; docs/render-post.md "GTAO"), the alternative to <see cref="PostProcessShaders.Ssao"/>: a
 /// horizon search per view-aligned slice with the closed-form visibility integral (Jimenez et al. 2016). Port of KenshiNative's <c>fx_gtao_ps</c>,
-/// adapted to a depth-only forward scene. <see cref="Gather"/> writes what the SSAO writes (R the visibility, G the view depth), so
-/// <see cref="PostProcessShaders.SsaoBlur"/> filters it unchanged; <see cref="Apply"/> then upsamples it by depth and multiplies the scene with the
-/// coloured multi-bounce term.
+/// adapted to a depth-only forward scene. <see cref="Gather"/> writes what the SSAO writes (R the visibility, G the view depth), <see cref="Blur"/>
+/// filters it as KenshiNative does; <see cref="Apply"/> then upsamples it by depth and multiplies the scene by it.
 /// </summary>
 static class GtaoShaders
 {
     /// <summary>
-    /// The surface target as the gather and the apply read it (<c>giAlbedoOut</c>): bit 8 of w says a lit fragment wrote it.
+    /// The surface target as the gather and the blur's guide read it (<c>giAlbedoOut</c>): bit 8 of w says a lit fragment wrote it.
     /// </summary>
     const string SurfaceSampler = """
 
@@ -99,8 +98,9 @@ static class GtaoShaders
             return dot(n, view) < 0.0 ? -n : n;
         }
 
-        // One tap's update of a side's horizon cosine: past the radius it fades to the surface's own horizon (low), a character counts by its share,
-        // and a horizon the march has passed decays (uMarch.z), so a thin occluder is not a wall running away from the eye for ever.
+        // One tap's update of a side's horizon cosine: past the radius it fades to straight behind the eye (-1, KenshiNative's fx_gtao_ps; XeGTAO's
+        // fade to the surface's own horizon left every faded tap some occlusion), a character counts by its share, a horizon the march has passed
+        // decays (uMarch.z), so a thin occluder is not a wall running away from the eye for ever, and none drops below the surface's horizon (low).
         float horizon(ivec2 t, vec3 p, vec3 view, float radius, float low, float best, int level)
         {
             if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, ivec2(uSize)))) return best;
@@ -112,7 +112,7 @@ static class GtaoShaders
             float weight = clamp((radius - len) / max(radius * (1.0 - uReach.w), 1e-4), 0.0, 1.0);
             if (uCharacterOccluder < 1.0)
                 weight *= packed < 0.0 ? uCharacterOccluder : 1.0;
-            float h = mix(low, dot(v, view) / len, weight);
+            float h = mix(-1.0, dot(v, view) / len, weight);
             return h > best ? h : max(low, mix(h, best, uMarch.z));
         }
 
@@ -136,9 +136,9 @@ static class GtaoShaders
             int steps = int(uMarch.y);
             for (int j = 0; j < steps; j++)
             {
-                // Squared: the taps gather where the contact is; each at least one pixel further out, so none rereads the texel it started from.
+                // Evenly over the radius (KenshiNative's fx_gtao_ps), at least a pixel out, so none rereads the texel it started from.
                 float f = (float(j) + jitter) / float(steps);
-                float reach = max(f * f * radiusPixels, float(j + 1));
+                float reach = max(f * radiusPixels, 1.0);
                 ivec2 o = ivec2(round(screen * reach));
                 // A far tap reads a coarser level of the depth (XeGTAO): its texels lie far apart in the picture, in the pyramid they lie together.
                 int level = int(clamp(log2(reach) - uLevels.y, 0.0, uLevels.x) + 0.5);
@@ -280,6 +280,112 @@ static class GtaoShaders
         + GatherDeclarations + DepthConvention.Glsl + Visibility + Geometry + (surface ? NormalFromSurface : NormalFromDepth) + GatherMain;
 
     /// <summary>
+    /// The guide's normal where the surface target is read: a blade's straight up (the up vector the game's grass writes), else the face's from the
+    /// depth.
+    /// </summary>
+    const string GuideNormalFromSurface = SurfaceSampler + """
+
+        vec3 guideNormal(ivec2 c, vec3 p, float z, vec3 view)
+        {
+            uvec4 s = texelFetch(uSurface, c, 0);
+            if ((s.w & (256u | 524288u | 393216u)) == 131072u) return vec3(0.0, 1.0, 0.0);
+            return depthNormal(c, p, z, view);
+        }
+
+        """;
+
+    /// <summary>
+    /// The guide's normal without the surface target: the face's from the depth.
+    /// </summary>
+    const string GuideNormalFromDepth = """
+
+        vec3 guideNormal(ivec2 c, vec3 p, float z, vec3 view) { return depthNormal(c, p, z, view); }
+
+        """;
+
+    /// <summary>
+    /// The guide's entry point: at the occlusion's size, the pixel the gather read's normal (xyz) and view depth (w, 0 on the sky).
+    /// </summary>
+    const string GuideMain = """
+
+        void main()
+        {
+            ivec2 c = ivec2(floor(vUv * uSize));
+            float z = abs(texelFetch(uPacked, c, 0).r);
+            if (z == 0.0) { fragColour = vec4(0.0); return; }
+            vec3 p = offsetAt(c, z);
+            fragColour = vec4(guideNormal(c, p, z, normalize(-p)), z);
+        }
+        """;
+
+    /// <summary>
+    /// The blur's guide (KenshiNative's <c>fx_ao_guide_ps</c>): each occlusion texel's normal and depth, read once instead of at every tap. The normal is
+    /// the face's, not the mapped one: Pipi's <c>gtao.ray_geom_basis</c> is "Smooth mesh", the mesh's normal without the normal map, for the
+    /// filtering too. <paramref name="surface"/>: the program reads the surface target for the blades.
+    /// </summary>
+    public static string BlurGuide(bool surface) => "#version 330 core\n" + GatherDeclarations + DepthConvention.Glsl + Geometry
+        + (surface ? GuideNormalFromSurface : GuideNormalFromDepth) + GuideMain;
+
+    /// <summary>
+    /// The blur's inputs: the occlusion (R the visibility, G the view depth, 60000 on the sky), the guide, the characters' mask, one tap's step.
+    /// </summary>
+    const string BlurDeclarations = """
+        #version 330 core
+        in vec2 vUv;
+        out vec4 fragColour;
+        uniform sampler2D uAo, uGuide, uMask;   // uGuide: BlurGuide's; uMask: the scene colour, whose alpha is 1 on characters (only they write it)
+        uniform vec2 uStep;                     // one tap's step in this direction, in the occlusion's coordinates
+        uniform float uCharacterAo;             // the share of the occlusion kept on the characters' own pixels (1: no mask)
+
+        bool blurNormal(vec2 uv, out vec3 n)
+        {
+            vec4 g = texture(uGuide, uv);
+            n = g.xyz;
+            return g.w > 0.0;
+        }
+
+        """;
+
+    /// <summary>
+    /// KenshiNative's AO filter (<c>fx_gtao_blur_ps</c>, Pipi's <c>gtao.blur</c> 4, <c>blursharp</c> 0.056, <c>blur_normal</c> 0.866): four taps a side
+    /// weighted <c>2^(−i²/16)</c>, times <c>1 − |Δdepth| / (0.056 depth)</c>, none from the sky, none whose normal is more than 30 degrees from the
+    /// centre's. A blade's normal is up like the ground's, so the grass's occlusion spreads onto the ground round it as in KenshiNative.
+    /// </summary>
+    const string BlurMain = """
+
+        void main()
+        {
+            vec2 c = texture(uAo, vUv).rg;
+            if (c.g >= 60000.0) { fragColour = vec4(1.0, c.g, 0.0, 1.0); return; }
+            vec3 nc;
+            bool centreNormal = blurNormal(vUv, nc);
+
+            float sum = c.r, weights = 1.0;
+            for (int i = 1; i <= 4; i++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    vec2 uv = vUv + uStep * float(i * side);
+                    vec2 t = texture(uAo, uv).rg;
+                    if (t.g >= 60000.0) continue;
+                    float w = clamp(1.0 - abs(t.g - c.g) / (c.g * 0.056), 0.0, 1.0) * exp2(-float(i * i) / 16.0);
+                    vec3 n;
+                    if (centreNormal && blurNormal(uv, n) && dot(n, nc) < 0.866) w = 0.0;
+                    sum += t.r * w;
+                    weights += w;
+                }
+
+            float ao = sum / weights;
+            if (uCharacterAo < 1.0) ao = mix(ao, 1.0, texture(uMask, vUv).a * (1.0 - uCharacterAo));
+            fragColour = vec4(ao, c.g, 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// One direction of the occlusion's blur.
+    /// </summary>
+    public static readonly string Blur = BlurDeclarations + BlurMain;
+
+    /// <summary>
     /// The apply's inputs: the blurred occlusion, the scene depth, the two sizes and the contrast curve.
     /// </summary>
     const string ApplyDeclarations = """
@@ -291,12 +397,13 @@ static class GtaoShaders
         uniform vec2 uSize;         // the render size
         uniform vec2 uAoSize;       // the occlusion's size
         uniform vec2 uNearFar;      // of the scene depth
-        uniform vec4 uCurve;        // x the contrast's exponent, y the strength, z the albedo where no fragment wrote one, w the half-size gather's shift in its texels
+        uniform vec4 uCurve;        // x the contrast's exponent, y the strength, w the half-size gather's shift in its texels
 
         """;
 
     /// <summary>
-    /// The apply's entry point: the depth-weighted upsample of the occlusion, its contrast curve and the multi-bounce colour.
+    /// The apply's entry point: the depth-weighted upsample of the occlusion and its contrast curve, multiplied onto the scene as it is: KenshiNative
+    /// scales Kenshi's ambient by the visibility with no multi-bounce (its deferred shader; the multi-bounce is only on its GI).
     /// </summary>
     const string ApplyMain = """
 
@@ -319,15 +426,6 @@ static class GtaoShaders
             return total > 1e-4 ? sum / total : 1.0;
         }
 
-        // Light that bounced between the surfaces of an occluded spot (Jimenez et al. 2016, the cubic fit): per channel of the albedo, so a red wall's corner stays red.
-        vec3 multiBounce(float v, vec3 albedo)
-        {
-            vec3 a = 2.0404 * albedo - 0.3324;
-            vec3 b = -4.7951 * albedo + 0.6417;
-            vec3 c = 2.7552 * albedo + 0.6903;
-            return min(max(vec3(v), ((v * a + b) * v + c) * v), vec3(1.0));
-        }
-
         void main()
         {
             ivec2 px = ivec2(floor(gl_FragCoord.xy));
@@ -335,37 +433,12 @@ static class GtaoShaders
             if (depthIsSky(d)) { fragColour = vec4(1.0); return; }
             float v = visibilityAt(px, depthViewZ(d, uNearFar));
             v = mix(1.0, pow(max(v, 0.0), uCurve.x), uCurve.y);   // the curve after the blur: the blur averages visibilities
-            fragColour = vec4(multiBounce(v, albedoAt(px)), 1.0);
+            fragColour = vec4(vec3(v), 1.0);
         }
         """;
 
     /// <summary>
-    /// The constant albedo (<c>uCurve.z</c>) everywhere, for a program without the surface target.
+    /// The finished occlusion as a colour the scene is multiplied by.
     /// </summary>
-    const string AlbedoConstant = """
-
-        vec3 albedoAt(ivec2 px) { return vec3(uCurve.z); }
-
-        """;
-
-    /// <summary>
-    /// The albedo the lit fragment wrote (its square root in eight bits); the constant on what wrote none (foliage, characters, water).
-    /// </summary>
-    const string AlbedoFromSurface = SurfaceSampler + """
-
-        vec3 albedoAt(ivec2 px)
-        {
-            uvec4 s = texelFetch(uSurface, px, 0);
-            if ((s.w & 256u) == 0u) return vec3(uCurve.z);
-            vec3 c = vec3(float(s.z & 255u), float((s.z >> 8u) & 255u), float(s.w & 255u)) / 255.0;
-            return c * c;
-        }
-
-        """;
-
-    /// <summary>
-    /// The finished occlusion as a colour the scene is multiplied by. <paramref name="surface"/>: the program reads the surface target for its
-    /// albedo.
-    /// </summary>
-    public static string Apply(bool surface) => ApplyDeclarations + DepthConvention.Glsl + (surface ? AlbedoFromSurface : AlbedoConstant) + ApplyMain;
+    public static readonly string Apply = ApplyDeclarations + DepthConvention.Glsl + ApplyMain;
 }
