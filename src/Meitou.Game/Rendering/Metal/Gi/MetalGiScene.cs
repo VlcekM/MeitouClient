@@ -485,9 +485,9 @@ internal sealed unsafe class MetalGiScene : IDisposable
     (Vector3 Eye, long Frame, int Generation, bool Complete) _foliageState = (default, long.MinValue / 2, -1, false);
 
     /// <summary>
-    /// Whether the block was gathered with <see cref="Casters"/>, and the caster angle its small foliage was chosen with.
+    /// Whether the block was gathered with <see cref="Casters"/>, the caster angle its small foliage was chosen with, and its range.
     /// </summary>
-    (bool Casters, float Angle) _foliageCasters;
+    (bool Casters, float Angle, float Range) _foliageCasters;
 
     /// <summary>
     /// How far the eye may move from where the block was gathered before it is gathered again; small foliage is gathered as seen from anywhere that
@@ -496,14 +496,14 @@ internal sealed unsafe class MetalGiScene : IDisposable
     const float FoliageMoveLimit = 250;
 
     /// <summary>
-    /// The foliage block's instances, with this frame's textures in their records (rebuilt when stale: every 120 updates, when the eye moved
-    /// <see cref="FoliageMoveLimit"/> units, when the foliage changed, soon after a block that lacked meshes).
+    /// The foliage block's instances, with this frame's textures in their records (rebuilt when stale: on the first update, when the eye moved
+    /// <see cref="FoliageMoveLimit"/> units, when the foliage or range changed, soon after a block that lacked meshes).
     /// </summary>
     void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage)
     {
         var s = _foliageState;
-        bool stale = _frame - s.Frame >= 120 || Vector3.DistanceSquared(eye, s.Eye) > FoliageMoveLimit * FoliageMoveLimit
-            || foliage.RayGeneration != s.Generation
+        bool stale = s.Frame < 0 || MathF.Abs(Range - _foliageCasters.Range) > 100f
+            || Vector3.DistanceSquared(eye, s.Eye) > FoliageMoveLimit * FoliageMoveLimit || foliage.RayGeneration != s.Generation
             || !s.Complete && _frame - s.Frame >= 2 || _foliageCasters.Casters != Casters
             || Casters && MathF.Abs(CasterAngle - _foliageCasters.Angle) > 0.15f * _foliageCasters.Angle;
         if (stale) RebuildFoliage(eye, foliage);
@@ -565,7 +565,7 @@ internal sealed unsafe class MetalGiScene : IDisposable
         }
 
         _foliageState = (eye, _frame, foliage.RayGeneration, complete);
-        _foliageCasters = (Casters, CasterAngle);
+        _foliageCasters = (Casters, CasterAngle, Range);
     }
 
     /// <summary>

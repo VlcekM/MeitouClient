@@ -816,6 +816,7 @@ internal sealed unsafe class GiScene : IDisposable
     void AddFoliageBlock(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit)
     {
         if (FoliageStale(eye, foliage, lazy, commit)) RebuildFoliage(eye, foliage);
+        foreach (var entry in _foliageEntries) entry.LastUsed = _frame;
         int firstRecord = _records.Count;
         if (firstRecord + _foliageRecords.Count > MaxRecords) return;
 
@@ -914,6 +915,7 @@ internal sealed unsafe class GiScene : IDisposable
         if (_records.Count + entry.Records.Length > MaxRecords) return false;
 
         entry.LastUsed = _frame;
+        _foliageEntries.Add(entry);
         AddObject(inst, entry, objects, lamps);
         return true;
     }
@@ -1414,7 +1416,18 @@ internal sealed unsafe class GiScene : IDisposable
     bool _foliageComplete;
 
     /// <summary>
-    /// Whether the block was gathered with <see cref="Casters"/> (the small foliage in it).
+    /// The unique foliage mesh structures currently referenced by <see cref="_foliageBlock"/>, kept alive across frames so <see cref="Evict"/>
+    /// never drops them without requiring a periodic full foliage rebuild.
+    /// </summary>
+    readonly HashSet<MeshEntry> _foliageEntries = [];
+
+    /// <summary>
+    /// The caster range <see cref="_foliageBlock"/> was gathered with.
+    /// </summary>
+    float _foliageRange;
+
+    /// <summary>
+    /// Whether the foliage block was gathered with <see cref="Casters"/> (the small foliage in it).
     /// </summary>
     bool _foliageCasters;
 
@@ -1431,12 +1444,13 @@ internal sealed unsafe class GiScene : IDisposable
     float SmallFoliageSlack => ReuseTop && LazyScene ? FoliageMoveLimit + EpochSize * 1.7321f : FoliageMoveLimit;
 
     /// <summary>
-    /// Whether the foliage block is due again: every 120 updates, on a commit (else when the eye moved <see cref="FoliageMoveLimit"/> units), when
-    /// the foliage changed, and soon after a block that lacked meshes; also when <see cref="Casters"/> or, with it, the caster angle changed.
+    /// Whether the foliage block is due again: on the first update, on a commit (else when the eye moved <see cref="FoliageMoveLimit"/> units), when
+    /// the foliage or range changed, soon after a block that lacked meshes, or when <see cref="Casters"/> or the caster angle changed.
     /// </summary>
     bool FoliageStale(Vector3 eye, FoliageRenderer foliage, bool lazy, bool commit) =>
         _foliageCasters != Casters
-        || _frame - _foliageFrame >= 120
+        || _foliageFrame < 0
+        || MathF.Abs(Range - _foliageRange) > 100f
         || (Casters && MathF.Abs(CasterAngle - _foliageAngle) > 0.15f * _foliageAngle)
         || (lazy ? commit : Vector3.DistanceSquared(eye, _foliageEye) > FoliageMoveLimit * FoliageMoveLimit)
         || foliage.RayGeneration != _foliageGeneration
@@ -1455,14 +1469,15 @@ internal sealed unsafe class GiScene : IDisposable
         _foliageSpheres.Clear();
         _foliageCasterList.Clear();
         _foliageAppeared.Clear();
+        _foliageEntries.Clear();
         (_foliageNewest, _foliageAppearGeneration) = (0, foliage.AppearGeneration);
         _rayFoliage.Clear();
 
         // The traced sun's trees reach as far as its shadows, nearest first while the budget lasts; the probes' rays are shorter than either.
         foliage.RayInstances(eye, Casters ? MathF.Max(FoliageRange, Range) : FoliageRange, FoliageMinSize, _rayFoliage);
         _rayFoliage.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-        (_foliageOrigin, _foliageEye, _foliageFrame, _foliageGeneration, _foliageComplete, _foliageCasters) =
-            (Origin, eye, _frame, foliage.RayGeneration, true, Casters);
+        (_foliageOrigin, _foliageEye, _foliageFrame, _foliageGeneration, _foliageComplete, _foliageCasters, _foliageRange) =
+            (Origin, eye, _frame, foliage.RayGeneration, true, Casters, Range);
 
         // Room for the terrain and the objects.
         int room = MaxInstances - 2048 - (Casters ? SmallFoliageInstances + GrassInstances + TracedCharacters.MaxCharacters : 0);
@@ -1507,6 +1522,7 @@ internal sealed unsafe class GiScene : IDisposable
         }
 
         entry.LastUsed = _frame;
+        _foliageEntries.Add(entry);
         var world = transform;
         world.M14 = 0;
         _foliageCasterList.Add((CasterHash(entry.CasterIdentity, in world), world.Translation, 32));
