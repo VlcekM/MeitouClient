@@ -827,8 +827,8 @@ population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCo
 `SeatJoinCommand(clanId, clanName, startId)`, which adds the next seat: in `SharedCoop` on the player faction; in `FreeClans` on a clan founded for it
 and started from the game start (`PopulationSystem.StartClan`, the Wanderer start by default) as a new game starts the player: the start's squads at
 its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the character editor, the world's
-research or a relation reset. Two clans of one start draw different looks. **Observed** through the control channel's `seat-*` commands on a
-mid-game save (docs/agent-playtest.md "Seats").
+research or a relation reset. Two clans of one start draw different looks. **Verified** by `SeatJoinTests`; **Observed** through the control
+channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
 Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan.
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
