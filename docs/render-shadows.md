@@ -246,10 +246,11 @@ that width spans (the card's texels per unit from the hit triangle and the sprit
 card whose sprite is no binary mask keeps the cut: `Frame.AlphaBinary`, at least half the texels of the first level no larger than 1024 at
 alpha ≤ 13 or ≥ 242 of 255 (KenshiNative's census rule), measured once per file on a worker thread; such a card's record carries the plain
 sprite in its `Texture` (the far-cover sprite's levels are rescaled and would overstate it, `FoliageRenderer.GrassCoverage`). A pixel only
-thinned by coverage is filtered as a shadow whose blocker is the nearest card that took light, as KenshiNative's soft card names its blocker
-(**Verified** against its source, `kn_fx.hlsl`, `knAlphaSoftT` as the penumbra's blocker when nothing committed). **Observed** (Howler Maze, 09:35,
-a dry bush's shadow on rippled sand, 2560x1440): kept unfiltered, the cards' sprites drew sharp bands along the ripples like contour lines; filtered,
-the fine detail there (luma deviation from a 3-pixel blur) fell from 6.9 to 5.8, and from 6.2 to 5.0 at `Sun size x` 3.2. The lamps' rays keep the cut. Metal runs the same kernel; untested there.
+thinned by coverage, or any value strictly between none and all of the sun, is its footprint's answer already: it holds `PenumbraFilter.Kept`
+and the filter keeps it as it is while its neighbours still read it, as KenshiNative keeps its coverage pixels (**Verified** against its source,
+`kn_fx.hlsl` `fx_gtao_blur_ps`'s coverage mode and `OgreVulkanFxEffects.cpp`, on unless its `KN_AB=coverblur` arm 1). **Observed** (Howler Maze
+reference view, 09:36, `Sun size x` 3.2, 2560x1440, traced-sun debug view): filtered, the grass's shadows on the sand were grey blurs; kept,
+they are the thin dark streaks KenshiNative draws. The lamps' rays keep the cut. Metal runs the same kernel; untested there.
 
 ## Soft grazing sun
 

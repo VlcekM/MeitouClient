@@ -565,6 +565,9 @@ static class TracedSunShaders
             // On a character a shadow's edge is at least BodyPenumbra wide: light spreads that far under skin, and the low-poly body's own shadows are polygons.
             float spread = v.y == {{F(PenumbraFilter.Kept)}} ? v.y : v.y * p.eye.w;
             if (v.y > 0.0 && ((surface.w >> 17u) & 3u) == 3u) spread = max(spread, {{F(BodyPenumbra)}});
+            // A value strictly between none and all of the sun (grass cards read as coverage, the fades) is the pixel's own footprint's answer: kept as it is while its
+            // neighbours read it (KenshiNative's coverage pixel, fx_gtao_blur_ps with its coverage mode on, the default; filtered, the blades' shadows blurred away).
+            if (v.x > 0.5 / 255.0 && v.x < 254.5 / 255.0) spread = {{F(PenumbraFilter.Kept)}};
             imageStore(uOut, px, vec4(v.x, spread, 0.0, 0.0));
         }
         """;
