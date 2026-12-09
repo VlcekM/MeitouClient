@@ -83,16 +83,36 @@ sealed class HostInput(GameHost host)
         : host.Session.Bindings.Get(InputAction.Orbit).Any(host.Session.Input.IsHeld);
 
     /// <summary>
-    /// The mouse turns the camera and the pointer is pinned: Orbit is held, or the free camera flies outside photo mode (it looks around with the
-    /// mouse alone, engine choice) with no modal window open.
+    /// The pointer is pinned while adjusting a building, orbiting, or flying the free camera outside photo mode (mouse look alone, engine choice)
+    /// with no modal window open.
     /// </summary>
-    internal bool MouseLook() => OrbitHeld() || host.Session.Camera.IsFree && !host.PhotoLook && !host.Player.ModalOpen;
+    internal bool MouseLook() => BuildMouseHeld() || OrbitHeld() || host.Session.Camera.IsFree && !host.PhotoLook && !host.Player.ModalOpen;
+
+    /// <summary>
+    /// A building ghost takes Ctrl or Alt mouse movement before the camera; both physical keys of each modifier work.
+    /// </summary>
+    internal bool BuildMouseHeld() => !host.Transitions.Covered && !host.PhotoLook && host.Player.Build.MouseAdjustmentAvailable
+        && (Held(Key.LeftControl, Key.RightControl) || Held(Key.LeftAlt, Key.RightAlt));
+
+    /// <summary>
+    /// Whether either physical key of a modifier is held.
+    /// </summary>
+    bool Held(Key left, Key right) => host.Session.Input.IsHeld(Binding.Of(left)) || host.Session.Input.IsHeld(Binding.Of(right));
+
+    /// <summary>
+    /// Routes mouse movement to a held building's adjustment or to the camera, shared by both window hosts and Linux's locked pointer.
+    /// </summary>
+    internal void AddMouseDelta(float dx, float dy)
+    {
+        if (BuildMouseHeld()) host.Player.Build.MoveWithMouse(dy, Held(Key.LeftAlt, Key.RightAlt), Held(Key.LeftShift, Key.RightShift));
+        else host.Session.Input.AddMouseDelta(dx, dy);
+    }
 
     /// <summary>
     /// A key or button bound to Highlight (either Alt by default) is down: the original's steal, pick-lock and loot modifier is that action's held
-    /// flag (docs/game/ui-input.md "Building picking and selection").
+    /// flag (docs/game/ui-input.md "Building picking and selection"). A held building takes the modifier for mouse adjustment first.
     /// </summary>
-    internal bool HighlightHeld() => host.Session.Bindings.Get(InputAction.Highlight).Any(host.Session.Input.IsHeld);
+    internal bool HighlightHeld() => !BuildMouseHeld() && host.Session.Bindings.Get(InputAction.Highlight).Any(host.Session.Input.IsHeld);
 
     /// <summary>
     /// The button the interface sees for a physical one: the Select button is its left, the Command button its right (each falls back to its own
