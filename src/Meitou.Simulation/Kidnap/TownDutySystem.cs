@@ -2064,7 +2064,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// The shoo's stranger in the squad's home building (goals 158 / 283, <see cref="TownWatchFinders.Stranger"/>); none: none.
     /// </summary>
-    internal CharacterId Stranger(World world, int slot, CharacterCold cold, Squad squad) => _watch.Stranger(world, slot, cold, squad, _duties);
+    internal CharacterId Stranger(World world, int slot, Squad squad) => _watch.Stranger(world, slot, squad, _duties);
 
     /// <summary>
     /// A shoo (161 <c>Task_TalktoPlayer</c> with the row event 9): the shooer walks at the stranger and sends it event 9 (17 when it is an enemy)
@@ -2077,7 +2077,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         var table = world.Characters;
         var squad = world.Squads.Find(gc.SquadId);
-        if (squad?.HomeBuilding is not { } home || !table.TryResolveNext(d.Body, out int t)
+        if (squad is null || Crime.CrimeSystem.HomeOf(squad) is not { } home || !table.TryResolveNext(d.Body, out int t)
                 || table.Cold(t) is not { Medical.Incapacitated: false, IsImprisoned: false } tc
             || world.Sight.BuildingOf(t) != home.Key)
             return End(world, d);

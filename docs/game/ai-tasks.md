@@ -511,7 +511,7 @@ only for a target that resolves to nothing (false), and 73 false for a site that
 | 105 | `isMachineOutputEmpty` |
 | 106 | `machineHasFullInputs` |
 | 107 | `I_AM_INSIDE_TARGET_BUILDING` (`FUN_14059a4b0`, **Verified**): false outdoors; else the building the character stands in is the target's (an object target, a door or part by its building), with no object target its squad's home (`FUN_1407956a0` `+0x38`) |
-| 108 | `strangers in house` (`FUN_14060e5e0`, **Verified**): the stranger finder above 0, see [stranger states](#stranger-states); not wired in Meitou |
+| 108 | `strangers in house` (`FUN_14060e5e0`, **Verified**): the stranger finder above 0, see [stranger states](#stranger-states) |
 | 109 | `isDialogDelivered` |
 | 110 | `isDialogDelivered` |
 | 111 | `AT_LOCATION_BUILDING_DOOR_INSIDE` |
@@ -580,13 +580,13 @@ only for a target that resolves to nothing (false), and 73 false for a site that
 - **Public test** (`FUN_140599680`, **Verified**): the target as a building, replaced by the building its vfunc `0x1d8` names when that is not empty (**Observed**: a bed's house), else the blackboard home; none of either counts as public;
   then Building vfunc `0x290` (slot 82, `FUN_140548750`), which reads the building's flag `+0xc8`, the `public day` flag ([locks](locks.md)), of its parent when it has one. It also returns not public when the building's `+0xd8` is 1 or 0x22 and the "house locked" flag ([locks](locks.md#doors)) of the squad of a character it
   looks up is set (**Verified**: `FUN_140791ba0` then `+0xe8`; not modelled).
-- **Finder**: 0 with no home. Else the first of two scans:
+- **Finder**: 0 with no home. A target handed in that still stands in the home is kept, 1.0 (the goal finder hands in its current target; the evaluators hand in none). Else the first of two scans:
   - the resident's sensed characters tagged SENSE_NEUTRAL (bit 1) and none of bits 3 KO, 4 dead (`+0x5bc`, `FUN_1406215b0`), 7 NPC class 1 LAW_ENFORCEMENT or 2 MILITARY (status `+0xdc` of `+0x1a0`, Character vfunc 14 `FUN_1405e1ed0`; **Verified**), 9 imprisoned
     (mask 0x298; [tags](perception.md#sense-tags-who-is-an-enemy)) that stand in the home building, are up (Character vfunc 6, `isDown` false) and are not a chained slave of the resident's faction (`FUN_14032e2a0`: chained, owner faction the resident's);
   - only for a resident whose faction is not the player's (faction `+0x250` null): the player's characters in the home that are up, not chained slaves of the resident's faction, `+0x2f8` not 2 (not imprisoned) and either not sneaking (`FUN_1405c9750`: stealth mode and not in combat mode) or
     sensed (`FUN_140855960`, which for a sneaker passes when the resident has any sense record of it) - whatever their tag or class, allies too.
-- **Meitou** (`AiSystem.StrangersInHouseP` for 141, `AiSystem.StrangersInHouse` for 108 = the same finder without the public test, so 155, 197, 158, 283 and 239 plan only with no stranger in the home): the public test reads `FixtureRegistry.IsPublic` on the home (the player's Open to public toggle, else the building's setup `public day`, else its saved/level `is public day`); the planner gives a finder row's list B no target, so the tested building is always the home. "Sensed" is standing in the home
-  building (a sneaker also needs `SightMap.Sees`, a live test for the record; engine reading); the tag is the faction relation (neutral: not an ally, not an enemy); up is not incapacitated or carried. The lock-up round still tests strangers itself (`LockSystem.StrangerInside`, any non-squad character in the home).
+- **Meitou** (`AiSystem.Stranger`, the one finder: `AiSystem.StrangersInHouseP` for 141, `AiSystem.StrangersInHouse` for 108 = the same finder without the public test, so 155, 197, 158, 283 and 239 plan only with no stranger in the home, and the shoo of 158 / 283 takes whom it finds): the home is `CrimeSystem.HomeOf`; the public test reads `FixtureRegistry.IsPublic` on the home (the player's Open to public toggle, else the building's setup `public day`, else its saved/level `is public day`); the planner gives a finder row's list B no target, so the tested building is always the home.
+  The first scan reads the resident's sense entries (`SenseBlock`, its tags; dead, law enforcement and military read from the character, which Meitou's tags leave out), the second the player's characters standing in the home by the grid, the lowest slot first; standing in the home is the building the sight map puts a character in, up is `CharacterFacts.Down` false, sneaking is `CharacterFacts.StealthMode`, sensed is `SenseBlock.Knows`. The kept target is the shoo errand's: it holds its stranger until it leaves the home, is knocked out or caged, and the finder passes over a stranger a shoo errand already holds (engine).
 
 ## Arrest and prison rows
 
