@@ -233,6 +233,7 @@ public sealed partial class World : IDisposable
         SteeringFilter = CombatSteering.FilterWeights(settings.TickSeconds);
         GameHours = settings.StartHours;
         Walkability = walkability;
+        Players = new PlayerRoster(Player);
         LastingIds = new LastingIds(this);
         CharacterTags = new CharacterTags(this);
         SaveFields = new Saving.CharacterSaveFields(this);
@@ -674,9 +675,14 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
-    /// The player: faction, money, selection.
+    /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
     public PlayerState Player { get; } = new();
+
+    /// <summary>
+    /// Every human player's seat and faction (docs/simulation.md "Players"); seat 0 is <see cref="Player"/>.
+    /// </summary>
+    public PlayerRoster Players { get; }
     /// <summary>
     /// Doors, lockable containers, cages and beds of the registered towns, with their occupants (docs/simulation.md "Cages, beds and locks").
     /// </summary>
@@ -1331,7 +1337,7 @@ public sealed partial class World : IDisposable
 
         // 8. Publish.
         Squads.Refresh(table, Player.Faction);
-        Player.Prune(table, Squads);
+        Players.Prune(table, Squads);
         table.Phase = TablePhase.Outside;
         table.EndTick();
         StateObservers.Loaded?.TellPending(this);
@@ -1808,7 +1814,7 @@ public sealed partial class World : IDisposable
         ("characters", static (World w, ref StateHasher h) => w.Characters.Hash(ref h)),
         ("squads", static (World w, ref StateHasher h) => w.Squads.Hash(ref h)),
         ("platoons", static (World w, ref StateHasher h) => w.Platoons.Hash(ref h)),
-        ("player", static (World w, ref StateHasher h) => w.Player.Hash(ref h)),
+        ("player", static (World w, ref StateHasher h) => w.Players.Hash(ref h)),
 
         // only once a unique is tracked
         ("uniques", static (World w, ref StateHasher h) => { if (w.Uniques.Count > 0) w.Uniques.Hash(ref h); }),

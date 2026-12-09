@@ -1,0 +1,244 @@
+using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Combat;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Movement;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Player;
+
+
+/// <summary>
+/// One human player at the world (docs/simulation.md "Players"): the faction they play, what they have selected and inspect, and their open windows
+/// and held item. Selection is world state, changed by <see cref="SelectCommand"/>, so a scripted game of selects and orders replays the same.
+/// </summary>
+public sealed class PlayerSeat
+{
+    #region Seat
+
+    /// <summary>
+    /// The seat's number, its position in <see cref="PlayerRoster.Seats"/> (0: the local player of a single-player game).
+    /// </summary>
+    public int Id { get; }
+
+    /// <summary>
+    /// The faction the seat plays.
+    /// </summary>
+    public PlayerFaction Faction { get; internal set; }
+
+    /// <summary>
+    /// A seat of <paramref name="faction"/> numbered <paramref name="id"/>.
+    /// </summary>
+    internal PlayerSeat(int id, PlayerFaction faction)
+    {
+        Id = id;
+        Faction = faction;
+    }
+
+    #endregion
+
+    #region Selection and inspection
+
+    /// <summary>
+    /// <see cref="Pointed"/> packed as generation and slot, read and written atomically.
+    /// </summary>
+    long _pointed = (long)CharacterId.None.Generation << 32 | (uint)CharacterId.None.Slot;
+
+    /// <summary>
+    /// <see cref="ShownMachines"/>, replaced whole, read and written atomically.
+    /// </summary>
+    IReadOnlyList<string> _shownMachines = [];
+
+    /// <summary>
+    /// The selected characters, in the order they were selected.
+    /// </summary>
+    public List<CharacterId> Selection { get; } = [];
+
+    /// <summary>
+    /// The key the next Group speed order, or move order that regroups, gives its characters' new speed group
+    /// (<see cref="CharacterCold.SpeedGroup"/>). Runtime only, like the groups: not saved and not hashed.
+    /// </summary>
+    public int NextSpeedGroup { get; set; }
+
+    /// <summary>
+    /// The active squad (the original's cached squad, <c>FUN_1407f5520</c>): the one the squad bar shows and recruits join. The start's squad at
+    /// first; the squad tabs, Tab (<see cref="ActiveSquadCommand"/>) and selecting a character of another squad change it
+    /// (<see cref="SquadManagement"/>).
+    /// </summary>
+    public int Squad { get; set; } = -1;
+
+    /// <summary>
+    /// The character of another faction the HUD shows (<see cref="InspectCommand"/>), or <see cref="CharacterId.None"/>. Display only: not hashed and
+    /// not saved.
+    /// </summary>
+    public CharacterId Inspected { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The character under the mouse pointer (the one a right click and its menu act on), or <see cref="CharacterId.None"/>: the publish gives it the
+    /// menu's figures (kidnap and knock-out chances, shackles), which it skips for the crowd. Set by the host as the pointer moves, not by a command
+    /// (any thread). Display only: not hashed and not saved.
+    /// </summary>
+    public CharacterId Pointed
+    {
+        get
+        {
+            long v = Volatile.Read(ref _pointed);
+            return new((int)v, (int)(v >> 32));
+        }
+        set => Volatile.Write(ref _pointed, (long)value.Generation << 32 | (uint)value.Slot);
+    }
+
+    /// <summary>
+    /// The sites of the machines whose windows the host shows: only their snapshots carry <see cref="Production.MachineSnapshot.Storage"/>'s items
+    /// (docs/simulation.md "Snapshots"). Set by the host, a new list on each change, not by a command (any thread); a change while paused publishes
+    /// again. Display only: not hashed and not saved.
+    /// </summary>
+    public IReadOnlyList<string> ShownMachines
+    {
+        get => Volatile.Read(ref _shownMachines);
+        set => Volatile.Write(ref _shownMachines, value);
+    }
+
+    /// <summary>
+    /// The instance id of the building the HUD shows (<see cref="InspectBuildingCommand"/>), or null. Display only: not hashed and not saved.
+    /// </summary>
+    public string? InspectedBuilding { get; set; }
+
+    /// <summary>
+    /// The characters the pinned inventory windows show (<see cref="ShowInventoryCommand"/>). Display only: not hashed and not saved.
+    /// </summary>
+    public List<CharacterId> InventoryShown { get; } = [];
+
+    /// <summary>
+    /// The mod containers whose sections the open mod windows show (<see cref="Items.ShowContainers"/>). Display only: not hashed and not saved.
+    /// </summary>
+    public List<string> ShownContainers { get; } = [];
+
+    /// <summary>
+    /// Every selected character's inventory grid is published, not only the inventory window's (the dev console and the agent channel read the
+    /// whole selection's). Set by the host each frame (any thread). Display only: not hashed and not saved.
+    /// </summary>
+    public bool AllSelectedGrids { get; set; }
+
+    /// <summary>
+    /// Drops characters that are gone, and from the selection those of a squad the player does not lead (<see cref="Squad.Independent"/>; serial
+    /// phases, after the commit).
+    /// </summary>
+    internal void Prune(CharacterTable table, SquadRegistry squads)
+    {
+        bool hadSelection = Selection.Count > 0;
+        Selection.RemoveAll(c => !table.TryResolveNext(c, out int slot) || table.Cold(slot) is { } cold && squads.IsIndependent(cold.SquadId));
+        // Somebody stays selected (the original keeps one of the player's characters selected): when every selected one is gone or dead, the first
+        // living one is.
+        if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveNext(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))
+            for (int i = 0; i < table.HighWater; i++)
+                if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } c && !squads.IsIndependent(c.SquadId))
+                {
+                    Selection.Clear();
+                    Selection.Add(new CharacterId(i, table.Next[i].Generation));
+                    break;
+                }
+        if (!Inspected.IsNone && !table.TryResolveNext(Inspected, out _)) Inspected = CharacterId.None;
+        InventoryShown.RemoveAll(c => !table.TryResolveNext(c, out _));
+    }
+
+    #endregion
+
+    #region Open windows and the held item
+
+    /// <summary>
+    /// The container (<see cref="Locks.Fixture.Id"/>) or machine (its site id) whose window is open and the character who opened it
+    /// (<see cref="Items.OpenContainerOrder"/>),
+    /// and the one a character is still walking to. Display only: not hashed and not saved.
+    /// </summary>
+    public string? OpenContainer { get; set; }
+
+    /// <summary>
+    /// The character whose window of <see cref="OpenContainer"/> is open.
+    /// </summary>
+    public CharacterId ContainerOpener { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The container a character is still walking to open (<see cref="ContainerWalker"/>).
+    /// </summary>
+    public string? OpeningContainer { get; set; }
+
+    /// <summary>
+    /// The character walking to <see cref="OpeningContainer"/>.
+    /// </summary>
+    public CharacterId ContainerWalker { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// How many container or machine windows have opened (<see cref="OpenContainer"/>), so the host tells one opened again from one it has just
+    /// closed. Display only, as <see cref="OpenContainer"/>.
+    /// </summary>
+    public int ContainerOpenings { get; set; }
+
+    /// <summary>
+    /// The downed (or the player's own) character whose inventory window is open and who opened it (<see cref="Carrying.OpenLootOrder"/>), and the
+    /// one a looter is still walking to. Display only, as the container.
+    /// </summary>
+    public CharacterId OpenLoot { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The looter whose window of <see cref="OpenLoot"/> is open.
+    /// </summary>
+    public CharacterId LootOpener { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The body a looter is still walking to (<see cref="LootWalker"/>).
+    /// </summary>
+    public CharacterId OpeningLoot { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// The looter walking to <see cref="OpeningLoot"/>.
+    /// </summary>
+    public CharacterId LootWalker { get; set; } = CharacterId.None;
+
+
+    /// <summary>
+    /// The item on the mouse (<see cref="Items.HeldItem"/>, <see cref="HeldItems"/>), or null. Hashed; not saved: a save puts it back where it came
+    /// from first (<see cref="World.ReturnHeldItem"/>).
+    /// </summary>
+    public Items.HeldItem? Held { get; set; }
+
+    /// <summary>
+    /// The <see cref="Items.HeldCommand.Serial"/> of the last held-item command applied (display only: not hashed, not saved).
+    /// </summary>
+    public long HeldSerial { get; set; }
+
+    /// <summary>
+    /// How often the world closed every inventory window (a town alarm raised against the player's, <see cref="Crime.CrimeSystem.TownAlarm"/>);
+    /// the interface closes its windows when it changes (display only: not hashed, not saved).
+    /// </summary>
+    public long InventoriesClosed { get; set; }
+
+    #endregion
+
+    #region State hash
+
+    /// <summary>
+    /// Adds the active squad.
+    /// </summary>
+    internal void HashSquad(ref StateHasher h) => h.Add(Squad);
+
+    /// <summary>
+    /// Adds the held item and the selection.
+    /// </summary>
+    internal void HashHands(ref StateHasher h)
+    {
+        if (Held is { } held)
+        {
+            h.Add(0x48656c64);
+            h.Add(Rng.StableHash(held.Item.Record));
+            h.Add(held.Item.Quantity);
+        }
+        h.Add(Selection.Count);
+        foreach (var c in Selection)
+        {
+            h.Add(c);
+        }
+    }
+
+    #endregion
+}

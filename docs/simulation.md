@@ -801,6 +801,15 @@ Squads: `SquadManagement` orders the player's squads (`Squad.Index`), keeps `Pla
 commands with the original's limits ([Squads tab](game/ui-screens.md#squads-tab)); the snapshot's `PlayerSquads` lists the ones the player leads for
 the UI ([independent squads](#autonomous-player-squads) are in `IndependentSquads`).
 
+### Players
+
+`World.Players` (`PlayerRoster`) lists the human players: seats (`PlayerSeat`, numbered by `Id`) and the factions they play (`PlayerFaction`,
+`Index` their place in the faction list). A seat holds what one person has in hand: selection, active squad, inspected and pointed characters, open
+windows, the held item. A faction holds what its players share: money, rename, home, squad AI options, map knowledge, factions met, the debug
+cheats and the character creation. `Of(index)` finds the played faction at a faction list place (none for a negative one). `World.Player`
+(`PlayerState`) is seat 0 and its faction as one object, which every single-player path and the mod API use. The state hash's `player` part hashes
+seat 0 and its faction in the order they were hashed as one object, then the other factions and seats, so a single player's hash is unchanged.
+
 ### Order toggles
 
 Passive/Hold/Block/Taunt/Jobs state belongs to the character (medic and rescue are job-list entries, [job lists](#production)) and relevant
