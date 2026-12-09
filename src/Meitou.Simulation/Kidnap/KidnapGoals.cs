@@ -153,7 +153,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
         if (here.IsNone || here != board.HomeTown) return 1;
         if (TownDutySystem.OtherMissionTown(world, cold.SquadId, here)) return 0;
 
-        return kidnap.HasCage(world, at, cold) ? 1 : 0;
+        return kidnap.HasCage(world, slot, at, cold) ? 1 : 0;
     }
 
     /// <summary>
