@@ -240,6 +240,17 @@ public sealed class SenseBlock
     }
 
     /// <summary>
+    /// Whether the last look saw <paramref name="who"/> (<c>FUN_140855830</c>: its entry's seen flag +0x38, which every pass rewrites with what it
+    /// saw and the forced sense sets; <b>Verified</b>). A sneaker counts as seen only in view with a full spot meter, so a full meter alone is no
+    /// sight once the sneaker is out of view.
+    /// </summary>
+    public bool Sees(CharacterId who)
+    {
+        int k = IndexOf(who.Slot, who.Generation);
+        return k >= 0 && EntryList[k].Seen;
+    }
+
+    /// <summary>
     /// The entry of <paramref name="who"/>, if any.
     /// </summary>
     public bool TryGet(CharacterId who, out SenseEntry entry)

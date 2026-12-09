@@ -780,7 +780,7 @@ public sealed partial class World
         s.Ragdoll = _ragdolls?.Publish(id);
         s.CanStealthKo = koSlot >= 0 && i != koSlot && cold is { IsPlayer: false } && Carrying.CarrySystem.CanBeKnockedOut(cold);
         s.StealthKoChance = s.CanStealthKo && shown
-            ? Carrying.CarrySystem.StealthKoChance(table.Cold(koSlot)!, cold!, aggro?.Spotted(i, table.IdOf(koSlot)) == true)
+            ? Carrying.CarrySystem.StealthKoChance(table.Cold(koSlot)!, cold!, Carrying.CarrySystem.TargetSees(aggro, i, table.IdOf(koSlot)))
             : null;
         s.Asleep = Carrying.CarrySystem.Asleep(table, i);
         s.Down = cold is not null && CharacterFacts.Down(cold);

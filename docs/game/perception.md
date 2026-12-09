@@ -96,7 +96,7 @@ and stealth x 5). Each looker keeps a meter per target (`SensoryData::SpottingPe
   and 175 / 261 Sleep on floor; every other task 0.4. So the spot time is x1 for a guard on its post, x2.8 for one walking, x2.5 for one
   with no task. Meitou: `TaskDataTable.Alertness` of the plan's running step (`Orders.Alertness`; a fighter's body task is row 4, 0.4), for the sneak and the disguise meters.
 - Seen (result 1) when the meter was above 1 before this check; else result 2 (noticing). No line of sight: result 0.
-- Not in view: the meter empties by dt / 260 (`FUN_140853aa0`) and is dropped at 0. That update runs every frame for every character (`FUN_1405cf130`),
+- In view the meter keeps filling past 1 with no cap (`FUN_140853aa0` adds dt / T every frame while the in-view flag is set; the setter `FUN_140855e80` writes only that flag and T). Not in view: the meter empties by dt / 260 (`FUN_140853aa0`) and is dropped at 0. So after a look of a few seconds the meter stays above 1 for minutes once the sneaker is out of view (**Verified**, decompile), but "seen" is the sense entry's flag, rewritten every pass ([senses](#senses)): a full meter makes a sneaker seen at once whenever it is back in view, not while it is out of it. That update runs every frame for every character (`FUN_1405cf130`),
   and the fade of a knocked-out or carried looker clears all its in-view flags (`FUN_140860ae0`), so its meters empty while it is out (**Verified**, decompile).
 - The target keeps a watcher list (+0x1f0, `FUN_140855f30`): level and time per looker; level 0 removes it. Its only two writers are the spot
   meter above (level 2 noticing, 1 seen, 0 removes) and the **forced sense** `FUN_140858f40(looker, target)` (level 1, meter 1.0 = `DAT_14167c308`);
@@ -129,7 +129,7 @@ and stealth x 5). Each looker keeps a meter per target (`SensoryData::SpottingPe
 Meitou: `AggroSystem` keeps one meter per looker and sneaker for every awake NPC of another faction (one that picks no fights
 looks for sneakers only, when one is in range; not in bed, asleep, carried, caged or treating; a fighter too, as the sight test puts a sneaking enemy through the meter whatever the looker's own fight, `FUN_140857b10`), f its running step's alertness,
 dt = the scan interval; a meter decays also when the target is out of range, and on every turn of a looker that keeps no meters (knocked out, asleep, no sneaker near; #2004). Crime
-witnesses and the stealth knock-out read the same meters. Line of sight (`SightRay.Clear`, #588, #655): the meter's ray `FUN_1408533a0` (**Verified** literals) runs from 18 over the
+witnesses read the same meters with a sight test of their own; the stealth knock-out reads the sense entry's seen flag (`SenseBlock.Sees`, [combat](combat.md#stealth-knock-out)). Line of sight (`SightRay.Clear`, #588, #655): the meter's ray `FUN_1408533a0` (**Verified** literals) runs from 18 over the
 looker's feet to 9 over the target's (half the start offset) and blocks when it hits more than 2 short of the target; its mask is `0x87f9e04` (terrain 2, building parts 9..12, stairs 15..18,
 furniture 19..22, unwalkable roofs 27; not doors 5 or passable parts 23..26), with foliage 6 and 14 added (`0x87fde44`) when the looker is inside a building. Meitou tests the terrain and
 the buildings' collision of `SolidHits` (map features included, foliage never; collision still being read counts as blocked) and, blocked, lets the meter empty: the original clears the entry's in-view

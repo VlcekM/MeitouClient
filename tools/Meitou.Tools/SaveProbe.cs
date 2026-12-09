@@ -947,7 +947,8 @@ static class SaveProbe
 
     /// <summary>
     /// The leader sneaks and is ordered to knock out the character in <paramref name="slot"/>; every 20 ticks, <paramref name="rounds"/> times, the
-    /// chance shown, whether the target has spotted the leader, the leader's task and the swings rolled.
+    /// chance shown, whether the target's spot meter on the leader is full and whether it sees the leader (what the chance reads), the leader's task
+    /// and the swings rolled.
     /// </summary>
     static void Knockout(ProbeWorld probe, int slot, int rounds)
     {
@@ -963,11 +964,12 @@ static class SaveProbe
         {
             probe.Tick(20);
             bool spotted = aggro?.Spotted(slot, leader) == true;
-            float chance = Meitou.Simulation.Carrying.CarrySystem.StealthKoChance(t.Cold(leader.Slot)!, t.Cold(slot)!, spotted);
+            bool sees = Meitou.Simulation.Carrying.CarrySystem.TargetSees(aggro, slot, leader);
+            float chance = Meitou.Simulation.Carrying.CarrySystem.StealthKoChance(t.Cold(leader.Slot)!, t.Cold(slot)!, sees);
             float gap = Vector3.Distance(t.Next[leader.Slot].Position, t.Next[slot].Position);
             var task = (CharacterTask)t.Next[leader.Slot].Task;
             var targetTask = (CharacterTask)t.Next[slot].Task;
-            Console.WriteLine($"tick {probe.World.Tick} leader task={task} gap={gap:F0} spotted={spotted} unseen={aggro?.Unseen(t, leader)} "
+            Console.WriteLine($"tick {probe.World.Tick} leader task={task} gap={gap:F0} spotted={spotted} sees={sees} unseen={aggro?.Unseen(t, leader)} "
                 + $"chance={chance:F0} target task={targetTask} senses={SensesOfLeader(probe, slot)}");
             foreach (var k in carry.TakeKnockouts()) Console.WriteLine($"  swing chance={k.Chance:F0} hit={k.Success}");
             probe.PrintMessages();
