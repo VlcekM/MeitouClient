@@ -167,7 +167,8 @@ local FactionMT = {
     getId       = function(self) return self.id or -1 end,
     isEnemy     = function(self, other)
       local oid = type(other) == "table" and other.id or other
-      return __kl_faction_relation(oid) <= -30
+      if type(oid) ~= "number" then return false end
+      return __kl_faction_enemy(self.id or -1, oid)
     end,
   }
 }
@@ -207,9 +208,8 @@ local CharMethods = {
     return false
   end,
   isEnemy            = function(self, other)
-    if self.is_enemy == true then return true end
-    if type(other) == "table" and other.is_player == true then return self.is_enemy == true end
-    return false
+    if type(other) ~= "table" or other.slot == nil or self.slot == nil then return false end
+    return __kl_char_is_enemy(self.slot, self.gen or 0, other.slot, other.gen or 0)
   end,
   inCombat           = function(self) return self.in_combat == true end,
   isIndoors          = function(self) return false end,

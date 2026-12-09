@@ -211,7 +211,7 @@ public static class CharacterFacts
 
         int seen = bc.Faction;
         if (disguise && Crime.ArrestSystem.WorkingDisguise(bc)) seen = bc.DisguiseFaction;
-        else if (bc.SlaveState == 1 && !(bc.SlaveOwner != ac.Faction && Hostile(relations, ac.Faction, bc.SlaveOwner))) return false;
+        else if (bc.SlaveState == 1 && !(bc.SlaveOwner != ac.Faction && FactionEnemy(relations, ac.Faction, bc.SlaveOwner))) return false;
 
         var master = ac is { SlaveState: 1, SlaveMaster: >= 0 } ? world.Squads.Find(ac.SlaveMaster) : null;
         if (master is not null && master.Faction == bc.Faction) return false;
@@ -225,14 +225,17 @@ public static class CharacterFacts
         if (ac.Freed || bc.Freed && !(relations.Factions[ac.Faction] is { } own && (own.NotReal || own.DefaultRelation < AggroSystem.FreedHostility)))
             return false;
 
-        return Hostile(relations, ac.Faction, seen);
+        return FactionEnemy(relations, ac.Faction, seen);
     }
 
     /// <summary>
-    /// <c>FUN_1406b25d0</c>: <paramref name="theirs"/> is a known faction other than <paramref name="mine"/> and the relation from
-    /// <paramref name="mine"/> to it is -30 or less.
+    /// The original's faction enemy test, <c>FactionRelations::isEnemy</c> (<c>FUN_1406b26d0</c>, and <c>FUN_1406b25d0</c>, which decompiles the
+    /// same, as slot 125's last step; <b>Verified</b>): <paramref name="theirs"/> is a known faction other than <paramref name="mine"/> and the
+    /// relation from <paramref name="mine"/> to it is -30 or less; no coexistence. The lookerless systems' engine reading, with coexistence both
+    /// ways, is <see cref="RegardsEnemy(FactionRelations?, int, int)"/>.
     /// </summary>
-    static bool Hostile(FactionRelations relations, int mine, int theirs) => relations.Contains(theirs) && relations.IsHostile(mine, theirs);
+    public static bool FactionEnemy(FactionRelations relations, int mine, int theirs) =>
+        relations.Contains(mine) && relations.Contains(theirs) && relations.IsHostile(mine, theirs);
 
     /// <summary>
     /// The faction of the town <paramref name="cold"/>'s squad occupies (<c>FUN_1407956a0</c> then <c>FUN_140621390</c>, <b>Verified</b>: the

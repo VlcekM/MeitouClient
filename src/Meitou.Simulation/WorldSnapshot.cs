@@ -893,8 +893,9 @@ public sealed class CharacterSnapshot
     /// </summary>
     public bool Animal { get; internal set; }
     /// <summary>
-    /// Hostile to the player: its faction is hostile to the player's, or it fights one of the player's characters
-    /// (<see cref="CharacterFacts.HostileToPlayer"/>); the attack pointer and the menu's attack verbs.
+    /// Hostile to the player (the interface's Hostile, <c>FUN_14079cbe0</c>): never one of the player's faction; its faction is hostile to the
+    /// player's, or it fights one of the player's characters (<see cref="CharacterFacts.HostileToPlayer"/>), or it regards one of the player's
+    /// characters it senses as an enemy (slot 125); the attack pointer and the menu's attack verbs.
     /// </summary>
     public bool HostileToPlayer { get; internal set; }
     /// <summary>

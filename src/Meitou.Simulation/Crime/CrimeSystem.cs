@@ -1097,8 +1097,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// The witness function's tests for one witness <paramref name="ws"/> (<paramref name="w"/>) and one pending crime (see
-    /// <see cref="Witnesses"/>); an assault's victim the witness regards as an enemy is no one's business (its slot 125 with the disguise flag set,
-    /// <c>FUN_140854d10</c>, <b>Verified</b> by decompile).
+    /// <see cref="Witnesses"/>); an assault's or a treason's victim the witness regards as an enemy is no one's business (<see cref="HatesVictim"/>;
+    /// <c>FUN_140854d10</c>, <b>Verified</b> by decompile: case 5 needs a victim, then falls through into case 6's test).
     /// </summary>
     bool Reacts(World world, int ws, CharacterCold w, CharacterCold culprit, PendingCrime p, bool friendlySuspect)
     {
@@ -1114,12 +1114,19 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             CrimeCode.Theft or CrimeCode.Fencing => cares,
             CrimeCode.Looting => cares && !friendlySuspect,
             CrimeCode.Kidnapping => victim is not null && cares,
-            CrimeCode.Assault => victim is not null
-                && !Bodies.CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, Relations, ws, w, v, victim,
-                    disguise: true),
+            CrimeCode.Assault => victim is not null && !HatesVictim(world, ws, w, v, victim),
+            CrimeCode.Treason => !HatesVictim(world, ws, w, v, victim),
             _ => true,
         };
     }
+
+    /// <summary>
+    /// The witness <paramref name="ws"/> (<paramref name="w"/>) regards the victim in <paramref name="v"/> as an enemy: its slot 125 with the
+    /// disguise flag set; never without a victim.
+    /// </summary>
+    bool HatesVictim(World world, int ws, CharacterCold w, int v, CharacterCold? victim) =>
+        victim is not null
+        && Bodies.CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, Relations, ws, w, v, victim, disguise: true);
 
     /// <summary>
     /// A slave (state 1) caught lockpicking (<see cref="CrimeCode.Burglary"/>) by a witness whose faction is allied with the slave's owner, or when

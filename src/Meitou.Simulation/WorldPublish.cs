@@ -678,6 +678,30 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// The interface's Hostile step on the senses (<c>FUN_14079cbe0</c>, <b>Verified</b> by decompile, docs/game/ui-input.md "Quick right click on a
+    /// character"): the character in <paramref name="i"/> senses one of the player's characters, not tagged ally, neutral or knocked out, that it
+    /// regards as an enemy (its slot 125 with the disguise flag set). Runs only for the few sensed characters of the player's faction.
+    /// </summary>
+    bool SensedPlayerEnemy(int i, CharacterCold cold, in PublishFacts f)
+    {
+        if (Player.Faction < 0 || f.Aggro?.SensesOf(i) is not { } senses) return false;
+
+        var table = Characters;
+        var prev = table.Previous;
+        foreach (var e in senses.EntryList)
+        {
+            if ((e.Tags & (Perception.SenseTag.Ally | Perception.SenseTag.Neutral | Perception.SenseTag.Ko)) != 0) continue;
+
+            int t = e.Target;
+            if ((uint)t >= (uint)table.HighWater || prev[t].Generation != e.Generation) continue;
+            if (table.Cold(t) is not { } tc || tc.Faction != Player.Faction) continue;
+            if (CharacterFacts.RegardsEnemy(this, f.Talk?.Memory, f.Population?.Relations, i, cold, t, tc, disguise: true)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The fight, the shackles, the orders and jobs, the size, the weather notice, the decision trace and the activity line.
     /// </summary>
     void FillOrders(CharacterSnapshot s, int i, in PublishedCharacter v, in PublishFacts f)
@@ -697,7 +721,8 @@ public sealed partial class World
         s.Attacking = combat?.Playing(id, Tick) is { IsAttack: true };
         s.CombatMode = cold is not null && combat is not null && CharacterFacts.InCombatMode(combat, table, id, cold, true, true);
         s.FightsPlayer = fightsPlayer;
-        s.HostileToPlayer = cold is not null && CharacterFacts.HostileToPlayer(population?.Relations, Player.Faction, cold.Faction, fightsPlayer);
+        s.HostileToPlayer = cold is not null && cold.Faction != Player.Faction
+            && (CharacterFacts.HostileToPlayer(population?.Relations, Player.Faction, cold.Faction, fightsPlayer) || SensedPlayerEnemy(i, cold, f));
         s.Shackled = cold?.Inventory is { } worn && WearsLocked(worn);
         s.PortraitSerial = cold?.PortraitSerial ?? 0;
         s.LastingId = cold?.LastingId ?? LastingId.None;

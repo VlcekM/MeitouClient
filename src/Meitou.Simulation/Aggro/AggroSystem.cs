@@ -2130,7 +2130,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
                 || prev[t].Generation != e.Generation
                 || table.Cold(t) is not { Medical.Incapacitated: false, IsImprisoned: false } c || c.Medical.Crawling && !c.InCombat
                 || c.SquadId == cold.SquadId
-                || c.SlaveState == 1 && c.SlaveOwner == cold.SlaveOwner || !EnemyOfMaster(world, master, c, t, e.Generation))
+                || c.SlaveState == 1 && c.SlaveOwner == cold.SlaveOwner || !EnemyOfMaster(world, master, c, t))
             {
                 continue;
             }
@@ -2149,12 +2149,21 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Sense tag bit 12 (<c>FUN_1408580d0</c>): the slave's master calls <paramref name="c"/> an enemy (slot 125 of the master): its faction attacks
-    /// the character's seen faction on sight, or its squad tags it TEMP_ENEMY.
+    /// Sense tag bit 12 (<c>FUN_1408580d0</c>, <b>Verified</b> by decompile): the slave's owner, a character, regards <paramref name="c"/> in
+    /// <paramref name="slot"/> as an enemy (its slot 125 with the disguise flag set,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>).
+    /// Meitou keeps the owner as its squad (<see cref="CharacterCold.SlaveMaster"/>), so the squad's leader asks: the squad memory and faction steps,
+    /// which read the owner's squad and faction, answer as the owner's would. Last tick's table; none when the leader does not resolve.
     /// </summary>
-    bool EnemyOfMaster(World world, Squad master, CharacterCold c, int slot, int generation) =>
-        c.Faction != master.Faction && (AttacksOnSight(Relations, master.Faction, Crime.ArrestSystem.SeenFaction(c))
-            || Memory is { } memory && memory.HasShort(world, master.Id, new CharacterId(slot, generation), Dialogue.MemoryTag.TempEnemy));
+    bool EnemyOfMaster(World world, Squad master, CharacterCold c, int slot)
+    {
+        var table = world.Characters;
+        var lead = master.Leader;
+        if ((uint)lead.Slot >= (uint)table.HighWater || table.Previous[lead.Slot].Generation != lead.Generation) return false;
+        if (table.Cold(lead.Slot) is not { } owner) return false;
+
+        return CharacterFacts.RegardsEnemy(world, Memory, Relations, lead.Slot, owner, slot, c, disguise: true);
+    }
 
     /// <summary>
     /// 34 ATTACK_TROUBLE_MAKERS, "Law enforcer" (finder <c>FUN_14099baa0</c>, <b>Verified</b>; docs/game/ai-tasks.md "Combat goals"): nothing while

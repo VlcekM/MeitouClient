@@ -350,8 +350,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));
 
-        // The medic verbs, unless it is dead or a hostile one standing (the original: the lead's enemy test, vtable +0x3e8).
-        if (target.Body is { Dead: false } && (down || target.IsPlayer || !player.PointerPanel.Hostile(target)))
+        // The medic verbs, unless it is dead or standing while the lead (the last selected) regards it as an enemy (FUN_1407a6bc0: the lead's slot
+        // 125, vtable +0x3e8, with the disguise flag set).
+        bool leadsEnemy = player.Selected().LastOrDefault() is { } lead && player.Session.World.RegardsEnemy(lead.Id, id);
+        if (target.Body is { Dead: false } && (down || !leadsEnemy))
         {
             // Repairs (60, the robot kit's need) and First Aid (25, the organic need) are separate tests (FUN_1407a6bc0 calls FUN_1407c05a0 with kind
             // 1 then 0); one order serves both kits.
