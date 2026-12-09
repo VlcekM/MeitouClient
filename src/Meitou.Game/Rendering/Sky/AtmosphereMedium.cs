@@ -202,6 +202,18 @@ static class AtmosphereMedium
             return h > 1e-4 ? vec3(dir.x / h, 0.0, dir.z / h) : vec3(0.0, 0.0, 1.0);
         }
 
+        // The light rays' in-scatter along `dir` over `dist`: the near dust's sunlight with its tight forward lobe, shared between geometry and sky so
+        // the sun's halo crosses horizon ridges and tree silhouettes without a step.
+        vec3 volRays(VolMedium m, vec3 dir, float dist, vec3 sunDir, vec3 sunE)
+        {
+            if (!(uAtmoVolumeRays.x > 0.0) || !(m.nearSigma > 0.0) || !(m.nearEnd > 0.0)) return vec3(0.0);
+            float reach = uAtmoVolumeRays.z;
+            float len = min(min(dist, m.nearEnd), reach > 0.0 ? reach : 1e30);
+            float opacityN = 1.0 - exp(-m.nearSigma * len);
+            float column = m.column / max(max(sunDir.y, VOL_SUN_MU_MIN) * uAtmoVolumeRays.w, 1e-12);
+            return uAtmoVolumeRays.x * (VOL_HAZE_ALBEDO * opacityN * volPhaseHg(dot(dir, sunDir), uAtmoVolumeRays.y) * exp(-column)) * sunE;
+        }
+
         // The medium along `ray` (a point's offset from the eye, dist its length) as a colour transform: colour * mul + add.
         void atmoVolume(vec3 ray, float dist, out vec3 mul, out vec3 add)
         {
@@ -244,16 +256,25 @@ static class AtmosphereMedium
             }
 
             // The light rays, a look: the near dust's sunlight along the view with its own lobe, added on top.
-            if (uAtmoVolumeRays.x > 0.0 && m.nearSigma > 0.0 && m.nearEnd > 0.0)
-            {
-                float reach = uAtmoVolumeRays.z;
-                float len = min(min(dist, m.nearEnd), reach > 0.0 ? reach : 1e30);
-                float opacityN = 1.0 - exp(-m.nearSigma * len);
-                float column = m.column / max(max(sunDir.y, VOL_SUN_MU_MIN) * uAtmoVolumeRays.w, 1e-12);
-                inscatter += uAtmoVolumeRays.x * (VOL_HAZE_ALBEDO * opacityN * volPhaseHg(dot(dir, sunDir), uAtmoVolumeRays.y) * exp(-column)) * sunE;
-            }
+            inscatter += volRays(m, dir, dist, sunDir, sunE);
             mul = trans;
             add = inscatter;
+        }
+
+        // The volumetric medium over sky pixels: keeps the upper sky and clouds clear while blending smoothly into the same horizon glow and adding
+        // the near-dust sun halo everywhere so distant ridges and tree silhouettes match the sky behind them seamlessly.
+        vec3 atmoSkyVolume(vec3 colour, vec3 dir)
+        {
+            vec3 base = atmoSkyFog(colour);
+            if (uAtmoVolume.x <= 0.5) return base;
+            float farDist = max(uAtmoFog.w, uAtmoHaze.z);
+            vec3 volMul, volAdd;
+            atmoVolume(dir * farDist, farDist, volMul, volAdd);
+            vec3 volCol = colour * volMul + volAdd;
+            float y = max(dir.y, 0.0);
+            float w = max(1.0 - smoothstep(0.02, 0.22, y), clamp(uAtmoFog.z, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.45, y)));
+            vec3 rays = volRays(volMedium(), dir, farDist, uAtmoSun.xyz, volSunE());
+            return mix(base + rays, volCol, w);
         }
 
         // atmoVolume's multiplier alone: the haze's and the weather's transmittance in closed form, with the air's.

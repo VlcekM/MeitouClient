@@ -509,6 +509,7 @@ static class AtmosphereShaders
             return mix(colour, uAtmoFogColour, curve);
         }
         vec3 hazeTarget(vec3 offset);
+        vec3 atmoSkyVolume(vec3 colour, vec3 dir);
         // The volume clouds' horizon (the sky pass, after the volume image): the far land's Kenshi haze target over shallow rays, which a finite volume misses,
         // closed at full cover even with the Meitou surface haze at 0.93. coverage: the cloud density c.
         vec3 atmoCloudHorizon(vec3 colour, vec3 dir, float coverage)
@@ -548,9 +549,9 @@ static class AtmosphereShaders
             float coverage = clamp(offset, 0.0, 1.0);
             return atmoCloudHorizon(mix(sky, uAtmoHazeCloud.rgb, atmoVolumeCover(d, from, coverage)), dir, coverage);
         }
-        // The sky the dome draws towards dir from the point from, with its clouds and fog but without its stars and planets: what a puddle's water mirrors
-        // (atmoSkyReflection).
-        vec3 atmoSkySeen(vec3 dir, vec3 from) { return atmoSkyFog(atmoSkyClouds(atmoSky(dir), dir, from)); }
+        // The sky the dome draws towards dir from the point from, with its clouds and fog/volumetric haze but without its stars and planets: what a
+        // puddle's or water's reflection mirrors.
+        vec3 atmoSkySeen(vec3 dir, vec3 from) { return atmoSkyVolume(atmoSkyClouds(atmoSky(dir), dir, from), dir); }
 
         {{ShadowShaders.Functions}}
         // ---- the deferred lighting pass (deferred.hlsl main_fs, lightingFunctions.hlsl; docs/formats/lighting.md) ----

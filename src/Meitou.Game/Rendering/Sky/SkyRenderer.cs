@@ -601,8 +601,8 @@ public sealed unsafe class SkyRenderer : IDisposable
                 col = mix(col, layer.rgb, layer.a);
             }
             #endif
-            // The game's fog pass over the sky (AtmosphereShaders atmoSkyFog).
-            col = atmoSkyFog(col);
+            // The game's fog pass (and the volumetric medium's horizon/sun halo when on) over the sky.
+            col = atmoSkyVolume(col, dir);
             fragColour = vec4(col, 1.0);
         }
         """;
