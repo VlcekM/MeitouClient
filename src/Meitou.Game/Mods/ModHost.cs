@@ -640,7 +640,7 @@ public sealed class ModHost
     /// </summary>
     bool TryEditData(LoadedMod mod, int index, GameDatabase data, Action<ModDataContext> pass, bool late)
     {
-        var context = new ModDataContext(mod, data);
+        var context = new ModDataContext(mod.Info, mod.Manifest, data);
         List<FcsRecord> changes = [];
         string? failure;
         try

@@ -4,7 +4,7 @@ using System.Reflection;
 namespace Meitou.Modding;
 
 /// <summary>
-/// Marks a public property of an object a mod registers with <see cref="ModContext.AddSettings"/> (docs/modding.md "Settings") as a setting on the
+/// Marks a public property of an object a mod registers with <c>ModContext.AddSettings</c> (docs/modding.md "Settings") as a setting on the
 /// Settings screen's Mods page: a <c>bool</c> is an Off | On switch, an <c>int</c>, <c>float</c> or <c>double</c> a slider over
 /// <see cref="Min"/> to <see cref="Max"/>, an enum or a <c>string</c> with <see cref="Options"/> a list, a <c>string</c> without options a free text
 /// (at most <see cref="MaxLength"/> characters, one line), an <see cref="System.Action"/> a button that runs it.

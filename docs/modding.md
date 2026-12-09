@@ -4,7 +4,8 @@
 Lib.Harmony shipped by the game as the sanctioned patching library, and a registration surface kept to the cases where a patch would silently
 break an invariant. No BepInEx.
 RE_Kenshi plugin DLLs are never loaded: wishlist plugins get built in, or ported to this API as workshop mods of their own ([rekenshi](formats/rekenshi.md)). Code:
-`src/Meitou.Game/Mods` (contract and loader), `GameMods` (host wiring), `SimulationExtensions` (engine hooks).
+`src/Meitou.Game/Mods` (contract and loader), `src/Meitou.Simulation/Mods` (the contract's UI-free part, [Assemblies](#assemblies)), `GameMods`
+(host wiring), `SimulationExtensions` (engine hooks).
 
 ## Why this shape
 
@@ -124,6 +125,19 @@ is the consent, as in RimWorld: the game loads every enabled code mod's code, wi
   into one folder, before `Meitou.Modding.dll` was merged into the game): `0Harmony.dll` and `Meitou.Modding.dll` were there, the game's 228 files are byte-identical to a game-only publish, and the published `meitou-tools.exe mod-check` runs. Since the four-project layout
   (2026-11-08) the viewer and `meitou-tools` reference the game and bring copies of its runtimeconfig and deps, so the game publishes last;
   **Observed** (win-x64, tools then game into one folder): `MeitouClient.runtimeconfig.json` is the game's own.
+
+### Assemblies
+
+The namespace `Meitou.Modding` spans two assemblies. `Meitou.Simulation.dll` holds the types that name no interface, input or GPU type:
+`ModApi`, `IModDataPhase` and `ModDataContext`, `IModSaveData`, `IModDependents`, the settings (`SettingAttribute`, `SettingsTabAttribute`,
+`GraphicsTab`, `ModSetting`, `ModSettingKind`, `ModSettingsGroup`), `ModTerrain`, `ModMaps`, `ModNavigation`, `PlacementRule` and `PlacementAsk`.
+`MeitouClient.dll` holds `IMod`, `ModContext` and the rest, whose members name the interface, input and renderer types, and forwards each moved
+type to `Meitou.Simulation.dll` (`[TypeForwardedTo]`, `AssemblyInfo.cs`), so a mod built when they were in the game binds unchanged.
+Registration records into the mod's pending set only, so a mod's interface and GPU calls in `Initialize` (`MeitouUi`, `AddUi`,
+`AddPostPass`, `AddWindow`, `AddKeyAction`) succeed under `--no-gpu` as well ([launch options](launch-options.md#without-a-gpu)).
+**Observed** (2026-12-09, Linux, `--no-gpu --new-game`, scratch mods outside the repo): a mod built against the `Meitou.References` 0.26.2
+reference set (data phase, `AddSettings`, `Terrain`, `Navigation`, `Lighting`, `Graphics`, `AddPostPass`, `AddKeyAction`) loads, and its
+settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod built against this build calling `MeitouUi.AddUtilityPill` loads.
 
 ## Lifecycle
 

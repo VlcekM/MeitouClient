@@ -257,7 +257,7 @@ sealed class GameMods(GameHost host)
         if (enabled.Count == 0) return;
         LogEnabled(enabled.Count);
         Mods = ModHost.Load(Options(enabled, db, data, disabled));
-        Mods.Terrain.Host = host;
+        Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
         Mods.Graphics.Bind(host.WorldOptions.Post);
@@ -277,7 +277,7 @@ sealed class GameMods(GameHost host)
         LogEnabled(enabled.Count);
         prepared.Start(Options(enabled, db, data));
         Mods = prepared;
-        Mods.Terrain.Host = host;
+        Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
         Mods.Graphics.Bind(host.WorldOptions.Post);
@@ -620,7 +620,7 @@ sealed class GameMods(GameHost host)
         Mods?.Outlines.BeginFrame();
         if (Mods is { WantsFrames: true } mods)
         {
-            mods.Navigation.Host ??= host;
+            mods.Navigation.Nav ??= () => host.Nav;
             (_frame ??= new ModFrame(host)).Advance();
             mods.DeliverFrame(_frame);
         }

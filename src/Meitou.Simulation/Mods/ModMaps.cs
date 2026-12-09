@@ -5,7 +5,7 @@ using Meitou.Simulation.Ground;
 namespace Meitou.Modding;
 
 /// <summary>
-/// A code mod's map patches (docs/modding.md "Map patches", docs/game/map-patches.md; Meitou's): <see cref="ModContext.Maps"/>. A
+/// A code mod's map patches (docs/modding.md "Map patches", docs/game/map-patches.md; Meitou's): <c>ModContext.Maps</c>. A
 /// <see cref="MapPatch"/> stands in for a world map's samples under its rectangle: the ground paint, the biomes or the areas. <see cref="Set"/> and
 /// <see cref="Remove"/> queue commands for the running world, which apply them at its next tick (or while it is paused, before the next frame); the
 /// reads see what is in force now. Host thread (the mod's frame).

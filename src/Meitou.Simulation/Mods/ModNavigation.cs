@@ -3,7 +3,7 @@ using Meitou.Simulation.Navigation;
 namespace Meitou.Modding;
 
 /// <summary>
-/// A code mod's shapes in the navmesh (docs/modding.md "Navmesh shapes"; Meitou's): <see cref="ModContext.Navigation"/>. A
+/// A code mod's shapes in the navmesh (docs/modding.md "Navmesh shapes"; Meitou's): <c>ModContext.Navigation</c>. A
 /// <see cref="NavRuntimeShape"/> takes part in the navmesh as a building does (a parked carrier's open floor), replacing the mod's shape of its key;
 /// the zones it reaches are built again. Host thread (the mod's frame).
 /// </summary>
@@ -51,9 +51,9 @@ public sealed class ModNavigation
 sealed class ModNavigationHost
 {
     /// <summary>
-    /// The host whose navmesh takes the shapes (set when the mods' frames first run).
+    /// The game host's navmesh, which takes the shapes (set when the mods' frames first run); it is made again with each world.
     /// </summary>
-    internal Game.GameHost? Host { get; set; }
+    internal Func<NavSystem?>? Nav { get; set; }
 
     /// <summary>
     /// The keys of the shapes in the navmesh.
@@ -70,7 +70,7 @@ sealed class ModNavigationHost
     /// </summary>
     internal bool Set(NavRuntimeShape shape)
     {
-        if (Host?.Nav is not { } nav) return false;
+        if (Nav?.Invoke() is not { } nav) return false;
 
         nav.AddRuntimeShape(shape);
         _keys.Add(shape.Key);
@@ -82,7 +82,7 @@ sealed class ModNavigationHost
     /// </summary>
     internal void Remove(string key)
     {
-        if (_keys.Remove(key)) Host?.Nav?.RemoveRuntimeShape(key);
+        if (_keys.Remove(key)) Nav?.Invoke()?.RemoveRuntimeShape(key);
     }
 
     /// <summary>
@@ -90,7 +90,7 @@ sealed class ModNavigationHost
     /// </summary>
     internal void Forget()
     {
-        foreach (var key in _keys) Host?.Nav?.RemoveRuntimeShape(key);
+        foreach (var key in _keys) Nav?.Invoke()?.RemoveRuntimeShape(key);
         _keys.Clear();
         Generation++;
     }

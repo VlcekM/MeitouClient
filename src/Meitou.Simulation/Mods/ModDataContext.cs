@@ -20,16 +20,17 @@ public sealed class ModDataContext
     /// <summary>
     /// Made by the host for one mod before its <see cref="IModDataPhase.EditData"/>.
     /// </summary>
-    internal ModDataContext(LoadedMod mod, GameDatabase data)
+    internal ModDataContext(ModInfo info, CodeModManifest manifest, GameDatabase data)
     {
-        Mod = mod;
+        Info = info;
+        Manifest = manifest;
         Data = data;
     }
 
     /// <summary>
-    /// The mod this context belongs to.
+    /// The mod this context belongs to, as found on disk.
     /// </summary>
-    internal LoadedMod Mod { get; }
+    internal ModInfo Info { get; }
 
     /// <summary>
     /// Whether changes may be queued: true during <see cref="IModDataPhase.EditData"/>, cleared when it returns.
@@ -39,22 +40,22 @@ public sealed class ModDataContext
     /// <summary>
     /// The mod's manifest id.
     /// </summary>
-    public string Id => Mod.Manifest.Id;
+    public string Id => Manifest.Id;
 
     /// <summary>
     /// The mod's name (its <c>.mod</c> file's stem, as in mods.cfg).
     /// </summary>
-    public string Name => Mod.Info.Name;
+    public string Name => Info.Name;
 
     /// <summary>
     /// The mod's folder (its <c>.mod</c> file's).
     /// </summary>
-    public string Folder => Mod.Info.Folder;
+    public string Folder => Info.Folder;
 
     /// <summary>
     /// The mod's code manifest.
     /// </summary>
-    public CodeModManifest Manifest => Mod.Manifest;
+    public CodeModManifest Manifest { get; }
 
     /// <summary>
     /// The merged records: every data file and translation, and the changes of the mods before this one. Read it only: change records through
@@ -67,7 +68,7 @@ public sealed class ModDataContext
     /// <summary>
     /// The data file the changes count as made by (a record's <c>ModifiedBy</c>, and the file named in a problem): the mod's own <c>.mod</c> file.
     /// </summary>
-    internal string FileName => Path.GetFileName(Mod.Info.Path);
+    internal string FileName => Path.GetFileName(Info.Path);
 
     /// <summary>
     /// The changes queued, in order.
