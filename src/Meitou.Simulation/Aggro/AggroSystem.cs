@@ -138,6 +138,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     readonly SharedSightings _shared = new();
 
     /// <summary>
+    /// Two human factions that are not allies play this tick (<see cref="Schedule"/>): then player characters keep spot meters on sneakers too
+    /// (<see cref="Watches"/>; <b>Engine</b>, the original has one human faction).
+    /// </summary>
+    bool _humanRivals;
+
+    /// <summary>
     /// The settings (the defaults when none were given).
     /// </summary>
     public AggroSettings Settings { get; } = settings ?? new AggroSettings();
@@ -181,7 +187,31 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         Sync(world.Characters);
         _shared.Prune(world);
+        _humanRivals = HumanRivals(world.Players);
     }
+
+    /// <summary>
+    /// Whether two of the roster's human factions are on different sides (<see cref="SameSide(PlayerFaction?, PlayerFaction?)"/>).
+    /// </summary>
+    bool HumanRivals(PlayerRoster players)
+    {
+        var factions = players.Factions;
+        for (int a = 0; a < factions.Count; a++)
+        {
+            for (int b = a + 1; b < factions.Count; b++)
+            {
+                if (!SameSide(factions[a], factions[b])) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether two human factions are on one side (<b>Engine</b>): the same faction, or allies by treaty
+    /// (<see cref="FactionRelations.Treaty"/>).
+    /// </summary>
+    bool SameSide(PlayerFaction? a, PlayerFaction? b) =>
+        a is not null && b is not null && (a == b || Relations.Treaty(a.Index, b.Index) == FactionTreaty.Allied);
 
     /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) and takes the tick's census for the looks.
@@ -729,6 +759,14 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public bool PlayerFaction;
         /// <summary>
+        /// The looker's human side (<see cref="Player.PlayerRoster.OfCharacter(CharacterCold?)"/>), or null.
+        /// </summary>
+        public PlayerFaction? Side;
+        /// <summary>
+        /// The system looking, for its side rules (<see cref="SameSide"/>).
+        /// </summary>
+        public AggroSystem Aggro;
+        /// <summary>
         /// The farthest the looker can see anyone (<see cref="SightMap.MaxRange"/>).
         /// </summary>
         public float Range;
@@ -966,7 +1004,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // Every awake NPC keeps spot meters on the sneakers it sees, not only those it would fight (the original's per-looker SpottingPeopleMgr):
         // they feed the crime witnesses, the stealth knock-out and the sneaker's arrows.
         bool picks = targets || looks && cold.Ai is not null;
-        scan.Meters = _census.AnySneakers && (picks || Watches(cold, task) && _census.SneakerWithin(prev[i].Position, scan.Range));
+        scan.Meters = _census.AnySneakers && (picks || Watches(cold, task, _humanRivals) && _census.SneakerWithin(prev[i].Position, scan.Range));
         scan.Sightings!.Clear();
         scan.FullTags = (world.Tick / every + i) % FarLooks == 0;
         scan.Far = picks || cold.InCombat || scan.FullTags;
@@ -1009,10 +1047,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// An NPC that keeps spot meters without picking fights: awake, not held (carried, caged, in bed or asleep), not treating. A fighter keeps
     /// them too: the sight test puts a sneaking enemy through the meter whatever the looker's own fight (<c>FUN_140857b10</c> →
     /// <c>FUN_140856cb0</c>, <b>Verified</b>), so a failed stealth knock-out's target that fights the attacker spots it when the stagger restarts
-    /// the order, and the task ends (#1792).
+    /// the order, and the task ends (#1792). A player character keeps them only while <paramref name="humanRivals"/> (another human faction not
+    /// allied to it may sneak about; <b>Engine</b>).
     /// </summary>
-    static bool Watches(CharacterCold c, byte task) =>
-        c is { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
+    static bool Watches(CharacterCold c, byte task, bool humanRivals) =>
+        (!c.IsPlayer || humanRivals) && c is { IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
             && c.InSomething != Locks.HeldState.Bed
         && c.Ai is not { Behaviour: AiBehaviour.Sleep } && task != (byte)CharacterTask.Treat;
 
@@ -1044,6 +1083,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         FoeFinder finder = FoeFinder.Enemies)
     {
         var prev = world.Characters.Previous;
+        var side = world.Players.OfCharacter(cold);
         var scan = new Scan
         {
             Table = world.Characters,
@@ -1055,7 +1095,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Squad = cold.SquadId,
             Eye = prev[i].Position,
             Cold = cold,
-            Human = world.Players.OfCharacter(cold) is not null,
+            Side = side,
+            Human = side is not null,
+            Aggro = this,
             PlayerFaction = world.Players.IsPlayed(cold.Faction),
             Range = world.Sight.MaxRange(i, outdoor),
             Outdoor = outdoor,
@@ -1659,7 +1701,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // place test, the cone, the spot meter and the ray (FUN_140857b10, Verified).
         if (s.SharedSquad is { } squad && s.Shared.Holds(squad, new CharacterId(slot, other.Generation), s.SharedAges))
             seen = Vector3.Distance(s.Eye, other.Position) < s.SharedReach;
-        else if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer))
+        else if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer && s.Aggro.SameSide(s.Side, s.World.Players.OfCharacter(c))))
         {
             float v = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth);
             if (v > 0 && !SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position)) v = 0;

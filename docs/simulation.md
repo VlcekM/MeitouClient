@@ -827,6 +827,12 @@ A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Reco
 (the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
 the previous game's clans whatever its relation options. The save never names a clan (the factions met are written for the game data's only).
 **Verified** by `ClanTests`.
+Human factions against each other (**Engine**, inert with one human faction): two human factions are on one side when the same or allied by treaty.
+A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does), and player characters keep
+spot meters on sneakers only while two human factions on different sides play (`AggroSystem`, worked out once per tick). Attack on sight, turret
+targets and fights follow the relation table as for NPCs, so they fight only at war; no crime or bounty comes of a fight between human factions. A
+squad's shared sightings stop ageing once a member leaves, as in the original, so the squad a clan's founders left keeps seeing them.
+**Verified** by `PvpTests` (spotting, attack on sight, no bounty; the turrets through the same enemy tags, not tested on their own).
 Who "the player" is (**Engine**): `CharacterCold.IsPlayer` means "of a human faction" (it always equals "of the player's faction" in a game,
 **Observed** on four saves at load and 300 ticks on). Faction state and identity are found from the character or thing concerned through the
 roster (`OfCharacter`, `IsPlayed`, `SideOwns`, `OfOrFirst`): money paid or earned, cheats, squad AI options, map knowledge, recruits (they join the
