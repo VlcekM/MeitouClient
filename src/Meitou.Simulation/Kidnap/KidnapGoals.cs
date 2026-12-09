@@ -483,7 +483,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
 
         victim.Kidnapped = cage.Owner == lift.Faction;
         if (victim.IsPlayer)
-            world.Post($"{world.ShownName(victim, ShownPlace.Notice)} has been kidnapped by {World.ShownName(data.Factions[lift.Faction])}");
+            world.Post($"{world.ShownName(victim, ShownPlace.Notice)} has been kidnapped by {World.ShownName(data.FactionRecord(lift.Faction))}");
         kidnap.Note(world, KidnapEventKind.Caged, lift.Carrier, lift.Victim, lift.Faction);
     }
 

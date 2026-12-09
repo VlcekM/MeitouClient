@@ -483,7 +483,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     void ChangeTowardPlayer(World world, int faction, int amount, CharacterId actor)
     {
         var player = world.Players.OfOrFirst(DialogueSystem.Cold(world, actor));
-        if (!player.Exists || faction == player.Index || !data.Relations.Contains(faction)) return;
+        if (!player.Exists || faction == player.Index || !data.Relations.Knows(faction)) return;
         system.ChangeRelation(world, faction, player.Index, amount, new(RelationCauseType.Trade, actor));
     }
 }

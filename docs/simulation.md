@@ -821,6 +821,12 @@ is. Two human factions answer each other by their treaty (`Treaty`, `SetTreaty`;
 ways): `DeclareWar` and `EndWar` between them set and clear war, `Add` and `Event` change nothing. Adding a clan or changing a treaty counts as a
 change (the state hash's relation part then hashes the clans and treaties); `Reset` and `RestartChanges` (a new game, a load) drop them, since the
 session's worlds share the table. `Contains` stays the game data's factions and the save keeps only those. **Verified** by `FactionClanTests`.
+Clans are founded by `FoundClanCommand(id, name, characters)` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
+once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan.
+A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
+(the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
+the previous game's clans whatever its relation options. The save never names a clan (the factions met are written for the game data's only).
+**Verified** by `ClanTests`.
 Who "the player" is (**Engine**): `CharacterCold.IsPlayer` means "of a human faction" (it always equals "of the player's faction" in a game,
 **Observed** on four saves at load and 300 ticks on). Faction state and identity are found from the character or thing concerned through the
 roster (`OfCharacter`, `IsPlayed`, `SideOwns`, `OfOrFirst`): money paid or earned, cheats, squad AI options, map knowledge, recruits (they join the

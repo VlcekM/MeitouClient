@@ -130,7 +130,7 @@ public sealed partial class World
     TutorialFacts PrisonFacts(TutorialFacts facts, string held, PopulationData? population)
     {
         int owner = Fixtures.Find(held)?.Owner ?? -1;
-        bool cannibal = population is not null && (uint)owner < (uint)population.Factions.Count && population.Factions[owner].Id == CannibalFaction;
+        bool cannibal = population is not null && (uint)owner < (uint)population.Factions.Count && population.FactionRecord(owner).Id == CannibalFaction;
         return cannibal ? facts with { InCannibalCage = true } : facts with { InPrison = true };
     }
 

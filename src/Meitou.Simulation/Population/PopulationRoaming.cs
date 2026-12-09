@@ -451,7 +451,7 @@ public sealed partial class PopulationSystem
         {
             p.RouteGoal = goal;
             p.Route = _data.Roads is { } roads && p.Faction >= 0 && p.Faction < _data.Factions.Count
-                ? roads.Route(p.Position, goal, _data.Factions[p.Faction].RoadPreference)
+                ? roads.Route(p.Position, goal, _data.FactionRecord(p.Faction).RoadPreference)
                 : null;
             p.RouteStep = 0;
         }
@@ -1243,7 +1243,7 @@ public sealed partial class PopulationSystem
     BuiltSquad? BuildRoamer(string templateId, int faction, ulong key, ulong seed, Vector2 position, int cap = 0)
     {
         if (_data.Db.Find(templateId) is not { } record) return null;
-        var townFaction = faction >= 0 ? _data.Factions[faction] : null;
+        var townFaction = faction >= 0 ? _data.FactionRecord(faction) : null;
         return BuildOne(SquadTemplate.From(record), faction, townFaction, key, seed, position, cap);
     }
 
@@ -1422,7 +1422,7 @@ public sealed partial class PopulationSystem
             if (_states[site.Index].Status != SiteStatus.Loaded || site.Town.RoamingSquads.Count == 0) continue;
             int factionIndex = _data.SiteFactions[site.Index];
             if (factionIndex < 0) continue;
-            int cap = (int)MathF.Floor(_settings.RoamingShare * _data.Factions[factionIndex].RoamingPopulation * _settings.PopulationMultiplier);
+            int cap = (int)MathF.Floor(_settings.RoamingShare * _data.FactionRecord(factionIndex).RoamingPopulation * _settings.PopulationMultiplier);
             int members = PoolMembers(world, site.Index);
             if (members >= cap) continue;
 
@@ -1712,7 +1712,7 @@ public sealed partial class PopulationSystem
         var role = squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1;
         var member = new MemberPlan(record.StringId, role, next.Slot, default, animal, animal ? age : 1);
         ulong key = Rng.Mix(SeedSalts.ModMember ^ Rng.Key(next));
-        var look = _data.Appearances?.Create(record.StringId, _data.Factions[squad.Faction].Id,
+        var look = _data.Appearances?.Create(record.StringId, _data.FactionRecord(squad.Faction).Id,
             (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.PlayerLook) & 0x7FFFFFFF));
         var template = _data.Db.Find(squad.TemplateId) is { Type: FcsRecordType.SquadTemplate } t
             ? SquadTemplate.From(t)

@@ -492,7 +492,7 @@ public sealed class ItemSlots
         if (table.Entries.Count == 0) return (null, FcsRecordType.Item, false);
 
         var entry = ShopFiller.Pick(table.Entries, ref rng);   // one entry is taken with no draw
-        var faction = (uint)owner < (uint)data.Factions.Count ? data.Db.Find(data.Factions[owner].Id) : null;
+        var faction = (uint)owner < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(owner).Id) : null;
 
         // The original hands every pick the grade's quality (FUN_140580750, Verified): it becomes the level of armour, crossbows and limbs; what it
         // does to a plain ITEM is Unknown (none here).

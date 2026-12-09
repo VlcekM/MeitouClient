@@ -204,7 +204,7 @@ public static partial class SaveCapture
         camera.PlayerMoney = (int)Math.Clamp(world.Player.Money, int.MinValue, int.MaxValue);
         camera.Version = SaveGame.GameVersion;
         camera.SetMods(options.DataFiles);
-        if (data.PlayerFaction >= 0) camera.PlayerFactionName = world.Player.FactionName ?? data.Factions[data.PlayerFaction].Name;
+        if (data.PlayerFaction >= 0) camera.PlayerFactionName = world.Player.FactionName ?? data.FactionRecord(data.PlayerFaction).Name;
         SquadAiKeys.Write(camera.Record, world.Player.SquadAi);
         camera.Record.Ints[SquadAiKeys.FormationKey] = SquadAiKeys.FormationOf(world, world.Player.Faction, data.Factions);
         camera.Record.Bools["bl"] = world.Player.BanditsLoot;
@@ -259,7 +259,7 @@ public static partial class SaveCapture
         world.Fixtures.WriteOwners(data, buildings);
         ResearchSave.Write(game.Research, world.Research, data.Db);
         var outposts = data.PlayerFaction >= 0
-            ? BuildingSave.Write(game, world, data.Factions[data.PlayerFaction].Id, options.Seed, data.Db)
+            ? BuildingSave.Write(game, world, data.FactionRecord(data.PlayerFaction).Id, options.Seed, data.Db)
             : new Dictionary<int, Hand>();
 
         // Again, with the states of the buildings first written now (job targets name them by handle).
@@ -630,7 +630,7 @@ public static partial class SaveCapture
         var saved = builder.Game.Factions.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
         for (int a = 0; a < data.Factions.Count; a++)
         {
-            if (saved.Contains(data.Factions[a].Id)) continue;
+            if (saved.Contains(data.FactionRecord(a).Id)) continue;
 
             float prosperity = population is null ? 1000 : (float)population.ProsperityOf(world, a);
             AddFaction(builder, data, a, prosperity);
@@ -642,14 +642,14 @@ public static partial class SaveCapture
     /// </summary>
     static void AddFaction(SaveBuilder builder, PopulationData data, int a, float prosperity)
     {
-        var f = data.Factions[a];
+        var f = data.FactionRecord(a);
         bool player = a == data.PlayerFaction;
         var table = new List<SaveRelation>();
         if (!player)
         {
             for (int b = 0; b < data.Factions.Count; b++)
             {
-                table.Add(new SaveRelation(data.Factions[b].Id, data.Relations.Get(a, b), 0, 0, data.Relations.AtWar(a, b)));
+                table.Add(new SaveRelation(data.FactionRecord(b).Id, data.Relations.Get(a, b), 0, 0, data.Relations.AtWar(a, b)));
             }
         }
 
@@ -793,7 +793,7 @@ public static partial class SaveCapture
     static void UpdateFactions(SaveGame game, PopulationData data, LoadedSave? loaded, World world, PopulationSystem? population)
     {
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < data.Factions.Count; i++) index[data.Factions[i].Id] = i;
+        for (int i = 0; i < data.Factions.Count; i++) index[data.FactionRecord(i).Id] = i;
 
         foreach (var f in game.Factions)
         {
@@ -855,7 +855,7 @@ public static partial class SaveCapture
         bool added = false;
         for (int b = 0; b < count; b++)
         {
-            string id = data.Factions[b].Id;
+            string id = data.FactionRecord(b).Id;
             if (present.Contains(id) || !RelationChanged(data, loaded, count, a, b) && !WarChanged(data, loaded, count, a, b)) continue;
 
             table.Add(new SaveRelation(id, data.Relations.Get(a, b), 0, 0, data.Relations.AtWar(a, b)));
@@ -881,13 +881,15 @@ public static partial class SaveCapture
 
     /// <summary>
     /// The player faction's <c>known</c> list (on the record a load reads it from, <see cref="SaveGame.PlayerFaction"/>): the factions met, in
-    /// faction order, after the ids the game data does not have (kept, as their faction states are).
+    /// faction order, after the ids the game data does not have (kept, as their faction states are). Clans met are not written: the original's save
+    /// knows only the game data's factions.
     /// </summary>
     static void WriteKnownFactions(SaveGame game, PopulationData data, PlayerState player)
     {
         if (game.PlayerFaction is not { } mine) return;
 
-        mine.Known = [.. mine.Known.Where(id => data.FactionIndex(id) < 0), .. player.KnownFactions.Order().Select(f => data.Factions[f].Id)];
+        var met = player.KnownFactions.Where(data.Relations.Contains).Order().Select(f => data.Factions[f].Id);
+        mine.Known = [.. mine.Known.Where(id => data.FactionIndex(id) < 0), .. met];
     }
 
     #endregion
@@ -905,8 +907,8 @@ public static partial class SaveCapture
         var game = builder.Game;
         var table = world.Characters;
         var written = new Dictionary<CharacterId, SaveCharacter>();
-        string playerFactionId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : FactionData.PlayerId;
-        string playerFactionName = world.Player.FactionName ?? (data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Name : "Nameless");
+        string playerFactionId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : FactionData.PlayerId;
+        string playerFactionName = world.Player.FactionName ?? (data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Name : "Nameless");
         var playerState = game.Factions.FirstOrDefault(f => f.Id == playerFactionId);
         int squads = 0, members = 0;
 
@@ -1432,8 +1434,8 @@ public static partial class SaveCapture
         int saved = data.FactionIndex(platoon.FactionId);
         if (saved < 0 || saved == faction) return;
 
-        platoon.FactionId = data.Factions[faction].Id;
-        platoon.Record.Strings["faction name"] = data.Factions[faction].Name;
+        platoon.FactionId = data.FactionRecord(faction).Id;
+        platoon.Record.Strings["faction name"] = data.FactionRecord(faction).Name;
     }
 
     /// <summary>
@@ -1447,7 +1449,7 @@ public static partial class SaveCapture
         int saved = data.FactionIndex(sc.OwnerFactionId);
         if (saved < 0 || saved == faction) return;
 
-        state.Strings["owner faction ID"] = data.Factions[faction].Id;
+        state.Strings["owner faction ID"] = data.FactionRecord(faction).Id;
     }
 
     /// <summary>
@@ -2041,7 +2043,7 @@ public static partial class SaveCapture
             AiSave? ai = null, SquadMemoryData? memory = null, bool imprisoned = false, bool dead = false, bool intact = true, SavePlatoon? into = null,
             int missionTown = -1, bool slaveCreated = false, bool canRegenerate = true)
         {
-            var faction = _data.Factions[factionIndex];
+            var faction = _data.FactionRecord(factionIndex);
             var lead = members.FirstOrDefault(m => m.Leader);
             if (lead.Cold is null && members.Count > 0) lead = members[0];
             if (members.Count == 0) lead.Position = at;
@@ -2161,7 +2163,7 @@ public static partial class SaveCapture
             // A squad with a home is a resident (every platoon of the samples with a file and a `homebuilding` has `is resident`, and only
             // those): a default resident too.
             record.Bools["is resident"] = !roaming && (homeBuilding is not null
-                || ResidentHomes.Entries(site.Town, siteFaction >= 0 ? _data.Factions[siteFaction] : null).Any(e => e.Id == templateId));
+                || ResidentHomes.Entries(site.Town, siteFaction >= 0 ? _data.FactionRecord(siteFaction) : null).Any(e => e.Id == templateId));
             if (!canRegenerate) record.Bools["canref"] = false;
         }
 
@@ -2173,7 +2175,7 @@ public static partial class SaveCapture
             foreach (var m in members)
             {
                 int f = m.Cold.Faction;
-                string owner = f >= 0 && f < _data.Factions.Count ? _data.Factions[f].Id : faction.Id;
+                string owner = f >= 0 && f < _data.Factions.Count ? _data.FactionRecord(f).Id : faction.Id;
                 WriteCharacter(
                     _builder, _world, _data, _options, _clock, _buildings, _races, platoon, null, m.Cold, m.Position, m.Yaw, m.Id, owner,
                     ReferenceEquals(m.Cold, lead), orders: false);

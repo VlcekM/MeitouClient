@@ -614,14 +614,14 @@ public sealed partial class AiSystem
     {
         var relations = look.Relations;
         if (relations is null) return true;
-        if (relations.Contains(helper.Faction) && relations.Factions[helper.Faction].FundamentalType == Meitou.Data.Gameplay.FundamentalType.Bandit)
+        if (relations.Knows(helper.Faction) && relations.Record(helper.Faction).FundamentalType == Meitou.Data.Gameplay.FundamentalType.Bandit)
             return true;
 
         var town = TownAt(data, world, at);
         if (town.Site < 0) return true;
 
         int owner = data.FactionOfSite(town.Site);
-        return !(relations.Contains(owner) && relations.Factions[owner].BooksBounties);
+        return !(relations.Knows(owner) && relations.Record(owner).BooksBounties);
     }
 
     /// <summary>
@@ -692,7 +692,7 @@ public sealed partial class AiSystem
 
         if (target.Faction == me.Faction) return true;
 
-        return data.Relations.Contains(target.Faction) && data.Relations.Contains(me.Faction) && data.Relations.IsAlly(me.Faction, target.Faction);
+        return data.Relations.Knows(target.Faction) && data.Relations.Knows(me.Faction) && data.Relations.IsAlly(me.Faction, target.Faction);
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ public static class PlayerRelations
     public static void Event(World world, FactionRelations relations, int faction, RelationEventKind kind, float x = 1)
     {
         int player = relations.PlayerFaction;
-        if (player < 0 || faction == player || !relations.Contains(faction)) return;
+        if (player < 0 || faction == player || !relations.Knows(faction)) return;
         Event(world, relations, faction, player, kind, x, CharacterId.None, CharacterId.None);
     }
 
@@ -185,8 +185,8 @@ public sealed class FactionDeeds(FactionRelations relations, PopulationData? dat
         if (data is not null && data.TownAt(world.Characters.Next[victim].Position) is >= 0 and var town)
         {
             if (v.SquadId >= 0 && world.Squads.Find(v.SquadId) is { Town: var home } && home == town) w = 1;
-            else if (town < data.SiteFactions.Count && data.SiteFactions[town] is >= 0 and var owner && Relations.Contains(owner)
-                && Relations.Contains(v.Faction)
+            else if (town < data.SiteFactions.Count && data.SiteFactions[town] is >= 0 and var owner && Relations.Knows(owner)
+                && Relations.Knows(v.Faction)
                 && Relations.IsAlly(owner, v.Faction)) w = 0.6f;
         }
         return w * v.FactionImportance;

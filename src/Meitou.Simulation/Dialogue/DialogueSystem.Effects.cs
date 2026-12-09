@@ -82,7 +82,7 @@ public sealed partial class DialogueSystem
             int f = _data.Relations.IndexOf(factionId);
             if (f < 0 || amount == 0 || !player.Exists) continue;
             ChangeRelation(world, f, player.Index, amount, new(RelationCauseType.Dialogue, speaker));
-            string name = World.ShownName(_data.Factions[f]);
+            string name = World.ShownName(_data.FactionRecord(f));
             world.Post(amount > 0
                 ? Loc.Tr("Relations with {1} improved by {2}", name, amount)
                 : Loc.Tr("Relations with {1} decreased by {2}", name, -amount));
@@ -225,12 +225,12 @@ public sealed partial class DialogueSystem
             case DialogueActions.AssaultPhase or DialogueActions.RetreatPhase:
                 _population?.SetCampaignPhase(world, me, effect.Action == DialogueActions.AssaultPhase);
                 break;
-            case DialogueActions.DeclareWar when mc is not null && tc is not null && _data.Relations.Contains(mc.Faction)
-                && _data.Relations.Contains(tc.Faction):
+            case DialogueActions.DeclareWar when mc is not null && tc is not null && _data.Relations.Knows(mc.Faction)
+                && _data.Relations.Knows(tc.Faction):
                 PlayerRelations.DeclareWar(world, _data.Relations, mc.Faction, tc.Faction, me);
                 break;
-            case DialogueActions.EndWar when mc is not null && tc is not null && _data.Relations.Contains(mc.Faction)
-                && _data.Relations.Contains(tc.Faction):
+            case DialogueActions.EndWar when mc is not null && tc is not null && _data.Relations.Knows(mc.Faction)
+                && _data.Relations.Knows(tc.Faction):
                 PlayerRelations.EndWar(world, _data.Relations, mc.Faction, tc.Faction, me);
                 break;
         }
@@ -300,7 +300,7 @@ public sealed partial class DialogueSystem
     {
         switch (effect.Action)
         {
-            case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value > 0 && _data.Relations.Contains(mc.Faction):
+            case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value > 0 && _data.Relations.Knows(mc.Faction):
                 AssignBounty(world, effect.Value, me, mc, target, tc);
                 break;
             // Without an amount only a speaker whose CHARACTER has `assigns bounties` books the target's pending crime
@@ -348,7 +348,7 @@ public sealed partial class DialogueSystem
         if (tc.Pending is { } pending) pending.Booked = true;
         if (Crime.CrimeFactions.BookingKey(_data.Relations, mc.Faction) is not (var key and >= 0)) return;
 
-        var entry = Crime.CrimeSystem.Raise(world, tc, key, _data.Factions[key].Name, amount);
+        var entry = Crime.CrimeSystem.Raise(world, tc, key, _data.FactionRecord(key).Name, amount);
         if (!world.Characters.TryResolveNext(target, out int culprit)) return;
 
         var code = tc.Pending?.Code ?? Crime.CrimeCode.None;
@@ -659,7 +659,7 @@ public sealed partial class DialogueSystem
     {
         if (Cold(world, id) is not { } cold) return DialogueParty.None;
 
-        string faction = (uint)cold.Faction < (uint)_data.Factions.Count ? _data.Factions[cold.Faction].Id : "";
+        string faction = (uint)cold.Faction < (uint)_data.Factions.Count ? _data.FactionRecord(cold.Faction).Id : "";
         return new(cold.LastingId.Value, cold.RecordId, cold.Race?.StringId ?? "", faction, cold.IsPlayer);
     }
 
@@ -846,14 +846,14 @@ public sealed partial class DialogueSystem
                 if (showing) swapped = world.ShownName(you, ShownPlace.Dialogue);
                 return you.Name;
             case "TARGETFACTION":
-                if (Cold(world, other) is not { } o || !_data.Relations.Contains(o.Faction)) return "you";
-                if (showing) swapped = World.ShownName(_data.Factions[o.Faction]);
-                return _data.Factions[o.Faction].Name;
+                if (Cold(world, other) is not { } o || !_data.Relations.Knows(o.Faction)) return "you";
+                if (showing) swapped = World.ShownName(_data.FactionRecord(o.Faction));
+                return _data.FactionRecord(o.Faction).Name;
             default:
                 int player = world.Players.OfOrFirst(Cold(world, other)).Index;
-                if (!_data.Relations.Contains(player)) return "";
-                if (showing) swapped = World.ShownName(_data.Factions[player]);
-                return _data.Factions[player].Name;
+                if (!_data.Relations.Knows(player)) return "";
+                if (showing) swapped = World.ShownName(_data.FactionRecord(player));
+                return _data.FactionRecord(player).Name;
         }
     }
 

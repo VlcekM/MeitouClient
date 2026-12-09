@@ -59,7 +59,7 @@ public static class SlaveSave
         state.Floats[SinceKey] = (float)cold.SlaveSince;
         state.Bools[ShavedKey] = cold.Shaved;
         if (cold.SlaveState != 0 && (uint)cold.SlaveOwner < (uint)data.Factions.Count)
-            state.Strings[OwnerKey] = data.Factions[cold.SlaveOwner].Id;
+            state.Strings[OwnerKey] = data.FactionRecord(cold.SlaveOwner).Id;
         else
             state.Strings.Remove(OwnerKey);
 

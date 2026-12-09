@@ -100,7 +100,7 @@ internal static class SlaveShipping
     /// Whether the faction <paramref name="f"/> is hostile to <paramref name="faction"/> (false when either is none or has no relations).
     /// </summary>
     static bool IsHostileTo(PopulationData data, int f, int faction) =>
-        f >= 0 && faction >= 0 && data.Relations.Contains(f) && data.Relations.Contains(faction) && data.Relations.IsHostile(f, faction);
+        f >= 0 && faction >= 0 && data.Relations.Knows(f) && data.Relations.Knows(faction) && data.Relations.IsHostile(f, faction);
 
     /// <summary>
     /// Whether the town's building designation tags hold the slave pen's (bit 10 of the town's <c>TagsClass&lt;BuildingDesignation&gt;</c> at
@@ -113,7 +113,7 @@ internal static class SlaveShipping
         int f = data.FactionOfSite(site.Index);
         if (f < 0) return false;
 
-        var residents = site.Town.ResidentsOverride ? site.Town.Residents : data.Factions[f].Residents.Concat(site.Town.Residents);
+        var residents = site.Town.ResidentsOverride ? site.Town.Residents : data.FactionRecord(f).Residents.Concat(site.Town.Residents);
         return residents.Any(entry => IsPenTemplate(data, entry));
     }
 

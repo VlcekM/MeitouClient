@@ -206,7 +206,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         int player = data.PlayerFactionOf(world);
         if (owner < 0 || owner != player && !world.Players.IsHuman(owner)) return false;
 
-        return !(cold.Faction >= 0 && data.Relations.Contains(cold.Faction) && data.Relations.IsAlly(cold.Faction, owner));
+        return !(cold.Faction >= 0 && data.Relations.Knows(cold.Faction) && data.Relations.IsAlly(cold.Faction, owner));
     }
 
     /// <summary>

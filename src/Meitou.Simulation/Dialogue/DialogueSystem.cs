@@ -683,7 +683,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
         bool animal = cold.Fighter?.IsAnimal ?? cold.Appearance?.Animal is not null;
         int human = world.Players.OfOrFirst(cold).Index;
-        string? playerFaction = _data.Relations.Contains(human) ? _data.Factions[human].Id : null;
+        string? playerFaction = _data.Relations.Knows(human) ? _data.FactionRecord(human).Id : null;
         return _dialogue.SetFor(cold.RecordId, squad?.TemplateId, squad is not null && squad.Leader == world.Characters.IdOf(slot),
             cold.IsPlayer, animal, playerFaction);
     }

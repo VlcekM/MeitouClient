@@ -1530,7 +1530,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (lead.Task == (byte)CharacterTask.Follow || table.Cold(leader) is not { } leaderCold) return;
 
         bool sneak = (leaderCold.Orders & CharacterOrders.Sneak) != 0 && !leaderCold.InCombat
-            && (leaderCold.Faction == cold.Faction || Fights?.Relations is { } rel && rel.Contains(cold.Faction) && rel.Contains(leaderCold.Faction)
+            && (leaderCold.Faction == cold.Faction || Fights?.Relations is { } rel && rel.Knows(cold.Faction) && rel.Knows(leaderCold.Faction)
                 && rel.IsAlly(cold.Faction, leaderCold.Faction));
 
         if (sneak)

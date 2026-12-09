@@ -23,7 +23,7 @@ public sealed partial class PopulationSystem
     public CharacterAppearance? SandboxLook(ulong seed, string recordId, bool player, int variant, int faction, string? race = null)
     {
         ulong key = Rng.Mix(SeedSalts.PlayerStart ^ Rng.StableHash(recordId) ^ (player ? 1UL : 2UL) ^ ((ulong)variant << 8));
-        return _data.Appearances?.Create(recordId, _data.Factions[faction].Id,
+        return _data.Appearances?.Create(recordId, _data.FactionRecord(faction).Id,
             (int)(Rng.Hash(seed, key, RngPurpose.Spawn, SeedSalts.PlayerLook) & 0x7FFFFFFF), null, race);
     }
 
@@ -162,7 +162,7 @@ public sealed partial class PopulationSystem
             return active;
         }
 
-        string faction = _data.PlayerFaction < _data.Factions.Count && _data.Factions[_data.PlayerFaction].Name is { Length: > 0 } name
+        string faction = _data.PlayerFaction < _data.Factions.Count && _data.FactionRecord(_data.PlayerFaction).Name is { Length: > 0 } name
             ? name
             : "Nameless";
         var spot = new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y), at.Y);
@@ -181,8 +181,8 @@ public sealed partial class PopulationSystem
 
         for (int i = 0; i < _data.Factions.Count; i++)
         {
-            if (_data.Factions[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-                || _data.Factions[i].BaseName.Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (_data.FactionRecord(i).Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || _data.FactionRecord(i).BaseName.Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return i;
             }

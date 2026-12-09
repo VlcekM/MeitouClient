@@ -236,10 +236,10 @@ public sealed partial class FixtureRegistry
             return true;
 
         var relations = data.Relations;
-        bool known = owner >= 0 && relations.Contains(owner) && relations.Contains(faction);
+        bool known = owner >= 0 && relations.Knows(owner) && relations.Knows(faction);
         if (known && relations.IsHostile(owner, faction) || building?.HasInventory == true) return false;
         if (building is { Inside: false } own && squad is { Town: >= 0 } && own.Site == squad.Town) return true;
-        if (building is { Inside: true } nested && IsPublic(nested.Building) && faction < data.Factions.Count && !data.Factions[faction].NotReal
+        if (building is { Inside: true } nested && IsPublic(nested.Building) && faction < data.Factions.Count && !data.FactionRecord(faction).NotReal
                 && !world.Players.IsPlayed(owner))
             return true;
 

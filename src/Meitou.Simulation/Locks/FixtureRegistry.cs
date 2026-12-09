@@ -628,7 +628,7 @@ public sealed partial class FixtureRegistry
         }
 
         var db = data.Db;
-        var faction = owner >= 0 && owner < data.Factions.Count ? data.Factions[owner] : null;
+        var faction = owner >= 0 && owner < data.Factions.Count ? data.FactionRecord(owner) : null;
         if (db.Find(b.BuildingId) is { } record)
         {
             AddDoors(world, db, record, b.Key, site, owner, faction, b.Position, b.Yaw, b.Resolved?.Placement.Rotation, list);
@@ -818,7 +818,7 @@ public sealed partial class FixtureRegistry
         var bed = BedDataOf(data.Db, record);
         var own = Lockable(data.Db, record);
         if (record.GetReferences("doors").Count == 0 && bed is null && own is null) return;
-        var faction = site.Owner >= 0 && site.Owner < data.Factions.Count ? data.Factions[site.Owner] : null;
+        var faction = site.Owner >= 0 && site.Owner < data.Factions.Count ? data.FactionRecord(site.Owner) : null;
         var list = new List<Fixture>();
         float yaw = TownBuildings.YawOf(site.Rotation);
         AddDoors(world, data.Db, record, site.Id, -1, site.Owner, faction, site.Position, yaw, site.Rotation, list);
@@ -866,7 +866,7 @@ public sealed partial class FixtureRegistry
         var list = new List<Fixture>();
         if (kind is { } k)
         {
-            var faction = owner >= 0 && owner < data.Factions.Count ? data.Factions[owner] : null;
+            var faction = owner >= 0 && owner < data.Factions.Count ? data.FactionRecord(owner) : null;
             var made = Make(world, data.Db, k, piece.Id, piece.Id, record, site, owner, faction, piece.Position, TownBuildings.YawOf(piece.Rotation),
                     host: record.StringId);
             list.Add(made);
@@ -1950,7 +1950,7 @@ public sealed partial class FixtureRegistry
         foreach (var f in _all)
         {
             if (f.Kind != FixtureKind.Bed || f.Bed.Function != TownBuildings.BedFunction || f.Owner < 0) continue;
-            float weight = f.Owner == c.Faction ? 0.5f : relations is not null && relations.Contains(f.Owner) && relations.Contains(c.Faction)
+            float weight = f.Owner == c.Faction ? 0.5f : relations is not null && relations.Knows(f.Owner) && relations.Knows(c.Faction)
                     && relations.IsAlly(f.Owner, c.Faction) ? 0.01f : 0;
             if (weight <= 0 && !filtered || Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z)) > r2)
                 continue;
@@ -2011,7 +2011,7 @@ public sealed partial class FixtureRegistry
     public static bool OutOfTownlessReach(Vector2 at, int faction, FactionRelations relations, Fixture f) =>
         Vector2.DistanceSquared(at, new Vector2(f.Position.X, f.Position.Z)) > BedSearchRange * BedSearchRange
         || f.Owner != faction
-            && !(f.Owner >= 0 && relations.Contains(f.Owner) && relations.Contains(faction) && relations.IsAlly(f.Owner, faction));
+            && !(f.Owner >= 0 && relations.Knows(f.Owner) && relations.Knows(faction) && relations.IsAlly(f.Owner, faction));
 
     /// <summary>
     /// The bed search of a character that is not the player's (the other half of <c>FUN_1408cfe00</c>, docs/game/locks.md "Beds", <b>Observed</b>):

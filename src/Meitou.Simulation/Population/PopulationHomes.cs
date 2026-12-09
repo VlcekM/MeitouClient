@@ -32,7 +32,7 @@ public sealed partial class PopulationSystem
         List<BuiltSquad> squads, List<(TownBuilding Building, SquadTemplate Template)> homes, IReadOnlySet<string>? playerOwned,
         Predicate<SquadTemplate>? admit)
     {
-        string? player = _data.PlayerFaction >= 0 ? _data.Factions[_data.PlayerFaction].Id : null;
+        string? player = _data.PlayerFaction >= 0 ? _data.FactionRecord(_data.PlayerFaction).Id : null;
         var housed = ResidentHomes.Assign(_data.Db, site.Town, faction, site.Buildings, player, playerOwned, admit);
         for (int h = 0; h < housed.Count; h++)
         {

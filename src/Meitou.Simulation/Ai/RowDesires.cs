@@ -449,7 +449,7 @@ internal sealed class RowDesires(AiSystem ai)
         if (owner < 0 || !_ai.Data.IsPlayerFaction(world, owner)) return 0;
 
         var relations = _ai.Data.Relations;
-        bool ally = ask.Cold.Faction >= 0 && relations.Contains(ask.Cold.Faction) && relations.IsAlly(ask.Cold.Faction, owner);
+        bool ally = ask.Cold.Faction >= 0 && relations.Knows(ask.Cold.Faction) && relations.IsAlly(ask.Cold.Faction, owner);
         return ally ? 0 : 1;
     }
 

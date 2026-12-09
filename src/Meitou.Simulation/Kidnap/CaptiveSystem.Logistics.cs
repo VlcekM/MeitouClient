@@ -130,7 +130,7 @@ public sealed partial class CaptiveSystem
     {
         if (site < 0 || data.Sites[site].Town.Type is not (TownType.Town or TownType.Outpost)) return false;
         int owner = data.FactionOfSite(site);
-        return owner < 0 || !(world.Players.IsPlayed(owner) || owner < data.Factions.Count && data.Factions[owner].AntiSlavery)
+        return owner < 0 || !(world.Players.IsPlayed(owner) || owner < data.Factions.Count && data.FactionRecord(owner).AntiSlavery)
                 || Allied(cold.Faction, owner);
     }
 

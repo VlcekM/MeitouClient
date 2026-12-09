@@ -809,7 +809,8 @@ public sealed class PopulationData
     /// <summary>
     /// FACTION <c>road preference</c> of a position in <see cref="Factions"/>; 0 (never the roads) for none.
     /// </summary>
-    public float RoadPreferenceOf(int faction) => faction >= 0 && faction < Factions.Count ? Factions[faction].RoadPreference : 0;
+    public float RoadPreferenceOf(int faction) =>
+        (uint)faction < (uint)Factions.Count || Relations.IsClan(faction) ? FactionRecord(faction).RoadPreference : 0;
 
     /// <summary>
     /// The faction owning a town building before any saved owner (docs/game/factions-squads-towns.md "Building owner after populate"): the player's
@@ -849,8 +850,14 @@ public sealed class PopulationData
     public int FactionIndex(string id)
     {
         var index = LazyInitializer.EnsureInitialized(ref _factionIndex, () => BuildFactionIndex(Factions));
-        return index.GetValueOrDefault(id, -1);
+        return index.TryGetValue(id, out int f) ? f : Relations.IndexOf(id);
     }
+
+    /// <summary>
+    /// The record of faction <paramref name="f"/>: <see cref="Factions"/>' entry, or a clan's (<see cref="FactionRelations.AddClan"/>); throws for
+    /// a number that is neither.
+    /// </summary>
+    public FactionData FactionRecord(int f) => (uint)f < (uint)Factions.Count ? Factions[f] : Relations.Record(f);
 
     /// <summary>
     /// The FACTION record id at position <paramref name="index"/> of <see cref="Factions"/>; null for one outside it.

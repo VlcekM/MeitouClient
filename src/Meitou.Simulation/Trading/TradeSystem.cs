@@ -939,7 +939,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// The FACTION record of faction <paramref name="faction"/>; null for none.
     /// </summary>
-    Data.GameRecord? FactionRecord(int faction) => (uint)faction < (uint)_data.Factions.Count ? _data.Db.Find(_data.Factions[faction].Id) : null;
+    Data.GameRecord? FactionRecord(int faction) => (uint)faction < (uint)_data.Factions.Count ? _data.Db.Find(_data.FactionRecord(faction).Id) : null;
 
     /// <summary>
     /// The home-filling template of <paramref name="id"/> (<see cref="HomeFill"/>), cached.
@@ -1909,7 +1909,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// The faction the shop's squad sits in regards another as its own (the game's <c>FUN_1406b2630</c>: the same faction, or a relation of 50 or
     /// more).
     /// </summary>
-    bool Allied(int a, int b) => a == b || _data.Relations.Contains(a) && _data.Relations.Contains(b) && _data.Relations.IsAlly(a, b);
+    bool Allied(int a, int b) => a == b || _data.Relations.Knows(a) && _data.Relations.Knows(b) && _data.Relations.IsAlly(a, b);
 
     /// <summary>
     /// The chance the trader (slot <paramref name="trader"/>) lets the seller's stolen item through (<c>FUN_140793490</c>, <b>Observed</b>): 1 for a
@@ -1941,7 +1941,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (from != shopFaction && from >= 0)
         {
             if (!Fences(item, shopSquad, terms)
-                || _data.Relations.Factions[from].FundamentalType is FundamentalType.Bandit or FundamentalType.Adventurer)
+                || _data.Relations.Record(from).FundamentalType is FundamentalType.Bandit or FundamentalType.Adventurer)
                 return 1;
             if (!Allied(shopFaction, from) && home != AiSystem.TownAt(_data, world, table.Next[trader].Position))
                 return NeverCaught;

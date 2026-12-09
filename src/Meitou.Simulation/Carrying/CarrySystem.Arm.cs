@@ -60,7 +60,7 @@ public sealed partial class CarrySystem
             // (FUN_14099b1d0).
             if (inTown && (sight.PlaceAt(g.Position) != sight.PlaceOf(slot)
                 || g.OwnedBy >= 0
-                    && !(data.Relations.Contains(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, g.OwnedBy))))
+                    && !(data.Relations.Knows(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, g.OwnedBy))))
                 continue;
             (item, best) = (g.Id, d2);
         }

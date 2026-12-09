@@ -42,8 +42,8 @@ public sealed partial class PopulationSystem
             relations.PlayerFaction = data.PlayerFaction;
             ApplyStartRelations(relations, start);
             candidates = [.. data.Sites.Where(site => site.Town.Type is TownType.Town or TownType.Village && site.Index < data.SiteFactions.Count
-                && data.SiteFactions[site.Index] is var f and >= 0 && !data.Factions[f].NotReal
-                && data.Factions[f].FundamentalType != FundamentalType.Bandit
+                && data.SiteFactions[site.Index] is var f and >= 0 && !data.FactionRecord(f).NotReal
+                && data.FactionRecord(f).FundamentalType != FundamentalType.Bandit
                 && relations.Get(f, data.PlayerFaction) > FactionRelations.HostileThreshold)];
         }
 
@@ -94,7 +94,7 @@ public sealed partial class PopulationSystem
         var squads = SpawnStartSquads(world, start, key, at, town);
 
         // A player squad reads like its platoon, the faction's name and its number ("Nameless_0", docs/game/ui-screens.md "Squad tabs").
-        string faction = _data.Factions[_data.PlayerFaction].Name is { Length: > 0 } f ? f : "Nameless";
+        string faction = _data.FactionRecord(_data.PlayerFaction).Name is { Length: > 0 } f ? f : "Nameless";
         for (int i = 0; i < squads.Count; i++)
         {
             SetStartSlaves(world, squads[i], town);
@@ -234,7 +234,7 @@ public sealed partial class PopulationSystem
             plans.Add(plan with { Index = i, Role = !hasLeader && i == 0 ? SquadRole.Leader : plan.Role });
         }
 
-        var factionId = _data.Factions[_data.PlayerFaction].Id;
+        var factionId = _data.FactionRecord(_data.PlayerFaction).Id;
         var members = new List<BuiltMember>();
         for (int i = 0; i < plans.Count; i++)
         {

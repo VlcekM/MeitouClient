@@ -575,11 +575,11 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         int owner = bed.Owner;
         if (owner < 0 || owner == faction || !bed.Indoors) return 0;
-        if (owner < data.Factions.Count && data.Factions[owner].NotReal) return 0;
-        if (data.Relations.Contains(owner) && data.Relations.Contains(faction) && data.Relations.IsAlly(owner, faction))
+        if (owner < data.Factions.Count && data.FactionRecord(owner).NotReal) return 0;
+        if (data.Relations.Knows(owner) && data.Relations.Knows(faction) && data.Relations.IsAlly(owner, faction))
             return 0;
 
-        if (owner < data.Factions.Count && data.Factions[owner].FundamentalType == FundamentalType.Bandit) return 0;
+        if (owner < data.Factions.Count && data.FactionRecord(owner).FundamentalType == FundamentalType.Bandit) return 0;
         if (bed.Site >= 0 && bed.Site < data.Sites.Count && data.Sites[bed.Site].Town.Type is TownType.Nest or TownType.Ruins
                 or TownType.PointOfInterest)
             return 0;
@@ -622,10 +622,10 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         int owner = bed.Owner;
         if (faction < 0) return true;
-        if (data.Relations.Contains(owner) && data.Relations.Contains(faction) && data.Relations.IsHostile(faction, owner))
+        if (data.Relations.Knows(owner) && data.Relations.Knows(faction) && data.Relations.IsHostile(faction, owner))
             return false;
 
-        return world.Fixtures.PublicFlagOf(bed.Building) != false && !(faction < data.Factions.Count && data.Factions[faction].NotReal);
+        return world.Fixtures.PublicFlagOf(bed.Building) != false && !(faction < data.Factions.Count && data.FactionRecord(faction).NotReal);
     }
 
     /// <summary>
@@ -792,7 +792,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     bool PutsIn(World world, int slot, CharacterCold c, int b)
     {
         if (world.Characters.Cold(b) is not { } bc || bc.Fighter is { IsAnimal: true }) return false;
-        if (data.Relations.Contains(bc.Faction) && data.Relations.Contains(c.Faction) && data.Relations.IsHostile(bc.Faction, c.Faction))
+        if (data.Relations.Knows(bc.Faction) && data.Relations.Knows(c.Faction) && data.Relations.IsHostile(bc.Faction, c.Faction))
             return false;
 
         return WantsToPutIn(world, slot, c, b, bc);

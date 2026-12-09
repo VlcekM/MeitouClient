@@ -15,7 +15,7 @@ namespace Meitou.Tests.Simulation;
 public class SeatCommandTests
 {
     /// <summary>
-    /// A started game (no town in reach) whose squad's last two members are moved to a second human faction played by seat 1; the first two stay
+    /// A started game (no town in reach) whose squad's last two members found a clan played by seat 1; the first two stay
     /// the player's.
     /// </summary>
     sealed record Game(SimWorld World, IReadOnlyList<CharacterId> Members, PlayerSeat Second) : IDisposable
@@ -48,12 +48,9 @@ public class SeatCommandTests
 
         var members = squad.Members.ToList();
         Assert.True(members.Count >= 4);
-        int other = (world.Player.Faction + 1) % data.Factions.Count;
-        foreach (var id in members.Skip(2))
-        {
-            world.Characters.Cold(id.Slot)!.Faction = other;
-        }
-        var second = world.Players.AddSeat(world.Players.AddFaction(other));
+        world.Commands.Enqueue(new FoundClanCommand("seat-clan", "Seat Clan", [.. members.Skip(2)]) { Tick = world.Tick });
+        world.RunTicks(1);
+        var second = world.Players.AddSeat(world.Players.Factions[1]);
         return new Game(world, members, second);
     }
 

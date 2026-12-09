@@ -982,7 +982,7 @@ public sealed partial class AiSystem
     {
         if (OccupiedTownName(world, board.Destination) is not { } town) return;
 
-        string faction = squad.Faction >= 0 && squad.Faction < data.Factions.Count ? World.ShownName(data.Factions[squad.Faction]) : "";
+        string faction = squad.Faction >= 0 && squad.Faction < data.Factions.Count ? World.ShownName(data.FactionRecord(squad.Faction)) : "";
         world.Post(Loc.Tr("{1} squad has been removed from {2}", faction, town));
     }
 

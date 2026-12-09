@@ -139,7 +139,7 @@ public sealed partial class ArrestSystem : IOrderOwner
                 continue;
             }
             if (world.Fixtures.TownOfFixture(world, cage) != town) continue;
-            if (pc.Faction != payerFaction && Crimes.Relations.Contains(pc.Faction) && Crimes.Relations.Contains(sc.Faction)
+            if (pc.Faction != payerFaction && Crimes.Relations.Knows(pc.Faction) && Crimes.Relations.Knows(sc.Faction)
                 && Crimes.Relations.IsHostile(pc.Faction, sc.Faction))
             {
                 continue;
@@ -631,7 +631,7 @@ public sealed partial class ArrestSystem : IOrderOwner
     bool FactionEnemy(World world, CharacterCold guard, CharacterCold target)
     {
         var relations = Crimes.Relations;
-        if (!relations.Contains(guard.Faction)) return false;
+        if (!relations.Knows(guard.Faction)) return false;
 
         bool disguised = WorkingDisguise(target);
         if (!disguised && target.SlaveState == 1 && !HostileTo(guard.Faction, target.SlaveOwner)) return false;
@@ -644,14 +644,14 @@ public sealed partial class ArrestSystem : IOrderOwner
     /// <summary>
     /// Whether <paramref name="mine"/> is hostile to <paramref name="theirs"/>, a known faction (relation -30 or less; never its own).
     /// </summary>
-    bool HostileTo(int mine, int theirs) => Crimes.Relations.Contains(theirs) && Crimes.Relations.IsHostile(mine, theirs);
+    bool HostileTo(int mine, int theirs) => Crimes.Relations.Knows(theirs) && Crimes.Relations.IsHostile(mine, theirs);
 
     /// <summary>
     /// Whether a guard of <paramref name="faction"/> still regards a freed target as an enemy: its faction is not real or its default relation is
     /// below <see cref="AggroSystem.FreedHostility"/>.
     /// </summary>
     bool FreedStillHostile(int faction) =>
-        Crimes.Relations.Factions[faction] is { } own && (own.NotReal || own.DefaultRelation < AggroSystem.FreedHostility);
+        Crimes.Relations.Record(faction) is { } own && (own.NotReal || own.DefaultRelation < AggroSystem.FreedHostility);
 
     /// <summary>
     /// Adds the cagings to the world hash, only while there are any.

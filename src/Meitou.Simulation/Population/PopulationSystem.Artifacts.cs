@@ -137,7 +137,7 @@ public sealed partial class PopulationSystem
         if (town.Site < _data.SiteFactions.Count && _data.SiteFactions[town.Site] is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
             return;
 
-        string? playerId = player >= 0 && player < _data.Factions.Count ? _data.Factions[player].Id : null;
+        string? playerId = player >= 0 && player < _data.Factions.Count ? _data.FactionRecord(player).Id : null;
         var site = _data.Sites[town.Site];
         var (itemHomes, gearHomes) = ArtifactHomes(world, town, site, playerId);
         if (itemHomes.Count == 0 && gearHomes.Count == 0) return;

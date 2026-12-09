@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -15,7 +16,7 @@ namespace Meitou.Tests.Simulation;
 public class SeatStateTests
 {
     /// <summary>
-    /// A started game (no town in reach) whose squad's last two members are moved to a second human faction played by seat 1, each member with a
+    /// A started game (no town in reach) whose squad's last two members found a clan played by seat 1, each member with a
     /// ration in its inventory; the first two stay the player's.
     /// </summary>
     sealed record Game(SimWorld World, IReadOnlyList<CharacterId> Members, PlayerSeat Second) : IDisposable
@@ -76,12 +77,9 @@ public class SeatStateTests
             Assert.True(inventory.Add(new ItemInstance { Record = "ration", Name = "ration", Width = 1, Height = 1, Quantity = 1, StackLimit = 1 }));
         }
 
-        int other = (world.Player.Faction + 1) % data.Factions.Count;
-        foreach (var id in members.Skip(2))
-        {
-            world.Characters.Cold(id.Slot)!.Faction = other;
-        }
-        var second = world.Players.AddSeat(world.Players.AddFaction(other));
+        world.Commands.Enqueue(new FoundClanCommand("seat-clan", "Seat Clan", [.. members.Skip(2)]) { Tick = world.Tick });
+        world.RunTicks(1);
+        var second = world.Players.AddSeat(world.Players.Factions[1]);
         return new Game(world, members, second);
     }
 

@@ -269,8 +269,8 @@ public static class SaveNavSeed
         Dictionary<string, (string Interior, string Exterior)> relaid,
         Dictionary<string, bool> ruins)
     {
-        var faction = townFaction >= 0 && townFaction < data.Factions.Count ? data.Factions[townFaction] : null;
-        string? dataPlayerId = data.PlayerFaction >= 0 && data.PlayerFaction < data.Factions.Count ? data.Factions[data.PlayerFaction].Id : null;
+        var faction = townFaction >= 0 && townFaction < data.Factions.Count ? data.FactionRecord(townFaction) : null;
+        string? dataPlayerId = data.PlayerFaction >= 0 && data.PlayerFaction < data.Factions.Count ? data.FactionRecord(data.PlayerFaction).Id : null;
         var playerOwned = buildings
             .Where(b => IsPlayerSaved(data, b, states, playerIndex))
             .Select(b => b.Key)

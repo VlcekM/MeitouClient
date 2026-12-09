@@ -97,6 +97,7 @@ public static class SaveLoader
         // The table is shared by the data: its change count (read by the state hash) starts with this game, not the previous one of the session.
         if (options.ResetRelations) data.Relations.Reset();
         else if (options.ApplyRelations) data.Relations.RestartChanges();
+        else data.Relations.DropClans();
 
         LoadFactions(save, data, options, loaded);
         TakeBaselines(data, loaded);
@@ -222,7 +223,7 @@ public static class SaveLoader
 
         // A renamed player faction (the CAMERA's name differs from the data's).
         world.Player.FactionName =
-            camera.PlayerFactionName is { Length: > 0 } savedName && playerIndex >= 0 && savedName != data.Factions[playerIndex].Name
+            camera.PlayerFactionName is { Length: > 0 } savedName && playerIndex >= 0 && savedName != data.FactionRecord(playerIndex).Name
                 ? savedName
                 : null;
         world.Player.SquadAi = SquadAiKeys.Read(camera.Record);
@@ -293,7 +294,7 @@ public static class SaveLoader
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
         if (GroundItemSave.Load(save, world, data.Items,
-            id => data.FactionIndex(id) is var f and >= 0 && !data.Factions[f].NotReal ? f : -1) is > 0 and var lost)
+            id => data.FactionIndex(id) is var f and >= 0 && !data.FactionRecord(f).NotReal ? f : -1) is > 0 and var lost)
             loaded.Notes.Add($"{lost} loose items name records this game does not have; they stay in the zone files.");
     }
 
@@ -559,7 +560,7 @@ public static class SaveLoader
                 var nest = TownData.From(record);
                 int faction = nest.Faction is { } id ? data.FactionIndex(id) : -1;
                 player.KnowCamp(new CampView(wild, townId, nest.Name, nest.Faction ?? "", faction >= 0
-                    && data.Factions[faction].NotReal, null, flags), flags);
+                    && data.FactionRecord(faction).NotReal, null, flags), flags);
             }
         }
     }
@@ -715,7 +716,7 @@ public static class SaveLoader
         // A code mod's spawn roams whatever its template is (ModPlatoonSave).
         bool modSpawn = ModPlatoonSave.Spawned(platoon.Record);
         bool travels = campaign || modSpawn
-            || Travels(platoon, job, data.Sites[origin].Town, siteFaction >= 0 ? data.Factions[siteFaction] : null);
+            || Travels(platoon, job, data.Sites[origin].Town, siteFaction >= 0 ? data.FactionRecord(siteFaction) : null);
         int faction = data.FactionIndex(platoon.FactionId);
 
         // A platoon without characters (no file, or none in it) has nothing to make: a town's stays in the save as it is, a travelling one is a

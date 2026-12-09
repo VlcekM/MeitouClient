@@ -60,6 +60,12 @@ public sealed record ActiveSquadCommand(int Squad) : SquadCommand;
 public sealed record DismissCommand(CharacterId Character) : SquadCommand;
 
 /// <summary>
+/// Founds a clan, a human faction beyond the game data's (<see cref="Clans"/>; <b>Engine</b>), known as <paramref name="Id"/> and named
+/// <paramref name="Name"/>; the giving seat's faction's <paramref name="Characters"/> (none: nobody) leave for a squad of the clan.
+/// </summary>
+public sealed record FoundClanCommand(string Id, string Name, IReadOnlyList<CharacterId> Characters) : SquadCommand;
+
+/// <summary>
 /// A code mod keeps a squad of the player's faction out of the faction size count (<paramref name="On"/>) or counts it again
 /// (<see cref="Squad.Uncounted"/>). <paramref name="Owner"/>: the mod's manifest id, so a load without the mod counts the squad again (one that
 /// names none keeps the noted one). Meitou only.
@@ -277,6 +283,9 @@ public static class SquadManagement
                 break;
             case DismissCommand dismiss:
                 if (data is not null) Dismiss(world, seat.Faction, data, dismiss.Character);
+                break;
+            case FoundClanCommand found:
+                if (data is not null) Clans.Found(world, data, seat, found);
                 break;
             default:
                 ApplyModSetting(world, seat, command);
@@ -624,7 +633,7 @@ public static class SquadManagement
     /// The human faction's name in the game data; <c>Nameless</c> when it has none.
     /// </summary>
     internal static string FactionName(PlayerFaction faction, PopulationData data) =>
-        faction.Index < data.Factions.Count && data.Factions[faction.Index].Name is { Length: > 0 } name ? name : "Nameless";
+        faction.Index < data.Factions.Count && data.FactionRecord(faction.Index).Name is { Length: > 0 } name ? name : "Nameless";
 
     /// <summary>
     /// Numbers the squads' <see cref="Squad.Index"/> in the list's order.
@@ -705,7 +714,7 @@ public static class SquadManagement
     /// <summary>
     /// Makes a character a member of <paramref name="squad"/>: its squad and no stop order left from the old one.
     /// </summary>
-    static void Join(CharacterTable table, CharacterId id, Squad squad)
+    internal static void Join(CharacterTable table, CharacterId id, Squad squad)
     {
         if (!table.TryResolveNext(id, out int slot)) return;
         var cold = table.Cold(slot)!;
@@ -742,7 +751,7 @@ public static class SquadManagement
     /// <c>FUN_140792e60</c>), so a Squad2 or Slave member dropped there, and whoever shifted behind it, becomes a plain member. Place 0 is left to
     /// <see cref="Relead"/>.
     /// </summary>
-    static void ResetRoles(CharacterTable table, Squad squad, int first, int last)
+    internal static void ResetRoles(CharacterTable table, Squad squad, int first, int last)
     {
         for (int i = Math.Max(first, 1); i <= last && i < squad.Members.Count; i++)
             if (table.TryResolveNext(squad.Members[i], out int slot)) table.Cold(slot)!.Role = (int)SquadRole.Squad1;
@@ -752,7 +761,7 @@ public static class SquadManagement
     /// The first member leads (role 2), the one that led before goes back to role 0 (<c>FUN_140796620</c> / <c>FUN_140792e60</c>: index 0 is made the
     /// leader).
     /// </summary>
-    static void Relead(CharacterTable table, Squad squad)
+    internal static void Relead(CharacterTable table, Squad squad)
     {
         squad.Leader = squad.Members.Count > 0 ? squad.Members[0] : CharacterId.None;
         for (int i = 0; i < squad.Members.Count; i++)

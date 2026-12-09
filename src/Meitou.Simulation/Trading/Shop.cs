@@ -196,7 +196,7 @@ public static class ShopFiller
         if (shop.Building is not null) n = Math.Max(n, 1);   // the building filler makes at least one
 
         int factionIndex = shop.Terms.Faction;
-        var faction = (uint)factionIndex < (uint)data.Factions.Count ? data.Db.Find(data.Factions[factionIndex].Id) : null;
+        var faction = (uint)factionIndex < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(factionIndex).Id) : null;
         var units = new List<ItemInstance>();
         var draw = new DrawContext(units, faction, factionIndex, template, market, data, tables);
         DrawLists(draw, Lists(template, faction, data.Db), n, ref rng);

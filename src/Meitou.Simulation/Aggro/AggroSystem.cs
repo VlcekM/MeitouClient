@@ -192,7 +192,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         GrowSlots(n);
         _size = Math.Max(_size, n);
         var next = table.Next;
-        _census.Begin(Relations.Count);
+        _census.Begin(Relations.Total);
 
         for (int i = 0; i < n; i++)
         {
@@ -946,7 +946,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         bool looks = Settings.AttackOnSight && !Busy(cold, task)
             && cold is { InCombat: false, Fleeing: false, IsImprisoned: false, SlaveState: not 1, Fighter.CanAttack: true,
                 Medical.Incapacitated: false }
-            && Relations.Contains(cold.Faction) && (_census.HasEnemy(cold.Faction) || war.IsSet || (Memory?.AnyTempEnemy(cold.SquadId) ?? false));
+            && Relations.Knows(cold.Faction) && (_census.HasEnemy(cold.Faction) || war.IsSet || (Memory?.AnyTempEnemy(cold.SquadId) ?? false));
 
         // The player's characters attack on sight with the job or Hold's goal (offered to the decision step); an NPC decides by its own goals in
         // the chooser.
@@ -1829,7 +1829,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && OwnChained(ref s, c))
         {
             e.Base = Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessOwnSlave(ref s, slot, c)
-                : c.Faction == s.Faction || s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Faction, c.Faction)
+                : c.Faction == s.Faction || s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Faction, c.Faction)
                     ? SenseTag.Ally
                     : SenseTag.Neutral;
         }
@@ -1898,13 +1898,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.War.IsSet && WarEnemy(ref s, c, at)) return true;
 
         int seenAs = Crime.ArrestSystem.SeenFaction(c);
-        bool enemy = s.Relations.Contains(seenAs) && s.Relations.IsHostile(s.Faction, seenAs) && s.Cold is not { Freed: true }
-            && (!c.Freed || s.Relations.Factions[s.Faction] is { } own && (own.NotReal || own.DefaultRelation < FreedHostility));
+        bool enemy = s.Relations.Knows(seenAs) && s.Relations.IsHostile(s.Faction, seenAs) && s.Cold is not { Freed: true }
+            && (!c.Freed || s.Relations.Record(s.Faction) is { } own && (own.NotReal || own.DefaultRelation < FreedHostility));
 
         // A slave also needs the looker hostile to its owner's faction, which is not the looker's: hostility to the slavers alone does not make
         // their slaves enemies (#694).
         if (c.SlaveState == 1)
-            enemy &= c.SlaveOwner != s.Faction && s.Relations.Contains(c.SlaveOwner) && s.Relations.IsHostile(s.Faction, c.SlaveOwner);
+            enemy &= c.SlaveOwner != s.Faction && s.Relations.Knows(c.SlaveOwner) && s.Relations.IsHostile(s.Faction, c.SlaveOwner);
 
         // A slave looker sides with its master: the squad memory below still makes an enemy.
         if (enemy && MasterSpares(ref s, slot, c)) enemy = false;
@@ -1924,7 +1924,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         if (enemy && s.Employer >= 0
-            && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction)))
+            && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction)))
         {
             enemy = false;
         }
@@ -1970,7 +1970,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         int seen = Crime.ArrestSystem.SeenFaction(c);
-        return relations.Contains(master.Faction) && relations.Contains(seen) && relations.IsAlly(master.Faction, seen);
+        return relations.Knows(master.Faction) && relations.Knows(seen) && relations.IsAlly(master.Faction, seen);
     }
 
     /// <summary>
@@ -2048,7 +2048,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static int SenseLife(World world, FactionRelations relations, Dialogue.SquadMemory? memory, CharacterCold cold, int t, CharacterCold tc)
     {
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
-        bool real = !relations.Contains(cold.Faction) || !relations.Factions[cold.Faction].NotReal;
+        bool real = !relations.Knows(cold.Faction) || !relations.Record(cold.Faction).NotReal;
 
         if (real && world.Players.Of(tc.Faction) is not null && squad?.HomeBuilding is { } home
             && world.Sight.BuildingOf(t) == home.Key)
@@ -2124,7 +2124,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (finder == FoeFinder.MasterEnemies) return FindMasterFoe(world, slot, pending);
 
         if (!Settings.AttackOnSight || (uint)slot >= (uint)_slots.Length || _slots[slot].Senses is not { } own
-            || table.Cold(slot) is not { Medical: not null, SlaveState: not 1, Fighter.CanAttack: true } cold || !Relations.Contains(cold.Faction))
+            || table.Cold(slot) is not { Medical: not null, SlaveState: not 1, Fighter.CanAttack: true } cold || !Relations.Knows(cold.Faction))
         {
             return CharacterId.None;
         }
@@ -2164,7 +2164,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (slot >= _slots.Length || _slots[slot].Senses is not { } own
             || table.Cold(slot) is not { Medical: not null, SlaveState: 1, SlaveMaster: >= 0, Fighter.CanAttack: true } cold
-            || world.Squads.Find(cold.SlaveMaster) is not { } master || !Relations.Contains(master.Faction))
+            || world.Squads.Find(cold.SlaveMaster) is not { } master || !Relations.Knows(master.Faction))
         {
             return CharacterId.None;
         }
@@ -2315,7 +2315,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return false;
         }
 
-        if (victim.Faction == looker.Faction || Relations.Contains(victim.Faction) && Relations.IsAlly(looker.Faction, victim.Faction))
+        if (victim.Faction == looker.Faction || Relations.Knows(victim.Faction) && Relations.IsAlly(looker.Faction, victim.Faction))
             return true;
 
         return Innocent(looker, attacker, victim);
@@ -2335,13 +2335,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return false;
         }
 
-        if (Relations.Contains(attacker.Faction)
-            && Relations.Factions[attacker.Faction] is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
+        if (Relations.Knows(attacker.Faction)
+            && Relations.Record(attacker.Faction) is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
         {
             return true;
         }
 
-        bool hatesLooker = Relations.Contains(victim.Faction) && Relations.IsHostile(victim.Faction, looker.Faction);
+        bool hatesLooker = Relations.Knows(victim.Faction) && Relations.IsHostile(victim.Faction, looker.Faction);
         return !hatesLooker && victim.Fighter?.IsAnimal != true && victim.NpcClass != FundamentalType.Slave;
     }
 
@@ -2394,7 +2394,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (c.SlaveState == 1
             && (s.Finder == FoeFinder.Territory
-                ? s.Relations.Contains(c.SlaveOwner) && s.Relations.IsAlly(s.Faction, c.SlaveOwner)
+                ? s.Relations.Knows(c.SlaveOwner) && s.Relations.IsAlly(s.Faction, c.SlaveOwner)
                 : !IsEnemy(s.Relations, s.Faction, c.SlaveOwner)))
         {
             return false;
@@ -2426,7 +2426,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // A freed prisoner (Freed, FUN_14079c950's last test, Observed) attacks no one for the relations alone, and is attacked so only by a looker
         // of a faction that is not real or below -30 by default.
         bool hostile = AttacksOnSight(s.Relations, s.Faction, seenAs) && s.Cold is not { Freed: true }
-            && (!c.Freed || s.Relations.Factions[s.Faction] is { } mine && (mine.NotReal || mine.DefaultRelation < FreedHostility));
+            && (!c.Freed || s.Relations.Record(s.Faction) is { } mine && (mine.NotReal || mine.DefaultRelation < FreedHostility));
         bool enemy = hostile || s.War.IsSet && WarEnemy(ref s, c, other.Position);
         bool neutrals = s.Finder == FoeFinder.EnemiesAndNeutrals;
         bool tempEnemy = false;
@@ -2451,7 +2451,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // A contract's employer (Contract_HiredAlly / Contract_DefendPlayerBase assessNeutral, and HiredAlly's assessEnemy for the employer's allies,
         // Verified): TEMP_ALLY, not an enemy.
         bool employerSide = s.Employer >= 0
-            && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
+            && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
         if (employerSide) return false;
 
         // An enemy with diplomatic status is sensed NEUTRAL (Regards): only 21, which takes neutrals too, still finds it.
@@ -2541,8 +2541,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (!war.IsSet || c.Faction == s.Faction) return false;
         if (c.Faction == war.Faction) return true;
 
-        if (!war.Everyone || c.Fighter?.IsAnimal == true || !s.Relations.Contains(c.Faction)
-            || s.Relations.Factions[c.Faction] is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
+        if (!war.Everyone || c.Fighter?.IsAnimal == true || !s.Relations.Knows(c.Faction)
+            || s.Relations.Record(c.Faction) is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
         {
             return false;
         }
@@ -2558,7 +2558,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// Verified): whom ATTACK_ENEMIES_AND_NEUTRALS adds to the enemies.
     /// </summary>
     public static bool IsNeutral(FactionRelations relations, int mine, int theirs) =>
-        relations.Contains(theirs) && !relations.IsAlly(mine, theirs) && !relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
+        relations.Knows(theirs) && !relations.IsAlly(mine, theirs) && !relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
 
     /// <summary>
     /// Whether a looker of faction <paramref name="mine"/> takes a sensed character of <paramref name="theirs"/> for an attack-on-sight target by the
@@ -2567,7 +2567,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// coexistence, docs/game/perception.md). Same faction and allies are never hostile.
     /// </summary>
     public static bool AttacksOnSight(FactionRelations relations, int mine, int theirs) =>
-        relations.Contains(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
+        relations.Knows(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
 
     /// <summary>
     /// Whether the factions are enemies in either direction's coexistence sense: hostile mine to theirs and neither lists the other in
@@ -2575,7 +2575,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// the original's attack on sight reads the looker's side only (<see cref="AttacksOnSight"/>).
     /// </summary>
     public static bool IsEnemy(FactionRelations relations, int mine, int theirs) =>
-        relations.Contains(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs) && !relations.Coexists(theirs, mine);
+        relations.Knows(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs) && !relations.Coexists(theirs, mine);
 
     #endregion
 
@@ -2988,7 +2988,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     internal bool Takes(World world, int slot, CharacterCold cold, int target, CharacterCold targetCold)
     {
-        if (cold.SlaveState == 1 || !Relations.Contains(cold.Faction)) return false;
+        if (cold.SlaveState == 1 || !Relations.Knows(cold.Faction)) return false;
 
         // Asked before the slots hold the character (no tick's Schedule yet): take the table as the next Schedule will.
         if ((uint)slot >= (uint)_slots.Length) Sync(world.Characters);

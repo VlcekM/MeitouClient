@@ -293,7 +293,7 @@ public sealed partial class FixtureRegistry
                 if (!states.TryGetValue(b.Key, out var state)) continue;
 
                 int owner = OwnerNow(data, b, townFaction);
-                if ((uint)owner < (uint)data.Factions.Count && owner != data.PlayerFaction) state.Strings[OwnerKey] = data.Factions[owner].Id;
+                if ((uint)owner < (uint)data.Factions.Count && owner != data.PlayerFaction) state.Strings[OwnerKey] = data.FactionRecord(owner).Id;
             }
         }
     }
@@ -318,7 +318,7 @@ public sealed partial class FixtureRegistry
         bool inside = saved is not null ? saved.Bools.GetValueOrDefault("is inside building") : state?.GetBool("is inside building") ?? false;
         if (!sale || inside || data.Db.Find(p.Building.BuildingId) is not { } record) return null;
         bool destroyed = IsDestroyed(p.Building);
-        float multiplier = data.Db.Find(data.Factions[p.Owner].Id)?.GetFloat("building cost mult", 1) ?? 1;
+        float multiplier = data.Db.Find(data.FactionRecord(p.Owner).Id)?.GetFloat("building cost mult", 1) ?? 1;
         float price = (destroyed ? 0.375f : 1) * BuildingBuildData.From(record).Target * multiplier * 400;
         return float.IsFinite(price) && price >= 0 && price <= int.MaxValue ? (long)price : null;
     }
@@ -493,8 +493,8 @@ public sealed partial class FixtureRegistry
     {
         var town = data.Sites[site];
         int factionIndex = data.FactionOfSite(site);
-        var faction = factionIndex >= 0 ? data.Factions[factionIndex] : null;
-        string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
+        var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
+        string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
         int player = data.PlayerFactionOf(world);
         var players = PlayerOwnedIn(data, site, player);
         var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, players, data.ResidentAdmit(site, player));
@@ -633,7 +633,7 @@ public sealed partial class FixtureRegistry
         if (!_resetBuildings.TryGetValue(building, out var reset)) return;
         int owner = OfBuilding(building).FirstOrDefault()?.Owner ?? reset.Owner;
         if ((uint)owner < (uint)reset.Data.Factions.Count)
-            state.Strings["owner faction ID"] = reset.Data.Factions[owner].Id;
+            state.Strings["owner faction ID"] = reset.Data.FactionRecord(owner).Id;
         else state.Strings.Remove("owner faction ID");
         state.Bools["destroyed"] = IsDestroyed(reset.Building);
     }
@@ -708,7 +708,7 @@ public sealed partial class FixtureRegistry
         }
 
         if (!p.Taken && p.Construction is null) return;
-        state.Strings["owner faction ID"] = p.Data.Factions[p.Owner].Id;
+        state.Strings["owner faction ID"] = p.Data.FactionRecord(p.Owner).Id;
         state.Bools["sell home"] = false;
         state.Bools["is public night"] = false;
 
@@ -718,7 +718,7 @@ public sealed partial class FixtureRegistry
 
         // Each door's owner is the house's (Observed: all 466 doors of five original saves, ShopCounterSold's bought Longhouse among them).
         foreach (var door in OfBuilding(building).Where(f => p.Taken && f.Kind == FixtureKind.Door))
-            state.Strings["owner faction ID" + door.DoorIndex.ToString(CultureInfo.InvariantCulture)] = p.Data.Factions[p.Owner].Id;
+            state.Strings["owner faction ID" + door.DoorIndex.ToString(CultureInfo.InvariantCulture)] = p.Data.FactionRecord(p.Owner).Id;
     }
 
     /// <summary>
@@ -778,7 +778,7 @@ public sealed partial class FixtureRegistry
         if (!_byBuilding.TryGetValue(site.Id, out var list)
             || list.Any(f => f.Kind == FixtureKind.Door) || p.Data.Db.Find(site.Record) is not { } record) return;
         var doors = new List<Fixture>();
-        AddDoors(world, p.Data.Db, record, site.Id, p.Site, p.Owner, p.Data.Factions[p.Owner], site.Position, p.Building.Yaw,
+        AddDoors(world, p.Data.Db, record, site.Id, p.Site, p.Owner, p.Data.FactionRecord(p.Owner), site.Position, p.Building.Yaw,
             p.Building.Resolved?.Placement.Rotation, doors);
         foreach (var door in doors)
         {

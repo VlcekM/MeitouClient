@@ -125,7 +125,7 @@ public sealed class KidnapSystem : ITickSystem, IStateHashed, IDutyGoalOwner
             return false;
 
         var relations = _data.Relations;
-        return c.Faction != faction && !(relations.Contains(faction) && relations.Contains(c.Faction) && relations.IsAlly(faction, c.Faction));
+        return c.Faction != faction && !(relations.Knows(faction) && relations.Knows(c.Faction) && relations.IsAlly(faction, c.Faction));
     }
 
     /// <summary>

@@ -186,8 +186,8 @@ public static class Defection
         cold.RoadPreference = data.RoadPreferenceOf(faction);
         if (cold.Inventory is not { } kit) return;
 
-        string from = data.Factions[old].Id;
-        string to = data.Factions[faction].Id;
+        string from = data.FactionRecord(old).Id;
+        string to = data.FactionRecord(faction).Id;
 
         foreach (var piece in kit.All())
         {

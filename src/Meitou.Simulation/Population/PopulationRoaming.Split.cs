@@ -94,7 +94,7 @@ public sealed partial class PopulationSystem
 
         var relations = _data.Relations;
         bool friend = carrier.Faction == c.Faction
-            || relations.Contains(carrier.Faction) && relations.Contains(c.Faction) && relations.IsAlly(c.Faction, carrier.Faction);
+            || relations.Knows(carrier.Faction) && relations.Knows(c.Faction) && relations.IsAlly(c.Faction, carrier.Faction);
         return !friend;
     }
 

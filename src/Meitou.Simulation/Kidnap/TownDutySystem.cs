@@ -1665,7 +1665,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         Deeds?.Caged(world, g, b);
         Arrests?.Claim(world, g, d.Body, cage);
         if (table.Cold(b) is { IsPlayer: true } body)
-            world.Post($"{world.ShownName(body, ShownPlace.Notice)} has been locked in a cage by {World.ShownName(data.Factions[d.Faction])}");
+            world.Post($"{world.ShownName(body, ShownPlace.Notice)} has been locked in a cage by {World.ShownName(data.FactionRecord(d.Faction))}");
         return End(world, d);
     }
 
@@ -2101,7 +2101,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                 && (gn.Task != (byte)CharacterTask.GoTo || Vector2.Distance(gn.Goal, to) > Dialogue.DialogueSystem.TalkReach))
             TaskStart.Walk(world, g, to, SpeedMode.Walk, RowFor(d), TaskSource.Goal);
 
-        bool enemy = data.Relations.Contains(gc.Faction) && data.Relations.Contains(tc.Faction)
+        bool enemy = data.Relations.Knows(gc.Faction) && data.Relations.Knows(tc.Faction)
                 && AggroSystem.IsEnemy(data.Relations, gc.Faction, tc.Faction);
         world.Defer(new Dialogue.DialogueEvent(d.Member, d.Body, enemy ? IntruderFound : ShooEvent) { Tick = world.Tick + 1 });
 

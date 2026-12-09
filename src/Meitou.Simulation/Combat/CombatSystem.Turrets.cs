@@ -571,10 +571,10 @@ public sealed partial class CombatSystem
             var prev = table.Previous;
             foreach (int o in found)
             {
-                if (o == g || !prev[o].Alive || table.Cold(o) is not { } oc || !relations.Contains(oc.Faction)) continue;
+                if (o == g || !prev[o].Alive || table.Cold(o) is not { } oc || !relations.Knows(oc.Faction)) continue;
                 if (!senses.Holds(table, o, SenseTag.Neutral, out float seen)) continue;
 
-                var faction = relations.Factions[oc.Faction];
+                var faction = relations.Record(oc.Faction);
                 if (!SquadAiRules.ShootsFirstAt(options, (int)faction.FundamentalType, faction.DefaultRelation)) continue;
 
                 float s = Filtered(o, Score(o, TurretFormulas.ShootFirstRange, current) * seen, current);
@@ -597,7 +597,7 @@ public sealed partial class CombatSystem
             {
                 if (o == g || !prev[o].Alive || table.Cold(o) is not { } oc) continue;
 
-                bool hostile = relations.Contains(oc.Faction) && relations.Factions[oc.Faction].DefaultRelation < FactionRelations.HostileThreshold;
+                bool hostile = relations.Knows(oc.Faction) && relations.Record(oc.Faction).DefaultRelation < FactionRelations.HostileThreshold;
                 int their = read[o].TargetSlot;
                 bool attacksFriend = their >= 0 && their < prev.Length && prev[their].Alive
                     && table.Cold(their) is { } victim && victim.Faction == gc.Faction;

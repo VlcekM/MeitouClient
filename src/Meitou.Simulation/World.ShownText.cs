@@ -72,8 +72,8 @@ public sealed partial class World
     /// </summary>
     internal string ShownFaction(int faction, string name)
     {
-        if (!ShownText.Any || EventLog.Relations(this) is not { } relations || !relations.Contains(faction)) return name;
-        var f = relations.Factions[faction];
+        if (!ShownText.Any || EventLog.Relations(this) is not { } relations || !relations.Knows(faction)) return name;
+        var f = relations.Record(faction);
         if (name == f.Name) return ShownText.Record(f.Id, name);
         return Players.Of(faction) is { } played && name == played.FactionName ? ShownText.Name("faction", f.Id, f.Name, name) : name;
     }

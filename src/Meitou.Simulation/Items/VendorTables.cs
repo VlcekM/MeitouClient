@@ -61,7 +61,7 @@ public sealed class VendorTables
         var forbidden = new HashSet<string>(StringComparer.Ordinal);
         if ((uint)faction < (uint)data.Factions.Count)
         {
-            var info = data.Factions[faction];
+            var info = data.FactionRecord(faction);
             if (data.Db.Find(info.Id) is { } record)
                 foreach (var r in record.GetReferences("forbidden items")) forbidden.Add(r.TargetStringId);
             if (TradeCulture.From(data.Db, info.TradeCulture) is { } culture) forbidden.UnionWith(culture.Forbidden);

@@ -509,7 +509,7 @@ public sealed partial class CaptiveSystem
             return;
 
         bool enslaves = world.Players.IsPlayed(squad.Faction) || (uint)squad.Faction < (uint)data.Factions.Count
-                && data.Factions[squad.Faction].AntiSlavery;
+                && data.FactionRecord(squad.Faction).AntiSlavery;
         if (enslaves)
         {
             world.SystemOf<Crime.CrimeSystem>()?.SetPending(world, w, Crime.CrimeCode.Enslaving, cc.Faction, world.Characters.IdOf(c),

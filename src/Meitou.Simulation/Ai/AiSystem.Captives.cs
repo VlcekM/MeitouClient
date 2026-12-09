@@ -101,7 +101,7 @@ public sealed partial class AiSystem
         {
             if (f.Kind != FixtureKind.Cage || f.Site != site || f.Owner < 0 || world.Players.IsPlayed(f.Owner)) continue;
             if (f.Owner != squad.Faction
-                && !(data.Relations.Contains(f.Owner) && data.Relations.Contains(squad.Faction) && data.Relations.IsAlly(squad.Faction, f.Owner)))
+                && !(data.Relations.Knows(f.Owner) && data.Relations.Knows(squad.Faction) && data.Relations.IsAlly(squad.Faction, f.Owner)))
                 continue;
 
             if (FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)

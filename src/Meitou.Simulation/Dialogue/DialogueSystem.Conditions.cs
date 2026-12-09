@@ -116,7 +116,7 @@ public sealed partial class DialogueSystem
         return dc.Condition switch
         {
             1 => Num2(dc, player == mc.Faction ? 100
-                : relations.Contains(mc.Faction) && relations.Contains(player) ? (int)relations.Get(mc.Faction, player) : 0),
+                : relations.Knows(mc.Faction) && relations.Knows(player) ? (int)relations.Get(mc.Faction, player) : 0),
             2 => Num2(dc, side.Money),
             3 => Num2(dc, (int)relations.GlobalTrust(player)),
             11 => Bool(dc, HouseLocked(world, mc)),
@@ -132,11 +132,11 @@ public sealed partial class DialogueSystem
         var relations = _data.Relations;
         switch (dc.Condition)
         {
-            case 1: return Num2(dc, sF == meF ? 100 : relations.Contains(meF) && relations.Contains(sF) ? (int)relations.Get(meF, sF) : 0);
+            case 1: return Num2(dc, sF == meF ? 100 : relations.Knows(meF) && relations.Knows(sF) ? (int)relations.Get(meF, sF) : 0);
             case 2: return Num2(dc, PlayerSide(world, c).Money);
             case 3: return Num2(dc, (int)relations.GlobalTrust(sF));   // S's faction's global trust (FactionRelations +0x18, FUN_140671530)
-            case 24: return Bool(dc, relations.Contains(meF) && relations.Contains(sF) && relations.IsAlly(meF, sF));
-            case 25: return Bool(dc, relations.Contains(meF) && relations.Contains(sF) && relations.IsHostile(meF, sF));
+            case 24: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsAlly(meF, sF));
+            case 25: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsHostile(meF, sF));
             case 36: return Bool(dc, s.IsPlayer || world.Players.Of(sF) is not null);
             default: return Bool(dc, false);
         }

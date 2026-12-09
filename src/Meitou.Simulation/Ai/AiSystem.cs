@@ -1870,7 +1870,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         int faction = world.Characters.Cold(slot)?.Faction ?? -1;
         if (data.IsPlayerFaction(world, owner)) return true;
 
-        return faction >= 0 && Relations.Contains(faction) && Relations.Contains(owner) && Relations.IsAlly(faction, owner);
+        return faction >= 0 && Relations.Knows(faction) && Relations.Knows(owner) && Relations.IsAlly(faction, owner);
     }
 
     /// <summary>
@@ -5234,7 +5234,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     bool IsBarSquad(Squad squad)
     {
         int f = data.FactionOfSite(squad.Town);
-        return PopulationSystem.BarEntries(data.Sites[squad.Town].Town, f >= 0 ? data.Factions[f] : null).Any(e => e.Id == squad.TemplateId);
+        return PopulationSystem.BarEntries(data.Sites[squad.Town].Town, f >= 0 ? data.FactionRecord(f) : null).Any(e => e.Id == squad.TemplateId);
     }
 
     /// <summary>
@@ -5476,8 +5476,8 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
         // A table of a building whose faction is hostile to the squad's is skipped (the table finder's filter, FUN_1408ca670 / FUN_1406b26d0:
         // relation at most -30).
-        bool Hostile(TownBuilding b) => data.Relations.Contains(squad.Faction) && BuildingOwner(world, b, townFaction) is >= 0 and var owner
-            && data.Relations.Contains(owner) && data.Relations.IsHostile(squad.Faction, owner);
+        bool Hostile(TownBuilding b) => data.Relations.Knows(squad.Faction) && BuildingOwner(world, b, townFaction) is >= 0 and var owner
+            && data.Relations.Knows(owner) && data.Relations.IsHostile(squad.Faction, owner);
         var held = new HashSet<(TownBuilding, int)>();
         foreach (var other in world.Squads.All)
         {

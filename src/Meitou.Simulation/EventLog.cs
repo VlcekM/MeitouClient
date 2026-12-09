@@ -78,8 +78,8 @@ public sealed class EventLog
     /// The faction's name, else its index.
     /// </summary>
     public static string FactionName(World world, int faction) =>
-        Relations(world) is { } relations && relations.Contains(faction)
-            ? relations.Factions[faction].Name
+        Relations(world) is { } relations && relations.Knows(faction)
+            ? relations.Record(faction).Name
             : "faction " + faction.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>

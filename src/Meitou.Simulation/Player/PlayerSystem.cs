@@ -91,7 +91,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     /// </summary>
     string? PlayerFactionName(PlayerFaction faction) =>
         faction.FactionName ?? (data is not null && faction.Index >= 0
-                && faction.Index < data.Factions.Count ? data.Factions[faction.Index].Name : null);
+                && faction.Index < data.Factions.Count ? data.FactionRecord(faction.Index).Name : null);
 
     /// <summary>
     /// Renames the faction of <paramref name="seat"/> (<see cref="RenameFactionCommand"/>), cut to <see cref="FactionNameLength"/>.
@@ -108,7 +108,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             world.Post("This faction name already exists");
             return;
         }
-        faction.FactionName = name == data?.Factions[faction.Index].Name ? null : name;
+        faction.FactionName = name == data?.FactionRecord(faction.Index).Name ? null : name;
     }
 
     /// <summary>

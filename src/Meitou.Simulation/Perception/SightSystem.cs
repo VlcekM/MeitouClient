@@ -343,7 +343,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     void BookImposter(World world, int slot, CharacterCold lc, int t, CharacterCold tc)
     {
-        if (data.Relations.Contains(lc.Faction) && data.Relations.Factions[lc.Faction].NotReal) return;
+        if (data.Relations.Knows(lc.Faction) && data.Relations.Record(lc.Faction).NotReal) return;
 
         tc.RecentlyWanted = Crime.CrimeSystem.RecentlyWantedSeconds;
         world.SystemOf<Crime.CrimeSystem>()?.SetPending(world, t, Crime.CrimeCode.UniformTheft, lc.Faction, world.Characters.IdOf(slot),
@@ -355,9 +355,9 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     bool WearsUniformOf(int faction, CharacterCold c)
     {
-        if (c.Inventory is not { } inv || !data.Relations.Contains(faction)) return false;
+        if (c.Inventory is not { } inv || !data.Relations.Knows(faction)) return false;
 
-        string id = data.Factions[faction].Id;
+        string id = data.FactionRecord(faction).Id;
         foreach (var item in inv.Items)
         {
             bool worn = item.Section is not ("shirt" or "boots") && Items.InventoryCommands.IsEquipmentSection(item.Section);
@@ -380,13 +380,13 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// <summary>
     /// The same faction, or allied ones (<c>FUN_1406b2630</c>).
     /// </summary>
-    bool Allied(int a, int b) => a == b || data.Relations.Contains(a) && data.Relations.Contains(b) && data.Relations.IsAlly(a, b);
+    bool Allied(int a, int b) => a == b || data.Relations.Knows(a) && data.Relations.Knows(b) && data.Relations.IsAlly(a, b);
 
     /// <summary>
     /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>).
     /// </summary>
     bool HostilePlayer(World world, CharacterCold lc, CharacterCold tc) =>
-        OfPlayerFaction(world, tc) && data.Relations.Contains(lc.Faction) && data.Relations.Contains(tc.Faction)
+        OfPlayerFaction(world, tc) && data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction)
         && data.Relations.IsHostile(lc.Faction, tc.Faction);
 
     #endregion

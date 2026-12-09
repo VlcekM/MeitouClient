@@ -563,11 +563,11 @@ public sealed partial class DialogueSystem
     bool EnemyNear(World world, int slot, CharacterCold c)
     {
         var table = world.Characters;
-        if (!_data.Relations.Contains(c.Faction)) return false;
+        if (!_data.Relations.Knows(c.Faction)) return false;
         float r = AggroSystem.RangeOf(c, AggroSystem.OutdoorSight);
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (i == slot || !table.Next[i].Alive || table.Cold(i) is not { Medical.Incapacitated: false } o || !_data.Relations.Contains(o.Faction))
+            if (i == slot || !table.Next[i].Alive || table.Cold(i) is not { Medical.Incapacitated: false } o || !_data.Relations.Knows(o.Faction))
                 continue;
             if (_data.Relations.IsHostile(c.Faction, o.Faction)
                 && Vector3.DistanceSquared(table.Next[i].Position, table.Next[slot].Position) <= r * r)

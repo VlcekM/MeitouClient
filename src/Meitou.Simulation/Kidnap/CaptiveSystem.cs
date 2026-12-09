@@ -1021,7 +1021,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     {
         if (c.Fighter is { IsAnimal: true }) return true;
         if (c.NpcClass is FundamentalType.LawEnforcement or FundamentalType.Diplomat) return false;
-        var faction = (uint)watcher.Faction < (uint)data.Factions.Count ? data.Factions[watcher.Faction] : null;
+        var faction = (uint)watcher.Faction < (uint)data.Factions.Count ? data.FactionRecord(watcher.Faction) : null;
         if (faction is not { AllowSlavesWeapons: true } && !CharacterFacts.TargetUnarmed(c)) return false;
 
         string[] clothing = SlaveClothing(watcher.Faction);
@@ -1080,7 +1080,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (OccupantSlot(world, f) is not (>= 0 and var s)) return false;
 
         var occupant = table.IdOf(s);
-        if (data.Relations.Contains(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, table.Cold(s)!.Faction)) return false;
+        if (data.Relations.Knows(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, table.Cold(s)!.Faction)) return false;
         if (Hates(world, cold, occupant)) return false;
 
         return goals.Working(cold.SquadId, asker, GoalTarget.Of(occupant)) == 0;
@@ -1150,7 +1150,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// Whether two factions are allied: the same, or allies in the relations.
     /// </summary>
     internal bool Allied(int a, int b) => a >= 0 && b >= 0
-            && (a == b || data.Relations.Contains(a) && data.Relations.Contains(b) && data.Relations.IsAlly(a, b));
+            && (a == b || data.Relations.Knows(a) && data.Relations.Knows(b) && data.Relations.IsAlly(a, b));
 
     #endregion
 
@@ -1562,7 +1562,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     internal string? CropsToEat(World world, int slot, CharacterCold cold, Blackboard board)
     {
         var town = AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
-        if (town.PlayerTown <= 0 || !data.Relations.Contains(cold.Faction)) return null;
+        if (town.PlayerTown <= 0 || !data.Relations.Knows(cold.Faction)) return null;
 
         int owner = world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
         if (owner < 0 || !AggroSystem.IsEnemy(data.Relations, cold.Faction, owner)) return null;
@@ -1756,7 +1756,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// The records of a faction's <c>slave clothing</c> (none for no faction).
     /// </summary>
     string[] SlaveClothing(int faction) =>
-        (uint)faction < (uint)data.Factions.Count && data.Db.Find(data.Factions[faction].Id) is { } record
+        (uint)faction < (uint)data.Factions.Count && data.Db.Find(data.FactionRecord(faction).Id) is { } record
             ? [.. record.GetReferences("slave clothing").Select(l => l.TargetStringId)]
             : [];
 
@@ -1791,7 +1791,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     /// <summary>
     /// Whether a faction has <c>allow slaves weapons</c> (false for no faction).
     /// </summary>
-    bool AllowsSlavesWeapons(int faction) => (uint)faction < (uint)data.Factions.Count && data.Factions[faction].AllowSlavesWeapons;
+    bool AllowsSlavesWeapons(int faction) => (uint)faction < (uint)data.Factions.Count && data.FactionRecord(faction).AllowSlavesWeapons;
 
     /// <summary>
     /// Where one stripped item goes (<c>FUN_14035aa20</c>, <c>FUN_140343480</c>): the worker's worn backpack first (<b>Verified</b>), else its

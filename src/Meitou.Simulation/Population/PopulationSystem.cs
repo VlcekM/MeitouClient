@@ -546,7 +546,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 ? TownKnowledge.Discovered | TownKnowledge.Explored
                 : d2 < far * far ? TownKnowledge.Discovered : TownKnowledge.None;
             if (flags == TownKnowledge.None) continue;
-            var faction = site.Faction >= 0 && site.Faction < _data.Factions.Count ? _data.Factions[site.Faction] : null;
+            var faction = site.Faction >= 0 && site.Faction < _data.Factions.Count ? _data.FactionRecord(site.Faction) : null;
             if ((flags & TownKnowledge.Explored) != 0 && !player.Camps.Any(c => c.Site == w && (c.Known & TownKnowledge.Explored) != 0))
                 player.Meet(faction is null ? -1 : site.Faction);
 
@@ -1681,7 +1681,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         if (_data.Db.Find(templateId) is not { } record || !SquadFactory.IsTemplate(record)) return null;
 
-        var faction = (uint)squad.Faction < (uint)_data.Factions.Count ? _data.Factions[squad.Faction] : null;
+        var faction = (uint)squad.Faction < (uint)_data.Factions.Count ? _data.FactionRecord(squad.Faction) : null;
         ulong key = Rng.Mix(SeedSalts.PrisonerSquad ^ homeKey ^ (ulong)entry << 48);
         var built = BuildOne(SquadTemplate.From(record), squad.Faction, faction, key, world.Seed, owner.Position);
         return built is null ? null : built with { NearY = owner.NearY };
@@ -1820,7 +1820,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             if (plan.Members.Count == 0) continue;
             int faction = plan.Template.Faction is { } tf && _data.FactionIndex(tf) is var fi and >= 0 ? fi : squad.Faction;
-            string? lookFaction = (uint)faction < (uint)_data.Factions.Count ? _data.Factions[faction].Id : null;
+            string? lookFaction = (uint)faction < (uint)_data.Factions.Count ? _data.FactionRecord(faction).Id : null;
             var members = new List<BuiltMember>();
             foreach (var m in plan.Members)
             {
@@ -2129,7 +2129,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             var replacements = record.GetReferences("unique replacement spawn");
             if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is null) continue;
             string replacement = replacements[0].TargetStringId;
-            string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.Factions[built.Faction].Id : null;
+            string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.FactionRecord(built.Faction).Id : null;
             var look = member.Plan.IsAnimal
                 ? member.Appearance
                 : _data.Appearances?.Create(replacement, faction,
@@ -2227,7 +2227,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             }
             else if (!cold.CarriedBy.IsNone && table.TryResolveNext(cold.CarriedBy, out int carrierSlot) && table.Cold(carrierSlot) is { } carrier)
             {
-                bool friend = carrier.Faction == cold.Faction || relations.Contains(carrier.Faction) && relations.Contains(cold.Faction)
+                bool friend = carrier.Faction == cold.Faction || relations.Knows(carrier.Faction) && relations.Knows(cold.Faction)
                     && relations.IsAlly(cold.Faction, carrier.Faction);
                 if (e.State == UniqueState.Alive && !friend) uniques.Captured(recordId, carrier.IsPlayer);
             }
@@ -2252,7 +2252,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (town.IsNone) return false;
         int owner = town.Owner(world, _data);
         var relations = _data.Relations;
-        if (owner == cold.Faction || owner >= 0 && relations.Contains(owner) && relations.Contains(cold.Faction)
+        if (owner == cold.Faction || owner >= 0 && relations.Knows(owner) && relations.Knows(cold.Faction)
             && relations.IsAlly(owner, cold.Faction))
             return true;
 

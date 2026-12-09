@@ -73,7 +73,7 @@ static class SightCrimes
             : town.Site >= 0 && town.Site < data.SiteFactions.Count
                 ? data.SiteFactions[town.Site]
                 : world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
-        bool banditTown = data.Relations.Contains(owner) && data.Relations.Factions[owner].FundamentalType == FundamentalType.Bandit;
+        bool banditTown = data.Relations.Knows(owner) && data.Relations.Record(owner).FundamentalType == FundamentalType.Bandit;
         return banditTown && lc.Faction == owner || arrest.Crimes.IsPoliceLike(world, lc);
     }
 
@@ -92,7 +92,7 @@ static class SightCrimes
         if (talk.EnemyMemory(world, w, t) is var memory and not 0) return memory > 0;
 
         var relations = data.Relations;
-        return relations.Contains(lc.Faction) && relations.Contains(tc.Faction)
+        return relations.Knows(lc.Faction) && relations.Knows(tc.Faction)
             && Aggro.AggroSystem.IsEnemy(relations, lc.Faction, tc.Faction);
     }
 
@@ -105,7 +105,7 @@ static class SightCrimes
     static bool Slaves(World world, DialogueSystem talk, PopulationData data, int w, CharacterCold lc, int t, CharacterCold tc)
     {
         if (SquadRegistry.IsAnimal(lc) || world.Players.IsPlayed(lc.Faction) || tc.IsImprisoned) return false;
-        if (!data.Relations.Contains(lc.Faction) || data.Factions[lc.Faction].AntiSlavery) return false;
+        if (!data.Relations.Knows(lc.Faction) || data.FactionRecord(lc.Faction).AntiSlavery) return false;
         if (world.SystemOf<ArrestSystem>() is not { } arrest) return false;
 
         bool ownOrNone = tc.SlaveOwner < 0 || tc.SlaveOwner == lc.Faction;

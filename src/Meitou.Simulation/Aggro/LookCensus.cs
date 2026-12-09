@@ -85,7 +85,7 @@ sealed class LookCensus
             if (pc.InCombat) FighterSlots.Add(i);
         }
 
-        if (table.Cold(i) is { Medical: not null } c && relations.Contains(c.Faction))
+        if (table.Cold(i) is { Medical: not null } c && relations.Knows(c.Faction))
         {
             _present[c.Faction] = true;
             if ((c.Orders & CharacterOrders.Sneak) != 0 && !c.Medical.Incapacitated)

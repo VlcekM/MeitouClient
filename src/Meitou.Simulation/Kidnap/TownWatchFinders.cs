@@ -203,7 +203,7 @@ internal sealed class TownWatchFinders(PopulationData data)
     bool Neutral(CharacterCold cold, CharacterCold c)
     {
         if (c.Faction == cold.Faction) return false;
-        if (!data.Relations.Contains(cold.Faction) || !data.Relations.Contains(c.Faction)) return true;
+        if (!data.Relations.Knows(cold.Faction) || !data.Relations.Knows(c.Faction)) return true;
         return !data.Relations.IsAlly(cold.Faction, c.Faction) && !AggroSystem.IsEnemy(data.Relations, cold.Faction, c.Faction);
     }
 

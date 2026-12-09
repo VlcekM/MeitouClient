@@ -121,7 +121,7 @@ public static class CharacterFacts
     /// reading of the original's enemy test (docs/game/ui-input.md "Context menu verbs").
     /// </summary>
     public static bool HostileToPlayer(FactionRelations? relations, int player, int faction, bool fightsPlayer) =>
-        fightsPlayer || relations is null || player < 0 || !relations.Contains(faction) || relations.IsHostile(player, faction);
+        fightsPlayer || relations is null || player < 0 || !relations.Knows(faction) || relations.IsHostile(player, faction);
 
     /// <summary>
     /// The "getting up" byte (<c>Character</c> <c>+0x278</c>): set while the character rises from a knock-down

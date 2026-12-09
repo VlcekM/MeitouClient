@@ -391,7 +391,7 @@ public sealed partial class FirstAidSystem
         bool healAll = cold.IsPlayer && (options & SquadAi.HealAll) != 0, healNeutrals = healAll || cold.IsPlayer
                 && (options & SquadAi.HealNeutrals) != 0;
         bool healCarried = !cold.IsPlayer || (options & SquadAi.SkipCarried) == 0;
-        bool heals = Relations is { } rel && rel.Contains(cold.Faction) && rel.Factions[cold.Faction].HealsStrangers;
+        bool heals = Relations is { } rel && rel.Knows(cold.Faction) && rel.Record(cold.Faction).HealsStrangers;
         float range = AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight), range2 = range * range;
 
         // the range gate first in both passes: it is the cheapest test and drops nearly every character of the big save before the path, ally and
@@ -641,7 +641,7 @@ public sealed partial class FirstAidSystem
 
             bool enemy = EnemyOf(world, i, s);
             if (enemy && !healAll) continue;
-            if (Relations is { } r2 && r2.Contains(other.Faction) && r2.Factions[other.Faction].NotReal) continue;
+            if (Relations is { } r2 && r2.Knows(other.Faction) && r2.Record(other.Faction).NotReal) continue;
             bool down = other.Medical!.Incapacitated || !other.CarriedBy.IsNone;
             if (Allied(world, i, s) && !down && !other.IsImprisoned) continue;   // sensed as an ally only: pass 1's
             bool ok;

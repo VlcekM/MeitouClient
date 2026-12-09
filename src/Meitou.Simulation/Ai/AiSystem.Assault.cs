@@ -62,7 +62,7 @@ public sealed partial class AiSystem
 
             // Allies by faction are left out of the choice, a slave never is.
             if (c.SlaveState != 1 && (c.Faction == me.Faction
-                || Relations.Contains(c.Faction) && Relations.Contains(me.Faction) && Relations.IsAlly(me.Faction, c.Faction)))
+                || Relations.Knows(c.Faction) && Relations.Knows(me.Faction) && Relations.IsAlly(me.Faction, c.Faction)))
                 continue;
 
             if (PursuitSystem.PathImpossible(me, m, world.Tick) || TargetScore.SparesSlave(me, c)) continue;
