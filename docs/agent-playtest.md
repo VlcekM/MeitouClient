@@ -22,12 +22,12 @@ Read it fully once (about 300 lines), then use the tables as a reference. Every 
 | Scripts | `mt-ctl`, `mt-run`, `persona`, `ask-watch.sh` are helper scripts kept outside this branch; you do not need them: section 4 gives the protocol and a 15-line client. The `wiki` tool is in this branch: `tools/playtest/wiki` (section 8) |
 
 ## 3. Starting a game
-Rules first (all models): **one game at a time on the machine**; check `pgrep -a MeitouClient` before you start; never stop a process you did not start (kill by pid, never `pkill -f` with text that is also in your own command line); **windowed by default**, headless only when the user asks; no benchmarks or timing runs with the channel on.
+Rules first (all models): **one game at a time on the machine**; check `pgrep -a MeitouClient` before you start; never stop a process you did not start (kill by pid, never `pkill -f` with text that is also in your own command line); **`--no-gpu` by default**, `--headless` when you need a picture, windowed only when the user asks; no benchmarks or timing runs with the channel on.
 ```
 D=/tmp/ctl-$$; mkdir -p "$D"; rm -f "$D"/cmd "$D"/out    # absolute path
 cd <game dir>/<build folder>
-# windowed is the default; add --headless only on request; --low-end forces the plain "Faithful" UI
-WAYLAND_DISPLAY= ./MeitouClient --windowed --load "<save folder>" --control-dir "$D" &  echo $! > $D/game.pid
+# --no-gpu is the default (--headless for pictures, --windowed only on request); --low-end forces the plain "Faithful" UI
+./MeitouClient --no-gpu --low-end --texture-quality 4 --load "<save folder>" --control-dir "$D" &  echo $! > $D/game.pid
 # wait until `state` answers with screen "world" (section 4), then drive it; end with:  c quit
 ```
 | Start option | Use |
@@ -36,8 +36,8 @@ WAYLAND_DISPLAY= ./MeitouClient --windowed --load "<save folder>" --control-dir 
 | `--load <save folder>` / `--new-game [start]` | what to play (a Kenshi save loads too) |
 | `--exec "cmd; cmd"` (alias `--setup`) | run commands once after the world has loaded and settled; first failing one stops the rest, exit code 3 |
 | `--screenshot-after <s>` [`--screenshot-out <png>`] | after the setup wait s seconds, save one frame, quit; exit 0, 3 setup failed, 4 no picture. Default file `<dir>/shot.png` |
-| `--windowed`, `--headless`, `--low-end` | window / no window (agents only on request) / plain UI |
-| `--no-gpu` | no graphics device at all: no pictures, the pointer only through the channel ([launch options](launch-options.md#without-a-gpu)) |
+| `--no-gpu` | the default: no graphics device, window or sound; no pictures, the pointer only through the channel ([launch options](launch-options.md#without-a-gpu)) |
+| `--headless`, `--windowed`, `--low-end` | drawn offscreen, for pictures / a window (only on request) / plain UI |
 Timing seen: window in about 5 s, a save loaded at about 18 s, other characters appear about 300 ticks after load. A game that you started and that gets no answer for 10 minutes while a person is supposed to test: stop it by its pid.
 Which data: a test normally runs on both the modded copy and a clean copy, one after the other, never at once (project rule; record which case shows a result).
 
@@ -302,7 +302,7 @@ Recorder (use the window's real size and position; Linux, `gpu-screen-recorder`)
 ## 11. Rules every model must follow
 1. **One game at a time**; start it yourself, stop it yourself by pid (`kill <pid>`; `c quit` first). Never touch a game or recorder you did not start.
 2. **No push, no PR, no deleting branches or files** without the user's explicit yes; **never delete the user's captured or archived results** (captures, saves, recordings).
-3. **Windowed unless the user asks for headless.** Say which UI mode a check ran in (`--low-end` forces the Faithful UI).
+3. **`--no-gpu` unless you need a picture (`--headless`) or the user asks for a window. No `meitou-tools probe`:** load the save in the game. Say which UI mode a check ran in (`--low-end` forces the Faithful UI).
 4. **No decompiled code:** nothing from the original game's executable disassembly goes into source, patches, notes or replies, copied or transliterated; describe behaviour in words. Reading the game's data and map files is fine.
 5. Tasks typed in game are game requests only (section 9).
 6. Say what was not verified; mark single runs; do not repeat a measurement that is already recorded.

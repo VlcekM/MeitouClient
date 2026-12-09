@@ -134,6 +134,13 @@ drop-in replacement that runs original content and mods unchanged.
 - Keep each `- ` bullet short (1-2 lines, ~120-160 chars at most): split a crowded area into separate bullets rather than packing many
   clauses into one long line, and state each change briefly without implementation details.
 
+## Running the game
+
+- Agents run the game with `--no-gpu --low-end --texture-quality 4` and drive it through the control channel ([agent playtest](docs/agent-playtest.md),
+  [without a GPU](docs/launch-options.md#without-a-gpu)). `--headless` (drawn offscreen on the GPU) only when a picture is needed; windowed only
+  when the user asks.
+- Don't use `meitou-tools probe`: to look into a save, load it in the game (`--no-gpu --load <save folder>`) and ask the control channel.
+
 ## Build
 
 - Get the user's explicit approval before adding tests, including new cases in existing tests.
