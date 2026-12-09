@@ -407,6 +407,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             case MoveBuilding move:
                 RelocateSite(world, move);
                 break;
+            case DebugPlacePlayerBuildings editorPlace:
+                PlaceEditorSites(world, editorPlace);
+                break;
+            case DebugRemovePlayerBuilding editorRemove:
+                RemoveEditorSite(world, editorRemove);
+                break;
             default:
                 ApplySetting(world, command);
                 break;
@@ -479,6 +485,53 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
         Settle(world, placed);
         return sites;
+    }
+
+    /// <summary>
+    /// Level editor placements inside a player outpost or owned building (<see cref="DebugPlacePlayerBuildings"/>): creates each valid plan as a
+    /// standing complete player site with no research, material or town-block gates and no build order, then settles towns and wall joins.
+    /// </summary>
+    void PlaceEditorSites(World world, DebugPlacePlayerBuildings place)
+    {
+        if (world.Player.Faction < 0) return;
+
+        var placed = new List<BuildSite>(place.Plans.Count);
+        foreach (var plan in place.Plans)
+        {
+            if (!float.IsFinite(plan.Position.X) || !float.IsFinite(plan.Position.Y) || !float.IsFinite(plan.Position.Z)) continue;
+            if (Data(plan.Record) is not { } data) continue;
+
+            placed.Add(NewSite(world, plan, data, complete: true));
+        }
+
+        Settle(world, placed);
+    }
+
+    /// <summary>
+    /// Level editor right-click clear on a player-built site (<see cref="DebugRemovePlayerBuilding"/>): removes the site and all nested children
+    /// (furniture, mounted turrets) at once without material refunds or mounted-building refusals.
+    /// </summary>
+    void RemoveEditorSite(World world, DebugRemovePlayerBuilding remove)
+    {
+        var reg = world.Buildings;
+        if (Root(reg, reg.Find(remove.Site)) is not { LevelPlacement: null } doomed || doomed.Owner != world.Player.Faction) return;
+
+        var pending = new Queue<BuildSite>();
+        var toRemove = new List<BuildSite>();
+        var seen = new HashSet<string>(StringComparer.Ordinal) { doomed.Id };
+        pending.Enqueue(doomed);
+        while (pending.Count > 0)
+        {
+            var current = pending.Dequeue();
+            toRemove.Add(current);
+            foreach (var child in reg.All)
+            {
+                if (child.Container == current.Id && seen.Add(child.Id)) pending.Enqueue(child);
+            }
+        }
+
+        for (int i = toRemove.Count - 1; i >= 0; i--) Remove(world, toRemove[i]);
+        reg.Touch();
     }
 
     /// <summary>

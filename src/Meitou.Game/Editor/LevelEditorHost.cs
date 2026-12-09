@@ -4,6 +4,7 @@ using Meitou.Game.Building;
 using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Objects;
 using Meitou.Simulation;
+using Meitou.Simulation.Construction;
 
 namespace Meitou.Game.Editor;
 
@@ -54,6 +55,7 @@ sealed class LevelEditorHost(GameHost host)
             return LevelEdits.Added;
         },
         Clear = LevelClear,
+        ClearPlayerBuilding = LevelClearPlayerBuilding,
         IsCleared = key => ReferenceEquals(_levelEditsWorld, host.Session.World) && LevelEdits.IsCleared(key),
         Save = LevelSave,
     };
@@ -159,20 +161,130 @@ sealed class LevelEditorHost(GameHost host)
     internal string? PlaceInterior, PlaceExterior;
 
     /// <summary>
-    /// Places the confirmed ghosts as level buildings: each an edit with its ground height and layouts, applied to the level data, the world and
-    /// its town.
+    /// Places the confirmed ghosts: inside a player outpost or player-owned building they become completed player sites (matching original Kenshi's
+    /// level editor, docs/game/level-editor.md); elsewhere they are added as level buildings applied to the level data, world and static town.
     /// </summary>
     internal void LevelPlace(IReadOnlyList<QueuedGhost> ghosts)
     {
         if (host.Scene.Objects is not { } objects) return;
         LevelEditsFollowWorld();
-        var townBuilder = MakeTownBuilder(objects);
+        List<PlannedBuilding>? playerPlans = null;
+        TownBuildingBuilder? townBuilder = null;
+        bool checkPlayerOutpost = PlaceInterior is null && PlaceExterior is null;
         foreach (var ghost in ghosts)
         {
+            if (checkPlayerOutpost && IsPlayerOutpostTarget(ghost))
+            {
+                playerPlans ??= [];
+                playerPlans.Add(new PlannedBuilding(ghost.Building.Id, ghost.Position, ghost.Rotation, ghost.Floor, ghost.Parent,
+                    host.Player.Build.BoundsSizeOf(ghost.Building), ghost.Outside));
+                continue;
+            }
+
+            townBuilder ??= MakeTownBuilder(objects);
             var placement = LevelEdits.Add(ghost.Building.Id, ghost.Position, ghost.Rotation,
                 host.Gpu.Terrain.HeightAt(ghost.Position.X, ghost.Position.Z), objects.Levels, PlaceInterior, PlaceExterior);
             ApplyPlaced(objects, placement, ghost.Building.PathMode, townBuilder);
         }
+
+        if (playerPlans is { Count: > 0 })
+            host.Session.World.Commands.Enqueue(new DebugPlacePlayerBuildings(playerPlans) { Tick = host.Session.World.Tick });
+    }
+
+    /// <summary>
+    /// Whether a level-editor ghost belongs to the player: parented inside a player-owned building (site, purchased town house, or player-faction
+    /// level building), or standing outdoors inside a player outpost whose centre is closer than any containing non-nest static town (mirroring
+    /// <see cref="ConstructionSystem"/>'s closest-containing-town rule on the host snapshot).
+    /// </summary>
+    bool IsPlayerOutpostTarget(QueuedGhost ghost)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        int playerFaction = host.Session.World.Player.Faction;
+        if (playerFaction < 0) return false;
+
+        if (ghost.Parent is { } parent)
+            return IsPlayerOwnedParent(snapshot, playerFaction, parent, ghost.Position);
+
+        float bestPlayerDist = float.MaxValue;
+        foreach (var outpost in snapshot.Outposts)
+        {
+            float d = ConstructionSystem.DistanceXz(outpost.Position, ghost.Position);
+            if (d <= outpost.Radius && d < bestPlayerDist) bestPlayerDist = d;
+        }
+
+        if (bestPlayerDist == float.MaxValue) return false;
+
+        if (host.PopData?.Sites is { } sites)
+        {
+            foreach (var site in sites)
+            {
+                if (site.Town.Type is Data.Gameplay.TownType.Nest or Data.Gameplay.TownType.NestMarker) continue;
+                float d = ConstructionSystem.DistanceXz(site.Position, ghost.Position);
+                if (d <= site.Town.Radius && d < bestPlayerDist) return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="parent"/> names a building owned by the player's faction: a player-built site, a purchased town house (whose
+    /// <see cref="WorldSnapshot.OwnedTownBuildings"/> entry is zone-qualified while the ghost names the bare instance id), or a level building whose
+    /// owning faction is the player's.
+    /// </summary>
+    bool IsPlayerOwnedParent(WorldSnapshot snapshot, int playerFaction, string parent, System.Numerics.Vector3 near)
+    {
+        foreach (var b in snapshot.Buildings)
+            if (b.Id == parent && b.Owner == playerFaction) return true;
+
+        var zone = WorldLayout.ZoneOf(near.X, near.Z);
+        if (snapshot.OwnedTownBuildings.Contains(parent) || snapshot.OwnedTownBuildings.Contains(BuildingKey.Of(zone, parent)))
+            return true;
+
+        if (host.PopData is not { } pop) return false;
+
+        string playerFactionId = playerFaction < pop.Factions.Count ? pop.Factions[playerFaction].Id : "";
+        string? nearestKey = null;
+        string? nearestOwner = null;
+        float bestDist = float.MaxValue;
+        foreach (var site in pop.Sites)
+        {
+            string? townOwner = site.Index < pop.SiteFactions.Count && pop.SiteFactions[site.Index] is >= 0 and var f && f < pop.Factions.Count
+                ? pop.Factions[f].Id : null;
+            foreach (var b in site.Buildings)
+            {
+                if (b.InstanceId != parent) continue;
+                float d = ConstructionSystem.DistanceXz(b.Position, near);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    nearestKey = b.Key;
+                    nearestOwner = b.OwnerFactionId ?? townOwner;
+                }
+            }
+        }
+
+        return nearestKey is not null
+            && (snapshot.OwnedTownBuildings.Contains(nearestKey)
+                || (playerFactionId.Length > 0 && nearestOwner == playerFactionId));
+    }
+
+    /// <summary>
+    /// Clears a player-built site (non-level placement) right-clicked in the level editor; false if it is not a player-built site.
+    /// </summary>
+    internal bool LevelClearPlayerBuilding(string siteId)
+    {
+        int playerFaction = host.Session.World.Player.Faction;
+        foreach (var b in host.Session.CurrentSnapshot.Buildings)
+        {
+            if (b.Id == siteId && b.LevelPlacement is null && b.Owner == playerFaction)
+            {
+                host.Session.World.Commands.Enqueue(new DebugRemovePlayerBuilding(siteId) { Tick = host.Session.World.Tick });
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
