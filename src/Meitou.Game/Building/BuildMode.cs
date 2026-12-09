@@ -34,6 +34,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     const float MaxLift = 1000;
     /// <summary>
+    /// Mouse adjustment per pixel: height in world units and the terrain tilt factor (engine choices).
+    /// </summary>
+    const float MouseLiftPerPixel = 0.25f, MouseTiltPerPixel = 0.005f;
+    /// <summary>
     /// How far below the ceiling a <c>ceiling placement</c> ghost's origin hangs (docs/game/buildings-production.md "Placement": 1 below the upward
     /// ray's hit).
     /// </summary>
@@ -799,29 +803,7 @@ sealed class BuildMode(PlayerInterface player)
             return;
         }
 
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        float dt = _buildClock == 0 ? 0 : (float)Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(_buildClock, now).TotalSeconds, 0.1);
-        _buildClock = now;
-        float Held(InputAction plus, InputAction minus) => (BuildHeld(plus) ? 1f : 0f) - (BuildHeld(minus) ? 1f : 0f);
-        float rotateKeys = Held(InputAction.BuildRotateRight, InputAction.BuildRotateLeft);
-        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(player.SlowModifier);
-        float speedScale = precision ? BuildGizmo.PrecisionScale : 1f;
-
-        if (!Gizmo.HasSelection || CurrentBuilding() is not null)
-            _ghostYaw += rotateKeys * RotateDegreesPerSecond * speedScale * MathF.PI / 180 * dt;
-
-        // The height keys (FUN_1404d5420): up goes by at most the up margin, and when it cannot (or is not held) down goes by at most the down
-        // margin.
-        float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
-        if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) _ghostLift += MathF.Min(lift, _ghostMargins.Up);
-        else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) _ghostLift -= MathF.Min(lift, _ghostMargins.Down);
-        if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
-
-        float tiltKeys = Held(InputAction.BuildTiltIncrease, InputAction.BuildTiltDecrease);
-        _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
-
-        Gizmo.Update(this, dt, player.SlowModifier, player.PointerPanel.PointerOverUi,
-            CurrentBuilding() is null ? rotateKeys : 0f);
+        bool precision = UpdateControls();
 
         Ghost = null;
         _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
@@ -864,6 +846,47 @@ sealed class BuildMode(PlayerInterface player)
             : WallPieces.FirstOrDefault(p => p.Failure != PlacementFailure.None) is { Piece.Data: not null } bad
                 ? PlacementCheck.Message(bad.Failure, bad.Refusal) : null;
         ShowGhosts();
+    }
+
+    /// <summary>
+    /// The held build keys turn, raise and tilt the ghost at their documented speeds, then update the gizmo; returns whether precision is active.
+    /// </summary>
+    bool UpdateControls()
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        float dt = _buildClock == 0 ? 0 : (float)Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(_buildClock, now).TotalSeconds, 0.1);
+        _buildClock = now;
+        float Held(InputAction plus, InputAction minus) => (BuildHeld(plus) ? 1f : 0f) - (BuildHeld(minus) ? 1f : 0f);
+        float rotateKeys = Held(InputAction.BuildRotateRight, InputAction.BuildRotateLeft);
+        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(player.SlowModifier);
+        float speedScale = precision ? BuildGizmo.PrecisionScale : 1f;
+
+        if (!Gizmo.HasSelection || CurrentBuilding() is not null)
+            _ghostYaw += rotateKeys * RotateDegreesPerSecond * speedScale * MathF.PI / 180 * dt;
+
+        // The height keys (FUN_1404d5420): up goes by at most the up margin, and when it cannot (or is not held) down goes by at most the down
+        // margin.
+        float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
+        if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) MoveGhost(lift);
+        else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) MoveGhost(-lift);
+        if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
+
+        float tiltKeys = Held(InputAction.BuildTiltIncrease, InputAction.BuildTiltDecrease);
+        _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
+
+        Gizmo.Update(this, dt, player.SlowModifier, player.PointerPanel.PointerOverUi,
+            CurrentBuilding() is null ? rotateKeys : 0f);
+        return precision;
+    }
+
+    /// <summary>
+    /// Moves the ghost within its remaining vertical margins, consuming them so several mouse events before a frame cannot pass the limit.
+    /// </summary>
+    void MoveGhost(float lift)
+    {
+        float step = Math.Clamp(lift, -MathF.Max(0, _ghostMargins.Down), MathF.Max(0, _ghostMargins.Up));
+        _ghostLift += step;
+        _ghostMargins = new(_ghostMargins.Down + step, _ghostMargins.Up - step);
     }
 
     /// <summary>
@@ -1576,6 +1599,30 @@ sealed class BuildMode(PlayerInterface player)
     #region Mouse
 
     /// <summary>
+    /// A held ghost over the world may take mouse movement for height or slope; windows, text fields and pointer captures keep their input.
+    /// </summary>
+    internal bool MouseAdjustmentAvailable => Active && Ghost is not null && !PlaceDragging && !Gizmo.Dragging
+        && player.UiVisible && !player.TitleOpen && !player.UiEditing
+        && !player.ModalOpen && !player.UiCapturesPointer && !player.OverHud(player.Mouse);
+
+    /// <summary>
+    /// Vertical mouse movement raises or lowers the ghost with Alt, or changes its terrain tilt factor with Ctrl. Up increases either value;
+    /// Shift slows both by the height keys' slow factor; Meitou's precision toggle also slows them. Alt takes precedence when both modifiers are held.
+    /// </summary>
+    internal void MoveWithMouse(float dy, bool height, bool slow)
+    {
+        if (!MouseAdjustmentAvailable) return;
+
+        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(slow);
+        float speedScale = slow ? SlowMove / MoveUnitsPerSecond
+            : precision ? BuildGizmo.PrecisionScale
+            : 1;
+        float movement = -dy * speedScale;
+        if (height) MoveGhost(movement * MouseLiftPerPixel);
+        else _ghostTilt = Math.Clamp(_ghostTilt + movement * MouseTiltPerPixel, 0, 1);
+    }
+
+    /// <summary>
     /// A left press in the world during build mode: starts a click-and-drag placement (quick release places at the current yaw; dragging rotates the
     /// building smoothly around its locked anchor before placing on release). In Meitou mode when no building is actively held, clicking a queued
     /// ghost or already-placed player furniture selects it for the translation gizmo.
@@ -1983,7 +2030,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// The Commands box (<c>FUN_1404d7d90</c>, <b>Verified</b>, the key strings read from the exe's data): per line a label in the dark tag, a space
     /// and the value in the light tag, the lines joined by line breaks; the last reads "Press [Confirm] when finished". The texts are the original's,
-    /// not Meitou's bindings (Space also places, Escape leaves build mode).
+    /// not Meitou's bindings (Space also places, Escape leaves build mode); the height and slope values also list Meitou's mouse controls.
     /// </summary>
     static string BuildCommandsText()
     {
@@ -1991,8 +2038,9 @@ sealed class BuildMode(PlayerInterface player)
         static string Row(string label, string value) => labelColour + Loc.Tr(label) + valueColour + " " + value;
         return string.Join('\n',
             Row("Place Building:", Loc.Tr("Left-Click")), Row("Clear Building:", Loc.Tr("Right-Click")),
-            Row("Rotate:", Loc.Tr("{1} or {2} keys", "<>", ",.")), Row("Change Height:", Loc.Tr("{1} and {2}", "+", "-")),
-            Row("Change Slope:", Loc.Tr("{1} and {2}", "[", "]")), Row("Undo:", Loc.Tr("Backspace")), Row("Cancel All:", Loc.Tr("Esc")),
+            Row("Rotate:", Loc.Tr("{1} or {2} keys", "<>", ",.")), Row("Change Height:", Loc.Tr("{1} and {2}", "+ / Alt+↑", "- / Alt+↓")),
+            Row("Change Slope:", Loc.Tr("{1} and {2}", "[ / Ctrl+↓", "] / Ctrl+↑")),
+            Row("Undo:", Loc.Tr("Backspace")), Row("Cancel All:", Loc.Tr("Esc")),
             labelColour + Loc.Tr("Press") + " " + valueColour + "[" + Loc.Tr("Confirm") + "]" + labelColour + " " + Loc.Tr("when finished"));
     }
 

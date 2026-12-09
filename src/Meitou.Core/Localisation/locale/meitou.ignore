@@ -1190,3 +1190,9 @@ Extra Inventory Sections Plugin
 Go Prone
 Guild Escort Contracts
 SHIFT
+
+# Build controls: key combinations and direction symbols, without translatable words.
++ / Alt+↑
+- / Alt+↓
+[ / Ctrl+↓
+] / Ctrl+↑
