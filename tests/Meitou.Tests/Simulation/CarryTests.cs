@@ -199,6 +199,87 @@ public class CarryTests
         Assert.False(rig.Body(awake).Incapacitated, "a friendly put-down knocks no one out");
     }
 
+    [Fact]
+    public void A_mods_lift_filter_lets_the_player_lift_a_standing_stranger_the_game_does_not()
+    {
+        // Without a dialogue system nobody regards the carrier as friendly, so the game refuses the lift of the standing stranger.
+        foreach (bool filtered in new[] { false, true })
+        {
+            using var rig = new Rig();
+            var carrier = rig.Add(1000, 2000);
+            var slave = rig.Add(1050, 2000, player: false, squad: 1, faction: 1);
+            bool Keeps(SimWorld world, int c, int b, bool liftable) => liftable || world.Characters.Cold(c) is { IsPlayer: true } && b == slave.Slot;
+            if (filtered) rig.Carry.Extensions = Filters(Keeps);
+            rig.World.RunTick();
+
+            Assert.Equal(filtered, rig.World.LiftOffered(carrier, slave, false));
+
+            rig.Say(new PickUpOrder([carrier], slave) { Tick = rig.World.Tick });
+            rig.World.RunTicks(300);
+
+            Assert.Equal(filtered ? carrier : CharacterId.None, rig.Cold(slave).CarriedBy);
+            Assert.Equal(filtered, rig.Cold(slave).CarriedAwake);
+        }
+    }
+
+    [Fact]
+    public void A_lift_filter_that_refuses_keeps_a_body_down_and_one_that_throws_keeps_the_games_answer()
+    {
+        foreach (bool throws in new[] { false, true })
+        {
+            using var rig = new Rig();
+            var carrier = rig.Add(1000, 2000);
+            var body = rig.Add(1050, 2000, player: false, squad: 1, faction: 1);
+            rig.Body(body).KnockOut(10000);
+            rig.Carry.Extensions = throws ? Filters(Throws) : Filters(Refuses);
+            rig.World.RunTick();
+
+            Assert.Equal(throws, rig.World.LiftOffered(carrier, body, true));
+
+            rig.Say(new PickUpOrder([carrier], body) { Tick = rig.World.Tick });
+            rig.World.RunTicks(300);
+
+            Assert.Equal(throws ? carrier : CharacterId.None, rig.Cold(body).CarriedBy);
+        }
+
+        static bool Refuses(SimWorld world, int carrier, int body, bool liftable) => false;
+        static bool Throws(SimWorld world, int carrier, int body, bool liftable) => throw new InvalidOperationException("a faulty filter");
+    }
+
+    [Fact]
+    public void Lift_filters_run_in_load_order_each_handed_the_answer_before_it()
+    {
+        using var rig = new Rig();
+        var carrier = rig.Add(1000, 2000);
+        var stranger = rig.Add(1050, 2000, player: false, squad: 1, faction: 1);
+        var seen = new List<bool>();
+        bool Allows(SimWorld world, int c, int b, bool liftable)
+        {
+            seen.Add(liftable);
+            return true;
+        }
+        bool Refuses(SimWorld world, int c, int b, bool liftable)
+        {
+            seen.Add(liftable);
+            return false;
+        }
+        rig.Carry.Extensions = Filters(Allows, Refuses);
+        rig.World.RunTick();
+
+        Assert.False(rig.World.LiftOffered(carrier, stranger, false));
+        Assert.Equal(new[] { false, true }, seen);
+    }
+
+    /// <summary>
+    /// What a code mod adds when it registers <paramref name="filters"/>, in that order.
+    /// </summary>
+    static SimulationExtensions Filters(params LiftFilter[] filters)
+    {
+        var extensions = new SimulationExtensions();
+        foreach (var filter in filters) extensions.LiftFilters.Add(new ModLiftFilter("lift.test", filter));
+        return extensions;
+    }
+
     // ------------------------------------------------------------------ looting
 
     static ItemInstance Item(string record, int w, int h, int quantity = 1, bool stack = false) =>
