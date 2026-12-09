@@ -52,7 +52,7 @@ public enum GraphicsTab
 }
 
 /// <summary>
-/// On the class of an object given to <see cref="ModContext.AddSettings"/>: the Graphics tab of every setting of it that names none
+/// On the class of an object given to <c>ModContext.AddSettings</c>: the Graphics tab of every setting of it that names none
 /// (<see cref="SettingAttribute.Tab"/>).
 /// </summary>
 [AttributeUsage(AttributeTargets.Class)]

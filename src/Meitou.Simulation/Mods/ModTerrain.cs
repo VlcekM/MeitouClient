@@ -1,3 +1,4 @@
+using Meitou.Content;
 using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ground;
@@ -5,7 +6,7 @@ using Meitou.Simulation.Ground;
 namespace Meitou.Modding;
 
 /// <summary>
-/// A code mod's terrain patches (docs/modding.md "Terrain patches", docs/game/terrain-patches.md; Meitou's): <see cref="ModContext.Terrain"/>. A
+/// A code mod's terrain patches (docs/modding.md "Terrain patches", docs/game/terrain-patches.md; Meitou's): <c>ModContext.Terrain</c>. A
 /// <see cref="TerrainPatch"/> stands in for the ground's heightmap samples under its rectangle: the simulation's ground, the navmesh, the drawn terrain
 /// and the placed foliage follow it, and the save keeps it. <see cref="Set"/> and <see cref="Remove"/> queue commands for the running world, which
 /// apply them at its next tick (or while it is paused, before the next frame); the reads see what is in force now. Host thread (the mod's frame).
@@ -134,9 +135,9 @@ sealed class ModTerrainHost
     readonly object _gate = new();
 
     /// <summary>
-    /// The host whose install the heightmap is read from (set when the mods' frames first run).
+    /// The install the heightmap is read from (set by the game host when a world starts).
     /// </summary>
-    internal Game.GameHost? Host { get; set; }
+    internal GameInstall? Install { get; set; }
 
     /// <summary>
     /// The heightmap with the game's patches, once opened.
@@ -177,5 +178,5 @@ sealed class ModTerrainHost
     /// <summary>
     /// The heightmap file the game reads; throws before the host is known.
     /// </summary>
-    string PathOf() => TerrainHeightmap.PathOf(Host?.Install ?? throw new InvalidOperationException("The terrain is read once the game runs."));
+    string PathOf() => TerrainHeightmap.PathOf(Install ?? throw new InvalidOperationException("The terrain is read once the game runs."));
 }

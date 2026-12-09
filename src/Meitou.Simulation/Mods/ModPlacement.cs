@@ -60,7 +60,7 @@ public readonly record struct PlacementAsk(BuildingBuildData Building, Vector3 P
 }
 
 /// <summary>
-/// A code mod's placement rule (<see cref="ModContext.AddPlacementRule"/>). Both parts are optional.
+/// A code mod's placement rule (<c>ModContext.AddPlacementRule</c>). Both parts are optional.
 /// </summary>
 public sealed class PlacementRule
 {
