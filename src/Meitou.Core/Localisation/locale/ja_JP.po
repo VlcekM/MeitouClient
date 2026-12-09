@@ -7153,3 +7153,24 @@ msgstr "保存先: メインセーブフォルダ"
 
 msgid "Saving to: {1}"
 msgstr "保存先: {1}"
+
+msgid "Max range"
+msgstr "最大範囲"
+
+msgid "Drag to move (X/Z)"
+msgstr "ドラッグで移動 (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "右クリックで拾い直す"
+
+msgid "Limit building move distance"
+msgstr "建物の移動距離を制限"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "建築モードでギズモを使って建物を移動できる距離を、建物の大きさの半分までに制限します。オフにすると距離制限なしで自由に移動できます。"
+
+msgid "Remove queued building"
+msgstr "予約中の建物を削除"
+
+msgid "Delete placed furniture"
+msgstr "配置済みの家具を削除"

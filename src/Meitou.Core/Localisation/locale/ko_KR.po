@@ -7153,3 +7153,24 @@ msgstr "저장 위치: 기본 저장 폴더"
 
 msgid "Saving to: {1}"
 msgstr "저장 위치: {1}"
+
+msgid "Max range"
+msgstr "최대 범위"
+
+msgid "Drag to move (X/Z)"
+msgstr "드래그하여 이동 (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "우클릭하여 다시 들기"
+
+msgid "Limit building move distance"
+msgstr "건물 이동 거리 제한"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "건설 모드에서 기즈모로 건물을 이동할 수 있는 거리를 건물 크기의 절반으로 제한합니다. 끄면 거리 제한 없이 자유롭게 이동할 수 있습니다."
+
+msgid "Remove queued building"
+msgstr "예약된 건물 제거"
+
+msgid "Delete placed furniture"
+msgstr "배치된 가구 삭제"

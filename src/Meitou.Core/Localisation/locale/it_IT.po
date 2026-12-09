@@ -7156,3 +7156,24 @@ msgstr "Salvataggio in: Cartella principale"
 
 msgid "Saving to: {1}"
 msgstr "Salvataggio in: {1}"
+
+msgid "Max range"
+msgstr "Portata max"
+
+msgid "Drag to move (X/Z)"
+msgstr "Trascina per spostare (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "Tasto destro per riprendere"
+
+msgid "Limit building move distance"
+msgstr "Limita distanza spostamento edifici"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "Limita a metà della sua dimensione la distanza a cui un edificio può essere spostato con il gizmo in modalità costruzione. Disattivato, gli edifici si possono spostare liberamente senza limiti."
+
+msgid "Remove queued building"
+msgstr "Rimuovi edificio in coda"
+
+msgid "Delete placed furniture"
+msgstr "Elimina mobile posizionato"

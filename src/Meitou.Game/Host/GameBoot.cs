@@ -334,6 +334,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.FixDyingLabel = host.Config.FixDyingLabel;
         host.Player.FormationDrag = host.Config.FormationDrag;
         host.Player.SquadFormations = host.Config.SquadFormations;
+        host.Player.LimitBuildMoveDistance = host.Config.LimitBuildMoveDistance;
         host.Player.FixBuildingWindowClear = host.Config.FixBuildingWindowClear;
         host.Player.FixFloaterRange = host.Config.FixFloaterRange;
         host.Player.FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow;

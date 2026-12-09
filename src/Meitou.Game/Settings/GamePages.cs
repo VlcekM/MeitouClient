@@ -1312,6 +1312,10 @@ sealed class GamePages(SettingsMenu menu)
             + "item under the pointer in a character's grid, so long items fit across. Worn items are never turned. In the game items "
             + "cannot be turned. From ErasmianFolly's GetRotatedIdiot.",
             Toggle: new("Item rotation", () => menu.Config.RotateItems, SetRotateItems)));
+        result.Add(new("Limit building move distance",
+            "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a "
+            + "distance limit.",
+            Toggle: new("Limit building move distance", () => menu.Config.LimitBuildMoveDistance, SetLimitBuildMoveDistance, OnOff: true)));
         AddHideHatsRows(result);
     }
 
@@ -1355,11 +1359,17 @@ sealed class GamePages(SettingsMenu menu)
     void SetRotateItems(bool on) => menu.Player.InventoryWindows.RotateItems = menu.Config.RotateItems = on;
 
     /// <summary>
+    /// The Limit building move distance switch, into the config and the player interface.
+    /// </summary>
+    void SetLimitBuildMoveDistance(bool on) => menu.Player.LimitBuildMoveDistance = menu.Config.LimitBuildMoveDistance = on;
+
+    /// <summary>
     /// Restore defaults for the optional rows: all off, the follow camera's values as shipped.
     /// </summary>
     internal void ResetOptional()
     {
         SetRotateItems(false);
+        SetLimitBuildMoveDistance(true);
         (menu.Config.FollowCameraOffset, menu.Config.FollowCameraHeadLock) = (false, false);
         (menu.Config.FollowCameraRaise, menu.Config.FollowCameraSide) = (FollowFocus.DefaultRaise, 0);
         (menu.Config.HideHats, menu.Config.HideHatsOfOthers) = (HideHats.Off, false);

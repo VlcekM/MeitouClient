@@ -7156,3 +7156,24 @@ msgstr "Enregistrement dans : Dossier principal"
 
 msgid "Saving to: {1}"
 msgstr "Enregistrement dans : {1}"
+
+msgid "Max range"
+msgstr "Portée max."
+
+msgid "Drag to move (X/Z)"
+msgstr "Glisser pour déplacer (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "Clic droit pour reprendre"
+
+msgid "Limit building move distance"
+msgstr "Limiter le déplacement des bâtiments"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "Limite la distance sur laquelle un bâtiment peut être déplacé avec le gizmo en mode construction à la moitié de sa taille. Désactivé, les bâtiments se déplacent librement sans limite."
+
+msgid "Remove queued building"
+msgstr "Retirer le bâtiment en attente"
+
+msgid "Delete placed furniture"
+msgstr "Supprimer le meuble placé"

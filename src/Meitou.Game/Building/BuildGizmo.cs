@@ -30,6 +30,11 @@ internal enum GizmoAxis
     /// World +Z axis (blue).
     /// </summary>
     Z,
+
+    /// <summary>
+    /// Horizontal X/Z plane handle (center dot: moves freely along X and Z while keeping Y locked).
+    /// </summary>
+    XZ,
 }
 
 /// <summary>
@@ -153,6 +158,27 @@ internal sealed class BuildGizmo(PlayerInterface player)
     Vector2[]? _dragHull;
 
     /// <summary>
+    /// Initial world position recorded the first time each already-placed site is moved in this build session, enforcing the half-building move
+    /// distance limit across consecutive drags.
+    /// </summary>
+    readonly Dictionary<string, Vector3> _siteMoveOrigins = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Initial intersection point on the horizontal plane when starting a center-dot <see cref="GizmoAxis.XZ"/> drag.
+    /// </summary>
+    Vector3 _dragStartPlaneHit;
+
+    /// <summary>
+    /// Signed displacement vector in world units during the current drag (for live UI readout).
+    /// </summary>
+    public Vector3 DragDeltaVector { get; private set; }
+
+    /// <summary>
+    /// True while the current drag is clamped by <see cref="PlayerInterface.LimitBuildMoveDistance"/>.
+    /// </summary>
+    public bool MoveLimitReached { get; private set; }
+
+    /// <summary>
     /// Signed displacement along <see cref="ActiveAxis"/> in world units during the current drag (for live UI delta readout).
     /// </summary>
     public float DragDeltaUnits { get; private set; }
@@ -235,6 +261,9 @@ internal sealed class BuildGizmo(PlayerInterface player)
         ActiveAxis = GizmoAxis.None;
         HoveredAxis = GizmoAxis.None;
         DragDeltaUnits = 0f;
+        DragDeltaVector = Vector3.Zero;
+        MoveLimitReached = false;
+        _siteMoveOrigins.Clear();
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
         _dragFloor = null;
@@ -361,6 +390,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
         if (axis == GizmoAxis.None || !HasSelection || player.Ray(mouse) is not { } ray) return false;
         if (TargetInfo(build) is not { } info) return false;
 
+        if (axis == GizmoAxis.XZ && !TryHitHorizontalPlane(ray, info.Position.Y, out _dragStartPlaneHit))
+            return false;
+
+        if (SelectedSiteId is { } siteId) _siteMoveOrigins.TryAdd(siteId, info.Position);
+
         ActiveAxis = axis;
         _dragOriginPos = info.Position;
         _dragOriginRot = info.Rotation;
@@ -370,13 +404,19 @@ internal sealed class BuildGizmo(PlayerInterface player)
         DragPosition = info.Position;
         DragRotation = info.Rotation;
         DragDeltaUnits = 0f;
+        DragDeltaVector = Vector3.Zero;
+        MoveLimitReached = false;
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
         _dragFloor = null;
         _dragHull = null;
 
-        var axisDir = AxisVector(axis);
-        _dragStartParam = ClosestParamOnAxis(_dragOriginPos, axisDir, ray.Origin, ray.Direction);
+        if (axis != GizmoAxis.XZ)
+        {
+            var axisDir = AxisVector(axis);
+            _dragStartParam = ClosestParamOnAxis(_dragOriginPos, axisDir, ray.Origin, ray.Direction);
+        }
+
         return true;
     }
 
@@ -435,37 +475,62 @@ internal sealed class BuildGizmo(PlayerInterface player)
         }
 
         _dragOriginGhost = null;
+        MoveLimitReached = false;
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
     }
 
     /// <summary>
-    /// Updates <see cref="DragPosition"/> from the cursor ray projected onto <see cref="ActiveAxis"/>: Precision slows movement smoothly without
-    /// snapping, while Grid Snap locks the dragged axis onto the exact visible grid increment (<see cref="GridStepFor"/>).
+    /// Updates <see cref="DragPosition"/> from the cursor ray projected onto <see cref="ActiveAxis"/> (or horizontal plane for
+    /// <see cref="GizmoAxis.XZ"/>): Precision slows smoothly without snapping, Grid Snap locks onto the visible grid increment, and the optional
+    /// half-building move limit clamps displacement from the building's original position.
     /// </summary>
     void UpdateAxisDrag(BuildMode build, Vector2 mouse, bool precision, bool gridSnap)
     {
         if (player.Ray(mouse) is not { } ray || TargetInfo(build) is not { } info) return;
 
-        var axisDir = AxisVector(ActiveAxis);
-        float param = ClosestParamOnAxis(_dragOriginPos, axisDir, ray.Origin, ray.Direction);
-        float delta = param - _dragStartParam;
-        if (precision) delta *= PrecisionScale;
-
-        var next = _dragOriginPos + axisDir * delta;
-        if (gridSnap)
+        Vector3 next;
+        if (ActiveAxis == GizmoAxis.XZ)
         {
-            float step = GridStepFor(_dragOriginPos, precision);
-            next = ActiveAxis switch
+            if (!TryHitHorizontalPlane(ray, _dragOriginPos.Y, out var planeHit)) return;
+            var deltaVec = (planeHit - _dragStartPlaneHit) with { Y = 0f };
+            if (precision) deltaVec *= PrecisionScale;
+            next = new Vector3(_dragOriginPos.X + deltaVec.X, _dragOriginPos.Y, _dragOriginPos.Z + deltaVec.Z);
+            if (gridSnap) next = SnapHorizontal(next, GridStepFor(_dragOriginPos, precision));
+        }
+        else
+        {
+            var axisDir = AxisVector(ActiveAxis);
+            float param = ClosestParamOnAxis(_dragOriginPos, axisDir, ray.Origin, ray.Direction);
+            float delta = param - _dragStartParam;
+            if (precision) delta *= PrecisionScale;
+
+            next = _dragOriginPos + axisDir * delta;
+            if (gridSnap)
             {
-                GizmoAxis.X => next with { X = SnapAxis(next.X, step) },
-                GizmoAxis.Y => next with { Y = SnapAxis(next.Y, step) },
-                GizmoAxis.Z => next with { Z = SnapAxis(next.Z, step) },
-                _ => next,
-            };
+                float step = GridStepFor(_dragOriginPos, precision);
+                next = ActiveAxis switch
+                {
+                    GizmoAxis.X => next with { X = SnapAxis(next.X, step) },
+                    GizmoAxis.Y => next with { Y = SnapAxis(next.Y, step) },
+                    GizmoAxis.Z => next with { Z = SnapAxis(next.Z, step) },
+                    _ => next,
+                };
+            }
         }
 
-        DragDeltaUnits = Vector3.Dot(next - _dragOriginPos, axisDir);
+        MoveLimitReached = false;
+        if (player.LimitBuildMoveDistance && !player.LevelEditorPanel.LevelBuild
+            && MoveLimitOrigin(build) is { } originAnchor)
+        {
+            next = ClampToHalfBuildingSize(next, originAnchor, info.BoundsSize, out bool clamped);
+            MoveLimitReached = clamped;
+        }
+
+        DragDeltaVector = next - _dragOriginPos;
+        DragDeltaUnits = ActiveAxis == GizmoAxis.XZ
+            ? new Vector2(DragDeltaVector.X, DragDeltaVector.Z).Length()
+            : Vector3.Dot(DragDeltaVector, AxisVector(ActiveAxis));
         DragPosition = next;
 
         string? ignoreSite = SelectedSiteId;
@@ -478,6 +543,61 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
         if (SelectedQueuedIndex >= 0 && SelectedQueuedIndex < build.BuildQueue.Count)
             build.ReplaceQueuedTransform(SelectedQueuedIndex, DragPosition, DragRotation, _dragFloor, _dragHull);
+    }
+
+    /// <summary>
+    /// Intersects <paramref name="ray"/> with the horizontal plane <c>Y = planeY</c>.
+    /// </summary>
+    static bool TryHitHorizontalPlane((Vector3 Origin, Vector3 Direction) ray, float planeY, out Vector3 hit)
+    {
+        hit = default;
+        if (MathF.Abs(ray.Direction.Y) < 1e-4f) return false;
+        float t = (planeY - ray.Origin.Y) / ray.Direction.Y;
+        if (t <= 0f || t > 10000f) return false;
+        hit = ray.Origin + ray.Direction * t;
+        return true;
+    }
+
+    /// <summary>
+    /// Returns the original anchor position used for the half-building move limit (a queued ghost's initial placement position or an already-placed
+    /// site's first pre-move position in this build session).
+    /// </summary>
+    Vector3? MoveLimitOrigin(BuildMode build)
+    {
+        if (SelectedSiteId is { } siteId && _siteMoveOrigins.TryGetValue(siteId, out var siteOrigin))
+            return siteOrigin;
+
+        if (SelectedQueuedIndex >= 0 && SelectedQueuedIndex < build.BuildQueue.Count)
+        {
+            var queued = build.BuildQueue[SelectedQueuedIndex];
+            return queued.GizmoOriginPosition ?? _dragOriginPos;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Clamps <paramref name="candidate"/> to at most half the building's horizontal and vertical size from <paramref name="anchor"/>.
+    /// </summary>
+    static Vector3 ClampToHalfBuildingSize(Vector3 candidate, Vector3 anchor, Vector3 boundsSize, out bool clamped)
+    {
+        clamped = false;
+        float maxXZ = MathF.Max(2f, MathF.Max(boundsSize.X, boundsSize.Z) * 0.5f);
+        float maxY = MathF.Max(2f, boundsSize.Y * 0.5f);
+
+        var horiz = new Vector2(candidate.X - anchor.X, candidate.Z - anchor.Z);
+        float hLen = horiz.Length();
+        if (hLen > maxXZ)
+        {
+            horiz *= maxXZ / hLen;
+            clamped = true;
+        }
+
+        float dy = candidate.Y - anchor.Y;
+        float clampedY = Math.Clamp(dy, -maxY, maxY);
+        if (MathF.Abs(clampedY - dy) > 1e-4f) clamped = true;
+
+        return new Vector3(anchor.X + horiz.X, anchor.Y + clampedY, anchor.Z + horiz.Y);
     }
 
     /// <summary>
@@ -614,12 +734,13 @@ internal sealed class BuildGizmo(PlayerInterface player)
     }
 
     /// <summary>
-    /// Computes a world-space shoulder anchor for a floating delete X button next to an item at <paramref name="position"/>.
+    /// Computes a world-space shoulder anchor for a floating delete button close to an item at <paramref name="position"/> (clamped so large
+    /// buildings never push the button far out into empty space).
     /// </summary>
     public Vector3 DeleteAnchor(Vector3 position, Vector3 boundsSize, Vector3 cameraRight)
     {
-        float height = MathF.Max(8f, boundsSize.Y * 0.85f);
-        float radius = MathF.Max(6f, MathF.Max(boundsSize.X, boundsSize.Z) * 0.55f);
+        float height = Math.Clamp(boundsSize.Y * 0.55f, 5f, 36f);
+        float radius = Math.Clamp(MathF.Max(boundsSize.X, boundsSize.Z) * 0.26f, 4f, 22f);
         return position + new Vector3(0f, height, 0f) + cameraRight * radius;
     }
 

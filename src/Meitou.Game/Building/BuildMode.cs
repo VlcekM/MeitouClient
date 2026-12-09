@@ -633,6 +633,7 @@ sealed class BuildMode(PlayerInterface player)
         BuildQueue[index] = new QueuedGhost(old.Building, position, rotation, nextFloor, nextHull, nextParent, old.Outside)
         {
             Boxes = nextBoxes,
+            GizmoOriginPosition = old.GizmoOriginPosition ?? old.Position,
         };
     }
 
@@ -1447,6 +1448,28 @@ sealed class BuildMode(PlayerInterface player)
             return true;
         }
 
+        return false;
+    }
+
+    /// <summary>
+    /// A right click in build mode with no building held: the queued ghost under the cursor leaves the queue and is held again, as it was turned,
+    /// to be placed anew (the original's click handler <c>FUN_1404e27e0</c>). When clicking empty ground with a gizmo selected, clears the gizmo
+    /// selection. True: handled.
+    /// </summary>
+    internal bool BuildPickUp(Vector2 p)
+    {
+        if (!Active || CurrentBuilding() is not null || player.Ray(p) is not { } ray) return false;
+
+        int index = BuildQueue.FindLastIndex(q => UnderRay(q, ray));
+        if (index >= 0)
+        {
+            var picked = BuildQueue[index];
+            BuildQueue.RemoveAt(index);
+            Gizmo.ClearSelection();
+            Hold(picked);
+            return true;
+        }
+
         if (player.NativeMeitouHud && Gizmo.HasSelection)
         {
             Gizmo.ClearSelection();
@@ -1454,23 +1477,6 @@ sealed class BuildMode(PlayerInterface player)
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// A right click in build mode with no building held: the queued ghost under the cursor leaves the queue and is held again, as it was turned,
-    /// to be placed anew (the original's click handler <c>FUN_1404e27e0</c>). True: a ghost was picked up.
-    /// </summary>
-    internal bool BuildPickUp(Vector2 p)
-    {
-        if (!Active || CurrentBuilding() is not null || player.Ray(p) is not { } ray) return false;
-
-        int index = BuildQueue.FindLastIndex(q => UnderRay(q, ray));
-        if (index < 0) return false;
-
-        var picked = BuildQueue[index];
-        BuildQueue.RemoveAt(index);
-        Hold(picked);
-        return true;
     }
 
     /// <summary>

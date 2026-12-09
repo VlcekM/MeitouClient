@@ -243,9 +243,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
 
         if (selected)
         {
-            Rect(at, MainInk with { W = 0.11f });
-            float barW = MathF.Max(2, MathF.Round(2.5f * menu.Scale));
-            Rect(at with { Width = barW }, Brass with { W = 0.92f });
+            Rect(at, MainInk with { W = 0.14f });
         }
         else if (hover > 0.01f)
         {

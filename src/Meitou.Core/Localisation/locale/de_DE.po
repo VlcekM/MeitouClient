@@ -7156,3 +7156,24 @@ msgstr "Speichern in: Haupt-Spielstandsordner"
 
 msgid "Saving to: {1}"
 msgstr "Speichern in: {1}"
+
+msgid "Max range"
+msgstr "Max. Reichweite"
+
+msgid "Drag to move (X/Z)"
+msgstr "Ziehen zum Verschieben (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "Rechtsklick zum Aufnehmen"
+
+msgid "Limit building move distance"
+msgstr "Verschiebedistanz von Gebäuden begrenzen"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "Begrenzt, wie weit ein Gebäude im Baumodus mit dem Gizmo verschoben werden kann, auf seine halbe Größe. Aus: Gebäude können ohne Entfernungsbegrenzung frei verschoben werden."
+
+msgid "Remove queued building"
+msgstr "Geplantes Gebäude entfernen"
+
+msgid "Delete placed furniture"
+msgstr "Platziertes Möbelstück löschen"

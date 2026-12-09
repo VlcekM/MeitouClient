@@ -266,9 +266,6 @@ internal sealed class MeitouNewGameDialog
             var rim = selected ? t.BrassLight with { W = 0.65f } : (hov ? t.Main with { W = 0.22f } : t.PlateRimSoft);
             canvas.Renderer.Rect(rowR, fill, 4f * s, rim, 1f * s);
 
-            if (selected)
-                canvas.Renderer.Rect(new UiRect(rowR.X + 1f, rowR.Y + 4f * s, 3f * s, rowR.Height - 8f * s), t.BrassLight, 1.5f * s);
-
             string name = ShownText.Record(start.Id, start.Name);
             string diff = ShownText.Record(start.Id, start.Difficulty, "difficulty");
             string style = ShownText.Record(start.Id, start.Style, "style");

@@ -108,6 +108,11 @@ drop-in replacement that runs original content and mods unchanged.
 - Meitou's own texts go through `Loc.Tr` (placeholders `{1}`, never concatenation or `$"..."`) and need a translation in every built-in
   catalog (the build fails without one: MEI0002), written by hand: no machine translation ([localisation](docs/formats/localisation.md)).
 
+## Meitou UI styling
+
+- Never draw vertical white or bright accent bars along the left edge of active/selected list rows or navigation items; indicate selection
+  with the row's background fill, border rim, and text brightness instead.
+
 ## Code mods
 
 - Contract: [docs/modding.md](docs/modding.md) and [docs/modding-dependencies.md](docs/modding-dependencies.md). A change to

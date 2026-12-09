@@ -2081,6 +2081,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.AdvancedRagdolls = true;
         Player.FormationDrag = Config.FormationDrag = false;
         Player.SquadFormations = Config.SquadFormations = false;
+        Player.LimitBuildMoveDistance = Config.LimitBuildMoveDistance = true;
         Config.PauseOnLoad = true;
         Config.LoadingPause = false;
         Player.InventoryWindows.AutoOpenBags = Config.AutoOpenBags = true;

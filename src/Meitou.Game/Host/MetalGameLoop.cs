@@ -1142,6 +1142,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             FixDyingLabel = host.Config.FixDyingLabel,
             FormationDrag = host.Config.FormationDrag,
             SquadFormations = host.Config.SquadFormations,
+            LimitBuildMoveDistance = host.Config.LimitBuildMoveDistance,
             FixBuildingWindowClear = host.Config.FixBuildingWindowClear,
             FixFloaterRange = host.Config.FixFloaterRange,
             FixReplaceTargetWindow = host.Config.FixReplaceTargetWindow,

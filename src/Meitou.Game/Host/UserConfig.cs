@@ -687,6 +687,10 @@ sealed class UserConfig
     /// </summary>
     public bool SquadFormations { get; set; }
     /// <summary>
+    /// Caps how far an already-placed building or furniture piece can be moved in build mode to half its size (Advanced settings, on by default).
+    /// </summary>
+    public bool LimitBuildMoveDistance { get; set; } = true;
+    /// <summary>
     /// What the XP gains of the player's characters and faction are multiplied by (Advanced settings "Squad XP"; 1, as in the game;
     /// docs/game/character-stats.md "Levelling (XP)").
     /// </summary>

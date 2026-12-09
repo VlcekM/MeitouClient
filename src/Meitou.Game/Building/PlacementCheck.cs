@@ -21,6 +21,12 @@ public sealed record QueuedGhost(
     public FootprintBox[]? Boxes { get; init; }
 
     /// <summary>
+    /// Initial world position where this ghost was placed before any gizmo translation, used to enforce the half-building move limit across
+    /// consecutive drags.
+    /// </summary>
+    internal Vector3? GizmoOriginPosition { get; init; }
+
+    /// <summary>
     /// The signature before <c>Outside</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public QueuedGhost(BuildingBuildData building, Vector3 position, Quaternion rotation, int floor, Vector2[]? hull, string? parent)

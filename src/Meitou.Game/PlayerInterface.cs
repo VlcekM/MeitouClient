@@ -440,6 +440,12 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     internal Formations.FormationInput Formations => field ??= new(this);
 
     /// <summary>
+    /// Caps how far an already-placed building or furniture piece can be moved in build mode to half its size
+    /// (<see cref="UserConfig.LimitBuildMoveDistance"/>).
+    /// </summary>
+    public bool LimitBuildMoveDistance { get; set; } = true;
+
+    /// <summary>
     /// A selected building's own window opens above the information panel extended, and follows its ^ button, instead of over its state lines
     /// (<see cref="UserConfig.FixBuildingWindowClear"/>); off, it sits above the collapsed panel as in the original.
     /// </summary>

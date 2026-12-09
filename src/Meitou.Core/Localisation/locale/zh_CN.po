@@ -7974,3 +7974,24 @@ msgstr "保存位置：主存档文件夹"
 
 msgid "Saving to: {1}"
 msgstr "保存位置：{1}"
+
+msgid "Max range"
+msgstr "最大范围"
+
+msgid "Drag to move (X/Z)"
+msgstr "拖动移动 (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "右键重新拾起"
+
+msgid "Limit building move distance"
+msgstr "限制建筑移动距离"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "将建造模式下使用坐标轴移动建筑的距离限制在其自身尺寸的一半以内。关闭后可无距离限制自由移动建筑。"
+
+msgid "Remove queued building"
+msgstr "移除待建建筑"
+
+msgid "Delete placed furniture"
+msgstr "删除已放置家具"

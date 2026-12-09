@@ -7159,3 +7159,24 @@ msgstr "Сохранение в: Основная папка"
 
 msgid "Saving to: {1}"
 msgstr "Сохранение в: {1}"
+
+msgid "Max range"
+msgstr "Макс. дистанция"
+
+msgid "Drag to move (X/Z)"
+msgstr "Перетащите для перемещения (X/Z)"
+
+msgid "Right-click to pick up"
+msgstr "ПКМ, чтобы снова поднять"
+
+msgid "Limit building move distance"
+msgstr "Ограничить дальность сдвига построек"
+
+msgid "Limits how far a building can be moved with the gizmo in build mode to half its size. Off, buildings can be moved freely without a distance limit."
+msgstr "Ограничивает расстояние, на которое можно сдвинуть постройку гизмо в режиме строительства, половиной её размера. Если выключено, постройки можно двигать свободно без ограничения."
+
+msgid "Remove queued building"
+msgstr "Удалить запланированную постройку"
+
+msgid "Delete placed furniture"
+msgstr "Удалить размещённую мебель"
