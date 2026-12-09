@@ -6838,3 +6838,21 @@ msgstr "Сетка 1мм"
 
 msgid "Click a placed item to move"
 msgstr "Нажмите на объект, чтобы переместить его"
+
+msgid "Big head mode"
+msgstr "Режим больших голов"
+
+msgid "big heads"
+msgstr "большие головы"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "классический аркадный режим больших голов: увеличивает голову каждого персонажа (людей, пользовательских рас и животных) вместе с челюстью, волосами, бородой, шлемом и надетым на голову снаряжением относительно шеи (только отображение; выключен по умолчанию)"
+
+msgid "Bobblehead wobble"
+msgstr "Покачивание головы"
+
+msgid "spring wobble"
+msgstr "пружинное покачивание"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "дополнительное пружинное покачивание для режима больших голов: головы качаются при движении, поворотах и в бою, считаются в игровом времени и останавливаются на паузе (только отображение; выключено по умолчанию)"

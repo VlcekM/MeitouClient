@@ -196,8 +196,8 @@ sealed class QualityTiers(SettingsMenu menu)
         WorldFrame.ImpostorBudgetSlider,
 
         // A matter of taste or content, not of cost.
-        .. SwitchKeys("Gear sway", "Bolt tracers", "Glass bottles", "Polished armour", WorldFrame.NearTreeFadeSwitch, "Soft grazing sun",
-            "Item icons", "Portrait and editor sun", "Character editor bar"),
+        .. SwitchKeys("Gear sway", "Big head mode", "Bobblehead wobble", "Bolt tracers", "Glass bottles", "Polished armour",
+            WorldFrame.NearTreeFadeSwitch, "Soft grazing sun", "Item icons", "Portrait and editor sun", "Character editor bar"),
 
         // The sky's or the ground's art, not cost.
         SettingsMenu.SwitchKey("High Altitude Clouds"), WorldFrame.HazeDistanceSlider, WorldFrame.CloudHeightSlider,

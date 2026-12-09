@@ -7259,3 +7259,21 @@ msgstr "Grade 1mm"
 
 msgid "Click a placed item to move"
 msgstr "Clique em um item colocado para mover"
+
+msgid "Big head mode"
+msgstr "Modo cabeça grande"
+
+msgid "big heads"
+msgstr "cabeças grandes"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "modo cabeça grande clássico de arcade: aumenta a cabeça de todos os personagens (humanos, raças personalizadas e animais), incluindo mandíbula, cabelo, barba, capacetes e itens presos à cabeça, a partir da articulação do pescoço (apenas visual; desligado por padrão)"
+
+msgid "Bobblehead wobble"
+msgstr "Balanço bobblehead"
+
+msgid "spring wobble"
+msgstr "balanço com mola"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "balanço com mola opcional para o modo cabeça grande: as cabeças balançam com movimento, giros e combate, calculado no tempo de jogo e pausado junto com o jogo (apenas visual; desligado por padrão)"

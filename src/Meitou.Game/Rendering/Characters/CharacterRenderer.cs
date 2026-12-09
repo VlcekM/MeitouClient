@@ -693,6 +693,10 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         /// See <see cref="Sway"/>.
         /// </summary>
         public double SwayAt = double.NaN;
+        /// <summary>
+        /// Optional bobblehead spring state (<see cref="BigHeadMode"/>).
+        /// </summary>
+        public BigHeadMode.State Bobble;
     }
 
     /// <summary>
@@ -1655,6 +1659,12 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         if (asset.Mouth is { } mouth) state.Attach[mouth.AttachIndex] = scratch.TagTransform(mouth.Bone, mouth.Offset);
         Sway(in l, state, scratch);
         rig.Return(scratch);
+
+        if (BigHeadMode.Enabled)
+            BigHeadMode.Apply(asset, state.Bones, state.Attach, in l.World, _motionSeconds, state.Posed < 0 || l.Snap, l.Bones is not null,
+                ref state.Bobble);
+        else
+            state.Bobble.Valid = false;
 
         if (state.Posed < 0 || l.Snap)
         {

@@ -7656,3 +7656,21 @@ msgstr "1mm网格"
 
 msgid "Click a placed item to move"
 msgstr "点击已放置的物体以移动"
+
+msgid "Big head mode"
+msgstr "大头模式"
+
+msgid "big heads"
+msgstr "大头"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "经典街机大头模式：以颈部关节为中心放大所有角色（人类、自定义种族与动物）的头部，包括下巴、头发、胡须、头盔及头部挂件（仅视觉效果；默认关闭）"
+
+msgid "Bobblehead wobble"
+msgstr "摇头公仔晃动"
+
+msgid "spring wobble"
+msgstr "弹簧晃动"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "大头模式的可选弹簧阻尼晃动：头部会随移动、转身与战斗晃动，按游戏时间步进并在暂停时自然静止（仅视觉效果；默认关闭）"

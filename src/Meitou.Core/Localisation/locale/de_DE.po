@@ -6835,3 +6835,21 @@ msgstr "1mm-Raster"
 
 msgid "Click a placed item to move"
 msgstr "Platziertes Objekt zum Verschieben anklicken"
+
+msgid "Big head mode"
+msgstr "Großkopf-Modus"
+
+msgid "big heads"
+msgstr "große Köpfe"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "klassischer Arcade-Großkopf-Modus: vergrößert die Köpfe aller Charaktere (Menschen, benutzerdefinierte Rassen und Tiere) samt Kiefer, Haaren, Bärten, Helmen und am Kopf befestigter Ausrüstung um das Hals-Kopf-Gelenk (nur Darstellung; standardmäßig aus)"
+
+msgid "Bobblehead wobble"
+msgstr "Wackelkopf-Effekt"
+
+msgid "spring wobble"
+msgstr "Federwackeln"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "optionales Feder-Dämpfer-Wackeln für den Großkopf-Modus: Köpfe wackeln bei Bewegung, Drehungen und im Kampf, in Spielzeit berechnet und beim Pausieren sauber angehalten (nur Darstellung; standardmäßig aus)"
