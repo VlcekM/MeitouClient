@@ -206,22 +206,14 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// What the squad memory says to slot 125 (<c>isEnemy</c>, <c>FUN_14079c950</c>): 1 when a's squad holds TEMP_ENEMY on b (or, for a
-    /// player-faction a, b's squad on a), -1 when it holds TEMP_ALLY on b, else 0 (the faction relation decides). Another faction's squads only; the
-    /// same faction is never an enemy.
+    /// What the squad memory says to slot 125 (<c>isEnemy</c>, <c>FUN_14079c950</c>), by slot: 1 enemy, -1 not one, 0 when the faction relation
+    /// decides (<see cref="Bodies.CharacterFacts.SquadMemoryEnemy"/>); 0 for the same faction, which is never an enemy.
     /// </summary>
     public int EnemyMemory(World world, int a, int b)
     {
         var table = world.Characters;
         if (table.Cold(a) is not { } ac || table.Cold(b) is not { } bc || ac.Faction == bc.Faction) return 0;
-        var (ida, idb) = (table.IdOf(a), table.IdOf(b));
-        var (ab, _) = Memory.Read(world, ac.SquadId, idb);
-        if (Has(ab, MemoryTag.TempEnemy)
-            || (ac.IsPlayer || ac.Faction == world.Player.Faction) && Has(Memory.Read(world, bc.SquadId, ida).Short, MemoryTag.TempEnemy))
-        {
-            return 1;
-        }
-        return Has(ab, MemoryTag.TempAlly) ? -1 : 0;
+        return Bodies.CharacterFacts.SquadMemoryEnemy(world, Memory, a, ac, b, bc) switch { true => 1, false => -1, null => 0 };
     }
 
     /// <summary>

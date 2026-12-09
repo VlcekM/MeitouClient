@@ -171,17 +171,16 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
-    /// "A regards B as an enemy" (slot 125, <c>isEnemy</c> <c>FUN_14079c950</c>): the squad memory's TEMP_ENEMY / TEMP_ALLY tags first, else another
-    /// faction hostile to it (relation -30 or less).
+    /// "A regards B as an enemy" (slot 125, <c>isEnemy</c> <c>FUN_14079c950</c>, <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold)"/>).
+    /// Without the relation table (no aggro part) only the squad memory makes an enemy here.
     /// </summary>
     bool EnemyOf(World world, int a, int b)
     {
         var (ac, bc) = (world.Characters.Cold(a)!, world.Characters.Cold(b)!);
-        if (ac.Faction == bc.Faction) return false;
-        if (world.SystemOf<Dialogue.DialogueSystem>()?.EnemyMemory(world, a, b) is { } memory and not 0)
-            return memory > 0;
-
-        return Relations is { } r && r.Contains(ac.Faction) && r.Contains(bc.Faction) && AggroSystem.IsEnemy(r, ac.Faction, bc.Faction);
+        var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+        return Relations is null
+            ? ac.Faction != bc.Faction && CharacterFacts.SquadMemoryEnemy(world, memory, a, ac, b, bc) == true
+            : CharacterFacts.RegardsEnemy(world, memory, Relations, a, ac, b, bc);
     }
 
     /// <summary>
