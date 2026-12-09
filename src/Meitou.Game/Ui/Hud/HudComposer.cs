@@ -513,11 +513,11 @@ internal sealed class HudComposer : IDisposable
 
     /// <summary>
     /// Computes the responsive base HUD scale from framebuffer resolution and user <c>UiScale</c>.
-    /// At 1920x1080 with <c>uiScale = 1</c> this evaluates to <c>1.0</c>, scaling smoothly at 1440p/4K and smaller viewports.
+    /// At 1920x1080 with <c>uiScale = 1</c> this evaluates to <c>1.11</c>, scaling smoothly at 1440p/4K and smaller viewports.
     /// </summary>
     static float ComputeBaseScale(int width, int height, float userScale)
     {
-        float auto = MathF.Min(width / 1920f, height / 1080f) * 1.075f;
+        float auto = MathF.Min(width / 1920f, height / 1080f) * 1.11f;
         return Math.Clamp(auto * Math.Clamp(userScale, 0.7f, 1.6f), 0.65f, 2.25f);
     }
 

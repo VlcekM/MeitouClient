@@ -456,19 +456,49 @@ internal sealed class KitCanvas
 
     /// <summary>
     /// Draws the label, rate chevron, and tabular value for a medical bar (called after the rib-cage overlay in Rib Cage mode).
+    /// Splits label ink at the bright-fill edge (life, bandaged, or splint) so dark ink sits on bright fill and light ink sits on dark track.
     /// </summary>
     public void MedicalBarText(UiRect trackR, UiRect valueR, in MedicalBarSpec spec, float life, bool cleanStyle)
     {
         float innerX = trackR.X + (cleanStyle ? 1f : 0f);
         float innerW = MathF.Max(0f, trackR.Width - (cleanStyle ? 2f : 0f));
 
-        bool lightText = spec.IsRobot || (life < 0.55f && spec.HealedFrac < 0.55f);
-        var labelCol = lightText ? Tokens.PaperLight : Tokens.Secondary;
+        float brightFrac = spec.IsRobot ? 0f : Math.Clamp(MathF.Max(life, MathF.Max(spec.HealedFrac, spec.SplintFrac)), 0f, 1f);
+        float brightEndX = innerX + innerW * brightFrac;
+
         float fontPx = 13f * Scale;
         string displayLabel = cleanStyle && !string.IsNullOrEmpty(spec.RateText)
             ? $"{spec.Label} {spec.RateText}"
             : spec.Label;
-        DrawCenteredText(displayLabel, trackR, fontPx, labelCol);
+
+        float textW = Renderer.MeasureText(displayLabel, fontPx);
+        float textH = Renderer.LineHeight(fontPx);
+        float tx = trackR.X + (trackR.Width - textW) * 0.5f;
+        float ty = trackR.Y + (trackR.Height - textH) * 0.5f;
+
+        if (spec.IsRobot)
+        {
+            Renderer.DrawText(displayLabel, tx + 1f, ty + 1f, fontPx, UiTokens.Rgba(10, 8, 7, 0.85f));
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
+        }
+        else if (brightEndX <= tx)
+        {
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
+        }
+        else if (brightEndX >= tx + textW)
+        {
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.Secondary);
+        }
+        else
+        {
+            Renderer.PushClip(new UiRect(trackR.X, trackR.Y, MathF.Max(0f, brightEndX - trackR.X), trackR.Height));
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.Secondary);
+            Renderer.PopClip();
+
+            Renderer.PushClip(new UiRect(brightEndX, trackR.Y, MathF.Max(0f, trackR.X + trackR.Width - brightEndX), trackR.Height));
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.PaperLight);
+            Renderer.PopClip();
+        }
 
         if (!cleanStyle && !string.IsNullOrEmpty(spec.RateText))
         {
@@ -476,7 +506,8 @@ internal sealed class KitCanvas
             float wearPx = innerW * Math.Clamp(spec.WearCapFrac, 0f, 1f);
             float rx = innerX + innerW - wearPx - rateW - 4f * Scale;
             float ry = trackR.Y + (trackR.Height - Renderer.LineHeight(11f * Scale)) * 0.5f;
-            Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, labelCol);
+            var rateCol = !spec.IsRobot && rx < brightEndX ? Tokens.Secondary : Tokens.PaperLight;
+            Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, rateCol);
         }
 
         if (valueR.Width > 0 && !string.IsNullOrEmpty(spec.ValueText))

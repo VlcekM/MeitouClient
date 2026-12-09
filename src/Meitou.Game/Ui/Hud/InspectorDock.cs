@@ -325,14 +325,16 @@ internal sealed class InspectorDock
         }
 
         float btnH = 23f * s;
-        float btnTopMargin = 6f * s;
-        float bottomY = r.Y + r.Height - 5f * s - btnH;
+        float btnTopMargin = statHairlines ? 5f * s : 6f * s;
+        float bottomY = r.Y + r.Height - (statHairlines ? 4f : 5f) * s - btnH;
         float statsAvailH = MathF.Max(16f, bottomY - y - btnTopMargin);
         var modLines = player.ModCharacterLines(lead);
         int statCount = stats?.Count ?? 0;
         int totalRows = statCount + modLines.Count;
-        float rowH = 16.5f * s;
-        float contentH = totalRows * rowH;
+        float rowGap = statHairlines ? 2f * s : 1f * s;
+        float rowDrawH = (statHairlines ? 15f : 15.5f) * s;
+        float rowStep = rowDrawH + rowGap;
+        float contentH = totalRows > 0 ? totalRows * rowDrawH + (totalRows - 1) * rowGap : 0f;
 
         var statsArea = new UiRect(x, y, w, statsAvailH);
         float scroll = canvas.Input.Scroll(KitMotion.Id(0x120u), statsArea, contentH);
@@ -344,16 +346,16 @@ internal sealed class InspectorDock
             var st = stats![i];
             var (baseStr, delta, xpFrac) = StatRow(lead, st);
             string? deltaStr = delta > 0 ? $"+{delta}" : delta < 0 ? $"{delta}" : null;
-            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowH - 1f * s), HudPanels.WithoutColon(Loc.Tr(st.Label)), baseStr,
+            canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowDrawH), HudPanels.WithoutColon(Loc.Tr(st.Label)), baseStr,
                 deltaStr, delta > 0, hasAnyDelta, xpFrac, FormatTooltip(null, st.Tip), statHairlines);
-            rowY += rowH;
+            rowY += rowStep;
         }
 
         for (int i = 0; i < modLines.Count; i++)
         {
             var ml = modLines[i];
-            canvas.KeyValueRow(new UiRect(x, rowY, w, rowH - 1f * s), ml.Label, ml.Value ?? "", fontSize: 12f, tooltip: ml.Tooltip);
-            rowY += rowH;
+            canvas.KeyValueRow(new UiRect(x, rowY, w, rowDrawH), ml.Label, ml.Value ?? "", fontSize: 12f, tooltip: ml.Tooltip);
+            rowY += rowStep;
         }
 
         drawModSections?.Invoke(new UiRect(x, rowY, w, MathF.Max(0f, statsArea.Y + statsArea.Height - rowY)), false);
