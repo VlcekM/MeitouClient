@@ -65,7 +65,7 @@ public static class PlayerRelations
     {
         var (before, after, started) = relations.DeclareWar(a, b);
         if (started)
-            world.Post(Loc.Tr("War breaks out between {1} and {2}", World.ShownName(relations.Factions[a]), World.ShownName(relations.Factions[b])));
+            world.Post(Loc.Tr("War breaks out between {1} and {2}", World.ShownName(relations.FactionOf(a)!), World.ShownName(relations.FactionOf(b)!)));
         if (before != after) Posted(world, relations, a, b, before, after);
         if (started || before != after) Observed(world, relations, a, b, before, after, new(RelationCauseType.WarDeclared, speaker));
         if (before != after) Logged(world, relations, a, b, before, after, "war declared (dialogue)");
@@ -92,7 +92,7 @@ public static class PlayerRelations
     {
         string crossing = Crossing(before, after);
         string text = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{relations.Factions[a].Name} towards {relations.Factions[b].Name}: {before:0.##} -> {after:0.##}{crossing}; {cause}");
+            $"{relations.FactionOf(a)!.Name} towards {relations.FactionOf(b)!.Name}: {before:0.##} -> {after:0.##}{crossing}; {cause}");
         world.Events.Line(world, "relation", text);
     }
 
@@ -132,7 +132,7 @@ public static class PlayerRelations
     {
         // The player's row is kept in the other faction's table: either way round the other faction names the message.
         int other = a == relations.PlayerFaction ? b : b == relations.PlayerFaction ? a : -1;
-        if (other >= 0 && Notice(World.ShownName(relations.Factions[other]), before, after) is { } text)
+        if (other >= 0 && Notice(World.ShownName(relations.FactionOf(other)!), before, after) is { } text)
             world.Post(text);
     }
 

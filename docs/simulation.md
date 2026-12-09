@@ -813,6 +813,14 @@ Every command carries the `Seat` that gave it: 0 for the host's own and the worl
 seat of the connection (`ModCommands.TryDecode`), never the payload's. `World.Ordered(command, named)` is the characters an order acts on: the
 named ones, else the seat's selection. Seat 0 orders anybody, as a single player's game always has; another seat only its faction's characters,
 and a `SelectCommand` fills the giving seat's selection with its faction's characters only. **Verified** by `SeatCommandTests`.
+Relations (**Engine**): the relation table (`FactionRelations`) answers for clans, human factions beyond the game data's (`AddClan(id, name)`):
+numbered from `Count` in the order added (`Total`, `IsClan`, `IsHuman`, `FactionOf`), each a copy of the player faction's record renamed with rows of
+its own, every faction's view of it, war flag and coexistence started as of the player faction by the record rule, and its own global trust and
+rank (`GlobalTrustOf`, `RankOf` and their add, raise and set). A human faction's row is asked of the other side, as the player faction's always
+is. Two human factions answer each other by their treaty (`Treaty`, `SetTreaty`; `FactionTreaty` Neutral 0, Allied 100, War -100, the same both
+ways): `DeclareWar` and `EndWar` between them set and clear war, `Add` and `Event` change nothing. Adding a clan or changing a treaty counts as a
+change (the state hash's relation part then hashes the clans and treaties); `Reset` and `RestartChanges` (a new game, a load) drop them, since the
+session's worlds share the table. `Contains` stays the game data's factions and the save keeps only those. **Verified** by `FactionClanTests`.
 
 ### Order toggles
 

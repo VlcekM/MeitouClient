@@ -3206,6 +3206,36 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
                 }
             }
         }
+
+        if (Relations.ClanCount > 0 || Relations.Treaties.Count > 0) HashClans(ref hasher);
+    }
+
+    /// <summary>
+    /// Hashes the clans' rows (every faction's view of each, its wars, the clan's trust and rank) and the treaties, which a single player's game has
+    /// none of.
+    /// </summary>
+    void HashClans(ref StateHasher hasher)
+    {
+        int n = Relations.Count;
+        hasher.Add(Relations.ClanCount);
+        for (int clan = n; clan < Relations.Total; clan++)
+        {
+            for (int a = 0; a < n; a++)
+            {
+                hasher.Add(Relations.Get(a, clan));
+                hasher.Add(Relations.AtWar(a, clan) ? 1 : 0);
+                hasher.Add(Relations.GlobalTrustOf(clan, a));
+                hasher.Add(Relations.RankOf(clan, a));
+            }
+        }
+
+        hasher.Add(Relations.Treaties.Count);
+        foreach (var ((a, b), treaty) in Relations.Treaties.OrderBy(t => t.Key))
+        {
+            hasher.Add(a);
+            hasher.Add(b);
+            hasher.Add((int)treaty);
+        }
     }
 
     /// <summary>
