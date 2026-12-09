@@ -239,7 +239,9 @@ the volume 0.09-0.11 ms, a close-up character 0.06 ms. With a still camera the f
 `grasslight` (Meitou, on; `Gi.GrassTransmission`, `TracedSunShaders.grassBlocks`, from KenshiNative's sun ray, `KN_GRASS_SOFT_MIPS`). With traced
 grass shadows a sun ray reads each grass card it meets as the share of the ray's footprint its sprite covers, not all or nothing at the
 threshold: the light left is multiplied by `1 − coverage` card after card, and once less than 0.05 is left the card blocks as a solid one. The
-footprint is the receiver pixel's width plus the sun's diameter times the distance along the ray; the sprite is read at `log2` of the texels
+footprint is the receiver pixel's width plus the sun's diameter read as degrees times the distance along the ray: KenshiNative's
+`knSunConeSpread` takes `shadows.sun_size` (radians) as degrees unless its `KN_AB=suncone` arm 2 is set, which is off by default (**Verified**,
+its shader and `OgreVulkanFxEffects.cpp`; no suncone arm in its log on the Howler Maze run); the sprite is read at `log2` of the texels
 that width spans (the card's texels per unit from the hit triangle and the sprite's size), clamped to 0.5-5, plus one level for the sway. A
 card whose sprite is no binary mask keeps the cut: `Frame.AlphaBinary`, at least half the texels of the first level no larger than 1024 at
 alpha ≤ 13 or ≥ 242 of 255 (KenshiNative's census rule), measured once per file on a worker thread; such a card's record carries the plain

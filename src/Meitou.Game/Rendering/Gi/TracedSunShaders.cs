@@ -465,7 +465,8 @@ static class TracedSunShaders
         // Grass: only as far as a ray can stay under the tallest blade. A blade's own ray (card) does not see the blades within the blind range, where the drawn card has swayed from
         // its traced copy or stands on its twin; past it the blades count from halfway through the fade. A card with coverage (grassCoverage) takes its share of the light
         // left and the ray goes on through it, until less than GrassTransmitFloor is left and that card blocks; the footprint is the receiver's pixel, widened along the
-        // ray by the sun's diameter. x: the light left (0: blocked), y: how far the blocker is, or where none blocked the nearest card that took light (0: none).
+        // ray by the sun's diameter read in degrees: KenshiNative's knSunConeSpread takes its sun_size (a diameter in radians) as degrees, 57 times
+        // narrower, unless its KN_AB=suncone arm 2 is set, which no build sets by default; so its grass shadows stay sharp. x: the light left (0: blocked), y: how far the blocker is, or where none blocked the nearest card that took light (0: none).
         vec2 grassBlocks(vec3 o, vec3 dir, float tMin, bool card, float pixel)
         {
             float start = card ? max(tMin, p.grass.z + p.grass.w * 0.5) : tMin;
@@ -477,7 +478,7 @@ static class TracedSunShaders
                 float t = rayQueryGetIntersectionTEXT(q, false);
                 int record = CANDIDATE_RECORD(q), primitive = rayQueryGetIntersectionPrimitiveIndexEXT(q, false);
                 vec2 bary = rayQueryGetIntersectionBarycentricsEXT(q, false);
-                float c = grassCoverage(record, primitive, bary, pixel + t * 2.0 * p.eye.w);
+                float c = grassCoverage(record, primitive, bary, pixel + t * 2.0 * p.eye.w * 0.017453292);
                 if (c < 0.0)
                 {
                     if (casterKept(record, primitive, bary, 1.0)) rayQueryConfirmIntersectionEXT(q);
