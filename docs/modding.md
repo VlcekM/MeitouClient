@@ -1,6 +1,6 @@
 # Code mods (C#)
 
-**Status: implemented, code-mod API version 3 (1 and 2 still run; 2 adds [dependencies](modding-dependencies.md), 3 the chooser surface).** Meitou's own in-process loader,
+**Status: implemented, code-mod API version 9 (1 to 8 still run; [Versioning](#versioning)).** Meitou's own in-process loader,
 Lib.Harmony shipped by the game as the sanctioned patching library, and a registration surface kept to the cases where a patch would silently
 break an invariant. No BepInEx.
 RE_Kenshi plugin DLLs are never loaded: wishlist plugins get built in, or ported to this API as workshop mods of their own ([rekenshi](formats/rekenshi.md)). Code:
@@ -137,7 +137,8 @@ Registration records into the mod's pending set only, so a mod's interface and G
 `AddPostPass`, `AddWindow`, `AddKeyAction`) succeed under `--no-gpu` as well ([launch options](launch-options.md#without-a-gpu)).
 **Observed** (2026-12-09, Linux, `--no-gpu --new-game`, scratch mods outside the repo): a mod built against the `Meitou.References` 0.26.2
 reference set (data phase, `AddSettings`, `Terrain`, `Navigation`, `Lighting`, `Graphics`, `AddPostPass`, `AddKeyAction`) loads, and its
-settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod built against this build calling `MeitouUi.AddUtilityPill` loads.
+settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod built against this build calling `MeitouUi.AddUtilityPill` and
+`RegisterCommand` loads, its duplicate registration is refused, and the command it queued reached its system at the tick it named.
 
 ## Lifecycle
 
@@ -1472,6 +1473,14 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   help. `run` gets `ConsoleCommandContext` (the words after the name, the selection, the camera target, the last snapshot, the tick,
   `Enqueue`) on the host thread while a tick may be in flight, so it must not touch the world; its return is printed, a throw shows as an
   error line. Engine API, not in the original.
+- <a id="networked-commands"></a>**Networked commands:** `RegisterCommand<T>(name, codec, allow)` (API 9) names a `SimCommand` type of the mod
+  for a command that crosses from one machine to another. `codec` (`Meitou.Simulation.Network.ICommandCodec<T>`) writes the command's fields
+  and reads them back for a given tick; `allow(world, command)` (optional) decides whether a world takes one received from another machine.
+  The type is known everywhere as `<mod id>:<name>` (name: 1 to 64 letters, digits, dots, dashes, underscores); a key or type registered twice
+  refuses the mod. `SimulationExtensions.Commands` (`ModCommands`) holds them: `Encode` gives the key, the tick (little-endian `Int64`) and
+  the payload (`BinaryWriter`, UTF-8 strings), `TryDecode` reads them back (false for an unknown key or unreadable bytes, a codec's throw
+  logged under its mod), `Allows` runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
+  any command. Engine API, not in the original.
 - <a id="carriers"></a>**Carriers** (`Meitou.Simulation.Carriers`; engine API, not in the original): moving things a mod simulates that carry
   characters, bodies and buildings (a vehicle, a ship, a lift). A carrier's id is a `CarrierId`: the owning mod and the mod's own number,
   made by `context.Carrier(number)` or `CarrierId.Of(modId, number)`, so two mods' carriers never share one. Every hook is inert while no mod
@@ -2767,7 +2776,7 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   Harmony update that rewords it needs the rule checked. A throwing `Prepare`, `TargetMethod` or transpiler is wrapped the same way but comes
   from the mod (a `TargetInvocationException` over the mod's fault) and keeps its own notice; so does a parameter of a changed type ("The
   boxed value cannot have the requested type").
-- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (8); otherwise the mod is refused at load with a
+- The manifest's `apiVersion` must lie in `ModApi.MinimumVersion` (1) to `ModApi.Version` (9); otherwise the mod is refused at load with a
   message. 2 added `version`, `dependencies`, `loadAfter`, `incompatible`, `gameVersion`, `ModContext.Dependency<T>` and
   `IModDependents`. 3 added the chooser surface ("Chooser goals and jobs", `World.GiveOrder`) and removed `CharacterCold.Engaged`,
   `AiMind.Engine` / `EngineGoals` and `HoldPlatoon`'s in-world hold, so a mod on that surface declares 3 and an older game refuses it at load.
@@ -2775,7 +2784,7 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
   patches](#terrain-patches). 6 added the [map patches](#map-patches). 7 added the native HUD's `ModContext.MeitouUi`
   ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows, [item
-  picker categories](#item-picker-categories) and the production holds (`IProductionHold`).
+  picker categories](#item-picker-categories) and the production holds (`IProductionHold`). 9 added [networked commands](#networked-commands).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a

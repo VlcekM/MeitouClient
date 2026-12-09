@@ -220,8 +220,9 @@ public sealed record ModCombatMove(string Owner, CombatMoveSource Source);
 public sealed record ModGoalType(string Owner, string Name);
 
 /// <summary>
-/// What code mods add to the simulation (docs/modding.md): extra systems at anchors, dialogue codes, combat moves and item uses. Filled once at
-/// startup, before the first world is built, and read by <see cref="StandardSystems.Build"/> for every world; never changed while a world runs.
+/// What code mods add to the simulation (docs/modding.md): extra systems at anchors, dialogue codes, combat moves, item uses and networked
+/// commands. Filled once at startup, before the first world is built, and read by <see cref="StandardSystems.Build"/> for every world; never
+/// changed while a world runs.
 /// </summary>
 public sealed class SimulationExtensions
 {
@@ -269,6 +270,10 @@ public sealed class SimulationExtensions
     /// refuses another mod's handler for it).
     /// </summary>
     public Dictionary<Data.Gameplay.Ai.TaskType, string> TaskOwners { get; } = [];
+    /// <summary>
+    /// The mods' command types that cross between machines, with their codecs and checks (docs/modding.md "Networked commands").
+    /// </summary>
+    public Network.ModCommands Commands { get; } = new();
 
     /// <summary>
     /// Whether the mods add nothing.
