@@ -212,6 +212,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             Sunrise = (float)clock.Sunrise,
             Sunset = (float)clock.Sunset,
             FarTickPeriod = FarTickPeriod,
+            Server = host.GameOptions.Server ? ServerScaling.Default : null,
         };
         host.Duel.WorldSettings = settings;
 

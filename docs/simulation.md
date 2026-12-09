@@ -114,6 +114,11 @@ opponent that reacts up to the period late. **Observed** (headless flight probe,
 tick; the spread sweeps unchanged (their cost is per tick: town duty's scan of every slot, first aid's treated list); the ragdoll system is 0.6-2.9 ms of the
 slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its setup 50-70 us a moving whole body). Numbers: [bench](bench.md) "character flights".
 
+### Server scaling
+
+**Engine** (not in the original): `WorldSettings.Server` (`ServerScaling`, set by `--server`) is how a dedicated server's world scales to many players.
+It is null in a single player's game, whose state hash and saves it leaves unchanged.
+
 ## Threading
 
 Tick order: Inputs → Schedule → Think → Move → Act → ordered Apply → SlowWorld → Publish.

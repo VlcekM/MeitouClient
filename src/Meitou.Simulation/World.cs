@@ -124,6 +124,10 @@ public sealed record WorldSettings
     /// <see cref="World.ViewPosition"/>): everyone steps every tick.
     /// </summary>
     public int FarTickPeriod { get; init; } = 1;
+    /// <summary>
+    /// A dedicated server's scaling (docs/simulation.md "Server scaling"); null, the default, for a single player's world, which it leaves unchanged.
+    /// </summary>
+    public ServerScaling? Server { get; init; }
 }
 
 /// <summary>
