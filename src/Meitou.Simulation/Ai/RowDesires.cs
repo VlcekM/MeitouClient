@@ -161,7 +161,7 @@ internal sealed class RowDesires(AiSystem ai)
         ([TaskType.DefeatSquadLimitChaseRange], static (_, w, _, a) => Crime.ArrestGoals.ArrestsHere(w, a.Slot, a.Cold) ? 1 : 0),
         ([TaskType.OperateAutomaticMachinery], static (r, w, _, a) => r.AutomaticDesire(w, a)),
         ([TaskType.ShooStrangersOutOfMyBuildingIfPrivate],
-            static (_, _, _, a) => a.Squad is { HomeBuilding: not null, Ai.HomePublic: false } ? 1 : 0),
+            static (_, w, _, a) => a.Squad is { HomeBuilding: { } home } && !w.Fixtures.IsPublic(home.Key) ? 1 : 0),
     ];
 
     /// <summary>

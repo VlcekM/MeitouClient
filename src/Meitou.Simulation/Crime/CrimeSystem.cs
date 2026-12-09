@@ -653,7 +653,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// A building with residents that a character is inside: its key, the residents' faction and leader, whether it is public
-    /// (<see cref="HomePublic"/>), whether it is a shop (<see cref="IsShop"/>), and whether the residents have locked it up
+    /// (<see cref="Locks.FixtureRegistry.IsPublic"/>), whether it is a shop (<see cref="IsShop"/>), and whether the residents have locked it up
     /// (<see cref="Locks.LockSystem.IsHouseLocked"/>, the original's squad flag <c>homelok</c>).
     /// </summary>
     internal readonly record struct Premises(string Key, int Faction, CharacterId Leader, bool Public, bool Shop, bool LockedUp)
@@ -676,15 +676,15 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     public const int OpensAt = 7, ClosesAfter = 22;
 
     /// <summary>
-    /// The key of the building the squad lives in (its AI's own home, else its home building); null for none.
+    /// The building the squad actually lives in: its given home, or its assigned home for an autonomous squad (not a building
+    /// <c>AiSystem.AssignHome</c> picked for a bar squad or roamer, which has no home in the original); null for none.
     /// </summary>
-    internal static string? HomeKey(Squad q) => (q.Ai?.OwnHome ?? q.HomeBuilding)?.Key;
+    internal static Meitou.Data.World.TownBuilding? HomeOf(Squad q) => q.HomeBuilding ?? (q.Autonomous ? q.Ai?.OwnHome : null);
 
     /// <summary>
-    /// Whether the squad's home <paramref name="key"/> is public (Building vfunc <c>0x290</c>, docs/game/ai-tasks.md "Stranger states"): the
-    /// player's Open to public toggle, else the residents' template <c>public day</c>.
+    /// The key of <see cref="HomeOf"/>; null for none.
     /// </summary>
-    internal static bool HomePublic(World world, Squad q, string key) => world.Fixtures.PublicOf(key) ?? q.Ai?.HomePublic ?? true;
+    internal static string? HomeKey(Squad q) => HomeOf(q)?.Key;
 
     /// <summary>
     /// Whether the house <paramref name="key"/> is a shop: its designation (Building <c>+0xc4</c>, which the squads housed in it set,
@@ -730,7 +730,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         if (world.Characters.Cold(slot) is not { IsImprisoned: false } || world.Sight.BuildingOf(slot) is not { } key) return null;
         foreach (var q in world.Squads.All)
-            if (HomeKey(q) == key) return new Premises(key, q.Faction, q.Leader, HomePublic(world, q, key), IsShop(world, key), LockedUp(world, key));
+            if (HomeKey(q) == key) return new Premises(key, q.Faction, q.Leader, world.Fixtures.IsPublic(key), IsShop(world, key), LockedUp(world, key));
         return null;
     }
 
@@ -833,7 +833,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (t.Pending is { } p) p.Timer = AlarmTimer;
         t.RecentlyWanted = RecentlyWantedSeconds;
         if (town < 0) return;   // the original also needs the speaker's faction not hostile to its town's (a town squad's is its town's here)
-        if (t.Pending is null && squad!.Ai?.HomePublic == false && HomeKey(squad) is { } home && world.Sight.BuildingOf(target) == home
+        if (t.Pending is null && squad is not null && HomeKey(squad) is { } home && !world.Fixtures.IsPublic(home) && world.Sight.BuildingOf(target) == home
             && SetPending(world, target, CrimeCode.Trespassing, s.Faction, table.IdOf(speaker), MinTimer)) t.Pending!.Timer = AlarmTimer;
         if (t.Pending is { } crime) TownAlarm(world, target, town, crime.Code, crime.VictimFaction);
     }

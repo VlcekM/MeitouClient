@@ -3,6 +3,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Data.World;
 using Meitou.Simulation.Aggro;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
 
@@ -18,12 +19,10 @@ public sealed partial class AiSystem
     /// (the original tests the target's building, which for goal 153 is the home bed's house; the planner gives a finder row's list B no target, so a
     /// spare bed in another building is not tested); else true when <see cref="StrangerInHome"/> finds someone. Goal 153 Going to bed needs it false.
     /// </summary>
-    bool StrangersInHouseP(World world, Blackboard board, int slot)
+    bool StrangersInHouseP(World world, Squad squad, int slot)
     {
-        if (board.OwnHome is not { } home) return false;   // no home: the finder returns 0 (and with nothing to test the building counts as public)
-
-        // The player's Open to public toggle, else the residents' template (the original writes its `public day` over the home's flag), else public.
-        if (world.Fixtures.PublicOf(home.Key) ?? board.HomePublic) return false;
+        if (Crime.CrimeSystem.HomeOf(squad) is not { } home) return false;   // no home: the finder returns 0 (and with nothing to test the building counts as public)
+        if (world.Fixtures.IsPublic(home.Key)) return false;
         return StrangerInHome(world, home, slot);
     }
 
@@ -31,7 +30,8 @@ public sealed partial class AiSystem
     /// State 108 <c>strangers in house</c> (evaluator <c>FUN_14060e5e0</c>, <b>Verified</b>): true when the stranger finder returns above 0, with no
     /// public test; false with no home. Goals 155, 197, 158, 283 and 239 read it.
     /// </summary>
-    bool StrangersInHouse(World world, Blackboard board, int slot) => board.OwnHome is { } home && StrangerInHome(world, home, slot);
+    bool StrangersInHouse(World world, Squad squad, int slot) =>
+        Crime.CrimeSystem.HomeOf(squad) is { } home && StrangerInHome(world, home, slot);
 
     /// <summary>
     /// The state of one stranger scan of a home: who scans, what it compares against, and whether it found someone.

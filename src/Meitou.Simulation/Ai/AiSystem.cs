@@ -4936,7 +4936,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             Size = squad.Members.Count,
             OwnHome = home,
             Home = home,
-            HomePublic = template?.PublicDay ?? true,
+            HomePublic = given && home is not null ? world.Fixtures.IsPublic(home.Key) : true,
 
             // A patrol package a save restores as running counts its 12 hours from the load (engine choice: Meitou does not save the stamp).
             PatrolStart = world.GameHours,

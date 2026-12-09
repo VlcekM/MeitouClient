@@ -2915,7 +2915,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return false;
         }
 
-        return (squad.Ai?.OwnHome ?? squad.HomeBuilding)?.Key == building && world.Fixtures.PublicOf(building) == false;
+        return Crime.CrimeSystem.HomeKey(squad) == building && !world.Fixtures.IsPublic(building);
     }
 
     /// <summary>

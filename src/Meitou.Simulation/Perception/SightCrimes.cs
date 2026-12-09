@@ -155,7 +155,7 @@ static class SightCrimes
         if (world.Sight.BuildingOf(t) != home || CrimeSystem.ChainedTo(world, world.Characters.IdOf(w), tc)) return false;
         if (talk.RegardsFriendly(world, w, t) || SquadRegistry.IsAnimal(tc) || tc.InSomething != HeldState.None) return false;
 
-        return OfPlayerFaction(world, tc) && !CrimeSystem.HomePublic(world, squad, home);
+        return OfPlayerFaction(world, tc) && !world.Fixtures.IsPublic(home);
     }
 
     /// <summary>
