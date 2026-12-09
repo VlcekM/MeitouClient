@@ -214,7 +214,7 @@ power, `FUN_140258260` destroys), the building set-up `FUN_14055c240`, its loade
   `FUN_1406d2050` / `FUN_140a46460` only copies it). No base-game, Newwworld, Dialogue or rebirth FOLIAGE_MESH lists `sounds` (above): only mods.
   **Meitou** (`FoliageLayout.Place` fills `FoliageZone.Emitters` right after each instance, `FoliageLayout.MaxEmitters` 100, only for a complete
   placement; `FoliageMesh.Sound`; `FoliageEmitters`, `WorldAudio`): the zones within the farthest foliage emitter's range of the eye are placed in full on a
-  worker (with the player's towns of the renderer) and their emitters added, dropped 1000 units beyond; the roll is a stable hash of the zone and the
+  worker (with the live player towns and map patches, re-placing any zone a map patch or player town change reaches) and their emitters added, dropped 1000 units beyond; the roll is a stable hash of the zone and the
   instance's index; nothing runs when no mesh has a sound.
 
 #### Machine sounds (Meitou)

@@ -1718,9 +1718,8 @@ Facts: [ai-tasks](game/ai-tasks.md) "Finders of the jobs", [carry-loot 3.2](game
   Engine choice: only the stolen items go in, and the stolen mark stays on them.
 - **212 Confiscating goods** (plan `[1, 3, 212]`; `AI::findPrisonerWithContraband`): in its own town, the first occupied cage (list order) whose prisoner's inventory holds an item
   stolen for it; at the cage it waits 0.8 s and confiscates as a police looter does ([NPC looting](#carrying-rescue-and-looting)).
-- **158 / 283 Shooing** (plan `[161, goal]`, list A `!108`; `AI::findStrangersInMyBuilding`; 283's desire, slot 71, is 1.0 only while the home is private): the first character in
-  the squad's home building that is neither allied nor an enemy, not down, caged, its faction's slave or law enforcement, or (an NPC squad) a player character there not sneaking
-  or spotted; the member walks at it and sends event 9 (17 to an enemy) every tick, as the task update fires it every character update (`FUN_14034c7c0`, **Verified**; the dialogue refuses it while the member talks, the data escalates); after 25 game minutes, once the stranger is
+- **158 / 283 Shooing** (plan `[161, goal]`, list A `!108`; `AI::findStrangersInMyBuilding`; 283's desire, slot 71, is 1.0 only while the home is private): the stranger the finder of
+  states 108 / 141 gives ([Stranger states](game/ai-tasks.md#stranger-states), `AiSystem.Stranger`), passing over one a shoo errand already holds; the member walks at it and sends event 9 every tick (17 to one it regards as an enemy, a disguise counted, or, with its house locked up, to one it does not regard as friendly: `FUN_140335e00`, **Verified**; `TownDutySystem.ShooEventFor`), as the task update fires it every character update (`FUN_14034c7c0`, **Verified**; the dialogue refuses it while the member talks, the data escalates); after 25 game minutes, once the stranger is
   getting away, event 60 and done; over once it is out.
 - **216 Ransacking town** (plan `[156, 216]`, `[6, 156, 216]` with no weapon drawn: list B 5; `AI::findRandomBuildingInTown`): one look draws a random standing house (function key 19:
   an interior, no wall, gate or functionality of its own) in the squad's town as the blackboard gives it (the override's mission town, else the running package's; a raid's is its target, a player outpost included),
@@ -1989,8 +1988,8 @@ optional), `EdgeGap` (site, point -> gap to its footprint hull; the host's).
   engineering stat times its injury multiplier (engine choice), dt = `TickSeconds`, k the builders that already worked
   the site this tick (capped at 15, above
   100 it restarts), engineering XP (`XpService.Engineering`); a rate of 0 or less completes at once; at
-  `progress >= target` the site completes (`Complete`, message "Building '<name>' construction complete." for the player's
-  faction); a repair (complete, never stalled, no materials) stops at the target. *DeliverMaterials*: the bar fills at
+  `progress >= target` the site completes (`Complete`, for the player's faction posting "Building '<name>' construction complete
+  at '<town>'." when its town belongs to the player's faction, else "Building '<name>' construction complete."); a repair (complete, never stalled, no materials) stops at the target. *DeliverMaterials*: the bar fills at
   0.2 per second (`CharacterCold.BuildBar`); full, it hands over one unit of each missing type (inventory first, then
   backpack) and the task returns to *Build*.
   *FetchMaterials* (`CharacterCold.FetchSite` / `FetchItem` / `FetchRecord`, hashed with the site): `Source` follows the

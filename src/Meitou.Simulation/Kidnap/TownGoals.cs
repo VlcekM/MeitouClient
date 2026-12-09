@@ -293,7 +293,7 @@ internal sealed class TownGoals(TownDutySystem owner)
 
         bool shoos = AiSystem.WeighsGoal(world, slot, TaskType.ShooStrangersOutOfMyBuilding)
             || AiSystem.WeighsGoal(world, slot, TaskType.ShooStrangersOutOfMyBuildingIfPrivate);
-        var stranger = shoos ? owner.Stranger(world, slot, cold, squad) : CharacterId.None;
+        var stranger = shoos ? owner.Stranger(world, slot, squad) : CharacterId.None;
         if (!stranger.IsNone) _strangers[slot] = new WatchPick(id, stranger, world.Characters.Next[stranger.Slot].Position, null, null);
         else _strangers.Remove(slot);
 
@@ -1065,7 +1065,7 @@ internal sealed class TownGoals(TownDutySystem owner)
         {
             if (ask.Row != TaskType.ShooStrangersOutOfMyBuildingIfPrivate) return 1;
 
-            return ask.Squad.HomeBuilding is { } home && !world.Fixtures.IsPublic(home.Key) ? 1 : 0;
+            return Crime.CrimeSystem.HomeOf(ask.Squad) is { } home && !world.Fixtures.IsPublic(home.Key) ? 1 : 0;
         }
 
         /// <summary>

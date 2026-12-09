@@ -26,16 +26,6 @@ internal sealed class TownWatchFinders(PopulationData data)
     AggroSystem? _aggro;
 
     /// <summary>
-    /// Who is inside each building, by building key, as of <see cref="_insidersTick"/> (the shoo finder's pass).
-    /// </summary>
-    readonly Dictionary<string, List<int>> _insiders = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The tick <see cref="_insiders"/> was taken (-1: never).
-    /// </summary>
-    long _insidersTick = -1;
-
-    /// <summary>
     /// The door planner of the ransack's way in (<see cref="EntryTo"/>).
     /// </summary>
     readonly DoorPlan _doorPlan = new();
@@ -46,31 +36,14 @@ internal sealed class TownWatchFinders(PopulationData data)
     readonly Dictionary<string, int> _functionKeys = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// <c>AI::findStrangersInMyBuilding</c> (<c>FUN_1408ced70</c>, goals 158 / 283): in the squad's home building, the first character (slot order,
-    /// the original takes its sensed-list order) neither of an allied faction nor an enemy, not down, dead or caged, not a slave of the shooer's
-    /// faction and not law enforcement (AUTHORITY_FIGURE, engine reading); for an NPC squad also any of the player's characters there that is not
-    /// sneaking or that the shooer has spotted. Not one another errand of <paramref name="duties"/> shoos. None: none.
+    /// The shoo's stranger (goals 158 / 283): the stranger finder (<see cref="AiSystem.Stranger"/>, the one the states 108 / 141 ask) on the squad's
+    /// home (<see cref="Crime.CrimeSystem.HomeOf"/>), passing over a stranger another errand of <paramref name="duties"/> shoos. None: none.
     /// </summary>
-    public CharacterId Stranger(World world, int slot, CharacterCold cold, Squad squad, IReadOnlyList<TownDuty> duties)
+    public CharacterId Stranger(World world, int slot, Squad squad, IReadOnlyList<TownDuty> duties)
     {
-        if (squad.HomeBuilding is not { } home) return CharacterId.None;
+        if (Crime.CrimeSystem.HomeOf(squad) is not { } home) return CharacterId.None;
         _aggro ??= world.Systems.OfType<AggroSystem>().FirstOrDefault();
-        TakeInsiders(world);
-        if (!_insiders.TryGetValue(home.Key, out var inside)) return CharacterId.None;
-
-        var table = world.Characters;
-        foreach (int s in inside)
-        {
-            if (s == slot || table.Cold(s) is not { Medical.Incapacitated: false } c || c.IsImprisoned) continue;
-            if (c.SlaveState == 1 && c.SlaveOwner == cold.Faction) continue;
-            var id = table.IdOf(s);
-            if (Shooed(duties, id)) continue;
-            if (Neutral(cold, c) && c.NpcClass != Data.Gameplay.FundamentalType.LawEnforcement) return id;
-            if (!cold.IsPlayer && c.IsPlayer && ((c.Orders & CharacterOrders.Sneak) == 0 || _aggro?.Spotted(slot, id) == true))
-                return id;
-        }
-
-        return CharacterId.None;
+        return AiSystem.Stranger(world, _aggro, home, slot, duties);
     }
 
     /// <summary>
@@ -165,46 +138,6 @@ internal sealed class TownWatchFinders(PopulationData data)
 
         var building = data.Db.Find(record) is { Type: Data.Fcs.FcsRecordType.Building } r ? BuildingBuildData.From(r) : null;
         return _functionKeys[record] = Construction.ConstructionSystem.FunctionKey(data.Db, building, record);
-    }
-
-    /// <summary>
-    /// Takes who is inside each building, once a tick.
-    /// </summary>
-    void TakeInsiders(World world)
-    {
-        if (_insidersTick == world.Tick) return;
-        _insidersTick = world.Tick;
-        _insiders.Clear();
-
-        var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (table.Next[s].Alive && world.Sight.BuildingOf(s) is { } key)
-                (_insiders.TryGetValue(key, out var list) ? list : _insiders[key] = []).Add(s);
-        }
-    }
-
-    /// <summary>
-    /// Whether another errand already shoos <paramref name="id"/>.
-    /// </summary>
-    static bool Shooed(IReadOnlyList<TownDuty> duties, CharacterId id)
-    {
-        foreach (var o in duties)
-        {
-            if (o.Kind == TownDutyKind.Shoo && o.Body == id) return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="c"/> is of another faction that is neither allied with nor an enemy of the shooer's.
-    /// </summary>
-    bool Neutral(CharacterCold cold, CharacterCold c)
-    {
-        if (c.Faction == cold.Faction) return false;
-        if (!data.Relations.Contains(cold.Faction) || !data.Relations.Contains(c.Faction)) return true;
-        return !data.Relations.IsAlly(cold.Faction, c.Faction) && !AggroSystem.IsEnemy(data.Relations, cold.Faction, c.Faction);
     }
 
     /// <summary>

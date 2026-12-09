@@ -1867,7 +1867,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.Machines.Find(site.Id) is { } machine) machine.PowerOn = true;
 
         if (site.Owner == world.Player.Faction)
-            world.Post(Loc.Tr("Building '{1}' construction complete.", world.ShownName("place", site.Record, site.Name)));
+        {
+            string name = world.ShownName("place", site.Record, site.Name);
+            if (TownLookup.PlayerTownOf(world, site) is { } town && town.Owner == world.Player.Faction)
+                world.Post(Loc.Tr("Building '{1}' construction complete at '{2}'.", name, world.ShownName(town)));
+            else
+                world.Post(Loc.Tr("Building '{1}' construction complete.", name));
+        }
     }
 
     /// <summary>
