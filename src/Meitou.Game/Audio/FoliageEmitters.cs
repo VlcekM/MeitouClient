@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.World;
+using Meitou.Simulation.Navigation;
 
 namespace Meitou.Game.Audio;
 
@@ -9,7 +10,8 @@ namespace Meitou.Game.Audio;
 /// zone's foliage is placed, at most 100 a zone in placement order (<see cref="FoliageLayout.MaxEmitters"/>). The exe makes them when a zone's
 /// foliage object is built and ends them with it; Meitou places, on a worker, the zones that lie within the farthest foliage emitter's range of the
 /// eye (a full placement of its own, since the renderer's layouts may be partial or cached), drops them when the eye moves away, and places again
-/// the zones a map patch change reaches (docs/game/map-patches.md). Nothing runs when no FOLIAGE_MESH lists <c>sounds</c> (none in the base game).
+/// the zones a map patch change (docs/game/map-patches.md) or a player town change (<see cref="PlayerFoliageTowns"/>) reaches. Nothing runs when
+/// no FOLIAGE_MESH lists <c>sounds</c> (none in the base game).
 /// </summary>
 sealed class FoliageEmitters(GameHost host)
 {
@@ -65,6 +67,11 @@ sealed class FoliageEmitters(GameHost host)
     GroundMaps _mapsSeen = GroundMaps.Empty;
 
     /// <summary>
+    /// The player towns the placed zones were placed with (<see cref="PlayerFoliageTowns"/>).
+    /// </summary>
+    PlayerFoliageTowns _townsSeen = PlayerFoliageTowns.None;
+
+    /// <summary>
     /// Once a frame, after the building emitters: the placed zones' emitters join <paramref name="emitters"/>, the zones far from
     /// <paramref name="eye"/> leave, and the nearest zone within reach not placed yet is started.
     /// </summary>
@@ -73,6 +80,7 @@ sealed class FoliageEmitters(GameHost host)
         if (!Ready(emitters)) return;
 
         FollowMaps(emitters);
+        FollowTowns(emitters);
         AcceptPlaced(emitters);
         DropFar(emitters, eye);
         StartNearest(eye);
@@ -137,10 +145,43 @@ sealed class FoliageEmitters(GameHost host)
         foreach (var zone in changed)
         {
             if (_job is not null && zone == _jobZone) _generation++;
-            if (!_zones.Remove(zone, out var keys)) continue;
-
-            foreach (string key in keys) emitters.Remove(key);
+            DropZone(emitters, zone);
         }
+    }
+
+    /// <summary>
+    /// The placed zones a founded, moved, resized, taken-over or removed player town reaches lose their emitters and are placed again; a placement
+    /// running for one of them is not taken. One reference check while the towns stay the same.
+    /// </summary>
+    void FollowTowns(WorldEmitters emitters)
+    {
+        var towns = CurrentTowns();
+        if (ReferenceEquals(towns, _townsSeen)) return;
+
+        var before = _townsSeen;
+        _townsSeen = towns;
+        var changed = PlayerFoliageTowns.Difference(before.Towns, towns.Towns);
+        if (changed.Count == 0) return;
+
+        if (_job is not null && Affected(_jobZone, before, towns, changed)) _generation++;
+        foreach (var zone in _zones.Keys.ToArray())
+        {
+            if (Affected(zone, before, towns, changed)) DropZone(emitters, zone);
+        }
+    }
+
+    /// <summary>
+    /// The live player towns as the foliage placer sees them (<see cref="NavRuntimeBuildings.FoliageTowns"/>; also present under <c>--no-gpu</c>).
+    /// </summary>
+    PlayerFoliageTowns CurrentTowns() => host.Nav?.Runtime.FoliageTowns ?? PlayerFoliageTowns.None;
+
+    /// <summary>
+    /// Whether any changed town in <paramref name="changed"/> can alter foliage placement inside <paramref name="zone"/>.
+    /// </summary>
+    static bool Affected(ZoneCoordinate zone, PlayerFoliageTowns before, PlayerFoliageTowns now, List<FoliageTown> changed)
+    {
+        var (min, max) = PlayerFoliageTowns.Box(zone);
+        return changed.Any(t => before.Affects(t, min, max, 0) || now.Affects(t, min, max, 0));
     }
 
     /// <summary>
@@ -175,13 +216,20 @@ sealed class FoliageEmitters(GameHost host)
     /// </summary>
     void DropFar(WorldEmitters emitters, Vector3 eye)
     {
-        foreach (var (zone, keys) in _zones.ToArray())
+        foreach (var zone in _zones.Keys.ToArray())
         {
-            if (DistanceTo(zone, eye) <= _reach + DropMargin) continue;
-
-            foreach (string key in keys) emitters.Remove(key);
-            _zones.Remove(zone);
+            if (DistanceTo(zone, eye) > _reach + DropMargin) DropZone(emitters, zone);
         }
+    }
+
+    /// <summary>
+    /// Removes a placed zone's emitters and forgets the zone.
+    /// </summary>
+    void DropZone(WorldEmitters emitters, ZoneCoordinate zone)
+    {
+        if (!_zones.Remove(zone, out var keys)) return;
+
+        foreach (string key in keys) emitters.Remove(key);
     }
 
     /// <summary>
@@ -209,7 +257,7 @@ sealed class FoliageEmitters(GameHost host)
         if (best is not { } next) return;
 
         var world = _world!;
-        world.ExtraTowns = host.ActiveFoliage?.PlayerTowns.Towns ?? [];
+        world.ExtraTowns = _townsSeen.Towns;
         _jobGeneration = _generation;
         _jobZone = next;
         _job = Task.Run(() => world.Zone(next));
