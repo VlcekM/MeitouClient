@@ -7965,3 +7965,12 @@ msgstr "此存档当前正在使用中。"
 
 msgid "Grid Snap"
 msgstr "网格吸附"
+
+msgid "Save name..."
+msgstr "存档名称..."
+
+msgid "Saving to: Main save folder"
+msgstr "保存位置：主存档文件夹"
+
+msgid "Saving to: {1}"
+msgstr "保存位置：{1}"

@@ -7144,3 +7144,12 @@ msgstr "このセーブは現在使用中です。"
 
 msgid "Grid Snap"
 msgstr "グリッドスナップ"
+
+msgid "Save name..."
+msgstr "セーブ名..."
+
+msgid "Saving to: Main save folder"
+msgstr "保存先: メインセーブフォルダ"
+
+msgid "Saving to: {1}"
+msgstr "保存先: {1}"

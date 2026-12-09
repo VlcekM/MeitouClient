@@ -7147,3 +7147,12 @@ msgstr "Questo salvataggio è attualmente in uso."
 
 msgid "Grid Snap"
 msgstr "Aggancia griglia"
+
+msgid "Save name..."
+msgstr "Nome salvataggio..."
+
+msgid "Saving to: Main save folder"
+msgstr "Salvataggio in: Cartella principale"
+
+msgid "Saving to: {1}"
+msgstr "Salvataggio in: {1}"

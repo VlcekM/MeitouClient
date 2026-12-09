@@ -7144,3 +7144,12 @@ msgstr "이 저장 파일은 현재 사용 중입니다."
 
 msgid "Grid Snap"
 msgstr "격자 맞춤"
+
+msgid "Save name..."
+msgstr "저장 파일 이름..."
+
+msgid "Saving to: Main save folder"
+msgstr "저장 위치: 기본 저장 폴더"
+
+msgid "Saving to: {1}"
+msgstr "저장 위치: {1}"

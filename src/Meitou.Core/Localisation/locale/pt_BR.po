@@ -7571,3 +7571,12 @@ msgstr "Este jogo salvo está em uso no momento."
 
 msgid "Grid Snap"
 msgstr "Alinhar à grade"
+
+msgid "Save name..."
+msgstr "Nome do salvamento..."
+
+msgid "Saving to: Main save folder"
+msgstr "Salvando em: Pasta principal"
+
+msgid "Saving to: {1}"
+msgstr "Salvando em: {1}"

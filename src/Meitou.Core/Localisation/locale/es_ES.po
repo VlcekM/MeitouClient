@@ -7147,3 +7147,12 @@ msgstr "Esta partida está actualmente en uso."
 
 msgid "Grid Snap"
 msgstr "Ajuste a rejilla"
+
+msgid "Save name..."
+msgstr "Nombre de la partida..."
+
+msgid "Saving to: Main save folder"
+msgstr "Guardando en: Carpeta principal"
+
+msgid "Saving to: {1}"
+msgstr "Guardando en: {1}"

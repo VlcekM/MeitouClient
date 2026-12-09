@@ -11,11 +11,11 @@ using Meitou.Game.Ui.Kit;
 namespace Meitou.Game.Title;
 
 /// <summary>
-/// Reworked native Meitou UI Load &amp; Import Game dialog rendered on <see cref="KitCanvas"/> when <c>"load"</c> or <c>"import"</c> is open
-/// in <see cref="UiMode.Meitou"/>.
+/// Reworked native Meitou UI Load, Import &amp; Save Game dialog rendered on <see cref="KitCanvas"/> when <c>"load"</c>, <c>"import"</c>, or
+/// <c>"save"</c> is open in <see cref="UiMode.Meitou"/>.
 /// Provides a larger multi-column sortable save browser (Name, Faction, Funds, Squad, Location, Date), real playthrough folder management,
 /// multi-save selection with typed-number delete confirmation, a right-side screenshot preview card for Meitou saves, a remembered
-/// Hide Kenshi saves filter, and merged Import Game options (<see cref="MeitouImportModal"/>).
+/// Hide Kenshi saves filter, merged Import Game options (<see cref="MeitouImportModal"/>), and direct saving into playthrough folders.
 /// </summary>
 internal sealed class MeitouLoadDialog : IDisposable
 {
@@ -99,6 +99,8 @@ internal sealed class MeitouLoadDialog : IDisposable
     static readonly ulong IdSingleDelete = KitMotion.Id(0x8410u);
     static readonly ulong IdCancel = KitMotion.Id(0x8411u);
     static readonly ulong IdRenameCurrentFolder = KitMotion.Id(0x8412u);
+    static readonly ulong IdSaveName = KitMotion.Id(0x8413u);
+    static readonly ulong IdSaveButton = KitMotion.Id(0x8414u);
 
     #endregion
 
@@ -205,9 +207,29 @@ internal sealed class MeitouLoadDialog : IDisposable
     float _openProgress;
 
     /// <summary>
-    /// Whether the dialog was open on the previous frame.
+    /// Whether the dialog was open on the previous frame (<c>0</c> closed, <c>1</c> load/import, <c>2</c> save).
     /// </summary>
-    bool _wasOpen;
+    int _lastOpenMode;
+
+    /// <summary>
+    /// True while showing the Save Game view (<c>"save"</c> screen); false for Load / Import.
+    /// </summary>
+    bool _saveMode;
+
+    /// <summary>
+    /// Current save slot name entered in Save mode.
+    /// </summary>
+    string _saveName = "";
+
+    /// <summary>
+    /// Inline validation error for <see cref="_saveName"/> in Save mode; empty when valid.
+    /// </summary>
+    string _saveError = "";
+
+    /// <summary>
+    /// Whether the Save name input box should auto-focus on the next frame.
+    /// </summary>
+    bool _focusSaveNamePending;
 
     /// <summary>
     /// Whether any sub-modal (Import options, Delete confirm, New folder, Move saves) is currently open.
@@ -243,6 +265,23 @@ internal sealed class MeitouLoadDialog : IDisposable
             return false;
         }
 
+        if (input.EditingId == IdSaveName)
+        {
+            if (key == Key.Escape)
+            {
+                input.CancelEdit();
+                return true;
+            }
+
+            if (key == Key.Enter)
+            {
+                TrySave(player, input);
+                return true;
+            }
+
+            return false;
+        }
+
         if (key == Key.Escape)
         {
             Close(player);
@@ -258,27 +297,41 @@ internal sealed class MeitouLoadDialog : IDisposable
             return true;
         }
 
-        if (key == Key.Enter && player.Frontend.SelectedSlot is { } loadSlot && IsSlotReadable(loadSlot))
+        if (key == Key.Enter)
         {
-            player.Frontend.LoadSaveSlot(loadSlot, _resetSquads);
-            return true;
+            if (_saveMode)
+            {
+                TrySave(player, input);
+                return true;
+            }
+
+            if (player.Frontend.SelectedSlot is { } loadSlot && IsSlotReadable(loadSlot))
+            {
+                player.Frontend.LoadSaveSlot(loadSlot, _resetSquads);
+                return true;
+            }
         }
 
         return false;
     }
 
     /// <summary>
-    /// Draws the Load &amp; Import dialog when <c>"load"</c> or <c>"import"</c> is open; returns <see langword="true"/> when drawn.
+    /// Draws the Load, Import or Save dialog when <c>"load"</c>, <c>"import"</c>, or <c>"save"</c> is open; returns <see langword="true"/> when
+    /// drawn.
     /// </summary>
     public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH)
     {
+        bool saveOpen = player.FaithfulScreens.IsOpen("save");
         bool loadOpen = player.FaithfulScreens.IsOpen("load");
         bool importOpen = player.FaithfulScreens.IsOpen("import");
-        bool isOpen = player.UiVisible && (loadOpen || importOpen);
+        bool isOpen = player.UiVisible && (saveOpen || loadOpen || importOpen);
+        int openMode = !isOpen ? 0 : saveOpen ? 2 : 1;
 
-        if (isOpen && !_wasOpen) OnOpened(player, openedAsImport: importOpen);
-        if (!isOpen && _wasOpen) OnClosed(canvas.Input);
-        _wasOpen = isOpen;
+        if (openMode != 0 && openMode != _lastOpenMode)
+            OnOpened(player, saveMode: saveOpen, openedAsImport: !saveOpen && importOpen);
+        if (openMode == 0 && _lastOpenMode != 0)
+            OnClosed(canvas.Input);
+        _lastOpenMode = openMode;
 
         float dt = canvas.Motion.DeltaTime;
         _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
@@ -355,18 +408,34 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// <summary>
     /// Refreshes slots, playthrough folders, and background metadata scanning when the dialog opens.
     /// </summary>
-    void OnOpened(PlayerInterface player, bool openedAsImport)
+    void OnOpened(PlayerInterface player, bool saveMode, bool openedAsImport)
     {
+        _saveMode = saveMode;
         _searchQuery = "";
         _checkedFolders.Clear();
         _resetSquads = false;
+        _saveError = "";
         _folderAnimProgress = 1f;
         _importModal.Close();
         _subModals.Close();
         RefreshCatalog(player);
 
-        if (openedAsImport && player.Frontend.SelectedSlot is { } slot)
+        if (saveMode)
+        {
+            var activeSlot = player.Frontend.Slots.FirstOrDefault(s => s.Writable && player.Frontend.IsSlotInUse(s.Folder));
+            if (activeSlot is not null && player.Frontend.SaveRoot is { Length: > 0 } root)
+                _currentGroup = SaveCatalog.RelativeGroup(root, activeSlot.Folder);
+
+            var (_, visible) = BuildVisibleItems(player);
+            var initial = activeSlot is not null && visible.Contains(activeSlot) ? activeSlot : visible.FirstOrDefault();
+            player.Frontend.SelectedSlot = initial;
+            _saveName = initial?.Name ?? "";
+            _focusSaveNamePending = true;
+        }
+        else if (openedAsImport && player.Frontend.SelectedSlot is { } slot)
+        {
             _importModal.Open(player, slot, TryGetMeta(slot)?.Info);
+        }
     }
 
     /// <summary>
@@ -374,7 +443,9 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// </summary>
     void OnClosed(KitInput input)
     {
-        if (input.EditingId == IdSearch) input.CancelEdit();
+        if (input.EditingId == IdSearch || input.EditingId == IdSaveName) input.CancelEdit();
+        _focusSaveNamePending = false;
+        _saveError = "";
         _importModal.Close();
         _subModals.Close(input);
         _metaScanCts?.Cancel();
@@ -516,39 +587,44 @@ internal sealed class MeitouLoadDialog : IDisposable
         float pad = Pad * s;
         float x = winR.X + pad;
         float titlePx = 18f * s;
-        string title = Loc.Tr("Load game");
+        string title = _saveMode ? Loc.Tr("Save game") : Loc.Tr("Load game");
         canvas.Renderer.DrawText(title, x, winR.Y + (headH - canvas.Renderer.LineHeight(titlePx)) * 0.5f,
             titlePx, t.PaperLight, 1.0f * s, uppercase: true);
         x += canvas.Renderer.MeasureText(title, titlePx, 1.0f * s, uppercase: true) + 16f * s;
 
         DrawBreadcrumbs(canvas, player, x, winR.Y, headH, s);
 
-        // Right-side controls: Close button, Hide Kenshi saves toggle, Search box.
+        // Right-side controls: Close button, optional Hide Kenshi saves toggle (Load mode), and Search box.
         float closeSz = 26f * s;
         var closeR = new UiRect(winR.X + winR.Width - pad - closeSz, winR.Y + (headH - closeSz) * 0.5f, closeSz, closeSz);
         if (MeitouDialogWidgets.DrawCloseButton(canvas, IdClose, closeR, s)) Close(player);
 
-        float hideW = 166f * s;
-        var hideR = new UiRect(closeR.X - 14f * s - hideW, winR.Y + (headH - 26f * s) * 0.5f, hideW, 26f * s);
-        var (hideHov, _, hideClick, _, _) = canvas.Input.Interact(IdHideKenshi, hideR,
-            Loc.Tr("Hide saves from the original Kenshi save directories (remembered across sessions)."), focusable: true);
-        if (hideClick)
+        float rightAnchor = closeR.X;
+        if (!_saveMode)
         {
-            player.Frontend.SetHideKenshiSaves(!player.Frontend.HideKenshiSaves);
-            var (_, visible) = BuildVisibleItems(player);
-            if (player.Frontend.SelectedSlot is not null && !visible.Contains(player.Frontend.SelectedSlot))
-                player.Frontend.SelectedSlot = visible.FirstOrDefault();
+            float hideW = 166f * s;
+            var hideR = new UiRect(closeR.X - 14f * s - hideW, winR.Y + (headH - 26f * s) * 0.5f, hideW, 26f * s);
+            var (hideHov, _, hideClick, _, _) = canvas.Input.Interact(IdHideKenshi, hideR,
+                Loc.Tr("Hide saves from the original Kenshi save directories (remembered across sessions)."), focusable: true);
+            if (hideClick)
+            {
+                player.Frontend.SetHideKenshiSaves(!player.Frontend.HideKenshiSaves);
+                var (_, visible) = BuildVisibleItems(player);
+                if (player.Frontend.SelectedSlot is not null && !visible.Contains(player.Frontend.SelectedSlot))
+                    player.Frontend.SelectedSlot = visible.FirstOrDefault();
+            }
+
+            var hideBox = new UiRect(hideR.X + 4f * s, hideR.Y + (hideR.Height - 17f * s) * 0.5f, 17f * s, 17f * s);
+            MeitouDialogWidgets.DrawCheckboxVisual(canvas, hideBox, player.Frontend.HideKenshiSaves, hideHov, s);
+            float hidePx = 12f * s;
+            canvas.Renderer.DrawText(Loc.Tr("Hide Kenshi saves"), hideBox.X + hideBox.Width + 7f * s,
+                hideR.Y + (hideR.Height - canvas.Renderer.LineHeight(hidePx)) * 0.5f, hidePx,
+                player.Frontend.HideKenshiSaves || hideHov ? t.PaperLight : t.Main);
+            rightAnchor = hideR.X;
         }
 
-        var hideBox = new UiRect(hideR.X + 4f * s, hideR.Y + (hideR.Height - 17f * s) * 0.5f, 17f * s, 17f * s);
-        MeitouDialogWidgets.DrawCheckboxVisual(canvas, hideBox, player.Frontend.HideKenshiSaves, hideHov, s);
-        float hidePx = 12f * s;
-        canvas.Renderer.DrawText(Loc.Tr("Hide Kenshi saves"), hideBox.X + hideBox.Width + 7f * s,
-            hideR.Y + (hideR.Height - canvas.Renderer.LineHeight(hidePx)) * 0.5f, hidePx,
-            player.Frontend.HideKenshiSaves || hideHov ? t.PaperLight : t.Main);
-
         float searchW = 248f * s;
-        var searchR = new UiRect(hideR.X - 14f * s - searchW, winR.Y + (headH - 28f * s) * 0.5f, searchW, 28f * s);
+        var searchR = new UiRect(rightAnchor - 14f * s - searchW, winR.Y + (headH - 28f * s) * 0.5f, searchW, 28f * s);
         _searchQuery = MeitouDialogWidgets.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _searchQuery,
             Loc.Tr("Search saves..."), s);
     }
@@ -969,9 +1045,6 @@ internal sealed class MeitouLoadDialog : IDisposable
         var rim = selected ? t.BrassLight with { W = 0.68f } : (isChecked ? t.BadBright with { W = 0.42f } : t.PlateRimSoft);
         canvas.Renderer.Rect(rowR, fill, 4f * s, rim, 1f * s);
 
-        if (selected)
-            canvas.Renderer.Rect(new UiRect(rowR.X + 1f, rowR.Y + 4f * s, 3f * s, rowR.Height - 8f * s), t.BrassLight, 1.5f * s);
-
         MeitouDialogWidgets.DrawCheckboxVisual(canvas, boxR, isChecked, cHov, s, disabled: inUse);
         if (cClick)
         {
@@ -1030,11 +1103,24 @@ internal sealed class MeitouLoadDialog : IDisposable
         string date = slot.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         canvas.DrawRightText(date, new UiRect(xDate, rowR.Y, colDateW - 6f * s, rowR.Height), 11.5f * s, secondaryInk);
 
-        if (click) player.Frontend.SelectedSlot = slot;
-        if (dbl && IsSlotReadable(slot))
+        if (click)
         {
             player.Frontend.SelectedSlot = slot;
-            player.Frontend.LoadSaveSlot(slot, _resetSquads);
+            if (_saveMode) SetSaveNameFromSlot(canvas.Input, slot.Name);
+        }
+
+        if (dbl)
+        {
+            player.Frontend.SelectedSlot = slot;
+            if (_saveMode)
+            {
+                SetSaveNameFromSlot(canvas.Input, slot.Name);
+                TrySave(player, canvas.Input);
+            }
+            else if (IsSlotReadable(slot))
+            {
+                player.Frontend.LoadSaveSlot(slot, _resetSquads);
+            }
         }
     }
 
@@ -1153,10 +1239,16 @@ internal sealed class MeitouLoadDialog : IDisposable
     }
 
     /// <summary>
-    /// Draws the bottom actions of the preview card: Reset squad positions, Load Game, merged Import Game, single-save Move/Delete, and Cancel.
+    /// Draws the bottom actions of the preview card: Save controls in Save mode, or Load/Import controls in Load mode.
     /// </summary>
     void DrawPreviewFooter(KitCanvas canvas, PlayerInterface player, SaveSlot? slot, CachedMeta? meta, UiRect cardR, float pad, float s)
     {
+        if (_saveMode)
+        {
+            DrawSaveFooter(canvas, player, slot, cardR, pad, s);
+            return;
+        }
+
         var t = canvas.Tokens;
         float innerW = cardR.Width - pad * 2f;
         float x = cardR.X + pad;
@@ -1234,6 +1326,117 @@ internal sealed class MeitouLoadDialog : IDisposable
             Close(player);
     }
 
+    /// <summary>
+    /// Draws the Save mode footer on the right preview card: destination folder hint, save name input box, primary Save Game button,
+    /// single-save Move/Delete buttons, and Cancel.
+    /// </summary>
+    void DrawSaveFooter(KitCanvas canvas, PlayerInterface player, SaveSlot? slot, UiRect cardR, float pad, float s)
+    {
+        var t = canvas.Tokens;
+        float innerW = cardR.Width - pad * 2f;
+        float x = cardR.X + pad;
+        bool inUse = slot is not null && player.Frontend.IsSlotInUse(slot.Folder);
+
+        float cancelH = 27f * s;
+        float actionRowH = 27f * s;
+        float saveH = 36f * s;
+        float errH = _saveError.Length > 0 ? 16f * s : 0f;
+        float inputH = 30f * s;
+        float destH = 18f * s;
+        float gap = 6f * s;
+
+        float yCancel = cardR.Y + cardR.Height - pad - cancelH;
+        float ySingle = yCancel - gap - actionRowH;
+        float ySave = ySingle - gap - saveH;
+        float yErr = ySave - errH;
+        float yInput = yErr - (errH > 0f ? 4f * s : gap) - inputH;
+        float yDest = yInput - 4f * s - destH;
+
+        canvas.Rule(x, yDest - 8f * s, innerW, soft: true);
+
+        string destLabel = _currentGroup.Length > 0
+            ? Loc.Tr("Saving to: {1}", _currentGroup)
+            : Loc.Tr("Saving to: Main save folder");
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(destLabel, innerW, 11f * s), x, yDest, 11f * s, t.BrassLight);
+
+        var inputR = new UiRect(x, yInput, innerW, inputH);
+        if (_focusSaveNamePending && !HasSubModal && !player.FaithfulScreens.IsOpen("message"))
+        {
+            canvas.Input.BeginEdit(IdSaveName, _saveName, inputR);
+            _focusSaveNamePending = false;
+        }
+
+        string nextName = MeitouDialogWidgets.DrawTextInput(canvas, IdSaveName, inputR, _saveName, Loc.Tr("Save name..."), s, 12.5f);
+        if (nextName != _saveName)
+        {
+            _saveName = nextName;
+            _saveError = "";
+        }
+
+        if (_saveError.Length > 0)
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(_saveError, innerW, 10.5f * s), x, yErr, 10.5f * s, t.BadBright);
+
+        // Primary paper SAVE GAME button.
+        if (canvas.PaperButton(IdSaveButton, new UiRect(x, ySave, innerW, saveH), Loc.Tr("Save game"),
+            disabled: string.IsNullOrWhiteSpace(_saveName), fontSize: 13.5f))
+        {
+            TrySave(player, canvas.Input);
+        }
+
+        // Single-save quick actions (Move + Delete).
+        float halfW = (innerW - gap) * 0.5f;
+        bool canMove = slot is { Writable: true } && !inUse;
+        var moveR = new UiRect(x, ySingle, halfW, actionRowH);
+        if (canvas.ForgedButton(IdSingleMove, moveR, Loc.Tr("Move..."), disabled: !canMove, fontSize: 11f))
+        {
+            if (slot is not null)
+                _subModals.OpenMoveSaves([slot], _allGroups, _currentGroup, () => RefreshCatalog(player));
+        }
+        else if (!canMove && slot is not null && canvas.Input.Hovers(moveR))
+        {
+            string reason = inUse
+                ? Loc.Tr("This save is currently in use.")
+                : Loc.Tr("Only Meitou saves can be moved into folders.");
+            canvas.Input.SetTooltip(moveR, reason);
+        }
+
+        if (canvas.ForgedButton(IdSingleDelete, new UiRect(x + halfW + gap, ySingle, halfW, actionRowH), Loc.Tr("Delete"),
+            danger: true, disabled: slot is null || inUse, fontSize: 11f))
+        {
+            if (slot is not null) AskDeleteSingle(player, slot);
+        }
+
+        if (canvas.ForgedButton(IdCancel, new UiRect(x, yCancel, innerW, cancelH), Loc.Tr("Cancel"), fontSize: 12f))
+            Close(player);
+    }
+
+    /// <summary>
+    /// Updates <see cref="_saveName"/> when clicking a save row in Save mode, syncing the active inline edit buffer if focused.
+    /// </summary>
+    void SetSaveNameFromSlot(KitInput input, string name)
+    {
+        _saveName = name;
+        _saveError = "";
+        if (input.EditingId == IdSaveName) input.BeginEdit(IdSaveName, name);
+    }
+
+    /// <summary>
+    /// Validates <see cref="_saveName"/> and saves into <see cref="_currentGroup"/> (asking confirmation when overwriting an existing save).
+    /// </summary>
+    void TrySave(PlayerInterface player, KitInput input)
+    {
+        string raw = (input.EditingId == IdSaveName ? input.EditBuffer : _saveName).Trim();
+        _saveName = raw;
+        if (player.Frontend.SaveToSlot(raw, _currentGroup) is { } err)
+        {
+            _saveError = err;
+            return;
+        }
+
+        _saveError = "";
+        if (input.EditingId == IdSaveName) input.CancelEdit();
+    }
+
     #endregion
 
     #region Filtering, Sorting & Actions
@@ -1248,7 +1451,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         string q = _searchQuery.Trim();
         bool searching = q.Length > 0;
 
-        var allAllowed = player.Frontend.Slots.Where(s => s.Writable || !hideKenshi).ToList();
+        var allAllowed = player.Frontend.Slots.Where(s => s.Writable || !_saveMode && !hideKenshi).ToList();
         var folders = new List<FolderEntry>();
         var slots = new List<SaveSlot>();
 
@@ -1462,12 +1665,13 @@ internal sealed class MeitouLoadDialog : IDisposable
     static string MetaKey(SaveSlot slot) => slot.Folder + "|" + slot.ModifiedUtc.Ticks.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Closes the Load/Import dialog and updates menu pause state.
+    /// Closes the Load, Import or Save dialog and updates menu pause state.
     /// </summary>
     void Close(PlayerInterface player)
     {
         _importModal.Close();
         _subModals.Close();
+        player.FaithfulScreens.Close("save");
         player.FaithfulScreens.Close("load");
         player.FaithfulScreens.Close("import");
         player.UpdateMenuPause();

@@ -702,28 +702,45 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     void SaveToSlot()
     {
-        string name = player.FaithfulScreens.GetText("save", "SaveEditBox");
+        if (SaveToSlot(player.FaithfulScreens.GetText("save", "SaveEditBox"), "") is { } err)
+            player.Notice(err, true);
+    }
 
+    /// <summary>
+    /// Validates <paramref name="name"/> and saves into playthrough folder <paramref name="relativeGroup"/> (empty for root), asking confirmation
+    /// when a writable save of that name already exists in the target folder. Returns a validation error message, or null when accepted.
+    /// </summary>
+    internal string? SaveToSlot(string name, string relativeGroup)
+    {
         try
         {
             SaveCatalog.ValidateName(name);
         }
         catch (ArgumentException ex)
         {
-            player.Notice(ex.Message, true);
-            return;
+            return ex.Message;
         }
+
+        string relative = string.IsNullOrEmpty(relativeGroup) ? name : relativeGroup + "/" + name;
 
         void Save()
         {
-            player.RaiseScreenAction(new("save", "SaveButton", "save", name));
+            player.RaiseScreenAction(new("save", "SaveButton", "save", relative));
             player.FaithfulScreens.Close("save");
+            player.UpdateMenuPause();
         }
 
-        if (Slots.Any(s => s.Writable && string.Equals(s.Name, name, StringComparison.Ordinal)))
+        bool exists = Slots.Any(s => s.Writable
+            && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(SaveRoot is { Length: > 0 } root ? SaveCatalog.RelativeGroup(root, s.Folder) : "",
+                relativeGroup, StringComparison.OrdinalIgnoreCase));
+
+        if (exists)
             player.Confirm("OVERWRITE SAVE", Loc.Tr("Overwrite save '{1}'?", name), Save);
         else
             Save();
+
+        return null;
     }
 
     /// <summary>

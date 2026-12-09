@@ -465,7 +465,8 @@ internal sealed class HudComposer : IDisposable
     {
         _lastPlayer = player;
         bool hasDialog = player.UiVisible
-            && (player.FaithfulScreens.IsOpen("new-game") || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import"));
+            && (player.FaithfulScreens.IsOpen("new-game") || player.FaithfulScreens.IsOpen("load")
+                || player.FaithfulScreens.IsOpen("import") || player.FaithfulScreens.IsOpen("save"));
         _frontendDialogActive = hasDialog && !player.FaithfulScreens.IsOpen("message");
 
         var cfg = Config;
@@ -537,7 +538,7 @@ internal sealed class HudComposer : IDisposable
     {
         if (_frontendDialogActive && _lastPlayer is { } player)
         {
-            if ((player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import"))
+            if ((player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import") || player.FaithfulScreens.IsOpen("save"))
                 && _loadDialog.HandleKey(player, _input, key))
                 return true;
 

@@ -7147,3 +7147,12 @@ msgstr "Dieser Spielstand wird derzeit verwendet."
 
 msgid "Grid Snap"
 msgstr "Rasterfang"
+
+msgid "Save name..."
+msgstr "Spielstandsname..."
+
+msgid "Saving to: Main save folder"
+msgstr "Speichern in: Haupt-Spielstandsordner"
+
+msgid "Saving to: {1}"
+msgstr "Speichern in: {1}"

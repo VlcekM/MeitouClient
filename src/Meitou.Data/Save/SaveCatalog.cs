@@ -65,6 +65,24 @@ public static class SaveCatalog
     }
 
     /// <summary>
+    /// The full path of save slot <paramref name="relativeSlotPath"/> (a slot name optionally prefixed by slash-separated playthrough folder names,
+    /// each segment validated with <see cref="ValidateName"/>) under <paramref name="root"/>.
+    /// </summary>
+    public static string SlotFolder(string root, string relativeSlotPath)
+    {
+        if (string.IsNullOrWhiteSpace(relativeSlotPath))
+            throw new ArgumentException("Save name cannot be empty.", nameof(relativeSlotPath));
+
+        string[] parts = relativeSlotPath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            throw new ArgumentException("Save name cannot be empty.", nameof(relativeSlotPath));
+
+        string path = Path.GetFullPath(root);
+        foreach (string part in parts) path = Path.Combine(path, ValidateName(part));
+        return path;
+    }
+
+    /// <summary>
     /// The relative playthrough folder path (using <c>/</c>) containing <paramref name="slotFolder"/> under <paramref name="writableRoot"/>, or empty
     /// string when directly in <paramref name="writableRoot"/> or outside it.
     /// </summary>

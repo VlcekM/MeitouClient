@@ -1017,10 +1017,12 @@ sealed partial class PlayerInterface
     int _messageControlsStart = -1;
 
     /// <summary>
-    /// True while a native Meitou frontend modal dialog (<c>new-game</c>, <c>load</c>, or <c>import</c>) is open and not covered by a message box.
+    /// True while a native Meitou frontend modal dialog (<c>new-game</c>, <c>load</c>, <c>import</c>, or <c>save</c>) is open and not covered by a
+    /// message box.
     /// </summary>
     internal bool NativeFrontendDialogActive => NativeMeitouHud
-        && (FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load") || FaithfulScreens.IsOpen("import"))
+        && (FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
+            || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save"))
         && !FaithfulScreens.IsOpen("message");
 
     /// <summary>
@@ -1146,7 +1148,7 @@ sealed partial class PlayerInterface
     void AddScreens(List<UiControl> controls)
     {
         FaithfulScreens.WindowScale = InterfaceScale;
-        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id is "stats" or "build" or "new-game" or "load" or "import" : null;
+        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id is "stats" or "build" or "new-game" or "load" or "import" or "save" : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))

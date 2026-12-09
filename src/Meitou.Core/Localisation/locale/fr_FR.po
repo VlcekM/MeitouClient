@@ -7147,3 +7147,12 @@ msgstr "Cette sauvegarde est actuellement utilisée."
 
 msgid "Grid Snap"
 msgstr "Grille aimantée"
+
+msgid "Save name..."
+msgstr "Nom de la sauvegarde..."
+
+msgid "Saving to: Main save folder"
+msgstr "Enregistrement dans : Dossier principal"
+
+msgid "Saving to: {1}"
+msgstr "Enregistrement dans : {1}"

@@ -7150,3 +7150,12 @@ msgstr "Это сохранение сейчас используется."
 
 msgid "Grid Snap"
 msgstr "Привязка к сетке"
+
+msgid "Save name..."
+msgstr "Имя сохранения..."
+
+msgid "Saving to: Main save folder"
+msgstr "Сохранение в: Основная папка"
+
+msgid "Saving to: {1}"
+msgstr "Сохранение в: {1}"
