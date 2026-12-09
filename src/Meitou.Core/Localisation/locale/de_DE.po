@@ -7123,3 +7123,9 @@ msgstr "Loslassen zum Platzieren  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "Rückgängig (Strg+Z)"
+
+msgid "Grid view"
+msgstr "Rasteransicht"
+
+msgid "List view"
+msgstr "Listenansicht"

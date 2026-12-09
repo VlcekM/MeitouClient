@@ -7120,3 +7120,9 @@ msgstr "놓아서 배치  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "실행 취소 (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "그리드 보기"
+
+msgid "List view"
+msgstr "목록 보기"

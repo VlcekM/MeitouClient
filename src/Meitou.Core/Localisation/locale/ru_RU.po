@@ -7126,3 +7126,9 @@ msgstr "Отпустите для размещения  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "Отменить (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Сетка"
+
+msgid "List view"
+msgstr "Список"

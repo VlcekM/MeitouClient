@@ -7123,3 +7123,9 @@ msgstr "Relâcher pour placer  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "Annuler (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Vue en grille"
+
+msgid "List view"
+msgstr "Vue en liste"

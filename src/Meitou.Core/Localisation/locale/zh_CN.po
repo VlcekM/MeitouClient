@@ -7941,3 +7941,9 @@ msgstr "松开放置  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "撤销 (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "网格视图"
+
+msgid "List view"
+msgstr "列表视图"

@@ -7123,3 +7123,9 @@ msgstr "Suelta para colocar  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "Deshacer (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Vista en cuadrícula"
+
+msgid "List view"
+msgstr "Vista en lista"

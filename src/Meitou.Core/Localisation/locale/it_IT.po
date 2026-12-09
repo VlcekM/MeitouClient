@@ -7123,3 +7123,9 @@ msgstr "Rilascia per posizionare  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "Annulla (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Vista a griglia"
+
+msgid "List view"
+msgstr "Vista a elenco"

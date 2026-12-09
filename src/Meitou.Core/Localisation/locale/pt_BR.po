@@ -7547,3 +7547,9 @@ msgstr "Solte para colocar  |  {1}°"
 
 msgid "Undo (Ctrl+Z)"
 msgstr "Desfazer (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Visualização em grade"
+
+msgid "List view"
+msgstr "Visualização em lista"
