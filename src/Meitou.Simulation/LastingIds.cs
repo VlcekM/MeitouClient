@@ -223,12 +223,12 @@ public sealed class LastingIds(World world)
     }
 
     /// <summary>
-    /// A save's characters by handle (the first of a repeated one).
+    /// A save's characters by handle, the clans' too (the first of a repeated one).
     /// </summary>
     static Dictionary<Hand, SaveCharacter> CharactersByHand(SaveGame game)
     {
         var byHand = new Dictionary<Hand, SaveCharacter>();
-        foreach (var sc in game.Platoons.SelectMany(p => p.Characters))
+        foreach (var sc in game.Platoons.Concat(game.Clans?.Platoons ?? []).SelectMany(p => p.Characters))
             if (sc.Handle is { IsNull: false } hand) byHand.TryAdd(hand, sc);
 
         return byHand;

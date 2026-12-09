@@ -820,7 +820,8 @@ rank (`GlobalTrustOf`, `RankOf` and their add, raise and set). A human faction's
 is. Two human factions answer each other by their treaty (`Treaty`, `SetTreaty`; `FactionTreaty` Neutral 0, Allied 100, War -100, the same both
 ways): `DeclareWar` and `EndWar` between them set and clear war, `Add` and `Event` change nothing. Adding a clan or changing a treaty counts as a
 change (the state hash's relation part then hashes the clans and treaties); `Reset` and `RestartChanges` (a new game, a load) drop them, since the
-session's worlds share the table. `Contains` stays the game data's factions and the save keeps only those. **Verified** by `FactionClanTests`.
+session's worlds share the table; a load then restores the saved game's clans ([save](formats/save.md#clans)). `Contains` stays the game data's
+factions and the original's files keep only those. **Verified** by `FactionClanTests`.
 Modes and joining (**Engine**): `PlayerRoster.Mode` is how seats share the world, `SharedCoop` (the default: every seat plays the player faction)
 or `FreeClans` (the state hash's `player` part hashes it only when not the default). The host's session commands (`SessionCommands`, applied in the
 population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCommand(a, b, treaty)` by faction record ids, and
@@ -833,8 +834,18 @@ Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` onc
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan.
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
 (the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
-the previous game's clans whatever its relation options. The save never names a clan (the factions met are written for the game data's only).
-**Verified** by `ClanTests`.
+the previous game's clans, then restores the saved game's (`ClanSave`, below). The original's files never name a clan (the factions met are written for
+the game data's only). **Verified** by `ClanTests`.
+Clans in a save (**Engine**, [format](formats/save.md#clans)): the `meitou-factions` sidecar holds the players' mode, the clans in the order founded,
+their treaties and their squads. A capture writes a clan's squads and characters with the platoon writer the player's use (same handles, same
+unmodelled keys carried on), then files them out of `quick.save` and `platoon/` (`SaveGame.ShelveClanPlatoons`); the player side never takes a clan's
+character (`IsPlayer` is true for it too), so a founder leaves its old platoon slot. A handle in one side's file naming a character of the other is
+written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. Clan-owned buildings,
+outposts, properties and claimed rocks are not saved yet: they are neither written as the player's nor as ownerless (the loaded save's or the level's
+record stays). The load restores the mode and the clans right after the relation table drops its own (before any faction id is resolved), through
+`Clans.Add` as founding does, then their state, their squads and the player faction's met clans. Seats have no saved identity: a loaded clan has a
+faction in the roster and no seat. Not saved for a clan: its home (found again, as the player's), the formation of its squads (`FactionFormations` is
+the game data's), its camps (only seat 0 learns camps). **Verified** by `ClanSaveTests`.
 Human factions against each other (**Engine**, inert with one human faction): two human factions are on one side when the same or allied by treaty.
 A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does), and player characters keep
 spot meters on sneakers only while two human factions on different sides play (`AggroSystem`, worked out once per tick). Attack on sight, turret

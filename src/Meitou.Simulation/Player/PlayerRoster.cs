@@ -84,6 +84,12 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Whether <paramref name="faction"/> is a human faction other than the first (the player faction): a clan. What the original's files hold is the
+    /// first's; a clan's is never written into them (docs/formats/save.md "Clans").
+    /// </summary>
+    internal bool IsOtherHuman(int faction) => Of(faction) is { } played && played != _factions[0];
+
+    /// <summary>
     /// The human faction at <paramref name="faction"/>, or the first when that is its index: a single player's game compared faction indexes with the
     /// player's, so a character of no faction (-1) was "the player's" while no game had started. Use it where that comparison stood; null for none.
     /// </summary>

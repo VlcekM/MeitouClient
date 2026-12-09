@@ -96,13 +96,24 @@ public static partial class SaveCapture
     {
         ArgumentNullException.ThrowIfNull(data);
         options ??= new SaveCaptureOptions();
-        if (loaded is not null) return new SaveBuilder(loaded.Source.Clone(), options.Seed);
+        if (loaded is not null) return new SaveBuilder(CloneWithClanPlatoons(loaded.Source), options.Seed);
 
         var builder = new SaveBuilder(options.Seed);
         AddFreshFactions(builder, data);
         AddFreshTowns(builder, data, options);
         builder.AddEmptyWorldState();
         return builder;
+    }
+
+    /// <summary>
+    /// A copy of the loaded save with its clans' platoons among the others, where the capture finds them as it finds the player's
+    /// (<see cref="ClanSave.Capture"/> files them out again).
+    /// </summary>
+    static SaveGame CloneWithClanPlatoons(SaveGame source)
+    {
+        var copy = source.Clone();
+        copy.AdoptClanPlatoons();
+        return copy;
     }
 
     /// <summary>
@@ -169,10 +180,13 @@ public static partial class SaveCapture
             game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
             game.TerrainPatches = world.Terrain.Write();
             game.MapPatches = world.Maps.Write();
-            WriteMemories(game);
+            WriteMemories(game, ClanSave.ClanIds(data));
 
             // Last, as the variables keep their data string ids, whose numbers no later record may count from.
             VariableSave.Write(game, world, data.Db);
+
+            // After every writer has run: the clans' platoons leave the original's files.
+            ClanSave.Capture(game, world, data);
             return game;
         }
         finally
@@ -486,35 +500,36 @@ public static partial class SaveCapture
     /// Writes what the capture held back once every character has a handle: the squads' memories, the carry links, the slaves' owners, the orders'
     /// targets and the items' owners.
     /// </summary>
-    static void WriteMemories(SaveGame game)
+    static void WriteMemories(SaveGame game, IReadOnlySet<string> clanIds)
     {
         if (s_memoryPass is not { } pass) return;
 
         s_memoryPass = null;
+        var sides = new ClanSides(game, clanIds);
         foreach (var (record, data) in pass.Targets)
-            MemorySave.Write(record, data, id => pass.Handles.TryGetValue(id, out var hand) ? hand : null);
+            MemorySave.Write(record, data, id => pass.Handles.TryGetValue(id, out var hand) ? sides.Visible(record, hand) : null);
 
         // The carry links (FUN_1406280a0 writes the partner's handle under `carrying`, the null one when it is not saved).
         foreach (var (state, partner) in pass.Carries)
-            WriteCarryPartner(state, pass.Handles.TryGetValue(partner, out var hand) ? hand : Hand.Null);
+            WriteCarryPartner(state, pass.Handles.TryGetValue(partner, out var hand) ? sides.Visible(state, hand) ?? Hand.Null : Hand.Null);
         foreach (var (state, partner) in pass.KeptCarries)
-            WriteCarryPartner(state, pass.ColdHandles.TryGetValue(partner, out var kept) ? kept : Hand.Null);
-        WritePendingCarries(game, pass);
+            WriteCarryPartner(state, pass.ColdHandles.TryGetValue(partner, out var kept) ? sides.Visible(state, kept) ?? Hand.Null : Hand.Null);
+        WritePendingCarries(game, pass, sides);
 
         // The slaves' owners (FUN_1406280a0 writes the owner handle, character +0x328, under `slaver`); one not saved leaves the keys as written.
         foreach (var (state, owner) in pass.Slavers)
         {
-            if (pass.Handles.TryGetValue(owner, out var slaver)) slaver.Write(state, SlaveSave.SlaverKey);
+            if (pass.Handles.TryGetValue(owner, out var slaver)) (sides.Visible(state, slaver) ?? Hand.Null).Write(state, SlaveSave.SlaverKey);
         }
 
-        WriteSlaveLists(game, pass);
+        WriteSlaveLists(game, pass, sides);
 
         // The queued orders name their target character the same way (`tjobT<i>`); one not saved leaves the null handle.
         foreach (var (record, prefix, who) in pass.OrderTargets)
-            (pass.Handles.TryGetValue(who, out var hand2) ? hand2 : Hand.Null).Write(record, prefix);
+            (pass.Handles.TryGetValue(who, out var hand2) ? sides.Visible(record, hand2) ?? Hand.Null : Hand.Null).Write(record, prefix);
         foreach (var (record, prefix, who) in pass.JobTargets)
         {
-            if (pass.Handles.TryGetValue(who, out var hand3)) hand3.Write(record, prefix);
+            if (pass.Handles.TryGetValue(who, out var hand3)) (sides.Visible(record, hand3) ?? Hand.Null).Write(record, prefix);
         }
 
         // Stolen items name the robbed character (`ownedby`); one not saved leaves the null handle the item was written with.
@@ -522,7 +537,9 @@ public static partial class SaveCapture
         SavedKit.Factions = null;
         foreach (var (item, mark) in pass.Owners)
         {
-            if (item.Written is { } record && OwnerHandle(pass, mark) is { } hand) hand.Write(record, "ownedby");
+            if (item.Written is not { } record || OwnerHandle(pass, mark) is not { } owner) continue;
+
+            if (sides.Visible(record, owner) is { } own) own.Write(record, "ownedby");
         }
     }
 
@@ -551,7 +568,7 @@ public static partial class SaveCapture
     /// still holds whose master this capture does not know: one it did not write (in a platoon never made), or a slave still waiting for the master
     /// its loaded list names (<see cref="SavedPopulation.ListedSlaves"/>).
     /// </summary>
-    static void WriteSlaveLists(SaveGame game, MemoryPass pass)
+    static void WriteSlaveLists(SaveGame game, MemoryPass pass, ClanSides sides)
     {
         if (pass.SlaveLists.Count == 0) return;
 
@@ -561,8 +578,10 @@ public static partial class SaveCapture
         var byMaster = pass.Slaves.ToLookup(s => s.Master, s => s.Slave);
         foreach (var (record, squad) in pass.SlaveLists)
         {
-            var kept = SlaveListSave.Read(record).Where(h => inSave.Contains((h.C, h.I)) && !Settled(written, h));
-            var obeying = byMaster[squad].Select(c => pass.ColdHandles.GetValueOrDefault(c, Hand.Null)).Where(h => !h.IsNull);
+            var kept = SlaveListSave.Read(record).Where(h => inSave.Contains((h.C, h.I)) && !Settled(written, h) && sides.SameSide(record, h));
+            var obeying = byMaster[squad]
+                .Select(c => pass.ColdHandles.GetValueOrDefault(c, Hand.Null))
+                .Where(h => !h.IsNull && sides.SameSide(record, h));
             SlaveListSave.Write(record, kept.Concat(obeying));
         }
     }
@@ -577,7 +596,7 @@ public static partial class SaveCapture
     /// <summary>
     /// The saved carry links not yet relinked: each keeps its partner's handle while that character is in the save, else is cleared.
     /// </summary>
-    static void WritePendingCarries(SaveGame game, MemoryPass pass)
+    static void WritePendingCarries(SaveGame game, MemoryPass pass, ClanSides sides)
     {
         if (pass.PendingCarries.Count == 0) return;
 
@@ -589,7 +608,10 @@ public static partial class SaveCapture
         }
 
         foreach (var (state, partner) in pass.PendingCarries)
-            WriteCarryPartner(state, present.Contains((partner.C, partner.Cs, partner.I, partner.S)) ? partner : Hand.Null);
+        {
+            bool held = present.Contains((partner.C, partner.Cs, partner.I, partner.S));
+            WriteCarryPartner(state, held ? sides.Visible(state, partner) ?? Hand.Null : Hand.Null);
+        }
     }
 
     /// <summary>
@@ -897,42 +919,97 @@ public static partial class SaveCapture
     #region Player platoons and characters
 
     /// <summary>
+    /// One human faction's platoons in a capture: the player faction's (its platoons are the original's, in <c>quick.save</c> and <c>platoon/</c>) or
+    /// a clan's (docs/formats/save.md "Clans": written the same way, then filed out of the original's files into the save's clans).
+    /// </summary>
+    /// <param name="Faction">The faction's number.</param>
+    /// <param name="FactionId">Its faction id, the owner of the characters it writes new.</param>
+    /// <param name="FactionName">The name its platoons are named after.</param>
+    /// <param name="State">Its GAMESTATE_FACTION (the platoon name counter); a clan has none.</param>
+    /// <param name="IsClan">Whether it is a clan.</param>
+    /// <param name="Spawned">The platoon name and slot of every character made from its loaded platoons.</param>
+    /// <param name="Loaded">Its loaded platoons and the squads made of them.</param>
+    /// <param name="Order">Its squads in order (their <c>squad index</c>).</param>
+    /// <param name="ClanIds">The faction ids of every clan, whose platoons the player's side leaves alone.</param>
+    sealed record SidePlatoons(int Faction, string FactionId, string FactionName, SaveFaction? State, bool IsClan,
+        HashSet<(string Platoon, int Slot)> Spawned, IReadOnlyList<LoadedPlatoon> Loaded, List<Squad> Order, HashSet<string> ClanIds)
+    {
+        /// <summary>
+        /// Whether <paramref name="platoon"/> is one of the faction's: a clan's by its faction id, the player's when no clan's.
+        /// </summary>
+        public bool Owns(SavePlatoon platoon) => IsClan ? platoon.FactionId == FactionId : !ClanIds.Contains(platoon.FactionId);
+    }
+
+    /// <summary>
     /// The player's squads in order, then any other squad holding characters of a loaded platoon, each as its platoon (the loaded one, else a new
-    /// one) with its characters; the loaded characters and squads gone since are removed. Returns the characters written by id.
+    /// one) with its characters; the loaded characters and squads gone since are removed. Each clan's squads follow the same way
+    /// (<see cref="WriteSide"/>). Returns the player's characters written by id; a clan's are written into platoons that
+    /// <see cref="ClanSave.Capture"/> files out of the original's files.
     /// </summary>
     static Dictionary<CharacterId, SaveCharacter> WritePlayerSquads(
         SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
         IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races)
     {
         var game = builder.Game;
-        var table = world.Characters;
         var written = new Dictionary<CharacterId, SaveCharacter>();
         string playerFactionId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : FactionData.PlayerId;
         string playerFactionName = world.Player.FactionName ?? (data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Name : "Nameless");
         var playerState = game.Factions.FirstOrDefault(f => f.Id == playerFactionId);
-        int squads = 0, members = 0;
+        var player = new SidePlatoons(world.Player.Faction, playerFactionId, playerFactionName, playerState,
+            false, loaded?.SpawnedSlots ?? [], loaded?.PlayerPlatoons ?? [], SquadManagement.PlayerSquads(world), ClanSave.ClanIds(data));
+        var (squads, members) = WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, written);
+        game.Camera.Squads = squads;
+        game.Camera.Members = members;
 
-        // Platoons of the loaded save whose characters the world held: those not alive any more are removed.
-        var spawned = loaded?.SpawnedSlots ?? [];
+        foreach (var clan in world.Players.Factions.Where(f => data.Relations.IsClan(f.Index)))
+        {
+            var side = ClanSide(world, data, loaded, clan);
+            WriteSide(builder, world, data, loaded, options, clock, buildings, races, side, []);
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// The platoons of a clan in a capture: named after the clan (as renamed), with none of the player faction's state.
+    /// </summary>
+    static SidePlatoons ClanSide(World world, PopulationData data, LoadedSave? loaded, PlayerFaction clan)
+    {
+        var record = data.Relations.Record(clan.Index);
+        return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, loaded?.ClanSpawnedSlots ?? [],
+            loaded?.ClanPlatoons ?? [], SquadManagement.PlayerSquads(world, clan), ClanSave.ClanIds(data));
+    }
+
+    /// <summary>
+    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id; returns how
+    /// many squads and characters.
+    /// </summary>
+    static (int Squads, int Members) WriteSide(
+        SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
+        IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, SidePlatoons side,
+        Dictionary<CharacterId, SaveCharacter> written)
+    {
+        var table = world.Characters;
+        int squads = 0, members = 0;
         var seen = new HashSet<(string Platoon, int Slot)>();
 
-        // The player's squads in order (their `squad index`), then any other squad holding characters of a loaded platoon (a prisoner or slave kept
+        // The faction's squads in order (their `squad index`), then any other squad holding characters of a loaded platoon (a prisoner or slave kept
         // in it).
-        var order = SquadManagement.PlayerSquads(world);
+        var order = side.Order;
         var kept = new HashSet<string>(StringComparer.Ordinal);
         foreach (var squad in order.Concat(world.Squads.All.Where(s => s.PlatoonId < 0 && !order.Contains(s))))
         {
             // A member of a loaded player platoon is written whoever owns it (a prisoner or slave kept in the squad is not the player's but is in the
             // file). An NPC of a saved NPC platoon now in a squad of its own (a slave handed over or bought free) stays in that platoon's file
             // (WriteSavedMembers): written here it came back as the player's (#619).
-            var alive = squad.Members.Where(m => table.IsAlive(m) && InPlayerFile(table.Cold(m.Slot)!, spawned)).ToList();
+            var alive = squad.Members.Where(m => table.IsAlive(m) && InSideFile(table.Cold(m.Slot)!, side, data.Relations)).ToList();
             int index = order.IndexOf(squad);
 
             // A player's squad is written even when empty: the original keeps empty squads (the squads screen removes them).
             if (alive.Count == 0 && index < 0) continue;
 
             squads++;
-            var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, playerState, playerFactionName, playerFactionId);
+            var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side);
             var inOrder = new List<SaveCharacter>(alive.Count);
             foreach (var id in alive)
             {
@@ -946,7 +1023,7 @@ public static partial class SaveCapture
                 }
 
                 written[id] = WriteCharacter(
-                    builder, world, data, options, clock, buildings, races, platoon, sc, id, playerFactionId, squad.Leader == id, orders: true);
+                    builder, world, data, options, clock, buildings, races, platoon, sc, id, side.FactionId, squad.Leader == id, orders: true);
                 inOrder.Add(written[id]);
             }
 
@@ -958,35 +1035,40 @@ public static partial class SaveCapture
             NoteSlaves(platoon.Record, squad.Id);
         }
 
-        DropGone(builder, spawned, seen);
-        DropDeleted(builder, world, loaded, kept);
-        game.Camera.Squads = squads;
-        game.Camera.Members = members;
-        return written;
+        DropGone(builder, side.Spawned, seen);
+        DropDeleted(builder, world, side.Loaded, kept);
+        return (squads, members);
     }
 
     /// <summary>
-    /// Whether a character belongs in a player platoon file: a player character, or one made from a slot of a loaded player platoon
-    /// (<paramref name="spawned"/>).
+    /// Whether a character belongs in a faction's platoon files: a character of the faction (a player character, for the player's), or one made from a
+    /// slot of a loaded platoon of it (<see cref="SidePlatoons.Spawned"/>). A clan's characters are never the player's: they are player characters
+    /// too (<see cref="CharacterCold.IsPlayer"/> means "of a human faction"), and written as the player's they would come back as its.
     /// </summary>
-    static bool InPlayerFile(CharacterCold cold, HashSet<(string Platoon, int Slot)> spawned) =>
-        cold.IsPlayer || cold.Save is { } link && spawned.Contains((link.PlatoonName, link.Slot));
+    static bool InSideFile(CharacterCold cold, SidePlatoons side, FactionRelations relations)
+    {
+        bool made = cold.Save is { } link && side.Spawned.Contains((link.PlatoonName, link.Slot));
+        if (side.IsClan) return cold.IsPlayer && cold.Faction == side.Faction || made;
+
+        // A founder of a clan is made from a player platoon's slot too, and belongs to the clan's file now.
+        return !relations.IsClan(cold.Faction) && (cold.IsPlayer || made);
+    }
 
     /// <summary>
     /// The platoon of a player-side squad: its own, by the file it was loaded from (never by its members: a character moved between squads would
     /// carry the platoon with it), else a new one; placed at its first member, its memory noted, and named as the tabs show it.
     /// </summary>
     static SavePlatoon PlayerPlatoon(SaveBuilder builder, World world, Squad squad, List<CharacterId> alive, int index, HashSet<string> kept,
-        SaveFaction? playerState, string playerFactionName, string playerFactionId)
+        SidePlatoons side)
     {
         var game = builder.Game;
         var table = world.Characters;
         string? name = squad.SaveName
             ?? (index < 0 && !squad.Dead ? alive.Select(m => table.Cold(m.Slot)!.Save?.PlatoonName).FirstOrDefault(n => n is not null) : null);
-        var platoon = name is null || kept.Contains(name) ? null : game.Platoons.FirstOrDefault(p => p.Name == name);
+        var platoon = name is null || kept.Contains(name) ? null : game.Platoons.FirstOrDefault(p => p.Name == name && side.Owns(p));
         var at = alive.Count > 0 ? table.Previous[alive[0].Slot].Position : squad.Position;
         if (platoon is null)
-            platoon = builder.AddPlatoon(FreshName(game, playerState, playerFactionName), playerFactionName, playerFactionId, squad.TemplateId, at);
+            platoon = builder.AddPlatoon(FreshName(game, side.State, side.FactionName), side.FactionName, side.FactionId, squad.TemplateId, at);
         else
             platoon.Position = at;
 
@@ -1037,10 +1119,10 @@ public static partial class SaveCapture
     /// <summary>
     /// A loaded player squad removed since (DELETE on the squads screen): its platoon goes, as the original destroys it (FUN_1406ba9d0).
     /// </summary>
-    static void DropDeleted(SaveBuilder builder, World world, LoadedSave? loaded, HashSet<string> kept)
+    static void DropDeleted(SaveBuilder builder, World world, IReadOnlyList<LoadedPlatoon> loaded, HashSet<string> kept)
     {
         var game = builder.Game;
-        foreach (var lp in loaded?.PlayerPlatoons ?? [])
+        foreach (var lp in loaded)
         {
             if (!kept.Contains(lp.Platoon.Name) && world.Squads.Find(lp.Squad.Id) is null
                 && game.Platoons.FirstOrDefault(p => p.Name == lp.Platoon.Name) is { } gone)
@@ -2421,12 +2503,19 @@ public static partial class SaveCapture
             record.Ints[$"usedUniquesState{n}"] = (int)e.State;
             record.Bools[$"usedUniquesPlayer{n}"] = e.Player;
             var hand = !e.Handle.IsNone && written.TryGetValue(e.Handle, out var sc) && !sc.Handle.IsNull ? sc.Handle : e.SavedHandle;
+            if (InClan(world, e.Handle)) hand = Hand.Null;   // a clan's character is in the clans' files, not the original's
             hand.Write(record, $"usedUniques{n}handle");
             n++;
         }
 
         record.Ints["num usedUniques"] = n;
     }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is a living character of a clan.
+    /// </summary>
+    static bool InClan(World world, CharacterId id) =>
+        !id.IsNone && world.Characters.TryResolveNext(id, out int slot) && world.Players.IsOtherHuman(world.Characters.Cold(slot)?.Faction ?? -1);
 
     /// <summary>
     /// The selected characters, as the camera's selection handles.

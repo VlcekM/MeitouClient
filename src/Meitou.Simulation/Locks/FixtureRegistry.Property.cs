@@ -634,7 +634,8 @@ public sealed partial class FixtureRegistry
         int owner = OfBuilding(building).FirstOrDefault()?.Owner ?? reset.Owner;
         if ((uint)owner < (uint)reset.Data.Factions.Count)
             state.Strings["owner faction ID"] = reset.Data.FactionRecord(owner).Id;
-        else state.Strings.Remove("owner faction ID");
+        else if (!reset.Data.Relations.IsClan(owner)) state.Strings.Remove("owner faction ID");
+
         state.Bools["destroyed"] = IsDestroyed(reset.Building);
     }
 
@@ -691,7 +692,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void WriteProperty(string building, FcsRecord state)
     {
-        if (!_properties.TryGetValue(building, out var p)) return;
+        if (!_properties.TryGetValue(building, out var p) || p.Data.Relations.IsClan(p.Owner)) return;   // a clan's property is not saved
 
         // The record is patched, not rewritten: a key a loaded save had goes when it no longer applies.
         if (p.TakenOver) state.Bools[TakenOverKey] = true;

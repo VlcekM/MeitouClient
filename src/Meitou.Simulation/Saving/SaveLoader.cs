@@ -99,9 +99,12 @@ public static class SaveLoader
         else if (options.ApplyRelations) data.Relations.RestartChanges();
         else data.Relations.DropClans();
 
+        // Before anything resolves a faction id: the saved game's clans (docs/formats/save.md "Clans").
+        ClanSave.AddClans(world, save, data, options, loaded);
         LoadFactions(save, data, options, loaded);
         TakeBaselines(data, loaded);
         int playerIndex = LoadPlayer(world, save, data, options);
+        ClanSave.LoadState(world, save, data, options);
         var instanceOf = LoadFixtures(world, save, data);
         var handles = save.BuildHandles();
         var context = NewContext(world, save, data, options, loaded, handles, instanceOf, playerIndex);
@@ -123,7 +126,10 @@ public static class SaveLoader
 
         // What the player's squads remembered (of the characters made so far; an NPC not made yet is not named again).
         if (context.Memory is { } memory)
-            foreach (var lp in loaded.PlayerPlatoons) memory.Restore(lp.Squad.Id, MemorySave.Read(lp.Platoon.Record, context.CharacterOf));
+        {
+            foreach (var lp in loaded.PlayerPlatoons.Concat(loaded.ClanPlatoons))
+                memory.Restore(lp.Squad.Id, MemorySave.Read(lp.Platoon.Record, context.CharacterOf));
+        }
 
         RestoreSelection(world, camera, handles, bySource, playerIndex);
 
@@ -440,7 +446,10 @@ public static class SaveLoader
             bool mine = playerFaction is not null && platoon.FactionId == playerFaction.Id;
 
             if (mine && platoon.IsLoaded)
-                LoadPlayerPlatoon(world, platoon, data, options, loaded, playerIndex, races, parts, bySource, assembly, context);
+            {
+                LoadPlayerPlatoon(world, platoon, data, options, loaded, playerIndex, races, parts, bySource, assembly, context,
+                    loaded.PlayerPlatoons, loaded.SpawnedSlots);
+            }
             else if (!mine && options.NpcPlatoons)
             {
                 LoadNpcPlatoon(world, platoon, data, loaded, context,
@@ -448,7 +457,30 @@ public static class SaveLoader
             }
         }
 
+        LoadClanPlatoons(world, save, data, options, loaded, races, parts, bySource, assembly, context);
         if (loaded.PlayerPlatoons.Count > 0) world.Player.Squad = loaded.PlayerPlatoons[0].Squad.Id;
+    }
+
+    /// <summary>
+    /// The clans' platoons (<see cref="SaveClans.Platoons"/>) as squads of their clans, with their characters. One whose clan was not restored
+    /// (<see cref="ClanSave.AddClans"/>) is left out, with a note.
+    /// </summary>
+    static void LoadClanPlatoons(World world, SaveGame save, PopulationData data, SaveLoadOptions options, LoadedSave loaded,
+        Dictionary<string, RaceData?> races, Dictionary<string, BodyPartTemplate?> parts, Dictionary<SaveCharacter, CharacterId> bySource,
+        CharacterAssembly assembly, SavedPopulation context)
+    {
+        foreach (var platoon in save.Clans?.Platoons ?? [])
+        {
+            int clan = data.Relations.IndexOf(platoon.FactionId);
+            if (!data.Relations.IsClan(clan) || !platoon.IsLoaded)
+            {
+                loaded.Notes.Add($"{platoon.Name}: its clan {platoon.FactionId} is not in this game; the squad is left out.");
+                continue;
+            }
+
+            LoadPlayerPlatoon(world, platoon, data, options, loaded, clan, races, parts, bySource, assembly, context, loaded.ClanPlatoons,
+                loaded.ClanSpawnedSlots);
+        }
     }
 
     /// <summary>
@@ -606,7 +638,7 @@ public static class SaveLoader
     /// </summary>
     static void ReadSlaveLists(SaveGame save, SavedPopulation context)
     {
-        foreach (var platoon in save.Platoons)
+        foreach (var platoon in save.Platoons.Concat(save.Clans?.Platoons ?? []))
         {
             if (platoon.Handle.IsNull) continue;
 
@@ -616,12 +648,13 @@ public static class SaveLoader
     }
 
     /// <summary>
-    /// Makes a player platoon of the save a squad in the world with its characters.
+    /// Makes a player platoon of the save (or a clan's, for its clan <paramref name="playerIndex"/>) a squad in the world with its characters, listed in
+    /// <paramref name="platoons"/> with its characters' slots in <paramref name="spawned"/>.
     /// </summary>
     static void LoadPlayerPlatoon(World world, SavePlatoon platoon, PopulationData data, SaveLoadOptions options, LoadedSave loaded,
         int playerIndex, Dictionary<string, RaceData?> races, Dictionary<string, BodyPartTemplate?> parts,
         Dictionary<SaveCharacter, CharacterId> bySource, CharacterAssembly assembly,
-        SavedPopulation context)
+        SavedPopulation context, List<LoadedPlatoon> platoons, HashSet<(string Platoon, int Slot)> spawned)
     {
         var squad = new Squad
         {
@@ -665,14 +698,14 @@ public static class SaveLoader
             bySource[sc] = id;
             context.Spawned[(sc.Handle.C, sc.Handle.I)] = id;
             loaded.Characters.Add(id);
-            loaded.SpawnedSlots.Add((platoon.Name, sc.Handle.I));
+            spawned.Add((platoon.Name, sc.Handle.I));
             if (sc.IsLeader && squad.Leader.IsNone) squad.Leader = id;
         }
 
         if (squad.Leader.IsNone && squad.Members.Count > 0) squad.Leader = squad.Members[0];
 
         world.Squads.Add(squad);
-        loaded.PlayerPlatoons.Add(new LoadedPlatoon(platoon, squad));
+        platoons.Add(new LoadedPlatoon(platoon, squad));
         if (!platoon.Handle.IsNull) context.PlayerSquads.TryAdd((platoon.Handle.C, platoon.Handle.Cs), squad.Id);
     }
 

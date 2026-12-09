@@ -160,6 +160,15 @@ public sealed class LoadedSave
     /// </summary>
     public List<LoadedPlatoon> PlayerPlatoons { get; } = [];
     /// <summary>
+    /// The save's clans' platoons (<see cref="SaveClans.Platoons"/>) and the squads made of them; the player's are
+    /// <see cref="PlayerPlatoons"/>.
+    /// </summary>
+    public List<LoadedPlatoon> ClanPlatoons { get; } = [];
+    /// <summary>
+    /// The platoon name and slot of every character made from a clan's platoon (<see cref="SpawnedSlots"/> for the player's).
+    /// </summary>
+    public HashSet<(string Platoon, int Slot)> ClanSpawnedSlots { get; } = [];
+    /// <summary>
     /// Every character spawned from the save, in platoon order.
     /// </summary>
     public List<CharacterId> Characters { get; } = [];

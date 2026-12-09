@@ -539,7 +539,7 @@ public static class BuildingSave
         GameDatabase? db)
     {
         var zones = new Dictionary<ZoneCoordinate, SiteRecords>();
-        foreach (var site in world.Buildings.All.Where(s => s.LevelPlacement is null))
+        foreach (var site in world.Buildings.All.Where(s => s.LevelPlacement is null && !world.Players.IsOtherHuman(s.Owner)))
         {
             if (!zones.TryGetValue(site.Zone, out var records))
             {
@@ -822,7 +822,7 @@ public static class BuildingSave
     static Dictionary<int, Hand> WriteTowns(SaveGame game, World world, string playerFactionId, ulong seed, GameDatabase? db)
     {
         var hands = new Dictionary<int, Hand>();
-        var towns = world.Buildings.Towns;
+        var towns = world.Buildings.Towns.Where(t => !world.Players.IsOtherHuman(t.Owner)).ToList();
         var quick = game.Quick;
         var byId = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
         foreach (var r in quick.Records) byId[r.StringId] = r;

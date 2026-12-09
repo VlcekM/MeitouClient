@@ -61,7 +61,7 @@ public sealed class SaveWriter(SaveGame game)
 
     /// <summary>
     /// Every file of the save into the working folder: the record files, the rejected files carried on as read, the portraits, the mod data, the
-    /// level edits, the weapon blood and the terrain patches.
+    /// level edits, the weapon blood, the terrain and map patches and the clans.
     /// </summary>
     void WriteFiles(string work)
     {
@@ -82,6 +82,21 @@ public sealed class SaveWriter(SaveGame game)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.MapPatchesName), _game.MapPatches);
         if (_game.Screenshot is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.ScreenshotName), _game.Screenshot);
+        WriteClans(work);
+    }
+
+    /// <summary>
+    /// The clans' folder (<see cref="SaveFolder.ClansDirectory"/>): their JSON, their PLATOON records and the platoon files, when the save has clans.
+    /// </summary>
+    void WriteClans(string work)
+    {
+        if (_game.Clans is not { } clans) return;
+
+        Directory.CreateDirectory(Path.Combine(work, SaveFolder.ClansDirectory, SaveFolder.PlatoonDirectory));
+        File.WriteAllBytes(Path.Combine(work, SaveFolder.ClansName), clans.WriteJson());
+        clans.SquadsFile().WriteFile(Path.Combine(work, SaveFolder.ClansSquadsName));
+        foreach (var (name, file) in clans.PlatoonFiles())
+            file.WriteFile(Path.Combine(work, name.Replace('/', Path.DirectorySeparatorChar)));
     }
 
     /// <summary>

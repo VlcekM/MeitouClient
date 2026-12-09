@@ -68,8 +68,8 @@ public class ClanTests
     }
 
     /// <summary>
-    /// A save of a game with a clan the player has met names it nowhere: the original's save knows only the game data's factions (where clans are kept is the save
-    /// sidecar's).
+    /// A save of a game with a clan the player has met names it nowhere in the original's files: they know only the game data's factions (the clans are in
+    /// the <c>meitou-factions</c> sidecar, <see cref="ClanSaveTests"/>).
     /// </summary>
     [Fact]
     public void A_clan_is_never_written_into_the_save()
@@ -84,6 +84,7 @@ public class ClanTests
         {
             SaveCapture.Capture(world, data, new SaveClock(1, 12, 0)).Write(folder);
             var named = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Where(f => !Path.GetRelativePath(folder, f).StartsWith(SaveFolder.ClansDirectory, StringComparison.Ordinal))
                 .Where(f => File.ReadAllText(f, System.Text.Encoding.Latin1).Contains(ClanId));
             Assert.Empty(named);
         }

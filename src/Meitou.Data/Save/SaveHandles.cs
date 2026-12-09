@@ -29,11 +29,11 @@ public sealed class SaveHandles
     readonly Dictionary<(int C, int I), FcsRecord> _buildings = [];
 
     /// <summary>
-    /// Indexes the platoons, characters, towns and building states of <paramref name="game"/>; null handles are left out.
+    /// Indexes the platoons (the clans' too), characters, towns and building states of <paramref name="game"/>; null handles are left out.
     /// </summary>
     internal SaveHandles(SaveGame game)
     {
-        foreach (var p in game.Platoons)
+        foreach (var p in game.Platoons.Concat(game.Clans?.Platoons ?? []))
         {
             if (!p.Handle.IsNull) _platoons[p.Handle.C] = p;
             foreach (var c in p.Characters)

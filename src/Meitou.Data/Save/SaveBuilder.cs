@@ -52,7 +52,7 @@ public sealed class SaveBuilder
     }
 
     /// <summary>
-    /// Adds to an existing save (a loaded one): containers and numbers continue after the highest in use.
+    /// Adds to an existing save (a loaded one): containers and numbers continue after the highest in use, the clans' platoons' too.
     /// </summary>
     public SaveBuilder(SaveGame game, ulong seed = 0)
     {
@@ -63,9 +63,10 @@ public sealed class SaveBuilder
         FactionCollectionPlayer = collections.FirstOrDefault(c => player is not null && c.Instances.Any(i => i.Target == player.Record.StringId))
             ?? Quick(FcsRecordType.InstanceCollection);
         FactionCollectionOthers = collections.FirstOrDefault(c => c != FactionCollectionPlayer) ?? Quick(FcsRecordType.InstanceCollection);
-        _nextContainer = game.Platoons.Select(p => p.Handle.C).DefaultIfEmpty(0).Max() + 1;
+        var clanPlatoons = game.Clans?.Platoons ?? [];
+        _nextContainer = game.Platoons.Concat(clanPlatoons).Select(p => p.Handle.C).DefaultIfEmpty(0).Max() + 1;
         _nextTownContainer = game.Towns.Select(t => t.Handle.C).DefaultIfEmpty(0).Max() + 1;
-        _nextSerial = game.Platoons.Count;
+        _nextSerial = game.Platoons.Count + clanPlatoons.Count;
     }
 
     /// <summary>

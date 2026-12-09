@@ -111,8 +111,9 @@ internal static class ShopSave
     /// </summary>
     public static void WritePlayer(FcsRecord platoon, Squad squad, World world)
     {
-        // Only the player's own squads: another squad written through a player platoon file (a prisoner's) keeps its shop out of these keys.
-        if (squad.Shop is not { } shop || squad.Faction != world.Player.Faction)
+        // Only a human faction's own squads (a clan's too): another squad written through a player platoon file (a prisoner's) keeps its shop out of
+        // these keys.
+        if (squad.Shop is not { } shop || squad.Faction != world.Player.Faction && world.Players.Of(squad.Faction) is null)
         {
             platoon.Strings.Remove(StockKey);
             platoon.Ints.Remove(FillsKey);

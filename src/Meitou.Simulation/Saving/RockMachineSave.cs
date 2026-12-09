@@ -35,6 +35,8 @@ public static class RockMachineSave
             if (!ProductionSystem.IsNatural(m.Site)) continue;
 
             var (owner, town) = production.RockClaim(m.Site);
+            if (world.Players.IsOtherHuman(owner)) continue;   // a clan's claim is not saved (it would load unclaimed, or as the player's)
+
             camera.Strings[Key(n)] = m.Site;
             if (owner >= 0 && owner == world.Player.Faction) camera.Bools[Key(n) + " own"] = true;
             if (town != 0) camera.Ints[Key(n) + " town"] = town;
