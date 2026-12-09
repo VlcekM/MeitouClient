@@ -2272,6 +2272,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             profiler.Showing = (FrameProfiler.Mode)(((int)profiler.Showing + 1) % 3);
         if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
         if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
+        if (actions.Pressed(InputAction.EditHud) && _hud?.NativeMeitouHud == true) _hud.HudComposer?.ToggleEditMode();
         if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
         if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
         host.Modding.PressKeyActions(actions);

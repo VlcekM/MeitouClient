@@ -818,6 +818,7 @@ sealed class GameLoop(GameHost host)
         if (actions.Pressed(InputAction.ToggleFps)) host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
         if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
         if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
+        if (actions.Pressed(InputAction.EditHud) && host.Player.NativeMeitouHud) host.Player.HudComposer?.ToggleEditMode();
         // PageUp / PageDown step the viewed floor in the strategy camera: in the free camera and on a held one the cinema takes them for the lens.
         if (actions.Pressed(InputAction.FloorUp)) host.Interiors.StepFloor(1);
         if (actions.Pressed(InputAction.FloorDown)) host.Interiors.StepFloor(-1);
