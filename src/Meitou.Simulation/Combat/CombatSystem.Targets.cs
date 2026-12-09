@@ -277,7 +277,9 @@ public sealed partial class CombatSystem
     /// of the collector <c>FUN_1405cb150</c> in its order, the subject's engaged list (those fighting it, then the melee alert's entries,
     /// <see cref="AlertedAttackers"/>), its threats list (<see cref="SenseBlock.Threats"/>) and its own target while it fights, the best by <see cref="TargetScore"/> for
     /// <paramref name="looker"/>; for a looker other than the subject only those that reach the subject (<see cref="ReachesSubject"/>),
-    /// and never one the looker counts as an ally (the subject's own target also only when either side is the other's enemy). -1 when none. The
+    /// and never one the looker counts as an ally (the subject's own target also only when either side regards the other as an enemy, slot 125,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, Meitou.Data.Gameplay.FactionRelations?, int, CharacterCold, int, CharacterCold)"/>:
+    /// the squad memory first, so one whose squad picked the fight with the looker's is taken whatever the faction relation). -1 when none. The
     /// finder's sense tests are left out (an attacker is put in the senses of whom it attacks). <paramref name="pending"/>: fights started this tick by
     /// target, counted as attackers of theirs (the AI's serial step).
     /// </summary>
@@ -333,8 +335,9 @@ public sealed partial class CombatSystem
 
         int own = _read[subject].TargetSlot;
         if (own >= 0 && own != looker && (uint)own < (uint)prev.Length && prev[own].Generation == _read[subject].TargetGeneration && Joinable(own)
-            && table.Cold(own) is { } oc && Relations is { } rel
-            && (AggroSystem.IsEnemy(rel, cold.Faction, oc.Faction) || AggroSystem.IsEnemy(rel, oc.Faction, cold.Faction)))
+            && table.Cold(own) is { } oc
+            && (CharacterFacts.RegardsEnemy(world, Memory, Relations, own, oc, looker, cold)
+                || CharacterFacts.RegardsEnemy(world, Memory, Relations, looker, cold, own, oc)))
             Consider(world, ref q, own, looker != subject);
 
         return q.Best;
