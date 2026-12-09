@@ -342,9 +342,8 @@ public sealed partial class PopulationSystem
             foreach (var m in saved.Members)
             {
                 if (m.Medical is not { } medical || m.Gone || m.Dead || _data.Db.Find(m.Source.RecordId) is not { } record) continue;
-                if (CharacterAssembly.RaceId(record) is not { } raceId
-                    || CharacterAssembly.RaceDataOf(_data.Db, raceId, _recoverRaces) is not { } race)
-                    continue;
+                // The race it is made again as (SavedCharacters.Again), not its record's first.
+                if (Saving.SavedCharacters.RaceOf(m.Source, record, _data.Db, _recoverRaces) is not { } race) continue;
 
                 var context = new MedicalContext(constants, options, world.Modifiers.RaceOf(race))
                 {
