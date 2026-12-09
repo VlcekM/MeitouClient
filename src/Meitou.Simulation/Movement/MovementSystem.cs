@@ -2958,13 +2958,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             stands = walk.TryStand(x, z, along, out y);
 
         bool offSurface = !stands && !walk.IsWalkable(p.Position.X, p.Position.Z, p.Position.Y);
+        bool hasFloorNear = offSurface && walk.FloorNear(p.Position.X, p.Position.Z, p.Position.Y, FloorSlack) is not null;
 
         // Shoved into something that cuts a hole in the mesh (a market stall), it walks out along its path toward the surface the path starts
         // on, at its own height, also over a floor below the hole (a chest on an upper floor, #460). From the hole's edge, where it still stands,
         // only once a step there was refused and its path asked again: one merely pushed to the side of a table first gets a path round it.
+        // A combat-steering fighter deep inside a hole steps out in any direction that reaches its floor within FloorSearch.
         bool inHole = !stands && !walk.IsOnSurface(p.Position.X, p.Position.Z, p.Position.Y);
         bool held = offSurface || cold.BlockedRepaths > 0;
-        bool escaping = inHole && held && !s.Steering && EscapesToward(walk, n, cold, p.Position, x, z);
+        bool escaping = inHole && held && (s.Steering
+            ? hasFloorNear && EscapesSteering(walk, p.Position, s.Dir)
+            : EscapesToward(walk, n, cold, p.Position, x, z));
         if (escaping) y = p.Position.Y;
 
         // On bare terrain too steep for the mesh (a cliff face, #894) it follows the ground toward its path, also where its own spot counts as a
@@ -2973,7 +2977,10 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             && (DescendsToward(walk, n, cold, p.Position, x, z) || LeavesStranding(walk, n, cold, p.Position, x, z));
         if (descending) y = walk.TerrainHeight(x, z);
 
-        if (stands || offSurface && walk.IsWalkable(x, z) || escaping || descending)
+        // A stale height (off every surface near its height, with no floor of its own height nearby) steps onto whatever walkable layer is at (x, z).
+        // A walker deep inside a furniture hole on a building floor has a floor at its height nearby (FloorNear) and holds there until it escapes
+        // onto that floor, rather than dropping to a floor below or rising to terrain above.
+        if (stands || escaping || descending || offSurface && !hasFloorNear && walk.IsWalkable(x, z))
         {
             n.Position = new Vector3(x, y, z);
             if (s.Speed > 0.1f && !s.Facing) n.Yaw = StrictMathF.Atan2(s.Dir.X, s.Dir.Y);
@@ -3010,6 +3017,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static bool EscapesToward(IWalkability walk, in CharacterHot n, CharacterCold cold, Vector3 from, float x, float z) =>
         NearerPathPoint(n, cold, from, x, z) is { } point && walk.TryStand(point.X, point.Z, from.Y, out _);
+
+    /// <summary>
+    /// Whether a combat-steering fighter deep inside a hole may step in <paramref name="dir"/>: only when a walkable surface at its own height lies
+    /// ahead within <see cref="IWalkability.FloorSearch"/>, so it steps out of the hole onto its floor without walking off a ledge.
+    /// </summary>
+    static bool EscapesSteering(IWalkability walk, Vector3 from, Vector2 dir)
+    {
+        if (dir == Vector2.Zero) return false;
+        for (float d = 2; d <= IWalkability.FloorSearch; d += 2)
+            if (walk.TryStand(from.X + dir.X * d, from.Z + dir.Y * d, from.Y, out _)) return true;
+        return false;
+    }
 
     /// <summary>
     /// Whether a walker standing on the bare terrain where it is too steep for the mesh (a cliff face) may follow the terrain to
