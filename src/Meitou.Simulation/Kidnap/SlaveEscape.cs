@@ -42,8 +42,8 @@ static class SlaveEscape
 
     /// <summary>
     /// The master squad out of the world starts the stamp (<see cref="MasterGone"/>). Otherwise the stamp stops; every member of the squad beaten
-    /// (<see cref="SquadIntact.AllBeaten"/>) frees the slave with its savior; else the owner (Meitou's stand-in: the squad's leader,
-    /// <see cref="ObedientSlave.OwnerOf"/>) down or gone with no member standing to take its place (<see cref="Stands"/>) frees it alone. A leader
+    /// (<see cref="SquadIntact.AllBeaten"/>) frees the slave with its savior; else the owner (<see cref="ObedientSlave.OwnerOf"/>: its owner
+    /// character, or Meitou's stand-in, the squad's leader) down or gone with no member standing to take its place (<see cref="Stands"/>) frees it alone. A leader
     /// gone from a squad still here is read as down: the original's owner was handed to a standing member when it went down.
     /// </summary>
     static void Check(World world, int s, CharacterCold c)
@@ -56,7 +56,7 @@ static class SlaveEscape
         }
 
         c.MasterLostTick = -1;
-        bool owner = table.TryResolveNext(master.Leader, out int o);
+        bool owner = table.TryResolveNext(ObedientSlave.OwnerOf(world, c) ?? master.Leader, out int o);
         if (SquadIntact.AllBeaten(table, master))
         {
             Escape(world, s, c, owner ? Savior(world, s, o) : CharacterId.None);

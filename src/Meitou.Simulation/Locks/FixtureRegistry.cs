@@ -2585,6 +2585,7 @@ public sealed partial class FixtureRegistry
         // FUN_14035aa20): its job names the new one.
         if (handed)
         {
+            c.SlaveOwnerCharacter = CharacterId.None;
             Kidnap.ObedientSlave.Reset(world, c);
             c.Save?.DropSlaver();   // the save's owner character is not its owner any more
         }
@@ -2600,6 +2601,27 @@ public sealed partial class FixtureRegistry
         if (c.Role == (int)Factions.SquadRole.Slave) c.Role = (int)Factions.SquadRole.Squad1;
         SetSlave(world, c, 0, -1);
     }
+
+    /// <summary>
+    /// Makes <paramref name="owner"/> the character owning <paramref name="slave"/> (a slave or escaped slave; the original's owner handle names a
+    /// character, docs/modding.md "Slave owners"): the far-escape rule measures to it, its going down frees the slave when no member of the master
+    /// squad stands, and the Obedient Slave job names it. <see cref="CharacterId.None"/>, or a character that is not alive, gives the stand-in back
+    /// (the master squad's leader). Nothing for a free character. Serial phases or between ticks.
+    /// </summary>
+    public static void SetSlaveOwner(World world, CharacterCold slave, CharacterId owner)
+    {
+        if (slave.SlaveState == 0) return;
+
+        slave.SlaveOwnerCharacter = world.Characters.IsAlive(owner) ? owner : CharacterId.None;
+        slave.Save?.DropSlaver();   // the save's owner character is not its owner any more
+        Kidnap.ObedientSlave.Retarget(world, slave);
+    }
+
+    /// <summary>
+    /// The character owning <paramref name="slave"/> (<see cref="SetSlaveOwner"/>, else the master squad's leader); <see cref="CharacterId.None"/> when
+    /// neither is known or alive.
+    /// </summary>
+    public static CharacterId SlaveOwnerOf(World world, CharacterCold slave) => Kidnap.ObedientSlave.OwnerOf(world, slave) ?? CharacterId.None;
 
     /// <summary>
     /// <c>DA_TAG_ESCAPED_SLAVE</c> (25): the character becomes an escaped slave (state 2), keeping its owner (<c>FUN_140680560</c>).
@@ -2643,7 +2665,7 @@ public sealed partial class FixtureRegistry
         if (state > 1 && before != state) c.SlaveSince = world.GameHours;
         c.SlaveState = state;
         c.SlaveOwner = state == 0 ? -1 : owner;
-        if (state == 0) c.SlaveMaster = -1;
+        if (state == 0) (c.SlaveMaster, c.SlaveOwnerCharacter) = (-1, CharacterId.None);
         if (state == 0 && before != 0) c.Save?.DropSlaver();
 
         // The state setter then fixes the orders object of one that changed (FUN_14032e0d0): a slave gets job 187 Obedient Slave, one that stops
@@ -2663,15 +2685,20 @@ public sealed partial class FixtureRegistry
     {
         if (c.SlaveState <= 1) return;
         double elapsed = world.GameHours - c.SlaveSince;
-        if (elapsed < 0) (c.SlaveState, c.SlaveOwner, c.SlaveMaster) = (0, -1, -1);
+        if (elapsed < 0) Unowned(c);
         else if (c.SlaveState == 3 && elapsed / 24 > 4)
         {
-            (c.SlaveState, c.SlaveOwner, c.SlaveMaster) = (0, -1, -1);
+            Unowned(c);
             c.Shaved = false;   // CharacterHuman::shaveHead(false)
             world.SystemOf<Kidnap.CaptiveSystem>()?.MatchShave(c);
         }
         else if (c.SlaveState == 2 && elapsed > 12) (c.SlaveState, c.SlaveSince) = (3, world.GameHours);
     }
+
+    /// <summary>
+    /// A character lying low is free: no slave state, owner faction, master squad or owner character.
+    /// </summary>
+    static void Unowned(CharacterCold c) => (c.SlaveState, c.SlaveOwner, c.SlaveMaster, c.SlaveOwnerCharacter) = (0, -1, -1, CharacterId.None);
 
     /// <summary>
     /// The whole game hours an escaped slave or ex-slave has left to lie low (<c>FUN_140598b10</c>, <b>Verified</b> by decompile, constants read

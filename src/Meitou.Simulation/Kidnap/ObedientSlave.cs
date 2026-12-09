@@ -95,6 +95,18 @@ public static class ObedientSlave
     }
 
     /// <summary>
+    /// The owner changed (<see cref="FixtureRegistry.SetSlaveOwner"/>): a player character's Obedient Slave job names the new owner
+    /// (<see cref="OwnerOf"/>), as <see cref="Reset"/> would, keeping its place in the list and the other jobs.
+    /// </summary>
+    internal static void Retarget(World world, CharacterCold cold)
+    {
+        int at = cold.Jobs.FindIndex(j => j.Type == TaskType.SlaveObedience);
+        if (at < 0) return;
+
+        cold.Jobs[at] = cold.Jobs[at] with { Character = OwnerOf(world, cold) ?? CharacterId.None, Saved = Data.Save.Hand.Null };
+    }
+
+    /// <summary>
     /// An NPC slave obeys its master's Slave goals: its jobs switch, off on a spawned NPC and checked by <see cref="AiSystem.ObeyedRoles"/>, is
     /// turned on and a replan requested, as <see cref="PermaJobs.Add"/> does (engine choice, #1826).
     /// </summary>
@@ -153,13 +165,16 @@ public static class ObedientSlave
     }
 
     /// <summary>
-    /// The character the owner handle names (<b>Meitou</b>: the leader of the master squad the slave was sold, arrested or processed into; the
-    /// original's handle names a character or a squad); null when the master is not known.
+    /// The character the owner handle names: <see cref="CharacterCold.SlaveOwnerCharacter"/> while it is alive (the original's handle names a
+    /// character), else the leader of the master squad the slave was sold, arrested or processed into (<b>Meitou</b>'s stand-in); null when neither
+    /// is known.
     /// </summary>
     internal static CharacterId? OwnerOf(World world, CharacterCold cold)
     {
-        if (cold.SlaveMaster < 0 || world.Squads.Find(cold.SlaveMaster) is not { } master) return null;
         var table = world.Characters;
+        if (!cold.SlaveOwnerCharacter.IsNone && table.IsAlive(cold.SlaveOwnerCharacter)) return cold.SlaveOwnerCharacter;
+        if (cold.SlaveMaster < 0 || world.Squads.Find(cold.SlaveMaster) is not { } master) return null;
+
         return !master.Leader.IsNone && table.IsAlive(master.Leader) ? master.Leader : null;
     }
 

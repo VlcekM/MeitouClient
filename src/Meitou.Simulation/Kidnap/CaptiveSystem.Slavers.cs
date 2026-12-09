@@ -50,9 +50,10 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// A slave a saved platoon's slave list names (<see cref="Saving.SavedPopulation.ListedSlaves"/>), which wins over its <c>slaver</c> handle: once
-    /// that platoon's squad is in the world the slave obeys it and takes its faction as owner when it has none, and the <c>slaver</c> handle is spent.
-    /// True while the slave is listed and waits for the squad; a slave no longer waiting (one not in state 1, or with a master) or whose platoon is
+    /// A slave a saved platoon's slave list names (<see cref="Saving.SavedPopulation.ListedSlaves"/>), which wins over its <c>slaver</c> handle for
+    /// the squad: once that platoon's squad is in the world the slave obeys it and takes its faction as owner when it has none; the <c>slaver</c>
+    /// handle then names its owner character when that is a member of the squad (<see cref="Adopt"/>). True while the slave is listed and waits for
+    /// the squad; a slave no longer waiting (one not in state 1, or with a master) or whose platoon is
     /// gone leaves the list, and the <c>slaver</c> handle decides.
     /// </summary>
     static bool RestoreListedMaster(World world, CharacterCold cold, Saving.SavedCharacterLink link)
@@ -70,8 +71,7 @@ public sealed partial class CaptiveSystem
 
         cold.SlaveMaster = squad.Id;
         if (cold.SlaveOwner < 0) cold.SlaveOwner = squad.Faction;
-        link.Slaver = Data.Save.Hand.Null;
-        return true;
+        return false;
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ public sealed partial class CaptiveSystem
 
     /// <summary>
     /// The save's <c>slaver</c> handle: a free slave drops it, and so does one whose owner is gone; once the owner is in the world it is adopted and
-    /// the handle is spent.
+    /// the handle is spent, as it is when the slave already has its master and the owner is not in the world.
     /// </summary>
     static void RestoreSlaver(World world, int i, CharacterCold cold, Saving.SavedCharacterLink link, ref Dictionary<(int C, int I), int>? bySave)
     {
@@ -117,14 +117,17 @@ public sealed partial class CaptiveSystem
         bySave ??= SavedSlots(table);
         if (!bySave.TryGetValue((link.Slaver.C, link.Slaver.I), out int owner))
         {
+            // A slave whose listed master is in the world already obeys it: it does not wait for an owner character missing from it.
             if (OwnerGone(world, link.Slaver)) link.DropSlaver();
+            else if (cold.SlaveMaster >= 0) link.Slaver = Data.Save.Hand.Null;
+
             return;
         }
 
         if (owner == i) return;
 
         link.Slaver = Data.Save.Hand.Null;
-        Adopt(cold, table.Cold(owner)!);
+        Adopt(table, cold, owner);
     }
 
     /// <summary>
@@ -145,7 +148,7 @@ public sealed partial class CaptiveSystem
         if (owner == i) return;
 
         cold.Jobs[k] = job with { Character = table.IdOf(owner) };
-        Adopt(cold, table.Cold(owner)!);
+        Adopt(table, cold, owner);
     }
 
     /// <summary>
@@ -231,11 +234,15 @@ public sealed partial class CaptiveSystem
     }
 
     /// <summary>
-    /// Makes a saved slave's owner its owner: the owner's faction and squad where the slave has none.
+    /// Makes the saved owner in slot <paramref name="owner"/> the slave's owner: the owner's faction and squad where the slave has none, and the
+    /// owner itself as its owner character (<see cref="CharacterCold.SlaveOwnerCharacter"/>, the original's handle) when it is a member of the squad
+    /// the slave obeys.
     /// </summary>
-    static void Adopt(CharacterCold slave, CharacterCold owner)
+    static void Adopt(CharacterTable table, CharacterCold slave, int owner)
     {
-        if (slave.SlaveOwner < 0) slave.SlaveOwner = owner.Faction;
-        if (slave.SlaveMaster < 0 && owner.SquadId >= 0) slave.SlaveMaster = owner.SquadId;
+        var oc = table.Cold(owner)!;
+        if (slave.SlaveOwner < 0) slave.SlaveOwner = oc.Faction;
+        if (slave.SlaveMaster < 0 && oc.SquadId >= 0) slave.SlaveMaster = oc.SquadId;
+        if (slave.SlaveMaster >= 0 && oc.SquadId == slave.SlaveMaster) slave.SlaveOwnerCharacter = table.IdOf(owner);
     }
 }
