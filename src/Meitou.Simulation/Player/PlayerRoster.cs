@@ -30,6 +30,11 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// How the seats share the world: one faction, or a clan each (<see cref="SeatJoinCommand"/>, <see cref="Factions.FoundClanCommand"/>).
+    /// </summary>
+    public PlayerMode Mode { get; set; }
+
+    /// <summary>
     /// The seats, by <see cref="PlayerSeat.Id"/>.
     /// </summary>
     public IReadOnlyList<PlayerSeat> Seats => _seats;
@@ -270,6 +275,7 @@ public sealed class PlayerRoster
     {
         var first = _seats[0];
         PlayerState.Hash(ref h, first);
+        if (Mode != PlayerMode.SharedCoop) h.Add((byte)Mode);   // a single player's game hashes as before the modes
 
         foreach (var faction in _factions)
         {

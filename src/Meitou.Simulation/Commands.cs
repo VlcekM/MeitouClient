@@ -151,6 +151,25 @@ public sealed class CommandQueue
 }
 
 /// <summary>
+/// A player joins the session as a new seat, numbered after the last (docs/simulation.md "Players"; <b>Engine</b>). Given by the host (seat 0) for
+/// them. In <see cref="PlayerMode.SharedCoop"/> the seat plays the player faction; in <see cref="PlayerMode.FreeClans"/> it founds the clan
+/// <paramref name="ClanId"/> named <paramref name="ClanName"/> and starts it from the game start <paramref name="StartId"/> (its record id or
+/// name; null: the Wanderer start), as a new game starts the player.
+/// </summary>
+public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand;
+
+/// <summary>
+/// The host sets how the seats share the world (<see cref="PlayerRoster.Mode"/>; <b>Engine</b>).
+/// </summary>
+public sealed record PlayerModeCommand(PlayerMode Mode) : SimCommand;
+
+/// <summary>
+/// The host sets the treaty between the human factions <paramref name="A"/> and <paramref name="B"/> (record ids) both ways
+/// (<see cref="Meitou.Data.Gameplay.FactionRelations.SetTreaty"/>; <b>Engine</b>).
+/// </summary>
+public sealed record TreatyCommand(string A, string B, Meitou.Data.Gameplay.FactionTreaty Treaty) : SimCommand;
+
+/// <summary>
 /// Tells the world where the player is looking (the camera focus), which zones to keep active and whose town residents to load
 /// (docs/game/game-loop.md "Zones": the game activates zones around the player's characters; until there is a player, the camera).
 /// </summary>

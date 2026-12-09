@@ -77,6 +77,8 @@ public class SeatStateTests
             Assert.True(inventory.Add(new ItemInstance { Record = "ration", Name = "ration", Width = 1, Height = 1, Quantity = 1, StackLimit = 1 }));
         }
 
+        world.Players.Mode = PlayerMode.FreeClans;
+
         world.Commands.Enqueue(new FoundClanCommand("seat-clan", "Seat Clan", [.. members.Skip(2)]) { Tick = world.Tick });
         world.RunTicks(1);
         var second = world.Players.AddSeat(world.Players.Factions[1]);

@@ -11,17 +11,28 @@ namespace Meitou.Simulation.Factions;
 static class Clans
 {
     /// <summary>
-    /// Founds the clan of <paramref name="found"/> (nothing while the game has no player faction, or for an id a faction already has) and moves the
-    /// named characters of <paramref name="seat"/>'s faction into a new squad of it. Inputs phase.
+    /// Founds the clan of <paramref name="found"/> (only in <see cref="PlayerMode.FreeClans"/>; <see cref="Add"/>) and moves the named characters
+    /// of <paramref name="seat"/>'s faction into a new squad of it. Inputs phase.
     /// </summary>
     internal static void Found(World world, PopulationData data, PlayerSeat seat, FoundClanCommand found)
     {
-        var relations = data.Relations;
-        if (!relations.Contains(relations.PlayerFaction) || relations.IndexOf(found.Id) >= 0) return;
+        if (world.Players.Mode != PlayerMode.FreeClans) return;
 
-        int index = relations.AddClan(found.Id, found.Name);
-        var clan = world.Players.AddFaction(index);
-        Join(world, data, seat, clan, found);
+        if (Add(world, data, found.Id, found.Name) is { } clan) Join(world, data, seat, clan, found);
+    }
+
+    /// <summary>
+    /// Adds the clan <paramref name="id"/> named <paramref name="name"/> to the relation table and the roster; null (nothing added) while the game
+    /// has no player faction, for an empty id or name, or for an id a faction already has.
+    /// </summary>
+    internal static PlayerFaction? Add(World world, PopulationData data, string? id, string? name)
+    {
+        var relations = data.Relations;
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) return null;
+        if (!relations.Contains(relations.PlayerFaction) || relations.IndexOf(id) >= 0) return null;
+
+        int index = relations.AddClan(id, name);
+        return world.Players.AddFaction(index);
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Simulation;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using SimWorld = Meitou.Simulation.World;
 
@@ -47,6 +48,7 @@ public class PvpTests
 
         var members = squad.Members.ToList();
         Assert.True(members.Count >= 4);
+        world.Players.Mode = PlayerMode.FreeClans;
         world.Commands.Enqueue(new FoundClanCommand("pvp-clan", "Pvp Clan", [.. members.Skip(2)]) { Tick = world.Tick });
         world.RunTicks(1);
         int clan = data.Relations.IndexOf("pvp-clan");

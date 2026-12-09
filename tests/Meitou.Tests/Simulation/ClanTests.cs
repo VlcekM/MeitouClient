@@ -2,6 +2,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
 using SimWorld = Meitou.Simulation.World;
@@ -34,6 +35,7 @@ public class ClanTests
         world.RunTicks(2);
 
         var moved = squad.Members.Skip(squad.Members.Count - 2).ToList();
+        world.Players.Mode = PlayerMode.FreeClans;
         world.Commands.Enqueue(new FoundClanCommand(ClanId, "Test Clan", moved) { Tick = world.Tick });
         world.RunTicks(1);
         return (world, population.Data, moved);

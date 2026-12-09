@@ -261,6 +261,7 @@ sealed class AgentWorld(GameHost host)
         RegisterControlBaseCommands(Add);
         host.AgentPlay.RegisterControlPlayCommands(Add);
         host.AgentTowns.RegisterControlTownCommands(Add);
+        host.AgentSeats.RegisterControlSeatCommands(Add);
         RegisterControlNavCommands(Add);
         host.AgentGraphics.RegisterControlGraphicsCommands(Add);
         host.AgentInterior.RegisterControlInteriorCommands(Add);

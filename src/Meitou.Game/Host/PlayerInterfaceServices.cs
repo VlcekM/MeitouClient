@@ -41,14 +41,13 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
-    /// A faction's name: the player's own as they renamed it, else the data's.
+    /// A faction's name: a human faction's as its players renamed it, else the data's (a clan's as it was founded).
     /// </summary>
     internal string? FactionNameOf(int faction)
     {
-        if (faction >= 0 && faction == host.Session.World.Player.Faction && host.Session.World.Player.FactionName is { } renamed)
-            return renamed;
+        if (host.Session.World.Players.Of(faction) is { FactionName: { } renamed }) return renamed;
 
-        return host.PopData is { } d && faction >= 0 && faction < d.Factions.Count ? d.Factions[faction].Name : null;
+        return host.PopData is { } d && d.Relations.Knows(faction) ? d.FactionRecord(faction).Name : null;
     }
 
     /// <summary>

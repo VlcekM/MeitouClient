@@ -60,6 +60,16 @@ c help                                # one usage line per command; `c help <nam
 ### Player towns
 `towns`, `town <number|name>` and `machines-power [town]` reply one JSON each (read-only; `Meitou.Simulation.Towns.TownReport`). Town numbers are 1.. over the placed towns in level order, then the player's outposts; `tp <number|name>` and `town` accept both and find outposts by name (Drycoom). A town has `kind` (`placed`/`outpost`), `instance` (saved instance id, null for an outpost no save has named), `owner`, `playerOwned`, `x z radius`, `public`, `level` (outposts), `sites`, `nest`, and for outposts `power {generated, use, charging, draining, batteryCharge, batteryCapacity}`; `town` adds `buildings[]` (outpost: id, building key, complete, indoors, position). `machines-power` lists each machine with site, town, `grid` (the key of the power grid it joins as the production system shares it, 0 for a machine with no town; null when it is not on a grid), kind, demand, granted, satisfaction. `dismantle-site <site id>` (mutating, debug only) queues the building panel's confirmed Dismantle (`ConfirmDismantle`: refund, furniture lost, the outpost reassessed), not the level editor's clear; it runs on the next tick (`step` when paused). `navnear <x> <z> [radius]` (read-only, debug; `Meitou.Simulation.Navigation.NavNear`) replies one JSON: `faces[]` (the loaded zones' navmesh polygons within the square of half size `radius`, default 200: zone, polygon, area, `walkable` = kept, vertices [x,y,z]), `zones[]` (the zones under the square and whether each is loaded; an unloaded zone answers as open ground), and `snap` (the point the town refit's snap takes for it, started at the ground height with the 500 box: the 3D snap where the navmesh faces are known, else the 2D closest walkable point; `snap.via` is `3d` or `2d`); `radius` is cut to 1000. Normal placement is the existing `build` command.
 
+### Seats
+Several players' seats in one world, driven headless (`AgentSeats`; the rules are in docs/simulation.md "Players"). `seats` replies one JSON: `mode`
+(`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, selected ids) and `treaties[]` (a, b by
+faction id, treaty). The others queue the simulation's own commands, applied on the next tick (`step` when paused): `seat-mode coop|clans` and
+`treaty` are the host's; `seat-join` adds the next seat (in clans mode with `--clan <id> <name>`, which founds and starts the clan); `seat-select`,
+`seat-move` and `clan-found` are given as that seat, so the world refuses another faction's characters. A refused command still replies `issued`:
+read `seats` or `world` after. A name with spaces needs quotes on the command line (the `c` helper drops them; write the line into `cmd` yourself).
+Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
+characters ignored seat 1's.
+
 ### Command table (generated from the game's console registrations; `c help <name>` is authoritative)
 | Command | Usage |
 |---|---|
@@ -73,6 +83,7 @@ c help                                # one usage line per command; `c help <nam
 | `carry` | `carry <id>` |
 | `clear` | `clear` |
 | `clear-building` | `clear-building <building key>` |
+| `clan-found` | `clan-found <seat> <clan id> <clan name> <id...>` |
 | `click` | `click <x> <y> [--button left\|right] [--double]` |
 | `press` | `press <x> <y> [--button left\|right]`: the button stays down until a `release` (a held right button opens a target's menu) |
 | `release` | `release <x> <y> [--button left\|right]`: lets the pressed button go there (over a menu row it picks the row) |
@@ -141,6 +152,11 @@ c help                                # one usage line per command; `c help <nam
 | `resume` | `resume` |
 | `say` | `say <text> [--id <c:slot.gen>]` |
 | `screenshot` | `screenshot <png path>` |
+| `seat-join` | `seat-join [--clan <id> <name>] [--start <start name or id>]` |
+| `seat-mode` | `seat-mode coop\|clans` |
+| `seat-move` | `seat-move <seat> <x> <z> <id...>` |
+| `seat-select` | `seat-select <seat> <id...> \| seat-select <seat> --none` |
+| `seats` | `seats` |
 | `select` | `select <id...> \| select --squad \| select --none  [--add]` |
 | `spawn` | `spawn "<character record>"` |
 | `spawn-at` | `spawn-at <x> <z> [record] [--ko \| --dead] [--aggro [weapon]] [--faction <player\|hostile\|id\|name>] [--race <race name\|id>]` (`--race` draws it as that RACE, e.g. a stub race with no meshes; faction: by default the one the record lists, a record without one the first faction hostile to the player; `player` puts it in the player's active squad, or a new blank one when full, so it has a portrait, can be selected and ordered and fights nobody of the squad; `hostile` the first faction hostile to the player's whatever the record lists; an id or a name forces that faction) |
@@ -158,6 +174,7 @@ c help                                # one usage line per command; `c help <nam
 | `towns` | `towns` |
 | `tp` | `tp <x> <z> \| tp <town name or number>` |
 | `tpcursor` | `tpcursor` |
+| `treaty` | `treaty <faction id> <faction id> allied\|neutral\|war` |
 | `trade` | `trade \| trade open <trader id> \| trade buy\|sell <item name> [n] \| trade close` |
 | `ui-click` | `ui-click <label\|index> \| ui-click [--id <widgetId>] [--label <text>] [--screen <name>] [--index <n>]` |
 | `ui-open` | `ui-open settings[:<page>]` |

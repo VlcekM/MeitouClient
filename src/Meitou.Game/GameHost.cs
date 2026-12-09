@@ -270,6 +270,10 @@ sealed partial class GameHost(
     /// </summary>
     internal AgentPlay AgentPlay = null!;
     /// <summary>
+    /// The agent control channel's seat commands.
+    /// </summary>
+    internal AgentSeats AgentSeats = null!;
+    /// <summary>
     /// The agent control channel's town commands.
     /// </summary>
     internal AgentTowns AgentTowns = null!;
@@ -356,6 +360,7 @@ sealed partial class GameHost(
         AgentChannel = new(this);
         AgentPlay = new(this);
         AgentTowns = new(this);
+        AgentSeats = new(this);
         AgentWorld = new(this);
         AgentGraphics = new(this);
         AgentInterior = new(this);
