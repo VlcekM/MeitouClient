@@ -24,6 +24,10 @@ public sealed class LevelEditorServices
     /// </summary>
     public required Func<string, bool> Clear { get; init; }
     /// <summary>
+    /// Clears a player-built site right-clicked in the editor; null or false when the target is not a player-built site.
+    /// </summary>
+    public Func<string, bool>? ClearPlayerBuilding { get; init; }
+    /// <summary>
     /// Whether the level data building of a key was cleared.
     /// </summary>
     public required Func<string, bool> IsCleared { get; init; }
@@ -234,9 +238,24 @@ sealed class LevelEditorPanel(PlayerInterface player)
                 && player.Picking.BuildingRayT(ray, footprint.Place(b.Position, b.Rotation), footprint.YMin, footprint.YMax, b.BuildingId, b.Position,
                     y, b.Rotation) is { } t && t < bestT)
                 (bestT, best) = (t, b.Key);
-        // Furniture selects itself; the editor clears the house it stands in.
-        if (best is null && player.BuildingSelection.PickBuilding(p) is { SiteId: null, Record: not null } level)
-            best = BuildingSelection.HouseKeyOf(level.Instance);
+        // Furniture selects itself; the editor clears the house it stands in (or a player-built site directly).
+        if (best is null && player.BuildingSelection.PickBuilding(p) is { } picked)
+        {
+            if (picked.SiteId is { } siteId)
+            {
+                if (host.ClearPlayerBuilding?.Invoke(siteId) == true)
+                {
+                    if (player.BuildingSelection.Selected?.SiteId == siteId)
+                        player.BuildingSelection.SetBuilding(null);
+                    player.InterfaceSounds.Sound("Building_Undo");
+                    return true;
+                }
+            }
+            else if (picked.Record is not null)
+            {
+                best = BuildingSelection.HouseKeyOf(picked.Instance);
+            }
+        }
         if (best is null) DropPlacementChoice();
         else if (host.Clear(best))
         {

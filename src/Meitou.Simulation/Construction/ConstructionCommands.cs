@@ -130,3 +130,15 @@ public sealed record SetTownPublic(int Town, bool Public) : SimCommand;
 /// </summary>
 public sealed record MoveBuilding(string Site, Vector3 Position, Quaternion Rotation, int Floor = 0, string? Parent = null,
     bool Outside = false) : SimCommand;
+
+/// <summary>
+/// Level editor's Confirm inside a player outpost or player-owned building (docs/game/level-editor.md): creates each plan as an already-complete
+/// player-owned site without research, material or town-block checks and without sending builders.
+/// </summary>
+public sealed record DebugPlacePlayerBuildings(IReadOnlyList<PlannedBuilding> Plans) : SimCommand;
+
+/// <summary>
+/// Level editor's right-click clear on a player-built site (docs/game/level-editor.md): removes the site and its mounted/interior children at once
+/// without a material refund.
+/// </summary>
+public sealed record DebugRemovePlayerBuilding(string Site) : SimCommand;
