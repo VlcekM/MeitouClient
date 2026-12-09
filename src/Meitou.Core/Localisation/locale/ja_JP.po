@@ -6823,3 +6823,12 @@ msgstr "精密"
 
 msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
 msgstr "< > 回転  |  + - 高さ  |  [ ] 傾き  |  右クリック 解除"
+
+msgid "Gizmo"
+msgstr "ギズモ"
+
+msgid "1mm Grid"
+msgstr "1mmグリッド"
+
+msgid "Click a placed item to move"
+msgstr "配置済みの物をクリックして移動"

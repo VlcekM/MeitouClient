@@ -682,6 +682,25 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Returns the character index (<c>0..text.Length</c>) closest to horizontal offset <paramref name="localX"/> pixels from the start of
+    /// <paramref name="text"/> rendered at <paramref name="pixelSize"/> (for caret placement and mouse drag text selection).
+    /// </summary>
+    public int HitCharIndex(string text, float pixelSize, float localX)
+    {
+        if (string.IsNullOrEmpty(text) || localX <= 0f) return 0;
+
+        float prevW = 0f;
+        for (int i = 1; i <= text.Length; i++)
+        {
+            float w = MeasureText(text[..i], pixelSize);
+            if (localX < (prevW + w) * 0.5f) return i - 1;
+            prevW = w;
+        }
+
+        return text.Length;
+    }
+
+    /// <summary>
     /// Returns the line height for <paramref name="pixelSize"/>.
     /// </summary>
     public float LineHeight(float pixelSize)

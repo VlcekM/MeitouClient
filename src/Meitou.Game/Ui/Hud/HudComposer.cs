@@ -279,6 +279,8 @@ internal sealed class HudComposer : IDisposable
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
         _input.BeginFrame(player.Mouse, _motion.Time, blockedByWindow);
         _input.PlayClick = () => player.InterfaceSounds.Sound("General_Click");
+        _input.ClipboardRead = player.ClipboardRead;
+        _input.ClipboardWrite = player.ClipboardWrite;
 
         _renderer.BeginFrame(width, height);
 

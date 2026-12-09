@@ -7250,3 +7250,12 @@ msgstr "Precisão"
 
 msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
 msgstr "< > Girar  |  + - Altura  |  [ ] Inclinação  |  Botão dir. Limpar"
+
+msgid "Gizmo"
+msgstr "Gizmo"
+
+msgid "1mm Grid"
+msgstr "Grade 1mm"
+
+msgid "Click a placed item to move"
+msgstr "Clique em um item colocado para mover"

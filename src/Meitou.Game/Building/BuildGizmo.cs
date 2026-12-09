@@ -42,14 +42,14 @@ internal sealed class BuildGizmo(PlayerInterface player)
     #region Constants & State
 
     /// <summary>
-    /// World-unit snap increment in precision mode (1.0 Kenshi unit = 0.1 m).
+    /// World-unit snap increment for the 1 mm grid (1 Kenshi unit = 1 dm = 100 mm, so 0.01 units = 1 mm).
     /// </summary>
-    public const float PrecisionSnapUnits = 1.0f;
+    public const float GridSnapUnits = 0.01f;
 
     /// <summary>
-    /// Movement and rotation speed multiplier while precision mode is active.
+    /// Movement and rotation speed multiplier while precision mode is active (slows smoothly without snapping).
     /// </summary>
-    public const float PrecisionScale = 0.25f;
+    public const float PrecisionScale = 0.20f;
 
     /// <summary>
     /// Outline colour for a selected already-placed furniture piece (bright brass-light).
@@ -62,9 +62,20 @@ internal sealed class BuildGizmo(PlayerInterface player)
     static readonly Vector4 HoveredFurnitureOutline = new(0.76f, 0.64f, 0.40f, 0.75f);
 
     /// <summary>
-    /// Whether the user toggled precision mode on via the bottom-right button (Shift also activates precision while held).
+    /// Whether gizmo/edit mode was explicitly toggled on via the Actions plate (clears any held building so queued ghosts and placed furniture can
+    /// be clicked and translated directly).
+    /// </summary>
+    public bool GizmoMode { get; private set; }
+
+    /// <summary>
+    /// Whether the user toggled precision mode on via the bottom-right button (Shift also activates precision while held; slows movement only).
     /// </summary>
     public bool PrecisionToggled { get; set; }
+
+    /// <summary>
+    /// Whether the user toggled 1 mm grid lock and the 1 mm building grid overlay on via the Actions plate option.
+    /// </summary>
+    public bool GridSnapToggled { get; set; }
 
     /// <summary>
     /// Index of the selected queued ghost in <see cref="BuildMode.BuildQueue"/>, or -1 when none is selected.
@@ -137,6 +148,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
     Vector2[]? _dragHull;
 
     /// <summary>
+    /// Signed displacement along <see cref="ActiveAxis"/> in world units during the current drag (for live UI delta readout).
+    /// </summary>
+    public float DragDeltaUnits { get; private set; }
+
+    /// <summary>
     /// Whether a gizmo target (queued ghost or placed furniture) is currently selected.
     /// </summary>
     public bool HasSelection => SelectedQueuedIndex >= 0 || SelectedSiteId is not null;
@@ -147,9 +163,24 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public bool Dragging => ActiveAxis != GizmoAxis.None;
 
     /// <summary>
-    /// Whether precision mode is active (either toggled on or Shift held).
+    /// Whether precision mode is active (either toggled on or Shift held). Precision slows movement smoothly without snapping.
     /// </summary>
     public bool IsPrecision(bool shiftHeld) => PrecisionToggled || shiftHeld;
+
+    /// <summary>
+    /// Whether 1 mm grid snapping and the 1 mm grid overlay option are enabled.
+    /// </summary>
+    public bool IsGridSnap => GridSnapToggled;
+
+    /// <summary>
+    /// Snaps <paramref name="value"/> to the exact 1 mm grid (<see cref="GridSnapUnits"/>).
+    /// </summary>
+    public static float SnapAxis(float value) => MathF.Round(value / GridSnapUnits) * GridSnapUnits;
+
+    /// <summary>
+    /// Snaps <paramref name="position"/> onto the exact 1 mm grid (<see cref="GridSnapUnits"/>).
+    /// </summary>
+    public static Vector3 SnapToGrid(Vector3 position) => new(SnapAxis(position.X), SnapAxis(position.Y), SnapAxis(position.Z));
 
     #endregion
 
@@ -160,15 +191,37 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// </summary>
     public void Reset()
     {
+        GizmoMode = false;
         SelectedQueuedIndex = -1;
         SelectedSiteId = null;
         HoveredSiteId = null;
         ActiveAxis = GizmoAxis.None;
         HoveredAxis = GizmoAxis.None;
+        DragDeltaUnits = 0f;
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
         _dragFloor = null;
         _dragHull = null;
+    }
+
+    /// <summary>
+    /// Toggles Gizmo/Move mode from the Actions plate: turning it on clears any actively held new building and automatically attaches the gizmo
+    /// to the most recently queued ghost if one exists.
+    /// </summary>
+    public void SetGizmoMode(BuildMode build, bool on)
+    {
+        if (on)
+        {
+            GizmoMode = true;
+            build.BuildDiscarded = true;
+            build.Ghost = null;
+            if (!HasSelection && build.BuildQueue.Count > 0)
+                SelectedQueuedIndex = build.BuildQueue.Count - 1;
+        }
+        else
+        {
+            ClearSelection();
+        }
     }
 
     /// <summary>
@@ -177,9 +230,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public void ClearSelection()
     {
         if (Dragging) EndDrag(player.Build, cancel: true);
+        GizmoMode = false;
         SelectedQueuedIndex = -1;
         SelectedSiteId = null;
         ActiveAxis = GizmoAxis.None;
+        DragDeltaUnits = 0f;
     }
 
     /// <summary>
@@ -192,6 +247,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         int queuedIdx = build.FindQueuedUnderRay(ray);
         if (queuedIdx >= 0)
         {
+            GizmoMode = true;
             SelectedQueuedIndex = queuedIdx;
             SelectedSiteId = null;
             ActiveAxis = GizmoAxis.None;
@@ -201,6 +257,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
         if (PickMovableFurniture(build, pixel) is { } site)
         {
+            GizmoMode = true;
             SelectedSiteId = site.Id;
             SelectedQueuedIndex = -1;
             ActiveAxis = GizmoAxis.None;
@@ -242,7 +299,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
         if (Dragging)
         {
-            UpdateAxisDrag(build, player.Mouse, IsPrecision(shiftHeld));
+            UpdateAxisDrag(build, player.Mouse, IsPrecision(shiftHeld), IsGridSnap);
             return;
         }
 
@@ -272,6 +329,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
         _dragOriginRot = info.Rotation;
         DragPosition = info.Position;
         DragRotation = info.Rotation;
+        DragDeltaUnits = 0f;
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
         _dragFloor = null;
@@ -333,22 +391,31 @@ internal sealed class BuildGizmo(PlayerInterface player)
     }
 
     /// <summary>
-    /// Updates <see cref="DragPosition"/> from the cursor ray projected onto <see cref="ActiveAxis"/>, applying precision snapping when active.
+    /// Updates <see cref="DragPosition"/> from the cursor ray projected onto <see cref="ActiveAxis"/>: Precision slows movement smoothly without
+    /// snapping, while Ctrl/Grid locks the coordinate onto the exact 1 mm grid (<see cref="GridSnapUnits"/>).
     /// </summary>
-    void UpdateAxisDrag(BuildMode build, Vector2 mouse, bool precision)
+    void UpdateAxisDrag(BuildMode build, Vector2 mouse, bool precision, bool gridSnap)
     {
         if (player.Ray(mouse) is not { } ray || TargetInfo(build) is not { } info) return;
 
         var axisDir = AxisVector(ActiveAxis);
         float param = ClosestParamOnAxis(_dragOriginPos, axisDir, ray.Origin, ray.Direction);
         float delta = param - _dragStartParam;
-        if (precision)
-        {
-            delta *= PrecisionScale;
-            delta = MathF.Round(delta / PrecisionSnapUnits) * PrecisionSnapUnits;
-        }
+        if (precision) delta *= PrecisionScale;
 
         var next = _dragOriginPos + axisDir * delta;
+        if (gridSnap)
+        {
+            next = ActiveAxis switch
+            {
+                GizmoAxis.X => next with { X = SnapAxis(next.X) },
+                GizmoAxis.Y => next with { Y = SnapAxis(next.Y) },
+                GizmoAxis.Z => next with { Z = SnapAxis(next.Z) },
+                _ => next,
+            };
+        }
+
+        DragDeltaUnits = Vector3.Dot(next - _dragOriginPos, axisDir);
         DragPosition = next;
 
         string? ignoreSite = SelectedSiteId;

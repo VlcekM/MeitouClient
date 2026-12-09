@@ -691,6 +691,8 @@ sealed class BuildMode(PlayerInterface player)
         // under it).
         float y = building.CeilingPlacement && on?.Ceiling is { } ceiling ? ceiling - CeilingHang : hit.Y;
         var position = new Vector3(origin.X, y + _ghostLift, origin.Z);
+        if (player.NativeMeitouHud && Gizmo.IsGridSnap)
+            position = BuildGizmo.SnapToGrid(position);
 
         // On a raised walkway the walls under the ghost carry it (engine choice).
         var snapshot = player.Session.CurrentSnapshot;

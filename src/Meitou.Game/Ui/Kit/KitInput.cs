@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
+using Meitou.Game.Settings;
 
 namespace Meitou.Game.Ui.Kit;
 
@@ -133,6 +134,36 @@ internal sealed class KitInput
     public ulong FocusedId { get; set; }
 
     /// <summary>
+    /// Active clipboard reader callback (for Ctrl+V inside inline text fields).
+    /// </summary>
+    public Func<string?>? ClipboardRead { get; set; }
+
+    /// <summary>
+    /// Active clipboard writer callback (for Ctrl+C / Ctrl+X inside inline text fields).
+    /// </summary>
+    public Action<string>? ClipboardWrite { get; set; }
+
+    /// <summary>
+    /// Shared single-line text field state (caret, selection, Ctrl+A/C/X/V, Shift+Arrows, Home/End, Backspace/Delete) for the active inline editor.
+    /// </summary>
+    readonly TextField _editField = new(60);
+
+    /// <summary>
+    /// Screen rectangle of the active inline edit box (clicks outside commit and unfocus the editor).
+    /// </summary>
+    UiRect _editRect;
+
+    /// <summary>
+    /// True while dragging the mouse across the active inline edit box to select text.
+    /// </summary>
+    public bool EditDragging { get; private set; }
+
+    /// <summary>
+    /// True when the latest left press happened this frame (for placing or extending text selection inside an active edit box).
+    /// </summary>
+    public bool LeftJustPressed => _leftJustPressed;
+
+    /// <summary>
     /// Widget ID currently being inline-edited (0 if none).
     /// </summary>
     public ulong EditingId { get; private set; }
@@ -140,7 +171,22 @@ internal sealed class KitInput
     /// <summary>
     /// Current editable text buffer while <see cref="EditingId"/> is non-zero.
     /// </summary>
-    public string EditBuffer { get; private set; } = "";
+    public string EditBuffer => _editField.Text;
+
+    /// <summary>
+    /// Caret index in <see cref="EditBuffer"/>.
+    /// </summary>
+    public int EditCaret => _editField.Caret;
+
+    /// <summary>
+    /// Start index of the active text selection in <see cref="EditBuffer"/>.
+    /// </summary>
+    public int EditSelectionStart => _editField.SelectionStart;
+
+    /// <summary>
+    /// Length of the active text selection in <see cref="EditBuffer"/> (0 when none).
+    /// </summary>
+    public int EditSelectionLength => _editField.SelectionLength;
 
     /// <summary>
     /// Widget ID whose inline edit was committed this frame (0 if none).
@@ -287,7 +333,11 @@ internal sealed class KitInput
         ShiftHeld = shift;
         CtrlHeld = ctrl;
 
-        if (EditingId != 0 && !Contains(p)) CommitEdit();
+        if (EditingId != 0 && !(_editRect.Width > 0f && _editRect.Contains(p.X, p.Y)))
+        {
+            CommitEdit();
+            EditDragging = false;
+        }
         if (!forceConsume && !Contains(p)) return false;
 
         if (button == MouseButton.Left)
@@ -324,6 +374,7 @@ internal sealed class KitInput
         if (button == MouseButton.Left && LeftDown)
         {
             LeftDown = false;
+            EditDragging = false;
             _leftJustReleased = true;
             bool consumed = ActiveId != 0 || Contains(p);
             return consumed;
@@ -368,12 +419,7 @@ internal sealed class KitInput
                 return true;
             }
 
-            if (key == Key.Backspace)
-            {
-                if (EditBuffer.Length > 0) EditBuffer = EditBuffer[..^1];
-                return true;
-            }
-
+            _editField.OnKey(key, shift, ctrl, ClipboardRead, ClipboardWrite);
             return true;
         }
 
@@ -399,7 +445,7 @@ internal sealed class KitInput
     public bool OnText(char ch)
     {
         if (EditingId == 0) return false;
-        if (!char.IsControl(ch) && EditBuffer.Length < 48) EditBuffer += ch;
+        if (!char.IsControl(ch)) _editField.Insert(ch.ToString());
         return true;
     }
 
@@ -498,10 +544,36 @@ internal sealed class KitInput
     /// <summary>
     /// Begins inline text editing for <paramref name="id"/> initialized to <paramref name="initial"/>.
     /// </summary>
-    public void BeginEdit(ulong id, string initial)
+    public void BeginEdit(ulong id, string initial, UiRect rect = default)
     {
         EditingId = id;
-        EditBuffer = initial ?? "";
+        _editField.Set(initial ?? "");
+        _editRect = rect;
+        EditDragging = false;
+    }
+
+    /// <summary>
+    /// Updates the screen bounds of the active inline edit box so clicks outside commit editing cleanly.
+    /// </summary>
+    public void SetEditRect(UiRect rect) => _editRect = rect;
+
+    /// <summary>
+    /// Places the caret at <paramref name="index"/> (extending the selection when <paramref name="extend"/> is true) and optionally begins drag
+    /// selection.
+    /// </summary>
+    public void PlaceEditCaret(int index, bool extend, bool startDrag = false)
+    {
+        _editField.Place(index, extend);
+        if (startDrag) EditDragging = true;
+    }
+
+    /// <summary>
+    /// Selects the word around <paramref name="index"/> on double-click.
+    /// </summary>
+    public void SelectEditWord(int index)
+    {
+        _editField.SelectWord(index);
+        EditDragging = false;
     }
 
     /// <summary>
@@ -511,8 +583,10 @@ internal sealed class KitInput
     {
         if (EditingId == 0) return;
         CommittedEditId = EditingId;
-        CommittedEditText = EditBuffer.Trim();
+        CommittedEditText = _editField.Text.Trim();
         EditingId = 0;
+        EditDragging = false;
+        _editRect = default;
     }
 
     /// <summary>
@@ -521,7 +595,9 @@ internal sealed class KitInput
     public void CancelEdit()
     {
         EditingId = 0;
-        EditBuffer = "";
+        _editField.Set("");
+        EditDragging = false;
+        _editRect = default;
     }
 
     /// <summary>

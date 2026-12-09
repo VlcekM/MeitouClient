@@ -7647,3 +7647,12 @@ msgstr "精确"
 
 msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
 msgstr "< > 旋转  |  + - 高度  |  [ ] 坡度  |  右键 取消"
+
+msgid "Gizmo"
+msgstr "坐标轴"
+
+msgid "1mm Grid"
+msgstr "1mm网格"
+
+msgid "Click a placed item to move"
+msgstr "点击已放置的物体以移动"

@@ -694,13 +694,36 @@ internal sealed class KitCanvas
         bool editing = Input.EditingId == id;
         if (editing)
         {
+            Input.SetEditRect(r);
             Well(r, 3f);
             string shown = Input.EditBuffer;
             float px = fontSize * Scale;
-            float ty = r.Y + (r.Height - Renderer.LineHeight(px)) * 0.5f;
-            float w = Renderer.DrawText(shown, r.X + 4f * Scale, ty, px, Tokens.PaperLight);
+            float lh = Renderer.LineHeight(px);
+            float tx = r.X + 4f * Scale;
+            float ty = r.Y + (r.Height - lh) * 0.5f;
+
+            var (_, _, _, dbl, _) = Input.Interact(id, r, null, focusable: true, silent: true);
+            if (dbl)
+                Input.SelectEditWord(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx));
+            else if (Input.LeftJustPressed && r.Contains(Input.Pointer.X, Input.Pointer.Y))
+                Input.PlaceEditCaret(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx), Input.ShiftHeld, startDrag: true);
+            else if (Input.EditDragging && Input.LeftDown)
+                Input.PlaceEditCaret(Renderer.HitCharIndex(shown, px, Input.Pointer.X - tx), extend: true);
+
+            if (Input.EditSelectionLength > 0)
+            {
+                float s0 = Renderer.MeasureText(shown[..Input.EditSelectionStart], px);
+                float s1 = Renderer.MeasureText(shown[..(Input.EditSelectionStart + Input.EditSelectionLength)], px);
+                Renderer.Rect(new UiRect(tx + s0, ty, MathF.Max(1f, s1 - s0), lh), Tokens.Brass with { W = 0.55f }, 2f * Scale);
+            }
+
+            Renderer.DrawText(shown, tx, ty, px, Tokens.PaperLight);
             if (((int)(Motion.Time * 2f) & 1) == 0)
-                Renderer.Rect(new UiRect(r.X + 4f * Scale + w + 1f, ty, 1.5f * Scale, Renderer.LineHeight(px)), Tokens.PaperLight);
+            {
+                float caretX = tx + Renderer.MeasureText(shown[..Input.EditCaret], px);
+                Renderer.Rect(new UiRect(caretX, ty, 1.5f * Scale, lh), Tokens.PaperLight);
+            }
+
             return null;
         }
 
@@ -716,7 +739,7 @@ internal sealed class KitCanvas
         string fitted = Renderer.FitText(currentText, r.Width - 2f * Scale, fPx);
         Renderer.DrawText(fitted, r.X, textY, fPx, colour ?? Tokens.PaperLight);
 
-        if (clicked && canEdit) Input.BeginEdit(id, currentText);
+        if (clicked && canEdit) Input.BeginEdit(id, currentText, r);
         return null;
     }
 

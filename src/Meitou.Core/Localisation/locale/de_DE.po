@@ -6826,3 +6826,12 @@ msgstr "Präzision"
 
 msgid "< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear"
 msgstr "< > Drehen  |  + - Höhe  |  [ ] Neigung  |  RMB Abbrechen"
+
+msgid "Gizmo"
+msgstr "Gizmo"
+
+msgid "1mm Grid"
+msgstr "1mm-Raster"
+
+msgid "Click a placed item to move"
+msgstr "Platziertes Objekt zum Verschieben anklicken"
