@@ -431,6 +431,11 @@ public sealed class CharacterAppearance
     public IReadOnlyList<LookTint> Tints { get; private set; } = [];
 
     /// <summary>
+    /// The bulges a code mod pushes this look out with (<see cref="WithBulges"/>); none for every look the game builds.
+    /// </summary>
+    public IReadOnlyList<LookBulge> Bulges { get; private set; } = [];
+
+    /// <summary>
     /// What the build could not resolve or chose to leave out, as readable lines.
     /// </summary>
     public List<string> Notes { get; } = [];
@@ -1293,6 +1298,25 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
+    /// This look with <paramref name="bulges"/> pushing the body and every part worn on the shared skeleton out together (docs/modding.md
+    /// "Look bulges"); this look itself when it has those bulges already.
+    /// </summary>
+    public CharacterAppearance WithBulges(IReadOnlyList<LookBulge> bulges)
+    {
+        if (ReferenceEquals(bulges, Bulges) || bulges.SequenceEqual(Bulges)) return this;
+
+        var copy = CopyLook();
+        copy.Bulges = bulges;
+        copy.HiddenLimbs = HiddenLimbs;
+        copy.HiddenParts = HiddenParts;
+        copy.HiddenHands = HiddenHands;
+        copy.Headless = Headless;
+        copy.Lights.AddRange(Lights);
+        foreach (var (name, point) in AttachmentPoints) copy.AttachmentPoints[name] = point;
+        return copy;
+    }
+
+    /// <summary>
     /// This look without its hat (Meitou's Hide hats setting): built again from its loadout with <see cref="CharacterOptions.HideHat"/>, so the
     /// hair and beard the hat hid show and the body parts it hid are drawn. This look itself when it wears no hat ARMOUR or was not built from a
     /// CHARACTER's loadout.
@@ -1337,6 +1361,7 @@ public sealed class CharacterAppearance
             Beard = Beard,
             SkinToneParameter = SkinToneParameter,
             Tints = Tints,
+            Bulges = Bulges,
             HairColour = HairColour,
         };
         copy.Parts.AddRange(Parts);

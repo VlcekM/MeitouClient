@@ -1023,6 +1023,40 @@ public sealed class CharacterCold
     public Carriers.ModClip? ModClip { get; set; }
 
     /// <summary>
+    /// The bulges a mod pushes the character's drawn look out with (docs/modding.md "Look bulges"; empty: none). Display only: not hashed or
+    /// saved, so the mod sets them again after a load.
+    /// </summary>
+    public IReadOnlyList<Meitou.Data.Characters.LookBulge> LookBulges
+    {
+        get => _lookBulges;
+        set => _lookBulges = value ?? [];
+    }
+
+    /// <summary>
+    /// Backing field of <see cref="LookBulges"/>.
+    /// </summary>
+    IReadOnlyList<Meitou.Data.Characters.LookBulge> _lookBulges = [];
+
+    /// <summary>
+    /// The last drawn look made with the bulges, and the look and bulges it was made from.
+    /// </summary>
+    (Meitou.Data.Characters.CharacterAppearance From, IReadOnlyList<Meitou.Data.Characters.LookBulge> Bulges,
+        Meitou.Data.Characters.CharacterAppearance Drawn)? _bulged;
+
+    /// <summary>
+    /// The look the snapshot draws: <see cref="Appearance"/> with <see cref="LookBulges"/>, made again only when either changed.
+    /// </summary>
+    public Meitou.Data.Characters.CharacterAppearance? DrawnAppearance()
+    {
+        if (Appearance is not { } look || _lookBulges.Count == 0) return Appearance;
+        if (_bulged is { } made && ReferenceEquals(made.From, look) && ReferenceEquals(made.Bulges, _lookBulges)) return made.Drawn;
+
+        var drawn = look.WithBulges(_lookBulges);
+        _bulged = (look, _lookBulges, drawn);
+        return drawn;
+    }
+
+    /// <summary>
     /// The turret a mod has the character man from where it is (null: none; Meitou's, docs/modding.md "Carriers").
     /// </summary>
     public Carriers.CarriedTurret? CarriedTurret { get; set; }
