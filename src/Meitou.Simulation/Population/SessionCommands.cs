@@ -43,11 +43,30 @@ static class SessionCommands
             return;
         }
 
+        if (Unseated(world, data, join.ClanId) is { } existing)
+        {
+            players.AddSeat(existing);   // a loaded clan: seats are not saved, so its player takes it up again as it stands
+            return;
+        }
+
         if (StartOf(data, join.StartId) is not { } start) return;
         if (Clans.Add(world, data, join.ClanId, join.ClanName) is not { } clan) return;
 
         var seat = players.AddSeat(clan);
         population.StartClan(world, start, clan, seat);
+    }
+
+    /// <summary>
+    /// The clan <paramref name="id"/> when it is in the game and no seat plays it (a loaded game's), else null.
+    /// </summary>
+    static PlayerFaction? Unseated(World world, PopulationData data, string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+
+        int index = data.Relations.IndexOf(id);
+        if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { } clan) return null;
+
+        return world.Players.Seats.Any(seat => seat.Faction == clan) ? null : clan;
     }
 
     /// <summary>

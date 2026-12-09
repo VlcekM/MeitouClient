@@ -64,8 +64,9 @@ c help                                # one usage line per command; `c help <nam
 Several players' seats in one world, driven headless (`AgentSeats`; the rules are in docs/simulation.md "Players"). `seats` replies one JSON: `mode`
 (`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, selected ids) and `treaties[]` (a, b by
 faction id, treaty). The others queue the simulation's own commands, applied on the next tick (`step` when paused): `seat-mode coop|clans` and
-`treaty` are the host's; `seat-join` adds the next seat (in clans mode with `--clan <id> <name>`, which founds and starts the clan); `seat-select`,
-`seat-move` and `clan-found` are given as that seat, so the world refuses another faction's characters. A refused command still replies `issued`:
+`treaty` are the host's; `seat-join` adds the next seat (in clans mode with `--clan <id> <name>`, which founds and starts the clan, or after a
+load seats the saved clan of that id); `seat-select`, `seat-move` and `clan-found` are given as that seat, so the world refuses another faction's
+characters. A refused command still replies `issued`:
 read `seats` or `world` after. A name with spaces needs quotes on the command line (the `c` helper drops them; write the line into `cmd` yourself).
 Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
 characters ignored seat 1's.
