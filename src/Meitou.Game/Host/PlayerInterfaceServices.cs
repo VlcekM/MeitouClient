@@ -65,6 +65,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.Frontend.SaveRoot = Simulation.Saving.QuickSave.DefaultRoot;
         ui.Frontend.CreateSaveFolder = CreateSaveFolder;
         ui.Frontend.DeleteSaveFolder = DeleteSaveFolder;
+        ui.Frontend.RenameSaveFolder = RenameSaveFolder;
         ui.Frontend.MoveSaveToFolder = MoveSaveToFolder;
     }
 
@@ -168,6 +169,73 @@ sealed class PlayerInterfaceServices(GameHost host)
         catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
         {
             return "Failed to delete folder: " + e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Renames a playthrough folder under Meitou's writable save root (refusing if any save inside is in use or the destination already exists),
+    /// updating <see cref="UserConfig.ContinueSave"/> if it pointed inside the renamed folder. Returns an error message on failure, else null.
+    /// </summary>
+    string? RenameSaveFolder(string relativeGroup, string newLeafName)
+    {
+        try
+        {
+            string validated = Data.Save.SaveCatalog.ValidateName(newLeafName.Trim());
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Simulation.Saving.QuickSave.DefaultRoot));
+            string source = Path.TrimEndingDirectorySeparator(Data.Save.SaveCatalog.GroupFolder(root, relativeGroup));
+            if (string.Equals(source, root, StringComparison.OrdinalIgnoreCase)) return "Cannot rename the main save folder.";
+            if (!Directory.Exists(source)) return "Folder does not exist.";
+
+            string? parent = Path.GetDirectoryName(source);
+            if (string.IsNullOrEmpty(parent)) return "Invalid folder path.";
+
+            string dest = Path.TrimEndingDirectorySeparator(Path.Combine(parent, validated));
+            if (string.Equals(source, dest, StringComparison.Ordinal)) return null;
+
+            if (host.Session.World.Player.Exists && host.Saves.SaveInUse is { } used)
+            {
+                string usedFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(used));
+                if (string.Equals(usedFull, source, StringComparison.OrdinalIgnoreCase)
+                    || usedFull.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    return "This folder contains the save currently in use and cannot be renamed.";
+                }
+            }
+
+            bool caseOnly = string.Equals(source, dest, StringComparison.OrdinalIgnoreCase);
+            if (!caseOnly && Directory.Exists(dest)) return "A folder with that name already exists.";
+
+            if (caseOnly)
+            {
+                string temp = Path.Combine(parent, "_rename_" + Guid.NewGuid().ToString("N")[..8]);
+                Directory.Move(source, temp);
+                Directory.Move(temp, dest);
+            }
+            else
+            {
+                Directory.Move(source, dest);
+            }
+
+            if (host.Config.ContinueSave is { Length: > 0 } cont)
+            {
+                string contFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cont));
+                if (string.Equals(contFull, source, StringComparison.OrdinalIgnoreCase))
+                {
+                    host.Config.ContinueSave = dest;
+                    host.Config.Save();
+                }
+                else if (contFull.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    host.Config.ContinueSave = dest + contFull[source.Length..];
+                    host.Config.Save();
+                }
+            }
+
+            return null;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return "Failed to rename folder: " + e.Message;
         }
     }
 

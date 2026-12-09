@@ -7553,3 +7553,18 @@ msgstr "Visualização em grade"
 
 msgid "List view"
 msgstr "Visualização em lista"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "Somente jogos salvos do Meitou podem ser movidos para pastas."
+
+msgid "Rename"
+msgstr "Renomear"
+
+msgid "Rename folder"
+msgstr "Renomear pasta"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "Renomear pasta de campanha '{1}':"
+
+msgid "This save is currently in use."
+msgstr "Este jogo salvo está em uso no momento."

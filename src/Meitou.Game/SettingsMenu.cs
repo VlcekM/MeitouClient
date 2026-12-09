@@ -142,7 +142,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// <summary>
     /// The left navigation sidebar's logical width when centered.
     /// </summary>
-    internal const float SidebarWidth = 156;
+    internal const float SidebarWidth = 176;
     /// <summary>
     /// Symmetric outer horizontal margin around the content column (left and right).
     /// </summary>
@@ -2311,29 +2311,30 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     }
 
     /// <summary>
-    /// Draws the integrated Esc-menu gameplay actions as quiet borderless rows at the bottom of the left sidebar.
+    /// Draws the integrated Esc-menu gameplay actions as larger, prominent rows at the bottom of the left sidebar.
     /// </summary>
     void DrawGameMenuActions(bool interactive)
     {
-        float baseY = FooterTop - 132;
-        Canvas.Rect(Canvas.R(12, baseY - 8, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.14f });
+        const float rowH = 34, step = 38;
+        float baseY = FooterTop - step * 5 - 12;
+        Canvas.Rect(Canvas.R(12, baseY - 10, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.16f });
 
-        Canvas.SidebarAction("Save game", Canvas.R(10, baseY, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Save game", Canvas.R(10, baseY, SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "SaveGameButton", "save-menu"));
         }, interactive: interactive);
-        Canvas.SidebarAction("Load game", Canvas.R(10, baseY + 24, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Load game", Canvas.R(10, baseY + step, SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
         }, interactive: interactive);
-        Canvas.SidebarAction("New game", Canvas.R(10, baseY + 48, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("New game", Canvas.R(10, baseY + step * 2, SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
         }, interactive: interactive);
-        Canvas.SidebarAction("Main menu", Canvas.R(10, baseY + 72, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Main menu", Canvas.R(10, baseY + step * 3, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Return to main menu?";
             Confirmation = Player.Session.World.Player.Exists ? "Unsaved progress will be lost." : "";
@@ -2346,7 +2347,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             ActiveChoice = null;
             Focus = -1;
         }, interactive: interactive);
-        Canvas.SidebarAction("Exit game", Canvas.R(10, baseY + 96, SidebarWidth - 20, 22), () =>
+        Canvas.SidebarAction("Exit game", Canvas.R(10, baseY + step * 4, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Exit game";
             Confirmation = Player.Session.World.Player.Exists

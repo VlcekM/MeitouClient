@@ -7132,3 +7132,18 @@ msgstr "Сетка"
 
 msgid "List view"
 msgstr "Список"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "В папки можно перемещать только сохранения Meitou."
+
+msgid "Rename"
+msgstr "Переименовать"
+
+msgid "Rename folder"
+msgstr "Переименовать папку"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "Переименовать папку прохождения «{1}»:"
+
+msgid "This save is currently in use."
+msgstr "Это сохранение сейчас используется."

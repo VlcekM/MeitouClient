@@ -7129,3 +7129,18 @@ msgstr "Vista a griglia"
 
 msgid "List view"
 msgstr "Vista a elenco"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "Solo i salvataggi di Meitou possono essere spostati nelle cartelle."
+
+msgid "Rename"
+msgstr "Rinomina"
+
+msgid "Rename folder"
+msgstr "Rinomina cartella"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "Rinomina cartella partita '{1}':"
+
+msgid "This save is currently in use."
+msgstr "Questo salvataggio è attualmente in uso."

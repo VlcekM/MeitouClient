@@ -7947,3 +7947,18 @@ msgstr "网格视图"
 
 msgid "List view"
 msgstr "列表视图"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "只有 Meitou 存档可以移动到文件夹中。"
+
+msgid "Rename"
+msgstr "重命名"
+
+msgid "Rename folder"
+msgstr "重命名文件夹"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "重命名游玩文件夹“{1}”："
+
+msgid "This save is currently in use."
+msgstr "此存档当前正在使用中。"

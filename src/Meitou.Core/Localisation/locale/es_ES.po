@@ -7129,3 +7129,18 @@ msgstr "Vista en cuadrícula"
 
 msgid "List view"
 msgstr "Vista en lista"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "Solo las partidas de Meitou se pueden mover a carpetas."
+
+msgid "Rename"
+msgstr "Renombrar"
+
+msgid "Rename folder"
+msgstr "Renombrar carpeta"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "Renombrar carpeta de partida '{1}':"
+
+msgid "This save is currently in use."
+msgstr "Esta partida está actualmente en uso."

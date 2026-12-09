@@ -344,6 +344,11 @@ sealed class FrontendScreens(PlayerInterface player)
     public Func<string, string?>? DeleteSaveFolder { get; set; }
 
     /// <summary>
+    /// Renames a playthrough folder under <see cref="SaveRoot"/> (the host's: relative path, new leaf name); returns an error to show, or null.
+    /// </summary>
+    public Func<string, string, string?>? RenameSaveFolder { get; set; }
+
+    /// <summary>
     /// Moves a writable save into a playthrough folder under <see cref="SaveRoot"/> (the host's); returns an error to show, or null.
     /// </summary>
     public Func<string, string, string?>? MoveSaveToFolder { get; set; }

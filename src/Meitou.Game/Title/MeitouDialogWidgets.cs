@@ -70,6 +70,26 @@ internal static class MeitouDialogWidgets
     }
 
     /// <summary>
+    /// Draws a crisp diagonal pencil glyph centered inside <paramref name="r"/> for inline rename buttons.
+    /// </summary>
+    public static void DrawPencilGlyph(KitCanvas canvas, UiRect r, float s, Vector4 colour)
+    {
+        float cx = r.X + r.Width * 0.5f;
+        float cy = r.Y + r.Height * 0.5f;
+        float span = MathF.Min(r.Width, r.Height) * 0.28f;
+        var tip = new Vector2(cx - span, cy + span);
+        var butt = new Vector2(cx + span, cy - span);
+        var dir = Vector2.Normalize(butt - tip);
+        var shaftStart = tip + dir * (3.2f * s);
+        var eraserStart = butt - dir * (2.6f * s);
+
+        canvas.Renderer.Line(shaftStart, eraserStart, 2.4f * s, colour);
+        canvas.Renderer.Line(eraserStart + dir * (0.8f * s), butt, 2.4f * s, colour with { W = colour.W * 0.72f });
+        var perp = new Vector2(-dir.Y, dir.X) * (1.35f * s);
+        canvas.Renderer.Triangle(tip, shaftStart + perp, shaftStart - perp, colour);
+    }
+
+    /// <summary>
     /// Draws the unified expanding vertical scrollbar inside the right edge of <paramref name="r"/> when <paramref name="contentH"/> exceeds
     /// <paramref name="r"/>.
     /// </summary>

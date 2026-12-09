@@ -63,19 +63,19 @@ internal sealed class MeitouLoadDialog : IDisposable
     readonly record struct FolderEntry(string RelativePath, string DisplayName, int SaveCount, DateTime? LatestUtc);
 
     /// <summary>
-    /// Logical dialog dimensions.
+    /// Logical dialog dimensions (16:9 matching <see cref="SettingsMenu"/>: 1600x900 on 1080p and the same proportion on smaller/larger screens).
     /// </summary>
-    const float LogicalWidth = 1320f, LogicalHeight = 780f;
+    const float LogicalWidth = 1440f, LogicalHeight = 810f;
 
     /// <summary>
-    /// Layout metrics in logical pixels.
+    /// Compact layout metrics in logical pixels.
     /// </summary>
-    const float HeaderHeight = 50f, Pad = 16f, PreviewWidth = 354f, ColumnGap = 16f, ToolbarHeight = 32f, TableHeaderHeight = 28f;
+    const float HeaderHeight = 42f, Pad = 12f, PreviewWidth = 340f, ColumnGap = 12f, ToolbarHeight = 28f, TableHeaderHeight = 24f;
 
     /// <summary>
-    /// Open/close animation timings and slide distance.
+    /// Open/close and folder navigation animation timings and slide distances.
     /// </summary>
-    const float OpenDuration = 0.16f, CloseDuration = 0.10f, OpenSlidePx = 14f;
+    const float OpenDuration = 0.22f, CloseDuration = 0.13f, OpenSlidePx = 28f, FolderDuration = 0.18f, FolderSlidePx = 24f;
 
     /// <summary>
     /// Stable widget IDs for <see cref="KitInput"/>.
@@ -98,6 +98,7 @@ internal sealed class MeitouLoadDialog : IDisposable
     static readonly ulong IdSingleMove = KitMotion.Id(0x840Fu);
     static readonly ulong IdSingleDelete = KitMotion.Id(0x8410u);
     static readonly ulong IdCancel = KitMotion.Id(0x8411u);
+    static readonly ulong IdRenameCurrentFolder = KitMotion.Id(0x8412u);
 
     #endregion
 
@@ -132,6 +133,16 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// Currently viewed relative playthrough folder path (empty string for root).
     /// </summary>
     string _currentGroup = "";
+
+    /// <summary>
+    /// Folder navigation transition progress (<c>0..1</c>) and slide direction (<c>+1</c> entering a folder, <c>-1</c> going back).
+    /// </summary>
+    float _folderAnimProgress = 1f;
+
+    /// <summary>
+    /// Direction of the active folder slide transition (<c>+1</c> into subfolder, <c>-1</c> back to parent).
+    /// </summary>
+    int _folderAnimDir = 1;
 
     /// <summary>
     /// Current live search query.
@@ -272,6 +283,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         float dt = canvas.Motion.DeltaTime;
         _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
         if (_openProgress <= 0.001f) return false;
+        if (_folderAnimProgress < 1f) _folderAnimProgress = Math.Clamp(_folderAnimProgress + dt / FolderDuration, 0f, 1f);
 
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         bool blockedByMessage = player.FaithfulScreens.IsOpen("message");
@@ -279,14 +291,14 @@ internal sealed class MeitouLoadDialog : IDisposable
         bool prevBlocked = canvas.Input.BlockedByWindow;
         float prevScale = canvas.Scale;
 
-        float s = MeitouDialogWidgets.ComputeScale(viewportW, viewportH, LogicalWidth, LogicalHeight);
+        float s = Math.Max(0.35f, Math.Min(viewportW / (LogicalWidth * 1.2f), viewportH / (LogicalHeight * 1.2f)));
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = !isOpen || blockedByMessage || subModalActive;
 
-        MeitouDialogWidgets.DrawBackdrop(canvas, viewportW, viewportH, 0.60f * ease);
+        MeitouDialogWidgets.DrawBackdrop(canvas, viewportW, viewportH, 0.62f * ease);
 
-        float winW = LogicalWidth * s;
-        float winH = LogicalHeight * s;
+        float winW = MathF.Round(LogicalWidth * s);
+        float winH = MathF.Round(LogicalHeight * s);
         float winX = MathF.Round((viewportW - winW) * 0.5f);
         float winY = MathF.Round((viewportH - winH) * 0.5f + (1f - ease) * OpenSlidePx * s);
         var winR = new UiRect(winX, winY, winW, winH);
@@ -300,8 +312,8 @@ internal sealed class MeitouLoadDialog : IDisposable
         DrawHeader(canvas, player, winR, s);
 
         float pad = Pad * s;
-        float bodyY = winR.Y + HeaderHeight * s + 10f * s;
-        float bodyH = winR.Height - HeaderHeight * s - 22f * s;
+        float bodyY = winR.Y + HeaderHeight * s + 8f * s;
+        float bodyH = winR.Height - HeaderHeight * s - 18f * s;
         float prevW = PreviewWidth * s;
         float gap = ColumnGap * s;
 
@@ -311,10 +323,15 @@ internal sealed class MeitouLoadDialog : IDisposable
         var (folders, slots) = BuildVisibleItems(player);
         DrawToolbar(canvas, player, new UiRect(leftR.X, leftR.Y, leftR.Width, ToolbarHeight * s), slots, s);
 
-        float tableY = leftR.Y + ToolbarHeight * s + 8f * s;
+        float tableY = leftR.Y + ToolbarHeight * s + 6f * s;
         var tableR = new UiRect(leftR.X, tableY, leftR.Width, MathF.Max(80f * s, leftR.Y + leftR.Height - tableY));
         DrawTable(canvas, player, tableR, folders, slots, s);
+
+        // Subtle staggered settle on the right preview card as the window opens.
+        float cardSettle = (1f - ease) * 10f * s;
+        canvas.Renderer.PushOffset(new Vector2(cardSettle, 0f));
         DrawPreviewCard(canvas, player, rightR, s);
+        canvas.Renderer.PopOffset();
 
         canvas.Renderer.PopOpacity();
 
@@ -343,6 +360,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         _searchQuery = "";
         _checkedFolders.Clear();
         _resetSquads = false;
+        _folderAnimProgress = 1f;
         _importModal.Close();
         _subModals.Close();
         RefreshCatalog(player);
@@ -503,7 +521,7 @@ internal sealed class MeitouLoadDialog : IDisposable
             titlePx, t.PaperLight, 1.0f * s, uppercase: true);
         x += canvas.Renderer.MeasureText(title, titlePx, 1.0f * s, uppercase: true) + 16f * s;
 
-        DrawBreadcrumbs(canvas, x, winR.Y, headH, s);
+        DrawBreadcrumbs(canvas, player, x, winR.Y, headH, s);
 
         // Right-side controls: Close button, Hide Kenshi saves toggle, Search box.
         float closeSz = 26f * s;
@@ -536,9 +554,9 @@ internal sealed class MeitouLoadDialog : IDisposable
     }
 
     /// <summary>
-    /// Draws clickable folder breadcrumb chips when viewing inside a playthrough subfolder.
+    /// Draws clickable folder breadcrumb chips when viewing inside a playthrough subfolder, with a rename pencil behind the active folder name.
     /// </summary>
-    void DrawBreadcrumbs(KitCanvas canvas, float startX, float headY, float headH, float s)
+    void DrawBreadcrumbs(KitCanvas canvas, PlayerInterface player, float startX, float headY, float headH, float s)
     {
         if (_currentGroup.Length == 0) return;
 
@@ -548,38 +566,42 @@ internal sealed class MeitouLoadDialog : IDisposable
         float textY = headY + (headH - canvas.Renderer.LineHeight(px)) * 0.5f;
 
         string rootLbl = Loc.Tr("All saves");
-        float rootW = canvas.Renderer.MeasureText(rootLbl, px) + 12f * s;
-        var rootR = new UiRect(curX, headY + (headH - 24f * s) * 0.5f, rootW, 24f * s);
+        float rootW = canvas.Renderer.MeasureText(rootLbl, px) + 10f * s;
+        var rootR = new UiRect(curX, headY + (headH - 22f * s) * 0.5f, rootW, 22f * s);
         var (rHov, _, rClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x8420u), rootR, null, focusable: false);
         if (rHov) canvas.Renderer.Rect(rootR, t.Main with { W = 0.14f }, 4f * s);
         canvas.DrawCenteredText(rootLbl, rootR, px, rHov ? t.PaperLight : t.BrassLight);
-        if (rClick) _currentGroup = "";
-        curX += rootW + 4f * s;
+        if (rClick) NavigateFolder("", player, -1);
+        curX += rootW + 3f * s;
 
         string[] parts = _currentGroup.Split('/');
         string accum = "";
         for (int i = 0; i < parts.Length; i++)
         {
             canvas.Renderer.DrawText("/", curX, textY, px, t.GreyedBright);
-            curX += canvas.Renderer.MeasureText("/", px) + 4f * s;
+            curX += canvas.Renderer.MeasureText("/", px) + 3f * s;
             accum = i == 0 ? parts[i] : accum + "/" + parts[i];
             bool last = i == parts.Length - 1;
-            float partW = canvas.Renderer.MeasureText(parts[i], px) + 12f * s;
-            var partR = new UiRect(curX, headY + (headH - 24f * s) * 0.5f, partW, 24f * s);
+            float partW = canvas.Renderer.MeasureText(parts[i], px) + 10f * s;
+            var partR = new UiRect(curX, headY + (headH - 22f * s) * 0.5f, partW, 22f * s);
             if (!last)
             {
                 var (pHov, _, pClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x8421u, i), partR, null, focusable: false);
                 if (pHov) canvas.Renderer.Rect(partR, t.Main with { W = 0.14f }, 4f * s);
                 canvas.DrawCenteredText(parts[i], partR, px, pHov ? t.PaperLight : t.BrassLight);
                 string jumpTo = accum;
-                if (pClick) _currentGroup = jumpTo;
+                if (pClick) NavigateFolder(jumpTo, player, -1);
             }
             else
             {
                 canvas.DrawCenteredText(parts[i], partR, px, t.PaperLight);
+                var penR = new UiRect(partR.X + partR.Width + 2f * s, headY + (headH - 22f * s) * 0.5f, 22f * s, 22f * s);
+                if (DrawRenamePencilButton(canvas, IdRenameCurrentFolder, penR, s))
+                    AskRenameFolder(player, _currentGroup, parts[i]);
+                curX += 24f * s;
             }
 
-            curX += partW + 4f * s;
+            curX += partW + 3f * s;
         }
     }
 
@@ -594,24 +616,24 @@ internal sealed class MeitouLoadDialog : IDisposable
 
         if (_currentGroup.Length > 0)
         {
-            float upW = 86f * s;
-            if (canvas.ForgedButton(IdUpFolder, new UiRect(curX, r.Y, upW, r.Height), Loc.Tr("< Back"), fontSize: 11.5f))
+            float upW = 82f * s;
+            if (canvas.ForgedButton(IdUpFolder, new UiRect(curX, r.Y, upW, r.Height), Loc.Tr("< Back"), fontSize: 11f))
             {
                 int slash = _currentGroup.LastIndexOf('/');
-                _currentGroup = slash > 0 ? _currentGroup[..slash] : "";
+                NavigateFolder(slash > 0 ? _currentGroup[..slash] : "", player, -1);
             }
 
             curX += upW + gap;
         }
 
-        float newW = 122f * s;
-        if (canvas.ForgedButton(IdNewFolder, new UiRect(curX, r.Y, newW, r.Height), Loc.Tr("+ New folder"), fontSize: 11.5f,
+        float newW = 118f * s;
+        if (canvas.ForgedButton(IdNewFolder, new UiRect(curX, r.Y, newW, r.Height), Loc.Tr("+ New folder"), fontSize: 11f,
             tooltip: Loc.Tr("Create a real playthrough folder inside your Meitou save directory.")))
         {
             _subModals.OpenNewFolder(_currentGroup, created =>
             {
                 RefreshCatalog(player);
-                _currentGroup = created;
+                NavigateFolder(created, player, +1);
             });
         }
 
@@ -716,25 +738,36 @@ internal sealed class MeitouLoadDialog : IDisposable
             xFunds, colFundsW, xSquad, colSquadW, xLoc, colLocW, xDate, colDateW, s);
 
         var bodyR = new UiRect(r.X, r.Y + headH + 1f, r.Width, MathF.Max(20f, r.Height - headH - 2f));
+        float folderEase = 1f - MathF.Pow(1f - _folderAnimProgress, 3f);
+        float folderSlideX = (1f - folderEase) * FolderSlidePx * _folderAnimDir * s;
+
         if (folders.Count == 0 && slots.Count == 0)
         {
+            canvas.Renderer.PushClip(bodyR);
+            canvas.Renderer.PushOffset(new Vector2(folderSlideX, 0f));
+            canvas.Renderer.PushOpacity(folderEase);
             string emptyMsg = _searchQuery.Length > 0
                 ? Loc.Tr("No saves match your search.")
                 : _currentGroup.Length > 0
                     ? Loc.Tr("This folder is empty. Move saves here from the main save list.")
                     : Loc.Tr("No saves found.");
-            canvas.DrawCenteredText(emptyMsg, bodyR, 13f * s, t.GreyedBright);
+            canvas.DrawCenteredText(emptyMsg, bodyR, 12.5f * s, t.GreyedBright);
+            canvas.Renderer.PopOpacity();
+            canvas.Renderer.PopOffset();
+            canvas.Renderer.PopClip();
             return;
         }
 
-        float rowH = 38f * s;
+        float rowH = 31f * s;
         float rowGap = 2f * s;
-        float padV = 5f * s;
+        float padV = 4f * s;
         int totalRows = folders.Count + slots.Count;
         float contentH = padV * 2f + totalRows * (rowH + rowGap) - rowGap;
-        float scroll = canvas.Input.Scroll(IdTableScroll, bodyR, contentH, 42f * s, barPadY: 4f * s, barHitW: 14f * s);
+        float scroll = canvas.Input.Scroll(IdTableScroll, bodyR, contentH, 36f * s, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(bodyR);
+        canvas.Renderer.PushOffset(new Vector2(folderSlideX, 0f));
+        canvas.Renderer.PushOpacity(folderEase);
         float rowW = r.Width - innerPad * 2f - (contentH > bodyR.Height + 1f ? scrollGutter : 0f);
 
         for (int i = 0; i < folders.Count; i++)
@@ -755,6 +788,8 @@ internal sealed class MeitouLoadDialog : IDisposable
                 xFunds, colFundsW, xSquad, colSquadW, xLoc, colLocW, xDate, colDateW, s);
         }
 
+        canvas.Renderer.PopOpacity();
+        canvas.Renderer.PopOffset();
         canvas.Renderer.PopClip();
         MeitouDialogWidgets.DrawScrollbar(canvas, IdTableScroll, bodyR, contentH);
     }
@@ -821,56 +856,79 @@ internal sealed class MeitouLoadDialog : IDisposable
     }
 
     /// <summary>
-    /// Draws one playthrough folder row with brass folder icon, save count, latest date, and inline Delete button.
+    /// Draws one playthrough folder row with brass folder icon, folder name, inline rename pencil button right behind the name, save count,
+    /// latest date, and Delete button.
     /// </summary>
     void DrawFolderRow(KitCanvas canvas, PlayerInterface player, FolderEntry folder, int index, UiRect rowR,
         float xName, float xDate, float colDateW, float s)
     {
         var t = canvas.Tokens;
-        float delW = 68f * s;
-        var delR = new UiRect(rowR.X + rowR.Width - delW - 6f * s, rowR.Y + (rowR.Height - 24f * s) * 0.5f, delW, 24f * s);
-        var mainR = new UiRect(rowR.X, rowR.Y, MathF.Max(40f, delR.X - rowR.X - 8f * s), rowR.Height);
+        float delW = 64f * s;
+        float delH = 22f * s;
+        var delR = new UiRect(rowR.X + rowR.Width - delW - 5f * s, rowR.Y + (rowR.Height - delH) * 0.5f, delW, delH);
 
+        float namePx = 12.5f * s;
+        string fittedName = canvas.Renderer.FitText(folder.DisplayName, 236f * s, namePx);
+        float nameW = canvas.Renderer.MeasureText(fittedName, namePx);
+        float penSz = 20f * s;
+        var penR = new UiRect(xName + 4f * s + nameW + 6f * s, rowR.Y + (rowR.Height - penSz) * 0.5f, penSz, penSz);
+        bool overPencil = canvas.Input.Hovers(penR);
+
+        var mainR = new UiRect(rowR.X, rowR.Y, MathF.Max(40f, delR.X - rowR.X - 8f * s), rowR.Height);
         ulong rowId = KitMotion.Id(0x8450u, index);
-        var (hov, _, click, _, _) = canvas.Input.Interact(rowId, mainR, null, focusable: true);
+        var (hov, _, click, _, _) = overPencil
+            ? (true, false, false, false, false)
+            : canvas.Input.Interact(rowId, mainR, null, focusable: true);
 
         var fill = hov ? UiTokens.Rgba(52, 42, 30, 0.72f) : UiTokens.Rgba(26, 20, 15, 0.62f);
         var rim = hov ? t.BrassLight with { W = 0.55f } : t.Brass with { W = 0.30f };
         canvas.Renderer.Rect(rowR, fill, 4f * s, rim, 1f * s);
 
-        var iconR = new UiRect(rowR.X + 6f * s, rowR.Y + (rowR.Height - 16f * s) * 0.5f, 19f * s, 16f * s);
+        var iconR = new UiRect(rowR.X + 6f * s, rowR.Y + (rowR.Height - 14f * s) * 0.5f, 17f * s, 14f * s);
         MeitouDialogWidgets.DrawFolderGlyph(canvas, iconR, s, hov);
 
-        float namePx = 13f * s;
         float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(namePx)) * 0.5f;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(folder.DisplayName, 260f * s, namePx), xName + 4f * s, ty, namePx,
-            hov ? t.PaperLight : t.BrassLight);
+        canvas.Renderer.DrawText(fittedName, xName + 4f * s, ty, namePx, hov ? t.PaperLight : t.BrassLight);
+
+        if (DrawRenamePencilButton(canvas, KitMotion.Id(0x8460u, index), penR, s))
+        {
+            AskRenameFolder(player, folder.RelativePath, folder.DisplayName);
+            return;
+        }
 
         string countText = folder.SaveCount == 0
             ? Loc.Tr("Empty folder")
             : Loc.Tr("{1} save(s)", folder.SaveCount);
-        float countX = xName + 274f * s;
+        float countX = MathF.Max(xName + 274f * s, penR.X + penR.Width + 12f * s);
         if (countX + 80f * s < delR.X)
-            canvas.Renderer.DrawText(countText, countX, ty, 11.5f * s, t.GreyedBright);
+            canvas.Renderer.DrawText(countText, countX, ty, 11f * s, t.GreyedBright);
 
         if (folder.LatestUtc is { } latest && xDate + colDateW < delR.X)
         {
             string date = latest.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            canvas.DrawRightText(date, new UiRect(xDate, rowR.Y, colDateW - 6f * s, rowR.Height), 11.5f * s, t.GreyedBright);
+            canvas.DrawRightText(date, new UiRect(xDate, rowR.Y, colDateW - 6f * s, rowR.Height), 11f * s, t.GreyedBright);
         }
 
-        if (canvas.ForgedButton(KitMotion.Id(0x8470u, index), delR, Loc.Tr("Delete"), danger: true, fontSize: 10.5f))
+        if (canvas.ForgedButton(KitMotion.Id(0x8470u, index), delR, Loc.Tr("Delete"), danger: true, fontSize: 10f))
         {
             AskDeleteFolder(player, folder.RelativePath);
             return;
         }
 
-        if (click)
-        {
-            _currentGroup = folder.RelativePath;
-            var (_, visible) = BuildVisibleItems(player);
-            if (visible.Count > 0) player.Frontend.SelectedSlot = visible[0];
-        }
+        if (click) NavigateFolder(folder.RelativePath, player, +1);
+    }
+
+    /// <summary>
+    /// Draws a compact inline rename pencil button behind a folder name; returns <see langword="true"/> when clicked.
+    /// </summary>
+    static bool DrawRenamePencilButton(KitCanvas canvas, ulong id, UiRect r, float s)
+    {
+        var t = canvas.Tokens;
+        var (hov, _, clicked, _, _) = canvas.Input.Interact(id, r, Loc.Tr("Rename folder"), focusable: false);
+        if (hov)
+            canvas.Renderer.Rect(r, t.Brass with { W = 0.28f }, 4f * s, t.BrassLight with { W = 0.55f }, 1f * s);
+        MeitouDialogWidgets.DrawPencilGlyph(canvas, r, s, hov ? t.PaperLight : t.GreyedBright);
+        return clicked;
     }
 
     /// <summary>
@@ -993,7 +1051,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         var t = canvas.Tokens;
         canvas.Well(r, 6f);
 
-        float pad = 12f * s;
+        float pad = 10f * s;
         float innerW = r.Width - pad * 2f;
         float curY = r.Y + pad;
         var slot = player.Frontend.SelectedSlot;
@@ -1003,31 +1061,31 @@ internal sealed class MeitouLoadDialog : IDisposable
         float shotH = MathF.Round(innerW * 9f / 16f);
         var shotR = new UiRect(r.X + pad, curY, innerW, shotH);
         DrawScreenshotFrame(canvas, slot, shotR, s);
-        curY += shotH + 12f * s;
+        curY += shotH + 9f * s;
 
         if (slot is null)
         {
-            canvas.DrawCenteredText(Loc.Tr("Select a save to inspect"), new UiRect(r.X + pad, curY, innerW, 80f * s), 13f * s, t.GreyedBright);
+            canvas.DrawCenteredText(Loc.Tr("Select a save to inspect"), new UiRect(r.X + pad, curY, innerW, 80f * s), 12.5f * s, t.GreyedBright);
             DrawPreviewFooter(canvas, player, null, null, r, pad, s);
             return;
         }
 
         // Save title + folder/origin line.
-        float namePx = 17f * s;
+        float namePx = 15.5f * s;
         canvas.Renderer.DrawText(canvas.Renderer.FitText(slot.Name, innerW, namePx), r.X + pad, curY, namePx, t.PaperLight);
-        curY += canvas.Renderer.LineHeight(namePx) + 4f * s;
+        curY += canvas.Renderer.LineHeight(namePx) + 3f * s;
 
         string origin = slot.Writable ? Loc.Tr("Meitou save") : Loc.Tr("Kenshi save");
         string group = slot.Writable && player.Frontend.SaveRoot is { Length: > 0 } root ? SaveCatalog.RelativeGroup(root, slot.Folder) : "";
         string sub = group.Length > 0 ? origin + " | " + group : origin;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(sub, innerW, 11.5f * s), r.X + pad, curY, 11.5f * s, t.BrassLight);
-        curY += canvas.Renderer.LineHeight(11.5f * s) + 10f * s;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(sub, innerW, 11f * s), r.X + pad, curY, 11f * s, t.BrassLight);
+        curY += canvas.Renderer.LineHeight(11f * s) + 8f * s;
 
         canvas.Rule(r.X + pad, curY, innerW, soft: true);
-        curY += 10f * s;
+        curY += 8f * s;
 
         // Compact metadata details complementing the table.
-        float rowH = 22f * s;
+        float rowH = 20f * s;
         if (meta?.Error is { } error)
         {
             var errLines = canvas.Renderer.WrapText(Loc.Tr("Unable to read save: {1}", error), innerW, 11.5f * s);
@@ -1106,12 +1164,12 @@ internal sealed class MeitouLoadDialog : IDisposable
         bool readable = slot is not null && (meta is null || meta.Error is null);
         bool inUse = slot is not null && player.Frontend.IsSlotInUse(slot.Folder);
 
-        float cancelH = 30f * s;
-        float actionRowH = 30f * s;
-        float importH = 34f * s;
-        float loadH = 38f * s;
-        float tickH = 26f * s;
-        float gap = 8f * s;
+        float cancelH = 27f * s;
+        float actionRowH = 27f * s;
+        float importH = 30f * s;
+        float loadH = 34f * s;
+        float tickH = 24f * s;
+        float gap = 6f * s;
 
         float yCancel = cardR.Y + cardR.Height - pad - cancelH;
         float ySingle = yCancel - gap - actionRowH;
@@ -1150,15 +1208,23 @@ internal sealed class MeitouLoadDialog : IDisposable
         // Single-save quick actions (Move + Delete).
         float halfW = (innerW - gap) * 0.5f;
         bool canMove = slot is { Writable: true } && !inUse;
-        if (canvas.ForgedButton(IdSingleMove, new UiRect(x, ySingle, halfW, actionRowH), Loc.Tr("Move..."),
-            disabled: !canMove, fontSize: 11.5f))
+        var moveR = new UiRect(x, ySingle, halfW, actionRowH);
+        if (canvas.ForgedButton(IdSingleMove, moveR, Loc.Tr("Move..."),
+            disabled: !canMove, fontSize: 11f))
         {
             if (slot is not null)
                 _subModals.OpenMoveSaves([slot], _allGroups, _currentGroup, () => RefreshCatalog(player));
         }
+        else if (!canMove && slot is not null && canvas.Input.Hovers(moveR))
+        {
+            string reason = inUse
+                ? Loc.Tr("This save is currently in use.")
+                : Loc.Tr("Only Meitou saves can be moved into folders.");
+            canvas.Input.SetTooltip(moveR, reason);
+        }
 
         if (canvas.ForgedButton(IdSingleDelete, new UiRect(x + halfW + gap, ySingle, halfW, actionRowH), Loc.Tr("Delete"),
-            danger: true, disabled: slot is null || inUse, fontSize: 11.5f))
+            danger: true, disabled: slot is null || inUse, fontSize: 11f))
         {
             if (slot is not null) AskDeleteSingle(player, slot);
         }
@@ -1296,6 +1362,36 @@ internal sealed class MeitouLoadDialog : IDisposable
 
             if (firstError is not null) player.Notice(firstError, true);
             _checkedFolders.Clear();
+            RefreshCatalog(player);
+        });
+    }
+
+    /// <summary>
+    /// Navigates to playthrough folder <paramref name="targetGroup"/> with a smooth directional slide-and-fade animation.
+    /// </summary>
+    void NavigateFolder(string targetGroup, PlayerInterface player, int direction)
+    {
+        if (string.Equals(_currentGroup, targetGroup, StringComparison.OrdinalIgnoreCase)) return;
+
+        _currentGroup = targetGroup;
+        _folderAnimProgress = 0f;
+        _folderAnimDir = direction >= 0 ? 1 : -1;
+        var (_, visible) = BuildVisibleItems(player);
+        if (visible.Count > 0) player.Frontend.SelectedSlot = visible[0];
+    }
+
+    /// <summary>
+    /// Opens the Rename Folder modal for <paramref name="relativeGroup"/> and updates <see cref="_currentGroup"/> if viewing inside it.
+    /// </summary>
+    void AskRenameFolder(PlayerInterface player, string relativeGroup, string currentName)
+    {
+        _subModals.OpenRenameFolder(relativeGroup, currentName, renamedPath =>
+        {
+            if (string.Equals(_currentGroup, relativeGroup, StringComparison.OrdinalIgnoreCase))
+                _currentGroup = renamedPath;
+            else if (_currentGroup.StartsWith(relativeGroup + "/", StringComparison.OrdinalIgnoreCase))
+                _currentGroup = renamedPath + _currentGroup[relativeGroup.Length..];
+
             RefreshCatalog(player);
         });
     }

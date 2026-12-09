@@ -33,6 +33,10 @@ internal sealed class MeitouLoadModals
         /// </summary>
         NewFolder,
         /// <summary>
+        /// Renaming an existing playthrough folder inside Meitou's save directory.
+        /// </summary>
+        RenameFolder,
+        /// <summary>
         /// Moving selected writable saves into a chosen playthrough folder (or root).
         /// </summary>
         MoveSaves,
@@ -93,6 +97,26 @@ internal sealed class MeitouLoadModals
     Action<string>? _onFolderCreated;
 
     /// <summary>
+    /// Relative path of the playthrough folder being renamed by <see cref="Kind.RenameFolder"/>.
+    /// </summary>
+    string _renameGroup = "";
+
+    /// <summary>
+    /// Original leaf name of the playthrough folder being renamed.
+    /// </summary>
+    string _renameOldName = "";
+
+    /// <summary>
+    /// Callback invoked after renaming a folder (receives the new relative group path).
+    /// </summary>
+    Action<string>? _onFolderRenamed;
+
+    /// <summary>
+    /// Open animation progress (<c>0..1</c>) for smooth fade-and-slide entrance of sub-modals.
+    /// </summary>
+    float _openProgress;
+
+    /// <summary>
     /// Saves being moved by <see cref="Kind.MoveSaves"/>.
     /// </summary>
     IReadOnlyList<SaveSlot> _moveSlots = [];
@@ -129,6 +153,7 @@ internal sealed class MeitouLoadModals
         if (slots.Count == 0) return;
 
         _kind = Kind.DeleteConfirm;
+        _openProgress = 0f;
         _inputText = "";
         _error = "";
         _focusPending = true;
@@ -148,6 +173,7 @@ internal sealed class MeitouLoadModals
     public void OpenDeleteFolder(string relativeGroup, int saveCount, Action onConfirm)
     {
         _kind = Kind.DeleteConfirm;
+        _openProgress = 0f;
         _inputText = "";
         _error = "";
         _focusPending = true;
@@ -168,11 +194,27 @@ internal sealed class MeitouLoadModals
     public void OpenNewFolder(string parentGroup, Action<string> onCreated)
     {
         _kind = Kind.NewFolder;
+        _openProgress = 0f;
         _inputText = "";
         _error = "";
         _focusPending = true;
         _newFolderParent = parentGroup;
         _onFolderCreated = onCreated;
+    }
+
+    /// <summary>
+    /// Opens the Rename Playthrough Folder modal for <paramref name="relativeGroup"/> pre-filled with <paramref name="currentName"/>.
+    /// </summary>
+    public void OpenRenameFolder(string relativeGroup, string currentName, Action<string> onRenamed)
+    {
+        _kind = Kind.RenameFolder;
+        _openProgress = 0f;
+        _inputText = currentName;
+        _error = "";
+        _focusPending = true;
+        _renameGroup = relativeGroup;
+        _renameOldName = currentName;
+        _onFolderRenamed = onRenamed;
     }
 
     /// <summary>
@@ -183,6 +225,7 @@ internal sealed class MeitouLoadModals
         if (slots.Count == 0) return;
 
         _kind = Kind.MoveSaves;
+        _openProgress = 0f;
         _error = "";
         _moveSlots = slots;
         _moveTargets = ["", .. groups];
@@ -202,7 +245,9 @@ internal sealed class MeitouLoadModals
         _focusPending = false;
         _onDeleteConfirm = null;
         _onFolderCreated = null;
+        _onFolderRenamed = null;
         _onMoved = null;
+        _openProgress = 0f;
     }
 
     #endregion
@@ -243,6 +288,12 @@ internal sealed class MeitouLoadModals
                 return true;
             }
 
+            if (_kind == Kind.RenameFolder)
+            {
+                TryRenameFolder(player, input);
+                return true;
+            }
+
             if (_kind == Kind.MoveSaves)
             {
                 ExecuteMove(player, input);
@@ -266,11 +317,18 @@ internal sealed class MeitouLoadModals
 
         float prevScale = canvas.Scale;
         canvas.Scale = scale;
-        MeitouDialogWidgets.DrawBackdrop(canvas, viewportW, viewportH, 0.54f);
+        _openProgress = Math.Clamp(_openProgress + canvas.Motion.DeltaTime / 0.16f, 0f, 1f);
+        float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
+        MeitouDialogWidgets.DrawBackdrop(canvas, viewportW, viewportH, 0.54f * ease);
 
+        canvas.Renderer.PushOffset(new Vector2(0f, (1f - ease) * 16f * scale));
+        canvas.Renderer.PushOpacity(ease);
         if (_kind == Kind.DeleteConfirm) DrawDeleteConfirm(canvas, viewportW, viewportH, scale);
         else if (_kind == Kind.NewFolder) DrawNewFolder(canvas, player, viewportW, viewportH, scale);
+        else if (_kind == Kind.RenameFolder) DrawRenameFolder(canvas, player, viewportW, viewportH, scale);
         else if (_kind == Kind.MoveSaves) DrawMoveSaves(canvas, player, viewportW, viewportH, scale);
+        canvas.Renderer.PopOpacity();
+        canvas.Renderer.PopOffset();
 
         canvas.Scale = prevScale;
     }
@@ -444,6 +502,76 @@ internal sealed class MeitouLoadModals
     }
 
     /// <summary>
+    /// Draws the Rename Playthrough Folder modal.
+    /// </summary>
+    void DrawRenameFolder(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s)
+    {
+        var t = canvas.Tokens;
+        float w = 440f * s;
+        float h = 216f * s;
+        var winR = new UiRect(MathF.Round((viewportW - w) * 0.5f), MathF.Round((viewportH - h) * 0.5f), w, h);
+        canvas.Input.RegisterOverlayHitArea(winR);
+        canvas.Plate(winR, t.RadiusCard, dropShadow: true);
+
+        float pad = 16f * s;
+        float headH = 42f * s;
+        canvas.Renderer.Rect(new UiRect(winR.X, winR.Y, winR.Width, headH), UiTokens.Rgba(12, 9, 8, 0.58f), t.RadiusCard * s);
+        canvas.Rule(winR.X + 1f, winR.Y + headH, winR.Width - 2f);
+
+        float titlePx = 15f * s;
+        canvas.Renderer.DrawText(Loc.Tr("Rename folder"), winR.X + pad, winR.Y + (headH - canvas.Renderer.LineHeight(titlePx)) * 0.5f,
+            titlePx, t.PaperLight, 0.8f * s, uppercase: true);
+
+        var closeR = new UiRect(winR.X + winR.Width - pad - 24f * s, winR.Y + (headH - 24f * s) * 0.5f, 24f * s, 24f * s);
+        if (MeitouDialogWidgets.DrawCloseButton(canvas, IdClose, closeR, s))
+        {
+            Close(canvas.Input);
+            return;
+        }
+
+        float curY = winR.Y + headH + 14f * s;
+        string prompt = Loc.Tr("Rename playthrough folder '{1}':", _renameOldName);
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(prompt, winR.Width - pad * 2f, 12f * s), winR.X + pad, curY, 12f * s, t.Main);
+        curY += canvas.Renderer.LineHeight(12f * s) + 8f * s;
+
+        var inputR = new UiRect(winR.X + pad, curY, winR.Width - pad * 2f, 32f * s);
+        if (_focusPending)
+        {
+            canvas.Input.BeginEdit(IdInput, _inputText, inputR);
+            _focusPending = false;
+        }
+
+        string next = MeitouDialogWidgets.DrawTextInput(canvas, IdInput, inputR, _inputText, Loc.Tr("Playthrough name..."), s, 13f);
+        if (next != _inputText)
+        {
+            _inputText = next;
+            _error = "";
+        }
+
+        if (_error.Length > 0)
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(_error, winR.Width - pad * 2f, 11f * s),
+                winR.X + pad, inputR.Y + inputR.Height + 6f * s, 11f * s, t.BadBright);
+
+        float footH = 48f * s;
+        float footY = winR.Y + winR.Height - footH;
+        canvas.Rule(winR.X + 1f, footY, winR.Width - 2f);
+
+        float btnH = 32f * s;
+        float btnY = footY + (footH - btnH) * 0.5f;
+        var renameR = new UiRect(winR.X + winR.Width - pad - 132f * s, btnY, 132f * s, btnH);
+        var cancelR = new UiRect(renameR.X - 10f * s - 102f * s, btnY, 102f * s, btnH);
+
+        if (canvas.ForgedButton(IdCancel, cancelR, Loc.Tr("Cancel"), fontSize: 12f))
+        {
+            Close(canvas.Input);
+            return;
+        }
+
+        if (canvas.PaperButton(IdConfirm, renameR, Loc.Tr("Rename"), disabled: string.IsNullOrWhiteSpace(_inputText), fontSize: 12.5f))
+            TryRenameFolder(player, canvas.Input);
+    }
+
+    /// <summary>
     /// Draws the Move Saves to Folder picker modal.
     /// </summary>
     void DrawMoveSaves(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s)
@@ -580,6 +708,35 @@ internal sealed class MeitouLoadModals
         var cb = _onFolderCreated;
         Close(input);
         cb?.Invoke(relative);
+    }
+
+    /// <summary>
+    /// Validates and renames the targeted playthrough folder on disk.
+    /// </summary>
+    void TryRenameFolder(PlayerInterface player, KitInput input)
+    {
+        string raw = (input.EditingId == IdInput ? input.EditBuffer : _inputText).Trim();
+        try
+        {
+            SaveCatalog.ValidateName(raw);
+        }
+        catch (ArgumentException ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+
+        if (player.Frontend.RenameSaveFolder?.Invoke(_renameGroup, raw) is { } err)
+        {
+            _error = err;
+            return;
+        }
+
+        int slash = _renameGroup.LastIndexOf('/');
+        string renamedPath = slash > 0 ? _renameGroup[..slash] + "/" + raw : raw;
+        var cb = _onFolderRenamed;
+        Close(input);
+        cb?.Invoke(renamedPath);
     }
 
     /// <summary>

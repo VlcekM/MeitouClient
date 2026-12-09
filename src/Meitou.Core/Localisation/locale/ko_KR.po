@@ -7126,3 +7126,18 @@ msgstr "그리드 보기"
 
 msgid "List view"
 msgstr "목록 보기"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "Meitou 저장 파일만 폴더로 이동할 수 있습니다."
+
+msgid "Rename"
+msgstr "이름 변경"
+
+msgid "Rename folder"
+msgstr "폴더 이름 변경"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "플레이 폴더 '{1}' 이름 변경:"
+
+msgid "This save is currently in use."
+msgstr "이 저장 파일은 현재 사용 중입니다."

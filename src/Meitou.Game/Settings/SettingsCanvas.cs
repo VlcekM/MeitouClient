@@ -268,19 +268,29 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A quiet borderless sidebar action row for the integrated game menu (Save game, Load game, New game, Main menu, Exit game).
+    /// A prominent sidebar action button for the integrated Esc game menu (Save game, Load game, New game, Main menu, Exit game).
     /// </summary>
     internal void SidebarAction(string label, UiRect at, Action action, bool danger = false, bool interactive = true)
     {
         bool hovered = interactive && at.Contains(menu.Pointer.X, menu.Pointer.Y);
         float hover = menu.Motion.Hover("act:" + label, hovered);
 
-        if (hover > 0.01f)
-            Rect(at, (danger ? DangerInk : MainInk) with { W = (danger ? 0.14f : 0.07f) * hover });
+        var wash = danger
+            ? DangerInk with { W = 0.07f + 0.14f * hover }
+            : MainInk with { W = 0.05f + 0.09f * hover };
+        var border = danger
+            ? DangerInk with { W = 0.22f + 0.34f * hover }
+            : MainInk with { W = 0.14f + 0.24f * hover };
+        Rect(at, wash);
+        float line = MathF.Max(1, MathF.Round(menu.Scale));
+        Rect(at with { Height = line }, border);
+        Rect(at with { Y = at.Y + at.Height - line, Height = line }, border);
+        Rect(at with { Width = line }, border);
+        Rect(at with { X = at.X + at.Width - line, Width = line }, border);
 
-        var ink = Vector4.Lerp(danger ? DangerInk : MainInk, LightInk, hover * 0.85f);
-        var textAt = new UiRect(at.X + 10 * menu.Scale, at.Y, at.Width - 16 * menu.Scale, at.Height);
-        Text(Loc.Tr(label), textAt, 13, ink, "Left VCenter", translate: false);
+        var ink = Vector4.Lerp(danger ? DangerInk : MainInk, LightInk, hover * 0.90f);
+        var textAt = new UiRect(at.X + 12 * menu.Scale, at.Y, at.Width - 20 * menu.Scale, at.Height);
+        Text(Loc.Tr(label), textAt, 15.5f, ink, "Left VCenter", translate: false);
         if (interactive) menu.Hits.Add(new(at, action, Label: label));
     }
 

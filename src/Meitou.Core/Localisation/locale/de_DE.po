@@ -7129,3 +7129,18 @@ msgstr "Rasteransicht"
 
 msgid "List view"
 msgstr "Listenansicht"
+
+msgid "Only Meitou saves can be moved into folders."
+msgstr "Nur Meitou-Spielstände können in Ordner verschoben werden."
+
+msgid "Rename"
+msgstr "Umbenennen"
+
+msgid "Rename folder"
+msgstr "Ordner umbenennen"
+
+msgid "Rename playthrough folder '{1}':"
+msgstr "Durchlauf-Ordner „{1}“ umbenennen:"
+
+msgid "This save is currently in use."
+msgstr "Dieser Spielstand wird derzeit verwendet."
