@@ -86,6 +86,37 @@ sealed class BuildMode(PlayerInterface player)
     /// The ghosts placed and not yet confirmed, sent as one order on Confirm.
     /// </summary>
     internal readonly List<QueuedGhost> BuildQueue = [];
+
+    /// <summary>
+    /// Reversible build-mode actions for Undo (<c>Ctrl+Z</c> / <c>Backspace</c>) and Redo (<c>Ctrl+Y</c> / <c>Ctrl+Shift+Z</c>).
+    /// </summary>
+    abstract record BuildEdit;
+
+    /// <summary>
+    /// Adding one queued ghost at <paramref name="Index"/>.
+    /// </summary>
+    sealed record QueueAddEdit(int Index, QueuedGhost Ghost) : BuildEdit;
+
+    /// <summary>
+    /// Removing one queued ghost from <paramref name="Index"/>.
+    /// </summary>
+    sealed record QueueRemoveEdit(int Index, QueuedGhost Ghost) : BuildEdit;
+
+    /// <summary>
+    /// Moving or rotating a queued ghost at <paramref name="Index"/> via the gizmo.
+    /// </summary>
+    sealed record QueueMoveEdit(int Index, QueuedGhost Before, QueuedGhost After) : BuildEdit;
+
+    /// <summary>
+    /// Relocating an already-placed player furniture piece via the gizmo.
+    /// </summary>
+    sealed record SiteMoveEdit(string SiteId, Vector3 BeforePos, Quaternion BeforeRot, int BeforeFloor, string? BeforeParent, bool BeforeOutside,
+        Vector3 AfterPos, Quaternion AfterRot, int AfterFloor, string? AfterParent, bool AfterOutside) : BuildEdit;
+
+    /// <summary>
+    /// Undo and redo history stacks for the active build session (cleared when entering, leaving, or confirming build mode).
+    /// </summary>
+    readonly List<BuildEdit> _undoStack = [], _redoStack = [];
     /// <summary>
     /// The ghost's turn (degrees), lift over where the cursor meets (units) and tilt factor.
     /// </summary>
@@ -239,6 +270,8 @@ sealed class BuildMode(PlayerInterface player)
         if (on)
         {
             BuildQueue.Clear();
+            _undoStack.Clear();
+            _redoStack.Clear();
             _ghostYaw = _ghostLift = 0;
             _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
             _ghostTilt = DefaultTilt;
@@ -262,6 +295,8 @@ sealed class BuildMode(PlayerInterface player)
         else
         {
             BuildQueue.Clear();
+            _undoStack.Clear();
+            _redoStack.Clear();
             player.FaithfulScreens.Close("build");
             ClearBlueNodes();
             ShowGhosts();
@@ -550,6 +585,64 @@ sealed class BuildMode(PlayerInterface player)
     #endregion
 
     #region Keys
+
+    /// <summary>
+    /// Whether build mode has an active wall line, queued ghost, or recorded edit that can be undone.
+    /// </summary>
+    internal bool CanUndo => WallLine is not null || _undoStack.Count > 0 || BuildQueue.Count > 0;
+
+    /// <summary>
+    /// Whether build mode has an undone edit that can be redone.
+    /// </summary>
+    internal bool CanRedo => _redoStack.Count > 0;
+
+    /// <summary>
+    /// Records an edit on the undo stack and clears the redo stack.
+    /// </summary>
+    void RecordEdit(BuildEdit edit)
+    {
+        _undoStack.Add(edit);
+        _redoStack.Clear();
+    }
+
+    /// <summary>
+    /// Records the removal of a queued ghost at <paramref name="index"/> so <c>Ctrl+Z</c> / <c>Ctrl+Y</c> can restore and remove it.
+    /// </summary>
+    internal void RecordQueueRemove(int index, QueuedGhost ghost) => RecordEdit(new QueueRemoveEdit(index, ghost));
+
+    /// <summary>
+    /// Records a gizmo move on a queued ghost at <paramref name="index"/> for Undo / Redo.
+    /// </summary>
+    internal void RecordQueueMove(int index, QueuedGhost before, QueuedGhost after) => RecordEdit(new QueueMoveEdit(index, before, after));
+
+    /// <summary>
+    /// Records a gizmo relocation of an already-placed player furniture piece for Undo / Redo.
+    /// </summary>
+    internal void RecordSiteMove(string siteId, Vector3 beforePos, Quaternion beforeRot, int beforeFloor, string? beforeParent, bool beforeOutside,
+        Vector3 afterPos, Quaternion afterRot, int afterFloor, string? afterParent, bool afterOutside) =>
+        RecordEdit(new SiteMoveEdit(siteId, beforePos, beforeRot, beforeFloor, beforeParent, beforeOutside,
+            afterPos, afterRot, afterFloor, afterParent, afterOutside));
+
+    /// <summary>
+    /// Handles build-mode keyboard shortcuts (<c>Ctrl+Z</c> undo, <c>Ctrl+Y</c> and <c>Ctrl+Shift+Z</c> redo); returns true when taken.
+    /// </summary>
+    internal bool BuildShortcutKey(Key key, bool ctrl, bool shift)
+    {
+        if (!Active || !ctrl) return false;
+        if (key == Key.Z && !shift)
+        {
+            BuildUndo();
+            return true;
+        }
+
+        if (key == Key.Y || (key == Key.Z && shift))
+        {
+            BuildRedo();
+            return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// A key press while build mode is on: the build map (docs/game/ui-input.md section 4, checked first in build mode) takes the keys bound to its
@@ -1191,7 +1284,9 @@ sealed class BuildMode(PlayerInterface player)
             foreach (var (piece, _, hull, _) in WallPieces)
             {
                 var boxes = Boxes(piece.Data, piece.Position, piece.Rotation);
-                BuildQueue.Add(new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull) { Boxes = boxes });
+                var added = new QueuedGhost(piece.Data, piece.Position, piece.Rotation, 0, hull) { Boxes = boxes };
+                BuildQueue.Add(added);
+                RecordEdit(new QueueAddEdit(BuildQueue.Count - 1, added));
             }
             WallLine = null;
             if (_wallEndSnap is null && line.Master.LinkType != 3)
@@ -1414,7 +1509,9 @@ sealed class BuildMode(PlayerInterface player)
         string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
         bool outside = g.On is null && _ghostSnappedOn is not null;
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
-        BuildQueue.Add(new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside) { Boxes = boxes });
+        var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside) { Boxes = boxes };
+        BuildQueue.Add(added);
+        RecordEdit(new QueueAddEdit(BuildQueue.Count - 1, added));
         player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
         _ghostLift = 0;
     }
@@ -1459,15 +1556,94 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// Drops the wall line being laid, else the last queued ghost (with its sound).
+    /// Drops the wall line being laid, else undoes the most recent build edit (queued placement, deletion, or gizmo move) and pushes it to the redo
+    /// stack.
     /// </summary>
     internal void BuildUndo()
     {
         if (WallCancel()) return;
+        if (Gizmo.Dragging) Gizmo.EndDrag(this, cancel: true);
+
+        if (_undoStack.Count > 0)
+        {
+            var edit = _undoStack[^1];
+            _undoStack.RemoveAt(_undoStack.Count - 1);
+            ApplyEdit(edit, undo: true);
+            _redoStack.Add(edit);
+            player.InterfaceSounds.Sound("Building_Undo");
+            return;
+        }
+
         if (BuildQueue.Count == 0) return;
 
+        int last = BuildQueue.Count - 1;
+        var removed = BuildQueue[last];
+        BuildQueue.RemoveAt(last);
+        _redoStack.Add(new QueueAddEdit(last, removed));
         player.InterfaceSounds.Sound("Building_Undo");
-        BuildQueue.RemoveAt(BuildQueue.Count - 1);
+    }
+
+    /// <summary>
+    /// Reapplies the most recently undone build edit (<c>Ctrl+Y</c> or <c>Ctrl+Shift+Z</c>).
+    /// </summary>
+    internal void BuildRedo()
+    {
+        if (_redoStack.Count == 0) return;
+        if (Gizmo.Dragging) Gizmo.EndDrag(this, cancel: true);
+
+        var edit = _redoStack[^1];
+        _redoStack.RemoveAt(_redoStack.Count - 1);
+        ApplyEdit(edit, undo: false);
+        _undoStack.Add(edit);
+        player.InterfaceSounds.Sound("Building_Place", "Building_Place", "Outdoors");
+    }
+
+    /// <summary>
+    /// Applies one <see cref="BuildEdit"/> in reverse (<paramref name="undo"/> true) or forward (<paramref name="undo"/> false).
+    /// </summary>
+    void ApplyEdit(BuildEdit edit, bool undo)
+    {
+        switch (edit)
+        {
+            case QueueAddEdit add:
+                if (undo)
+                {
+                    if (BuildQueue.Count > 0) BuildQueue.RemoveAt(Math.Clamp(add.Index, 0, BuildQueue.Count - 1));
+                }
+                else
+                {
+                    BuildQueue.Insert(Math.Clamp(add.Index, 0, BuildQueue.Count), add.Ghost);
+                }
+                break;
+
+            case QueueRemoveEdit rem:
+                if (undo)
+                {
+                    BuildQueue.Insert(Math.Clamp(rem.Index, 0, BuildQueue.Count), rem.Ghost);
+                }
+                else if (BuildQueue.Count > 0)
+                {
+                    BuildQueue.RemoveAt(Math.Clamp(rem.Index, 0, BuildQueue.Count - 1));
+                }
+                break;
+
+            case QueueMoveEdit mov:
+                if (mov.Index >= 0 && mov.Index < BuildQueue.Count)
+                    BuildQueue[mov.Index] = undo ? mov.Before : mov.After;
+                break;
+
+            case SiteMoveEdit site:
+                player.Say(undo
+                    ? new MoveBuilding(site.SiteId, site.BeforePos, site.BeforeRot, site.BeforeFloor, site.BeforeParent, site.BeforeOutside)
+                    {
+                        Tick = player.Session.World.Tick,
+                    }
+                    : new MoveBuilding(site.SiteId, site.AfterPos, site.AfterRot, site.AfterFloor, site.AfterParent, site.AfterOutside)
+                    {
+                        Tick = player.Session.World.Tick,
+                    });
+                break;
+        }
     }
 
     /// <summary>
@@ -1488,6 +1664,8 @@ sealed class BuildMode(PlayerInterface player)
             new PlannedBuilding(q.Building.Id, q.Position, q.Rotation, q.Floor, q.Parent, GhostBoundsSize(q.Building), q.Outside));
         player.Say(new PlaceBuildings([.. planned]) { Tick = player.Session.World.Tick });
         BuildQueue.Clear();
+        _undoStack.Clear();
+        _redoStack.Clear();
         SetBuildMode(false);
     }
 

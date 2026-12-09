@@ -1775,6 +1775,7 @@ sealed partial class PlayerInterface
         UiInput++;
         if (!UiVisible) return false;
         if (NativeMeitouHud && !ModalOpen && HudComposer!.KeyDown(key, ctrl, shift)) return true;
+        if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
         if (ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
 

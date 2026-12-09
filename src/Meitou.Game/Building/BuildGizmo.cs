@@ -113,6 +113,11 @@ internal sealed class BuildGizmo(PlayerInterface player)
     Quaternion _dragOriginRot = Quaternion.Identity;
 
     /// <summary>
+    /// Original queued ghost snapshot captured at drag start so Undo can restore its full pre-drag state.
+    /// </summary>
+    QueuedGhost? _dragOriginGhost;
+
+    /// <summary>
     /// Axis parameter where the drag began (so delta starts at 0 with no jump on click).
     /// </summary>
     float _dragStartParam;
@@ -327,6 +332,9 @@ internal sealed class BuildGizmo(PlayerInterface player)
         ActiveAxis = axis;
         _dragOriginPos = info.Position;
         _dragOriginRot = info.Rotation;
+        _dragOriginGhost = SelectedQueuedIndex >= 0 && SelectedQueuedIndex < build.BuildQueue.Count
+            ? build.BuildQueue[SelectedQueuedIndex]
+            : null;
         DragPosition = info.Position;
         DragRotation = info.Rotation;
         DragDeltaUnits = 0f;
@@ -373,12 +381,20 @@ internal sealed class BuildGizmo(PlayerInterface player)
         if (SelectedQueuedIndex >= 0 && SelectedQueuedIndex < build.BuildQueue.Count)
         {
             build.ReplaceQueuedTransform(SelectedQueuedIndex, DragPosition, DragRotation, _dragFloor, _dragHull);
+            if (_dragOriginGhost is { } before && (DragPosition != _dragOriginPos || DragRotation != _dragOriginRot))
+                build.RecordQueueMove(SelectedQueuedIndex, before, build.BuildQueue[SelectedQueuedIndex]);
             player.InterfaceSounds.Sound("Building_Place", "Building_Place", _dragFloor is null ? "Outdoors" : "Indoors");
         }
         else if (SelectedSiteId is { } siteId && FindSite(siteId) is { } site)
         {
             int floor = _dragFloor?.Floor ?? site.Floor;
             string? parent = _dragFloor?.Parent ?? site.Parent;
+            if (DragPosition != site.Position || DragRotation != site.Rotation || floor != site.Floor || parent != site.Parent)
+            {
+                build.RecordSiteMove(site.Id, site.Position, site.Rotation, site.Floor, site.Parent, site.Outside,
+                    DragPosition, DragRotation, floor, parent, site.Outside);
+            }
+
             player.Say(new MoveBuilding(site.Id, DragPosition, DragRotation, floor, parent, site.Outside)
             {
                 Tick = player.Session.World.Tick,
@@ -386,6 +402,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
             player.InterfaceSounds.Sound("Building_Place", "Building_Place", parent is null ? "Outdoors" : "Indoors");
         }
 
+        _dragOriginGhost = null;
         DragFailure = PlacementFailure.None;
         DragRefusal = null;
     }
@@ -472,7 +489,9 @@ internal sealed class BuildGizmo(PlayerInterface player)
     {
         if (index < 0 || index >= build.BuildQueue.Count) return;
 
+        var removed = build.BuildQueue[index];
         build.BuildQueue.RemoveAt(index);
+        build.RecordQueueRemove(index, removed);
         if (SelectedQueuedIndex == index)
         {
             SelectedQueuedIndex = -1;

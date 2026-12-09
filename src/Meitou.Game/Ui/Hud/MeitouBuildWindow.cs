@@ -630,13 +630,13 @@ internal sealed class MeitouBuildWindow
         canvas.Rule(r.X + pad, y, innerW, soft: true);
         y += 8f * s;
 
-        // Recessed Materials & Stats well (with tiny 20x20 material item icons).
-        float matRowH = 24f * s;
+        // Recessed Materials & Stats well (with borderless aspect-preserved material item icons).
+        float matRowH = 32f * s;
         int matCount = Math.Max(1, building.Materials.Count);
         float timeRowH = 22f * s;
         float statsPad = 8f * s;
         float statsH = statsPad * 2f + matCount * matRowH + timeRowH + 4f * s;
-        float maxStatsH = (r.Y + r.Height - y - pad) * 0.56f;
+        float maxStatsH = (r.Y + r.Height - y - pad) * 0.62f;
         statsH = MathF.Min(statsH, maxStatsH);
 
         var statsR = new UiRect(r.X + pad, y, innerW, statsH);
@@ -668,7 +668,7 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Draws each material requirement with its tiny 20x20 item icon alongside estimated build time.
+    /// Draws each material requirement with its borderless aspect-preserved item icon alongside estimated build time.
     /// </summary>
     static void DrawMaterialsAndStats(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s)
     {
@@ -676,8 +676,9 @@ internal sealed class MeitouBuildWindow
         canvas.Well(r, 5f);
 
         float pad = 8f * s;
-        float rowH = 24f * s;
-        float iconSize = 20f * s;
+        float rowH = 32f * s;
+        float iconMaxW = 42f * s;
+        float iconMaxH = 28f * s;
         float px = 12f * s;
         float lh = canvas.Renderer.LineHeight(px);
         float y = r.Y + pad;
@@ -695,16 +696,16 @@ internal sealed class MeitouBuildWindow
             var host = player.Build.Services;
             foreach (var mat in building.Materials)
             {
-                var iconR = new UiRect(r.X + pad, y + (rowH - iconSize) * 0.5f, iconSize, iconSize);
-                DrawTinyMaterialIcon(canvas, player, mat.Item, iconR, s);
+                var iconBox = new UiRect(r.X + pad, y + (rowH - iconMaxH) * 0.5f, iconMaxW, iconMaxH);
+                DrawTinyMaterialIcon(canvas, player, mat.Item, iconBox);
 
                 string qty = "x" + mat.Required.ToString("0.##", CultureInfo.InvariantCulture);
                 float qtyW = canvas.Renderer.MeasureText(qty, px) + 8f * s;
                 string itemName = host is not null ? host.ShownName(mat.Item) : mat.Item;
-                float nameMaxW = MathF.Max(20f * s, r.Width - pad * 2f - iconSize - 8f * s - qtyW);
+                float nameMaxW = MathF.Max(20f * s, r.Width - pad * 2f - iconMaxW - 8f * s - qtyW);
                 string fittedName = canvas.Renderer.FitText(itemName, nameMaxW, px);
 
-                canvas.Renderer.DrawText(fittedName, iconR.X + iconR.Width + 7f * s, y + (rowH - lh) * 0.5f, px, t.Main);
+                canvas.Renderer.DrawText(fittedName, iconBox.X + iconBox.Width + 8f * s, y + (rowH - lh) * 0.5f, px, t.Main);
                 canvas.DrawRightText(qty, new UiRect(r.X + pad, y, r.Width - pad * 2f, rowH), px, t.PaperLight);
                 y += rowH;
             }
@@ -809,7 +810,7 @@ internal sealed class MeitouBuildWindow
 
         // Row 4: Forged UNDO + CLOSE buttons.
         float secH = 31f * s;
-        bool canUndo = queueCount > 0 || player.Build.WallLine is not null;
+        bool canUndo = player.Build.CanUndo;
         if (canvas.ForgedButton(IdUndo, new UiRect(x, y, halfW, secH), Loc.Tr("Undo"), disabled: !canUndo, fontSize: 12f, uppercase: true))
             player.Build.BuildUndo();
         if (canvas.ForgedButton(IdClose, new UiRect(x + halfW + 8f * s, y, halfW, secH), Loc.Tr("Close"), fontSize: 12f, uppercase: true))
@@ -1313,7 +1314,8 @@ internal sealed class MeitouBuildWindow
         string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(building.Id) : null;
         if (painter.TryGetIconSampled(file, rendered) is { } tex)
         {
-            canvas.Renderer.Texture(tex.Sampled, r, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 4f * s, flipV: tex.FlipV);
+            var fit = FitAspect(r, tex.Width, tex.Height);
+            canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 4f * s, flipV: tex.FlipV);
         }
         else
         {
@@ -1323,21 +1325,33 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Draws a tiny item icon for a construction material (e.g. Building Materials, Iron Plates, Fabrics) inside <paramref name="r"/>.
+    /// Draws a borderless aspect-preserved item icon for a construction material (e.g. Building Materials, Iron Plates, Fabrics) centered inside
+    /// <paramref name="r"/>.
     /// </summary>
-    static void DrawTinyMaterialIcon(KitCanvas canvas, PlayerInterface player, string itemId, UiRect r, float s)
+    static void DrawTinyMaterialIcon(KitCanvas canvas, PlayerInterface player, string itemId, UiRect r)
     {
-        var t = canvas.Tokens;
-        canvas.Renderer.Rect(r, UiTokens.Rgba(16, 13, 11, 0.92f), 3f * s, t.PlateRimSoft, 0.9f * s);
         if (player.UiPainter is not { } painter || player.ItemCells.ItemIcons?.Choose(itemId, "") is not { } choice) return;
 
         string? file = choice.Source == ItemIconSource.File ? choice.File : null;
         string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(itemId, "", choice.Colour) : null;
         if (painter.TryGetIconSampled(file, rendered) is { } tex)
         {
-            var inset = new UiRect(r.X + 1f * s, r.Y + 1f * s, r.Width - 2f * s, r.Height - 2f * s);
-            canvas.Renderer.Texture(tex.Sampled, inset, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 2f * s, flipV: tex.FlipV);
+            var fit = FitAspect(r, tex.Width, tex.Height);
+            canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 0f, flipV: tex.FlipV);
         }
+    }
+
+    /// <summary>
+    /// Fits a texture of size <paramref name="texW"/> × <paramref name="texH"/> proportionally centered inside <paramref name="box"/>.
+    /// </summary>
+    static UiRect FitAspect(UiRect box, int texW, int texH)
+    {
+        if (texW <= 0 || texH <= 0 || box.Width <= 0f || box.Height <= 0f) return box;
+
+        float scale = MathF.Min(box.Width / texW, box.Height / texH);
+        float w = texW * scale;
+        float h = texH * scale;
+        return new UiRect(box.X + (box.Width - w) * 0.5f, box.Y + (box.Height - h) * 0.5f, w, h);
     }
 
     /// <summary>
