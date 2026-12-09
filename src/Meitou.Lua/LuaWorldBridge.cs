@@ -194,7 +194,7 @@ public interface ILuaWorldBridge
 
 /// <summary>
 /// Direct <see cref="World"/> + <see cref="GameDatabase"/> + <see cref="FactionRelations"/> bridge
-/// for built-in <c>Meitou.Lua</c>. Captures snapshots and applies queued actions deterministically on the simulation tick.
+/// for built-in <c>Meitou.Lua</c>. Captures snapshots and turns queued actions into commands in the world's tick (<see cref="LuaSimulationStep"/>).
 /// </summary>
 public sealed class SimulationLuaBridge : ILuaWorldBridge
 {
@@ -329,15 +329,14 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     }
 
     /// <summary>
-    /// Runs on the simulation tick: applies queued Lua actions through <see cref="World.Commands"/>
-    /// and publishes a fresh immutable snapshot for UI-thread Lua scripts.
+    /// Reads what the scripts see of <paramref name="world"/>: the hours, the player's cats, a fresh immutable scan and the camera. A serial phase of
+    /// the tick (<see cref="LuaSimulationStep"/>) or between ticks.
     /// </summary>
-    public void StepWorld(World world)
+    public void Observe(World world)
     {
         _hours = world.GameHours;
         _cats = world.Player.Exists ? world.Player.Money : null;
 
-        ApplyQueuedActions(world);
         _scan = _scanner.CaptureScan(world);
         if (LuaWorldScanner.CaptureCamera(world) is { } camera) _camera = camera;
     }
@@ -362,9 +361,10 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     }
 
     /// <summary>
-    /// Applies up to <see cref="MaxQueuedActions"/> queued actions; a failing action never faults the tick.
+    /// Turns up to <see cref="MaxQueuedActions"/> queued actions into <paramref name="world"/>'s commands (<see cref="LuaActionApplier"/>); a
+    /// failing action never faults the tick. After each run of the scripts, in the same serial phase.
     /// </summary>
-    void ApplyQueuedActions(World world)
+    public void ApplyQueuedActions(World world)
     {
         int processed = 0;
         long tick = world.Tick;

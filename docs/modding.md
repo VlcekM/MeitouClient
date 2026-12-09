@@ -1967,8 +1967,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `VisibleWhen`, `SubGroup`, `Tab` or `Look`); a declared key is set as its row sets it (a number clamped and snapped). It answers `true` or
   `false` and why; a second call (a hot reload) replaces the group, keeping the values. `get` of a declared key gives its value; of another, the
   kept value or `default`. Also `camera.worldToScreen(x, y, z)` (viewport pixels and whether the point is on screen; nil without a camera or
-  behind it) and `input.isKeyDown(name)` (a `Key` name such as `LeftShift`, read-only; false for another name or while a text box or the
-  console has the keyboard). None of them touches the simulation. Engine API, not in KenshiLua.
+  behind it) and `input.isKeyDown(name)` (a `Key` name such as `LeftShift`, held at the host's last frame, read-only; false for another name or
+  while a text box or the console has the keyboard). None of them touches the simulation. The scripts run in the world's tick
+  ([Lua in the tick](simulation.md#lua-in-the-tick)): the store keeps the values under a lock and copies changes into the config on the
+  interface's thread each frame and before the settings are saved. Engine API, not in KenshiLua.
 - **Feature rows:** `Header = true` on a `bool` or a list with a `SubGroup` makes it that sub-group's header row
   (`ModSettingsRows.AddModSubGroup`): its label, hint and control on the header's line and the sub-group's other settings folded under it,
   as a feature's switch on the game's own pages; no arrow while nothing under it is visible (a `VisibleWhen` on the others hides them while

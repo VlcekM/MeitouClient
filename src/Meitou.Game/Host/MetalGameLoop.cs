@@ -1688,6 +1688,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void SaveSettings()
     {
+        host.Modding.FlushLuaSettings();
         host.Config.VSync = _display.VSync;
         host.Config.FpsLimit = _fpsLimit;
         host.Config.FullScreen = _display.FullScreen;

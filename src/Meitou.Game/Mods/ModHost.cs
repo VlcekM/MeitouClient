@@ -146,6 +146,11 @@ public sealed class ModHost
     public SimulationExtensions? Simulation => _registry.Simulation.IsEmpty ? null : _registry.Simulation;
 
     /// <summary>
+    /// Adds a system of the game's own beside the mods' (the KenshiLua mods' step, <see cref="LuaMods.System"/>), before the first world.
+    /// </summary>
+    internal void AddWorldSystem(SystemFactory factory) => _registry.Simulation.Systems.Add(factory);
+
+    /// <summary>
     /// Every mod's interface extensions, in load order.
     /// </summary>
     public IReadOnlyList<IUiExtension> UiExtensions => _registry.Ui;

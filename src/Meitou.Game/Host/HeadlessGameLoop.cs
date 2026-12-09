@@ -14,9 +14,10 @@ namespace Meitou.Game.Host;
 
 /// <summary>
 /// The game loop without a graphics device (<c>--no-gpu</c>, docs/launch-options.md "Without a GPU"): the world boots on the CPU
-/// (<see cref="GameBoot.BootWithoutGpu"/>) and each frame steps what the rendered loops step besides drawing: the world's ticks and what follows them,
-/// the camera rig, the interface's controls, the code and Lua mods' frames, the weather and hazards the simulation reads, the interior view and the
-/// control channel. No Vulkan, Metal, window or sound is loaded; frames run at the frame limit (30 unless <c>--fps-limit</c>, 0 uncapped).
+/// (<see cref="GameBoot.BootWithoutGpu"/>) and each frame steps what the rendered loops step besides drawing: the world's ticks and what follows
+/// them, the camera rig, the interface's controls, the code mods' frames (the Lua mods run in the world's tick), the weather and hazards the
+/// simulation reads, the interior view and the control channel. No Vulkan, Metal, window or sound is loaded; frames run at the frame limit (30
+/// unless <c>--fps-limit</c>, 0 uncapped).
 /// </summary>
 sealed class HeadlessGameLoop(GameHost host)
 {
@@ -278,8 +279,9 @@ sealed class HeadlessGameLoop(GameHost host)
 
     /// <summary>
     /// What the world reads from the host each frame besides its ticks, in the rendered frame's order: the buildings near the camera and the
-    /// player's characters, the interior view (the buildings it shows the simulation), the weather's clocks, the code and Lua mods' frames, the weather and hazards the simulation reads (<see cref="WeatherFeed"/>),
-    /// then the weather scheduler and the effect groups stepped, as the world's draw steps them.
+    /// player's characters, the interior view (the buildings it shows the simulation), the weather's clocks, the code mods' frames and the Lua mods'
+    /// view, the weather and hazards the simulation reads (<see cref="WeatherFeed"/>), then the weather scheduler and the effect groups stepped, as
+    /// the world's draw steps them.
     /// </summary>
     void UpdateWorldFeeds()
     {

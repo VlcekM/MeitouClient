@@ -843,20 +843,34 @@ the window is open.
 - The player closing the window (`CloseContainer`) ends the pause, and the opener's jobs wait 0.5 s (`ResumeSeconds`, 15 ticks;
   `CharacterCold.JobsWaitUntil`, both job steps answer "an inventory window just closed"); the decision step asks it again when the wait is over.
 
+### Lua in the tick
+
+**Engine** (Meitou only): the KenshiLua mods run in the world's tick, not the host's frame. `LuaSimulationStep` adds `LuaTickSystem` at the
+end of every world's systems (owner `kenshilua`, isolated as a mod's system; `GameMods.WorldExtensions`). Its schedule phase (serial, ticks
+only) reads the world into the bridge (hours, cats, the scan, the camera), runs the scripts one step of the tick's game seconds (1/30) with
+the combat hits recorded since the last step, and turns what they queued into [script commands](#script-commands) for the next tick. The
+interface's keys and clicks on the mods' buttons are `LuaUiCommand`s (`LuaKeyDown`, `LuaHudClick`; `IPausedCommand`), handed to the scripts
+in the inputs phase of a tick or of the paused step, their actions turned into commands at once. One lock holds every call into the
+scripts, so they never run on two threads (the tick may run on the tick-ahead thread). Each frame the host hands the bridge what it shows:
+the view size, the camera, the selection and the held keys (`input.isKeyDown` reads that snapshot). While paused the scripts get only the
+interface's keys and clicks: their frame events, coroutines and HUD updates wait for the next tick. **Verified** by `LuaTickTests` (one step a
+tick, a change applied the next tick, a key handed over in the paused step without a step). **Observed** (2026-12-09, Linux, `--no-gpu
+--new-game`, a scratch Lua mod alone in `--mods-cfg`): its step count equalled the world's tick (607 at tick 607), stood still while paused,
+and `step 60` moved it by exactly 60.
+
 ### Script commands
 
 **Engine** (Meitou only): what a KenshiLua mod changes in the world (`item.give`, `item.remove`, `medical.amputate`, `medical.set_blood`,
 `medical.add_fed`) reaches it as `Scripting.ScriptCommand`s (`ScriptGiveItems`, `ScriptRemoveItems`, `ScriptAmputate`, `ScriptSetBlood`,
-`ScriptAddFed`), queued by `LuaActionApplier` for the world's current tick and applied by `PlayerSystem` in the inputs phase, and while
-paused with the interface's commands; the door actions queue `ToggleDoorsOrder` / `ToggleDoorLocksOrder`. `ScriptCommandRules` holds the
-bounds whoever sends one: at most 20 items given (grade 0 to 100; made by the session's item factory, into the main grid unless it is closed
-as a live animal's, then the backpack, stopping at the first that does not fit) and 50 removed, blood -200..200, a fed step of -10..10 kept
-within 0..100, limbs 0 to 3 (left arm, right arm, left leg, right leg, matched in the parts' string ids); a gone character or a non-finite
-value does nothing. An item to remove, and `world.gamedata:getDataByName`, match a record's string id or untranslated name
-(`GameRecord.BaseName`) before its shown name, and a character's `race_id` is its race's untranslated name, so a script finds the same
-records in every language. **Observed**
-(2026-12-09, Linux, `--no-gpu --new-game`, a scratch Lua mod): `giveItem` of Hashish x2 and `medical.blood = 42` on the start's character
-put two Hashish in its main grid and its blood at 42 at the tick after the script ran.
+`ScriptAddFed`), queued by `LuaActionApplier` from the scripts' step ([Lua in the tick](#lua-in-the-tick)) and applied by `PlayerSystem` in the next
+tick's inputs phase, and while paused with the interface's commands; the door actions queue `ToggleDoorsOrder` / `ToggleDoorLocksOrder`.
+`ScriptCommandRules` holds the bounds whoever sends one: at most 20 items given (grade 0 to 100; made by the session's item factory, into the main
+grid unless it is closed as a live animal's, then the backpack, stopping at the first that does not fit) and 50 removed, blood -200..200, a fed step
+of -10..10 kept within 0..100, limbs 0 to 3 (left arm, right arm, left leg, right leg, matched in the parts' string ids); a gone character or a
+non-finite value does nothing. An item to remove, and `world.gamedata:getDataByName`, match a record's string id or untranslated name
+(`GameRecord.BaseName`) before its shown name, and a character's `race_id` is its race's untranslated name, so a script finds the same records in
+every language. **Observed** (2026-12-09, Linux, `--no-gpu --new-game`, a scratch Lua mod): `giveItem` of Hashish x2 and `medical.blood = 42` on the
+start's character put two Hashish in its main grid and its blood at 42 at the tick after the script ran.
 
 ## Movement and paths
 

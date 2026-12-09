@@ -2549,6 +2549,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void SaveSettings()
     {
+        host.Modding.FlushLuaSettings();
         if (_display.VSync != _savedVSync) host.Config.VSync = _display.VSync;
         if (_fpsLimit != _initialFpsLimit) host.Config.FpsLimit = _fpsLimit;
         if (FullScreenOn() != _savedFullScreen) host.Config.FullScreen = FullScreenOn();

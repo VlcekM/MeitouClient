@@ -63,9 +63,9 @@ No native Vulkan, Metal, GLFW, OpenAL, FreeType or Steam library is loaded (**Ve
 run lists none; only their managed wrapper assemblies are mapped).
 
 - Each frame steps what the drawn loops step besides drawing: the world's ticks, saves, loads, a new game and the main menu, the camera rig, the
-  interface's screens and control-tick actions, the code and Lua mods' frames, the interior view, the weather scheduler and the hazards the
-  simulation reads, the effect groups (weather effects, map placers, building effects) and the control channel. Frames run at `--fps-limit`
-  (default 30, `0` uncapped; `--play-bench` uncapped).
+  interface's screens and control-tick actions, the code mods' frames (the Lua mods run in the world's tick), the interior view, the weather
+  scheduler and the hazards the simulation reads, the effect groups (weather effects, map placers, building effects) and the control channel. Frames
+  run at `--fps-limit` (default 30, `0` uncapped; `--play-bench` uncapped).
 - Buildings: the zones within one zone width (4608 units) of the camera's target and of each player character are laid out on workers as the
   object renderer lays them out, and kept for their indoor volumes; a runtime building lays its zone out again (once a frame, not for ground
   items). The interior view, the picks on building floors, the floor ground types and the interiors shown to the simulation are asked of them.

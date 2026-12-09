@@ -28,6 +28,10 @@ sealed class GameMods(GameHost host)
     /// </summary>
     internal LuaMods? Lua;
     /// <summary>
+    /// What the worlds are built with when only Lua mods add to them (their step); null otherwise.
+    /// </summary>
+    SimulationExtensions? _luaOnly;
+    /// <summary>
     /// The notices of the mods whose settings Meitou took into its own features at this start (<see cref="BuiltInMods.Adopt"/>).
     /// </summary>
     List<string> _builtInNotices = [];
@@ -245,6 +249,28 @@ sealed class GameMods(GameHost host)
             .ToHashSet(StringComparer.Ordinal);
         LuaSettingsStore luaSettings = new(host.Config, KeepLuaSettings, NoteSettingsChanged);
         Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced, luaSettings);
+        AddLuaStep();
+    }
+
+    /// <summary>
+    /// The Lua mods' setting changes into the config (<see cref="LuaSettingsStore.Flush"/>): each frame, and before the settings are saved.
+    /// </summary>
+    internal void FlushLuaSettings() => Lua?.Settings.Flush();
+
+    /// <summary>
+    /// What every world is built with: the code mods' additions and the Lua mods' step; null when neither adds anything.
+    /// </summary>
+    internal SimulationExtensions? WorldExtensions => Mods?.Simulation ?? _luaOnly;
+
+    /// <summary>
+    /// The Lua mods' step joins every world built from now on, beside the code mods' systems (docs/simulation.md "Lua in the tick").
+    /// </summary>
+    void AddLuaStep()
+    {
+        if (Lua is null) return;
+
+        if (Mods is not null) Mods.AddWorldSystem(Lua.System);
+        else (_luaOnly = new()).Systems.Add(Lua.System);
     }
 
     /// <summary>
@@ -392,6 +418,7 @@ sealed class GameMods(GameHost host)
     /// </summary>
     internal void UpdateModsFrame()
     {
+        FlushLuaSettings();
         UpdateModHits();
         UpdateModFrames();
         UpdateModProjectiles();
@@ -606,7 +633,7 @@ sealed class GameMods(GameHost host)
     /// <summary>
     /// Once a frame, after the hits: the mods' per-frame callbacks get what the host shows (docs/modding.md "Frame") and the frame's meshes are
     /// drawn (the formation drag's figures, the mods'). Nothing over the title (no world shown). The built-in KenshiLua mods (<see cref="Lua"/>)
-    /// step first, whether or not code mods want frames.
+    /// get the frame's view first, whether or not code mods want frames; they run in the world's tick.
     /// </summary>
     void UpdateModFrames()
     {

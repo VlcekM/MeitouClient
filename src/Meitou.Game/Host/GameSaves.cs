@@ -1089,7 +1089,7 @@ sealed class GameSaves(GameHost host)
             Ragdolls = host.CharacterRigs,
             RagdollEnvironment = host.RagdollGeometry,
             GroundTypes = new HostGroundTypes(host, (data ?? host.PopData!).Db),
-            Extensions = host.Modding.Mods?.Simulation,
+            Extensions = host.Modding.WorldExtensions,
         });
 
     #endregion
