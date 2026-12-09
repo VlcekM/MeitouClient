@@ -7174,3 +7174,6 @@ msgstr "予約中の建物を削除"
 
 msgid "Delete placed furniture"
 msgstr "配置済みの家具を削除"
+
+msgid "Days"
+msgstr "日数"

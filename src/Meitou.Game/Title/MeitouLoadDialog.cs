@@ -48,6 +48,10 @@ internal sealed class MeitouLoadDialog : IDisposable
         /// </summary>
         Squad,
         /// <summary>
+        /// In-game day number.
+        /// </summary>
+        Days,
+        /// <summary>
         /// Saved area / location name.
         /// </summary>
         Location,
@@ -60,7 +64,7 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// <summary>
     /// Direct child playthrough folder displayed in the current directory view.
     /// </summary>
-    readonly record struct FolderEntry(string RelativePath, string DisplayName, int SaveCount, DateTime? LatestUtc);
+    readonly record struct FolderEntry(string RelativePath, string DisplayName, int SaveCount, int? MaxDay, DateTime? LatestUtc);
 
     /// <summary>
     /// Logical dialog dimensions (16:9 matching <see cref="SettingsMenu"/>: 1600x900 on 1080p and the same proportion on smaller/larger screens).
@@ -795,23 +799,25 @@ internal sealed class MeitouLoadDialog : IDisposable
         float usableW = MathF.Max(200f, r.Width - innerPad * 2f - scrollGutter);
 
         float colCheckW = 28f * s;
-        float colDateW = 128f * s;
-        float colLocW = 152f * s;
+        float colDateW = 126f * s;
+        float colLocW = 144f * s;
+        float colDaysW = 54f * s;
         float colSquadW = 58f * s;
-        float colFundsW = 94f * s;
-        float colFactionW = 148f * s;
-        float colNameW = MathF.Max(140f * s, usableW - (colCheckW + colFactionW + colFundsW + colSquadW + colLocW + colDateW));
+        float colFundsW = 92f * s;
+        float colFactionW = 140f * s;
+        float colNameW = MathF.Max(140f * s, usableW - (colCheckW + colFactionW + colFundsW + colSquadW + colDaysW + colLocW + colDateW));
 
         float xCheck = x0;
         float xName = xCheck + colCheckW;
         float xFaction = xName + colNameW;
         float xFunds = xFaction + colFactionW;
         float xSquad = xFunds + colFundsW;
-        float xLoc = xSquad + colSquadW;
+        float xDays = xSquad + colSquadW;
+        float xLoc = xDays + colDaysW;
         float xDate = xLoc + colLocW;
 
         DrawTableHeader(canvas, player, headR, slots, xCheck, colCheckW, xName, colNameW, xFaction, colFactionW,
-            xFunds, colFundsW, xSquad, colSquadW, xLoc, colLocW, xDate, colDateW, s);
+            xFunds, colFundsW, xSquad, colSquadW, xDays, colDaysW, xLoc, colLocW, xDate, colDateW, s);
 
         var bodyR = new UiRect(r.X, r.Y + headH + 1f, r.Width, MathF.Max(20f, r.Height - headH - 2f));
         float folderEase = 1f - MathF.Pow(1f - _folderAnimProgress, 3f);
@@ -851,7 +857,7 @@ internal sealed class MeitouLoadDialog : IDisposable
             float ry = bodyR.Y + padV + i * (rowH + rowGap) - scroll;
             if (ry + rowH < bodyR.Y || ry > bodyR.Y + bodyR.Height) continue;
 
-            DrawFolderRow(canvas, player, folders[i], i, new UiRect(x0, ry, rowW, rowH), xName, xDate, colDateW, s);
+            DrawFolderRow(canvas, player, folders[i], i, new UiRect(x0, ry, rowW, rowH), xName, xDays, colDaysW, xDate, colDateW, s);
         }
 
         for (int i = 0; i < slots.Count; i++)
@@ -861,7 +867,7 @@ internal sealed class MeitouLoadDialog : IDisposable
 
             DrawSaveRow(canvas, player, slots[i], i, new UiRect(x0, ry, rowW, rowH),
                 xCheck, colCheckW, xName, colNameW, xFaction, colFactionW,
-                xFunds, colFundsW, xSquad, colSquadW, xLoc, colLocW, xDate, colDateW, s);
+                xFunds, colFundsW, xSquad, colSquadW, xDays, colDaysW, xLoc, colLocW, xDate, colDateW, s);
         }
 
         canvas.Renderer.PopOpacity();
@@ -875,7 +881,8 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// </summary>
     void DrawTableHeader(KitCanvas canvas, PlayerInterface player, UiRect headR, List<SaveSlot> slots,
         float xCheck, float colCheckW, float xName, float colNameW, float xFaction, float colFactionW,
-        float xFunds, float colFundsW, float xSquad, float colSquadW, float xLoc, float colLocW, float xDate, float colDateW, float s)
+        float xFunds, float colFundsW, float xSquad, float colSquadW, float xDays, float colDaysW,
+        float xLoc, float colLocW, float xDate, float colDateW, float s)
     {
         // Select-all checkbox for visible deletable saves.
         var selectable = slots.Where(sl => !player.Frontend.IsSlotInUse(sl.Folder)).ToList();
@@ -901,6 +908,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         DrawSortHeader(canvas, new UiRect(xFaction, headR.Y, colFactionW, headR.Height), Loc.Tr("Faction"), SortColumn.Faction, rightAlign: false, s);
         DrawSortHeader(canvas, new UiRect(xFunds, headR.Y, colFundsW, headR.Height), Loc.Tr("Funds"), SortColumn.Funds, rightAlign: true, s);
         DrawSortHeader(canvas, new UiRect(xSquad, headR.Y, colSquadW, headR.Height), Loc.Tr("Squad"), SortColumn.Squad, rightAlign: true, s);
+        DrawSortHeader(canvas, new UiRect(xDays, headR.Y, colDaysW, headR.Height), Loc.Tr("Days"), SortColumn.Days, rightAlign: true, s);
         DrawSortHeader(canvas, new UiRect(xLoc, headR.Y, colLocW, headR.Height), Loc.Tr("Location"), SortColumn.Location, rightAlign: false, s);
         DrawSortHeader(canvas, new UiRect(xDate, headR.Y, colDateW, headR.Height), Loc.Tr("Date"), SortColumn.Date, rightAlign: true, s);
     }
@@ -936,7 +944,7 @@ internal sealed class MeitouLoadDialog : IDisposable
     /// latest date, and Delete button.
     /// </summary>
     void DrawFolderRow(KitCanvas canvas, PlayerInterface player, FolderEntry folder, int index, UiRect rowR,
-        float xName, float xDate, float colDateW, float s)
+        float xName, float xDays, float colDaysW, float xDate, float colDateW, float s)
     {
         var t = canvas.Tokens;
         float delW = 64f * s;
@@ -976,8 +984,12 @@ internal sealed class MeitouLoadDialog : IDisposable
             ? Loc.Tr("Empty folder")
             : Loc.Tr("{1} save(s)", folder.SaveCount);
         float countX = MathF.Max(xName + 274f * s, penR.X + penR.Width + 12f * s);
-        if (countX + 80f * s < delR.X)
+        if (countX + 80f * s < xDays)
             canvas.Renderer.DrawText(countText, countX, ty, 11f * s, t.GreyedBright);
+
+        if (folder.MaxDay is { } maxDay && xDays + colDaysW < delR.X)
+            canvas.DrawRightText(maxDay.ToString(CultureInfo.InvariantCulture),
+                new UiRect(xDays, rowR.Y, colDaysW - 8f * s, rowR.Height), 11.5f * s, t.GreyedBright);
 
         if (folder.LatestUtc is { } latest && xDate + colDateW < delR.X)
         {
@@ -1008,11 +1020,12 @@ internal sealed class MeitouLoadDialog : IDisposable
     }
 
     /// <summary>
-    /// Draws one save slot row with selection checkbox, origin pill, faction, funds, squad size, location, and date columns.
+    /// Draws one save slot row with selection checkbox, origin pill, faction, funds, squad size, days, location, and date columns.
     /// </summary>
     void DrawSaveRow(KitCanvas canvas, PlayerInterface player, SaveSlot slot, int index, UiRect rowR,
         float xCheck, float colCheckW, float xName, float colNameW, float xFaction, float colFactionW,
-        float xFunds, float colFundsW, float xSquad, float colSquadW, float xLoc, float colLocW, float xDate, float colDateW, float s)
+        float xFunds, float colFundsW, float xSquad, float colSquadW, float xDays, float colDaysW,
+        float xLoc, float colLocW, float xDate, float colDateW, float s)
     {
         var t = canvas.Tokens;
         bool selected = player.Frontend.SelectedSlot is { } cur
@@ -1079,7 +1092,7 @@ internal sealed class MeitouLoadDialog : IDisposable
             slot.Writable ? t.BrassLight with { W = 0.42f } : t.PlateRimSoft, 1f * s);
         canvas.DrawCenteredText(tag, tagR, tagPx, slot.Writable ? t.BrassLight : t.GreyedBright, 0.3f * s, uppercase: true);
 
-        // Metadata columns: Faction, Funds, Squad, Location.
+        // Metadata columns: Faction, Funds, Squad, Days, Location.
         if (meta is null)
         {
             canvas.Renderer.DrawText("...", xFaction + 4f * s, ty, px, t.GreyedBright);
@@ -1096,6 +1109,8 @@ internal sealed class MeitouLoadDialog : IDisposable
             canvas.DrawRightText(funds, new UiRect(xFunds, rowR.Y, colFundsW - 8f * s, rowR.Height), px, t.BrassLight);
             canvas.DrawRightText(info.Members.ToString(CultureInfo.InvariantCulture),
                 new UiRect(xSquad, rowR.Y, colSquadW - 8f * s, rowR.Height), px, primaryInk);
+            canvas.DrawRightText(info.Day.ToString(CultureInfo.InvariantCulture),
+                new UiRect(xDays, rowR.Y, colDaysW - 8f * s, rowR.Height), px, primaryInk);
             canvas.Renderer.DrawText(canvas.Renderer.FitText(info.Area, colLocW - 8f * s, px), xLoc + 4f * s, ty, px, secondaryInk);
         }
 
@@ -1465,6 +1480,7 @@ internal sealed class MeitouLoadDialog : IDisposable
                 if (rest.Length == 0 || rest.Contains('/')) continue;
 
                 int count = 0;
+                int? maxDay = null;
                 DateTime? latest = null;
                 foreach (var sl in allAllowed)
                 {
@@ -1475,10 +1491,11 @@ internal sealed class MeitouLoadDialog : IDisposable
                     {
                         count++;
                         if (latest is null || sl.ModifiedUtc > latest) latest = sl.ModifiedUtc;
+                        if (TryGetMeta(sl)?.Info is { } info && (maxDay is null || info.Day > maxDay)) maxDay = info.Day;
                     }
                 }
 
-                folders.Add(new FolderEntry(grp, rest, count, latest));
+                folders.Add(new FolderEntry(grp, rest, count, maxDay, latest));
             }
         }
 
@@ -1519,6 +1536,7 @@ internal sealed class MeitouLoadDialog : IDisposable
             SortColumn.Faction => StringComparer.OrdinalIgnoreCase.Compare(infoA?.Faction ?? "", infoB?.Faction ?? ""),
             SortColumn.Funds => (infoA?.Funds ?? int.MinValue).CompareTo(infoB?.Funds ?? int.MinValue),
             SortColumn.Squad => (infoA?.Members ?? int.MinValue).CompareTo(infoB?.Members ?? int.MinValue),
+            SortColumn.Days => (infoA?.Day ?? int.MinValue).CompareTo(infoB?.Day ?? int.MinValue),
             SortColumn.Location => StringComparer.OrdinalIgnoreCase.Compare(infoA?.Area ?? "", infoB?.Area ?? ""),
             _ => a.ModifiedUtc.CompareTo(b.ModifiedUtc),
         };

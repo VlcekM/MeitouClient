@@ -7174,3 +7174,6 @@ msgstr "예약된 건물 제거"
 
 msgid "Delete placed furniture"
 msgstr "배치된 가구 삭제"
+
+msgid "Days"
+msgstr "일차"

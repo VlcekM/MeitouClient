@@ -7601,3 +7601,6 @@ msgstr "Remover construção na fila"
 
 msgid "Delete placed furniture"
 msgstr "Excluir mobília posicionada"
+
+msgid "Days"
+msgstr "Dias"

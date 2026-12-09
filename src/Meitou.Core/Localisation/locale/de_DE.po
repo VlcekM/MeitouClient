@@ -7177,3 +7177,6 @@ msgstr "Geplantes Gebäude entfernen"
 
 msgid "Delete placed furniture"
 msgstr "Platziertes Möbelstück löschen"
+
+msgid "Days"
+msgstr "Tage"

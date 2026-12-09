@@ -7995,3 +7995,6 @@ msgstr "移除待建建筑"
 
 msgid "Delete placed furniture"
 msgstr "删除已放置家具"
+
+msgid "Days"
+msgstr "天数"

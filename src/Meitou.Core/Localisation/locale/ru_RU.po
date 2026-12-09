@@ -7180,3 +7180,6 @@ msgstr "Удалить запланированную постройку"
 
 msgid "Delete placed furniture"
 msgstr "Удалить размещённую мебель"
+
+msgid "Days"
+msgstr "Дни"

@@ -7177,3 +7177,6 @@ msgstr "Quitar edificio en cola"
 
 msgid "Delete placed furniture"
 msgstr "Eliminar mueble colocado"
+
+msgid "Days"
+msgstr "Días"

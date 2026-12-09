@@ -7177,3 +7177,6 @@ msgstr "Retirer le bâtiment en attente"
 
 msgid "Delete placed furniture"
 msgstr "Supprimer le meuble placé"
+
+msgid "Days"
+msgstr "Jours"

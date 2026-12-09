@@ -7177,3 +7177,6 @@ msgstr "Rimuovi edificio in coda"
 
 msgid "Delete placed furniture"
 msgstr "Elimina mobile posizionato"
+
+msgid "Days"
+msgstr "Giorni"
