@@ -7209,3 +7209,9 @@ msgstr "Elimina mobile posizionato"
 
 msgid "Days"
 msgstr "Giorni"
+
+msgid "Shop restock clears all containers"
+msgstr "Il rifornimento dei negozi svuota tutti i contenitori"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "Quando un negozio si rifornisce, tutti gli oggetti non unici vengono rimossi da ogni contenitore di scorte del negozio, inclusi gli armadi per armi e gli altri contenitori che i suoi elenchi di vendita non riempiono mai. Nel gioco questi contenitori vengono saltati, quindi gli oggetti venduti al loro interno restano per sempre."

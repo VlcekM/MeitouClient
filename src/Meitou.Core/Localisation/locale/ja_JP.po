@@ -7206,3 +7206,9 @@ msgstr "配置済みの家具を削除"
 
 msgid "Days"
 msgstr "日数"
+
+msgid "Shop restock clears all containers"
+msgstr "店の在庫補充ですべての収納を空にする"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "店が在庫を補充する際、店の販売リストでは補充されない武器庫などの収納も含め、店内のすべての在庫収納からユニーク以外のアイテムを削除します。原作ではこれらの収納が飛ばされるため、売却したアイテムがずっと残ります。"

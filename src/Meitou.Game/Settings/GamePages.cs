@@ -980,6 +980,11 @@ sealed class GamePages(SettingsMenu menu)
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",
             Toggle: new("Steady slave hunger", () => menu.Config.FixHungerFloor,
                 v => menu.SetWorldSwitch(WorldSwitch.HungerFloor, v), Remaster: true, OnOff: true)));
+        result.Add(new("Shop restock clears all containers",
+            "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other "
+            + "containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever.",
+            Toggle: new("Shop restock clears all containers", () => menu.Config.FixShopRestockClear,
+                v => menu.SetWorldSwitch(WorldSwitch.ShopRestockClear, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

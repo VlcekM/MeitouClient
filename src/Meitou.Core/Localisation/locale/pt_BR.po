@@ -7633,3 +7633,9 @@ msgstr "Excluir mobília posicionada"
 
 msgid "Days"
 msgstr "Dias"
+
+msgid "Shop restock clears all containers"
+msgstr "Reposição de lojas limpa todos os recipientes"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "Quando uma loja repõe o estoque, todos os itens não únicos são removidos de todos os recipientes de estoque da loja, incluindo armários de armas e outros recipientes que as próprias listas de venda nunca preenchem. No jogo esses recipientes são ignorados, então itens vendidos para eles ficam lá para sempre."

@@ -927,6 +927,12 @@ sealed class UserConfig
     /// </summary>
     public bool FixHungerFloor { get; set; } = true;
     /// <summary>
+    /// A building shop's restock clears non-unique items from every stock container in the shop, not only the ones that can hold its vendor lists
+    /// (Fixes settings, <see cref="Simulation.World.ShopRestockClearFix"/>; off: containers the lists never fill keep items sold into them, as in
+    /// the game; docs/optional-fixes.md "Sold items survive a shop restock").
+    /// </summary>
+    public bool FixShopRestockClear { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).
     /// </summary>
