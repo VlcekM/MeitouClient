@@ -761,8 +761,9 @@ static class AtmosphereShaders
             float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
             float k = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k * k) + k * k);
             vec3 sunGlint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
-            // The normalised specular (uLightModel.x, the pbrspec switch): the glint made consistent with the diffuse (Sky.LightModel.SpecularNormalisation).
-            if (uLightModel.x > 0.5) sunGlint *= LIGHT_SPECULAR_NORM;
+            // The normalised specular (uLightModel.x, the pbrspec switch): the glint made consistent with the diffuse (Sky.LightModel.SpecularNormalisation)
+            // plus Kulla-Conty punctual multi-scatter for rough surfaces (lightPunctualMultiScatter).
+            if (uLightModel.x > 0.5) sunGlint *= LIGHT_SPECULAR_NORM * lightPunctualMultiScatter(specColour, a, dot(ns, v));
             vec3 sunSpecular = sun * sunGlint / ATMO_PI;
             if (tracedShare > 0.0)
             {

@@ -36,7 +36,9 @@ The sun and every lamp go through `CalcPunctualLight`: diffuse `π · N·L · C 
 returns `N·L · D · (F0 · vis + (1 − F0) · Fb · vis)` with `vis = 1 / (L·H² (1 − k²) + k²)`, `k = α / 2`. That `vis` is the Smith term without
 the microfacet denominator's 1/4, so against its own diffuse (a light of irradiance `π² C`) the specular is `4 / π³` of a consistent GGX: Meitou's
 `pbrspec` switch multiplies the sun's and the lamps' specular by `π³ / 4 = 7.7515691` (`Sky.LightModel.SpecularNormalisation`, `kenshiLight`,
-`lampLight`; KenshiNative's `KN_PBR_PUNCTUAL_NORM`). The sky's reflection (`LazarovEnvironmentBRDF`) is not a punctual light and keeps its level.
+`lampLight`; KenshiNative's `KN_PBR_PUNCTUAL_NORM`) and by Kulla-Conty / Turquin punctual multi-scatter compensation `1 + F0 · (1 / Ess − 1)`
+(`lightPunctualMultiScatter`, cubic fit to `LightingFuncGGX_OPT3`'s directional albedo `Ess(α, N·V)` clamped to `[0.25, 1]`; KenshiNative's
+`knPunctualMultiScatter`). The sky's reflection (`LazarovEnvironmentBRDF`) is not a punctual light and keeps its level.
 
 ### The irradiance and specular cubes (Verified: the files, `DdsReader`)
 

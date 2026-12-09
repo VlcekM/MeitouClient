@@ -182,6 +182,19 @@ static class LampShaders
         // Encoded light to linear light, the 2.2 power the game's light is shown with, and back; odd, so a value a little below zero stays below.
         vec3 lightDecode(vec3 encoded) { return sign(encoded) * pow(abs(encoded), vec3(2.2)); }
         vec3 lightEncode(vec3 light) { return sign(light) * pow(abs(light), vec3(1.0 / 2.2)); }
+        // Kulla-Conty / Turquin punctual multi-scatter compensation for the game's GGX_OPT3 lobe (KenshiNative knPunctualEss / knPunctualMultiScatter):
+        // polynomial fit to the lobe's directional albedo Ess(a, N.V) over a = (1 - 0.99 * gloss)^2 and w = mu / (mu + 2a), clamped to [0.25, 1].
+        vec3 lightPunctualMultiScatter(vec3 specColour, float a, float nv)
+        {
+            float mu = clamp(nv, 0.02, 1.0);
+            float w = mu / (mu + 2.0 * a);
+            float c0 = 0.53424742 + w * (0.54367675 + w * (0.32263926 + w * -0.40043228));
+            float c1 = -0.03725003 + w * (-0.16194787 + w * (0.14518874 + w * -0.053706822));
+            float c2 = -0.11312755 + w * (-0.67904835 + w * (-4.5518319 + w * 4.0227005));
+            float c3 = 0.060656205 + w * (-0.10073931 + w * (3.7078526 + w * -3.0100178));
+            float ess = clamp(c0 + a * (c1 + a * (c2 + a * c3)), 0.25, 1.0);
+            return 1.0 + specColour * (1.0 / ess - 1.0);
+        }
         // The lamps around a surface point, added like the sun (diffuse to be multiplied by the albedo, and the specular), unshadowed as in the game.
         // specColour: the surface's specular colour (F0), fresnelDiffuse the diffuse's share, as the sun's (deferred.hlsl light_fs: a metal's F0 is its
         // albedo, CalcPunctualLight's diffuse takes FresnelDiffuse of it).
@@ -262,9 +275,10 @@ static class LampShaders
                 float D = a2 / (3.14159265358979 * denom * denom);
                 float fresnel = exp2((-5.55473 * lh - 6.98316) * lh);
                 float k2 = a * 0.5, vis = 1.0 / (lh * lh * (1.0 - k2 * k2) + k2 * k2);
-                // lampModel.x: the specular made consistent with the diffuse (Sky.LightModel.SpecularNormalisation).
+                // lampModel.x: the specular made consistent with the diffuse (Sky.LightModel.SpecularNormalisation) and punctual multi-scatter.
                 float norm = lampModel.x > 0.5 ? LIGHT_SPECULAR_NORM : 1.0;
                 vec3 glint = nl * D * (specColour * vis + (1.0 - specColour) * fresnel * vis);
+                if (lampModel.x > 0.5) glint *= lightPunctualMultiScatter(specColour, a, dot(n, v));
                 specular += radiance * glint / 3.14159265358979 * norm;
                 #endif
             }
