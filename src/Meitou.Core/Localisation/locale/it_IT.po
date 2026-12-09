@@ -1257,6 +1257,24 @@ msgstr "Ora di gioco"
 msgid "Gear sway"
 msgstr "Oscillazione dell'equipaggiamento"
 
+msgid "Big head mode"
+msgstr "Modalità testa grande"
+
+msgid "big heads"
+msgstr "teste grandi"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "classica modalità testa grande arcade: ingrandisce la testa di ogni personaggio (umani, razze personalizzate e animali), inclusi mascella, capelli, barba, elmi ed equipaggiamento sulla testa, attorno all'articolazione del collo (solo grafica; disattivata di default)"
+
+msgid "Bobblehead wobble"
+msgstr "Oscillazione bobblehead"
+
+msgid "spring wobble"
+msgstr "oscillazione a molla"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "oscillazione elastica opzionale per la modalità testa grande: le teste dondolano con movimenti, rotazioni e combattimento, calcolata nel tempo di gioco e fermata in pausa (solo grafica; disattivata di default)"
+
 msgid "German"
 msgstr "Tedesco"
 
@@ -7103,20 +7121,29 @@ msgstr "{1} selezionati"
 msgid "{1} starts"
 msgstr "{1} inizi"
 
-msgid "Big head mode"
-msgstr "Modalità testa grande"
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - Altezza  |  [ ] Inclinazione  |  Ctrl+Z / Ctrl+Y"
 
-msgid "big heads"
-msgstr "teste grandi"
+msgid "Click to place  |  Drag to rotate"
+msgstr "Clic per posizionare  |  Trascina per ruotare"
 
-msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
-msgstr "classica modalità testa grande arcade: ingrandisce la testa di ogni personaggio (umani, razze personalizzate e animali), inclusi mascella, capelli, barba, elmi ed equipaggiamento sulla testa, attorno all'articolazione del collo (solo grafica; disattivata di default)"
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "Trascina per ruotare  |  < > Ruota  |  Tasto dx Cancella"
 
-msgid "Bobblehead wobble"
-msgstr "Oscillazione bobblehead"
+msgid "Redo"
+msgstr "Ripeti"
 
-msgid "spring wobble"
-msgstr "oscillazione a molla"
+msgid "Redo (Ctrl+Y)"
+msgstr "Ripeti (Ctrl+Y)"
 
-msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
-msgstr "oscillazione elastica opzionale per la modalità testa grande: le teste dondolano con movimenti, rotazioni e combattimento, calcolata nel tempo di gioco e fermata in pausa (solo grafica; disattivata di default)"
+msgid "Release to place  |  {1}°"
+msgstr "Rilascia per posizionare  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Annulla (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Vista a griglia"
+
+msgid "List view"
+msgstr "Vista a elenco"

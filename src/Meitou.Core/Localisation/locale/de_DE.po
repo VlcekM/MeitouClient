@@ -1257,6 +1257,24 @@ msgstr "Spielzeit"
 msgid "Gear sway"
 msgstr "Ausrüstung schwingt"
 
+msgid "Big head mode"
+msgstr "Großkopf-Modus"
+
+msgid "big heads"
+msgstr "große Köpfe"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "klassischer Arcade-Großkopf-Modus: vergrößert die Köpfe aller Charaktere (Menschen, benutzerdefinierte Rassen und Tiere) samt Kiefer, Haaren, Bärten, Helmen und am Kopf befestigter Ausrüstung um das Hals-Kopf-Gelenk (nur Darstellung; standardmäßig aus)"
+
+msgid "Bobblehead wobble"
+msgstr "Wackelkopf-Effekt"
+
+msgid "spring wobble"
+msgstr "Federwackeln"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "optionales Feder-Dämpfer-Wackeln für den Großkopf-Modus: Köpfe wackeln bei Bewegung, Drehungen und im Kampf, in Spielzeit berechnet und beim Pausieren sauber angehalten (nur Darstellung; standardmäßig aus)"
+
 msgid "German"
 msgstr "Deutsch"
 
@@ -7103,20 +7121,29 @@ msgstr "{1} ausgewählt"
 msgid "{1} starts"
 msgstr "{1} Spielstarts"
 
-msgid "Big head mode"
-msgstr "Großkopf-Modus"
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - Höhe  |  [ ] Neigung  |  Strg+Z / Strg+Y"
 
-msgid "big heads"
-msgstr "große Köpfe"
+msgid "Click to place  |  Drag to rotate"
+msgstr "Klicken zum Platzieren  |  Ziehen zum Drehen"
 
-msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
-msgstr "klassischer Arcade-Großkopf-Modus: vergrößert die Köpfe aller Charaktere (Menschen, benutzerdefinierte Rassen und Tiere) samt Kiefer, Haaren, Bärten, Helmen und am Kopf befestigter Ausrüstung um das Hals-Kopf-Gelenk (nur Darstellung; standardmäßig aus)"
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "Ziehen zum Drehen  |  < > Drehen  |  RMT Leeren"
 
-msgid "Bobblehead wobble"
-msgstr "Wackelkopf-Effekt"
+msgid "Redo"
+msgstr "Wiederholen"
 
-msgid "spring wobble"
-msgstr "Federwackeln"
+msgid "Redo (Ctrl+Y)"
+msgstr "Wiederholen (Strg+Y)"
 
-msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
-msgstr "optionales Feder-Dämpfer-Wackeln für den Großkopf-Modus: Köpfe wackeln bei Bewegung, Drehungen und im Kampf, in Spielzeit berechnet und beim Pausieren sauber angehalten (nur Darstellung; standardmäßig aus)"
+msgid "Release to place  |  {1}°"
+msgstr "Loslassen zum Platzieren  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Rückgängig (Strg+Z)"
+
+msgid "Grid view"
+msgstr "Rasteransicht"
+
+msgid "List view"
+msgstr "Listenansicht"

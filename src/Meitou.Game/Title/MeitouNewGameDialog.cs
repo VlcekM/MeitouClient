@@ -242,7 +242,7 @@ internal sealed class MeitouNewGameDialog
         float rowGap = 3f * s;
         float padIn = 6f * s;
         float contentH = padIn * 2f + _filtered.Count * (rowH + rowGap) - rowGap;
-        float scroll = canvas.Input.Scroll(IdStartScroll, listR, contentH, 48f * s);
+        float scroll = canvas.Input.Scroll(IdStartScroll, listR, contentH, 48f * s, barPadY: 4f * s, barHitW: 14f * s);
         float innerW = listR.Width - padIn * 2f - (contentH > listR.Height + 1f ? 8f * s : 0f);
 
         canvas.Renderer.PushClip(listR);
@@ -294,7 +294,7 @@ internal sealed class MeitouNewGameDialog
         }
 
         canvas.Renderer.PopClip();
-        MeitouDialogWidgets.DrawScrollbar(canvas, listR, scroll, contentH, s);
+        MeitouDialogWidgets.DrawScrollbar(canvas, IdStartScroll, listR, contentH);
     }
 
     /// <summary>
@@ -362,7 +362,7 @@ internal sealed class MeitouNewGameDialog
         var lines = canvas.Renderer.WrapText(desc, innerR.Width, bodyPx);
         float step = canvas.Renderer.LineHeight(bodyPx) + 2.5f * s;
         float contentH = lines.Count * step;
-        float scroll = canvas.Input.Scroll(IdDescScroll, descR, contentH, 28f * s);
+        float scroll = canvas.Input.Scroll(IdDescScroll, descR, contentH, 28f * s, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
         for (int i = 0; i < lines.Count; i++)
@@ -373,7 +373,7 @@ internal sealed class MeitouNewGameDialog
         }
 
         canvas.Renderer.PopClip();
-        MeitouDialogWidgets.DrawScrollbar(canvas, descR, scroll, contentH, s);
+        MeitouDialogWidgets.DrawScrollbar(canvas, IdDescScroll, descR, contentH);
     }
 
     /// <summary>

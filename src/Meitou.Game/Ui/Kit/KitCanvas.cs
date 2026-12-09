@@ -211,7 +211,7 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a primary worn-paper button (<c>.m-paper-btn</c>) with hover brightening and 1px press sink.
+    /// Draws a primary worn-paper button (<c>.m-paper-btn</c>) with hover brightening, 1px press sink, and legible disabled ink.
     /// </summary>
     public bool PaperButton(ulong id, UiRect r, string label, bool disabled = false, float fontSize = 12f,
         bool uppercase = true, string? tooltip = null)
@@ -224,8 +224,9 @@ internal sealed class KitCanvas
         float sink = pressed ? 1f * Scale : 0f;
         var drawR = new UiRect(r.X, r.Y + sink, r.Width, r.Height);
 
-        PaperCard(drawR, Tokens.RadiusButton, disabled ? 0.6f : (1f + 0.10f * hover), dropShadow: true);
-        DrawCenteredText(label, drawR, fontSize * Scale, disabled ? Tokens.Greyed : Tokens.Secondary, uppercase ? 0.6f * Scale : 0f, uppercase);
+        PaperCard(drawR, Tokens.RadiusButton, disabled ? 0.72f : (1f + 0.10f * hover), dropShadow: true);
+        var ink = disabled ? Tokens.Secondary with { W = 0.78f } : Tokens.Secondary;
+        DrawCenteredText(label, drawR, fontSize * Scale, ink, uppercase ? 0.6f * Scale : 0f, uppercase);
         FocusRingIfFocused(id, drawR, Tokens.RadiusButton * Scale);
         return clicked;
     }
@@ -366,6 +367,42 @@ internal sealed class KitCanvas
         }
 
         return value;
+    }
+
+    /// <summary>
+    /// Draws the unified Meitou vertical scrollbar along the right edge of <paramref name="wellR"/>, smoothly expanding in width and brightness
+    /// when hovered or dragged via <see cref="KitInput.Scroll"/>.
+    /// </summary>
+    public void Scrollbar(ulong id, UiRect wellR, float contentHeight, float viewHeight = -1f, float insetRight = 3f, float padY = 4f)
+    {
+        float vh = viewHeight > 0f ? viewHeight : wellR.Height;
+        if (contentHeight <= vh + 1f) return;
+
+        var (hovered, dragging, scroll) = Input.ScrollbarState(id);
+        float expandTarget = dragging ? 1f : hovered ? 0.55f : 0f;
+        float expand = Motion.Approach(id ^ 0x5CB0UL, expandTarget, KitMotion.HoverTau);
+        float dragGlow = Motion.Approach(id ^ 0x5CB1UL, dragging ? 1f : 0f, KitMotion.HoverTau);
+
+        float trackW = (3.5f + 4.5f * expand) * Scale;
+        float pad = padY * Scale;
+        float trackH = MathF.Max(16f * Scale, wellR.Height - pad * 2f);
+        float rightEdge = wellR.X + wellR.Width - insetRight * Scale;
+        float trackX = rightEdge - trackW;
+        float trackY = wellR.Y + pad;
+
+        float maxScroll = MathF.Max(1f, contentHeight - vh);
+        float thumbH = Math.Clamp(trackH * (vh / contentHeight), MathF.Min(trackH, 20f * Scale), trackH);
+        float thumbY = trackY + Math.Clamp(scroll / maxScroll, 0f, 1f) * (trackH - thumbH);
+
+        var trackCol = Tokens.Main with { W = 0.08f + 0.12f * expand };
+        var restThumb = Tokens.PlateRim with { W = 0.52f };
+        var hoverThumb = Tokens.PaperLight with { W = 0.84f };
+        var dragThumb = Tokens.BrassLight with { W = 0.96f };
+        var thumbCol = Vector4.Lerp(Vector4.Lerp(restThumb, hoverThumb, expand), dragThumb, dragGlow);
+
+        float rad = trackW * 0.5f;
+        Renderer.Rect(new UiRect(trackX, trackY, trackW, trackH), trackCol, rad);
+        Renderer.Rect(new UiRect(trackX, thumbY, trackW, thumbH), thumbCol, rad);
     }
 
     #endregion

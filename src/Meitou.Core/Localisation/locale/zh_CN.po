@@ -3789,6 +3789,24 @@ msgstr "刀刃、护甲、衣物"
 msgid "Gear sway"
 msgstr "装备摆动"
 
+msgid "Big head mode"
+msgstr "大头模式"
+
+msgid "big heads"
+msgstr "大头"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "经典街机大头模式：以颈部关节为中心放大所有角色（人类、自定义种族与动物）的头部，包括下巴、头发、胡须、头盔及头部挂件（仅视觉效果；默认关闭）"
+
+msgid "Bobblehead wobble"
+msgstr "摇头公仔晃动"
+
+msgid "spring wobble"
+msgstr "弹簧晃动"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "大头模式的可选弹簧阻尼晃动：头部会随移动、转身与战斗晃动，按游戏时间步进并在暂停时自然静止（仅视觉效果；默认关闭）"
+
 msgid "Soft grazing sun"
 msgstr "柔和掠射阳光"
 
@@ -7921,20 +7939,29 @@ msgstr "已选 {1} 项"
 msgid "{1} starts"
 msgstr "{1} 个开局"
 
-msgid "Big head mode"
-msgstr "大头模式"
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - 高度  |  [ ] 坡度  |  Ctrl+Z / Ctrl+Y"
 
-msgid "big heads"
-msgstr "大头"
+msgid "Click to place  |  Drag to rotate"
+msgstr "点击放置  |  拖动旋转"
 
-msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
-msgstr "经典街机大头模式：以颈部关节为中心放大所有角色（人类、自定义种族与动物）的头部，包括下巴、头发、胡须、头盔及头部挂件（仅视觉效果；默认关闭）"
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "拖动旋转  |  < > 旋转  |  右键清除"
 
-msgid "Bobblehead wobble"
-msgstr "摇头公仔晃动"
+msgid "Redo"
+msgstr "重做"
 
-msgid "spring wobble"
-msgstr "弹簧晃动"
+msgid "Redo (Ctrl+Y)"
+msgstr "重做 (Ctrl+Y)"
 
-msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
-msgstr "大头模式的可选弹簧阻尼晃动：头部会随移动、转身与战斗晃动，按游戏时间步进并在暂停时自然静止（仅视觉效果；默认关闭）"
+msgid "Release to place  |  {1}°"
+msgstr "松开放置  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "撤销 (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "网格视图"
+
+msgid "List view"
+msgstr "列表视图"

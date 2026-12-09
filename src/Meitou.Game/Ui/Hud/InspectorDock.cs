@@ -337,7 +337,8 @@ internal sealed class InspectorDock
         float contentH = totalRows > 0 ? totalRows * rowDrawH + (totalRows - 1) * rowGap : 0f;
 
         var statsArea = new UiRect(x, y, w, statsAvailH);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x120u), statsArea, contentH);
+        ulong statsScrollId = KitMotion.Id(0x120u);
+        float scroll = canvas.Input.Scroll(statsScrollId, statsArea, contentH, barPadY: 2f * s, barHitW: 12f * s);
         canvas.Renderer.PushClip(statsArea);
 
         float rowY = y - scroll;
@@ -360,6 +361,7 @@ internal sealed class InspectorDock
 
         drawModSections?.Invoke(new UiRect(x, rowY, w, MathF.Max(0f, statsArea.Y + statsArea.Height - rowY)), false);
         canvas.Renderer.PopClip();
+        canvas.Scrollbar(statsScrollId, statsArea, contentH, insetRight: 1f, padY: 2f);
 
         DrawAdvancedStatsButton(canvas, player, lead, new UiRect(x, bottomY, w, btnH), s, dropDown);
     }
@@ -481,7 +483,8 @@ internal sealed class InspectorDock
         float rowH = 17f * s;
         float gap = _medicalRows.Count <= 9 ? (listR.Height - _medicalRows.Count * rowH) / Math.Max(1, _medicalRows.Count - 1) : 3f * s;
         float contentH = _medicalRows.Count * (rowH + MathF.Max(gap, 3f * s));
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x145u), listR, contentH);
+        ulong medScrollId = KitMotion.Id(0x145u);
+        float scroll = canvas.Input.Scroll(medScrollId, listR, contentH, barPadY: 2f * s, barHitW: 12f * s);
 
         canvas.Renderer.PushClip(listR);
         float curY = listR.Y - scroll;
@@ -497,6 +500,7 @@ internal sealed class InspectorDock
         }
 
         canvas.Renderer.PopClip();
+        canvas.Scrollbar(medScrollId, listR, contentH, insetRight: 1f, padY: 2f);
     }
 
     #endregion

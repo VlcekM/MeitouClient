@@ -408,7 +408,8 @@ internal sealed class MeitouStatsWindow
 
         bool hasAnyDelta = ColumnHasDelta(lead, stats);
         float contentH = MeasureColumnHeight(stats.Length, headings.Length, modEntries, s);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6200u, column), colR, contentH);
+        ulong colScrollId = KitMotion.Id(0x6200u, column);
+        float scroll = canvas.Input.Scroll(colScrollId, colR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(innerR);
 
@@ -449,8 +450,7 @@ internal sealed class MeitouStatsWindow
 
         canvas.Renderer.PopClip();
 
-        if (contentH > innerR.Height + 1f)
-            DrawScrollThumb(canvas, colR, innerR.Height, contentH, scroll, s);
+        canvas.Scrollbar(colScrollId, colR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>
@@ -665,7 +665,9 @@ internal sealed class MeitouStatsWindow
         var listR = new UiRect(x, y, w, availH);
         float rowH = 15.5f * s;
         float contentH = info.Help.Affected.Count * rowH;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6410u), listR, contentH);
+        ulong affScrollId = KitMotion.Id(0x6410u);
+        var affTrackR = new UiRect(r.X, listR.Y, r.Width, listR.Height);
+        float scroll = canvas.Input.Scroll(affScrollId, affTrackR, contentH, viewHeight: listR.Height, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(listR);
         float rowY = listR.Y - scroll;
@@ -680,8 +682,7 @@ internal sealed class MeitouStatsWindow
         }
 
         canvas.Renderer.PopClip();
-        if (contentH > listR.Height + 1f)
-            DrawScrollThumb(canvas, new UiRect(r.X, listR.Y, r.Width, listR.Height), listR.Height, contentH, scroll, s);
+        canvas.Scrollbar(affScrollId, affTrackR, contentH, listR.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>
@@ -700,15 +701,16 @@ internal sealed class MeitouStatsWindow
         var lines = canvas.Renderer.WrapText(description, paneR.Width, DescriptionPx * s);
         float descriptionH = DetailHeadingHeight(canvas, s) + lines.Count * DescriptionStep(canvas, s);
         float contentH = TrainingHeight(canvas, info, training, paneR.Width, s) + descriptionH;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x6420u), paneR, contentH);
+        ulong descScrollId = KitMotion.Id(0x6420u);
+        var descTrackR = new UiRect(r.X, paneR.Y, r.Width, paneR.Height);
+        float scroll = canvas.Input.Scroll(descScrollId, descTrackR, contentH, viewHeight: paneR.Height, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(paneR);
         float y = DrawTraining(canvas, player, info, training, paneR.X, paneR.Y - scroll, paneR.Width, s);
         DrawDescription(canvas, player, lines, paneR, y, s);
         canvas.Renderer.PopClip();
 
-        if (contentH > paneR.Height + 1f)
-            DrawScrollThumb(canvas, new UiRect(r.X, paneR.Y, r.Width, paneR.Height), paneR.Height, contentH, scroll, s);
+        canvas.Scrollbar(descScrollId, descTrackR, contentH, paneR.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>
@@ -900,19 +902,6 @@ internal sealed class MeitouStatsWindow
 
         var fillCol = highlighted ? canvas.Tokens.BrassLight with { W = 0.85f } : canvas.Tokens.Main with { W = 0.52f };
         canvas.Renderer.Rect(new UiRect(trackR.X, trackR.Y, trackR.Width * clamped, trackR.Height), fillCol, 1f * s);
-    }
-
-    /// <summary>
-    /// Draws a subtle 3px vertical scrollbar thumb along the right inner edge of a scrollable well.
-    /// </summary>
-    static void DrawScrollThumb(KitCanvas canvas, UiRect wellR, float viewH, float contentH, float scroll, float s)
-    {
-        float maxScroll = MathF.Max(1f, contentH - viewH);
-        float trackH = MathF.Max(16f * s, viewH - 4f * s);
-        float thumbH = Math.Clamp(trackH * (viewH / contentH), 18f * s, trackH);
-        float thumbY = wellR.Y + 4f * s + (scroll / maxScroll) * (trackH - thumbH);
-        var thumbR = new UiRect(wellR.X + wellR.Width - 5f * s, thumbY, 3f * s, thumbH);
-        canvas.Renderer.Rect(thumbR, canvas.Tokens.Main with { W = 0.35f }, 1.5f * s);
     }
 
     #endregion

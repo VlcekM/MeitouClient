@@ -25,32 +25,32 @@ internal sealed class MeitouBuildWindow
     /// <summary>
     /// Outer screen margin in logical pixels.
     /// </summary>
-    const float Margin = 16f;
+    const float Margin = 14f;
 
     /// <summary>
     /// Gap between adjacent bottom plates in logical pixels.
     /// </summary>
-    const float PlateGap = 10f;
+    const float PlateGap = 8f;
 
     /// <summary>
     /// Logical size of the bottom-left Building Selector plate.
     /// </summary>
-    const float SelectorWidth = 548f, SelectorHeight = 308f;
+    const float SelectorWidth = 532f, SelectorHeight = 304f;
 
     /// <summary>
     /// Logical width of the compact Building Details plate placed immediately right of the selector.
     /// </summary>
-    const float DetailsWidth = 316f;
+    const float DetailsWidth = 296f;
 
     /// <summary>
     /// Logical size of the compact bottom-right Actions plate.
     /// </summary>
-    const float ActionsWidth = 328f, ActionsHeight = 220f;
+    const float ActionsWidth = 348f, ActionsHeight = 236f;
 
     /// <summary>
-    /// Number of icon tile columns in the bottom-left building/furniture grid.
+    /// Number of icon tile columns in the bottom-left building/furniture grid view.
     /// </summary>
-    const int GridColumns = 4;
+    const int GridColumns = 5;
 
     /// <summary>
     /// Stable widget IDs for <see cref="KitInput"/>.
@@ -68,9 +68,12 @@ internal sealed class MeitouBuildWindow
     static readonly ulong IdPrecision = KitMotion.Id(0x710Au);
     static readonly ulong IdConfirm = KitMotion.Id(0x710Bu);
     static readonly ulong IdUndo = KitMotion.Id(0x710Cu);
+    static readonly ulong IdRedo = KitMotion.Id(0x7110u);
     static readonly ulong IdClose = KitMotion.Id(0x710Du);
     static readonly ulong IdGizmoToggle = KitMotion.Id(0x710Eu);
     static readonly ulong IdGridToggle = KitMotion.Id(0x710Fu);
+    static readonly ulong IdViewList = KitMotion.Id(0x7111u);
+    static readonly ulong IdViewGrid = KitMotion.Id(0x7112u);
 
     /// <summary>
     /// Gizmo axis colours (normal, highlighted, and specular core).
@@ -107,6 +110,12 @@ internal sealed class MeitouBuildWindow
     /// True while the user is editing the search box so typing syncs live into <see cref="BuildMode.SetNativeSearchQuery"/>.
     /// </summary>
     bool _wasEditingSearch;
+
+    /// <summary>
+    /// True when the bottom-left building selector shows the dense single-file vertical list (with material icons under each name); false for the
+    /// multi-column icon grid.
+    /// </summary>
+    bool _listView = true;
 
     /// <summary>
     /// Last selected building cached so the Building Details plate slides smoothly down with the rest of the bar when leaving build mode.
@@ -244,7 +253,7 @@ internal sealed class MeitouBuildWindow
         var detailsR = new UiRect(selectorR.X + selectorR.Width + gap, viewportH - margin - selH, detW, selH);
         var actionsR = new UiRect(viewportW - margin - actW, viewportH - margin - actH, actW, actH);
 
-        // World-space 1 mm grid overlay, floating delete X buttons, and gizmo draw first (interactive only while build mode is active).
+        // World-space 1 mm grid overlay, floating delete X buttons, gizmo, and placement drag-rotate cue draw first.
         if (interactive)
         {
             bool pointerOverPlates = selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)
@@ -254,6 +263,7 @@ internal sealed class MeitouBuildWindow
             if (player.Build.Gizmo.IsGridSnap) DrawWorldGridOverlay(canvas, player, viewportW, viewportH, ps);
             DrawWorldFloatingDeletes(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
             DrawWorldGizmo(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
+            DrawPlacementRotateGuide(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
             canvas.Renderer.PopOpacity();
         }
 
@@ -316,31 +326,87 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Draws the bottom-left Building Selector plate: full-width search bar, scrollable Categories rail, and 4-column Building/Furniture icon grid.
+    /// Draws the bottom-left Building Selector plate: compact search bar with List/Grid view toggle icons, dense scrollable Categories rail, and
+    /// either the single-file Building/Furniture list (with inline material icons) or the 5-column icon grid.
     /// </summary>
     void DrawSelectorPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s, bool interactive)
     {
         if (interactive) canvas.Input.RegisterOverlayHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-40f, -60f));
 
-        float pad = 11f * s;
-        float searchH = 29f * s;
-        var searchR = new UiRect(r.X + pad, r.Y + pad, r.Width - pad * 2f, searchH);
+        float pad = 8f * s;
+        float searchH = 26f * s;
+        float viewBtnSize = searchH;
+        float viewGap = 4f * s;
+        float searchW = r.Width - pad * 2f - viewBtnSize * 2f - viewGap * 2f;
+        var searchR = new UiRect(r.X + pad, r.Y + pad, searchW, searchH);
         DrawSearchBar(canvas, player, searchR, s);
 
-        float divY = searchR.Y + searchR.Height + 8f * s;
+        var listBtnR = new UiRect(searchR.X + searchR.Width + viewGap, r.Y + pad, viewBtnSize, viewBtnSize);
+        var gridBtnR = new UiRect(listBtnR.X + viewBtnSize + viewGap, r.Y + pad, viewBtnSize, viewBtnSize);
+        if (DrawViewModeButton(canvas, IdViewList, listBtnR, listIcon: true, selected: _listView, Loc.Tr("List view"), s))
+            _listView = true;
+        if (DrawViewModeButton(canvas, IdViewGrid, gridBtnR, listIcon: false, selected: !_listView, Loc.Tr("Grid view"), s))
+            _listView = false;
+
+        float divY = searchR.Y + searchR.Height + 5f * s;
         canvas.Rule(r.X + pad, divY, r.Width - pad * 2f, soft: true);
 
-        float bodyY = divY + 8f * s;
+        float bodyY = divY + 5f * s;
         float bodyH = r.Y + r.Height - bodyY - pad;
-        float catW = 132f * s;
-        float colGap = 8f * s;
+        float catW = 122f * s;
+        float colGap = 6f * s;
 
         var catR = new UiRect(r.X + pad, bodyY, catW, bodyH);
-        var gridR = new UiRect(catR.X + catR.Width + colGap, bodyY, r.Width - pad * 2f - catW - colGap, bodyH);
+        var itemsR = new UiRect(catR.X + catR.Width + colGap, bodyY, r.Width - pad * 2f - catW - colGap, bodyH);
 
         DrawCategoriesRail(canvas, player, catR, s);
-        DrawBuildingGrid(canvas, player, gridR, s);
+        if (_listView) DrawBuildingList(canvas, player, itemsR, s);
+        else DrawBuildingGrid(canvas, player, itemsR, s);
+    }
+
+    /// <summary>
+    /// Draws a compact forged icon button switching between the dense vertical list view and the icon grid view.
+    /// </summary>
+    static bool DrawViewModeButton(KitCanvas canvas, ulong id, UiRect r, bool listIcon, bool selected, string tooltip, float s)
+    {
+        var t = canvas.Tokens;
+        var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(id, r, selected: selected, danger: false, disabled: false,
+            tooltip: tooltip);
+        var col = selected ? t.BrassLight : hovered ? t.PaperLight : textCol;
+
+        float cx = drawR.X + drawR.Width * 0.5f;
+        float cy = drawR.Y + drawR.Height * 0.5f;
+        if (listIcon)
+        {
+            float left = cx - 6f * s;
+            float dot = 2.4f * s;
+            float barX = left + dot + 2.2f * s;
+            float barW = 7.6f * s;
+            float barH = 2.0f * s;
+            for (int row = -1; row <= 1; row++)
+            {
+                float y = cy + row * 4.2f * s;
+                canvas.Renderer.Rect(new UiRect(left, y - dot * 0.5f, dot, dot), col, 0.7f * s);
+                canvas.Renderer.Rect(new UiRect(barX, y - barH * 0.5f, barW, barH), col, 0.7f * s);
+            }
+        }
+        else
+        {
+            float sq = 4.6f * s;
+            float g = 2.4f * s;
+            float x0 = cx - sq - g * 0.5f;
+            float y0 = cy - sq - g * 0.5f;
+            for (int ry = 0; ry < 2; ry++)
+            {
+                for (int rx = 0; rx < 2; rx++)
+                {
+                    canvas.Renderer.Rect(new UiRect(x0 + rx * (sq + g), y0 + ry * (sq + g), sq, sq), col, 1.0f * s);
+                }
+            }
+        }
+
+        return clicked;
     }
 
     /// <summary>
@@ -462,17 +528,17 @@ internal sealed class MeitouBuildWindow
 
         var categories = player.Build.BuildCategories();
         string? current = player.Build.CurrentCategory();
-        float pad = 4f * s;
-        float rowH = 24f * s;
+        float pad = 3f * s;
+        float rowH = 20f * s;
         float contentH = categories.Count * rowH + pad * 2f;
-        float scroll = canvas.Input.Scroll(IdCatScroll, r, contentH, stepPx: rowH * 2f);
+        float scroll = canvas.Input.Scroll(IdCatScroll, r, contentH, stepPx: rowH * 2.5f, barPadY: 4f * s, barHitW: 14f * s);
 
         var clipR = new UiRect(r.X + 1f, r.Y + 1f, r.Width - 2f, r.Height - 2f);
         canvas.Renderer.PushClip(clipR);
 
-        float scrollTrackW = contentH > r.Height ? 6f * s : 0f;
+        float scrollTrackW = contentH > r.Height + 1f ? 9f * s : 0f;
         float rowW = r.Width - pad * 2f - scrollTrackW;
-        float px = 12f * s;
+        float px = 11.5f * s;
         float lh = canvas.Renderer.LineHeight(px);
 
         for (int i = 0; i < categories.Count; i++)
@@ -482,34 +548,155 @@ internal sealed class MeitouBuildWindow
 
             string cat = categories[i];
             bool selected = string.Equals(cat, current, StringComparison.Ordinal);
-            var rowR = new UiRect(r.X + pad, ry, rowW, rowH - 2f * s);
+            var rowR = new UiRect(r.X + pad, ry, rowW, rowH - 1.5f * s);
             var (hov, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x7200u, i), rowR, null, focusable: false);
 
             if (selected)
             {
-                canvas.Renderer.GradientRect(rowR, t.Brass with { W = 0.42f }, t.Brass with { W = 0.16f }, 4f * s);
-                canvas.Renderer.Rect(rowR, Vector4.Zero, 4f * s, t.BrassLight with { W = 0.45f }, 1f * s);
-                canvas.Renderer.Rect(new UiRect(rowR.X, rowR.Y + 3f * s, 2.5f * s, rowR.Height - 6f * s), t.BrassLight, 1.2f * s);
+                canvas.Renderer.GradientRect(rowR, t.Brass with { W = 0.42f }, t.Brass with { W = 0.16f }, 3.5f * s);
+                canvas.Renderer.Rect(rowR, Vector4.Zero, 3.5f * s, t.BrassLight with { W = 0.45f }, 1f * s);
+                canvas.Renderer.Rect(new UiRect(rowR.X, rowR.Y + 2.5f * s, 2.5f * s, rowR.Height - 5f * s), t.BrassLight, 1.2f * s);
             }
             else if (hov)
             {
-                canvas.Renderer.Rect(rowR, t.Main with { W = 0.10f }, 4f * s);
+                canvas.Renderer.Rect(rowR, t.Main with { W = 0.10f }, 3.5f * s);
             }
 
             string shown = player.Build.ShownCategory(cat);
-            string fitted = canvas.Renderer.FitText(shown, rowW - 14f * s, px);
-            canvas.Renderer.DrawText(fitted, rowR.X + 9f * s, rowR.Y + (rowR.Height - lh) * 0.5f, px,
+            string fitted = canvas.Renderer.FitText(shown, rowW - 12f * s, px);
+            canvas.Renderer.DrawText(fitted, rowR.X + 8f * s, rowR.Y + (rowR.Height - lh) * 0.5f, px,
                 selected || hov ? t.PaperLight : t.Main);
 
             if (clicked) player.Build.SelectCategory(cat);
         }
 
         canvas.Renderer.PopClip();
-        DrawScrollbar(canvas, r, scroll, contentH, s);
+        canvas.Scrollbar(IdCatScroll, r, contentH, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>
-    /// Draws the 4-column scrollable Building/Furniture icon tile grid inside a recessed well.
+    /// Draws the dense single-file vertical Building/Furniture list inside a recessed well: building icon on the left, title (and optional variant
+    /// badge) on the right, and compact material icons with quantities directly below the title.
+    /// </summary>
+    void DrawBuildingList(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        var t = canvas.Tokens;
+        canvas.Well(r, 5f);
+
+        var groups = player.Build.BuildGroups();
+        if (groups.Count == 0)
+        {
+            string empty = player.Build.CurrentCategory() is null ? Loc.Tr("Categories") : Loc.Tr("Nothing");
+            canvas.DrawCenteredText(empty, r, 12f * s, t.GreyedBright);
+            return;
+        }
+
+        int selectedIdx = player.Build.CurrentGroupIndex;
+        float pad = 4f * s;
+        float gap = 3f * s;
+        float rowH = 38f * s;
+        float contentH = pad * 2f + groups.Count * rowH + Math.Max(0, groups.Count - 1) * gap;
+        float scroll = canvas.Input.Scroll(IdGridScroll, r, contentH, stepPx: rowH * 2f, barPadY: 4f * s, barHitW: 14f * s);
+
+        var clipR = new UiRect(r.X + 1f, r.Y + 1f, r.Width - 2f, r.Height - 2f);
+        canvas.Renderer.PushClip(clipR);
+
+        float scrollReserve = contentH > r.Height + 1f ? 9f * s : 0f;
+        float rowW = r.Width - pad * 2f - scrollReserve;
+        float titlePx = 12f * s;
+        float titleH = canvas.Renderer.LineHeight(titlePx);
+        float qtyPx = 10f * s;
+        float qtyH = canvas.Renderer.LineHeight(qtyPx);
+        float badgePx = 9f * s;
+        float iconSize = 30f * s;
+
+        for (int i = 0; i < groups.Count; i++)
+        {
+            float ry = r.Y + pad + i * (rowH + gap) - scroll;
+            if (ry + rowH < r.Y || ry > r.Y + r.Height) continue;
+
+            var group = groups[i];
+            bool selected = i == selectedIdx;
+            var rowR = new UiRect(r.X + pad, ry, rowW, rowH);
+            string shownName = BuildMode.ShownGroup(group);
+            var (hov, _, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x7300u, i), rowR, shownName, focusable: false);
+
+            if (selected)
+            {
+                canvas.Renderer.GradientRect(rowR, t.Brass with { W = 0.36f }, t.Brass with { W = 0.14f }, 4f * s);
+                canvas.Renderer.Rect(rowR, Vector4.Zero, 4f * s, t.BrassLight with { W = 0.65f }, 1.2f * s);
+                canvas.Renderer.Rect(new UiRect(rowR.X, rowR.Y + 3f * s, 2.5f * s, rowR.Height - 6f * s), t.BrassLight, 1.2f * s);
+            }
+            else if (hov)
+            {
+                canvas.Renderer.GradientRect(rowR, UiTokens.Rgba(44, 36, 30, 0.90f), UiTokens.Rgba(20, 16, 14, 0.90f), 4f * s);
+                canvas.Renderer.Rect(rowR, Vector4.Zero, 4f * s, t.Main with { W = 0.35f }, 1f * s);
+            }
+            else
+            {
+                canvas.Renderer.Rect(rowR, UiTokens.Rgba(22, 18, 15, 0.72f), 4f * s, t.PlateRimSoft, 0.8f * s);
+            }
+
+            // Building icon on the left.
+            var previewMember = selected && player.Build.CurrentBuilding() is { } cur ? cur : group.Default;
+            var iconR = new UiRect(rowR.X + 5f * s, rowR.Y + (rowR.Height - iconSize) * 0.5f, iconSize, iconSize);
+            DrawBuildingIcon(canvas, player, previewMember, iconR, s);
+
+            // Right column: title on top, inline material icons + quantities underneath.
+            float textX = iconR.X + iconR.Width + 8f * s;
+            float textRight = rowR.X + rowR.Width - 6f * s;
+            float badgeReserve = 0f;
+            if (group.Members.Count > 1)
+            {
+                string badge = "x" + group.Members.Count.ToString(CultureInfo.InvariantCulture);
+                float bw = MathF.Max(19f * s, canvas.Renderer.MeasureText(badge, badgePx) + 7f * s);
+                float bh = 13.5f * s;
+                var badgeR = new UiRect(textRight - bw, rowR.Y + 4f * s, bw, bh);
+                canvas.Renderer.Rect(badgeR, UiTokens.Rgba(16, 13, 11, 0.90f), 3f * s, t.BrassLight with { W = 0.45f }, 0.9f * s);
+                canvas.DrawCenteredText(badge, badgeR, badgePx, t.BrassLight);
+                badgeReserve = bw + 6f * s;
+            }
+
+            float titleMaxW = MathF.Max(20f * s, textRight - textX - badgeReserve);
+            string fitted = canvas.Renderer.FitText(shownName, titleMaxW, titlePx);
+            float titleY = rowR.Y + 4f * s;
+            canvas.Renderer.DrawText(fitted, textX, titleY, titlePx, selected || hov ? t.PaperLight : t.Main);
+
+            // Inline material icons + counts directly below the title.
+            float matIconMaxW = 19f * s;
+            float matIconMaxH = 14f * s;
+            float matY = MathF.Max(titleY + titleH + 1f * s, rowR.Y + rowR.Height - matIconMaxH - 3f * s);
+            if (previewMember.Materials.Count == 0)
+            {
+                canvas.Renderer.DrawText(Loc.Tr("Nothing"), textX, matY + (matIconMaxH - qtyH) * 0.5f, qtyPx, t.GreyedBright);
+            }
+            else
+            {
+                float mx = textX;
+                var qtyCol = selected || hov ? t.PaperLight : t.GreyedBright;
+                foreach (var mat in previewMember.Materials)
+                {
+                    string qty = "x" + mat.Required.ToString("0.##", CultureInfo.InvariantCulture);
+                    float qw = canvas.Renderer.MeasureText(qty, qtyPx);
+                    if (mx + matIconMaxW + 3f * s + qw > textRight + 1f) break;
+
+                    var matIconR = new UiRect(mx, matY, matIconMaxW, matIconMaxH);
+                    DrawTinyMaterialIcon(canvas, player, mat.Item, matIconR);
+                    mx += matIconMaxW + 3f * s;
+                    canvas.Renderer.DrawText(qty, mx, matY + (matIconMaxH - qtyH) * 0.5f, qtyPx, qtyCol);
+                    mx += qw + 9f * s;
+                }
+            }
+
+            if (clicked) player.Build.SelectGroup(i);
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(IdGridScroll, r, contentH, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Draws the dense 5-column scrollable Building/Furniture icon tile grid inside a recessed well.
     /// </summary>
     void DrawBuildingGrid(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
@@ -520,27 +707,27 @@ internal sealed class MeitouBuildWindow
         if (groups.Count == 0)
         {
             string empty = player.Build.CurrentCategory() is null ? Loc.Tr("Categories") : Loc.Tr("Nothing");
-            canvas.DrawCenteredText(empty, r, 12.5f * s, t.GreyedBright);
+            canvas.DrawCenteredText(empty, r, 12f * s, t.GreyedBright);
             return;
         }
 
         int selectedIdx = player.Build.CurrentGroupIndex;
-        float pad = 6f * s;
-        float gap = 6f * s;
-        float scrollReserve = 8f * s;
+        float pad = 4f * s;
+        float gap = 4f * s;
+        float scrollReserve = 9f * s;
         float tileW = (r.Width - pad * 2f - scrollReserve - gap * (GridColumns - 1)) / GridColumns;
-        float tileH = tileW + 10f * s;
+        float tileH = tileW + 6f * s;
 
         int rows = (groups.Count + GridColumns - 1) / GridColumns;
         float contentH = pad * 2f + rows * tileH + Math.Max(0, rows - 1) * gap;
-        float scroll = canvas.Input.Scroll(IdGridScroll, r, contentH, stepPx: tileH * 0.85f);
+        float scroll = canvas.Input.Scroll(IdGridScroll, r, contentH, stepPx: tileH * 0.9f, barPadY: 4f * s, barHitW: 14f * s);
 
         var clipR = new UiRect(r.X + 1f, r.Y + 1f, r.Width - 2f, r.Height - 2f);
         canvas.Renderer.PushClip(clipR);
 
-        float labelPx = 10.5f * s;
+        float labelPx = 10f * s;
         float labelH = canvas.Renderer.LineHeight(labelPx);
-        float badgePx = 9f * s;
+        float badgePx = 8.5f * s;
 
         for (int i = 0; i < groups.Count; i++)
         {
@@ -560,12 +747,12 @@ internal sealed class MeitouBuildWindow
             var bgTop = selected ? t.Brass with { W = 0.36f } : hov ? UiTokens.Rgba(44, 36, 30, 0.92f) : UiTokens.Rgba(26, 21, 18, 0.88f);
             var bgBot = selected ? t.Brass with { W = 0.14f } : UiTokens.Rgba(14, 11, 10, 0.92f);
             var rim = selected ? t.BrassLight : hov ? t.Main with { W = 0.42f } : t.PlateRimSoft;
-            canvas.Renderer.GradientRect(tileR, bgTop, bgBot, 5f * s);
-            canvas.Renderer.Rect(tileR, Vector4.Zero, 5f * s, rim, (selected ? 1.4f : 1f) * s);
+            canvas.Renderer.GradientRect(tileR, bgTop, bgBot, 4f * s);
+            canvas.Renderer.Rect(tileR, Vector4.Zero, 4f * s, rim, (selected ? 1.3f : 0.9f) * s);
 
             // Building/furniture icon centered in the upper square of the tile.
-            float iconSize = MathF.Min(tileW - 14f * s, tileH - labelH - 12f * s);
-            var iconR = new UiRect(tx + (tileW - iconSize) * 0.5f, ty + 5f * s, iconSize, iconSize);
+            float iconSize = MathF.Min(tileW - 10f * s, tileH - labelH - 9f * s);
+            var iconR = new UiRect(tx + (tileW - iconSize) * 0.5f, ty + 4f * s, iconSize, iconSize);
             var previewMember = selected && player.Build.CurrentBuilding() is { } cur ? cur : group.Default;
             DrawBuildingIcon(canvas, player, previewMember, iconR, s);
 
@@ -573,23 +760,23 @@ internal sealed class MeitouBuildWindow
             if (group.Members.Count > 1)
             {
                 string badge = "x" + group.Members.Count.ToString(CultureInfo.InvariantCulture);
-                float bw = MathF.Max(19f * s, canvas.Renderer.MeasureText(badge, badgePx) + 7f * s);
-                float bh = 14f * s;
-                var badgeR = new UiRect(tileR.X + tileR.Width - bw - 3f * s, tileR.Y + 3f * s, bw, bh);
+                float bw = MathF.Max(17f * s, canvas.Renderer.MeasureText(badge, badgePx) + 6f * s);
+                float bh = 13f * s;
+                var badgeR = new UiRect(tileR.X + tileR.Width - bw - 2.5f * s, tileR.Y + 2.5f * s, bw, bh);
                 canvas.Renderer.Rect(badgeR, UiTokens.Rgba(16, 13, 11, 0.90f), 3f * s, t.BrassLight with { W = 0.45f }, 0.9f * s);
                 canvas.DrawCenteredText(badge, badgeR, badgePx, t.BrassLight);
             }
 
             // Fitted 1-line label along tile bottom.
-            string fitted = canvas.Renderer.FitText(shownName, tileW - 8f * s, labelPx);
-            var lblR = new UiRect(tx + 4f * s, tileR.Y + tileR.Height - labelH - 4f * s, tileW - 8f * s, labelH);
+            string fitted = canvas.Renderer.FitText(shownName, tileW - 6f * s, labelPx);
+            var lblR = new UiRect(tx + 3f * s, tileR.Y + tileR.Height - labelH - 3f * s, tileW - 6f * s, labelH);
             canvas.DrawCenteredText(fitted, lblR, labelPx, selected || hov ? t.PaperLight : t.Main);
 
             if (clicked) player.Build.SelectGroup(i);
         }
 
         canvas.Renderer.PopClip();
-        DrawScrollbar(canvas, r, scroll, contentH, s);
+        canvas.Scrollbar(IdGridScroll, r, contentH, insetRight: 3f, padY: 4f);
     }
 
     #endregion
@@ -606,16 +793,16 @@ internal sealed class MeitouBuildWindow
         if (interactive) canvas.Input.RegisterOverlayHitArea(r);
         canvas.Plate(r, canvas.Tokens.RadiusCard, tileOffset: new Vector2(-210f, -60f));
 
-        float pad = 12f * s;
+        float pad = 9f * s;
         float innerW = r.Width - pad * 2f;
         float y = r.Y + pad;
 
         // Header: building name + optional variant stepper (< 2 / 3 >).
         var group = player.Build.CurrentGroup();
         bool hasVariants = group is { Members.Count: > 1 };
-        float stepperW = hasVariants ? 88f * s : 0f;
-        float titlePx = 16f * s;
-        float headH = 24f * s;
+        float stepperW = hasVariants ? 84f * s : 0f;
+        float titlePx = 15f * s;
+        float headH = 22f * s;
         string shownName = ShownText.Record(building.Id, building.Name);
         string fittedTitle = canvas.Renderer.FitText(shownName, innerW - stepperW - (hasVariants ? 6f * s : 0f), titlePx);
         canvas.Renderer.DrawText(fittedTitle, r.X + pad, y + (headH - canvas.Renderer.LineHeight(titlePx)) * 0.5f, titlePx, t.PaperLight);
@@ -626,22 +813,22 @@ internal sealed class MeitouBuildWindow
             DrawVariantStepper(canvas, player, new UiRect(r.X + r.Width - pad - stepperW, y, stepperW, headH), idx, group.Members.Count, s);
         }
 
-        y += headH + 8f * s;
+        y += headH + 6f * s;
         canvas.Rule(r.X + pad, y, innerW, soft: true);
-        y += 8f * s;
+        y += 6f * s;
 
         // Recessed Materials & Stats well (with borderless aspect-preserved material item icons).
-        float matRowH = 32f * s;
+        float matRowH = 26f * s;
         int matCount = Math.Max(1, building.Materials.Count);
-        float timeRowH = 22f * s;
-        float statsPad = 8f * s;
+        float timeRowH = 20f * s;
+        float statsPad = 6f * s;
         float statsH = statsPad * 2f + matCount * matRowH + timeRowH + 4f * s;
         float maxStatsH = (r.Y + r.Height - y - pad) * 0.62f;
         statsH = MathF.Min(statsH, maxStatsH);
 
         var statsR = new UiRect(r.X + pad, y, innerW, statsH);
         DrawMaterialsAndStats(canvas, player, building, statsR, s);
-        y = statsR.Y + statsR.Height + 8f * s;
+        y = statsR.Y + statsR.Height + 6f * s;
 
         // Recessed scrollable Description well.
         float descH = r.Y + r.Height - y - pad;
@@ -675,11 +862,11 @@ internal sealed class MeitouBuildWindow
         var t = canvas.Tokens;
         canvas.Well(r, 5f);
 
-        float pad = 8f * s;
-        float rowH = 32f * s;
-        float iconMaxW = 42f * s;
-        float iconMaxH = 28f * s;
-        float px = 12f * s;
+        float pad = 6f * s;
+        float rowH = 26f * s;
+        float iconMaxW = 36f * s;
+        float iconMaxH = 22f * s;
+        float px = 11.5f * s;
         float lh = canvas.Renderer.LineHeight(px);
         float y = r.Y + pad;
 
@@ -737,9 +924,9 @@ internal sealed class MeitouBuildWindow
         float pad = 8f * s;
         float px = 11.5f * s;
         float lineH = canvas.Renderer.LineHeight(px) + 1.5f * s;
-        var lines = canvas.Renderer.WrapText(description, r.Width - pad * 2f - 6f * s, px);
+        var lines = canvas.Renderer.WrapText(description, r.Width - pad * 2f - 8f * s, px);
         float contentH = lines.Count * lineH + pad * 2f;
-        float scroll = canvas.Input.Scroll(IdDescScroll, r, contentH, stepPx: lineH * 2f);
+        float scroll = canvas.Input.Scroll(IdDescScroll, r, contentH, stepPx: lineH * 2f, barPadY: 5f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(new UiRect(r.X + 1f, r.Y + 1f, r.Width - 2f, r.Height - 2f));
         for (int i = 0; i < lines.Count; i++)
@@ -749,7 +936,7 @@ internal sealed class MeitouBuildWindow
             canvas.Renderer.DrawText(lines[i], r.X + pad, ly, px, t.Main);
         }
         canvas.Renderer.PopClip();
-        DrawScrollbar(canvas, r, scroll, contentH, s);
+        canvas.Scrollbar(IdDescScroll, r, contentH, insetRight: 3f, padY: 5f);
     }
 
     #endregion
@@ -808,24 +995,67 @@ internal sealed class MeitouBuildWindow
 
         y += cfmH + 8f * s;
 
-        // Row 4: Forged UNDO + CLOSE buttons.
+        // Row 4: Forged UNDO (Ctrl+Z), REDO (Ctrl+Y), and CLOSE buttons.
         float secH = 31f * s;
+        float secGap = 6f * s;
+        float closeW = 78f * s;
+        float histW = (innerW - closeW - secGap * 2f) * 0.5f;
         bool canUndo = player.Build.CanUndo;
-        if (canvas.ForgedButton(IdUndo, new UiRect(x, y, halfW, secH), Loc.Tr("Undo"), disabled: !canUndo, fontSize: 12f, uppercase: true))
+        bool canRedo = player.Build.CanRedo;
+        if (DrawShortcutButton(canvas, IdUndo, new UiRect(x, y, histW, secH), Loc.Tr("Undo"), "Ctrl+Z", !canUndo, Loc.Tr("Undo (Ctrl+Z)"), s))
             player.Build.BuildUndo();
-        if (canvas.ForgedButton(IdClose, new UiRect(x + halfW + 8f * s, y, halfW, secH), Loc.Tr("Close"), fontSize: 12f, uppercase: true))
+        if (DrawShortcutButton(canvas, IdRedo, new UiRect(x + histW + secGap, y, histW, secH), Loc.Tr("Redo"), "Ctrl+Y", !canRedo,
+            Loc.Tr("Redo (Ctrl+Y)"), s))
+        {
+            player.Build.BuildRedo();
+        }
+
+        if (canvas.ForgedButton(IdClose, new UiRect(x + (histW + secGap) * 2f, y, closeW, secH), Loc.Tr("Close"), fontSize: 11.5f, uppercase: true))
             player.Build.SetBuildMode(false);
 
-        y += secH + 9f * s;
+        y += secH + 8f * s;
         canvas.Rule(x, y, innerW, soft: true);
 
-        // Row 5: Compact 1-line controls hint (guides the player when Gizmo mode is enabled with nothing selected yet).
-        var hintR = new UiRect(x, y + 3f * s, innerW, r.Y + r.Height - y - 5f * s);
-        string rawHint = gizmo.GizmoMode && !gizmo.HasSelection
+        // Row 5: Compact 2-line controls & shortcuts hint (click-drag rotation, keyboard nudges, and Ctrl+Z / Ctrl+Y).
+        float hintTop = y + 4f * s;
+        float hintLineH = MathF.Max(14f * s, (r.Y + r.Height - hintTop - 5f * s) * 0.5f);
+        float hintPx = 10f * s;
+        bool gizmoPrompt = gizmo.GizmoMode && !gizmo.HasSelection;
+        string rawLine1 = gizmoPrompt
             ? Loc.Tr("Click a placed item to move")
-            : Loc.Tr("< > Rotate  |  + - Height  |  [ ] Slope  |  RMB Clear");
-        string hint = canvas.Renderer.FitText(rawHint, innerW, 10f * s);
-        canvas.DrawCenteredText(hint, hintR, 10f * s, gizmo.GizmoMode && !gizmo.HasSelection ? t.BrassLight : t.GreyedBright);
+            : Loc.Tr("Drag to rotate  |  < > Rotate  |  RMB Clear");
+        string rawLine2 = Loc.Tr("+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y");
+        canvas.DrawCenteredText(canvas.Renderer.FitText(rawLine1, innerW, hintPx), new UiRect(x, hintTop, innerW, hintLineH), hintPx,
+            gizmoPrompt ? t.BrassLight : t.GreyedBright);
+        canvas.DrawCenteredText(canvas.Renderer.FitText(rawLine2, innerW, hintPx), new UiRect(x, hintTop + hintLineH, innerW, hintLineH),
+            hintPx, t.GreyedBright);
+    }
+
+    /// <summary>
+    /// Draws a forged action button paired with an inline keyboard shortcut key chip (such as <c>Ctrl+Z</c> or <c>Ctrl+Y</c>).
+    /// </summary>
+    static bool DrawShortcutButton(KitCanvas canvas, ulong id, UiRect r, string label, string keyChip, bool disabled, string tooltip, float s)
+    {
+        var t = canvas.Tokens;
+        var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(id, r, selected: false, danger: false, disabled: disabled,
+            tooltip: tooltip);
+
+        float chipPx = 8f * s;
+        float chipW = MathF.Max(34f * s, canvas.Renderer.MeasureText(keyChip, chipPx) + 8f * s);
+        float chipH = 15f * s;
+        var chipR = new UiRect(drawR.X + drawR.Width - chipW - 5f * s, drawR.Y + (drawR.Height - chipH) * 0.5f, chipW, chipH);
+        var chipRim = disabled ? t.PlateRimSoft : hovered ? t.BrassLight with { W = 0.55f } : t.PlateRimSoft;
+        var chipInk = disabled ? t.GreyedBright with { W = 0.50f } : hovered ? t.BrassLight : t.GreyedBright;
+        canvas.Renderer.Rect(chipR, t.WellFill, 3f * s, chipRim, 0.9f * s);
+        canvas.DrawCenteredText(keyChip, chipR, chipPx, chipInk);
+
+        float lblX = drawR.X + 7f * s;
+        float lblW = MathF.Max(10f, chipR.X - lblX - 4f * s);
+        float px = 11f * s;
+        string fitted = canvas.Renderer.FitText(label, lblW, px, uppercase: true);
+        canvas.Renderer.DrawText(fitted, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
+            disabled ? textCol : hovered ? t.PaperLight : textCol, letterSpacing: 0.4f * s, uppercase: true);
+        return clicked;
     }
 
     /// <summary>
@@ -1278,6 +1508,59 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
+    /// Draws a subtle placement tooltip near the cursor explaining click-and-drag rotation, plus a live brass direction ray and angle badge while
+    /// actively drag-rotating a building.
+    /// </summary>
+    static void DrawPlacementRotateGuide(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates)
+    {
+        var build = player.Build;
+        if (!build.CanDragRotate || build.Ghost is not { } ghost) return;
+
+        var t = canvas.Tokens;
+        var ptr = canvas.Input.Pointer;
+
+        if (build.PlaceDragRotated && build.PlaceDragAnchor is { } anchor)
+        {
+            if (player.Project(anchor) is { } pivot2)
+            {
+                canvas.Renderer.Line(pivot2, ptr, 2f * s, t.BrassLight with { W = 0.78f });
+                float ringR = 7f * s;
+                canvas.Renderer.Rect(new UiRect(pivot2.X - ringR, pivot2.Y - ringR, ringR * 2f, ringR * 2f),
+                    GizmoCasing, ringR, t.BrassLight, 1.5f * s);
+            }
+
+            int deg = (int)MathF.Round(build.GhostYawDegrees) % 360;
+            string dragLabel = Loc.Tr("Release to place  |  {1}°", deg);
+            DrawCursorHintPill(canvas, dragLabel, ptr, viewportW, viewportH, s, highlight: true);
+            return;
+        }
+
+        if (pointerOverPlates || build.PlaceDragging || ghost.Failure != PlacementFailure.None) return;
+        if (!string.IsNullOrEmpty(canvas.Input.HoveredTooltip)) return;
+
+        DrawCursorHintPill(canvas, Loc.Tr("Click to place  |  Drag to rotate"), ptr, viewportW, viewportH, s, highlight: false);
+    }
+
+    /// <summary>
+    /// Draws a compact non-blocking floating tooltip pill offset cleanly below-right of <paramref name="pointer"/>.
+    /// </summary>
+    static void DrawCursorHintPill(KitCanvas canvas, string text, Vector2 pointer, float viewportW, float viewportH, float s, bool highlight)
+    {
+        var t = canvas.Tokens;
+        float px = 10.5f * s;
+        float pw = canvas.Renderer.MeasureText(text, px) + 18f * s;
+        float ph = 22f * s;
+        float x = Math.Clamp(pointer.X + 18f * s, 10f, viewportW - pw - 10f);
+        float y = Math.Clamp(pointer.Y + 22f * s, 10f, viewportH - ph - 10f);
+        var pillR = new UiRect(x, y, pw, ph);
+
+        canvas.Plate(pillR, 5f, dropShadow: true);
+        var rim = highlight ? t.BrassLight with { W = 0.72f } : t.PlateRim with { W = 0.50f };
+        canvas.Renderer.Rect(pillR, Vector4.Zero, 5f * s, rim, 1f * s);
+        canvas.DrawCenteredText(text, pillR, px, highlight ? t.PaperLight : t.Main);
+    }
+
+    /// <summary>
     /// Returns the projected gizmo axis closest to <paramref name="mouse"/> within <see cref="_gizmoHitRadius"/>, or <see cref="GizmoAxis.None"/>.
     /// </summary>
     GizmoAxis HitTestGizmo(Vector2 mouse)
@@ -1363,25 +1646,6 @@ internal sealed class MeitouBuildWindow
         float cy = r.Y + r.Height * 0.5f;
         renderer.Line(new Vector2(cx - halfArm, cy - halfArm), new Vector2(cx + halfArm, cy + halfArm), thickness, colour);
         renderer.Line(new Vector2(cx + halfArm, cy - halfArm), new Vector2(cx - halfArm, cy + halfArm), thickness, colour);
-    }
-
-    /// <summary>
-    /// Draws a slim scrollbar thumb along the right edge of a scrollable well when <paramref name="contentH"/> exceeds the well height.
-    /// </summary>
-    static void DrawScrollbar(KitCanvas canvas, UiRect r, float scroll, float contentH, float s)
-    {
-        if (contentH <= r.Height + 1f) return;
-
-        float trackPad = 5f * s;
-        float trackH = r.Height - trackPad * 2f;
-        float trackW = 3f * s;
-        float trackX = r.X + r.Width - trackW - 3f * s;
-        float thumbH = MathF.Max(18f * s, trackH * (r.Height / contentH));
-        float maxScroll = MathF.Max(1f, contentH - r.Height);
-        float thumbY = r.Y + trackPad + (trackH - thumbH) * (scroll / maxScroll);
-
-        canvas.Renderer.Rect(new UiRect(trackX, r.Y + trackPad, trackW, trackH), canvas.Tokens.Main with { W = 0.08f }, trackW * 0.5f);
-        canvas.Renderer.Rect(new UiRect(trackX, thumbY, trackW, thumbH), canvas.Tokens.PlateRim with { W = 0.45f }, trackW * 0.5f);
     }
 
     /// <summary>

@@ -1257,6 +1257,24 @@ msgstr "ゲーム内時間"
 msgid "Gear sway"
 msgstr "装備の揺れ"
 
+msgid "Big head mode"
+msgstr "ビッグヘッドモード"
+
+msgid "big heads"
+msgstr "大きな頭"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "クラシックなアーケード風ビッグヘッドモード：すべてのキャラクター（人間・カスタム種族・動物）の頭部（顎・髪・髭・兜・頭部装備を含む）を首関節を中心に拡大します（描画のみ、デフォルトは無効）"
+
+msgid "Bobblehead wobble"
+msgstr "ボブルヘッド揺れ"
+
+msgid "spring wobble"
+msgstr "バネ揺れ"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "ビッグヘッドモード用のバネ減衰揺れオプション：移動・旋回・戦闘に応じて頭部が揺れ、ゲーム時間で進行し一時停止で正確に止まります（描画のみ、デフォルトは無効）"
+
 msgid "German"
 msgstr "ドイツ語"
 
@@ -7100,20 +7118,29 @@ msgstr "{1} 件選択中"
 msgid "{1} starts"
 msgstr "{1} 件の開始シナリオ"
 
-msgid "Big head mode"
-msgstr "ビッグヘッドモード"
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - 高さ  |  [ ] 傾き  |  Ctrl+Z / Ctrl+Y"
 
-msgid "big heads"
-msgstr "大きな頭"
+msgid "Click to place  |  Drag to rotate"
+msgstr "クリックで配置  |  ドラッグで回転"
 
-msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
-msgstr "クラシックなアーケード風ビッグヘッドモード：すべてのキャラクター（人間・カスタム種族・動物）の頭部（顎・髪・髭・兜・頭部装備を含む）を首関節を中心に拡大します（描画のみ、デフォルトは無効）"
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "ドラッグで回転  |  < > 回転  |  右クリック 解除"
 
-msgid "Bobblehead wobble"
-msgstr "ボブルヘッド揺れ"
+msgid "Redo"
+msgstr "やり直し"
 
-msgid "spring wobble"
-msgstr "バネ揺れ"
+msgid "Redo (Ctrl+Y)"
+msgstr "やり直し (Ctrl+Y)"
 
-msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
-msgstr "ビッグヘッドモード用のバネ減衰揺れオプション：移動・旋回・戦闘に応じて頭部が揺れ、ゲーム時間で進行し一時停止で正確に止まります（描画のみ、デフォルトは無効）"
+msgid "Release to place  |  {1}°"
+msgstr "離して配置  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "元に戻す (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "グリッド表示"
+
+msgid "List view"
+msgstr "リスト表示"

@@ -30,7 +30,7 @@ sealed class UseNodeMarkers
     internal static void AddHeld(BuildServices host, string record, Matrix4x4 world, List<WorldObjectRenderer.GhostDraw> draws)
     {
         var markers = host.UseNodeMarkers(record);
-        if (markers.Count > 0) draws.Add(new(markers, world, WorldObjectRenderer.GhostState.Valid));
+        if (markers.Count > 0) draws.Add(new(markers, world, WorldObjectRenderer.GhostState.UseNode));
     }
 
     /// <summary>
@@ -44,7 +44,7 @@ sealed class UseNodeMarkers
         foreach (var ghost in queue)
         {
             if (_shown.TryGetValue(ghost, out var shown) && shown.Count > 0)
-                draws.Add(new(shown, BuildMode.World(ghost.Position, ghost.Rotation), WorldObjectRenderer.GhostState.Valid));
+                draws.Add(new(shown, BuildMode.World(ghost.Position, ghost.Rotation), WorldObjectRenderer.GhostState.UseNode));
         }
     }
 

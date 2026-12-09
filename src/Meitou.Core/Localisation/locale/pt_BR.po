@@ -2935,6 +2935,24 @@ msgstr "lâminas, armadura, roupas"
 msgid "Gear sway"
 msgstr "Balanço do equipamento"
 
+msgid "Big head mode"
+msgstr "Modo cabeça grande"
+
+msgid "big heads"
+msgstr "cabeças grandes"
+
+msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
+msgstr "modo cabeça grande clássico de arcade: aumenta a cabeça de todos os personagens (humanos, raças personalizadas e animais), incluindo mandíbula, cabelo, barba, capacetes e itens presos à cabeça, a partir da articulação do pescoço (apenas visual; desligado por padrão)"
+
+msgid "Bobblehead wobble"
+msgstr "Balanço bobblehead"
+
+msgid "spring wobble"
+msgstr "balanço com mola"
+
+msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
+msgstr "balanço com mola opcional para o modo cabeça grande: as cabeças balançam com movimento, giros e combate, calculado no tempo de jogo e pausado junto com o jogo (apenas visual; desligado por padrão)"
+
 msgid "Soft grazing sun"
 msgstr "Sol rasante suave"
 
@@ -7527,20 +7545,29 @@ msgstr "{1} selecionado(s)"
 msgid "{1} starts"
 msgstr "{1} inícios"
 
-msgid "Big head mode"
-msgstr "Modo cabeça grande"
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - Altura  |  [ ] Inclinação  |  Ctrl+Z / Ctrl+Y"
 
-msgid "big heads"
-msgstr "cabeças grandes"
+msgid "Click to place  |  Drag to rotate"
+msgstr "Clique para colocar  |  Arraste para girar"
 
-msgid "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, helmets and head-attached gear, around the neck-head joint (drawing only; off by default)"
-msgstr "modo cabeça grande clássico de arcade: aumenta a cabeça de todos os personagens (humanos, raças personalizadas e animais), incluindo mandíbula, cabelo, barba, capacetes e itens presos à cabeça, a partir da articulação do pescoço (apenas visual; desligado por padrão)"
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "Arraste para girar  |  < > Girar  |  Botão dir. Limpar"
 
-msgid "Bobblehead wobble"
-msgstr "Balanço bobblehead"
+msgid "Redo"
+msgstr "Refazer"
 
-msgid "spring wobble"
-msgstr "balanço com mola"
+msgid "Redo (Ctrl+Y)"
+msgstr "Refazer (Ctrl+Y)"
 
-msgid "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time and paused cleanly with the game (drawing only; off by default)"
-msgstr "balanço com mola opcional para o modo cabeça grande: as cabeças balançam com movimento, giros e combate, calculado no tempo de jogo e pausado junto com o jogo (apenas visual; desligado por padrão)"
+msgid "Release to place  |  {1}°"
+msgstr "Solte para colocar  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Desfazer (Ctrl+Z)"
+
+msgid "Grid view"
+msgstr "Visualização em grade"
+
+msgid "List view"
+msgstr "Visualização em lista"
