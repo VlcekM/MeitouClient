@@ -31,25 +31,36 @@ public sealed class BuildMenu(IReadOnlyList<BuildingBuildData> catalog)
     public IReadOnlyList<BuildingBuildData> Catalog { get; } = catalog;
 
     /// <summary>
-    /// The first building of <see cref="Catalog"/> in each category, made on first use.
+    /// <see cref="Catalog"/> partitioned by category in catalog order, made on first use so <see cref="Groups"/> and <see cref="FirstOfCategory"/>
+    /// share one index instead of rescanning the whole catalog.
     /// </summary>
-    Dictionary<string, string>? _firstOfCategory;
+    Dictionary<string, List<BuildingBuildData>>? _byCategory;
+
+    /// <summary>
+    /// Returns <see cref="_byCategory"/>, building it once on first use.
+    /// </summary>
+    Dictionary<string, List<BuildingBuildData>> ByCategory()
+    {
+        if (_byCategory is null)
+        {
+            var byCat = new Dictionary<string, List<BuildingBuildData>>(StringComparer.Ordinal);
+            foreach (var b in Catalog)
+            {
+                if (!byCat.TryGetValue(b.Category, out var list)) byCat[b.Category] = list = [];
+                list.Add(b);
+            }
+
+            _byCategory = byCat;
+        }
+
+        return _byCategory;
+    }
 
     /// <summary>
     /// The string id of the first building of <see cref="Catalog"/> in <paramref name="category"/>, the record the category's text is asked under
     /// (<see cref="BuildingBuildData.CategoryField"/>); null when none has it.
     /// </summary>
-    public string? FirstOfCategory(string category)
-    {
-        if (_firstOfCategory is null)
-        {
-            var first = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var b in Catalog) first.TryAdd(b.Category, b.Id);
-            _firstOfCategory = first;
-        }
-
-        return _firstOfCategory.GetValueOrDefault(category);
-    }
+    public string? FirstOfCategory(string category) => ByCategory().TryGetValue(category, out var list) ? list[0].Id : null;
 
     /// <summary>
     /// The categories with a member the set unlocks, by name in byte order (the original keeps them in a <c>std::map</c> of names,
@@ -64,11 +75,13 @@ public sealed class BuildMenu(IReadOnlyList<BuildingBuildData> catalog)
     /// (<c>FUN_1404e4210</c>, comparator <c>FUN_1404d6060</c>).
     /// </summary>
     public IReadOnlyList<BuildGroup> Groups(string category, IReadOnlySet<string> unlocked) =>
-        [.. Catalog
-            .Where(b => b.Category == category && unlocked.Contains(b.Id))
-            .GroupBy(b => b.Group, StringComparer.Ordinal)
-            .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new BuildGroup(g.Key, [.. g.Reverse().OrderByDescending(m => m.BuildMaterials)]))];
+        ByCategory().TryGetValue(category, out var entries)
+            ? [.. entries
+                .Where(b => unlocked.Contains(b.Id))
+                .GroupBy(b => b.Group, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => new BuildGroup(g.Key, [.. g.Reverse().OrderByDescending(m => m.BuildMaterials)]))]
+            : [];
 
     /// <summary>
     /// The hours the window estimates (<c>FUN_14055bf10</c>): the materials over the build speed, the same as an engineering 41.2 builder takes. The

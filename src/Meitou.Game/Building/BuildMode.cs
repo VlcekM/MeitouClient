@@ -416,26 +416,68 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// Cache key for the filtered build menu categories and per-category groups so repeated per-frame queries do not re-filter the whole catalog
+    /// while the menu, unlocked set, search filter, and shown-text revision are unchanged (#2268).
+    /// </summary>
+    readonly record struct MenuCacheKey(BuildMenu Menu, IReadOnlySet<string> Unlocked, int UnlockedCount, BuildMenuSearch Filter, bool LevelBuild,
+        int TextRevision);
+
+    MenuCacheKey? _menuCacheKey;
+    IReadOnlyList<string>? _cachedCategories;
+    readonly Dictionary<string, IReadOnlyList<BuildGroup>> _cachedShownGroups = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Ensures the build menu cache matches the current menu, unlocked set, search filter, and shown-text revision, clearing stale entries when any
+    /// change.
+    /// </summary>
+    bool EnsureMenuCache(out BuildMenu menu, out IReadOnlySet<string> unlocked)
+    {
+        if (Services is not { } host)
+        {
+            menu = null!;
+            unlocked = null!;
+            return false;
+        }
+
+        menu = host.Menu;
+        unlocked = Unlocked();
+        var key = new MenuCacheKey(menu, unlocked, unlocked.Count, Search.Filter, player.LevelEditorPanel.LevelBuild, ShownText.Revision);
+        if (_menuCacheKey != key)
+        {
+            _menuCacheKey = key;
+            _cachedCategories = null;
+            _cachedShownGroups.Clear();
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The menu's categories with something unlocked (sorted by name while the level editor builds) that the search keeps.
     /// </summary>
     internal IReadOnlyList<string> BuildCategories()
     {
-        if (Services?.Menu.Categories(Unlocked()) is not { } categories) return [];
+        if (!EnsureMenuCache(out var menu, out var unlocked)) return [];
+        if (_cachedCategories is not null) return _cachedCategories;
 
+        var categories = menu.Categories(unlocked);
         if (player.LevelEditorPanel.LevelBuild) categories = [.. categories.Order(StringComparer.Ordinal)];
-        return Search.Filter.Categories(categories, ShownCategory, AllGroups, ShownGroup, ShownMember);
+        return _cachedCategories = Search.Filter.Categories(categories, ShownCategory, c => menu.Groups(c, unlocked), ShownGroup, ShownMember);
     }
-
-    /// <summary>
-    /// Category <paramref name="category"/>'s groups with something unlocked, before the search.
-    /// </summary>
-    IReadOnlyList<BuildGroup> AllGroups(string category) => Services is { } host ? host.Menu.Groups(category, Unlocked()) : [];
 
     /// <summary>
     /// Category <paramref name="category"/>'s groups that the search keeps, matching members first (<see cref="BuildMenuSearch.Groups"/>).
     /// </summary>
-    IReadOnlyList<BuildGroup> ShownGroups(string category) =>
-        Search.Filter.Groups(AllGroups(category), Search.Filter.CategoryHit(ShownCategory(category)), ShownGroup, ShownMember);
+    IReadOnlyList<BuildGroup> ShownGroups(string category)
+    {
+        if (!EnsureMenuCache(out var menu, out var unlocked)) return [];
+        if (_cachedShownGroups.TryGetValue(category, out var cached)) return cached;
+
+        var groups = Search.Filter.Groups(menu.Groups(category, unlocked), Search.Filter.CategoryHit(ShownCategory(category)), ShownGroup,
+            ShownMember);
+        _cachedShownGroups[category] = groups;
+        return groups;
+    }
 
     /// <summary>
     /// The chosen category, or none until one is chosen or when it is no longer unlocked.
