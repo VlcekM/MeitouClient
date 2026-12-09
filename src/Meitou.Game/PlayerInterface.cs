@@ -1112,6 +1112,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     bool PressPassesHud(MouseButton button, Vector2 p)
     {
+        if (NativeFrontendDialogActive) return false;
         if (ContextMenuWindow.OpenMenu is not null) return true;
 
         return (button == MouseButton.Right || InventoryWindows.Held is not null) && PortraitBar.PortraitMemberAt(p) is not null;
@@ -1487,6 +1488,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             if (GroundItemPicks.LabelAt(p) == labelled) GroundItemPicks.LabelPickUp(labelled);
             return;
         }
+        if (button == MouseButton.Left && Build.BuildRelease()) return;
         if (button == MouseButton.Left)
         {
             WorldMap.MapPickUp(p);

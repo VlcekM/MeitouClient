@@ -64,12 +64,11 @@ sealed class TitleMenu(PlayerInterface player)
     ];
 
     /// <summary>
-    /// The Meitou menu's buttons below the card: widget, caption and icon crop in the UI atlas.
+    /// The Meitou menu's buttons below the card: widget, caption and icon crop in the UI atlas (Import game is merged into Load game).
     /// </summary>
     static readonly (string Widget, string Caption, UiRect Icon)[] MenuButtons =
     [
         ("NewGameButton", "NEW GAME", new(108, 88, 33, 37)), ("LoadGameButton", "LOAD GAME", new(222, 90, 32, 23)),
-        ("ImportGameButton", "IMPORT GAME", new(73, 88, 32, 32)),   // pic_PointerPickupItem
         ("OptionsButton", "OPTIONS", new(146, 88, 34, 37)), ("CreditsButton", "CREDITS", new(49, 0, 44, 36)),
         ("ExitButton", "EXIT", new(202, 126, 30, 36)),
     ];

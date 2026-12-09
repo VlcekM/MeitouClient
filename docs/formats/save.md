@@ -262,7 +262,10 @@ a loaded record; `bluff`, `climbing`, `doctor` and `tracking` are not written fo
   meitou-mods/character-ids.json  Meitou only: characters' lasting ids  (see Character ids)
   meitou-terrain.dat         Meitou only: terrain patches      (see Terrain patches)
   meitou-maps.dat            Meitou only: map patches          (see Map patches)
+  meitou-screenshot.png      Meitou only: save preview (<=640x360 PNG, ignored by original)
 ```
+
+Meitou's writable save root also supports real playthrough subfolders (directories without `quick.save`, scanned up to 4 levels deep by `SaveCatalog.Scan` / `SaveCatalog.ScanGroups`; temporary `_current*` and `*.old` folders are skipped).
 
 ### Mod data
 

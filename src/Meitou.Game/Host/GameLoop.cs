@@ -1879,10 +1879,11 @@ sealed class GameLoop(GameHost host)
         StageClock.UiPart(StageClock.UiLoading);
         if (!shot && !take && !feedbackShot) DrawPointer(size, pointer);
         StageClock.UiPart(StageClock.UiPointer);
+        host.Saves.ScreenshotCaptureAvailable = true;
         var finalPicture = Present(backbuffer, uiTarget, shot || take || feedbackShot);
         host.PlayBench.PlayBenchRendered(Stopwatch.GetElapsedTime(t0).TotalMilliseconds, _display.Context.Pipelines.LatePipelines);
         TallyFrame();
-        SavePictures(size, takeFile, shot, feedbackShot, finalPicture ?? backbuffer, topDown: finalPicture is not null);
+        SavePictures(size, takeFile, shot, feedbackShot, finalPicture ?? backbuffer, backbuffer, topDown: finalPicture is not null);
     }
 
     /// <summary>
@@ -2220,9 +2221,9 @@ sealed class GameLoop(GameHost host)
 
     /// <summary>
     /// The pictures asked of this frame: the cinema's take, the control channel's shot, a screenshot (tiled when screens.cfg multiplies it), the
-    /// feedback shot.
+    /// feedback shot and the clean world preview for a save in flight.
     /// </summary>
-    void SavePictures(Vector2D<int> size, string? takeFile, bool shot, bool feedbackShot, GpuTexture picture, bool topDown)
+    void SavePictures(Vector2D<int> size, string? takeFile, bool shot, bool feedbackShot, GpuTexture picture, GpuTexture worldBackbuffer, bool topDown)
     {
         if (takeFile is not null)
         {
@@ -2247,6 +2248,11 @@ sealed class GameLoop(GameHost host)
             host.Player.FeedbackPanel.ShotWithoutMenus = false;
             var captured = FramebufferCapture.ReadPicture(_display.Context, picture, size.X, size.Y, topDown: topDown);
             host.FeedbackCapture.FeedbackCaptured(captured, size.X, size.Y);
+        }
+        if (host.Saves.SaveScreenshotRequested)
+        {
+            var worldPixels = FramebufferCapture.ReadPicture(_display.Context, worldBackbuffer, size.X, size.Y, topDown: false);
+            host.Saves.CompleteSaveScreenshot(worldPixels, size.X, size.Y);
         }
     }
 

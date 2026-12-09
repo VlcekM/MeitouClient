@@ -38,8 +38,103 @@ public static class SaveCatalog
     public static string Folder(string root, string name) => Path.Combine(Path.GetFullPath(root), ValidateName(name));
 
     /// <summary>
+    /// Maximum subfolder depth scanned for playthrough folders inside the writable save root.
+    /// </summary>
+    const int MaxGroupDepth = 4;
+
+    /// <summary>
+    /// Whether <paramref name="name"/> is a temporary directory created by <see cref="SaveWriter"/> (<c>_currentN</c> or <c>*.old</c>).
+    /// </summary>
+    public static bool IsTempDirectory(string name) =>
+        name.StartsWith("_current", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".old", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The full path of playthrough folder <paramref name="relativeGroup"/> (slash-separated segments, each validated) under <paramref name="root"/>.
+    /// Returns the full path of <paramref name="root"/> when <paramref name="relativeGroup"/> is empty.
+    /// </summary>
+    public static string GroupFolder(string root, string relativeGroup)
+    {
+        string path = Path.GetFullPath(root);
+        if (string.IsNullOrWhiteSpace(relativeGroup)) return path;
+
+        foreach (string part in relativeGroup.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
+            path = Path.Combine(path, ValidateName(part));
+
+        return path;
+    }
+
+    /// <summary>
+    /// The relative playthrough folder path (using <c>/</c>) containing <paramref name="slotFolder"/> under <paramref name="writableRoot"/>, or empty
+    /// string when directly in <paramref name="writableRoot"/> or outside it.
+    /// </summary>
+    public static string RelativeGroup(string writableRoot, string slotFolder)
+    {
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(writableRoot));
+        string? parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(slotFolder)));
+        if (string.IsNullOrEmpty(parent)) return "";
+
+        if (string.Equals(parent, root, StringComparison.OrdinalIgnoreCase)) return "";
+        if (!parent.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return "";
+
+        return Path.GetRelativePath(root, parent).Replace('\\', '/');
+    }
+
+    /// <summary>
+    /// The path to <paramref name="slot"/>'s preview screenshot (<see cref="SaveFolder.ScreenshotName"/>) when present on disk, else null.
+    /// </summary>
+    public static string? ScreenshotPath(SaveSlot slot)
+    {
+        string file = Path.Combine(slot.Folder, SaveFolder.ScreenshotName);
+        return File.Exists(file) ? file : null;
+    }
+
+    /// <summary>
+    /// Every playthrough subfolder under <paramref name="writableRoot"/> (slash-separated relative paths, sorted case-insensitively), including empty
+    /// folders; skips save slots and <see cref="SaveWriter"/> temporary folders.
+    /// </summary>
+    public static IReadOnlyList<string> ScanGroups(string writableRoot)
+    {
+        var groups = new List<string>();
+        string root = Path.GetFullPath(writableRoot);
+        if (!Directory.Exists(root)) return groups;
+
+        ScanGroupsRecursive(root, root, 0, groups);
+        groups.Sort(StringComparer.OrdinalIgnoreCase);
+        return groups;
+    }
+
+    /// <summary>
+    /// Recursively collects playthrough folder paths under <paramref name="directory"/> up to <see cref="MaxGroupDepth"/>.
+    /// </summary>
+    static void ScanGroupsRecursive(string root, string directory, int depth, List<string> groups)
+    {
+        if (depth >= MaxGroupDepth) return;
+
+        IEnumerable<string> children;
+        try
+        {
+            children = Directory.EnumerateDirectories(directory);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (string child in children)
+        {
+            string name = Path.GetFileName(child);
+            if (string.IsNullOrEmpty(name) || name.StartsWith('.') || IsTempDirectory(name)) continue;
+            if (File.Exists(Path.Combine(child, SaveFolder.QuickSaveName))) continue;
+
+            groups.Add(Path.GetRelativePath(root, child).Replace('\\', '/'));
+            ScanGroupsRecursive(root, child, depth + 1, groups);
+        }
+    }
+
+    /// <summary>
     /// The slots (folders holding a quick save) under the roots, newest first then by name; a folder found twice keeps its first, so the writable
-    /// root wins.
+    /// root wins. Playthrough subfolders inside <paramref name="writableRoot"/> are scanned recursively.
     /// </summary>
     public static IReadOnlyList<SaveSlot> Scan(string writableRoot, params string[] readOnlyRoots)
     {
@@ -47,13 +142,40 @@ public static class SaveCatalog
         foreach (var (root, writable) in new[] { (writableRoot, true) }.Concat(readOnlyRoots.Select(r => (r, false))))
         {
             if (!Directory.Exists(root)) continue;
-            foreach (string directory in Directory.EnumerateDirectories(root))
-            {
-                string folder = Path.GetFullPath(directory), quick = Path.Combine(folder, SaveFolder.QuickSaveName);
-                if (File.Exists(quick)) found.TryAdd(folder, new(Path.GetFileName(folder), folder, File.GetLastWriteTimeUtc(quick), writable));
-            }
+
+            ScanRoot(root, writable, depth: 0, found);
         }
+
         return found.Values.OrderByDescending(s => s.ModifiedUtc).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    /// <summary>
+    /// Scans <paramref name="directory"/> for save slots; recurses into non-save playthrough folders when <paramref name="writable"/> is true.
+    /// </summary>
+    static void ScanRoot(string directory, bool writable, int depth, Dictionary<string, SaveSlot> found)
+    {
+        IEnumerable<string> children;
+        try
+        {
+            children = Directory.EnumerateDirectories(directory);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (string child in children)
+        {
+            string name = Path.GetFileName(child);
+            if (string.IsNullOrEmpty(name) || IsTempDirectory(name)) continue;
+
+            string folder = Path.GetFullPath(child);
+            string quick = Path.Combine(folder, SaveFolder.QuickSaveName);
+            if (File.Exists(quick))
+                found.TryAdd(folder, new(name, folder, File.GetLastWriteTimeUtc(quick), writable));
+            else if (writable && !name.StartsWith('.') && depth < MaxGroupDepth)
+                ScanRoot(folder, writable: true, depth + 1, found);
+        }
     }
 
     /// <summary>

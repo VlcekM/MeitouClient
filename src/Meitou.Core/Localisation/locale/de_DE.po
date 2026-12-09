@@ -6836,6 +6836,273 @@ msgstr "1mm-Raster"
 msgid "Click a placed item to move"
 msgstr "Platziertes Objekt zum Verschieben anklicken"
 
+msgid "+ New folder"
+msgstr "+ Neuer Ordner"
+
+msgid "... and {1} more"
+msgstr "... und {1} weitere"
+
+msgid "< Back"
+msgstr "< Zurück"
+
+msgid "Advanced settings"
+msgstr "Erweiterte Einstellungen"
+
+msgid "All saves"
+msgstr "Alle Spielstände"
+
+msgid "Are you sure you want to permanently delete empty folder '{1}'?"
+msgstr "Möchtest du den leeren Ordner '{1}' wirklich endgültig löschen?"
+
+msgid "Are you sure you want to permanently delete folder '{1}' and all {2} save(s) inside it? This cannot be undone."
+msgstr "Möchtest du den Ordner '{1}' und alle {2} Spielstände darin wirklich endgültig löschen? Dies kann nicht rückgängig gemacht werden."
+
+msgid "Are you sure you want to permanently delete this save? This cannot be undone."
+msgstr "Möchtest du diesen Spielstand wirklich endgültig löschen? Dies kann nicht rückgängig gemacht werden."
+
+msgid "Are you sure you want to permanently delete {1} saves? This cannot be undone."
+msgstr "Möchtest du {1} Spielstände wirklich endgültig löschen? Dies kann nicht rückgängig gemacht werden."
+
+msgid "Carry over from save"
+msgstr "Aus Spielstand übernehmen"
+
+msgid "Cash"
+msgstr "Geld"
+
+msgid "Choose a destination folder for '{1}':"
+msgstr "Zielordner für '{1}' wählen:"
+
+msgid "Choose a destination folder for {1} selected saves:"
+msgstr "Zielordner für {1} ausgewählte Spielstände wählen:"
+
+msgid "Clear"
+msgstr "Leeren"
+
+msgid "Create a real playthrough folder inside your Meitou save directory."
+msgstr "Erstellt einen echten Durchgangs-Ordner im Meitou-Spielstandsverzeichnis."
+
+msgid "Create playthrough folder in save directory:"
+msgstr "Durchgangs-Ordner im Spielstandsverzeichnis erstellen:"
+
+msgid "Create subfolder inside '{1}':"
+msgstr "Unterordner in '{1}' erstellen:"
+
+msgid "Create"
+msgstr "Erstellen"
+
+msgid "Currently loaded save"
+msgstr "Aktuell geladener Spielstand"
+
+msgid "Custom difficulty settings active"
+msgstr "Benutzerdefinierte Schwierigkeit aktiv"
+
+msgid "Day {1} | {2}"
+msgstr "Tag {1} | {2}"
+
+msgid "Delete ({1})"
+msgstr "Löschen ({1})"
+
+msgid "Delete folder"
+msgstr "Ordner löschen"
+
+msgid "Delete save"
+msgstr "Spielstand löschen"
+
+msgid "Delete saves"
+msgstr "Spielstände löschen"
+
+msgid "Difficulty"
+msgstr "Schwierigkeit"
+
+msgid "Empty folder"
+msgstr "Leerer Ordner"
+
+msgid "Faction"
+msgstr "Fraktion"
+
+msgid "Hide Kenshi saves"
+msgstr "Kenshi-Spielstände ausblenden"
+
+msgid "Hide saves from the original Kenshi save directories (remembered across sessions)."
+msgstr "Blendet Spielstände aus den originalen Kenshi-Verzeichnissen aus (wird gespeichert)."
+
+msgid "Hover any setting above to see a detailed explanation of what it changes in the world."
+msgstr "Fahre über eine Einstellung oben, um eine genaue Erklärung ihrer Auswirkungen zu sehen."
+
+msgid "Import game..."
+msgstr "Spiel importieren..."
+
+msgid "Import save"
+msgstr "Spielstand importieren"
+
+msgid "Keeps all completed technologies, unlocked blueprints, and your active research queue."
+msgstr "Behält alle abgeschlossenen Technologien, freigeschalteten Baupläne und die laufende Forschungswarteschlange."
+
+msgid "Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings."
+msgstr "Behält gebaute Außenposten, gekaufte Stadthäuser, Möbel und gelagerte Gegenstände. Abwählen entfernt alle Spielergebäude."
+
+msgid "Keeps faction standings and bounties. Uncheck to reset all faction relations back to default."
+msgstr "Behält Fraktionsbeziehungen und Kopfgelder. Abwählen setzt alle Beziehungen auf den Standardwert zurück."
+
+msgid "Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns."
+msgstr "Behält den Tod einzigartiger NSCs und daraus folgende Stadt-Weltzustände. Abwählen belebt sie wieder und setzt Städte zurück."
+
+msgid "Kenshi save"
+msgstr "Kenshi-Spielstand"
+
+msgid "Legacy option from original Kenshi kept for save compatibility. It has no gameplay effect in either original Kenshi (1.0.68) or Meitou."
+msgstr "Altlast-Option aus dem originalen Kenshi, nur für Spielstand-Kompatibilität erhalten. Sie hat weder in Kenshi (1.0.68) noch in Meitou eine Auswirkung."
+
+msgid "Legacy option with no gameplay effect"
+msgstr "Altlast-Option ohne spielerische Wirkung"
+
+msgid "Loading preview..."
+msgstr "Vorschau wird geladen..."
+
+msgid "Main save folder (Root)"
+msgstr "Haupt-Spielstandsordner (Stammverzeichnis)"
+
+msgid "Meitou save"
+msgstr "Meitou-Spielstand"
+
+msgid "Move all player squads to the saved camera position on load."
+msgstr "Versetzt beim Laden alle Spielertrupps an die gespeicherte Kameraposition."
+
+msgid "Move saves to folder"
+msgstr "Spielstände in Ordner verschieben"
+
+msgid "Move to folder"
+msgstr "In Ordner verschieben"
+
+msgid "Move..."
+msgstr "Verschieben..."
+
+msgid "Moves all player squads back to the saved camera spot. Helpful if a squad is stuck or mods changed terrain."
+msgstr "Versetzt alle Spielertrupps zur gespeicherten Kameraposition. Hilfreich bei feststeckenden Trupps oder Terrain-Mods."
+
+msgid "Multiplies all combat damage dealt across the world and scales combat XP accordingly."
+msgstr "Multipliziert allen Kampfschaden in der Welt und skaliert Kampf-EP entsprechend."
+
+msgid "Multiplies bleeding rate and wound degeneration. Does not change starvation speed."
+msgstr "Multipliziert Blutungsrate und Wundverschlechterung. Beeinflusst nicht die Hungergeschwindigkeit."
+
+msgid "Multiplies how long characters take to get hungry. Higher values mean slower hunger drain."
+msgstr "Multipliziert, wie lange Charaktere brauchen, um hungrig zu werden. Höhere Werte verlangsamen den Hunger."
+
+msgid "Multiplies the construction speed of buildings and furniture."
+msgstr "Multipliziert die Baugeschwindigkeit von Gebäuden und Möbeln."
+
+msgid "Multiplies the number of wildlife and bandit nests spawned in each region."
+msgstr "Multipliziert die Anzahl der Wildtier- und Banditennester pro Region."
+
+msgid "Multiplies the speed at which research technologies complete."
+msgstr "Multipliziert die Geschwindigkeit, mit der Technologien erforscht werden."
+
+msgid "Multiplies the speed of crafting and production machines."
+msgstr "Multipliziert die Geschwindigkeit von Handwerks- und Produktionsmaschinen."
+
+msgid "New save folder"
+msgstr "Neuer Spielstandsordner"
+
+msgid "No game starts available"
+msgstr "Keine Spielstarts verfügbar"
+
+msgid "No matching starts"
+msgstr "Keine passenden Spielstarts"
+
+msgid "No preview screenshot yet"
+msgstr "Noch kein Vorschaubild"
+
+msgid "No save selected"
+msgstr "Kein Spielstand ausgewählt"
+
+msgid "No saves match your search."
+msgstr "Keine Spielstände entsprechen deiner Suche."
+
+msgid "Original Kenshi save"
+msgstr "Originaler Kenshi-Spielstand"
+
+msgid "Play Style"
+msgstr "Spielstil"
+
+msgid "Playthrough name..."
+msgstr "Durchgangsname..."
+
+msgid "Reading save details..."
+msgstr "Spielstandsdetails werden gelesen..."
+
+msgid "Reset defaults"
+msgstr "Standardwerte"
+
+msgid "Save: {1} | Day {2} | {3}"
+msgstr "Spielstand: {1} | Tag {2} | {3}"
+
+msgid "Save: {1}"
+msgstr "Spielstand: {1}"
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Saves older than 0.90.0 can only carry over faction relations."
+msgstr "Spielstände älter als 0.90.0 können nur Fraktionsbeziehungen übernehmen."
+
+msgid "Search saves..."
+msgstr "Spielstände suchen..."
+
+msgid "Search starts..."
+msgstr "Spielstarts suchen..."
+
+msgid "Select a save to inspect"
+msgstr "Spielstand zur Ansicht auswählen"
+
+msgid "Select all saves"
+msgstr "Alle Spielstände auswählen"
+
+msgid "Start a fresh world carrying over your squads and selected progress from this save."
+msgstr "Startet eine neue Welt und übernimmt deine Trupps sowie ausgewählte Fortschritte aus diesem Spielstand."
+
+msgid "Steals food and weapons; never Cats or living armour"
+msgstr "Stiehlt Nahrung und Waffen; nie Cats oder Rüstung Lebender"
+
+msgid "This folder contains the save currently in use and cannot be deleted."
+msgstr "Dieser Ordner enthält den aktuell verwendeten Spielstand und kann nicht gelöscht werden."
+
+msgid "This folder is empty. Move saves here from the main save list."
+msgstr "Dieser Ordner ist leer. Verschiebe Spielstände aus der Hauptliste hierher."
+
+msgid "This save is currently in use and cannot be deleted."
+msgstr "Dieser Spielstand wird gerade verwendet und kann nicht gelöscht werden."
+
+msgid "Type {1} below to confirm:"
+msgstr "Gib unten {1} zur Bestätigung ein:"
+
+msgid "Unable to read save: {1}"
+msgstr "Spielstand nicht lesbar: {1}"
+
+msgid "Unreadable save"
+msgstr "Unlesbarer Spielstand"
+
+msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
+msgstr "Wenn aktiviert, können feindliche und Banditen-NSCs deine bewusstlosen lebenden Charaktere plündern: Sie stehlen Nahrung aus Inventar und Rucksack sowie, falls unbewaffnet, eine Waffe von Hüfte oder Rücken. Sie stehlen niemals Cats (Geld) und ziehen lebenden Spielercharakteren keine Rüstung aus. Wenn deaktiviert, lassen NSCs bewusstlose lebende Spielercharaktere in Ruhe. Tote Charaktere und polizeiliche Beschlagnahmung von Diebesgut bleiben unberührt."
+
+msgid "World & difficulty settings"
+msgstr "Welt- & Schwierigkeitseinstellungen"
+
+msgid "{1} matching save(s)"
+msgstr "{1} passende Spielstände"
+
+msgid "{1} of {2} starts"
+msgstr "{1} von {2} Spielstarts"
+
+msgid "{1} save(s)"
+msgstr "{1} Spielstände"
+
+msgid "{1} selected"
+msgstr "{1} ausgewählt"
+
+msgid "{1} starts"
+msgstr "{1} Spielstarts"
+
 msgid "Big head mode"
 msgstr "Großkopf-Modus"
 

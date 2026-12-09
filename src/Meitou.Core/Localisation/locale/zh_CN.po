@@ -7657,6 +7657,270 @@ msgstr "1mm网格"
 msgid "Click a placed item to move"
 msgstr "点击已放置的物体以移动"
 
+msgid "+ New folder"
+msgstr "+ 新建文件夹"
+
+msgid "... and {1} more"
+msgstr "... 以及另外 {1} 项"
+
+msgid "< Back"
+msgstr "< 返回"
+
+msgid "Advanced settings"
+msgstr "高级设置"
+
+msgid "All saves"
+msgstr "所有存档"
+
+msgid "Are you sure you want to permanently delete empty folder '{1}'?"
+msgstr "确定要永久删除空文件夹“{1}”吗？"
+
+msgid "Are you sure you want to permanently delete folder '{1}' and all {2} save(s) inside it? This cannot be undone."
+msgstr "确定要永久删除文件夹“{1}”及其中的全部 {2} 个存档吗？此操作无法撤销。"
+
+msgid "Are you sure you want to permanently delete this save? This cannot be undone."
+msgstr "确定要永久删除此存档吗？此操作无法撤销。"
+
+msgid "Are you sure you want to permanently delete {1} saves? This cannot be undone."
+msgstr "确定要永久删除 {1} 个存档吗？此操作无法撤销。"
+
+msgid "Carry over from save"
+msgstr "从存档继承"
+
+msgid "Cash"
+msgstr "初始资金"
+
+msgid "Choose a destination folder for '{1}':"
+msgstr "为“{1}”选择目标文件夹："
+
+msgid "Choose a destination folder for {1} selected saves:"
+msgstr "为已选的 {1} 个存档选择目标文件夹："
+
+msgid "Clear"
+msgstr "清除"
+
+msgid "Create a real playthrough folder inside your Meitou save directory."
+msgstr "在 Meitou 存档目录中创建一个实际的周目文件夹。"
+
+msgid "Create playthrough folder in save directory:"
+msgstr "在存档目录中创建周目文件夹："
+
+msgid "Create subfolder inside '{1}':"
+msgstr "在“{1}”内创建子文件夹："
+
+msgid "Create"
+msgstr "创建"
+
+msgid "Currently loaded save"
+msgstr "当前已加载的存档"
+
+msgid "Custom difficulty settings active"
+msgstr "已启用自定义难度设置"
+
+msgid "Day {1} | {2}"
+msgstr "第 {1} 天 | {2}"
+
+msgid "Delete ({1})"
+msgstr "删除 ({1})"
+
+msgid "Delete folder"
+msgstr "删除文件夹"
+
+msgid "Delete save"
+msgstr "删除存档"
+
+msgid "Delete saves"
+msgstr "删除多个存档"
+
+msgid "Difficulty"
+msgstr "难度"
+
+msgid "Empty folder"
+msgstr "空文件夹"
+
+msgid "Faction"
+msgstr "派系"
+
+msgid "Hide Kenshi saves"
+msgstr "隐藏原版 Kenshi 存档"
+
+msgid "Hide saves from the original Kenshi save directories (remembered across sessions)."
+msgstr "隐藏原版 Kenshi 存档目录中的存档（跨会话记住此设置）。"
+
+msgid "Hover any setting above to see a detailed explanation of what it changes in the world."
+msgstr "将鼠标悬停在上方任意设置上，查看其对世界的详细影响说明。"
+
+msgid "Import game..."
+msgstr "导入游戏..."
+
+msgid "Import save"
+msgstr "导入存档"
+
+msgid "Keeps all completed technologies, unlocked blueprints, and your active research queue."
+msgstr "保留所有已完成科技、已解锁蓝图以及当前研究队列。"
+
+msgid "Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings."
+msgstr "保留已建造的据点、已购买的城镇房屋、家具及储存物品。取消勾选将清除所有玩家建筑。"
+
+msgid "Keeps faction standings and bounties. Uncheck to reset all faction relations back to default."
+msgstr "保留派系声望与悬赏。取消勾选将把所有派系关系重置为默认状态。"
+
+msgid "Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns."
+msgstr "保留独特 NPC 的死亡状态及由此触发的城镇世界状态变化。取消勾选将复活独特 NPC 并重置城镇。"
+
+msgid "Kenshi save"
+msgstr "Kenshi 存档"
+
+msgid "Legacy option from original Kenshi kept for save compatibility. It has no gameplay effect in either original Kenshi (1.0.68) or Meitou."
+msgstr "为兼容存档而保留的原版 Kenshi 遗留选项。无论在原版 Kenshi (1.0.68) 还是 Meitou 中均无实际游戏效果。"
+
+msgid "Legacy option with no gameplay effect"
+msgstr "无游戏效果的遗留选项"
+
+msgid "Loading preview..."
+msgstr "正在加载预览图..."
+
+msgid "Main save folder (Root)"
+msgstr "主存档文件夹（根目录）"
+
+msgid "Meitou save"
+msgstr "Meitou 存档"
+
+msgid "Move all player squads to the saved camera position on load."
+msgstr "加载时将所有玩家小队移动至存档记录的摄像机位置。"
+
+msgid "Move saves to folder"
+msgstr "移动存档到文件夹"
+
+msgid "Move to folder"
+msgstr "移至文件夹"
+
+msgid "Move..."
+msgstr "移动..."
+
+msgid "Moves all player squads back to the saved camera spot. Helpful if a squad is stuck or mods changed terrain."
+msgstr "将所有玩家小队移回存档时的摄像机位置。适用于小队卡住或模组更改地形的情况。"
+
+msgid "Multiplies all combat damage dealt across the world and scales combat XP accordingly."
+msgstr "按倍率缩放全球所有战斗伤害，并同步缩放战斗经验值。"
+
+msgid "Multiplies bleeding rate and wound degeneration. Does not change starvation speed."
+msgstr "按倍率缩放流血速度与伤口恶化速度，不影响饥饿速度。"
+
+msgid "Multiplies how long characters take to get hungry. Higher values mean slower hunger drain."
+msgstr "按倍率缩放角色感到饥饿所需的时间。数值越高，饥饿消耗越慢。"
+
+msgid "Multiplies the construction speed of buildings and furniture."
+msgstr "按倍率缩放建筑和家具的建造速度。"
+
+msgid "Multiplies the number of wildlife and bandit nests spawned in each region."
+msgstr "按倍率缩放每个区域生成的野生动物巢穴与强盗营地数量。"
+
+msgid "Multiplies the speed at which research technologies complete."
+msgstr "按倍率缩放科技研究的完成速度。"
+
+msgid "Multiplies the speed of crafting and production machines."
+msgstr "按倍率缩放制作台和生产机器的工作速度。"
+
+msgid "New save folder"
+msgstr "新建存档文件夹"
+
+msgid "No game starts available"
+msgstr "没有可用的开局剧本"
+
+msgid "No matching starts"
+msgstr "没有匹配的开局剧本"
+
+msgid "No preview screenshot yet"
+msgstr "暂无预览截图"
+
+msgid "No save selected"
+msgstr "未选择存档"
+
+msgid "No saves match your search."
+msgstr "没有符合搜索条件的存档。"
+
+msgid "Original Kenshi save"
+msgstr "原版 Kenshi 存档"
+
+msgid "Play Style"
+msgstr "游玩风格"
+
+msgid "Playthrough name..."
+msgstr "输入周目名称..."
+
+msgid "Reading save details..."
+msgstr "正在读取存档详情..."
+
+msgid "Reset defaults"
+msgstr "恢复默认"
+
+msgid "Save: {1} | Day {2} | {3}"
+msgstr "存档：{1} | 第 {2} 天 | {3}"
+
+msgid "Save: {1}"
+msgstr "存档：{1}"
+
+msgid "Saves older than 0.90.0 can only carry over faction relations."
+msgstr "早于 0.90.0 版本的存档仅支持继承派系关系。"
+
+msgid "Search saves..."
+msgstr "搜索存档..."
+
+msgid "Search starts..."
+msgstr "搜索开局剧本..."
+
+msgid "Select a save to inspect"
+msgstr "请选择一个存档以查看详情"
+
+msgid "Select all saves"
+msgstr "全选存档"
+
+msgid "Start a fresh world carrying over your squads and selected progress from this save."
+msgstr "开启一个新世界，并从该存档继承您的小队及选中的进度。"
+
+msgid "Steals food and weapons; never Cats or living armour"
+msgstr "掠夺食物与武器；绝不偷取猫币或活人护甲"
+
+msgid "This folder contains the save currently in use and cannot be deleted."
+msgstr "此文件夹包含当前正在使用的存档，无法删除。"
+
+msgid "This folder is empty. Move saves here from the main save list."
+msgstr "此文件夹为空。您可以从主存档列表将存档移入此处。"
+
+msgid "This save is currently in use and cannot be deleted."
+msgstr "此存档当前正在使用，无法删除。"
+
+msgid "Type {1} below to confirm:"
+msgstr "请在下方输入 {1} 以确认："
+
+msgid "Unable to read save: {1}"
+msgstr "无法读取存档：{1}"
+
+msgid "Unreadable save"
+msgstr "无法读取的存档"
+
+msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
+msgstr "启用后，敌对 NPC 与强盗可以搜刮您倒地但存活的角色：他们会偷取物品栏和背包中的食物，若自身未持武器，还会从腰间或背部拿走一把武器。他们绝不会偷取猫币（金钱），也不会剥取存活玩家角色的护甲。禁用后，NPC 不会搜刮倒地的存活玩家角色。已死亡角色以及警方没收赃物不受此选项影响。"
+
+msgid "World & difficulty settings"
+msgstr "世界与难度设置"
+
+msgid "{1} matching save(s)"
+msgstr "{1} 个匹配存档"
+
+msgid "{1} of {2} starts"
+msgstr "{1} / {2} 个开局"
+
+msgid "{1} save(s)"
+msgstr "{1} 个存档"
+
+msgid "{1} selected"
+msgstr "已选 {1} 项"
+
+msgid "{1} starts"
+msgstr "{1} 个开局"
+
 msgid "Big head mode"
 msgstr "大头模式"
 

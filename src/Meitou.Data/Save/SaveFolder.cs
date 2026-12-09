@@ -73,6 +73,11 @@ public sealed partial class SaveFolder
     public const string MapPatchesName = "meitou-maps.dat";
 
     /// <summary>
+    /// Meitou's save preview screenshot at the save's root (PNG, docs/formats/save.md); the original ignores it.
+    /// </summary>
+    public const string ScreenshotName = "meitou-screenshot.png";
+
+    /// <summary>
     /// The <c>\</c> character, which names are normalised from.
     /// </summary>
     const char Backslash = (char)92;

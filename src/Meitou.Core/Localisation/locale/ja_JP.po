@@ -6833,6 +6833,273 @@ msgstr "1mmグリッド"
 msgid "Click a placed item to move"
 msgstr "配置済みの物をクリックして移動"
 
+msgid "+ New folder"
+msgstr "+ 新規フォルダ"
+
+msgid "... and {1} more"
+msgstr "... 他 {1} 件"
+
+msgid "< Back"
+msgstr "< 戻る"
+
+msgid "Advanced settings"
+msgstr "詳細設定"
+
+msgid "All saves"
+msgstr "すべてのセーブ"
+
+msgid "Are you sure you want to permanently delete empty folder '{1}'?"
+msgstr "空のフォルダ「{1}」を完全に削除してもよろしいですか？"
+
+msgid "Are you sure you want to permanently delete folder '{1}' and all {2} save(s) inside it? This cannot be undone."
+msgstr "フォルダ「{1}」とその中の {2} 件のセーブをすべて完全に削除してもよろしいですか？この操作は元に戻せません。"
+
+msgid "Are you sure you want to permanently delete this save? This cannot be undone."
+msgstr "このセーブを完全に削除してもよろしいですか？この操作は元に戻せません。"
+
+msgid "Are you sure you want to permanently delete {1} saves? This cannot be undone."
+msgstr "{1} 件のセーブを完全に削除してもよろしいですか？この操作は元に戻せません。"
+
+msgid "Carry over from save"
+msgstr "セーブから引き継ぐ項目"
+
+msgid "Cash"
+msgstr "所持金"
+
+msgid "Choose a destination folder for '{1}':"
+msgstr "「{1}」の移動先フォルダを選択:"
+
+msgid "Choose a destination folder for {1} selected saves:"
+msgstr "選択した {1} 件のセーブの移動先フォルダを選択:"
+
+msgid "Clear"
+msgstr "クリア"
+
+msgid "Create a real playthrough folder inside your Meitou save directory."
+msgstr "Meitouのセーブディレクトリ内に実際のプレイ用フォルダを作成します。"
+
+msgid "Create playthrough folder in save directory:"
+msgstr "セーブディレクトリにプレイ用フォルダを作成:"
+
+msgid "Create subfolder inside '{1}':"
+msgstr "「{1}」内にサブフォルダを作成:"
+
+msgid "Create"
+msgstr "作成"
+
+msgid "Currently loaded save"
+msgstr "現在ロード中のセーブ"
+
+msgid "Custom difficulty settings active"
+msgstr "カスタム難易度設定が有効"
+
+msgid "Day {1} | {2}"
+msgstr "{1}日目 | {2}"
+
+msgid "Delete ({1})"
+msgstr "削除 ({1})"
+
+msgid "Delete folder"
+msgstr "フォルダを削除"
+
+msgid "Delete save"
+msgstr "セーブを削除"
+
+msgid "Delete saves"
+msgstr "セーブを削除"
+
+msgid "Difficulty"
+msgstr "難易度"
+
+msgid "Empty folder"
+msgstr "空のフォルダ"
+
+msgid "Faction"
+msgstr "派閥"
+
+msgid "Hide Kenshi saves"
+msgstr "Kenshiのセーブを隠す"
+
+msgid "Hide saves from the original Kenshi save directories (remembered across sessions)."
+msgstr "オリジナル版Kenshiのセーブフォルダにあるデータを非表示にします（設定は保存されます）。"
+
+msgid "Hover any setting above to see a detailed explanation of what it changes in the world."
+msgstr "上の項目にカーソルを合わせると、世界への影響の詳細な説明が表示されます。"
+
+msgid "Import game..."
+msgstr "ゲームをインポート..."
+
+msgid "Import save"
+msgstr "セーブをインポート"
+
+msgid "Keeps all completed technologies, unlocked blueprints, and your active research queue."
+msgstr "完了した研究、習得済みの設計図、進行中の研究キューをすべて引き継ぎます。"
+
+msgid "Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings."
+msgstr "建設した拠点、購入した家、家具、保管アイテムを維持します。外すとプレイヤーの建物はすべて消去されます。"
+
+msgid "Keeps faction standings and bounties. Uncheck to reset all faction relations back to default."
+msgstr "派閥との友好度と賞金額を維持します。外すとすべての派閥関係が初期状態に戻ります。"
+
+msgid "Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns."
+msgstr "固有NPCの死亡とそれによる街の状態変化を維持します。外すと固有NPCが復活し、街が初期化されます。"
+
+msgid "Kenshi save"
+msgstr "Kenshiセーブ"
+
+msgid "Legacy option from original Kenshi kept for save compatibility. It has no gameplay effect in either original Kenshi (1.0.68) or Meitou."
+msgstr "セーブ互換性のために残されているオリジナル版Kenshiの旧オプションです。オリジナル版Kenshi (1.0.68) でもMeitouでもゲーム上の効果はありません。"
+
+msgid "Legacy option with no gameplay effect"
+msgstr "ゲーム効果なしの旧オプション"
+
+msgid "Loading preview..."
+msgstr "プレビューを読み込み中..."
+
+msgid "Main save folder (Root)"
+msgstr "メインセーブフォルダ（ルート）"
+
+msgid "Meitou save"
+msgstr "Meitouセーブ"
+
+msgid "Move all player squads to the saved camera position on load."
+msgstr "ロード時にプレイヤーの全部隊を保存されたカメラ位置へ移動します。"
+
+msgid "Move saves to folder"
+msgstr "セーブをフォルダへ移動"
+
+msgid "Move to folder"
+msgstr "フォルダへ移動"
+
+msgid "Move..."
+msgstr "移動..."
+
+msgid "Moves all player squads back to the saved camera spot. Helpful if a squad is stuck or mods changed terrain."
+msgstr "プレイヤーの全部隊を保存時のカメラ地点へ移動します。部隊がスタックした場合やMODで地形が変わった場合に有効です。"
+
+msgid "Multiplies all combat damage dealt across the world and scales combat XP accordingly."
+msgstr "世界全体で発生する戦闘ダメージを乗算し、戦闘経験値もそれに応じて変化させます。"
+
+msgid "Multiplies bleeding rate and wound degeneration. Does not change starvation speed."
+msgstr "出血速度と傷の悪化速度を乗算します。飢餓速度には影響しません。"
+
+msgid "Multiplies how long characters take to get hungry. Higher values mean slower hunger drain."
+msgstr "キャラクターが空腹になるまでの時間を乗算します。値が大きいほど空腹の進行が遅くなります。"
+
+msgid "Multiplies the construction speed of buildings and furniture."
+msgstr "建物や家具の建設速度を乗算します。"
+
+msgid "Multiplies the number of wildlife and bandit nests spawned in each region."
+msgstr "各地域に出現する野生動物や盗賊の巣の数を乗算します。"
+
+msgid "Multiplies the speed at which research technologies complete."
+msgstr "技術研究の完了速度を乗算します。"
+
+msgid "Multiplies the speed of crafting and production machines."
+msgstr "クラフト設備や生産機械の稼働速度を乗算します。"
+
+msgid "New save folder"
+msgstr "新規セーブフォルダ"
+
+msgid "No game starts available"
+msgstr "利用可能なゲーム開始シナリオがありません"
+
+msgid "No matching starts"
+msgstr "一致する開始シナリオがありません"
+
+msgid "No preview screenshot yet"
+msgstr "プレビュー画像なし"
+
+msgid "No save selected"
+msgstr "セーブ未選択"
+
+msgid "No saves match your search."
+msgstr "検索条件に一致するセーブがありません。"
+
+msgid "Original Kenshi save"
+msgstr "オリジナル版Kenshiセーブ"
+
+msgid "Play Style"
+msgstr "プレイスタイル"
+
+msgid "Playthrough name..."
+msgstr "プレイ名を入力..."
+
+msgid "Reading save details..."
+msgstr "セーブ詳細を読み込み中..."
+
+msgid "Reset defaults"
+msgstr "初期値に戻す"
+
+msgid "Save: {1} | Day {2} | {3}"
+msgstr "セーブ: {1} | {2}日目 | {3}"
+
+msgid "Save: {1}"
+msgstr "セーブ: {1}"
+
+msgid "Saved"
+msgstr "保存日時"
+
+msgid "Saves older than 0.90.0 can only carry over faction relations."
+msgstr "バージョン 0.90.0 より古いセーブは派閥関係のみ引き継げます。"
+
+msgid "Search saves..."
+msgstr "セーブを検索..."
+
+msgid "Search starts..."
+msgstr "開始シナリオを検索..."
+
+msgid "Select a save to inspect"
+msgstr "詳細を見るセーブを選択"
+
+msgid "Select all saves"
+msgstr "すべてのセーブを選択"
+
+msgid "Start a fresh world carrying over your squads and selected progress from this save."
+msgstr "部隊と選択した進行状況を引き継いで新しい世界を開始します。"
+
+msgid "Steals food and weapons; never Cats or living armour"
+msgstr "食料と武器を奪う（キャットや生存中の防具は奪わない）"
+
+msgid "This folder contains the save currently in use and cannot be deleted."
+msgstr "このフォルダには現在使用中のセーブが含まれているため削除できません。"
+
+msgid "This folder is empty. Move saves here from the main save list."
+msgstr "このフォルダは空です。メインの一覧からセーブを移動してください。"
+
+msgid "This save is currently in use and cannot be deleted."
+msgstr "このセーブは現在使用中のため削除できません。"
+
+msgid "Type {1} below to confirm:"
+msgstr "確認のため下に「{1}」と入力してください:"
+
+msgid "Unable to read save: {1}"
+msgstr "セーブを読み込めません: {1}"
+
+msgid "Unreadable save"
+msgstr "読込不可のセーブ"
+
+msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
+msgstr "有効にすると、敵対NPCや盗賊が気絶中の生存プレイヤーキャラクターから略奪できるようになります。所持品やバックパックから食料を奪い、武器を持っていない場合は腰または背中から武器を1本奪います。キャット（所持金）を奪ったり、生存中のプレイヤーから防具を剥ぎ取ったりすることはありません。無効にすると気絶中の生存キャラクターは略奪されません。死亡キャラクターや警察による盗品没収には影響しません。"
+
+msgid "World & difficulty settings"
+msgstr "世界と難易度の設定"
+
+msgid "{1} matching save(s)"
+msgstr "{1} 件の一致するセーブ"
+
+msgid "{1} of {2} starts"
+msgstr "{2} 件中 {1} 件の開始シナリオ"
+
+msgid "{1} save(s)"
+msgstr "{1} 件のセーブ"
+
+msgid "{1} selected"
+msgstr "{1} 件選択中"
+
+msgid "{1} starts"
+msgstr "{1} 件の開始シナリオ"
+
 msgid "Big head mode"
 msgstr "ビッグヘッドモード"
 

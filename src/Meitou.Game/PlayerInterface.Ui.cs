@@ -1011,6 +1011,19 @@ sealed partial class PlayerInterface
     int _modalControlsStart = -1;
 
     /// <summary>
+    /// Index in <see cref="_uiBase"/> where the <c>"message"</c> confirmation box starts (-1 when none is shown), so <see cref="DrawGameUi"/>
+    /// paints it above <see cref="HudComposer.DrawFrontendLayer"/>.
+    /// </summary>
+    int _messageControlsStart = -1;
+
+    /// <summary>
+    /// True while a native Meitou frontend modal dialog (<c>new-game</c>, <c>load</c>, or <c>import</c>) is open and not covered by a message box.
+    /// </summary>
+    internal bool NativeFrontendDialogActive => NativeMeitouHud
+        && (FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load") || FaithfulScreens.IsOpen("import"))
+        && !FaithfulScreens.IsOpen("message");
+
+    /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
     /// </summary>
     readonly record struct UiBaseKey(WorldSnapshot Snapshot, Vector2 Mouse, int Width, int Height, UiMode Mode, GameLanguage Language,
@@ -1133,12 +1146,14 @@ sealed partial class PlayerInterface
     void AddScreens(List<UiControl> controls)
     {
         FaithfulScreens.WindowScale = InterfaceScale;
-        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id is "stats" or "build" : null;
+        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id is "stats" or "build" or "new-game" or "load" or "import" : null;
         _modalControlsStart = -1;
+        _messageControlsStart = -1;
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {
             if (FeedbackPanel.ShotWithoutMenus && FeedbackPanel.FeedbackShotHides.Contains(screen.Id)) continue;
             if (_modalControlsStart < 0 && FaithfulScreens.IsModal(screen.Id)) _modalControlsStart = controls.Count;
+            if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());
             controls.AddRange(screen.Controls.Where(c => !MeitouMainMenu ||
                 !c.Properties.TryGetValue("ImageResource", out var resource) || resource != "Kenshi_TitleScreen"));
@@ -1298,11 +1313,11 @@ sealed partial class PlayerInterface
     internal bool OverPopupOverlay(Vector2 p) => UiVisible && PopupOverlayAt(ArrangeUi(), p) is not null;
 
     /// <summary>
-    /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over its floating overlay layer,
-    /// otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
+    /// Whether the native Meitou HUD composer may take pointer or wheel input at <paramref name="p"/>: always over an active native frontend modal
+    /// dialog or floating overlay layer, otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
     /// </summary>
     internal bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
-        !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup);
+        NativeFrontendDialogActive || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup);
 
     /// <summary>
     /// A left press on interface control <paramref name="c"/>: an overlay edit box takes it, else any focused edit box is blurred. A squad portrait
@@ -1605,17 +1620,23 @@ sealed partial class PlayerInterface
         if (NativeMeitouHud) HudComposer!.DrawHudLayer(this, overlay.Target, width, height);
         if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
             controls = [.. controls, .. bar.Controls(UiResources, width, height)];
-        if (NativeMeitouHud && _modalControlsStart >= 0 && _modalControlsStart <= controls.Count)
+        if (NativeMeitouHud)
         {
-            if (_modalControlsStart > 0)
-                UiPainter?.Draw([.. controls.Take(_modalControlsStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            int modalStart = _modalControlsStart >= 0 ? Math.Min(_modalControlsStart, controls.Count) : controls.Count;
+            int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, controls.Count) : controls.Count;
+            if (modalStart > 0)
+                UiPainter?.Draw([.. controls.Take(modalStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
             HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height);
-            UiPainter?.Draw([.. controls.Skip(_modalControlsStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            if (messageStart > modalStart)
+                UiPainter?.Draw([.. controls.Skip(modalStart).Take(messageStart - modalStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            HudComposer!.DrawFrontendLayer(this, overlay.Target, width, height);
+            if (messageStart < controls.Count)
+                UiPainter?.Draw([.. controls.Skip(messageStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            HudComposer!.EndFrame();
         }
         else
         {
             UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
-            if (NativeMeitouHud) HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height);
         }
     }
 
@@ -1774,7 +1795,7 @@ sealed partial class PlayerInterface
     {
         UiInput++;
         if (!UiVisible) return false;
-        if (NativeMeitouHud && !ModalOpen && HudComposer!.KeyDown(key, ctrl, shift)) return true;
+        if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive) && HudComposer!.KeyDown(key, ctrl, shift)) return true;
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
         if (ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
@@ -1785,6 +1806,7 @@ sealed partial class PlayerInterface
             _cameraGrid = !_cameraGrid;
             return true;
         }
+        if (key == Key.Escape && Build.CancelPlaceDrag()) return true;
         if (key == Key.Escape && Build.Search.Escape()) return true;
         if (key == Key.Escape && LevelEditorPanel.LevelEscape()) return true;
         if (key == Key.Escape) return EscapeKey();
@@ -1978,7 +2000,7 @@ sealed partial class PlayerInterface
     {
         UiInput++;
         if (!UiVisible) return;
-        if (NativeMeitouHud && !ModalOpen && HudComposer!.TextInput(value)) return;
+        if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive) && HudComposer!.TextInput(value)) return;
         FaithfulScreens.TextInput(value);
     }
 

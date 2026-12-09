@@ -1020,6 +1020,18 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     #endregion
 
     /// <summary>
+    /// Uploads an <see cref="RgbaImage"/> as a clamped linear <see cref="GpuTexture"/> and <see cref="SampledTexture"/> owned by the caller.
+    /// </summary>
+    public (GpuTexture Texture, SampledTexture Sampled) CreateRgbaTexture(RgbaImage image, string name)
+    {
+        using var upload = _gpu.Uploads.Begin();
+        var texture = upload.Create(new TextureDesc(InternalFormat.Rgba8, image.Width, image.Height, Name: name));
+        upload.Write(texture, 0, 0, new PixelRect(0, 0, (uint)image.Width, (uint)image.Height), image.Pixels);
+        var sampled = new SampledTexture(_gpu.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear)), texture.View());
+        return (texture, sampled);
+    }
+
+    /// <summary>
     /// Releases shader, atlas, and font GPU resources.
     /// </summary>
     public void Dispose()

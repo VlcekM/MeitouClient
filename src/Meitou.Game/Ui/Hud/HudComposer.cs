@@ -81,6 +81,26 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouBuildWindow _buildWindow = new();
 
     /// <summary>
+    /// Native Meitou New Game dialog (rendered when <c>"new-game"</c> is open in <see cref="UiMode.Meitou"/>).
+    /// </summary>
+    readonly Title.MeitouNewGameDialog _newGameDialog = new();
+
+    /// <summary>
+    /// Native Meitou Load &amp; Import Game dialog (rendered when <c>"load"</c> or <c>"import"</c> is open in <see cref="UiMode.Meitou"/>).
+    /// </summary>
+    readonly Title.MeitouLoadDialog _loadDialog = new();
+
+    /// <summary>
+    /// Active player interface reference from the latest frame (used to route frontend dialog shortcuts).
+    /// </summary>
+    PlayerInterface? _lastPlayer;
+
+    /// <summary>
+    /// True while a native Meitou frontend modal dialog (<c>new-game</c>, <c>load</c>, <c>import</c>) is open and not covered by a message box.
+    /// </summary>
+    bool _frontendDialogActive;
+
+    /// <summary>
     /// Reusable edit-mode dock list (zero per-frame allocation).
     /// </summary>
     readonly List<HudEditOverlay.EditableDock> _editableDocks = new(12);
@@ -435,20 +455,47 @@ internal sealed class HudComposer : IDisposable
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
         if (drewStats || drewBuild || drewPanels || drewEdit) _renderer.Flush(target);
-        _input.EndFrame();
     }
+
+    /// <summary>
+    /// Draws native Meitou frontend modal dialogs (<see cref="Title.MeitouNewGameDialog"/> and <see cref="Title.MeitouLoadDialog"/>) above
+    /// the title menu and in-game HUD, and below any <c>"message"</c> confirmation box.
+    /// </summary>
+    public void DrawFrontendLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    {
+        _lastPlayer = player;
+        bool hasDialog = player.UiVisible
+            && (player.FaithfulScreens.IsOpen("new-game") || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import"));
+        _frontendDialogActive = hasDialog && !player.FaithfulScreens.IsOpen("message");
+
+        var cfg = Config;
+        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
+            _renderer.Atlas.PaperInkColour);
+
+        string? tipBefore = _input.HoveredTooltip;
+        bool drewNewGame = _newGameDialog.Draw(_canvas, player, width, height);
+        bool drewLoad = _loadDialog.Draw(_canvas, player, width, height);
+        if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
+
+        if (drewNewGame || drewLoad) _renderer.Flush(target);
+    }
+
+    /// <summary>
+    /// Completes the native Meitou UI input frame after all layers have drawn.
+    /// </summary>
+    public void EndFrame() => _input.EndFrame();
 
     #endregion
 
     #region Input Routing
 
-    /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock, panel, or active build gizmo.</summary>
-    public bool Contains(Vector2 p) => EditOverlay.Active || _input.Contains(p) || _buildWindow.PointerOverGizmo;
+    /// <summary>Returns whether <paramref name="p"/> lies inside any native Meitou HUD dock, panel, frontend dialog, or active build gizmo.</summary>
+    public bool Contains(Vector2 p) => EditOverlay.Active || _frontendDialogActive || _input.Contains(p) || _buildWindow.PointerOverGizmo;
 
     /// <summary>
-    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels, build window/gizmo, or HUD Edit Mode).
+    /// Returns whether <paramref name="p"/> lies inside the overlay layer (open floating mod panels, frontend dialogs, build window/gizmo, or HUD Edit Mode).
     /// </summary>
-    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _input.ContainsOverlay(p) || _buildWindow.PointerOverGizmo;
+    public bool ContainsOverlay(Vector2 p) => EditOverlay.Active || _frontendDialogActive || _input.ContainsOverlay(p) || _buildWindow.PointerOverGizmo;
 
     /// <summary>
     /// Commits any active inline label edit so an outside click on another window releases keyboard focus.
@@ -461,11 +508,11 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public Simulation.CharacterId? SquadMemberAt(Vector2 p) => ContainsOverlay(p) ? null : _squad.MemberAt(p);
 
-    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD or build gizmo.</summary>
+    /// <summary>Feeds a mouse press; returns true if consumed by the native HUD, frontend dialog, or build gizmo.</summary>
     public bool MouseDown(MouseButton button, Vector2 p, bool shift, bool ctrl)
     {
-        if (button == MouseButton.Left && !EditOverlay.Active && _buildWindow.TryStartGizmoDrag(p)) return true;
-        return _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active);
+        if (button == MouseButton.Left && !EditOverlay.Active && !_frontendDialogActive && _buildWindow.TryStartGizmoDrag(p)) return true;
+        return _input.OnMouseDown(button, p, shift, ctrl, forceConsume: EditOverlay.Active || _frontendDialogActive);
     }
 
     /// <summary>Feeds a mouse move.</summary>
@@ -478,12 +525,30 @@ internal sealed class HudComposer : IDisposable
         return _input.OnMouseUp(button, p, shift);
     }
 
-    /// <summary>Feeds a mouse wheel scroll; returns true if consumed by a native HUD scroll well.</summary>
-    public bool Wheel(Vector2 p, float steps) => _input.OnWheel(p, steps);
+    /// <summary>Feeds a mouse wheel scroll; returns true if consumed by a native HUD scroll well or active modal frontend dialog.</summary>
+    public bool Wheel(Vector2 p, float steps)
+    {
+        bool consumed = _input.OnWheel(p, steps);
+        return consumed || _frontendDialogActive;
+    }
 
-    /// <summary>Feeds a key press; handles Escape in Edit Mode, gizmo drag cancel, Esc-closable mod panels, inline editing, and Tab focus.</summary>
+    /// <summary>Feeds a key press; handles frontend modal dialogs, Edit Mode, gizmo drag cancel, Esc-closable mod panels, inline editing, and Tab focus.</summary>
     public bool KeyDown(Key key, bool ctrl, bool shift)
     {
+        if (_frontendDialogActive && _lastPlayer is { } player)
+        {
+            if ((player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import"))
+                && _loadDialog.HandleKey(player, _input, key))
+                return true;
+
+            if (player.FaithfulScreens.IsOpen("new-game")
+                && _newGameDialog.HandleKey(player, _input, key))
+                return true;
+
+            if (_input.OnKey(key, ctrl, shift)) return true;
+            return true;
+        }
+
         if (EditOverlay.Active && key == Key.Escape)
         {
             EditOverlay.Cancel(Layout);
@@ -698,5 +763,9 @@ internal sealed class HudComposer : IDisposable
     #endregion
 
     /// <summary>Releases GPU resources.</summary>
-    public void Dispose() => _renderer.Dispose();
+    public void Dispose()
+    {
+        _loadDialog.Dispose();
+        _renderer.Dispose();
+    }
 }

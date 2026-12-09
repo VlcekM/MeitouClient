@@ -52,7 +52,8 @@ sealed class PlayerInterfaceServices(GameHost host)
     }
 
     /// <summary>
-    /// The save windows' services: the Load button fix, the Hide Kenshi saves tick (kept in the config), the save in use and deleting a save.
+    /// The save windows' services: the Load button fix, the Hide Kenshi saves tick (kept in the config), the save in use, deleting saves and
+    /// managing playthrough folders.
     /// </summary>
     void ConnectSaves(PlayerInterface ui)
     {
@@ -61,6 +62,10 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.Frontend.HideKenshiSavesChanged = KeepHideKenshiSaves;
         ui.Frontend.SaveInUse = SaveInUse;
         ui.Frontend.DeleteSave = DeleteSave;
+        ui.Frontend.SaveRoot = Simulation.Saving.QuickSave.DefaultRoot;
+        ui.Frontend.CreateSaveFolder = CreateSaveFolder;
+        ui.Frontend.DeleteSaveFolder = DeleteSaveFolder;
+        ui.Frontend.MoveSaveToFolder = MoveSaveToFolder;
     }
 
     /// <summary>
@@ -113,6 +118,94 @@ sealed class PlayerInterfaceServices(GameHost host)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return "Failed to delete save: " + e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Creates a playthrough folder under Meitou's writable save root; returns an error message on failure, else null.
+    /// </summary>
+    static string? CreateSaveFolder(string relativeGroup)
+    {
+        try
+        {
+            string target = Data.Save.SaveCatalog.GroupFolder(Simulation.Saving.QuickSave.DefaultRoot, relativeGroup);
+            if (Directory.Exists(target)) return "A folder with that name already exists.";
+
+            Directory.CreateDirectory(target);
+            return null;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Deletes a playthrough folder under Meitou's writable save root (refusing if any save inside is currently in use); returns an error message
+    /// on failure, else null.
+    /// </summary>
+    string? DeleteSaveFolder(string relativeGroup)
+    {
+        try
+        {
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Simulation.Saving.QuickSave.DefaultRoot));
+            string target = Path.TrimEndingDirectorySeparator(Data.Save.SaveCatalog.GroupFolder(root, relativeGroup));
+            if (string.Equals(target, root, StringComparison.OrdinalIgnoreCase)) return "Cannot delete the main save folder.";
+
+            if (host.Session.World.Player.Exists && host.Saves.SaveInUse is { } used)
+            {
+                string usedFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(used));
+                if (string.Equals(usedFull, target, StringComparison.OrdinalIgnoreCase)
+                    || usedFull.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    return "This folder contains the save currently in use and cannot be deleted.";
+                }
+            }
+
+            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+            return null;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return "Failed to delete folder: " + e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Moves a writable Meitou save folder into playthrough folder <paramref name="targetGroup"/> (empty for root), updating
+    /// <see cref="UserConfig.ContinueSave"/> when it pointed at the moved save. Returns an error message on failure, else null.
+    /// </summary>
+    string? MoveSaveToFolder(string slotFolder, string targetGroup)
+    {
+        try
+        {
+            if (SaveInUse(slotFolder)) return "This save is currently in use and cannot be moved.";
+
+            string root = Simulation.Saving.QuickSave.DefaultRoot;
+            string source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(slotFolder));
+            string name = Path.GetFileName(source);
+            string destParent = Data.Save.SaveCatalog.GroupFolder(root, targetGroup);
+            Directory.CreateDirectory(destParent);
+            string dest = Path.Combine(destParent, name);
+
+            if (string.Equals(source, Path.TrimEndingDirectorySeparator(Path.GetFullPath(dest)), StringComparison.OrdinalIgnoreCase))
+                return null;
+            if (Directory.Exists(dest)) return "A save with that name already exists in the destination folder.";
+
+            Directory.Move(source, dest);
+
+            if (host.Config.ContinueSave is { Length: > 0 } cont
+                && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(cont)), source, StringComparison.OrdinalIgnoreCase))
+            {
+                host.Config.ContinueSave = dest;
+                host.Config.Save();
+            }
+
+            return null;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return "Failed to move save: " + e.Message;
         }
     }
 

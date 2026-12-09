@@ -6836,6 +6836,273 @@ msgstr "Grille 1mm"
 msgid "Click a placed item to move"
 msgstr "Cliquez sur un objet placé pour le déplacer"
 
+msgid "+ New folder"
+msgstr "+ Nouveau dossier"
+
+msgid "... and {1} more"
+msgstr "... et {1} de plus"
+
+msgid "< Back"
+msgstr "< Retour"
+
+msgid "Advanced settings"
+msgstr "Paramètres avancés"
+
+msgid "All saves"
+msgstr "Toutes les sauvegardes"
+
+msgid "Are you sure you want to permanently delete empty folder '{1}'?"
+msgstr "Voulez-vous vraiment supprimer définitivement le dossier vide « {1} » ?"
+
+msgid "Are you sure you want to permanently delete folder '{1}' and all {2} save(s) inside it? This cannot be undone."
+msgstr "Voulez-vous vraiment supprimer définitivement le dossier « {1} » et ses {2} sauvegarde(s) ? Cette action est irréversible."
+
+msgid "Are you sure you want to permanently delete this save? This cannot be undone."
+msgstr "Voulez-vous vraiment supprimer définitivement cette sauvegarde ? Cette action est irréversible."
+
+msgid "Are you sure you want to permanently delete {1} saves? This cannot be undone."
+msgstr "Voulez-vous vraiment supprimer définitivement {1} sauvegardes ? Cette action est irréversible."
+
+msgid "Carry over from save"
+msgstr "Conserver de la sauvegarde"
+
+msgid "Cash"
+msgstr "Argent"
+
+msgid "Choose a destination folder for '{1}':"
+msgstr "Choisissez un dossier de destination pour « {1} » :"
+
+msgid "Choose a destination folder for {1} selected saves:"
+msgstr "Choisissez un dossier de destination pour les {1} sauvegardes sélectionnées :"
+
+msgid "Clear"
+msgstr "Effacer"
+
+msgid "Create a real playthrough folder inside your Meitou save directory."
+msgstr "Crée un véritable dossier de partie dans votre répertoire de sauvegardes Meitou."
+
+msgid "Create playthrough folder in save directory:"
+msgstr "Créer un dossier de partie dans le répertoire des sauvegardes :"
+
+msgid "Create subfolder inside '{1}':"
+msgstr "Créer un sous-dossier dans « {1} » :"
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Currently loaded save"
+msgstr "Sauvegarde actuellement chargée"
+
+msgid "Custom difficulty settings active"
+msgstr "Paramètres de difficulté personnalisés actifs"
+
+msgid "Day {1} | {2}"
+msgstr "Jour {1} | {2}"
+
+msgid "Delete ({1})"
+msgstr "Supprimer ({1})"
+
+msgid "Delete folder"
+msgstr "Supprimer le dossier"
+
+msgid "Delete save"
+msgstr "Supprimer la sauvegarde"
+
+msgid "Delete saves"
+msgstr "Supprimer les sauvegardes"
+
+msgid "Difficulty"
+msgstr "Difficulté"
+
+msgid "Empty folder"
+msgstr "Dossier vide"
+
+msgid "Faction"
+msgstr "Faction"
+
+msgid "Hide Kenshi saves"
+msgstr "Masquer les sauvegardes Kenshi"
+
+msgid "Hide saves from the original Kenshi save directories (remembered across sessions)."
+msgstr "Masque les sauvegardes des dossiers originaux de Kenshi (mémorisé entre les sessions)."
+
+msgid "Hover any setting above to see a detailed explanation of what it changes in the world."
+msgstr "Survolez un paramètre ci-dessus pour afficher une explication détaillée de ses effets."
+
+msgid "Import game..."
+msgstr "Importer la partie..."
+
+msgid "Import save"
+msgstr "Importer la sauvegarde"
+
+msgid "Keeps all completed technologies, unlocked blueprints, and your active research queue."
+msgstr "Conserve toutes les technologies terminées, les plans débloqués et votre file de recherche active."
+
+msgid "Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings."
+msgstr "Conserve vos avant-postes, maisons achetées, meubles et objets stockés. Décochez pour supprimer tous les bâtiments du joueur."
+
+msgid "Keeps faction standings and bounties. Uncheck to reset all faction relations back to default."
+msgstr "Conserve vos relations avec les factions et vos primes. Décochez pour tout réinitialiser par défaut."
+
+msgid "Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns."
+msgstr "Conserve la mort des PNJ uniques et les changements d'état des villes. Décochez pour les ressusciter et réinitialiser les villes."
+
+msgid "Kenshi save"
+msgstr "Sauvegarde Kenshi"
+
+msgid "Legacy option from original Kenshi kept for save compatibility. It has no gameplay effect in either original Kenshi (1.0.68) or Meitou."
+msgstr "Option héritée du Kenshi original conservée pour la compatibilité des sauvegardes. Elle n'a aucun effet en jeu, ni dans Kenshi (1.0.68) ni dans Meitou."
+
+msgid "Legacy option with no gameplay effect"
+msgstr "Option héritée sans effet en jeu"
+
+msgid "Loading preview..."
+msgstr "Chargement de l'aperçu..."
+
+msgid "Main save folder (Root)"
+msgstr "Dossier principal des sauvegardes (Racine)"
+
+msgid "Meitou save"
+msgstr "Sauvegarde Meitou"
+
+msgid "Move all player squads to the saved camera position on load."
+msgstr "Déplace toutes les escouades du joueur vers la position enregistrée de la caméra au chargement."
+
+msgid "Move saves to folder"
+msgstr "Déplacer les sauvegardes"
+
+msgid "Move to folder"
+msgstr "Déplacer..."
+
+msgid "Move..."
+msgstr "Déplacer..."
+
+msgid "Moves all player squads back to the saved camera spot. Helpful if a squad is stuck or mods changed terrain."
+msgstr "Replace toutes vos escouades à la position enregistrée de la caméra. Utile en cas de blocage ou de mods modifiant le terrain."
+
+msgid "Multiplies all combat damage dealt across the world and scales combat XP accordingly."
+msgstr "Multiplie tous les dégâts de combat dans le monde et ajuste l'XP de combat en conséquence."
+
+msgid "Multiplies bleeding rate and wound degeneration. Does not change starvation speed."
+msgstr "Multiplie la vitesse de saignement et de dégradation des blessures. N'affecte pas la vitesse de famine."
+
+msgid "Multiplies how long characters take to get hungry. Higher values mean slower hunger drain."
+msgstr "Multiplie le temps nécessaire pour que les personnages aient faim. Des valeurs élevées ralentissent la faim."
+
+msgid "Multiplies the construction speed of buildings and furniture."
+msgstr "Multiplie la vitesse de construction des bâtiments et des meubles."
+
+msgid "Multiplies the number of wildlife and bandit nests spawned in each region."
+msgstr "Multiplie le nombre de nids d'animaux sauvages et de camps de bandits dans chaque région."
+
+msgid "Multiplies the speed at which research technologies complete."
+msgstr "Multiplie la vitesse d'achèvement des recherches technologiques."
+
+msgid "Multiplies the speed of crafting and production machines."
+msgstr "Multiplie la vitesse des ateliers d'artisanat et des machines de production."
+
+msgid "New save folder"
+msgstr "Nouveau dossier de sauvegardes"
+
+msgid "No game starts available"
+msgstr "Aucun départ disponible"
+
+msgid "No matching starts"
+msgstr "Aucun départ correspondant"
+
+msgid "No preview screenshot yet"
+msgstr "Aucun aperçu pour le moment"
+
+msgid "No save selected"
+msgstr "Aucune sauvegarde sélectionnée"
+
+msgid "No saves match your search."
+msgstr "Aucune sauvegarde ne correspond à votre recherche."
+
+msgid "Original Kenshi save"
+msgstr "Sauvegarde Kenshi originale"
+
+msgid "Play Style"
+msgstr "Style de jeu"
+
+msgid "Playthrough name..."
+msgstr "Nom de la partie..."
+
+msgid "Reading save details..."
+msgstr "Lecture des détails de la sauvegarde..."
+
+msgid "Reset defaults"
+msgstr "Réinitialiser"
+
+msgid "Save: {1} | Day {2} | {3}"
+msgstr "Sauvegarde : {1} | Jour {2} | {3}"
+
+msgid "Save: {1}"
+msgstr "Sauvegarde : {1}"
+
+msgid "Saved"
+msgstr "Enregistré"
+
+msgid "Saves older than 0.90.0 can only carry over faction relations."
+msgstr "Les sauvegardes antérieures à 0.90.0 ne peuvent conserver que les relations de faction."
+
+msgid "Search saves..."
+msgstr "Rechercher des sauvegardes..."
+
+msgid "Search starts..."
+msgstr "Rechercher un départ..."
+
+msgid "Select a save to inspect"
+msgstr "Sélectionnez une sauvegarde à consulter"
+
+msgid "Select all saves"
+msgstr "Tout sélectionner"
+
+msgid "Start a fresh world carrying over your squads and selected progress from this save."
+msgstr "Démarre un nouveau monde en conservant vos escouades et les progrès choisis de cette sauvegarde."
+
+msgid "Steals food and weapons; never Cats or living armour"
+msgstr "Vole nourriture et armes ; jamais les Cats ni l'armure des vivants"
+
+msgid "This folder contains the save currently in use and cannot be deleted."
+msgstr "Ce dossier contient la sauvegarde en cours d'utilisation et ne peut pas être supprimé."
+
+msgid "This folder is empty. Move saves here from the main save list."
+msgstr "Ce dossier est vide. Déplacez des sauvegardes ici depuis la liste principale."
+
+msgid "This save is currently in use and cannot be deleted."
+msgstr "Cette sauvegarde est en cours d'utilisation et ne peut pas être supprimée."
+
+msgid "Type {1} below to confirm:"
+msgstr "Saisissez {1} ci-dessous pour confirmer :"
+
+msgid "Unable to read save: {1}"
+msgstr "Impossible de lire la sauvegarde : {1}"
+
+msgid "Unreadable save"
+msgstr "Sauvegarde illisible"
+
+msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
+msgstr "Une fois activée, les PNJ hostiles et bandits peuvent piller vos personnages vivants à terre : ils volent la nourriture dans l'inventaire et les sacs à dos et, s'ils sont désarmés, prennent une arme à la hanche ou dans le dos. Ils ne volent jamais de Cats (argent) et ne retirent pas d'armure aux personnages vivants du joueur. Désactivée, les PNJ ne touchent pas vos personnages vivants à terre. Les personnages morts et la confiscation policière des biens volés ne sont pas concernés."
+
+msgid "World & difficulty settings"
+msgstr "Paramètres du monde et de difficulté"
+
+msgid "{1} matching save(s)"
+msgstr "{1} sauvegarde(s) correspondante(s)"
+
+msgid "{1} of {2} starts"
+msgstr "{1} sur {2} départs"
+
+msgid "{1} save(s)"
+msgstr "{1} sauvegarde(s)"
+
+msgid "{1} selected"
+msgstr "{1} sélectionné(s)"
+
+msgid "{1} starts"
+msgstr "{1} départs"
+
 msgid "Big head mode"
 msgstr "Mode grosse tête"
 
