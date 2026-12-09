@@ -751,6 +751,39 @@ public sealed unsafe class WaterRenderer : IDisposable
             return uRippleShape.w * (1.0 - smoothstep(uRippleShape.x - 12.0, uRippleShape.x, max(d.x, d.y)));
         }
         #endif
+
+        // Optical wave focusing at floorP under depth floorDepth (KN water-rewrite): 1 / max(det(I + d (1 - 1/n) H), 0.28) - 1, where H is the
+        // centred-difference 2x2 height Hessian of FFT wave slope cascades 1 and 2 (layers 4-5, blurred to the sun's depth footprint). Kept active
+        // at reduced weight in sheltered ponds/lakes so caustics always drift smoothly with the FFT gravity dispersion rather than freezing on calm flow.
+        float opticalCaustic(vec2 floorP, float floorDepth, vec3 l, float open)
+        {
+            if (uOcean.w <= 0.0) return 0.0;
+            float ly = max(l.y, 0.18);
+            vec2 surfP = floorP + l.xz / ly * floorDepth * 0.75;
+            float d = min(floorDepth, 32.0) / ly;
+            float waveW = mix(0.45, 1.0, clamp(open, 0.0, 1.0));
+            float hxx = 0.0, hzz = 0.0, hxz = 0.0;
+            for (int c = 1; c < 3; c++)
+            {
+                float tile = uOcean[c];
+                float lod = clamp(log2(1.0 + floorDepth * 0.06 * (uOcean.w / tile)), 0.0, 3.5);
+                float du = 1.0 / max(uOcean.w * exp2(-lod), 8.0);
+                float stepW = du * tile;
+                vec2 uv0 = surfP / tile;
+                float layer = 3.0 + float(c);
+                vec2 sxp = textureLod(uOceanMaps, vec3(uv0 + vec2(du, 0.0), layer), lod).xy;
+                vec2 sxm = textureLod(uOceanMaps, vec3(uv0 - vec2(du, 0.0), layer), lod).xy;
+                vec2 szp = textureLod(uOceanMaps, vec3(uv0 + vec2(0.0, du), layer), lod).xy;
+                vec2 szm = textureLod(uOceanMaps, vec3(uv0 - vec2(0.0, du), layer), lod).xy;
+                float inv2S = -0.5 * waveW / max(stepW, 0.05);
+                hxx += (sxp.x - sxm.x) * inv2S;
+                hzz += (szp.y - szm.y) * inv2S;
+                hxz += 0.5 * ((szp.x - szm.x) + (sxp.y - sxm.y)) * inv2S;
+            }
+            float k = d * 0.25;
+            float detJ = (1.0 + k * hxx) * (1.0 + k * hzz) - (k * hxz) * (k * hxz);
+            return clamp(1.0 / max(detJ, 0.28) - 1.0, -0.15, 2.2);
+        }
         """;
 
     /// <summary>
@@ -927,51 +960,6 @@ public sealed unsafe class WaterRenderer : IDisposable
                 a1 += textureGrad(uFoamMap, q * s1, frame * dpx * s1, frame * dpy * s1).ag * w;
                 a2 += textureGrad(uFoamMap, q * s2 + 0.37, frame * dpx * s2, frame * dpy * s2).ag * w;
             }
-        }
-
-        // Optical wave focusing at floorP under depth floorDepth (KN water-rewrite): 1 / |det(I + d (1 - 1/n) H)| - 1, where H is the 2x2 height
-        // Hessian from the FFT wave slope cascades (blurred to the sun disc's depth footprint) blended with the calm-water flow normal slope curvature.
-        float opticalCaustic(vec2 floorP, float floorDepth, vec3 l, float open, vec2 flowDir, float flowSpeed, float time, vec2 waterScale)
-        {
-            float ly = max(l.y, 0.18);
-            vec2 surfP = floorP + l.xz / ly * floorDepth * 0.75;
-            float d = floorDepth / ly;
-            float hxx = 0.0, hzz = 0.0, hxz = 0.0;
-            if (uOcean.w > 0.0 && open > 0.01)
-            {
-                for (int c = 1; c < 3; c++)
-                {
-                    float tile = uOcean[c];
-                    float lod = clamp(log2(1.0 + floorDepth * 0.09 * (uOcean.w / tile)), 0.0, 4.0);
-                    float stepW = tile / max(uOcean.w * exp2(-lod), 4.0);
-                    vec2 uv0 = surfP / tile;
-                    vec2 s0 = textureLod(uOceanMaps, vec3(uv0, 3.0 + float(c)), lod).xy;
-                    vec2 sx = textureLod(uOceanMaps, vec3(uv0 + vec2(stepW / tile, 0.0), 3.0 + float(c)), lod).xy;
-                    vec2 sz = textureLod(uOceanMaps, vec3(uv0 + vec2(0.0, stepW / tile), 3.0 + float(c)), lod).xy;
-                    float invS = -open / max(stepW, 0.05);
-                    hxx += (sx.x - s0.x) * invS;
-                    hzz += (sz.y - s0.y) * invS;
-                    hxz += 0.5 * ((sz.x - s0.x) + (sx.y - s0.y)) * invS;
-                }
-            }
-            float calm = 1.0 - clamp(open, 0.0, 1.0);
-            if (calm > 0.01)
-            {
-                float stepC = 0.5 + floorDepth * 0.04;
-                vec2 c0 = surfP * waterScale;
-                vec3 n0 = sampleNormal(c0, flowDir, flowSpeed, time) + rotatedNormal(c0 * 0.71 + vec2(0.1, 0.3), flowDir, flowSpeed, time + 0.33, mat2(0.36, 0.93, -0.93, 0.36));
-                vec3 nx = sampleNormal((surfP + vec2(stepC, 0.0)) * waterScale, flowDir, flowSpeed, time)
-                    + rotatedNormal((surfP + vec2(stepC, 0.0)) * waterScale * 0.71 + vec2(0.1, 0.3), flowDir, flowSpeed, time + 0.33, mat2(0.36, 0.93, -0.93, 0.36));
-                vec3 nz = sampleNormal((surfP + vec2(0.0, stepC)) * waterScale, flowDir, flowSpeed, time)
-                    + rotatedNormal((surfP + vec2(0.0, stepC)) * waterScale * 0.71 + vec2(0.1, 0.3), flowDir, flowSpeed, time + 0.33, mat2(0.36, 0.93, -0.93, 0.36));
-                float invC = calm * 0.85 / max(stepC, 0.1);
-                hxx += (nx.x - n0.x) * invC;
-                hzz += (nz.z - n0.z) * invC;
-                hxz += 0.5 * ((nz.x - n0.x) + (nx.z - n0.z)) * invC;
-            }
-            float k = d * 0.25;
-            float detJ = (1.0 + k * hxx) * (1.0 + k * hzz) - (k * hxz) * (k * hxz);
-            return clamp(1.0 / max(abs(detJ), 0.24) - 1.0, -0.45, 2.8);
         }
 
         // The foam lit as the land is lit (kenshiLight's diffuse terms, the sun by the biome's ambient map and the sun shadow, and the irradiance cube
@@ -1255,7 +1243,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                     float caustic;
                     if (fOptCaustics)
                     {
-                        float focus = opticalCaustic(floorP, floorDepth, l, open, direction, speed, time, pa.xy);
+                        float focus = opticalCaustic(floorP, floorDepth, l, open);
                         caustic = focus * 0.65 * max(l.y, 0.0) * smoothstep(0.5, 4.0, floorDepth) * exp(-floorDepth / 26.0) * (1.0 - smoothstep(600.0, 2500.0, dist)) * overcast * waterSunVis;
                     }
                     else
@@ -1663,19 +1651,7 @@ public sealed unsafe class WaterRenderer : IDisposable
                 float sVis = (fShadows && len < 4000.0 ? kenshiShadow(surfAbove, vec3(0.0, 1.0, 0.0)) : 1.0) * atmoCloudShadow(surfAbove);
                 float caustic = 0.0;
                 if (uOcean.w > 0.0 && hitDepth > 0.5 && len < 1500.0 && ly > 0.0)
-                {
-                    float tile = uOcean[2];
-                    float lod = clamp(log2(1.0 + hitDepth * 0.10 * (uOcean.w / tile)), 0.0, 4.0);
-                    float stepW = tile / max(uOcean.w * exp2(-lod), 4.0);
-                    vec2 uv0 = surfAbove.xz / tile;
-                    vec2 s0 = textureLod(uOceanMaps, vec3(uv0, 5.0), lod).xy;
-                    vec2 sx = textureLod(uOceanMaps, vec3(uv0 + vec2(stepW / tile, 0.0), 5.0), lod).xy;
-                    vec2 sz = textureLod(uOceanMaps, vec3(uv0 + vec2(0.0, stepW / tile), 5.0), lod).xy;
-                    float k = (hitDepth / max(l.y, 0.18)) * 0.25 / max(stepW, 0.05);
-                    float hxx = -(sx.x - s0.x) * k, hzz = -(sz.y - s0.y) * k, hxz = -0.5 * ((sz.x - s0.x) + (sx.y - s0.y)) * k;
-                    float detJ = (1.0 + hxx) * (1.0 + hzz) - hxz * hxz;
-                    caustic = clamp(1.0 / max(abs(detJ), 0.24) - 1.0, -0.35, 2.6) * 0.80 * ly * exp(-hitDepth / 36.0) * sVis;
-                }
+                    caustic = opticalCaustic(hitWorld.xz, hitDepth, l, 0.7) * 0.75 * ly * exp(-hitDepth / 36.0) * sVis;
                 baseCol = sceneCol * exp(-(hitDepth / muL) * kUw * 0.55) * max(1.0 + caustic * uSunColour, vec3(0.35)) * viewT;
             }
             else
