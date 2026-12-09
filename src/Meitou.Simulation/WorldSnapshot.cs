@@ -1138,6 +1138,10 @@ public sealed record WorldSnapshot(long Tick, IReadOnlyList<CharacterSnapshot> C
     /// </summary>
     public string? OpenContainer { get; init; }
     /// <summary>
+    /// How many container or machine windows the world has opened (<see cref="PlayerState.ContainerOpenings"/>).
+    /// </summary>
+    public int ContainerOpenings { get; init; }
+    /// <summary>
     /// The item on the mouse (<see cref="PlayerState.Held"/>), null for none, and the serial of the last held-item command applied
     /// (<see cref="PlayerState.HeldSerial"/>).
     /// </summary>

@@ -355,6 +355,7 @@ public sealed partial class World
             LootOpener = Player.LootOpener,
             ContainerOpener = Player.OpenContainer is null ? CharacterId.None : Player.ContainerOpener,
             OpenContainer = Player.OpenContainer,
+            ContainerOpenings = Player.ContainerOpenings,
             Held = Player.Held is { } held ? Items.HeldItemView.Of(held) : null,
             HeldSerial = Player.HeldSerial,
             InventoriesClosed = Player.InventoriesClosed,

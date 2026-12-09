@@ -955,16 +955,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// <summary>
     /// Whether the character reaches machine <paramref name="siteId"/> to open its inventory (the loot order 26): its operators' test
     /// (<see cref="AtSite"/>); for a site stowed in a carrier's closed space, whose machine waits but whose storage is still used (docs/modding.md
-    /// "Carriers"), where its items move (<see cref="Near"/>'s reach: <see cref="ProductionSettings.TransferReach"/> of the footprint or
-    /// <see cref="ContainerAccess.TradingRange"/> of the position).
+    /// "Carriers"), where its items move (<see cref="InTradingReach"/>).
     /// </summary>
     internal bool AtInventory(World world, in CharacterHot n, string siteId)
     {
         if (world.Machines.Find(siteId) is not { } m || Site(world, siteId) is not { } site) return false;
-        if (!site.Stowed) return AtSite(world, n, site, m);
 
-        float centre = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), new Vector2(site.Position.X, site.Position.Z));
-        return GapTo(site, n.Position) <= Settings.TransferReach || centre <= ContainerAccess.TradingRange;
+        return site.Stowed ? InTradingReach(site, n.Position) : AtSite(world, n, site, m);
     }
 
     /// <summary>
@@ -2650,11 +2647,22 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         float centre = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
         bool flagged = site.Owner != world.Player.Faction || c.InSomething == Locks.HeldState.Imprisoned
             || ItemMoveReach.Restricts(_towns, world, fromSite ? site.Position : at);
-        bool near = flagged ? GapTo(site, at) <= Settings.TransferReach || centre <= ContainerAccess.TradingRange : centre <= ItemMoveReach.Range;
+        bool near = flagged ? InTradingReach(site, at) : centre <= ItemMoveReach.Range;
         if (near) return true;
 
         world.Post("Out of trading range.");
         return false;
+    }
+
+    /// <summary>
+    /// The one test of a flagged item move's reach of a site (<see cref="Near"/>, and the loot order at a stowed storage, <see cref="AtInventory"/>):
+    /// <paramref name="at"/> within <see cref="ProductionSettings.TransferReach"/> of the footprint or <see cref="ContainerAccess.TradingRange"/> of
+    /// the position on the X/Z plane.
+    /// </summary>
+    bool InTradingReach(BuildSite site, Vector3 at)
+    {
+        float centre = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
+        return GapTo(site, at) <= Settings.TransferReach || centre <= ContainerAccess.TradingRange;
     }
 
     /// <summary>

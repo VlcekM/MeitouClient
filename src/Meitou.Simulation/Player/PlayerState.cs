@@ -262,6 +262,12 @@ public sealed class PlayerState
     public CharacterId ContainerWalker { get; set; } = CharacterId.None;
 
     /// <summary>
+    /// How many container or machine windows have opened (<see cref="OpenContainer"/>), so the host tells one opened again from one it has just
+    /// closed. Display only, as <see cref="OpenContainer"/>.
+    /// </summary>
+    public int ContainerOpenings { get; set; }
+
+    /// <summary>
     /// The downed (or the player's own) character whose inventory window is open and who opened it (<see cref="Carrying.OpenLootOrder"/>), and the
     /// one a looter is still walking to. Display only, as the container.
     /// </summary>

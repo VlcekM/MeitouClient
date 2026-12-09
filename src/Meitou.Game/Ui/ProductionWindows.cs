@@ -310,15 +310,14 @@ sealed class ProductionWindows(PlayerInterface player)
 
     /// <summary>
     /// A machine's window opened by the loot order (26) goes: the world closes it too (<see cref="CloseContainer"/>), which ends its opener's stand,
-    /// as the original's task ends once its window is closed (docs/game/carry-loot.md "Loot order window"); the host does not show it again
-    /// meanwhile (<see cref="BuildMode.ClosingStorage"/>). Nothing for a machine the world has not opened.
+    /// as the original's task ends once its window is closed (docs/game/carry-loot.md "Loot order window"; <see cref="BuildMode.CloseInWorld"/>).
+    /// Nothing for a machine the world has not opened.
     /// </summary>
     void CloseOpenedMachine(string? site)
     {
         if (site is null || player.Session.CurrentSnapshot.OpenContainer != site || Machine(site) is not { IsContainer: false }) return;
 
-        player.Say(new CloseContainer { Tick = player.Session.World.Tick });
-        player.Build.ClosingStorage = site;
+        player.Build.CloseInWorld(site);
     }
 
     /// <summary>

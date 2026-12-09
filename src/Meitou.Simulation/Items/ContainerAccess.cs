@@ -171,7 +171,7 @@ public static class ContainerAccess
                 player.OpeningContainer = null;
             else if (InReach(world, s, wanted, table.Next[s].Position, place))
             {
-                if (table.Next[s].Task == (byte)CharacterTask.GoTo) Arrive(table, s, wanted);
+                if (table.Next[s].Task == (byte)CharacterTask.GoTo || WalkEnded(table.Cold(s)!, wanted)) Arrive(table, s, wanted);
                 Open(world, s, wanted);
             }
             else if (table.Next[s].Task != (byte)CharacterTask.GoTo || !WalksTo(world, s, wanted, place))
@@ -213,7 +213,7 @@ public static class ContainerAccess
     /// <summary>
     /// Where the container or machine <paramref name="id"/> stands; null once it is gone.
     /// </summary>
-    static Vector3? PlaceOf(World world, string id) =>
+    internal static Vector3? PlaceOf(World world, string id) =>
         GroundBags.Find(world, id)?.Position ?? world.SystemOf<Production.ProductionSystem>()?.MachineSite(world, id)?.Position;
 
     /// <summary>
@@ -224,8 +224,7 @@ public static class ContainerAccess
     {
         if (!IsMachine(world, id)) return Vector2.Distance(world.Characters.Next[slot].Goal, Flat(place)) <= ContainerReach;
 
-        return world.Characters.Cold(slot)!.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.LootTarget, Source: TaskSource.Order } run
-            && run.Site == id;
+        return OnOrder(world.Characters.Cold(slot)!, id);
     }
 
     /// <summary>
@@ -235,8 +234,20 @@ public static class ContainerAccess
     internal static bool Holds(World world, int slot, string id) =>
         world.Player.OpenContainer == id && world.Player.ContainerOpener == world.Characters.IdOf(slot)
         && world.Characters.Next[slot].Task == (byte)CharacterTask.Idle
-        && world.Characters.Cold(slot)!.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.LootTarget, Source: TaskSource.Order } run
-        && run.Site == id;
+        && OnOrder(world.Characters.Cold(slot)!, id);
+
+    /// <summary>
+    /// Whether the character's task is the player's loot order (26) on container or machine <paramref name="id"/>, walking there or at it.
+    /// </summary>
+    static bool OnOrder(CharacterCold cold, string id) =>
+        cold.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.LootTarget, Source: TaskSource.Order } run && run.Site == id;
+
+    /// <summary>
+    /// Whether the order's walk to <paramref name="id"/> has ended this tick (its task still the walk, the character standing): the move step ends a
+    /// walk before this serial step, and a machine can be reached only once its walker stops (a small rock's walk end), so the arrival still makes
+    /// it the work in place before the order's next check would drop it as over.
+    /// </summary>
+    static bool WalkEnded(CharacterCold cold, string id) => OnOrder(cold, id) && cold.Running is { Task: CharacterTask.GoTo };
 
     /// <summary>
     /// The walker in <paramref name="slot"/> stops at container <paramref name="id"/>: its order's walk becomes the work in place
@@ -247,11 +258,7 @@ public static class ContainerAccess
     {
         var cold = table.Cold(slot)!;
 
-        if (cold.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.LootTarget, Source: TaskSource.Order, Task: CharacterTask.GoTo } run
-                && run.Site == id)
-        {
-            cold.Running = run with { Task = CharacterTask.Idle };
-        }
+        if (WalkEnded(cold, id)) cold.Running = cold.Running! with { Task = CharacterTask.Idle };
 
         TaskStart.Stand(table, slot);
     }
@@ -263,6 +270,7 @@ public static class ContainerAccess
     {
         var player = world.Player;
         (player.OpenContainer, player.ContainerOpener, player.OpeningContainer) = (id, player.ContainerWalker, null);
+        player.ContainerOpenings++;
         world.EmitSound(SoundKind.Inspected, slot, world.Characters.Next[slot].Position);
         InventoryPause.Focus(world, slot);
     }
