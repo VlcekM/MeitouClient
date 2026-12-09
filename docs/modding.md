@@ -133,8 +133,8 @@ The namespace `Meitou.Modding` spans two assemblies. `Meitou.Simulation.dll` hol
 `GraphicsTab`, `ModSetting`, `ModSettingKind`, `ModSettingsGroup`), `ModTerrain`, `ModMaps`, `ModNavigation`, `PlacementRule` and `PlacementAsk`.
 `MeitouClient.dll` holds `IMod`, `ModContext` and the rest, whose members name the interface, input and renderer types, and forwards each moved
 type to `Meitou.Simulation.dll` (`[TypeForwardedTo]`, `AssemblyInfo.cs`), so a mod built when they were in the game binds unchanged.
-Registration records into the mod's pending set only, so a mod's interface and GPU calls in `Initialize` (`MeitouUi`, `AddUi`,
-`AddPostPass`, `AddWindow`, `AddKeyAction`) succeed under `--no-gpu` as well ([launch options](launch-options.md#without-a-gpu)).
+Registration records into the mod's pending set only, so a mod's interface and GPU calls in `Initialize` succeed under `--no-gpu` as well
+([launch options](launch-options.md#without-a-gpu); observed below for `MeitouUi`, `AddPostPass` and `AddKeyAction`).
 **Observed** (2026-12-09, Linux, `--no-gpu --new-game`, scratch mods outside the repo): a mod built against the `Meitou.References` 0.26.2
 reference set (data phase, `AddSettings`, `Terrain`, `Navigation`, `Lighting`, `Graphics`, `AddPostPass`, `AddKeyAction`) loads, and its
 settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod built against this build calling `MeitouUi.AddUtilityPill` and
