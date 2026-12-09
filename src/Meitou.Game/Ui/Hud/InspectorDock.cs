@@ -316,7 +316,7 @@ internal sealed class InspectorDock
         {
             for (int i = 0; i < stats.Count; i++)
             {
-                if (stats[i].Text is null && (int)stats[i].Value != (int)stats[i].Base)
+                if (StatRow(lead, stats[i]).Delta != 0)
                 {
                     hasAnyDelta = true;
                     break;
@@ -342,10 +342,8 @@ internal sealed class InspectorDock
         for (int i = 0; i < statCount; i++)
         {
             var st = stats![i];
-            string baseStr = st.Text ?? ((int)st.Base).ToString(CultureInfo.InvariantCulture);
-            int delta = st.Text is null ? (int)st.Value - (int)st.Base : 0;
+            var (baseStr, delta, xpFrac) = StatRow(lead, st);
             string? deltaStr = delta > 0 ? $"+{delta}" : delta < 0 ? $"{delta}" : null;
-            float xpFrac = st.Base - MathF.Floor(st.Base);
             canvas.TwoLaneStatRow(new UiRect(x, rowY, w, rowH - 1f * s), HudPanels.WithoutColon(Loc.Tr(st.Label)), baseStr,
                 deltaStr, delta > 0, hasAnyDelta, xpFrac, FormatTooltip(null, st.Tip), statHairlines);
             rowY += rowH;
@@ -362,6 +360,21 @@ internal sealed class InspectorDock
         canvas.Renderer.PopClip();
 
         DrawAdvancedStatsButton(canvas, player, lead, new UiRect(x, bottomY, w, btnH), s, dropDown);
+    }
+
+    /// <summary>
+    /// A stat row's left number, change and XP fraction: for a line with a stat the trained level and its change to the effective value, read as
+    /// the stats window reads them (<see cref="MeitouStatsWindow.ReadStat"/>), so the two show the same numbers; a line without a stat its unhurt
+    /// value and change; a word line its word alone.
+    /// </summary>
+    static (string Base, int Delta, float XpFrac) StatRow(CharacterSnapshot lead, HudStatLine line)
+    {
+        if (line.Text is { } word) return (word, 0, 0f);
+        if (line.Stat is not { } stat)
+            return (((int)line.Base).ToString(CultureInfo.InvariantCulture), (int)line.Value - (int)line.Base, line.Base - MathF.Floor(line.Base));
+
+        var (_, baseInt, delta, xpFrac, _) = MeitouStatsWindow.ReadStat(lead, stat);
+        return (baseInt.ToString(CultureInfo.InvariantCulture), delta, xpFrac);
     }
 
     /// <summary>

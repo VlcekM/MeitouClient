@@ -137,6 +137,12 @@ public readonly record struct HudStatLine(string Label, float Value, float Base)
     /// A word the line shows in place of the number (an animal's age), null for a number.
     /// </summary>
     public string? Text { get; init; }
+
+    /// <summary>
+    /// The stat the line's number stands for, null for a word line: the Meitou inspector shows its trained level and effective change from it,
+    /// as the stats window does.
+    /// </summary>
+    public Meitou.Data.Gameplay.Bodies.StatsEnumerated? Stat { get; init; }
 }
 
 /// <summary>

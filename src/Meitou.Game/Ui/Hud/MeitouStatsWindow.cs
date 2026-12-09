@@ -817,7 +817,7 @@ internal sealed class MeitouStatsWindow
     /// <summary>
     /// Reads a vanilla stat's base level, effective modifier delta, fractional XP progress and race XP multiplier from <paramref name="lead"/>.
     /// </summary>
-    static (float BaseVal, int BaseInt, int Delta, float XpFrac, float RaceMult) ReadStat(CharacterSnapshot? lead, StatsEnumerated stat)
+    internal static (float BaseVal, int BaseInt, int Delta, float XpFrac, float RaceMult) ReadStat(CharacterSnapshot? lead, StatsEnumerated stat)
     {
         int id = (int)stat;
         float baseVal = lead?.AllSkills.ElementAtOrDefault(id) ?? 0f;

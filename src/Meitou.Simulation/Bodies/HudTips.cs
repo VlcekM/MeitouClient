@@ -157,7 +157,7 @@ static class HudTips
         /// A stat's line: the stored value plus the gear bonus, times the stat multiplier and <paramref name="factor"/>.
         /// </summary>
         public HudStatLine Line(string label, StatsEnumerated stat, float factor = 1) =>
-            new(label, (Stored(stat) + CombatSystem.GearBonus(Cold, stat)) * Med.StatMultiplier(stat) * factor, Stored(stat));
+            new(label, (Stored(stat) + CombatSystem.GearBonus(Cold, stat)) * Med.StatMultiplier(stat) * factor, Stored(stat)) { Stat = stat };
 
         /// <summary>
         /// The equipment bonus indoors: a positive bonus is dropped under an indoors penalty, then the modifier is added.
@@ -352,7 +352,7 @@ static class HudTips
             (Loc.Tr("Strength XP:"), Loc.Tr("{1,num}%", (int)((1 - e) * 100))),
         };
         if (p.Hc is { } fists) tip.Add((Loc.Tr("Damage:"), Int(fists.UnarmedDamage)));
-        lines.Add(new HudStatLine("Martial Arts:", value, value - change) { Tip = tip });
+        lines.Add(new HudStatLine("Martial Arts:", value, value - change) { Tip = tip, Stat = StatsEnumerated.MartialArts });
     }
 
     /// <summary>
@@ -367,6 +367,7 @@ static class HudTips
         int value = (int)(change * p.Age + p.Eff(StatsEnumerated.MeleeAttack));
         lines.Add(new HudStatLine("Attack:", value, value - change)
         {
+            Stat = StatsEnumerated.MeleeAttack,
             Tip =
             [
                 (Loc.Tr("Total equipment bonuses:"), Signed(gear)),
@@ -392,7 +393,7 @@ static class HudTips
         if (p.Defensive) defTip.Add((Loc.Tr("Defensive combat mode:"), Good + "+20"));
         defTip.Add((Loc.Tr("Weapon indoors penalty:"), p.InBuilding ? Signed(p.IndoorsMod) : None));
         defTip.Add((Loc.Tr("Your defense skill is your chance of blocking enemy attacks."), ""));
-        lines.Add(new HudStatLine("Defense:", defValue, defValue - defChange) { Tip = defTip });
+        lines.Add(new HudStatLine("Defense:", defValue, defValue - defChange) { Tip = defTip, Stat = StatsEnumerated.MeleeDefence });
     }
 
     /// <summary>
@@ -448,7 +449,7 @@ static class HudTips
                 (Loc.Tr("Wound degeneration speed:"), Loc.Tr("{1,num=fix,p=2}x", MedicalState.DegenerationMult(constants, tough)))]);
         }
         if (p.Hc is { } r) toughnessTip.Add((Loc.Tr("Damage resistance:"), Loc.Tr("{1,num}%", (int)(r.Resistance * 100))));
-        lines.Add(new HudStatLine("Toughness:", tough, tough) { Tip = toughnessTip });
+        lines.Add(new HudStatLine("Toughness:", tough, tough) { Tip = toughnessTip, Stat = StatsEnumerated.Toughness });
     }
 
     /// <summary>
@@ -474,7 +475,7 @@ static class HudTips
         };
         if (p.Defensive) dodgeTip.Add((Loc.Tr("Defensive mode:"), Signed(20)));
         dodgeTip.Add((Loc.Tr("-End total:"), Signed(Round(total))));
-        lines.Add(new HudStatLine("Dodge:", value, value - change) { Tip = dodgeTip });
+        lines.Add(new HudStatLine("Dodge:", value, value - change) { Tip = dodgeTip, Stat = StatsEnumerated.Dodge });
     }
 
     /// <summary>

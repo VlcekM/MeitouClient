@@ -46,7 +46,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     `BuildingSelection.BuildingLines`; a labelled button line, such as Open to public or For sale, sits at the right of its row, a bare one
     (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
-    Small Shack for c.1,500, the confirmation, the purchase).
+    Small Shack for c.1,500, the confirmation, the purchase). Its stat rows show each stat's trained level and change to the effective value as
+    the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); the Faithful panel keeps the original's value and gear change.
   - Command (`CommandDock`): its edit-mode option `Run speed: ...` (`runSpeedLabels`) cycles how the run speed control shows Walk, Jog, Run or Group: Icon and text (default), Icon only (the name where the atlas lacks the icon) or Text only; icons are `MeitouAtlas.RunSpeedIcons` (`Kenshi_CharacterSpeedSet`), while the classic bar keeps the game's icon (`OrdersPanel`, `SpeedPanel`).
     Besides the arrows, a left click on the `Floor N` readout steps the viewed floor up and a right click down (no lower than 0, as the down
     arrow); a left click on the run speed label steps the selection's mode forward, a right click back. Meitou's; the classic bar keeps the arrows only.
