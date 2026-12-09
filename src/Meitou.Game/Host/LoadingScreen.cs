@@ -120,7 +120,7 @@ sealed class LoadingScreen : IDisposable
     readonly string? _atlasPath;
 
     /// <summary>
-    /// True once baking <see cref="MeitouWindowTexture"/> and <see cref="MeitouTipTexture"/> has been attempted.
+    /// True once baking <see cref="MeitouWindowTexture"/> and <see cref="MeitouTipTexture"/> has been attempted since the last texture release.
     /// </summary>
     bool _meitouArtReady;
 
@@ -242,6 +242,8 @@ sealed class LoadingScreen : IDisposable
         _exitStart = null;
         _drawn = false;
         _released = false;
+        if (_painter is not null && (!_painter.HasTexture(MeitouWindowTexture) || !_painter.HasTexture(MeitouTipTexture)))
+            _meitouArtReady = false;
         Pick();
     }
 
@@ -287,7 +289,7 @@ sealed class LoadingScreen : IDisposable
     }
 
     /// <summary>
-    /// Bakes <see cref="MeitouWindowTexture"/> and <see cref="MeitouTipTexture"/> once from <see cref="_atlasPath"/>.
+    /// Bakes <see cref="MeitouWindowTexture"/> and <see cref="MeitouTipTexture"/> from <see cref="_atlasPath"/> when not already uploaded.
     /// </summary>
     void EnsureMeitouArt()
     {
@@ -297,7 +299,7 @@ sealed class LoadingScreen : IDisposable
 
         try
         {
-            var atlas = TextureLoader.LoadImage(File.ReadAllBytes(_atlasPath));
+            var atlas = TextureLoader.LoadFile(_atlasPath, allMips: false).Levels[0];
             float d = SettingsMenuArt.WindowDensity;
             int w = (int)(224 * d), h = (int)(144 * d);
             _painter.SetImage(MeitouWindowTexture, MenuArt.WindowSurface(atlas, w, h, d), srgb: false);
@@ -306,7 +308,7 @@ sealed class LoadingScreen : IDisposable
             string skinInk = _resources is not null ? MyGuiColours.TemplateInk(_resources, "Kenshi_GenericTextBoxSkin") : "";
             _tipInk = PaperInk.Pick(MenuArt.MeanLuminance(atlas, MenuArt.PaperCrop), skinInk);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException)
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
         {
         }
     }
@@ -646,6 +648,7 @@ sealed class LoadingScreen : IDisposable
     {
         if (_released || _exitStart is null || ExitProgress < 1) return;
         _painter?.ReleaseTextures();
+        _meitouArtReady = false;
         _released = true;
     }
 
