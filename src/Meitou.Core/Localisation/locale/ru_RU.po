@@ -7105,3 +7105,24 @@ msgstr "Выбрано: {1}"
 
 msgid "{1} starts"
 msgstr "Сценариев: {1}"
+
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - Высота  |  [ ] Наклон  |  Ctrl+Z / Ctrl+Y"
+
+msgid "Click to place  |  Drag to rotate"
+msgstr "ЛКМ: разместить  |  Тяните для поворота"
+
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "Тяните: поворот  |  < > Поворот  |  ПКМ Сброс"
+
+msgid "Redo"
+msgstr "Повторить"
+
+msgid "Redo (Ctrl+Y)"
+msgstr "Повторить (Ctrl+Y)"
+
+msgid "Release to place  |  {1}°"
+msgstr "Отпустите для размещения  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Отменить (Ctrl+Z)"

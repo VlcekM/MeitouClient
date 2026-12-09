@@ -487,7 +487,7 @@ internal sealed class MeitouLoadModals
         float rowGap = 3f * s;
         float padIn = 6f * s;
         float contentH = padIn * 2f + _moveTargets.Count * (rowH + rowGap) - rowGap;
-        float scroll = canvas.Input.Scroll(IdMoveScroll, listR, contentH, 36f * s);
+        float scroll = canvas.Input.Scroll(IdMoveScroll, listR, contentH, 36f * s, barPadY: 4f * s, barHitW: 14f * s);
         float innerW = listR.Width - padIn * 2f - (contentH > listR.Height + 1f ? 8f * s : 0f);
 
         canvas.Renderer.PushClip(listR);
@@ -526,7 +526,7 @@ internal sealed class MeitouLoadModals
         }
 
         canvas.Renderer.PopClip();
-        MeitouDialogWidgets.DrawScrollbar(canvas, listR, scroll, contentH, s);
+        MeitouDialogWidgets.DrawScrollbar(canvas, IdMoveScroll, listR, contentH);
 
         if (_error.Length > 0)
             canvas.Renderer.DrawText(canvas.Renderer.FitText(_error, winR.Width - pad * 2f, 11f * s),

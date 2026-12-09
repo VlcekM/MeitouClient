@@ -132,9 +132,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     int _lastNonGraphicsPage;
     /// <summary>
-    /// The centered window's logical width and height.
+    /// The centered window's logical width and height (16:9; renders at 1600x900 on 1080p and the same proportion on smaller/larger screens).
     /// </summary>
-    internal const float FullWidth = 1040, FullHeight = 720;
+    internal const float FullWidth = 1440, FullHeight = 810;
     /// <summary>
     /// The docked Graphics panel's logical width (~29% of a 16:9 screen at 1080p scale).
     /// </summary>
@@ -156,7 +156,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal const float TitleTop = HeaderHeight + 8, TitleHeight = 24, PageContentTop = TitleTop + TitleHeight + 6;
     /// <summary>
-    /// The window's current logical height (720 when centered; stretches to viewport height when docked on Graphics).
+    /// The window's current logical height (810 when centered; stretches to viewport height when docked on Graphics).
     /// </summary>
     internal float WindowHeight { get; private set; } = FullHeight;
     /// <summary>
@@ -176,7 +176,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     internal float DockSide => MenuMotion.Ease(Motion.DockSideProgress);
     /// <summary>
-    /// Current logical window width (1040 centered, 560 when docked on Graphics).
+    /// Current logical window width (1440 centered, 560 when docked on Graphics).
     /// </summary>
     internal float WindowWidth => FullWidth + (DockedWidth - FullWidth) * Dock;
     /// <summary>
@@ -2224,7 +2224,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void PlaceWindow(int width, int height)
     {
-        float fullScale = Math.Max(0.35f, Math.Min(height / 1020f, width / 1400f));
+        float fullScale = Math.Max(0.35f, Math.Min(width / (FullWidth * 1.2f), height / (FullHeight * 1.2f)));
         float dockScale = Math.Max(0.35f, Math.Min(fullScale, (width * 0.34f) / DockedWidth));
         float dock = Dock;
         Scale = fullScale + (dockScale - fullScale) * dock;
@@ -2426,11 +2426,40 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         Motion.AnimationScope = "chrome";
 
-        if (MaxScroll > 0)
-        {
-            Canvas.Rect(ScrollTrack(), SettingsCanvas.MainInk with { W = 0.08f });
-            Canvas.Rect(ScrollThumb(), SettingsCanvas.LightInk with { W = 0.58f });
-        }
+        if (MaxScroll > 0) DrawScrollbar();
+    }
+
+    /// <summary>
+    /// Draws the unified expanding vertical scrollbar along the right edge of the scrolled viewport (widens and brightens on hover/drag to match
+    /// <see cref="Ui.Kit.KitCanvas.Scrollbar"/>).
+    /// </summary>
+    void DrawScrollbar()
+    {
+        var baseTrack = ScrollTrack();
+        var zone = new UiRect(baseTrack.X - 8 * Scale, baseTrack.Y, baseTrack.Width + 16 * Scale, baseTrack.Height);
+        bool dragging = _thumbGrab is not null;
+        bool hovered = dragging || (ActiveChoice is null && !ResetPending && PendingAction is null && !PresetNaming.Open
+            && zone.Contains(Pointer.X, Pointer.Y));
+
+        float hover = Motion.Hover("scrollbar-hover", hovered);
+        float drag = Motion.Hover("scrollbar-drag", dragging);
+        float expand = MathF.Max(hover * 0.55f, drag);
+        float width = (3.5f + 4.5f * expand) * Scale;
+        float rightEdge = baseTrack.X + baseTrack.Width + 2f * Scale;
+        var track = new UiRect(rightEdge - width, baseTrack.Y, width, baseTrack.Height);
+
+        float thumbH = Math.Max(24 * Scale, track.Height * track.Height / (track.Height + MaxScroll));
+        float thumbY = MaxScroll > 0 ? track.Y + (track.Height - thumbH) * ScrollOffset / MaxScroll : track.Y;
+        var thumb = track with { Y = thumbY, Height = thumbH };
+
+        var trackCol = SettingsCanvas.MainInk with { W = 0.08f + 0.12f * expand };
+        var restThumb = SettingsCanvas.LightInk with { W = 0.54f };
+        var hoverThumb = SettingsCanvas.LightInk with { W = 0.86f };
+        var dragThumb = SettingsCanvas.Brass with { W = 0.96f };
+        var thumbCol = Vector4.Lerp(Vector4.Lerp(restThumb, hoverThumb, expand), dragThumb, drag);
+
+        Canvas.Rect(track, trackCol);
+        Canvas.Rect(thumb, thumbCol);
     }
 
     /// <summary>
@@ -2474,8 +2503,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         float w = WindowWidth, fy = FooterTop;
         bool narrow = w < 700;
         float pad = narrow ? 12 : OuterMargin;
-        float resetW = narrow ? 116 : 132;
-        float saveW = narrow ? 96 : 116;
+        float resetW = Math.Max(narrow ? 148 : 168, MathF.Ceiling(Canvas.TextWidth(Loc.Tr("Restore defaults").ToUpperInvariant(), 13)) + 26);
+        string saveLabel = Player.TitleOpen ? "Save" : "Resume";
+        float saveW = Math.Max(narrow ? 96 : 116, MathF.Ceiling(Canvas.TextWidth(Loc.Tr(saveLabel).ToUpperInvariant(), 14)) + 26);
 
         if (!Canvas.Meitou) Canvas.Rect(Canvas.R(pad, fy + 3, w - pad * 2, 1), SettingsCanvas.MainInk with { W = 0.12f });
         Canvas.Button("Restore defaults", Canvas.R(pad, fy + 7, resetW, 24), () =>
@@ -2508,7 +2538,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             }
         }
 
-        Canvas.Button(Player.TitleOpen ? "Save" : "Resume", Canvas.R(w - pad - saveW, fy + 6, saveW, 26), () => Visible = false, primary: true,
+        Canvas.Button(saveLabel, Canvas.R(w - pad - saveW, fy + 6, saveW, 26), () => Visible = false, primary: true,
             uppercase: true);
     }
 

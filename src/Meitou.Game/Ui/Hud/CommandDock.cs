@@ -528,7 +528,8 @@ internal sealed class CommandDock
         float rowGap = 4f * s;
         int jobCount = jobs?.Count ?? 0;
         float contentH = (jobCount + (modButtons.Count > 0 ? 1 : 0)) * (rowH + rowGap);
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x350u), innerR, contentH);
+        ulong jobsScrollId = KitMotion.Id(0x350u);
+        float scroll = canvas.Input.Scroll(jobsScrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 12f * s);
 
         canvas.Renderer.PushClip(innerR);
         if (jobCount == 0 && modButtons.Count == 0)
@@ -601,6 +602,7 @@ internal sealed class CommandDock
         }
 
         canvas.Renderer.PopClip();
+        canvas.Scrollbar(jobsScrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 4f);
 
         // Bottom 3 field action buttons: RESCUE, MEDIC, PROSPECT
         float actY = wellR.Y + wellR.Height + gap;

@@ -7920,3 +7920,24 @@ msgstr "已选 {1} 项"
 
 msgid "{1} starts"
 msgstr "{1} 个开局"
+
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - 高度  |  [ ] 坡度  |  Ctrl+Z / Ctrl+Y"
+
+msgid "Click to place  |  Drag to rotate"
+msgstr "点击放置  |  拖动旋转"
+
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "拖动旋转  |  < > 旋转  |  右键清除"
+
+msgid "Redo"
+msgstr "重做"
+
+msgid "Redo (Ctrl+Y)"
+msgstr "重做 (Ctrl+Y)"
+
+msgid "Release to place  |  {1}°"
+msgstr "松开放置  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "撤销 (Ctrl+Z)"

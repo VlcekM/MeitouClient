@@ -19,29 +19,46 @@ sealed class LookBar(SettingsMenu menu)
     static float BarTop => SettingsMenu.PageContentTop;
 
     /// <summary>
+    /// Logical width of the Look drop-down button.
+    /// </summary>
+    const float LookDropWidth = 156;
+
+    /// <summary>
+    /// Logical width of the Quality drop-down button.
+    /// </summary>
+    const float QualityDropWidth = 152;
+
+    /// <summary>
     /// Where the look drop-down is drawn.
     /// </summary>
-    UiRect LookDropDown => menu.Canvas.C(SettingsCanvas.CardPadX + 36, BarTop + 5, 130, 22);
+    UiRect LookDropDown => menu.Canvas.C(SettingsCanvas.CardPadX + 42, BarTop + 5, LookDropWidth, 22);
 
     /// <summary>
     /// Where the look list opens: under the drop-down, wider than it, so a preset's name keeps room beside its source and side.
     /// </summary>
-    UiRect LookList => menu.Canvas.C(SettingsCanvas.CardPadX + 36, BarTop + 5, 224, 22);
+    UiRect LookList => menu.Canvas.C(SettingsCanvas.CardPadX + 42, BarTop + 5, 240, 22);
 
     /// <summary>
     /// Where the quality drop-down is drawn, right-aligned to the card's inner right edge.
     /// </summary>
-    UiRect QualityDropDown => menu.Canvas.C(menu.ContentWidth - SettingsCanvas.CardPadX - 130, BarTop + 5, 130, 22);
+    UiRect QualityDropDown => menu.Canvas.C(menu.ContentWidth - SettingsCanvas.CardPadX - QualityDropWidth, BarTop + 5, QualityDropWidth, 22);
 
     /// <summary>
-    /// Widths and gap for the expanded preset actions row, laid out right-to-left from the card's inner right edge.
+    /// Minimum widths and gap for the expanded preset actions row, laid out right-to-left from the card's inner right edge.
     /// </summary>
-    const float SaveAsWidth = 58, ShareWidth = 50, PasteWidth = 50, OwnWidth = 52, RevertWidth = 52, Gap = 5;
+    const float Gap = 5;
+
+    /// <summary>
+    /// Measured logical button width for <paramref name="label"/> with comfortable horizontal padding so it never truncates with ellipsis.
+    /// </summary>
+    float ButtonWidth(string label, float minWidth) =>
+        Math.Max(minWidth, MathF.Ceiling(menu.Canvas.TextWidth(Loc.Tr(label), 13)) + 24);
 
     /// <summary>
     /// Logical X of the Save as button relative to the content column.
     /// </summary>
-    float ShareLeft => menu.ContentWidth - SettingsCanvas.CardPadX - (SaveAsWidth + ShareWidth + PasteWidth + Gap * 2);
+    float ShareLeft => menu.ContentWidth - SettingsCanvas.CardPadX
+        - (ButtonWidth("Save as", 72) + ButtonWidth("Share", 62) + ButtonWidth("Paste", 62) + Gap * 2);
 
     /// <summary>
     /// For the screenshot scenes: the look drop-down opened.
@@ -91,11 +108,14 @@ sealed class LookBar(SettingsMenu menu)
         float pad = SettingsCanvas.CardPadX;
         float right = menu.ContentWidth - pad;
         var look = menu.LookPresets.ActiveLook;
-        menu.Canvas.Text("Look", menu.Canvas.C(pad, BarTop + 4, 34, 24), 13.5f, SettingsCanvas.LightInk);
+        menu.Canvas.Text("Look", menu.Canvas.C(pad, BarTop + 4, 40, 24), 13.5f, SettingsCanvas.LightInk);
         menu.Canvas.DropDown(look.Name, LookDropDown, () => menu.OpenChoice(menu.LookPresets.LookChoice, LookList));
-        menu.Canvas.Button("Presets", menu.Canvas.C(pad + 172, BarTop + 5, 62, 22), () => _manageOpen = !_manageOpen, selected: _manageOpen);
+        float presetsW = ButtonWidth("Presets", 74);
+        menu.Canvas.Button("Presets", menu.Canvas.C(pad + 42 + LookDropWidth + 6, BarTop + 5, presetsW, 22), () => _manageOpen = !_manageOpen,
+            selected: _manageOpen);
 
-        menu.Canvas.Text("Quality", menu.Canvas.C(right - 130 - 54, BarTop + 4, 48, 24), 13.5f, SettingsCanvas.LightInk, "Right VCenter");
+        menu.Canvas.Text("Quality", menu.Canvas.C(right - QualityDropWidth - 62, BarTop + 4, 56, 24), 13.5f, SettingsCanvas.LightInk,
+            "Right VCenter");
         int current = menu.Tiers.CurrentPreset();
         string tierLabel = QualityTiers.PresetNames[Math.Clamp(current, 0, QualityTiers.PresetNames.Length - 1)];
         menu.Canvas.DropDown(tierLabel, QualityDropDown, () => menu.OpenChoice(menu.LookPresets.QualityChoice, QualityDropDown));
@@ -142,9 +162,11 @@ sealed class LookBar(SettingsMenu menu)
         string count = plain
             ? changes == 1 ? "1 change from the game" : $"{changes} changes from the game"
             : changes == 1 ? "1 unsaved change" : $"{changes} unsaved changes";
-        float revertLeft = (mine ? ShareLeft - OwnWidth - Gap : ShareLeft) - Gap - RevertWidth;
+        float ownW = ButtonWidth(changes > 0 ? "Save" : "Delete", 64);
+        float revertW = ButtonWidth("Revert", 66);
+        float revertLeft = (mine ? ShareLeft - ownW - Gap : ShareLeft) - Gap - revertW;
         menu.Canvas.Text(count, menu.Canvas.C(pad, subY, Math.Max(60, revertLeft - Gap - pad), 20), 12.5f, SettingsCanvas.Brass);
-        menu.Canvas.Button("Revert", menu.Canvas.C(revertLeft, subY, RevertWidth, 20), () =>
+        menu.Canvas.Button("Revert", menu.Canvas.C(revertLeft, subY, revertW, 20), () =>
         {
             if (plain)
             {
@@ -164,7 +186,8 @@ sealed class LookBar(SettingsMenu menu)
     {
         if (changes > 0)
         {
-            menu.Canvas.Button("Save", menu.Canvas.C(ShareLeft - OwnWidth - Gap, subY, OwnWidth, 20), () =>
+            float saveW = ButtonWidth("Save", 64);
+            menu.Canvas.Button("Save", menu.Canvas.C(ShareLeft - saveW - Gap, subY, saveW, 20), () =>
             {
                 if (menu.LookPresets.SaveLook(look.Name) is not null) menu.Notice = $"{look.Name} saved.";
             });
@@ -172,7 +195,8 @@ sealed class LookBar(SettingsMenu menu)
         }
 
         string builtIn = LookPresets.BuiltIn(look.Faithful).Name;
-        menu.Canvas.Button("Delete", menu.Canvas.C(ShareLeft - OwnWidth - Gap, subY, OwnWidth, 20), () =>
+        float delW = ButtonWidth("Delete", 64);
+        menu.Canvas.Button("Delete", menu.Canvas.C(ShareLeft - delW - Gap, subY, delW, 20), () =>
         {
             menu.PendingAction = () =>
             {
@@ -192,15 +216,18 @@ sealed class LookBar(SettingsMenu menu)
     /// </summary>
     void DrawShareButtons(LookPresets.LookPreset look, float subY)
     {
+        float saveAsW = ButtonWidth("Save as", 72);
+        float shareW = ButtonWidth("Share", 62);
+        float pasteW = ButtonWidth("Paste", 62);
         float x = ShareLeft;
-        menu.Canvas.Button("Save as", menu.Canvas.C(x, subY, SaveAsWidth, 20), menu.PresetNaming.Begin);
-        x += SaveAsWidth + Gap;
-        menu.Canvas.Button("Share", menu.Canvas.C(x, subY, ShareWidth, 20), () =>
+        menu.Canvas.Button("Save as", menu.Canvas.C(x, subY, saveAsW, 20), menu.PresetNaming.Begin);
+        x += saveAsW + Gap;
+        menu.Canvas.Button("Share", menu.Canvas.C(x, subY, shareW, 20), () =>
         {
             menu.Player.ClipboardWrite?.Invoke(menu.LookPresets.ShareCode());
             menu.Notice = $"{look.Name}'s code is on the clipboard: paste it on Discord, or in Paste.";
         });
-        x += ShareWidth + Gap;
-        menu.Canvas.Button("Paste", menu.Canvas.C(x, subY, PasteWidth, 20), menu.LookPresets.PasteLook);
+        x += shareW + Gap;
+        menu.Canvas.Button("Paste", menu.Canvas.C(x, subY, pasteW, 20), menu.LookPresets.PasteLook);
     }
 }

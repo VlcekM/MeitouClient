@@ -7099,3 +7099,24 @@ msgstr "{1}개 선택됨"
 
 msgid "{1} starts"
 msgstr "{1}개 시작 시나리오"
+
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - 높이  |  [ ] 기울기  |  Ctrl+Z / Ctrl+Y"
+
+msgid "Click to place  |  Drag to rotate"
+msgstr "클릭하여 배치  |  드래그하여 회전"
+
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "드래그하여 회전  |  < > 회전  |  우클릭 취소"
+
+msgid "Redo"
+msgstr "다시 실행"
+
+msgid "Redo (Ctrl+Y)"
+msgstr "다시 실행 (Ctrl+Y)"
+
+msgid "Release to place  |  {1}°"
+msgstr "놓아서 배치  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "실행 취소 (Ctrl+Z)"

@@ -165,7 +165,8 @@ internal sealed class BuildingInspector
     /// </summary>
     void DrawActionGrid(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float halfW, float buttonH, float gap, float s)
     {
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x165u), area, contentH);
+        ulong scrollId = KitMotion.Id(0x165u);
+        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
         bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
         float y = area.Y - scroll;
@@ -189,6 +190,7 @@ internal sealed class BuildingInspector
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
     /// <summary>
@@ -231,7 +233,8 @@ internal sealed class BuildingInspector
     /// </summary>
     void DrawRows(KitCanvas canvas, PlayerInterface player, UiRect area, float contentH, float s)
     {
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x167u), area, contentH);
+        ulong scrollId = KitMotion.Id(0x167u);
+        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
         bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
         float y = area.Y - scroll;
@@ -244,6 +247,7 @@ internal sealed class BuildingInspector
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
     /// <summary>
@@ -322,7 +326,8 @@ internal sealed class BuildingInspector
     {
         float rowH = 18f * s, rowGap = 4f * s;
         float contentH = bars.Count > 0 ? bars.Count * rowH + (bars.Count - 1) * rowGap : 0f;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x175u), area, contentH);
+        ulong scrollId = KitMotion.Id(0x175u);
+        float scroll = canvas.Input.Scroll(scrollId, area, contentH, barPadY: 2f * s, barHitW: 12f * s);
         bool inArea = BeginClip(canvas, area, out bool prevBlocked);
 
         float y = area.Y - scroll;
@@ -347,6 +352,7 @@ internal sealed class BuildingInspector
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, area, contentH, insetRight: 1f, padY: 2f);
     }
 
     /// <summary>
@@ -384,7 +390,9 @@ internal sealed class BuildingInspector
         canvas.Well(wellR);
         var inner = new UiRect(wellR.X + 8f * s, wellR.Y + 5f * s, wellR.Width - 16f * s, wellR.Height - 10f * s);
         float rowH = 15f * s;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x178u), inner, extended.Length * rowH);
+        float contentH = extended.Length * rowH;
+        ulong scrollId = KitMotion.Id(0x178u);
+        float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: inner.Height, barPadY: 4f * s, barHitW: 12f * s);
         bool inWell = BeginClip(canvas, inner, out bool prevBlocked);
 
         float y = inner.Y - scroll;
@@ -402,6 +410,7 @@ internal sealed class BuildingInspector
         }
 
         EndClip(canvas, prevBlocked);
+        canvas.Scrollbar(scrollId, wellR, contentH, inner.Height, insetRight: 3f, padY: 4f);
     }
 
     /// <summary>

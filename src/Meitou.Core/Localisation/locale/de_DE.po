@@ -7102,3 +7102,24 @@ msgstr "{1} ausgewählt"
 
 msgid "{1} starts"
 msgstr "{1} Spielstarts"
+
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - Höhe  |  [ ] Neigung  |  Strg+Z / Strg+Y"
+
+msgid "Click to place  |  Drag to rotate"
+msgstr "Klicken zum Platzieren  |  Ziehen zum Drehen"
+
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "Ziehen zum Drehen  |  < > Drehen  |  RMT Leeren"
+
+msgid "Redo"
+msgstr "Wiederholen"
+
+msgid "Redo (Ctrl+Y)"
+msgstr "Wiederholen (Strg+Y)"
+
+msgid "Release to place  |  {1}°"
+msgstr "Loslassen zum Platzieren  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Rückgängig (Strg+Z)"

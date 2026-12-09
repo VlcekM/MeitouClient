@@ -34,9 +34,34 @@ internal sealed class KitInput
     readonly List<UiRect> _overlayHitRects = new(4);
 
     /// <summary>
-    /// Scroll offsets keyed by stable <see cref="ulong"/> scroll-well ID.
+    /// Smoothly displayed scroll offsets keyed by stable <see cref="ulong"/> scroll-well ID.
     /// </summary>
     readonly Dictionary<ulong, float> _scrollOffsets = new(16);
+
+    /// <summary>
+    /// Target scroll offsets keyed by stable <see cref="ulong"/> scroll-well ID (eased toward by <see cref="Scroll"/>).
+    /// </summary>
+    readonly Dictionary<ulong, float> _scrollTargets = new(16);
+
+    /// <summary>
+    /// Scroll-well ID whose scrollbar thumb is currently being dragged (0 when none).
+    /// </summary>
+    ulong _scrollDragId;
+
+    /// <summary>
+    /// Scroll-well ID whose scrollbar hit zone is currently hovered (0 when none).
+    /// </summary>
+    ulong _scrollHoverId;
+
+    /// <summary>
+    /// Distance in pixels from the dragged thumb's top edge to the pointer grab point.
+    /// </summary>
+    float _scrollDragGrabOffset;
+
+    /// <summary>
+    /// Frame delta time in seconds derived from <see cref="BeginFrame"/> timestamps for smooth scrolling.
+    /// </summary>
+    float _deltaTime = 1f / 60f;
 
     /// <summary>
     /// Focusable widget IDs collected in draw order for Tab / Shift+Tab navigation.
@@ -204,9 +229,9 @@ internal sealed class KitInput
     public Vector2 DragOrigin { get; private set; }
 
     /// <summary>
-    /// True while a widget is capturing pointer drag or inline text editing.
+    /// True while a widget is capturing pointer drag, scrollbar drag, or inline text editing.
     /// </summary>
-    public bool CapturesPointer => ActiveId != 0 || EditingId != 0;
+    public bool CapturesPointer => ActiveId != 0 || _scrollDragId != 0 || EditingId != 0;
 
     /// <summary>
     /// True while an inline editable label has keyboard focus.
@@ -234,9 +259,9 @@ internal sealed class KitInput
     bool _rightJustPressed;
 
     /// <summary>
-    /// Current animation clock passed in from <see cref="KitMotion.Time"/>.
+    /// Current animation clock passed in from <see cref="KitMotion.Time"/> (-1 before the first frame).
     /// </summary>
-    float _time;
+    float _time = -1f;
 
     /// <summary>
     /// Whether pointer is blocked by an overlaying floating window (e.g. <c>FaithfulScreens</c>).
@@ -253,6 +278,7 @@ internal sealed class KitInput
     public void BeginFrame(Vector2 pointer, float time, bool blockedByWindow)
     {
         Pointer = pointer;
+        _deltaTime = _time < 0f ? 1f / 60f : Math.Clamp(time - _time, 0f, 0.1f);
         _time = time;
         BlockedByWindow = blockedByWindow;
         _hitRects.Clear();
@@ -262,6 +288,7 @@ internal sealed class KitInput
         HoveredTooltip = null;
         HoveredRect = default;
         PointerOverKit = false;
+        _scrollHoverId = 0;
     }
 
     /// <summary>
@@ -376,7 +403,13 @@ internal sealed class KitInput
             LeftDown = false;
             EditDragging = false;
             _leftJustReleased = true;
-            bool consumed = ActiveId != 0 || Contains(p);
+            bool consumed = ActiveId != 0 || _scrollDragId != 0 || Contains(p);
+            if (_scrollDragId != 0)
+            {
+                if (ActiveId == _scrollDragId) ActiveId = 0;
+                _scrollDragId = 0;
+            }
+
             return consumed;
         }
 
@@ -454,9 +487,9 @@ internal sealed class KitInput
     #region Widget Helpers
 
     /// <summary>
-    /// The one way to test whether the pointer hovers <paramref name="rect"/> without a blocking window above it.
+    /// The one way to test whether the pointer hovers <paramref name="rect"/> without a blocking window or active scrollbar drag.
     /// </summary>
-    public bool Hovers(UiRect rect) => !BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y);
+    public bool Hovers(UiRect rect) => !BlockedByWindow && _scrollDragId == 0 && rect.Contains(Pointer.X, Pointer.Y);
 
     /// <summary>
     /// Records a hovered tooltip and its anchoring widget rectangle.
@@ -520,25 +553,86 @@ internal sealed class KitInput
     }
 
     /// <summary>
-    /// Updates and returns the clamped scroll offset for a scroll well at <paramref name="rect"/>.
+    /// Updates and returns the smoothly eased scroll offset for a scroll well at <paramref name="rect"/>, handling mouse-wheel input and
+    /// direct scrollbar-thumb dragging along the right edge of the well.
     /// </summary>
-    public float Scroll(ulong id, UiRect rect, float contentHeight, float stepPx = 24f)
+    public float Scroll(ulong id, UiRect rect, float contentHeight, float stepPx = 24f, float viewHeight = -1f, float barPadY = 4f,
+        float barHitW = 14f)
     {
-        float maxScroll = MathF.Max(0f, contentHeight - rect.Height);
+        float vh = viewHeight > 0f ? viewHeight : rect.Height;
+        float maxScroll = MathF.Max(0f, contentHeight - vh);
+        _scrollOffsets.TryGetValue(id, out float current);
+        if (!_scrollTargets.TryGetValue(id, out float target)) target = current;
+
+        target = Math.Clamp(target, 0f, maxScroll);
+        current = Math.Clamp(current, 0f, maxScroll);
+
+        if (maxScroll > 1f)
+        {
+            float trackTop = rect.Y + barPadY;
+            float trackH = MathF.Max(16f, rect.Height - barPadY * 2f);
+            float thumbH = Math.Clamp(trackH * (vh / contentHeight), MathF.Min(trackH, 20f), trackH);
+            float room = MathF.Max(1f, trackH - thumbH);
+            float hitW = MathF.Min(barHitW, rect.Width * 0.25f);
+            var barZone = new UiRect(rect.X + rect.Width - hitW, rect.Y, hitW, rect.Height);
+            bool overBar = !BlockedByWindow && barZone.Contains(Pointer.X, Pointer.Y);
+
+            if (overBar && (_scrollDragId == 0 || _scrollDragId == id)) _scrollHoverId = id;
+
+            if (_scrollDragId == 0 && overBar && _leftJustPressed)
+            {
+                float thumbY = trackTop + (current / maxScroll) * room;
+                _scrollDragId = id;
+                ActiveId = id;
+                _scrollDragGrabOffset = Pointer.Y >= thumbY && Pointer.Y <= thumbY + thumbH
+                    ? Pointer.Y - thumbY
+                    : thumbH * 0.5f;
+            }
+
+            if (_scrollDragId == id)
+            {
+                if (!LeftDown)
+                {
+                    _scrollDragId = 0;
+                    if (ActiveId == id) ActiveId = 0;
+                }
+                else
+                {
+                    float dragged = Math.Clamp((Pointer.Y - _scrollDragGrabOffset - trackTop) / room * maxScroll, 0f, maxScroll);
+                    target = current = dragged;
+                }
+            }
+            else if (!BlockedByWindow && PendingWheel != 0f && rect.Contains(Pointer.X, Pointer.Y))
+            {
+                target = Math.Clamp(target - PendingWheel * stepPx, 0f, maxScroll);
+                PendingWheel = 0f;
+            }
+        }
+        else if (_scrollDragId == id)
+        {
+            _scrollDragId = 0;
+            if (ActiveId == id) ActiveId = 0;
+        }
+
+        if (_scrollDragId != id)
+        {
+            current += (target - current) * (1f - MathF.Exp(-_deltaTime * 20f));
+            if (MathF.Abs(target - current) < 0.15f) current = target;
+            current = Math.Clamp(current, 0f, maxScroll);
+        }
+
+        _scrollTargets[id] = target;
+        _scrollOffsets[id] = current;
+        return current;
+    }
+
+    /// <summary>
+    /// Returns the hover, drag, and current scroll offset state of scrollbar <paramref name="id"/> for unified rendering in <see cref="KitCanvas"/>.
+    /// </summary>
+    public (bool Hovered, bool Dragging, float Offset) ScrollbarState(ulong id)
+    {
         _scrollOffsets.TryGetValue(id, out float offset);
-
-        if (!BlockedByWindow && PendingWheel != 0f && maxScroll > 0f && rect.Contains(Pointer.X, Pointer.Y))
-        {
-            offset = Math.Clamp(offset - PendingWheel * stepPx, 0f, maxScroll);
-            PendingWheel = 0f;
-        }
-        else
-        {
-            offset = Math.Clamp(offset, 0f, maxScroll);
-        }
-
-        _scrollOffsets[id] = offset;
-        return offset;
+        return (_scrollHoverId == id, _scrollDragId == id, offset);
     }
 
     /// <summary>

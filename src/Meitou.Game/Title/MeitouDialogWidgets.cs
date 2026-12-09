@@ -70,23 +70,11 @@ internal static class MeitouDialogWidgets
     }
 
     /// <summary>
-    /// Draws a slender scrollbar thumb inside the right edge of <paramref name="r"/> when <paramref name="contentH"/> exceeds <paramref name="r"/>.
+    /// Draws the unified expanding vertical scrollbar inside the right edge of <paramref name="r"/> when <paramref name="contentH"/> exceeds
+    /// <paramref name="r"/>.
     /// </summary>
-    public static void DrawScrollbar(KitCanvas canvas, UiRect r, float scroll, float contentH, float s)
-    {
-        if (contentH <= r.Height + 1f) return;
-
-        float trackX = r.X + r.Width - 5f * s;
-        float trackY = r.Y + 4f * s;
-        float trackH = MathF.Max(8f, r.Height - 8f * s);
-        float thumbH = MathF.Max(20f * s, trackH * (r.Height / contentH));
-        float maxScroll = MathF.Max(1f, contentH - r.Height);
-        float frac = Math.Clamp(scroll / maxScroll, 0f, 1f);
-        float thumbY = trackY + (trackH - thumbH) * frac;
-
-        canvas.Renderer.Rect(new UiRect(trackX, trackY, 3f * s, trackH), UiTokens.Rgba(8, 6, 5, 0.55f), 1.5f * s);
-        canvas.Renderer.Rect(new UiRect(trackX, thumbY, 3f * s, thumbH), canvas.Tokens.Main with { W = 0.52f }, 1.5f * s);
-    }
+    public static void DrawScrollbar(KitCanvas canvas, ulong scrollId, UiRect r, float contentH) =>
+        canvas.Scrollbar(scrollId, r, contentH, insetRight: 3f, padY: 4f);
 
     #endregion
 
@@ -470,7 +458,7 @@ internal static class MeitouDialogWidgets
         var lines = canvas.Renderer.WrapText(body, bodyR.Width - 8f * s, bodyPx);
         float lineStep = canvas.Renderer.LineHeight(bodyPx) + 1.5f * s;
         float contentH = lines.Count * lineStep;
-        float scroll = canvas.Input.Scroll(scrollId, bodyR, contentH, 22f * s);
+        float scroll = canvas.Input.Scroll(scrollId, bodyR, contentH, 22f * s, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(bodyR);
         for (int i = 0; i < lines.Count; i++)
@@ -481,7 +469,7 @@ internal static class MeitouDialogWidgets
         }
 
         canvas.Renderer.PopClip();
-        DrawScrollbar(canvas, bodyR, scroll, contentH, s);
+        DrawScrollbar(canvas, scrollId, bodyR, contentH);
     }
 
     /// <summary>

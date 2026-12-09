@@ -68,6 +68,11 @@ sealed class SettingsCanvas(SettingsMenu menu)
     readonly Dictionary<(string Text, int Width, int Size, int Height, int Scale, string Language), float> _textHeights = [];
 
     /// <summary>
+    /// Measured unwrapped text widths by text, size, viewport height, scale and language.
+    /// </summary>
+    readonly Dictionary<(string Text, int Size, int Height, int Scale, string Language), float> _textWidths = [];
+
+    /// <summary>
     /// The window's pixel height (part of the text height cache's key).
     /// </summary>
     internal int TextViewportHeight;
@@ -110,7 +115,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// <summary>
     /// Logical width reserved for the right-hand control column inside a card.
     /// </summary>
-    float ControlColumnWidth => Compact ? 196 : 284;
+    float ControlColumnWidth => Compact ? 224 : 340;
 
     /// <summary>
     /// Logical width available for the left-hand label, hint, impact and reset link inside a card.
@@ -346,6 +351,22 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
+    /// Measures the unwrapped logical width of <paramref name="text"/> at font <paramref name="size"/> so buttons fit their labels without ellipsis.
+    /// </summary>
+    internal float TextWidth(string text, float size)
+    {
+        if (text.Length == 0) return 0;
+        int px = FontPixels(size);
+        var key = (text, (int)MathF.Round(size * 10), TextViewportHeight, (int)MathF.Round(menu.Scale * 1000), Loc.Language.Code);
+        if (_textWidths.TryGetValue(key, out float cached)) return cached;
+        if (menu.Player.SettingsPainter is not { } painter) return text.Length * size * 0.58f;
+        var pixels = painter.MeasurePixelText(text, 0, Math.Clamp(px, 8, 96), FontTextScale(size));
+        float measured = pixels.Width / menu.Scale;
+        _textWidths[key] = measured;
+        return measured;
+    }
+
+    /// <summary>
     /// How many lines <paramref name="text"/> wraps to at <paramref name="width"/>.
     /// </summary>
     int TextLines(string text, float width, float size)
@@ -383,8 +404,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         float right = menu.ContentWidth - CardPadX;
         float top = SettingsMenu.TitleTop + 3;
-        PaperFoldButton("Collapse all", C(right - 204, top, 104, 18), collapse, down: false);
-        PaperFoldButton("Expand all", C(right - 96, top, 96, 18), expand, down: true);
+        float expandW = Math.Max(96, MathF.Ceiling(TextWidth(Loc.Tr("Expand all"), 12)) + 30);
+        float collapseW = Math.Max(104, MathF.Ceiling(TextWidth(Loc.Tr("Collapse all"), 12)) + 30);
+        PaperFoldButton("Collapse all", C(right - expandW - collapseW - 6, top, collapseW, 18), collapse, down: false);
+        PaperFoldButton("Expand all", C(right - expandW, top, expandW, 18), expand, down: true);
     }
 
     /// <summary>
@@ -611,8 +634,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
     void DrawControl(SettingsMenu.Entry entry, float y, float row, float buttonY)
     {
         float innerRight = menu.ContentWidth - CardPadX;
-        float seg2W = Compact ? 132 : 156;
-        float segWideW = Compact ? 192 : 218;
+        float seg2W = Compact ? 148 : 176;
+        float segMaxW = Compact ? 260 : 380;
 
         if (entry.Toggle is { Remaster: true, Optional: false } remaster)
         {
@@ -621,33 +644,43 @@ sealed class SettingsCanvas(SettingsMenu menu)
             if (remaster.OnOff)
             {
                 string[] sides = ["Faithful (off)", "Meitou (on)"];
-                Segmented(C(innerRight - segWideW, y + (row - 20) / 2, segWideW, 20), meitou ? 1 : 0, i => remaster.Set(i == 1), sides, entry.Locked);
+                float w = SegmentedWidth(sides, Compact ? 216 : 244, segMaxW);
+                Segmented(C(innerRight - w, y + (row - 20) / 2, w, 20), meitou ? 1 : 0, i => remaster.Set(i == 1), sides, entry.Locked);
             }
             else
             {
-                Segmented(C(innerRight - seg2W, y + (row - 20) / 2, seg2W, 20), meitou ? 1 : 0, i => remaster.Set(i == 1));
+                string[] sides = ["Faithful", "Meitou"];
+                float w = SegmentedWidth(sides, seg2W, segMaxW);
+                Segmented(C(innerRight - w, y + (row - 20) / 2, w, 20), meitou ? 1 : 0, i => remaster.Set(i == 1), sides, entry.Locked);
             }
         }
         // An optional effect (in neither look): Off | On, whatever words its sides have.
         else if (entry.Toggle is { Optional: true } optional)
         {
-            Segmented(C(innerRight - seg2W, y + (row - 20) / 2, seg2W, 20), optional.Get() ? 1 : 0, i => optional.Set(i == 1), "Off", "On");
+            string[] sides = ["Off", "On"];
+            float w = SegmentedWidth(sides, seg2W, segMaxW);
+            Segmented(C(innerRight - w, y + (row - 20) / 2, w, 20), optional.Get() ? 1 : 0, i => optional.Set(i == 1), sides);
         }
         // A switch with its own words (Hear from: Character / Camera): one button showing the current side.
         else if (entry.Toggle is { Text: { } words } worded)
         {
-            Button(words(), C(innerRight - 112, buttonY, 112, 22), () => worded.Set(!worded.Get()), worded.Get(), clip: menu.Viewport);
+            string label = words();
+            float w = Math.Max(120, MathF.Ceiling(TextWidth(Loc.Tr(label), 13)) + 26);
+            Button(label, C(innerRight - w, buttonY, w, 22), () => worded.Set(!worded.Get()), worded.Get(), clip: menu.Viewport);
         }
         // An optional effect (bloom, in neither look) or a plain setting: Off | On in the same control.
         else if (entry.Toggle is { } toggle)
         {
-            Segmented(C(innerRight - seg2W, y + (row - 20) / 2, seg2W, 20), toggle.Get() ? 1 : 0, i => toggle.Set(i == 1), "Off", "On");
+            string[] sides = ["Off", "On"];
+            float w = SegmentedWidth(sides, seg2W, segMaxW);
+            Segmented(C(innerRight - w, y + (row - 20) / 2, w, 20), toggle.Get() ? 1 : 0, i => toggle.Set(i == 1), sides);
         }
         else if (entry is { Segmented: true, Choice: { } sides })
         {
-            var opts = sides.Options();
-            float segW = opts.Count <= 2 ? seg2W : segWideW;
-            Segmented(C(innerRight - segW, y + (row - 20) / 2, segW, 20), sides.Current(), sides.Choose, [.. opts]);
+            string[] opts = [.. sides.Options()];
+            float minW = opts.Length <= 2 ? seg2W : Compact ? 216 : 252;
+            float segW = SegmentedWidth(opts, minW, segMaxW);
+            Segmented(C(innerRight - segW, y + (row - 20) / 2, segW, 20), sides.Current(), sides.Choose, opts);
         }
         else if (entry.Choice is { } choice)
         {
@@ -672,9 +705,31 @@ sealed class SettingsCanvas(SettingsMenu menu)
         }
         else if (entry.Run is { } run)
         {
-            float runW = Compact ? 124 : 140;
-            Button(entry.RunLabel ?? entry.Label, C(innerRight - runW, buttonY, runW, 22), run, clip: menu.Viewport);
+            string label = entry.RunLabel ?? entry.Label;
+            float runW = Math.Max(Compact ? 132 : 150, MathF.Ceiling(TextWidth(Loc.Tr(label), 13)) + 26);
+            Button(label, C(innerRight - runW, buttonY, runW, 22), run, clip: menu.Viewport);
         }
+    }
+
+    /// <summary>
+    /// Computes a logical total width for a segmented button row so every option label fits cleanly without ellipsis.
+    /// </summary>
+    float SegmentedWidth(string[] names, float minWidth, float maxWidth)
+    {
+        if (names.Length == 0) return minWidth;
+
+        float sum = 0, widest = 0;
+        for (int i = 0; i < names.Length; i++)
+        {
+            float needed = MathF.Ceiling(TextWidth(Loc.Tr(names[i]), 12.5f)) + 20;
+            sum += needed;
+            if (needed > widest) widest = needed;
+        }
+
+        float gaps = 3 * (names.Length - 1);
+        float equalTotal = widest * names.Length + gaps;
+        float preferred = equalTotal <= maxWidth ? equalTotal : sum + gaps;
+        return Math.Clamp(Math.Max(minWidth, preferred), minWidth, maxWidth);
     }
 
     /// <summary>
@@ -685,7 +740,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
         var options = choice.Options();
         int index = choice.Current();
         string current = Loc.Tr(index >= 0 && index < options.Count ? options[index] : "Unavailable");
-        float w = Compact ? 164 : 188;
+        float w = Math.Clamp(MathF.Ceiling(TextWidth(current, 13)) + 42, Compact ? 176 : 210, Compact ? 250 : 340);
         var at = C(innerRight - w, buttonY, w, 22);
         DropDown(current, at, () =>
         {
@@ -849,7 +904,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
         // The quick switch: jump to the game's value or Meitou's; the one the slider is at is marked.
         float now = slider.Get(), near = 0.002f * (slider.Max - slider.Min);
         int at = MathF.Abs(now - m) <= near ? 1 : MathF.Abs(now - f) <= near ? 0 : -1;
-        Segmented(C(trackX, y + 2, Math.Min(126, trackW), 16), at, i => slider.Set(i == 1 ? m : f));
+        float quickW = Math.Min(SegmentedWidth(["Faithful", "Meitou"], 136, 176), trackW);
+        Segmented(C(trackX, y + 2, quickW, 16), at, i => slider.Set(i == 1 ? m : f));
     }
 
     /// <summary>
@@ -879,13 +935,32 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// </summary>
     internal void Segmented(UiRect at, int selected, Action<int> choose, string[] names, bool locked)
     {
+        if (names.Length == 0) return;
+
         float gap = MathF.Round(3 * menu.Scale);
-        float itemW = MathF.Round((at.Width - gap * (names.Length - 1)) / names.Length);
+        float avail = MathF.Max(1, at.Width - gap * (names.Length - 1));
+        float equalW = avail / names.Length;
+
+        Span<float> needed = names.Length <= 8 ? stackalloc float[names.Length] : new float[names.Length];
+        float sumNeeded = 0;
+        bool fitsEqual = true;
         for (int i = 0; i < names.Length; i++)
         {
-            float x = at.X + i * (itemW + gap);
-            float w = i < names.Length - 1 ? itemW : at.X + at.Width - x;
+            needed[i] = (TextWidth(Loc.Tr(names[i]), 12.5f) + 14) * menu.Scale;
+            sumNeeded += needed[i];
+            if (needed[i] > equalW) fitsEqual = false;
+        }
+
+        float x = at.X;
+        for (int i = 0; i < names.Length; i++)
+        {
+            float w = i == names.Length - 1
+                ? at.X + at.Width - x
+                : fitsEqual
+                    ? MathF.Round(equalW)
+                    : MathF.Round(avail * (needed[i] / MathF.Max(1, sumNeeded)));
             DrawSegmentPart(new(x, at.Y, w, at.Height), names[i], selected == i, locked ? null : choose, i);
+            x += w + gap;
         }
     }
 

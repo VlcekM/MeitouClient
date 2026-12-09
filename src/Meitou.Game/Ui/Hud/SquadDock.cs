@@ -167,7 +167,8 @@ internal sealed class SquadDock
         // Portrait grid (wheel-scrollable when > visibleRows, aligned horizontally and vertically)
         var gridR = new UiRect(plateR.X + padX * s, plateR.Y + padTop * s, gridW * s, gridH * s);
         float contentH = (totalRows * tileH + Math.Max(0, totalRows - 1) * tileGap) * s;
-        float scroll = canvas.Input.Scroll(KitMotion.Id(0x210u), gridR, contentH, (tileH + tileGap) * s);
+        ulong squadScrollId = KitMotion.Id(0x210u);
+        float scroll = canvas.Input.Scroll(squadScrollId, gridR, contentH, (tileH + tileGap) * s, barPadY: 3f * s, barHitW: 12f * s);
 
         if (totalRows > visibleRows) canvas.Renderer.PushClip(gridR);
 
@@ -237,7 +238,12 @@ internal sealed class SquadDock
             }
         }
 
-        if (totalRows > visibleRows) canvas.Renderer.PopClip();
+        if (totalRows > visibleRows)
+        {
+            canvas.Renderer.PopClip();
+            canvas.Scrollbar(squadScrollId, plateR with { Y = gridR.Y, Height = gridR.Height }, contentH, gridR.Height, insetRight: 3f, padY: 3f);
+        }
+
         canvas.Scale = prevScale;
     }
 

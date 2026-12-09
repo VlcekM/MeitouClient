@@ -118,6 +118,87 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     readonly List<BuildEdit> _undoStack = [], _redoStack = [];
     /// <summary>
+    /// Active click-and-drag placement rotation: locks the building's world anchor where the left button was pressed while dragging rotates yaw.
+    /// </summary>
+    sealed class PlaceDragState
+    {
+        /// <summary>
+        /// Building being placed when the press began.
+        /// </summary>
+        public required BuildingBuildData Building;
+
+        /// <summary>
+        /// World ray captured at mouse press so <see cref="PlaceGhost"/> re-evaluates the exact anchor point while rotating.
+        /// </summary>
+        public (Vector3 Origin, Vector3 Direction) Ray;
+
+        /// <summary>
+        /// Terrain hit captured at mouse press.
+        /// </summary>
+        public Vector3 TerrainHit;
+
+        /// <summary>
+        /// World position of the ghost when the press began (horizontal rotation pivot).
+        /// </summary>
+        public Vector3 Anchor;
+
+        /// <summary>
+        /// Screen pixel where the left button was pressed.
+        /// </summary>
+        public Vector2 StartScreen;
+
+        /// <summary>
+        /// Ghost yaw (radians) when the press began.
+        /// </summary>
+        public float StartYaw;
+
+        /// <summary>
+        /// Last ground-plane angle from <see cref="Anchor"/> to the cursor; null until dragging begins.
+        /// </summary>
+        public float? LastCursorAngle;
+
+        /// <summary>
+        /// Last pointer X used as a fallback when the cursor is near the pivot or parallel to the ground plane.
+        /// </summary>
+        public float LastMouseX;
+
+        /// <summary>
+        /// True once the pointer moved past the click-vs-drag threshold.
+        /// </summary>
+        public bool Rotated;
+    }
+
+    /// <summary>
+    /// Active click-and-drag placement rotation state; null when not holding left mouse to place/rotate a building.
+    /// </summary>
+    PlaceDragState? _placeDrag;
+
+    /// <summary>
+    /// Whether a click-and-drag placement is currently in progress.
+    /// </summary>
+    internal bool PlaceDragging => _placeDrag is not null;
+
+    /// <summary>
+    /// Whether the active placement drag has moved past the threshold and is actively rotating the ghost.
+    /// </summary>
+    internal bool PlaceDragRotated => _placeDrag is { Rotated: true };
+
+    /// <summary>
+    /// Locked world anchor of the building during a click-and-drag rotation; null when not dragging.
+    /// </summary>
+    internal Vector3? PlaceDragAnchor => _placeDrag?.Anchor;
+
+    /// <summary>
+    /// Current ghost yaw normalized to <c>[0, 360)</c> degrees for UI readouts.
+    /// </summary>
+    internal float GhostYawDegrees => ((_ghostYaw * 180f / MathF.PI) % 360f + 360f) % 360f;
+
+    /// <summary>
+    /// Whether holding a non-wall building that supports click-and-drag placement rotation.
+    /// </summary>
+    internal bool CanDragRotate => Active && WallLine is null && CurrentBuilding() is { LinksTogether: false } && !Gizmo.Dragging;
+
+    /// <summary>
     /// The ghost's turn (degrees), lift over where the cursor meets (units) and tilt factor.
     /// </summary>
     float _ghostYaw, _ghostLift, _ghostTilt = DefaultTilt;
@@ -266,6 +347,7 @@ sealed class BuildMode(PlayerInterface player)
         _buildClock = 0;
         WallLine = null;
         WallPieces.Clear();
+        _placeDrag = null;
         Gizmo.Reset();
         if (on)
         {
@@ -746,7 +828,19 @@ sealed class BuildMode(PlayerInterface player)
 
         if (!Gizmo.Dragging)
         {
-            if (WallLine is { } active && !player.PointerPanel.PointerOverUi && player.Ray(player.Mouse) is { } lineRay
+            if (_placeDrag is { } drag)
+            {
+                if (WallLine is not null || CurrentBuilding() != drag.Building)
+                {
+                    _placeDrag = null;
+                }
+                else
+                {
+                    UpdatePlaceDragYaw(drag, precision);
+                    PlaceGhost(host, drag.Building, drag.Ray, drag.TerrainHit);
+                }
+            }
+            else if (WallLine is { } active && !player.PointerPanel.PointerOverUi && player.Ray(player.Mouse) is { } lineRay
                 && player.Picking.GroundHit(lineRay.Origin, lineRay.Direction) is { } lineEnd)
             {
                 LayWall(host, active, lineEnd);
@@ -1328,6 +1422,7 @@ sealed class BuildMode(PlayerInterface player)
     internal bool BuildDiscard()
     {
         if (!Active) return false;
+        if (CancelPlaceDrag()) return true;
         if (Gizmo.Dragging)
         {
             Gizmo.EndDrag(this, cancel: true);
@@ -1464,20 +1559,57 @@ sealed class BuildMode(PlayerInterface player)
     #region Mouse
 
     /// <summary>
-    /// A left click in the world during build mode: queues the ghost when it can stand (true: the click is taken). In Meitou mode when no building
-    /// is actively held, clicking a queued ghost or already-placed player furniture selects it for the translation gizmo.
+    /// A left press in the world during build mode: starts a click-and-drag placement (quick release places at the current yaw; dragging rotates the
+    /// building smoothly around its locked anchor before placing on release). In Meitou mode when no building is actively held, clicking a queued
+    /// ghost or already-placed player furniture selects it for the translation gizmo.
     /// </summary>
     internal bool BuildClick()
     {
         if (!Active) return false;
         if (Gizmo.Dragging) return true;
         if (WallClick()) return true;
-        if (CurrentBuilding() is null)
+        if (CurrentBuilding() is not { } building)
         {
             if (player.NativeMeitouHud && !Gizmo.TrySelectAt(this, player.Mouse))
                 Gizmo.ClearSelection();
             return true;
         }
+
+        if (Ghost is { Failure: not PlacementFailure.None } failed)
+        {
+            player.InterfaceSounds.Sound("Building_Cant_Build_There");
+            player.Notice(PlacementCheck.Message(failed.Failure, failed.Refusal), error: true);
+            return true;
+        }
+
+        if (Ghost is { Failure: PlacementFailure.None } g && !building.LinksTogether
+            && player.Ray(player.Mouse) is { } ray && player.Picking.GroundHit(ray.Origin, ray.Direction) is { } terrainHit)
+        {
+            _placeDrag = new PlaceDragState
+            {
+                Building = building,
+                Ray = ray,
+                TerrainHit = terrainHit,
+                Anchor = g.Position,
+                StartScreen = player.Mouse,
+                StartYaw = _ghostYaw,
+                LastMouseX = player.Mouse.X,
+            };
+            return true;
+        }
+
+        QueueGhost();
+        return true;
+    }
+
+    /// <summary>
+    /// Finishes an active click-and-drag placement on left mouse release, queueing the building at its final rotated yaw.
+    /// </summary>
+    internal bool BuildRelease()
+    {
+        if (_placeDrag is not { } drag) return false;
+        _placeDrag = null;
+        if (!Active || CurrentBuilding() != drag.Building) return true;
 
         if (Ghost is { Failure: not PlacementFailure.None } failed)
         {
@@ -1490,6 +1622,70 @@ sealed class BuildMode(PlayerInterface player)
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Cancels an active click-and-drag placement without queueing, restoring the pre-drag yaw.
+    /// </summary>
+    internal bool CancelPlaceDrag()
+    {
+        if (_placeDrag is not { } drag) return false;
+        _ghostYaw = drag.StartYaw;
+        _placeDrag = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Updates <see cref="_ghostYaw"/> while the player drags the cursor during placement.
+    /// </summary>
+    void UpdatePlaceDragYaw(PlaceDragState drag, bool precision)
+    {
+        if (!drag.Rotated && Vector2.Distance(player.Mouse, drag.StartScreen) >= 6f)
+            drag.Rotated = true;
+        if (!drag.Rotated) return;
+
+        bool rotatedByPlane = false;
+        if (player.Ray(player.Mouse) is { } ray && MathF.Abs(ray.Direction.Y) > 1e-4f)
+        {
+            float t = (drag.Anchor.Y - ray.Origin.Y) / ray.Direction.Y;
+            if (t > 0f && t < 5000f)
+            {
+                var hit = ray.Origin + ray.Direction * t;
+                float dx = hit.X - drag.Anchor.X;
+                float dz = hit.Z - drag.Anchor.Z;
+                if (dx * dx + dz * dz >= 1.5f * 1.5f)
+                {
+                    float angle = MathF.Atan2(dx, dz);
+                    if (drag.LastCursorAngle is { } prev)
+                    {
+                        float step = WrapAngle(angle - prev);
+                        _ghostYaw += precision ? step * BuildGizmo.PrecisionScale : step;
+                    }
+
+                    drag.LastCursorAngle = angle;
+                    rotatedByPlane = true;
+                }
+            }
+        }
+
+        if (!rotatedByPlane)
+        {
+            float dx = player.Mouse.X - drag.LastMouseX;
+            _ghostYaw += dx * 0.008f * (precision ? BuildGizmo.PrecisionScale : 1f);
+            drag.LastCursorAngle = null;
+        }
+
+        drag.LastMouseX = player.Mouse.X;
+    }
+
+    /// <summary>
+    /// Wraps an angle difference in radians to <c>(-pi, pi]</c>.
+    /// </summary>
+    static float WrapAngle(float radians)
+    {
+        while (radians > MathF.PI) radians -= MathF.Tau;
+        while (radians <= -MathF.PI) radians += MathF.Tau;
+        return radians;
     }
 
     /// <summary>
@@ -1561,6 +1757,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void BuildUndo()
     {
+        if (CancelPlaceDrag()) return;
         if (WallCancel()) return;
         if (Gizmo.Dragging) Gizmo.EndDrag(this, cancel: true);
 

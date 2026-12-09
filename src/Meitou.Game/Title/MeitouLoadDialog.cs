@@ -732,7 +732,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         float padV = 5f * s;
         int totalRows = folders.Count + slots.Count;
         float contentH = padV * 2f + totalRows * (rowH + rowGap) - rowGap;
-        float scroll = canvas.Input.Scroll(IdTableScroll, bodyR, contentH, 42f * s);
+        float scroll = canvas.Input.Scroll(IdTableScroll, bodyR, contentH, 42f * s, barPadY: 4f * s, barHitW: 14f * s);
 
         canvas.Renderer.PushClip(bodyR);
         float rowW = r.Width - innerPad * 2f - (contentH > bodyR.Height + 1f ? scrollGutter : 0f);
@@ -756,7 +756,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         }
 
         canvas.Renderer.PopClip();
-        MeitouDialogWidgets.DrawScrollbar(canvas, bodyR, scroll, contentH, s);
+        MeitouDialogWidgets.DrawScrollbar(canvas, IdTableScroll, bodyR, contentH);
     }
 
     /// <summary>

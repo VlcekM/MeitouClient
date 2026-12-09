@@ -7102,3 +7102,24 @@ msgstr "{1} selezionati"
 
 msgid "{1} starts"
 msgstr "{1} inizi"
+
+msgid "+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y"
+msgstr "+ - Altezza  |  [ ] Inclinazione  |  Ctrl+Z / Ctrl+Y"
+
+msgid "Click to place  |  Drag to rotate"
+msgstr "Clic per posizionare  |  Trascina per ruotare"
+
+msgid "Drag to rotate  |  < > Rotate  |  RMB Clear"
+msgstr "Trascina per ruotare  |  < > Ruota  |  Tasto dx Cancella"
+
+msgid "Redo"
+msgstr "Ripeti"
+
+msgid "Redo (Ctrl+Y)"
+msgstr "Ripeti (Ctrl+Y)"
+
+msgid "Release to place  |  {1}°"
+msgstr "Rilascia per posizionare  |  {1}°"
+
+msgid "Undo (Ctrl+Z)"
+msgstr "Annulla (Ctrl+Z)"
