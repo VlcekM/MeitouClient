@@ -1065,7 +1065,7 @@ internal sealed class TownGoals(TownDutySystem owner)
         {
             if (ask.Row != TaskType.ShooStrangersOutOfMyBuildingIfPrivate) return 1;
 
-            return ask.Squad.HomeBuilding is not null && ask.Squad.Ai is { HomePublic: false } ? 1 : 0;
+            return ask.Squad.HomeBuilding is { } home && !world.Fixtures.IsPublic(home.Key) ? 1 : 0;
         }
 
         /// <summary>

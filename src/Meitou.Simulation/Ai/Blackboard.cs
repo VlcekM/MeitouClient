@@ -457,8 +457,8 @@ public sealed class Blackboard
     public TownBuilding? OwnHome { get; set; }
 
     /// <summary>
-    /// The template's <c>public day</c>, which the original writes over <see cref="OwnHome"/>'s public flag (docs/game/locks.md "Data"): what
-    /// trespassing reads.
+    /// Whether the squad's given home was open to the public when attached (true when the squad has no given home); live checks read
+    /// <see cref="Locks.FixtureRegistry.IsPublic"/> on the building itself.
     /// </summary>
     public bool HomePublic { get; init; } = true;
     /// <summary>

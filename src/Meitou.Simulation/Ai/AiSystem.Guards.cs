@@ -24,17 +24,18 @@ public sealed partial class AiSystem
     /// tags 0x20 and 0x80) that does not sneak and stands inside the home (its building hand equals the home's: hand vfunc 0x10 is <c>!=</c>,
     /// <c>FUN_1400cd0b0</c>, and the stranger is taken when it is false) is drawn uniformly; the guard then stands at the unheld or self-held guard
     /// post nearest it (<c>FUN_14038ab50</c>, <see cref="AiMind.GuardVisitorAt"/>, read by <see cref="SpotFor"/>) with factor 1.0, or 0 when every
-    /// guard post of the home is held by someone else (or none exists). Outside this visitor branch, returns 0.5. The home's designation is its
-    /// first squad's template's (<see cref="Note"/>'s simplification).
+    /// guard post of the home is held by someone else (or none exists). Outside this visitor branch, returns 0.5. The home's public flag and
+    /// designation are read from the building's record (<see cref="Locks.FixtureRegistry.IsPublic"/>, <see cref="Locks.FixtureRegistry.RecordOf"/>).
     /// </summary>
     float GuardFactor(World world, CharacterId self, Blackboard board, AiMind mind)
     {
         mind.GuardVisitorAt = null;
         var table = world.Characters;
-        if (board.Home is not { } home || !board.HomePublic || _aggro?.SensesOf(self.Slot) is not { } senses
+        if (Crime.CrimeSystem.HomeOf(mind.Squad) is not { } home || !world.Fixtures.IsPublic(home.Key) || _aggro?.SensesOf(self.Slot) is not { } senses
             || table.Cold(self.Slot) is not { } me) return 0.5f;
 
-        int designation = TemplateOf(mind.Squad.TemplateId).Template?.BuildingDesignation ?? 0;
+        int designation = world.Fixtures.RecordOf(home.Key)?.Designation is > 0 and var d
+            ? d : TemplateOf(mind.Squad.TemplateId).Template?.BuildingDesignation ?? 0;
         if (designation is not (DesignationShop or DesignationHq or DesignationBar) || me.Faction < 0
             || Relations.Factions[me.Faction].NotReal) return 0.5f;
 

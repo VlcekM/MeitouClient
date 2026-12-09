@@ -384,7 +384,7 @@ sealed class TownPlaceIndex(PopulationData data)
         {
             foreach (var squad in world.Squads.All)
             {
-                if ((squad.Ai?.OwnHome ?? squad.HomeBuilding) is { } home)
+                if (Crime.CrimeSystem.HomeOf(squad) is { } home)
                 {
                     Note(home, ai.TemplateOf(squad.TemplateId).Template);
 
