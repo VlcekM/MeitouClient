@@ -153,7 +153,7 @@ sealed class WorkFunctionality(PopulationData data)
     /// The clip a functionality's <c>animation</c> names first (the ANIMATION record's name); null for none or no functionality.
     /// </summary>
     internal static string? AnimationOf(GameDatabase db, GameRecord? functionality) =>
-        functionality?.GetReferences("animation") is [var anim, ..] && db.Find(anim.TargetStringId) is { } clip ? clip.Name : null;
+        functionality?.GetReferences("animation") is [var anim, ..] && db.Find(anim.TargetStringId) is { } clip ? clip.BaseName : null;
 
     /// <summary>
     /// The BUILDING_FUNCTIONALITY (string id) of a home piece pretend-operated (a workstation or training dummy), null without one: its

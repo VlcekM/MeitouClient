@@ -172,7 +172,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         GameData = database;
         _starts = database is null ? [] : NewGameStart.LoadAll(database);
-        _startIndex = Math.Max(0, _starts.ToList().FindIndex(s => s.Name == NewGameStart.DefaultName));
+        _startIndex = NewGameStart.Find(_starts, NewGameStart.DefaultName) is { } def ? Math.Max(0, _starts.ToList().IndexOf(def)) : 0;
         _saveSlots = enumerate;
         _continueFolder = continueFolder ?? (() => null);
 

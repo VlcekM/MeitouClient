@@ -304,7 +304,7 @@ sealed class MarketFactors
     /// </summary>
     public static MarketFactors Roll(PopulationData data, float margin, ulong seed)
     {
-        var list = data.Db.OfType(FcsRecordType.VendorList).FirstOrDefault(r => r.Name == Market.AllTradeGoods);
+        var list = data.Db.OfType(FcsRecordType.VendorList).FirstOrDefault(r => r.BaseName == Market.AllTradeGoods);
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
         if (list is not null)
             foreach (var r in list.GetReferences("items")) index.TryAdd(r.TargetStringId, index.Count);

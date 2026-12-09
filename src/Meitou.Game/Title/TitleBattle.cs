@@ -148,7 +148,7 @@ sealed class TitleBattle : IDisposable
         string? Record(string name) => data.Db.OfType(FcsRecordType.Character).FirstOrDefault(r => r.BaseName == name)?.StringId;
         int Faction(string name) => data.Factions
             .Select((f, i) => (f, i))
-            .FirstOrDefault(p => p.f.Name == name, (null!, -1))
+            .FirstOrDefault(p => p.f.BaseName == name, (null!, -1))
             .i;
 
         if (Record("Paladin") is not { } paladin || Record("Dust Bandit") is not { } bandit
