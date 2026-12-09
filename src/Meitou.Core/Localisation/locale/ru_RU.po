@@ -6838,3 +6838,270 @@ msgstr "Сетка 1мм"
 
 msgid "Click a placed item to move"
 msgstr "Нажмите на объект, чтобы переместить его"
+
+msgid "+ New folder"
+msgstr "+ Новая папка"
+
+msgid "... and {1} more"
+msgstr "... и ещё {1}"
+
+msgid "< Back"
+msgstr "< Назад"
+
+msgid "Advanced settings"
+msgstr "Расширенные настройки"
+
+msgid "All saves"
+msgstr "Все сохранения"
+
+msgid "Are you sure you want to permanently delete empty folder '{1}'?"
+msgstr "Вы уверены, что хотите навсегда удалить пустую папку «{1}»?"
+
+msgid "Are you sure you want to permanently delete folder '{1}' and all {2} save(s) inside it? This cannot be undone."
+msgstr "Вы уверены, что хотите навсегда удалить папку «{1}» и все {2} сохранений в ней? Это действие нельзя отменить."
+
+msgid "Are you sure you want to permanently delete this save? This cannot be undone."
+msgstr "Вы уверены, что хотите навсегда удалить это сохранение? Это действие нельзя отменить."
+
+msgid "Are you sure you want to permanently delete {1} saves? This cannot be undone."
+msgstr "Вы уверены, что хотите навсегда удалить {1} сохранений? Это действие нельзя отменить."
+
+msgid "Carry over from save"
+msgstr "Перенести из сохранения"
+
+msgid "Cash"
+msgstr "Деньги"
+
+msgid "Choose a destination folder for '{1}':"
+msgstr "Выберите папку назначения для «{1}»:"
+
+msgid "Choose a destination folder for {1} selected saves:"
+msgstr "Выберите папку назначения для {1} выбранных сохранений:"
+
+msgid "Clear"
+msgstr "Очистить"
+
+msgid "Create a real playthrough folder inside your Meitou save directory."
+msgstr "Создаёт настоящую папку прохождения в каталоге сохранений Meitou."
+
+msgid "Create playthrough folder in save directory:"
+msgstr "Создать папку прохождения в каталоге сохранений:"
+
+msgid "Create subfolder inside '{1}':"
+msgstr "Создать подпапку в «{1}»:"
+
+msgid "Create"
+msgstr "Создать"
+
+msgid "Currently loaded save"
+msgstr "Текущее загруженное сохранение"
+
+msgid "Custom difficulty settings active"
+msgstr "Активны пользовательские настройки сложности"
+
+msgid "Day {1} | {2}"
+msgstr "День {1} | {2}"
+
+msgid "Delete ({1})"
+msgstr "Удалить ({1})"
+
+msgid "Delete folder"
+msgstr "Удалить папку"
+
+msgid "Delete save"
+msgstr "Удалить сохранение"
+
+msgid "Delete saves"
+msgstr "Удалить сохранения"
+
+msgid "Difficulty"
+msgstr "Сложность"
+
+msgid "Empty folder"
+msgstr "Пустая папка"
+
+msgid "Faction"
+msgstr "Фракция"
+
+msgid "Hide Kenshi saves"
+msgstr "Скрыть сохранения Kenshi"
+
+msgid "Hide saves from the original Kenshi save directories (remembered across sessions)."
+msgstr "Скрывает сохранения из исходных папок Kenshi (настройка запоминается)."
+
+msgid "Hover any setting above to see a detailed explanation of what it changes in the world."
+msgstr "Наведите курсор на любой параметр выше, чтобы увидеть подробное описание его влияния на мир."
+
+msgid "Import game..."
+msgstr "Импорт игры..."
+
+msgid "Import save"
+msgstr "Импортировать"
+
+msgid "Keeps all completed technologies, unlocked blueprints, and your active research queue."
+msgstr "Сохраняет все завершённые технологии, открытые чертежи и текущую очередь исследований."
+
+msgid "Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings."
+msgstr "Сохраняет построенные аванпосты, купленные дома, мебель и вещи в хранилищах. Снимите флажок, чтобы удалить все постройки игрока."
+
+msgid "Keeps faction standings and bounties. Uncheck to reset all faction relations back to default."
+msgstr "Сохраняет отношения с фракциями и награды за голову. Снимите флажок, чтобы сбросить все отношения."
+
+msgid "Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns."
+msgstr "Сохраняет гибель уникальных НИП и вызванные ей изменения городов. Снимите флажок, чтобы воскресить НИП и сбросить города."
+
+msgid "Kenshi save"
+msgstr "Сохранение Kenshi"
+
+msgid "Legacy option from original Kenshi kept for save compatibility. It has no gameplay effect in either original Kenshi (1.0.68) or Meitou."
+msgstr "Устаревшая опция из оригинальной Kenshi, сохранённая для совместимости сохранений. Не влияет на игровой процесс ни в Kenshi (1.0.68), ни в Meitou."
+
+msgid "Legacy option with no gameplay effect"
+msgstr "Устаревшая опция без игрового эффекта"
+
+msgid "Loading preview..."
+msgstr "Загрузка предпросмотра..."
+
+msgid "Main save folder (Root)"
+msgstr "Основная папка сохранений (корень)"
+
+msgid "Meitou save"
+msgstr "Сохранение Meitou"
+
+msgid "Move all player squads to the saved camera position on load."
+msgstr "При загрузке переносит все отряды игрока к сохранённой позиции камеры."
+
+msgid "Move saves to folder"
+msgstr "Переместить сохранения в папку"
+
+msgid "Move to folder"
+msgstr "В папку..."
+
+msgid "Move..."
+msgstr "Переместить..."
+
+msgid "Moves all player squads back to the saved camera spot. Helpful if a squad is stuck or mods changed terrain."
+msgstr "Переносит все отряды игрока в сохранённую точку камеры. Помогает, если отряд застрял или моды изменили рельеф."
+
+msgid "Multiplies all combat damage dealt across the world and scales combat XP accordingly."
+msgstr "Умножает весь боевой урон в мире и соответственно масштабирует боевой опыт."
+
+msgid "Multiplies bleeding rate and wound degeneration. Does not change starvation speed."
+msgstr "Умножает скорость кровотечения и ухудшения ран. Не влияет на скорость голодания."
+
+msgid "Multiplies how long characters take to get hungry. Higher values mean slower hunger drain."
+msgstr "Умножает время до наступления голода. Чем выше значение, тем медленнее тратится сытость."
+
+msgid "Multiplies the construction speed of buildings and furniture."
+msgstr "Умножает скорость строительства зданий и мебели."
+
+msgid "Multiplies the number of wildlife and bandit nests spawned in each region."
+msgstr "Умножает количество гнёзд диких зверей и лагерей бандитов в каждом регионе."
+
+msgid "Multiplies the speed at which research technologies complete."
+msgstr "Умножает скорость завершения технологических исследований."
+
+msgid "Multiplies the speed of crafting and production machines."
+msgstr "Умножает скорость работы ремесленных станков и производственных машин."
+
+msgid "New save folder"
+msgstr "Новая папка сохранений"
+
+msgid "No game starts available"
+msgstr "Нет доступных сценариев начала игры"
+
+msgid "No matching starts"
+msgstr "Подходящие сценарии не найдены"
+
+msgid "No preview screenshot yet"
+msgstr "Снимок предпросмотра отсутствует"
+
+msgid "No save selected"
+msgstr "Сохранение не выбрано"
+
+msgid "No saves match your search."
+msgstr "Нет сохранений, подходящих под поиск."
+
+msgid "Original Kenshi save"
+msgstr "Оригинальное сохранение Kenshi"
+
+msgid "Play Style"
+msgstr "Стиль игры"
+
+msgid "Playthrough name..."
+msgstr "Название прохождения..."
+
+msgid "Reading save details..."
+msgstr "Чтение данных сохранения..."
+
+msgid "Reset defaults"
+msgstr "Сбросить"
+
+msgid "Save: {1} | Day {2} | {3}"
+msgstr "Сохранение: {1} | День {2} | {3}"
+
+msgid "Save: {1}"
+msgstr "Сохранение: {1}"
+
+msgid "Saved"
+msgstr "Сохранено"
+
+msgid "Saves older than 0.90.0 can only carry over faction relations."
+msgstr "Сохранения старше 0.90.0 позволяют перенести только отношения с фракциями."
+
+msgid "Search saves..."
+msgstr "Поиск сохранений..."
+
+msgid "Search starts..."
+msgstr "Поиск сценариев..."
+
+msgid "Select a save to inspect"
+msgstr "Выберите сохранение для просмотра"
+
+msgid "Select all saves"
+msgstr "Выбрать все сохранения"
+
+msgid "Start a fresh world carrying over your squads and selected progress from this save."
+msgstr "Создаёт новый мир, перенося ваши отряды и выбранный прогресс из этого сохранения."
+
+msgid "Steals food and weapons; never Cats or living armour"
+msgstr "Забирают еду и оружие; не берут кэты и броню живых"
+
+msgid "This folder contains the save currently in use and cannot be deleted."
+msgstr "Эта папка содержит используемое сейчас сохранение и не может быть удалена."
+
+msgid "This folder is empty. Move saves here from the main save list."
+msgstr "Эта папка пуста. Переместите сюда сохранения из основного списка."
+
+msgid "This save is currently in use and cannot be deleted."
+msgstr "Это сохранение сейчас используется и не может быть удалено."
+
+msgid "Type {1} below to confirm:"
+msgstr "Введите {1} ниже для подтверждения:"
+
+msgid "Unable to read save: {1}"
+msgstr "Не удалось прочитать сохранение: {1}"
+
+msgid "Unreadable save"
+msgstr "Повреждённое сохранение"
+
+msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
+msgstr "Если включено, враждебные НИП и бандиты могут грабить сбитых с ног живых персонажей игрока: они забирают еду из инвентаря и рюкзаков, а если безоружны, берут одно оружие с пояса или спины. Они никогда не крадут кэты (деньги) и не снимают броню с живых персонажей игрока. Если выключено, НИП не трогают сбитых с ног живых персонажей игрока. На погибших персонажей и конфискацию краденого полицией эта настройка не влияет."
+
+msgid "World & difficulty settings"
+msgstr "Настройки мира и сложности"
+
+msgid "{1} matching save(s)"
+msgstr "Найдено сохранений: {1}"
+
+msgid "{1} of {2} starts"
+msgstr "{1} из {2} сценариев"
+
+msgid "{1} save(s)"
+msgstr "Сохранений: {1}"
+
+msgid "{1} selected"
+msgstr "Выбрано: {1}"
+
+msgid "{1} starts"
+msgstr "Сценариев: {1}"

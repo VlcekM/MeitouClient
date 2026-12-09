@@ -169,6 +169,21 @@ sealed class GameSaves(GameHost host)
     int _captures;
 
     /// <summary>
+    /// True while a live GPU frame loop can satisfy <see cref="SaveScreenshotRequested"/>; false in headless runs without a renderer.
+    /// </summary>
+    internal bool ScreenshotCaptureAvailable { get; set; }
+
+    /// <summary>
+    /// True when a newly started save wants the current rendered frame as its preview screenshot (<see cref="SaveFolder.ScreenshotName"/>).
+    /// </summary>
+    internal bool SaveScreenshotRequested { get; private set; }
+
+    /// <summary>
+    /// Pending PNG screenshot encoding for the save currently awaiting a frame readback; null when none is pending.
+    /// </summary>
+    TaskCompletionSource<byte[]?>? _pendingScreenshot;
+
+    /// <summary>
     /// The options of a capture: the load order's data files, the town placements and levels, a seed new for each capture, the strategy
     /// camera's view.
     /// </summary>
@@ -228,7 +243,96 @@ sealed class GameSaves(GameHost host)
         double captureMs = watch.Elapsed.TotalMilliseconds;
         string folder = destination ?? QuickSave.Folder();
         if (!feedback) SaveInUse = folder;
-        SaveWrite = Task.Run(() => WriteSave(game, folder, captureMs, ahead, feedback));
+
+        Task<byte[]?>? screenshotTask = null;
+        if (!feedback && ScreenshotCaptureAvailable)
+        {
+            _pendingScreenshot?.TrySetResult(null);
+            _pendingScreenshot = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            SaveScreenshotRequested = true;
+            screenshotTask = _pendingScreenshot.Task;
+        }
+
+        SaveWrite = Task.Run(() => WriteSave(game, folder, captureMs, ahead, feedback, screenshotTask));
+    }
+
+    /// <summary>
+    /// Receives the captured framebuffer pixels for a pending save preview screenshot, downscales to a compact 16:9 thumbnail, and encodes as PNG
+    /// on a background worker.
+    /// </summary>
+    internal void CompleteSaveScreenshot(byte[]? rgba, int width, int height)
+    {
+        SaveScreenshotRequested = false;
+        var tcs = _pendingScreenshot;
+        _pendingScreenshot = null;
+        if (tcs is null) return;
+
+        if (rgba is null || width <= 0 || height <= 0)
+        {
+            tcs.TrySetResult(null);
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                tcs.TrySetResult(EncodePreviewPng(rgba, width, height));
+            }
+            catch
+            {
+                tcs.TrySetResult(null);
+            }
+        });
+    }
+
+    /// <summary>
+    /// Downscales <paramref name="rgba"/> (top-down RGBA8) to fit within 640×360 preserving aspect ratio and encodes it as an opaque PNG.
+    /// </summary>
+    static byte[] EncodePreviewPng(byte[] rgba, int width, int height)
+    {
+        const int maxWidth = 640, maxHeight = 360;
+        float scale = MathF.Min(1f, MathF.Min((float)maxWidth / width, (float)maxHeight / height));
+        int outW = Math.Max(1, (int)MathF.Round(width * scale));
+        int outH = Math.Max(1, (int)MathF.Round(height * scale));
+        var dst = new byte[outW * outH * 4];
+
+        float stepX = (float)width / outW;
+        float stepY = (float)height / outH;
+        for (int y = 0; y < outH; y++)
+        {
+            int sy0 = Math.Clamp((int)(y * stepY), 0, height - 1);
+            int sy1 = Math.Clamp((int)MathF.Ceiling((y + 1) * stepY), sy0 + 1, height);
+            for (int x = 0; x < outW; x++)
+            {
+                int sx0 = Math.Clamp((int)(x * stepX), 0, width - 1);
+                int sx1 = Math.Clamp((int)MathF.Ceiling((x + 1) * stepX), sx0 + 1, width);
+                long r = 0, g = 0, b = 0;
+                int count = 0;
+                for (int sy = sy0; sy < sy1; sy++)
+                {
+                    int row = sy * width * 4;
+                    for (int sx = sx0; sx < sx1; sx++)
+                    {
+                        int p = row + sx * 4;
+                        r += rgba[p];
+                        g += rgba[p + 1];
+                        b += rgba[p + 2];
+                        count++;
+                    }
+                }
+
+                int o = (y * outW + x) * 4;
+                dst[o] = (byte)(r / Math.Max(1, count));
+                dst[o + 1] = (byte)(g / Math.Max(1, count));
+                dst[o + 2] = (byte)(b / Math.Max(1, count));
+                dst[o + 3] = 255;
+            }
+        }
+
+        using var ms = new MemoryStream();
+        Data.Textures.PngWriter.Write(ms, outW, outH, dst);
+        return ms.ToArray();
     }
 
     /// <summary>
@@ -253,14 +357,16 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Finalizes the captured records, writes the save and queues its result for the frame thread.
+    /// Finalizes the captured records, attaches the preview screenshot when ready, writes the save and queues its result for the frame thread.
     /// </summary>
-    void WriteSave(SaveGame game, string folder, double captureMs, bool ahead, bool feedback)
+    void WriteSave(SaveGame game, string folder, double captureMs, bool ahead, bool feedback, Task<byte[]?>? screenshotTask)
     {
         try
         {
             var written = Stopwatch.StartNew();
             game.UpdateDerived();
+            if (screenshotTask is not null && screenshotTask.Wait(1500) && screenshotTask.Result is { Length: > 0 } png)
+                game.Screenshot = png;
             game.Write(folder);
             Console.WriteLine($"save      {folder}: captured in {captureMs:0.0} ms{(ahead ? "" : " (the base made on the spot)")}, "
                 + $"written in {written.ElapsedMilliseconds} ms");

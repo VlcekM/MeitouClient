@@ -80,6 +80,8 @@ public sealed class SaveWriter(SaveGame game)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.TerrainPatchesName), _game.TerrainPatches);
         if (_game.MapPatches is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.MapPatchesName), _game.MapPatches);
+        if (_game.Screenshot is not null)
+            File.WriteAllBytes(Path.Combine(work, SaveFolder.ScreenshotName), _game.Screenshot);
     }
 
     /// <summary>

@@ -19,9 +19,19 @@ sealed class FrontendScreens(PlayerInterface player)
     IReadOnlyList<NewGameStart> _starts = [];
 
     /// <summary>
+    /// The loaded new-game starts exposed for <see cref="MeitouNewGameDialog"/>.
+    /// </summary>
+    internal IReadOnlyList<NewGameStart> Starts => _starts;
+
+    /// <summary>
     /// The index of the chosen start in <see cref="_starts"/>.
     /// </summary>
     int _startIndex;
+
+    /// <summary>
+    /// The currently selected start index in <see cref="Starts"/>.
+    /// </summary>
+    internal int StartIndex { get => _startIndex; set => _startIndex = value; }
 
     /// <summary>
     /// Lists the save folders (<see cref="ConfigureFrontend"/>).
@@ -319,6 +329,26 @@ sealed class FrontendScreens(PlayerInterface player)
     public Func<string, string?>? DeleteSave { get; set; }
 
     /// <summary>
+    /// Writable Meitou save root directory used for playthrough folder management (the host's).
+    /// </summary>
+    public string? SaveRoot { get; set; }
+
+    /// <summary>
+    /// Creates a playthrough folder under <see cref="SaveRoot"/> (the host's); returns an error to show, or null.
+    /// </summary>
+    public Func<string, string?>? CreateSaveFolder { get; set; }
+
+    /// <summary>
+    /// Deletes a playthrough folder under <see cref="SaveRoot"/> (the host's); returns an error to show, or null.
+    /// </summary>
+    public Func<string, string?>? DeleteSaveFolder { get; set; }
+
+    /// <summary>
+    /// Moves a writable save into a playthrough folder under <see cref="SaveRoot"/> (the host's); returns an error to show, or null.
+    /// </summary>
+    public Func<string, string, string?>? MoveSaveToFolder { get; set; }
+
+    /// <summary>
     /// The load window's tick that leaves the base game's saves out is set (restored by the host from <c>meitou.user.json</c>).
     /// </summary>
     public bool HideKenshiSaves { get; set; }
@@ -327,6 +357,74 @@ sealed class FrontendScreens(PlayerInterface player)
     /// Keeps the Hide Kenshi saves tick when the player changes it (the host's: writes it to meitou.user.json).
     /// </summary>
     public Action<bool>? HideKenshiSavesChanged { get; set; }
+
+    /// <summary>
+    /// Updates <see cref="HideKenshiSaves"/> and persists it through <see cref="HideKenshiSavesChanged"/>.
+    /// </summary>
+    internal void SetHideKenshiSaves(bool hide)
+    {
+        HideKenshiSaves = hide;
+        HideKenshiSavesChanged?.Invoke(hide);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="folder"/> is the save currently in play.
+    /// </summary>
+    internal bool IsSlotInUse(string folder) => SaveInUse?.Invoke(folder) == true;
+
+    /// <summary>
+    /// Re-enumerates save slots and updates <see cref="ContinueSlot"/>.
+    /// </summary>
+    internal void RefreshSaveSlots() => RefreshSlots();
+
+    /// <summary>
+    /// Whether <paramref name="info"/> comes from a save older than 0.90.0 that only supports importing faction relations.
+    /// </summary>
+    internal bool IsOldImportSave(SaveSlotInfo? info) =>
+        info is not null && Simulation.Saving.SaveImport.AllowedFor(Simulation.Saving.ImportOptions.ResetPositions, info.Version) == 0;
+
+    /// <summary>
+    /// Loads the difficulty sliders of <paramref name="slot"/> into <see cref="PlayerInterface.AdvancedOptions"/> for an import.
+    /// </summary>
+    internal void ReadSlotDifficultyFor(SaveSlot slot)
+    {
+        SelectedSlot = slot;
+        ReadSlotDifficulty();
+    }
+
+    /// <summary>
+    /// Starts a new game with <paramref name="start"/>, asking for confirmation when a world is already in play.
+    /// </summary>
+    internal void BeginNewGame(NewGameStart start)
+    {
+        void Start() => player.RaiseScreenAction(new("new-game", "BeginButton", "new-game", start.Id));
+
+        if (player.Session.World.Player.Exists)
+            player.Confirm("NEW GAME", "Start a new game? Unsaved progress will be lost.", Start);
+        else
+            Start();
+    }
+
+    /// <summary>
+    /// Loads <paramref name="slot"/> with <paramref name="resetSquads"/>, asking for confirmation when a world is already in play.
+    /// </summary>
+    internal void LoadSaveSlot(SaveSlot slot, bool resetSquads)
+    {
+        SelectedSlot = slot;
+        _slotTicks[0] = resetSquads;
+        LoadSlot(slot);
+    }
+
+    /// <summary>
+    /// Imports <paramref name="slot"/> using the five flag states in <paramref name="ticks"/>, asking for confirmation when in play.
+    /// </summary>
+    internal void ImportSaveSlot(SaveSlot slot, bool[] ticks)
+    {
+        SelectedSlot = slot;
+        ReadSlotDetails();
+        Array.Copy(ticks, _slotTicks, Math.Min(ticks.Length, _slotTicks.Length));
+        ImportSlot(slot);
+    }
 
     /// <summary>
     /// The load window's Delete / Backspace (<b>Verified</b>, <c>LoadSaveWindow::keyPressed</c>): the save in use cannot be deleted; any other asks
@@ -505,12 +603,7 @@ sealed class FrontendScreens(PlayerInterface player)
         }
         else if (e.Widget == "BeginButton" && _starts.Count > 0)
         {
-            void Start() => player.RaiseScreenAction(new("new-game", "BeginButton", "new-game", _starts[_startIndex].Id));
-
-            if (player.Session.World.Player.Exists)
-                player.Confirm("NEW GAME", "Start a new game? Unsaved progress will be lost.", Start);
-            else
-                Start();
+            BeginNewGame(_starts[_startIndex]);
         }
     }
 
@@ -709,9 +802,17 @@ sealed class FrontendScreens(PlayerInterface player)
             return;
         }
 
-        Enable(b, "ExitButton", "CreditsButton", "ImportGameButton");
-        if (!player.MeitouMainMenu)
+        Enable(b, "ExitButton", "CreditsButton");
+        if (player.MeitouMainMenu)
+        {
+            // Import game is merged into the reworked Meitou Load Game dialog.
+            b.Hidden.Add("ImportGameButton");
+        }
+        else
+        {
+            Enable(b, "ImportGameButton");
             foreach (var (widget, caption) in TitleMenu.TitleCaptions) b.Text[widget] = UpperCaption(caption);
+        }
 
         if (player.MeitouMainMenu)
         {

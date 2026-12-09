@@ -139,6 +139,11 @@ public sealed class SaveGame
     public byte[]? MapPatches { get; set; }
 
     /// <summary>
+    /// The PNG bytes of <c>meitou-screenshot.png</c> (the preview screenshot shown in the Meitou load dialog); null when the save has none.
+    /// </summary>
+    public byte[]? Screenshot { get; set; }
+
+    /// <summary>
     /// What does not fit the format's own rules (a platoon file that is missing, a zone file the CAMERA list does not name...); loading goes on.
     /// </summary>
     public List<string> Problems { get; } = [];

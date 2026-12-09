@@ -6832,3 +6832,270 @@ msgstr "1mm 그리드"
 
 msgid "Click a placed item to move"
 msgstr "배치된 항목을 클릭하여 이동"
+
+msgid "+ New folder"
+msgstr "+ 새 폴더"
+
+msgid "... and {1} more"
+msgstr "... 외 {1}개"
+
+msgid "< Back"
+msgstr "< 뒤로"
+
+msgid "Advanced settings"
+msgstr "고급 설정"
+
+msgid "All saves"
+msgstr "모든 저장 파일"
+
+msgid "Are you sure you want to permanently delete empty folder '{1}'?"
+msgstr "빈 폴더 '{1}'을(를) 영구적으로 삭제하시겠습니까?"
+
+msgid "Are you sure you want to permanently delete folder '{1}' and all {2} save(s) inside it? This cannot be undone."
+msgstr "폴더 '{1}'과(와) 그 안의 저장 파일 {2}개를 모두 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "Are you sure you want to permanently delete this save? This cannot be undone."
+msgstr "이 저장 파일을 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "Are you sure you want to permanently delete {1} saves? This cannot be undone."
+msgstr "저장 파일 {1}개를 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
+
+msgid "Carry over from save"
+msgstr "저장 파일에서 이어받기"
+
+msgid "Cash"
+msgstr "소지금"
+
+msgid "Choose a destination folder for '{1}':"
+msgstr "'{1}'을(를) 이동할 대상 폴더 선택:"
+
+msgid "Choose a destination folder for {1} selected saves:"
+msgstr "선택한 저장 파일 {1}개를 이동할 대상 폴더 선택:"
+
+msgid "Clear"
+msgstr "지우기"
+
+msgid "Create a real playthrough folder inside your Meitou save directory."
+msgstr "Meitou 저장 디렉터리 안에 실제 플레이스루 폴더를 만듭니다."
+
+msgid "Create playthrough folder in save directory:"
+msgstr "저장 디렉터리에 플레이스루 폴더 만들기:"
+
+msgid "Create subfolder inside '{1}':"
+msgstr "'{1}' 안에 하위 폴더 만들기:"
+
+msgid "Create"
+msgstr "만들기"
+
+msgid "Currently loaded save"
+msgstr "현재 불러온 저장 파일"
+
+msgid "Custom difficulty settings active"
+msgstr "사용자 지정 난이도 설정 적용됨"
+
+msgid "Day {1} | {2}"
+msgstr "{1}일차 | {2}"
+
+msgid "Delete ({1})"
+msgstr "삭제 ({1})"
+
+msgid "Delete folder"
+msgstr "폴더 삭제"
+
+msgid "Delete save"
+msgstr "저장 파일 삭제"
+
+msgid "Delete saves"
+msgstr "저장 파일 삭제"
+
+msgid "Difficulty"
+msgstr "난이도"
+
+msgid "Empty folder"
+msgstr "빈 폴더"
+
+msgid "Faction"
+msgstr "세력"
+
+msgid "Hide Kenshi saves"
+msgstr "Kenshi 저장 파일 숨기기"
+
+msgid "Hide saves from the original Kenshi save directories (remembered across sessions)."
+msgstr "원본 Kenshi 저장 폴더의 파일을 숨깁니다 (다음 실행 시에도 기억됨)."
+
+msgid "Hover any setting above to see a detailed explanation of what it changes in the world."
+msgstr "위 설정에 마우스를 올리면 세계에 미치는 영향을 자세히 볼 수 있습니다."
+
+msgid "Import game..."
+msgstr "게임 불러오기(임포트)..."
+
+msgid "Import save"
+msgstr "저장 파일 임포트"
+
+msgid "Keeps all completed technologies, unlocked blueprints, and your active research queue."
+msgstr "완료한 기술, 해금된 설계도, 진행 중인 연구 대기열을 모두 유지합니다."
+
+msgid "Keeps built outposts, bought town houses, furniture, and stored items. Uncheck to wipe all player buildings."
+msgstr "건설한 전초기지, 구매한 집, 가구 및 보관 아이템을 유지합니다. 해제하면 모든 플레이어 건물이 제거됩니다."
+
+msgid "Keeps faction standings and bounties. Uncheck to reset all faction relations back to default."
+msgstr "세력 관계와 현상금을 유지합니다. 해제하면 모든 세력 관계가 기본값으로 초기화됩니다."
+
+msgid "Keeps unique NPC deaths and resulting town world-state overrides. Uncheck to revive unique NPCs and reset towns."
+msgstr "고유 NPC의 사망 상태와 그에 따른 도시 세계 상태 변화를 유지합니다. 해제하면 고유 NPC가 부활하고 도시가 초기화됩니다."
+
+msgid "Kenshi save"
+msgstr "Kenshi 저장 파일"
+
+msgid "Legacy option from original Kenshi kept for save compatibility. It has no gameplay effect in either original Kenshi (1.0.68) or Meitou."
+msgstr "저장 파일 호환성을 위해 유지된 원본 Kenshi의 구 옵션입니다. 원본 Kenshi(1.0.68)와 Meitou 모두에서 게임플레이 효과가 없습니다."
+
+msgid "Legacy option with no gameplay effect"
+msgstr "게임플레이 효과가 없는 구 옵션"
+
+msgid "Loading preview..."
+msgstr "미리보기 불러오는 중..."
+
+msgid "Main save folder (Root)"
+msgstr "기본 저장 폴더 (최상위)"
+
+msgid "Meitou save"
+msgstr "Meitou 저장 파일"
+
+msgid "Move all player squads to the saved camera position on load."
+msgstr "불러올 때 모든 플레이어 분대를 저장된 카메라 위치로 이동합니다."
+
+msgid "Move saves to folder"
+msgstr "저장 파일을 폴더로 이동"
+
+msgid "Move to folder"
+msgstr "폴더로 이동"
+
+msgid "Move..."
+msgstr "이동..."
+
+msgid "Moves all player squads back to the saved camera spot. Helpful if a squad is stuck or mods changed terrain."
+msgstr "모든 플레이어 분대를 저장된 카메라 지점으로 되돌립니다. 분대가 끼었거나 모드로 지형이 바뀐 경우 유용합니다."
+
+msgid "Multiplies all combat damage dealt across the world and scales combat XP accordingly."
+msgstr "세계 전역의 모든 전투 피해를 배수로 조정하며 전투 경험치도 이에 맞춰 변경됩니다."
+
+msgid "Multiplies bleeding rate and wound degeneration. Does not change starvation speed."
+msgstr "출혈 속도와 상처 악화 속도를 배수로 조정합니다. 굶주림 속도에는 영향을 주지 않습니다."
+
+msgid "Multiplies how long characters take to get hungry. Higher values mean slower hunger drain."
+msgstr "캐릭터가 배고파지는 데 걸리는 시간을 배수로 조정합니다. 값이 높을수록 배고픔이 천천히 줄어듭니다."
+
+msgid "Multiplies the construction speed of buildings and furniture."
+msgstr "건물과 가구의 건설 속도를 배수로 조정합니다."
+
+msgid "Multiplies the number of wildlife and bandit nests spawned in each region."
+msgstr "각 지역에 생성되는 야생동물과 도적 둥지의 수를 배수로 조정합니다."
+
+msgid "Multiplies the speed at which research technologies complete."
+msgstr "기술 연구가 완료되는 속도를 배수로 조정합니다."
+
+msgid "Multiplies the speed of crafting and production machines."
+msgstr "제작대와 생산 기계의 작업 속도를 배수로 조정합니다."
+
+msgid "New save folder"
+msgstr "새 저장 폴더"
+
+msgid "No game starts available"
+msgstr "사용 가능한 게임 시작 시나리오가 없습니다"
+
+msgid "No matching starts"
+msgstr "일치하는 시작 시나리오가 없습니다"
+
+msgid "No preview screenshot yet"
+msgstr "미리보기 스크린샷 없음"
+
+msgid "No save selected"
+msgstr "선택된 저장 파일 없음"
+
+msgid "No saves match your search."
+msgstr "검색어와 일치하는 저장 파일이 없습니다."
+
+msgid "Original Kenshi save"
+msgstr "원본 Kenshi 저장 파일"
+
+msgid "Play Style"
+msgstr "플레이 스타일"
+
+msgid "Playthrough name..."
+msgstr "플레이스루 이름..."
+
+msgid "Reading save details..."
+msgstr "저장 파일 정보 읽는 중..."
+
+msgid "Reset defaults"
+msgstr "기본값 복원"
+
+msgid "Save: {1} | Day {2} | {3}"
+msgstr "저장 파일: {1} | {2}일차 | {3}"
+
+msgid "Save: {1}"
+msgstr "저장 파일: {1}"
+
+msgid "Saved"
+msgstr "저장 시각"
+
+msgid "Saves older than 0.90.0 can only carry over faction relations."
+msgstr "0.90.0 이전 버전 저장 파일은 세력 관계만 이어받을 수 있습니다."
+
+msgid "Search saves..."
+msgstr "저장 파일 검색..."
+
+msgid "Search starts..."
+msgstr "시작 시나리오 검색..."
+
+msgid "Select a save to inspect"
+msgstr "확인할 저장 파일을 선택하세요"
+
+msgid "Select all saves"
+msgstr "모든 저장 파일 선택"
+
+msgid "Start a fresh world carrying over your squads and selected progress from this save."
+msgstr "이 저장 파일의 분대와 선택한 진행 사항을 유지한 채 새 세계를 시작합니다."
+
+msgid "Steals food and weapons; never Cats or living armour"
+msgstr "식량과 무기만 약탈 (캣이나 생존 캐릭터의 방어구는 제외)"
+
+msgid "This folder contains the save currently in use and cannot be deleted."
+msgstr "이 폴더에는 현재 사용 중인 저장 파일이 포함되어 있어 삭제할 수 없습니다."
+
+msgid "This folder is empty. Move saves here from the main save list."
+msgstr "이 폴더는 비어 있습니다. 기본 목록에서 저장 파일을 이곳으로 이동하세요."
+
+msgid "This save is currently in use and cannot be deleted."
+msgstr "이 저장 파일은 현재 사용 중이므로 삭제할 수 없습니다."
+
+msgid "Type {1} below to confirm:"
+msgstr "확인하려면 아래에 {1}을(를) 입력하세요:"
+
+msgid "Unable to read save: {1}"
+msgstr "저장 파일을 읽을 수 없습니다: {1}"
+
+msgid "Unreadable save"
+msgstr "읽을 수 없는 저장 파일"
+
+msgid "When enabled, hostile and bandit NPCs can loot your downed living characters: they steal food from inventory and backpacks and, if unarmed, take one weapon from hip or back. They never steal Cats (money) or strip armour from living player characters. When disabled, NPCs leave downed living player characters untouched. Dead characters and police confiscation of stolen goods are unaffected."
+msgstr "활성화하면 적대적 NPC와 도적이 쓰러진 생존 플레이어 캐릭터를 약탈할 수 있습니다. 인벤토리와 배낭의 식량을 훔치고, 무기가 없다면 허리나 등에서 무기 한 자루를 가져갑니다. 캣(돈)을 훔치거나 살아 있는 플레이어 캐릭터의 방어구를 벗기지는 않습니다. 비활성화하면 NPC가 쓰러진 생존 플레이어 캐릭터를 건드리지 않습니다. 사망한 캐릭터와 경찰의 장물 압수에는 영향을 주지 않습니다."
+
+msgid "World & difficulty settings"
+msgstr "세계 및 난이도 설정"
+
+msgid "{1} matching save(s)"
+msgstr "일치하는 저장 파일 {1}개"
+
+msgid "{1} of {2} starts"
+msgstr "{2}개 중 {1}개 시작 시나리오"
+
+msgid "{1} save(s)"
+msgstr "저장 파일 {1}개"
+
+msgid "{1} selected"
+msgstr "{1}개 선택됨"
+
+msgid "{1} starts"
+msgstr "{1}개 시작 시나리오"

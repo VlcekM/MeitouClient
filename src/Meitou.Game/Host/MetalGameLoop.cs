@@ -2766,6 +2766,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var view = host.Camera.View;
         DrawSharedFrame(worldSize, now, titleLook, hour);
         if (editorBarFrame is { } barFrame) host.CharacterEditor.Bar.EndEditorBar(barFrame, worldSize.X, worldSize.Y);
+        host.Saves.ScreenshotCaptureAvailable = !_still;
         var shown = ShowPicture(picture);
         // The feedback screenshot: the frame without the menus, the settings, the debug overlays and the pointer (FeedbackCapture).
         bool feedbackShot = host.FeedbackCapture.FeedbackShotRequested && _hud is not null && !_still;
@@ -3555,6 +3556,11 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud!.FeedbackPanel.ShotWithoutMenus = false;
             var picture = OpaquePixels(_ctx, backbuffer);
             host.FeedbackCapture.FeedbackCaptured(picture, backbuffer.Desc.Width, backbuffer.Desc.Height);
+        }
+        if (host.Saves.SaveScreenshotRequested)
+        {
+            var worldPixels = OpaquePixels(_ctx, backbuffer);
+            host.Saves.CompleteSaveScreenshot(worldPixels, backbuffer.Desc.Width, backbuffer.Desc.Height);
         }
     }
 
