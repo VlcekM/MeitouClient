@@ -60,8 +60,8 @@
     "areas": "Benchmarks, Homepage"
   },
   "pza-mods-bot": {
-    "commits": 36,
-    "areas": "Armour clipping, Meitou.Lua, Settings window"
+    "commits": 38,
+    "areas": "Meitou.Lua, Armour clipping, Settings window"
   },
   "dk853": {
     "commits": 3,
@@ -118,5 +118,9 @@
   "alexnidhogg": {
     "commits": 1,
     "areas": "Stealth KO, Looting"
+  },
+  "dausthekaus": {
+    "commits": 1,
+    "areas": "Build preview"
   }
 }
