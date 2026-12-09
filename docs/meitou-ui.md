@@ -44,6 +44,7 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
   `N game data problems, see log.txt` (13, `InkDanger`); log.txt lists a count by kind and the first 20.
 - In-game HUD docks (`HudComposer`), the same state as the Faithful panels:
   - Per-widget options: options relating to a specific HUD widget go next to that widget in HUD Edit Mode (`MeitouDockOption` chips in `HudComposer` / `HudEditOverlay`), not in Settings -> Interface (which only holds global HUD settings such as theme, layout preset, opacity and rust grain).
+  - HUD Edit Mode opens from Settings -> Interface or the Edit HUD key (`InputAction.EditHud`, unbound by default), which pressed again saves the layout and leaves it (`HudComposer.ToggleEditMode`).
   - Inspector (`InspectorDock`): the lead character's panel, or while a building is selected its panel (`BuildingInspector`: the lines of
     `BuildingSelection.BuildingLines`; a labelled button line, such as Open to public or For sale, sits at the right of its row, a bare one
     (Dismantle, pause, doors, mod buttons) in the grid under the rows; a click runs `PlayerInterface.ExecuteUiAction`, the For sale button asks

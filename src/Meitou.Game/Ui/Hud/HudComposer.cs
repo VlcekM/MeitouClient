@@ -279,6 +279,15 @@ internal sealed class HudComposer : IDisposable
             });
     }
 
+    /// <summary>
+    /// The Edit HUD key (<c>InputAction.EditHud</c>): opens HUD Edit Mode, or saves the layout and leaves it when it is open, as its Save does.
+    /// </summary>
+    public void ToggleEditMode()
+    {
+        if (EditOverlay.Active) EditOverlay.Save();
+        else OpenEditMode();
+    }
+
     #endregion
 
     #region Frame Drawing
