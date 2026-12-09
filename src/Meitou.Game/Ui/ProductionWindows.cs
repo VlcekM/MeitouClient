@@ -195,7 +195,12 @@ sealed class ProductionWindows(PlayerInterface player)
                 player.FaithfulScreens.Close(MachineScreen(m));
                 ShownMachineClosed(m);
             }
-            else if (_machineLinked != linked) PositionMachine(MachineScreen(m), m.Site, linked);
+            else if (_machineLinked != linked)
+            {
+                // The looter's window closed, a storage still selected keeps its window as its own: the order's window is gone, and its stand ends.
+                if (!linked) CloseOpenedMachine(m.Site);
+                PositionMachine(MachineScreen(m), m.Site, linked);
+            }
 
             return;
         }
@@ -297,9 +302,23 @@ sealed class ProductionWindows(PlayerInterface player)
         player.FaithfulScreens.Close("bench");
         player.FaithfulScreens.Close("storage");
         if (container) player.InventoryWindows.CloseInventory();
+        CloseOpenedMachine(ShownMachine);
 
         ShownMachine = null;
         player.Build.StorageWithInventory = null;
+    }
+
+    /// <summary>
+    /// A machine's window opened by the loot order (26) goes: the world closes it too (<see cref="CloseContainer"/>), which ends its opener's stand,
+    /// as the original's task ends once its window is closed (docs/game/carry-loot.md "Loot order window"); the host does not show it again
+    /// meanwhile (<see cref="BuildMode.ClosingStorage"/>). Nothing for a machine the world has not opened.
+    /// </summary>
+    void CloseOpenedMachine(string? site)
+    {
+        if (site is null || player.Session.CurrentSnapshot.OpenContainer != site || Machine(site) is not { IsContainer: false }) return;
+
+        player.Say(new CloseContainer { Tick = player.Session.World.Tick });
+        player.Build.ClosingStorage = site;
     }
 
     /// <summary>
@@ -309,6 +328,7 @@ sealed class ProductionWindows(PlayerInterface player)
     void ShownMachineClosed(MachineSnapshot shown)
     {
         if (shown.IsContainer) player.Say(new CloseContainer { Tick = player.Session.World.Tick });
+        else CloseOpenedMachine(shown.Site);
         if (_machineLinked) player.InventoryWindows.CloseInventory();
 
         ClosedMachine = ShownMachine;

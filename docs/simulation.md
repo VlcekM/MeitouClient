@@ -822,8 +822,14 @@ loading, before publishing the initial snapshot; the save reader itself retains 
 ### Inventory pause
 
 **Engine choice** (Meitou only, `Player.InventoryPause`): a character holding an inventory window it was told to open, the loot window
-(`OpenLootOrder`: a body, an own character, a pickpocket target) or a container's (`OpenContainerOrder`), stands still on that order while the window
-is open.
+(`OpenLootOrder`: a body, an own character, a pickpocket target) or a container's or machine's (`OpenContainerOrder`), stands still on that order while
+the window is open.
+- A machine's Inventory or Loot (a storage, a rock's output, a bench, a town's machine) is the same order 26 as a container's, as the original's
+  (**Observed** in the original 1.0.68: a player character with only the Engineer job who opened a copper storage of his outpost and took a copper
+  kept the goal Looting beside it for 1.5 game hours while its window was open, and put the copper away once it was closed). Its walk goes where
+  its operators walk and arrives by their test (`ProductionSystem.MachineGoal`, `AtInventory`; a storage stowed in a carrier within its items'
+  trading reach); the host shows its window once the world opens it, and that window closing, or the inventory beside it, closes it in the
+  world (`ProductionWindows.CloseOpenedMachine`).
 - The window opening selects its opener alone and shows its squad, as a click on it (`InventoryPause.Focus`, the player's characters only).
 - The order keeps running while the window is open (the loot's held task; a container's work in place is not `Done` while its opener holds it,
   `ContainerAccess.Holds`, a walk's arrival turning the walk's provenance into the work in place), so `DecisionSystem.Ordered` keeps every job

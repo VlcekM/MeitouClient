@@ -953,6 +953,35 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         world.Machines.Find(siteId) is { } m && Site(world, siteId) is { } site && AtSite(world, n, site, m);
 
     /// <summary>
+    /// Whether the character reaches machine <paramref name="siteId"/> to open its inventory (the loot order 26): its operators' test
+    /// (<see cref="AtSite"/>); for a site stowed in a carrier's closed space, whose machine waits but whose storage is still used (docs/modding.md
+    /// "Carriers"), where its items move (<see cref="Near"/>'s reach: <see cref="ProductionSettings.TransferReach"/> of the footprint or
+    /// <see cref="ContainerAccess.TradingRange"/> of the position).
+    /// </summary>
+    internal bool AtInventory(World world, in CharacterHot n, string siteId)
+    {
+        if (world.Machines.Find(siteId) is not { } m || Site(world, siteId) is not { } site) return false;
+        if (!site.Stowed) return AtSite(world, n, site, m);
+
+        float centre = Vector2.Distance(new Vector2(n.Position.X, n.Position.Z), new Vector2(site.Position.X, site.Position.Z));
+        return GapTo(site, n.Position) <= Settings.TransferReach || centre <= ContainerAccess.TradingRange;
+    }
+
+    /// <summary>
+    /// The complete site of machine <paramref name="siteId"/> (a player's, a rock's or a town's), whose inventory the loot order (26) opens; null
+    /// when there is no such machine.
+    /// </summary>
+    internal BuildSite? MachineSite(World world, string siteId) =>
+        world.Machines.Find(siteId) is not null && Site(world, siteId) is { Complete: true } site ? site : null;
+
+    /// <summary>
+    /// Where a character at <paramref name="from"/> walks to reach machine <paramref name="siteId"/>, as its operators do (<see cref="GoalOf"/>); null
+    /// when there is no such machine.
+    /// </summary>
+    internal Vector3? MachineGoal(World world, string siteId, Vector3 from) =>
+        world.Machines.Find(siteId) is { } m && Site(world, siteId) is { } site ? GoalOf(world, site, m, from) : null;
+
+    /// <summary>
     /// A character stopped within reach of a site whose height has no floor (furniture placed on an upper storey the navmesh lacks, #388: a Hub
     /// house's storages): its walk gets no nearer, so it counts as there (engine choice; the original's floor test passes on the same floor only).
     /// </summary>

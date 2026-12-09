@@ -118,6 +118,6 @@ sealed class TownMachineUse(PlayerInterface player)
         var position = new Vector3(b.Position.X, hit.Y, b.Position.Z);
         var selection = new BuildingSelection.SelectedBuilding(info.Name, info.Type, info.Owner, info.Town, site, b.Key, position, hit.Hull,
             info.PublicDay, info.PublicNight, b.BuildingId, info.Destroyed);
-        player.Build.OpenMachineWindow(site, position, selection);
+        player.Build.OpenMachineWindow(site, selection);
     }
 }

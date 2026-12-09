@@ -240,7 +240,8 @@ public sealed class PlayerState
     #region Open windows and the held item
 
     /// <summary>
-    /// The container (<see cref="Locks.Fixture.Id"/>) whose window is open and the character who opened it (<see cref="Items.OpenContainerOrder"/>),
+    /// The container (<see cref="Locks.Fixture.Id"/>) or machine (its site id) whose window is open and the character who opened it
+    /// (<see cref="Items.OpenContainerOrder"/>),
     /// and the one a character is still walking to. Display only: not hashed and not saved.
     /// </summary>
     public string? OpenContainer { get; set; }

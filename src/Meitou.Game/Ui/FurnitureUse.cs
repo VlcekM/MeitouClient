@@ -969,15 +969,11 @@ sealed class FurnitureUse(PlayerInterface player)
     }
 
     /// <summary>
-    /// The selection walks to the rock's walk point on the lead's side (a large rock's position lies inside its pile, where no path leads), and the
-    /// rock's machine window then opens beside the character's inventory, the rock selected as its building.
+    /// A character walks to the rock's walk point on its side (a large rock's position lies inside its pile, where no path leads,
+    /// <c>ProductionSystem.MachineGoal</c>), and the rock's machine window then opens beside the character's inventory, the rock selected as its
+    /// building.
     /// </summary>
-    void LootRock(string site, ResourceNode rock)
-    {
-        var from = player.SelectedPosition ?? rock.Position;
-        var spot = ProductionSystem.RockGoal(player.Session.World.Walkability, rock.Position, from);
-        player.Build.OpenMachineWindow(site, spot, RockBuilding(rock));
-    }
+    void LootRock(string site, ResourceNode rock) => player.Build.OpenMachineWindow(site, RockBuilding(rock));
 
     #endregion
 }
