@@ -495,7 +495,7 @@ of a table first gets a path round it), may step only nearer its path's current 
 chest on the upper floor of a Storm House at Stack, -55386,1220,-12848, scratch probe): the walker stood within 2 of a floor polygon, the first 1.25 units of its path
 crossed the chest's hole (the ground floor 66 below), every step was refused and it stood for good; with the rule it walks out and arrives. **Observed** (Hub market stall
 -51119,2797, scratch sim, PR #230): its path was found, every step was refused, the GoTo dropped after 3 asks and it stood for good; with the rule it walks out and arrives.
-Inside the Storm House's shop counter and tables the mesh is not cut, so a walker there just walks out. The original lets such a walker out (**Observed**, Kenshi 1.0.68, #460's save: the walker inside the chest walked out to its saved goal, -55397,-12831,
+Furniture indoors removes the floor inside its volume as outdoors (Solids, below), so a walker shoved into a piece stands in its hole, and near its edge walks out by this rule. The original lets such a walker out (**Observed**, Kenshi 1.0.68, #460's save: the walker inside the chest walked out to its saved goal, -55397,-12831,
 read from a save made about ten game minutes after the load).
 A walker standing on the bare terrain where it is steeper than the mesh's 40° terrain limit follows the terrain toward its path's current point, when that point is
 a surface at the point's own height, however far below or above the walker it lies (engine choice, `MovementSystem.DescendsToward`). **Observed** (Kenshi 1.0.68, #894's
@@ -524,10 +524,10 @@ and round to the goal, not over the line 18 away; from 1.5 inside the line it wa
 cursor's no-entry sign, goal Aimless). In 3 fights with Carp teleported to 4606,-36197 a standing ninja stood up to 3 past the line inside the hole for
 about 1 s, so the line held no fighter at its radius there: whether an unlinked zone-line edge is a wall is still **Unknown** (a 3-unit overshoot fits
 neither a wall at the line nor a free step). Nobody stayed in the hole.
-**No path at all** (the start sits on a pocket of the mesh with no way out: inside a cage whose walls are not a navmesh cut, or a walker shoved into solid geometry): a player's move order
+**No path at all** (the start sits on a pocket of the mesh with no way out: a walker shoved into solid geometry): a player's move order
 is kept instead of being dropped when its goal is within 64 units (`StraightOrderReach`) and walkable at the walker's height: the walker heads straight at
 the goal, the step test still refusing what cannot be walked (**engine choice**, `MovementSystem.ApplyAnswers`); a goal further off or off the mesh still drops the
-order. **Observed** (a character put inside a cage in Stack, -55291,1181,-14055): every path request came back not found and it stood for good, the order dropped on the first answer.
+order.
 A goal that cannot be reached is replaced by the reachable point nearest it in 3D (engine choice). **Observed** (Hub north wall, zone 20.32, scratch probe, issue #59):
 the walkway keeps corner pockets of 8..64 square units whose only exits are 3..8 wide between wall ends; nearest on the X/Z plane, a click there
 sent the walker to the ground beside the wall, 115..138 below; in 3D all such goals end on the walkway within 10. Cache key and unload rules: [simulation](../simulation.md#navmesh). Original Havok tiles are
@@ -689,6 +689,13 @@ fallback to the terrain under a door seeded the ground inside a walkable foundat
 Y 65..157 over ground at 138); that ground is now removed as inside a solid (below).
 **Solids** (engine choice): Recast rasterises surfaces, so ground inside a closed solid survives as floor. Every convex shape (box, capsule, hull), walkable
 or obstacle, becomes a `NavSolid`; a walkable span whose floor, at its cell's middle, is inside every face plane (1 below the upward ones) is removed.
+In an interior the building's own obstacle shapes (unwalkable roofs) do not; its furniture's do (`InteriorGatherer.AddInteriorShape`). **Verified**
+(#2240, Tengu's Vault, Ancient Citadel `38.22:11-rebirth-INGAME`, its `Prison` layout's 49 `Prisoner Cage`s on floor 2; the original's interior
+group in `tile38.22` read with `OriginalNavTiles.LoadInteriors`, five points inside each cage's box and in the aisles): the original has no face
+inside any cage and has faces in the aisles. Ours had floor inside every cage, an island walled in by the box's sides; seeds pruned most, but the four
+cages beside the 37.22/38.22 border (x 27648, `/212`..`/215`) lie within `SeedDistance` of it, so 38.22's border points kept their islands and a guard
+standing in one had a path of one point to the cage wall and stood there for good (`probe`, a scratch mode). With the furniture carving no cage has
+floor inside, and a path from a cage's centre leaves it.
 Non-convex triangle meshes of open walkable buildings and their layout objects (buildings without a real interior, such as `Ancient Lab Ramp`,
 `Ancient Lab Ramp Gate` and `Outpost Prison Ramp`, whose `Outpost01_Concrete_Base_B_RAMP_COL.xml` is **Observed** to be a bottom-open hollow
 triangle mesh with 41 upward, 0 downward and 61 side triangles) become `NavMeshSolid`s under the same enclosure test used for map features and

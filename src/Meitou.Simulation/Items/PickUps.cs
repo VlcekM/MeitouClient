@@ -159,8 +159,8 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     }
 
     /// <summary>
-    /// Collecting an item (row 3) or opening (26) or picking (76) a container: the item or container is still there (else the order leaves the
-    /// queue), and a character that is awake, not caged or carried and has an inventory takes it. A container's order is anyone's: its act-out opens
+    /// Collecting an item (row 3) or opening (26) or picking (76) a container, or opening a machine (26): the item, container or machine is still
+    /// there (<see cref="ContainerAccess.PlaceOf"/>; else the order leaves the queue), and a character that is awake, not caged or carried and has an inventory takes it. A container's order is anyone's: its act-out opens
     /// the container window (<see cref="ContainerAccess.StartContainer"/>) for whoever runs it, as <c>Task_Loot_Order</c>'s start opens the
     /// interface's loot window with no faction test (<c>FUN_140354dc0</c>, <b>Verified</b>).
     /// </summary>
@@ -168,7 +168,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     {
         var c = world.Characters.Cold(slot)!;
         if (order.Detail is GroundPick pick ? world.GroundItems.Find(pick.Id) is null
-                : GroundBags.Find(world, order.Site) is null)
+                : order.Site is null || ContainerAccess.PlaceOf(world, order.Site) is null)
             return OrderCheck.Gone;
         return c is { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } && c.CarriedBy.IsNone ? OrderCheck.Run
                 : OrderCheck.Blocked();

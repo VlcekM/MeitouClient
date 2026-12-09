@@ -240,7 +240,8 @@ public sealed class PlayerState
     #region Open windows and the held item
 
     /// <summary>
-    /// The container (<see cref="Locks.Fixture.Id"/>) whose window is open and the character who opened it (<see cref="Items.OpenContainerOrder"/>),
+    /// The container (<see cref="Locks.Fixture.Id"/>) or machine (its site id) whose window is open and the character who opened it
+    /// (<see cref="Items.OpenContainerOrder"/>),
     /// and the one a character is still walking to. Display only: not hashed and not saved.
     /// </summary>
     public string? OpenContainer { get; set; }
@@ -259,6 +260,12 @@ public sealed class PlayerState
     /// The character walking to <see cref="OpeningContainer"/>.
     /// </summary>
     public CharacterId ContainerWalker { get; set; } = CharacterId.None;
+
+    /// <summary>
+    /// How many container or machine windows have opened (<see cref="OpenContainer"/>), so the host tells one opened again from one it has just
+    /// closed. Display only, as <see cref="OpenContainer"/>.
+    /// </summary>
+    public int ContainerOpenings { get; set; }
 
     /// <summary>
     /// The downed (or the player's own) character whose inventory window is open and who opened it (<see cref="Carrying.OpenLootOrder"/>), and the

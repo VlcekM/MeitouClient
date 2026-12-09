@@ -447,6 +447,8 @@ internal sealed partial class ZoneGeometryGatherer
     /// Adds one shape of an interior's collision: group 13 (the hull) is skipped, a door (group 5) of the building's own interior becomes a door
     /// painter reaching into the hull and an inner door seed; other groups only when <paramref name="ctx"/>'s mask has them, walkable unless group 27
     /// or neither its own interior nor <see cref="PathMode.Walkable"/>, a floor (group 9) also recorded in <see cref="ZoneGeometry.FloorRanges"/>.
+    /// A piece of furniture that is not walkable also removes the floor inside its volume, as outdoors (<see cref="CarveConvexObstacles"/>): the
+    /// original has no face inside a cage, and the floor left inside one was an island a walker could be stood on and not leave (#2240).
     /// </summary>
     void AddInteriorShape(ZoneGeometry g, GameRecord owner, int group, PathMode mode, PreparedShape shape, Matrix4x4 node, string instanceId,
             InteriorContext ctx)
@@ -469,7 +471,7 @@ internal sealed partial class ZoneGeometryGatherer
         g.Stats.Shapes++;
         bool walkable = group != 27 && (ctx.Own || mode == PathMode.Walkable);
         int first = g.TriangleCount;
-        AddShape(g, shape, node, walkable ? BuildingSlopeDegrees : 0, carve: false);
+        AddShape(g, shape, node, walkable ? BuildingSlopeDegrees : 0, carve: Carves(walkable) && !ctx.Own);
         if (group == 9 && g.TriangleCount > first) g.FloorRanges.Add((first, g.TriangleCount));
     }
 

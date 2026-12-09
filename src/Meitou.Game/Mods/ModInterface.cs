@@ -212,7 +212,8 @@ public sealed class ModInterface
 
     /// <summary>
     /// Sends the selected characters to open container <paramref name="id"/> (a fixture's id, or a mod container's key, docs/modding.md "Mod
-    /// containers"), as a container's Inventory row does: the window opens once one stands in reach.
+    /// containers"), as a container's Inventory row does: the window opens once one stands in reach. A player building's site id opens its machine's
+    /// inventory the same way; a machine with no building to select (a rock, a town's machine) closes again at once.
     /// </summary>
     public void OpenContainer(string id)
     {

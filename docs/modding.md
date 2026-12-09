@@ -1566,7 +1566,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   menu has the rows mods add through `AddMenuVerbs` for a `UiMenuTargetKind.ModObject` target (`Id`: the object's, `Record`: the mod's id),
   and `Quick` is a quick click's action. For a left click (`UiPickPurpose.Select`) it is selected as a building is, and `AddObjectPanels`
   gives its panel (`UiObjectPanel`: name, lines, status, Condition bar; null once it is gone). `AddWorldPress(press)` takes a right press on
-  the ground before the game's move. `context.Interface.MoveSelection` and `OpenContainer` act as the ground's and a container's right click.
+  the ground before the game's move. `context.Interface.MoveSelection` and `OpenContainer` act as the ground's and a container's right click (`OpenContainer` with a player building's site id opens its machine's inventory as its Inventory row does).
   A press taken this way is the mod's to the release: the game gives no move and no steering, so a mod follows a right drag with its frame
   (`ModFrame.Held(MouseButton.Right)`, `Pointer`, `MovePoint`) and gives the move itself on the release.
 - <a id="formation-moves"></a>**Formation moves:** `MoveOrder.Points` (init, a dictionary by character) gives some of the order's characters

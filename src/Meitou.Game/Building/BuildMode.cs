@@ -2123,10 +2123,10 @@ sealed class BuildMode(PlayerInterface player)
     (BuildingSnapshot Site, Vector2 At, long Since)? _sitePending;
 
     /// <summary>
-    /// A storage (or a town building's machine) the selection was sent to open (a quick right click or Loot): its site id, where it stands, the
-    /// selection it opens as, and when; it opens when one of them is near enough, or is dropped when they stop short.
+    /// A machine (a storage, a rock, a town building's machine) the selection was sent to open (a quick right click, Inventory or Loot): its site
+    /// id and the selection it opens as; it shows once the world opens it (<see cref="UpdateStorageOpening"/>), however long the walk takes.
     /// </summary>
-    (string Id, Vector3 Position, BuildingSelection.SelectedBuilding Selection, long Since)? _storageOpening;
+    (string Id, BuildingSelection.SelectedBuilding Selection)? _storageOpening;
 
     /// <summary>
     /// The storage whose window shows the character's inventory beside it (opened by an order, not by selecting it).
@@ -2134,9 +2134,11 @@ sealed class BuildMode(PlayerInterface player)
     internal string? StorageWithInventory;
 
     /// <summary>
-    /// How near (X/Z) a selected character must be to open the storage it was sent to; a character takes from a machine within 200.
+    /// The machine whose window the host closed and told the world to close (<see cref="CloseInWorld"/>), and the world's count of openings then
+    /// (<see cref="Simulation.WorldSnapshot.ContainerOpenings"/>): that opening is not shown again until the world shows it closed, while one
+    /// opened again after it is.
     /// </summary>
-    const float StorageArrive = 120;
+    (string Id, int Opening)? _closingStorage;
 
     /// <summary>
     /// The pick-cache of the ghost's collision box per building record (null: no readable box).
@@ -2626,52 +2628,70 @@ sealed class BuildMode(PlayerInterface player)
     /// A finished storage or furnace of the player's: the selection walks to it, and on arrival its window opens with the character's inventory
     /// beside it (the original's order 26, LOOT_TARGET, pointer search). A left click on a storage shows its window alone.
     /// </summary>
-    void OpenStorage(BuildingSnapshot site) => OpenMachineWindow(site.Id, site.Position, player.BuildingSelection.SiteBuilding(site));
+    void OpenStorage(BuildingSnapshot site) => OpenMachineWindow(site.Id, player.BuildingSelection.SiteBuilding(site));
 
     /// <summary>
-    /// The selection walks to the machine of site <paramref name="id"/> at <paramref name="position"/>; on arrival its window opens with the
-    /// character's inventory beside it and <paramref name="selection"/> becomes the selected building.
+    /// The nearest selected character who may walks to the machine of site <paramref name="id"/> on the loot order (26,
+    /// <see cref="Simulation.Items.OpenContainerOrder"/>) and stands there while its window is open, as at a container; once the world opens it, its
+    /// window shows with the character's inventory beside it and <paramref name="selection"/> becomes the selected building.
     /// </summary>
-    internal void OpenMachineWindow(string id, Vector3 position, BuildingSelection.SelectedBuilding selection)
+    internal void OpenMachineWindow(string id, BuildingSelection.SelectedBuilding selection)
     {
-        player.Move(position, false);
-        _storageOpening = (id, position, selection, System.Diagnostics.Stopwatch.GetTimestamp());
+        player.Say(new Simulation.Items.OpenContainerOrder([], id) { Tick = player.Session.World.Tick });
+        _storageOpening = (id, selection);
     }
 
     /// <summary>
-    /// Once a frame: the storage a right click sent the selection to opens on arrival.
+    /// The machine <paramref name="site"/> the world opened by the loot order (26) closes in the world too
+    /// (<see cref="Simulation.Items.CloseContainer"/>), which ends its opener's stand; the host does not show that opening again.
+    /// </summary>
+    internal void CloseInWorld(string site)
+    {
+        player.Say(new Simulation.Items.CloseContainer { Tick = player.Session.World.Tick });
+        _closingStorage = (site, player.Session.CurrentSnapshot.ContainerOpenings);
+    }
+
+    /// <summary>
+    /// Once a frame: the machine the world has opened (<see cref="Simulation.WorldSnapshot.OpenContainer"/>) shows its window beside its opener's
+    /// inventory. A pending order is dropped once its machine is gone or another opens.
     /// </summary>
     void UpdateStorageOpening()
     {
-        if (_storageOpening is not { } pending) return;
-        var selected = player.Selected();
-        double waited = System.Diagnostics.Stopwatch.GetElapsedTime(pending.Since).TotalSeconds;
-        bool gone = player.Session.CurrentSnapshot.Buildings.All(b => b.Id != pending.Id) && player.Production.Machine(pending.Id) is null;
-        if (selected.Count == 0 || waited > 120 || gone)
+        var snapshot = player.Session.CurrentSnapshot;
+        if (_closingStorage is { } closing && (snapshot.OpenContainer != closing.Id || snapshot.ContainerOpenings != closing.Opening))
+            _closingStorage = null;
+
+        if (_storageOpening is { } pending && player.Production.Machine(pending.Id) is null) _storageOpening = null;
+
+        if (snapshot.OpenContainer is not { } open || snapshot.ContainerOpener.IsNone) return;
+        if (open == StorageWithInventory || open == _closingStorage?.Id || player.Production.Machine(open) is not { IsContainer: false }) return;
+
+        ShowOpenedMachine(snapshot, open);
+    }
+
+    /// <summary>
+    /// The machine <paramref name="open"/> the world opened shows its window with the inventory beside it, selected as the building its order named
+    /// (else as the building itself). One with no building to select (a mod's order on a rock or a town machine) is closed again, so its opener is
+    /// not held by a window nobody sees.
+    /// </summary>
+    void ShowOpenedMachine(Simulation.WorldSnapshot snapshot, string open)
+    {
+        BuildingSelection.SelectedBuilding? selection = _storageOpening is { } pending && pending.Id == open
+            ? pending.Selection
+            : snapshot.Buildings.FirstOrDefault(b => b.Id == open) is { } site ? player.BuildingSelection.SiteBuilding(site) : null;
+        _storageOpening = null;
+        if (selection is null)
         {
-            _storageOpening = null;
+            CloseInWorld(open);
             return;
         }
 
-        // A storage a carrier carries is where the carrier has it now (docs/modding.md "Carriers").
-        var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(b => b.Id == pending.Id);
-        var now = site?.Position ?? pending.Position;
-        var at = new Vector2(now.X, now.Z);
-        if (selected.FirstOrDefault(c => Vector2.Distance(new(c.Position.X, c.Position.Z), at) <= StorageArrive) is { } arrived)
-        {
-            _storageOpening = null;
-            // The original opens a storage by the loot order (26), whose start posts Character_Inspect on the looter (FUN_140354dc0).
-            player.Session.World.Sounds?.Enqueue(new SoundEvent(SoundKind.Inspected, arrived.Id, CharacterId.None, arrived.Position));
-            // A window shown alone (a left click) or closed by the player opens again through SyncMachineScreens, with the inventory beside it,
-            // as when the order opens both.
-            bool docked = StorageWithInventory == pending.Id && player.FaithfulScreens?.IsOpen("inventory") == true;
-            if (!docked && player.Production.ShownMachine == pending.Id) player.Production.ShownMachine = null;
-            if (player.Production.ClosedMachine == pending.Id) player.Production.ClosedMachine = null;
-            StorageWithInventory = pending.Id;
-            player.BuildingSelection.SetBuilding(pending.Selection);
-        }
-        // they stopped short: another order was given (one on a carrier's floor walks without a GoTo task: it has the time limit only)
-        else if (waited > 2 && site?.Carrier is null && selected.All(c => c.Task != Simulation.Movement.CharacterTask.GoTo)) _storageOpening = null;
+        // A window shown alone (a left click) or closed by the player opens again through SyncMachineScreens, with the inventory beside it, as when
+        // the order opens both.
+        if (player.Production.ShownMachine == open) player.Production.ShownMachine = null;
+        if (player.Production.ClosedMachine == open) player.Production.ClosedMachine = null;
+        StorageWithInventory = open;
+        player.BuildingSelection.SetBuilding(selection);
     }
 
     /// <summary>

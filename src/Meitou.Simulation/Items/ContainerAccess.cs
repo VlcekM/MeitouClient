@@ -8,7 +8,8 @@ namespace Meitou.Simulation.Items;
 /// <summary>
 /// Open a container (<see cref="Locks.Fixture.Id"/>): the nearest of the characters (the selection when empty) who may walks to it and its window
 /// opens. A locked one not the player's: with <paramref name="Alt"/> its lock is picked (76 PICK_LOCK), else the hint and a walk to it; another
-/// faction's BF_SHOP one without Alt: the steal hint and a walk.
+/// faction's BF_SHOP one without Alt: the steal hint and a walk. A machine's site id (a storage, a rock's output, a bench, a town's machine) opens
+/// its inventory the same way (the original's Inventory verb, order 26).
 /// </summary>
 public sealed record OpenContainerOrder(IReadOnlyList<CharacterId> Characters, string Fixture, bool Alt = false) : OrderCommand;
 
@@ -46,10 +47,12 @@ public static class ContainerAccess
     /// </summary>
     internal static void OpenContainerInput(World world, Items.OpenContainerOrder order, IOrderOwner owner)
     {
-        if (GroundBags.Find(world, order.Fixture) is not { } fixture) return;
-        var table = world.Characters;
-        int best = -1;
-        float bestDistance = float.MaxValue;
+        if (GroundBags.Find(world, order.Fixture) is not { } fixture)
+        {
+            OpenMachineInput(world, order, owner);
+            return;
+        }
+
         bool own = fixture.Owner == world.Player.Faction;
         bool theirs = fixture.Owner >= 0 && !own;
         bool locked = fixture.Lock is { EffectivelyLocked: true };
@@ -57,18 +60,10 @@ public static class ContainerAccess
         // A locked container not the player's, an unowned one too, is picked (76) with Alt (the original's FUN_1407fc6e0 tests only the player's
         // ownership, FUN_140546dd0); the rest is 26 Loot (the original's container order), or a 29 walk to it.
         var row = locked && !own && order.Alt ? Meitou.Data.Gameplay.Ai.TaskType.PickLock : Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
-        foreach (var id in order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray())
-        {
-            if (!table.TryResolveNext(id, out int s)
-                    || table.Cold(s) is not { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } c
-                            || !c.CarriedBy.IsNone
-                || !TaskStart.Eligible(world, c, row)) continue;
-            float d = Vector2.Distance(Flat(table.Next[s].Position), Flat(fixture.Position));
-            if (d < bestDistance) (best, bestDistance) = (s, d);
-        }
+        int best = Nearest(world, order, row, fixture.Position);
         if (best < 0) return;
         InventoryPause.Told(world, best);
-        var walker = table.Cold(best)!;
+        var walker = world.Characters.Cold(best)!;
         if (locked)
         {
             if (own)
@@ -94,6 +89,45 @@ public static class ContainerAccess
     }
 
     /// <summary>
+    /// An <see cref="OpenContainerOrder"/> on a machine (a storage, a rock's output, a bench, a town's machine): the nearest character who may goes
+    /// to it with the loot order (26), as to a container, and stands there while its window is open (<see cref="Holds"/>). The original's Inventory
+    /// (or Loot) verb of a building with an inventory is that order (<c>FUN_1407a6bc0</c>), whose task lasts until the window closes
+    /// (docs/game/carry-loot.md "Loot order window").
+    /// </summary>
+    static void OpenMachineInput(World world, Items.OpenContainerOrder order, IOrderOwner owner)
+    {
+        if (world.SystemOf<Production.ProductionSystem>()?.MachineSite(world, order.Fixture) is not { } site) return;
+        var row = Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
+        int best = Nearest(world, order, row, site.Position);
+        if (best < 0) return;
+
+        InventoryPause.Told(world, best);
+        PlayerOrders.Give(world, best, new OrderEntry(row, owner) { Site = site.Id, Point = site.Position }, order.Queued);
+    }
+
+    /// <summary>
+    /// Of the order's characters (the selection when it names none) who may take row <paramref name="row"/> (awake, with an inventory, free, not
+    /// carried), the one nearest <paramref name="at"/> on the X/Z plane; -1 for none.
+    /// </summary>
+    static int Nearest(World world, Items.OpenContainerOrder order, Meitou.Data.Gameplay.Ai.TaskType row, Vector3 at)
+    {
+        var table = world.Characters;
+        int best = -1;
+        float bestDistance = float.MaxValue;
+        foreach (var id in order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray())
+        {
+            if (!table.TryResolveNext(id, out int s)
+                    || table.Cold(s) is not { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } c
+                            || !c.CarriedBy.IsNone
+                || !TaskStart.Eligible(world, c, row)) continue;
+            float d = Vector2.Distance(Flat(table.Next[s].Position), Flat(at));
+            if (d < bestDistance) (best, bestDistance) = (s, d);
+        }
+
+        return best;
+    }
+
+    /// <summary>
     /// The order to open (26) or pick (76) a container, given by <paramref name="owner"/>; or only to walk to it (<paramref name="walkOnly"/>): a
     /// 29 move there (the original's walk without Alt, made at the zero point, <c>FUN_1407fc6e0</c>).
     /// </summary>
@@ -103,13 +137,15 @@ public static class ContainerAccess
             : new(row, owner) { Site = fixture.Id, Point = fixture.Position };
 
     /// <summary>
-    /// The start of a container order: the walk to it, or, in reach on its floor, the opening where the character stands.
+    /// The start of a container order: the walk to it, or, in reach on its floor, the opening where the character stands. A machine's walk goes
+    /// where its operators walk (<see cref="Production.ProductionSystem.MachineGoal"/>), as its position can lie inside it.
     /// </summary>
     internal static void StartContainer(World world, int slot, OrderEntry order)
     {
-        var request = new TaskRequest(CharacterTask.GoTo, order.Row, TaskSource.Order) { Site = order.Site, Point = order.Point,
-                Detail = order.Detail };
         var at = world.Characters.Next[slot].Position;
+        var goal = IsMachine(world, order.Site) ? world.SystemOf<Production.ProductionSystem>()?.MachineGoal(world, order.Site, at) : null;
+        var request = new TaskRequest(CharacterTask.GoTo, order.Row, TaskSource.Order) { Site = order.Site, Point = goal ?? order.Point,
+                Detail = order.Detail };
         bool walk = order.Row != Meitou.Data.Gameplay.Ai.TaskType.LootTarget
             || !InReach(world, slot, order.Site, at, order.Point);
         TaskStart.Start(world, slot, walk ? request : request with { Task = CharacterTask.Idle });
@@ -121,8 +157,8 @@ public static class ContainerAccess
     }
 
     /// <summary>
-    /// Each tick: the walker in reach opens its container; one given another order, downed or gone gives up. An open window stays until the
-    /// player closes it; it closes when its opener is down or gone.
+    /// Each tick: the walker in reach opens its container or machine; one given another order, downed or gone gives up. An open window stays until
+    /// the player closes it; it closes when its opener is down or gone.
     /// </summary>
     internal static void ContainerWorkers(World world)
     {
@@ -130,27 +166,23 @@ public static class ContainerAccess
         var table = world.Characters;
         if (player.OpeningContainer is { } wanted)
         {
-            if (GroundBags.Find(world, wanted) is not { } fixture || !table.TryResolveNext(player.ContainerWalker, out int s)
+            if (PlaceOf(world, wanted) is not { } place || !table.TryResolveNext(player.ContainerWalker, out int s)
                     || table.Cold(s) is not { Medical.Incapacitated: false } || !table.Cold(s)!.CarriedBy.IsNone)
                 player.OpeningContainer = null;
-            else
+            else if (InReach(world, s, wanted, table.Next[s].Position, place))
             {
-                var at = Flat(fixture.Position);
-                if (InReach(world, s, wanted, table.Next[s].Position, fixture.Position))
-                {
-                    if (table.Next[s].Task == (byte)CharacterTask.GoTo) Arrive(table, s, wanted);
-                    Open(world, s, wanted);
-                }
-                else if (table.Next[s].Task != (byte)CharacterTask.GoTo || Vector2.Distance(table.Next[s].Goal, at) > ContainerReach)
-                    player.OpeningContainer = null;
+                if (table.Next[s].Task == (byte)CharacterTask.GoTo || WalkEnded(table.Cold(s)!, wanted)) Arrive(table, s, wanted);
+                Open(world, s, wanted);
             }
+            else if (table.Next[s].Task != (byte)CharacterTask.GoTo || !WalksTo(world, s, wanted, place))
+                player.OpeningContainer = null;
         }
         if (player.OpenContainer is { } open)
         {
             // The original has no walk-away test: the windows stay until the player closes them (docs/game/locks.md "Containers"); only an opener
             // who is down or gone closes it here.
             int o = -1;
-            bool keep = GroundBags.Find(world, open) is not null && table.TryResolveNext(player.ContainerOpener, out o)
+            bool keep = PlaceOf(world, open) is not null && table.TryResolveNext(player.ContainerOpener, out o)
                     && table.Cold(o) is { Medical.Incapacitated: false };
             if (!keep) player.OpenContainer = null;
 
@@ -161,11 +193,39 @@ public static class ContainerAccess
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> at <paramref name="at"/> reaches container <paramref name="site"/> at <paramref name="point"/>:
-    /// within <see cref="ContainerReach"/> on its floor, or where the mod that has it lets it reach (<see cref="IContainerSource.Reaches"/>).
+    /// within <see cref="ContainerReach"/> on its floor, or where the mod that has it lets it reach (<see cref="IContainerSource.Reaches"/>); a
+    /// machine where its operators reach it (<see cref="Production.ProductionSystem.AtInventory"/>, the original's <c>isAtLocation</c> at a building).
     /// </summary>
-    static bool InReach(World world, int slot, string? site, Vector3 at, Vector3 point) =>
-        site is not null && ContainerSources.Reaches(world, slot, site)
-        || Vector2.Distance(Flat(at), Flat(point)) <= ContainerReach && SameFloor(at, point);
+    static bool InReach(World world, int slot, string? site, Vector3 at, Vector3 point)
+    {
+        if (IsMachine(world, site)) return world.SystemOf<Production.ProductionSystem>()?.AtInventory(world, world.Characters.Next[slot], site) == true;
+
+        return site is not null && ContainerSources.Reaches(world, slot, site)
+            || Vector2.Distance(Flat(at), Flat(point)) <= ContainerReach && SameFloor(at, point);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> names a machine (<see cref="OpenMachineInput"/>), not a container (<see cref="GroundBags.Find"/>).
+    /// </summary>
+    static bool IsMachine(World world, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? id) =>
+        id is not null && GroundBags.Find(world, id) is null && world.Machines.Find(id) is not null;
+
+    /// <summary>
+    /// Where the container or machine <paramref name="id"/> stands; null once it is gone.
+    /// </summary>
+    internal static Vector3? PlaceOf(World world, string id) =>
+        GroundBags.Find(world, id)?.Position ?? world.SystemOf<Production.ProductionSystem>()?.MachineSite(world, id)?.Position;
+
+    /// <summary>
+    /// Whether the walker in <paramref name="slot"/> still walks to <paramref name="id"/> at <paramref name="place"/>: to a container, its walk's goal
+    /// within <see cref="ContainerReach"/> of it; to a machine, on the order to it (its walk ends where its operators stand, which can lie farther).
+    /// </summary>
+    static bool WalksTo(World world, int slot, string id, Vector3 place)
+    {
+        if (!IsMachine(world, id)) return Vector2.Distance(world.Characters.Next[slot].Goal, Flat(place)) <= ContainerReach;
+
+        return OnOrder(world.Characters.Cold(slot)!, id);
+    }
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> still stands at the open container <paramref name="id"/> on the order that opened it (row 26
@@ -174,8 +234,20 @@ public static class ContainerAccess
     internal static bool Holds(World world, int slot, string id) =>
         world.Player.OpenContainer == id && world.Player.ContainerOpener == world.Characters.IdOf(slot)
         && world.Characters.Next[slot].Task == (byte)CharacterTask.Idle
-        && world.Characters.Cold(slot)!.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.LootTarget, Source: TaskSource.Order } run
-        && run.Site == id;
+        && OnOrder(world.Characters.Cold(slot)!, id);
+
+    /// <summary>
+    /// Whether the character's task is the player's loot order (26) on container or machine <paramref name="id"/>, walking there or at it.
+    /// </summary>
+    static bool OnOrder(CharacterCold cold, string id) =>
+        cold.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.LootTarget, Source: TaskSource.Order } run && run.Site == id;
+
+    /// <summary>
+    /// Whether the order's walk to <paramref name="id"/> has ended this tick (its task still the walk, the character standing): the move step ends a
+    /// walk before this serial step, and a machine can be reached only once its walker stops (a small rock's walk end), so the arrival still makes
+    /// it the work in place before the order's next check would drop it as over.
+    /// </summary>
+    static bool WalkEnded(CharacterCold cold, string id) => OnOrder(cold, id) && cold.Running is { Task: CharacterTask.GoTo };
 
     /// <summary>
     /// The walker in <paramref name="slot"/> stops at container <paramref name="id"/>: its order's walk becomes the work in place
@@ -186,11 +258,7 @@ public static class ContainerAccess
     {
         var cold = table.Cold(slot)!;
 
-        if (cold.Running is { Row: Meitou.Data.Gameplay.Ai.TaskType.LootTarget, Source: TaskSource.Order, Task: CharacterTask.GoTo } run
-                && run.Site == id)
-        {
-            cold.Running = run with { Task = CharacterTask.Idle };
-        }
+        if (WalkEnded(cold, id)) cold.Running = cold.Running! with { Task = CharacterTask.Idle };
 
         TaskStart.Stand(table, slot);
     }
@@ -202,6 +270,7 @@ public static class ContainerAccess
     {
         var player = world.Player;
         (player.OpenContainer, player.ContainerOpener, player.OpeningContainer) = (id, player.ContainerWalker, null);
+        player.ContainerOpenings++;
         world.EmitSound(SoundKind.Inspected, slot, world.Characters.Next[slot].Position);
         InventoryPause.Focus(world, slot);
     }
