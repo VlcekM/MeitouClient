@@ -78,7 +78,7 @@ sealed unsafe class TracedGrass : IDisposable
     /// How far from the eye, across the ground, a patch's cards sway with the drawn blades. Past it the cards hold still: a few units of sway are not
     /// seen in a far shadow.
     /// </summary>
-    const float SwayReach = 800;
+    internal const float SwayReach = 800;
 
     /// <summary>
     /// The triangles refitted a frame at most (nearest first); past them the cards hold still.

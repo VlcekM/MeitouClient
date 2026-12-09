@@ -2617,7 +2617,9 @@ static partial class TerrainShaders
             // The ground's height for the water line: the relief's own at the pixel where it was read (reliefUnder), not the displaced mesh's, whose
             // triangles drew the wet edge along the shore in straight steps.
             float shoreY = wetKnown ? terrainHeightExact(vWorld.xz) - wetUnder : vWorld.y;
+            #if !defined(MATERIAL_BAKE)
             makeWet(albedo, wetAmount, 1.0 - albedo.a + absorbance, uWaterHeight - shoreY, 2.0);
+            #endif
             // The wet world's puddles (Meitou, the "Rain drops and puddles" row), above the water line only.
             // The hollow's thirteen heights are read only where wetGround goes on to use them.
             float puddlesShown = 1.0 - smoothstep(1200.0, 3000.0, distance);

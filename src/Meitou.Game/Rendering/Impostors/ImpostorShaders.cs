@@ -545,7 +545,7 @@ public static class ImpostorShaders
             if (uImpostorDebug == 2) { fragColour = vec4(n * 0.5 + 0.5, 1.0); return; }
             // The weather's wetness (the atlas is baked dry): the far tree's absorbance is the foliage shader's 0.9 (a rock's, RockFragmentNative: the terrain's rule).
             vec3 albedo = s.albedo;
-            if (uWeatherWet.x > 0.0)
+            if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
             {
                 float absorbance = 0.9;
                 vec4 wetSurface = vec4(albedo, gloss);

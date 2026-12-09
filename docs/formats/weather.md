@@ -55,8 +55,8 @@ Ripple normal weights 2,2,0.8, grazing/distance fade `saturate(2*viewDir.y-dist*
 Wetness rises 0.01/s to target; dries 0.005/s only for target zero; lower nonzero target holds.
 Wet shaders combine waterline and weather; waterline edges 0.5 objects/foliage, 2 terrain.
 Absorbance derives from gloss/metalness or biome layers; foliage 0.9, interiors weather wetness 0.
-**Verified** `common/wet.hlsl::makeWet`: albedo darkening
-`min((1-1/(wet+0.7))*absorbance+0.2*underwater,0.4)/2`; gloss lerp toward0.5 by
+**Verified** `common/wet.hlsl::makeWet` (called unconditionally by `foliage.hlsl`, `terrainfp4.hlsl`, `objects.hlsl`, `character.hlsl` and `skin.hlsl`, even dry): albedo darkening
+`min((1-1/(wet+0.7))*absorbance+0.2*underwater,0.4)/2` — unclamped below 0, so at `wet=0` dry matte albedo is multiplied by `1+0.2143*absorbance` (×1.193 on grass at 0.9); gloss lerp toward 0.5 by
 `saturate(2*max(0,wet-0.15*absorbance)^(1+4*absorbance))` (excluding underwater).
 Object absorbance=(1-gloss)*(1-metalness); terrain=1-albedo.a plus blended BIOMES
 `absorbance 0..road`. **Verified** objects.hlsl/triplanar.hlsl dust blend:

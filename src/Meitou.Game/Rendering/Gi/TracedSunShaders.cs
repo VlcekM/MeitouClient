@@ -462,14 +462,17 @@ static class TracedSunShaders
             return clamp(textureLod(textures2D[nonuniformEXT(g.diffuse)], uv, level).a, 0.0, 1.0);
         }
 
-        // Grass: only as far as a ray can stay under the tallest blade. A blade's own ray (card) does not see the blades within the blind range, where the drawn card has swayed from
-        // its traced copy or stands on its twin; past it the blades count from halfway through the fade. A card with coverage (grassCoverage) takes its share of the light
-        // left and the ray goes on through it, until less than GrassTransmitFloor is left and that card blocks; the footprint is the receiver's pixel, widened along the
-        // ray by the sun's diameter read in degrees: KenshiNative's knSunConeSpread takes its sun_size (a diameter in radians) as degrees, 57 times
-        // narrower, unless its KN_AB=suncone arm 2 is set, which no build sets by default; so its grass shadows stay sharp. x: the light left (0: blocked), y: how far the blocker is, or where none blocked the nearest card that took light (0: none).
-        vec2 grassBlocks(vec3 o, vec3 dir, float tMin, bool card, float pixel)
+        // Grass: only as far as a ray can stay under the tallest blade. Within SwayReach the traced cards sway with the drawn ones, so a blade's own ray (card) starts right
+        // past its own pixel footprint (tMin) and fades near/twin cards in over 3 footprints (KenshiNative's knGrassTwinWeight, KN_GRASS_TWIN_REACH = 3), keeping the tuft's
+        // own crossing blades and neighbours as shadow casters; past SwayReach the traced cards hold still, so the ray skips the sway blind range (p.grass.z). A card with
+        // coverage (grassCoverage) takes its share of the light left and the ray goes on through it, until less than GrassTransmitFloor is left and that card blocks; the
+        // footprint is the receiver's pixel, widened along the ray by the sun's diameter read in degrees: KenshiNative's knSunConeSpread takes its sun_size (a diameter in
+        // radians) as degrees, 57 times narrower, unless its KN_AB=suncone arm 2 is set, which no build sets by default; so its grass shadows stay sharp. x: the light left
+        // (0: blocked), y: how far the blocker is, or where none blocked the nearest card that took light (0: none).
+        vec2 grassBlocks(vec3 o, vec3 dir, float tMin, bool card, float pixel, float dist)
         {
-            float start = card ? max(tMin, p.grass.z + p.grass.w * 0.5) : tMin;
+            float start = card && dist > {{F(TracedGrass.SwayReach)}} ? max(tMin, p.grass.z) : tMin;
+            float twinEnd = start + 3.0 * max(pixel, 0.125);
             float left = 1.0, nearest = 0.0;
             rayQueryEXT q;
             rayQueryInitializeEXT(q, uScene, gl_RayFlagsTerminateOnFirstHitEXT, {{(int)Grass}}, o, start, dir, max(start + 1.0, p.grass.y / max(dir.y, 0.05)));
@@ -478,17 +481,21 @@ static class TracedSunShaders
                 float t = rayQueryGetIntersectionTEXT(q, false);
                 int record = CANDIDATE_RECORD(q), primitive = rayQueryGetIntersectionPrimitiveIndexEXT(q, false);
                 vec2 bary = rayQueryGetIntersectionBarycentricsEXT(q, false);
+                float w = card ? smoothstep(start, twinEnd, t) : 1.0;
                 float c = grassCoverage(record, primitive, bary, pixel + t * 2.0 * p.eye.w * 0.017453292);
                 if (c < 0.0)
                 {
-                    if (casterKept(record, primitive, bary, 1.0)) rayQueryConfirmIntersectionEXT(q);
+                    if (w >= 0.5 && casterKept(record, primitive, bary, 1.0)) rayQueryConfirmIntersectionEXT(q);
                     continue;
                 }
-                if (c <= 0.0) continue;
+                if (c <= 0.0 || w <= 0.0) continue;
 
-                left *= 1.0 - c;
-                nearest = nearest > 0.0 ? min(nearest, t) : t;
-                if (left <= {{F(GrassTransmitFloor)}}) rayQueryConfirmIntersectionEXT(q);
+                left *= 1.0 - c * w;
+                if (w >= 1.0)
+                {
+                    nearest = nearest > 0.0 ? min(nearest, t) : t;
+                    if (left <= {{F(GrassTransmitFloor)}}) rayQueryConfirmIntersectionEXT(q);
+                }
             }
             return BLOCKED(q) ? vec2(0.0, rayQueryGetIntersectionTEXT(q, true)) : vec2(left, nearest);
         }
@@ -542,7 +549,7 @@ static class TracedSunShaders
             // sprites drew sharp bands across the ground under them, along a ripple's slopes like contour lines.
             if (t <= 0.0 && dist < p.grass.x)
             {
-                vec2 g = grassBlocks(o, dir, tMin, blade, pixel);
+                vec2 g = grassBlocks(o, dir, tMin, blade, pixel, dist);
                 float takes = clamp((p.grass.x - dist) / (p.grass.x * 0.25), 0.0, 1.0);
                 if (g.x <= 0.0) return vec2(1.0 - takes, g.y);
                 if (g.x < 1.0) return vec2(1.0 - (1.0 - g.x) * takes, g.y);

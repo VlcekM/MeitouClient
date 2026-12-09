@@ -215,11 +215,11 @@ static class Shaders
                     albedo = mix(albedo, dustColour(vWorld), dust);
                     n = normalize(mix(n, geometricNormal, clamp(dust * 0.5, 0.0, 1.0)));   // flatten the normal map
                 }
-                if (!inside && uWeatherWet.x > 0.0)
+                if (uFogDistance > 0.0 && uAtmoParams.x > 0.5)
                 {
-                    // Absorbance (1 - gloss)(1 - metalness) for objects (the viewer has no metalness map), 0.9 for foliage; the water line is not drawn here.
+                    // Absorbance (1 - gloss)(1 - metalness) for objects (the viewer has no metalness map), 0.9 for foliage; called dry too (objects.hlsl).
                     vec4 wetSurface = vec4(albedo, glossLit);
-                    makeWet(wetSurface, uWeatherWet.x, (uSurface & 2u) != 0u ? 0.9 : 1.0 - glossLit, -1.0e4, 0.5);
+                    makeWet(wetSurface, inside ? 0.0 : uWeatherWet.x, (uSurface & 2u) != 0u ? 0.9 : 1.0 - glossLit, uWeatherWet.w - vWorld.y, 0.5);
                     albedo = wetSurface.rgb;
                     glossLit = wetSurface.a;
                 }

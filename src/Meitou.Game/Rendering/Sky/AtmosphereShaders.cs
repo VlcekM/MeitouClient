@@ -187,7 +187,8 @@ static class AtmosphereShaders
 
         // ---- the weather's surfaces (docs/formats/weather.md "Rain and wetness", "Dust") ----
         // common/wet.hlsl makeWet: waterRel = the water's height minus the pixel's, edge the width of the water-line band (0.5 objects and foliage, 2 terrain).
-        // The game's darkening term is negative below wet = 0.3 (it would brighten dry ground by up to 0.2 absorbance); the viewer keeps the dry look, so it is clamped at 0.
+        // Below wet = 0.3 darken is negative (at wet = 0, -0.4286 * absorbance, brightening dry matte surfaces by up to 1 + 0.2143 * absorbance: x1.193 on
+        // grass at 0.9); every world shader in the game calls this unconditionally, so the unclamped term is part of the game's dry albedo.
         void makeWet(inout vec4 frag, float amount, float absorbance, float waterRel, float edge)
         {
             float underwater = clamp((waterRel + edge) / edge, 0.0, 1.0);
@@ -203,7 +204,7 @@ static class AtmosphereShaders
                 shine = min(shine, max(rainShine, 0.25)) * (1.0 - smoothstep(0.0, 1.5, waterRel));
             }
             else shine *= clamp((1.0 - underwater) * 100.0, 0.0, 1.0);   // underwater things do not go shiny
-            frag.rgb *= 1.0 - max(darken, 0.0) * 0.5;
+            frag.rgb *= 1.0 - darken * 0.5;
             frag.a = mix(frag.a, 0.5, clamp(shine, 0.0, 1.0));
         }
         // ---- the wet world (Meitou, docs/formats/weather.md "Wet world"; uWetWorld 1 with the row on) ----
