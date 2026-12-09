@@ -60,7 +60,7 @@ public sealed class ItemFactory(GameDatabase db, GameConstants constants, Func<M
     /// <summary>
     /// The id of the money item (the ITEM named <see cref="Trading.Market.MoneyItemName"/>, the first by id), found once.
     /// </summary>
-    readonly Lazy<string?> _moneyId = new(() => db.OfType(FcsRecordType.Item).Where(r => r.Name == Trading.Market.MoneyItemName)
+    readonly Lazy<string?> _moneyId = new(() => db.OfType(FcsRecordType.Item).Where(r => r.BaseName == Trading.Market.MoneyItemName)
         .Select(r => r.StringId).OrderBy(id => id, StringComparer.Ordinal).FirstOrDefault());
 
     /// <summary>

@@ -312,7 +312,7 @@ public sealed class CharacterDraft
     public IReadOnlyList<string> IdleStances => _idleStances ??= [.. _db.OfTypeInGameOrder(FcsRecordType.Animation)
         .Where(a => a.GetBool("idle") && !a.GetBool("disabled") && a.GetInt("weather type") < 1 && a.GetString("layer", "") != "overlay"
             && a.GetInt("has weapon L") == 0 && a.GetInt("has weapon R") == 0 && !a.GetBool("crouched"))
-        .Select(a => a.Name)];
+        .Select(a => a.BaseName)];
 
     /// <summary>
     /// The controls of a tab in the original's order (<c>FUN_1405ebd50</c>): BODY the Idle stance slider, <c>Skin Tone</c> (with more than one

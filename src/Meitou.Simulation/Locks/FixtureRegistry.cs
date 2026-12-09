@@ -973,7 +973,7 @@ public sealed partial class FixtureRegistry
     /// The name of the first <c>animation</c> a bed functionality lists: the clip its sleeper lies in.
     /// </summary>
     internal static string? BedClip(GameDatabase db, GameRecord functionality) =>
-        functionality.GetReferences("animation").Select(a => db.Find(a.TargetStringId)?.Name).FirstOrDefault(n => n is not null);
+        functionality.GetReferences("animation").Select(a => db.Find(a.TargetStringId)?.BaseName).FirstOrDefault(n => n is not null);
 
     /// <summary>
     /// A bed's raw <c>max operators</c> (the exe's <c>+0x3ac</c>, as for machines, <c>FUN_1402a3750</c>): the BUILDING's unless below 0, then its bed
@@ -1215,7 +1215,7 @@ public sealed partial class FixtureRegistry
     /// The name of the first animation the functionality's <paramref name="list"/> names (null: none).
     /// </summary>
     static string? FirstClip(GameDatabase db, GameRecord functionality, string list) =>
-        functionality.GetReferences(list) is [var first, ..] ? db.Find(first.TargetStringId)?.Name : null;
+        functionality.GetReferences(list) is [var first, ..] ? db.Find(first.TargetStringId)?.BaseName : null;
 
     /// <summary>
     /// A fixture of a record: its kind, place, owner, lock and storage as the record and its functionality say.

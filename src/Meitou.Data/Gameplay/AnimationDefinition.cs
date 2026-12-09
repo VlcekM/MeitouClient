@@ -250,7 +250,7 @@ public sealed record AnimationDefinition
     /// </summary>
     public static AnimationDefinition FromAnimal(GameRecord r) => From(r) with
     {
-        Name = r.GetString("anim name", "") is { Length: > 0 } clip ? clip : r.Name,
+        Name = r.GetString("anim name", "") is { Length: > 0 } clip ? clip : r.BaseName,
         Area = AnimationArea.All,
         Category = AnimationLibrary.AnimalCategory,
         Relocates = false,
@@ -271,7 +271,7 @@ public sealed record AnimationDefinition
     public static AnimationDefinition FromTechnique(GameRecord r) => new()
     {
         Id = r.StringId,
-        Name = r.Name,
+        Name = r.BaseName,
         Clip = r.GetString("anim name", ""),
         Area = r.GetBool("is block") && !r.GetBool("is dodge") ? AnimationArea.Upper : AnimationArea.All,
         IsAction = true,
@@ -310,7 +310,7 @@ public sealed record AnimationDefinition
         return new AnimationDefinition
         {
             Id = r.StringId,
-            Name = r.Name,
+            Name = r.BaseName,
             Clip = r.GetString("anim name", ""),
             Area = r.GetString("layer", "upper") switch
             {

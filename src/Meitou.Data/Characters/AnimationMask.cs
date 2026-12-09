@@ -74,7 +74,7 @@ public sealed record AnimationMask(string AnimationName, string? RecordName, str
     /// </summary>
     public static AnimationMask FromRecord(GameRecord record)
     {
-        string animation = record.GetString("anim name", record.Name);
+        string animation = record.GetString("anim name", record.BaseName);
         var deleted = new HashSet<string>(StringComparer.Ordinal);
         var overrides = new HashSet<string>(StringComparer.Ordinal);
         if (record.Type == FcsRecordType.Animation)
@@ -92,7 +92,7 @@ public sealed record AnimationMask(string AnimationName, string? RecordName, str
             if (record.GetBool("delete tail", true)) deleted.UnionWith(Tail);
         }
         if (animation is "postures" or "shoulder set" or "neck set") deleted.UnionWith(HandsAndProps);
-        return new AnimationMask(animation, record.Name, record.GetString("layer", "upper"), deleted,
+        return new AnimationMask(animation, record.BaseName, record.GetString("layer", "upper"), deleted,
                 overrides) { Relocates = MovesCharacter(record) };
     }
 
@@ -106,7 +106,7 @@ public sealed record AnimationMask(string AnimationName, string? RecordName, str
     {
         bool block = record.GetBool("is block") && !record.GetBool("is dodge");
         var deleted = new HashSet<string>(block ? BelowWaist : [], StringComparer.Ordinal);
-        return new AnimationMask(record.GetString("anim name", record.Name), record.Name, block ? "upper" : "all", deleted,
+        return new AnimationMask(record.GetString("anim name", record.BaseName), record.BaseName, block ? "upper" : "all", deleted,
                 new HashSet<string>(StringComparer.Ordinal))
         {
             Relocates = MovesCharacter(record),
@@ -162,10 +162,10 @@ public sealed record AnimationMask(string AnimationName, string? RecordName, str
             {
                 if (r.Type == FcsRecordType.Animation)
                 {
-                    index.ByName.TryAdd(r.Name, r);
+                    index.ByName.TryAdd(r.BaseName, r);
                     index.ByAnimation.TryAdd(r.GetString("anim name"), r);
                 }
-                else if (r.Type == FcsRecordType.CombatTechnique) index.Techniques.TryAdd(r.Name, r);
+                else if (r.Type == FcsRecordType.CombatTechnique) index.Techniques.TryAdd(r.BaseName, r);
             }
             Made.AddOrUpdate(db, index);
             return index;

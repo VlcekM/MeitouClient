@@ -458,7 +458,7 @@ public sealed class SkeletonRig
     LayerDef? Build(GameDatabase? db, string name, bool animal)
     {
         var mask = !animal ? AnimationMask.Find(db, name)
-            : db?.OfType(Fcs.FcsRecordType.CombatTechnique).FirstOrDefault(r => r.Name == name) is { } technique
+            : db?.OfType(Fcs.FcsRecordType.CombatTechnique).FirstOrDefault(r => r.BaseName == name) is { } technique
                     ? AnimationMask.FromTechnique(technique)
             : AnimationMask.Plain(name);
         var clip = Clip(mask.AnimationName) ?? Clip(name);

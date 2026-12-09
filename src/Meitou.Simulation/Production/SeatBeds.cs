@@ -75,7 +75,7 @@ sealed class SeatBeds(GameDatabase db)
         {
             if (f.GetInt("function") is not (TownBuildings.BedFunction or TownBuildings.SkeletonBedFunction)) continue;
             foreach (var a in f.GetReferences("animation"))
-                if (db.Find(a.TargetStringId)?.Name is { } name) clips.Add(name);
+                if (db.Find(a.TargetStringId)?.BaseName is { } name) clips.Add(name);
         }
 
         return clips;

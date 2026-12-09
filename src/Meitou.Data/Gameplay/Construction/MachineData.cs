@@ -432,7 +432,7 @@ public sealed record MachineData
             UseRange = function?.GetFloat("use range", 20) ?? 20,
             Resource = function?.GetInt("world resource mining") ?? 0,
             TechLevel = function?.GetInt("tech level") ?? 0,
-            Animation = function?.GetReferences("animation") is [var anim, ..] && db.Find(anim.TargetStringId) is { } clip ? clip.Name : "stonemine",
+            Animation = function?.GetReferences("animation") is [var anim, ..] && db.Find(anim.TargetStringId) is { } clip ? clip.BaseName : "stonemine",
             Tool = function?.GetReferences("special tool") is [var tool, ..] ? tool.TargetStringId : null,
             HungerRate = function?.GetFloat("hunger rate", 1) ?? 1,
             Label = function?.GetString("string") ?? "",

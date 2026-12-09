@@ -187,7 +187,7 @@ sealed class TownBuildingContents
             Spots.Add(new HomeSpot(HomeSpotKind.Chair, at, YawOf(rotation))
             {
                 Record = item.Building.StringId,
-                SitClip = function.GetReferences("animation").Select(r => db.Find(r.TargetStringId)?.Name).FirstOrDefault(n => n is not null),
+                SitClip = function.GetReferences("animation").Select(r => db.Find(r.TargetStringId)?.BaseName).FirstOrDefault(n => n is not null),
                 HungerRate = function.GetFloat("hunger rate", 1),
             });
             return true;
@@ -268,7 +268,7 @@ sealed class TownBuildingContents
             SitClip = k is HomeSpotKind.Training or HomeSpotKind.Workstation
                 ? null
                 : function.GetReferences("animation")
-                    .Select(r => db.Find(r.TargetStringId)?.Name)
+                    .Select(r => db.Find(r.TargetStringId)?.BaseName)
                     .FirstOrDefault(n => n is not null),
             HungerRate = function.GetFloat("hunger rate", 1),
         };

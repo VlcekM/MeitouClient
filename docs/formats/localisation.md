@@ -50,7 +50,8 @@ Addresses are `kenshi_x64.exe` (1.0.68).
 - **API**: `Loc.Tr(msgid[, args])`, `Loc.Plural(singular, plural, n, args)`. A msgid with no translation, and any text that is not a msgid
   (Meitou-only), returns unchanged, so lookups are exact and English stays English.
 - **Record names**: a translation changes `GameRecord.Name`; logic that matched English names uses `GameRecord.BaseName` (the name before
-  translation): GLOBAL CONSTANTS, the money item, "Nameless", the blank squad, default empire, faction/start/appearance finds.
+  translation): GLOBAL CONSTANTS, the money item, "Nameless", the blank squad, default empire, faction/start/appearance/vendor-list/AI-package finds,
+  title scenes and animation clips.
   Translation records that match nothing are dropped after loading.
 - **UI strings**: strings that exist as msgids in `main.pot` go through the catalog at central sinks: UI bindings (`UiBindings.Coded`, captions and
   combo items), HUD `AddLines`, context-menu verbs, `Notice`, `Confirm`/`UpperTr`, `PlaceTooltip` (keys and values; bracketed headings by their

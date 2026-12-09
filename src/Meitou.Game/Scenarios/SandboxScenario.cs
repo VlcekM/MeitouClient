@@ -115,7 +115,8 @@ sealed class SandboxScenario(GameHost host)
         db.Find(want) ?? db.Records.Values
             .Where(r => r.Type is FcsRecordType.Character or FcsRecordType.AnimalCharacter)
             .OrderBy(r => r.Type == FcsRecordType.AnimalCharacter)
-            .FirstOrDefault(r => string.Equals(r.Name, want, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(r => string.Equals(r.Name, want, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(r.BaseName, want, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// <c>--sandbox-races</c>: every person race with the first CHARACTER record that lists it as its only race (records with a choice of races are

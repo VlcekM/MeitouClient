@@ -234,7 +234,7 @@ sealed class TitleComposition
         var left = -Vector3.Normalize(Vector3.Cross(view.Forward, Vector3.UnitY) with { Y = 0 });
         Ruins = new(RuinCentre, RuinRadius, left * RuinMove, name => name.StartsWith("Ghost", StringComparison.Ordinal), ground);
         var gear = new[] { "Iron Hat", "Dustcoat", "Drifter's Leather Pants", "Drifter's Boots", "Katana", "Small Backpack" }
-            .Where(n => database.Records.Values.Any(r => r.Name == n)).ToArray();
+            .Where(n => database.Records.Values.Any(r => r.BaseName == n)).ToArray();
         Appearance = savedCharacter
             ?? CharacterAppearance.Build(database, install.Root, character, new CharacterOptions { Female = false, Naked = true, Equip = gear });
 
@@ -275,7 +275,7 @@ sealed class TitleComposition
             {
                 // A building record by name, laid out as the game lays out a placed one: its origin on the plateau's top under its screen point,
                 // or with a distance ahead, on the ground that far along the ray.
-                if (database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.Building && r.Name == name) is not { } building)
+                if (database.Records.Values.FirstOrDefault(r => r.Type == Data.Fcs.FcsRecordType.Building && r.BaseName == name) is not { } building)
                     continue;
 
                 var toward = RayThrough(view, screen);
