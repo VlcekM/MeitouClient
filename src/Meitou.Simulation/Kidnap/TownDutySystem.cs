@@ -2067,7 +2067,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     internal CharacterId Stranger(World world, int slot, Squad squad) => _watch.Stranger(world, slot, squad, _duties);
 
     /// <summary>
-    /// A shoo (161 <c>Task_TalktoPlayer</c> with the row event 9): the shooer walks at the stranger and sends it event 9 (17 when it is an enemy)
+    /// A shoo (161 <c>Task_TalktoPlayer</c> with the row event 9): the shooer walks at the stranger and sends it event 9 (or 17, <see cref="ShooEventFor"/>)
     /// every tick, as the task's update fires it at every character update (<c>FUN_14034c7c0</c>, <b>Verified</b>): the dialogue refuses it while
     /// the shooer still talks, and the lines' own chances and limits pace the rest (lines that follow, time out and turn violent). After 25 game minutes,
     /// once the stranger is getting away (fleeing or walking off), it gives up with event 60. Over when the stranger is no longer in the home
@@ -2088,9 +2088,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                 && (gn.Task != (byte)CharacterTask.GoTo || Vector2.Distance(gn.Goal, to) > Dialogue.DialogueSystem.TalkReach))
             TaskStart.Walk(world, g, to, SpeedMode.Walk, RowFor(d), TaskSource.Goal);
 
-        bool enemy = data.Relations.Contains(gc.Faction) && data.Relations.Contains(tc.Faction)
-                && AggroSystem.IsEnemy(data.Relations, gc.Faction, tc.Faction);
-        world.Defer(new Dialogue.DialogueEvent(d.Member, d.Body, enemy ? IntruderFound : ShooEvent) { Tick = world.Tick + 1 });
+        world.Defer(new Dialogue.DialogueEvent(d.Member, d.Body, ShooEventFor(world, g, gc, t, tc, home)) { Tick = world.Tick + 1 });
 
         bool away = tc.Fleeing || table.Next[t].Task == (byte)CharacterTask.GoTo
                 && Vector2.Distance(table.Next[t].Goal, Flat(gn.Position)) > Vector2.Distance(to, Flat(gn.Position));
@@ -2101,6 +2099,25 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The shoo's event (<c>FUN_140335e00</c>, <b>Verified</b>): 17 EV_INTRUDER_FOUND when the shooer regards the stranger as an enemy (slot 125 with
+    /// its disguise flag set, <see cref="Crime.ArrestSystem.Enemy"/>), or when the shooer's house is locked up (<see cref="LockSystem.IsHouseLocked"/>,
+    /// the squad's <c>homelok</c>) and it does not regard the stranger as friendly (slot 126 with the disguise flag,
+    /// <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, int, int, bool)"/>); else 9.
+    /// </summary>
+    int ShooEventFor(World world, int g, CharacterCold gc, int t, CharacterCold tc, Meitou.Data.World.TownBuilding home)
+    {
+        var talk = world.SystemOf<Dialogue.DialogueSystem>();
+        bool enemy = Arrests is { } arrest
+            ? arrest.Enemy(world, g, gc, t, tc)
+            : CharacterFacts.RegardsEnemy(world, talk?.Memory, data.Relations, g, gc, t, tc);
+        if (enemy) return IntruderFound;
+
+        _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
+        bool locked = _locks?.IsHouseLocked(world, home.Key) == true;
+        return locked && talk?.RegardsFriendly(world, g, t, disguise: true) == false ? IntruderFound : ShooEvent;
     }
 
     /// <summary>
