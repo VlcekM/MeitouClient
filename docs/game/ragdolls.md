@@ -277,8 +277,8 @@ pose exists only as pinned kinematic bones.
 - **Verified** (`FUN_1401a81b0`, the revolute branch): spring 1 enabled sets the revolute spring flag with the file's spring, damper and target (degrees); `hu_m_ragdoll_5` has one, on Head -> Neck
   (10000, damper 0, target 0, [phs](../formats/phs.md)). The head is therefore held at the neck's pose by a stiff undamped spring (about 20 Hz on a 1-unit sphere of mass 1) and sags only a hundredth of a radian under its
   weight; it does not flop to its limits. Meitou: `RagdollSystem.HingeSpring` (a Bepu `TwistServo` of the same frequency and damping ratio on the moving inertia).
-- **Verified** pinned bodies (`FUN_1407d1550` -> `FUN_1401a9ea0`, `FUN_1401a9f00`): a pinned body gets position and orientation **set** (separate setters, not a kinematic move) and its linear and angular velocity zeroed,
-  every frame; a joint to a simulated limb therefore sees only the position error of the jump, never the pinned body's speed. Meitou: `RagdollSystem.Pin` does the same (**Observed** in the sandbox carry scene: the joints stay stable, the forearms swing slightly more after the lift than with the velocity drive it replaced).
+- **Verified** pinned bodies (`FUN_1407d1550` -> `FUN_1401a9ea0`, `FUN_1401a9f00`, and `FUN_1407d4cd0` for carried animals): a pinned body gets position and orientation **set** (separate setters, `+0x30` / `+0x40`, not a kinematic move) and its linear and angular velocity zeroed,
+  every frame; a joint to a simulated limb therefore sees only the position error of the jump, never the pinned body's speed. Meitou: `RagdollSystem.Pin` does the same for carried humans and animated limb ragdolls (**Observed** in the sandbox carry scene: the joints stay stable, the forearms swing slightly more after the lift than with the velocity drive it replaced). For carried animals, where the entire body chain hangs from one pinned root, `RagdollSystem.DriveCarriedPins` sweeps the pinned body by velocity over the physics step (engine choice, matching `MovingObstacles.Drive`) so Bepu's joint constraints do not brake the hanging chain against a zero-velocity teleport while walking or at higher game speeds.
 
 ### Joints to the world
 
@@ -337,9 +337,9 @@ are kinematic boxes in the ragdoll scene ([carriers](../modding.md#carriers)).
 Engine feature behind the same switch (`BodyOptions.AdvancedRagdolls`; Faithful: the original's hard limits and no pull), tuned by eye:
 - **Soft limits**, every ragdoll: each limit gets an inner one 25% of its range in from either end (`SoftBand`; a spherical joint's swing cone too), a firm critically damped spring (20 Hz, ratio 1)
   that stops the joint a quarter of its range short of the hard stop ([Rest poses of the spine](#rest-poses-of-the-spine): the weaker 5 Hz ratio 3 one let backs creep into the stops).
-- **Relaxed pull**, whole and carried ragdolls of an incapacitated character (not a conscious one's collapsed limbs, which hang loose): a capped `TwistServo` on each joint towards
+- **Relaxed pull**, whole and carried ragdolls of an incapacitated character (not a conscious one's collapsed limbs, which hang loose): a capped `TwistServo` on each joint (skipping unconstrained revolute joints, which have no mid-range and would fight gravity on animal spines) towards
   60% of the way from the binding pose to the middle of a hinge's range (knees about 50 degrees, elbows about 45, hips about 24 degrees of flexion (**Observed**: the hip's clip poses run −130 to +50 with a median of −17, so negative is flexion), spine at its binding pose; a shoulder's twist to 0, its swing left to
-  gravity). Unconscious 1.5 Hz with at most 40 torque, dead 0.8 Hz with at most 12 (muscles go slack at death); the head keeps only the file's spring. Re-set when the state
+  gravity). Unconscious 1.5 Hz with at most 40 x scale torque, dead 0.8 Hz with at most 12 x scale (muscles go slack at death; scaled with the ragdoll's size so gravity still beats it on small animals); the head keeps only the file's spring. Re-set when the state
   changes (a knocked-out body dying), removed at the freeze. Gravity beats it, so it shapes the rest pose rather than holding one.
 - **Spin on impact**: a new ragdoll started by a blow (`CharacterCold.Blow`'s push) spins its upper arms along the push and its thighs against it (the feet held the ground),
   0.15 rad/s per unit/s of push, at most 6, each limb by its own roll of 0.6 to 1.4 (`RngPurpose.RagdollSpin`).

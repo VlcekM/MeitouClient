@@ -337,6 +337,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         /// </summary>
         public Matrix4x4? HungIn;
         /// <summary>
+        /// For a carried animal: the latest target poses for its pinned body, swept over the next physics step by <see cref="DriveCarriedPins"/>
+        /// instead of teleporting with zero velocity.
+        /// </summary>
+        public RigidTransform[]? PinTarget;
+        /// <summary>
         /// The parts that are a ragdoll.
         /// </summary>
         public RagdollPart Mask;
@@ -820,7 +825,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         }
 
         if (!r.Frozen && ToneOf(cold, r.Mask, advanced) is var tone && tone != r.Tone) SetTone(r, tone);
-        if (!r.Frozen && r.Dynamic.Any(d => !d)) Pin(r, animated ?? Animated(r, cold, placement), dt);
+        if (!r.Frozen && r.Dynamic.Any(d => !d)) Pin(r, animated ?? Animated(r, cold, placement));
         if (!r.Frozen) _physics.Tiles.Cover(r.Definition.RootAt(r.Pose), TileReach * r.Scale, env, tick, ref tilesLeft);
     }
 
@@ -976,6 +981,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         {
             foreach (var id in _order) if (_ragdolls[id] is { Frozen: false, Mask: not RagdollPart.None } floating) Buoy(world, floating, _physicsDue);
             _obstacles?.Drive(_physicsDue);   // the moving obstacles swept to where they are now over the step, not put there
+            DriveCarriedPins(_physicsDue);
             ClearTouches(world.Tick);
             DropUnfinite(world, "before");
             _physics.Step(_physicsDue, _physics.Simulation.Bodies.ActiveSet.Count >= ThreadedBodies ? _threads : null);
@@ -1618,12 +1624,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         r.Tone = tone;
         if (tone == Tone.None) return;
         var spring = tone == Tone.Dead ? new SpringSettings(0.8f, 1) : new SpringSettings(1.5f, 1);
-        var servo = new ServoSettings(float.MaxValue, 0, tone == Tone.Dead ? 12 : 40);
+        var servo = new ServoSettings(float.MaxValue, 0, (tone == Tone.Dead ? 12 : 40) * r.Scale);
         foreach (var j in r.Definition.Joints)
         {
             if (j.Type is not (PhysicsJointType.Revolute or PhysicsJointType.Spherical) || j.SpringStiffness > 0) continue;
+            if (j.Type == PhysicsJointType.Revolute && !j.Limits) continue;
             if (r.Bodies[j.A] is not { } a || r.Bodies[j.B] is not { } b || !r.Dynamic[j.A] && !r.Dynamic[j.B]) continue;
-            float target = j.Type == PhysicsJointType.Revolute && j.Limits ? Math.Clamp(RelaxedShare * (j.Low + j.High) / 2, j.Low, j.High) : 0;
+            float target = j.Type == PhysicsJointType.Revolute ? Math.Clamp(RelaxedShare * (j.Low + j.High) / 2, j.Low, j.High) : 0;
             r.Relax.Add(_physics.Simulation.Solver.Add(a, b,
                 new TwistServo { LocalBasisA = j.BasisA, LocalBasisB = j.BasisB, TargetAngle = target, SpringSettings = spring,
                     ServoSettings = servo }));
@@ -1692,21 +1699,36 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     const float SlideDrag = 3, SlideStop = 0.5f;
 
     /// <summary>
-    /// Sets the pinned bodies to the animated pose with no velocity, as the original does: the joints and contacts see the jump, not a speed.
+    /// Distance (world units) past which a carried animal's pinned body teleports instead of sweeping over the physics step.
     /// </summary>
-    void Pin(Ragdoll r, RigidTransform[] animated, float dt)
-    {
-        for (int b = 0; b < r.Bodies.Length; b++)
-        {
-            if (r.Bodies[b] is not { } handle || r.Dynamic[b]) continue;
-            var body = _physics.Simulation.Bodies.GetBodyReference(handle);
-            var target = animated[b];
+    const float PinTeleportDistance = 20;
 
-            // The original sets the pose and zeroes both velocities (FUN_1407d1550 -> FUN_1401a9ea0 / FUN_1401a9f00): the joints see only the
-            // position jump.
-            body.Pose = new RigidPose(target.Position, target.Rotation);
-            body.Velocity = default;
-            if (!body.Awake) body.Awake = true;
+    /// <summary>
+    /// Sets the pinned bodies to the animated pose with no velocity, as the original does (<c>FUN_1407d1550</c> -> <c>FUN_1401a9ea0</c> /
+    /// <c>FUN_1401a9f00</c>), except for a carried animal, whose pinned body is queued for <see cref="DriveCarriedPins"/> so it sweeps over the
+    /// physics step instead of braking the hanging animal chain against a zero-velocity teleport while walking.
+    /// </summary>
+    void Pin(Ragdoll r, RigidTransform[] animated)
+    {
+        if ((r.Mask & RagdollPart.CarryMode) != 0 && r.Setup.Animal)
+        {
+            r.PinTarget = animated;
+        }
+        else
+        {
+            r.PinTarget = null;
+            for (int b = 0; b < r.Bodies.Length; b++)
+            {
+                if (r.Bodies[b] is not { } handle || r.Dynamic[b]) continue;
+                var body = _physics.Simulation.Bodies.GetBodyReference(handle);
+                var target = animated[b];
+
+                // The original sets the pose and zeroes both velocities (FUN_1407d1550 -> FUN_1401a9ea0 / FUN_1401a9f00): the joints see only the
+                // position jump.
+                body.Pose = new RigidPose(target.Position, target.Rotation);
+                body.Velocity = default;
+                if (!body.Awake) body.Awake = true;
+            }
         }
 
         // Partial ragdolls are woken every frame (FUN_1407d3c00, wake 20).
@@ -1714,6 +1736,59 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         {
             if (r.Bodies[b] is { } handle && r.Dynamic[b] && _physics.Simulation.Bodies.GetBodyReference(handle) is { Awake: false } sleeping)
                 sleeping.Awake = true;
+        }
+    }
+
+    /// <summary>
+    /// Just before a physics step of <paramref name="stepDt"/> seconds: sweeps each carried animal's pinned body to its latest
+    /// <see cref="Ragdoll.PinTarget"/> by velocity over the step (teleports past <see cref="PinTeleportDistance"/>; zeroes velocity if no target was
+    /// queued so a skipped tick never drifts).
+    /// </summary>
+    void DriveCarriedPins(float stepDt)
+    {
+        if (stepDt <= 0) return;
+        const float maxDistSq = PinTeleportDistance * PinTeleportDistance;
+        foreach (var id in _order)
+        {
+            var r = _ragdolls[id];
+            if (r.Frozen || (r.Mask & RagdollPart.CarryMode) == 0 || !r.Setup.Animal) continue;
+            var targets = r.PinTarget;
+            r.PinTarget = null;
+            if (targets is null)
+            {
+                for (int b = 0; b < r.Bodies.Length; b++)
+                {
+                    if (r.Bodies[b] is not { } handle || r.Dynamic[b]) continue;
+                    _physics.Simulation.Bodies.GetBodyReference(handle).Velocity = default;
+                }
+                continue;
+            }
+
+            bool teleport = false;
+            for (int b = 0; b < r.Bodies.Length; b++)
+            {
+                if (r.Bodies[b] is not { } handle || r.Dynamic[b]) continue;
+                var pose = _physics.Simulation.Bodies.GetBodyReference(handle).Pose;
+                if (Vector3.DistanceSquared(targets[b].Position, pose.Position) > maxDistSq) { teleport = true; break; }
+            }
+
+            for (int b = 0; b < r.Bodies.Length; b++)
+            {
+                if (r.Bodies[b] is not { } handle || r.Dynamic[b]) continue;
+                var body = _physics.Simulation.Bodies.GetBodyReference(handle);
+                var to = new RigidPose(targets[b].Position, targets[b].Rotation);
+                if (teleport)
+                {
+                    body.Pose = to;
+                    body.Velocity = default;
+                }
+                else
+                {
+                    body.Velocity = RagdollPhysics.DriveVelocity(body.Pose, to, stepDt);
+                }
+
+                if (!body.Awake) body.Awake = true;
+            }
         }
     }
 
@@ -1947,6 +2022,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         }
 
         r.Frozen = true;
+        r.PinTarget = null;
         if (r.Support != 0 && (r.Mask & RagdollPart.Whole) != 0 && _obstacles?.PoseOf(r.Support) is { } carrier) Mount(r, carrier);
     }
 
@@ -2179,18 +2255,19 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             pose.Position[h] = Vector3.Transform(bone.Position, toModel);
         }
 
-        PlaceRootWithoutBody(r.Setup.Rig, pose);
+        PlaceRootWithoutBody(r.Setup.Rig, r.Definition, pose);
         return pose;
     }
 
     /// <summary>
     /// A ragdoll file with no actor on <c>Bip01</c> (the Cannibals') leaves the skeleton root at the node with its animated offsets, so the
     /// drawn body hangs above its bodies on the ground (docs/game/ragdolls.md "Per frame"). Sets the root from the simulated trunk bone nearest
-    /// it, through their offset in the binding pose. A root with a body keeps it, and so does a ragdoll with no trunk body (carried, a limb).
+    /// it, through their offset in the binding pose. A root with a body (simulated or pinned, such as a carried animal's <c>Bip01</c>) keeps it,
+    /// and so does a ragdoll with no trunk body (carried human, a limb).
     /// </summary>
-    static void PlaceRootWithoutBody(SkeletonRig rig, BonePose pose)
+    static void PlaceRootWithoutBody(SkeletonRig rig, RagdollDefinition definition, BonePose pose)
     {
-        if (rig.Handle("Bip01") is not int root || pose.Set[root]) return;
+        if (rig.Handle("Bip01") is not int root || pose.Set[root] || definition.BodyOfBone[root] >= 0) return;
         if (NearestTrunkBone(rig, pose, root) is not int anchor) return;
 
         var rootBind = Quaternion.Inverse(rig.BindRotationInverse[root]);
@@ -2263,6 +2340,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             if (r.Bodies[b] is { } handle) _physics.Simulation.Bodies.Remove(handle);
         if (r.Anchor is { } anchor) _physics.Simulation.Bodies.Remove(anchor);
         r.Anchor = null;
+        r.PinTarget = null;
         r.Bodies = [];
         r.Dynamic = [];
     }
