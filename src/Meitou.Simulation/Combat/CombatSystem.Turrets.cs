@@ -374,7 +374,7 @@ public sealed partial class CombatSystem
     /// <summary>
     /// Whether <paramref name="senses"/> (null: no look yet) did not see <paramref name="who"/> at the last look.
     /// </summary>
-    internal static bool Unseen(SenseBlock? senses, CharacterId who) => senses is null || !senses.TryGet(who, out var e) || !e.Seen;
+    internal static bool Unseen(SenseBlock? senses, CharacterId who) => senses?.Sees(who) != true;
 
     /// <summary>
     /// The target choice (<c>FUN_140437f40</c>, <c>FUN_1404374d0</c>, the score <c>FUN_140435d70</c>): the characters within 1.5 x range of the

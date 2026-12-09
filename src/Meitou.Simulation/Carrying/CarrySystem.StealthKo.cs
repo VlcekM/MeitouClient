@@ -116,8 +116,8 @@ public sealed partial class CarrySystem
     /// The chance in per cent that a stealth knock-out lands (<c>FUN_1408852f0</c>, <b>Verified</b> literals; docs/game/combat.md "Stealth
     /// knock-out"). X = the attacker's assassination minus the target's best of: assassination, half its thievery, half its stealth term x 100, half
     /// its melee defence, its toughness (each skill times its injury multiplier); then 100 x (X + K) / 2K with K = 30 for X >= 0 and 15 below,
-    /// unclamped (50 at X = 0, 100 at +30, 0 at -15). 0 when the target has spotted the attacker, or is fighting, aware of it and the attacker is not
-    /// unseen (<paramref name="noticedInFight"/>); halved when it only heard the attacker.
+    /// unclamped (50 at X = 0, 100 at +30, 0 at -15). 0 when the target sees the attacker (<paramref name="spotted"/>: <see cref="TargetSees"/>),
+    /// or is fighting, aware of it and the attacker is not unseen (<paramref name="noticedInFight"/>); halved when it only heard the attacker.
     /// </summary>
     public static float StealthKoChance(CharacterCold attacker, CharacterCold target, bool spotted = false, bool heard = false,
         bool noticedInFight = false)
@@ -251,20 +251,40 @@ public sealed partial class CarrySystem
     }
 
     /// <summary>
-    /// <c>FUN_140855830</c>: the target's sense entry for the attacker has its seen flag. Stand-in: its spot meter on the attacker is full
-    /// (<see cref="AggroSystem.Spotted"/>), or the attacker fights the target (the sight test <c>FUN_140857b10</c> sees at once a character whose
-    /// fight is on and aimed at the looker, <b>Verified</b>). The target's own fight on the attacker is no sight: a sneaking attacker is still
-    /// spotted through the meter (<c>FUN_140856cb0</c>), so a target that fights back after a miss leaves the task to its swing's end or to a blow
-    /// that staggers the attacker, behind which the order starts again. Checked every tick, in every state, by the original's update; a hit
-    /// cancels the task silently.
+    /// <c>FUN_140855830</c>: the target's sense entry for the attacker has its seen flag (<see cref="Perception.SenseBlock.Sees"/>: it saw the
+    /// attacker at its last look), or the attacker fights the target (the sight test <c>FUN_140857b10</c> sees at once a character whose fight is
+    /// on and aimed at the looker, <b>Verified</b>; it stands for the looks between). Not the spot meter: it stays full for minutes after the
+    /// target last saw the attacker, and read alone it ended every later order on that target at once with a 0 chance (#2229). The target's own
+    /// fight on the attacker is no sight: a sneaking attacker is still spotted through the meter (<c>FUN_140856cb0</c>), so a target that fights
+    /// back after a miss leaves the task to its swing's end or to a blow that staggers the attacker, behind which the order starts again. Checked
+    /// every tick, in every state, by the original's update; a hit cancels the task silently.
     /// </summary>
     bool Senses(World world, CharacterTable table, int target, int attacker)
     {
         var targetId = table.IdOf(target);
-        return Aggro?.Spotted(target, table.IdOf(attacker)) == true
+        return Sees(target, table.IdOf(attacker))
             || world.SystemOf<CombatSystem>()?.StateOf(table.IdOf(attacker)) is { } fight
                 && fight.TargetSlot == target && fight.TargetGeneration == targetId.Generation;
     }
+
+    /// <summary>
+    /// Whether <paramref name="target"/> sees <paramref name="attacker"/> as the stealth knock-out asks (<c>FUN_140855830</c>, read by the task and
+    /// by the chance <c>FUN_1408852f0</c>): its last look saw it (<see cref="Perception.SenseBlock.Sees"/>); false without senses. A full block
+    /// holding no entry of the attacker may have refused it (<see cref="Perception.SenseBlock.Cap"/>, an engine bound the original's map does not
+    /// have), so there its spot meter on the attacker answers (<see cref="AggroSystem.Spotted"/>).
+    /// </summary>
+    public static bool TargetSees(AggroSystem? aggro, int target, CharacterId attacker)
+    {
+        if (aggro?.SensesOf(target) is not { } senses) return false;
+        if (senses.Knows(attacker)) return senses.Sees(attacker);
+
+        return senses.Entries.Count >= Perception.SenseBlock.Cap && aggro.Spotted(target, attacker);
+    }
+
+    /// <summary>
+    /// <see cref="TargetSees"/> with this system's senses.
+    /// </summary>
+    bool Sees(int target, CharacterId attacker) => TargetSees(Aggro, target, attacker);
 
     /// <summary>
     /// Turns <paramref name="n"/> to face <paramref name="target"/> (unchanged when they stand on one spot).
@@ -321,7 +341,7 @@ public sealed partial class CarrySystem
         var target = table.Cold(t)!;
         var attackerId = table.IdOf(i);
         var targetId = table.IdOf(t);
-        bool spotted = Aggro?.Spotted(t, attackerId) == true;
+        bool spotted = Sees(t, attackerId);
 
         // Fighting and aware of the attacker (having an entry for it: it saw or heard it, or is fighting it) while the attacker is not unseen: no
         // chance (FUN_1408852f0, FUN_1408593d0 makes an entry on a sight or a hearing).

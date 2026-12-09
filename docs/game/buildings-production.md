@@ -107,6 +107,9 @@ building mats" (effect 150, a target finder) <- 247 "Collecting resource". The 1
    any record of the same type.
 The town candidates are the buildings found by a spatial query round the town (`FUN_140a00690`: within the town's radius x 1.1 of its position, filtered by the Ownerships' `canIUseThisBuilding`), not the buildings registered to the town, so a player outpost's storages count by where they stand (**Verified**; Meitou `FixtureRegistry.TownCandidates`, shared with the cage finders). The range is the AI's mode `AI+0x2bc` (**Verified**, constructor `FUN_1406236d0` sets 2): mode 2 squared distance <= 4.246733e7 (about 6517)
 from the character; mode 0 `(18 + 40 + 5)`, mode 1 `(18 + 200 + 5)` (AI+8 = 18, AI+0xc = 5), others 1000.
+A worked rock's output is never a source (**Observed**, 1.0.68: a player outpost's builder owing copper took it from a copper storage
+placed beside a rock its squad was mining and left the rock's own copper, going idle with copper still owed); Meitou's finder reads
+the player's building registry only, never a [rock](#resources) (`ConstructionSystem.OwnSource`, #2236).
 Task 247 is `Task_EmptyMachine_BuildMats` (+0x78 clear) for a building target, `Task_Pickup` for an item. At the building
 the update lists its records (a storage: every record it holds; a production building: its output), takes the first
 record whose count (slot 5, `FUN_1403411c0`: always 2) is above 0, i.e. the first listed record, and moves up to 2 units
