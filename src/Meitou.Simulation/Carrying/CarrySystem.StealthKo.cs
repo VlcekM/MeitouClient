@@ -343,9 +343,12 @@ public sealed partial class CarrySystem
         var targetId = table.IdOf(t);
         bool spotted = Sees(t, attackerId);
 
-        // Fighting and aware of the attacker (having an entry for it: it saw or heard it, or is fighting it) while the attacker is not unseen: no
-        // chance (FUN_1408852f0, FUN_1408593d0 makes an entry on a sight or a hearing).
-        bool aware = spotted || cold.KnockoutHeard
+        // Fighting and aware of the attacker while the attacker is not unseen: no chance (FUN_1408852f0). Aware is having an entry for it at all
+        // (FUN_1408852f0's entry lookup, FUN_140855960 with its flag clear for the No XP test, Verified): seen or heard now or not, as long as the
+        // entry has not decayed. Spotted is never true here (the swing ends before the roll when the target senses the attacker); the hearing
+        // roll of the last step and the target's own fight on the attacker stand in for an entry the look has not written yet. Not
+        // CharacterFacts.Knows: it answers true for a target without senses yet, which would make every fighting target aware.
+        bool aware = Aggro?.SensesOf(t)?.Knows(attackerId) == true || cold.KnockoutHeard
             || world.SystemOf<CombatSystem>()?.StateOf(targetId) is { } fight
                 && fight.TargetSlot == i && fight.TargetGeneration == attackerId.Generation;
         bool noticed = target.InCombat && aware && Aggro?.Unseen(table, attackerId) == false;
