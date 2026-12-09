@@ -1263,12 +1263,16 @@ public sealed unsafe class WaterRenderer : IDisposable
                 vec3 transmit = exp(-depth * kExt) * (1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist));
                 if (fPbr)
                 {
-                    // Physical single-scattering volume (flat-normal sun + sky) and downward sun attenuation T_down on the dry-lit seabed copy.
-                    vec3 tDown = exp(-(hVert / muL) * kExt * 0.65);
+                    // Calibrate Snell-path extinction (~1.45x compensates the shorter refracted slant path so breaking/shallow waves keep volume and
+                    // colour instead of turning glass-clear) and add slight foam-aeration turbidity in breaking waves.
+                    float waveTurb = 1.0 + 0.6 * clamp(breaker / max(uShore.w, 0.2), 0.0, 1.0);
+                    vec3 kPbr = kExt * 1.45 * waveTurb;
+                    vec3 transmitPbr = exp(-depth * kPbr) * (1.0 - smoothstep(uClarity.z, uClarity.z * 1.5, dist));
+                    vec3 tDown = exp(-(hVert / muL) * kPbr * 0.65);
                     float kSun = 1.0 + muV / muL;
-                    vec3 inSun = waterColour * sunBodyLight * (1.0 - exp(-depth * kExt * kSun)) / (0.5 * kSun + 0.5);
-                    vec3 inSky = waterColour * skyBodyLight * (1.0 - transmit);
-                    colour = mix(under * transmit * tDown + inSun + inSky + crestGlow * (1.0 - transmit), reflected, schlick);
+                    vec3 inSun = waterColour * sunBodyLight * (1.0 - exp(-depth * kPbr * kSun)) / (0.5 * kSun + 0.5);
+                    vec3 inSky = waterColour * skyBodyLight * (1.0 - transmitPbr);
+                    colour = mix(under * transmitPbr * tDown + inSun + inSky + crestGlow * (1.0 - transmitPbr), reflected, schlick);
                 }
                 else colour = mix(under * transmit + body * (1.0 - transmit), reflected, schlick * gloss);
             }
@@ -1658,14 +1662,14 @@ public sealed unsafe class WaterRenderer : IDisposable
             {
                 vec3 S = uEye + dir * len;
                 vec2 slope = vec2(0.0);
-                float anisoFade = smoothstep(0.06, 0.38, dir.y) * (1.0 - smoothstep(400.0, 2000.0, len));
+                float anisoFade = smoothstep(0.03, 0.26, dir.y) * (1.0 - smoothstep(400.0, 2000.0, len));
                 if (uOcean.w > 0.0 && anisoFade > 0.0)
                 {
                     for (int c = 1; c < 3; c++)
                     {
                         float tile = uOcean[c];
                         float lod = clamp(log2(max(len / max(dir.y, 0.15) * 0.002 * uOcean.w / tile, 1.0)), 0.0, 4.0);
-                        slope -= textureLod(uOceanMaps, vec3(S.xz / tile, 3.0 + float(c)), lod).xy * anisoFade * 0.65;
+                        slope -= textureLod(uOceanMaps, vec3(S.xz / tile, 3.0 + float(c)), lod).xy * anisoFade * 0.85;
                     }
                 }
                 vec3 N = normalize(vec3(slope.x, 1.0, slope.y));
@@ -1696,10 +1700,15 @@ public sealed unsafe class WaterRenderer : IDisposable
                         aboveCol += uGlintColour * (1.0 / (d * d)) * 2.2 * sVis;
                     }
                 }
-                // Total internal reflection outside Snell's window reflects the lit underwater volume with shimmering underside wave slopes.
-                vec3 rippleN = normalize(vec3(-slope.x * 2.2, 1.0, -slope.y * 2.2));
-                float rippleCatch = 0.52 + 0.95 * pow(clamp(dot(rippleN, sunWater), 0.0, 1.0), 1.6);
-                vec3 tirCol = uwFog * rippleCatch * 1.1;
+                // Total internal reflection outside Snell's window: silvery liquid-mirror underside catching downwelling sky/sun sheen and wave ripples.
+                vec3 rippleN = normalize(vec3(-slope.x * 2.4, 1.0, -slope.y * 2.4));
+                float rippleCatch = 0.65 + 1.25 * pow(clamp(dot(rippleN, sunWater), 0.0, 1.0), 1.8);
+                vec3 silverTint = mix(hue, vec3(0.82, 0.95, 1.0), 0.45);
+                float waveSlopeAmt = clamp(length(slope) * 2.2, 0.0, 1.0);
+                vec3 sheen = skyIrrad * silverTint * (0.14 + 0.34 * waveSlopeAmt) * depthAtten;
+                vec3 reflDown = reflect(dir, -N);
+                vec3 underSpec = uSunColour * ly * silverTint * pow(clamp(dot(reflDown, -sunWater), 0.0, 1.0), 10.0) * 0.40 * depthAtten;
+                vec3 tirCol = uwFog * rippleCatch + sheen + underSpec;
                 baseCol = mix(aboveCol, tirCol, F) * viewT;
             }
 
