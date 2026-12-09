@@ -224,9 +224,22 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Session.World.ActionLog = host.ActionLogs.Log;
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
-        // Every drawn character steps every tick (docs/simulation.md "Far cadence"); without the renderer, every one it would draw.
-        if (host.ActiveCharacters is { } nearChars) host.Session.World.NearRadius = nearChars.NearReach;
-        else if (host.Gpu is null) host.Session.World.NearRadius = CharacterRenderer.NearReachOf(GameplaySettings.NpcRange(host.Install));
+        // Every drawn character steps every tick (docs/simulation.md "Far cadence"); the renderer is made later, and its draw distance can change.
+        float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
+        host.Session.NearReach = () => NearReach(rendererlessRange);
+    }
+
+    /// <summary>
+    /// The far cadence's near radii (plain and gigantic races): the character renderer's reach, or without a renderer (<c>--no-gpu</c>) the reach it
+    /// would have at <paramref name="rendererlessRange"/>; null while a GPU run's renderer is not made yet.
+    /// </summary>
+    (float Near, float Gigantic)? NearReach(float? rendererlessRange)
+    {
+        float gigantic = Meitou.Data.Gameplay.Bodies.RaceData.GiganticDrawScale;
+        if (host.ActiveCharacters is { } characters) return (characters.NearReach, characters.NearReachAt(gigantic));
+        if (rendererlessRange is not { } range) return null;
+
+        return (CharacterRenderer.NearReachOf(range, 1), CharacterRenderer.NearReachOf(range, gigantic));
     }
 
     /// <summary>

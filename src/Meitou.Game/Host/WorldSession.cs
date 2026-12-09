@@ -131,6 +131,11 @@ public sealed class WorldSession : IDisposable
     /// </summary>
     public bool StorageLevelsApply { get; set; } = true;
     /// <summary>
+    /// The near radii of the far cadence (<see cref="World.NearRadius"/> and <see cref="World.GiganticNearRadius"/>, taken at each tick's start): the
+    /// host's character renderer's reach, so they follow the NPC View Range as it changes. Null, or a null answer: the world keeps its own.
+    /// </summary>
+    public Func<(float Near, float Gigantic)?>? NearReach { get; set; }
+    /// <summary>
     /// Where the frame is between the previous and the current control tick (camera interpolation).
     /// </summary>
     public float Alpha => (float)Ticks.Alpha;
@@ -157,7 +162,7 @@ public sealed class WorldSession : IDisposable
         var list = systems.ToList();
         var next = new World(_worldSettings, _worldWalkability, list);
         next.Floaters = World.Floaters;   // the host keeps drawing the floaters across the swap
-        next.NearRadius = World.NearRadius;   // the host's: the character draw distance and its margin (GameBoot.CreateSession)
+        (next.NearRadius, next.GiganticNearRadius) = (World.NearRadius, World.GiganticNearRadius);   // the host's (NearReach)
         next.FormationDrag = World.FormationDrag;
         next.SquadFormations = World.SquadFormations;
         WorldSwitch.CopyAll(World, next);
@@ -321,6 +326,17 @@ public sealed class WorldSession : IDisposable
     }
 
     /// <summary>
+    /// Hands the world the host's view inputs at a tick's start: the eye, the near radius, the interiors shown and whether the storage levels count.
+    /// </summary>
+    void TakeViewInputs()
+    {
+        World.ViewPosition = ViewEye ?? Camera.Current.Eye;
+        if (NearReach?.Invoke() is { } near) (World.NearRadius, World.GiganticNearRadius) = near;
+        World.ShownInteriors = ShownInteriors;
+        World.StorageLevelsApply = StorageLevelsApply;
+    }
+
+    /// <summary>
     /// One simulation tick: the world runs its phases (publishing its snapshot when <paramref name="publish"/>, its views too when
     /// <paramref name="views"/>), the game clock moves by one tick of game time.
     /// </summary>
@@ -330,9 +346,7 @@ public sealed class WorldSession : IDisposable
         World.Daytime = Clock.IsDaytime;
         // the ragdoll physics steps in real time
         World.PhysicsSpeed = (float)(Simulation.Speed > 0 ? Simulation.Speed : Simulation.LastNonZeroSpeed);
-        World.ViewPosition = ViewEye ?? Camera.Current.Eye;
-        World.ShownInteriors = ShownInteriors;
-        World.StorageLevelsApply = StorageLevelsApply;
+        TakeViewInputs();
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         World.RunTick(publish, views);
         Measure(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
@@ -442,9 +456,7 @@ public sealed class WorldSession : IDisposable
         double seconds = Clock.GameSeconds;
         for (int i = 0; i < count; i++, seconds += Simulation.TickSeconds) starts[i] = (Clock.TotalHoursAt(seconds), Clock.IsDaytimeAt(seconds));
         World.PhysicsSpeed = (float)Simulation.Speed;   // the ragdoll physics steps in real time
-        World.ViewPosition = ViewEye ?? Camera.Current.Eye;
-        World.ShownInteriors = ShownInteriors;
-        World.StorageLevelsApply = StorageLevelsApply;
+        TakeViewInputs();
         _runner ??= new TickRunner();
         _runner.Start(World, starts);
         _running = true;
