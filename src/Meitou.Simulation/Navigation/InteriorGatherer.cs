@@ -471,7 +471,7 @@ internal sealed partial class ZoneGeometryGatherer
         g.Stats.Shapes++;
         bool walkable = group != 27 && (ctx.Own || mode == PathMode.Walkable);
         int first = g.TriangleCount;
-        AddShape(g, shape, node, walkable ? BuildingSlopeDegrees : 0, carve: CarveConvexObstacles && !walkable && !ctx.Own);
+        AddShape(g, shape, node, walkable ? BuildingSlopeDegrees : 0, carve: Carves(walkable) && !ctx.Own);
         if (group == 9 && g.TriangleCount > first) g.FloorRanges.Add((first, g.TriangleCount));
     }
 
