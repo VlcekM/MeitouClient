@@ -393,6 +393,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
+    /// Whether <paramref name="command"/> acts on the dialogue window (a talk, a choice, an end, the character trade window). The window is one for the
+    /// world, seat 0's, so another seat's such commands are refused (docs/simulation.md "Players").
+    /// </summary>
+    static bool IsWindowCommand(SimCommand command) =>
+        command is TalkOrder or DialogueChoice or EndConversation or ConfirmCharacterTrade or CloseCharacterTrade;
+
+    /// <summary>
     /// Takes the Talk orders, the choices and ends of the open conversation, the character trade window, arrivals and dialogue events; then says
     /// bubbles a choice started and refreshes the view.
     /// </summary>
@@ -400,6 +407,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         foreach (var command in commands)
         {
+            if (command.Seat != 0 && IsWindowCommand(command)) continue;
+
             switch (command)
             {
                 case TalkOrder t:

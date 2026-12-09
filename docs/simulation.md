@@ -828,7 +828,7 @@ faction of the conversation's player-side character), bounties, bail and thefts 
 machines and turrets (their owner's faction), assault campaigns (rolled per human faction). Seat state is the command's seat's: held item, open
 container and loot windows (one per seat), inspection, the active squad, speed-group keys (seat 0 the old counter, others `Id << 24 | counter`).
 A character or owner of no human faction answers as the first faction, as a single player's game always did. Still for seat 0 only: the open
-trade (another seat's trade commands are refused), the dialogue window, `SquadMemory`'s one player entry per squad, research, `world.Post`
+trade and the dialogue window (another seat's trade and dialogue window commands are refused), `SquadMemory`'s one player entry per squad, research, `world.Post`
 messages and the snapshot (`WorldPublish`). **Verified** by `SeatStateTests`.
 
 ### Order toggles
