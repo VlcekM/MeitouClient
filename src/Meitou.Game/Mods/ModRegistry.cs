@@ -5,6 +5,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Network;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Modding;
@@ -142,6 +143,10 @@ sealed class ModRegistrations
     /// The dev console's commands.
     /// </summary>
     public List<ModConsoleCommand> ConsoleCommands { get; } = [];
+    /// <summary>
+    /// The networked command types, in registration order.
+    /// </summary>
+    public List<ModCommandType> Commands { get; } = [];
     /// <summary>
     /// The world-object picks, ground presses, object panels and windows (<see cref="ModObjects"/>).
     /// </summary>
@@ -517,6 +522,7 @@ sealed class ModRegistry
         foreach (var (extension, texts) in r.UiTexts) UiTexts[extension] = texts;
         DebugCommands.AddRange(r.DebugCommands);
         ConsoleCommands.AddRange(r.ConsoleCommands);
+        foreach (var command in r.Commands) Simulation.Commands.Add(command);
         Objects.Take(r.Objects);
         foreach (var state in r.WorldStates)
         {
@@ -562,6 +568,16 @@ sealed class ModRegistry
             throw new InvalidOperationException($"The console command '{name}' is mod '{taken.Owner}''s already.");
         if (pending.ConsoleCommands.Any(c => c.Name == name))
             throw new InvalidOperationException($"The console command '{name}' is registered twice by mod '{mod}'.");
+    }
+
+    /// <summary>
+    /// Throws when another mod's command (or this one's) has <paramref name="entry"/>'s key or type already.
+    /// </summary>
+    public void CheckCommandFree(ModCommandType entry, ModRegistrations pending)
+    {
+        if (Simulation.Commands.Refusal(entry) is { } refusal) throw new InvalidOperationException(refusal);
+        if (pending.Commands.Any(c => c.Key == entry.Key || c.Type == entry.Type))
+            throw new InvalidOperationException($"The command '{entry.Key}' or its type {entry.Type.Name} is registered twice by mod '{entry.Owner}'.");
     }
 
     /// <summary>

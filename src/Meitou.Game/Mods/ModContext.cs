@@ -4,6 +4,7 @@ using Meitou.Data;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Network;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Modding;
@@ -920,6 +921,24 @@ public sealed class ModContext
             throw new ArgumentException("A console command's name is letters, digits and dashes.", nameof(name));
         _registry.CheckConsoleCommandFree(name, Pending, Id);
         Pending.ConsoleCommands.Add(new ModConsoleCommand(Id, name, usage, help, run));
+    }
+
+    /// <summary>
+    /// A command type of the mod's that crosses between machines (docs/modding.md "Networked commands"): <paramref name="codec"/> writes and reads
+    /// it, and <paramref name="allow"/> (null: every one) decides whether a world takes one received from another machine. Known everywhere as
+    /// <c>id:name</c>; <paramref name="name"/> is letters, digits, dots, dashes and underscores, unique within the mod, and a type belongs to one
+    /// mod. Queuing the command locally (<see cref="Enqueue"/>) works as for any command.
+    /// </summary>
+    public void RegisterCommand<T>(string name, ICommandCodec<T> codec, Func<World, T, bool>? allow = null) where T : SimCommand
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(codec);
+        if (string.IsNullOrEmpty(name) || name.Length > 64 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+            throw new ArgumentException("A command's name is 1 to 64 letters, digits, dots, dashes and underscores.", nameof(name));
+
+        var entry = ModCommandType.Of(Id, name, codec, allow);
+        _registry.CheckCommandFree(entry, Pending);
+        Pending.Commands.Add(entry);
     }
 
     /// <summary>
