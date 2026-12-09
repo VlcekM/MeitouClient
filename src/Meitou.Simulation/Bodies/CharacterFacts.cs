@@ -190,7 +190,7 @@ public static class CharacterFacts
         var aId = table.IdOf(a);
         var bId = table.IdOf(b);
         if (memory.AnyTempEnemy(ac.SquadId) && memory.HasShort(world, ac.SquadId, bId, MemoryTag.TempEnemy)) return true;
-        if (ac.Faction == world.Player.Faction && memory.AnyTempEnemy(bc.SquadId) && memory.HasShort(world, bc.SquadId, aId, MemoryTag.TempEnemy))
+        if (world.Players.IsPlayed(ac.Faction) && memory.AnyTempEnemy(bc.SquadId) && memory.HasShort(world, bc.SquadId, aId, MemoryTag.TempEnemy))
             return true;
 
         if (ac.SquadId >= 0 && memory.HasShort(world, ac.SquadId, bId, MemoryTag.TempAlly)) return false;

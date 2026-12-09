@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -192,8 +193,9 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     void CageClickInput(World world, CageClickOrder click)
     {
         var table = world.Characters;
+        if (world.Players.SeatOf(click)?.Faction is not { } seat) return;
         if (!table.TryResolveNext(click.Occupant, out int o) || table.Cold(o) is not { IsPlayer: true, IsImprisoned: true, InWhat: { } where }
-            || world.Fixtures.Find(where) is not { Kind: FixtureKind.Cage } cage || cage.Owner == world.Player.Faction)
+            || world.Fixtures.Find(where) is not { Kind: FixtureKind.Cage } cage || cage.Owner == seat.Index)
         {
             return;
         }
@@ -205,9 +207,15 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
             return;
         }
 
-        if (locked) PickLockInput(world, new PickLockOrder(click.Characters, click.Occupant) { Tick = click.Tick, Clicked = click.Clicked });
-        else GetOutInput(world, new GetOutOrder(click.Characters) { Tick = click.Tick });
+        if (locked) PickLockInput(world, PickOf(click));
+        else GetOutInput(world, new GetOutOrder(click.Characters) { Tick = click.Tick, Seat = click.Seat });
     }
+
+    /// <summary>
+    /// The pick-lock order a quick click on a locked cage stands for, given by the same seat.
+    /// </summary>
+    static PickLockOrder PickOf(CageClickOrder click) =>
+        new(click.Characters, click.Occupant) { Tick = click.Tick, Seat = click.Seat, Clicked = click.Clicked };
 
     /// <summary>
     /// The play speed of the picking clip: the lerp 0.55 to 2.0 over 0.01 x skill (<c>FUN_140015b63</c>, Verified literals).

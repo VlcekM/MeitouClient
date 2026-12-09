@@ -110,7 +110,7 @@ public sealed class SquadMemory
         if (squad < 0 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return (0, null);
         _index.TryGetValue((squad, who), out var own);
         uint tags = own?.Short ?? 0;
-        if (!world.Player.Includes(c)) return (tags, own);
+        if (!world.Players.Includes(c)) return (tags, own);
         tags = tags & ~(1u << MemoryTag.TempAlly) | (_tempPlayerAlly.Contains(squad) ? 1u << MemoryTag.TempAlly : 0);
         return (tags, _player.GetValueOrDefault(squad));
     }
@@ -122,7 +122,7 @@ public sealed class SquadMemory
     public void Remember(World world, int squad, CharacterId who, int tag)
     {
         if (squad < 0 || (uint)tag > 31 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return;
-        var e = world.Player.Includes(c) ? Get(_player, squad) : Own(squad, who);
+        var e = world.Players.Includes(c) ? Get(_player, squad) : Own(squad, who);
         e.Long |= 1u << tag;
         e.Time = world.GameHours;
     }
@@ -139,7 +139,7 @@ public sealed class SquadMemory
         e.Short |= 1u << tag;
         e.Time = world.GameHours;
         if (tag == MemoryTag.TempEnemy) _tempEnemySquads.Add(squad);
-        if (!world.Player.Includes(c)) return;
+        if (!world.Players.Includes(c)) return;
         if (tag == MemoryTag.TempAlly) _tempPlayerAlly.Add(squad);
         if (_player.TryGetValue(squad, out var p)) p.Time = world.GameHours;
     }
@@ -162,7 +162,7 @@ public sealed class SquadMemory
     /// </summary>
     public void ClearTempAlly(World world, int squad, CharacterId who)
     {
-        if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s) is { } c && world.Player.Includes(c))
+        if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s) is { } c && world.Players.Includes(c))
             _tempPlayerAlly.Remove(squad);
         ClearShort(squad, who, MemoryTag.TempAlly);
     }
@@ -249,7 +249,7 @@ public sealed class SquadMemory
         {
             if (counts[squad] <= ForgetAbove || (int)(world.GameHours - e.Time) <= ForgetAfterHours) continue;
             bool player = world.Characters.TryResolveNext(who, out int slot) && world.Characters.Cold(slot) is { } c
-                && c.Faction == world.Player.Faction;
+                && world.Players.IsPlayed(c.Faction);
             if (!player) (gone ??= []).Add((squad, who));
         }
         if (gone is null) return;

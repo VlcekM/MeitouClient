@@ -80,7 +80,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             switch (command)
             {
                 case PayBailOrder bail:
-                    PayBail(world, bail.Prisoner);
+                    if (world.Players.SeatOf(bail) is { } seat) PayBail(world, seat, bail.Prisoner);
                     break;
                 case PutInCageOrder put:
                     foreach (var id in world.Ordered(put, put.Carriers))
@@ -101,9 +101,9 @@ public sealed partial class ArrestSystem : IOrderOwner
     {
         if (!c.IsImprisoned || c.Kidnapped || c.InWhat is not { } id || world.Fixtures.Find(id) is not { Kind: FixtureKind.Cage } cage) return null;
         int owner = cage.Owner;
-        if (owner < 0 || owner == world.Player.Faction || Crimes.Factions.Lawless(owner)) return null;
+        if (owner < 0 || world.Players.IsPlayed(owner) || Crimes.Factions.Lawless(owner)) return null;
         long price = 2L * (c.Bounties?.BookedAmount(Crimes.Factions.Relations, owner) ?? 0);
-        if (c.Faction != world.Player.Faction) price = Math.Max(price, MinNpcBail);
+        if (!world.Players.IsPlayed(c.Faction)) price = Math.Max(price, MinNpcBail);
         return (int)Math.Min(price, int.MaxValue);
     }
 
@@ -113,8 +113,16 @@ public sealed partial class ArrestSystem : IOrderOwner
     /// <see cref="FixtureRegistry.TownOfFixture"/>; no radius: Rebirth's police station stands about 1300 from the town centre, #1966) that are of the
     /// player's faction or not hostile to the speaker's, with their bail (<see cref="BailFor"/>). Empty when the speaker has no town.
     /// </summary>
-    public List<(CharacterId Prisoner, string Name, int Price)> BailOffers(World world, CharacterId speaker)
+    public List<(CharacterId Prisoner, string Name, int Price)> BailOffers(World world, CharacterId speaker) =>
+        BailOffers(world, speaker, CharacterId.None);
+
+    /// <summary>
+    /// <see cref="BailOffers(World, CharacterId)"/> for the talker <paramref name="payer"/>: its human faction's prisoners are offered whatever their
+    /// relation to the speaker (the first faction's when the payer is none or no player's).
+    /// </summary>
+    public List<(CharacterId Prisoner, string Name, int Price)> BailOffers(World world, CharacterId speaker, CharacterId payer)
     {
+        int payerFaction = world.Players.OfOrFirst(world.Characters.TryResolveNext(payer, out int p) ? world.Characters.Cold(p) : null).Index;
         var offers = new List<(CharacterId, string, int)>();
         var table = world.Characters;
         if (!table.TryResolveNext(speaker, out int s) || table.Cold(s) is not { SquadId: >= 0 } sc
@@ -131,7 +139,7 @@ public sealed partial class ArrestSystem : IOrderOwner
                 continue;
             }
             if (world.Fixtures.TownOfFixture(world, cage) != town) continue;
-            if (pc.Faction != world.Player.Faction && Crimes.Relations.Contains(pc.Faction) && Crimes.Relations.Contains(sc.Faction)
+            if (pc.Faction != payerFaction && Crimes.Relations.Contains(pc.Faction) && Crimes.Relations.Contains(sc.Faction)
                 && Crimes.Relations.IsHostile(pc.Faction, sc.Faction))
             {
                 continue;
@@ -154,7 +162,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             return false;
         }
         if (BailFor(world, pc) is not { } price || !table.TryResolveNext(payer, out int s)) return false;
-        if (world.Player.Money < price)
+        if (world.Players.OfOrFirst(table.Cold(s)).Money < price)
         {
             world.Post(Loc.Tr("Not enough money: the bail is c.{1}.", price));
             return false;
@@ -167,7 +175,7 @@ public sealed partial class ArrestSystem : IOrderOwner
     /// <see cref="PayBailOrder"/>, the engine's bail without the desk (kept for tests and scripts; the game offers bail only through the dialogue): a
     /// free, awake player character within <see cref="ArrestSettings.BailRange"/> of the cage and money for it.
     /// </summary>
-    void PayBail(World world, CharacterId prisoner)
+    void PayBail(World world, PlayerSeat seat, CharacterId prisoner)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(prisoner, out int p) || table.Cold(p) is not { IsImprisoned: true, InWhat: { } where } pc
@@ -185,7 +193,8 @@ public sealed partial class ArrestSystem : IOrderOwner
         for (int s = 0; s < table.HighWater; s++)
         {
             if (s == p || !table.Next[s].Alive
-                || table.Cold(s) is not { IsPlayer: true, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true })
+                || table.Cold(s) is not { IsPlayer: true, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } candidate
+                || world.Players.OfCharacter(candidate) != seat.Faction)
             {
                 continue;
             }
@@ -198,7 +207,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             world.Post("Nobody is near enough to the jail to pay the bail.");
             return;
         }
-        if (world.Player.Money < price)
+        if (seat.Faction.Money < price)
         {
             world.Post(Loc.Tr("Not enough money: the bail is c.{1}.", price));
             return;
@@ -221,7 +230,7 @@ public sealed partial class ArrestSystem : IOrderOwner
     {
         var table = world.Characters;
         var prisoner = table.IdOf(p);
-        world.Player.Money -= price;
+        world.Players.OfOrFirst(table.Cold(payer)).Money -= price;
         if (pc.Bounties is { } ledger && ledger.BookedFor(Crimes.Factions.Relations, cage.Owner) is { } entry)
             CrimeSystem.ClearBounty(world, p, pc, ledger, entry, CrimeEndReason.Bailed,
                 cage.Site >= 0 ? CampaignTown.OfSite(cage.Site) : null);
@@ -384,7 +393,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         {
             if (FindCageFor(world, s, c, k) is not { } other)
             {
-                if (world.Player.Includes(c))
+                if (world.Players.Includes(c))
                     world.Post(Loc.Tr("{1}: no free cage nearby", world.ShownName(c, ShownPlace.Notice)));
                 return false;
             }
@@ -402,7 +411,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             Carry!.LetGo(world, s);
             if (!world.Fixtures.Imprison(world, k.Captive, cage, constants.PrisonTime))
             {
-                if (world.Player.Includes(c))
+                if (world.Players.Includes(c))
                     world.Post(Loc.Tr("{1} could not put the captive in the cage", world.ShownName(c, ShownPlace.Notice)));
                 return false;
             }
@@ -429,20 +438,20 @@ public sealed partial class ArrestSystem : IOrderOwner
     public int Claim(World world, int carrier, CharacterId captive, Fixture cage)
     {
         var table = world.Characters;
-        if (table.Cold(carrier) is not { Escaped: false } cc || !world.Player.Includes(cc)
+        if (table.Cold(carrier) is not { Escaped: false } cc || world.Players.OfCharacter(cc) is not { } claimer
             || !table.TryResolveNext(captive, out int b) || table.Cold(b) is not { IsPlayer: false, Escaped: false } bc)
         {
             return 0;
         }
         int owner = cage.Owner;
-        if (cage.Kind != FixtureKind.Cage || owner < 0 || owner == world.Player.Faction || bc.Faction == world.Player.Faction
+        if (cage.Kind != FixtureKind.Cage || owner < 0 || world.Players.IsPlayed(owner) || world.Players.IsPlayed(bc.Faction)
             || Crimes.Factions.Lawless(owner))
         {
             return 0;
         }
         if (bc.Bounties?.BookedFor(Crimes.Factions.Relations, owner) is not { Amount: > 0, Claimed: false } entry) return 0;
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
-        world.Player.Money += amount;
+        claimer.Money += amount;
         entry.Claimed = true;
         world.Post(Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, carrier, table.Next[carrier].Position);
@@ -487,12 +496,12 @@ public sealed partial class ArrestSystem : IOrderOwner
         {
             return 0;
         }
-        if (!table.TryResolveNext(cc.Carrying, out int b) || table.Cold(b) is not { IsPlayer: false } bc || bc.Faction == world.Player.Faction)
+        if (!table.TryResolveNext(cc.Carrying, out int b) || table.Cold(b) is not { IsPlayer: false } bc || world.Players.IsPlayed(bc.Faction))
             return 0;
         int booking = Crimes.Factions.BookingOf(sc.Faction);
         if (booking < 0 || bc.Bounties?.Of(booking) is not { Amount: > 0, Claimed: false } entry) return 0;
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
-        world.Player.Money += amount;
+        world.Players.OfOrFirst(cc).Money += amount;
         entry.Claimed = true;
         world.Post(Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, c, table.Next[c].Position);

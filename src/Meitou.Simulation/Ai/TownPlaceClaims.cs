@@ -462,7 +462,7 @@ sealed class TownPlaceClaims(PopulationData data)
                 continue;
             }
 
-            bool playerSide = world.Player.Includes(cold);
+            bool playerSide = world.Players.OfCharacter(cold) is not null;
             var at = world.Characters.Next[s].Position;
             var town = SitTown(world, board, at);
             var seats = !town.IsNone && MaySitIn(world, board, squad, town, playerSide) ? places.Of(town) : TownPlaceIndex.None;
@@ -927,7 +927,7 @@ sealed class TownPlaceClaims(PopulationData data)
     bool MaySitIn(World world, Blackboard board, Squad squad, CampaignTown town, bool playerSide)
     {
         int owner = town.Owner(world, data);
-        if (playerSide) return owner >= 0 && owner == (world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction);
+        if (playerSide) return owner >= 0 && data.IsPlayerFaction(world, owner);
         return town == board.HomeTown || owner >= 0 && owner == squad.Faction;
     }
 

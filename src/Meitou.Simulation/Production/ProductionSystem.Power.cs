@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Production;
 
@@ -475,7 +476,7 @@ public sealed partial class ProductionSystem
     {
         var saved = world.Fixtures.Saved?.GetValueOrDefault(b.Key);
         bool player = saved?.Strings.GetValueOrDefault("owner faction ID") is { Length: > 0 } id
-            && world.SystemOf<PopulationSystem>()?.Data.FactionIndex(id) is >= 0 and var faction && faction == world.Player.Faction;
+            && world.SystemOf<PopulationSystem>()?.Data.FactionIndex(id) is >= 0 and var faction && world.Players.IsHuman(faction);
         if (!world.SavedZones.Contains(b.Zone) && !player) return true;
 
         return saved is not null ? saved.Bools.GetValueOrDefault("gets battery") : b.LevelState?.GetBool("gets battery") ?? true;
@@ -861,7 +862,7 @@ public sealed partial class ProductionSystem
         if (saved?.Strings.GetValueOrDefault("owner faction ID") is { Length: > 0 } id && data.FactionIndex(id) is >= 0 and var faction)
             owner = faction;
 
-        return owner >= 0 && owner == world.Player.Faction;
+        return world.Players.IsHuman(owner);
     }
 
     /// <summary>

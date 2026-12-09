@@ -313,7 +313,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         StopIncapacitated(table, i, cold, medical, ref n);
         SheatheRagdolled(cold);
         if (medical.Dead) return;
-        bool squad = world.Player.Includes(cold);
+        bool squad = world.Players.Includes(cold);
         stats.XpRate = squad ? Options.SquadXp : Options.OthersXp;
         stats.SkillXpRates = squad ? Options.SquadSkillXp : null;
         if (!TryStartStep(world, i, cold, medical, out float dt)) return;
@@ -349,7 +349,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         TrainOnTheStep(world, i, cold, stats, race, medical, in n, carrying, encumbrance, dt, senseDt);
 
         // The panel reads the stats' S (CharStats +0x17c), which takes a change one periodic update before the mover does.
-        if (cold.IsPlayer || table.IdOf(i) == world.Player.Inspected)
+        if (cold.IsPlayer || world.Players.Inspects(table.IdOf(i)))
             cold.Extended = ExtendedOf(cold, stats, race, medical, TopSpeedDelay.Stats(cold, now), encumbrance, in ctx, carrying);
         n.Health = Math.Clamp(medical.Blood / MathF.Max(MedicalState.BloodCapacity(race, stats.Strength), 1) * 100, 0, 100);
         foreach (var e in events)
@@ -487,7 +487,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         // with someone about; a watcher of the last 4 s gives the noticed rate. The original also pays x0.1 to a sneaker standing still that a
         // hostile targets (not modelled: none then).
         if ((cold.Orders & CharacterOrders.Sneak) != 0 && !medical.Incapacitated
-            && world.Player.Includes(cold)
+            && world.Players.Includes(cold)
             && cold.InSomething == Locks.HeldState.None && cold.CarriedBy.IsNone)
         {
             SneakXp(world, i, cold, stats, race, n.Velocity.X * n.Velocity.X + n.Velocity.Z * n.Velocity.Z > SneakMoving * SneakMoving, senseDt);
@@ -513,7 +513,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         // Only for the player's faction and not while fight steering or swinging (FUN_140660dc0, Verified; Meitou: not on the Attack task). The
         // mover that pays it runs only for a character neither carried nor ragdolled, and not in a bed or cage (FUN_1405d00b0, Verified): a body
         // awake on its carrier's shoulder trains nothing.
-        bool player = world.Player.Includes(cold);
+        bool player = world.Players.Includes(cold);
         bool moves = !Ragdolls.RagdollSystem.IsRagdoll(cold) && cold.InSomething == Locks.HeldState.None;
         if (player && moves && n.Task != (byte)CharacterTask.Attack)
             TrainOnTheMove(stats, race, medical, in n, cold.WaterState == 3, carrying, encumbrance, since);
@@ -706,7 +706,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// </summary>
     float EncumbranceOf(World world, CharacterCold cold, MedicalState medical, CharacterStats stats, bool carrying)
     {
-        float load = cold.Inventory?.ContentWeight(world.Player.Held, skipDeath: !medical.Dead) ?? 0;
+        float load = cold.Inventory is { } inventory ? world.Players.WeightOf(inventory, skipDeath: !medical.Dead) : 0;
         if (load <= 0 && !carrying) return 1;
 
         float strengthMult = medical.StatMultiplier(StatsEnumerated.Strength);
@@ -792,7 +792,8 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     static bool SomeoneAbout(World world, int slot)
     {
         var at = world.Characters.Next[slot].Position;
-        var scan = new AboutScan { Table = world.Characters, Self = slot, PlayerFaction = world.Player.Faction };
+        int sneakerFaction = world.Players.OfOrFirst(world.Characters.Cold(slot)).Index;
+        var scan = new AboutScan { Table = world.Characters, Self = slot, PlayerFaction = sneakerFaction };
         world.Grid.Query(at.X, at.Z, AggroSystem.OutdoorSight, ref scan, static (int other, ref AboutScan st) =>
         {
             if (st.Found || other == st.Self || !st.Table.Previous[other].Alive || st.Table.Cold(other) is not { IsPlayer: false } c) return;
@@ -852,10 +853,10 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         if (cold.IsImprisoned)
         {
             var holder = cold.InWhat is { } id ? world.Fixtures.Find(id) : null;
-            if (holder is not null && holder.Owner >= 0 && holder.Owner == world.Player.Faction) return none;
+            if (holder is not null && holder.Owner >= 0 && world.Players.Of(holder.Owner) is not null) return none;
             return cold.SlaveState == 0 ? 2 : 1.15f;
         }
-        if (world.Player.Includes(cold)) return none;
+        if (world.Players.Includes(cold)) return none;
         if (db is null) return none;   // a world without data (tests, tools): nobody is fed for free
         if (cold.SquadId < 0 || world.Squads.Find(cold.SquadId) is not { } squad) return MedicalState.MaxHunger;
 

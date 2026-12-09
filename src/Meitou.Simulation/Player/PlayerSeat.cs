@@ -68,6 +68,16 @@ public sealed class PlayerSeat
     public int NextSpeedGroup { get; set; }
 
     /// <summary>
+    /// A speed group key no other seat's keys equal (a group's members all slow to its slowest, so two seats must not share a key): seat 0's are the
+    /// counter as it always was, another seat's carry its number above the counter's first 24 bits.
+    /// </summary>
+    internal int TakeSpeedGroup()
+    {
+        int counter = NextSpeedGroup++;
+        return Id == 0 ? counter : Id << 24 | counter;
+    }
+
+    /// <summary>
     /// The active squad (the original's cached squad, <c>FUN_1407f5520</c>): the one the squad bar shows and recruits join. The start's squad at
     /// first; the squad tabs, Tab (<see cref="ActiveSquadCommand"/>) and selecting a character of another squad change it
     /// (<see cref="SquadManagement"/>).
@@ -139,7 +149,7 @@ public sealed class PlayerSeat
         // living one is.
         if (hadSelection && Faction.Exists && !Selection.Any(c => table.TryResolveNext(c, out int slot) && table.Cold(slot) is { DiedTick: < 0 }))
             for (int i = 0; i < table.HighWater; i++)
-                if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } c && !squads.IsIndependent(c.SquadId))
+                if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } c && Faction.Includes(c) && !squads.IsIndependent(c.SquadId))
                 {
                     Selection.Clear();
                     Selection.Add(new CharacterId(i, table.Next[i].Generation));

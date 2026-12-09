@@ -13,6 +13,7 @@ using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Production;
 
@@ -225,7 +226,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             // ground matter only at or below the minimum, the biome's water usage applies, and the crop match is the biome's unless the farm stands
             // inside a building.
             float fertility = _resources.Value(MachineData.GroundResource, p.X, p.Y, p.Z);
-            if (fertility == 0 && site.Owner != world.Player.Faction) fertility = 0.5f;
+            if (fertility == 0 && !world.Players.IsPlayed(site.Owner)) fertility = 0.5f;
             m.Yield = farm.FertilityFactor(fertility);
             m.Indoors = IsIndoors(data, site);   // the power tick keeps it
             m.CropMatch = _resources.CropMatch(farm, p.X, p.Z, m.Indoors);
@@ -238,7 +239,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         else if (data.Resource != 0)
         {
             m.Yield = IsNatural(site.Id) ? _resources.NodeYield(data.Resource, p) : _resources.Yield(data.Resource, p);
-            if (!IsNatural(site.Id) && m.Yield == 0 && site.Owner != world.Player.Faction) m.Yield = 0.5f;
+            if (!IsNatural(site.Id) && m.Yield == 0 && !world.Players.IsPlayed(site.Owner)) m.Yield = 0.5f;
         }
 
         return m;
@@ -253,7 +254,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var reg = world.Buildings;
         foreach (var site in reg.All)
         {
-            if (site.Owner == world.Player.Faction && site.WallParent is null && world.Machines.Find(site.Id) is null
+            if (world.Players.IsPlayed(site.Owner) && site.WallParent is null && world.Machines.Find(site.Id) is null
                 && Data(site.Record) is { } data)
             {
                 if (site.Complete) Ensure(world, site);
@@ -454,7 +455,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             switch (command)
             {
                 case InspectBuildingCommand inspect:
-                    InspectTownWork(world, inspect.Instance);
+                    InspectTownWork(world, inspect.Instance, world.Players.FactionIndexOf(inspect));
                     break;
                 case OperateOrder order:
                     {
@@ -498,7 +499,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                 case ArrangeMachine arrange when world.Machines.Find(arrange.Site) is { Storage: { } grid, Closed: false }:
                     if (InventoryCommands.Arrange(world, grid, ItemOwner.AtSite(arrange.Site), InventoryArrangeReason.Button)) world.Machines.Touch();
                     break;
-                case ArrangeMachine arrange when world.Player.OpenContainer == arrange.Site
+                case ArrangeMachine arrange when world.Players.SeatOf(arrange)?.OpenContainer == arrange.Site
                     && Meitou.Simulation.Items.GroundBags.Find(world, arrange.Site) is { Contents: { } contents } fixture:
                     string arrangedSection = Meitou.Simulation.Items.GroundBags.IsKey(arrange.Site) ? "backpack_content" : "main";
                     if (InventoryCommands.ArrangeSection(world, contents, arrangedSection, ItemOwner.AtSite(arrange.Site),
@@ -531,7 +532,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                     SetStoragePriority(world, set);
                     break;
                 case IncinerateFurnace burn when world.Machines.Find(burn.Site) is { Data.IsFurnace: true } furnace
-                    && Site(world, burn.Site) is { Complete: true } lit && lit.Owner == world.Player.Faction:
+                    && Site(world, burn.Site) is { Complete: true } lit && lit.Owner == world.Players.FactionIndexOf(burn):
                     Incinerate(furnace);
                     world.Machines.Touch();
                     break;
@@ -1350,7 +1351,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
             // A farm back in a loaded zone after over an hour catches up (Verified, FarmBuilding::loadFromSerialise FUN_1400e3de0).
             if (!UnloadedProduction && world.GameHours - farm.LiveHours > 1)
-                TimeSkip(world, m, (float)(world.GameHours - farm.LiveHours), site.Owner != world.Player.Faction);
+                TimeSkip(world, m, (float)(world.GameHours - farm.LiveHours), !world.Players.IsPlayed(site.Owner));
 
             farm.LiveHours = world.GameHours;
             FarmTick(world, m, dt, WateredFarAway(world, m, site));
@@ -1362,7 +1363,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// treats one there (<c>timeSkip</c> with ignoreWater for a farm the player does not own), so a dry town farm grows while the player is away.
     /// </summary>
     bool WateredFarAway(World world, Machine m, BuildSite site) =>
-        UnloadedProduction && site.Owner != world.Player.Faction && !InActiveZone(world, m);
+        UnloadedProduction && !world.Players.IsPlayed(site.Owner) && !InActiveZone(world, m);
 
     /// <summary>
     /// A machine that takes operators clears its blocked status by itself (Verified, ProductionBuilding::vfunc_28 FUN_14029ad90, when +0x3a9 is
@@ -1472,7 +1473,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         // A rock (an "is foliage" building) becomes the operator's faction's once a player character works it, and joins a player town whose area
         // holds it (Task_OperateMachine slot 1, FUN_14035b430; the town by its radius here).
-        if (cold.Faction == world.Player.Faction && site.Owner != cold.Faction && IsNatural(site.Id))
+        if (world.Players.IsPlayed(cold.Faction) && site.Owner != cold.Faction && IsNatural(site.Id))
         {
             site.Owner = cold.Faction;
             site.Town = NearestOwnTown(world, cold, new Vector2(site.Position.X, site.Position.Z));
@@ -2209,7 +2210,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// A complete player-owned bench counts regardless of its town association.
     /// </summary>
     bool CanResearch(World world, Machine machine) => Site(world, machine.Site) is { Complete: true } site &&
-        site.Owner == world.Player.Faction;
+        world.Players.IsPlayed(site.Owner);
 
     /// <summary>
     /// One operator's work at a research bench (<b>Observed</b>, <c>FUN_14029b8d0</c> and <c>FUN_140836b70</c>): <c>rate x s</c>, x 0.6 for each
@@ -2397,7 +2398,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         foreach (var m in world.Machines.All)
         {
             if (!m.Data.IsResearch || m.Storage is null || Site(world, m.Site) is not { Complete: true } site
-                || site.Owner != world.Player.Faction)
+                || !world.Players.IsPlayed(site.Owner))
                 continue;
 
             if (near is { } z && Meitou.Data.World.WorldLayout.ZoneOf(m.Position.X, m.Position.Z) is var at
@@ -2641,7 +2642,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
 
         var at = table.Next[slot].Position;
         float centre = Vector2.Distance(new Vector2(at.X, at.Z), new Vector2(site.Position.X, site.Position.Z));
-        bool flagged = site.Owner != world.Player.Faction || c.InSomething == Locks.HeldState.Imprisoned
+        bool flagged = !world.Players.SideOwns(c, site.Owner) || c.InSomething == Locks.HeldState.Imprisoned
             || ItemMoveReach.Restricts(_towns, world, fromSite ? site.Position : at);
         bool near = flagged ? InTradingReach(site, at) : centre <= ItemMoveReach.Range;
         if (near) return true;

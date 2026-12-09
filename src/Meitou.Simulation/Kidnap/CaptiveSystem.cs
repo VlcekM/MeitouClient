@@ -903,7 +903,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         var at = table.Next[slot].Position;
         foreach (var f in CagesOf(world, site))
         {
-            if (f.Owner < 0 || f.Owner == world.Player.Faction || !world.Fixtures.CanUse(world, cold, f) || Taken(f.Id))
+            if (f.Owner < 0 || world.Players.Of(f.Owner) is not null || !world.Fixtures.CanUse(world, cold, f) || Taken(f.Id))
                 continue;
 
             if (OccupantSlot(world, f) is not (>= 0 and var s) || Busy(table.IdOf(s))) continue;
@@ -1562,9 +1562,10 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     internal string? CropsToEat(World world, int slot, CharacterCold cold, Blackboard board)
     {
         var town = AiSystem.TownAt(data, world, world.Characters.Next[slot].Position);
-        if (town.PlayerTown <= 0 || world.Player.Faction < 0 || !data.Relations.Contains(cold.Faction)
-                || !AggroSystem.IsEnemy(data.Relations, cold.Faction, world.Player.Faction))
-            return null;
+        if (town.PlayerTown <= 0 || !data.Relations.Contains(cold.Faction)) return null;
+
+        int owner = world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
+        if (owner < 0 || !AggroSystem.IsEnemy(data.Relations, cold.Faction, owner)) return null;
 
         List<string>? farms = null;
         foreach (var m in world.Machines.All)
@@ -1612,8 +1613,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             wc.ActionClip = EatClip;
         }
 
-        world.SystemOf<Crime.CrimeSystem>()?.SetPending(world, w, Crime.CrimeCode.CropTheft, world.Player.Faction, CharacterId.None,
-                Crime.CrimeSystem.MinTimer);
+        world.SystemOf<Crime.CrimeSystem>()?.SetPending(world, w, Crime.CrimeCode.CropTheft, world.Players.OfOrFirst(site.Owner).Index,
+                CharacterId.None, Crime.CrimeSystem.MinTimer);
         if (!Production.ProductionSystem.EatCrop(farm, world.TickSeconds)) return End(world, j, null);
         world.Machines.Touch();
         return true;
@@ -1675,7 +1676,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (!wasDead) DeathObservers.Report(world, c, j.Worker, DeathSite.Eaten);   // the eater's bite killed it
 
         // "{1} has been eaten alive." for the player's own (FUN_140856bc0: of the player's faction, or of a squad that is).
-        if (eaten && world.Player.Includes(cc))
+        if (eaten && world.Players.Includes(cc))
             world.Post(Loc.Tr("{1} has been eaten alive.", world.ShownName(cc, ShownPlace.Notice)));
 
         return wasDead ? eaten : medical.Dead;

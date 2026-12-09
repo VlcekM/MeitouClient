@@ -143,9 +143,9 @@ public sealed partial class ProductionSystem
     /// original's does for a complete building of the player's faction (docs/game/ui-input.md "Building picking and selection"); another faction's
     /// is made by its first worker or order. Serial phases only.
     /// </summary>
-    void InspectTownWork(World world, string? key)
+    void InspectTownWork(World world, string? key, int player)
     {
-        if (key is null || !OwnedByPlayer(world, key)) return;
+        if (key is null || !OwnedByPlayer(world, key, player)) return;
         if (TownBuildingOf(key) is { } found && world.Fixtures.IsDestroyed(found.Building)) return;
 
         TownWork(world, key);
@@ -165,12 +165,11 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Whether the player's faction owns the machine of town building or layout object <paramref name="key"/>: its site's owner once made, else the
-    /// owner <see cref="TownWork"/> or <see cref="PieceWork"/> would give it.
+    /// Whether faction <paramref name="player"/> owns the machine of town building or layout object <paramref name="key"/>: its site's owner once
+    /// made, else the owner <see cref="TownWork"/> or <see cref="PieceWork"/> would give it.
     /// </summary>
-    bool OwnedByPlayer(World world, string key)
+    bool OwnedByPlayer(World world, string key, int player)
     {
-        int player = world.Player.Faction;
         if (player < 0) return false;
         if (TownWorkSite(TownWorkPrefix + key) is { } made) return made.Owner == player;
         if (TownBuildingOf(key) is { } found) return (_towns?.LevelOwnerOf(found.Building, found.Owner) ?? found.Owner) == player;

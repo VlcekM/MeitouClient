@@ -67,14 +67,18 @@ public sealed class Inventory(int width, int height)
     /// <see cref="ContentWeight(bool)"/> with the item on the mouse when it was lifted from this inventory: the original keeps counting a held item in
     /// the section it came from (<c>FUN_140749160</c>), times the worn bag's factor when that is the bag's contents.
     /// </summary>
-    public float ContentWeight(HeldItem? held, bool skipDeath = false)
+    public float ContentWeight(HeldItem? held, bool skipDeath = false) => ContentWeight(skipDeath) + HeldWeight(held, skipDeath);
+
+    /// <summary>
+    /// What <paramref name="held"/> adds to <see cref="ContentWeight(bool)"/>: its weight (times the worn bag's factor when it came out of the bag's
+    /// contents) when it was lifted from this inventory, else nothing.
+    /// </summary>
+    public float HeldWeight(HeldItem? held, bool skipDeath = false)
     {
-        float w = ContentWeight(skipDeath);
-        if (held is null || held.Grid != this || InventoryCommands.IsLimbSection(held.Section) || skipDeath && held.Item.Death)
-            return w;
+        if (held is null || held.Grid != this || InventoryCommands.IsLimbSection(held.Section) || skipDeath && held.Item.Death) return 0;
 
         float factor = held.Section == "backpack_content" ? Backpack?.ContentsFactor ?? 1 : 1;
-        return w + held.Item.WeightOf(skipDeath) * factor;
+        return held.Item.WeightOf(skipDeath) * factor;
     }
 
     /// <summary>

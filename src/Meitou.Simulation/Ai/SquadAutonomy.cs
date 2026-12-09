@@ -83,19 +83,19 @@ public sealed class SquadAutonomy(PopulationData data)
         switch (command)
         {
             case SetSquadAutonomy a:
-                squad = PlayerSquad(world, a.SquadId);
+                squad = PlayerSquad(world, command, a.SquadId);
                 if (squad is not null) Switch(world, squad, a.On, a.Independent, a.Owner);
                 return true;
             case SetSquadHome h:
-                squad = PlayerSquad(world, h.SquadId);
+                squad = PlayerSquad(world, command, h.SquadId);
                 if (squad is not null) GiveHome(world, squad, h.Building);
                 return true;
             case SetSquadWork w:
-                squad = PlayerSquad(world, w.SquadId);
+                squad = PlayerSquad(world, command, w.SquadId);
                 if (squad is not null) squad.AssignedWork = string.IsNullOrEmpty(w.Building) ? null : w.Building;
                 return true;
             case SetSquadConduct c:
-                squad = PlayerSquad(world, c.SquadId);
+                squad = PlayerSquad(world, command, c.SquadId);
                 if (squad is not null) squad.Conduct = c.Conduct & SquadConduct.All;
                 return true;
             default:
@@ -104,12 +104,15 @@ public sealed class SquadAutonomy(PopulationData data)
     }
 
     /// <summary>
-    /// The player's squad with id <paramref name="id"/> (not the squad of the dead); null when there is none.
+    /// The squad with id <paramref name="id"/> (not the squad of the dead) of the faction the seat that gave <paramref name="command"/> plays (the
+    /// game data's player faction for a seat 0 before a game starts); null when there is none.
     /// </summary>
-    Squad? PlayerSquad(World world, int id)
+    Squad? PlayerSquad(World world, SimCommand command, int id)
     {
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
-        return world.Squads.Find(id) is { Dead: false } squad && player >= 0 && squad.Faction == player ? squad : null;
+        if (world.Players.SeatOf(command) is not { } seat) return null;
+
+        int faction = seat.Faction.Exists ? seat.Faction.Index : data.PlayerFaction;
+        return world.Squads.Find(id) is { Dead: false } squad && faction >= 0 && squad.Faction == faction ? squad : null;
     }
 
     /// <summary>

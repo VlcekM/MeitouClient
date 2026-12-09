@@ -172,7 +172,7 @@ public sealed partial class CombatSystem
             High = zone.High,
             Deep = zone.Deep,
             HitsSlaves = Relations is { } rel && rel.Contains(cold.Faction) && cold.Faction != rel.PlayerFaction
-                && !rel.Factions[cold.Faction].AntiSlavery,
+                && world.Players.Of(cold.Faction) is null && !rel.Factions[cold.Faction].AntiSlavery,
         };
         world.Grid.Query(scan.Centre.X, scan.Centre.Y, zone.Deep + scan.Half + RangedTuning.MaxBodyRadius, ref scan, static (int c, ref ZoneScan z) =>
         {

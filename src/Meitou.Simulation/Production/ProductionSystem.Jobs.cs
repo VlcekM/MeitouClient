@@ -10,6 +10,7 @@ using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Perception;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Towns;
 using StorageUse = Meitou.Simulation.Items.StorageUse;
 
 namespace Meitou.Simulation.Production;
@@ -60,7 +61,7 @@ public sealed partial class ProductionSystem
     void GiveOffered(World world, AddJob add, ModJobOffer offer)
     {
         if (world.Buildings.Find(add.Site) is not { Complete: true } site) return;
-        if (!offer.OwnedBy(site.Owner, world.Player.Faction) || !offer.On(site.Record)) return;
+        if (!offer.OwnedBy(site.Owner, world.Players.FactionIndexOf(add)) || !offer.On(site.Record)) return;
 
         var table = world.Characters;
         foreach (var id in world.Ordered(add, add.Characters))
@@ -400,7 +401,7 @@ public sealed partial class ProductionSystem
             // The 242 entry is rebuilt every pass (FUN_14050e5b0): the trip goes on only while no order is queued and its storage still takes
             // something carried.
             if (on == TaskType.DitchAllResources && cold.HaulTo is { } keep && !PlayerOrders.Holds(world, slot) && cold.Inventory is { } held
-                && Site(world, keep) is { Complete: true } keptSite && keptSite.Owner == world.Player.Faction
+                && Site(world, keep) is { Complete: true } keptSite && world.Players.SideOwns(cold, keptSite.Owner)
                 && Ensure(world, keptSite) is { } keptStore && keptStore.Data.IsStorageBuilding && keptStore.Storage is not null
                 && Ditchable(world, cold, held).Any(item => Stores(keptStore, item))
                 && world.StorageRank(cold, keep, StorageUse.Put, DitchRecord(world, cold, held)) != StoragePriority.Forbidden)
@@ -411,7 +412,7 @@ public sealed partial class ProductionSystem
 
         // Sleep and Sit not while holding position (FUN_1402b2b90), carrying someone (+0x348) or selected by the player (FUN_1407f4d20, the
         // interface's selection set; FUN_14050e5b0, Verified).
-        if (Orders.Holding(cold) || !cold.Carrying.IsNone || world.Player.Selection.Contains(table.IdOf(slot))) return null;
+        if (Orders.Holding(cold) || !cold.Carrying.IsNone || world.Players.Selects(table.IdOf(slot))) return null;
         if ((options & SquadAi.Sleep) != 0 && WantsBed(world, _towns, slot, cold) && Beds is not null)
         {
             if (on == TaskType.GoHomeAndGoToBed && cold.OperateSite is { } bed && world.Fixtures.Find(bed) is { } kept
@@ -426,7 +427,7 @@ public sealed partial class ProductionSystem
             if (on == TaskType.SitAround && cold.OperateSite is { } seat && Site(world, seat) is { } kept && Gap(kept.Position, at) <= SeatRange)
                 return (TaskType.SitAround, seat);
 
-            if (NearestSite(world, at, SeatRange, IsSeat, (s, m) => Free(world, cold, s, m)) is { } free) return (TaskType.SitAround, free);
+            if (NearestSite(world, cold, at, SeatRange, IsSeat, (s, m) => Free(world, cold, s, m)) is { } free) return (TaskType.SitAround, free);
         }
 
         return null;
@@ -543,12 +544,11 @@ public sealed partial class ProductionSystem
     {
         if (data is not { } towns) return true;
 
-        int player = world.Player.Faction;
         var town = Ai.AiSystem.StatusTownAt(towns, world, world.Characters.Next[slot].Position, cold.StatusTown);
         if (town.IsNone) return false;
-        if (town.Owner(world, towns) == player) return true;
+        if (world.Players.SideOwns(cold, town.Owner(world, towns))) return true;
 
-        return world.Sight.BuildingOf(slot) is { } building && world.Fixtures.OwnerOf(building) == player;
+        return world.Sight.BuildingOf(slot) is { } building && world.Players.SideOwns(cold, world.Fixtures.OwnerOf(building));
     }
 
     /// <summary>
@@ -611,7 +611,7 @@ public sealed partial class ProductionSystem
     /// the lower site id). <paramref name="kind"/> is a test of the machine alone that <paramref name="ok"/> implies, asked first so the other
     /// machines' sites are not looked up.
     /// </summary>
-    string? NearestSite(World world, Vector3 at, float range, Func<Machine, bool> kind, Func<BuildSite, Machine, bool> ok)
+    string? NearestSite(World world, CharacterCold by, Vector3 at, float range, Func<Machine, bool> kind, Func<BuildSite, Machine, bool> ok)
     {
         string? best = null;
         float bestGap = float.MaxValue;
@@ -619,7 +619,7 @@ public sealed partial class ProductionSystem
         for (int k = 0; k < all.Count; k++)
         {
             var m = all[k];
-            if (!kind(m) || Site(world, m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) continue;
+            if (!kind(m) || Site(world, m.Site) is not { Complete: true } site || !world.Players.SideOwns(by, site.Owner)) continue;
             float gap = Gap(site.Position, at);
             if (gap > range || gap > bestGap || (gap == bestGap && string.CompareOrdinal(m.Site, best) > 0) || !ok(site, m)) continue;
             best = m.Site;
@@ -635,7 +635,7 @@ public sealed partial class ProductionSystem
     /// storage priority, <see cref="World.StorageRank(CharacterCold, string, StorageUse, string?)"/>) is highest; among equals the nearest
     /// (ties: the lower site id). With no priority system every rank is Normal or Forbidden, so it is the nearest that passes.
     /// </summary>
-    string? BestStore(World world, Vector3 at, Func<Machine, bool> kind, Func<BuildSite, Machine, StoragePriority> rank)
+    string? BestStore(World world, CharacterCold by, Vector3 at, Func<Machine, bool> kind, Func<BuildSite, Machine, StoragePriority> rank)
     {
         string? best = null;
         float bestGap = float.MaxValue;
@@ -644,7 +644,7 @@ public sealed partial class ProductionSystem
         for (int k = 0; k < all.Count; k++)
         {
             var m = all[k];
-            if (!kind(m) || Site(world, m.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) continue;
+            if (!kind(m) || Site(world, m.Site) is not { Complete: true } site || !world.Players.SideOwns(by, site.Owner)) continue;
 
             float gap = Gap(site.Position, at);
             bool nearer = gap < bestGap || gap == bestGap && string.CompareOrdinal(m.Site, best) < 0;
@@ -668,7 +668,7 @@ public sealed partial class ProductionSystem
     {
         if (PlayerOrders.Holds(world, slot) || cold.Inventory is not { } carried || !Ditchable(world, cold, carried).Any()) return null;
 
-        return BestStore(world, at, IsStore, Ditches);
+        return BestStore(world, cold, at, IsStore, Ditches);
 
         StoragePriority Ditches(BuildSite s, Machine m) =>
             InFinderRange(s.Position, at) && Gap(s.Position, at) <= range && TakesDitched(world, cold, m)
@@ -838,7 +838,7 @@ public sealed partial class ProductionSystem
                 if (!m.Data.IsStorageBuilding || m.Storage is null || cold.Inventory is not { } inv) return true;
                 if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return false;
                 if (FetchesLoose(world, cold, id)) return false;
-                return LooseFor(world, cold, at, m) is null && HaulSource(world, site, m, inv) is null;
+                return LooseFor(world, cold, at, m) is null && HaulSource(world, cold, site, m, inv) is null;
             default:
                 return true;
         }
@@ -1095,14 +1095,14 @@ public sealed partial class ProductionSystem
     /// The player's complete machine (not a storage) nearest a storage within <see cref="InFinderRange"/> whose output (a bench's:
     /// its finished items) holds items the storage takes and <paramref name="inv"/> has room to carry (ties: the lower site id).
     /// </summary>
-    string? HaulSource(World world, BuildSite storage, Machine store, Inventory inv)
+    string? HaulSource(World world, CharacterCold by, BuildSite storage, Machine store, Inventory inv)
     {
         string? best = null;
         float bestGap = float.MaxValue;
         foreach (var s in world.Machines.All)
         {
             bool holds = s.Output is { Count: > 0 } || s.Craft is { Done.Count: > 0 };
-            if (s.Data.IsStorage || !holds || Site(world, s.Site) is not { Complete: true } site || site.Owner != world.Player.Faction)
+            if (s.Data.IsStorage || !holds || Site(world, s.Site) is not { Complete: true } site || !world.Players.SideOwns(by, site.Owner))
                 continue;
 
             float gap = Gap(site.Position, storage.Position);
@@ -1192,7 +1192,7 @@ public sealed partial class ProductionSystem
         cold.HaulSite = carries
             ? storage.Id
             : cold.Inventory is { } bag
-                ? HaulSource(world, storage, store, bag)
+                ? HaulSource(world, cold, storage, store, bag)
                 : null;
         _sweep = true;
     }

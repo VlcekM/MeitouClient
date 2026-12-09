@@ -8,6 +8,7 @@ using Meitou.Simulation.Construction;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Navigation;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -195,15 +196,15 @@ internal sealed class AssaultGoals(LockSystem locks)
         cold.StatusTown.IsNone ? AiSystem.StatusTownAt(data, world, at, CampaignTown.None) : cold.StatusTown;
 
     /// <summary>
-    /// Desire condition of 270 (<c>FUN_140597a20</c>): non-destroyed, player-owned, non-allied town.
+    /// Desire condition of 270 (<c>FUN_140597a20</c>): non-destroyed, owned by a human faction, non-allied town.
     /// </summary>
     static bool IsHostilePlayerTown(World world, PopulationData data, CharacterCold cold, CampaignTown town)
     {
         if (town.IsNone) return false;
 
         int owner = town.Owner(world, data);
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
-        if (owner < 0 || owner != player) return false;
+        int player = data.PlayerFactionOf(world);
+        if (owner < 0 || owner != player && !world.Players.IsHuman(owner)) return false;
 
         return !(cold.Faction >= 0 && data.Relations.Contains(cold.Faction) && data.Relations.IsAlly(cold.Faction, owner));
     }

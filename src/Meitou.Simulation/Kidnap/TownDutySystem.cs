@@ -587,7 +587,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         if (!HasGates(world, town)) return false;
 
         bool locked = town.Site >= 0 && LockSystem.TownLockedUp(world, data.Sites[town.Site]);
-        return !(locked && cold.Faction == world.Player.Faction);
+        return !(locked && world.Players.IsPlayed(cold.Faction));
     }
 
     /// <summary>
@@ -682,7 +682,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     (string Id, Vector2 Spot)? FoodStore(World world, CharacterCold cold, Vector3 at, CampaignTown town)
     {
-        if (!world.Player.Includes(cold)) return Store(world, at, town, asker: cold);
+        if (!world.Players.Includes(cold)) return Store(world, at, town, asker: cold);
 
         bool animal = cold.Medical is { HasStatsObject: false };
         return Store(world, at, town, owner: cold.Faction, animal: animal, race: cold.Race, asker: cold);
@@ -693,7 +693,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// (<see cref="TakeFits"/>), anyone else's on <see cref="FoodFits"/>.
     /// </summary>
     bool FoodRoom(World world, string storeId, CharacterCold cold) =>
-        world.Player.Includes(cold) ? TakeFits(world, storeId, cold) : FoodFits(world, storeId, cold);
+        world.Players.Includes(cold) ? TakeFits(world, storeId, cold) : FoodFits(world, storeId, cold);
 
     /// <summary>
     /// 131's pick: the nearest store with food of the target or current town not of the looter's faction (<see cref="Store"/>), and room for a
@@ -706,6 +706,19 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
         bool room = StoreInventory(world, id)?.Items.FirstOrDefault() is { } first && cold.Inventory?.HasRoomFor(first) == true;
         return (id, spot, 1, room, false);
+    }
+
+    /// <summary>
+    /// Whether a human faction owns property (a building) in the town at <paramref name="site"/>: where "the player lives" for 243's desire.
+    /// </summary>
+    static bool HumanOwnsPropertyIn(World world, int site)
+    {
+        foreach (var faction in world.Players.Factions)
+        {
+            if (world.Fixtures.OwnsPropertyIn(site, faction.Index)) return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -722,8 +735,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var town = AiSystem.TownAt(data, world, at);
         if (town.IsNone) return 0;
 
-        int owner = town.Owner(world, data), player = world.Player.Faction;
-        if (owner != c.Faction && owner != player && !world.Fixtures.OwnsPropertyIn(town.Site, player)) return 0;
+        int owner = town.Owner(world, data);
+        if (owner != c.Faction && !world.Players.IsPlayed(owner) && !HumanOwnsPropertyIn(world, town.Site)) return 0;
 
         if (AiSystem.Occupied(world, town) && SensesEnemy(world, slot, c))
         {

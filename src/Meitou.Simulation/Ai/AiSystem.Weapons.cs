@@ -2,6 +2,7 @@ using Meitou.Data.Fcs;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Ai;
 
@@ -26,7 +27,7 @@ public sealed partial class AiSystem
     /// </summary>
     internal bool DrawFromInventory(World world, CharacterCold cold, bool ranged)
     {
-        if (cold.Inventory is not { } inventory || world.Player.Includes(cold)) return false;
+        if (cold.Inventory is not { } inventory || world.Players.OfCharacter(cold) is not null) return false;
         var kind = ranged ? FcsRecordType.Crossbow : FcsRecordType.Weapon;
         if (FirstOfKind(inventory, inventory, kind) is not var (owner, item)) return false;
         owner.Items.Remove(item);

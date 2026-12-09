@@ -6,6 +6,7 @@ using Meitou.Simulation.Crime;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -232,7 +233,7 @@ public sealed partial class LockSystem
         world.Fixtures.NoteHeld(world, prisoner, HeldCause.Released, releaser);
 
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        if (faction == world.Player.Faction && world.FreedSlaveFix && world.Characters.Cold(p) is { IsPlayer: false, SlaveState: 1 } slave)
+        if (world.Players.IsPlayed(faction) && world.FreedSlaveFix && world.Characters.Cold(p) is { IsPlayer: false, SlaveState: 1 } slave)
             StayFree(world, talk, prisoner, slave);
 
         // The release message goes with Create_Character on the interface, for a player-faction prisoner with no slave state.
@@ -247,11 +248,11 @@ public sealed partial class LockSystem
 
         if (books)
             world.Defer(new Dialogue.DialogueEvent(releaser, prisoner, PrisonerFreeToGo) { Tick = world.Tick + 1 });
-        else if (faction == world.Player.Faction)
+        else if (world.Players.IsPlayed(faction))
             world.Defer(new Dialogue.DialogueEvent(prisoner, releaser, UnlockMyCageOrShackles) { Tick = world.Tick + 1 });
 
         // In those two cases the prisoner is also ordered 133 (queue cleared); the hold is cleared already, so its leave finds no cage.
-        if (books || faction == world.Player.Faction) FreedPrisoner.Give(world, p);
+        if (books || world.Players.IsPlayed(faction)) FreedPrisoner.Give(world, p);
 
         return true;
     }

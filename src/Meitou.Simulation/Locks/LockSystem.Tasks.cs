@@ -3,6 +3,7 @@ using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -257,7 +258,7 @@ public sealed partial class LockSystem : ITaskOwner, ITaskHandler, IOrderOwner
         walker.PickingLock = null;
         walker.DoorJob = null;
         walker.DoorWalk = null;
-        if (door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && door.Owner != world.Player.Faction)
+        if (door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && !world.Players.SideOwns(walker, door.Owner))
         {
             if (pick) walker.PickingLock = door.Id;
         }

@@ -257,7 +257,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void RefreshStates(World world)
     {
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : _data.PlayerFaction;
+        int player = _data.PlayerFactionOf(world);
         _live.Refresh(world.Uniques, player, world.ModStatesOrNull, world.Variables);
     }
 
@@ -469,14 +469,52 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void Discover(World world)
     {
+        foreach (var player in world.Players.Factions) Discover(world, player);
+    }
+
+    /// <summary>
+    /// <see cref="Discover(World)"/> for what faction <paramref name="player"/>'s characters find (the camera focus counts for the
+    /// first player's only).
+    /// </summary>
+    void Discover(World world, PlayerFaction player)
+    {
         // Not during the new game's character creation: the original's "Discovered" messages come after CONFIRM (its world waits for the editor).
-        if (!world.Player.Exists || world.Player.InCreation) return;
+        if (!player.Exists || player.InCreation) return;
+
+        GatherViewers(world, player);
+        DiscoverTowns(world, player);
+        DiscoverNests(world, player);
+
+        // A camp known from a save gets its place once its nest has loaded (never when the wild layout gives that site another nest).
+        foreach (var camp in player.Camps)
+        {
+            if (camp.Position is null && camp.Site >= 0 && camp.Site < _wildCentres.Length && WildSites[camp.Site].Nest?.Id == camp.TownId
+                && _wildCentres[camp.Site] is { } c)
+                player.KnowCamp(camp with { Position = new Vector3(c.X, 0, c.Y) }, TownKnowledge.None);
+        }
+    }
+
+    /// <summary>
+    /// Fills <see cref="_viewers"/> with where faction <paramref name="player"/>'s characters stand, and the camera focus for the first player's.
+    /// </summary>
+    void GatherViewers(World world, PlayerFaction player)
+    {
         var prev = world.Characters.Previous;
-        var player = world.Player;
         _viewers.Clear();
         for (int i = 0; i < prev.Length; i++)
-            if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true }) _viewers.Add(Viewer(prev[i].Position));
-        AddFocusViewer(world);
+        {
+            if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) == player)
+                _viewers.Add(Viewer(prev[i].Position));
+        }
+
+        if (player == world.Players.Factions[0]) AddFocusViewer(world);
+    }
+
+    /// <summary>
+    /// The towns <paramref name="player"/>'s viewers discover and explore, their faction met (<see cref="Discover(World)"/>).
+    /// </summary>
+    void DiscoverTowns(World world, PlayerFaction player)
+    {
         foreach (var site in _data.Sites)
         {
             if (site.Town.Type is TownType.NestMarker) continue;   // the original skips only type 8
@@ -492,7 +530,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (d2 < far * far && player.Know(site.Index, TownKnowledge.Discovered) && site.Town.Type != TownType.Nest)
                 world.Post(Loc.Tr("Discovered {1}", site.Town.ShownName(unexplored: site.Town.UnexploredName.Length > 0)));
         }
+    }
 
+    /// <summary>
+    /// The nests <paramref name="player"/>'s viewers discover and explore (<see cref="Discover(World)"/>).
+    /// </summary>
+    void DiscoverNests(World world, PlayerFaction player)
+    {
         var wild = WildSites;
         for (int w = 0; w < wild.Count && w < _wildCentres.Length; w++)
         {
@@ -508,14 +552,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
             player.KnowCamp(new CampView(w, nest.Id, nest.Name, faction?.Id ?? nest.Faction ?? "", faction?.NotReal ?? false,
                 new Vector3(centre.X, 0, centre.Y), flags), flags);
-        }
-
-        // A camp known from a save gets its place once its nest has loaded (never when the wild layout gives that site another nest).
-        foreach (var camp in player.Camps)
-        {
-            if (camp.Position is null && camp.Site >= 0 && camp.Site < _wildCentres.Length && WildSites[camp.Site].Nest?.Id == camp.TownId
-                && _wildCentres[camp.Site] is { } c)
-                player.KnowCamp(camp with { Position = new Vector3(c.X, 0, c.Y) }, TownKnowledge.None);
         }
     }
 
@@ -573,7 +609,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void MeetFactions(World world)
     {
-        if (!world.Player.Exists || world.Player.InCreation) return;
+        if (!world.Player.Exists) return;
+
         var table = world.Characters;
         var prev = table.Previous;
         _fights ??= world.Systems.OfType<Combat.CombatSystem>().FirstOrDefault();
@@ -582,6 +619,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         for (int i = (int)(world.Tick % every); i < prev.Length; i += every)
         {
             if (!prev[i].Alive || table.Cold(i) is not { } cold || !MeetsFactions(cold)) continue;
+            if (world.Players.OfCharacter(cold) is not { InCreation: false } side) continue;
+
             var at = new Vector2(prev[i].Position.X, prev[i].Position.Z);
             float range = (_locks?.Regions?.CodeAt(prev[i].Position) > 0
                 ? SightMap.IndoorSight * WeatherSystem.SightFactor(cold)
@@ -597,12 +636,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             {
                 if (j != i && prev[j].Alive && Vector2.DistanceSquared(at, new(prev[j].Position.X, prev[j].Position.Z)) < range * range
                     && table.Cold(j) is { } other)
-                    world.Player.Meet(other.Faction);
+                    side.Meet(other.Faction);
             }
 
             if (_fights?.StateOf(new CharacterId(i, prev[i].Generation)) is { TargetSlot: >= 0 and var t } fight && t < prev.Length && prev[t].Alive
                 && prev[t].Generation == fight.TargetGeneration && table.Cold(t) is { } target)
-                world.Player.Meet(target.Faction);
+                side.Meet(target.Faction);
         }
     }
 
@@ -660,10 +699,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         // A platoon of the player's faction asks for the box round its place as a player character does, unloaded (FUN_1407ebf30) or loaded
         // (FUN_1404ffad0, both call FUN_140a0f640), so it is made and stays active.
-        if (world.Platoons.Count > 0 && PlayerFactionOf(world) is >= 0 and var player)
+        if (world.Platoons.Count > 0 && _data.PlayerFactionOf(world) >= 0)
         {
             foreach (var p in world.Platoons.All)
-                if (p.Faction == player) ZoneActivation.AddZonesAround(new Vector3(p.Position.X, 0, p.Position.Y), ring, _boxZones);
+            {
+                if (_data.IsPlayerFaction(world, p.Faction))
+                    ZoneActivation.AddZonesAround(new Vector3(p.Position.X, 0, p.Position.Y), ring, _boxZones);
+            }
         }
 
         foreach (var zone in _boxZones) Ask(zone, boxUntil);
@@ -895,9 +937,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         // Taken here, not on the build thread: the buildings the player owns house no residents, nor does a town of the player's faction but a
         // code mod's guests (docs/game/factions-squads-towns.md "Town residents").
-        int player = PlayerFactionOf(world);
-        var owned = world.Fixtures.PlayerOwnedIn(_data, site.Index, player);
-        var admit = _data.ResidentAdmit(site.Index, player);
+        var owned = _data.PlayerOwnedIn(world, site.Index);
+        var admit = _data.ResidentAdmit(site.Index, _data.PlayerFactionAt(world, site.Index));
         if (_work is null)
         {
             CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit), state);
@@ -981,7 +1022,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Whether <paramref name="site"/> belongs to the player's faction (the original never replaces such a town).
     /// </summary>
     bool PlayersTown(World world, TownSite site) =>
-        site.Index < _data.SiteFactions.Count && _data.SiteFactions[site.Index] is >= 0 and var f && f == PlayerFactionOf(world);
+        site.Index < _data.SiteFactions.Count && _data.SiteFactions[site.Index] is >= 0 and var f && _data.IsPlayerFaction(world, f);
 
     /// <summary>
     /// Puts <paramref name="version"/> in the town's place (null: back to its own record; the record itself, as an override naming its own TOWN
@@ -2181,7 +2222,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 if (e.State != UniqueState.Imprisoned)
                 {
                     uniques.Captured(recordId,
-                        cold.InWhat is { } cage && world.Fixtures.Find(cage) is { } f && f.Owner >= 0 && f.Owner == playerFaction);
+                        cold.InWhat is { } cage && world.Fixtures.Find(cage) is { } f && f.Owner >= 0 && world.Players.IsPlayed(f.Owner));
                 }
             }
             else if (!cold.CarriedBy.IsNone && table.TryResolveNext(cold.CarriedBy, out int carrierSlot) && table.Cold(carrierSlot) is { } carrier)
@@ -2206,7 +2247,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     internal bool FreeAgain(World world, CharacterCold cold, Vector3 at, int playerFaction)
     {
-        if (playerFaction >= 0 && cold.Faction == playerFaction) return true;
+        if (playerFaction >= 0 && (cold.Faction == playerFaction || world.Players.Of(cold.Faction) is not null)) return true;
         var town = Ai.AiSystem.TownAt(_data, world, at);
         if (town.IsNone) return false;
         int owner = town.Owner(world, _data);

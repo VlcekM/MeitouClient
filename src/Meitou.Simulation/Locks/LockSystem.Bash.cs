@@ -452,7 +452,7 @@ public sealed partial class LockSystem
     {
         var c = world.Characters.Cold(s)!;
         var at = world.Characters.Next[s].Position;
-        if (!order && SquadAutonomy.KeepsPlayerLocks(c) && world.Fixtures.OwnsBuilding(building, world.Player.Faction))
+        if (!order && SquadAutonomy.KeepsPlayerLocks(c) && world.Fixtures.OwnedByHuman(world, building))
             return DoorWayKind.None;
 
         if (world.Sight.BuildingOf(s) == building) return WayOut(world, c, building, at);

@@ -50,7 +50,7 @@ public sealed partial class DialogueSystem
             _interrupts[me] = interrupt;
             world.DialogueLines.Line(world, "interrupt", $"{EventLog.Who(world, me)}: next talk opens {interrupt}");
         }
-        RunRelationChanges(world, line, me);
+        RunRelationChanges(world, line, me, PlayerSide(world, c));
         CrowdTrigger(world, c, line, me);
         var target = c.Player;
         var tc = Cold(world, target);
@@ -72,16 +72,16 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// The line's <c>change relations</c>: each listed faction's relation with the player's faction changed by the amount, and the change posted;
-    /// <paramref name="speaker"/> is the line's NPC-side speaker.
+    /// The line's <c>change relations</c>: each listed faction's relation with the player's faction (the conversation's, <paramref name="player"/>)
+    /// changed by the amount, and the change posted; <paramref name="speaker"/> is the line's NPC-side speaker.
     /// </summary>
-    void RunRelationChanges(World world, DialogueNode line, CharacterId speaker)
+    void RunRelationChanges(World world, DialogueNode line, CharacterId speaker, PlayerFaction player)
     {
         foreach (var (factionId, amount) in line.ChangeRelations)
         {
             int f = _data.Relations.IndexOf(factionId);
-            if (f < 0 || amount == 0 || world.Player.Faction < 0) continue;
-            ChangeRelation(world, f, world.Player.Faction, amount, new(RelationCauseType.Dialogue, speaker));
+            if (f < 0 || amount == 0 || !player.Exists) continue;
+            ChangeRelation(world, f, player.Index, amount, new(RelationCauseType.Dialogue, speaker));
             string name = World.ShownName(_data.Factions[f]);
             world.Post(amount > 0
                 ? Loc.Tr("Relations with {1} improved by {2}", name, amount)
@@ -153,7 +153,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     static void RunAiChanges(World world, DialogueNode line, CharacterCold? mc, CharacterId target)
     {
-        if (mc is not { SquadId: >= 0 } || mc.Faction == world.Player.Faction || mc.IsPlayer) return;
+        if (mc is not { SquadId: >= 0 } || world.Players.IsHumanSide(mc)) return;
         if (line.ChangeAi is { } package) world.Defer(new ChangeAi(mc.SquadId, package) { Tick = world.Tick + 1 });
         if (line.AiContract is { } contract)
             world.Defer(new StartContract(mc.SquadId, contract.Package, contract.Hours, target.IsNone ? null : target) { Tick = world.Tick + 1 });
@@ -286,8 +286,8 @@ public sealed partial class DialogueSystem
 
         long Balance() => tc is null
             ? 0
-            : tc.IsPlayer || tc.Faction == world.Player.Faction
-                ? world.Player.Money
+            : world.Players.IsHumanSide(tc)
+                ? world.Players.OfOrFirst(tc).Money
                 : world.Squads.Find(tc.SquadId)?.Money ?? 0;
     }
 
@@ -447,7 +447,7 @@ public sealed partial class DialogueSystem
                 world.Characters.Next[runner].Mode = SpeedMode.Free;
                 break;
             case DialogueActions.SeparateToMyOwnSquad when mc is not null:
-                Separate(world, mc.IsPlayer || mc.Faction == world.Player.Faction ? target : me);
+                Separate(world, world.Players.IsHumanSide(mc) ? target : me);
                 break;
             case DialogueActions.SummonMySquad:
                 Summon(world, me);
@@ -507,7 +507,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     void TalkToLeader(World world, Conversation c, CharacterCold mc, CharacterId target, CharacterCold tc)
     {
-        if ((tc.Faction != world.Player.Faction && !tc.IsPlayer) || mc.SquadId < 0) return;
+        if (!world.Players.IsHumanSide(tc) || mc.SquadId < 0) return;
         if (world.Squads.Find(mc.SquadId) is not { Leader: { IsNone: false } leader }) return;
 
         string who = $"{EventLog.Who(world, leader)} to {EventLog.Who(world, target)}";
@@ -549,7 +549,11 @@ public sealed partial class DialogueSystem
     /// </summary>
     static void Pay(World world, CharacterCold who, long amount)
     {
-        if (who.IsPlayer || who.Faction == world.Player.Faction) world.Player.Money = Math.Max(0, world.Player.Money + amount);
+        if (world.Players.IsHumanSide(who))
+        {
+            var purse = world.Players.OfOrFirst(who);
+            purse.Money = Math.Max(0, purse.Money + amount);
+        }
         else if (who.SquadId >= 0 && world.Squads.Find(who.SquadId) is { } squad) squad.Money = Math.Max(0, squad.Money + amount);
     }
 
@@ -565,7 +569,7 @@ public sealed partial class DialogueSystem
         if (mc is null || !table.TryResolveNext(target, out _) || !table.TryResolveNext(me, out int s)) return;
 
         StopSpeaker(world, me);
-        if ((mc.IsPlayer || mc.Faction == world.Player.Faction) && PlayerOrders.Holds(world, s)) return;
+        if (world.Players.IsHumanSide(mc) && PlayerOrders.Holds(world, s)) return;
 
         Order(world, me, nearHome ? TaskType.DefeatSquadLimitChaseRange : TaskType.DefeatSquad, target);
     }
@@ -846,9 +850,10 @@ public sealed partial class DialogueSystem
                 if (showing) swapped = World.ShownName(_data.Factions[o.Faction]);
                 return _data.Factions[o.Faction].Name;
             default:
-                if (!_data.Relations.Contains(world.Player.Faction)) return "";
-                if (showing) swapped = World.ShownName(_data.Factions[world.Player.Faction]);
-                return _data.Factions[world.Player.Faction].Name;
+                int player = world.Players.OfOrFirst(Cold(world, other)).Index;
+                if (!_data.Relations.Contains(player)) return "";
+                if (showing) swapped = World.ShownName(_data.Factions[player]);
+                return _data.Factions[player].Name;
         }
     }
 

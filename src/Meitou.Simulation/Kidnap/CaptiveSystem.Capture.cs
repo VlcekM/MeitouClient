@@ -508,7 +508,7 @@ public sealed partial class CaptiveSystem
         if (cc.SlaveState != 0 || cc.Bounties?.AmountFor(-1) > 0 || cc.SquadId < 0 || world.Squads.Find(cc.SquadId) is not { } squad)
             return;
 
-        bool enslaves = squad.Faction == world.Player.Faction || (uint)squad.Faction < (uint)data.Factions.Count
+        bool enslaves = world.Players.IsPlayed(squad.Faction) || (uint)squad.Faction < (uint)data.Factions.Count
                 && data.Factions[squad.Faction].AntiSlavery;
         if (enslaves)
         {

@@ -52,7 +52,7 @@ public sealed partial class DialogueSystem
         // One memory lookup each way (A's squad on B, B's on A) for all the tag tests.
         var (ab, abEntry) = Memory.Read(world, ac.SquadId, b);
         if (Has(ab, MemoryTag.TempEnemy)) return false;
-        if (ac.IsPlayer || ac.Faction == world.Player.Faction)
+        if (world.Players.IsHumanSide(ac))
         {
             var (ba, _) = Memory.Read(world, bc.SquadId, a);
             if (Has(ba, MemoryTag.TempEnemy)) return false;
@@ -217,7 +217,7 @@ public sealed partial class DialogueSystem
         var (ida, idb) = (table.IdOf(a), table.IdOf(b));
         var (ab, _) = Memory.Read(world, ac.SquadId, idb);
         if (Has(ab, MemoryTag.TempEnemy)
-            || (ac.IsPlayer || ac.Faction == world.Player.Faction) && Has(Memory.Read(world, bc.SquadId, ida).Short, MemoryTag.TempEnemy))
+            || world.Players.IsHumanSide(ac) && Has(Memory.Read(world, bc.SquadId, ida).Short, MemoryTag.TempEnemy))
         {
             return 1;
         }
@@ -387,8 +387,8 @@ public sealed partial class DialogueSystem
         Squad squad;
         if (c.IsPlayer)
         {
-            squad = SquadManagement.NewSquad(world, _data.Db, at,
-                _data.Relations.Contains(c.Faction) && _data.Factions[c.Faction].Name is { Length: > 0 } f ? f : "Nameless");
+            var faction = world.Players.OfOrFirst(c);
+            squad = SquadManagement.NewSquad(world, faction, _data.Db, at, SquadManagement.FactionName(faction, _data));
         }
         else
         {

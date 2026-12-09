@@ -752,7 +752,7 @@ public sealed partial class FixtureRegistry
         {
             Restore(StateKeys.Of(state), b.Key, list, level: false);
             ReadRecord(b.Key, state);
-            if (owner >= 0 && owner == world.Player.Faction && state.Bools.TryGetValue("is public day", out bool open))
+            if (world.Players.IsHuman(owner) && state.Bools.TryGetValue("is public day", out bool open))
                 _publicFlags[b.Key] = open;
         }
         else if (b.LevelState is { } levelState)
@@ -2000,8 +2000,7 @@ public sealed partial class FixtureRegistry
 
         var p = world.Characters.Next[slot].Position;
         var at = new Vector2(p.X, p.Z);
-        int player = world.Player.Faction;
-        return FindBed(world, slot, relations, skip, f => f.Owner >= 0 && f.Owner == player || OutOfTownlessReach(at, c.Faction, relations, f));
+        return FindBed(world, slot, relations, skip, f => world.Players.IsHuman(f.Owner) || OutOfTownlessReach(at, c.Faction, relations, f));
     }
 
     /// <summary>
@@ -2350,7 +2349,7 @@ public sealed partial class FixtureRegistry
 
         // The release leaves slavery as it is (FUN_1403570a0 never sets the slave state; bail and buy-free clear it themselves, Verified); a releaser
         // that is not the player's takes a slave over (FUN_14032e430: the owner changes, the state stays).
-        if (releaserFaction >= 0 && releaserFaction != world.Player.Faction && c.SlaveState != 0)
+        if (releaserFaction >= 0 && !world.Players.IsHuman(releaserFaction) && c.SlaveState != 0)
             c.SlaveOwner = releaserFaction;
 
         if (jailer && c.IsPlayer && c.SlaveState == 0)
@@ -2658,7 +2657,7 @@ public sealed partial class FixtureRegistry
     static void SetSlave(World world, CharacterCold c, byte state, int owner)
     {
         byte before = c.SlaveState;
-        if (c.SlaveState == 0 && state == 1 && world.Player.Includes(c))
+        if (c.SlaveState == 0 && state == 1 && world.Players.OfCharacter(c) is not null)
             world.Post(Loc.Tr("{1} has been enslaved", world.ShownName(c, ShownPlace.Notice)));
 
         if (state == 2) c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;

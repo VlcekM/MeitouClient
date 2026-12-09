@@ -1,6 +1,7 @@
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Construction;
 
@@ -258,11 +259,11 @@ public sealed class ResearchState
     /// </summary>
     public BuildingUpgrade Upgrade(string building) => Upgrades.GetValueOrDefault(building, BuildingUpgrade.None);
     /// <summary>
-    /// The upgrade of a building owned by <paramref name="owner"/>: only the player's buildings have one, others the default (<b>Verified</b>,
-    /// <c>FUN_14082ec70</c>).
+    /// The upgrade of a building owned by <paramref name="owner"/>: only a human faction's buildings have one (all share this one research
+    /// state), others the default (<b>Verified</b>, <c>FUN_14082ec70</c>).
     /// </summary>
     public BuildingUpgrade Upgrade(World world, string building, int owner) =>
-        owner >= 0 && owner == world.Player.Faction ? Upgrade(building) : BuildingUpgrade.None;
+        world.Players.IsHuman(owner) ? Upgrade(building) : BuildingUpgrade.None;
 
     /// <summary>
     /// The crafts the finished research unlocks (kind and record; a weapon type or model by its own id).

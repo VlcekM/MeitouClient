@@ -1,6 +1,7 @@
 using Meitou.Data.Gameplay;
 using Meitou.Data.World;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -58,7 +59,7 @@ public sealed partial class FixtureRegistry
     public void ApplyTownRuins(World world, PopulationData data, int site)
     {
         var town = data.Sites[site];
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         HashSet<string> own = [.. town.Buildings.Where(b => b.Zone == town.Zone && !IsPlayers(data, site, b, player)).Select(b => b.Key)];
         RelayTown(world, data, site,
                 own.Where(key => Saved?.GetValueOrDefault(key)?.Strings.ContainsKey(ResidentRuins.InteriorKey) != true).ToHashSet());
@@ -76,7 +77,7 @@ public sealed partial class FixtureRegistry
         int factionIndex = data.FactionOfSite(site);
         var faction = factionIndex >= 0 ? data.Factions[factionIndex] : null;
         string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, PlayerOwnedIn(data, site, player),
             data.ResidentAdmit(site, player));
         foreach (var b in town.Buildings.ToList())
@@ -102,7 +103,7 @@ public sealed partial class FixtureRegistry
     public void RuinsFromSave(World world, PopulationData data)
     {
         if (Saved is null) return;
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         foreach (var site in data.Sites)
         {
             foreach (var b in site.Buildings)

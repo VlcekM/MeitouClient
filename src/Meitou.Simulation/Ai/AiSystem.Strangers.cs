@@ -59,9 +59,13 @@ public sealed partial class AiSystem
         /// </summary>
         public string Home;
         /// <summary>
-        /// The scanning character's slot, its faction and the player's faction.
+        /// The scanning character's slot, its faction, and the faction a human plays that it is of (-1: none).
         /// </summary>
-        public int Self, Faction, Player;
+        public int Self, Faction, Side;
+        /// <summary>
+        /// Whether a game has started, so player characters can be strangers.
+        /// </summary>
+        public bool Started;
         /// <summary>
         /// The outdoor reach of the scan.
         /// </summary>
@@ -70,6 +74,18 @@ public sealed partial class AiSystem
         /// Whether a stranger was found.
         /// </summary>
         public bool Found;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a player character that is a stranger to the resident: any to a resident no human plays, only another human
+    /// faction's to one that is (<see cref="StrangerScan.Side"/>), none before a game starts.
+    /// </summary>
+    static bool PlayerStranger(ref StrangerScan st, CharacterCold c)
+    {
+        if (!st.Started || !c.IsPlayer) return false;
+        if (st.Side < 0) return true;
+
+        return c.Faction != st.Side && st.World.Players.Of(c.Faction) is not null;
     }
 
     /// <summary>
@@ -96,7 +112,8 @@ public sealed partial class AiSystem
             Home = home.Key,
             Self = slot,
             Faction = me.Faction,
-            Player = me.Faction == world.Player.Faction ? -1 : world.Player.Faction,
+            Side = world.Players.Of(me.Faction)?.Index ?? -1,
+            Started = world.Player.Exists,
             Outdoor = AggroSystem.RangeOf(me, AggroSystem.OutdoorSight),
         };
         world.Grid.Query(home.Position.X, home.Position.Z, reach * 1.5f, ref scan, static (int other, ref StrangerScan st) =>
@@ -116,7 +133,7 @@ public sealed partial class AiSystem
             // The sense tag NEUTRAL; the tag mask also leaves out the law enforcement and military classes (bit 7) and the dead (bit 4).
             bool neutral = c.NpcClass is not (FundamentalType.LawEnforcement or FundamentalType.Military) && st.Relations.Contains(c.Faction)
                 && !st.Relations.IsAlly(st.Faction, c.Faction) && !AggroSystem.IsEnemy(st.Relations, st.Faction, c.Faction);
-            if (!neutral && !(st.Player >= 0 && c.IsPlayer)) return;
+            if (!neutral && !PlayerStranger(ref st, c)) return;
 
             // A sneaker (not in a fight) counts only when sensed: the resident's sight test stands in for its sense entry.
             if ((c.Orders & CharacterOrders.Sneak) != 0 && !c.InCombat

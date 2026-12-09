@@ -8,6 +8,7 @@ using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -154,6 +155,19 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public bool OwnsBuilding(string building, int faction) => faction >= 0 &&
         (_properties.TryGetValue(building, out var p) ? p.Owner == faction : OfBuilding(building).Any(f => f.Owner == faction));
+
+    /// <summary>
+    /// Whether a human faction owns the building (<see cref="OwnsBuilding"/>), other than <paramref name="except"/> (none by default).
+    /// </summary>
+    internal bool OwnedByHuman(World world, string building, int except = -1)
+    {
+        foreach (var human in world.Players.Factions)
+        {
+            if (human.Index != except && OwnsBuilding(building, human.Index)) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// The building keys of the properties <paramref name="faction"/> owns, in registration order (deterministic, unlike
@@ -316,29 +330,30 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public void Buy(World world, BuyBuilding order)
     {
-        if (SalePrice(order.Building, world.Player.Faction) is not { } price || price != order.Price) return;
-        if (world.Player.Money < price)
+        if (world.Players.SeatOf(order)?.Faction is not { } buyer) return;
+        if (SalePrice(order.Building, buyer.Index) is not { } price || price != order.Price) return;
+        if (buyer.Money < price)
         {
             world.Post(Loc.Tr("You can't afford that."));
             return;
         }
 
-        world.Player.Money -= price;
-        Purchase(world, _properties[order.Building]);
+        buyer.Money -= price;
+        Purchase(world, _properties[order.Building], buyer.Index);
     }
 
     /// <summary>
-    /// The purchase's change, paid or not: the house becomes the player's (<see cref="TakeOver"/>), is emptied, loses its residents' camp, and the
-    /// squads living in it move out.
+    /// The purchase's change, paid or not: the house becomes <paramref name="faction"/>'s (<see cref="TakeOver"/>), is emptied, loses its residents'
+    /// camp, and the squads living in it move out.
     /// </summary>
-    void Purchase(World world, Property p)
+    void Purchase(World world, Property p, int faction)
     {
         string key = p.Building.Key;
         bool ruin = IsDestroyed(p.Building);
         p.Purchased = true;
         _resetBuildings.Remove(key);
         _rebuilt.Remove(key);
-        TakeOver(world, p);
+        TakeOver(world, p, faction);
 
         world.ItemSlots.EmptyBuilding(world, p.Building);
         EmptyInterior(world, key, spill: false);
@@ -354,15 +369,16 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public bool TakeOverBuilding(World world, string building)
     {
-        if (world.Characters.Phase == TablePhase.Parallel || TakeableProperty(world, building) is not { } p) return false;
+        int faction = world.Player.Faction;   // a code mod's call is the first player's
+        if (world.Characters.Phase == TablePhase.Parallel || TakeableProperty(world, building, faction) is not { } p) return false;
         if (IsDestroyed(p.Building))
         {
-            Purchase(world, p);
+            Purchase(world, p, faction);
             return true;
         }
 
         p.TakenOver = true;
-        TakeOver(world, p);
+        TakeOver(world, p, faction);
 
         world.ItemSlots.TransferBuilding(world, p.Building, p.Owner);
         ClearCamp(world, p, ruin: false);
@@ -375,9 +391,8 @@ public sealed partial class FixtureRegistry
     /// The property <see cref="TakeOverBuilding"/> takes: the building's, else one made now for a standing building of a registered town that is no
     /// gate or wall; null when there is none or the player has it already.
     /// </summary>
-    Property? TakeableProperty(World world, string building)
+    Property? TakeableProperty(World world, string building, int player)
     {
-        int player = world.Player.Faction;
         if (player < 0) return null;
         if (_properties.TryGetValue(building, out var known)) return known.Taken || known.Owner == player ? null : known;
         if (RegisteredBuilding(world, building) is not var (data, site, b) || IsDestroyed(b) || OwnsBuilding(building, player)) return null;
@@ -422,10 +437,10 @@ public sealed partial class FixtureRegistry
     /// <summary>
     /// The bought or taken-over building's owner, fixtures and public flag become the player's; a ruin becomes the player's construction site.
     /// </summary>
-    void TakeOver(World world, Property p)
+    void TakeOver(World world, Property p, int faction)
     {
         string key = p.Building.Key;
-        p.Owner = world.Player.Faction;
+        p.Owner = faction;
         bool ruin = IsDestroyed(p.Building);
         _ownedProperties = null;
         foreach (var f in OfBuilding(key)) f.Owner = p.Owner;
@@ -449,7 +464,7 @@ public sealed partial class FixtureRegistry
     public void TownReplaced(World world, PopulationData data, int site)
     {
         var town = data.Sites[site];
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         var reset = town.Buildings
             .Where(b => b.Zone == town.Zone && !IsPlayers(data, site, b, player))
             .Select(b => b.Key)
@@ -480,7 +495,7 @@ public sealed partial class FixtureRegistry
         int factionIndex = data.FactionOfSite(site);
         var faction = factionIndex >= 0 ? data.Factions[factionIndex] : null;
         string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         var players = PlayerOwnedIn(data, site, player);
         var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, players, data.ResidentAdmit(site, player));
         return homes.Keys
@@ -513,7 +528,7 @@ public sealed partial class FixtureRegistry
     {
         var town = data.Sites[site];
         int townFaction = data.FactionOfSite(site);
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         foreach (var b in town.Buildings)
         {
             if (reset.Contains(b.Key))
@@ -711,7 +726,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void RegisterTownConstruction(World world, Property p, bool? ruin = null)
     {
-        if (p.Owner != world.Player.Faction || p.Owner < 0 || p.Construction is not null) return;
+        if (!world.Players.IsHuman(p.Owner) || p.Construction is not null) return;
         var b = p.Building;
         var saved = Saved?.GetValueOrDefault(b.Key);
         bool Bool(string key, bool fallback) => saved?.Bools.GetValueOrDefault(key, fallback) ?? b.LevelState?.GetBool(key, fallback) ?? fallback;

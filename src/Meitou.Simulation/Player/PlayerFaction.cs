@@ -27,10 +27,23 @@ public sealed class PlayerFaction
     public bool Exists => Index >= 0;
 
     /// <summary>
-    /// Whether <paramref name="c"/> is of the player's side: one of the player's characters or of the player's faction (the original's
-    /// <c>isWithThePlayer</c>, <c>FUN_140856bc0</c>; its owner path, a slave's or a pet's, is not modelled). False for none.
+    /// Whether <paramref name="c"/> is of this faction's side: one of its characters (the original's <c>isWithThePlayer</c>, <c>FUN_140856bc0</c>; its
+    /// owner path, a slave's or a pet's, is not modelled). A player character (<see cref="CharacterCold.IsPlayer"/>) is of its human faction (in a
+    /// game always: **Observed** on four saves, at load and 300 ticks on); one whose faction no human faction plays counts for the first, as it always
+    /// has in a single player's game, and another human faction's characters are never this one's. False for none.
     /// </summary>
-    public bool Includes(CharacterCold? c) => c is not null && (c.IsPlayer || Index >= 0 && c.Faction == Index);
+    public bool Includes(CharacterCold? c)
+    {
+        if (c is null) return false;
+        if (Index >= 0 && c.Faction == Index) return true;
+
+        return c.IsPlayer && Roster is { } roster && roster.Factions[0] == this && roster.Of(c.Faction) is null;
+    }
+
+    /// <summary>
+    /// The roster the faction plays in (<see cref="PlayerRoster"/> sets it); null before.
+    /// </summary>
+    internal PlayerRoster? Roster { get; set; }
 
     /// <summary>
     /// The player faction's name once renamed (the faction tab's name box, <see cref="RenameFactionCommand"/>; docs/game/ui-screens.md "Faction

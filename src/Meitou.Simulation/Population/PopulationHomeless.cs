@@ -380,7 +380,8 @@ public sealed partial class PopulationSystem
                     || WorldLayout.ZoneOf(s.Position.X, s.Position.Z) != target)
                     continue;
 
-                bool players = _data.PlayerFaction >= 0 && _data.SiteFactions[s.Index] == _data.PlayerFaction;
+                int owner = _data.SiteFactions[s.Index];
+                bool players = _data.PlayerFaction >= 0 && owner == _data.PlayerFaction || world.Players.Of(owner) is not null;
                 if (Rng.Float(Roll()) >= (players ? 0.5f : 0.25f)) continue;
                 float w = players ? 1 : 0.2f;
                 total += w;

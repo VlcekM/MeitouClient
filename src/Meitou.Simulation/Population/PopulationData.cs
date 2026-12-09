@@ -10,6 +10,7 @@ using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Perception;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Population;
@@ -424,6 +425,65 @@ public sealed class PopulationData
     /// The player's faction (FACTION <see cref="FactionData.PlayerId"/>, Nameless), a position in <see cref="Factions"/>; -1 when there is none.
     /// </summary>
     public int PlayerFaction { get; init; } = -1;
+
+    /// <summary>
+    /// The player faction of <paramref name="world"/>: seat 0's once a game has started, else the game data's <see cref="PlayerFaction"/> (-1: none).
+    /// The one place that answers "the player's faction" for code that has no character or town to take the faction from.
+    /// </summary>
+    public int PlayerFactionOf(World world) => world.Player.Faction >= 0 ? world.Player.Faction : PlayerFaction;
+
+    /// <summary>
+    /// Every faction a human plays in <paramref name="world"/>, the first player's first; before a game starts the game data's
+    /// <see cref="PlayerFaction"/> alone (-1: none), as <see cref="PlayerFactionOf"/> answers.
+    /// </summary>
+    public int[] PlayerFactionsOf(World world)
+    {
+        if (!world.Player.Exists) return [PlayerFaction];
+
+        return [.. world.Players.Factions.Where(f => f.Exists).Select(f => f.Index)];
+    }
+
+    /// <summary>
+    /// The keys of town <paramref name="site"/>'s buildings any human faction owns (<see cref="Locks.FixtureRegistry.PlayerOwnedIn"/> of each).
+    /// </summary>
+    public HashSet<string> PlayerOwnedIn(World world, int site)
+    {
+        var factions = PlayerFactionsOf(world);
+        var owned = world.Fixtures.PlayerOwnedIn(this, site, factions[0]);
+
+        for (int i = 1; i < factions.Length; i++) owned.UnionWith(world.Fixtures.PlayerOwnedIn(this, site, factions[i]));
+        return owned;
+    }
+
+    /// <summary>
+    /// Whether any human faction's ownership keeps a resident of another faction out of building <paramref name="key"/> of town
+    /// <paramref name="site"/> (<see cref="Locks.FixtureRegistry.KeepsResidentsOut"/> for each).
+    /// </summary>
+    public bool KeepsResidentsOut(World world, int site, string key)
+    {
+        foreach (int player in PlayerFactionsOf(world))
+        {
+            if (world.Fixtures.KeepsResidentsOut(this, site, key, player)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The human faction that owns the placed town <paramref name="site"/>, else the player's (<see cref="PlayerFactionOf"/>): the faction whose
+    /// town rules (its residents, its guests) apply there.
+    /// </summary>
+    public int PlayerFactionAt(World world, int site)
+    {
+        int owner = (uint)site < (uint)_siteFactions.Length ? _siteFactions[site] : -1;
+        return owner >= 0 && world.Players.Of(owner) is not null ? owner : PlayerFactionOf(world);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is the player's (<see cref="PlayerFactionOf"/>) or one a human plays (<see cref="PlayerRoster.Of"/>).
+    /// Unguarded like the comparison it replaces: an unset faction (-1) is the player's while no game has started and the data names none.
+    /// </summary>
+    public bool IsPlayerFaction(World world, int faction) => faction == PlayerFactionOf(world) || world.Players.Of(faction) is not null;
 
     /// <summary>
     /// The live relation table of the game (who is hostile to whom: roaming squads avoid hostile towns, <see cref="AggroSystem"/> starts fights by

@@ -1,4 +1,5 @@
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
 
 namespace Meitou.Simulation.Player;
 
@@ -25,6 +26,7 @@ public sealed class PlayerRoster
     {
         _seats = [first.Seat];
         _factions = [first.Seat.Faction];
+        first.Seat.Faction.Roster = this;
     }
 
     /// <summary>
@@ -77,11 +79,164 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// The human faction at <paramref name="faction"/>, or the first when that is its index: a single player's game compared faction indexes with the
+    /// player's, so a character of no faction (-1) was "the player's" while no game had started. Use it where that comparison stood; null for none.
+    /// </summary>
+    internal PlayerFaction? Played(int faction) => Of(faction) ?? (faction == _factions[0].Index ? _factions[0] : null);
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is a played one (<see cref="Played"/>).
+    /// </summary>
+    internal bool IsPlayed(int faction) => Played(faction) is not null;
+
+    /// <summary>
+    /// The human faction <paramref name="c"/> is of: the one at its faction index, else (a player character of no played faction, which tests make)
+    /// the first, as <see cref="PlayerFaction.Includes"/> counts it; null for none and for a character that is of no human faction.
+    /// </summary>
+    internal PlayerFaction? OfCharacter(CharacterCold? c)
+    {
+        if (c is null) return null;
+
+        return Of(c.Faction) ?? (c.IsPlayer ? _factions[0] : null);
+    }
+
+    /// <summary>
+    /// The human faction a player character of <paramref name="faction"/> is of (<see cref="OfCharacter"/> without the character: a projectile
+    /// keeps its shooter's faction and flag); null for none.
+    /// </summary>
+    internal PlayerFaction? OfCharacter(int faction, bool isPlayer) => Of(faction) ?? (isPlayer ? _factions[0] : null);
+
+    /// <summary>
+    /// <see cref="OfCharacter"/>, or the first human faction for a character of none (an NPC the single player's game answered for as its own).
+    /// </summary>
+    internal PlayerFaction OfOrFirst(CharacterCold? c) => OfCharacter(c) ?? _factions[0];
+
+    /// <summary>
+    /// The human faction at <paramref name="faction"/>, or the first for any other (an owner the single player's game answered for as its own).
+    /// </summary>
+    internal PlayerFaction OfOrFirst(int faction) => Of(faction) ?? _factions[0];
+
+    /// <summary>
+    /// Whether a human faction plays <paramref name="faction"/> (none for -1).
+    /// </summary>
+    internal bool IsHuman(int faction) => Of(faction) is not null;
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is on a human side: a player character, or of a played faction (<see cref="IsPlayed"/>).
+    /// </summary>
+    internal bool IsHumanSide(CharacterCold c) => c.IsPlayer || IsPlayed(c.Faction);
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s side owns something owned by <paramref name="owner"/>: of a human faction, that one; else (an NPC working for
+    /// the player, as a single player's game counted it) any played owner.
+    /// </summary>
+    internal bool SideOwns(CharacterCold c, int owner) => OfCharacter(c) is { } side ? side.Index == owner : IsPlayed(owner);
+
+    /// <summary>
+    /// The faction index of the seat that gave <paramref name="command"/>, or <see cref="int.MinValue"/> (matching no owner) for a seat not at the
+    /// world.
+    /// </summary>
+    internal int FactionIndexOf(SimCommand command) => SeatOf(command)?.Faction.Index ?? int.MinValue;
+
+    /// <summary>
+    /// Whether any seat has the character <paramref name="id"/> selected.
+    /// </summary>
+    internal bool Selects(CharacterId id)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Selection.Contains(id)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The first seat playing <paramref name="faction"/>, or seat 0 when it has none.
+    /// </summary>
+    internal PlayerSeat SeatOrFirst(PlayerFaction faction)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction) return seat;
+        }
+        return _seats[0];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is of a human faction's side (<see cref="OfCharacter"/>).
+    /// </summary>
+    internal bool Includes(CharacterCold? c) => OfCharacter(c) is not null;
+
+    /// <summary>
+    /// The first seat playing the faction <paramref name="c"/> is of, or null when it is of none or its faction has no seat.
+    /// </summary>
+    internal PlayerSeat? SeatFor(CharacterCold? c)
+    {
+        var faction = OfCharacter(c);
+        if (faction is null) return null;
+
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction) return seat;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// <see cref="SeatFor"/>, or seat 0 for a character no seat plays (an NPC at a window, as a single player's game gave it the one seat).
+    /// </summary>
+    internal PlayerSeat SeatOrFirst(CharacterCold? c) => SeatFor(c) ?? _seats[0];
+
+    /// <summary>
+    /// The squad AI options the faction of <paramref name="c"/> follows: its human faction's, or the first one's for a character of none (the
+    /// original reads the player's options for everyone, <see cref="SquadAiRules.For"/>).
+    /// </summary>
+    internal SquadAi SquadAiOf(CharacterCold? c) => OfOrFirst(c).SquadAi;
+
+    /// <summary>
+    /// Whether any human faction's options hold <paramref name="option"/>.
+    /// </summary>
+    internal bool AnySquadAi(SquadAi option)
+    {
+        for (int i = 0; i < _factions.Count; i++)
+        {
+            if ((_factions[i].SquadAi & option) != 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The weight of <paramref name="inventory"/>'s content (<see cref="Inventory.ContentWeight(bool)"/>) with the item on any seat's mouse that was
+    /// lifted from it (<see cref="Inventory.ContentWeight(HeldItem?, bool)"/>: the original keeps counting a held item in the section it came from).
+    /// </summary>
+    internal float WeightOf(Inventory inventory, bool skipDeath)
+    {
+        float weight = inventory.ContentWeight(skipDeath);
+        foreach (var seat in _seats)
+        {
+            weight += inventory.HeldWeight(seat.Held, skipDeath);
+        }
+        return weight;
+    }
+
+    /// <summary>
+    /// Whether any seat inspects the character <paramref name="id"/> (<see cref="PlayerSeat.Inspected"/>).
+    /// </summary>
+    internal bool Inspects(CharacterId id)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Inspected == id) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Adds a human faction playing <paramref name="faction"/> of the world's faction list.
     /// </summary>
     internal PlayerFaction AddFaction(int faction)
     {
-        var added = new PlayerFaction { Index = faction };
+        var added = new PlayerFaction { Index = faction, Roster = this };
         _factions.Add(added);
         return added;
     }

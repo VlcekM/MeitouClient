@@ -56,7 +56,7 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
     bool TryArrive(World world, AreaArrival a)
     {
         var table = world.Characters;
-        if (world.Squads.Find(world.Player.Squad) is not { Members.Count: >= 2 } squad) return true;
+        if (world.Players.SeatOf(a) is not { } seat || world.Squads.Find(seat.Squad) is not { Members.Count: >= 2 } squad) return true;
         if (data.Db.Find(a.GroupId) is not { } group) return false;
         var roots = group.GetReferences("arrival dialog")
             .Select(r => dialogue.Node(r.TargetStringId))

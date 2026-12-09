@@ -50,7 +50,7 @@ internal static class TownTwins
             if (town.Site >= data.Sites.Count) return null;
 
             var site = data.Sites[town.Site];
-            return PublicOf(world.Buildings.Towns, data, site);
+            return PublicOf(world, data, site);
         }
 
         return world.Buildings.FindTown(town.PlayerTown)?.Public;
@@ -63,8 +63,24 @@ internal static class TownTwins
     public static bool PublicOf(IEnumerable<PlayerTown> towns, PopulationData data, TownSite site)
     {
         bool players = data.PlayerFaction >= 0 && site.Index < data.SiteFactions.Count && data.SiteFactions[site.Index] == data.PlayerFaction;
-        return players && Of(towns, site) is { } twin ? twin.Public : site.Town.IsPublic;
+        return PublicOf(towns, site, players);
     }
+
+    /// <summary>
+    /// <see cref="PublicOf(IEnumerable{PlayerTown}, PopulationData, TownSite)"/> where the town is also the player's when a human plays its faction.
+    /// </summary>
+    public static bool PublicOf(World world, PopulationData data, TownSite site)
+    {
+        bool players = data.PlayerFaction >= 0 && site.Index < data.SiteFactions.Count && data.SiteFactions[site.Index] == data.PlayerFaction
+            || site.Index < data.SiteFactions.Count && world.Players.Of(data.SiteFactions[site.Index]) is not null;
+        return PublicOf(world.Buildings.Towns, site, players);
+    }
+
+    /// <summary>
+    /// The public flag of a placed town: its twin's tick when <paramref name="players"/> and it has one, else its <c>is public</c>.
+    /// </summary>
+    static bool PublicOf(IEnumerable<PlayerTown> towns, TownSite site, bool players) =>
+        players && Of(towns, site) is { } twin ? twin.Public : site.Town.IsPublic;
 
     /// <summary>
     /// Gives every placed town of the player's faction (nest markers and nulls left out) a twin, fitted to it: the town's position, radius and shown
@@ -73,18 +89,17 @@ internal static class TownTwins
     /// </summary>
     public static void Make(World world, PopulationData data)
     {
-        int player = world.Player.Faction;
-        if (player < 0) return;
+        if (!world.Player.Exists) return;
 
         foreach (var site in data.Sites)
         {
-            if (site.Index >= data.SiteFactions.Count || data.SiteFactions[site.Index] != player) continue;
+            if (site.Index >= data.SiteFactions.Count || world.Players.Of(data.SiteFactions[site.Index]) is not { } owner) continue;
             if (site.Town.Type is TownType.NestMarker or TownType.Null || site.InstanceId.Length == 0) continue;
 
             var twin = Of(world.Buildings.Towns, site);
             if (twin is null)
             {
-                twin = world.Buildings.AddTown(site.Position, player, site.Town.ShownName());
+                twin = world.Buildings.AddTown(site.Position, owner.Index, site.Town.ShownName());
                 twin.SaveTemplate = site.Record.Id;
                 twin.SaveInstance = site.InstanceId;
                 twin.Public = site.Town.IsPublic;

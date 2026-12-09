@@ -95,6 +95,8 @@ public static class CharacterEditing
     /// </summary>
     public static void Apply(World world, PopulationData data, EditCharacter edit)
     {
+        if (world.Players.SeatOf(edit) is not { } seat) return;
+
         var table = world.Characters;
         if (!table.TryResolveNext(edit.Character, out int slot)
             || table.Cold(slot) is not { Appearance: { } look } cold
@@ -107,7 +109,7 @@ public static class CharacterEditing
         // A name only: an animal's page (FUN_1405e9410 renames whichever character the editor shows, animals too).
         if (edit.Appearance is not { } appearance)
         {
-            if (edit.Kind == EditKind.Creation && !world.Player.InCreation)
+            if (edit.Kind == EditKind.Creation && !seat.Faction.InCreation)
             {
                 world.Post("Characters can only be made at the start of a new game.");
                 return;
@@ -130,7 +132,7 @@ public static class CharacterEditing
             return;
         }
 
-        if (!Admit(world, data, edit, appearance, slot, look, proposedRace)) return;
+        if (!Admit(world, seat.Faction, data, edit, appearance, slot, look, proposedRace)) return;
 
         Remake(world, data, edit.Character, slot, cold, appearance, proposedRace);
         Rename(cold, edit.Name);
@@ -143,24 +145,24 @@ public static class CharacterEditing
         appearance.References.TryGetValue("race", out var refs) && refs.Count > 0 ? data.Db.Find(refs[0].TargetStringId) : null;
 
     /// <summary>
-    /// Whether the edit may be made: at creation only while the editor is open and to a playable race; a recruit and a surgeon keep race and gender;
-    /// a surgeon must stand by and be paid (taken here when the dialogue has not taken it).
+    /// Whether the edit of <paramref name="faction"/> may be made: at creation only while the editor is open and to a playable race; a recruit and a
+    /// surgeon keep race and gender; a surgeon must stand by and be paid by the faction (taken here when the dialogue has not taken it).
     /// </summary>
-    static bool Admit(
-        World world, PopulationData data, EditCharacter edit, FcsRecord appearance, int slot, CharacterAppearance look, GameRecord proposedRace)
+    static bool Admit(World world, PlayerFaction faction, PopulationData data, EditCharacter edit, FcsRecord appearance, int slot,
+        CharacterAppearance look, GameRecord proposedRace)
     {
         var table = world.Characters;
         bool sameRace = proposedRace.StringId == look.Race.StringId;
         bool sameSex = (appearance.Bools.TryGetValue("sex female", out var f) && f) == look.Female;
         if (edit.Kind == EditKind.Creation)
         {
-            if (!world.Player.InCreation)
+            if (!faction.InCreation)
             {
                 world.Post("Characters can only be made at the start of a new game.");
                 return false;
             }
 
-            bool playable = PlayableRaces.Of(data.Db, world.Player.CreationRaces)
+            bool playable = PlayableRaces.Of(data.Db, faction.CreationRaces)
                 .Any(g => g.Races.Any(r => r.StringId == proposedRace.StringId));
             if (!playable && !sameRace)
             {
@@ -197,7 +199,7 @@ public static class CharacterEditing
         }
 
         // The dialogue's gate is DC_PLAYERMONEY > cost (strict), then DA_TAKE_MONEY takes it.
-        if (cost > 0 && world.Player.Money <= cost)
+        if (cost > 0 && faction.Money <= cost)
         {
             world.Post($"Surgery costs c.{cost}: not enough money.");
             return false;
@@ -209,7 +211,7 @@ public static class CharacterEditing
             return false;
         }
 
-        world.Player.Money -= cost;
+        faction.Money -= cost;
         return true;
     }
 

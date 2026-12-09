@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Ragdolls;
 
@@ -38,7 +39,8 @@ static class SightRay
     const float GunnerReach = 40;
 
     /// <summary>
-    /// Whether can-see ends with the ray for this pair (<c>FUN_140857b10</c>, <b>Observed</b>): not when both are the player's; else when the target is
+    /// Whether can-see ends with the ray for this pair (<c>FUN_140857b10</c>, <b>Observed</b>): not when both are of the same human faction (two
+    /// human factions' characters get the ray as any two sides do); else when the target is
     /// the player's, the looker is, the target sneaks, or the target at <paramref name="targetAt"/> is on screen (<c>+0x1a9</c>,
     /// <see cref="MedicalClock.OnScreen"/>; never in a world never told a camera). So an NPC on a roof, which sees into every building, does not see
     /// one shut inside a house on screen through its walls (#1262). The original also casts it for a target that is down or in a few other states,
@@ -46,7 +48,7 @@ static class SightRay
     /// </summary>
     public static bool Applies(World world, CharacterCold looker, CharacterCold target, Vector3 targetAt)
     {
-        if (looker.IsPlayer && target.IsPlayer) return false;
+        if (looker.IsPlayer && target.IsPlayer && world.Players.OfCharacter(looker) == world.Players.OfCharacter(target)) return false;
         if (target.IsPlayer || looker.IsPlayer || (target.Orders & CharacterOrders.Sneak) != 0) return true;
 
         return world.View is { } view && MedicalClock.OnScreen(view, targetAt);

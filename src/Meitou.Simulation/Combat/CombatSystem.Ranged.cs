@@ -825,12 +825,12 @@ public sealed partial class CombatSystem : IProjectileSource
     }
 
     /// <summary>
-    /// The target of a shot notices the shooter (<c>FUN_14043a730</c> → <c>FUN_140999d50</c>): one of the player's characters that senses meets the
-    /// shooter's faction at once (docs/game/factions-squads-towns.md "Factions met").
+    /// The target of a shot notices the shooter (<c>FUN_14043a730</c> → <c>FUN_140999d50</c>): one of a human faction's characters that senses
+    /// meets the shooter's faction at once (docs/game/factions-squads-towns.md "Factions met").
     /// </summary>
     static void ShotAt(World world, int target, int faction)
     {
-        if (world.Characters.Cold(target) is { } cold && PopulationSystem.MeetsFactions(cold)) world.Player.Meet(faction);
+        if (world.Characters.Cold(target) is { } cold && PopulationSystem.MeetsFactions(cold)) world.Players.OfCharacter(cold)?.Meet(faction);
     }
 
     #endregion
@@ -885,7 +885,7 @@ public sealed partial class CombatSystem : IProjectileSource
         bool observe = world.WantsCombatHits;
         bool wasAlive = observe && !dc.Medical.Dead, wasIncapacitated = observe && dc.Medical.Incapacitated;
         Bodies.HealthObservers.Before(world, v);
-        var (part, damage, absorbed, _) = world.Player.OnePunch && p.ShooterIsPlayer
+        var (part, damage, absorbed, _) = p.ShooterIsPlayer && world.Players.OfCharacter(p.ShooterFaction, true) is { OnePunch: true }
             ? HitResolver.LandLethal(dc.Medical, ctx, DebugCheats.OnePunchDamage, false, true, events)
             : HitResolver.LandDetailed(dc.Medical, ctx, packet, armour, cover, toughness, false, true, _combat, events);
         Bodies.HealthObservers.After(world, v, Bodies.HealthChangeKind.Hit);

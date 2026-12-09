@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -239,7 +240,7 @@ public sealed partial class FixtureRegistry
         if (known && relations.IsHostile(owner, faction) || building?.HasInventory == true) return false;
         if (building is { Inside: false } own && squad is { Town: >= 0 } && own.Site == squad.Town) return true;
         if (building is { Inside: true } nested && IsPublic(nested.Building) && faction < data.Factions.Count && !data.Factions[faction].NotReal
-                && owner != world.Player.Faction)
+                && !world.Players.IsPlayed(owner))
             return true;
 
         return known && relations.IsAlly(owner, faction);

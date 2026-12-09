@@ -92,7 +92,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
             if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold)
                 continue;
             bool animal = !med.HasStatsObject;
-            bool playerSide = world.Player.Includes(cold);
+            bool playerSide = world.Players.Includes(cold);
 
             // A limb in the mouth is all it does (FUN_1405dc650): the usual look for food comes only when the mouth is empty, and the Feed Animals
             // option does not matter to it.
@@ -150,7 +150,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// <see cref="NpcWantsBelow"/>.
     /// </summary>
     static bool WantsFood(World world, CharacterCold c, MedicalState med) =>
-        world.Player.Includes(c) || c.SlaveState == 1 || med.Hunger < NpcWantsBelow;
+        world.Players.Includes(c) || c.SlaveState == 1 || med.Hunger < NpcWantsBelow;
 
     /// <summary>
     /// 259's finder, pass 1 (<c>FUN_14099a930</c>, <b>Verified</b>; the goal's look and act-out are <see cref="Kidnap.CaptiveGoals"/>): the nearest food
@@ -194,7 +194,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
     /// squad feeds its animals (Feed Animals).
     /// </summary>
     internal static bool EatsLimbs(World world, CharacterCold cold) => world.AnimalsEatLimbs && cold.Medical is { HasStatsObject: false }
-            && cold.Mouth is null && world.Player.Includes(cold) && (SquadAiRules.For(world, cold) & SquadAi.Feed) != 0;
+            && cold.Mouth is null && world.Players.Includes(cold) && (SquadAiRules.For(world, cold) & SquadAi.Feed) != 0;
 
     /// <summary>
     /// A loose severed limb (<c>item function</c> <see cref="LimbFunction"/>) in no shop slot.

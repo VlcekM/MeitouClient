@@ -295,9 +295,19 @@ sealed class TownPlaceIndex(PopulationData data)
     /// </summary>
     void AddOutpostShops(World world, AiSystem ai, HashSet<string> seen)
     {
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
         var shops = new Dictionary<int, (List<TownBuilding> Shops, Dictionary<TownBuilding, ulong> Stock)>();
 
+        foreach (int player in data.PlayerFactionsOf(world)) AddOutpostShopsOf(world, ai, seen, player, shops);
+
+        foreach (var (number, of) in shops) _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock };
+    }
+
+    /// <summary>
+    /// The shops of faction <paramref name="player"/>'s outposts' buildings, added to <paramref name="shops"/> by outpost number.
+    /// </summary>
+    void AddOutpostShopsOf(World world, AiSystem ai, HashSet<string> seen, int player,
+        Dictionary<int, (List<TownBuilding> Shops, Dictionary<TownBuilding, ulong> Stock)> shops)
+    {
         foreach (var (id, counters) in Trading.PlayerShops.InBuiltBuildings(world, player))
         {
             if (world.Buildings.Find(id) is not { Complete: true, Destroyed: false, Public: true } site || site.Owner != player)
@@ -311,8 +321,6 @@ sealed class TownPlaceIndex(PopulationData data)
             of.Shops.Add(shop);
             of.Stock[shop] = StockOf(world, shop, null, counters);
         }
-
-        foreach (var (number, of) in shops) _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock };
     }
 
     /// <summary>
@@ -320,7 +328,7 @@ sealed class TownPlaceIndex(PopulationData data)
     /// asks: a constant 0 but for a research bench (<c>FUN_1402995e0</c>: true for the player's bench while no research is current).
     /// </summary>
     static bool NeedsWork(World world, Construction.BuildSite site, int function) =>
-        function != TownBuildings.ResearchFunction || site.Owner != world.Player.Faction || world.Research.Queue.Count > 0;
+        function != TownBuildings.ResearchFunction || !world.Players.IsPlayed(site.Owner) || world.Research.Queue.Count > 0;
 
     /// <summary>
     /// The stand-in of a player-built workplace (<see cref="_standIns"/>): its place, facing and function, known by its site id.
@@ -352,15 +360,10 @@ sealed class TownPlaceIndex(PopulationData data)
         readonly HashSet<TownBuilding> _shops = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
-        /// The player's faction.
+        /// The shop counters the players built, by the key of the building each stands in (<see cref="Trading.PlayerShops.ByBuilding"/>, every
+        /// faction a human plays, the first player's first).
         /// </summary>
-        readonly int _player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
-
-        /// <summary>
-        /// The shop counters the player built, by the key of the building each stands in (<see cref="Trading.PlayerShops.ByBuilding"/>).
-        /// </summary>
-        readonly Dictionary<string, List<Items.Inventory>> _counters = Trading.PlayerShops.ByBuilding(world,
-            world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction);
+        readonly Dictionary<string, List<Items.Inventory>> _counters = CountersOf(world, data);
 
         /// <summary>
         /// The buildings designated bars.
@@ -376,6 +379,24 @@ sealed class TownPlaceIndex(PopulationData data)
         /// The building shops of the squads living in each building.
         /// </summary>
         readonly Dictionary<TownBuilding, List<Trading.Shop>> _stocks = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// The shop counters every human faction built (<see cref="Trading.PlayerShops.ByBuilding"/>), merged by building key.
+        /// </summary>
+        static Dictionary<string, List<Items.Inventory>> CountersOf(World world, PopulationData data)
+        {
+            var merged = new Dictionary<string, List<Items.Inventory>>(StringComparer.Ordinal);
+            foreach (int player in data.PlayerFactionsOf(world))
+            {
+                foreach (var (key, list) in Trading.PlayerShops.ByBuilding(world, player))
+                {
+                    if (merged.TryGetValue(key, out var held)) held.AddRange(list);
+                    else merged[key] = list;
+                }
+            }
+
+            return merged;
+        }
 
         /// <summary>
         /// Notes the homes of every squad, and the shops selling from them.
@@ -443,7 +464,7 @@ sealed class TownPlaceIndex(PopulationData data)
                 if (b.ResidentsTemplate.Length > 0) Note(b, ai.TemplateOf(b.ResidentsTemplate).Template);
 
             var wander = buildings.Where(b => IsPublic(b)).GroupBy(b => b.Zone).ToDictionary(g => g.Key, g => g.ToArray());
-            var owned = _counters.Count == 0 ? [] : world.Fixtures.PlayerOwnedIn(data, site, _player);
+            var owned = _counters.Count == 0 ? [] : data.PlayerOwnedIn(world, site);
             var shopList = buildings.Where(b => (IsTownShop(b) || (owned.Contains(b.Key) && PlayerShop(b))) && IsPublic(b)).ToArray();
             var stock = new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance);
             foreach (var b in shopList) stock[b] = index.StockOf(world, b, _stocks.GetValueOrDefault(b), _counters.GetValueOrDefault(b.Key));

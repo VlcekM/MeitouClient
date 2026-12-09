@@ -36,7 +36,7 @@ public sealed partial class CarrySystem
     /// <summary>
     /// <c>AI::findWeapon</c> (<c>FUN_14099b1d0</c>, docs/game/ai-tasks.md), first pass with a match wins, each within <see cref="FindWeaponRange"/>:
     /// the nearest free weapon on the ground (in a town only one nobody owns or an enemy of the looter does); else a dead body with a weapon; else a
-    /// downed living one not of an allied faction, not of the player's side unless <see cref="PlayerState.BanditsLoot"/>, that it does not love.
+    /// downed living one not of an allied faction, not of the player's side unless <see cref="PlayerFaction.BanditsLoot"/>, that it does not love.
     /// Engine choices: the nearest of the body passes (the original takes its sensed-list order); the accessibility tests are left to the walk. (-1,
     /// -1): none.
     /// </summary>
@@ -79,7 +79,7 @@ public sealed partial class CarrySystem
                 if (d2 <= dead2) (dead, dead2) = (s, d2);
                 continue;
             }
-            if (d2 > down2 || Friendly(cold, body) || world.Player.Includes(body) && !world.Player.BanditsLoot) continue;
+            if (d2 > down2 || Friendly(cold, body) || KeptFromBandits(world, body)) continue;
             if (memory?.Find(world, cold.SquadId, table.IdOf(s)) is { } known && (known.Long & Dialogue.MemoryTag.LoveMask) != 0) continue;
             (down, down2) = (s, d2);
         }

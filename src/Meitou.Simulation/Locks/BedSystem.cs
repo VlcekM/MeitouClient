@@ -5,6 +5,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -648,14 +649,14 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
     /// <summary>
     /// The rent paid by the character in <paramref name="slot"/> (the original's <c>FUN_1403576c0</c>, <b>Observed</b>); only the player's characters
-    /// pay. -1: "This isn't mine", refused. Above 0: free when the player's faction paid for this bed less than <see cref="BedSettings.RentHours"/>
-    /// ago; else "Can't afford c.{1} for bed rental." and refused, or the money is paid with "Paid c.{1} for bed rental.". True when the bed may be
-    /// used.
+    /// pay, from their faction's money. -1: "This isn't mine", refused. Above 0: free when the player's faction paid for this bed less than
+    /// <see cref="BedSettings.RentHours"/> ago; else "Can't afford c.{1} for bed rental." and refused, or the money is paid with "Paid c.{1} for bed
+    /// rental.". True when the bed may be used.
     /// </summary>
     public bool Pay(World world, int slot, Fixture bed, int cost)
     {
         var table = world.Characters;
-        if (table.Cold(slot) is not { IsPlayer: true } || cost == 0) return true;
+        if (table.Cold(slot) is not { IsPlayer: true } payer || cost == 0) return true;
         if (cost < 0)
         {
             world.Bark(table.IdOf(slot), Loc.Tr("This isn't mine"));
@@ -663,13 +664,14 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         }
 
         if (_paid.TryGetValue(bed.Id, out double when) && world.GameHours - when < Settings.RentHours) return true;
-        if (world.Player.Money < cost)
+        var purse = world.Players.OfCharacter(payer)!;
+        if (purse.Money < cost)
         {
             world.Post(Loc.Tr("Can't afford c.{1} for bed rental.", cost));
             return false;
         }
 
-        world.Player.Money -= cost;
+        purse.Money -= cost;
         _paid[bed.Id] = world.GameHours;
         world.Post(Loc.Tr("Paid c.{1} for bed rental.", cost));
         return true;

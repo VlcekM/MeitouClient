@@ -81,7 +81,8 @@ public sealed partial class World
 
         var town = Ai.AiSystem.TownAt(data, this, Characters.Next[t].Position);
         int owner = town.Owner(this, data);
-        var ownership = town.IsNone ? TownOwnership.None : owner >= 0 && owner == Player.Faction ? TownOwnership.Player : TownOwnership.Other;
+        bool leadsTown = owner >= 0 && owner == Players.OfOrFirst(Characters.Cold(l)).Index;
+        var ownership = town.IsNone ? TownOwnership.None : leadsTown ? TownOwnership.Player : TownOwnership.Other;
 
         // The ledger entry of the booking faction of the town's owner (FUN_140852010 with no faction given);
         // a caged target gets Pick Up whatever this says, so its prison owner is not asked.

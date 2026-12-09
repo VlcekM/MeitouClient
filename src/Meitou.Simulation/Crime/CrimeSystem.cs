@@ -507,7 +507,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     bool MindsFreedSlave(World world, int w, CharacterCold wc, CharacterCold body, int bodySlot)
     {
         int wf = wc.Faction;
-        if (wf != world.Player.Faction && !Relations.Factions[wf].AntiSlavery) return false;
+        if (!world.Players.IsPlayed(wf) && !Relations.Factions[wf].AntiSlavery) return false;
         if (!RegardsFriendly(world, w, bodySlot)) return false;
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
 

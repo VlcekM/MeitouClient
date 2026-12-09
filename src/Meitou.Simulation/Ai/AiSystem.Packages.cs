@@ -132,8 +132,8 @@ public sealed partial class AiSystem
     internal static CampaignTown StatusTownAt(PopulationData data, World world, Vector3 p, CampaignTown current)
     {
         var at = Flat(p);
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
-        if (NearestSite(data, at, player) is { } own && Reaches(at, own, PlayerTownReach)) return own.Town;
+        int player = data.PlayerFactionOf(world);
+        if (NearestSite(data, at, player, world) is { } own && Reaches(at, own, PlayerTownReach)) return own.Town;
 
         float reach = current.IsNone ? EnterReach : StayReach;
         var regions = world.SystemOf<AiSystem>()?.GateRegions;
@@ -160,9 +160,10 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// The nearest placed town but a nest marker (of <paramref name="faction"/> when it is 0 or more).
+    /// The nearest placed town but a nest marker (of <paramref name="faction"/> when it is 0 or more; with a <paramref name="world"/>, of any faction
+    /// a human plays as well, <see cref="PopulationData.IsPlayerFaction"/>).
     /// </summary>
-    static PlacedTown? NearestSite(PopulationData data, Vector2 at, int faction)
+    static PlacedTown? NearestSite(PopulationData data, Vector2 at, int faction, World? world = null)
     {
         PlacedTown? best = null;
         float bestD = float.MaxValue;
@@ -171,7 +172,7 @@ public sealed partial class AiSystem
         {
             var site = sites[i];
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
-            if (faction >= 0 && (site.Index >= data.SiteFactions.Count || data.SiteFactions[site.Index] != faction)) continue;
+            if (faction >= 0 && (site.Index >= data.SiteFactions.Count || !OwnedBy(data, world, data.SiteFactions[site.Index], faction))) continue;
 
             float d = Vector2.DistanceSquared(at, Flat(site.Position));
             if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius), d);
@@ -179,6 +180,12 @@ public sealed partial class AiSystem
 
         return best;
     }
+
+    /// <summary>
+    /// Whether a town's <paramref name="owner"/> is <paramref name="faction"/>, or (with a <paramref name="world"/>) a faction a human plays.
+    /// </summary>
+    static bool OwnedBy(PopulationData data, World? world, int owner, int faction) =>
+        owner == faction || world is not null && data.IsPlayerFaction(world, owner);
 
     /// <summary>
     /// The nest standing nearest <paramref name="at"/> (<see cref="PopulationSystem.PlacedNests"/>); null when none stands, or without a
@@ -606,10 +613,12 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
-    /// Whether a character belongs to <paramref name="faction"/>: its own faction, or a player character when the faction is the player's.
+    /// Whether a character belongs to <paramref name="faction"/>: its own faction, or a player character of no human faction (a stray)
+    /// when the faction is the player's.
     /// </summary>
     bool OfFaction(World world, CharacterCold c, int faction) =>
-        c.Faction == faction || c.IsPlayer && faction == (world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction);
+        c.Faction == faction
+        || c.IsPlayer && world.Players.Of(c.Faction) is null && faction == data.PlayerFactionOf(world);
 
     /// <summary>
     /// Whether a passing-by assault may start (vtable +0x60, <c>FUN_140290450</c>): attacks not set to Never; not spent; its leader in a town of the

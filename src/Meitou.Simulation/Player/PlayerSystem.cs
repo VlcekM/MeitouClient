@@ -82,29 +82,42 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     public const int FactionNameLength = 64;
 
     /// <summary>
-    /// The name the player faction goes by: the rename, else the data's.
+    /// The name the first player's faction goes by: the rename, else the data's.
     /// </summary>
-    public string? PlayerFactionName(World world) =>
-        world.Player.FactionName ?? (data is not null && world.Player.Faction >= 0
-                && world.Player.Faction < data.Factions.Count ? data.Factions[world.Player.Faction].Name : null);
+    public string? PlayerFactionName(World world) => PlayerFactionName(world.Players.Factions[0]);
 
     /// <summary>
-    /// Renames the player faction (<see cref="RenameFactionCommand"/>), cut to <see cref="FactionNameLength"/>.
+    /// The name <paramref name="faction"/> goes by: its rename, else the data's.
     /// </summary>
-    void RenameFaction(World world, string text)
+    string? PlayerFactionName(PlayerFaction faction) =>
+        faction.FactionName ?? (data is not null && faction.Index >= 0
+                && faction.Index < data.Factions.Count ? data.Factions[faction.Index].Name : null);
+
+    /// <summary>
+    /// Renames the faction of <paramref name="seat"/> (<see cref="RenameFactionCommand"/>), cut to <see cref="FactionNameLength"/>.
+    /// </summary>
+    void RenameFaction(World world, PlayerSeat seat, string text)
     {
-        var player = world.Player;
+        var faction = seat.Faction;
         string name = text;   // FUN_1404923d0 keeps the text as typed (no trim)
         if (name.Length > FactionNameLength) name = name[..FactionNameLength];
-        if (!player.Exists || name == PlayerFactionName(world)) return;
-        // FUN_1402e7950: any other faction already named so. (The data's names; the player's own old name is free again.)
-        if (data is not null && data.Factions.Where((f, i) => i != player.Faction).Any(f => f.Name == name))
+        if (!faction.Exists || name == PlayerFactionName(faction)) return;
+        // FUN_1402e7950: any other faction already named so. (The data's names; the faction's own old name is free again.)
+        if (NameTaken(world, faction, name))
         {
             world.Post("This faction name already exists");
             return;
         }
-        player.FactionName = name == data?.Factions[player.Faction].Name ? null : name;
+        faction.FactionName = name == data?.Factions[faction.Index].Name ? null : name;
     }
+
+    /// <summary>
+    /// Whether a faction other than <paramref name="faction"/> already goes by <paramref name="name"/>: one of the data's, or another human
+    /// faction's rename.
+    /// </summary>
+    bool NameTaken(World world, PlayerFaction faction, string name) =>
+        data is not null && data.Factions.Where((f, i) => i != faction.Index).Any(f => f.Name == name)
+        || world.Players.Factions.Any(other => other != faction && other.FactionName == name);
 
     #endregion
 
@@ -142,12 +155,14 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     {
         foreach (var command in commands)
         {
+            if (world.Players.SeatOf(command) is not { } seat) continue;
+
             if (OrderGiver.Ordered(command) is { } ordered)
             {
                 WantsToGetUp(world, command, ordered);
                 if (command is not FollowOrder { Guard: true }) OrderGiver.AssignSpeedGroup(world, command, ordered);
             }
-            if (!ApplyViewCommand(world, command)) ApplyActionCommand(world, command);
+            if (!ApplyViewCommand(world, seat, command)) ApplyActionCommand(world, seat, command);
         }
     }
 
@@ -155,10 +170,10 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     /// Applies a command of the selection, the squads, the discoveries, the inspected character or building, or the inventory and container
     /// windows; false for any other.
     /// </summary>
-    bool ApplyViewCommand(World world, SimCommand command)
+    bool ApplyViewCommand(World world, PlayerSeat seat, SimCommand command)
     {
         var table = world.Characters;
-        var player = world.Player;
+        var faction = seat.Faction;
         switch (command)
         {
             case SelectCommand select:
@@ -168,41 +183,51 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 SquadManagement.Apply(world, data, squadCommand);
                 break;
             case SeenDiscoveriesCommand:
-                player.SeeDiscoveries();
+                faction.SeeDiscoveries();
                 break;
             case InspectCommand inspect:
-                player.Inspected = inspect.Target;
+                seat.Inspected = inspect.Target;
                 if (table.TryResolveNext(inspect.Target, out int inspected))
-                    player.Meet(table.Cold(inspected)!.Faction);
+                    faction.Meet(table.Cold(inspected)!.Faction);
                 break;
             case ShowInventoryCommand show:
-                player.InventoryShown.Clear();
-                player.InventoryShown.AddRange(show.Targets);
+                seat.InventoryShown.Clear();
+                seat.InventoryShown.AddRange(show.Targets);
                 break;
             case Items.ShowContainers show:
-                player.ShownContainers.Clear();
-                player.ShownContainers.AddRange(show.Sites);
+                seat.ShownContainers.Clear();
+                seat.ShownContainers.AddRange(show.Sites);
                 break;
             case Items.OpenContainerOrder open:
-                ContainerAccess.OpenContainerInput(world, open, _pickUps);
+                ContainerAccess.OpenContainerInput(world, seat, open, _pickUps);
                 break;
             case Items.CloseContainer:
-                if (player.OpenContainer is not null) InventoryPause.Closed(world, player.ContainerOpener);
-                if (!player.OpenLoot.IsNone) InventoryPause.Closed(world, player.LootOpener);
-                player.OpenContainer = player.OpeningContainer = null;
-                player.OpenLoot = player.OpeningLoot = CharacterId.None;
+                CloseWindows(world, seat);
                 break;
             case InspectBuildingCommand building:
-                player.InspectedBuilding = building.Instance;
+                seat.InspectedBuilding = building.Instance;
 
                 // The original selects a building with a door as that door; Meitou keeps a building's owner on its doors and other fixtures.
                 if (building.Instance is { } instance && world.Fixtures.OfBuilding(instance) is var fixtures)
-                    player.Meet((fixtures.FirstOrDefault(f => f.Kind == Locks.FixtureKind.Door) ?? fixtures.FirstOrDefault())?.Owner ?? -1);
+                    faction.Meet((fixtures.FirstOrDefault(f => f.Kind == Locks.FixtureKind.Door) ?? fixtures.FirstOrDefault())?.Owner ?? -1);
                 break;
             default:
                 return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Closes the container, machine and loot windows of <paramref name="seat"/> (<see cref="Items.CloseContainer"/>): the openers' jobs wait a
+    /// moment.
+    /// </summary>
+    static void CloseWindows(World world, PlayerSeat seat)
+    {
+        if (seat.OpenContainer is not null) InventoryPause.Closed(world, seat.ContainerOpener);
+        if (!seat.OpenLoot.IsNone) InventoryPause.Closed(world, seat.LootOpener);
+
+        seat.OpenContainer = seat.OpeningContainer = null;
+        seat.OpenLoot = seat.OpeningLoot = CharacterId.None;
     }
 
     /// <summary>
@@ -220,10 +245,10 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     /// <summary>
     /// Applies an order, item, faction, squad, editing, debug or script command.
     /// </summary>
-    void ApplyActionCommand(World world, SimCommand command)
+    void ApplyActionCommand(World world, PlayerSeat seat, SimCommand command)
     {
         var table = world.Characters;
-        var player = world.Player;
+        var faction = seat.Faction;
         switch (command)
         {
             case StopCommand stop:
@@ -242,13 +267,13 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 RotateItem(world, rotate);
                 break;
             case RenameFactionCommand rename:
-                RenameFaction(world, rename.Name);
+                RenameFaction(world, seat, rename.Name);
                 break;
             case SquadAiCommand option:
-                player.SquadAi = option.On ? player.SquadAi | option.Option : player.SquadAi & ~option.Option;
+                faction.SquadAi = option.On ? faction.SquadAi | option.Option : faction.SquadAi & ~option.Option;
                 break;
             case SquadFormationCommand formation:
-                SquadAiKeys.SetFormation(world, player.Faction, (int)formation.Formation, data?.Factions);
+                SquadAiKeys.SetFormation(world, faction.Index, (int)formation.Formation, data?.Factions);
                 break;
             case OrdersCommand or RunSpeedCommand or StandUpCommand or ManoeuvreCommand:
                 Orders.Apply(world, command);
@@ -263,8 +288,8 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 Scripting.ScriptCommandRules.Apply(world, data, script);
                 break;
             case Editing.FinishCreation:
-                if (player.InCreation) Editing.CharacterEditing.EndCreation(world, _assembly);
-                player.InCreation = false;
+                if (faction.InCreation) Editing.CharacterEditing.EndCreation(world, _assembly);
+                faction.InCreation = false;
                 break;
             case Editing.InPlayEditorOpened opened:
                 Editing.CharacterEditing.GrowHair(world, _assembly, opened);
@@ -380,7 +405,10 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         SquadManagement.KeepActive(world);
         PickUps.PickUpWorkers(world, _assembly);
         ContainerAccess.ContainerWorkers(world);
-        _held.KeepHeld(world);
+        foreach (var seat in world.Players.Seats)
+        {
+            _held.KeepHeld(world, seat);
+        }
     }
 
     #endregion
@@ -394,43 +422,55 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     public const int MoneyFunction = 14;
 
     /// <summary>
-    /// <paramref name="units"/> of the money item <paramref name="item"/> into the player's purse, "{N} cats added.", priced at the record's
-    /// <c>value</c>.
+    /// <paramref name="units"/> of the money item <paramref name="item"/> into the purse of <paramref name="faction"/>, "{N} cats added.", priced at
+    /// the record's <c>value</c>.
     /// </summary>
-    internal static void Cash(World world, PopulationData? data, ItemInstance item, int units)
+    internal static void Cash(World world, PopulationData? data, PlayerFaction faction, ItemInstance item, int units)
     {
         long cats = (long)(data?.Items.Info(item.Record)?.Value ?? 0) * units;
-        world.Player.Money += cats;
+        faction.Money += cats;
         world.Post($"{cats} cats added.");
     }
 
     /// <summary>
-    /// Puts the item on the mouse back (<see cref="HeldItems.ReturnHeldItem"/>).
+    /// Puts the item on <paramref name="seat"/>'s mouse back (<see cref="HeldItems.ReturnHeldItem"/>).
     /// </summary>
-    internal void ReturnHeldItem(World world) => _held.ReturnHeldItem(world);
+    internal void ReturnHeldItem(World world, PlayerSeat seat) => _held.ReturnHeldItem(world, seat);
 
     /// <summary>
-    /// A map item of a player character's inventory: its towns become discovered and recently discovered, and it is used up; with nothing new it
-    /// stays.
+    /// Puts every seat's item on the mouse back.
+    /// </summary>
+    internal void ReturnHeldItems(World world)
+    {
+        foreach (var seat in world.Players.Seats)
+        {
+            _held.ReturnHeldItem(world, seat);
+        }
+    }
+
+    /// <summary>
+    /// A map item of a player character's inventory: its towns become discovered and recently discovered for the character's faction, and it is used
+    /// up; with nothing new it stays.
     /// </summary>
     void ReadMap(World world, Items.ReadMapItem read)
     {
         var table = world.Characters;
         if (data is null || !table.TryResolveNext(read.Character, out int owner)
-                || table.Cold(owner) is not { IsPlayer: true, Inventory: { } inventory })
+                || table.Cold(owner) is not { IsPlayer: true, Inventory: { } inventory } reader
+                || world.Players.OfCharacter(reader) is not { } faction)
             return;
         var t = read.Item;
         var item = inventory.All().ElementAtOrDefault(t.Index);
         if (item is null || item.Record != t.Record || item.Section != t.Section || item.X != t.X || item.Y != t.Y
                 || item.Type != Meitou.Data.Fcs.FcsRecordType.MapItem
             || data.Db.Find(item.Record) is not { } record) return;
-        var sites = Items.MapItems.Reveals(data, record, world.Player.Towns, world.Seed);
+        var sites = Items.MapItems.Reveals(data, record, faction.Towns, world.Seed);
         if (sites.Count == 0)
         {
             world.Post("You already know all these locations, no new information can be learned.");
             return;
         }
-        foreach (int site in sites) world.Player.Know(site, TownKnowledge.Discovered | TownKnowledge.Recent);
+        foreach (int site in sites) faction.Know(site, TownKnowledge.Discovered | TownKnowledge.Recent);
         inventory.RemoveOne(item);
         ItemUseObservers.Report(world, ItemUseKind.Map, item.Record, table.IdOf(owner), null, 1, true);
         world.Post($"{sites.Count} location(s) added to the map.");

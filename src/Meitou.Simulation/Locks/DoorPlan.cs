@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -150,7 +151,7 @@ sealed class DoorPlan : IPlanWorld
         if (cold.NpcClass == FundamentalType.Bandit) return BanditDesire;
         int owner = world.Fixtures.DoorOwner(building);
         if (owner < 0 && world.Buildings.Find(building) is { } site) owner = site.Owner;
-        if (world.Player.Faction >= 0 && cold.Faction == world.Player.Faction) return PlayerAggression(combat?.Relations, cold, owner);
+        if (world.Players.IsHuman(cold.Faction)) return PlayerAggression(combat?.Relations, cold, owner);
         if (combat?.Relations is not { } relations || !relations.Contains(cold.Faction))
             return owner == cold.Faction ? 0 : 1;
 

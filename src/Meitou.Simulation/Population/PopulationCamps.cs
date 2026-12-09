@@ -74,8 +74,7 @@ public sealed partial class PopulationSystem
     {
         var furniture = new Dictionary<string, List<HomeSpot>>(StringComparer.Ordinal);
         var housed = new HashSet<string>(StringComparer.Ordinal);
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : _data.PlayerFaction;
-        var players = player >= 0 ? world.Fixtures.PlayerOwnedIn(_data, site.Index, player) : [];
+        var players = _data.PlayerFactionsOf(world).Any(f => f >= 0) ? _data.PlayerOwnedIn(world, site.Index) : [];
         foreach (var home in site.Buildings)
         {
             string templateId = world.Fixtures.ResidentsTemplate(home);
@@ -280,10 +279,9 @@ public sealed partial class PopulationSystem
     /// </summary>
     void FoldBoughtCamp(World world, int site)
     {
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : _data.PlayerFaction;
-        if (player < 0) return;
+        if (_data.PlayerFactionsOf(world).All(f => f < 0)) return;
 
-        var gone = world.NestBuildings.DropHomes(NestBuildings.TownCamp(site), world.Fixtures.PlayerOwnedIn(_data, site, player));
+        var gone = world.NestBuildings.DropHomes(NestBuildings.TownCamp(site), _data.PlayerOwnedIn(world, site));
         if (gone.Count > 0) world.Fixtures.UnregisterNestBuildings(world, gone);
     }
 

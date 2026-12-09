@@ -4,6 +4,7 @@ using System.Text;
 using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -485,7 +486,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (!Talkable(table, n) || SleepsThrough(table, n, DialogueEvents.PlayerTalkToMe)) return;
         // A campaign member with a pending interrupt (its negotiation), a caged NPC (#737), a diplomat (such as a Pacifier) and a state-1 slave talk
         // even when their faction is hostile (FUN_1407fb410, docs/game/ui-input.md "Quick right click on a character").
-        if (_data.Relations.IsHostile(nc.Faction, world.Player.Faction) && !_interrupts.ContainsKey(order.Target) && !nc.IsImprisoned
+        if (_data.Relations.IsHostile(nc.Faction, world.Players.OfOrFirst(pc).Index) && !_interrupts.ContainsKey(order.Target) && !nc.IsImprisoned
             && nc.NpcClass != Data.Gameplay.FundamentalType.Diplomat && nc.SlaveState != 1)
         {
             world.Defer(new Combat.AttackOrder([order.Talker], order.Target) { Tick = world.Tick + 1, Cause = "talking to a hostile character" });
@@ -672,7 +673,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         var cold = world.Characters.Cold(slot)!;
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
         bool animal = cold.Fighter?.IsAnimal ?? cold.Appearance?.Animal is not null;
-        string? playerFaction = _data.Relations.Contains(world.Player.Faction) ? _data.Factions[world.Player.Faction].Id : null;
+        int human = world.Players.OfOrFirst(cold).Index;
+        string? playerFaction = _data.Relations.Contains(human) ? _data.Factions[human].Id : null;
         return _dialogue.SetFor(cold.RecordId, squad?.TemplateId, squad is not null && squad.Leader == world.Characters.IdOf(slot),
             cold.IsPlayer, animal, playerFaction);
     }
@@ -970,7 +972,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         }
         var speaker = world.ShownName(c.Speaker.IsNone ? c.Npc : c.Speaker, ShownPlace.Dialogue);
         _view = new ConversationView(c.Npc, c.Player, c.Speaker, speaker, world.ShownName(c.Player, ShownPlace.Dialogue), c.Text,
-            [.. c.Choices.Select(Shown)], [.. c.Log], world.Player.Money) { PlayerStarted = c.PlayerStarted };
+            [.. c.Choices.Select(Shown)], [.. c.Log], PlayerSide(world, c).Money) { PlayerStarted = c.PlayerStarted };
     }
 
     /// <summary>

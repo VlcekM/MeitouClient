@@ -235,7 +235,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// The sight pass's gates (<c>FUN_140859680</c>, <c>FUN_1408529c0</c>, <b>Verified</b>): an animal looker needs a line for event 3; a target in no
     /// squad (no platoon, slot 72) is passed over; a looker in a bed or cage (<c>+0x2f8</c>), down (slot 6) or a slave (state 1) reacts to nobody;
     /// and a looker out of view reacts only to a target in view or of the player's side (<c>+0x1a9</c>, <see cref="MedicalTimeBudget.Flagged"/>;
-    /// <c>FUN_140856bc0</c>, <see cref="Player.PlayerState.Includes"/>).
+    /// <c>FUN_140856bc0</c>, <see cref="Player.PlayerFaction.Includes"/>).
     /// </summary>
     static bool Gates(World world, DialogueSystem talk, int slot, CharacterCold lc, int t, CharacterCold tc)
     {
@@ -244,7 +244,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (lc.InSomething != Locks.HeldState.None || CharacterFacts.Down(lc) || lc.SlaveState == 1) return false;
 
         var table = world.Characters;
-        return MedicalTimeBudget.Flagged(world, lc, table.Next[slot].Position) || world.Player.Includes(tc)
+        return MedicalTimeBudget.Flagged(world, lc, table.Next[slot].Position) || world.Players.Includes(tc)
             || MedicalTimeBudget.Flagged(world, tc, table.Next[t].Position);
     }
 
@@ -373,9 +373,9 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         c.SquadId >= 0 && world.Squads.Find(c.SquadId) is { PlatoonId: >= 0 } squad && world.Platoons.Find(squad.PlatoonId)?.Campaign is not null;
 
     /// <summary>
-    /// Of the player's faction (the faction's <c>+0x250</c>).
+    /// Of a human faction (the faction's <c>+0x250</c>, its player flag).
     /// </summary>
-    internal static bool OfPlayerFaction(World world, CharacterCold c) => world.Player.Faction >= 0 && c.Faction == world.Player.Faction;
+    internal static bool OfPlayerFaction(World world, CharacterCold c) => world.Players.Of(c.Faction) is not null;
 
     /// <summary>
     /// The same faction, or allied ones (<c>FUN_1406b2630</c>).

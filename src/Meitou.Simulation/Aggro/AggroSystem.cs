@@ -353,7 +353,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         ref readonly var other = ref table.Previous[target];
         var tc = table.Cold(target);
         float d2 = Vector3.DistanceSquared(me.Position, other.Position);
-        if (world.Player.Includes(table.Cold(listener)) && world.Player.Includes(tc))
+        if (world.Players.OfCharacter(table.Cold(listener)) is { } side && side == world.Players.OfCharacter(tc))
             return d2 < PlayerHearRange * PlayerHearRange;
 
         float speed = new Vector2(other.Velocity.X, other.Velocity.Z).Length();
@@ -410,7 +410,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (Rng.Float(roll) >= p) return false;
         if (!asleep || Rng.Float(Rng.Mix(roll + 1)) >= 0.5f) return true;
-        if (stealth >= 0 && world.Player.Includes(table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
+        if (stealth >= 0 && world.Players.OfCharacter(table.Cold(target)) is not null) effects.Emit(listener, target, AlmostWokeEffect, 0);
 
         return false;
     }
@@ -720,6 +720,14 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// The looker's cold row.
         /// </summary>
         public CharacterCold? Cold;
+        /// <summary>
+        /// The looker is of a human side (<see cref="Player.PlayerRoster.OfCharacter(CharacterCold?)"/>), for the tests that ask it of every sensed one.
+        /// </summary>
+        public bool Human;
+        /// <summary>
+        /// The looker's faction is one a human plays (<see cref="Player.PlayerRoster.IsPlayed"/>): the squads it fights beside tag it in their memory.
+        /// </summary>
+        public bool PlayerFaction;
         /// <summary>
         /// The farthest the looker can see anyone (<see cref="SightMap.MaxRange"/>).
         /// </summary>
@@ -1047,6 +1055,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Squad = cold.SquadId,
             Eye = prev[i].Position,
             Cold = cold,
+            Human = world.Players.OfCharacter(cold) is not null,
+            PlayerFaction = world.Players.IsPlayed(cold.Faction),
             Range = world.Sight.MaxRange(i, outdoor),
             Outdoor = outdoor,
             Sight = world.Sight,
@@ -1422,7 +1432,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         Force(world, l, t);
-        if (watcher.Faction == sneaker.Faction || !sneaker.IsPlayer && !(world.Player.Faction >= 0 && sneaker.Faction == world.Player.Faction))
+        if (watcher.Faction == sneaker.Faction || !sneaker.IsPlayer && world.Players.Of(sneaker.Faction) is null)
             return;
 
         Watch(world, sneaker, looker, StealthExposure.Detected);
@@ -1796,7 +1806,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.World.View is not { } view) return true;
 
         var prev = s.Table.Previous;
-        return s.World.Player.Includes(s.Table.Cold(target))
+        return s.World.Players.OfCharacter(s.Table.Cold(target)) is not null
             || MedicalClock.OnScreen(view, prev[s.Self].Position)
             || MedicalClock.OnScreen(view, targetAt);
     }
@@ -1873,7 +1883,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool Regards(ref Scan s, int slot, CharacterCold c, Vector3 at, out bool diplomat)
     {
         bool enemy = RegardsEnemy(ref s, slot, c, at);
-        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.World.Player.Includes(s.Cold));
+        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.Human);
         return enemy;
     }
 
@@ -1904,7 +1914,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             var target = new CharacterId(slot, gen);
 
             if (memory.AnyTempEnemy(s.Squad) && memory.HasShort(s.World, s.Squad, target, Dialogue.MemoryTag.TempEnemy)
-                || s.World.Player.Faction == s.Faction && memory.AnyTempEnemy(c.SquadId) && memory.HasShort(s.World, c.SquadId,
+                || s.PlayerFaction && memory.AnyTempEnemy(c.SquadId) && memory.HasShort(s.World, c.SquadId,
                     new CharacterId(s.Self, selfGen), Dialogue.MemoryTag.TempEnemy))
             {
                 enemy = true;
@@ -2040,7 +2050,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
         bool real = !relations.Contains(cold.Faction) || !relations.Factions[cold.Faction].NotReal;
 
-        if (real && world.Player.Faction >= 0 && tc.Faction == world.Player.Faction && squad?.HomeBuilding is { } home
+        if (real && world.Players.Of(tc.Faction) is not null && squad?.HomeBuilding is { } home
             && world.Sight.BuildingOf(t) == home.Key)
         {
             return SenseLifeHomeUnits;
@@ -2429,7 +2439,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             var target = new CharacterId(slot, other.Generation);
             tempEnemy = s.Squad >= 0 && memory.HasShort(s.World, s.Squad, target, Dialogue.MemoryTag.TempEnemy);
 
-            if (tempEnemy || s.World.Player.Faction == s.Faction && c.SquadId >= 0 && memory.HasShort(s.World, c.SquadId,
+            if (tempEnemy || s.PlayerFaction && c.SquadId >= 0 && memory.HasShort(s.World, c.SquadId,
                     new CharacterId(s.Self, s.Table.Previous[s.Self].Generation), Dialogue.MemoryTag.TempEnemy))
             {
                 enemy = true;
@@ -2445,7 +2455,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (employerSide) return false;
 
         // An enemy with diplomatic status is sensed NEUTRAL (Regards): only 21, which takes neutrals too, still finds it.
-        bool diplomat = enemy && CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.World.Player.Includes(s.Cold));
+        bool diplomat = enemy && CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.Human);
         bool taken = neutrals ? enemy || IsNeutral(s.Relations, s.Faction, seenAs) : enemy && !diplomat;
         return taken && !FinderDrops(ref s, c);
     }

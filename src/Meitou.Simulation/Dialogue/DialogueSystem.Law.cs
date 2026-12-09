@@ -36,7 +36,7 @@ public sealed partial class DialogueSystem
         _bailAfter = null;
         var table = world.Characters;
         if (!table.TryResolveNext(b.Npc, out int n) || !Awake(table, n)) return;
-        var offers = Arrests.BailOffers(world, b.Npc);
+        var offers = Arrests.BailOffers(world, b.Npc, b.Player);
         var c = new Conversation
         {
             Npc = b.Npc,

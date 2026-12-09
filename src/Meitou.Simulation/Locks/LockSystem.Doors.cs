@@ -4,6 +4,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -93,12 +94,15 @@ public sealed partial class LockSystem
     /// </summary>
     void DoorInputs(World world, SimCommand command)
     {
+        if (world.Players.SeatOf(command)?.Faction is not { } player) return;
+
         var fixtures = world.Fixtures;
+        int faction = player.Index;
         switch (command)
         {
             case ToggleDoorsOrder toggle:
                 {
-                    var doors = PlayerDoors(world, toggle.Building);
+                    var doors = PlayerDoors(world, toggle.Building, faction);
                     if (doors.Count == 0) break;
 
                     // Meitou: a door still moving counts by where it is heading and turns back (the original's open and close act only from closed /
@@ -127,7 +131,7 @@ public sealed partial class LockSystem
                 }
             case ToggleDoorLocksOrder lockToggle:
                 {
-                    var doors = PlayerDoors(world, lockToggle.Building);
+                    var doors = PlayerDoors(world, lockToggle.Building, faction);
                     if (doors.Count == 0) break;
                     bool wants = !doors.All(d => d.WantsLock);
                     foreach (var d in doors)
@@ -143,7 +147,7 @@ public sealed partial class LockSystem
                 }
             case Construction.SetBuildingPublic open when world.Buildings.Find(open.Building) is null or { LevelPlacement: not null }:
                 // A town building the player owns (a site's flag is the construction system's).
-                if (world.Fixtures.OwnsBuilding(open.Building, world.Player.Faction))
+                if (world.Fixtures.OwnsBuilding(open.Building, faction))
                     fixtures.SetPublic(open.Building, open.Public);
 
                 break;
@@ -221,9 +225,10 @@ public sealed partial class LockSystem
     /// </summary>
     void DoorOrderInput(World world, DoorOrder order)
     {
+        if (world.Players.SeatOf(order)?.Faction is not { } player) return;
         if (world.Fixtures.Find(order.Door) is not { Kind: FixtureKind.Door, DoorBroken: false } door) return;
         var table = world.Characters;
-        bool barred = door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && door.Owner != world.Player.Faction;
+        bool barred = door.Lock is { EffectivelyLocked: true } && door.Motion == DoorMotion.Closed && door.Owner != player.Index;
         var row = barred && order.PickLock ? TaskType.PickLock : door.Motion is DoorMotion.Open or DoorMotion.Opening ? TaskType.CloseDoor
                 : TaskType.OpenDoor;
         var point = DoorPoint(world, order, door, barred);
@@ -244,8 +249,9 @@ public sealed partial class LockSystem
     /// </summary>
     void DoorLockInput(World world, DoorLockOrder order)
     {
+        if (world.Players.SeatOf(order)?.Faction is not { } player) return;
         if (world.Fixtures.Find(order.Door) is not { Kind: FixtureKind.Door or FixtureKind.Cage, DoorBroken: false, Lock: { } l } door
-                || door.Owner != world.Player.Faction
+                || door.Owner != player.Index
             || l.EffectivelyLocked == order.Lock)
         {
             return;
@@ -390,14 +396,14 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// The door fixtures of a building the player's faction owns (none for any other).
+    /// The door fixtures of a building <paramref name="faction"/> owns (none for any other).
     /// </summary>
-    static List<Fixture> PlayerDoors(World world, string building)
+    static List<Fixture> PlayerDoors(World world, string building, int faction)
     {
         var list = new List<Fixture>();
         foreach (var f in world.Fixtures.OfBuilding(building))
         {
-            if (f.Kind == FixtureKind.Door && !f.DoorBroken && f.Owner >= 0 && f.Owner == world.Player.Faction)
+            if (f.Kind == FixtureKind.Door && !f.DoorBroken && f.Owner >= 0 && f.Owner == faction)
                 list.Add(f);
         }
 
@@ -616,12 +622,12 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Task_OpenDoor (<c>FUN_1403370f0</c>, <b>Verified</b>) clears the door owner's "house locked" flag whenever a character outside the player's
-    /// faction opens a door (docs/game/locks.md "Doors").
+    /// Task_OpenDoor (<c>FUN_1403370f0</c>, <b>Verified</b>) clears the door owner's "house locked" flag whenever a character outside the human
+    /// factions opens a door (docs/game/locks.md "Doors").
     /// </summary>
     internal void NoteDoorOpened(World world, Fixture door, int openerFaction)
     {
-        if (openerFaction != world.Player.Faction) _houseLocked.Remove(door.Building);
+        if (!world.Players.IsPlayed(openerFaction)) _houseLocked.Remove(door.Building);
     }
 
     /// <summary>

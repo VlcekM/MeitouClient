@@ -7,6 +7,7 @@ using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Production;
 
@@ -355,7 +356,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     static bool GateShut(World world, int slot, CharacterCold cold, Vector3 to)
     {
-        if (!world.Player.Includes(cold) || world.SystemOf<LockSystem>() is not { } locks) return false;
+        if (world.Players.OfCharacter(cold) is null || world.SystemOf<LockSystem>() is not { } locks) return false;
 
         return !locks.NotBlocked(world, world.Characters.Next[slot].Position, to);
     }
@@ -874,7 +875,7 @@ public sealed partial class ProductionSystem
         var table = world.Characters;
         var at = table.Next[slot].Position;
         if (kind == ErrandKind.OutOfTown) return FindTownIntruder(world, slot, cold, lifted);
-        if (EnclosedAt(world, at) is not { } site) return null;
+        if (EnclosedAt(world, at, cold) is not { } site) return null;
         CharacterId? best = null;
         float bestD = float.MaxValue;
         for (int s = 0; s < table.HighWater; s++)
@@ -884,7 +885,7 @@ public sealed partial class ProductionSystem
             if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone) continue;
             if (kind == ErrandKind.OutOfBuilding && body.InSomething != HeldState.None) continue;
             if (Carry!.Friendly(cold, body)) continue;
-            if (EnclosedAt(world, table.Next[s].Position) != site) continue;
+            if (EnclosedAt(world, table.Next[s].Position, cold) != site) continue;
             float d = Gap(at, table.Next[s].Position);
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
         }
@@ -901,7 +902,7 @@ public sealed partial class ProductionSystem
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
-        if (CurrentPlayerTown(world, at, cold) is not { } town) return null;
+        if (CurrentPlayerTown(world, at, cold, cold) is not { } town) return null;
         var walls = world.SystemOf<Kidnap.TownDutySystem>();
         CharacterId? best = null;
         float bestD = float.MaxValue;
@@ -910,7 +911,7 @@ public sealed partial class ProductionSystem
             if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical: { Unconscious: true, Dead: false } } body) continue;
             var id = table.IdOf(s);
             if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone || !CarrySystem.CanBeLifted(body)) continue;
-            if (Carry!.Friendly(cold, body) || CurrentPlayerTown(world, table.Next[s].Position, body) != town) continue;
+            if (Carry!.Friendly(cold, body) || CurrentPlayerTown(world, table.Next[s].Position, body, cold) != town) continue;
             if (walls is not null && !walls.AmInsideTownWalls(world, table.Next[s].Position)) continue;
             float d = Gap(at, table.Next[s].Position);
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
@@ -929,50 +930,59 @@ public sealed partial class ProductionSystem
         var at = world.Characters.Next[slot].Position;
         var here = new Vector2(at.X, at.Z);
         var cold = world.Characters.Cold(slot)!;
-        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold) is { } town ? OutsideTownGoal(world, town) : null;
-        return EnclosedAt(world, at) is { } site ? OutsideGoal(world, site, kind) : here;
+        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold, cold) is { } town ? OutsideTownGoal(world, town) : null;
+        return EnclosedAt(world, at, cold) is { } site ? OutsideGoal(world, site, kind) : here;
     }
 
     /// <summary>
     /// The player's town a character at <paramref name="at"/> is in for 273 (the original's current town, <c>getCurrentTownLocation</c>: the status
     /// town, <see cref="Ai.AiSystem.StatusTownAt"/> from the one it holds, so a carrier that dropped an intruder past the edge, within 1.5 x the
-    /// radius, is still in it): an outpost of the player's faction, or null. Without population data the town whose radius holds the point.
+    /// radius, is still in it): an outpost of the faction <paramref name="side"/> works for (<see cref="Player.PlayerRoster.SideOwns"/>), or null. Without
+    /// population data the town whose radius holds the point. The status town is <paramref name="cold"/>'s.
     /// </summary>
-    PlayerTown? CurrentPlayerTown(World world, Vector3 at, CharacterCold cold)
+    PlayerTown? CurrentPlayerTown(World world, Vector3 at, CharacterCold cold, CharacterCold side)
     {
-        if (_towns is not { } data) return PlayerTownAt(world, at);
+        if (_towns is not { } data) return PlayerTownAt(world, at, side);
 
         var current = AiSystem.StatusTownAt(data, world, at, cold.StatusTown);
         if (current.PlayerTown <= 0 || world.Buildings.FindTown(current.PlayerTown) is not { } town) return null;
 
-        return town.Owner == world.Player.Faction ? town : null;
+        return world.Players.SideOwns(side, town.Owner) ? town : null;
     }
 
     /// <summary>
-    /// The player's town (of the player's faction) a point lies in: the nearest by centre within its radius, or null.
+    /// The player's town (of the faction <paramref name="side"/> works for) a point lies in: the nearest by centre within its radius, or null.
     /// </summary>
-    static PlayerTown? PlayerTownAt(World world, Vector3 at)
+    static PlayerTown? PlayerTownAt(World world, Vector3 at, CharacterCold side)
     {
         PlayerTown? best = null;
         float bestD = float.MaxValue;
         foreach (var town in world.Buildings.Towns)
         {
             float d = Gap(town.Position, at);
-            if (town.Owner == world.Player.Faction && d <= town.Radius && d < bestD) (best, bestD) = (town, d);
+            if (world.Players.SideOwns(side, town.Owner) && d <= town.Radius && d < bestD) (best, bestD) = (town, d);
         }
 
         return best;
     }
 
     /// <summary>
-    /// A point lies in one of the player's complete buildings with doors (<see cref="EnclosedAt"/>): the context menu's Throw out of home.
+    /// Whether a building of <paramref name="owner"/> is the one <paramref name="by"/> works for (<see cref="Player.PlayerRoster.SideOwns"/>); with no
+    /// character, the first player's.
     /// </summary>
-    public bool InPlayerBuilding(World world, Vector3 at) => EnclosedAt(world, at) is not null;
+    static bool Ours(World world, CharacterCold? by, int owner) =>
+        by is null ? owner == world.Player.Faction : world.Players.SideOwns(by, owner);
 
     /// <summary>
-    /// The player's complete building with doors whose footprint holds a point (the nearest by origin), or null.
+    /// A point lies in one of the player's complete buildings with doors (<see cref="EnclosedAt"/>): the context menu's Throw out of home.
     /// </summary>
-    BuildSite? EnclosedAt(World world, Vector3 at)
+    public bool InPlayerBuilding(World world, Vector3 at) => EnclosedAt(world, at, null) is not null;
+
+    /// <summary>
+    /// The complete building with doors whose footprint holds a point (the nearest by origin) that the faction <paramref name="by"/> works for
+    /// owns (<see cref="Player.PlayerRoster.SideOwns"/>; null: the first player's, as the local view asks), or null.
+    /// </summary>
+    BuildSite? EnclosedAt(World world, Vector3 at, CharacterCold? by)
     {
         BuildSite? best = null;
         float bestGap = float.MaxValue;
@@ -981,7 +991,7 @@ public sealed partial class ProductionSystem
         {
             var site = sites[i];
             float radius = Settings.Footprint?.Invoke(site.Record) ?? 0;
-            if (!site.Complete || site.Owner != world.Player.Faction || radius <= 0) continue;
+            if (!site.Complete || !Ours(world, by, site.Owner) || radius <= 0) continue;
             float gap = Gap(site.Position, at);
             if (gap > radius || gap >= bestGap || !world.Fixtures.OfBuilding(site.Id).Any(f => f.Kind == FixtureKind.Door)) continue;
             (best, bestGap) = (site, gap);

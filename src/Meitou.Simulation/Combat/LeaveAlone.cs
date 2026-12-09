@@ -22,7 +22,7 @@ public static class LeaveAlone
     /// for a chooser not of the player's faction (the faction's <c>+0x250</c>), else the player branch.
     /// </summary>
     public static bool Spares(World world, in Kit kit, int chooser, CharacterCold cc, int candidate, CharacterCold tc) =>
-        world.Player.Faction >= 0 && cc.Faction == world.Player.Faction
+        world.Players.Of(cc.Faction) is not null
             ? PlayerSpares(world, kit, chooser, cc, candidate, tc)
             : NpcSpares(world, kit, cc, candidate, tc);
 

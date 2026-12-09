@@ -393,6 +393,8 @@ public static class Orders
     /// </summary>
     internal static void Apply(World world, SimCommand command)
     {
+        if (world.Players.SeatOf(command) is not { } seat) return;
+
         var table = world.Characters;
         switch (command)
         {
@@ -434,11 +436,11 @@ public static class Orders
                     if (cold.Medical is { StayingLow: true, Crawling: false } low && low.Prone)
                     {
                         low.StayingLow = false;
-                        if (mode == SpeedMode.Group) cold.SpeedGroup = GroupKey(world, ref group);
+                        if (mode == SpeedMode.Group) cold.SpeedGroup = GroupKey(seat, ref group);
                         continue;
                     }
                     SetRunSpeed(table, slot, cold, (byte)mode.Value);
-                    cold.SpeedGroup = mode == SpeedMode.Group ? GroupKey(world, ref group) : -1;
+                    cold.SpeedGroup = mode == SpeedMode.Group ? GroupKey(seat, ref group) : -1;
                 }
                 break;
             case ManoeuvreCommand manoeuvre:
@@ -464,9 +466,9 @@ public static class Orders
     /// characters set together get a new speed group of their own, one character alone included (PlayerInterface::assignSpeedGroup,
     /// docs/game/pathfinding.md "Speed groups").
     /// </summary>
-    static int GroupKey(World world, ref int group)
+    static int GroupKey(PlayerSeat seat, ref int group)
     {
-        if (group < 0) group = world.Player.NextSpeedGroup++;
+        if (group < 0) group = seat.TakeSpeedGroup();
         return group;
     }
 

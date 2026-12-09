@@ -473,7 +473,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         foreach (var id in world.Ordered(follow, follow.Characters))
             if (table.TryResolveNext(id, out int s)) slots.Add(s);
 
-        if (!follow.Guard && world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
+        if (!follow.Guard && world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(follow) is { } seat)
+            Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
 
         var row = follow.Guard ? TaskType.Bodyguard : TaskType.StayCloseToTarget;
         foreach (int s in slots)
@@ -509,7 +510,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         var points = MovePoints(world, slots, order.Target, own);
 
-        if (world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
+        if (world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(order) is { } seat)
+            Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
         for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued, facings[k]);
     }
 
@@ -663,7 +665,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
     {
-        if (!world.FormationDrag || squad.Faction != world.Player.Faction || squad.Faction < 0) return null;
+        if (!world.FormationDrag || squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction)) return null;
 
         bool own = world.SquadFormations && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
         if (!own && squad.FormationGap < 0) return null;

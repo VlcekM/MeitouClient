@@ -40,13 +40,14 @@ sealed class QuickMoves(PopulationData? data)
             QuickMoveInto(world, quick, s, cold, holder, item);
             return;
         }
-        if (item.ItemFunction == PlayerSystem.MoneyFunction && cold.Faction == world.Player.Faction)
+        var faction = world.Players.Played(cold.Faction);
+        if (item.ItemFunction == PlayerSystem.MoneyFunction && faction is not null)
         {
-            PlayerSystem.Cash(world, data, item, item.Quantity);
+            PlayerSystem.Cash(world, data, faction, item, item.Quantity);
             holder.Items.Remove(item);
             return;
         }
-        if (item.Type == FcsRecordType.Blueprint && cold.Faction == world.Player.Faction)
+        if (item.Type == FcsRecordType.Blueprint && faction is not null)
         {
             // One read whatever Shift says: a second unit would only say "Research already known".
             if (world.SystemOf<Production.ProductionSystem>()?.Learn(world, item) != true) return;

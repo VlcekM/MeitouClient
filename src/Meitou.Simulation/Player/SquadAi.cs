@@ -167,17 +167,18 @@ public static class SquadAiRules
 
     /// <summary>
     /// The squad AI options <paramref name="cold"/> follows: its squad's own (<see cref="Factions.Squad.OwnOptions"/>, which a code mod sets with
-    /// <see cref="Factions.SetSquadOptions"/>), else the player's faction-wide ones, as the original reads for everyone. One squad lookup.
+    /// <see cref="Factions.SetSquadOptions"/>), else its human faction's faction-wide ones (the first player's for a character of none), as the
+    /// original reads for everyone. One squad lookup.
     /// </summary>
     public static SquadAi For(World world, CharacterCold cold) =>
-        world.Squads.Find(cold.SquadId)?.OwnOptions ?? world.Player.SquadAi;
+        world.Squads.Find(cold.SquadId)?.OwnOptions ?? world.Players.SquadAiOf(cold);
 
     /// <summary>
-    /// Whether anyone follows <paramref name="option"/>: the player's options hold it or a squad's own do
+    /// Whether anyone follows <paramref name="option"/>: a human faction's options hold it or a squad's own do
     /// (<see cref="Factions.Squads.AnyOwnOptions"/>: a bit test in a game where no mod set any).
     /// </summary>
     public static bool AnyFollow(World world, SquadAi option) =>
-        (world.Player.SquadAi & option) != 0 || world.Squads.AnyOwnOptions(option);
+        world.Players.AnySquadAi(option) || world.Squads.AnyOwnOptions(option);
 
     /// <summary>
     /// Whether a player turret gunner with <see cref="SquadAi.ShootFirst"/> may take a sensed non-enemy of a faction whose fundamental type is
