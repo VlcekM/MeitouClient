@@ -810,18 +810,23 @@ sealed class TradeWindows(PlayerInterface player)
     /// </summary>
     void SyncLootBag()
     {
-        bool want = player.FaithfulScreens.IsOpen("loot") && LootBagOpen && LootBody() is { ItemGrid: { BagWidth: > 0, BagHeight: > 0 } };
-        if (want == player.FaithfulScreens.IsOpen("loot-bag")) return;
-
+        var body = LootBody();
+        bool want = player.FaithfulScreens.IsOpen("loot") && LootBagOpen && body is { ItemGrid: { BagWidth: > 0, BagHeight: > 0 } };
+        bool open = player.FaithfulScreens.IsOpen("loot-bag");
         if (!want)
         {
+            player.InventoryWindows.NoteBagSize("loot-bag", null);
+            if (!open) return;
+
             player.FaithfulScreens.Close("loot-bag");
             if (player.FaithfulScreens.IsOpen("loot")) player.InventoryLayout.PlaceWindowRow();
 
             return;
         }
 
-        player.FaithfulScreens.Open("loot-bag");
+        if (!player.InventoryWindows.NoteBagSize("loot-bag", body) && open) return;
+
+        if (!open) player.FaithfulScreens.Open("loot-bag");
         player.InventoryLayout.PlaceWindowRow();
     }
 
