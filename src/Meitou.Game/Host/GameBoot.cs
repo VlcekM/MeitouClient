@@ -379,6 +379,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.InventoryWindows.RotateItems = host.Config.RotateItems;
         host.Player.InventoryWindows.AutoOpenBags = host.Config.AutoOpenBags;
         GearBlood.KeptStains = host.Config.KeptStains;
+        BigHeadMode.Enabled = host.Config.BigHeadMode;
+        BigHeadMode.Wobble = host.Config.BobbleheadWobble;
     }
 
     /// <summary>

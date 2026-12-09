@@ -2145,6 +2145,8 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Config.BuildingOutline = true;
         Player.BuildingSelection.DeselectBuildings = Config.DeselectBuildings = true;
         Config.LuckyrenMode = false;
+        Rendering.Characters.BigHeadMode.Enabled = Config.BigHeadMode = false;
+        Rendering.Characters.BigHeadMode.Wobble = Config.BobbleheadWobble = false;
         Rendering.Characters.GearBlood.KeptStains = Config.KeptStains = true;
         Config.CameraLeash = true;
         GamePages.ResetOptional();

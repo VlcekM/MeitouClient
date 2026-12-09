@@ -1054,6 +1054,18 @@ sealed class GamePages(SettingsMenu menu)
     /// </summary>
     internal void AdvancedRows(List<SettingsMenu.Entry> result)
     {
+        result.Add(new("Big head mode",
+            "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, "
+            + "helmets and head-attached gear, around the neck-head joint (drawing only; off by default)",
+            Toggle: new("Big head mode", () => menu.Config.BigHeadMode,
+                v => Rendering.Characters.BigHeadMode.Enabled = menu.Config.BigHeadMode = v)));
+        if (menu.Config.BigHeadMode)
+            result.Add(new("Bobblehead wobble",
+                "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time "
+                + "and paused cleanly with the game (drawing only; off by default)",
+                Toggle: new("Bobblehead wobble", () => menu.Config.BobbleheadWobble,
+                    v => Rendering.Characters.BigHeadMode.Wobble = menu.Config.BobbleheadWobble = v)));
+
         // A graphics switch that changes play: the stealth sight counts the lamps it lights, so no look preset or Faithful sets it.
         if (menu.Values.Toggles.FirstOrDefault(t => t.Label == "Interior lamps") is { } lamps)
             result.Add(new("Interior lamps", SettingHints.ToggleHint(lamps.Label), Toggle: lamps));
