@@ -190,7 +190,8 @@ public static class CharacterFacts
     /// <see cref="RegardsEnemy(World, SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/> with the disguise counted,
     /// as the original's callers almost all ask it (kept for built mods).
     /// </summary>
-    public static bool RegardsEnemy(World world, SquadMemory? memory, FactionRelations? relations, int a, CharacterCold ac, int b, CharacterCold bc) =>
+    public static bool RegardsEnemy(
+        World world, SquadMemory? memory, FactionRelations? relations, int a, CharacterCold ac, int b, CharacterCold bc) =>
         RegardsEnemy(world, memory, relations, a, ac, b, bc, disguise: true);
 
     /// <summary>
@@ -203,7 +204,8 @@ public static class CharacterFacts
     /// passes for (relation -30 or less, <c>FUN_1406b25d0</c>); the original reads no coexistence here (the attack finders drop coexisting
     /// factions afterwards).
     /// </summary>
-    static bool FactionPartEnemy(World world, SquadMemory? memory, FactionRelations relations, CharacterCold ac, int b, CharacterCold bc, bool disguise)
+    static bool FactionPartEnemy(
+        World world, SquadMemory? memory, FactionRelations relations, CharacterCold ac, int b, CharacterCold bc, bool disguise)
     {
         if (!relations.Contains(ac.Faction)) return false;
 

@@ -127,7 +127,8 @@ internal sealed class WardenGoals(LockSystem locks)
         {
             if (f.Kind != FixtureKind.Cage || f.Owner != jc.Faction || town >= 0 && f.Site != town || FixtureRegistry.IsFree(table, f)) continue;
             if (!Data.World.WorldLayout.WithinOneZone(at.X, at.Z, f.Position.X, f.Position.Z) || f.Occupant == table.IdOf(jailer)) continue;
-            if (!table.TryResolveNext(f.Occupant, out int p) || Served(world, jailer, jc, p) != f || FreedByMate(world, jailer, jc, f.Occupant)) continue;
+            if (!table.TryResolveNext(f.Occupant, out int p) || Served(world, jailer, jc, p) != f) continue;
+            if (FreedByMate(world, jailer, jc, f.Occupant)) continue;
 
             return PlanTarget.OfCharacter(f.Occupant, f.Position);
         }

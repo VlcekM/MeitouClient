@@ -1896,7 +1896,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <paramref name="c"/> is of the looker's contract employer's faction, or of an ally of it when the contract spares the employer's allies.
     /// </summary>
     static bool EmployerSide(ref Scan s, CharacterCold c) =>
-        s.Employer >= 0 && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
+        s.Employer >= 0
+        && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
 
     /// <summary>
     /// Slot 126 of the master squad on <paramref name="who"/> (<paramref name="c"/>; <c>FUN_1407923d0</c>, the rule of

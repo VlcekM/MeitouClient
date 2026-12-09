@@ -42,10 +42,12 @@ public sealed partial class CarrySystem
         var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (s == i || !next[s].Alive || taken.Contains(s) || table.Cold(s) is not { } animal || !Forageable(world, memory, i, cold, s, animal)) continue;
+            if (s == i || !next[s].Alive || taken.Contains(s) || table.Cold(s) is not { } animal) continue;
             if (!(animal.Fighter?.IsAnimal ?? animal.Appearance?.Animal is not null) || !CanBeLooted(animal) || !animal.CarriedBy.IsNone
-                || !animal.Inventory!.All().Any())
+                || !animal.Inventory!.All().Any() || !Forageable(world, memory, i, cold, s, animal))
+            {
                 continue;
+            }
             // the give-up list (AITaskSytem::isPathImpossible, FUN_1408ce3a0)
             if (PursuitSystem.PathImpossible(cold, table.IdOf(s), world.Tick)) continue;
             float d2 = Vector2.DistanceSquared(at, new Vector2(next[s].Position.X, next[s].Position.Z));
@@ -60,8 +62,7 @@ public sealed partial class CarrySystem
 
     /// <summary>
     /// The finder's faction test (<c>FUN_1408ce3a0</c>, <b>Verified</b> by decompile): the forager regards the animal as an enemy (its slot 125 with
-    /// the disguise flag clear), or the animal's faction is not real (faction
-    /// <c>+0x1d0</c>).
+    /// the disguise flag clear), or the animal's faction is not real (faction <c>+0x1d0</c>).
     /// </summary>
     bool Forageable(World world, Dialogue.SquadMemory? memory, int i, CharacterCold cold, int s, CharacterCold animal) =>
         CharacterFacts.RegardsEnemy(world, memory, Relations, i, cold, s, animal, disguise: false)

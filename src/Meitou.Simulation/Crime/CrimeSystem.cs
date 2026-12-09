@@ -1114,8 +1114,9 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             CrimeCode.Theft or CrimeCode.Fencing => cares,
             CrimeCode.Looting => cares && !friendlySuspect,
             CrimeCode.Kidnapping => victim is not null && cares,
-            CrimeCode.Assault => victim is not null && !Bodies.CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, Relations,
-                ws, w, v, victim, disguise: true),
+            CrimeCode.Assault => victim is not null
+                && !Bodies.CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, Relations, ws, w, v, victim,
+                    disguise: true),
             _ => true,
         };
     }
