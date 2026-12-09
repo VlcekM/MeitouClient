@@ -269,9 +269,17 @@ public sealed partial class CarrySystem
 
     /// <summary>
     /// Whether <paramref name="target"/> sees <paramref name="attacker"/> as the stealth knock-out asks (<c>FUN_140855830</c>, read by the task and
-    /// by the chance <c>FUN_1408852f0</c>): its last look saw it (<see cref="Perception.SenseBlock.Sees"/>); false without senses.
+    /// by the chance <c>FUN_1408852f0</c>): its last look saw it (<see cref="Perception.SenseBlock.Sees"/>); false without senses. A full block
+    /// holding no entry of the attacker may have refused it (<see cref="Perception.SenseBlock.Cap"/>, an engine bound the original's map does not
+    /// have), so there its spot meter on the attacker answers (<see cref="AggroSystem.Spotted"/>).
     /// </summary>
-    public static bool TargetSees(AggroSystem? aggro, int target, CharacterId attacker) => aggro?.SensesOf(target)?.Sees(attacker) == true;
+    public static bool TargetSees(AggroSystem? aggro, int target, CharacterId attacker)
+    {
+        if (aggro?.SensesOf(target) is not { } senses) return false;
+        if (senses.Knows(attacker)) return senses.Sees(attacker);
+
+        return senses.Entries.Count >= Perception.SenseBlock.Cap && aggro.Spotted(target, attacker);
+    }
 
     /// <summary>
     /// <see cref="TargetSees"/> with this system's senses.
