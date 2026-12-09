@@ -216,7 +216,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     }
 
     /// <summary>
-    /// Applies an order, item, faction, squad, editing or debug command.
+    /// Applies an order, item, faction, squad, editing, debug or script command.
     /// </summary>
     void ApplyActionCommand(World world, SimCommand command)
     {
@@ -256,6 +256,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 break;
             case DebugCommand debug:
                 DebugCheats.Apply(world, data, _assembly, debug);
+                break;
+            case Scripting.ScriptCommand script:
+                Scripting.ScriptCommandRules.Apply(world, data, script);
                 break;
             case Editing.FinishCreation:
                 if (player.InCreation) Editing.CharacterEditing.EndCreation(world, _assembly);

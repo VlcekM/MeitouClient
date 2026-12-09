@@ -264,7 +264,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     public SimulationLuaBridge(GameDatabase? database = null, FactionRelations? relations = null)
     {
         _database = database;
-        _scanner = new LuaWorldScanner(relations);
+        _scanner = new LuaWorldScanner(relations, database);
     }
 
     /// <inheritdoc />
@@ -343,18 +343,22 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     }
 
     /// <summary>
-    /// The first FCS record whose name or string id equals <paramref name="name"/> (ignoring case); null when there is none.
+    /// The first FCS record whose string id or untranslated name (<see cref="GameRecord.BaseName"/>) equals <paramref name="name"/> (ignoring
+    /// case), so a script finds the same record in every language; failing that, the first whose shown name does.
     /// </summary>
     static LuaGameDataRecord? FindRecord(GameDatabase database, string name)
     {
+        GameRecord? shown = null;
         foreach (GameRecord rec in database.Records.Values)
         {
-            bool named = string.Equals(rec.Name, name, StringComparison.OrdinalIgnoreCase)
+            bool named = string.Equals(rec.BaseName, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rec.StringId, name, StringComparison.OrdinalIgnoreCase);
             if (named) return new LuaGameDataRecord(rec.StringId, rec.Name, (int)rec.Type);
+
+            if (shown is null && string.Equals(rec.Name, name, StringComparison.OrdinalIgnoreCase)) shown = rec;
         }
 
-        return null;
+        return shown is null ? null : new LuaGameDataRecord(shown.StringId, shown.Name, (int)shown.Type);
     }
 
     /// <summary>

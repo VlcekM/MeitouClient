@@ -843,6 +843,21 @@ the window is open.
 - The player closing the window (`CloseContainer`) ends the pause, and the opener's jobs wait 0.5 s (`ResumeSeconds`, 15 ticks;
   `CharacterCold.JobsWaitUntil`, both job steps answer "an inventory window just closed"); the decision step asks it again when the wait is over.
 
+### Script commands
+
+**Engine** (Meitou only): what a KenshiLua mod changes in the world (`item.give`, `item.remove`, `medical.amputate`, `medical.set_blood`,
+`medical.add_fed`) reaches it as `Scripting.ScriptCommand`s (`ScriptGiveItems`, `ScriptRemoveItems`, `ScriptAmputate`, `ScriptSetBlood`,
+`ScriptAddFed`), queued by `LuaActionApplier` for the world's current tick and applied by `PlayerSystem` in the inputs phase, and while
+paused with the interface's commands; the door actions queue `ToggleDoorsOrder` / `ToggleDoorLocksOrder`. `ScriptCommandRules` holds the
+bounds whoever sends one: at most 20 items given (grade 0 to 100; made by the session's item factory, into the main grid unless it is closed
+as a live animal's, then the backpack, stopping at the first that does not fit) and 50 removed, blood -200..200, a fed step of -10..10 kept
+within 0..100, limbs 0 to 3 (left arm, right arm, left leg, right leg, matched in the parts' string ids); a gone character or a non-finite
+value does nothing. An item to remove, and `world.gamedata:getDataByName`, match a record's string id or untranslated name
+(`GameRecord.BaseName`) before its shown name, and a character's `race_id` is its race's untranslated name, so a script finds the same
+records in every language. **Observed**
+(2026-12-09, Linux, `--no-gpu --new-game`, a scratch Lua mod): `giveItem` of Hashish x2 and `medical.blood = 42` on the start's character
+put two Hashish in its main grid and its blood at 42 at the tick after the script ran.
+
 ## Movement and paths
 
 `MovementSystem`, `PursuitSystem`, `IAgentWalkability`: schedule/query asynchronously, publish at
