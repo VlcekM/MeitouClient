@@ -1183,6 +1183,45 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// <see cref="LieSpot(Fixture, Vector3, double, bool)"/> for <paramref name="sleeper"/>: in a bed that holds more than one (Meitou, engine choice;
+    /// the original lies each sleeper at the node nearest itself, so two can share one, "Beds"), the occupants take nodes in entry order, each
+    /// the nearest one no earlier occupant took, and <paramref name="sleeper"/> the nearest one left; with none left, the original's rule. Every
+    /// base bed holds one, so the original's beds lie as before.
+    /// </summary>
+    static (Vector3 At, float Yaw) LieSpot(World world, Fixture bed, CharacterId sleeper, Vector3 from, bool borrowNodes)
+    {
+        var now = world.GameHours;
+        if (bed.Capacity < 2 || bed.Bed.NodesFor(borrowNodes) is not { Length: >= 2 } nodes) return LieSpot(bed, from, now, borrowNodes);
+
+        var taken = TakenNodes(world, bed, sleeper, nodes);
+        if (taken.Count == 0) return LieSpot(bed, from, now, borrowNodes);
+
+        int best = NearestIndex(bed, nodes, from, i => taken.Contains(i) || (bed.BadNodes is { Count: > 0 } && IsBad(bed, i, now)));
+        if (best < 0) best = NearestIndex(bed, nodes, from, taken.Contains);
+        return best < 0 ? LieSpot(bed, from, now, borrowNodes) : NodeSpot(bed, nodes, best);
+    }
+
+    /// <summary>
+    /// The use nodes the occupants of <paramref name="bed"/> held there before <paramref name="sleeper"/> lie at: each, in entry order, the nearest
+    /// to it that none before it took.
+    /// </summary>
+    static HashSet<int> TakenNodes(World world, Fixture bed, CharacterId sleeper, UseNode[] nodes)
+    {
+        var table = world.Characters;
+        var taken = new HashSet<int>();
+        foreach (var o in bed.Occupants)
+        {
+            if (o == sleeper || taken.Count >= nodes.Length) break;
+            if (!Holds(table, bed, o) || !table.TryResolveNext(o, out int s)) continue;
+
+            int node = NearestIndex(bed, nodes, table.Next[s].Position, taken.Contains);
+            if (node >= 0) taken.Add(node);
+        }
+
+        return taken;
+    }
+
+    /// <summary>
     /// Whether the bed's use node failed within the last <see cref="BadNodeHours"/>.
     /// </summary>
     static bool IsBad(Fixture bed, int node, double now)
@@ -1286,24 +1325,37 @@ public sealed partial class FixtureRegistry
     /// </summary>
     static (Vector3 At, float Yaw)? Nearest(Fixture f, UseNode[]? nodes, Vector3 from, Func<int, bool>? skip = null)
     {
-        if (nodes is null) return null;
+        if (nodes is not { Length: > 0 }) return null;
 
+        // every node skipped: node 0
+        int best = NearestIndex(f, nodes, from, skip);
+        return NodeSpot(f, nodes, best < 0 ? 0 : best);
+    }
+
+    /// <summary>
+    /// The index of the use node of <paramref name="f"/> nearest <paramref name="from"/> in the world (squared 3D distance), passing over those
+    /// <paramref name="skip"/> names; -1 when every node is passed over.
+    /// </summary>
+    static int NearestIndex(Fixture f, UseNode[] nodes, Vector3 from, Func<int, bool>? skip)
+    {
         var turn = f.Turn;
-        (Vector3 At, float Yaw)? best = null;
+        int best = -1;
         float bestD = float.MaxValue;
         for (int i = 0; i < nodes.Length; i++)
         {
             if (skip?.Invoke(i) == true) continue;
-            var at = f.Position + Vector3.Transform(nodes[i].At, turn);
-            float d = Vector3.DistanceSquared(at, from);
-            if (d < bestD) (best, bestD) = ((at, MathF.IEEERemainder(f.Yaw + nodes[i].Yaw, MathF.Tau)), d);
+            float d = Vector3.DistanceSquared(f.Position + Vector3.Transform(nodes[i].At, turn), from);
+            if (d < bestD) (best, bestD) = (i, d);
         }
 
-        // every node skipped: node 0
-        return best
-                ?? (nodes.Length > 0 ? (f.Position + Vector3.Transform(nodes[0].At, turn), MathF.IEEERemainder(f.Yaw + nodes[0].Yaw, MathF.Tau))
-                        : null);
+        return best;
     }
+
+    /// <summary>
+    /// Use node <paramref name="i"/> of <paramref name="f"/> in the world, with its facing.
+    /// </summary>
+    static (Vector3 At, float Yaw) NodeSpot(Fixture f, UseNode[] nodes, int i) =>
+        (f.Position + Vector3.Transform(nodes[i].At, f.Turn), MathF.IEEERemainder(f.Yaw + nodes[i].Yaw, MathF.Tau));
 
     /// <summary>
     /// Drops every list built from the fixtures and properties, each built again on its next read. Every step that adds, removes or re-owns
@@ -1465,7 +1517,7 @@ public sealed partial class FixtureRegistry
             // and a fade from that one (held while a load stays paused) twisted the body across the mattress.
             if (c.InSomething == HeldState.Bed)
             {
-                var (at, yaw) = LieSpot(f, next[s].Position, world.GameHours, BorrowBedNodes);
+                var (at, yaw) = LieSpot(world, f, id, next[s].Position, BorrowBedNodes);
                 table.Place(s, at, yaw, CharacterTask.Sleep);
                 c.OperateClip = f.Bed.Clip;
                 if (c.Animation is { } shown) shown.Count = 0;
@@ -2499,7 +2551,7 @@ public sealed partial class FixtureRegistry
 
         c.BedUsedHours = world.GameHours;   // Task_UseBed's update stamps the status clock (+0xc0)
         ref var n = ref table.Next[s];
-        var (at, yaw) = LieSpot(f, n.Position, world.GameHours, world.Fixtures.BorrowBedNodes);
+        var (at, yaw) = LieSpot(world, f, sleeper, n.Position, world.Fixtures.BorrowBedNodes);
         if (n.Position == at && n.Yaw == yaw) return;
         (byte task, var time) = (n.Task, n.TaskTime);
         table.Place(s, at, yaw);
@@ -2709,7 +2761,7 @@ public sealed partial class FixtureRegistry
         c.InSomething = HeldState.Bed;
         c.InWhat = bed.Id;
         TaskStart.Stand(table, s);
-        var (at, yaw) = LieSpot(bed, table.Next[s].Position, world.GameHours, BorrowBedNodes);
+        var (at, yaw) = LieSpot(world, bed, sleeper, table.Next[s].Position, BorrowBedNodes);
         Hold(table, s, c, at, yaw);
         TaskStart.Step(table, s, CharacterTask.Sleep);
         table.Next[s].Velocity = Vector3.Zero;

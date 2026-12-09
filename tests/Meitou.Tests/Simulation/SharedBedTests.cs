@@ -1,0 +1,148 @@
+using System.Numerics;
+using Meitou.Data;
+using Meitou.Data.Fcs;
+using Meitou.Data.World;
+using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Locks;
+using Meitou.Simulation.Movement;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
+using SimWorld = Meitou.Simulation.World;
+using static Meitou.Tests.Bodies.BodyFixtures;
+
+namespace Meitou.Tests.Simulation;
+
+/// <summary>
+/// A bed that holds two (<c>max operators</c> 2) lies each sleeper at a use node of its own (Meitou, docs/game/locks.md "Beds").
+/// </summary>
+public class SharedBedTests
+{
+    /// <summary>
+    /// The bed's two use nodes, in its own space: left and right of its middle.
+    /// </summary>
+    static readonly Vector3 Left = new(-12, 0, 0), Right = new(12, 0, 0);
+
+    /// <summary>
+    /// Where the bed stands.
+    /// </summary>
+    static readonly Vector3 BedAt = new(500, 150, 500);
+
+    sealed record BedWorld(SimWorld World, Fixture Bed) : IDisposable
+    {
+        public Vector3 At(CharacterId id) => World.Characters.Next[id.Slot].Position;
+
+        public void Dispose() => World.Dispose();
+    }
+
+    /// <summary>
+    /// A finished player bed with <paramref name="operators"/> <c>max operators</c> and use nodes at <see cref="Left"/> and <see cref="Right"/>.
+    /// </summary>
+    static BedWorld Rig(int operators)
+    {
+        var node = SyntheticTown.Rec("70-b", FcsRecordType.Building, "Use node");
+        node.Bools["is node"] = true;
+        node.Ints["node type"] = 4;
+        var function = SyntheticTown.Rec("71-b", FcsRecordType.BuildingFunctionality, "Bed");
+        function.Ints["function"] = TownBuildings.BedFunction;
+        var bed = SyntheticTown.Rec("72-b", FcsRecordType.Building, "Double Bed");
+        bed.Ints["max operators"] = operators;
+        bed.References["functionality"] = [SyntheticTown.Ref("71-b")];
+        bed.Instances.Add(new FcsInstance { Id = "a", Target = "70-b", Position = Left });
+        bed.Instances.Add(new FcsInstance { Id = "b", Target = "70-b", Position = Right });
+        var data = ArrestTests.Town([node, function, bed]);
+
+        var world = new SimWorld(new WorldSettings { Seed = 3, PublishSnapshots = false }, new OpenGroundWalkability((_, _) => 150),
+            [new PlayerSystem()]);
+        var site = new BuildSite
+        {
+            Id = world.Buildings.NewId(WorldLayout.ZoneOf(BedAt.X, BedAt.Z)), Record = "72-b", Position = BedAt, Owner = data.PlayerFaction,
+            Materials = [], Complete = true,
+        };
+        world.Buildings.Add(site);
+        world.Fixtures.RegisterPlayerBuilding(world, data, site);
+        return new BedWorld(world, world.Fixtures.OfBuilding(site.Id).Single());
+    }
+
+    /// <summary>
+    /// A player character standing at <paramref name="at"/>.
+    /// </summary>
+    static CharacterId Spawn(SimWorld world, Vector3 at)
+    {
+        var cold = new CharacterCold { Name = "S", Race = Human, Stats = new CharacterStats(), Medical = MedicalStateOf(), Inventory = new(), Faction = 0 };
+        return world.Characters.Spawn(new CharacterHot { Position = at, MaxSpeed = 40, WalkSpeed = 15, Task = (byte)CharacterTask.Idle }, cold, 0);
+    }
+
+    static MedicalState MedicalStateOf() => MedicalState.Create(Human, 50);
+
+    /// <summary>
+    /// Two sleepers who both stand nearer the left node lie side by side: the first on the left, the second on the right.
+    /// </summary>
+    [Fact]
+    public void Two_sleepers_take_separate_nodes()
+    {
+        using var rig = Rig(operators: 2);
+        var first = Spawn(rig.World, BedAt + new Vector3(-40, 0, 0));
+        var second = Spawn(rig.World, BedAt + new Vector3(-30, 0, 0));
+
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, first, rig.Bed));
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, second, rig.Bed));
+
+        Assert.Equal(BedAt + Left, rig.At(first));
+        Assert.Equal(BedAt + Right, rig.At(second));
+    }
+
+    /// <summary>
+    /// The update that holds sleepers on their nodes keeps them apart, and the second stays on its node.
+    /// </summary>
+    [Fact]
+    public void Held_sleepers_stay_apart()
+    {
+        using var rig = Rig(operators: 2);
+        var first = Spawn(rig.World, BedAt + new Vector3(-40, 0, 0));
+        var second = Spawn(rig.World, BedAt + new Vector3(-30, 0, 0));
+        rig.World.Fixtures.EnterBed(rig.World, first, rig.Bed);
+        rig.World.Fixtures.EnterBed(rig.World, second, rig.Bed);
+
+        rig.World.Fixtures.HoldCaged(rig.World);
+        rig.World.Fixtures.HoldCaged(rig.World);
+
+        Assert.Equal(BedAt + Left, rig.At(first));
+        Assert.Equal(BedAt + Right, rig.At(second));
+    }
+
+    /// <summary>
+    /// Once the first sleeper gets up, the one left in the bed may take whichever node is nearest it again.
+    /// </summary>
+    [Fact]
+    public void A_lone_sleeper_takes_the_nearest_node()
+    {
+        using var rig = Rig(operators: 2);
+        var first = Spawn(rig.World, BedAt + new Vector3(-40, 0, 0));
+        var second = Spawn(rig.World, BedAt + new Vector3(-30, 0, 0));
+        rig.World.Fixtures.EnterBed(rig.World, first, rig.Bed);
+        rig.World.Fixtures.EnterBed(rig.World, second, rig.Bed);
+
+        Assert.True(rig.World.Fixtures.LeaveBed(rig.World, first));
+        var third = Spawn(rig.World, BedAt + new Vector3(30, 0, 0));
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, third, rig.Bed));
+
+        Assert.Equal(BedAt + Right, rig.At(second));
+        Assert.Equal(BedAt + Left, rig.At(third));
+    }
+
+    /// <summary>
+    /// A one-sleeper bed keeps the original's rule: the sleeper lies at the node nearest itself.
+    /// </summary>
+    [Fact]
+    public void A_one_person_bed_keeps_the_nearest_node()
+    {
+        using var rig = Rig(operators: 1);
+        var sleeper = Spawn(rig.World, BedAt + new Vector3(30, 0, 0));
+
+        Assert.True(rig.World.Fixtures.EnterBed(rig.World, sleeper, rig.Bed));
+
+        Assert.Equal(BedAt + Right, rig.At(sleeper));
+    }
+}

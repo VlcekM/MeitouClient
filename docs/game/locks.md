@@ -519,8 +519,9 @@ Meitou registers them as outdoor fixtures using their level placement and bed ma
   sleeper's `in what`, in slot order), `Fixture.Capacity` the bed's `BedData.Operators`: the BUILDING's `max operators` unless below 0, else the bed
   functionality's (the machines' `+0x3ac` rule, `FUN_1402a3750`; every base bed has 1), below 1 read as 1 (engine choice).
   `FixtureRegistry.IsFree` is room for a newcomer, `IsFreeFor` slot 158 with X; every bed path (orders, put-in, the bed searches, the trips'
-  reservations `BedSystem.Reserved`) tests them. Each sleeper lies at the node nearest to itself ("Lie spot"), with no test of the other's node,
-  so two may share one.
+  reservations `BedSystem.Reserved`) tests them. The original lies each sleeper at the node nearest to itself ("Lie spot"), with no test of the
+  other's node, so two may share one. Meitou (engine choice, `FixtureRegistry.LieSpot` with a sleeper): in a bed holding more than one with 2+ nodes,
+  the occupants take nodes in entry order, each the nearest none before it took; with none left, the original's rule. Base beds hold one, so lie as before.
 - **Task_UseBed** (98 USE_BED, 100 GET_PUT_IN_BED, 258 USE_BED_ORDER; slots 1 `FUN_140357d00`, 2 `FUN_140351770`, 5 `FUN_140347950`, 6 `FUN_140347ba0`):
   the character is put at the bed's position marker and plays its clip (below, "Lie spot"); with the task's flag +0xa0 the start first
   checks rent (`FUN_140357ad0`: a negative cost is passed on to the payment only when the bed has a parent building, slot 59) and power; with the flag clear
