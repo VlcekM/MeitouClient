@@ -140,13 +140,14 @@ public sealed class ModifierTable
     }
 
     /// <summary>
-    /// <paramref name="race"/> as the race group and race scopes modify it, for a character not in the world (a saved platoon's member healing
-    /// before it is made); the race itself while no such modifier reaches its body numbers or traits.
+    /// <paramref name="race"/> as the race group and race scopes and the character's own set (<paramref name="own"/>, its
+    /// <see cref="CharacterStats.TableModifiers"/>) modify it, for a character not in the world (a saved platoon's member healing before it is
+    /// made); the race itself while no such modifier reaches its body numbers or traits.
     /// </summary>
-    internal RaceData RaceOf(RaceData race)
+    internal RaceData RaceOf(RaceData race, ModifierSet? own = null)
     {
         if (!_active) return race;
-        return ModifierTerms.Of(GroupSet(race), RaceSet(race)) is { ChangesRace: true } terms ? RaceModifiers.Modified(race, terms) : race;
+        return ModifierTerms.Of(GroupSet(race), RaceSet(race), own) is { ChangesRace: true } terms ? RaceModifiers.Modified(race, terms) : race;
     }
 
     /// <summary>

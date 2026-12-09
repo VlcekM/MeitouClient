@@ -702,9 +702,10 @@ internal static class SavedCharacters
     }
 
     /// <summary>
-    /// The race of a saved character: its appearance's race, else its record's (cached by id); null when it has none.
+    /// The race of a saved character: its appearance's race, else its record's (cached by id); null when it has none. The one place a saved
+    /// character's race is chosen: never read the record's race list for one directly.
     /// </summary>
-    static RaceData? RaceOf(SaveCharacter sc, GameRecord record, GameDatabase db, Dictionary<string, RaceData?> cache)
+    internal static RaceData? RaceOf(SaveCharacter sc, GameRecord record, GameDatabase db, Dictionary<string, RaceData?> cache)
     {
         string? id = sc.Appearance is { } a && a.References.TryGetValue("race", out var list) && list.Count > 0 ? list[0].TargetStringId : null;
         id ??= CharacterAssembly.RaceId(record);

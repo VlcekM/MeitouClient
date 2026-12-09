@@ -342,11 +342,15 @@ public sealed partial class PopulationSystem
             foreach (var m in saved.Members)
             {
                 if (m.Medical is not { } medical || m.Gone || m.Dead || _data.Db.Find(m.Source.RecordId) is not { } record) continue;
-                if (CharacterAssembly.RaceId(record) is not { } raceId
-                    || CharacterAssembly.RaceDataOf(_data.Db, raceId, _recoverRaces) is not { } race)
-                    continue;
+                // The race it comes back as: a kept character's own (SavedPopulation.Spawn respawns it), else the one SavedCharacters.Again makes it
+                // with, with its own modifier set; not its record's first.
+                var race = m.Cold is { } kept ? world.Modifiers.RaceOf(kept)
+                    : Saving.SavedCharacters.RaceOf(m.Source, record, _data.Db, _recoverRaces) is { } savedRace
+                        ? world.Modifiers.RaceOf(savedRace, m.Stats?.TableModifiers)
+                        : null;
+                if (race is null) continue;
 
-                var context = new MedicalContext(constants, options, world.Modifiers.RaceOf(race))
+                var context = new MedicalContext(constants, options, race)
                 {
                     Toughness = m.Stats?.ScaledToughness ?? 1,
                     Strength = m.Stats?.Strength ?? 50,
