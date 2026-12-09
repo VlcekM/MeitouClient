@@ -40,7 +40,8 @@ public sealed partial class AiSystem
     /// in <paramref name="home"/>, up (<see cref="CharacterFacts.Down"/>) and not a chained slave of the resident's faction; then, for a resident not of
     /// the player's faction, the player's characters in the home (the lowest slot first) that are up, not such a slave, not imprisoned, and either not
     /// sneaking (<see cref="CharacterFacts.StealthMode"/>) or known to the resident (any sense entry, <see cref="SenseBlock.Knows"/>), whatever their
-    /// faction. Characters a shoo errand already holds (<paramref name="shooed"/>) are passed over (engine: each shooer takes its own stranger). None: none.
+    /// faction. Characters a shoo errand already holds (<paramref name="shooed"/>) are passed over (engine: each shooer takes its own stranger).
+    /// None: none.
     /// </summary>
     internal static CharacterId Stranger(World world, AggroSystem? aggro, TownBuilding home, int slot, IReadOnlyList<TownDuty>? shooed = null)
     {
