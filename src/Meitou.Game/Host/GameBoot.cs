@@ -346,6 +346,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.InventoryWindows.RotateItems = host.Config.RotateItems;
         host.Player.InventoryWindows.AutoOpenBags = host.Config.AutoOpenBags;
         GearBlood.KeptStains = host.Config.KeptStains;
+        BigHeadMode.Enabled = host.Config.BigHeadMode;
+        BigHeadMode.Wobble = host.Config.BobbleheadWobble;
 
         // The region (BIOME_GROUP) under a point, for the biome banner.
         host.Player.BiomeBanner.RegionAt = (x, z) => host.Gpu.Weather?.World.RegionAt(x, z).Def is { } def ? (def.StringId, def.Name) : null;

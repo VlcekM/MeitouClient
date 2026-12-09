@@ -1129,6 +1129,15 @@ sealed class UserConfig
     /// </summary>
     public bool LuckyrenMode { get; set; }
     /// <summary>
+    /// Classic arcade big-head mode: enlarges every character's head (humans, custom races and animals) around the neck-head joint
+    /// (Advanced settings; an easter egg, off by default; <see cref="Rendering.Characters.BigHeadMode"/>).
+    /// </summary>
+    public bool BigHeadMode { get; set; }
+    /// <summary>
+    /// Optional spring-damper wobble for <see cref="BigHeadMode"/> (Advanced settings; off by default).
+    /// </summary>
+    public bool BobbleheadWobble { get; set; }
+    /// <summary>
     /// With "Blood on weapons and gear" on, worn items keep their blood stains after the wound heals and wash clean (Advanced settings, a Faithful /
     /// Meitou switch; on by default, Meitou; <c>GearBlood.KeptStains</c>, docs/game/blood-decals.md "On weapons and gear").
     /// </summary>

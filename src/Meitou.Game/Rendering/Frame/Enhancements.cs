@@ -520,16 +520,6 @@ public static class Enhancements
                 + "shape over time, bend down to a real horizon, glow at sunset after the land is dark and hide the stars at night; "
                 + "the lower clouds pass in front of them (Vulkan; docs/render-clouds.md \"High clouds\")",
             optional: true),
-        new("bighead", "Big head mode", "off", "big heads",
-            () => Characters.BigHeadMode.Enabled, v => Characters.BigHeadMode.Enabled = v,
-            "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, "
-                + "helmets and head-attached gear, around the neck-head joint (drawing only; off by default)",
-            optional: true),
-        new("bobblehead", "Bobblehead wobble", "off", "spring wobble",
-            () => Characters.BigHeadMode.Wobble, v => Characters.BigHeadMode.Wobble = v,
-            "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time "
-                + "and paused cleanly with the game (drawing only; off by default)",
-            optional: true),
     ];
 
     #endregion

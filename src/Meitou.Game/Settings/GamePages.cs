@@ -1270,6 +1270,17 @@ sealed class GamePages(SettingsMenu menu)
             + "Its gear falls to the ground around the spot.",
             Toggle: new("luckyren Mode", () => menu.Config.LuckyrenMode, v => menu.Config.LuckyrenMode = v),
             Picture: SettingsMenuArt.LuckyrenImage));
+        result.Add(new("Big head mode",
+            "classic arcade big-head mode: enlarges every character's head (humans, custom races and animals), along with jaws, hair, beards, "
+            + "helmets and head-attached gear, around the neck-head joint (drawing only; off by default)",
+            Toggle: new("Big head mode", () => menu.Config.BigHeadMode,
+                v => Rendering.Characters.BigHeadMode.Enabled = menu.Config.BigHeadMode = v)));
+        if (menu.Config.BigHeadMode)
+            result.Add(new("Bobblehead wobble",
+                "optional spring-damper wobble for Big head mode: heads bobble in response to movement, turns and combat, stepped in game time "
+                + "and paused cleanly with the game (drawing only; off by default)",
+                Toggle: new("Bobblehead wobble", () => menu.Config.BobbleheadWobble,
+                    v => Rendering.Characters.BigHeadMode.Wobble = menu.Config.BobbleheadWobble = v)));
         result.Add(new(GroundItemsSlider.Label,
             "How many items dropped during play (severed limbs, luckyren Mode's gear) stay on the ground; past it the oldest disappears. "
             + "Items that were on the ground in the save always stay.",
