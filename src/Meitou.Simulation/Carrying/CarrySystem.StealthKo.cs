@@ -282,6 +282,59 @@ public sealed partial class CarrySystem
     }
 
     /// <summary>
+    /// Whether <paramref name="target"/> hears <paramref name="attacker"/> right now: its sense entry's heard flag (<c>+0x39</c>), or the attacker's
+    /// last-step hearing roll (<see cref="CharacterCold.KnockoutHeard"/>) once its swing at <paramref name="target"/> has begun.
+    /// </summary>
+    public static bool TargetHears(AggroSystem? aggro, CharacterTable table, int target, int attacker, bool published = false)
+    {
+        var attackerId = table.IdOf(attacker);
+        if (aggro?.SensesOf(target) is { } senses && senses.TryGet(attackerId, out var entry) && entry.Heard) return true;
+        var state = published ? table.Previous : table.Next;
+        return table.Cold(attacker) is { KnockoutHeard: true, LiftTime: >= 0 } cold && cold.CarryTarget == table.IdOf(target)
+            && state[attacker].Task == (byte)CharacterTask.StealthKo;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="target"/> is aware of <paramref name="attacker"/> as <c>FUN_1408852f0</c> and its No-XP test ask: an entry in its
+    /// senses, heard on the last step, or currently fighting <paramref name="attacker"/>. Not <see cref="CharacterFacts.Knows"/>, which answers true
+    /// for a target without senses yet and would make every fighting target aware.
+    /// </summary>
+    static bool TargetAware(World world, AggroSystem? aggro, int target, int attacker, bool heard)
+    {
+        var table = world.Characters;
+        var attackerId = table.IdOf(attacker);
+        if (aggro?.SensesOf(target)?.Knows(attackerId) == true || heard) return true;
+        return world.SystemOf<CombatSystem>()?.StateOf(table.IdOf(target)) is { } fight
+            && fight.TargetSlot == attacker && fight.TargetGeneration == attackerId.Generation;
+    }
+
+    /// <summary>
+    /// The live stealth knock-out chance of <paramref name="attacker"/> against <paramref name="target"/> (<c>FUN_1408852f0</c>): the one place both
+    /// the UI (<see cref="World"/> publish) and the swing roll (<see cref="Strike"/>) read the target's sight, hearing and fight-awareness gates.
+    /// </summary>
+    public static float StealthKoChance(World world, AggroSystem? aggro, int attacker, int target, bool published = false) =>
+        EvaluateChance(world, aggro, attacker, target, published).Chance;
+
+    /// <summary>
+    /// Evaluates the live stealth knock-out chance and whether the target is aware of the attacker (shared by <see cref="StealthKoChance(World,
+    /// AggroSystem?, int, int, bool)"/> and <see cref="Strike"/>).
+    /// </summary>
+    static (float Chance, bool Aware) EvaluateChance(World world, AggroSystem? aggro, int attacker, int target, bool published = false)
+    {
+        var table = world.Characters;
+        var attackerCold = table.Cold(attacker);
+        var targetCold = table.Cold(target);
+        if (attackerCold is null || targetCold is null) return (0, false);
+
+        var attackerId = table.IdOf(attacker);
+        bool spotted = TargetSees(aggro, target, attackerId);
+        bool heard = TargetHears(aggro, table, target, attacker, published);
+        bool aware = TargetAware(world, aggro, target, attacker, heard);
+        bool noticed = targetCold.InCombat && aware && aggro?.Unseen(table, attackerId) == false;
+        return (StealthKoChance(attackerCold, targetCold, spotted, heard, noticed), aware);
+    }
+
+    /// <summary>
     /// <see cref="TargetSees"/> with this system's senses.
     /// </summary>
     bool Sees(int target, CharacterId attacker) => TargetSees(Aggro, target, attacker);
@@ -341,18 +394,12 @@ public sealed partial class CarrySystem
         var target = table.Cold(t)!;
         var attackerId = table.IdOf(i);
         var targetId = table.IdOf(t);
-        bool spotted = Sees(t, attackerId);
 
         // Fighting and aware of the attacker while the attacker is not unseen: no chance (FUN_1408852f0). Aware is having an entry for it at all
         // (FUN_1408852f0's entry lookup, FUN_140855960 with its flag clear for the No XP test, Verified): seen or heard now or not, as long as the
         // entry has not decayed. Spotted is never true here (the swing ends before the roll when the target senses the attacker); the hearing
-        // roll of the last step and the target's own fight on the attacker stand in for an entry the look has not written yet. Not
-        // CharacterFacts.Knows: it answers true for a target without senses yet, which would make every fighting target aware.
-        bool aware = Aggro?.SensesOf(t)?.Knows(attackerId) == true || cold.KnockoutHeard
-            || world.SystemOf<CombatSystem>()?.StateOf(targetId) is { } fight
-                && fight.TargetSlot == i && fight.TargetGeneration == attackerId.Generation;
-        bool noticed = target.InCombat && aware && Aggro?.Unseen(table, attackerId) == false;
-        float chance = StealthKoChance(cold, target, spotted, cold.KnockoutHeard, noticed);
+        // roll of the last step and the target's own fight on the attacker stand in for an entry the look has not written yet.
+        var (chance, aware) = EvaluateChance(world, Aggro, i, t);
         float roll = Rng.Float(Rng.Hash(world.Seed, Rng.Key(attackerId), RngPurpose.StealthKo, (ulong)world.Tick)) * 100;
         bool success = chance > roll;
 

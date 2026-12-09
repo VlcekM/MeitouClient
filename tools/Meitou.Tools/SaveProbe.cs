@@ -965,7 +965,7 @@ static class SaveProbe
             probe.Tick(20);
             bool spotted = aggro?.Spotted(slot, leader) == true;
             bool sees = Meitou.Simulation.Carrying.CarrySystem.TargetSees(aggro, slot, leader);
-            float chance = Meitou.Simulation.Carrying.CarrySystem.StealthKoChance(t.Cold(leader.Slot)!, t.Cold(slot)!, sees);
+            float chance = Meitou.Simulation.Carrying.CarrySystem.StealthKoChance(probe.World, aggro, leader.Slot, slot);
             float gap = Vector3.Distance(t.Next[leader.Slot].Position, t.Next[slot].Position);
             var task = (CharacterTask)t.Next[leader.Slot].Task;
             var targetTask = (CharacterTask)t.Next[slot].Task;
