@@ -961,8 +961,9 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        var rag = host.LocalSession.World.Systems.OfType<Simulation.Ragdolls.RagdollSystem>().FirstOrDefault();
-        string? text = rag?.Describe(who[0]);
+        string? text = host.Session is Host.Replica.ReplicaSession replica
+            ? replica.Ragdolls?.Describe(who[0])
+            : host.LocalSession.World.Systems.OfType<Simulation.Ragdolls.RagdollSystem>().FirstOrDefault()?.Describe(who[0]);
         if (text is null)
         {
             con.Error("ragdoll-dump: no ragdoll");

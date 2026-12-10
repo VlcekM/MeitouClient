@@ -250,6 +250,7 @@ internal static class PublicUnits
         CharacterUnit.Reference("Turret", static c => c.Turret, static (c, v) => c.Turret = v),
         CharacterUnit.Value("Watchers", static c => c.Watchers, static (c, v) => c.Watchers = v),
         CharacterUnit.Reference("Ragdoll", static c => c.Ragdoll, static (c, v) => c.Ragdoll = v),
+        CharacterUnit.Reference("RagdollInfo", static c => c.RagdollInfo, static (c, v) => c.RagdollInfo = v),
         CharacterUnit.Value("Activity", static c => c.IsPlayer ? c.Activity : null, static (c, v) => c.Activity = v),
     ];
 

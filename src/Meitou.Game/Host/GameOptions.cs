@@ -81,6 +81,11 @@ sealed class GameOptions
     /// </summary>
     public int? NavPrebakeRadius;
     /// <summary>
+    /// <c>--ragdoll-proxy</c>: with <c>--server</c>, whether a whole-body ragdoll is a root proxy on the server (<see cref="Simulation.ServerScaling.RootProxy"/>);
+    /// null: the server settings' default.
+    /// </summary>
+    public bool? RagdollProxy;
+    /// <summary>
     /// <c>--listen</c>: with <c>--server</c>, the TCP port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
     /// </summary>
     public int? Listen;
@@ -326,6 +331,7 @@ sealed class GameOptions
           --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
+          --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode
           --ui-panel <name>          with --screenshot: open one HUD/panel for the picture (hud, hud-expanded, inventory, stats, overview, menu, title, ...)
@@ -544,8 +550,19 @@ sealed class GameOptions
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             SendTicks = SendTicks ?? defaults.SendTicks,
+            RootProxy = RagdollProxy ?? defaults.RootProxy,
         };
     }
+
+    /// <summary>
+    /// The switch of <paramref name="option"/> <paramref name="value"/>: <c>on</c> or <c>off</c>.
+    /// </summary>
+    static bool ParseOnOff(string value, string option) => value switch
+    {
+        "on" => true,
+        "off" => false,
+        _ => throw new ArgumentException($"{option} must be on or off"),
+    };
 
     /// <summary>
     /// The set of <c>--nav-prebake</c> <paramref name="value"/>.
@@ -654,6 +671,9 @@ sealed class GameOptions
                 break;
             case "--nav-prebake-radius":
                 g.NavPrebakeRadius = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--ragdoll-proxy":
+                g.RagdollProxy = ParseOnOff(Next(), "--ragdoll-proxy");
                 break;
             default:
                 return false;

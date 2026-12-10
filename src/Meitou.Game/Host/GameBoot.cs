@@ -19,6 +19,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Editing;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Replication;
 using Meitou.Simulation.Saving;
 using Meitou.Simulation.Session;
 using EngineButton = Meitou.Game.Host.Input.MouseButton;
@@ -255,7 +256,11 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     void CreateReplicaSession(Func<float, float, float> heightAt, IWalkability walkability)
     {
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
-        host.Session = new Replica.ReplicaSession(host.Replica!, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability);
+        var session = new Replica.ReplicaSession(host.Replica!, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability);
+        if (host.CharacterRigs is { } rigs && host.PopData is { } data)
+            session.Ragdolls = new ReplicaRagdolls(rigs, host.RagdollGeometry, data.BodyOptions, walkability);
+
+        host.Session = session;
         float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
         host.Session.NearReach = () => NearReach(rendererlessRange);
     }

@@ -715,6 +715,12 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public Vector3 Knockdown { get; internal set; }
     /// <summary>
+    /// The parts the character wants ragdolled and its last knockdown (<see cref="CharacterCold.RagdollView"/>), for a replica's own ragdolls; null:
+    /// none wanted and never knocked down.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Ragdolls.RagdollView? RagdollInfo { get; internal set; }
+    /// <summary>
     /// The equipment sections disabled for the character (<see cref="Items.InventoryCommands.SectionClosed"/>; empty for most).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]

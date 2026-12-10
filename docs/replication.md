@@ -18,7 +18,7 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 116 members (Public 77, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 94 (Public 51, Faction 18, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+Counts: `CharacterSnapshot` 117 members (Public 78, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 94 (Public 51, Faction 18, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
 classified.
 
 **Verified** by a headless server world loaded from a mid-game save with 7 seats (the host's and 6 clan seats; a selection on every seat, a pointed NPC,
@@ -785,3 +785,43 @@ one line every 10 s with the world's tick time.
 **Bots** (`BotClient`, `BotSwarm`; `--connect <host:port> --bots <n>`): n links in one process, no world; each decodes frames with `ReplicaAssembler`, looks at its first character (an interest message
 when it moved over 400 units), asks for the sounds, blood, sparks, floaters and notices streams (a seat interest message) once seated and counts the events it decodes (`EventsSeen`), and every few seconds (`--bot-order`, default 6) selects its characters and orders them to a random place 80 to 500 units from the first. Player ids are `bot-0000`
 and on, so a restarted run takes the same seats again. A bot needs the game data (the records frames name), so the install and its mods load.
+
+## Ragdolls on a replica
+
+**Engine.** A `--server` simulates a whole-body ragdoll as its root alone ([simulation](simulation.md#ragdolls), "Server root proxy": gravity, ground, buildings,
+water, carriers' decks; limbs and carried bodies not at all), so no `Ragdoll` bone pose is ever sent (`CharacterSnapshot.Ragdoll` is null on a proxy server; a
+server with `--ragdoll-proxy off` still sends the poses, which the replica replaces by its own). The replica draws an articulated ragdoll from what the snapshots say.
+Code: `Meitou.Simulation.Replication.ReplicaRagdolls` (`ReplicaSession.Ragdolls`), `Ragdolls/RagdollRemote`, `Ragdolls/RagdollView`, a shadow region in `RagdollSystem`.
+
+- **Knockdown event** (`RagdollView`, the Public member `CharacterSnapshot.RagdollInfo`): the parts the character wants as a ragdoll (`RagdollPart`, as the
+  server's `RagdollSystem` decides them, with the proxy's whole-body parts) and, per knockdown, a serial that rises once for each (`CombatSystem.Knockdown`),
+  the blow's velocity, its push and the bone struck. Null for a character never knocked down with no ragdoll. It is one generic unit in `PublicUnits` after `Ragdoll`
+  (the only change to the encoder: a `CharacterUnit.Reference("RagdollInfo", ...)` line; the wire format, the codec and the other units are unchanged).
+- **The runner**: `ReplicaRagdolls.Take(current, previous, eye)` is called by the session's frame pipeline (`ReplicaSession.WithRagdolls`: the pair shown is the
+  last shown frame and the newest with bones set on copies of the characters whose ragdoll runs; the snapshots themselves are never changed). It keeps a
+  small shadow `World` (no systems but one `RagdollSystem`, the replica's ground and building collision, the replica's rigs and advanced-ragdoll option) with a shadow
+  character for each one that wants parts or still blends out of a ragdoll, and runs it the ticks the server made since the last frame (at most 12). A shadow
+  gets the frame's parts, position, drawn yaw, held animation layers, carried-by and `Carry` attach, animal scale, death (the tone) and swimming from the character's
+  snapshot (`CharacterCold.Remote`): the limbs' dangle and a carried body's swing run here with the same rules as a single player's.
+- **A knockdown seen** starts the articulated ragdoll from where and in the animation the character stood in the frame before, with the blow's speed and bone (a
+  `RagdollBlow` from the `RagdollView`); a character first seen down (a late joiner, a character entering the view) starts with its root at the server's position and
+  the animation's pose and settles in place (`StartAtRoot`).
+- **Tether** (`RagdollSystem.TetherSlack` 10 units = 1 m, `TetherPull` 0.25, at most 8 units a tick): the body is not driven to the server's root; only when its root is more
+  than the slack from the server's position, every body moves a quarter of the excess towards it each tick (also while frozen), speeds kept, so the body slides in. The
+  model is drawn at the server's position with the bones placed relative to it (`RemotePlacement`), so what the player sees of the body's offset is the pose, and the
+  position the interface uses (selection, picking) is the server's. A whole body's position follows the root locally only in the shadow; carried and limb ragdolls are never
+  tethered (the carrier's and the animation's). The get-up is the server's (`Parts` back to `None`); the shadow blends out and goes.
+- **`ragdoll-dump`** on a replica prints the local ragdoll's root against the server's position and its bodies (`ReplicaRagdolls.Describe`).
+
+**Observed** (a Release probe, a server world with the proxy and `ReplicaRagdolls` taking each second tick's snapshot, 12 dust bandits knocked down at blows of 0 to 100 units/s;
+a mid-game save's ground): the largest distance between the local root and the server's position while falling 9.5-18.3 units (10-14 at blows up to 50 units/s, 18 at 100), and
+at rest 3.3-8.6 units; a client joining after the fall started 12 bodies at the roots and had them settled within 3.3-8.6 units, in 2 s, with the bones set on all 12;
+`Take` cost 2.1 ms a frame over the 10 s with 12 ragdolls, the shadow world's own ragdoll step included.
+**Verified** (`--server --no-gpu --listen` on a copy of the fixture mid-game save; replica `--connect --headless --low-end --texture-quality 4`, both systemd user units, driven through the
+control channel): hostile bandits spawned next to the squad and fought; each downed bandit's server proxy froze at 2.17 s of age (`ragdoll-dump` on the server: `proxy frozen True`,
+the position on the ground) while the replica's `ragdoll-dump` showed an articulated ragdoll (13 bodies) for it with a root error of 3.5-10 units, and the headless
+picture showed the bodies lying drawn with their limbs articulated at the server's places; an `explode` threw them 60-80 units, each proxy thawed, flew, froze again, and the replica's bodies
+followed (root error 10.0, the slack, at the end of the pull).
+**Bandwidth and cost saved** (probe, 60 dust bandits knocked down at once, the encoder's sends every second tick over 300 ticks): the bytes of the sends 3,634 -> 2,014 KB, the first
+40 sends 2,134 -> 550 KB, the largest send 89 -> 37 KB, no character with bones in any send (8,914 character-sends carried bones before); the server's ticks with a ragdoll moving
+141 -> 65 and the ragdoll step per active tick 2.9 -> 0.14 ms ([simulation](simulation.md#ragdolls)). `CharacterSnapshot.RagdollInfo` is Public.

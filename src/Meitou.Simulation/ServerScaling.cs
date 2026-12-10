@@ -128,6 +128,18 @@ public sealed record ServerScaling
 
     #endregion
 
+    #region Ragdolls
+
+    /// <summary>
+    /// A whole-body ragdoll is a single root body on the server (<see cref="Ragdolls.RootProxies"/>: gravity, the terrain, building floors and
+    /// walls, water and a carrier's deck, settling when the articulated ragdoll does), and the limbs' and the carried bodies' ragdolls are not
+    /// simulated at all: a replica runs the articulated ones itself from the knockdown (docs/replication.md "Ragdolls on a replica"). Off: the server
+    /// simulates every ragdoll as a single player's game does.
+    /// </summary>
+    public bool RootProxy { get; init; } = true;
+
+    #endregion
+
     #region Replication
 
     /// <summary>

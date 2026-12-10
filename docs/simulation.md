@@ -193,7 +193,7 @@ Combat 0.4-0.6, Captive 0.4-0.5.
 (`LimbAnchors`, a grid of those positions made once a tick, on the first limb that asks; `PlayerRoster.IsHumanSide`) instead of `World.ViewPosition`, which a
 server ignores here. A crippled limb of a character not near one follows the animation and has no Bepu body, as in play far from the camera; with no human
 character in the world none dangles. The server keeps every whole-body and carried ragdoll (the root's position, water and carriers are unchanged) and the limb
-bodies near a player; only far limbs, a pose only a client draws, are dropped. **Observed** (ragdoll probe on open ground with the install's rigs: 47 non-player characters with a crippled arm, 44 within 300 of the player squad, 120 ticks,
+bodies near a player; only far limbs, a pose only a client draws, are dropped. With the root proxy (`ServerScaling.RootProxy`, on by default; [Ragdolls](#ragdolls)) the server keeps no limb or carried body at all: each whole-body ragdoll is a single point, and limbs and a carried body's swing are what a replica runs, so this cull is only for `--ragdoll-proxy off`. **Observed** (ragdoll probe on open ground with the install's rigs: 47 non-player characters with a crippled arm, 44 within 300 of the player squad, 120 ticks,
 Debug; the ragdoll system's look, setup, step and poses a tick): without the cull 47 limb ragdolls moving, 3.3 ms (4.5 with the squad moved 650 away); on a server
 with the squad beside them 44 moving, 3.1 ms; with the squad moved 650 away 0 moving, 0.6 ms.
 
@@ -1638,6 +1638,26 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   foot on a slope; 4% of starts) is lifted as one to 0.25 above it (up to 8 units); speed is capped at 200 units/s and
   spin at 30 rad/s and the contact margin is 8 units (Bepu, 30 Hz ticks: a thin limb moving more than its radius per tick
   tunnels); a dynamic body that crosses from above the terrain to more than 1 unit under it is put back on it.
+- **Server root proxy** (**Engine**; `Ragdolls/RootProxies`, `ServerScaling.RootProxy` on by default, `--ragdoll-proxy off` for the articulated bodies on a
+  server): on a `--server` a whole-body ragdoll is one point, the root body, and Bepu builds nothing for it, so `CharacterSnapshot.Ragdoll` is always null there
+  (a replica runs the articulated ragdoll, [replication](replication.md#ragdolls-on-a-replica)). The proxy starts at the animated pose's root with the blow's
+  velocity (`RagdollSystem.BlowOf`, a moving box's strike, a saved ragdoll's root, a `Launch`; the get-up is `RagdollSystem.StandUp`, the same as the articulated
+  body's) and each tick has: gravity; walls (`SolidHits.BuildingHit`, 0.2 of the flat speed rebounds); the floor under it (terrain, a building's floor by a ray, a
+  carrier's deck by `MovingObstacles.DeckUnder`) at the rest height of the root over it, climbing at most 4 units a tick; a touchdown keeping 0.45 of the flat speed
+  and a bounce of 0.15 of a fall faster than 20 units/s; the ground's `SlideDrag`; a slide down a slope steeper than 2 (rise over run: the articulated bodies'
+  contact friction holds them on any ground below about 60 degrees); in water buoyancy and drag for a swimmer (`Afloat`). It freezes once landed and still at 2.15 s
+  of age (at the latest `FreezeEarliest` + 5 s), a body on a deck by `SettlesOnDeck`, and an unloaded zone freezes and thaws it as the articulated ones. A frozen proxy rides
+  its carrier (`Ride`) and is woken by a jolt or a tilt of it (`Shaken`, `Wake`) or a `Launch`. Client-only on a server: the limbs' dangle, a carried body's forearm and head
+  swing, the bones and joints, and the collision between ragdolls (a proxy meets only the ground, buildings and decks). A server's save holds no ragdoll pose
+  (`RagdollSystem.SaveState` has no body for a proxy), so a downed character loaded on a server falls again from where it lies; a loaded save's ragdoll pose still
+  starts a proxy at its root when the server loads one.
+  **Observed** (a probe over a mid-game save's terrain: 56 dust bandits knocked down on a 14-unit grid, blows of 0, 12.5, 25, 50 and 100 units/s in turning directions;
+  the articulated body against the proxy from the same starts): the freeze at 61-65 ticks (2.0-2.2 s) for both (the articulated mean 64, with a tail to 113 ticks for
+  bodies that rolled; the proxy always 65); the root's height over the ground 2.28 (articulated) against 1.89 (proxy, the rest height); the flat displacement
+  74.5 against 76.5 at 100 units/s, 30.3 against 31.5 at 50, 14.8 against 14.1 at 25, 11.3 against 6.6 at 12.5 and 7.8 against 0.1 from rest (the articulated body slumps up to
+  8 units from where it stood) and sideways of the blow 4.5 against 0.1: all within the 10-unit tether slack of a replica. A crowd of 60 knocked down at once (Release, one thread,
+  shared machine): `rag step` 2.87 -> 0.14 ms a tick over the active ticks, the ragdoll system's parts 3.6 -> 0.65 ms, the ticks with a ragdoll moving 141 -> 65, the worst tick
+  112 -> 63 ms (the bodies' setup). With `Server` unset nothing of the proxy runs: the probe's state hashes (3 rounds of 7 knockdowns, and the 114 of the larger single-player run) are bit-identical to a build without it.
 - **Hash**: mask, frozen, age, blend and body poses in system order.
 
 - **Save** (Meitou key, [ragdolls](game/ragdolls.md#saves)): a whole-body ragdoll's body poses, frozen flag and age (`Saving/RagdollSave`); the loaded

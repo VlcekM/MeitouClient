@@ -16,7 +16,7 @@ public sealed partial class CombatSystem
     /// Meitou (<see cref="Bodies.BodyOptions.AdvancedRagdolls"/>, docs/game/ragdolls.md "Initial state"): a hit that knocked the victim out or killed
     /// it leaves <see cref="CharacterCold.Blow"/>, the speed its ragdoll starts with: the victim's own motion of the last tick plus a push along the
     /// blow's <paramref name="direction"/> (X/Z) sized by the <paramref name="damage"/>, and the struck <paramref name="part"/>'s bone, which the
-    /// ragdoll takes more of the push on.
+    /// ragdoll takes more of the push on. A replica starts its own ragdoll from it (<see cref="CharacterCold.RagdollView"/>).
     /// </summary>
     void Knockdown(World world, int victim, CharacterCold vc, Vector2 direction, float damage, int part, float lift = PushLift)
     {
@@ -37,8 +37,10 @@ public sealed partial class CombatSystem
             push = new Vector3(direction.X, lift, direction.Y) * speed;
         }
 
-        vc.Blow = new Ragdolls.RagdollBlow(motion + push, push, BoneOf(vc.Medical, part));
+        var blow = new Ragdolls.RagdollBlow(motion + push, push, BoneOf(vc.Medical, part));
+        vc.Blow = blow;
         vc.Knockdown = motion + push;
+        vc.RagdollView = Ragdolls.RagdollView.Knocked(vc.RagdollView, blow);
     }
 
     /// <summary>

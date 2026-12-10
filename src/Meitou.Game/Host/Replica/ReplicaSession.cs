@@ -68,7 +68,11 @@ public sealed class ReplicaSession : ClientSession
     public ReplicaLink Link => _connection.Link;
 
     /// <inheritdoc/>
-    public override void Dispose() => _connection.Dispose();
+    public override void Dispose()
+    {
+        Ragdolls?.Dispose();
+        _connection.Dispose();
+    }
 
     #endregion
 
@@ -100,6 +104,22 @@ public sealed class ReplicaSession : ClientSession
     public override long Epoch => _frame.Epoch;
 
     /// <summary>
+    /// The replica's own ragdolls (docs/replication.md "Ragdolls on a replica"), which put the bones of every whole body, limb and carried body on
+    /// the snapshots shown; null: the server's bones are shown as they come.
+    /// </summary>
+    public ReplicaRagdolls? Ragdolls { get; set; }
+
+    /// <summary>
+    /// The snapshot last shown with the ragdolls' bones on it (the frame before the newest), and the epoch they belong to.
+    /// </summary>
+    WorldSnapshot? _shownBefore;
+
+    /// <summary>
+    /// The epoch of the frames the ragdolls last ran on.
+    /// </summary>
+    long _ragdollEpoch;
+
+    /// <summary>
     /// Takes the newest frame the receive thread applied, sets the clocks from it, places the frame between the last two and sends the seat's interest.
     /// Returns 1 when the picture moved on (a tick of the server's came over), else 0.
     /// </summary>
@@ -108,7 +128,7 @@ public sealed class ReplicaSession : ClientSession
         int moved = 0;
         if (_connection.Latest is { } latest && !ReferenceEquals(latest, _frame))
         {
-            _frame = latest;
+            _frame = WithRagdolls(latest);
             TakeClock(latest.Current.Clock);
             _ground.Take(latest.Current, latest.Epoch);
             moved = 1;
@@ -118,6 +138,27 @@ public sealed class ReplicaSession : ClientSession
         _alpha = (float)Math.Clamp(sinceArrival / Math.Max(_frame.Interval, 0.005), 0, 1);
         SendInterest();
         return moved;
+    }
+
+    /// <summary>
+    /// <paramref name="latest"/> with the replica's own ragdolls stepped to its tick and their bones on its snapshot; the pair is the last snapshot shown
+    /// and this one. The frame itself without ragdolls (<see cref="Ragdolls"/>).
+    /// </summary>
+    ReplicaFrame WithRagdolls(ReplicaFrame latest)
+    {
+        if (Ragdolls is not { } ragdolls) return latest;
+
+        if (latest.Epoch != _ragdollEpoch)
+        {
+            ragdolls.Reset();
+            (_ragdollEpoch, _shownBefore) = (latest.Epoch, null);
+        }
+
+        var shown = ragdolls.Take(latest.Current, latest.Previous, ViewEye ?? Camera.Current.Target);
+        var before = _shownBefore ?? shown;
+        _shownBefore = shown;
+
+        return latest with { Previous = before, Current = shown };
     }
 
     /// <inheritdoc/>

@@ -621,6 +621,18 @@ public sealed class CharacterCold
     public Vector3 Knockdown { get; set; }
 
     /// <summary>
+    /// What a replica needs to run its ragdoll (<see cref="Ragdolls.RagdollView"/>): the parts it wants ragdolled, set each tick by
+    /// <see cref="Ragdolls.RagdollSystem"/> and the last knockdown (<c>CombatSystem.Knockdown</c>); null: none. Published, not hashed, not saved.
+    /// </summary>
+    public Ragdolls.RagdollView? RagdollView { get; set; }
+
+    /// <summary>
+    /// A replica's shadow of a character (<see cref="Replication.ReplicaRagdolls"/>): the server's answers the ragdoll system takes in place of this
+    /// character's own state (<see cref="Ragdolls.RagdollRemote"/>); null for a character a world simulates. Not hashed, not saved.
+    /// </summary>
+    public Ragdolls.RagdollRemote? Remote { get; set; }
+
+    /// <summary>
     /// What it carries (null for anything without a race; an animal's grid is its <c>inventory w</c> x <c>inventory h</c>, its luggage on the
     /// backpack slot):<see cref="Meitou.Simulation.Items.FeedSystem"/> eats from it, <see cref="BodySystem"/> weighs it.
     /// </summary>
