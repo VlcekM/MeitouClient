@@ -208,7 +208,13 @@ public sealed record LayoutObjectView(string Building, int Floor, bool IsBottomF
 /// An <c>is node</c> BUILDING instance of a placed building (such as <c>Node Light Mount</c> or <c>Node Turret</c>), in world or building-local
 /// space: its node record id, position (its offset times the building's <c>scale</c>, <b>Verified</b> <c>0x140553fbd</c>) and orientation.
 /// </summary>
-public readonly record struct PlacedSnapNode(string Record, Vector3 Position, Quaternion Rotation);
+public readonly record struct PlacedSnapNode(string Record, Vector3 Position, Quaternion Rotation)
+{
+    /// <summary>
+    /// The holder part's <c>building floor</c> (0 for a node on a ground-floor part or directly on the building).
+    /// </summary>
+    public int Floor { get; init; }
+}
 
 /// <summary>
 /// State of a placed building that changes what is drawn (from its GAMESTATE_BUILDING and its town).
@@ -968,7 +974,8 @@ public static class WorldObjectLayout
                     var normalized = Normalized(turn);
                     var position = origin + Vector3.Transform(instance.Position * a.Scale, normalized);
                     var orientation = Normalized(normalized * Normalized(instance.Rotation));
-                    snapNodes.Add(new PlacedSnapNode(target.StringId, position, orientation));
+                    int floor = holder.Type == FcsRecordType.BuildingPart ? holder.GetInt("building floor") : 0;
+                    snapNodes.Add(new PlacedSnapNode(target.StringId, position, orientation) { Floor = floor });
                 }
             }
         }

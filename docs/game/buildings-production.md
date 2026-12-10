@@ -533,7 +533,9 @@ shows the first failing message in this order (**Verified** unless marked):
   **Observed** (original 1.0.65 through KenshiHarness, a Meitou-made save with a player Watchtower, viewed floor 2): a Mounted Crossbow snaps
   green to such a node, and the original saves it leaning 45 degrees. The placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
   `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as the site's
-  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)).
+  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)). `PreviewBuilding_Snapping` slot 30 (`0x1404d2b00`, **Verified** by
+  disassembly) forwards the floor to `PreviewBuilding` slot 30 (`+0x98`, stored as `floornum`) and, when snapped above floor 0, sets the ghost's
+  parent (`+0xd8`) to the snapped host building so upper-floor turrets hide with their host's floor view.
 - **Snap nodes and blue node markers** (**Verified**, `PreviewBuilding_Snapping` vtable `0x1416e1cb8`, `0x1404dd410`, `0x1404ddb43`, `0x1404d0ff0`,
   `0x1404fe160`, `0x14038cdf0`, `0x140388e10`):
   - A building's `is node` child instances (such as `Node Light Mount`, `node type` 5, or `Node Turret`, `node type` 3) are placed at
