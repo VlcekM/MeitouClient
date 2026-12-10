@@ -78,7 +78,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     public bool OcclusionCull { get; set; } = true;
 
     /// <summary>
-    /// Compiles the full-screen passes and makes the chain's parts (occlusion, light shafts, bloom, fog shading rate, upscaler exposure, late
+    /// Compiles the full-screen passes and makes the chain's parts (occlusion, light shafts, bloom, fog shading rate, late
     /// particles, merged kernels); the targets are made by the first <see cref="Begin"/>.
     /// </summary>
     public PostProcess(GpuContext gpu, PostOptions options)
@@ -99,7 +99,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _shafts = new LightShafts(this);
         _bloom = new Bloom(this);
         _fogRate = new FogRateImage(this);
-        _upscaleExposure = new UpscaleExposure(this);
         _lateParticles = new LateParticles(this);
         _fireLight = new FireLight(this);
         _merged = new MergedKernels(this);
@@ -125,7 +124,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _lateParticles.Dispose();
         DisposeLateFogShadow();
         _merged.Dispose();
-        _upscaleExposure.Dispose();
         _bloom.Dispose();
         _depthOfField?.Dispose();
         _modPasses?.Dispose();
@@ -1849,10 +1847,6 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     bool _historyValid, _warnedFallback;
     /// <summary>
-    /// DLSS's 1 x 1 exposure and its kernel (<see cref="UpscaleExposure"/>).
-    /// </summary>
-    readonly UpscaleExposure _upscaleExposure;
-    /// <summary>
     /// The vendor upscalers that could not be made (not asked for again).
     /// </summary>
     readonly HashSet<UpscalerKind> _unavailable = [];
@@ -2095,11 +2089,12 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         bool covered = Particles is { HasCoverage: true } && _reactive is not null;
         if (covered) Stamp("velocity");
         if (covered) RunCoverage(_reactive!, ColorMask.R, clear: WaterHeight is null);
-        bool adaptedOn = AutoExposure is not null && _adaptedValid;
-        var exposure = external.Kind == UpscalerKind.Dlss ? _upscaleExposure.Write(_adaptB, adaptedOn) : null;
+        // Let DLSS measure its own exposure (UseAutoExposure = 1, matching FSR): passing Meitou's arithmetic-mean HDR exposure
+        // (0.55 / adapted) under-exposes dark surfaces in bright-sky scenes and makes DLSS 310 Transformer Preset K/J ratchet
+        // temporal quantization noise into static 1-pixel white dots over tens of seconds.
         CloseSegment();   // the vendor upscaler records its own segment
         if (covered) Stamp("particle coverage");
-        bool done = external.Dispatch(UpscaleInputsFor(output, covered, exposure, reset, dt));
+        bool done = external.Dispatch(UpscaleInputsFor(output, covered, null, reset, dt));
         if (done) (ActiveUpscaler, _sharpenAfter) = (external.Name, external.Kind != UpscalerKind.Fsr);   // FSR sharpens itself (RCAS)
         else
         {
