@@ -1002,7 +1002,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// The building filler unlocks every stock container, then keeps those that can hold what the lists make (<c>FUN_14095b210</c>,
-    /// <c>FUN_14095a5b0</c>); the others stay unlocked and untouched.
+    /// <c>FUN_14095a5b0</c>); the others stay unlocked (and untouched unless <see cref="World.ShopRestockClearFix"/> clears them on a restock).
     /// </summary>
     List<StockBox> OpenBoxes(World world, List<StockBox> boxes, SquadTemplate template, int faction)
     {
@@ -1114,10 +1114,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// A building shop's fill (<c>FUN_14095b210</c>): every container unlocked; with none that can hold what the lists make nothing else happens (no
-    /// stock, purse or specials; the restock time still moves on, <c>FUN_1404ff5e0</c>); else the fill is placed in the usable ones
-    /// (<see cref="PlaceFill"/>), the purse set from what was placed, and those holding something are locked again. False while it waits
-    /// (<see cref="Refill"/>).
+    /// A building shop's fill (<c>FUN_14095b210</c>): every container unlocked; on a restock with <see cref="World.ShopRestockClearFix"/> on,
+    /// non-unique items are cleared from every container; with none that can hold what the lists make nothing is stocked (no stock, purse or
+    /// specials; the restock time still moves on, <c>FUN_1404ff5e0</c>); else the fill is placed in the usable ones (<see cref="PlaceFill"/>), the
+    /// purse set from what was placed, and those holding something are locked again. False while it waits (<see cref="Refill"/>).
     /// </summary>
     bool RefillBuilding(World world, Squad squad, Shop shop, SquadTemplate template)
     {
@@ -1131,8 +1131,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (shop.Fills > 0 && squad.HomeInteriorShown) return false;
 
         var usable = OpenBoxes(world, boxes, template, shop.Terms.Faction);
+        bool clearAll = world.ShopRestockClearFix && shop.Fills > 0;
+        if (clearAll) ClearBoxes(boxes);
         if (usable.Count == 0)
         {
+            if (clearAll) ReopenView(world, shop);
             shop.Fills++;   // the first fill, and with it the specials, is spent
             return true;
         }
@@ -1147,6 +1150,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
+    /// Removes every non-unique item from each container in <paramref name="boxes"/> (<c>FUN_14074a5b0</c>).
+    /// </summary>
+    static void ClearBoxes(List<StockBox> boxes)
+    {
+        foreach (var box in boxes) box.Grid.Items.RemoveAll(i => !i.Unique);
+    }
+
+    /// <summary>
     /// Places a building fill as the building filler does (<c>FUN_14095b210</c>, <b>Verified</b>, decompile): the usable containers, and only
     /// those, cleared but their unique items (<c>FUN_14074a5b0</c>); each special item into the first that takes it of a fresh shuffle of them
     /// (<c>FUN_14096ac50</c>); then the units spread over them by unit value (<see cref="HomeStock.Spread"/>, <see cref="Market.UnitValue"/>). What
@@ -1155,7 +1166,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     long? PlaceFill(World world, List<StockBox> usable, ShopFill fill, Trader terms, ulong key, int fills)
     {
-        foreach (var box in usable) box.Grid.Items.RemoveAll(i => !i.Unique);
+        ClearBoxes(usable);
 
         var rng = new RandomStream(world.Seed, Rng.Mix(key ^ SpreadSalt ^ ((ulong)fills << 40)), RngPurpose.Trade);
         foreach (var special in fill.Specials) HomeStock.PlaceShuffled(usable, special, ref rng);

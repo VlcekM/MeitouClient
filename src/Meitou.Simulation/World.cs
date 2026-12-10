@@ -646,6 +646,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool HungerFloorFix { get; set; } = true;
     /// <summary>
+    /// A building shop's restock clears non-unique items from every stock container in the shop, not only the ones that can hold its vendor lists
+    /// (<see cref="Trading.TradeSystem"/>; Fixes settings, Meitou, #2262); off, containers the lists never fill keep whatever the player sold into
+    /// them, as the game does (docs/optional-fixes.md "Sold items survive a shop restock").
+    /// </summary>
+    public bool ShopRestockClearFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").

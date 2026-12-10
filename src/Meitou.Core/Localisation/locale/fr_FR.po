@@ -7209,3 +7209,9 @@ msgstr "Supprimer le meuble placé"
 
 msgid "Days"
 msgstr "Jours"
+
+msgid "Shop restock clears all containers"
+msgstr "Le réapprovisionnement vide tous les conteneurs"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "Lorsqu'une boutique se réapprovisionne, tous les objets non uniques sont retirés de chacun de ses conteneurs de stock, y compris les râteliers d'armes et autres conteneurs que ses propres listes de vente ne remplissent jamais. Dans le jeu, ces conteneurs sont ignorés et les objets que vous y avez vendus y restent indéfiniment."

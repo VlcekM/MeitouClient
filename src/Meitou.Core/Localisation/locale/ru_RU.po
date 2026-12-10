@@ -7212,3 +7212,9 @@ msgstr "Удалить размещённую мебель"
 
 msgid "Days"
 msgstr "Дни"
+
+msgid "Shop restock clears all containers"
+msgstr "Пополнение магазина очищает все контейнеры"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "При пополнении магазина неуникальные предметы удаляются из всех складских контейнеров магазина, включая оружейные шкафы и другие контейнеры, которые его списки товаров никогда не заполняют. В оригинальной игре эти контейнеры пропускаются, поэтому проданные в них предметы остаются навсегда."

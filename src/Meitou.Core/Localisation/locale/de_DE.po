@@ -7209,3 +7209,9 @@ msgstr "Platziertes Möbelstück löschen"
 
 msgid "Days"
 msgstr "Tage"
+
+msgid "Shop restock clears all containers"
+msgstr "Laden-Nachschub leert alle Behälter"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "Wenn ein Laden seine Waren auffüllt, werden alle nicht einzigartigen Gegenstände aus jedem Lagerbehälter des Ladens entfernt, einschließlich Waffenschränken und anderer Behälter, die von den eigenen Warenlisten des Ladens nie befüllt werden. Im Spiel werden diese Behälter übersprungen, sodass verkaufte Gegenstände darin für immer liegen bleiben."

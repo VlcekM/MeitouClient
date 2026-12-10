@@ -7206,3 +7206,9 @@ msgstr "배치된 가구 삭제"
 
 msgid "Days"
 msgstr "일차"
+
+msgid "Shop restock clears all containers"
+msgstr "상점 재입고 시 모든 보관함 비우기"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "상점이 재입고할 때 상점의 판매 목록으로 채워지지 않는 무기 보관함 등의 보관함을 포함해 상점의 모든 재고 보관함에서 고유 아이템을 제외한 아이템을 비웁니다. 원작에서는 이러한 보관함을 건너뛰어 판매한 아이템이 영구히 남습니다."

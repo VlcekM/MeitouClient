@@ -205,7 +205,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var c = world.Characters.Cold(slot)!;
         if (order.Row == TaskType.UseBed)
         {
-            if (world.Fixtures.Find(order.Site!) is not { Kind: FixtureKind.Bed }) return OrderCheck.Gone;
+            if (order.Site is not { } site || world.Fixtures.Find(site) is not { Kind: FixtureKind.Bed }) return OrderCheck.Gone;
             if (c.InSomething == HeldState.Bed && c.InWhat == order.Site) return OrderCheck.Run;   // lies in it already
             return CanWalk(c) && c.Carrying.IsNone ? OrderCheck.Run : OrderCheck.Blocked();
         }

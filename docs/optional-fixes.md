@@ -221,3 +221,12 @@ original's behaviour), or is to get one.
   near the horizon in its direction.
 - **Fix** (Fixes setting "Floating text only nearby", `UserConfig.FixFloaterRange`, on by default): every floater kind is held to the hit's
   4000 units from the camera eye when the interface takes it from the world's queue (`DamageFloaters.OutOfRange`); off, only a hit's is, as in the original.
+
+## Sold items survive a shop restock (#2262)
+
+- **Original** (**Verified**, decompile of `FUN_14095b210`, `FUN_14095a5b0` and `FUN_14074a5b0`, [building shops](game/economy.md#building-shops-observed-decompile)):
+  when a building shop restocks, it unlocks all of its stock containers, filters them to the containers that can accept at least one entry from the
+  shop's vendor lists, and clears only those usable containers (keeping unique items). Any other stock container in the shop, such as a Weapon Cabinet
+  or Weapon Display in a General Shop that does not sell weapons, is never cleared, so items the player sold into it remain across restocks.
+- **Fix** (Fixes setting "Shop restock clears all containers", `World.ShopRestockClearFix`, on by default): `TradeSystem.RefillBuilding` clears
+  non-unique items from every stock container in the shop on restock (still preserving unique items). Off keeps the original's usable-only clearing.

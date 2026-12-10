@@ -8027,3 +8027,9 @@ msgstr "删除已放置家具"
 
 msgid "Days"
 msgstr "天数"
+
+msgid "Shop restock clears all containers"
+msgstr "商店补货清空所有容器"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "商店补货时，会清空店内所有库存容器中的非唯一物品，包括武器柜以及其他商店自身货单从不填充的容器。原版游戏会跳过这些容器，导致你卖进去的物品永远留在里面。"
