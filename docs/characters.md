@@ -40,6 +40,10 @@ Base-game 0.4 therefore gives a ±20% range around the midpoint: human height 92
 Explicit XML `random_variation` remains a percentage of the full slider range. Rolls are not
 clamped.
 
+**Verified** (compared both gender configs in `data/editor/editor_data_human.xml` and `editor_data_sundemon.xml`):
+Greenlanders have six `Skin Tone` stops, from RGB (255, 255, 255) to (67, 64, 69). Scorchlanders use
+(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops.
+
 **Observed** (Kenshi x64 disassembly: template initialization `@ 140073fb2`, randomizers'
 final copies `@ 14007acc2`, `@ 14007bc2d`, `@ 14007bfda`): randomization restores `Posture`
 from the appearance template, whose default is 20, rather than retaining the randomized value.
