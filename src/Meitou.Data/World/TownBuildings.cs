@@ -289,7 +289,8 @@ public sealed record TownBuilding(string InstanceId, string BuildingId, string N
     /// </summary>
     public (string Interior, string Exterior) LevelLayouts { get; init; } = ("", "");
     /// <summary>
-    /// The name and squad template its level files give it, before any residents named theirs (<see cref="WorldLevelData.LevelNames"/>).
+    /// The name and squad template it had before any residents named theirs (<see cref="WorldLevelData.LevelNames"/>): its level files', the
+    /// name its record's unless the player's faction owns it.
     /// </summary>
     public BuildingNaming LevelNaming { get; init; } = new("", "");
     /// <summary>

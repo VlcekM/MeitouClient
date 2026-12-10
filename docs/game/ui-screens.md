@@ -850,8 +850,8 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   in the Hub shows the Storm House, Small Shack, Market Stall C and five street torches by their records' translated names (风暴屋, 小棚屋,
   市场摊位 C, ...), and its autosave names every building state of the Hub's zone by its record's or its residents' `building name`
   translation, none by the level file's English names, though the level names six torches `Holy Street Torch Broken` (**Observed**).
-  Meitou: `ResidentRuins.NameByRecords` at boot; a saved name that is its record's untranslated one (a save written in another language)
-  shows the record's name. VENDOR_LIST names are editor
+  Meitou: `ResidentRuins.NameByRecords` at boot; a saved name that is its record's untranslated one (a save written in English, or one
+  holding the level file's names) shows the record's name. VENDOR_LIST names are editor
   labels, not display text (**Observed**, base data: `weapon vendor UC big city` is the only vendor list of template `weapon vendor UC big`, whose `layout interior`
   "Weapon Shop" names the Heng shop it houses).
   Meitou (`BuildingSelection`): the header word (Normal, Broken, or a site's construction state); the condition rows as above, the bar
