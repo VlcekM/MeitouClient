@@ -68,6 +68,16 @@ public sealed class ReplicationParts
     public long Tick => Snapshot.Tick;
 
     /// <summary>
+    /// The world the parts are of.
+    /// </summary>
+    internal World World => _world;
+
+    /// <summary>
+    /// The relation table of the publish (null: the world has none): which human factions are allied.
+    /// </summary>
+    internal Meitou.Data.Gameplay.FactionRelations? Relations => _facts.Population?.Relations;
+
+    /// <summary>
     /// The living characters in slot order, one object each, made once for the publish: read only their <see cref="SnapshotBucket.Public"/> members.
     /// </summary>
     public IReadOnlyList<CharacterSnapshot> Characters => Snapshot.Characters;

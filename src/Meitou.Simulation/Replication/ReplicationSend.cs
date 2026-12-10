@@ -1,0 +1,304 @@
+using Meitou.Data.World;
+using Meitou.Simulation.Player;
+
+namespace Meitou.Simulation.Replication;
+
+/// <summary>
+/// Everything a server send encodes once, after a publish, for the I/O threads to read at once (docs/replication.md "Zone chunks and overlays"): each
+/// loaded zone's public characters, the public views that belong to no zone, and a faction's and a seat's overlays, each as a delta from the previous
+/// send's state (the keyframe is written when first asked for). The send owns its bytes and the state the next send diffs against; it keeps nothing of
+/// the world, its snapshots or the send before it. Transport is reliable and ordered: a delta applies on top of the stream's last keyframe and every
+/// delta since, so a client that newly sees a stream gets its keyframe.
+/// </summary>
+public sealed class ReplicationSend
+{
+    #region State
+
+    /// <summary>
+    /// The tick of the publish.
+    /// </summary>
+    public long Tick { get; }
+
+    /// <summary>
+    /// The epoch of the world (a load or a new game starts a new one): a client drops all its state when it changes.
+    /// </summary>
+    public int Epoch { get; }
+
+    /// <summary>
+    /// The strings and clips the streams name things by.
+    /// </summary>
+    readonly WireTables _tables;
+
+    /// <summary>
+    /// The zone streams of this send, by zone key.
+    /// </summary>
+    readonly Dictionary<int, ZoneStream> _zones;
+
+    /// <summary>
+    /// The global stream.
+    /// </summary>
+    readonly StreamState _global;
+
+    /// <summary>
+    /// The table sizes after this send (the next send writes the definitions from there).
+    /// </summary>
+    readonly (int Strings, int Clips) _counts;
+
+    /// <summary>
+    /// The faction streams, by faction index.
+    /// </summary>
+    readonly Dictionary<int, StreamState> _factions;
+
+    /// <summary>
+    /// The seat streams, by seat id.
+    /// </summary>
+    readonly Dictionary<int, StreamState> _seats;
+
+    /// <summary>
+    /// The world this send is of (a send of another world is not a previous one).
+    /// </summary>
+    readonly WeakReference<World> _world;
+
+    /// <summary>
+    /// A send of the pieces <see cref="Encode(World, ReplicationSend?, IReadOnlyCollection{int}?, bool)"/> made.
+    /// </summary>
+    ReplicationSend(long tick, int epoch, WeakReference<World> world, WireTables tables, Dictionary<int, ZoneStream> zones, StreamState global,
+        (int, int) counts, Dictionary<int, StreamState> factions, Dictionary<int, StreamState> seats)
+    {
+        (Tick, Epoch, _world, _tables, _zones, _global, _counts, _factions, _seats) = (tick, epoch, world, tables, zones, global, counts, factions, seats);
+        Zones = [.. zones.Where(static z => z.Value.Set.Count > 0 || z.Value.Delta.Length > 0).Select(static z => z.Key)];
+    }
+
+    #endregion
+
+    #region Reading a send
+
+    /// <summary>
+    /// The keys of the zones with public characters in this send, and of those that had some in the send before and none now (their delta says the
+    /// characters left: ship it once, the zone is not in the next send's list).
+    /// </summary>
+    public IReadOnlyCollection<int> Zones { get; }
+
+    /// <summary>
+    /// The public characters in all zones.
+    /// </summary>
+    public int CharacterCount => _zones.Values.Sum(static z => z.Set.Count);
+
+    /// <summary>
+    /// The whole public state of a zone (empty bytes for a zone this send does not hold).
+    /// </summary>
+    public ReadOnlyMemory<byte> ZoneKeyframe(int zone) => _zones.TryGetValue(zone, out var stream) ? stream.Keyframe : default;
+
+    /// <summary>
+    /// What changed in a zone since the send before (empty when nothing did, and for a zone this send does not hold).
+    /// </summary>
+    public ReadOnlyMemory<byte> ZoneDelta(int zone) => _zones.TryGetValue(zone, out var stream) ? stream.Delta : default;
+
+    /// <summary>
+    /// What changed in the public views that belong to no zone, and the string and clip tables, since the send before (empty when nothing did).
+    /// </summary>
+    public ReadOnlyMemory<byte> Global() => _global.Delta;
+
+    /// <summary>
+    /// The global part whole, with every table entry.
+    /// </summary>
+    public ReadOnlyMemory<byte> GlobalKeyframe() => _global.Keyframe;
+
+    /// <summary>
+    /// The overlay of a faction: its views, the characters it singles out and the sneakers it may see, as a change since the send before (a keyframe,
+    /// flagged in its first byte, when the faction was not in that send). Empty when nothing changed and for a faction this send does not hold.
+    /// </summary>
+    public ReadOnlyMemory<byte> Faction(int faction) => _factions.TryGetValue(faction, out var state) ? state.Delta : default;
+
+    /// <summary>
+    /// The overlay of a faction whole.
+    /// </summary>
+    public ReadOnlyMemory<byte> FactionKeyframe(int faction) => _factions.TryGetValue(faction, out var state) ? state.Keyframe : default;
+
+    /// <summary>
+    /// The overlay of a seat (<see cref="Faction"/>'s rules).
+    /// </summary>
+    public ReadOnlyMemory<byte> Seat(int seat) => _seats.TryGetValue(seat, out var state) ? state.Delta : default;
+
+    /// <summary>
+    /// The overlay of a seat whole.
+    /// </summary>
+    public ReadOnlyMemory<byte> SeatKeyframe(int seat) => _seats.TryGetValue(seat, out var state) ? state.Keyframe : default;
+
+    /// <summary>
+    /// The factions this send holds overlays of.
+    /// </summary>
+    public IReadOnlyCollection<int> Factions => _factions.Keys;
+
+    /// <summary>
+    /// The seats this send holds overlays of.
+    /// </summary>
+    public IReadOnlyCollection<int> SeatIds => _seats.Keys;
+
+    #endregion
+
+    #region Encoding
+
+    /// <summary>
+    /// Encodes the world's last publish (<see cref="World.PublishedParts"/>) as a change from <paramref name="previous"/> (null: nothing before, so
+    /// every stream is a keyframe), with overlays for every seat but the host's. Serial, after the publish, on the thread that ticks the world.
+    /// </summary>
+    public static ReplicationSend Encode(World world, ReplicationSend? previous) => Encode(world, previous, null, false);
+
+    /// <summary>
+    /// <see cref="Encode(World, ReplicationSend?)"/> with overlays for <paramref name="seats"/> only (null: every seat but the host's), and a new
+    /// epoch when <paramref name="newEpoch"/> (a load the send cannot tell by itself). A send of another world, or of a later tick, starts a new epoch.
+    /// </summary>
+    public static ReplicationSend Encode(World world, ReplicationSend? previous, IReadOnlyCollection<int>? seats, bool newEpoch)
+    {
+        var parts = world.PublishedParts;
+        bool continues = !newEpoch && Continues(previous, world, parts.Tick);
+        var before = continues ? previous : null;
+        var tables = before?._tables ?? new WireTables();
+        var masks = StealthMasks.Find(parts);
+
+        var zones = EncodeZones(world, parts, masks, tables, before);
+        var (factions, seatStates) = EncodeOverlays(world, parts, masks, tables, before, seats);
+
+        // The tables are final once every stream that names an entry is encoded, and the global stream carries their new entries.
+        var counts = (tables.StringCount, tables.ClipCount);
+        var global = StreamEncoders.Global(parts, tables, before?._global, before?._counts ?? (WireTables.SeedStrings, 0), counts);
+
+        int epoch = previous is null ? 1 : previous.Epoch + (continues ? 0 : 1);
+        return new ReplicationSend(parts.Tick, epoch, new WeakReference<World>(world), tables, zones, global, counts, factions, seatStates);
+    }
+
+    /// <summary>
+    /// Whether a send of <paramref name="world"/> at <paramref name="tick"/> goes on from <paramref name="previous"/>: the same world, an earlier tick.
+    /// </summary>
+    static bool Continues(ReplicationSend? previous, World world, long tick) =>
+        previous is not null && previous._world.TryGetTarget(out var was) && ReferenceEquals(was, world) && previous.Tick < tick;
+
+    /// <summary>
+    /// The zone streams: every zone with a public character now or in the send before, encoded in parallel.
+    /// </summary>
+    static Dictionary<int, ZoneStream> EncodeZones(World world, ReplicationParts parts, StealthMasks masks, WireTables tables, ReplicationSend? before)
+    {
+        var current = ZoneLists(parts, masks);
+        var keys = current.Keys.ToHashSet();
+        if (before is not null) keys.UnionWith(before._zones.Where(static z => z.Value.Set.Count > 0).Select(static z => z.Key));
+
+        // A snapshot object the publish gives again is not refilled (docs/simulation.md "Far cadence"); only one publish apart does that hold.
+        bool consecutive = before is not null && before.Tick + 1 == parts.Tick && MemberEncoder.TrustReferences;
+        var order = keys.ToArray();
+        var streams = new ZoneStream[order.Length];
+
+        world.ParallelFor(order.Length, i =>
+        {
+            var previousSet = before is not null && before._zones.TryGetValue(order[i], out var held) ? held.Set : null;
+            streams[i] = ZoneStream.Encode(current.GetValueOrDefault(order[i]) ?? [], previousSet, tables, consecutive);
+        });
+
+        return Enumerable.Range(0, order.Length).ToDictionary(i => order[i], i => streams[i]);
+    }
+
+    /// <summary>
+    /// The public characters of each zone by zone key, in slot order, without the masked ones.
+    /// </summary>
+    static Dictionary<int, List<CharacterSnapshot>> ZoneLists(ReplicationParts parts, StealthMasks masks)
+    {
+        var lists = new Dictionary<int, List<CharacterSnapshot>>();
+
+        foreach (var (zone, characters) in parts.ByZone)
+        {
+            var visible = masks.Sneakers.Count == 0 ? characters : characters.Where(static c => !StealthMasks.IsMasked(c)).ToList();
+            if (visible.Count > 0) lists[ZoneKeys.KeyOf(zone)] = visible;
+        }
+
+        return lists;
+    }
+
+    /// <summary>
+    /// The overlays of the factions the seats play and of the seats.
+    /// </summary>
+    static (Dictionary<int, StreamState>, Dictionary<int, StreamState>) EncodeOverlays(World world, ReplicationParts parts, StealthMasks masks,
+        WireTables tables, ReplicationSend? before, IReadOnlyCollection<int>? wanted)
+    {
+        var seats = world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
+        var factionParts = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToDictionary(static f => f.Index, parts.FactionOf);
+        var seatParts = seats.ToDictionary(static s => s.Id, parts.SeatOf);
+        var revealed = factionParts.Keys.ToDictionary(static f => f, f => Revealed(masks, f));
+
+        var factionKeys = factionParts.Keys.ToArray();
+        var seatKeys = seatParts.Keys.ToArray();
+        var factionStates = new StreamState[factionKeys.Length];
+        var seatStates = new StreamState[seatKeys.Length];
+
+        world.ParallelFor(factionKeys.Length + seatKeys.Length, i =>
+        {
+            if (i < factionKeys.Length)
+            {
+                int faction = factionKeys[i];
+                factionStates[i] = StreamEncoders.Faction(factionParts[faction], tables, revealed[faction], before?._factions.GetValueOrDefault(faction));
+            }
+            else
+            {
+                int index = i - factionKeys.Length;
+                int seat = seatKeys[index];
+                seatStates[index] = StreamEncoders.Seat(seatParts[seat], parts, tables, before?._seats.GetValueOrDefault(seat));
+            }
+        });
+
+        return (Enumerable.Range(0, factionKeys.Length).ToDictionary(i => factionKeys[i], i => factionStates[i]),
+            Enumerable.Range(0, seatKeys.Length).ToDictionary(i => seatKeys[i], i => seatStates[i]));
+    }
+
+    /// <summary>
+    /// The sneakers a faction may see as public records: its side's whole, the ones only spotted without what is the sneaker's side's to know.
+    /// </summary>
+    static List<CharacterSnapshot> Revealed(StealthMasks masks, int faction)
+    {
+        var list = new List<CharacterSnapshot>();
+
+        foreach (var (character, ownSide) in masks.SeenBy(faction)) list.Add(ownSide ? character : StealthMasks.Stripped(character));
+
+        return list;
+    }
+
+    #endregion
+}
+
+/// <summary>
+/// One zone's stream in a send: its characters' encoded units, the change from the send before and the keyframe.
+/// </summary>
+internal sealed class ZoneStream
+{
+    /// <summary>
+    /// The encoded characters.
+    /// </summary>
+    public CharSet Set { get; }
+
+    /// <summary>
+    /// The change from the send before (the whole set as entering characters when the zone was not in it); empty when nothing changed.
+    /// </summary>
+    public byte[] Delta { get; }
+
+    /// <summary>
+    /// The keyframe, written when first asked for.
+    /// </summary>
+    byte[]? _keyframe;
+
+    /// <summary>
+    /// A stream of <paramref name="set"/> after <paramref name="delta"/>.
+    /// </summary>
+    ZoneStream(CharSet set, byte[] delta) => (Set, Delta) = (set, delta);
+
+    /// <summary>
+    /// The whole zone as entering characters, written once and kept (any thread).
+    /// </summary>
+    public byte[] Keyframe => _keyframe ??= CharSetCodec.WriteKeyframe(Set);
+
+    /// <summary>
+    /// Encodes the zone's characters and the change from <paramref name="previous"/>.
+    /// </summary>
+    public static ZoneStream Encode(IReadOnlyList<CharacterSnapshot> characters, CharSet? previous, WireTables tables, bool consecutive)
+    {
+        var set = CharSetEncoder.Encode(PublicUnits.Table, tables, characters, consecutive ? previous : null);
+        return new ZoneStream(set, CharSetCodec.WriteDelta(previous, set));
+    }
+}

@@ -441,6 +441,11 @@ public sealed class CharacterSnapshot
         (Id, Appearance, Position, Yaw, Animations) = (id, appearance, position, yaw, animations);
 
     /// <summary>
+    /// A copy of this snapshot with every member as it is (a replica's copy-on-write step: a published snapshot is never changed).
+    /// </summary>
+    internal CharacterSnapshot Copy() => (CharacterSnapshot)MemberwiseClone();
+
+    /// <summary>
     /// A copy of this snapshot with the members of the viewer's buckets (<see cref="SnapshotBucket.Faction"/>, <see cref="SnapshotBucket.Seat"/>,
     /// <see cref="SnapshotBucket.Derived"/>) at their neutral values, the values of a viewer with no faction and an empty seat: the public members as
     /// they are, the others as every viewer who does not single the character out gets them. The one place that says which members those are; the

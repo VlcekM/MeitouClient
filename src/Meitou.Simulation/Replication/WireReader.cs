@@ -186,6 +186,11 @@ public sealed class WireReader
         _bitCount = 0;
     }
 
+    /// <summary>
+    /// Drops the bits left in the byte being read: the end of a value the writer ended by asking its length, which pads the byte.
+    /// </summary>
+    public void AlignToByte() => AlignBits();
+
     #endregion
 
     #region Integers and floats

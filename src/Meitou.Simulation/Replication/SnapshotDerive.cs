@@ -14,11 +14,29 @@ public static class SnapshotDerive
         c.FightsPlayer || faction.HostileTo(c.Faction);
 
     /// <summary>
+    /// <see cref="HostileToPlayer(CharacterSnapshot, FactionPart)"/> from the relation row itself (what a replica holds of the faction part).
+    /// </summary>
+    public static bool HostileToPlayer(CharacterSnapshot c, bool hostileToAll, IReadOnlyList<bool> hostileRow) =>
+        c.FightsPlayer || IsHostile(hostileToAll, hostileRow, c.Faction);
+
+    /// <summary>
+    /// Whether a character of faction place <paramref name="faction"/> is hostile by the relation row: every faction is when the world has no table,
+    /// a place beyond the row is a faction the table does not know, hostile.
+    /// </summary>
+    public static bool IsHostile(bool hostileToAll, IReadOnlyList<bool> hostileRow, int faction) =>
+        hostileToAll || (uint)faction >= (uint)hostileRow.Count || hostileRow[faction];
+
+    /// <summary>
     /// <see cref="CharacterSnapshot.CanStealthKo"/>: the seat's selection has a knock-out member (<see cref="SeatPart.KoAttacker"/>) other than
     /// the character, which is an NPC alive, with a body, not carried and not an animal (<see cref="Carrying.CarrySystem.CanBeKnockedOut"/>).
     /// </summary>
-    public static bool CanStealthKo(CharacterSnapshot c, SeatPart seat) =>
-        !seat.KoAttacker.IsNone && c.Id.Slot != seat.KoAttacker.Slot && !c.IsPlayer && c.Body is { Dead: false } && c.CarriedBy.IsNone && !c.Animal;
+    public static bool CanStealthKo(CharacterSnapshot c, SeatPart seat) => CanStealthKo(c, seat.KoAttacker);
+
+    /// <summary>
+    /// <see cref="CanStealthKo(CharacterSnapshot, SeatPart)"/> from the knock-out member itself (what a replica holds of the seat part).
+    /// </summary>
+    public static bool CanStealthKo(CharacterSnapshot c, CharacterId koAttacker) =>
+        !koAttacker.IsNone && c.Id.Slot != koAttacker.Slot && !c.IsPlayer && c.Body is { Dead: false } && c.CarriedBy.IsNone && !c.Animal;
 
     /// <summary>
     /// Sets the derived members of <paramref name="c"/> (<see cref="HostileToPlayer"/> and <see cref="CanStealthKo"/>), whose other members are

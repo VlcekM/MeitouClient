@@ -1,0 +1,186 @@
+namespace Meitou.Simulation.Replication;
+
+/// <summary>
+/// The characters a replica holds and what it makes of them (docs/replication.md "Zone chunks and overlays"): the public characters of the zones it holds,
+/// the sneakers its faction's overlay reveals, and the holders of the faction's and the seat's overlays, kept apart and composed at the end of each frame
+/// the way <see cref="ReplicationParts.ComposeFor"/> does: the seat's character if the seat singles it out, else the faction's, else the public one
+/// with its seat and faction members neutral, and the derived members worked out last. A character object is never changed once composed; one whose
+/// inputs are the same objects keeps its composed object (docs/simulation.md "Snapshots").
+/// </summary>
+internal sealed class ReplicaCharacters
+{
+    #region Held characters
+
+    /// <summary>
+    /// The public characters of each zone held, by zone key.
+    /// </summary>
+    public Dictionary<int, Dictionary<CharacterId, CharacterSnapshot>> Zones { get; } = [];
+
+    /// <summary>
+    /// The sneakers the faction's overlay reveals (full public records).
+    /// </summary>
+    public Dictionary<CharacterId, CharacterSnapshot> Revealed { get; } = [];
+
+    /// <summary>
+    /// The holders of the faction overlay's characters (only the faction's members are filled).
+    /// </summary>
+    public Dictionary<CharacterId, CharacterSnapshot> FactionHolders { get; } = [];
+
+    /// <summary>
+    /// The holders of the seat overlay's characters (the faction's and the seat's members are filled).
+    /// </summary>
+    public Dictionary<CharacterId, CharacterSnapshot> SeatHolders { get; } = [];
+
+    /// <summary>
+    /// What a composed character was made of.
+    /// </summary>
+    sealed record Made(CharacterSnapshot Public, CharacterSnapshot? Faction, CharacterSnapshot? Seat, int Derivation, CharacterSnapshot Result);
+
+    /// <summary>
+    /// The characters composed in the last frame, by id.
+    /// </summary>
+    Dictionary<CharacterId, Made> _made = [];
+
+    /// <summary>
+    /// Drops everything held.
+    /// </summary>
+    public void Clear()
+    {
+        Zones.Clear();
+        Revealed.Clear();
+        FactionHolders.Clear();
+        SeatHolders.Clear();
+        _made.Clear();
+        SetHostile(true, []);
+        SetKnockOut(CharacterId.None);
+    }
+
+    #endregion
+
+    #region Derived inputs
+
+    /// <summary>
+    /// Whether every faction is hostile to the replica's faction (the faction part's row).
+    /// </summary>
+    bool _hostileToAll = true;
+
+    /// <summary>
+    /// The faction's relation row.
+    /// </summary>
+    bool[] _hostileRow = [];
+
+    /// <summary>
+    /// The seat's knock-out member.
+    /// </summary>
+    CharacterId _knockOut = CharacterId.None;
+
+    /// <summary>
+    /// Counts the changes of the derived members' inputs: a composed character made before one is made again.
+    /// </summary>
+    int _derivation;
+
+    /// <summary>
+    /// Takes the faction's relation row.
+    /// </summary>
+    public void SetHostile(bool hostileToAll, bool[] row)
+    {
+        (_hostileToAll, _hostileRow) = (hostileToAll, row);
+        _derivation++;
+    }
+
+    /// <summary>
+    /// Takes the seat's knock-out member.
+    /// </summary>
+    public void SetKnockOut(CharacterId id)
+    {
+        if (id == _knockOut) return;
+
+        _knockOut = id;
+        _derivation++;
+    }
+
+    #endregion
+
+    #region Composing
+
+    /// <summary>
+    /// The characters as the seat sees them, in slot order: the public ones of the zones held and the revealed sneakers, each composed.
+    /// </summary>
+    public List<CharacterSnapshot> Compose()
+    {
+        var publics = PublicCharacters();
+        var made = new Dictionary<CharacterId, Made>(publics.Count);
+        var result = new List<CharacterSnapshot>(publics.Count);
+
+        foreach (var pub in publics)
+        {
+            var entry = Make(pub);
+            made[pub.Id] = entry;
+            result.Add(entry.Result);
+        }
+
+        _made = made;
+        return result;
+    }
+
+    /// <summary>
+    /// The public characters held, in slot order (a character in two places is taken once).
+    /// </summary>
+    List<CharacterSnapshot> PublicCharacters()
+    {
+        var all = new List<CharacterSnapshot>(Zones.Sum(static z => z.Value.Count) + Revealed.Count);
+        foreach (var zone in Zones.Values) all.AddRange(zone.Values);
+
+        all.AddRange(Revealed.Values);
+        all.Sort(static (a, b) => a.Id.Slot != b.Id.Slot ? a.Id.Slot.CompareTo(b.Id.Slot) : a.Id.Generation.CompareTo(b.Id.Generation));
+
+        for (int i = all.Count - 1; i > 0; i--)
+        {
+            if (all[i].Id == all[i - 1].Id) all.RemoveAt(i);
+        }
+
+        return all;
+    }
+
+    /// <summary>
+    /// The composed character of <paramref name="pub"/>: the one made before when its inputs are the same objects.
+    /// </summary>
+    Made Make(CharacterSnapshot pub)
+    {
+        var faction = FactionHolders.GetValueOrDefault(pub.Id);
+        var seat = SeatHolders.GetValueOrDefault(pub.Id);
+
+        if (_made.TryGetValue(pub.Id, out var before) && before.Public == pub && before.Faction == faction && before.Seat == seat
+            && before.Derivation == _derivation)
+        {
+            return before;
+        }
+
+        return new Made(pub, faction, seat, _derivation, Build(pub, faction, seat));
+    }
+
+    /// <summary>
+    /// Makes a composed character.
+    /// </summary>
+    CharacterSnapshot Build(CharacterSnapshot pub, CharacterSnapshot? faction, CharacterSnapshot? seat)
+    {
+        CharacterSnapshot c;
+
+        if (seat is not null)
+        {
+            c = pub.Copy();
+            foreach (var unit in OverlayUnits.Seat.Units) unit.Copy(seat, c);
+        }
+        else
+        {
+            c = pub.CloneNeutral();
+            if (faction is not null) foreach (var unit in OverlayUnits.Faction.Units) unit.Copy(faction, c);
+        }
+
+        c.HostileToPlayer = SnapshotDerive.HostileToPlayer(c, _hostileToAll, _hostileRow);
+        c.CanStealthKo = SnapshotDerive.CanStealthKo(c, _knockOut);
+        return c;
+    }
+
+    #endregion
+}

@@ -553,3 +553,66 @@ halves within 0.01), 9.3 KB/s, of which blood 8.4 KB/s (7,002 marks of 24 bytes:
 - `world-events [on|off|reset]` (control channel) takes the streams itself and prints the counts (`docs/agent-playtest.md`): **Verified** on the fixture save loaded with `--no-gpu`, four hostile
   bandits spawned beside the squad: 1,346 blood marks, 76 sounds, 13 floaters, 13 hits and 3 parries taken in about 20 s, and the game's messages still printed by `WorldNews.Pump`. Under `--no-gpu` there is no audio or decal
   consumer, so `CharacterAudio`, `BloodDecals` and `DamageFloaters` are checked by the build and by what the command and the probe take through the same sink.
+## Zone chunks and overlays
+
+**Engine.** What a server encodes once per publish and what a replica rebuilds (`ReplicationSend`, `ReplicaAssembler`, `ReplicationFrame`, `ZoneKeys`; the units in
+`PublicUnits` and `OverlayUnits`). Transport is reliable and ordered: a delta applies on top of the stream's last keyframe and every delta since, so a client that newly sees a
+stream gets its keyframe and the hub tracks which streams a client has a baseline of.
+
+**Streams.** A send holds, each as a delta from the send before (empty bytes when nothing changed) and a keyframe written when first asked for:
+a **zone** stream per zone with public characters (key `ZoneKeys.KeyOf`: X in the high 16 bits, Y in the low 16); the **global** stream; a **faction** overlay per faction a
+seat plays; a **seat** overlay per seat (`Encode(world, previous)` makes them for every seat but the host's, `Encode(world, previous, seats, newEpoch)` for the ones asked). A
+zone that had characters in the send before and none now stays in `Zones` for one send, its delta saying they left. The send owns its bytes: it holds no snapshot object of
+the publish but as an identity token (below), and not the send before. `Epoch` is 1 for the first send and counts up when the send continues no send of the same world at an
+earlier tick (or `newEpoch`): a client drops everything.
+
+**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 1, a flags byte, the epoch and the tick (varints),
+then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe), the key (a zone key, a faction index, a seat id or 0; varint), the
+length (varint) and the payload. The assembler applies the global segments first (the tables the others name things by), then faction, seat, zones, zone leaves.
+
+**Characters** (`CharSet`, `CharSetCodec`). A character is its units (`CharacterUnit`, at most 64 in a table): each a member or a few members, written as whole bytes with a
+string table of its own, so any unit's bytes splice next to any other's. The public table has 50: position (68 bits), yaw (12 bits), draw yaw (a bit and 12 bits), animations (a
+count; each layer a clip id, its time in 16 bits over 0-256 s, its weight in 10 bits over 0-2), 28 flag bits (every public boolean and an NPC's `IsTrader`), name, record id (a
+string table id), the appearance, and one unit for each other public member by its type's generic codec (a reference that may be null behind a presence bit); a human
+character's `Activity` is a unit too. These two non-public values are the ones `CharacterSnapshot.CloneNeutral` keeps, so the public chunk must carry them. The appearance
+(about 3 KB by the generic codec, **Observed**) is encoded once per appearance object and its bytes are shared by every send that holds it. A zone's delta is the characters that
+left (slot gap and generation), then the records: slot gap with an enter bit, generation, the mask of the units that follow and their bytes. An entering character's mask lists the
+units that differ from a default `CharacterSnapshot`, a changed character's the units whose bytes differ from the send before, so a quiet crowd is empty and a moving character
+costs its changed units. A character that changes zone leaves the old zone's chunk and enters the new one's. A keyframe is the zone with every character entering.
+
+**Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1: a keyframe), the mask of the members that follow (varint) and their bytes (a member equal to the send
+before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views`, the relation
+row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the characters it singles out (units `IsTrader` and `InPlayerBuilding`) and the sneakers it may see (public
+records). The **seat** overlay: the 20 seat members of `SeatPart.Views` but the machines, the seat's changes to the machines list (the places that are not the neutral entries, by
+reference, and the machines past its end: the open container's), `KoAttacker`, and the characters it singles out as 23 absolute units (the faction's flags, the seat's flags and
+the other 21 seat members; the composed character takes all of them from it, as `ComposeFor` takes `SeatPart.Characters`). **Global**: the 29 public world members, the tables'
+new entries (strings and animation clips, appended in id order by any encoder thread; a keyframe has them all and a reader starts its tables again) and the neutral machines list
+(`PublicMachines`) as an `ElementList` (each machine's bytes kept; a machine that is the same object as in the send before is not encoded again, a delta names the places that
+changed). The members are compared by their encoded bytes; a member that is the same object as in the send before, or whose revision did not move (`NestBuildings`, `NestMeshes`,
+`Ruins`, `EmptiedHouses`, `GroundItems`), is not encoded again (`MemberEncoder.TrustReferences` turns the shortcuts off). The machines' version gates the machines list the same way.
+
+**Stealth masking** (`StealthMasks`, **Engine**). A sneaking character (public `Stealth` set: a human character with the Sneak order) is in no zone chunk. It is a full public record in
+the faction overlay of each faction that may see it: the sneaker's side (its own faction and the human factions allied to it by treaty: `AggroSystem` keeps no spot meter
+between a side's members, `SameSide`), and a faction with a looker that has it spotted: the sneaker's watcher list (`CharacterCold.Watchers`, entries of the last
+`AggroSystem.WatcherSeconds`, a carried looker left out) names a looker of that faction at `StealthExposure.Detected`, the spot meter full (a looker that only `Noticed` it has not
+seen it; the raw meter `AggroSystem.Spotted` stays full for minutes out of view, so it is not read). A faction off the sneaker's side gets the record without `Stealth`, `Light` and
+`Watchers`, which are its own side's to know. NPC lookers do not count: only human factions have overlays. The overlay is not limited to the client's zones: a faction's sneakers
+travel wherever they are.
+
+**Replica** (`ReplicaAssembler`, `ReplicaCharacters`). Single consumer thread; `Apply(frame)` makes a new `WorldSnapshot` per frame. It keeps apart the public characters of each held zone,
+the revealed sneakers, and the faction's and the seat's holders, and composes them in slot order the way `ReplicationParts.ComposeFor` does (the seat's holder if the seat singles the
+character out, else the faction's, else `CloneNeutral`, then `SnapshotDerive`). A character object is never changed after a snapshot shows it: a changed unit makes a copy, an
+unchanged character keeps its composed object, and a world member that was not sent keeps its decoded object. A zone's position comes from the segment's key, never from the
+quantised position. A frame that is not valid throws `WireException` and leaves the assembler half-updated: drop the connection and start again with keyframes.
+
+**Sizes and cost** (**Observed**: the fixture save run 150 ticks with 20 players, 2,320 characters, 55 zones, 21 factions and seats, six worker threads, on a loaded machine).
+`Encode` costs 7.1 ms per send averaged over every zone, overlay and the global stream (worst 85 ms, a collection pause), allocating 412 KB. A keyframe is 2,744 B per character
+(141 KB per zone: the appearance is about 3 KB of it) and a delta 27.5 B per character per send (1,158 B per zone; a still crowd is empty). Per send the zone deltas are 62 KB for
+all zones, the global stream 45 KB and the overlays of all factions and seats 30 KB; a client with a 3x3 view receives 58 KB per frame, most of it the global stream (a delta
+re-sends a changed list of crafts, doors or containers whole) and its first frame about 1.5 MB. Each send is compared with `ReplicationParts.FullFor` through a replica in
+the probe: no differences, with a sneaker on the other side.
+
+**Tests** (**Verified**: each fails when the code it guards is broken). `SnapshotCodecTests` reads the zones, overlays and global stream through a keyframe and through deltas for
+two seats across 90 ticks, and `ReplicaEqualityTests` compares each seat's replica with `FullFor` member by member (with the quantisation's tolerances) across a zone change and a
+sneaker spotted and not. Switching the masking off (`StealthMasks.IsMasked`) and leaving a unit's changes out of a record's mask fail both; skipping the seat's units in the
+replica's composition fails the second.

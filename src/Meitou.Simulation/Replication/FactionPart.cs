@@ -57,5 +57,5 @@ public sealed class FactionPart
     /// Whether a character of faction place <paramref name="faction"/> is hostile to this faction's players, apart from fighting them
     /// (<see cref="CharacterFacts.HostileToPlayer"/> by the row).
     /// </summary>
-    public bool HostileTo(int faction) => HostileToAll || (uint)faction >= (uint)HostileRow.Count || HostileRow[faction];
+    public bool HostileTo(int faction) => SnapshotDerive.IsHostile(HostileToAll, HostileRow, faction);
 }
