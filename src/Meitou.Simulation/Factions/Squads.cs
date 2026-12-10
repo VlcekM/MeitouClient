@@ -175,6 +175,11 @@ public sealed class Squad
     /// </summary>
     public List<CharacterId> Members { get; } = [];
     /// <summary>
+    /// Members a code mod took out of the world while the squad is in it (<see cref="WithheldResidents"/>, engine API): kept as their characters, not
+    /// counted as members, written with the squad by a save and stored with it when it leaves the world. Hashed while any.
+    /// </summary>
+    public List<WithheldMember> Withheld { get; } = [];
+    /// <summary>
     /// The member the others follow (the role-2 leader, else the first member); <see cref="CharacterId.None"/> when none is alive.
     /// </summary>
     public CharacterId Leader
@@ -762,6 +767,7 @@ public sealed class SquadRegistry
             if (s.Resume) hasher.Add(0x52657375);
             if (s.Dead) hasher.Add(0x44656164);
             if (s.Autonomous) hasher.Add(0x4175746F);
+            foreach (var w in s.Withheld) hasher.Add(0x57746864 ^ Rng.StableHash(w.Mod));   // "Wthd": nothing for a squad withholding no one
             if (s.SavedPackage is { } saved) HashSavedPackage(ref hasher, saved);
             HashStay(ref hasher, s);
             if (s.LeftPackage is { } left) hasher.Add(0x4C667450 ^ Rng.StableHash(left));   // "LftP": only until the AI attaches a blackboard

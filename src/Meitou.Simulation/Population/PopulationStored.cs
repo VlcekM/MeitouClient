@@ -55,6 +55,7 @@ public sealed partial class PopulationSystem
             RemoveMember(world, id);
         }
 
+        WithheldResidents.Store(squad, stored);
         stored.SquadId = squad.Id;
         stored.Anchor = at;
         stored.StoredTick = world.Tick;
@@ -211,12 +212,17 @@ public sealed partial class PopulationSystem
         // A stand-in that travelled since takes its members along, each on walkable ground (else at the stand-in).
         var delta = position - stored.Anchor;
         bool moved = delta.LengthSquared() > 1;
-        bool hasLeader = stored.Members.Any(m => m.Leader);
+        bool hasLeader = stored.Members.Any(m => m.Leader && m.WithheldBy is null);
 
         // Without one the first member that is not an animal leads (SquadRegistry.Successor).
-        var successor = hasLeader ? null : stored.Members.FirstOrDefault(m => !SquadRegistry.IsAnimal(m.Cold)) ?? stored.Members.FirstOrDefault();
+        var present = stored.Members.Where(m => m.WithheldBy is null).ToList();
+        var successor = hasLeader ? null : present.FirstOrDefault(m => !SquadRegistry.IsAnimal(m.Cold)) ?? present.FirstOrDefault();
+        Vector3 Moved(StoredMember m) => moved ? WalkableSpots.Moved(world.Walkability, m.Position, delta, position) : m.Position;
         foreach (var m in stored.Members)
-            SpawnKeptMember(world, squad, stored, m, successor, delta, moved, position);
+        {
+            if (m.WithheldBy is { } mod) squad.Withheld.Add(new WithheldMember(mod, m with { Position = Moved(m) }, null));
+            else SpawnKeptMember(world, squad, stored, m, successor, delta, moved, position);
+        }
 
         squad.SpawnSize = Math.Max(size, squad.Members.Count);
         foreach (var m in stored.Dead) SpawnCorpse(world, squad, m, delta, moved, position);

@@ -439,7 +439,14 @@ public sealed class StoredSquad
 /// <summary>
 /// A character of a <see cref="StoredSquad"/>: its cold state, cleared of what only meant something in the world, and its place.
 /// </summary>
-public sealed record StoredMember(CharacterCold Cold, Vector3 Position, float Yaw, bool Leader);
+public sealed record StoredMember(CharacterCold Cold, Vector3 Position, float Yaw, bool Leader)
+{
+    /// <summary>
+    /// The code mod (its manifest id) that withheld this member from its squad (<see cref="Population.WithheldResidents"/>); null for none. Its squad
+    /// is made without it when it comes back into the world, and it stays withheld. Not saved: a save writes it as a member.
+    /// </summary>
+    public string? WithheldBy { get; init; }
+}
 
 /// <summary>
 /// The roaming squads of a world, by id. Ids are never reused. Part of the state hash.
