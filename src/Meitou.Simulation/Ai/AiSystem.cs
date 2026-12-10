@@ -4067,7 +4067,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
             if (_autonomy.Apply(world, command, out var named))
             {
-                if (named?.Ai is { Town: >= 0 } settled && !_townPlaces.Has(settled.Town)) _townPlaces.Refresh(world, this);
+                if (named?.Ai is { Town: >= 0 } settled && !_townPlaces.Has(settled.Town)) FindPlacesOf(world, settled.Town);
             }
             else TakePackage(world, command);
         }
@@ -4175,22 +4175,25 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         SendRequests(world);
         world.Profile.Part("ai requests");
-        bool cadence = world.Beat(world.Every(Settings.PackageEveryTicks), TickPhases.AiPackages);
+        var cadence = new PackageCadence(world, Settings.PackageEveryTicks);
 
         // Each town's turrets are claimed once per cadence, by the squads in squad order (derived, not hashed).
-        if (cadence) ReserveClaims(world);
+        if (cadence.Reserves) ReserveClaims(world, cadence);
+        else if (cadence.Spread) RefreshPlaces(world, cadence);
 
         foreach (var squad in world.Squads.All)
         {
+            bool due = cadence.Due(squad);
+
             if (squad.Ai is null)
             {
-                if (cadence) ClaimSlaveWork(world, squad);
-                if (AttachNew(world, squad, cadence)) UpdateSquad(world, squad);
-                else StepStay(world, squad, cadence);
+                if (due) ClaimSlaveWork(world, squad);
+                if (AttachNew(world, squad, due)) UpdateSquad(world, squad);
+                else StepStay(world, squad, due);
 
                 continue;
             }
-            else if (!cadence) continue;   // the rest is looked at on the package cadence only (and when the squad appears)
+            else if (!due) continue;   // the rest is looked at on the package cadence only (and when the squad appears)
 
             UpdateSquad(world, squad);
         }
@@ -4228,17 +4231,28 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The cadence pass's claims start again: the seats, posts and workplaces the members hold are reserved for every squad first, and the towns'
-    /// places are found again.
+    /// places are found again (<see cref="RefreshPlaces"/>) between the two reservations.
     /// </summary>
-    void ReserveClaims(World world)
+    void ReserveClaims(World world, PackageCadence cadence)
     {
-        _claims.Reserve(world);
+        _claims.Reserve(world, cadence.Spread);
         _workTaken.Clear();
         world.Profile.Part("ai claims");
-        _townPlaces.Refresh(world, this);
-        world.Profile.Part("ai town places");
+        RefreshPlaces(world, cadence);
         ReserveWork(world);
         world.Profile.Part("ai work reserve");
+    }
+
+    /// <summary>
+    /// The towns' places are found again: all of them on the beat, or with the cadence spread this tick's slice of them
+    /// (<see cref="TownPlaceIndex.RefreshSlice"/>).
+    /// </summary>
+    void RefreshPlaces(World world, PackageCadence cadence)
+    {
+        if (cadence.Spread) _townPlaces.RefreshSlice(world, this, cadence.Slice, cadence.Period);
+        else _townPlaces.Refresh(world, this);
+
+        world.Profile.Part("ai town places");
     }
 
     /// <summary>
@@ -4253,9 +4267,18 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         if (!Runs(world, squad)) return false;
 
         Attach(world, squad);
-        if (squad.Ai!.Town >= 0 && !_townPlaces.Has(squad.Ai.Town)) _townPlaces.Refresh(world, this);
+        if (squad.Ai!.Town >= 0 && !_townPlaces.Has(squad.Ai.Town)) FindPlacesOf(world, squad.Ai.Town);
 
         return true;
+    }
+
+    /// <summary>
+    /// The places of town <paramref name="site"/>, which a squad just attached to it needs: the town's alone with the cadence spread, else all.
+    /// </summary>
+    void FindPlacesOf(World world, int site)
+    {
+        if (new PackageCadence(world, Settings.PackageEveryTicks).Spread) _townPlaces.AddTown(world, this, site);
+        else _townPlaces.Refresh(world, this);
     }
 
     /// <summary>

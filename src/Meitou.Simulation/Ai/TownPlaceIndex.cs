@@ -80,6 +80,11 @@ sealed class TownPlaceIndex(PopulationData data)
     readonly OutpostSeats _outpostSeats = new(data);
 
     /// <summary>
+    /// The state of the period being refreshed (<see cref="RefreshSlice"/>): null before the first.
+    /// </summary>
+    Refresher? _pass;
+
+    /// <summary>
     /// The places of town <paramref name="site"/> (<see cref="None"/> when it was not looked at).
     /// </summary>
     public TownPlaces Of(int site) => site >= 0 && _places.TryGetValue(site, out var p) ? p : None;
@@ -180,15 +185,66 @@ sealed class TownPlaceIndex(PopulationData data)
     {
         _places.Clear();
         _realWork.Clear();
+        var refresh = Begin(world, ai);
+
+        refresh.AddTowns();
+        AddOutpostsAndStandIns(world, ai);
+    }
+
+    /// <summary>
+    /// The refresh of a server's world, spread over the package cadence's period (<see cref="ServerScaling.PackageSpread"/>; <b>Engine</b>): on the
+    /// first slice of each period what is not of one town (the outposts, the shop counters, the homes and the stand-ins), on every slice the
+    /// places of the towns whose site number leaves <paramref name="slice"/> modulo <paramref name="slices"/> that a squad is in or has as its
+    /// town, and the places of a town no squad looks at any more dropped. A town's places are as old as its slice, at most a period.
+    /// </summary>
+    public void RefreshSlice(World world, AiSystem ai, int slice, int slices)
+    {
+        if (slice == 0 || _pass is null) StartPass(world, ai);
+
+        _pass!.AddTowns(slice, slices);
+    }
+
+    /// <summary>
+    /// The places of town <paramref name="site"/> when a squad meets it before its slice (a server's world, <see cref="RefreshSlice"/>): found
+    /// with the period's shared state, without the outposts.
+    /// </summary>
+    public void AddTown(World world, AiSystem ai, int site)
+    {
+        if (_pass is null) StartPass(world, ai);
+
+        _pass!.AddPlaces(site);
+    }
+
+    /// <summary>
+    /// Starts a period of <see cref="RefreshSlice"/>: the shared state of the towns' places and the outposts, all as of now.
+    /// </summary>
+    void StartPass(World world, AiSystem ai)
+    {
+        _pass = Begin(world, ai);
+        AddOutpostsAndStandIns(world, ai);
+    }
+
+    /// <summary>
+    /// Starts a refresh: the outposts' maps are emptied and a refresher made, with the shop counters and the homes of the squads noted.
+    /// </summary>
+    Refresher Begin(World world, AiSystem ai)
+    {
         _outposts.Clear();
         _outpostShops.Clear();
         _outpostPlaces.Clear();
         _outpostGates.Clear();
         var refresh = new Refresher(this, world, ai, data);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         refresh.NoteHomes();
-        refresh.AddTowns();
+        return refresh;
+    }
+
+    /// <summary>
+    /// The outposts' places, workplaces, shops and gates, then the stand-ins and seat pieces of what no outpost has any more dropped.
+    /// </summary>
+    void AddOutpostsAndStandIns(World world, AiSystem ai)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         AddOutposts(world, ai, seen);
         AddOutpostShops(world, ai, seen);
 
@@ -438,6 +494,36 @@ sealed class TownPlaceIndex(PopulationData data)
         }
 
         /// <summary>
+        /// The slice of <see cref="TownPlaceIndex.RefreshSlice"/>: the places of the towns of this slice that a squad looks at are found again, and
+        /// those no squad looks at any more are dropped.
+        /// </summary>
+        public void AddTowns(int slice, int slices)
+        {
+            var looked = new HashSet<int>();
+            foreach (var squad in world.Squads.All)
+            {
+                NoteLooked(squad.Ai?.Town ?? -1, slice, slices, looked);
+                NoteLooked(squad.Ai?.InTown.Site ?? -1, slice, slices, looked);
+            }
+
+            foreach (int site in looked) AddPlaces(site);
+
+            foreach (int site in index._places.Keys.Where(site => site % slices == slice && !looked.Contains(site)).ToList())
+            {
+                index._places.Remove(site);
+                index._realWork.Remove(site);
+            }
+        }
+
+        /// <summary>
+        /// Notes <paramref name="site"/> in <paramref name="looked"/> when it is a town of the slice.
+        /// </summary>
+        static void NoteLooked(int site, int slice, int slices, HashSet<int> looked)
+        {
+            if (site >= 0 && site % slices == slice) looked.Add(site);
+        }
+
+        /// <summary>
         /// The building's own record (designation, last template, public day), else (engine choice, a town not made yet) the template of its level
         /// data's residents.
         /// </summary>
@@ -462,7 +548,7 @@ sealed class TownPlaceIndex(PopulationData data)
         /// <summary>
         /// The places of one town: where to wander, shop, drink, sit, work, go inside and stand guard.
         /// </summary>
-        void AddPlaces(int site)
+        public void AddPlaces(int site)
         {
             var buildings = data.Sites[site].Buildings;
             foreach (var b in buildings)

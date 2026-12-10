@@ -311,13 +311,40 @@ per character on its turn) and meets in slot order as before; `TownDutySystem` a
 back): 250 clan seats of ~32 characters in 27 towns (10,979 characters, 8,277 human, cap 40 a clan respected): slow world 115 -> 51 ms, TownDuty alone 71 -> 8,
 Population 18 -> 11; 20 seats with `CROWD=10000` (12,178 characters, 10,047 human, 500 a clan, over the cap, all within 11 units): tick median 351 -> 217 ms, slow world 69 -> 40,
 act phase 246 -> 128; at 20 seats and 2,300 characters the median is within the noise (19.3 -> 19.0), p99 49 -> 38. **Remains**, with the factor each needs
-for 15,000 characters in 25 ms on 16-32 cores: (1) the look (`AggroSystem.Act`, parallel, 0.5-0.9 ms cpu a look, every character once in 15 ticks): 8,300 human characters cost
-~85 ms of wall on 6 threads; a human's look senses its whole clan and gathers up to 60 strangers into a block of 40, so a dense town turns the block over at every look
-(~260 insertions a look): 5-10x, by a kin pass that skips mates already sensed this look and a cheaper `SenseOne` for those far past the sight range; (2) the serial slow
-world, which grows with the characters (TownDuty, Arrest, FirstAid, Production, Lock, Captive each 1-2 ms at 2,300, 7-13 ms at 15,000): 4x, by partitioning their looks
-(each reads and writes by member) or keeping their candidate sets incrementally; (3) the package cadence tick (~25 ms at 550 squads, ~130 ms at 3,000): 30x on the peak, by
-spreading the claims over the 30 ticks, which needs `TownPlaceClaims` incremental; (4) the publish (3.7 ms, 8 at 11,000 characters): serial `SnapshotOf` and the list
-gather, 3x by filling them per chunk; (5) the allocation (1.8 MB a tick): pooled sense lists and effect buffers, then the collections stop being a tail.
+for 15,000 characters in 25 ms on 16-32 cores: (1) the serial slow world, which grows with the characters (TownDuty, Arrest, FirstAid, Production, Lock, Captive each 1-2 ms at 2,300, 7-13 ms at 15,000): 4x, by partitioning their looks
+(each reads and writes by member) or keeping their candidate sets incrementally; (2) the publish (3.7 ms, 8 at 11,000 characters): serial `SnapshotOf` and the list
+gather, 3x by filling them per chunk; (3) the allocation (1.8 MB a tick): pooled sense lists and effect buffers, then the collections stop being a tail.
+
+**Looks and the package cadence** (`ServerScaling.ClanKinLooks`, `SharedPerLook`, `PackageSpread`; **Engine**). *Every world, behaviour unchanged* (refactors): the look's census hands a looker its list
+(the whole player list in a single player's world), `TownPlaceIndex.Refresh` is made of steps the sliced refresh shares, and `PackageCadence` decides which of the cadence's work a
+tick does (all of it on the beat). *Server only* (a server's world): (a) **kin**: a human
+player's look (`AggroSystem.VisitKin`) senses its squad mates and, as the single player's does for its one side, every other character of the player; on a server
+that was every human character in the world (8,277 at 250 seats), each one sensed as kin ahead of strangers, so a town of 9 clans turned the look's block of 40 over
+~160 times a look. A server's look takes its own clan's characters (`LookCensus.PlayerSlotsOf`, a census by faction, slot order), skipping those past the farthest
+any sense of it reaches (the larger of the looker's sight range, the shared sightings' twice that and `PlayerHearRange` 1000: nothing beyond is sensed, so that cut loses
+nothing) and its squad mates, whom the squad pass visited; other clans' characters are sensed as strangers (the gather's caps). (b) **Shared sightings**: a player squad's
+seen set (`SharedSightings`) held ~136 characters in a crowded town, each sensed, tagged and fitted into the full block at every look of every member; a server's look
+takes in at most `SharedPerLook` (20) of those it holds no entry for, in slot order from a start that moves with the tick and the looker (a full block refuses a
+stranger that is no enemy, so a fixed start would sense the same ones at every look). (c) **Package cadence** (`PackageCadence`): the AI's package pass every 30 ticks did the
+claims' reservation (`TownPlaceClaims.Reserve`), the rebuild of every looked-at town's places (`TownPlaceIndex.Refresh`) and `UpdateSquad` of every squad on one tick. With
+`PackageSpread` (default on) the reservation stays on the beat, the places are found again a slice of the towns a tick (`TownPlaceIndex.RefreshSlice`: on slice 0 what no
+town owns, the outposts, shop counters and homes; on slice k the towns whose site number is k modulo 30 that a squad looks at, dropping the unlooked) and a squad is updated
+on the tick of its own offset from the beat (its id modulo 30), still once a period; a squad that appears is updated at once as before, and its town's places are found
+alone (`TownPlaceIndex.AddTown`), not all towns'. A town's places are then as old as its slice and the claims' sets as old as the beat (at most a period, as before),
+and the reservation of a seat a player's order took after the beat is not seen until the next. The squads now claim one at a time over the period, so the turrets the others
+hold are reserved on the beat as seats and posts are (`TownPlaceClaims.ReserveTurrets`), a squad gives its own up before it claims again, and the turret goes by offset, not
+squad order, to the squad that claims first. Beds are the squad's own, work is counted as held and the gate and town posts are reserved on the beat. **Observed** (probe bench, 6 threads, Release, in-memory ground, the machine
+shared at load 6-12, back to back, before / after, two runs each, 400 ticks, 100 warm-up; ms a tick). 250 clan seats, `CROWD=8000` (11,156 characters, 8,277 human,
+~32 a clan): act phase 116.0 and 86.5 -> 17.0 and 12.9, commit 7.0 and 5.8 -> 2.9 and 2.5, tick median 211 and 164 -> 93 and 82, p99 442 and 205 -> 230 and 218
+(the slow world, 45 and 39 -> 50 and 46, is the other systems' and the p99 follows it: an earlier pair of runs of the same pass gave act 113 and 150 -> 12 and 15 and p99 420 and 624
+-> 143 and 169); the cadence's cost on a tick (claims + places + squads) peaked at 36 and 31 -> 19 and 18 (about halved), with 10 -> 5 ticks
+over 5 ms and about the same total (0.8 and 0.7 -> 1.2 and 1.1 a tick). Of the remaining peak, a few beats take 14-24 ms of wall time in `claims` (also before; on ticks with and
+without a collection), where the same pass is ~2 ms of thread CPU time on the beats without one (probe with `Part` measured in `CLOCK_THREAD_CPUTIME_ID`).
+20 seats, `CROWD=10000` (12,355 characters, 500 a clan, over the cap): act 202 and 139 -> 56 and 35, tick median 281 and 217 -> 202 and 104.
+20 seats, 2,300 characters (ticks 300-900): median 20.3 and 18.0 -> 17.2 and 19.5 (noise), p99 50 and 34 -> 37 and 30, cadence peak 52 and 24 -> 17 and 18,
+ticks over 5 ms 20 -> 2-3. Counted per look at 250 seats before the shared cap (130 us a look on the loaded machine): 35 entries sensed again, 204 `SenseOne` and 159 insertions, 157 of them
+into a full block, 136 of them shared sightings, 337 candidates handed by the gather's grid query. Warm, `Reserve` is 0.7 ms and a full `Refresh` 3.3 ms at 250 seats (679 AI squads), the 30 slices 3.9 ms
+together (slice 0 0.6): spreading costs nothing in total. The probe's state hash of the single player's 300 ticks and the clan run's digests are unchanged.
 
 **Serial slow world** (`FactionsMet`, `SlotFinder`, `TownSiteIndex`, `FixtureRegistry.Cages`; every change **exactly** behaviour-equivalent and always on: no `ServerScaling`
 setting, the probe's single-player and clan digests, the bench's state hashes and the `known` digests at 20 seats are unchanged). The slow world's passes were full scans

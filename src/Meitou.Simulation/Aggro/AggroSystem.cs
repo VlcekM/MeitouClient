@@ -186,7 +186,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     public void Schedule(World world)
     {
-        Sync(world.Characters);
+        Sync(world);
         _shared.Prune(world);
         _humanRivals = HumanRivals(world.Players);
     }
@@ -215,15 +215,21 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         a is not null && b is not null && (a == b || Relations.Treaty(a.Index, b.Index) == FactionTreaty.Allied);
 
     /// <summary>
+    /// Whether a human player's character looks for its own clan only (<see cref="ServerScaling.ClanKinLooks"/>; a server's world).
+    /// </summary>
+    static bool ClanKin(World world) => world.Settings.Server is { ClanKinLooks: true };
+
+    /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) and takes the tick's census for the looks.
     /// </summary>
-    void Sync(CharacterTable table)
+    void Sync(World world)
     {
+        var table = world.Characters;
         int n = table.HighWater;
         GrowSlots(n);
         _size = Math.Max(_size, n);
         var next = table.Next;
-        _census.Begin(Relations.Total);
+        _census.Begin(Relations.Total, ClanKin(world));
 
         for (int i = 0; i < n; i++)
         {
@@ -896,6 +902,15 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public List<int>? PlayerSlots;
         /// <summary>
+        /// How many more of the squad's shared sightings this look may take in (<see cref="ServerScaling.SharedPerLook"/>; no bound in a single player's
+        /// world).
+        /// </summary>
+        public int SharedBudget;
+        /// <summary>
+        /// <see cref="PlayerSlots"/> are the looker's clan's (<see cref="ServerScaling.ClanKinLooks"/>), visited only within the reach of its senses.
+        /// </summary>
+        public bool ClanKin;
+        /// <summary>
         /// The characters in a fight this tick (<see cref="VisitFighters"/>); null for a forced sense.
         /// </summary>
         public List<int>? FighterSlots;
@@ -1121,7 +1136,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Finder = finder,
             War = war,
             Towns = Towns,
-            PlayerSlots = _census.PlayerSlots,
+            PlayerSlots = _census.PlayerSlotsOf(cold.Faction),
+            ClanKin = ClanKin(world),
+            SharedBudget = world.Settings.Server?.SharedPerLook ?? int.MaxValue,
             FighterSlots = _census.FighterSlots,
             Employer = EmployerOf(world, cold, out bool allies, out bool defending),
             EmployerAllies = allies,
@@ -1521,8 +1538,30 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (s.Squad >= 0 && s.World.Squads.Find(s.Squad) is { } squad)
             foreach (var m in squad.Members) VisitKin(ref s, m.Slot, m.Generation, out _);
-        if (s.Player && s.PlayerSlots is { } players)
-            foreach (int slot in players) VisitKin(ref s, slot, s.Table.Previous[slot].Generation, out _);
+        if (!s.Player || s.PlayerSlots is not { } players) return;
+
+        if (s.ClanKin) VisitClanKin(ref s, players);
+        else foreach (int slot in players) VisitKin(ref s, slot, s.Table.Previous[slot].Generation, out _);
+    }
+
+    /// <summary>
+    /// The clan of a look (<see cref="ServerScaling.ClanKinLooks"/>), in slot order: those beyond the reach of the looker's senses (its sight, the
+    /// shared sightings' twice that, and the players' hearing, <see cref="PlayerHearRange"/>) are not sensed whatever is done with them, so they are
+    /// passed by; so are the squad mates, which were visited with the squad.
+    /// </summary>
+    static void VisitClanKin(ref Scan s, List<int> clan)
+    {
+        var prev = s.Table.Previous;
+        float reach = MathF.Max(MathF.Max(s.Range, s.SharedReach), PlayerHearRange);
+        float reach2 = reach * reach;
+
+        foreach (int slot in clan)
+        {
+            if (Vector3.DistanceSquared(prev[slot].Position, s.Eye) > reach2) continue;
+            if (s.Squad >= 0 && s.Table.Cold(slot) is { } c && c.SquadId == s.Squad) continue;
+
+            VisitKin(ref s, slot, prev[slot].Generation, out _);
+        }
     }
 
     /// <summary>
@@ -1539,6 +1578,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var list = s.Block.EntryList;
         int at = s.Block.LowerBound(slot);
         if (at < list.Count && list[at].Target == slot) return false;
+        if (!kin && s.SharedBudget-- <= 0) return false;
         if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return false;
 
         var e = new SenseEntry { Target = slot, Generation = generation };
@@ -1566,7 +1606,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         var list = s_shared ??= [];
         s.Shared.Gather(squad, s.SharedAges, list);
-        foreach (var id in list) VisitKin(ref s, id.Slot, id.Generation, out _, kin: false);
+
+        // With a budget short of the list (a server's look, <see cref="ServerScaling.SharedPerLook"/>) the list is taken from a start that moves with
+        // the tick and the looker, so the same few characters do not use it up at every look and the rest are never sensed.
+        int count = list.Count;
+        int first = s.SharedBudget < count ? (int)((s.Tick + (ulong)s.Self) % (ulong)count) : 0;
+
+        for (int k = 0; k < count; k++)
+        {
+            var id = list[(first + k) % count];
+            VisitKin(ref s, id.Slot, id.Generation, out _, kin: false);
+        }
     }
 
     /// <summary>
@@ -3054,7 +3104,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (cold.SlaveState == 1 || !Relations.Knows(cold.Faction)) return false;
 
         // Asked before the slots hold the character (no tick's Schedule yet): take the table as the next Schedule will.
-        if ((uint)slot >= (uint)_slots.Length) Sync(world.Characters);
+        if ((uint)slot >= (uint)_slots.Length) Sync(world);
 
         var war = cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { War.IsSet: true } assaulting ? assaulting.War : WarTargets.None;
         var scan = NewScan(world, slot, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), null, keepSenses: false);
@@ -3108,7 +3158,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public void SlowWorld(World world)
     {
         var table = world.Characters;
-        Sync(table);   // characters spawned this tick
+        Sync(world);   // characters spawned this tick
         if (!Settings.AttackOnSight) return;
 
         var next = table.Next;

@@ -337,7 +337,7 @@ public sealed partial class AiSystem
         if (InTownStep(world, squad, board.InTown, board.InTownSince) is not { } now) return;
 
         (board.InTown, board.InTownSince) = now;
-        if (now.Town.Site >= 0 && !_townPlaces.Has(now.Town.Site)) _townPlaces.Refresh(world, this);
+        if (now.Town.Site >= 0 && !_townPlaces.Has(now.Town.Site)) FindPlacesOf(world, now.Town.Site);
     }
 
     /// <summary>

@@ -34,6 +34,36 @@ public sealed record ServerScaling
 
     #endregion
 
+    #region Looks
+
+    /// <summary>
+    /// A human player's character looks for its own clan's characters (<see cref="Aggro.AggroSystem"/>'s kin pass: sensed at every look outside the
+    /// gather's quota, ahead of strangers) and not for every human player's character in the world, as a single player's look does for its one
+    /// side; a clan's characters beyond the reach of any of its senses are not visited. Other clans' characters are sensed as strangers are, under
+    /// the gather's caps. Off: every human player's character is kin, in the whole world.
+    /// </summary>
+    public bool ClanKinLooks { get; init; } = true;
+
+    /// <summary>
+    /// The most characters a look of a player's squad takes in from the squad's shared sightings (the characters any member saw lately,
+    /// <see cref="Aggro.SharedSightings"/>) that it holds no entry for, in slot order from a start that moves with the tick and the looker; the rest are not sensed at that look. A clan's squad in a
+    /// crowded town shares over a hundred sightings, and a look's block holds <see cref="Perception.SenseBlock.Cap"/>. A single player's look takes them all.
+    /// </summary>
+    public int SharedPerLook { get; init; } = 20;
+
+    #endregion
+
+    #region AI packages
+
+    /// <summary>
+    /// The AI's package cadence (<see cref="Ai.AiSettings.PackageEveryTicks"/>, every 30 ticks) is spread over its period instead of landing on one
+    /// tick: the claims are reserved on the beat, the towns' places found again a slice of the towns a tick, and each squad updated on the tick of its own
+    /// offset (its id modulo the period), so a squad is still updated once a period (<see cref="Ai.PackageCadence"/>).
+    /// </summary>
+    public bool PackageSpread { get; init; } = true;
+
+    #endregion
+
     #region Navmesh
 
     /// <summary>
