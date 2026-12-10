@@ -116,7 +116,7 @@ sealed class InterfaceSounds(PlayerInterface player)
                     else if (_soundOverviewTab == 2) Sound("Tech_Close");
                     _soundOverviewTab = -1;
                     break;
-                case "menu": Sound("General_Click"); break;
+                case "menu" or "dialogue" or "message" or "feedback" or "tutorials" or "file" or "editor": Sound("General_Click"); break;
             }
         }
     }
@@ -135,7 +135,7 @@ sealed class InterfaceSounds(PlayerInterface player)
                 case "inventory" or "bag" or "limbs" or "trader" or "building" or "bench" or "storage": Sound("Inventory_Open"); break;
                 case "stats": Sound("Stats_Open"); break;
                 case "build": Sound("Building_Button"); break;
-                case "menu": Sound("General_Click"); break;
+                case "menu" or "dialogue" or "message" or "feedback" or "tutorials" or "file" or "editor": Sound("General_Click"); break;
                 case "overview":
                     _soundOverviewTab = -1;
                     break;

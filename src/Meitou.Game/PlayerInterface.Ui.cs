@@ -1023,19 +1023,20 @@ sealed partial class PlayerInterface
     int _topControlsStart;
 
     /// <summary>
-    /// Control index ranges in <see cref="_uiBase"/> belonging to inventory/container screens painted natively by
-    /// <see cref="Ui.Hud.MeitouInventoryWindows"/> (kept in the control list for hit-testing and tooltips, omitted from <see cref="UiPainter"/>).
+    /// Control index ranges in <see cref="_uiBase"/> belonging to screens painted natively by
+    /// <see cref="Ui.Hud.MeitouInventoryWindows"/> or <see cref="Ui.Hud.MeitouMyGuiScreens"/> (kept in the control list for hit-testing and
+    /// tooltips, omitted from <see cref="UiPainter"/>).
     /// </summary>
-    readonly List<(int Start, int End)> _nativeInventoryRanges = [];
+    readonly List<(int Start, int End)> _nativeSkinnedRanges = [];
 
     /// <summary>
-    /// True while a native Meitou frontend modal dialog (<c>menu</c>, <c>new-game</c>, <c>load</c>, <c>import</c>, or <c>save</c>) is open and not
-    /// covered by a message box.
+    /// True while a native Meitou frontend modal dialog (<c>menu</c>, <c>new-game</c>, <c>load</c>, <c>import</c>, <c>save</c>, <c>dialogue</c>,
+    /// or <c>message</c>) is open.
     /// </summary>
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
-            || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save"))
-        && !FaithfulScreens.IsOpen("message");
+            || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
+            || FaithfulScreens.IsOpen("message"));
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1142,22 +1143,27 @@ sealed partial class PlayerInterface
         FaithfulScreens.WindowScale = InterfaceScale;
         FaithfulScreens.SkipScreen = NativeMeitouHud
             ? static id => id is "stats" or "build" or "overview" or "prospect" or "menu" or "new-game" or "load" or "import" or "save"
+                or "dialogue" or "message" or "editor"
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
-        _nativeInventoryRanges.Clear();
+        _nativeSkinnedRanges.Clear();
+        if (NativeMeitouHud && CharacterEditor.EditorOpen)
+            controls.AddRange(CharacterEditor.EditorBackdrop());
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {
             if (FeedbackPanel.ShotWithoutMenus && FeedbackPanel.FeedbackShotHides.Contains(screen.Id)) continue;
             if (_modalControlsStart < 0 && FaithfulScreens.IsModal(screen.Id)) _modalControlsStart = controls.Count;
             if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
-            int rangeStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());
+            int rangeStart = controls.Count;
             controls.AddRange(screen.Controls.Where(c => !MeitouMainMenu ||
                 !c.Properties.TryGetValue("ImageResource", out var resource) || resource != "Kenshi_TitleScreen"));
             if (screen.Id == "title" && MeitouMainMenu && !Frontend.ShowCredits) AddTitleMark(controls);
-            if (NativeMeitouHud && Ui.Hud.MeitouInventoryWindows.HandlesScreen(screen.Id) && controls.Count > rangeStart)
-                _nativeInventoryRanges.Add((rangeStart, controls.Count));
+            if (NativeMeitouHud
+                && (Ui.Hud.MeitouInventoryWindows.HandlesScreen(screen.Id) || Ui.Hud.MeitouMyGuiScreens.HandlesScreen(screen.Id))
+                && controls.Count > rangeStart)
+                _nativeSkinnedRanges.Add((rangeStart, controls.Count));
         }
     }
 
@@ -1317,7 +1323,9 @@ sealed partial class PlayerInterface
     /// dialog or floating overlay layer, otherwise only when neither a faithful screen nor a popup mod overlay covers <paramref name="p"/>.
     /// </summary>
     internal bool HudComposerTakesPointer(Vector2 p, bool overPopup) =>
-        NativeFrontendDialogActive || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup);
+        NativeFrontendDialogActive
+        || (CharacterEditor.EditorOpen && HudComposer!.ContainsOverlay(p))
+        || !ModalOpen && (HudComposer!.ContainsOverlay(p) || !FaithfulScreens.Contains(p) && !overPopup);
 
     /// <summary>
     /// A left press on interface control <paramref name="c"/>: an overlay edit box takes it, else any focused edit box is blurred. A squad portrait
@@ -1634,15 +1642,15 @@ sealed partial class PlayerInterface
             int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, topStart) : topStart;
 
             if (modalStart > 0)
-                DrawUiPainterSlice(controls, 0, modalStart, skipNativeInventory: true, width, height, minimumTextPixels, pass);
+                DrawUiPainterSlice(controls, 0, modalStart, skipNativeSkinned: true, width, height, minimumTextPixels, pass);
             pass?.Flush();
-            HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height);
+            HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height, controls);
             if (messageStart > modalStart)
-                DrawUiPainterSlice(controls, modalStart, messageStart, skipNativeInventory: false, width, height, minimumTextPixels, pass);
+                DrawUiPainterSlice(controls, modalStart, messageStart, skipNativeSkinned: true, width, height, minimumTextPixels, pass);
             pass?.Flush();
-            HudComposer!.DrawFrontendLayer(this, overlay.Target, width, height);
+            HudComposer!.DrawFrontendLayer(this, overlay.Target, width, height, controls);
             if (messageStart < controls.Count)
-                DrawUiPainterSlice(controls, messageStart, controls.Count, skipNativeInventory: false, width, height, minimumTextPixels, pass);
+                DrawUiPainterSlice(controls, messageStart, controls.Count, skipNativeSkinned: true, width, height, minimumTextPixels, pass);
             HudComposer!.EndFrame();
         }
         else
@@ -1652,15 +1660,15 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// Paints the slice <c>[start..end)</c> of <paramref name="controls"/> through <see cref="UiPainter"/>, optionally omitting ranges drawn
-    /// natively by <see cref="Ui.Hud.MeitouInventoryWindows"/>.
+    /// Paints the slice <c>[start..end)</c> of <paramref name="controls"/> through <see cref="UiPainter"/>, optionally omitting ranges and
+    /// overlay controls drawn natively by <see cref="Ui.Hud.HudComposer"/>.
     /// </summary>
-    void DrawUiPainterSlice(IReadOnlyList<UiControl> controls, int start, int end, bool skipNativeInventory,
+    void DrawUiPainterSlice(IReadOnlyList<UiControl> controls, int start, int end, bool skipNativeSkinned,
         int width, int height, float minimumTextPixels, DebugOverlay.OverlayPass? pass)
     {
         if (UiPainter is null || end <= start) return;
 
-        if (!skipNativeInventory || _nativeInventoryRanges.Count == 0)
+        if (!skipNativeSkinned)
         {
             UiPainter.Draw([.. controls.Skip(start).Take(end - start)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
             return;
@@ -1669,7 +1677,10 @@ sealed partial class PlayerInterface
         var filtered = new List<UiControl>(end - start);
         for (int i = start; i < end; i++)
         {
-            if (!InNativeInventoryRange(i)) filtered.Add(controls[i]);
+            if (InNativeSkinnedRange(i)) continue;
+            var c = controls[i];
+            if (Ui.Hud.MeitouContextMenu.HandlesControl(c) || Ui.Hud.MeitouMyGuiScreens.HandlesOverlayControl(c)) continue;
+            filtered.Add(c);
         }
 
         if (filtered.Count > 0)
@@ -1677,13 +1688,13 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// Whether control index <paramref name="index"/> lies inside a screen painted natively by <see cref="Ui.Hud.MeitouInventoryWindows"/>.
+    /// Whether control index <paramref name="index"/> lies inside a screen painted natively by <see cref="Ui.Hud.HudComposer"/>.
     /// </summary>
-    bool InNativeInventoryRange(int index)
+    bool InNativeSkinnedRange(int index)
     {
-        for (int i = 0; i < _nativeInventoryRanges.Count; i++)
+        for (int i = 0; i < _nativeSkinnedRanges.Count; i++)
         {
-            var (s, e) = _nativeInventoryRanges[i];
+            var (s, e) = _nativeSkinnedRanges[i];
             if (index >= s && index < e) return true;
         }
 
@@ -1845,7 +1856,9 @@ sealed partial class PlayerInterface
     {
         UiInput++;
         if (!UiVisible) return false;
-        if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive) && HudComposer!.KeyDown(key, ctrl, shift)) return true;
+        if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
+            && HudComposer!.KeyDown(key, ctrl, shift))
+            return true;
         if (!ModalOpen && !UiEditing && Build.BuildShortcutKey(key, ctrl, shift)) return true;
         if (ModKeyInput(key, ctrl, shift)) return true;
         if (key == Key.Escape && (InventoryWindows.CancelInventoryDrag() || ItemsWindow.CancelDrag())) return true;
@@ -2050,7 +2063,9 @@ sealed partial class PlayerInterface
     {
         UiInput++;
         if (!UiVisible) return;
-        if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive) && HudComposer!.TextInput(value)) return;
+        if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
+            && HudComposer!.TextInput(value))
+            return;
         FaithfulScreens.TextInput(value);
     }
 

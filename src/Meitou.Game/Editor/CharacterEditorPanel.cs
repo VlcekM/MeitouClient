@@ -325,7 +325,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// what no widget of it covers counts as the scene).
     /// </summary>
     bool OverEditorScene(Vector2 p) => player.FaithfulScreens.OpenScreens[^1] == "editor"
-        && player.FaithfulScreens.HitTest(p) is { Control.Name: "modal" };
+        && (player.NativeMeitouHud
+            ? !player.HudComposer!.ContainsOverlay(p)
+            : player.FaithfulScreens.HitTest(p) is { Control.Name: "modal" });
 
     /// <summary>
     /// A mouse button pressed away from the editor's panels starts turning the camera; false when the press belongs to a panel.
@@ -490,7 +492,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// <summary>
     /// Steps to the previous or next listed character, wrapping round.
     /// </summary>
-    void ChangeEditorCharacter(EditorSession s, string arrow)
+    internal void ChangeEditorCharacter(EditorSession s, string arrow)
     {
         s.Index = (s.Index + (arrow == "CharLeftArrow" ? s.Characters.Count - 1 : 1)) % s.Characters.Count;
         ShowEditorCharacter();
@@ -521,7 +523,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// <summary>
     /// An animal's name in the editor: as typed, else its name in the world, which is kept as its start name (an unchanged name is not sent).
     /// </summary>
-    string AnimalName(EditorSession s, CharacterId id)
+    internal string AnimalName(EditorSession s, CharacterId id)
     {
         if (s.AnimalNames.TryGetValue(id, out var typed)) return typed;
         string name = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id)?.Name ?? "";
@@ -550,7 +552,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// appearance haven't been changed..."). Every changed character is sent to the world (a surgeon's patient always: the surgery is paid on
     /// confirming); at creation the creation then ends.
     /// </summary>
-    void ConfirmEditor(bool asked = false)
+    internal void ConfirmEditor(bool asked = false)
     {
         if (Editor is not { } s) return;
         if (!asked && s.Shown.Count < s.Characters.Count)
@@ -614,6 +616,16 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         ("lbSubRace", "Subrace"), ("lbGender", "Gender"), ("lbChangeCharacter", "Change Character"), ("lbRaceDescription", "Race Description"),
         ("lbRaceStats", "Race Stats"),
     ];
+
+    /// <summary>
+    /// Returns the localised upper-case caption for editor widget <paramref name="widget"/> from <see cref="EditorCaptions"/>.
+    /// </summary>
+    internal static string EditorCaption(string widget)
+    {
+        for (int i = 0; i < EditorCaptions.Length; i++)
+            if (EditorCaptions[i].Widget == widget) return Loc.Tr(EditorCaptions[i].Key).ToUpperInvariant();
+        return widget;
+    }
 
     /// <summary>
     /// Fills the editor window's bindings for the current character and tab (an animal's own for one).

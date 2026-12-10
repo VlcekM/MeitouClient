@@ -300,7 +300,10 @@ internal sealed class InspectorDock
         {
             var line = stateLines[i];
             var col = ResolveLineColour(line.ValueColour, canvas.Tokens);
-            canvas.KeyValueRow(new UiRect(x, y, w, kvH), HudPanels.WithoutColon(line.Label), line.Value, col, 12.5f,
+            var rowR = new UiRect(x, y, w, kvH);
+            if (line.Fill is { } fill)
+                DrawReloadProgressBar(canvas, rowR, fill, s);
+            canvas.KeyValueRow(rowR, HudPanels.WithoutColon(line.Label), line.Value, col, 12.5f,
                 FormatTooltip(line.Tooltip, line.TooltipRows));
             y += kvH;
         }
@@ -364,6 +367,23 @@ internal sealed class InspectorDock
         canvas.Scrollbar(statsScrollId, statsArea, contentH, insetRight: 1f, padY: 2f);
 
         DrawAdvancedStatsButton(canvas, player, lead, new UiRect(x, bottomY, w, btnH), s, dropDown);
+    }
+
+    /// <summary>
+    /// Draws a recessed progress bar behind the <c>State</c> row while reloading a crossbow or turret (<see cref="PlayerInterface.HudLine.Fill"/>).
+    /// </summary>
+    static void DrawReloadProgressBar(KitCanvas canvas, UiRect rowR, float fill, float s)
+    {
+        float f = Math.Clamp(fill, 0f, 1f);
+        var trackR = new UiRect(rowR.X - 2f * s, rowR.Y + 1f * s, rowR.Width + 4f * s, MathF.Max(6f, rowR.Height - 2f * s));
+        canvas.Renderer.Rect(trackR, UiTokens.Rgba(12, 10, 9, 0.85f), 2.5f * s, canvas.Tokens.PlateRimSoft, 1f);
+        if (f > 0.005f)
+        {
+            var fillR = new UiRect(trackR.X + 1f, trackR.Y + 1f, MathF.Max(0f, (trackR.Width - 2f) * f), MathF.Max(2f, trackR.Height - 2f));
+            canvas.Renderer.Rect(fillR, canvas.Tokens.Brass with { W = 0.55f }, 2f * s);
+            canvas.Renderer.Rect(new UiRect(fillR.X + fillR.Width - 1.5f * s, fillR.Y, 1.5f * s, fillR.Height),
+                canvas.Tokens.BrassLight with { W = 0.90f });
+        }
     }
 
     /// <summary>

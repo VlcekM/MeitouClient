@@ -25,6 +25,15 @@ sealed class RenameBuildingDialog(PlayerInterface player)
     const string Screen = "message";
 
     /// <summary>
+    /// The name typed so far (read and written by the native Meitou message box).
+    /// </summary>
+    internal string NameText
+    {
+        get => _name;
+        set => _name = value;
+    }
+
+    /// <summary>
     /// The name typed so far.
     /// </summary>
     string _name = "";

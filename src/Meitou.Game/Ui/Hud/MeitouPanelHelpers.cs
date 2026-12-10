@@ -256,7 +256,8 @@ internal static class MeitouPanelHelpers
     /// Draws a live search input well with magnifying glass glyph, full caret/selection editing, and a clear <c>x</c> button; returns the live
     /// query text.
     /// </summary>
-    public static string DrawSearchBox(KitCanvas canvas, ulong id, ulong clearId, UiRect r, string currentQuery, string placeholder, float s)
+    public static string DrawSearchBox(KitCanvas canvas, ulong id, ulong clearId, UiRect r, string currentQuery, string placeholder, float s,
+        bool showSearchIcon = true)
     {
         var t = canvas.Tokens;
         if (canvas.Input.CommittedEditId == id) currentQuery = canvas.Input.CommittedEditText;
@@ -267,14 +268,17 @@ internal static class MeitouPanelHelpers
         if (editing)
             canvas.Renderer.Rect(r, Vector4.Zero, 4f * s, t.BrassLight with { W = 0.65f }, 1.2f * s);
 
-        // Magnifying glass glyph on left.
-        float iconCx = r.X + 14f * s;
-        float iconCy = r.Y + r.Height * 0.47f;
-        float rad = 4.3f * s;
-        var glassCol = editing ? t.PaperLight : t.GreyedBright;
-        canvas.Renderer.Rect(new UiRect(iconCx - rad, iconCy - rad, rad * 2f, rad * 2f), Vector4.Zero, rad, glassCol, 1.4f * s);
-        canvas.Renderer.Line(new Vector2(iconCx + rad * 0.7f, iconCy + rad * 0.7f),
-            new Vector2(iconCx + rad * 1.45f, iconCy + rad * 1.45f), 1.5f * s, glassCol);
+        if (showSearchIcon)
+        {
+            // Magnifying glass glyph on left.
+            float iconCx = r.X + 14f * s;
+            float iconCy = r.Y + r.Height * 0.47f;
+            float rad = 4.3f * s;
+            var glassCol = editing ? t.PaperLight : t.GreyedBright;
+            canvas.Renderer.Rect(new UiRect(iconCx - rad, iconCy - rad, rad * 2f, rad * 2f), Vector4.Zero, rad, glassCol, 1.4f * s);
+            canvas.Renderer.Line(new Vector2(iconCx + rad * 0.7f, iconCy + rad * 0.7f),
+                new Vector2(iconCx + rad * 1.45f, iconCy + rad * 1.45f), 1.5f * s, glassCol);
+        }
 
         // Clear X button on right when query is non-empty.
         float clearSize = 21f * s;
@@ -293,7 +297,8 @@ internal static class MeitouPanelHelpers
             }
         }
 
-        var fieldR = new UiRect(r.X + 26f * s, r.Y, MathF.Max(16f, r.Width - 30f * s - (hasText ? clearSize + 6f * s : 0f)), r.Height);
+        float leftInset = showSearchIcon ? 26f * s : 8f * s;
+        var fieldR = new UiRect(r.X + leftInset, r.Y, MathF.Max(16f, r.Width - (leftInset + 4f * s) - (hasText ? clearSize + 6f * s : 0f)), r.Height);
         float px = 12.5f * s;
         float lh = canvas.Renderer.LineHeight(px);
         float textX = fieldR.X + 2f * s;

@@ -3101,6 +3101,12 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
                 foreach (var (id, cell) in _hud.RecordPortraits.Live)
                     _characters.PortraitRequests.Add(new PortraitRequest(host.Characters.PortraitKey(id), cell, _hud.PortraitBar.PortraitSerial(id)));
+
+                if (_hud.CharacterEditor.EditorOpen)
+                {
+                    foreach (var slot in _hud.CharacterEditor.Previews.GridPreviewSlots)
+                        _characters.PortraitRequests.Add(new PortraitRequest(slot.Key, slot.Cell, slot.Serial));
+                }
             }
         }
         // Saved pictures have neither the ground items' labels nor the hover and building outlines.

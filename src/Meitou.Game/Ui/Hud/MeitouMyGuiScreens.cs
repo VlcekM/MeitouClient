@@ -1,0 +1,722 @@
+using System.Numerics;
+using Meitou.Data.Ui;
+using Meitou.Game.Ui.Kit;
+
+namespace Meitou.Game.Ui.Hud;
+
+/// <summary>
+/// Native Meitou UI renderer for the remaining MyGUI-driven windows (<c>tutorials</c>, <c>editor</c>, <c>file</c>, <c>feedback</c>,
+/// <c>character-trade</c>, <c>leveleditor</c>) and HUD overlays (left-edge tutorial hint strip and top-right <c>FEEDBACK</c> button).
+/// Renders directly from the arranged controls so every slider, morph, list, text edit, dropdown, and shortcut stays 100% intact while using
+/// unified Meitou rust plates, folded worn-parchment headers, weathered dark iron wells, forged buttons, and Kenshi tickboxes.
+/// </summary>
+internal sealed class MeitouMyGuiScreens
+{
+    #region Fields & Identification
+
+    /// <summary>
+    /// Per-screen open animation progress (<c>0..1</c>) for smooth pop-in/slide-in transitions.
+    /// </summary>
+    readonly Dictionary<string, float> _screenVis = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Per-pill slide-in animation progress (<c>0..1</c>) for left-edge tutorial hints.
+    /// </summary>
+    readonly Dictionary<string, float> _pillVis = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Reusable set of active screen/pill keys seen this frame for pruning closed entries.
+    /// </summary>
+    readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
+    /// </summary>
+    public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "file" or "feedback" or "leveleditor"
+        || screenId == TradeWindows.CharacterTradeScreen;
+
+    /// <summary>
+    /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right Feedback button) is rendered natively by
+    /// this class in Meitou UI mode.
+    /// </summary>
+    public static bool HandlesOverlayControl(UiControl c) =>
+        c.Name == FeedbackPanel.FeedbackButton
+        || c.Name.StartsWith("tutorial-", StringComparison.Ordinal)
+        || c.Name.StartsWith("Tutorial", StringComparison.Ordinal);
+
+    #endregion
+
+    #region Entry Points
+
+    /// <summary>
+    /// Draws the left-edge tutorial hint strip, floating tutorial popup (<c>tutorial-window-*</c>), and top-right <c>FEEDBACK</c> button from
+    /// <paramref name="controls"/> onto <paramref name="canvas"/> with smooth slide-in and pop-in animations.
+    /// </summary>
+    public bool DrawOverlays(KitCanvas canvas, PlayerInterface player, IReadOnlyList<UiControl> controls, float baseScale)
+    {
+        if (!player.UiVisible || player.TitleOpen || player.HideHudForSettings)
+        {
+            _pillVis.Clear();
+            _screenVis.Remove("tutorial-popup");
+            return false;
+        }
+
+        float dt = canvas.Motion.DeltaTime;
+        float prevScale = canvas.Scale;
+        canvas.Scale = baseScale;
+        var ptr = player.Mouse;
+        bool mouseDown = canvas.Input.LeftDown;
+        bool drew = false;
+        List<UiControl>? tutorialPopup = null;
+        _seen.Clear();
+
+        for (int i = 0; i < controls.Count; i++)
+        {
+            var c = controls[i];
+            if (!HandlesOverlayControl(c) || c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+
+            if (c.Name.StartsWith("tutorial-window-", StringComparison.Ordinal))
+            {
+                tutorialPopup ??= [];
+                tutorialPopup.Add(c);
+                continue;
+            }
+
+            if (c.Name == FeedbackPanel.FeedbackButton)
+            {
+                DrawForgedButton(canvas, c, ptr, mouseDown, primary: false, danger: false, baseScale);
+                drew = true;
+            }
+            else if (c.Name == "tutorial-highlight" || (c.Type == "Widget" && c.Background.W > 0.01f && c.Background.X > 0.7f && c.Background.Y > 0.7f))
+            {
+                // Preserve the pulsing tutorial highlight box with restrained brass tint.
+                var tint = new Vector4(canvas.Tokens.BrassLight.X, canvas.Tokens.BrassLight.Y, canvas.Tokens.BrassLight.Z, MathF.Min(c.Background.W, 0.28f));
+                canvas.Renderer.Rect(c.Bounds, tint, 4f * baseScale, canvas.Tokens.BrassLight with { W = 0.65f }, 1.5f);
+                drew = true;
+            }
+            else if (c.Type == "Button")
+            {
+                string pillKey = PillKeyOf(c.Name);
+                _seen.Add(pillKey);
+                float pVis = Math.Clamp(_pillVis.GetValueOrDefault(pillKey) + dt / 0.18f, 0f, 1f);
+                _pillVis[pillKey] = pVis;
+                float pEase = 1f - MathF.Pow(1f - pVis, 3f);
+
+                canvas.Renderer.PushOpacity(pEase);
+                canvas.Renderer.PushOffset(new Vector2(-(1f - pEase) * 44f * baseScale, 0f));
+
+                bool isDismiss = c.Caption == "X" || c.Action.StartsWith("tutorial-dismiss", StringComparison.Ordinal)
+                    || c.Name.Contains("Close", StringComparison.OrdinalIgnoreCase);
+                bool isHintRow = c.Action.StartsWith("tutorial-open", StringComparison.Ordinal) || (!isDismiss && c.Bounds.Width > 60f);
+                if (isHintRow)
+                    DrawTutorialPill(canvas, c, ptr, baseScale);
+                else
+                    DrawForgedButton(canvas, c, ptr, mouseDown, primary: false, danger: isDismiss, baseScale);
+
+                canvas.Renderer.PopOffset();
+                canvas.Renderer.PopOpacity();
+                drew = true;
+            }
+            else if (c.Type == "TextBox" && !string.IsNullOrEmpty(c.Caption))
+            {
+                DrawControlText(canvas, c, onPaper: false, baseScale);
+                drew = true;
+            }
+        }
+
+        PruneMissing(_pillVis, _seen);
+
+        if (tutorialPopup is { Count: > 0 })
+        {
+            bool justOpened = !_screenVis.ContainsKey("tutorial-popup");
+            if (justOpened) player.InterfaceSounds.Sound("General_Click");
+            float tVis = Math.Clamp(_screenVis.GetValueOrDefault("tutorial-popup") + dt / 0.16f, 0f, 1f);
+            _screenVis["tutorial-popup"] = tVis;
+            float tEase = 1f - MathF.Pow(1f - tVis, 3f);
+
+            canvas.Renderer.PushOpacity(tEase);
+            canvas.Renderer.PushOffset(new Vector2(-(1f - tEase) * 20f * baseScale, 0f));
+            DrawScreen(canvas, player, "tutorials", tutorialPopup, ptr, mouseDown, baseScale);
+            canvas.Renderer.PopOffset();
+            canvas.Renderer.PopOpacity();
+            drew = true;
+        }
+        else
+        {
+            _screenVis.Remove("tutorial-popup");
+        }
+
+        canvas.Scale = prevScale;
+        return drew;
+    }
+
+    /// <summary>
+    /// Draws all open non-modal skinned screens (<c>tutorials</c>, <c>character-trade</c>, <c>leveleditor</c>) or modal skinned screens
+    /// (<c>file</c>, <c>feedback</c>) from <see cref="MyGuiScreenHost.LastFrame"/> with smooth pop-in animations.
+    /// </summary>
+    public bool DrawScreens(KitCanvas canvas, PlayerInterface player, bool modalPass, float baseScale)
+    {
+        if (!player.UiVisible || player.HideHudForSettings) return false;
+
+        var frames = player.FaithfulScreens.LastFrame;
+        float dt = canvas.Motion.DeltaTime;
+        float prevScale = canvas.Scale;
+        canvas.Scale = baseScale;
+        var ptr = player.Mouse;
+        bool mouseDown = canvas.Input.LeftDown;
+        bool drewAny = false;
+        _seen.Clear();
+
+        for (int i = 0; i < frames.Count; i++)
+        {
+            var frame = frames[i];
+            if (!HandlesScreen(frame.Id) || frame.Controls.Count == 0) continue;
+            bool isModal = player.FaithfulScreens.IsModal(frame.Id);
+            if (isModal != modalPass) continue;
+
+            _seen.Add(frame.Id);
+            float vis = Math.Clamp(_screenVis.GetValueOrDefault(frame.Id) + dt / 0.16f, 0f, 1f);
+            _screenVis[frame.Id] = vis;
+            float ease = 1f - MathF.Pow(1f - vis, 3f);
+
+            canvas.Renderer.PushOpacity(ease);
+            canvas.Renderer.PushOffset(new Vector2(0f, (1f - ease) * 16f * baseScale));
+            DrawScreen(canvas, player, frame.Id, frame.Controls, ptr, mouseDown, baseScale);
+            canvas.Renderer.PopOffset();
+            canvas.Renderer.PopOpacity();
+            drewAny = true;
+        }
+
+        // Prune any closed screens belonging to this pass.
+        foreach (string key in _screenVis.Keys.ToArray())
+        {
+            if (key == "tutorial-popup" || _seen.Contains(key)) continue;
+            if (player.FaithfulScreens.IsModal(key) == modalPass) _screenVis.Remove(key);
+        }
+
+        canvas.Scale = prevScale;
+        return drewAny;
+    }
+
+    /// <summary>
+    /// Groups a tutorial pill's NameButton and CloseButton under a single animation key.
+    /// </summary>
+    static string PillKeyOf(string name)
+    {
+        int dash = name.LastIndexOf('-');
+        return dash > 0 ? name[..dash] : name;
+    }
+
+    /// <summary>
+    /// Removes entries from <paramref name="map"/> not present in <paramref name="active"/>.
+    /// </summary>
+    static void PruneMissing(Dictionary<string, float> map, HashSet<string> active)
+    {
+        if (map.Count == active.Count) return;
+        foreach (string key in map.Keys.ToArray())
+            if (!active.Contains(key)) map.Remove(key);
+    }
+
+    #endregion
+
+    #region Screen Rendering
+
+    /// <summary>
+    /// Renders one arranged MyGUI screen onto <paramref name="canvas"/> using unified Meitou rust plates, folded parchment headers, dark iron
+    /// wells, forged buttons, Kenshi tickboxes, and forged sliders.
+    /// </summary>
+    static void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr,
+        bool mouseDown, float s)
+    {
+        var painter = player.UiPainter;
+        var windowHeaders = new HashSet<UiControl>();
+        var windowHeaderRects = new List<UiRect>();
+
+        // Pass 1: Draw Window roots as unified rust plates with folded parchment title headers.
+        for (int i = 0; i < controls.Count; i++)
+        {
+            var c = controls[i];
+            if (c.Type != "Window" || c.Bounds.Width <= 1f || c.Bounds.Height <= 1f) continue;
+
+            var winR = c.Bounds;
+            var captionCtrl = FindCaptionFor(controls, i);
+            float captionH = captionCtrl is not null && captionCtrl.Bounds.Height > 8f ? captionCtrl.Bounds.Height : 30f * s;
+            float inset = 5f * s;
+            var headR = new UiRect(winR.X + inset, winR.Y + inset, MathF.Max(20f, winR.Width - inset * 2f), MathF.Max(22f * s, captionH - inset));
+
+            canvas.Plate(winR, 6f, tileOffset: new Vector2(winR.X * 0.2f, winR.Y * 0.2f));
+            canvas.PaperCard(headR, 3f, dropShadow: false);
+            windowHeaderRects.Add(headR);
+
+            string rawTitle = !string.IsNullOrEmpty(captionCtrl?.Caption) ? captionCtrl.Caption : c.Caption;
+            if (!string.IsNullOrEmpty(rawTitle))
+            {
+                float px = Math.Clamp(headR.Height * 0.46f, 12f * s, 15.5f * s);
+                string title = canvas.Renderer.FitText(rawTitle, MathF.Max(20f, headR.Width - 42f * s), px, 0.5f * s, uppercase: true);
+                float ty = headR.Y + (headR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+                canvas.Renderer.DrawText(title, headR.X + 10f * s, ty, px, canvas.Tokens.Secondary, 0.5f * s);
+            }
+
+            if (captionCtrl is not null) windowHeaders.Add(captionCtrl);
+        }
+
+        // Pass 2: Draw all inner controls in exact order.
+        for (int i = 0; i < controls.Count; i++)
+        {
+            var c = controls[i];
+            if (c.Type == "Window" || windowHeaders.Contains(c)) continue;
+            if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+
+            if (IsHiddenChrome(c))
+            {
+                if (!string.IsNullOrWhiteSpace(c.Caption) && c.Properties.GetValueOrDefault("TemplatePart") == "Client")
+                    DrawControlText(canvas, c, onPaper: false, s);
+                continue;
+            }
+
+            if (c.Type == "Widget" && OverlapsWindowHeader(c.Bounds, windowHeaderRects)) continue;
+
+            bool pushedClip = false;
+            if (c.Clip is { Width: > 0f, Height: > 0f } clip)
+            {
+                canvas.Renderer.PushClip(clip);
+                pushedClip = true;
+            }
+
+            if (c.Action.StartsWith("mygui:close", StringComparison.Ordinal))
+            {
+                DrawCloseButton(canvas, c.Bounds, c.Bounds.Contains(ptr.X, ptr.Y), s);
+            }
+            else if (IsTickBox(c))
+            {
+                DrawTickBoxControl(canvas, c, ptr, s);
+            }
+            else if (IsSliderPart(c))
+            {
+                DrawHorizontalSliderPart(canvas, c, ptr, s);
+            }
+            else if (IsSliderTrack(c))
+            {
+                DrawSliderTrack(canvas, c, s);
+            }
+            else if (IsSliderThumb(c))
+            {
+                DrawSliderThumb(canvas, c, ptr, s);
+            }
+            else if (IsScrollPart(c))
+            {
+                DrawScrollPart(canvas, c, ptr, s);
+            }
+            else if (c.Type == "ImageBox")
+            {
+                DrawImageControl(canvas, player, painter, c, s);
+            }
+            else if (c.Type == "Button")
+            {
+                bool primary = IsPrimaryAction(screenId, c);
+                bool danger = c.Name.Contains("Cancel", StringComparison.OrdinalIgnoreCase)
+                    || c.Name.Contains("Delete", StringComparison.OrdinalIgnoreCase);
+                DrawForgedButton(canvas, c, ptr, mouseDown, primary, danger, s);
+            }
+            else if (c.Type is "EditBox" or "ComboBox" or "ListBox" or "ScrollView")
+            {
+                DrawWellControl(canvas, c, ptr, s);
+            }
+            else if (c.Type == "TabControl")
+            {
+                MeitouPanelHelpers.DrawWarmWell(canvas, c.Bounds, 4f);
+            }
+            else if (c.Type == "Widget" && IsPanelWell(c))
+            {
+                if (c.Skin.Contains("floating", StringComparison.OrdinalIgnoreCase) || c.Skin.Contains("panel", StringComparison.OrdinalIgnoreCase))
+                    canvas.Plate(c.Bounds, 5f, tileOffset: new Vector2(c.Bounds.X * 0.2f, c.Bounds.Y * 0.2f));
+                else
+                    MeitouPanelHelpers.DrawWarmWell(canvas, c.Bounds, 4f);
+            }
+            else if (c.Type == "Widget" && c.Background.W > 0.01f && string.IsNullOrEmpty(c.Skin))
+            {
+                // Colour swatches (e.g. hair/skin colour bars in Character Editor) and solid accents.
+                canvas.Renderer.Rect(c.Bounds, c.Background, 2f * s);
+            }
+            else if (c.Type == "TextBox" && !string.IsNullOrEmpty(c.Caption))
+            {
+                DrawControlText(canvas, c, onPaper: false, s);
+            }
+
+            if (pushedClip) canvas.Renderer.PopClip();
+        }
+    }
+
+    #endregion
+
+    #region Control Primitives
+
+    /// <summary>
+    /// Draws a sleek left-edge tutorial hint pill in weathered dark rust/iron with subtle brass flash on new hints.
+    /// </summary>
+    static void DrawTutorialPill(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    {
+        bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+        bool flash = c.Background.W > 0.2f && c.Background.X > 0.5f;
+        var bg = flash
+            ? UiTokens.Rgba(78, 66, 46, 0.92f)
+            : hov ? UiTokens.Rgba(44, 37, 31, 0.94f) : UiTokens.Rgba(24, 20, 17, 0.90f);
+        var rim = flash || hov ? canvas.Tokens.BrassLight with { W = 0.72f } : canvas.Tokens.PlateRim;
+        canvas.Renderer.Rect(c.Bounds, bg, 3f * s, rim, 1f);
+
+        float px = Math.Clamp(c.Bounds.Height * 0.46f, 10.5f * s, 12.5f * s);
+        string fitted = canvas.Renderer.FitText(c.Caption, MathF.Max(16f, c.Bounds.Width - 12f * s), px);
+        float ty = c.Bounds.Y + (c.Bounds.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(fitted, c.Bounds.X + 7f * s, ty, px, flash || hov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+    }
+
+    /// <summary>
+    /// Draws a forged button (or worn-parchment primary action button when <paramref name="primary"/> is true).
+    /// </summary>
+    static void DrawForgedButton(KitCanvas canvas, UiControl c, Vector2 ptr, bool mouseDown, bool primary, bool danger, float s)
+    {
+        bool enabled = c.Enabled;
+        bool hov = enabled && c.Bounds.Contains(ptr.X, ptr.Y);
+        bool pressed = hov && mouseDown;
+        bool selected = c.Properties.GetValueOrDefault("StateSelected") == "true" || c.Properties.GetValueOrDefault("Checked") == "true";
+
+        if (primary && enabled)
+        {
+            var drawR = pressed ? c.Bounds with { Y = c.Bounds.Y + 1f } : c.Bounds;
+            canvas.PaperCard(drawR, 4f, brightness: pressed ? 0.94f : hov ? 1.08f : 1.00f, dropShadow: false);
+            float ppx = Math.Clamp(drawR.Height * 0.44f, 11f * s, 14f * s);
+            string pfit = canvas.Renderer.FitText(c.Caption, MathF.Max(12f, drawR.Width - 10f * s), ppx, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(pfit, drawR, ppx, canvas.Tokens.Secondary, 0.5f * s);
+            return;
+        }
+
+        float rad = 3f * s;
+        float bright = !enabled ? 0.50f : pressed || selected ? 0.92f : hov ? 0.94f : 0.78f;
+        var tint = danger && enabled
+            ? new Vector4(bright * 1.08f, bright * 0.80f, bright * 0.78f, 1f)
+            : new Vector4(bright, bright, bright, 1f);
+        var rim = !enabled ? canvas.Tokens.PlateRimSoft
+            : selected ? canvas.Tokens.BrassLight with { W = 0.75f }
+            : danger && hov ? canvas.Tokens.BadBright with { W = 0.75f }
+            : hov ? canvas.Tokens.PaperLight with { W = 0.36f } : canvas.Tokens.Main with { W = 0.20f };
+
+        var atlas = canvas.Renderer.Atlas;
+        var skin = pressed || selected ? atlas.ButtonPressed : atlas.ButtonRaised;
+        if (atlas.HasAtlas && skin.Valid)
+            canvas.Renderer.NineSlice(skin, c.Bounds, 5f * s, 5f * s, rad, tint, rim, 1f, pressed || selected ? 0f : 0.08f);
+        else
+            canvas.Renderer.Rect(c.Bounds, canvas.Tokens.Plate, rad, rim, 1f);
+
+        if (string.IsNullOrEmpty(c.Caption)) return;
+
+        var (plain, _) = MeitouPanelHelpers.StripMyGuiTags(c.Caption);
+        float px = Math.Clamp(c.Bounds.Height * 0.44f, 10f * s, 13.5f * s);
+        string fitted = canvas.Renderer.FitText(plain, MathF.Max(10f, c.Bounds.Width - 10f * s), px);
+        var col = !enabled ? canvas.Tokens.Greyed
+            : danger ? canvas.Tokens.BadBright
+            : hov || selected ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+        canvas.DrawCenteredText(fitted, c.Bounds, px, col);
+    }
+
+    /// <summary>
+    /// Draws a compact forged close (<c>x</c>) caption button.
+    /// </summary>
+    static void DrawCloseButton(KitCanvas canvas, UiRect r, bool hov, float s)
+    {
+        float rad = 3f * s;
+        float bright = hov ? 0.94f : 0.78f;
+        var rim = hov ? canvas.Tokens.PaperLight with { W = 0.36f } : canvas.Tokens.Main with { W = 0.22f };
+        var atlas = canvas.Renderer.Atlas;
+        if (atlas.HasAtlas && atlas.ButtonRaised.Valid)
+            canvas.Renderer.NineSlice(atlas.ButtonRaised, r, 5f * s, 5f * s, rad, new Vector4(bright, bright, bright, 1f), rim, 1f, 0.08f);
+        else
+            canvas.Renderer.Rect(r, canvas.Tokens.Plate, rad, rim, 1f);
+
+        canvas.DrawCenteredText("x", r, Math.Clamp(r.Height * 0.50f, 10f * s, 12.5f * s), hov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+    }
+
+    /// <summary>
+    /// Draws a Kenshi tickbox control using <c>Kenshi_TickBoxSkin</c> sprites and optional caption beside it.
+    /// </summary>
+    static void DrawTickBoxControl(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    {
+        bool ticked = c.Properties.GetValueOrDefault("StateSelected") == "true" || c.Properties.GetValueOrDefault("Checked") == "true";
+        bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+        float boxSz = MathF.Min(c.Bounds.Height, 22f * s);
+        var boxR = new UiRect(c.Bounds.X, c.Bounds.Y + (c.Bounds.Height - boxSz) * 0.5f, boxSz, boxSz);
+
+        var atlas = canvas.Renderer.Atlas;
+        var region = ticked ? atlas.TickOn : atlas.TickOff;
+        if (atlas.HasAtlas && region.Valid)
+            canvas.Renderer.Sprite(region, boxR, hov ? new Vector4(1.12f, 1.12f, 1.12f, 1f) : Vector4.One);
+        else
+            canvas.Renderer.Rect(boxR, ticked ? canvas.Tokens.BrassLight : canvas.Tokens.WellFill, 3f * s, canvas.Tokens.PlateRim, 1f);
+
+        if (!string.IsNullOrEmpty(c.Caption) && c.Bounds.Width > boxSz + 10f * s)
+        {
+            float px = 12f * s;
+            float ty = c.Bounds.Y + (c.Bounds.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+            string fitted = canvas.Renderer.FitText(c.Caption, c.Bounds.Width - boxSz - 8f * s, px);
+            canvas.Renderer.DrawText(fitted, boxR.X + boxSz + 6f * s, ty, px, hov || ticked ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+        }
+    }
+
+    /// <summary>
+    /// Draws a recessed weathered dark iron slider track.
+    /// </summary>
+    static void DrawSliderTrack(KitCanvas canvas, UiControl c, float s)
+    {
+        float h = MathF.Min(c.Bounds.Height, 9f * s);
+        var r = new UiRect(c.Bounds.X, c.Bounds.Y + (c.Bounds.Height - h) * 0.5f, c.Bounds.Width, h);
+        canvas.Renderer.Rect(r, UiTokens.Rgba(12, 10, 9, 0.92f), h * 0.5f, canvas.Tokens.MetalEdge, 1f);
+    }
+
+    /// <summary>
+    /// Draws a forged slider thumb with brass rim.
+    /// </summary>
+    static void DrawSliderThumb(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    {
+        bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+        var fill = hov ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight;
+        canvas.Renderer.Rect(c.Bounds, fill, 3f * s, canvas.Tokens.Secondary, 1f);
+    }
+
+    /// <summary>
+    /// Draws a weathered dark iron EditBox / ListBox / ScrollView well with text and optional caret.
+    /// </summary>
+    static void DrawWellControl(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    {
+        MeitouPanelHelpers.DrawWarmWell(canvas, c.Bounds, 4f);
+        if (c.Properties.GetValueOrDefault("Focused") == "true")
+            canvas.Renderer.Rect(c.Bounds, Vector4.Zero, 4f * s, canvas.Tokens.BrassLight with { W = 0.65f }, 1.2f);
+        if (!string.IsNullOrEmpty(c.Caption))
+            DrawControlText(canvas, c, onPaper: false, s);
+        _ = ptr;
+    }
+
+    /// <summary>
+    /// Draws a sleek horizontal slider part (<c>FirstPart</c>, <c>SecondPart</c>, <c>Track</c>, <c>Start</c>, <c>End</c>) for MyGUI slider
+    /// templates such as the Character Editor morph bars.
+    /// </summary>
+    static void DrawHorizontalSliderPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    {
+        string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
+        float barH = 7f * s;
+        float barY = c.Bounds.Y + (c.Bounds.Height - barH) * 0.5f;
+
+        if (part == "FirstPart" || c.Name.Contains("@FirstPart", StringComparison.OrdinalIgnoreCase))
+        {
+            var r = new UiRect(c.Bounds.X, barY, c.Bounds.Width, barH);
+            canvas.Renderer.Rect(r, canvas.Tokens.Brass with { W = 0.85f }, barH * 0.5f);
+        }
+        else if (part == "SecondPart" || c.Name.Contains("@SecondPart", StringComparison.OrdinalIgnoreCase))
+        {
+            var r = new UiRect(c.Bounds.X, barY, c.Bounds.Width, barH);
+            canvas.Renderer.Rect(r, UiTokens.Rgba(10, 8, 7, 0.90f), barH * 0.5f, canvas.Tokens.MetalEdge, 1f);
+        }
+        else if (part == "Track" || c.Name.Contains("@Track", StringComparison.OrdinalIgnoreCase))
+        {
+            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+            float thumbW = MathF.Min(c.Bounds.Width, 12f * s);
+            float thumbH = MathF.Min(c.Bounds.Height, 22f * s);
+            var thumbR = new UiRect(c.Bounds.X + (c.Bounds.Width - thumbW) * 0.5f,
+                c.Bounds.Y + (c.Bounds.Height - thumbH) * 0.5f, thumbW, thumbH);
+            canvas.Renderer.Rect(thumbR, hov ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight, 3f * s, canvas.Tokens.Secondary, 1f);
+        }
+        else if (string.Equals(part, "start", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(part, "end", StringComparison.OrdinalIgnoreCase)
+            || c.Name.Contains("@start", StringComparison.OrdinalIgnoreCase)
+            || c.Name.Contains("@end", StringComparison.OrdinalIgnoreCase))
+        {
+            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+            bool isStart = string.Equals(part, "start", StringComparison.OrdinalIgnoreCase)
+                || c.Name.Contains("@start", StringComparison.OrdinalIgnoreCase);
+            float sz = MathF.Min(MathF.Min(c.Bounds.Width, c.Bounds.Height), 18f * s);
+            var btnR = new UiRect(c.Bounds.X + (c.Bounds.Width - sz) * 0.5f, c.Bounds.Y + (c.Bounds.Height - sz) * 0.5f, sz, sz);
+            canvas.Renderer.Rect(btnR, hov ? UiTokens.Rgba(44, 36, 30, 0.92f) : UiTokens.Rgba(22, 18, 15, 0.85f),
+                3f * s, hov ? canvas.Tokens.BrassLight with { W = 0.7f } : canvas.Tokens.PlateRimSoft, 1f);
+            canvas.DrawCenteredText(isStart ? "<" : ">", btnR, 10f * s, hov ? canvas.Tokens.PaperLight : canvas.Tokens.GreyedBright);
+        }
+    }
+
+    /// <summary>
+    /// Draws a forged scrollbar track or thumb.
+    /// </summary>
+    static void DrawScrollPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    {
+        string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
+        if (part == "Track" || c.Name.EndsWith("-thumb", StringComparison.Ordinal))
+        {
+            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+            float w = MathF.Min(c.Bounds.Width - 2f, 7f * s);
+            var thumbR = new UiRect(c.Bounds.X + (c.Bounds.Width - w) * 0.5f, c.Bounds.Y + 1f, MathF.Max(4f, w), MathF.Max(14f, c.Bounds.Height - 2f));
+            var col = hov ? canvas.Tokens.PaperLight with { W = 0.88f } : canvas.Tokens.BrassLight with { W = 0.62f };
+            canvas.Renderer.Rect(thumbR, col, thumbR.Width * 0.5f);
+        }
+        else if (part == "TrackPlace" || c.Name.EndsWith("-track", StringComparison.Ordinal))
+        {
+            float w = MathF.Min(c.Bounds.Width - 2f, 5f * s);
+            var trackR = new UiRect(c.Bounds.X + (c.Bounds.Width - w) * 0.5f, c.Bounds.Y, MathF.Max(3f, w), c.Bounds.Height);
+            canvas.Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.60f), trackR.Width * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// Draws an ImageBox texture (icons, previews, colour gradients) via <see cref="Rendering.Ui.UiPainter"/>.
+    /// </summary>
+    static void DrawImageControl(KitCanvas canvas, PlayerInterface player, Rendering.Ui.UiPainter? painter, UiControl c, float s)
+    {
+        if (painter is null) return;
+
+        if (c.Properties.TryGetValue("ImageTexture", out string? texName) && !string.IsNullOrEmpty(texName)
+            && painter.TryGetTextureSampled(texName) is { } tex)
+        {
+            bool flipV = c.Properties.GetValueOrDefault("ImageFlipV") == "true";
+            canvas.Renderer.Texture(tex.Sampled, c.Bounds, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 2f * s, flipV: flipV);
+        }
+        else if (c.Properties.TryGetValue("ImageSet", out string? set)
+            && c.Properties.TryGetValue("ImageGroup", out string? group)
+            && c.Properties.TryGetValue("ImageName", out string? name)
+            && painter.TryResolveImageSampled(player.UiResources, set, group, name) is { } img)
+        {
+            canvas.Renderer.Texture(img.Sampled, c.Bounds, img.Uv, Vector4.One, radius: 2f * s);
+        }
+    }
+
+    /// <summary>
+    /// Draws aligned single-line or wrapped text from a <see cref="UiControl"/>.
+    /// </summary>
+    static void DrawControlText(KitCanvas canvas, UiControl c, bool onPaper, float s)
+    {
+        var (plain, inlineHex) = MeitouPanelHelpers.StripMyGuiTags(c.Caption);
+        if (string.IsNullOrWhiteSpace(plain)) return;
+
+        Vector4 col;
+        if (onPaper)
+        {
+            col = MeitouPanelHelpers.PaperInkFor(canvas.Tokens, inlineHex);
+        }
+        else if (inlineHex is not null)
+        {
+            col = MeitouPanelHelpers.DarkInkFor(canvas.Tokens, inlineHex);
+        }
+        else if (c.TextColour is { } tc)
+        {
+            // Kenshi's parchment EditBoxes carry dark Secondary ink; lift dark ink onto warm off-white for dark iron wells.
+            float luma = tc.X * 0.299f + tc.Y * 0.587f + tc.Z * 0.114f;
+            col = luma < 0.35f ? canvas.Tokens.Main : tc;
+        }
+        else
+        {
+            col = canvas.Tokens.Main;
+        }
+
+        float px = Math.Clamp(12.5f * s * (c.TextScale is { } ts and > 0.01f ? ts : 1f), 10f * s, 16f * s);
+        bool wrap = c.Properties.GetValueOrDefault("WordWrap") == "true" || plain.Contains('\n');
+        float padX = 6f * s, padY = 4f * s;
+
+        if (wrap)
+        {
+            canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, c.Bounds.Y + padY, MathF.Max(16f, c.Bounds.Width - padX * 2f), px, col);
+            return;
+        }
+
+        string align = c.Properties.GetValueOrDefault("TextAlign") ?? "Left VCenter";
+        string fitted = canvas.Renderer.FitText(plain, MathF.Max(12f, c.Bounds.Width - padX * 2f), px);
+        if (align.Contains("Center", StringComparison.OrdinalIgnoreCase) && !align.Contains("Left", StringComparison.OrdinalIgnoreCase))
+            canvas.DrawCenteredText(fitted, c.Bounds, px, col);
+        else if (align.Contains("Right", StringComparison.OrdinalIgnoreCase))
+            canvas.DrawRightText(fitted, new UiRect(c.Bounds.X, c.Bounds.Y, c.Bounds.Width - padX, c.Bounds.Height), px, col);
+        else
+            canvas.Renderer.DrawText(fitted, c.Bounds.X + padX, c.Bounds.Y + (c.Bounds.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px, col);
+    }
+
+    #endregion
+
+    #region Classifiers
+
+    /// <summary>
+    /// Finds the template <c>Caption</c> child control belonging to the Window at <paramref name="windowIdx"/>.
+    /// </summary>
+    static UiControl? FindCaptionFor(IReadOnlyList<UiControl> controls, int windowIdx)
+    {
+        for (int i = windowIdx + 1; i < controls.Count; i++)
+        {
+            if (controls[i].Type == "Window") break;
+            if (controls[i].Properties.GetValueOrDefault("TemplatePart") == "Caption") return controls[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is legacy MyGUI template chrome already replaced by the native rust frame.
+    /// </summary>
+    static bool IsHiddenChrome(UiControl c) =>
+        c.Properties.GetValueOrDefault("TemplatePart") is "Client" or "Border" or "Top" or "Bottom" or "Left" or "Right" or "Caption"
+            or "Main" or "Title" or "TitleBar"
+        || c.Skin.Contains("WhiteSkin", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="r"/> substantially overlaps a Window's folded parchment header strip (e.g. a full-size backdrop Widget).
+    /// </summary>
+    static bool OverlapsWindowHeader(UiRect r, List<UiRect> headers)
+    {
+        for (int i = 0; i < headers.Count; i++)
+        {
+            var h = headers[i];
+            if (r.X <= h.X + 4f && r.Y <= h.Y + 4f && r.X + r.Width >= h.X + h.Width - 4f && r.Y + r.Height >= h.Y + h.Height - 4f)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a sub-part of a horizontal MyGUI slider template (e.g. Character Editor morph sliders).
+    /// </summary>
+    static bool IsSliderPart(UiControl c) =>
+        c.Name.Contains("@Slider#", StringComparison.OrdinalIgnoreCase)
+        || c.Name.Contains("Slider@", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a MyGUI tickbox or checkbox control.
+    /// </summary>
+    static bool IsTickBox(UiControl c) =>
+        c.Skin.Contains("TickBox", StringComparison.OrdinalIgnoreCase) || c.Skin.Contains("CheckBox", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a horizontal or vertical slider track.
+    /// </summary>
+    static bool IsSliderTrack(UiControl c) =>
+        c.Properties.GetValueOrDefault("Slider") == "true" || c.Skin.Contains("SliderSkin", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a draggable slider thumb button.
+    /// </summary>
+    static bool IsSliderThumb(UiControl c) =>
+        c.Skin.Contains("SliderButton", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a scrollbar track, thumb, or stepper part.
+    /// </summary>
+    static bool IsScrollPart(UiControl c) =>
+        c.Type == "ScrollBar" || c.Name.EndsWith("-track", StringComparison.Ordinal) || c.Name.EndsWith("-thumb", StringComparison.Ordinal)
+        || c.Properties.GetValueOrDefault("TemplatePart") is "Track" or "TrackPlace" or "Start" or "End";
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a skinned sub-panel that should draw a recessed dark iron well.
+    /// </summary>
+    static bool IsPanelWell(UiControl c) =>
+        !string.IsNullOrEmpty(c.Skin) && !c.Skin.Contains("Empty", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is the focal primary confirmation button for <paramref name="screenId"/>.
+    /// </summary>
+    static bool IsPrimaryAction(string screenId, UiControl c) =>
+        (screenId == "editor" && c.Name.Contains("confirm", StringComparison.OrdinalIgnoreCase))
+        || (screenId == "feedback" && c.Name.Contains("send", StringComparison.OrdinalIgnoreCase))
+        || (screenId == "file" && (c.Name.Contains("accept", StringComparison.OrdinalIgnoreCase) || c.Name.Contains("ok", StringComparison.OrdinalIgnoreCase)));
+
+    #endregion
+}

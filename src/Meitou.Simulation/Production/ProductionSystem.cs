@@ -2241,7 +2241,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         research.Rate += c;
         if (research.Queue.Count == 0) return false;
         var item = research.Queue[0];
-        item.Seconds += c * dt;
+        float delta = c * dt;
+        item.Seconds += delta;
+        if (delta > 0) research.Touch();
         if (Research(item.Id) is not { } data)
         {
             CancelQueuedResearch(world, item.Id);

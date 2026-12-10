@@ -149,6 +149,7 @@ sealed class CharacterEditorHost(GameHost host)
         characters.DrawStage();
         DrawEditorPlatform(view.Character, characters);
         characters.ResolveStage();
+        if (characters.PortraitRequests.Count > 0) characters.DrawPortraits();
         if (characters.StageTexture is { } stage) host.Player.SetUiTexture(CharacterEditorPanel.StageTexture, stage.Texture, stage.Sampled);
     }
 
