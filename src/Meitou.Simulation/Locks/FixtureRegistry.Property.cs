@@ -7,6 +7,7 @@ using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Towns;
 
@@ -147,6 +148,18 @@ public sealed partial class FixtureRegistry
         if (site < 0 || faction < 0) return false;
         foreach (var p in _properties.Values)
             if (p.Site == site && p.Owner == faction) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether any human faction of <paramref name="humans"/> owns a house in the town site <paramref name="site"/>: <see cref="OwnsPropertyIn"/>
+    /// for every faction in one pass over the properties.
+    /// </summary>
+    public bool HumanOwnsPropertyIn(int site, PlayerRoster humans)
+    {
+        if (site < 0) return false;
+        foreach (var p in _properties.Values)
+            if (p.Site == site && humans.Of(p.Owner) is not null) return true;
         return false;
     }
 

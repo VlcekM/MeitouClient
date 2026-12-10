@@ -4174,6 +4174,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     public void SlowWorld(World world)
     {
         SendRequests(world);
+        world.Profile.Part("ai requests");
         bool cadence = world.Beat(world.Every(Settings.PackageEveryTicks), TickPhases.AiPackages);
 
         // Each town's turrets are claimed once per cadence, by the squads in squad order (derived, not hashed).
@@ -4194,6 +4195,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             UpdateSquad(world, squad);
         }
 
+        world.Profile.Part("ai squads");
         if (_merges.Count > 0) ApplyMerges(world);
     }
 
@@ -4232,8 +4234,11 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         _claims.Reserve(world);
         _workTaken.Clear();
+        world.Profile.Part("ai claims");
         _townPlaces.Refresh(world, this);
+        world.Profile.Part("ai town places");
         ReserveWork(world);
+        world.Profile.Part("ai work reserve");
     }
 
     /// <summary>

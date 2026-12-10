@@ -632,6 +632,44 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     Locks.LockSystem? _locks;
 
     /// <summary>
+    /// The characters round the one whose sense update runs (<see cref="MeetAround"/>): slot and squared distance; serial, reused.
+    /// </summary>
+    readonly List<(int Slot, float D2)> _around = [];
+
+    /// <summary>
+    /// The state of a grid query for <see cref="MeetAround"/>: the characters within the squared reach of a point.
+    /// </summary>
+    struct Around
+    {
+        /// <summary>
+        /// The characters whose positions are read.
+        /// </summary>
+        public CharacterTable Table;
+        /// <summary>
+        /// The point on the ground plane.
+        /// </summary>
+        public Vector2 At;
+        /// <summary>
+        /// The squared reach.
+        /// </summary>
+        public float Reach2;
+        /// <summary>
+        /// Takes the slots found with their squared distance.
+        /// </summary>
+        public List<(int Slot, float D2)> Found;
+
+        /// <summary>
+        /// Notes a character within the reach.
+        /// </summary>
+        public static void Visit(int slot, ref Around state)
+        {
+            ref readonly var other = ref state.Table.Previous[slot];
+            float d2 = Vector2.DistanceSquared(state.At, new Vector2(other.Position.X, other.Position.Z));
+            if (d2 < state.Reach2) state.Found.Add((slot, d2));
+        }
+    }
+
+    /// <summary>
     /// One of the player's characters whose sense update runs, so it meets factions: not unconscious, dead or carried (<c>FUN_140598c20</c>).
     /// </summary>
     internal static bool MeetsFactions(CharacterCold c) =>
@@ -663,22 +701,38 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 ? SightMap.IndoorSight * WeatherSystem.SightFactor(cold)
                 : AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight))
                 * (0.5f + 0.5f * world.Sight.Daylight);
-            int found = 0;
-
-            // The count includes the character itself, as the grid lookup's does.
-            for (int j = 0; j < prev.Length && found < CrowdCount; j++)
-                if (prev[j].Alive && Vector2.DistanceSquared(at, new(prev[j].Position.X, prev[j].Position.Z)) < range * range) found++;
-            if (found >= CrowdCount) range = MathF.Max(range, CrowdReach);
-            for (int j = 0; j < prev.Length; j++)
-            {
-                if (j != i && prev[j].Alive && Vector2.DistanceSquared(at, new(prev[j].Position.X, prev[j].Position.Z)) < range * range
-                    && table.Cold(j) is { } other)
-                    side.Meet(other.Faction);
-            }
+            MeetAround(world, side, i, at, range);
 
             if (_fights?.StateOf(new CharacterId(i, prev[i].Generation)) is { TargetSlot: >= 0 and var t } fight && t < prev.Length && prev[t].Alive
                 && prev[t].Generation == fight.TargetGeneration && table.Cold(t) is { } target)
                 side.Meet(target.Faction);
+        }
+    }
+
+    /// <summary>
+    /// Character <paramref name="i"/> at <paramref name="at"/> meets the faction of every character within <paramref name="range"/> on the ground plane,
+    /// or within <see cref="CrowdReach"/> when it finds <see cref="CrowdCount"/> of them (itself included, as the grid lookup's count is). The
+    /// characters come from the grid (the last tick's positions, as the slots are read), met in slot order.
+    /// </summary>
+    void MeetAround(World world, PlayerFaction side, int i, Vector2 at, float range)
+    {
+        var table = world.Characters;
+        float reach = MathF.Max(range, CrowdReach);
+        var gather = new Around { Table = table, At = at, Reach2 = reach * reach, Found = _around };
+        _around.Clear();
+        world.Grid.Query(at.X, at.Y, reach, ref gather, Around.Visit);
+        _around.Sort(static (a, b) => a.Slot.CompareTo(b.Slot));
+
+        int found = 0;
+        foreach (var (_, d2) in _around)
+            if (d2 < range * range) found++;
+
+        if (found >= CrowdCount) range = MathF.Max(range, CrowdReach);
+
+        foreach (var (slot, d2) in _around)
+        {
+            if (slot != i && d2 < range * range && table.Cold(slot) is { } other)
+                side.Meet(other.Faction);
         }
     }
 

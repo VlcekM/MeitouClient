@@ -711,15 +711,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// Whether a human faction owns property (a building) in the town at <paramref name="site"/>: where "the player lives" for 243's desire.
     /// </summary>
-    static bool HumanOwnsPropertyIn(World world, int site)
-    {
-        foreach (var faction in world.Players.Factions)
-        {
-            if (world.Fixtures.OwnsPropertyIn(site, faction.Index)) return true;
-        }
-
-        return false;
-    }
+    static bool HumanOwnsPropertyIn(World world, int site) => world.Fixtures.HumanOwnsPropertyIn(site, world.Players);
 
     /// <summary>
     /// 243's desire (AI slots 26, 24, 25, <b>Verified</b>, docs/game/character-stats.md "Food from storage"): 0 for an animal while Feed Animals is

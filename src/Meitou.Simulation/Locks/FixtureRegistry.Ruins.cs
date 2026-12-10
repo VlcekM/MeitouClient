@@ -223,6 +223,20 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Whether building <paramref name="b"/> of town <paramref name="site"/> is in <see cref="PlayerOwnedIn(PopulationData, int, int)"/> of any of
+    /// <paramref name="players"/>: the same test for one building, for a caller that needs the answer for a few.
+    /// </summary>
+    public bool PlayerOwns(PopulationData data, int site, TownBuilding b, int[] players)
+    {
+        foreach (int player in players)
+        {
+            if (GuestsAt(data, site, player) ? Granted(data, site, b, player) : IsPlayers(data, site, b, player)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether the player's ownership keeps a resident of another faction out of building <paramref name="key"/> of town <paramref name="site"/>
     /// (-1: none), for the AI's homes and the town's artifacts as for its housing (<see cref="PlayerOwnedIn"/>): in a player town a code mod lets
     /// guests into, only a building the player was given (<see cref="Granted"/>); elsewhere one the player owns (<see cref="OwnsBuilding"/>).

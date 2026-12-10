@@ -381,6 +381,11 @@ sealed class TownPlaceIndex(PopulationData data)
         readonly Dictionary<TownBuilding, List<Trading.Shop>> _stocks = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
+        /// The factions a human plays (<see cref="PopulationData.PlayerFactionsOf"/>), found at the first need of this refresh.
+        /// </summary>
+        int[]? _humans;
+
+        /// <summary>
         /// The shop counters every human faction built (<see cref="Trading.PlayerShops.ByBuilding"/>), merged by building key.
         /// </summary>
         static Dictionary<string, List<Items.Inventory>> CountersOf(World world, PopulationData data)
@@ -464,8 +469,7 @@ sealed class TownPlaceIndex(PopulationData data)
                 if (b.ResidentsTemplate.Length > 0) Note(b, ai.TemplateOf(b.ResidentsTemplate).Template);
 
             var wander = buildings.Where(b => IsPublic(b)).GroupBy(b => b.Zone).ToDictionary(g => g.Key, g => g.ToArray());
-            var owned = _counters.Count == 0 ? [] : data.PlayerOwnedIn(world, site);
-            var shopList = buildings.Where(b => (IsTownShop(b) || (owned.Contains(b.Key) && PlayerShop(b))) && IsPublic(b)).ToArray();
+            var shopList = buildings.Where(b => (IsTownShop(b) || OwnedShop(site, b)) && IsPublic(b)).ToArray();
             var stock = new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance);
             foreach (var b in shopList) stock[b] = index.StockOf(world, b, _stocks.GetValueOrDefault(b), _counters.GetValueOrDefault(b.Key));
 
@@ -522,6 +526,13 @@ sealed class TownPlaceIndex(PopulationData data)
         /// Whether a building is a shop by its layout flag or trading residents.
         /// </summary>
         bool IsTownShop(TownBuilding b) => b.IsShop || _shops.Contains(b);
+
+        /// <summary>
+        /// Whether building <paramref name="b"/> of town <paramref name="site"/> is a shop a human faction owns: tested for the few buildings with a
+        /// counter only, as the ownership of every building of the town need not be worked out.
+        /// </summary>
+        bool OwnedShop(int site, TownBuilding b) =>
+            _counters.Count != 0 && PlayerShop(b) && world.Fixtures.PlayerOwns(data, site, b, _humans ??= data.PlayerFactionsOf(world));
 
         /// <summary>
         /// Whether a town building the player owns is a shop (the original's shop test for a building of the player's faction): it has an interior,

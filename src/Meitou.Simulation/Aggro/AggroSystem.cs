@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
@@ -1609,12 +1610,32 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             int room = Room(list, e, tick, eye, kin);
             if (room < 0) return false;
 
-            list.RemoveAt(room);
-            if (room < at) at--;
+            Replace(list, room, at, e);
+            return true;
         }
 
         list.Insert(at, e);
         return true;
+    }
+
+    /// <summary>
+    /// What <c>list.RemoveAt(room)</c> then <c>list.Insert(at, e)</c> (<paramref name="at"/> counted before the removal) leave, in one shift of only
+    /// the entries between the two places: the full block takes a new entry in the place of another.
+    /// </summary>
+    static void Replace(List<SenseEntry> list, int room, int at, in SenseEntry e)
+    {
+        var span = CollectionsMarshal.AsSpan(list);
+
+        if (room < at)
+        {
+            span.Slice(room + 1, at - room - 1).CopyTo(span.Slice(room, at - room - 1));
+            span[at - 1] = e;
+        }
+        else
+        {
+            span.Slice(at, room - at).CopyTo(span.Slice(at + 1, room - at));
+            span[at] = e;
+        }
     }
 
     /// <summary>

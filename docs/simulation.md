@@ -262,6 +262,33 @@ build from scratch in 5 steps (a building added twice, removed twice, nothing ch
 against 0.58-0.90 s in a zone without interiors. The zone's first change builds every tile (the state is kept after a rebuild, not by a first build or a cache load);
 the gather and the interiors are always built whole.
 
+**Server profile** (`World.Profile`, probe bench; **Engine** and **Observed**). A bench must give the world the game's in-memory ground (`GroundHeights`, a window
+and the whole-world grid): a probe that reads the heightmap file for every `HeightAt` (one lock, one seek per sample) costs 3 times the tick, 51 ms against 16 ms
+median at 20 seats and ~2,300 characters, and holds the parallel phases back on the lock. **Observed** (12 cores shared with other work, 20 clan seats in 20 towns,
+6 threads, Release, ~2,300 characters, ticks 300-900, in-memory ground, load noise of up to 2x between runs; ms a tick, phases):
+inputs 0.2, grid 0.2, sight 0.5, schedule 2.2, think 1.5, move 0.4, act 2.0, commit 0.2, slow world 9.4 (serial), publish 3.7; median 16-19, p99 38-49, worst 55-90 after
+the first 300 ticks. The parallel phases keep 4-5 of the 6 threads busy (think cpu 6.5 ms and act cpu 8.5 ms a tick against 1.5 and 2.0 wall); the serial slow world
+and the publish are two thirds of the tick, so they bound the scale-out. Per system, slow world: Ai 2.4 (of it ~0.5 a tick on average is the package cadence), TownDuty
+2.0, Arrest 1.3, FirstAid 1.0, Production 0.9, Lock 0.8, Captive 0.6. **Worst ticks:** every 30th tick (`AiSystem.PackageEveryTicks`, `SlowWorld`) is 25-35 ms
+over the others: `TownPlaceIndex.Refresh` (rebuilds every looked-at town's places) 9-18 ms, `TownPlaceClaims.Reserve` 6-8 ms, `UpdateSquad` of every squad 10-14 ms;
+a collection lands in about one tick in 14 (~1.8 MB allocated a tick, ~270 gen0 and ~120 gen1 collections in 900 ticks on workstation GC, 1.3-2.5 s pause
+process-wide; server GC, which the game runs, collected 7 times less often in one back-to-back run); the first ~130 ticks after seats teleport (the zones load, squads attach, JIT) peak at 200-500 ms,
+and the first tick of 10,000 added characters is 3.7 s (their first looks all at once). **Fixed** (all exactly behaviour-equivalent; the probe's single-player and clan
+digests are unchanged): `TownPlaceIndex` works out a building's ownership only for the few with a shop counter (`FixtureRegistry.PlayerOwns`; the whole town's, a pass
+per human faction, took half the refresh); `PopulationSystem.MeetFactions` finds the characters round a player character through the grid (it scanned every slot twice
+per character on its turn) and meets in slot order as before; `TownDutySystem` asks `HumanOwnsPropertyIn` in one pass over the properties, not one per human faction;
+`AggroSystem.Insert` replaces an entry of a full block with one shift between the two places, not a removal and an insertion. **Observed** (the same machine, back to
+back): 250 clan seats of ~32 characters in 27 towns (10,979 characters, 8,277 human, cap 40 a clan respected): slow world 115 -> 51 ms, TownDuty alone 71 -> 8,
+Population 18 -> 11; 20 seats with `CROWD=10000` (12,178 characters, 10,047 human, 500 a clan, over the cap, all within 11 units): tick median 351 -> 217 ms, slow world 69 -> 40,
+act phase 246 -> 128; at 20 seats and 2,300 characters the median is within the noise (19.3 -> 19.0), p99 49 -> 38. **Remains**, with the factor each needs
+for 15,000 characters in 25 ms on 16-32 cores: (1) the look (`AggroSystem.Act`, parallel, 0.5-0.9 ms cpu a look, every character once in 15 ticks): 8,300 human characters cost
+~85 ms of wall on 6 threads; a human's look senses its whole clan and gathers up to 60 strangers into a block of 40, so a dense town turns the block over at every look
+(~260 insertions a look): 5-10x, by a kin pass that skips mates already sensed this look and a cheaper `SenseOne` for those far past the sight range; (2) the serial slow
+world, which grows with the characters (TownDuty, Arrest, FirstAid, Production, Lock, Captive each 1-2 ms at 2,300, 7-13 ms at 15,000): 4x, by partitioning their looks
+(each reads and writes by member) or keeping their candidate sets incrementally; (3) the package cadence tick (~25 ms at 550 squads, ~130 ms at 3,000): 30x on the peak, by
+spreading the claims over the 30 ticks, which needs `TownPlaceClaims` incremental; (4) the publish (3.7 ms, 8 at 11,000 characters): serial `SnapshotOf` and the list
+gather, 3x by filling them per chunk; (5) the allocation (1.8 MB a tick): pooled sense lists and effect buffers, then the collections stop being a tail.
+
 ## Threading
 
 Tick order: Inputs → Schedule → Think → Move → Act → ordered Apply → SlowWorld → Publish.
