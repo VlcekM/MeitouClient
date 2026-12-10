@@ -72,6 +72,12 @@ spaces needs quotes on the command line (the `c` helper drops them; write the li
 Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
 characters ignored seat 1's.
 
+### Server and bots
+A multiplayer server is driven like any game, plus its hub: `--server --no-gpu --low-end --texture-quality 4 --load <save folder> --listen <port> --player-mode clans --control-dir <dir>`.
+The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) is in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` ids are in `PlayerId`;
+a seat of a client that left stays, away). Bots are a second process: `MeitouClient --connect 127.0.0.1:<port> --bots <n> [--bot-order <s>] [--quit-after <s>]`; they have no control channel and
+print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed frames, orders). Run each as its own `systemd-run --user` unit and stop both when done.
+
 ### Command table (generated from the game's console registrations; `c help <name>` is authoritative)
 | Command | Usage |
 |---|---|

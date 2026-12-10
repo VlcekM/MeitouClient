@@ -1,0 +1,247 @@
+using System.Diagnostics;
+using System.Numerics;
+using Meitou.Data.World;
+using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Replication.Transport;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// Everything the hub takes from its clients, on the tick thread (docs/replication.md "Transport and fan-out"): new connections, the hello, commands
+/// (read with the connection's seat, through <see cref="CommandGate"/>, enqueued), interest messages (set the seat's view), and the drop of
+/// connections that closed, stalled or went quiet.
+/// </summary>
+sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies)
+{
+    #region Connections
+
+    /// <summary>
+    /// Decides what a client's commands may do.
+    /// </summary>
+    readonly CommandGate _gate = new(wire);
+
+    /// <summary>
+    /// Reads the messages.
+    /// </summary>
+    readonly WireReader _reader = new();
+
+    /// <summary>
+    /// Takes the connections that were made since the last pump; one beyond <see cref="HubSettings.MaxClients"/> is refused and closed.
+    /// </summary>
+    public void Accept(IListener listener, List<HubClient> clients)
+    {
+        while (listener.TryAccept(out var connection))
+        {
+            if (clients.Count >= settings.MaxClients) connection.Close("the server is full");
+            else clients.Add(new HubClient(connection));
+        }
+    }
+
+    /// <summary>
+    /// Drops the clients whose connection closed, stalled or has been quiet too long. Their seats stay, away and
+    /// looking nowhere (<see cref="LeaveSeat"/>).
+    /// </summary>
+    public void Cull(List<HubClient> clients)
+    {
+        foreach (var client in clients.ToList())
+        {
+            var connection = client.Connection;
+            if (connection.StalledFor > settings.StallTimeout) connection.Close("stalled");
+            else if (Stopwatch.GetElapsedTime(client.LastMessageAt) > settings.IdleTimeout) connection.Close("idle");
+
+            if (connection.IsOpen) continue;
+
+            clients.Remove(client);
+            connection.Dispose();
+            LeaveSeat(client, clients);
+        }
+    }
+
+    /// <summary>
+    /// The seat of a client that is gone is marked <see cref="Player.PlayerSeat.Away"/> and stops looking anywhere (so the simulation no longer keeps
+    /// what is round its view at full rate and its faction can fall asleep), unless another connection holds the seat now.
+    /// </summary>
+    static void LeaveSeat(HubClient client, List<HubClient> rest)
+    {
+        if (client.Seat is not { } seat || rest.Any(c => c.Seat == seat)) return;
+
+        seat.ViewPosition = null;
+        seat.Away = true;
+    }
+
+    /// <summary>
+    /// Sends every client back to joining (a world was loaded: the seats are the new world's).
+    /// </summary>
+    public static void Reseat(IEnumerable<HubClient> clients)
+    {
+        foreach (var client in clients.Where(c => c.Phase != ClientPhase.AwaitHello))
+        {
+            client.Phase = ClientPhase.Joining;
+            client.Seat = null;
+            client.FactionIndex = -1;
+            client.FallbackView = null;
+            client.JoinRequested = false;
+            client.ClearBaselines();
+            client.NeedsResync = true;
+        }
+    }
+
+    /// <summary>
+    /// The seated clients' faction (it can change) and, for one that has said nothing of its view, a view at its first character.
+    /// </summary>
+    public void Refresh(World world, IEnumerable<HubClient> clients)
+    {
+        foreach (var client in clients.Where(c => c.Phase == ClientPhase.Active))
+        {
+            var seat = client.Seat!;
+            client.FactionIndex = seat.Faction.Index;
+            if (seat.ViewPosition is null && client.FallbackView is null) client.FallbackView = FirstCharacter(world, seat.Faction.Index);
+        }
+    }
+
+    /// <summary>
+    /// Where the first character of faction <paramref name="faction"/> in the last publish stands, or null.
+    /// </summary>
+    static Vector3? FirstCharacter(World world, int faction)
+    {
+        foreach (var c in world.Snapshot.Characters)
+        {
+            if (c.IsPlayer && c.Faction == faction) return c.Position;
+        }
+
+        return null;
+    }
+
+    #endregion
+
+    #region Messages
+
+    /// <summary>
+    /// Takes up to <see cref="HubSettings.MaxMessagesPerPump"/> messages from each client.
+    /// </summary>
+    public void Receive(World world, IReadOnlyList<HubClient> clients)
+    {
+        foreach (var client in clients)
+        {
+            for (int i = 0; i < settings.MaxMessagesPerPump && client.Connection.TryReceive(out var message); i++)
+            {
+                using (message) Handle(world, client, message);
+            }
+
+            if (client.BadMessages > settings.MaxBadMessages) replies.Reject(client, "too many unreadable messages");
+        }
+    }
+
+    /// <summary>
+    /// Acts on one message.
+    /// </summary>
+    void Handle(World world, HubClient client, PooledMessage message)
+    {
+        client.LastMessageAt = Stopwatch.GetTimestamp();
+        if (message.Length == 0)
+        {
+            client.BadMessages++;
+            return;
+        }
+
+        _reader.Reset(message.Memory[1..]);
+        try
+        {
+            Dispatch(world, client, (ClientMessage)message.Span[0]);
+        }
+        catch (WireException)
+        {
+            client.BadMessages++;
+        }
+    }
+
+    /// <summary>
+    /// Acts on a message of <paramref name="kind"/>, its fields in the reader.
+    /// </summary>
+    void Dispatch(World world, HubClient client, ClientMessage kind)
+    {
+        switch (kind)
+        {
+            case ClientMessage.Hello:
+                Hello(client);
+                break;
+            case ClientMessage.Command:
+                Command(world, client);
+                break;
+            case ClientMessage.Interest:
+                Interest(client);
+                break;
+            case ClientMessage.Resync:
+                client.NeedsResync = true;
+                break;
+            case ClientMessage.Bye:
+                client.Connection.Close("left");
+                break;
+            case ClientMessage.KeepAlive:
+                break;
+            default:
+                client.BadMessages++;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The hello: the protocol and the commands' schema must match, the player id must be one; then the client is joining.
+    /// </summary>
+    void Hello(HubClient client)
+    {
+        var (version, schema, playerId) = HubProtocol.ReadHello(_reader);
+        if (client.Phase != ClientPhase.AwaitHello) client.BadMessages++;
+        else if (version != HubProtocol.Version) replies.Reject(client, $"protocol {version} is not {HubProtocol.Version}");
+        else if (schema != CommandWire.SchemaHash) replies.Reject(client, "the client's commands are not the server's (another game version)");
+        else if (!HubProtocol.IsPlayerId(playerId)) replies.Reject(client, "no valid player id");
+        else
+        {
+            client.PlayerId = playerId;
+            client.Phase = ClientPhase.Joining;
+        }
+    }
+
+    /// <summary>
+    /// A command of a seated client: read with the connection's seat (never the payload's), through the gate, then into the world's queue.
+    /// </summary>
+    void Command(World world, HubClient client)
+    {
+        if (client.Seat is not { } seat) return;
+
+        if (!wire.TryDecode(_reader, seat.Id, out var command, out _))
+        {
+            client.BadMessages++;
+            stats.CountCommand(false);
+            return;
+        }
+
+        bool taken = _gate.Admit(world, command!, out var admitted) == CommandVerdict.Accepted;
+        if (taken) world.Commands.Enqueue(admitted);
+
+        stats.CountCommand(taken);
+    }
+
+    /// <summary>
+    /// An interest message: where the seat's player looks, if it is a place in the world.
+    /// </summary>
+    void Interest(HubClient client)
+    {
+        var view = _reader.ReadVector3();
+        if (client.Seat is not { } seat) return;
+
+        if (IsInWorld(view)) seat.ViewPosition = view;
+        else client.BadMessages++;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="view"/> is finite and within the world's bounds (with the margin the cameras overshoot by).
+    /// </summary>
+    static bool IsInWorld(Vector3 view)
+    {
+        const float limit = WorldLayout.WorldSize;
+        return float.IsFinite(view.X) && float.IsFinite(view.Y) && float.IsFinite(view.Z) && Math.Abs(view.X) <= limit && Math.Abs(view.Z) <= limit;
+    }
+
+    #endregion
+}

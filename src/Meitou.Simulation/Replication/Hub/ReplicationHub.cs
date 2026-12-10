@@ -1,0 +1,168 @@
+using System.Diagnostics;
+using Meitou.Simulation.Replication.Transport;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// The server side of replication (docs/replication.md "Transport and fan-out"): clients connect through an <see cref="IListener"/>, are seated, send
+/// commands and where they look, and get the world's state in frames. The host calls <see cref="Frame"/> once per loop frame on the thread that runs
+/// the world's ticks, after the ticks: it takes what the clients sent (commands into the world's queue, views into the seats), seats new clients,
+/// and, once in <see cref="ServerScaling.SendTicks"/> ticks, encodes the publish and fans the clients' frames out on worker threads. A disconnect
+/// leaves the seat (the offline sleepers look after it, docs/simulation.md "Server scaling").
+/// </summary>
+public sealed class ReplicationHub : IDisposable
+{
+    #region Hub
+
+    /// <summary>
+    /// How often the rates and the log's figures are read.
+    /// </summary>
+    static readonly TimeSpan RateEvery = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Where clients connect.
+    /// </summary>
+    readonly IListener _listener;
+
+    /// <summary>
+    /// The clients, in the order they connected (tick thread; the fan-out gets copies).
+    /// </summary>
+    readonly List<HubClient> _clients = [];
+
+    /// <summary>
+    /// What the hub's pieces share.
+    /// </summary>
+    readonly HubSettings _settings;
+
+    /// <summary>
+    /// The messages that are not frames.
+    /// </summary>
+    readonly HubReplies _replies = new();
+
+    /// <summary>
+    /// What is taken from the clients.
+    /// </summary>
+    readonly HubInbound _inbound;
+
+    /// <summary>
+    /// How clients get seats.
+    /// </summary>
+    readonly SeatJoiner _joiner;
+
+    /// <summary>
+    /// What is sent to the clients.
+    /// </summary>
+    readonly HubSender _sender;
+
+    /// <summary>
+    /// The world the clients are seated in.
+    /// </summary>
+    World? _world;
+
+    /// <summary>
+    /// The clock at the last rate reading.
+    /// </summary>
+    long _ratesAt = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// A hub accepting from <paramref name="listener"/>, which it owns (it disposes it). <paramref name="mods"/> lets a code mod's commands through
+    /// (null: none).
+    /// </summary>
+    public ReplicationHub(IListener listener, HubSettings? settings = null, Network.ModCommands? mods = null)
+    {
+        _listener = listener;
+        _settings = settings ?? new HubSettings();
+        Stats = new HubStats();
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies);
+        _joiner = new SeatJoiner(_settings, _replies);
+        _sender = new HubSender(Stats, new FanOut(_settings, Stats));
+    }
+
+    /// <summary>
+    /// What the hub measures.
+    /// </summary>
+    public HubStats Stats { get; }
+
+    /// <summary>
+    /// Where clients connect.
+    /// </summary>
+    public string Endpoint => _listener.Endpoint;
+
+    /// <summary>
+    /// Stops accepting, waits for the send in flight and closes every connection.
+    /// </summary>
+    public void Dispose()
+    {
+        _sender.Settle();
+        _listener.Dispose();
+        foreach (var client in _clients) client.Connection.Dispose();
+
+        _clients.Clear();
+        _replies.Dispose();
+    }
+
+    #endregion
+
+    #region Frame
+
+    /// <summary>
+    /// One loop frame, on the tick thread, after the world's ticks: the clients' messages and joins, then the send when one is due. Does nothing for
+    /// a world that is not a server's.
+    /// </summary>
+    public void Frame(World world)
+    {
+        if (world.Settings.Server is not { } server) return;
+
+        long start = Stopwatch.GetTimestamp();
+        if (!ReferenceEquals(world, _world)) NewWorld(world);
+
+        _inbound.Accept(_listener, _clients);
+        _inbound.Receive(world, _clients);
+        _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
+        _inbound.Refresh(world, _clients);
+        _inbound.Cull(_clients);
+        Stats.Pump.Add(HubStats.MsSince(start));
+
+        _sender.Publish(world, _clients, Math.Max(1, server.SendTicks));
+        ReadRates();
+    }
+
+    /// <summary>
+    /// A world other than the one the clients were seated in (a load, a new game): the send in flight finishes, the last send is forgotten and every
+    /// client joins again.
+    /// </summary>
+    void NewWorld(World world)
+    {
+        _sender.Settle();
+        _joiner.NewWorld();
+        HubInbound.Reseat(_clients);
+        _world = world;
+    }
+
+    #endregion
+
+    #region Rates
+
+    /// <summary>
+    /// Once a second: each client's bytes a second and the hub's totals.
+    /// </summary>
+    void ReadRates()
+    {
+        if (Stopwatch.GetElapsedTime(_ratesAt) < RateEvery) return;
+
+        _ratesAt = Stopwatch.GetTimestamp();
+        foreach (var client in _clients) client.ReadRate();
+
+        Stats.Clients = _clients.Count;
+        Stats.BytesPerSecond = _clients.Sum(c => c.BytesPerSecond);
+        Stats.PerClient = _clients.Select(ClientStatsOf).ToList();
+    }
+
+    /// <summary>
+    /// <paramref name="client"/> as the log shows it.
+    /// </summary>
+    static ClientStats ClientStatsOf(HubClient client) =>
+        new(client.Seat?.Id ?? -1, client.PlayerId, client.Connection.Remote, client.BytesPerSecond, client.Connection.QueuedBytes, client.Resyncs);
+
+    #endregion
+}

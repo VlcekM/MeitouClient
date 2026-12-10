@@ -1,0 +1,55 @@
+using Meitou.Simulation.Player;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// What bounds the replication hub (docs/replication.md "Transport and fan-out"). How often it sends is <see cref="ServerScaling.SendTicks"/>.
+/// </summary>
+public sealed record HubSettings
+{
+    /// <summary>
+    /// The most clients connected at once; a connection beyond it is closed at once.
+    /// </summary>
+    public int MaxClients { get; init; } = 256;
+
+    /// <summary>
+    /// When a client's connection has this many bytes queued, the hub stops building frames for it and falls back to keyframes once it has
+    /// drained (a frame skipped breaks the delta chain, so the next must restart it).
+    /// </summary>
+    public int MaxQueuedBytes { get; init; } = 256 * 1024;
+
+    /// <summary>
+    /// A client whose queued bytes have waited this long without the socket taking any is dropped.
+    /// </summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// A client that sends no message (not even <see cref="Protocol.ClientMessage.KeepAlive"/>) for this long is dropped.
+    /// </summary>
+    public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// A connection that has not said hello, or has no seat yet, after this long is dropped.
+    /// </summary>
+    public TimeSpan JoinTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// The most messages taken from one client in a frame of the host's loop; the rest wait for the next (a flood is slowed, not dropped).
+    /// </summary>
+    public int MaxMessagesPerPump { get; init; } = 64;
+
+    /// <summary>
+    /// A client that sends this many messages the hub cannot read is dropped.
+    /// </summary>
+    public int MaxBadMessages { get; init; } = 16;
+
+    /// <summary>
+    /// The threads that build the clients' frames of one send (1 builds them on one).
+    /// </summary>
+    public int FanOutThreads { get; init; } = Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
+
+    /// <summary>
+    /// The mode the roster is put in before the first remote seat joins (null: left as it is). Applied only while the host holds the only seat.
+    /// </summary>
+    public PlayerMode? Mode { get; init; }
+}

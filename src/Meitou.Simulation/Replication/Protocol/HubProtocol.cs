@@ -1,0 +1,171 @@
+using System.Numerics;
+
+namespace Meitou.Simulation.Replication.Protocol;
+
+/// <summary>
+/// What a client sends the hub: the first byte of each message (docs/replication.md "Transport and fan-out").
+/// </summary>
+public enum ClientMessage : byte
+{
+    /// <summary>
+    /// The first message: protocol version, the commands' schema hash and the player id. Sent once.
+    /// </summary>
+    Hello = 1,
+
+    /// <summary>
+    /// A command: <see cref="CommandWire"/>'s bytes follow.
+    /// </summary>
+    Command = 2,
+
+    /// <summary>
+    /// Where the player looks: three floats (the seat's <see cref="Player.PlayerSeat.ViewPosition"/>).
+    /// </summary>
+    Interest = 3,
+
+    /// <summary>
+    /// Nothing but proof of life: a connection that sends no message for the hub's idle time is dropped.
+    /// </summary>
+    KeepAlive = 4,
+
+    /// <summary>
+    /// The client lost its baseline (a frame it could not apply): the hub sends every stream's keyframe next.
+    /// </summary>
+    Resync = 5,
+
+    /// <summary>
+    /// The client leaves; the connection closes.
+    /// </summary>
+    Bye = 6,
+}
+
+/// <summary>
+/// What the hub sends a client: the first byte of each message.
+/// </summary>
+public enum ServerMessage : byte
+{
+    /// <summary>
+    /// The hello was accepted and the client has its seat (<see cref="Welcome"/>).
+    /// </summary>
+    Welcome = 1,
+
+    /// <summary>
+    /// A frame (<see cref="ReplicationFrame"/>'s bytes follow).
+    /// </summary>
+    Frame = 2,
+
+    /// <summary>
+    /// The hello was refused (a string, the reason); the connection closes after it.
+    /// </summary>
+    Reject = 3,
+}
+
+/// <summary>
+/// What the hub tells a joined client.
+/// </summary>
+/// <param name="Seat">The seat the connection plays (1 or more).</param>
+/// <param name="Epoch">The epoch of the world the hub last sent from (0 before its first send).</param>
+/// <param name="Tick">The world's tick.</param>
+/// <param name="SendTicks">How many ticks lie between the frames it sends.</param>
+public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTicks);
+
+/// <summary>
+/// The messages of the hub's protocol other than frames: how each is written and read. Messages are <see cref="WireWriter"/> bytes: a kind byte,
+/// then the fields. Reading throws <see cref="WireException"/> for anything malformed; callers catch it.
+/// </summary>
+public static class HubProtocol
+{
+    /// <summary>
+    /// The protocol's version; a hello of another is refused. Version 1: this document's messages and <see cref="ReplicationFrame"/>'s frames.
+    /// </summary>
+    public const int Version = 1;
+
+    /// <summary>
+    /// The longest player id a hello may carry (UTF-8 bytes).
+    /// </summary>
+    public const int MaxPlayerIdBytes = 64;
+
+    /// <summary>
+    /// The first four bytes of a hello after its kind ("MRHB"): a connection that is not a client says something else.
+    /// </summary>
+    const uint HelloMagic = 0x4248524D;
+
+    /// <summary>
+    /// Writes a hello for <paramref name="playerId"/>.
+    /// </summary>
+    public static void WriteHello(WireWriter writer, string playerId)
+    {
+        writer.WriteByte((byte)ClientMessage.Hello);
+        writer.WriteFixed32(HelloMagic);
+        writer.WriteVarUInt(Version);
+        writer.WriteString(CommandWire.SchemaHash);
+        writer.WriteString(playerId);
+    }
+
+    /// <summary>
+    /// Reads a hello (the kind byte already taken): the version, the commands' schema hash and the player id.
+    /// </summary>
+    public static (int Version, string? Schema, string? PlayerId) ReadHello(WireReader reader)
+    {
+        if (reader.ReadFixed32() != HelloMagic) throw new WireException("Not a hello.");
+
+        int version = (int)reader.ReadVarUInt();
+        return (version, reader.ReadString(), reader.ReadString());
+    }
+
+    /// <summary>
+    /// Writes a command message for <paramref name="command"/>.
+    /// </summary>
+    public static void WriteCommand(WireWriter writer, CommandWire wire, SimCommand command)
+    {
+        writer.WriteByte((byte)ClientMessage.Command);
+        wire.Encode(writer, command);
+    }
+
+    /// <summary>
+    /// Writes an interest message: the player looks at <paramref name="view"/>.
+    /// </summary>
+    public static void WriteInterest(WireWriter writer, Vector3 view)
+    {
+        writer.WriteByte((byte)ClientMessage.Interest);
+        writer.WriteVector3(view);
+    }
+
+    /// <summary>
+    /// Writes a message of a kind with no fields (<see cref="ClientMessage.KeepAlive"/>, <see cref="ClientMessage.Resync"/>,
+    /// <see cref="ClientMessage.Bye"/>).
+    /// </summary>
+    public static void WriteBare(WireWriter writer, ClientMessage kind) => writer.WriteByte((byte)kind);
+
+    /// <summary>
+    /// Writes a welcome.
+    /// </summary>
+    public static void WriteWelcome(WireWriter writer, Welcome welcome)
+    {
+        writer.WriteByte((byte)ServerMessage.Welcome);
+        writer.WriteVarUInt((uint)welcome.Seat);
+        writer.WriteVarUInt((uint)welcome.Epoch);
+        writer.WriteVarUInt((ulong)welcome.Tick);
+        writer.WriteVarUInt((uint)welcome.SendTicks);
+    }
+
+    /// <summary>
+    /// Reads a welcome (the kind byte already taken).
+    /// </summary>
+    public static Welcome ReadWelcome(WireReader reader) =>
+        new((int)reader.ReadVarUInt(), (int)reader.ReadVarUInt(), (long)reader.ReadVarUInt(), (int)reader.ReadVarUInt());
+
+    /// <summary>
+    /// Writes a refusal with its <paramref name="reason"/>.
+    /// </summary>
+    public static void WriteReject(WireWriter writer, string reason)
+    {
+        writer.WriteByte((byte)ServerMessage.Reject);
+        writer.WriteString(reason);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is an id a hello may carry: not empty, at most <see cref="MaxPlayerIdBytes"/> bytes, no control characters.
+    /// </summary>
+    public static bool IsPlayerId(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && System.Text.Encoding.UTF8.GetByteCount(id) <= MaxPlayerIdBytes && !id.Any(char.IsControl);
+}

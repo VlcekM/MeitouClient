@@ -89,6 +89,21 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// How many seats play <paramref name="faction"/> and are not <see cref="PlayerSeat.Away"/>: what keeps a server's faction awake
+    /// (<see cref="Population.OfflineSleepers"/>).
+    /// </summary>
+    public int PresentSeatsOf(PlayerFaction faction)
+    {
+        int seats = 0;
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction && !seat.Away) seats++;
+        }
+
+        return seats;
+    }
+
+    /// <summary>
     /// The seat numbered <paramref name="id"/>, or null when there is none.
     /// </summary>
     public PlayerSeat? Seat(int id) => id >= 0 && id < _seats.Count ? _seats[id] : null;

@@ -1,0 +1,227 @@
+using System.Diagnostics;
+using Meitou.Simulation.Replication.Protocol;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// Builds each client's frame of a send and queues it on the client's connection (docs/replication.md "Transport and fan-out"): the zones in the
+/// 3 x 3 block round its seat's view (a keyframe for a zone it does not hold, a delta for one it does, a leave for one it lost), the global part, and
+/// its faction's and seat's overlays. Runs on worker threads, one client on one thread at a time; it reads only the send's immutable segments, the
+/// client's baselines and the seat's atomically read view.
+/// </summary>
+sealed class FanOut(HubSettings settings, HubStats stats)
+{
+    #region Run
+
+    /// <summary>
+    /// What one worker thread holds: a frame writer, a list for the zones a client leaves, and the time it spent.
+    /// </summary>
+    sealed class Worker : IDisposable
+    {
+        /// <summary>
+        /// The frame being built.
+        /// </summary>
+        public FrameBuilder Frame { get; } = new();
+
+        /// <summary>
+        /// The zones the client being served leaves.
+        /// </summary>
+        public List<int> Leaving { get; } = [];
+
+        /// <summary>
+        /// The keys of the zones round the view of the client being served.
+        /// </summary>
+        public List<int> Wanted { get; } = [];
+
+        /// <summary>
+        /// The milliseconds spent building frames.
+        /// </summary>
+        public double WorkMs { get; set; }
+
+        /// <summary>
+        /// Gives the writer's buffer back.
+        /// </summary>
+        public void Dispose() => Frame.Dispose();
+    }
+
+    /// <summary>
+    /// Sends <paramref name="send"/> to <paramref name="clients"/> (those that need a resync only, when <paramref name="onlyResync"/>), on up to
+    /// <see cref="HubSettings.FanOutThreads"/> threads; returns when every client has its frame queued or has been marked for a resync.
+    /// </summary>
+    public void Run(ReplicationSend send, IReadOnlyList<HubClient> clients, bool onlyResync)
+    {
+        long start = Stopwatch.GetTimestamp();
+        var zones = send.Zones as IReadOnlySet<int> ?? send.Zones.ToHashSet();
+        var targets = onlyResync ? clients.Where(c => c.NeedsResync).ToList() : clients;
+        double workMs = 0;
+        var gate = new object();
+        var options = new ParallelOptions { MaxDegreeOfParallelism = settings.FanOutThreads };
+
+        Parallel.ForEach(targets, options, () => new Worker(), (client, _, worker) => Serve(client, send, zones, worker), worker =>
+        {
+            lock (gate) workMs += worker.WorkMs;
+            worker.Dispose();
+        });
+
+        stats.FanOutWork.Add(workMs);
+        stats.FanOutWall.Add(HubStats.MsSince(start));
+    }
+
+    #endregion
+
+    #region One client
+
+    /// <summary>
+    /// <see cref="SendTo"/> with the time it took added to the worker's.
+    /// </summary>
+    Worker Serve(HubClient client, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
+    {
+        long start = Stopwatch.GetTimestamp();
+        SendTo(client, send, zones, worker);
+        worker.WorkMs += HubStats.MsSince(start);
+        return worker;
+    }
+
+    /// <summary>
+    /// Builds and queues <paramref name="client"/>'s frame of <paramref name="send"/>; a client whose connection is backed up gets none and a resync
+    /// instead.
+    /// </summary>
+    void SendTo(HubClient client, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
+    {
+        var seat = client.Seat;
+        var connection = client.Connection;
+        if (seat is null || !connection.IsOpen) return;
+
+        if (IsBackedUp(client))
+        {
+            client.NeedsResync = true;
+            stats.CountFrameDropped();
+            return;
+        }
+
+        bool reset = client.TakeResync();
+        if (reset) Restart(client);
+
+        var frame = worker.Frame;
+        frame.Begin(reset ? FrameFlags.Reset : FrameFlags.None, send.Epoch, send.Tick);
+        WriteGlobal(client, send, frame);
+        WriteFaction(client, send, frame);
+        WriteSeat(client, seat.Id, send, frame);
+        WriteZones(client, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
+
+        if (connection.TrySend(frame.Message)) stats.CountFrameSent();
+        else
+        {
+            client.NeedsResync = true;
+            stats.CountFrameDropped();
+        }
+    }
+
+    /// <summary>
+    /// Whether the client's connection holds too much to be given more: a frame skipped would break the chain of deltas, so it is followed by a
+    /// reset once the queue has drained to a quarter of the limit.
+    /// </summary>
+    bool IsBackedUp(HubClient client)
+    {
+        int queued = client.Connection.QueuedBytes;
+        return queued > settings.MaxQueuedBytes || (client.NeedsResync && queued > settings.MaxQueuedBytes / 4);
+    }
+
+    /// <summary>
+    /// Forgets what the client holds of each stream for a reset frame, counting it when the client had frames before. The zones it holds stay
+    /// listed: each that is still wanted is sent whole again, each that is not gets a leave.
+    /// </summary>
+    static void Restart(HubClient client)
+    {
+        if (client.HasGlobal) client.Resyncs++;
+
+        client.ForgetStreams();
+    }
+
+    #endregion
+
+    #region Streams
+
+    /// <summary>
+    /// The public part that belongs to no zone: its keyframe the first time, its delta (when not empty) after.
+    /// </summary>
+    static void WriteGlobal(HubClient client, ReplicationSend send, FrameBuilder frame)
+    {
+        if (!client.HasGlobal)
+        {
+            frame.Segment(SegmentKind.Global, 0, true, send.GlobalKeyframe());
+            client.HasGlobal = true;
+            return;
+        }
+
+        var delta = send.Global();
+        if (!delta.IsEmpty) frame.Segment(SegmentKind.Global, 0, false, delta);
+    }
+
+    /// <summary>
+    /// The faction overlay: a keyframe when the client holds none of this faction, else its delta when not empty.
+    /// </summary>
+    static void WriteFaction(HubClient client, ReplicationSend send, FrameBuilder frame)
+    {
+        int faction = client.FactionIndex;
+        if (faction < 0) return;
+
+        bool keyframe = client.BaselineFaction != faction;
+        client.BaselineFaction = faction;
+        var bytes = keyframe ? send.FactionKeyframe(faction) : send.Faction(faction);
+        if (keyframe || !bytes.IsEmpty) frame.Segment(SegmentKind.Faction, faction, keyframe, bytes);
+    }
+
+    /// <summary>
+    /// The seat overlay, as <see cref="WriteFaction"/>.
+    /// </summary>
+    static void WriteSeat(HubClient client, int seat, ReplicationSend send, FrameBuilder frame)
+    {
+        bool keyframe = client.BaselineSeat != seat;
+        client.BaselineSeat = seat;
+        var bytes = keyframe ? send.SeatKeyframe(seat) : send.Seat(seat);
+        if (keyframe || !bytes.IsEmpty) frame.Segment(SegmentKind.Seat, seat, keyframe, bytes);
+    }
+
+    /// <summary>
+    /// The zones round <paramref name="view"/> that have content: a leave for each the client held and no longer takes in, then a keyframe for each it
+    /// does not hold (or holds no baseline of, after a restart) and a delta (when not empty) for each it does.
+    /// </summary>
+    static void WriteZones(HubClient client, System.Numerics.Vector3? view, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
+    {
+        worker.Wanted.Clear();
+        if (view is { } at) worker.Wanted.AddRange(ZoneKeys.Around(ZoneKeys.KeyAt(at.X, at.Z)));
+
+        WriteLeaves(client, zones, worker);
+        bool restarted = client.ZonesStale;
+        foreach (int key in worker.Wanted)
+        {
+            if (!zones.Contains(key)) continue;
+
+            if (client.Zones.Add(key) || restarted) worker.Frame.Segment(SegmentKind.Zone, key, true, send.ZoneKeyframe(key));
+            else if (send.ZoneDelta(key) is { IsEmpty: false } delta) worker.Frame.Segment(SegmentKind.Zone, key, false, delta);
+        }
+
+        client.ZonesStale = false;
+    }
+
+    /// <summary>
+    /// A leave for each zone the client holds that is no longer in the wanted ones or has no content any more.
+    /// </summary>
+    static void WriteLeaves(HubClient client, IReadOnlySet<int> zones, Worker worker)
+    {
+        worker.Leaving.Clear();
+        foreach (int held in client.Zones)
+        {
+            if (!worker.Wanted.Contains(held) || !zones.Contains(held)) worker.Leaving.Add(held);
+        }
+
+        foreach (int key in worker.Leaving)
+        {
+            client.Zones.Remove(key);
+            worker.Frame.ZoneLeave(key);
+        }
+    }
+
+    #endregion
+}

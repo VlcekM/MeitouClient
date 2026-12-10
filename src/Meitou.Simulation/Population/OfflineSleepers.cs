@@ -43,7 +43,7 @@ sealed class OfflineSleepers
 
     /// <summary>
     /// One look, in the population's check: each human faction with a seat is woken if it slept; each without one is put to sleep once it has been
-    /// without for <see cref="ServerScaling.OfflineSleepSeconds"/>.
+    /// without a present seat (none, or every one <see cref="PlayerSeat.Away"/>) for <see cref="ServerScaling.OfflineSleepSeconds"/>.
     /// </summary>
     public void Step(World world, ServerScaling server)
     {
@@ -54,7 +54,7 @@ sealed class OfflineSleepers
         {
             if (!faction.Exists) continue;
 
-            if (world.Players.SeatsOf(faction) > 0) Wake(world, faction);
+            if (world.Players.PresentSeatsOf(faction) > 0) Wake(world, faction);
             else if (server.OfflineSleepSeconds > 0 && Offline(world, faction) >= after) Sleep(world, faction);
         }
     }

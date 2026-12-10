@@ -64,6 +64,11 @@ sealed class HeadlessGameLoop(GameHost host)
     readonly List<Vector3> _objectPoints = [];
 
     /// <summary>
+    /// The replication hub of <c>--server --listen</c> (null without it).
+    /// </summary>
+    ServerHubHost? _hub;
+
+    /// <summary>
     /// The run ends after this frame (the exit button, Esc, the script's end).
     /// </summary>
     bool _quit;
@@ -78,6 +83,7 @@ sealed class HeadlessGameLoop(GameHost host)
         ConnectInterface();
         host.AgentChannel.InitControl();
         ConnectPlayBench();
+        _hub = ServerHubHost.Start(host.GameOptions);
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
@@ -173,6 +179,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (SpikeLog.Enabled) SpikeLog.PrintSummary();
         host.Player.DisposeUi();
+        _hub?.Dispose();
         double seconds = Math.Max(_clock.Elapsed.TotalSeconds, 1e-3);
         Console.WriteLine($"no-gpu    {_frames} frames in {seconds:0.0} s: {_frames / seconds:0} fps on average, "
             + $"{host.Session.Simulation.TotalTicks} simulation ticks, game time {host.Session.Clock.TimeText}");
@@ -240,6 +247,8 @@ sealed class HeadlessGameLoop(GameHost host)
         host.CameraSync.UpdateLoadingPause();
 
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
+
+        if (!host.Transitions.Covered) _hub?.Frame(host.Session.World, host.Session.TickMs);
 
         host.Duel.DuelHoldClock();
         double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

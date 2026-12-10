@@ -1,0 +1,238 @@
+using System.Diagnostics;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// Milliseconds of one kind of work: the last, a running average (a tenth of the change each time) and the most since <see cref="TakeMax"/>.
+/// </summary>
+public sealed class Timing
+{
+    /// <summary>
+    /// Guards the three values (written by the tick thread or a worker, read by the log).
+    /// </summary>
+    readonly Lock _gate = new();
+
+    /// <summary>
+    /// The last time added.
+    /// </summary>
+    double _last;
+
+    /// <summary>
+    /// The running average.
+    /// </summary>
+    double _mean;
+
+    /// <summary>
+    /// The largest time since the last <see cref="TakeMax"/>.
+    /// </summary>
+    double _max;
+
+    /// <summary>
+    /// Adds a time.
+    /// </summary>
+    public void Add(double ms)
+    {
+        lock (_gate)
+        {
+            _mean = _mean == 0 ? ms : _mean + (ms - _mean) * 0.1;
+            _last = ms;
+            _max = Math.Max(_max, ms);
+        }
+    }
+
+    /// <summary>
+    /// The last time.
+    /// </summary>
+    public double Last
+    {
+        get
+        {
+            lock (_gate) return _last;
+        }
+    }
+
+    /// <summary>
+    /// The running average.
+    /// </summary>
+    public double Mean
+    {
+        get
+        {
+            lock (_gate) return _mean;
+        }
+    }
+
+    /// <summary>
+    /// The largest time since the last call, and starts over.
+    /// </summary>
+    public double TakeMax()
+    {
+        lock (_gate)
+        {
+            double max = _max;
+            _max = 0;
+            return max;
+        }
+    }
+}
+
+/// <summary>
+/// One client as the hub's log shows it.
+/// </summary>
+/// <param name="Seat">Its seat (-1 before it has one).</param>
+/// <param name="PlayerId">Its player id.</param>
+/// <param name="Remote">Where it connected from.</param>
+/// <param name="BytesPerSecond">What the socket took of its frames over the last second.</param>
+/// <param name="QueuedBytes">What waits to be written.</param>
+/// <param name="Resyncs">How many times it was sent keyframes again after the first.</param>
+public sealed record ClientStats(int Seat, string? PlayerId, string Remote, double BytesPerSecond, int QueuedBytes, int Resyncs);
+
+/// <summary>
+/// What the hub measures (docs/replication.md "Transport and fan-out"): the work of a send, the bytes, the clients. Written by the tick thread and the
+/// fan-out workers, read by anyone.
+/// </summary>
+public sealed class HubStats
+{
+    /// <summary>
+    /// Sends encoded.
+    /// </summary>
+    long _sends;
+
+    /// <summary>
+    /// Sends skipped.
+    /// </summary>
+    long _skippedBusy;
+
+    /// <summary>
+    /// Frames queued.
+    /// </summary>
+    long _framesSent;
+
+    /// <summary>
+    /// Frames dropped.
+    /// </summary>
+    long _framesDropped;
+
+    /// <summary>
+    /// Commands enqueued.
+    /// </summary>
+    long _commandsAccepted;
+
+    /// <summary>
+    /// Commands refused.
+    /// </summary>
+    long _commandsRefused;
+
+    /// <summary>
+    /// The time <see cref="ReplicationSend.Encode"/> took on the tick thread.
+    /// </summary>
+    public Timing Encode { get; } = new();
+
+    /// <summary>
+    /// The wall time of a send's fan-out, from its start to its last client.
+    /// </summary>
+    public Timing FanOutWall { get; } = new();
+
+    /// <summary>
+    /// The time spent building clients' frames in a send, added up over the clients and threads (the fan-out's CPU time).
+    /// </summary>
+    public Timing FanOutWork { get; } = new();
+
+    /// <summary>
+    /// The time the hub's pump (accepting, messages in, joins) took on the tick thread.
+    /// </summary>
+    public Timing Pump { get; } = new();
+
+    /// <summary>
+    /// Sends encoded.
+    /// </summary>
+    public long Sends => Interlocked.Read(ref _sends);
+
+    /// <summary>
+    /// Sends not made because the last send's fan-out was still running.
+    /// </summary>
+    public long SkippedBusy => Interlocked.Read(ref _skippedBusy);
+
+    /// <summary>
+    /// Frames queued to clients.
+    /// </summary>
+    public long FramesSent => Interlocked.Read(ref _framesSent);
+
+    /// <summary>
+    /// Frames not built or not queued because a client's connection was backed up; each made that client resync.
+    /// </summary>
+    public long FramesDropped => Interlocked.Read(ref _framesDropped);
+
+    /// <summary>
+    /// Commands that passed the gate and were enqueued.
+    /// </summary>
+    public long CommandsAccepted => Interlocked.Read(ref _commandsAccepted);
+
+    /// <summary>
+    /// Commands the gate refused or that could not be read.
+    /// </summary>
+    public long CommandsRefused => Interlocked.Read(ref _commandsRefused);
+
+    /// <summary>
+    /// Clients connected (in any phase).
+    /// </summary>
+    public int Clients { get; internal set; }
+
+    /// <summary>
+    /// Bytes per second the sockets took over the last second, all clients.
+    /// </summary>
+    public double BytesPerSecond { get; internal set; }
+
+    /// <summary>
+    /// The clients as of the last second.
+    /// </summary>
+    public IReadOnlyList<ClientStats> PerClient { get; internal set; } = [];
+
+    /// <summary>
+    /// Counts an encoded send.
+    /// </summary>
+    internal void CountSend() => Interlocked.Increment(ref _sends);
+
+    /// <summary>
+    /// Counts a send skipped for a busy fan-out.
+    /// </summary>
+    internal void CountSkippedBusy() => Interlocked.Increment(ref _skippedBusy);
+
+    /// <summary>
+    /// Counts a frame queued.
+    /// </summary>
+    internal void CountFrameSent() => Interlocked.Increment(ref _framesSent);
+
+    /// <summary>
+    /// Counts a frame dropped.
+    /// </summary>
+    internal void CountFrameDropped() => Interlocked.Increment(ref _framesDropped);
+
+    /// <summary>
+    /// Counts a command by whether the gate took it.
+    /// </summary>
+    internal void CountCommand(bool accepted)
+    {
+        if (accepted) Interlocked.Increment(ref _commandsAccepted);
+        else Interlocked.Increment(ref _commandsRefused);
+    }
+
+    /// <summary>
+    /// One line for the log: clients, rates, times (the maxima since the last line), counts.
+    /// </summary>
+    public string Summary()
+    {
+        double perClient = PerClient.Count == 0 ? 0 : PerClient.Average(c => c.BytesPerSecond);
+        double worst = PerClient.Count == 0 ? 0 : PerClient.Max(c => c.BytesPerSecond);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"hub  {Clients} clients, {BytesPerSecond / 1024:0.0} KB/s total, {perClient / 1024:0.0} KB/s a client (worst {worst / 1024:0.0}); "
+            + $"encode {Encode.Mean:0.00} ms (max {Encode.TakeMax():0.0}), fan-out wall {FanOutWall.Mean:0.00} (max {FanOutWall.TakeMax():0.0}) "
+            + $"work {FanOutWork.Mean:0.00} ms, pump {Pump.Mean:0.00} (max {Pump.TakeMax():0.0}); {Sends} sends, {SkippedBusy} skipped, "
+            + $"{FramesSent} frames, {FramesDropped} dropped, commands {CommandsAccepted} taken {CommandsRefused} refused");
+    }
+
+    /// <summary>
+    /// The milliseconds since <paramref name="start"/> (a <see cref="Stopwatch.GetTimestamp"/>).
+    /// </summary>
+    internal static double MsSince(long start) => Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+}

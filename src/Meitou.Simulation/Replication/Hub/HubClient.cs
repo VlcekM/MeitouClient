@@ -1,0 +1,214 @@
+using System.Diagnostics;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Replication.Transport;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// Where a connection is in joining.
+/// </summary>
+enum ClientPhase
+{
+    /// <summary>
+    /// Connected; the hello has not come.
+    /// </summary>
+    AwaitHello,
+
+    /// <summary>
+    /// The hello came; the seat is being made or looked up.
+    /// </summary>
+    Joining,
+
+    /// <summary>
+    /// Seated: commands are taken and frames sent.
+    /// </summary>
+    Active,
+}
+
+/// <summary>
+/// One connection as the hub holds it. Two threads own its parts: the tick thread (the pump) the phase, the seat and the inbound counters; the
+/// fan-out worker the baselines (what the client holds of each stream). They meet only through the atomically read fields.
+/// </summary>
+sealed class HubClient(IConnection connection)
+{
+    #region Pump state
+
+    /// <summary>
+    /// The seat, written atomically.
+    /// </summary>
+    PlayerSeat? _seat;
+
+    /// <summary>
+    /// The faction the seat plays, written atomically.
+    /// </summary>
+    int _factionIndex = -1;
+
+    /// <summary>
+    /// The link.
+    /// </summary>
+    public IConnection Connection { get; } = connection;
+
+    /// <summary>
+    /// Where the client is in joining (tick thread).
+    /// </summary>
+    public ClientPhase Phase { get; set; }
+
+    /// <summary>
+    /// The player id the hello gave.
+    /// </summary>
+    public string? PlayerId { get; set; }
+
+    /// <summary>
+    /// The seat the connection plays (null until <see cref="ClientPhase.Active"/>); set on the tick thread, read by the fan-out.
+    /// </summary>
+    public PlayerSeat? Seat
+    {
+        get => Volatile.Read(ref _seat);
+        set => Volatile.Write(ref _seat, value);
+    }
+
+    /// <summary>
+    /// The faction the seat plays now (-1 none); the tick thread refreshes it, the fan-out reads it.
+    /// </summary>
+    public int FactionIndex
+    {
+        get => Volatile.Read(ref _factionIndex);
+        set => Volatile.Write(ref _factionIndex, value);
+    }
+
+    /// <summary>
+    /// Where the view is until the first interest message gives one: the seat's first character (null: not known yet).
+    /// </summary>
+    public System.Numerics.Vector3? FallbackView { get; set; }
+
+    /// <summary>
+    /// The clock (<see cref="Stopwatch.GetTimestamp"/>) when the connection was made (joining times out from it).
+    /// </summary>
+    public long ConnectedAt { get; } = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// The clock when a message last came.
+    /// </summary>
+    public long LastMessageAt { get; set; } = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// Whether a <see cref="SeatJoinCommand"/> was enqueued for the player (so it is not enqueued again while it waits).
+    /// </summary>
+    public bool JoinRequested { get; set; }
+
+    /// <summary>
+    /// Messages that could not be read or were out of order.
+    /// </summary>
+    public int BadMessages { get; set; }
+
+    #endregion
+
+    #region Baselines
+
+    /// <summary>
+    /// <see cref="NeedsResync"/> as an int for the atomic take; a new client starts with its first frame to send as a reset.
+    /// </summary>
+    int _needsResync = 1;
+
+    /// <summary>
+    /// Whether the next frame must restart every stream from its keyframe (the first frame, after a skipped or failed one, after a request, after a
+    /// world load). Set by anyone, taken by the fan-out.
+    /// </summary>
+    public bool NeedsResync
+    {
+        get => Volatile.Read(ref _needsResync) != 0;
+        set => Volatile.Write(ref _needsResync, value ? 1 : 0);
+    }
+
+    /// <summary>
+    /// The zones the client holds a baseline of (fan-out thread).
+    /// </summary>
+    public HashSet<int> Zones { get; } = [];
+
+    /// <summary>
+    /// Whether the zones in <see cref="Zones"/> are to be sent whole again in the next frame (fan-out thread).
+    /// </summary>
+    public bool ZonesStale { get; set; }
+
+    /// <summary>
+    /// Whether the client holds the global part's baseline (fan-out thread).
+    /// </summary>
+    public bool HasGlobal { get; set; }
+
+    /// <summary>
+    /// The faction whose overlay the client holds a baseline of (-1 none; fan-out thread).
+    /// </summary>
+    public int BaselineFaction { get; set; } = -1;
+
+    /// <summary>
+    /// The seat whose overlay the client holds a baseline of (-1 none; fan-out thread).
+    /// </summary>
+    public int BaselineSeat { get; set; } = -1;
+
+    /// <summary>
+    /// Takes the resync request: true once per request.
+    /// </summary>
+    public bool TakeResync() => Interlocked.Exchange(ref _needsResync, 0) != 0;
+
+    /// <summary>
+    /// Forgets what the client holds of the global part and the overlays, and marks its zones to be sent whole again: the frame that follows is a reset
+    /// made of keyframes (fan-out thread).
+    /// </summary>
+    public void ForgetStreams()
+    {
+        HasGlobal = false;
+        BaselineFaction = -1;
+        BaselineSeat = -1;
+        ZonesStale = true;
+    }
+
+    /// <summary>
+    /// Forgets every baseline, zones included (a new world: the receiver starts over by itself).
+    /// </summary>
+    public void ClearBaselines()
+    {
+        Zones.Clear();
+        ForgetStreams();
+        ZonesStale = false;
+    }
+
+    #endregion
+
+    #region Rates
+
+    /// <summary>
+    /// The bytes the socket had taken at <see cref="_rateAt"/>.
+    /// </summary>
+    long _rateBytes;
+
+    /// <summary>
+    /// The clock at the last rate reading.
+    /// </summary>
+    long _rateAt = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// How many times the client was sent keyframes again after its first frame.
+    /// </summary>
+    public int Resyncs { get; set; }
+
+    /// <summary>
+    /// The bytes per second the socket took over the last reading.
+    /// </summary>
+    public double BytesPerSecond { get; private set; }
+
+    /// <summary>
+    /// Reads the rate over the time since the last reading.
+    /// </summary>
+    public void ReadRate()
+    {
+        long now = Stopwatch.GetTimestamp();
+        long bytes = Connection.BytesSent;
+        double seconds = Stopwatch.GetElapsedTime(_rateAt, now).TotalSeconds;
+        if (seconds <= 0) return;
+
+        BytesPerSecond = (bytes - _rateBytes) / seconds;
+        (_rateBytes, _rateAt) = (bytes, now);
+    }
+
+    #endregion
+}

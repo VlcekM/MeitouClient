@@ -81,6 +81,30 @@ sealed class GameOptions
     /// </summary>
     public int? NavPrebakeRadius;
     /// <summary>
+    /// <c>--listen</c>: with <c>--server</c>, the TCP port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
+    /// </summary>
+    public int? Listen;
+    /// <summary>
+    /// <c>--send-ticks</c>: with <c>--listen</c>, the ticks between the hub's sends (<see cref="Simulation.ServerScaling.SendTicks"/>); null: the default.
+    /// </summary>
+    public int? SendTicks;
+    /// <summary>
+    /// <c>--player-mode</c>: with <c>--listen</c>, the mode the roster is put in before the first remote seat joins; null: as it is.
+    /// </summary>
+    public Simulation.Player.PlayerMode? PlayerMode;
+    /// <summary>
+    /// <c>--connect</c>: the <c>host:port</c> of a replication hub to connect to.
+    /// </summary>
+    public string? Connect;
+    /// <summary>
+    /// <c>--bots</c>: with <c>--connect</c>, how many headless bot clients to run in this process instead of the game (0: none).
+    /// </summary>
+    public int Bots;
+    /// <summary>
+    /// <c>--bot-order</c>: with <c>--bots</c>, the mean seconds between a bot's orders.
+    /// </summary>
+    public double BotOrderSeconds = 6;
+    /// <summary>
     /// <c>--ui-showcase</c>: with <c>--screenshot</c>, pictures of the HUD, inventory, stats, map, menus, a trade and a conversation.
     /// </summary>
     public bool UiShowcase;
@@ -289,6 +313,12 @@ sealed class GameOptions
           --mods-cfg <file>          read the enabled mods from this file instead of data/mods.cfg (also MEITOU_MODS_CFG); the launcher still writes the real one
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
+          --listen <port>            with --server --no-gpu: accept replica clients on this TCP port (docs/replication.md "Transport and fan-out")
+          --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
+          --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
+          --connect <host:port>      the replication hub to connect to
+          --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
+          --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
           --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
@@ -377,7 +407,7 @@ sealed class GameOptions
             string a = args[i];
             if (ParseScreenOption(g, a, args, ref i) || ParseStartOption(g, a, args, ref i) || ParseRunOption(g, a, args, ref i)
                 || ParseAgentOption(g, a, args, ref i) || ParseSandboxOption(g, a, args, ref i) || ParseBattleOption(g, a, args, ref i)
-                || ParseSceneOption(g, a, args, ref i))
+                || ParseSceneOption(g, a, args, ref i) || ParseNetworkOption(g, a, args, ref i))
                 continue;
 
             switch (a)
@@ -401,6 +431,7 @@ sealed class GameOptions
             g.MeitouMainMenu = false;
         }
         CheckBenchmark(g);
+        CheckNetwork(g);
         return (g, rest.ToArray());
     }
 
@@ -433,6 +464,64 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The network options: <c>--listen</c> needs <c>--server</c>, <c>--bots</c> needs <c>--connect</c>, and the options that tune either need it.
+    /// </summary>
+    static void CheckNetwork(GameOptions g)
+    {
+        if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
+        if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
+            throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
+        if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
+        if (g.Connect is not null && g.Bots == 0) throw new ArgumentException("--connect needs --bots <n> (a replica client is not part of this build)");
+    }
+
+    /// <summary>
+    /// The replication options (<c>--listen</c>, <c>--send-ticks</c>, <c>--player-mode</c>, <c>--connect</c>, <c>--bots</c>, <c>--bot-order</c>); false
+    /// when <paramref name="a"/> is none of them.
+    /// </summary>
+    static bool ParseNetworkOption(GameOptions g, string a, string[] args, ref int index)
+    {
+        int i = index;
+        string Next() => NextValue(args, ref i, a);
+        switch (a)
+        {
+            case "--listen":
+                g.Listen = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--send-ticks":
+                g.SendTicks = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--player-mode":
+                g.PlayerMode = ParsePlayerMode(Next());
+                break;
+            case "--connect":
+                g.Connect = Next();
+                break;
+            case "--bots":
+                g.Bots = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--bot-order":
+                g.BotOrderSeconds = Math.Max(0.5, double.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            default:
+                return false;
+        }
+
+        index = i;
+        return true;
+    }
+
+    /// <summary>
+    /// The mode of <c>--player-mode</c> <paramref name="value"/>.
+    /// </summary>
+    static Simulation.Player.PlayerMode ParsePlayerMode(string value) => value switch
+    {
+        "coop" => Simulation.Player.PlayerMode.SharedCoop,
+        "clans" => Simulation.Player.PlayerMode.FreeClans,
+        _ => throw new ArgumentException("--player-mode must be coop or clans"),
+    };
+
+    /// <summary>
     /// The server settings of a <c>--server</c> run with its options applied; null without <c>--server</c>.
     /// </summary>
     public Simulation.ServerScaling? ServerSettings()
@@ -444,6 +533,7 @@ sealed class GameOptions
         {
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
+            SendTicks = SendTicks ?? defaults.SendTicks,
         };
     }
 

@@ -32,6 +32,22 @@ public sealed class PlayerSeat
     public string? PlayerId { get; internal set; }
 
     /// <summary>
+    /// Whether nobody holds the seat: on a server the replication hub sets it while no connection plays the seat (a client left; it is cleared when
+    /// one takes the seat again), and a faction whose seats are all away sleeps as one with no seat does (<see cref="PlayerRoster.PresentSeatsOf"/>,
+    /// docs/simulation.md "Server scaling"). Set by the network layer, any thread; not hashed and not saved. A seat starts present.
+    /// </summary>
+    public bool Away
+    {
+        get => Volatile.Read(ref _away);
+        set => Volatile.Write(ref _away, value);
+    }
+
+    /// <summary>
+    /// <see cref="Away"/>, read and written atomically.
+    /// </summary>
+    bool _away;
+
+    /// <summary>
     /// A seat of <paramref name="faction"/> numbered <paramref name="id"/>.
     /// </summary>
     internal PlayerSeat(int id, PlayerFaction faction)

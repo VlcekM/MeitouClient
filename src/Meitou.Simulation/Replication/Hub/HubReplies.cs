@@ -1,0 +1,40 @@
+using Meitou.Simulation.Replication.Protocol;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// The hub's small messages to a client (a welcome, a refusal), written on the tick thread with one writer.
+/// </summary>
+sealed class HubReplies : IDisposable
+{
+    /// <summary>
+    /// The writer every reply is built in.
+    /// </summary>
+    readonly WireWriter _writer = new(128);
+
+    /// <summary>
+    /// Tells <paramref name="client"/> it is seated.
+    /// </summary>
+    public void Welcome(HubClient client, Welcome welcome)
+    {
+        _writer.Reset();
+        HubProtocol.WriteWelcome(_writer, welcome);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
+    /// Tells <paramref name="client"/> why it is refused and closes its connection once the message is written.
+    /// </summary>
+    public void Reject(HubClient client, string reason)
+    {
+        _writer.Reset();
+        HubProtocol.WriteReject(_writer, reason);
+        client.Connection.TrySend(_writer.Written);
+        client.Connection.Close(reason);
+    }
+
+    /// <summary>
+    /// Gives the writer's buffer back.
+    /// </summary>
+    public void Dispose() => _writer.Dispose();
+}

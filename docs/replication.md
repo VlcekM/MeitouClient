@@ -616,3 +616,56 @@ the probe: no differences, with a sneaker on the other side.
 two seats across 90 ticks, and `ReplicaEqualityTests` compares each seat's replica with `FullFor` member by member (with the quantisation's tolerances) across a zone change and a
 sneaker spotted and not. Switching the masking off (`StealthMasks.IsMasked`) and leaving a unit's changes out of a record's mask fail both; skipping the seat's units in the
 replica's composition fails the second.
+
+## Transport and fan-out
+
+**Engine** (not in the original). Code: `Replication/Transport` (links), `Replication/Protocol` (messages, the client end), `Replication/Hub` (the server's hub), `Replication/Bots`.
+
+**Transport** (`IConnection`, `IListener`): a link carries whole messages (at most 8 MiB), reliable and in order, and never blocks a caller: `TrySend` copies the message into a queue
+bounded by bytes (`false` when the link is closed or the queue is full), `TryReceive` takes the oldest. `QueuedBytes` and `StalledFor` (how long queued bytes have waited with none taken)
+tell a backed-up peer. An empty queue takes any single message, so one larger than the bound can pass. Two implementations: `LoopbackConnection` (in process, two bounded queues, no threads)
+and `TcpConnection` / `TcpServerListener` (BCL sockets, Nagle off, IPv4 and IPv6; each message is a 4-byte little-endian length and its bytes; a reader task and a writer task per link; the writer
+joins the queued messages into one socket write; a reader whose inbound queue is over `MaxInboundBytes` stops reading, so TCP's own flow control slows the sender; a closing link writes what it
+holds within `CloseGrace`, then drops the socket). **Verified** (an ad hoc run over loopback TCP): a peer that never reads gets 44 of 200 64 KiB messages queued (the 1 MiB bound), the rest
+refused, `StalledFor` grows, and once it reads the queue drains with the byte counts matching; a peer that closes is seen as closed; the loopback queue refuses past its bound.
+
+**Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
+64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
+`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it). A hello of another version or schema, or with no
+valid id, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
+world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
+
+**Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A hello gives a player id. A remote seat (1 and up; seat 0 is never given) that holds the id is the client's: a reconnect, any
+other connection on that seat is closed. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that `PlayerId` (clan id `clan_<id>`, clan name the id cut to 32 characters, the Wanderer
+start) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
+replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s) is rejected. `HubSettings.Mode` (`--player-mode`) puts the roster in a mode before the first join while the host holds
+the only seat. A new world (a load, a new game) sends every client back to joining, and the epoch of the next send starts the replica over.
+
+**Inbound.** The hub takes at most `MaxMessagesPerPump` (64) messages per client in each loop frame. A command is read with the connection's seat (`CommandWire.TryDecode`, never the payload's), passed
+through `CommandGate.Admit` and enqueued in the world's queue; an interest message sets `PlayerSeat.ViewPosition` (finite, within the world's size); a client that sends `MaxBadMessages` (16)
+unreadable messages, nothing for `IdleTimeout` (60 s), or whose queued bytes stall for `StallTimeout` (20 s) is dropped. **Disconnect:** the seat stays; the hub sets `PlayerSeat.Away`
+and clears its `ViewPosition` unless another connection holds the seat. A faction whose seats are all away (or that has none) goes to sleep like an unplayed one
+(`OfflineSleepers`, `PlayerRoster.PresentSeatsOf`), and a reconnect clears `Away`, which wakes it at the next population check.
+
+**Send** (`HubSender`, `FanOut`). The host calls `ReplicationHub.Frame(world)` once per loop frame after the world's ticks, on the thread that ticks the world. When the published tick is
+`ServerScaling.SendTicks` (default 2: 15 Hz at the 30 Hz tick; `--send-ticks`) or more past the last send, the hub encodes (`ReplicationSend.Encode(world, previous, seats)`, serial, on the tick thread; the
+overlays are asked for the seats in play only) and hands the fan-out to a worker; a send that falls due while the last fan-out still runs is skipped (the next encode is against the last send made).
+A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the send's segments and queues it:
+- **Global**: its keyframe the first frame, its delta (when not empty) after. **Faction** and **seat** overlays: a keyframe when the client holds none of that faction or seat, else the delta when not empty.
+- **Zones**: the zones in the 3 x 3 block round the seat's `ViewPosition` (its first character until it sends one) that the send lists: a keyframe for a zone the client does not hold, a delta (when not
+  empty) for one it does, and a `ZoneLeave` for one it holds that left the block or that the send no longer lists. Zone keys are `ZoneKeys` (X in the high 16 bits, Y in the low 16, signed).
+- **Back-pressure**: a client whose connection holds more than `MaxQueuedBytes` (256 KiB) gets no frame, and its next frame restarts every stream (a frame skipped breaks the chain of deltas): every
+  held zone still wanted is sent whole again, the global part and the overlays too, the others leave, the frame carries `Reset`. The restart waits until the queue has drained to a quarter of the
+  limit. A `TrySend` that refuses has the same effect, as has a `Resync` message. While the world's tick has not moved (paused), a client that needs a restart gets the last send's keyframes; one seated
+  after that send waits for the next.
+The send must not touch the world once `Encode` returns: its lazy keyframes are built by the workers while the world ticks on, and `Resend` asks an older send again.
+**Verified** (a headless world loaded from a mid-game save, an in-process client with `MaxQueuedBytes` 3 KB that stopped reading for 80 ticks): 31 of the sends were dropped for it, and once it read
+again its replica applied every frame (0 failed) and followed the server's tick; a disconnect set `Away` and cleared the view and a reconnect with the same player id got the same seat; a second
+player got seat 2; a command of its own faction went through the gate and a `DebugSpawn` was refused.
+
+**Stats** (`HubStats`): encode, fan-out wall and work (frame building summed over the threads), and pump times on the tick thread; sends, skipped sends, frames, dropped frames; commands taken and
+refused; for each client its seat, KB/s the socket took, queued bytes and restarts. The game logs one line every 10 s with the world's tick time.
+
+**Bots** (`BotClient`, `BotSwarm`; `--connect <host:port> --bots <n>`): n links in one process, no world; each decodes frames with `ReplicaAssembler`, looks at its first character (an interest message
+when it moved over 400 units), and every few seconds (`--bot-order`, default 6) selects its characters and orders them to a random place 80 to 500 units from the first. Player ids are `bot-0000`
+and on, so a restarted run takes the same seats again. A bot needs the game data (the records frames name), so the install and its mods load.

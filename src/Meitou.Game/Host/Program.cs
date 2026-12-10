@@ -80,6 +80,7 @@ static class Program
         if (UseModsCfg(game) is { } modsExit) return modsExit;
         if (game.WikiExport is { } wikiDir) return WikiExport.Run(wikiDir, install, game.WikiFactsOnly);
         if (game.DataCheck) return CheckData(install);
+        if (game.Bots > 0) return BotMode.Run(install, game);
 
         // Steamworks must start before Vulkan creates its device so Steam can hook the renderer for Shift+Tab. Not for pictures or a
         // listing: those must not count as Kenshi play time or get the overlay.
@@ -136,10 +137,16 @@ static class Program
     }
 
     /// <summary>
-    /// The options that need a picture, refused with <c>--no-gpu</c>: an exit code when one is given with it.
+    /// The options that need a picture, refused with <c>--no-gpu</c>, and <c>--listen</c>, which needs it: an exit code when one is wrong.
     /// </summary>
     static int? CheckNoGpuOptions(GameOptions game, WorldOptions world)
     {
+        if (game.Listen is not null && !world.NoGpu)
+        {
+            Console.Error.WriteLine("--listen runs in the headless loop: add --no-gpu.");
+            return 2;
+        }
+
         if (!world.NoGpu) return null;
 
         string? needsPicture = world.Screenshot is not null ? "--screenshot" : game.Benchmark is not null ? "--benchmark" : null;

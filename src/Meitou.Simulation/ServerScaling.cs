@@ -128,6 +128,16 @@ public sealed record ServerScaling
 
     #endregion
 
+    #region Replication
+
+    /// <summary>
+    /// How often the replication hub sends the clients the world's state: once in this many ticks (2: 15 Hz at the 30 Hz tick; docs/replication.md
+    /// "Transport and fan-out"). At least 1.
+    /// </summary>
+    public int SendTicks { get; init; } = 2;
+
+    #endregion
+
     #region Anchors, caps and sleepers
 
     /// <summary>

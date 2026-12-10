@@ -128,6 +128,7 @@ slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its s
 
 **Engine** (not in the original): `WorldSettings.Server` (`ServerScaling`, set by `--server`) is how a dedicated server's world scales to many players.
 It is null in a single player's game, whose state hash and saves it leaves unchanged.
+`SendTicks` (default 2: every second tick, 15 Hz at the 30 Hz tick) is how often the replication hub sends its clients the world ([replication](replication.md#transport-and-fan-out)); nothing else reads it.
 
 **Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): a single player's service is one first-in-first-out queue
 per lane on 2-4 threads. A server's service queues each request under its owner (`MovementSystem.PathOwner`: the seat whose human faction the character
@@ -211,7 +212,7 @@ second set; a load of a save with `--server` also waits for the navmesh round ev
 `max faction size`, at: the recruit dialogue (`DialogueSystem.Recruit`, `IsRecruitable`, `ExtraSquadAtTheCap`), buying animals (`CharacterTrading.BuyAnimals`) and a code mod's
 `SpawnIntoPlayerSquad` / `JoinPlayerSquad` (`PlayerSquadFull`, now the squad's own faction's count, and the join goes to the squad's own faction). Not capped: the debug menu's recruit,
 a mod's spawn with `IgnoreCaps`, the start squads of `StartClan` and the characters `FoundClanCommand` moves between factions. *Sleepers:* a human faction no seat plays (a loaded
-clan nobody has taken up again; no path removes a seat, so there is no other) is put to sleep after `OfflineSleepSeconds` (300 game seconds; 0 turns it off): each squad
+clan nobody has taken up again), or whose every seat is `PlayerSeat.Away` (the replication hub sets it when the seat's client disconnects, [replication](replication.md#transport-and-fan-out); no path removes a seat), is put to sleep after `OfflineSleepSeconds` (300 game seconds; 0 turns it off): each squad
 of it becomes `Dormant` with `DormantOwner` `meitou:server-sleep`, so its zones are not asked for and, once nobody else's box covers them, its characters are not stepped; a `SeatJoinCommand` that seats the faction wakes it at once,
 and a squad a mod put to sleep stays that mod's. A load wakes them (`DropUnownedDormant`: no mod runs under that name) and the time starts again.
 **Observed** (headless probe on a mid-game save, 20 clan seats each moved to a different town, 6 threads, 600 ticks, `FarTickPeriod` 4; the machine was loaded, so ms per tick
