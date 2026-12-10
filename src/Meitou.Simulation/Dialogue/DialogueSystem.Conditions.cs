@@ -209,8 +209,9 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// DC 46's carried body: a living eligible class that the buyer does not regard as an enemy (FUN_1405a0f10, docs/game/dialogue.md
-    /// "Conditions"), including temporary squad-memory hostility. Meitou also refuses a body already awaiting this buyer's handover.
+    /// DC 46's carried body: a living eligible class that the buyer does not regard as friendly (slot 126, vfunc <c>0x3f0</c> with 1,
+    /// <c>FUN_1405a0f10</c>, docs/game/dialogue.md "Conditions"), including temporary squad-memory tags and disguises. Meitou also refuses a body
+    /// already awaiting this buyer's handover.
     /// </summary>
     bool CanOfferBody(World world, CharacterId buyer, CharacterId id, CharacterCold body)
     {
@@ -219,7 +220,7 @@ public sealed partial class DialogueSystem
         if (!eligible) return false;
         if (!world.Characters.TryResolveNext(buyer, out int slot) || world.Characters.Cold(slot) is not { } cold) return false;
 
-        return !CharacterFacts.RegardsEnemy(world, Memory, _data.Relations, slot, cold, id.Slot, body) && !HandedTo(world, buyer, id);
+        return !RegardsFriendly(world, buyer, cold, id, body, disguise: true) && !HandedTo(world, buyer, id);
     }
 
     /// <summary>

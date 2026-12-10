@@ -1828,7 +1828,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// The desire of goals 112 and 281 for the body the carrier in slot <paramref name="carrier"/> holds (<c>AI::scorePutCarriedDudeInCage</c>
     /// <c>FUN_1405a1140</c> with <c>FUN_1405a0f10</c>, <b>Verified</b>), tests in the original's order: the carrier stands in no town 0.1; an animal
     /// 0; a law enforcer (<see cref="Crime.CrimeSystem.IsPoliceLike"/>) carrying a slave or escapee it has no bounty on 1.4; a body the carrier
-    /// regards as friendly (<see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
+    /// regards as friendly (vfunc <c>0x3f0</c> with 1, slot 126: <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, CharacterId, CharacterCold, CharacterId, CharacterCold, bool)"/>,
+    /// else <see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
     /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not the town the carrier stands in.
     /// </summary>
     public float CageDesire(World world, int carrier, int body)
@@ -1844,7 +1845,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                 && world.SystemOf<Crime.CrimeSystem>()?.IsPoliceLike(world, c) == true)
             return PoliceSlaveDesire;
 
-        if (carry.Friendly(c, b)) return 0;
+        bool friendly = world.SystemOf<Dialogue.DialogueSystem>() is { } dialogue
+            ? dialogue.RegardsFriendly(world, table.IdOf(carrier), c, table.IdOf(body), b, disguise: true)
+            : carry.Friendly(c, b);
+        if (friendly) return 0;
         return b.Medical is { Dead: true } ? DeadDesire : AliveDesire;
     }
 

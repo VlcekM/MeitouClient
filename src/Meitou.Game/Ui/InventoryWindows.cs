@@ -72,6 +72,11 @@ sealed class InventoryWindows(PlayerInterface player)
     internal readonly Dictionary<string, CharacterId> PinnedInventories = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The bag grid dimensions last laid out for each open bag screen, so switching characters or swapping bags re-places a resized bag window.
+    /// </summary>
+    readonly Dictionary<string, (int Width, int Height)> _bagSize = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The pinned characters last told to the simulation (<see cref="ShowInventoryCommand"/>), which publishes their grids while they are not
     /// selected.
     /// </summary>
@@ -271,7 +276,11 @@ sealed class InventoryWindows(PlayerInterface player)
         string bag = PinnedBagOf(slot);
         bool bagOpen = player.FaithfulScreens.IsOpen("bag") && player.FaithfulScreens.IsRegistered(bag);
         player.FaithfulScreens.SetOffset(slot, player.FaithfulScreens.GetOffset("inventory"));
-        if (bagOpen) player.FaithfulScreens.SetOffset(bag, player.FaithfulScreens.GetOffset("bag"));
+        if (bagOpen)
+        {
+            player.FaithfulScreens.SetOffset(bag, player.FaithfulScreens.GetOffset("bag"));
+            if (_bagSize.TryGetValue("bag", out var bagSize)) _bagSize[bag] = bagSize;
+        }
         player.FaithfulScreens.Close("inventory");
         player.FaithfulScreens.Open(slot);
         player.FaithfulScreens.SetPinned(slot, true);
@@ -291,6 +300,7 @@ sealed class InventoryWindows(PlayerInterface player)
     {
         PinnedInventories.Remove(slot);
         string bag = PinnedBagOf(slot);
+        bool hadBagSize = _bagSize.Remove(bag, out var bagSize);
 
         if (!player.FaithfulScreens.IsOpen("inventory"))
         {
@@ -300,6 +310,7 @@ sealed class InventoryWindows(PlayerInterface player)
             if (player.FaithfulScreens.IsOpen(bag) && WantsBag(InventoryOwner()))
             {
                 player.FaithfulScreens.SetOffset("bag", player.FaithfulScreens.GetOffset(bag));
+                if (hadBagSize) _bagSize["bag"] = bagSize;
                 player.FaithfulScreens.Open("bag");
                 MoveSound(bag, "bag");
             }
@@ -1118,6 +1129,24 @@ sealed class InventoryWindows(PlayerInterface player)
     bool BagWanted(CharacterId id) => BagOpen.Contains(id) || AutoOpenBags && !_bagClosed.Contains(id);
 
     /// <summary>
+    /// Records <paramref name="owner"/>'s current bag grid size for <paramref name="screen"/> and returns whether it changed from the last laid-out
+    /// size (clears the record when <paramref name="owner"/> is null or has no bag).
+    /// </summary>
+    internal bool NoteBagSize(string screen, CharacterSnapshot? owner)
+    {
+        if (owner?.ItemGrid is not { BagWidth: > 0, BagHeight: > 0 } grid)
+        {
+            _bagSize.Remove(screen);
+            return false;
+        }
+
+        var size = (grid.BagWidth, grid.BagHeight);
+        bool resized = _bagSize.TryGetValue(screen, out var previous) && previous != size;
+        _bagSize[screen] = size;
+        return resized;
+    }
+
+    /// <summary>
     /// A pinned window's bag window is open while the window is and its character wants it (<see cref="WantsBag"/>), beside it on its left.
     /// </summary>
     void SyncPinnedBag(string slot)
@@ -1125,16 +1154,19 @@ sealed class InventoryWindows(PlayerInterface player)
         string bag = PinnedBagOf(slot);
         if (!player.FaithfulScreens.IsRegistered(bag)) return;
 
-        bool want = player.FaithfulScreens.IsOpen(slot) && WantsBag(WindowCharacter(slot));
-        if (want == player.FaithfulScreens.IsOpen(bag)) return;
-
+        var owner = WindowCharacter(slot);
+        bool want = player.FaithfulScreens.IsOpen(slot) && WantsBag(owner);
+        bool open = player.FaithfulScreens.IsOpen(bag);
         if (!want)
         {
-            player.FaithfulScreens.Close(bag);
+            NoteBagSize(bag, null);
+            if (open) player.FaithfulScreens.Close(bag);
             return;
         }
 
-        player.FaithfulScreens.Open(bag);
+        if (!NoteBagSize(bag, owner) && open) return;
+
+        if (!open) player.FaithfulScreens.Open(bag);
         player.InventoryLayout.PlaceInventoryBeside(bag, left: true, anchor: slot);
     }
 
@@ -1143,11 +1175,14 @@ sealed class InventoryWindows(PlayerInterface player)
     /// </summary>
     void SyncInventoryBag()
     {
-        bool want = player.FaithfulScreens.IsOpen("inventory") && WantsBag(InventoryOwner());
-        if (want == player.FaithfulScreens.IsOpen("bag")) return;
-
+        var owner = InventoryOwner();
+        bool want = player.FaithfulScreens.IsOpen("inventory") && WantsBag(owner);
+        bool open = player.FaithfulScreens.IsOpen("bag");
         if (!want)
         {
+            NoteBagSize("bag", null);
+            if (!open) return;
+
             player.FaithfulScreens.Close("bag");
             if (player.TradeWindows.ShownTrader.IsNone && player.FaithfulScreens.IsOpen("loot"))
                 player.InventoryLayout.PlaceWindowRow();
@@ -1155,7 +1190,9 @@ sealed class InventoryWindows(PlayerInterface player)
             return;
         }
 
-        player.FaithfulScreens.Open("bag");
+        if (!NoteBagSize("bag", owner) && open) return;
+
+        if (!open) player.FaithfulScreens.Open("bag");
         if (player.TradeWindows.ShownTrader.IsNone)
             player.InventoryLayout.PlaceBagWindow();
         else
