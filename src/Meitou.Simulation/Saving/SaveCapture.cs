@@ -1146,7 +1146,12 @@ public static partial class SaveCapture
         SlaveSave.Write(g, cold, data);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold is { SlaveState: 1, SlaveMaster: >= 0 }) s_memoryPass?.Slaves.Add((cold.SlaveMaster, cold));
+
+        // The personality tag, rolled now when nothing has asked for it yet (the original rolls it at birth, FUN_14062b210), so a load keeps it; the
+        // same roll the dialogue would make, as it follows from the id. A stored character's waits for its next id.
+        if (!id.IsNone) Dialogue.Personality.Of(world, data.Db, id, cold, data.FactionId(cold.Faction));
         DialogueSave.Write(g, cold);
+        CorpseSave.Write(g, cold, clock, world.Tick, world.TickSeconds);
         if (orders) Orders.Write(g, cold);
         // An NPC's job list too, while it has one (the original's records hold NPCs' 57 and 187, docs/game/ai-tasks.md "Perma-jobs").
         if ((orders || cold.Jobs.Count > 0) && sc.Ai is { } ai)
@@ -2230,7 +2235,7 @@ public static partial class SaveCapture
     static Vector2 LastPlace(World world, List<CharacterId> dead)
     {
         var table = world.Characters;
-        var last = dead.MaxBy(m => table.Cold(m.Slot)?.DiedTick ?? -1);
+        var last = dead.MinBy(m => table.Cold(m.Slot)?.DeadTicks(world.Tick) is >= 0 and var age ? age : long.MaxValue);
         return Flat(table.Previous[last.Slot].Position);
     }
 

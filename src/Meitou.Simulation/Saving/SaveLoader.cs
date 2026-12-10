@@ -631,7 +631,7 @@ public static class SaveLoader
             Name = platoon.Record.Name is { Length: > 0 } shown ? shown : platoon.Name,
             Index = platoon.Record.Ints.GetValueOrDefault("squad index"),
             SaveName = platoon.Name,
-            // The faction's squad of the dead, found again by its name (FUN_1407f3fb0); its dead are not made, so it stays empty and hidden.
+            // The faction's squad of the dead, found again by its name (FUN_1407f3fb0): hidden, its dead made as corpses with no leader.
             Dead = platoon.Name == SquadManagement.DeadSquadName || platoon.Record.Name == SquadManagement.DeadSquadName,
             Faction = playerIndex,
             Position = platoon.Position,
@@ -646,17 +646,15 @@ public static class SaveLoader
         ModTagSave.Read(platoon.Record, squad.ModTags);
         squad.SavedTown = CurrentTownSave.Read(platoon.Record);
 
+        var firstAlive = CharacterId.None;
         foreach (var sc in platoon.Characters)
         {
             if (SavedCharacters.Read(sc, platoon.Name, data, options.Appearances, races, parts, loaded.Notes.Add) is not { } p)
                 continue;
 
-            if (p.Medical is { Dead: true })
-            {
-                loaded.Notes.Add($"{platoon.Name}: {sc.Name} is dead in the save; not made, and kept as it is when saving.");
-                continue;
-            }
-
+            // A member dead in the save lies where it fell with what it carried, its corpse clock going on (CorpseSave): the original makes every
+            // character of a player platoon, its squad of the dead's too (ActivePlatoon::loadInstance has no dead test).
+            bool corpse = p.Medical is { Dead: true };
             var id = SavedCharacters.Make(world, p, platoon.Name, squad, playerIndex, playerIndex, true, sc.Position, SaveRotation.YawOf(sc.Rotation),
                 CharacterTask.Idle, SpeedMode.Free,
                 data, assembly, context, null, loaded.Notes);
@@ -665,10 +663,13 @@ public static class SaveLoader
             context.Spawned[(sc.Handle.C, sc.Handle.I)] = id;
             loaded.Characters.Add(id);
             loaded.SpawnedSlots.Add((platoon.Name, sc.Handle.I));
+            if (corpse) continue;
+
+            if (firstAlive.IsNone) firstAlive = id;
             if (sc.IsLeader && squad.Leader.IsNone) squad.Leader = id;
         }
 
-        if (squad.Leader.IsNone && squad.Members.Count > 0) squad.Leader = squad.Members[0];
+        if (squad.Leader.IsNone) squad.Leader = firstAlive;
 
         world.Squads.Add(squad);
         loaded.PlayerPlatoons.Add(new LoadedPlatoon(platoon, squad));

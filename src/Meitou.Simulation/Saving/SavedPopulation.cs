@@ -565,6 +565,7 @@ internal static class SavedCharacters
         cold.LastingId = world.LastingIds.ForSaved(sc);
 
         ReadState(world, sc, cold, ref hot, data, context, bounties);
+        CorpseSave.Read(sc.GameState, cold, medical, context.Clock, world.TickSeconds);
 
         // The body: the saved stats and medical state go to the body systems, the rest of the assembly (inventory, fighter) is made as for a new
         // character.
