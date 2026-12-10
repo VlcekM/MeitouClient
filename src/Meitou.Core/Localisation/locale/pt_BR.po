@@ -7804,3 +7804,9 @@ msgstr "Saudável"
 
 msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
 msgstr "Arraste retratos entre esquadrões | Shift+soltar para trocar | Clique duplo para focar"
+
+msgid "Tree view"
+msgstr "Visualização em árvore"
+
+msgid "Thumbnails"
+msgstr "Miniaturas"

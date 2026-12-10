@@ -7380,3 +7380,9 @@ msgstr "In salute"
 
 msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
 msgstr "Trascina i ritratti tra squadre | Maiusc+rilascia per scambiare | Doppio clic per inquadrare"
+
+msgid "Tree view"
+msgstr "Vista ad albero"
+
+msgid "Thumbnails"
+msgstr "Miniature"

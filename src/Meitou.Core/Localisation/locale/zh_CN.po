@@ -8198,3 +8198,9 @@ msgstr "健康"
 
 msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
 msgstr "在小队间拖动头像 | Shift+拖放交换 | 双击聚焦视角"
+
+msgid "Tree view"
+msgstr "树状视图"
+
+msgid "Thumbnails"
+msgstr "缩略图"

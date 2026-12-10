@@ -7383,3 +7383,9 @@ msgstr "Здоров"
 
 msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
 msgstr "Перетаскивайте портреты между отрядами | Shift+отпустить для обмена | Двойной клик: фокус"
+
+msgid "Tree view"
+msgstr "Дерево"
+
+msgid "Thumbnails"
+msgstr "Миниатюры"

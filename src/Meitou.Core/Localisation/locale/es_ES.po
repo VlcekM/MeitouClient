@@ -7380,3 +7380,9 @@ msgstr "Sano"
 
 msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
 msgstr "Arrastra retratos entre escuadrones | Mayús+soltar para intercambiar | Doble clic para enfocar"
+
+msgid "Tree view"
+msgstr "Vista en árbol"
+
+msgid "Thumbnails"
+msgstr "Miniaturas"

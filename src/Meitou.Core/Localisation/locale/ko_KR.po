@@ -7377,3 +7377,9 @@ msgstr "건강"
 
 msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
 msgstr "분대 간 초상화 드래그 | Shift+드롭으로 교체 | 더블 클릭으로 포커스"
+
+msgid "Tree view"
+msgstr "트리 보기"
+
+msgid "Thumbnails"
+msgstr "썸네일"

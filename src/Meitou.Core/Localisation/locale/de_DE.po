@@ -7380,3 +7380,9 @@ msgstr "Gesund"
 
 msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
 msgstr "Porträts zwischen Trupps ziehen | Umschalt+Ablegen zum Tauschen | Doppelklick zum Fokussieren"
+
+msgid "Tree view"
+msgstr "Baumansicht"
+
+msgid "Thumbnails"
+msgstr "Vorschaubilder"

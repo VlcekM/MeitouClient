@@ -28,6 +28,7 @@ internal sealed class OverviewTechTreeTab
     {
         public IReadOnlyList<ResearchTreeNode> SourceTree = [];
         public string? Category;
+        public bool ShowThumbnails;
         public readonly List<LayoutNode> Nodes = [];
         public readonly Dictionary<string, int> ById = new(StringComparer.Ordinal);
         public readonly List<(int From, int To)> Edges = [];
@@ -37,14 +38,26 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Node card dimensions and spacing in graph units.
+    /// Sentinel category key for modded research records with an empty or whitespace category.
     /// </summary>
-    const float NodeW = 224f, NodeH = 68f, ColGap = 48f, RowGap = 14f, GraphPadX = 28f, GraphPadY = 44f;
+    const string UncategorizedKey = "\0uncategorized";
+
+    /// <summary>
+    /// Node card dimensions and spacing in graph units (with thumbnails vs compact text-only).
+    /// </summary>
+    const float FullNodeW = 224f, FullNodeH = 68f, CompactNodeW = 196f, CompactNodeH = 44f;
+    const float ColGap = 48f, RowGap = 12f, GraphPadX = 28f, GraphPadY = 44f;
 
     /// <summary>
     /// Minimum and maximum tree canvas zoom levels.
     /// </summary>
     const float MinZoom = 0.45f, MaxZoom = 1.35f;
+
+    /// <summary>
+    /// Active node card width and height in graph units for the current thumbnail mode.
+    /// </summary>
+    float ActiveNodeW => _showThumbnails ? FullNodeW : CompactNodeW;
+    float ActiveNodeH => _showThumbnails ? FullNodeH : CompactNodeH;
 
     #endregion
 
@@ -56,7 +69,7 @@ internal sealed class OverviewTechTreeTab
     readonly TreeLayout _layout = new();
 
     /// <summary>
-    /// Active category filter (null = All categories).
+    /// Active category filter (null = All categories, <see cref="UncategorizedKey"/> = blank-category mod research).
     /// </summary>
     string? _category;
 
@@ -64,6 +77,21 @@ internal sealed class OverviewTechTreeTab
     /// Whether the default initial category has been picked once.
     /// </summary>
     bool _categoryInitialized;
+
+    /// <summary>
+    /// True when showing the classic list layout instead of the node-based tech tree canvas.
+    /// </summary>
+    bool _listView;
+
+    /// <summary>
+    /// True when showing unlock thumbnail icons on tree nodes and list rows; false for the cleaner compact text-only cards.
+    /// </summary>
+    bool _showThumbnails;
+
+    /// <summary>
+    /// Horizontal scroll offset (px) for the top category pill rail in tree view.
+    /// </summary>
+    float _catScroll;
 
     /// <summary>
     /// Focused (selected/clicked) research node ID shown in the dossier when not hovering another node.
@@ -134,7 +162,7 @@ internal sealed class OverviewTechTreeTab
             _needsFit = true;
         }
 
-        EnsureLayout(tree, _category);
+        if (!_listView) EnsureLayout(tree, _category);
 
         float topH = 30f * s;
         float topGap = 8f * s;
@@ -148,59 +176,139 @@ internal sealed class OverviewTechTreeTab
         var canvasR = new UiRect(bodyR.X, bodyR.Y, bodyR.Width - sideW - sideGap, bodyR.Height);
         var sideR = new UiRect(canvasR.X + canvasR.Width + sideGap, bodyR.Y, sideW, bodyR.Height);
 
-        if (_needsFit)
+        if (!_listView && _needsFit)
         {
             FitGraph(canvasR, s);
             _needsFit = false;
         }
 
-        if (_centerOnId is { } focusId)
+        if (!_listView && _centerOnId is { } focusId)
         {
             CenterOnNode(focusId, canvasR, s);
             _centerOnId = null;
         }
 
         _hoveredId = null;
-        DrawTreeCanvas(canvas, player, research, canvasR, s);
+        if (_listView) DrawListView(canvas, player, research, categories, canvasR, s);
+        else DrawTreeCanvas(canvas, player, research, canvasR, s);
+
         DrawSidebar(canvas, player, research, sideR, s);
     }
 
     #endregion
 
-    #region Top Category & Zoom Strip
+    #region Top Category & View Controls
 
     /// <summary>
-    /// Draws the scrollable category filter pills (<c>All</c> + each research category) and right-aligned <c>Fit</c> / <c>-</c> / <c>+</c> zoom
-    /// controls.
+    /// Draws the scrollable category filter pills (<c>All</c> + each research category) and right-aligned view mode toggles (Tree / List,
+    /// Thumbnails) plus <c>Fit</c> / <c>-</c> / <c>+</c> zoom controls in tree view.
     /// </summary>
     void DrawTopControls(KitCanvas canvas, List<string> categories, UiRect r, float s)
     {
         float gap = 5f * s;
-        float zoomBtnW = 28f * s;
-        float fitW = 46f * s;
-        float rightControlsW = fitW + zoomBtnW * 2f + gap * 2f;
+        float iconBtnW = r.Height;
+        float rightX = r.X + r.Width;
 
-        var zoomInR = new UiRect(r.X + r.Width - zoomBtnW, r.Y, zoomBtnW, r.Height);
-        var zoomOutR = new UiRect(zoomInR.X - gap - zoomBtnW, r.Y, zoomBtnW, r.Height);
-        var fitR = new UiRect(zoomOutR.X - gap - fitW, r.Y, fitW, r.Height);
+        // Rightmost pair: Tree view / List view icon buttons (matching Build Mode's view toggle).
+        var listBtnR = new UiRect(rightX - iconBtnW, r.Y, iconBtnW, r.Height);
+        var treeBtnR = new UiRect(listBtnR.X - gap - iconBtnW, r.Y, iconBtnW, r.Height);
+        if (DrawViewModeButton(canvas, KitMotion.Id(0x7800u, 3), treeBtnR, mode: 0, selected: !_listView, Loc.Tr("Tree view"), s))
+        {
+            _listView = false;
+            _needsFit = true;
+        }
 
-        if (canvas.ForgedButton(KitMotion.Id(0x7800u, 0), fitR, Loc.Tr("Fit"), fontSize: 11f)) _needsFit = true;
-        if (canvas.ForgedButton(KitMotion.Id(0x7800u, 1), zoomOutR, "-", fontSize: 13f, uppercase: false))
-            _zoom = Math.Clamp(_zoom - 0.14f, MinZoom, MaxZoom);
-        if (canvas.ForgedButton(KitMotion.Id(0x7800u, 2), zoomInR, "+", fontSize: 13f, uppercase: false))
-            _zoom = Math.Clamp(_zoom + 0.14f, MinZoom, MaxZoom);
+        if (DrawViewModeButton(canvas, KitMotion.Id(0x7800u, 4), listBtnR, mode: 1, selected: _listView, Loc.Tr("List view"), s))
+            _listView = true;
 
-        var railR = new UiRect(r.X, r.Y, MathF.Max(60f, r.Width - rightControlsW - 10f * s), r.Height);
-        canvas.Renderer.PushClip(railR);
+        // Thumbnails toggle button (available in both Tree and List layouts).
+        var thumbBtnR = new UiRect(treeBtnR.X - gap - iconBtnW, r.Y, iconBtnW, r.Height);
+        if (DrawViewModeButton(canvas, KitMotion.Id(0x7800u, 5), thumbBtnR, mode: 2, selected: _showThumbnails, Loc.Tr("Thumbnails"), s))
+        {
+            _showThumbnails = !_showThumbnails;
+            _needsFit = true;
+        }
 
-        float x = railR.X;
+        float leftEnd = thumbBtnR.X - 10f * s;
+        if (!_listView)
+        {
+            float zoomBtnW = 28f * s;
+            float fitW = 46f * s;
+            var zoomInR = new UiRect(thumbBtnR.X - gap * 2f - zoomBtnW, r.Y, zoomBtnW, r.Height);
+            var zoomOutR = new UiRect(zoomInR.X - gap - zoomBtnW, r.Y, zoomBtnW, r.Height);
+            var fitR = new UiRect(zoomOutR.X - gap - fitW, r.Y, fitW, r.Height);
+
+            if (canvas.ForgedButton(KitMotion.Id(0x7800u, 0), fitR, Loc.Tr("Fit"), fontSize: 11f)) _needsFit = true;
+            if (canvas.ForgedButton(KitMotion.Id(0x7800u, 1), zoomOutR, "-", fontSize: 13f, uppercase: false))
+                _zoom = Math.Clamp(_zoom - 0.14f, MinZoom, MaxZoom);
+            if (canvas.ForgedButton(KitMotion.Id(0x7800u, 2), zoomInR, "+", fontSize: 13f, uppercase: false))
+                _zoom = Math.Clamp(_zoom + 0.14f, MinZoom, MaxZoom);
+
+            leftEnd = fitR.X - 10f * s;
+        }
+
+        var railR = new UiRect(r.X, r.Y, MathF.Max(60f, leftEnd - r.X), r.Height);
+        if (_listView)
+        {
+            string activeLabel = _category is null ? Loc.Tr("All") : CategoryDisplayName(_category);
+            float ty = railR.Y + (railR.Height - canvas.Renderer.LineHeight(12f * s)) * 0.5f;
+            canvas.Renderer.DrawText(activeLabel, railR.X + 4f * s, ty, 12f * s, canvas.Tokens.BrassLight, 0.5f * s, uppercase: true);
+            return;
+        }
+
+        DrawCategoryPillRail(canvas, categories, railR, gap, s);
+    }
+
+    /// <summary>
+    /// Draws the horizontally scrollable category filter pill strip with <c>&lt;</c>/<c>&gt;</c> nudge buttons when mod packs overflow the bar.
+    /// </summary>
+    void DrawCategoryPillRail(KitCanvas canvas, List<string> categories, UiRect railR, float gap, float s)
+    {
         float padX = 10f * s;
         float chipPx = 11f * s;
-
-        // "All" pill first
         string allLbl = Loc.Tr("All");
         float allW = MathF.Max(42f * s, canvas.Renderer.MeasureText(allLbl, chipPx, 0.5f * s, uppercase: true) + padX * 2f);
-        if (DrawCategoryPill(canvas, KitMotion.Id(0x7810u, 0), new UiRect(x, railR.Y, allW, railR.Height), allLbl, _category is null, s))
+
+        var pillWidths = new float[categories.Count];
+        float totalW = allW;
+        for (int i = 0; i < categories.Count; i++)
+        {
+            string label = CategoryDisplayName(categories[i]);
+            pillWidths[i] = MathF.Max(54f * s, canvas.Renderer.MeasureText(label, chipPx, 0.5f * s, uppercase: true) + padX * 2f);
+            totalW += gap + pillWidths[i];
+        }
+
+        bool overflow = totalW > railR.Width + 1f;
+        var clipR = railR;
+        if (overflow)
+        {
+            float navW = 20f * s;
+            var leftBtnR = new UiRect(railR.X, railR.Y, navW, railR.Height);
+            var rightBtnR = new UiRect(railR.X + railR.Width - navW, railR.Y, navW, railR.Height);
+            clipR = new UiRect(leftBtnR.X + navW + 3f * s, railR.Y, MathF.Max(20f, railR.Width - (navW + 3f * s) * 2f), railR.Height);
+
+            float maxScroll = MathF.Max(0f, totalW - clipR.Width);
+            float wheel = canvas.Input.ConsumeWheel(railR);
+            if (MathF.Abs(wheel) > 0.001f) _catScroll -= wheel * 90f * s;
+
+            if (canvas.ForgedButton(KitMotion.Id(0x7808u, 0), leftBtnR, "<", disabled: _catScroll <= 0.5f, fontSize: 11f, uppercase: false))
+                _catScroll -= MathF.Max(120f * s, clipR.Width * 0.45f);
+            if (canvas.ForgedButton(KitMotion.Id(0x7808u, 1), rightBtnR, ">", disabled: _catScroll >= maxScroll - 0.5f, fontSize: 11f, uppercase: false))
+                _catScroll += MathF.Max(120f * s, clipR.Width * 0.45f);
+
+            _catScroll = Math.Clamp(_catScroll, 0f, maxScroll);
+        }
+        else
+        {
+            _catScroll = 0f;
+        }
+
+        canvas.Renderer.PushClip(clipR);
+        float x = clipR.X - _catScroll;
+
+        var allR = new UiRect(x, clipR.Y, allW, clipR.Height);
+        if (allR.X + allR.Width >= clipR.X && allR.X <= clipR.X + clipR.Width
+            && DrawCategoryPill(canvas, KitMotion.Id(0x7810u, 0), allR, clipR, allLbl, _category is null, s))
         {
             _category = null;
             _needsFit = true;
@@ -210,14 +318,16 @@ internal sealed class OverviewTechTreeTab
         for (int i = 0; i < categories.Count; i++)
         {
             string cat = categories[i];
-            float w = MathF.Max(54f * s, canvas.Renderer.MeasureText(cat, chipPx, 0.5f * s, uppercase: true) + padX * 2f);
-            if (x > railR.X + railR.Width) break;
-
-            bool selected = string.Equals(_category, cat, StringComparison.Ordinal);
-            if (DrawCategoryPill(canvas, KitMotion.Id(0x7810u, i + 1), new UiRect(x, railR.Y, w, railR.Height), cat, selected, s))
+            float w = pillWidths[i];
+            var pillR = new UiRect(x, clipR.Y, w, clipR.Height);
+            if (pillR.X + pillR.Width >= clipR.X && pillR.X <= clipR.X + clipR.Width)
             {
-                _category = cat;
-                _needsFit = true;
+                bool selected = string.Equals(_category, cat, StringComparison.Ordinal);
+                if (DrawCategoryPill(canvas, KitMotion.Id(0x7810u, i + 1), pillR, clipR, CategoryDisplayName(cat), selected, s))
+                {
+                    _category = cat;
+                    _needsFit = true;
+                }
             }
 
             x += w + gap;
@@ -227,19 +337,88 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Draws a single category filter chip (parchment when active, forged button when inactive).
+    /// Draws a single category filter chip (parchment when active, forged button when inactive), clipped to <paramref name="clipR"/>.
     /// </summary>
-    static bool DrawCategoryPill(KitCanvas canvas, ulong id, UiRect pillR, string label, bool selected, float s)
+    static bool DrawCategoryPill(KitCanvas canvas, ulong id, UiRect pillR, UiRect clipR, string label, bool selected, float s)
     {
+        var hitR = pillR.Intersect(clipR);
         if (selected)
         {
             canvas.PaperCard(pillR, 4f, brightness: 1.02f, dropShadow: false);
             canvas.DrawCenteredText(label, pillR, 11f * s, canvas.Tokens.Secondary, 0.5f * s, uppercase: true);
-            return canvas.Input.Interact(id, pillR, focusable: true, silent: true).Clicked;
+            return hitR.Width > 0f && canvas.Input.Interact(id, hitR, focusable: true, silent: true).Clicked;
         }
 
         return canvas.ForgedButton(id, pillR, label, selected: false, fontSize: 11f);
     }
+
+    /// <summary>
+    /// Draws a compact forged icon toggle button: <c>mode 0</c> = tree graph, <c>mode 1</c> = classic list, <c>mode 2</c> = thumbnails.
+    /// </summary>
+    static bool DrawViewModeButton(KitCanvas canvas, ulong id, UiRect r, int mode, bool selected, string tooltip, float s)
+    {
+        var t = canvas.Tokens;
+        var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(id, r, selected: selected, danger: false, disabled: false,
+            tooltip: tooltip);
+        var col = selected ? t.BrassLight : hovered ? t.PaperLight : textCol;
+
+        float cx = drawR.X + drawR.Width * 0.5f;
+        float cy = drawR.Y + drawR.Height * 0.5f;
+        if (mode == 0)
+        {
+            // Node-tree icon: left root box branching to two right child boxes.
+            float bw = 4.6f * s, bh = 3.6f * s;
+            float leftX = cx - 6.6f * s;
+            float rightX = cx + 2.0f * s;
+            float midX = cx - 0.2f * s;
+            float topY = cy - 4.0f * s;
+            float botY = cy + 4.0f * s;
+            canvas.Renderer.Rect(new UiRect(leftX, cy - bh * 0.5f, bw, bh), col, 0.8f * s);
+            canvas.Renderer.Rect(new UiRect(rightX, topY - bh * 0.5f, bw, bh), col, 0.8f * s);
+            canvas.Renderer.Rect(new UiRect(rightX, botY - bh * 0.5f, bw, bh), col, 0.8f * s);
+            canvas.Renderer.Line(new Vector2(leftX + bw, cy), new Vector2(midX, cy), 1.3f * s, col);
+            canvas.Renderer.Line(new Vector2(midX, topY), new Vector2(midX, botY), 1.3f * s, col);
+            canvas.Renderer.Line(new Vector2(midX, topY), new Vector2(rightX, topY), 1.3f * s, col);
+            canvas.Renderer.Line(new Vector2(midX, botY), new Vector2(rightX, botY), 1.3f * s, col);
+        }
+        else if (mode == 1)
+        {
+            // Classic list icon: three dot + bar rows (matching MeitouBuildWindow).
+            float left = cx - 6f * s;
+            float dot = 2.4f * s;
+            float barX = left + dot + 2.2f * s;
+            float barW = 7.6f * s;
+            float barH = 2.0f * s;
+            for (int row = -1; row <= 1; row++)
+            {
+                float y = cy + row * 4.2f * s;
+                canvas.Renderer.Rect(new UiRect(left, y - dot * 0.5f, dot, dot), col, 0.7f * s);
+                canvas.Renderer.Rect(new UiRect(barX, y - barH * 0.5f, barW, barH), col, 0.7f * s);
+            }
+        }
+        else
+        {
+            // Thumbnail picture-frame icon: framed rectangle with small sun dot and mountain peak.
+            float fw = 12.4f * s, fh = 10.0f * s;
+            var frameR = new UiRect(cx - fw * 0.5f, cy - fh * 0.5f, fw, fh);
+            canvas.Renderer.Rect(frameR, Vector4.Zero, 1.2f * s, col, 1.3f * s);
+            canvas.Renderer.Rect(new UiRect(frameR.X + 2.3f * s, frameR.Y + 2.1f * s, 2.2f * s, 2.2f * s), col, 1.1f * s);
+            float baseY = frameR.Y + frameR.Height - 1.6f * s;
+            canvas.Renderer.Triangle(
+                new Vector2(frameR.X + 2.0f * s, baseY),
+                new Vector2(frameR.X + 6.4f * s, frameR.Y + 4.4f * s),
+                new Vector2(frameR.X + 10.6f * s, baseY),
+                col);
+        }
+
+        return clicked;
+    }
+
+    /// <summary>
+    /// Returns the display label for a category key, mapping <see cref="UncategorizedKey"/> to <c>Others</c>.
+    /// </summary>
+    static string CategoryDisplayName(string category) =>
+        string.Equals(category, UncategorizedKey, StringComparison.Ordinal) ? Loc.Tr("Others") : category;
 
     #endregion
 
@@ -323,18 +502,18 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Draws subtle alternating vertical tier bands and pinned parchment <c>TIER N</c> header plaques across the drafting canvas.
+    /// Draws subtle alternating vertical tier bands and pinned forged <c>TIER N</c> header plaques across the drafting canvas.
     /// </summary>
     void DrawTierColumns(KitCanvas canvas, UiRect viewR, float effScale, float s)
     {
-        float colStride = (NodeW + ColGap) * effScale;
+        float nodeW = ActiveNodeW;
         float headerH = 22f * s;
 
         for (int i = 0; i < _layout.Columns.Count; i++)
         {
             var col = _layout.Columns[i];
             float colX = viewR.X + (col.X - ColGap * 0.45f + _pan.X) * effScale;
-            float colW = (NodeW + ColGap * 0.90f) * effScale;
+            float colW = (nodeW + ColGap * 0.90f) * effScale;
 
             if ((i & 1) == 1)
                 canvas.Renderer.Rect(new UiRect(colX, viewR.Y, colW, viewR.Height), UiTokens.Rgba(196, 174, 140, 0.032f));
@@ -342,19 +521,19 @@ internal sealed class OverviewTechTreeTab
             if (i > 0)
                 canvas.Renderer.Rect(new UiRect(colX, viewR.Y, 1f, viewR.Height), UiTokens.Rgba(175, 166, 139, 0.10f));
 
-            // Forged iron tier plaque along top edge of column
-            float plaqueW = MathF.Min(MathF.Max(78f * s, NodeW * effScale * 0.72f), colW - 8f * s);
+            // Forged iron tier plaque along top edge of column showing the column's actual tech level range.
+            float plaqueW = MathF.Min(MathF.Max(78f * s, nodeW * effScale * 0.72f), colW - 8f * s);
             float plaqueX = colX + (colW - plaqueW) * 0.5f;
             var plaqueR = new UiRect(plaqueX, viewR.Y + 6f * s, plaqueW, headerH);
             if (plaqueR.X + plaqueR.Width >= viewR.X && plaqueR.X <= viewR.X + viewR.Width)
             {
                 canvas.Renderer.Rect(plaqueR, UiTokens.Rgba(34, 28, 24, 0.94f), 3f * s, canvas.Tokens.BrassLight with { W = 0.36f }, 1f);
-                string tierText = Loc.Tr("Tier {1,num}", i + 1);
+                string tierText = col.MinLevel == col.MaxLevel
+                    ? Loc.Tr("Tier {1,num}", col.MinLevel)
+                    : Loc.Tr("Tier {1,num}-{2,num}", col.MinLevel, col.MaxLevel);
                 canvas.DrawCenteredText(tierText, plaqueR, 10.5f * s, canvas.Tokens.BrassLight, 0.6f * s, uppercase: true);
             }
         }
-
-        _ = colStride;
     }
 
     /// <summary>
@@ -463,6 +642,7 @@ internal sealed class OverviewTechTreeTab
         if (alpha < 0.99f) canvas.Renderer.PushOpacity(alpha);
 
         bool isAvailable = node.State == ResearchTreeNodeState.Available;
+        bool isLocked = node.State == ResearchTreeNodeState.Locked;
         float rad = 4f * effScale;
 
         if (isAvailable)
@@ -477,27 +657,34 @@ internal sealed class OverviewTechTreeTab
             {
                 ResearchTreeNodeState.Completed => (UiTokens.Rgba(44, 54, 34, 0.94f), canvas.Tokens.Good with { W = selected || hovered ? 0.95f : 0.65f }),
                 ResearchTreeNodeState.Queued => (UiTokens.Rgba(52, 43, 32, 0.96f), UiTokens.Hex(0xe8d5a8, selected || hovered ? 0.98f : 0.80f)),
-                ResearchTreeNodeState.Blocked => (UiTokens.Rgba(48, 30, 26, 0.94f), canvas.Tokens.BadBright with { W = selected || hovered ? 0.95f : 0.68f }),
-                _ => (UiTokens.Rgba(34, 29, 25, 0.92f), selected || hovered ? UiTokens.Hex(0xe8d5a8, 0.85f) : canvas.Tokens.PlateRim with { W = 0.36f }),
+                ResearchTreeNodeState.Blocked => (UiTokens.Rgba(44, 28, 25, 0.92f), canvas.Tokens.BadBright with { W = selected || hovered ? 0.92f : 0.56f }),
+                _ => (UiTokens.Rgba(24, 21, 19, 0.84f), selected || hovered ? UiTokens.Hex(0xe8d5a8, 0.72f) : canvas.Tokens.PlateRim with { W = 0.22f }),
             };
-            canvas.Renderer.Rect(r, fill, rad, rim, selected ? 2.2f : 1.2f, topHighlight: hovered ? 0.14f : 0.06f);
+            float topHi = isLocked ? (hovered ? 0.06f : 0.0f) : (hovered ? 0.14f : 0.06f);
+            canvas.Renderer.Rect(r, fill, rad, rim, selected ? 2.2f : 1.2f, topHighlight: topHi);
         }
 
+        // Gray out locked node contents so unlocked/queued/completed research stands out cleanly.
+        float lockedAlpha = isLocked ? (hovered || selected ? 0.74f : 0.46f) : 1f;
+        if (lockedAlpha < 0.99f) canvas.Renderer.PushOpacity(lockedAlpha);
+
         float padX = 7f * effScale;
-        float padY = 5f * effScale;
+        float padY = (_showThumbnails ? 5f : 4.5f) * effScale;
         float titlePx = MathF.Max(9.5f, 11.5f * effScale);
         float metaPx = MathF.Max(8.5f, 9.8f * effScale);
 
-        // Optional left-side unlock thumbnail (building, item, weapon, armour, or quality-graded blade)
+        // Optional left-side unlock thumbnail (only shown when Thumbnails toggle is enabled)
         float textLeft = r.X + padX;
-        if (PickNodeIconUnlock(node) is { } iconUnlock)
+        if (_showThumbnails && PickNodeIconUnlock(node) is { } iconUnlock)
         {
             float iconBoxSz = MathF.Max(22f, r.Height - padY * 2f - (node.Progress > 0.005f ? 3f * effScale : 0f));
             var iconBoxR = new UiRect(r.X + padX, r.Y + padY, iconBoxSz, iconBoxSz);
             var wellBg = isAvailable ? UiTokens.Rgba(26, 22, 18, 0.88f) : UiTokens.Rgba(16, 13, 11, 0.90f);
-            var wellRim = iconUnlock.Grade is int grade
-                ? GradeColour(grade, onPaper: false) with { W = 0.72f }
-                : isAvailable ? canvas.Tokens.Secondary with { W = 0.36f } : canvas.Tokens.PlateRimSoft;
+            var wellRim = isLocked
+                ? canvas.Tokens.PlateRimSoft
+                : iconUnlock.Grade is int grade
+                    ? GradeColour(grade, onPaper: false) with { W = 0.72f }
+                    : isAvailable ? canvas.Tokens.Secondary with { W = 0.36f } : canvas.Tokens.PlateRimSoft;
             canvas.Renderer.Rect(iconBoxR, wellBg, 3f * effScale, wellRim, 1f);
 
             float imgPad = 2f * effScale;
@@ -513,8 +700,8 @@ internal sealed class OverviewTechTreeTab
         // Top row: Research Name
         var titleCol = isAvailable
             ? canvas.Tokens.Secondary
-            : node.State == ResearchTreeNodeState.Locked
-                ? canvas.Tokens.Main with { W = 0.82f }
+            : isLocked
+                ? canvas.Tokens.GreyedBright
                 : canvas.Tokens.PaperLight;
 
         float rightReserve = isAvailable ? 22f * effScale : 0f;
@@ -525,7 +712,7 @@ internal sealed class OverviewTechTreeTab
         if (isAvailable)
         {
             float qSz = 18f * effScale;
-            var qR = new UiRect(r.X + r.Width - qSz - 5f * effScale, r.Y + 5f * effScale, qSz, qSz);
+            var qR = new UiRect(r.X + r.Width - qSz - 5f * effScale, r.Y + 4.5f * effScale, qSz, qSz);
             if (canvas.ForgedButton(KitMotion.Id(0x78A0u, layoutIdx), qR, "+", fontSize: MathF.Max(9f, 11f * _zoom), uppercase: false,
                 tooltip: Loc.Tr("Queue research")))
             {
@@ -535,38 +722,32 @@ internal sealed class OverviewTechTreeTab
             }
         }
 
-        // Middle row: unlocked building/item summary, or weapon quality grade name in Kenshi's exact grade colour
-        DrawNodeUnlockLine(canvas, node, textLeft, textAvailW, r.Y + padY + canvas.Renderer.LineHeight(titlePx) + 2f * effScale, isAvailable, effScale);
+        // Middle row: unlocked building/item summary (only in full thumbnail mode; compact mode keeps cards to name + meta)
+        if (_showThumbnails)
+        {
+            DrawNodeUnlockLine(canvas, node, textLeft, textAvailW, r.Y + padY + canvas.Renderer.LineHeight(titlePx) + 2f * effScale,
+                isAvailable, isLocked, effScale);
+        }
 
-        // Bottom row: Level + Repeat + Status / Time
+        // Bottom row: Level + Repeat + Status / Time (locked nodes stay grayed out without stamping "Locked")
         float metaY = r.Y + r.Height - padY - canvas.Renderer.LineHeight(metaPx) - (node.Progress > 0.005f ? 3f * effScale : 0f);
         string leftMeta = node.MaxRepeats > 1
             ? string.Format(CultureInfo.InvariantCulture, "L{0} ({1}/{2})", node.Level, node.TimesDone, node.MaxRepeats)
             : string.Format(CultureInfo.InvariantCulture, "L{0}", node.Level);
-        var metaCol = isAvailable ? canvas.Tokens.Secondary with { W = 0.72f } : canvas.Tokens.Main with { W = 0.65f };
+        var metaCol = isAvailable
+            ? canvas.Tokens.Secondary with { W = 0.72f }
+            : isLocked
+                ? canvas.Tokens.GreyedBright with { W = 0.85f }
+                : canvas.Tokens.Main with { W = 0.65f };
         canvas.Renderer.DrawText(leftMeta, textLeft, metaY, metaPx, metaCol);
 
-        string rightMeta = node.State switch
+        string rightMeta = FormatNodeStatus(node, queueRank, research.Rate);
+        if (rightMeta.Length > 0)
         {
-            ResearchTreeNodeState.Completed => Loc.Tr("Done"),
-            ResearchTreeNodeState.Queued => string.Format(CultureInfo.InvariantCulture, "#{0} {1}", queueRank,
-                ProductionWindows.ResearchTime(node.Hours, node.Progress, research.Rate, false)),
-            ResearchTreeNodeState.Available => ProductionWindows.ResearchTime(node.Hours, node.Progress, research.Rate, false),
-            ResearchTreeNodeState.Blocked when node.BenchTooLow => Loc.Tr("Bench L{1,num}", node.Level),
-            ResearchTreeNodeState.Blocked when !node.Affordable => Loc.Tr("Cost"),
-            _ when node.BlueprintOnly => Loc.Tr("Blueprint"),
-            _ => Loc.Tr("Locked"),
-        };
-        var rightCol = node.State switch
-        {
-            ResearchTreeNodeState.Completed => canvas.Tokens.Good,
-            ResearchTreeNodeState.Queued => UiTokens.Hex(0xe8d5a8),
-            ResearchTreeNodeState.Available => canvas.Tokens.Secondary,
-            ResearchTreeNodeState.Blocked => UiTokens.Hex(0xe07a68),
-            _ => canvas.Tokens.Main with { W = 0.64f },
-        };
-        float rmW = canvas.Renderer.MeasureText(rightMeta, metaPx);
-        canvas.Renderer.DrawText(rightMeta, r.X + r.Width - padX - rmW, metaY, metaPx, rightCol);
+            var rightCol = NodeStatusColour(canvas, node);
+            float rmW = canvas.Renderer.MeasureText(rightMeta, metaPx);
+            canvas.Renderer.DrawText(rightMeta, r.X + r.Width - padX - rmW, metaY, metaPx, rightCol);
+        }
 
         // Progress bar hairline along bottom of Queued or partially researched nodes
         if (node.Progress > 0.005f && node.State != ResearchTreeNodeState.Completed)
@@ -577,8 +758,36 @@ internal sealed class OverviewTechTreeTab
             canvas.Renderer.Rect(trackR with { Width = trackR.Width * Math.Clamp(node.Progress, 0f, 1f) }, canvas.Tokens.Good, bh * 0.5f);
         }
 
+        if (lockedAlpha < 0.99f) canvas.Renderer.PopOpacity();
         if (alpha < 0.99f) canvas.Renderer.PopOpacity();
     }
+
+    /// <summary>
+    /// Formats the compact status/time tag for a research node; plain locked nodes return empty because their grayed-out style conveys lock state.
+    /// </summary>
+    static string FormatNodeStatus(ResearchTreeNode node, int queueRank, float rate) => node.State switch
+    {
+        ResearchTreeNodeState.Completed => Loc.Tr("Done"),
+        ResearchTreeNodeState.Queued => string.Format(CultureInfo.InvariantCulture, "#{0} {1}", queueRank,
+            ProductionWindows.ResearchTime(node.Hours, node.Progress, rate, false)),
+        ResearchTreeNodeState.Available => ProductionWindows.ResearchTime(node.Hours, node.Progress, rate, false),
+        ResearchTreeNodeState.Blocked when node.BenchTooLow => Loc.Tr("Bench L{1,num}", node.Level),
+        ResearchTreeNodeState.Blocked when !node.Affordable => Loc.Tr("Cost"),
+        _ when node.BlueprintOnly => Loc.Tr("Blueprint"),
+        _ => "",
+    };
+
+    /// <summary>
+    /// Returns the text colour for a node's compact status/time tag.
+    /// </summary>
+    static Vector4 NodeStatusColour(KitCanvas canvas, ResearchTreeNode node) => node.State switch
+    {
+        ResearchTreeNodeState.Completed => canvas.Tokens.Good,
+        ResearchTreeNodeState.Queued => UiTokens.Hex(0xe8d5a8),
+        ResearchTreeNodeState.Available => canvas.Tokens.Secondary,
+        ResearchTreeNodeState.Blocked => UiTokens.Hex(0xe07a68),
+        _ => canvas.Tokens.GreyedBright,
+    };
 
     /// <summary>
     /// Picks the primary unlock entry to show as the node's thumbnail icon (preferring an unlocked building or item; falling back to a weapon
@@ -608,7 +817,7 @@ internal sealed class OverviewTechTreeTab
     /// Draws the middle unlock preview line on a tree node: weapon quality grades in Kenshi's exact grade colour (<c>ItemGrade0..4</c>), or a
     /// concise summary of unlocked buildings/items (e.g. <c>Storm House</c>, <c>Armour Storage +4</c>).
     /// </summary>
-    static void DrawNodeUnlockLine(KitCanvas canvas, ResearchTreeNode node, float x, float maxW, float y, bool onPaper, float effScale)
+    static void DrawNodeUnlockLine(KitCanvas canvas, ResearchTreeNode node, float x, float maxW, float y, bool onPaper, bool isLocked, float effScale)
     {
         var unlocks = node.UnlockPreviews;
         if (unlocks.Count == 0) return;
@@ -629,7 +838,7 @@ internal sealed class OverviewTechTreeTab
         if (gradeIdx >= 0)
         {
             var primary = unlocks[gradeIdx];
-            var col = GradeColour(primary.Grade!.Value, onPaper);
+            var col = isLocked ? canvas.Tokens.GreyedBright with { W = 0.85f } : GradeColour(primary.Grade!.Value, onPaper);
             float dot = MathF.Max(4.5f, 5.5f * effScale);
             float lh = canvas.Renderer.LineHeight(px);
             canvas.Renderer.Rect(new UiRect(x, y + (lh - dot) * 0.5f, dot, dot), col, dot * 0.5f);
@@ -641,7 +850,11 @@ internal sealed class OverviewTechTreeTab
         }
 
         string summary = FormatUnlockSummary(unlocks, onlyGrades: false);
-        var textCol = onPaper ? canvas.Tokens.GoodOnPaper : UiTokens.Hex(0xb8c49a, 0.92f);
+        var textCol = isLocked
+            ? canvas.Tokens.GreyedBright with { W = 0.82f }
+            : onPaper
+                ? canvas.Tokens.GoodOnPaper
+                : UiTokens.Hex(0xb8c49a, 0.92f);
         string fittedSummary = canvas.Renderer.FitText(summary, maxW, px);
         canvas.Renderer.DrawText(fittedSummary, x, y, px, textCol);
     }
@@ -861,8 +1074,20 @@ internal sealed class OverviewTechTreeTab
             }
         }
 
-        if (shown is null && _layout.Nodes.Count > 0)
+        if (shown is null && !_listView && _layout.Nodes.Count > 0)
             shown = research.Tree[_layout.Nodes[0].NodeIndex];
+
+        if (shown is null)
+        {
+            for (int i = 0; i < research.Tree.Count; i++)
+            {
+                if (MatchesCategory(research.Tree[i], _category))
+                {
+                    shown = research.Tree[i];
+                    break;
+                }
+            }
+        }
 
         if (shown is not { } node)
         {
@@ -1057,32 +1282,331 @@ internal sealed class OverviewTechTreeTab
 
     #endregion
 
-    #region DAG Layout, Pan/Zoom & Lineage
+    #region Classic List View
 
     /// <summary>
-    /// Collects distinct non-empty research categories sorted alphabetically, placing <c>Core</c> first when present.
+    /// Draws the classic Kenshi-style two-column research layout: a scrollable Categories list on the left and a tier-grouped research list on the
+    /// right, sharing the Queue and Research Dossier sidebar.
     /// </summary>
-    static List<string> CollectCategories(IReadOnlyList<ResearchTreeNode> tree)
+    void DrawListView(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, List<string> categories, UiRect r, float s)
     {
-        var cats = tree.Select(n => n.Category)
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(c => c.Equals("core", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(c => c, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return cats;
+        float gap = 8f * s;
+        float catW = Math.Clamp(r.Width * 0.25f, 150f * s, 210f * s);
+        var catR = new UiRect(r.X, r.Y, catW, r.Height);
+        var listR = new UiRect(catR.X + catW + gap, r.Y, MathF.Max(120f, r.Width - catW - gap), r.Height);
+
+        DrawListCategories(canvas, categories, catR, s);
+        DrawListItems(canvas, player, research, listR, s);
     }
 
     /// <summary>
-    /// Recomputes the topological column/row DAG layout when the research snapshot tree or active category changes.
+    /// Draws the left scrollable category rail for Classic List View.
+    /// </summary>
+    void DrawListCategories(KitCanvas canvas, List<string> categories, UiRect r, float s)
+    {
+        canvas.Well(r, 5f);
+        float pad = 6f * s;
+        var innerR = new UiRect(r.X + pad, r.Y + pad, r.Width - pad * 2f - 8f * s, r.Height - pad * 2f);
+
+        int count = categories.Count + 1;
+        float rowH = 26f * s;
+        float rowGap = 3f * s;
+        float contentH = count * (rowH + rowGap);
+        ulong scrollId = KitMotion.Id(0x7980u);
+        float scroll = canvas.Input.Scroll(scrollId, r, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
+
+        canvas.Renderer.PushClip(innerR);
+        float y = innerR.Y - scroll;
+        float px = 11.5f * s;
+
+        for (int i = 0; i < count; i++)
+        {
+            string? key = i == 0 ? null : categories[i - 1];
+            string label = key is null ? Loc.Tr("All") : CategoryDisplayName(key);
+            var rowR = new UiRect(innerR.X, y, innerR.Width, rowH);
+
+            if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
+            {
+                bool selected = string.Equals(_category, key, StringComparison.Ordinal);
+                var hitR = rowR.Intersect(innerR);
+                var (hovered, _, clicked, _, _) = hitR.Width > 0f && hitR.Height > 0f
+                    ? canvas.Input.Interact(KitMotion.Id(0x7990u, i), hitR, focusable: true)
+                    : (false, false, false, false, false);
+
+                if (clicked) _category = key;
+
+                if (selected)
+                {
+                    canvas.Renderer.Rect(rowR, UiTokens.Rgba(56, 46, 34, 0.92f), 3f * s, canvas.Tokens.BrassLight with { W = 0.72f }, 1.1f);
+                }
+                else if (hovered)
+                {
+                    canvas.Renderer.Rect(rowR, UiTokens.Rgba(40, 34, 28, 0.75f), 3f * s, canvas.Tokens.PlateRimSoft, 0.9f);
+                }
+
+                float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+                string fitted = canvas.Renderer.FitText(label, rowR.Width - 14f * s, px);
+                var col = selected ? canvas.Tokens.PaperLight : hovered ? canvas.Tokens.Main : canvas.Tokens.Main with { W = 0.82f };
+                canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, ty, px, col);
+            }
+
+            y += rowH + rowGap;
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, r, contentH, innerR.Height, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Draws the scrollable, tier-grouped list of researches in the active category for Classic List View.
+    /// </summary>
+    void DrawListItems(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, UiRect r, float s)
+    {
+        canvas.Well(r, 5f);
+        float pad = 8f * s;
+        var innerR = new UiRect(r.X + pad, r.Y + pad, r.Width - pad * 2f - 10f * s, r.Height - pad * 2f);
+
+        var items = new List<ResearchTreeNode>(research.Tree.Count);
+        for (int i = 0; i < research.Tree.Count; i++)
+        {
+            if (MatchesCategory(research.Tree[i], _category))
+                items.Add(research.Tree[i]);
+        }
+
+        if (items.Count == 0)
+        {
+            canvas.DrawCenteredText(Loc.Tr("No research available"), innerR, 13f * s, canvas.Tokens.GreyedBright);
+            return;
+        }
+
+        items.Sort((a, b) =>
+        {
+            int lvl = Math.Max(1, a.Level).CompareTo(Math.Max(1, b.Level));
+            if (lvl != 0) return lvl;
+            int up = b.IsLevelUpgrade.CompareTo(a.IsLevelUpgrade);
+            return up != 0 ? up : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+        });
+
+        var queueRank = new Dictionary<string, int>(research.Queue.Count, StringComparer.Ordinal);
+        for (int i = 0; i < research.Queue.Count; i++) queueRank[research.Queue[i].Id] = i + 1;
+
+        // Count distinct tier headers for accurate scroll height.
+        int tierHeaders = 0;
+        int prevTier = -1;
+        for (int i = 0; i < items.Count; i++)
+        {
+            int tier = Math.Max(1, items[i].Level);
+            if (tier != prevTier)
+            {
+                tierHeaders++;
+                prevTier = tier;
+            }
+        }
+
+        float headerH = 22f * s;
+        float rowH = (_showThumbnails ? 38f : 28f) * s;
+        float rowGap = 4f * s;
+        float contentH = tierHeaders * (headerH + rowGap) + items.Count * (rowH + rowGap) + 4f * s;
+        ulong scrollId = KitMotion.Id(0x79A0u);
+        float scroll = canvas.Input.Scroll(scrollId, r, contentH, viewHeight: innerR.Height, barPadY: 4f * s, barHitW: 14f * s);
+
+        canvas.Renderer.PushClip(innerR);
+        float y = innerR.Y - scroll;
+        int currentTier = -1;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var node = items[i];
+            int tier = Math.Max(1, node.Level);
+            if (tier != currentTier)
+            {
+                currentTier = tier;
+                var hdrR = new UiRect(innerR.X, y, innerR.Width, headerH);
+                if (hdrR.Y + hdrR.Height >= innerR.Y && hdrR.Y <= innerR.Y + innerR.Height)
+                    MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Tier {1,num}", tier), hdrR, s);
+                y += headerH + rowGap;
+            }
+
+            var rowR = new UiRect(innerR.X, y, innerR.Width, rowH);
+            if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
+            {
+                int rank = queueRank.GetValueOrDefault(node.Id, 0);
+                DrawListResearchRow(canvas, player, research, node, i, rowR, innerR, rank, s);
+            }
+
+            y += rowH + rowGap;
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, r, contentH, innerR.Height, insetRight: 3f, padY: 4f);
+    }
+
+    /// <summary>
+    /// Draws a single research row inside the Classic List View.
+    /// </summary>
+    void DrawListResearchRow(KitCanvas canvas, PlayerInterface player, ResearchSnapshot research, ResearchTreeNode node, int idx,
+        UiRect r, UiRect clipR, int queueRank, float s)
+    {
+        bool isAvailable = node.State == ResearchTreeNodeState.Available;
+        bool isLocked = node.State == ResearchTreeNodeState.Locked;
+        bool selected = string.Equals(_selectedId, node.Id, StringComparison.Ordinal);
+
+        float qSz = 20f * s;
+        float hitW = isAvailable ? MathF.Max(20f, r.Width - qSz - 10f * s) : r.Width;
+        var hitR = new UiRect(r.X, r.Y, hitW, r.Height).Intersect(clipR);
+        var (hovered, _, clicked, dbl, _) = hitR.Width > 0f && hitR.Height > 0f
+            ? canvas.Input.Interact(KitMotion.Id(0x79B0u, idx), hitR, focusable: true)
+            : (false, false, false, false, false);
+
+        if (hovered) _hoveredId = node.Id;
+        if (clicked)
+        {
+            _selectedId = node.Id;
+            player.Production.ResearchFocus = node.Id;
+        }
+
+        if (dbl && isAvailable)
+        {
+            player.Production.ResearchFocus = node.Id;
+            player.Say(new QueueResearch(node.Id) { Tick = player.Session.World.Tick });
+        }
+
+        var (fill, rim) = node.State switch
+        {
+            ResearchTreeNodeState.Available => (UiTokens.Rgba(52, 44, 34, 0.90f),
+                selected || hovered ? UiTokens.Hex(0xe8d5a8, 0.95f) : canvas.Tokens.BrassLight with { W = 0.45f }),
+            ResearchTreeNodeState.Completed => (UiTokens.Rgba(38, 48, 30, 0.88f),
+                canvas.Tokens.Good with { W = selected || hovered ? 0.90f : 0.50f }),
+            ResearchTreeNodeState.Queued => (UiTokens.Rgba(50, 41, 30, 0.92f),
+                UiTokens.Hex(0xe8d5a8, selected || hovered ? 0.95f : 0.72f)),
+            ResearchTreeNodeState.Blocked => (UiTokens.Rgba(44, 28, 25, 0.88f),
+                canvas.Tokens.BadBright with { W = selected || hovered ? 0.90f : 0.48f }),
+            _ => (UiTokens.Rgba(24, 21, 19, 0.80f),
+                selected || hovered ? UiTokens.Hex(0xe8d5a8, 0.68f) : canvas.Tokens.PlateRim with { W = 0.20f }),
+        };
+        canvas.Renderer.Rect(r, fill, 3f * s, rim, selected ? 1.8f : 1f, topHighlight: isLocked ? 0f : (hovered ? 0.10f : 0.04f));
+
+        float lockedAlpha = isLocked ? (hovered || selected ? 0.74f : 0.46f) : 1f;
+        if (lockedAlpha < 0.99f) canvas.Renderer.PushOpacity(lockedAlpha);
+
+        float padX = 8f * s;
+        float textLeft = r.X + padX;
+
+        if (_showThumbnails && PickNodeIconUnlock(node) is { } iconUnlock)
+        {
+            float boxSz = r.Height - 6f * s;
+            var boxR = new UiRect(r.X + padX, r.Y + 3f * s, boxSz, boxSz);
+            canvas.Renderer.Rect(boxR, UiTokens.Rgba(16, 13, 11, 0.90f), 2.5f * s, canvas.Tokens.PlateRimSoft, 0.9f);
+            MeitouPanelHelpers.TryDrawUnlockIcon(canvas, player, iconUnlock,
+                new UiRect(boxR.X + 1.5f * s, boxR.Y + 1.5f * s, boxSz - 3f * s, boxSz - 3f * s), radius: 1.5f * s);
+            textLeft = boxR.X + boxSz + 7f * s;
+        }
+
+        float rightEdge = r.X + r.Width - padX;
+        if (isAvailable)
+        {
+            var qR = new UiRect(r.X + r.Width - qSz - 5f * s, r.Y + (r.Height - qSz) * 0.5f, qSz, qSz);
+            if (canvas.ForgedButton(KitMotion.Id(0x79C0u, idx), qR, "+", fontSize: 11f, uppercase: false, tooltip: Loc.Tr("Queue research")))
+            {
+                _selectedId = node.Id;
+                player.Production.ResearchFocus = node.Id;
+                player.Say(new QueueResearch(node.Id) { Tick = player.Session.World.Tick });
+            }
+
+            rightEdge = qR.X - 8f * s;
+        }
+
+        float px = 11.5f * s;
+        float statusPx = 10.5f * s;
+        string status = FormatNodeStatus(node, queueRank, research.Rate);
+        float statusW = status.Length > 0 ? canvas.Renderer.MeasureText(status, statusPx) : 0f;
+        if (status.Length > 0)
+        {
+            var stCol = isAvailable ? canvas.Tokens.BrassLight : NodeStatusColour(canvas, node);
+            float sy = r.Y + (r.Height - canvas.Renderer.LineHeight(statusPx)) * 0.5f;
+            canvas.Renderer.DrawText(status, rightEdge - statusW, sy, statusPx, stCol);
+            rightEdge -= statusW + 10f * s;
+        }
+
+        float nameMaxW = MathF.Max(20f, rightEdge - textLeft);
+        string title = node.MaxRepeats > 1
+            ? string.Format(CultureInfo.InvariantCulture, "{0} ({1}/{2})", node.Name, node.TimesDone, node.MaxRepeats)
+            : node.Name;
+        var titleCol = isLocked ? canvas.Tokens.GreyedBright : isAvailable ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+
+        if (_showThumbnails && node.UnlockPreviews.Count > 0)
+        {
+            float nameY = r.Y + 4f * s;
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(title, nameMaxW, px), textLeft, nameY, px, titleCol);
+            DrawNodeUnlockLine(canvas, node, textLeft, nameMaxW, nameY + canvas.Renderer.LineHeight(px) + 1f * s, onPaper: false, isLocked, s);
+        }
+        else
+        {
+            float ny = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+            canvas.Renderer.DrawText(canvas.Renderer.FitText(title, nameMaxW, px), textLeft, ny, px, titleCol);
+        }
+
+        if (node.Progress > 0.005f && node.State != ResearchTreeNodeState.Completed)
+        {
+            float bh = 2.5f * s;
+            var trackR = new UiRect(r.X + 3f * s, r.Y + r.Height - bh - 1.5f * s, r.Width - 6f * s, bh);
+            canvas.Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.85f), bh * 0.5f);
+            canvas.Renderer.Rect(trackR with { Width = trackR.Width * Math.Clamp(node.Progress, 0f, 1f) }, canvas.Tokens.Good, bh * 0.5f);
+        }
+
+        if (lockedAlpha < 0.99f) canvas.Renderer.PopOpacity();
+    }
+
+    #endregion
+
+    #region DAG Layout, Pan/Zoom & Lineage
+
+    /// <summary>
+    /// Collects distinct research categories sorted alphabetically, placing <c>Core</c> first and appending <see cref="UncategorizedKey"/> if any
+    /// modded research has an empty category.
+    /// </summary>
+    static List<string> CollectCategories(IReadOnlyList<ResearchTreeNode> tree)
+    {
+        bool hasUncategorized = false;
+        var cats = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < tree.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(tree[i].Category)) hasUncategorized = true;
+            else cats.Add(tree[i].Category);
+        }
+
+        var ordered = cats
+            .OrderBy(c => c.Equals("core", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(c => c, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (hasUncategorized) ordered.Add(UncategorizedKey);
+        return ordered;
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="node"/> belongs to the active <paramref name="category"/> filter.
+    /// </summary>
+    static bool MatchesCategory(ResearchTreeNode node, string? category)
+    {
+        if (category is null) return true;
+        if (string.Equals(category, UncategorizedKey, StringComparison.Ordinal)) return string.IsNullOrWhiteSpace(node.Category);
+        return string.Equals(node.Category, category, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Recomputes the topological column/row DAG layout when the research snapshot tree, active category, or thumbnail mode changes.
     /// </summary>
     void EnsureLayout(IReadOnlyList<ResearchTreeNode> tree, string? category)
     {
-        if (ReferenceEquals(_layout.SourceTree, tree) && string.Equals(_layout.Category, category, StringComparison.Ordinal))
+        if (ReferenceEquals(_layout.SourceTree, tree)
+            && string.Equals(_layout.Category, category, StringComparison.Ordinal)
+            && _layout.ShowThumbnails == _showThumbnails)
+        {
             return;
+        }
 
         _layout.SourceTree = tree;
         _layout.Category = category;
+        _layout.ShowThumbnails = _showThumbnails;
         _layout.Nodes.Clear();
         _layout.ById.Clear();
         _layout.Edges.Clear();
@@ -1091,7 +1615,7 @@ internal sealed class OverviewTechTreeTab
         var filtered = new List<int>(tree.Count);
         for (int i = 0; i < tree.Count; i++)
         {
-            if (category is null || string.Equals(tree[i].Category, category, StringComparison.Ordinal))
+            if (MatchesCategory(tree[i], category))
                 filtered.Add(i);
         }
 
@@ -1105,39 +1629,69 @@ internal sealed class OverviewTechTreeTab
         var idToLocal = new Dictionary<string, int>(filtered.Count, StringComparer.Ordinal);
         for (int i = 0; i < filtered.Count; i++) idToLocal[tree[filtered[i]].Id] = i;
 
-        // 1. Assign initial columns from Tech Level, then push dependents strictly right of prerequisites.
-        var cols = new int[filtered.Count];
-        for (int i = 0; i < filtered.Count; i++) cols[i] = Math.Max(0, tree[filtered[i]].Level - 1);
+        // 1. Build in-view prerequisite & dependent adjacency lists, then assign columns via cycle-safe topological layering.
+        int n = filtered.Count;
+        var cols = new int[n];
+        var prereqs = new List<int>[n];
+        var dependents = new List<int>[n];
+        var inDegree = new int[n];
 
-        var prereqs = new List<int>[filtered.Count];
-        for (int i = 0; i < filtered.Count; i++)
+        for (int i = 0; i < n; i++)
         {
+            cols[i] = Math.Max(0, tree[filtered[i]].Level - 1);
             prereqs[i] = [];
+            dependents[i] = [];
+        }
+
+        for (int i = 0; i < n; i++)
+        {
             var node = tree[filtered[i]];
             for (int p = 0; p < node.PrerequisiteIds.Count; p++)
             {
-                if (idToLocal.TryGetValue(node.PrerequisiteIds[p], out int pid) && pid != i)
+                if (idToLocal.TryGetValue(node.PrerequisiteIds[p], out int pid) && pid != i && !prereqs[i].Contains(pid))
+                {
                     prereqs[i].Add(pid);
+                    dependents[pid].Add(i);
+                    inDegree[i]++;
+                }
             }
         }
 
-        for (int pass = 0; pass < 12; pass++)
+        var visited = new bool[n];
+        var ready = new Queue<int>();
+        for (int i = 0; i < n; i++)
+            if (inDegree[i] == 0) ready.Enqueue(i);
+
+        int processed = 0;
+        while (processed < n)
         {
-            bool moved = false;
-            for (int i = 0; i < filtered.Count; i++)
+            if (ready.Count == 0)
             {
-                for (int p = 0; p < prereqs[i].Count; p++)
+                // Cycle in a mod's research prerequisites: break it cleanly at the lowest-level unvisited node.
+                int best = -1;
+                for (int i = 0; i < n; i++)
                 {
-                    int want = cols[prereqs[i][p]] + 1;
-                    if (want > cols[i])
-                    {
-                        cols[i] = want;
-                        moved = true;
-                    }
+                    if (!visited[i] && (best < 0 || cols[i] < cols[best]))
+                        best = i;
                 }
+
+                if (best < 0) break;
+                ready.Enqueue(best);
             }
 
-            if (!moved) break;
+            int u = ready.Dequeue();
+            if (visited[u]) continue;
+            visited[u] = true;
+            processed++;
+
+            for (int d = 0; d < dependents[u].Count; d++)
+            {
+                int v = dependents[u][d];
+                if (visited[v]) continue;
+                if (cols[u] + 1 > cols[v]) cols[v] = cols[u] + 1;
+                inDegree[v]--;
+                if (inDegree[v] <= 0) ready.Enqueue(v);
+            }
         }
 
         // Compress unused column gaps so single-category views stay compact and clean.
@@ -1150,7 +1704,7 @@ internal sealed class OverviewTechTreeTab
         int colCount = usedCols.Count;
         var buckets = new List<int>[colCount];
         for (int c = 0; c < colCount; c++) buckets[c] = [];
-        for (int i = 0; i < filtered.Count; i++) buckets[cols[i]].Add(i);
+        for (int i = 0; i < n; i++) buckets[cols[i]].Add(i);
 
         // Sort initial column: level upgrades first, then category, then name.
         for (int c = 0; c < colCount; c++)
@@ -1166,7 +1720,7 @@ internal sealed class OverviewTechTreeTab
             });
         }
 
-        var rowOf = new float[filtered.Count];
+        var rowOf = new float[n];
         for (int sweep = 0; sweep < 2; sweep++)
         {
             for (int c = 0; c < colCount; c++)
@@ -1185,22 +1739,25 @@ internal sealed class OverviewTechTreeTab
         }
 
         // 3. Emit final LayoutNodes, column metadata, and edges.
+        float nodeW = ActiveNodeW;
+        float nodeH = ActiveNodeH;
         float maxW = 0f, maxH = 0f;
-        var localToLayout = new int[filtered.Count];
+        var localToLayout = new int[n];
         for (int c = 0; c < colCount; c++)
         {
-            float cx = GraphPadX + c * (NodeW + ColGap);
+            float cx = GraphPadX + c * (nodeW + ColGap);
             int minLvl = int.MaxValue, maxLvl = 0;
             for (int rIdx = 0; rIdx < buckets[c].Count; rIdx++)
             {
                 int local = buckets[c][rIdx];
                 int nodeIdx = filtered[local];
                 var node = tree[nodeIdx];
-                if (node.Level < minLvl) minLvl = node.Level;
-                if (node.Level > maxLvl) maxLvl = node.Level;
+                int lvl = Math.Max(1, node.Level);
+                if (lvl < minLvl) minLvl = lvl;
+                if (lvl > maxLvl) maxLvl = lvl;
 
-                float cy = GraphPadY + rIdx * (NodeH + RowGap);
-                var rect = new UiRect(cx, cy, NodeW, NodeH);
+                float cy = GraphPadY + rIdx * (nodeH + RowGap);
+                var rect = new UiRect(cx, cy, nodeW, nodeH);
                 int layoutIdx = _layout.Nodes.Count;
                 localToLayout[local] = layoutIdx;
                 _layout.ById[node.Id] = layoutIdx;
@@ -1213,7 +1770,7 @@ internal sealed class OverviewTechTreeTab
             _layout.Columns.Add((c, cx, minLvl == int.MaxValue ? 1 : minLvl, Math.Max(1, maxLvl)));
         }
 
-        for (int i = 0; i < filtered.Count; i++)
+        for (int i = 0; i < n; i++)
         {
             int toLayout = localToLayout[i];
             for (int p = 0; p < prereqs[i].Count; p++)
@@ -1300,9 +1857,9 @@ internal sealed class OverviewTechTreeTab
         {
             for (int i = 0; i < tree.Count; i++)
             {
-                if (tree[i].Id == nodeId && !string.Equals(tree[i].Category, _category, StringComparison.Ordinal))
+                if (tree[i].Id == nodeId && !MatchesCategory(tree[i], _category))
                 {
-                    _category = string.IsNullOrWhiteSpace(tree[i].Category) ? null : tree[i].Category;
+                    _category = string.IsNullOrWhiteSpace(tree[i].Category) ? UncategorizedKey : tree[i].Category;
                     break;
                 }
             }
