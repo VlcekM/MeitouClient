@@ -2090,7 +2090,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   a synthetic WAV offline (heard at the listener, distance attenuation, volume), not heard in the game; the handle's stop (one playback ended
   among others on the object, a stop before the host plays it, the fade) **Observed** by a scratch program against `WwisePlayer` with a loose
   WAV.
-- **Status effects:** `AddStatusEffect(new StatusEffect(id, name) { Description, Tone, Stacking, MaxStacks, Modifiers, Terms })` (`StatusEffects`,
+- **Status effects:** `AddStatusEffect(new StatusEffect(id, name) { Description, Tone, Stacking, MaxStacks, Modifiers, Terms, Tags, Priority })`
+  ([across mods](modding-status-effects.md): tags, priority and the rules that keep many mods' effects compatible) (`StatusEffects`,
   `src/Meitou.Simulation/Bodies`) adds a named effect (a poison, a drug, a blessing) the mod's systems put on a character with `effect.Apply(world,
   character, hours, stacks)` (positive infinity: until removed) and take off with `Remove(world, character)`; `On(world, character)` or `On(stats)`
   reads it (ticks left, -1 forever, and stacks) and `stats.EffectsOrNull` lists every effect a character holds. Applying it again follows
@@ -2103,7 +2104,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   once more and a `Multiply` applies once more, while `Set`, `Cap`, `Floor` and traits stay as given. It ends by itself on the tick its time runs
   out, counted in ticks of game time after the slow world, only while its character is in the world (an NPC whose platoon is off screen keeps its
   time; a corpse's counts on). The HUD's State line shows the effects of a selected or inspected character: where it would read Normal, the first
-  effect's name (in registration order) in its tone's colour, with "+N" for N more; its tooltip lists every effect with its stacks, game time
+  effect's name (highest `Priority` first, then registration order) in its tone's colour, with "+N" for N more; its tooltip lists every effect with its stacks, game time
   left and description, after the line's own text. Any other state (dead, caged, unconscious, sleeping, aiming or reloading, defensive, a weather
   notice) keeps its word, so the effects are then in the tooltip only, and in a cage without a lock, which has no State line, nowhere. Saved with
   the character in its STATS record ([save](formats/save.md#compatibility-exceptions)), so it follows the character through squad moves and
@@ -2112,7 +2113,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   still; `StatusEffects.Forget(stats, id)` drops any id, registered or not (an effect a mod renamed, or one of a mod that is gone). Effects enter
   the state hash while a character holds one. Apply, Remove and Forget run from the mod's system outside the parallel phases, as stat modifiers.
   `Forget` drops any mod's effect, by design (it is the cure for orphans), so a mod forgets only ids it knows to be its own or orphaned. Refused:
-  a bad id (1 to 48 letters, digits, `_`, `.`, `-`), an id another effect has (case-insensitive), a blank name or one over 32 characters,
+  a bad id (1 to 48 letters, digits, `_`, `.`, `-`), a tag that is not 1 to 32 lower-case letters, digits, `_`, `.`, `-` or is given twice, an id another effect has (case-insensitive), a blank name or one over 32 characters,
   `MaxStacks` below 1, an unknown tone or stacking, a null list or description, or a modifier on a stat without storage, on a storage another of
   its modifiers names (Medic, HiveMedic and Vet share one), or whose amount, or amount times `MaxStacks`, is not finite; a term with no target or
   an unknown operation, a trait with an operation other than `Set`, two terms on one target and operation, or an amount not finite at
