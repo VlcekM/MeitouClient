@@ -774,11 +774,11 @@ spatial lists), the global stream 166 bytes and the overlays of all factions and
 own units dominate there. With the parts of every seat made fresh in each send (`Encode(world, previous, seats)`, the capture included, the probe's ENCODE mode on a machine with a load of under 10): 4.7 ms and 989 KB per send
 at 20 players, 11-33 ms and 3.0-3.2 MB at 100 players (2,841 characters, 358 zones; the load moves the time, not the allocation).
 
-**Under the hub** (**Observed**: `--server --listen` on the fixture save, `--no-gpu --low-end --texture-quality 4`, bots `--connect --bots n` in another process on the same machine, 120 s runs,
+**Under the hub** (**Observed**: `--server --listen --player-mode clans` on the fixture save, `--no-gpu --low-end --texture-quality 4`, bots `--connect --bots n` in another process on the same machine, 120 s runs,
 the figures after 60 s; bytes as sent, packed; the wall times swing with the machine's load, 5 in the figures given and 15-28 in the slower runs noted). The tick thread pays the capture: 1.1 ms a send
 at 20 bots and 3.8 ms at 100 bots (6-13 ms with the machine busy), the world tick 4.2 and 6.4 ms; the encode with its fan-out runs on a worker in 1.4 ms (20 bots) and 2.9 ms (100 bots; up to
 14 ms busy), with at most 4 sends in 700-1,100 skipped (a send still encoding when the next is due) and none abandoned. A client receives 22 KB/s at 20 bots and 43 KB/s at 100 (the bots subscribe
-to a 3x3 view of their squad's zone; fights add events). The capture's steady cost at 100 bots is about 20 ms of CPU for the seats' HUD members (the selected characters' skills, stats,
+to a 3x3 view of their squad's zone; fights add events). The same run without `--player-mode clans` (the fixture is a shared-coop world) seats every bot on the one player faction, whose 27 characters each bot selects: every seat's overlay then carries 27 HUD panels that change in each send, which is 175 KB/s a client at 20 bots (the seat overlay is 7 of the 12 KB a frame) and 97-113 KB/s at 100, with the capture 11 ms (20) and 67 ms (100 bots, 436-554 sends skipped, 20 abandoned in 90 s) and the encode 9 and 28 ms (**Observed**, 20 and 100 bots, 70-90 s runs). The capture's steady cost at 100 bots is about 20 ms of CPU for the seats' HUD members (the selected characters' skills, stats,
 inventory, verbs and talk facts, read from the live world), spread over the world's workers, and a few ms serial for the faction views, mostly the research view each faction rebuilds once a second
 (its first build is staggered across ticks on a server world). Events: with the bots asking for sounds, blood, sparks, floaters and notices, 100 bots decoded 328,000 events with 0 frames failed.
 
