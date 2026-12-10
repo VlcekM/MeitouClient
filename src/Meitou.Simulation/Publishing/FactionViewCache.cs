@@ -141,6 +141,16 @@ internal sealed class FactionViewCache(World world)
         /// How often the standings changed.
         /// </summary>
         public long Revision;
+
+        /// <summary>
+        /// The relations' change count and size <see cref="Hostile"/> was made at.
+        /// </summary>
+        public (long Changes, int Total) HostileAt = (-1, -1);
+
+        /// <summary>
+        /// Whether the faction's relation to each faction of the table is hostile (<see cref="FactionRelations.IsHostile"/>).
+        /// </summary>
+        public IReadOnlyList<bool> Hostile = [];
     }
 
     /// <summary>
@@ -165,6 +175,19 @@ internal sealed class FactionViewCache(World world)
 
         row.Standings = fresh;
         return (fresh, ++row.Revision);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/>'s relation to each faction of the table is hostile, the row last made while the relations did not change
+    /// since (a replication part asks every send; the row is as long as the table).
+    /// </summary>
+    public IReadOnlyList<bool> HostileRowOf(PlayerFaction faction, FactionRelations relations)
+    {
+        if (!_rows.TryGetValue(faction.Index, out var row)) _rows[faction.Index] = row = new Row();
+        if (row.HostileAt == (relations.Changes, relations.Total)) return row.Hostile;
+
+        row.HostileAt = (relations.Changes, relations.Total);
+        return row.Hostile = [.. Enumerable.Range(0, relations.Total).Select(f => relations.IsHostile(faction.Index, f))];
     }
 
     /// <summary>

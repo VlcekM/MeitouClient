@@ -2443,28 +2443,55 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// How many of <paramref name="item"/> the research benches hold.
+    /// What the research benches hold, each item counted once: made on the first count asked of it, so a view that asks for many items (the research
+    /// list's costs) goes through the machines once instead of once per item.
     /// </summary>
-    int CountInBenches(World world, PlayerFaction faction, string item)
+    sealed class BenchStock(IEnumerable<Machine> benches)
     {
-        int n = 0;
-        foreach (var m in Benches(world, faction))
-        {
-            foreach (var i in m.Storage!.Items)
-                if (i.Record == item) n += i.Quantity;
-        }
+        /// <summary>
+        /// The quantity held of each item record (null: not counted yet).
+        /// </summary>
+        Dictionary<string, int>? _held;
 
-        return n;
+        /// <summary>
+        /// How many of <paramref name="item"/> the benches hold.
+        /// </summary>
+        public int Of(string item) => (_held ??= Count()).GetValueOrDefault(item);
+
+        /// <summary>
+        /// Adds up every bench's storage by item record.
+        /// </summary>
+        Dictionary<string, int> Count()
+        {
+            var held = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            foreach (var m in benches)
+            {
+                foreach (var i in m.Storage!.Items) held[i.Record] = held.GetValueOrDefault(i.Record) + i.Quantity;
+            }
+
+            return held;
+        }
     }
+
+    /// <summary>
+    /// What the research benches of <paramref name="faction"/> hold (<see cref="Benches"/>).
+    /// </summary>
+    BenchStock StockOf(World world, PlayerFaction faction) => new(Benches(world, faction));
 
     /// <summary>
     /// Whether the research is paid for, or the benches hold its cost.
     /// </summary>
-    bool Affordable(World world, PlayerFaction faction, ResearchData r)
+    bool Affordable(World world, PlayerFaction faction, ResearchData r) => Affordable(StockOf(world, faction), faction, r);
+
+    /// <summary>
+    /// <see cref="Affordable(World, PlayerFaction, ResearchData)"/> against <paramref name="stock"/>, the faction's benches' contents.
+    /// </summary>
+    bool Affordable(BenchStock stock, PlayerFaction faction, ResearchData r)
     {
         if (faction.Research.Paid.Contains(r.Id, StringComparer.Ordinal)) return true;
         foreach (var (item, count) in r.CostAt(faction.Research.Times(r.Id)))
-            if (CountInBenches(world, faction, item) < count) return false;
+            if (stock.Of(item) < count) return false;
         return true;
     }
 
@@ -2568,13 +2595,21 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (CurrentResearchView(world, state, research, zone, machines, lists) is { } current) return current;
 
         state.Lists = lists;
-        state.Built = world.Tick;
+        state.Built = state.Published is null ? FirstBuiltAt(world, faction) : world.Tick;
         state.Zone = zone;
         state.Version = research.Version;
         state.Machines = machines;
         state.ShownRevision = ShownText.Revision;
         return state.Published = BuildResearchView(world, faction);
     }
+
+    /// <summary>
+    /// The tick a faction's first research view counts as built at. On a server's world (<see cref="WorldSettings.Server"/>) the factions' first views
+    /// are made in the same send, so the once-a-second refreshes would all fall on one tick; each faction counts as built a different number of ticks
+    /// ago instead (up to <see cref="ResearchRefreshTicks"/>), so they spread over the second. A single player's world has one faction.
+    /// </summary>
+    static long FirstBuiltAt(World world, PlayerFaction faction) =>
+        world.Settings.Server is null ? world.Tick : world.Tick - faction.Ordinal * 7 % ResearchRefreshTicks;
 
     /// <summary>
     /// The state of <paramref name="faction"/>'s research view cache.
@@ -2611,22 +2646,34 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var all = _allResearch ??= ResearchData.LoadAll(_db);
         var state = faction.Research;
         var queue = state.Queue.Select(q => QueueEntry(state, q.Id, q.Seconds)).ToArray();
-        var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(world, faction, r)).ToArray();
+        var stock = StockOf(world, faction);
+        var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(stock, faction, r)).ToArray();
         return new ResearchSnapshot(state.TechLevel, state.BenchLevel, queue, state.Rate, available)
         {
             Finished = state.Completed.Count,
             Known = state.Completed.ToHashSet(StringComparer.Ordinal),
             // Strict, as the blueprint tooltip asks (FUN_1407ab430 calls FUN_140832fa0 with the lenient flag clear, like learning); the research list
             // is the lenient one.
-            RequirementsMet = all.Where(r => Met(state, r)).Select(r => r.Id).ToHashSet(StringComparer.Ordinal),
+            RequirementsMet = SetOf(all.Where(r => Met(state, r)).Select(r => r.Id), all.Count),
         };
+    }
+
+    /// <summary>
+    /// <paramref name="ids"/> as an ordinal set that starts with room for <paramref name="capacity"/> of them (a set made by <c>ToHashSet</c> from a
+    /// query grows several times).
+    /// </summary>
+    static HashSet<string> SetOf(IEnumerable<string> ids, int capacity)
+    {
+        var set = new HashSet<string>(capacity, StringComparer.Ordinal);
+        set.UnionWith(ids);
+        return set;
     }
 
     /// <summary>
     /// Research <paramref name="r"/> as the host offers it: its level and hours at the current repeat, whether the benches hold its cost, its progress
     /// and its texts as the mods' text sources show them.
     /// </summary>
-    ResearchOption ResearchOptionOf(World world, PlayerFaction faction, ResearchData r)
+    ResearchOption ResearchOptionOf(BenchStock stock, PlayerFaction faction, ResearchData r)
     {
         var state = faction.Research;
         int times = state.Times(r.Id);
@@ -2637,11 +2684,11 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         string name = ShownResearchName(r, times);
         string category = ShownText.Record(r.Id, r.Category, "category");
 
-        return new ResearchOption(r.Id, name, category, level, hours, Affordable(world, faction, r), level > state.BenchLevel, progress)
+        return new ResearchOption(r.Id, name, category, level, hours, Affordable(stock, faction, r), level > state.BenchLevel, progress)
         {
             Description = ShownText.Record(r.Id, r.Description, "description"),
             Paid = paid,
-            Cost = paid ? [] : ResearchCost(world, faction, r, times),
+            Cost = paid ? [] : ResearchCost(stock, r, times),
             Requirements = ResearchRequirements(state, r, times),
             RequirementsUnmet = !MetForQueue(state, r),
             Unlocks = [.. r.UnlocksAt(times).Select(u => (u.Field, Name: _db.Find(u.Id)?.ShownName()))
@@ -2669,8 +2716,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// The items research <paramref name="r"/> costs at repeat <paramref name="times"/>, each with its shown name, count and whether the benches
     /// hold that count.
     /// </summary>
-    (string Name, int Count, bool Held)[] ResearchCost(World world, PlayerFaction faction, ResearchData r, int times) =>
-        [.. r.CostAt(times).Select(c => (ShownItemName(c.Item), c.Count, CountInBenches(world, faction, c.Item) >= c.Count))];
+    (string Name, int Count, bool Held)[] ResearchCost(BenchStock stock, ResearchData r, int times) =>
+        [.. r.CostAt(times).Select(c => (ShownItemName(c.Item), c.Count, stock.Of(c.Item) >= c.Count))];
 
     #endregion
 

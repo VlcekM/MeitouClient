@@ -130,9 +130,15 @@ public static class SquadManagement
         if (!faction.Exists) return list;
         foreach (var s in world.Squads.All)
             if (Mine(faction, s)) list.Add(s);
-        list.Sort((a, b) => a.Index != b.Index ? a.Index.CompareTo(b.Index) : a.Id.CompareTo(b.Id));
+        InOrder(list);
         return list;
     }
+
+    /// <summary>
+    /// Puts squads in the player's order: by their place in it, then by id.
+    /// </summary>
+    internal static void InOrder(List<Squad> squads) =>
+        squads.Sort(static (a, b) => a.Index != b.Index ? a.Index.CompareTo(b.Index) : a.Id.CompareTo(b.Id));
 
     /// <summary>
     /// The player's squads the player leads, in order (<see cref="PlayerSquads"/> without the <see cref="Squad.Independent"/> ones): the squad tabs,
@@ -163,8 +169,22 @@ public static class SquadManagement
         var table = world.Characters;
         int heads = 0;
         for (int i = 0; i < table.Next.Length; i++)
-            if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 } cold && world.Players.OfCharacter(cold) == faction) heads++;
+            if (HeadOf(world, i, out _) == faction) heads++;
         return heads;
+    }
+
+    /// <summary>
+    /// The human faction the living player character in <paramref name="slot"/> is counted for by <see cref="FactionHeads(World, PlayerFaction)"/>
+    /// (null: none, not alive, or not a player's); <paramref name="cold"/> is its row.
+    /// </summary>
+    internal static PlayerFaction? HeadOf(World world, int slot, out CharacterCold? cold)
+    {
+        var table = world.Characters;
+        cold = null;
+        if (!table.Next[slot].Alive || table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0 } row) return null;
+
+        cold = row;
+        return world.Players.OfCharacter(row);
     }
 
     /// <summary>
@@ -182,14 +202,18 @@ public static class SquadManagement
         int heads = 0;
         for (int i = 0; i < table.Next.Length; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0 } cold) continue;
-            if (world.Players.OfCharacter(cold) != faction) continue;
+            if (HeadOf(world, i, out var cold) != faction) continue;
 
-            if (world.Squads.Find(cold.SquadId) is not { Uncounted: true }) heads++;
+            if (IsCapped(world, cold!)) heads++;
         }
 
         return heads;
     }
+
+    /// <summary>
+    /// Whether the head <paramref name="cold"/> counts under the faction size cap (its squad is not <see cref="Squad.Uncounted"/>).
+    /// </summary>
+    internal static bool IsCapped(World world, CharacterCold cold) => world.Squads.Find(cold.SquadId) is not { Uncounted: true };
 
     /// <summary>
     /// The most characters the human faction <paramref name="faction"/> may hold (what <see cref="CappedHeads(World, PlayerFaction)"/> is held under):
@@ -560,7 +584,7 @@ public static class SquadManagement
     /// <summary>
     /// Whether a squad is the faction's: of its faction, no platoon's and not the squad of the dead.
     /// </summary>
-    static bool Mine(PlayerFaction faction, Squad s) => s.Faction == faction.Index && s.PlatoonId < 0 && !s.Dead;
+    internal static bool Mine(PlayerFaction faction, Squad s) => s.Faction == faction.Index && s.PlatoonId < 0 && !s.Dead;
 
     /// <summary>
     /// The death handler's player rule (<c>FUN_1407a6200</c>): a character of the player's faction that has died leaves its squad (the next member

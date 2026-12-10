@@ -63,6 +63,17 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
 NPC within `HighlightRadius` of its `HighlightCentre` (the camera focus while the Highlight key is held, else null), and the world the pointed NPC's
 verb facts (`TalkViews`; a dry run of a dialogue pick), so `SeatOf` is made on the world's thread between ticks, never beside a tick.
 
+A send makes the parts of all its seats together (`ReplicationParts.CountFactions`, `PrepareSeats`, called by `ReplicationCapture.Take`) instead of one
+`FactionOf` and `SeatOf` at a time. **Faction parts**: the squads and the two head counts of every faction come from one pass over the squads and one over
+the characters (`FactionCensus`, with the predicates `SquadManagement.PlayerSquads`, `FactionHeads` and `CappedHeads` use: the single player's publish counts
+its one faction through it too), the faction shops' keepers (`TradeSystem.FactionShopOf`) and the sleepers in each faction's buildings are grouped once per
+publish instead of tested for every faction, and a faction's hostile row is kept while the relations do not change (`FactionViewCache.HostileRowOf`).
+**Seat parts**: each seat's facts, trade and views are made one after the other (the talk facts are the one step that must be serial), then the fills of
+every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
+out, on one worker, as the publish's own fills of one character are). **Observed** (a local probe on the fixture save with 20 seats, 300 ticks, comparing against
+`ReferenceCharactersFor` and the per-faction functions): the one-pass census, the singled-out faction characters and every singled-out seat character equal
+the one-at-a-time results, in 1,365 comparisons, and a deliberately flipped `Selected` flag in the batch is reported.
+
 A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top; `World.Snapshot` is still the
 first player's view. `IDialogueSource` and `ITradeSource` gained seat-taking members (default: seat 0's only; `DialogueSystem` and `TradeSystem`
 answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its views are Host). The character trading window and the dialogue
@@ -747,15 +758,16 @@ and the global stream, allocating 505 KB. A keyframe is 3,945 bytes per characte
 1.43 MB at Brotli quality 3 (quality 1: 1.63 MB in 23 ms; quality 5: 1.22 MB in 113 ms). A delta is 42 bytes per character per send; per send the zone deltas are 90 KB for all zones (with the
 spatial lists), the global stream 166 bytes and the overlays of all factions and seats 3.3 KB. A client with a 3x3 view is sent 10.9 KB per frame averaged over the run, its first frame 539 KB raw
 (about 120 KB packed). With 10,000 more characters in the seats' squads (12,200 characters): encode 114 ms per send, zone deltas 593 KB, overlays 749 KB, a client's frame 757 KB; the characters'
-own units dominate there.
+own units dominate there. With the parts of every seat made fresh in each send (`Encode(world, previous, seats)`, the capture included, the probe's ENCODE mode on a machine with a load of under 10): 4.7 ms and 989 KB per send
+at 20 players, 11-33 ms and 3.0-3.2 MB at 100 players (2,841 characters, 358 zones; the load moves the time, not the allocation).
 
-**Under the hub** (**Observed**: `--server --listen` on the fixture save, `--no-gpu --low-end`, bots `--connect --bots n` in another process on the same machine with a load of 17, 100 s runs,
-the figures after 30 s; bytes as sent, packed): 20 bots 21.9 KB/s a client (438 KB/s in all), the hub's encode 3.5 ms a send on the tick thread, a client's first frame at most 48 KB; 100 bots
-31 KB/s a client in the first run and 41 KB/s in the second (3.1 and 4.1 MB/s in all; the second run had 8 MB of events in 100 s from characters fighting, the first none), the largest first frame
-126 KB, encode 26-55 ms a send on the tick thread, the world tick 12-29 ms. Events: with the bots asking for sounds, blood, sparks, floaters and notices, the 100 bots of the second run decoded
-328,000 events with 0 frames failed (the 20-bot runs and the first 100-bot run saw none). The tick thread runs the whole encode: the faction and seat parts (`FactionOf`, `SeatOf`, 0.11 and
-0.15 ms each at 20 players in the probe) read the live world, the character units read the snapshot ring (an object is valid until two more publishes), and the zone and overlay streams are
-written in parallel on the world's worker threads but joined before the encode returns. The keyframes' and deltas' packing and the frames' building run on the fan-out threads.
+**Under the hub** (**Observed**: `--server --listen` on the fixture save, `--no-gpu --low-end --texture-quality 4`, bots `--connect --bots n` in another process on the same machine, 120 s runs,
+the figures after 60 s; bytes as sent, packed; the wall times swing with the machine's load, 5 in the figures given and 15-28 in the slower runs noted). The tick thread pays the capture: 1.1 ms a send
+at 20 bots and 3.8 ms at 100 bots (6-13 ms with the machine busy), the world tick 4.2 and 6.4 ms; the encode with its fan-out runs on a worker in 1.4 ms (20 bots) and 2.9 ms (100 bots; up to
+14 ms busy), with at most 4 sends in 700-1,100 skipped (a send still encoding when the next is due) and none abandoned. A client receives 22 KB/s at 20 bots and 43 KB/s at 100 (the bots subscribe
+to a 3x3 view of their squad's zone; fights add events). The capture's steady cost at 100 bots is about 20 ms of CPU for the seats' HUD members (the selected characters' skills, stats,
+inventory, verbs and talk facts, read from the live world), spread over the world's workers, and a few ms serial for the faction views, mostly the research view each faction rebuilds once a second
+(its first build is staggered across ticks on a server world). Events: with the bots asking for sounds, blood, sparks, floaters and notices, 100 bots decoded 328,000 events with 0 frames failed.
 
 **Tests** (**Verified**: each fails when the code it guards is broken). `SnapshotCodecTests` reads the zones, overlays and global stream through a keyframe and through deltas for
 two seats across 90 ticks, and `ReplicaEqualityTests` compares each seat's replica with `FullFor` member by member (with the quantisation's tolerances) across a zone change and a
@@ -793,9 +805,11 @@ and clears its `ViewPosition` unless another connection holds the seat. A factio
 (`OfflineSleepers`, `PlayerRoster.PresentSeatsOf`), and a reconnect clears `Away`, which wakes it at the next population check.
 
 **Send** (`HubSender`, `FanOut`). The host calls `ReplicationHub.Frame(world)` once per loop frame after the world's ticks, on the thread that ticks the world. When the published tick is
-`ServerScaling.SendTicks` (default 2: 15 Hz at the 30 Hz tick; `--send-ticks`) or more past the last send, the hub encodes (`ReplicationSend.Encode(world, previous, seats)`, serial, on the tick thread; the
-overlays are asked for the seats in play only) and hands the fan-out to a worker; a send that falls due while the last fan-out still runs is skipped (the next encode is against the last send made).
-The collector's streams are set here too: `HubSender` sets `WorldEventCollector.Wanted` to the or of the active clients' `WantedStreams` (their seat interest messages; none with no client), and after a send's encode
+`ServerScaling.SendTicks` (default 2: 15 Hz at the 30 Hz tick; `--send-ticks`) or more past the last send, the hub takes the capture of the publish on the tick thread
+(`ReplicationCapture.Take`, "Capture and encode" below; the seats in play only) and hands its encode and fan-out to a worker as one job; a send that falls due while the last job still runs is
+skipped (the next send is made against the last one that was). The tick thread takes the finished send over at its next frame (`HubSender.Collect`), so the hub's `Epoch` and the last send it
+resends are the last finished one's.
+The collector's streams are set here too: `HubSender` sets `WorldEventCollector.Wanted` to the or of the active clients' `WantedStreams` (their seat interest messages; none with no client), and after a send's capture
 `Seal()`s the collector's events (on the tick thread, once per send made, not for a resend) and hands them to the fan-out; `ReplicationHub.Frame` makes the world's collector when it has none
 (a load makes a new world) and sets its `Assets` from `ReplicationHub.SoundAssets` (the game gives it `Meitou.Modding.ModSoundAssets` over the loaded code mods).
 A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the send's segments and queues it:
@@ -811,11 +825,25 @@ A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the s
   limit. A `TrySend` that refuses has the same effect, as has a `Resync` message. While the world's tick has not moved (paused), a client that needs a restart gets the last send's keyframes (a paused world's own republish is sent as a new epoch, see "Replica session"); one seated
   after that send waits for the next.
 The send must not touch the world once `Encode` returns: its lazy keyframes are built by the workers while the world ticks on, and `Resend` asks an older send again.
+
+**Capture and encode** (**Engine**; `ReplicationCapture`, `ReplicationSend.Encode(capture, previous, newEpoch, parallelFor)`). What the tick thread does for a send is its capture: the
+`ReplicationParts` of the last publish with their lazy parts made (`Freeze`: the characters by zone, the public machines, their sites and zones), the part of each faction and seat in play, the stealth
+masks (`StealthMasks.Find` reads the sneakers' watcher lists), the sneakers each faction may see (copies) and the zones round each faction's characters. The encode reads nothing of the world after
+it: the zone, spatial, global and overlay streams, their deltas against the send before and the tables are made from the capture by the job on a worker, through the thread pool on at most
+`HubSettings.EncodeThreads` threads (default half the processors, 1 to 4), beside the next ticks. What the encode reads that a tick changes is the snapshot ring's character objects: a buffer of the ring
+is refilled by the fourth publish after its own (docs/simulation.md "Snapshots"), while `World.PublishSerial` still counts the third, so the job checks `ReplicationCapture.IsIntact` (the counter at
+most 2 past the capture's) before it starts and after its last read, and abandons the send otherwise (`HubStats.Abandoned`; the next send is made against the last good one and carries the abandoned send's events too: `WorldEventCollector.Reopen`
+rewinds the seal, within the log's 1024 ticks). The faction and seat parts are the capture's own objects (copies of the characters, views made for the send), and the lists the snapshot's world members hold are replaced when
+they change, never changed in place, as the render thread's reading of the same snapshot needs. One job is in flight at a time (capture to fan-out): the encode shares the string and clip tables and
+the streams' state with the send before. `ReplicationSend.Encode(world, previous, seats, newEpoch)` is the capture and the encode on the calling thread (the world's workers share the encode);
+the tests and the probe use it, so they run the hub's code. **Observed** (a local probe: capture on the tick thread after every second tick, the encode on another thread while the next ticks
+run, seats changing their pointed, inspected and selected characters, 8 replicas compared with `FullFor` taken at the capture; 20 and 100 seats, 200 ticks): 736 and 744 comparisons, 0 mismatches,
+one send abandoned in each run.
 **Verified** (a headless world loaded from a mid-game save, an in-process client with `MaxQueuedBytes` 3 KB that stopped reading for 80 ticks): 31 of the sends were dropped for it, and once it read
 again its replica applied every frame (0 failed) and followed the server's tick; a disconnect set `Away` and cleared the view and a reconnect with the same player id got the same seat; a second
 player got seat 2; a command of its own faction went through the gate and a `DebugSpawn` was refused.
 
-**Stats** (`HubStats`): encode, fan-out wall and work (frame building summed over the threads), and pump times on the tick thread; sends, skipped sends, frames, dropped frames; commands taken and
+**Stats** (`HubStats`): the capture's time on the tick thread, the encode's wall time on its worker, the fan-out's wall and work (frame building summed over the threads), and the pump's time on the tick thread; sends, skipped sends, abandoned sends, frames, dropped frames; commands taken and
 refused; the event bytes queued and the largest frame queued since the last line (a client's first frame); for each client its seat, KB/s the socket took, queued bytes and restarts. The game logs
 one line every 10 s with the world's tick time.
 

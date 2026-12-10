@@ -4,13 +4,14 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// The hub's send side, on the tick thread (docs/replication.md "Transport and fan-out"): once in <see cref="ServerScaling.SendTicks"/> ticks it
-/// encodes the world's last publish (<see cref="ReplicationSend.Encode"/>, serial) and hands the fan-out to a worker. Only one send's fan-out runs
-/// at a time: a send that falls due while the last one is still being fanned out is not made (the next encode is made against the last one that
-/// was, so the deltas stay valid for every client that got it). A send keeps nothing of the world (<see cref="ReplicationSend"/>), so its fan-out
-/// may run while the world ticks on, and its keyframes can still be asked for later (<see cref="Resend"/>).
+/// The hub's send side (docs/replication.md "Transport and fan-out"): once in <see cref="ServerScaling.SendTicks"/> ticks it takes what the world's
+/// last publish holds for the clients on the tick thread (<see cref="ReplicationCapture"/>) and hands the encode and the fan-out to a worker, so the
+/// world ticks on beside them. Only one send is in flight at a time: a send that falls due while the last one is still being encoded or fanned out
+/// is not made (the next encode is made against the last one that was, so the deltas stay valid for every client that got it), and neither is one
+/// whose capture the snapshot ring overwrote before the encode ended (<see cref="ReplicationCapture.IsIntact"/>). A send keeps nothing of the world
+/// (<see cref="ReplicationSend"/>), and its keyframes can still be asked for later (<see cref="Resend"/>).
 /// </summary>
-sealed class HubSender(HubStats stats, FanOut fanOut)
+sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
 {
     /// <summary>
     /// The last send encoded: the base the next one's deltas are made against.
@@ -38,12 +39,30 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     const int PausedSendMs = 200;
 
     /// <summary>
-    /// The fan-out in flight (completed when none is).
+    /// The send in flight, its encode and fan-out (completed when none is).
     /// </summary>
     Task _running = Task.CompletedTask;
 
     /// <summary>
-    /// How many encodes failed (the log line is written for the first and every hundredth).
+    /// What the last send job reports to the tick thread, which takes it at its next frame (<see cref="Collect"/>); null when taken.
+    /// </summary>
+    Finished? _finished;
+
+    /// <summary>
+    /// How a send job ended, for the tick thread to take over the job's send: the encoded <paramref name="Send"/>, or null when it was abandoned
+    /// or failed, in which case the last send, its tick and its snapshot stand as they were (<paramref name="Tick"/> and <paramref name="Snapshot"/>
+    /// are then theirs) and the events it sealed go with the next send (<paramref name="Events"/>: the collector and where its seal started).
+    /// </summary>
+    sealed record Finished(ReplicationSend? Send, long? Tick, WorldSnapshot? Snapshot, (WorldEventCollector Collector, long From)? Events = null);
+
+    /// <summary>
+    /// How the encode's independent parts run beside the world's ticks: on the thread pool, on at most <see cref="HubSettings.EncodeThreads"/>
+    /// threads.
+    /// </summary>
+    readonly ParallelOptions _encodeOptions = new() { MaxDegreeOfParallelism = Math.Max(1, settings.EncodeThreads) };
+
+    /// <summary>
+    /// How many captures or encodes failed (the log line is written for the first and every hundredth).
     /// </summary>
     int _failures;
 
@@ -59,7 +78,21 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     public void Settle()
     {
         _running.Wait();
+        Collect();
         (_previousTick, _previousSnapshot) = (null, null);
+    }
+
+    /// <summary>
+    /// Takes over the send the last job made (tick thread, once per frame, before anything reads <see cref="Epoch"/> or the last send).
+    /// </summary>
+    public void Collect()
+    {
+        if (!_running.IsCompleted || Interlocked.Exchange(ref _finished, null) is not { } done) return;
+
+        if (done.Send is { } send) _previous = send;
+        else (_previousTick, _previousSnapshot) = (done.Tick, done.Snapshot);
+
+        if (done.Events is { } events) events.Collector.Reopen(events.From);
     }
 
     /// <summary>
@@ -68,6 +101,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     /// </summary>
     public void Publish(World world, IReadOnlyList<HubClient> clients, int sendTicks)
     {
+        Collect();
         var active = clients.Where(c => c.Phase == ClientPhase.Active).ToArray();
         CollectWanted(world, active);
         if (active.Length == 0)
@@ -133,7 +167,8 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
         client.Seat is { } seat && send.SeatIds.Contains(seat.Id) && send.Factions.Contains(client.FactionIndex);
 
     /// <summary>
-    /// Encodes the send of <paramref name="tick"/> and starts its fan-out; none when the last fan-out is still running.
+    /// Takes the capture of the send of <paramref name="tick"/> and starts its encode and fan-out on a worker; none when the last send is still in
+    /// flight.
     /// </summary>
     void Send(World world, HubClient[] active, long tick)
     {
@@ -147,35 +182,96 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
         if (_previous is null) Array.ForEach(active, c => c.NeedsResync = true);
 
         long start = Stopwatch.GetTimestamp();
-        var send = Encode(world, active);
-        if (send is null) return;
+        if (Capture(world, active) is not { } capture) return;
 
-        stats.Encode.Add(HubStats.MsSince(start));
-        stats.CountSend();
-        (_previous, _previousTick, _previousSnapshot) = (send, tick, world.Snapshot);
+        stats.Capture.Add(HubStats.MsSince(start));
 
         // The events since the last send are sealed on the tick thread, after the publish they go with.
-        var events = world.EventCollector?.Seal();
-        _running = Task.Run(() => FanOutSafely(send, active, onlyResync: false, events));
+        var collector = world.EventCollector;
+        var events = collector?.Seal();
+        (WorldEventCollector, long)? sealedEvents = collector is null ? null : (collector, collector.SealedFrom);
+        var before = (_previous, _previousTick, _previousSnapshot);
+        (_previousTick, _previousSnapshot) = (tick, world.Snapshot);
+        _running = Task.Run(() => Finish(capture, before, active, events, sealedEvents));
     }
 
     /// <summary>
-    /// The encode of the world's last publish against the last send, with the overlays of the seats in play; null when it failed (logged; the
-    /// clients get the next send as a delta against the last good one).
+    /// The capture of the world's last publish with the parts of the seats in play; null when it failed (logged; the clients get the next send as a
+    /// delta against the last good one).
     /// </summary>
-    ReplicationSend? Encode(World world, HubClient[] active)
+    ReplicationCapture? Capture(World world, HubClient[] active)
     {
         try
         {
-            var seats = active.Select(c => c.Seat!.Id).ToList();
-            return ReplicationSend.Encode(world, _previous, seats, newEpoch: false);
+            return ReplicationCapture.Take(world, active.Select(c => c.Seat!.Id).ToList());
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            if (_failures++ % 100 == 0) Console.Error.WriteLine($"hub       encode failed ({_failures}): {e}");
-
+            LogFailure("capture failed", e);
             return null;
         }
+    }
+
+    /// <summary>
+    /// The worker's part of a send: encodes <paramref name="capture"/> against the last send and fans it out, then reports to the tick thread. A
+    /// send whose capture the ring overwrote meanwhile, or whose encode failed, is not fanned out and leaves the last send as it was.
+    /// </summary>
+    void Finish(ReplicationCapture capture, (ReplicationSend?, long?, WorldSnapshot?) before, HubClient[] active, WorldEventSend? events,
+        (WorldEventCollector, long)? sealedEvents)
+    {
+        var send = EncodeIntact(capture, before.Item1);
+        _finished = send is null ? new Finished(null, before.Item2, before.Item3, sealedEvents) : new Finished(send, null, null);
+        if (send is null) return;
+
+        stats.CountSend();
+        FanOutSafely(send, active, onlyResync: false, events);
+    }
+
+    /// <summary>
+    /// The encode of <paramref name="capture"/> against <paramref name="previous"/>, on this thread and the pool; null when it failed (logged) or the
+    /// ring refilled the captured characters before it ended (counted).
+    /// </summary>
+    ReplicationSend? EncodeIntact(ReplicationCapture capture, ReplicationSend? previous)
+    {
+        long start = Stopwatch.GetTimestamp();
+
+        try
+        {
+            if (!capture.IsIntact) return Abandon();
+
+            var send = ReplicationSend.Encode(capture, previous, newEpoch: false, ParallelFor);
+            if (!capture.IsIntact) return Abandon();
+
+            stats.Encode.Add(HubStats.MsSince(start));
+            return send;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            LogFailure("encode failed", e);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Counts a send abandoned because the ring overwrote its capture.
+    /// </summary>
+    ReplicationSend? Abandon()
+    {
+        stats.CountAbandoned();
+        return null;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> for 0..<paramref name="count"/>-1 on the thread pool.
+    /// </summary>
+    void ParallelFor(int count, Action<int> body) => Parallel.For(0, count, _encodeOptions, body);
+
+    /// <summary>
+    /// Logs a failure of the send for the first time and every hundredth.
+    /// </summary>
+    void LogFailure(string what, Exception e)
+    {
+        if (Interlocked.Increment(ref _failures) % 100 == 1) Console.Error.WriteLine($"hub       {what} ({_failures}): {e}");
     }
 
     /// <summary>

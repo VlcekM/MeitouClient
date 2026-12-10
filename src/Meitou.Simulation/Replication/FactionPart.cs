@@ -49,17 +49,18 @@ public sealed class FactionPart
     public IReadOnlyList<bool> HostileRow { get; }
 
     /// <summary>
-    /// The faction part of <paramref name="faction"/>.
+    /// The faction part of <paramref name="faction"/>, <paramref name="hostileToAll"/> and <paramref name="hostileRow"/> from the world's relations
+    /// (<see cref="World.HostileRowOf"/>; an empty row when every faction is hostile).
     /// </summary>
-    internal FactionPart(PlayerFaction faction, WorldSnapshot views, IReadOnlyList<CharacterSnapshot> characters, FactionRelations? relations,
-        IReadOnlyList<MachineSnapshot> machines)
+    internal FactionPart(PlayerFaction faction, WorldSnapshot views, IReadOnlyList<CharacterSnapshot> characters, bool hostileToAll,
+        IReadOnlyList<bool> hostileRow, IReadOnlyList<MachineSnapshot> machines)
     {
         Machines = machines;
         Faction = faction;
         Views = views;
         Characters = characters;
-        HostileToAll = relations is null || faction.Index < 0;
-        HostileRow = HostileToAll ? [] : [.. Enumerable.Range(0, relations!.Total).Select(f => relations.IsHostile(faction.Index, f))];
+        HostileToAll = hostileToAll;
+        HostileRow = hostileRow;
     }
 
     /// <summary>

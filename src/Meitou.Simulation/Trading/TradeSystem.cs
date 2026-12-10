@@ -1292,8 +1292,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// <see cref="FactionShopOpen(World, Squad)"/> for the faction <paramref name="played"/> (a seat's own, in a trade).
     /// </summary>
-    static bool FactionShopOpen(Squad squad, PlayerFaction played) =>
-        squad is { Shop: not null, Independent: true, OwnPurse: true, Dead: false } && squad.Faction >= 0 && squad.Faction == played.Index;
+    static bool FactionShopOpen(Squad squad, PlayerFaction played) => IsShopOpen(squad) && squad.Faction == played.Index;
 
     /// <summary>
     /// Whether the character in <paramref name="slot"/> offers Trade as a shopkeeper of the player's faction: a player character, alive, not held in
@@ -1306,8 +1305,27 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <see cref="KeepsFactionShop(World, int)"/> for the shops open to <paramref name="played"/> (a seat's faction).
     /// </summary>
     public static bool KeepsFactionShop(World world, int slot, PlayerFaction played) =>
-        world.Characters.Cold(slot) is { IsPlayer: true, IsImprisoned: false, InCombat: false, SquadId: >= 0, Medical: not { Dead: true } } cold
-        && !Carrying.CarrySystem.Asleep(world.Characters, slot) && world.Squads.Find(cold.SquadId) is { } squad && FactionShopOpen(squad, played);
+        FactionShopOf(world, slot) is >= 0 and var shop && shop == played.Index;
+
+    /// <summary>
+    /// The faction whose players the character in <paramref name="slot"/> keeps a faction shop for
+    /// (<see cref="KeepsFactionShop(World, int, PlayerFaction)"/> is true for that faction only); -1 when it keeps none.
+    /// </summary>
+    public static int FactionShopOf(World world, int slot)
+    {
+        var table = world.Characters;
+        if (table.Cold(slot) is not { IsPlayer: true, IsImprisoned: false, InCombat: false, SquadId: >= 0, Medical: not { Dead: true } } cold)
+            return -1;
+
+        if (Carrying.CarrySystem.Asleep(table, slot) || world.Squads.Find(cold.SquadId) is not { } squad) return -1;
+
+        return IsShopOpen(squad) ? squad.Faction : -1;
+    }
+
+    /// <summary>
+    /// Whether a squad keeps a faction shop open to its own faction's players (<see cref="FactionShopOpen(World, Squad)"/>'s test, whoever plays).
+    /// </summary>
+    static bool IsShopOpen(Squad squad) => squad is { Shop: not null, Independent: true, OwnPurse: true, Dead: false } && squad.Faction >= 0;
 
     /// <summary>
     /// Gives a squad of the player's faction a shop or ends it (<see cref="SetSquadShop"/>), noting the mod that set it; another mod's shop is left

@@ -75,7 +75,7 @@ public sealed class ReplicationHub : IDisposable
         Stats = new HubStats();
         _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies);
         _joiner = new SeatJoiner(_settings, _replies);
-        _sender = new HubSender(Stats, new FanOut(_settings, Stats));
+        _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
 
     /// <summary>
@@ -121,6 +121,7 @@ public sealed class ReplicationHub : IDisposable
         long start = Stopwatch.GetTimestamp();
         if (!ReferenceEquals(world, _world)) NewWorld(world);
 
+        _sender.Collect();
         EnsureCollector(world);
         _inbound.Accept(_listener, _clients);
         _inbound.Receive(world, _clients);

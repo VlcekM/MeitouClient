@@ -137,15 +137,30 @@ public sealed class WorldEventCollector
     long _sealed;
 
     /// <summary>
+    /// The log entry the last <see cref="Seal"/> started from: a send that is then not made hands it to <see cref="Reopen"/>.
+    /// </summary>
+    public long SealedFrom { get; private set; }
+
+    /// <summary>
     /// Serial, after the publish a send is made from: the events of every tick since the previous send (what was posted between ticks too),
     /// for the clients' segments (<see cref="WorldEventSend.Segment"/>).
     /// </summary>
     public WorldEventSend Seal()
     {
         Sweep();
+        SealedFrom = _sealed;
         var ticks = Log.Since(_sealed, out _sealed);
         var events = ticks.SelectMany(t => t.Events).ToArray();
         return new WorldEventSend(World.Tick, events, Assets);
+    }
+
+    /// <summary>
+    /// Serial: the next <see cref="Seal"/> takes again the events of the seal that started at <paramref name="from"/> (<see cref="SealedFrom"/>), for a
+    /// send that was abandoned; what the log no longer holds is lost.
+    /// </summary>
+    public void Reopen(long from)
+    {
+        if (from < _sealed) _sealed = from;
     }
 
     #endregion

@@ -87,7 +87,7 @@ public sealed class ReplicationSend
     readonly WeakReference<World> _world;
 
     /// <summary>
-    /// A send of the pieces <see cref="Encode(World, ReplicationSend?, IReadOnlyCollection{int}?, bool)"/> made.
+    /// A send of the pieces <see cref="Encode(ReplicationCapture, ReplicationSend?, bool, Action{int, Action{int}})"/> made.
     /// </summary>
     ReplicationSend(long tick, int epoch, WeakReference<World> world, WireTables tables, Dictionary<int, ZoneStream> zones, StreamState global,
         (int, int) counts, Dictionary<int, StreamState> factions, Dictionary<int, StreamState> seats, SpatialLists spatial, long publishSerial, Dictionary<int, int[]> ownZones)
@@ -223,41 +223,53 @@ public sealed class ReplicationSend
     /// <summary>
     /// <see cref="Encode(World, ReplicationSend?)"/> with overlays for <paramref name="seats"/> only (null: every seat but the host's), and a new
     /// epoch when <paramref name="newEpoch"/> (a load the send cannot tell by itself). A send of another world, or of a later tick, starts a new epoch.
+    /// The capture and the encode both run on the calling thread (the world's workers share the encode).
     /// </summary>
-    public static ReplicationSend Encode(World world, ReplicationSend? previous, IReadOnlyCollection<int>? seats, bool newEpoch)
+    public static ReplicationSend Encode(World world, ReplicationSend? previous, IReadOnlyCollection<int>? seats, bool newEpoch) =>
+        Encode(ReplicationCapture.Take(world, seats), previous, newEpoch, world.ParallelFor);
+
+    /// <summary>
+    /// Encodes <paramref name="capture"/> as <see cref="Encode(World, ReplicationSend?, IReadOnlyCollection{int}?, bool)"/> does, from nothing but
+    /// the capture: may run on any thread beside the world's ticks while <see cref="ReplicationCapture.IsIntact"/> holds. The parts of the work that
+    /// are independent run through <paramref name="parallelFor"/> (a count and the body for each index).
+    /// </summary>
+    internal static ReplicationSend Encode(ReplicationCapture capture, ReplicationSend? previous, bool newEpoch, Action<int, Action<int>> parallelFor)
     {
-        var parts = world.PublishedParts;
-        bool continues = !newEpoch && Continues(previous, world, parts.Tick);
+        var parts = capture.Parts;
+        var worldRef = capture.WorldRef;
+        bool continues = !newEpoch && Continues(previous, worldRef, parts.Tick);
         var before = continues ? previous : null;
         var tables = before?._tables ?? new WireTables();
-        var masks = StealthMasks.Find(parts);
 
         var spatial = SpatialLists.Encode(parts, before?._spatial);
-        var zones = EncodeZones(world, parts, masks, spatial, tables, before);
-        var (factions, seatStates) = EncodeOverlays(world, parts, masks, tables, before, seats);
+        var zones = EncodeZones(capture, spatial, tables, before, parallelFor);
+        var (factions, seatStates) = EncodeOverlays(capture, tables, before, parallelFor);
 
         // The tables are final once every stream that names an entry is encoded, and the global stream carries their new entries.
         var counts = (tables.StringCount, tables.ClipCount);
         var global = StreamEncoders.Global(parts, tables, before?._global, before?._counts ?? (WireTables.SeedStrings, 0), counts);
 
         int epoch = previous is null ? 1 : previous.Epoch + (continues ? 0 : 1);
-        return new ReplicationSend(parts.Tick, epoch, new WeakReference<World>(world), tables, zones, global, counts, factions, seatStates, spatial,
-            parts.PublishSerial, ZonesAroundFactions(world, parts, seats));
+        return new ReplicationSend(parts.Tick, epoch, worldRef, tables, zones, global, counts, factions, seatStates, spatial,
+            parts.PublishSerial, capture.OwnZones);
     }
 
     /// <summary>
-    /// Whether a send of <paramref name="world"/> at <paramref name="tick"/> goes on from <paramref name="previous"/>: the same world, an earlier tick.
+    /// Whether a send of the world <paramref name="world"/> at <paramref name="tick"/> goes on from <paramref name="previous"/>: the same world, an
+    /// earlier tick.
     /// </summary>
-    static bool Continues(ReplicationSend? previous, World world, long tick) =>
-        previous is not null && previous._world.TryGetTarget(out var was) && ReferenceEquals(was, world) && previous.Tick < tick;
+    static bool Continues(ReplicationSend? previous, WeakReference<World> world, long tick) =>
+        previous is not null && previous._world.TryGetTarget(out var was) && world.TryGetTarget(out var now) && ReferenceEquals(was, now)
+            && previous.Tick < tick;
 
     /// <summary>
     /// The zone streams: every zone with a public character or a spatial element now or in the send before, encoded in parallel.
     /// </summary>
-    static Dictionary<int, ZoneStream> EncodeZones(World world, ReplicationParts parts, StealthMasks masks, SpatialLists spatial, WireTables tables,
-        ReplicationSend? before)
+    static Dictionary<int, ZoneStream> EncodeZones(ReplicationCapture capture, SpatialLists spatial, WireTables tables, ReplicationSend? before,
+        Action<int, Action<int>> parallelFor)
     {
-        var current = ZoneLists(parts, masks);
+        var parts = capture.Parts;
+        var current = ZoneLists(parts, capture.Masks);
         var keys = current.Keys.ToHashSet();
         keys.UnionWith(spatial.ByZone.Keys);
         if (before is not null) keys.UnionWith(before._zones.Where(static z => z.Value.HasContent).Select(static z => z.Key));
@@ -266,7 +278,7 @@ public sealed class ReplicationSend
         var order = keys.ToArray();
         var streams = new ZoneStream[order.Length];
 
-        world.ParallelFor(order.Length, i =>
+        parallelFor(order.Length, i =>
         {
             var previous = before is not null && before._zones.TryGetValue(order[i], out var held) ? held : null;
             var characters = current.GetValueOrDefault(order[i]) ?? [];
@@ -302,79 +314,33 @@ public sealed class ReplicationSend
     /// <summary>
     /// The overlays of the factions the seats play and of the seats.
     /// </summary>
-    static (Dictionary<int, StreamState>, Dictionary<int, StreamState>) EncodeOverlays(World world, ReplicationParts parts, StealthMasks masks,
-        WireTables tables, ReplicationSend? before, IReadOnlyCollection<int>? wanted)
+    static (Dictionary<int, StreamState>, Dictionary<int, StreamState>) EncodeOverlays(ReplicationCapture capture, WireTables tables,
+        ReplicationSend? before, Action<int, Action<int>> parallelFor)
     {
-        var seats = SeatsOf(world, wanted);
-        var factionParts = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToDictionary(static f => f.Index, parts.FactionOf);
-        var seatParts = seats.ToDictionary(static s => s.Id, parts.SeatOf);
-        var revealed = factionParts.Keys.ToDictionary(static f => f, f => Revealed(masks, f));
-
-        var factionKeys = factionParts.Keys.ToArray();
-        var seatKeys = seatParts.Keys.ToArray();
+        var parts = capture.Parts;
+        var factionKeys = capture.Factions.Keys.ToArray();
+        var seatKeys = capture.Seats.Keys.ToArray();
         var factionStates = new StreamState[factionKeys.Length];
         var seatStates = new StreamState[seatKeys.Length];
 
-        world.ParallelFor(factionKeys.Length + seatKeys.Length, i =>
+        parallelFor(factionKeys.Length + seatKeys.Length, i =>
         {
             if (i < factionKeys.Length)
             {
                 int faction = factionKeys[i];
-                factionStates[i] = StreamEncoders.Faction(factionParts[faction], tables, revealed[faction], before?._factions.GetValueOrDefault(faction));
+                var held = before?._factions.GetValueOrDefault(faction);
+                factionStates[i] = StreamEncoders.Faction(capture.Factions[faction], tables, capture.Revealed[faction], held);
             }
             else
             {
                 int index = i - factionKeys.Length;
                 int seat = seatKeys[index];
-                seatStates[index] = StreamEncoders.Seat(seatParts[seat], parts, tables, before?._seats.GetValueOrDefault(seat));
+                seatStates[index] = StreamEncoders.Seat(capture.Seats[seat], parts, tables, before?._seats.GetValueOrDefault(seat));
             }
         });
 
         return (Enumerable.Range(0, factionKeys.Length).ToDictionary(i => factionKeys[i], i => factionStates[i]),
             Enumerable.Range(0, seatKeys.Length).ToDictionary(i => seatKeys[i], i => seatStates[i]));
-    }
-
-    /// <summary>
-    /// The seats an overlay is made for: <paramref name="wanted"/> (null: every seat but the host's).
-    /// </summary>
-    static List<PlayerSeat> SeatsOf(World world, IReadOnlyCollection<int>? wanted) =>
-        world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
-
-    /// <summary>
-    /// For each faction the seats play, the keys of the zones round its characters (the 3 x 3 block of each zone one of its squads' members stands in):
-    /// what a client of the faction is sent besides the zones round its camera.
-    /// </summary>
-    static Dictionary<int, int[]> ZonesAroundFactions(World world, ReplicationParts parts, IReadOnlyCollection<int>? wanted)
-    {
-        var own = new Dictionary<int, int[]>();
-
-        foreach (var faction in SeatsOf(world, wanted).Select(static s => s.Faction).DistinctBy(static f => f.Index))
-        {
-            var centres = new HashSet<int>();
-            foreach (var squad in parts.FactionOf(faction).Views.PlayerSquads)
-            {
-                foreach (var member in squad.Members)
-                {
-                    if (parts.Character(member.Slot) is { } c) centres.Add(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
-                }
-            }
-
-            own[faction.Index] = [.. centres.SelectMany(ZoneKeys.Around).Distinct()];
-        }
-
-        return own;
-    }
-
-    /// <summary>
-    /// The sneakers a faction may see as public records: its side's whole, the ones only spotted without what is the sneaker's side's to know.
-    /// </summary>
-    static List<CharacterSnapshot> Revealed(StealthMasks masks, int faction)
-    {
-        var list = new List<CharacterSnapshot>();
-
-        foreach (var (character, ownSide) in masks.SeenBy(faction)) list.Add(ownSide ? character : StealthMasks.Stripped(character));
-
-        return list;
     }
 
     #endregion

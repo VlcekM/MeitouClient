@@ -73,9 +73,16 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The four buffers the publishes take in turn (<see cref="SnapshotBuffer"/>).
+    /// How many buffers the ring has: the one a publish fills is none of the shown pair and the one before it, so a publish's buffer is filled
+    /// again by the publish this many after it (<see cref="Replication.ReplicationCapture.IsIntact"/> reads the characters beside later ticks on
+    /// that).
     /// </summary>
-    readonly SnapshotBuffer[] _snapshotRing = [new(), new(), new(), new()];
+    internal const int SnapshotSets = 4;
+
+    /// <summary>
+    /// The buffers the publishes take in turn (<see cref="SnapshotBuffer"/>).
+    /// </summary>
+    readonly SnapshotBuffer[] _snapshotRing = [.. Enumerable.Range(0, SnapshotSets).Select(static _ => new SnapshotBuffer())];
 
     /// <summary>
     /// The jobs arrays the snapshots hand out, kept per slot while unchanged (<see cref="FillOrders"/>).
@@ -233,7 +240,7 @@ public sealed partial class World
         PreviousSnapshot = Snapshot;
         Snapshot = views ? SnapshotOf(list, in facts, in viewerFacts) : MotionOf(list);
         (_publishedFacts, _publishedParts) = (facts, null);
-        PublishSerial++;
+        Volatile.Write(ref _publishSerial, _publishSerial + 1);
         prof?.Part("publish views");
     }
 
@@ -460,7 +467,13 @@ public sealed partial class World
     /// The views of the faction <paramref name="faction"/> (<see cref="SnapshotBucket.Faction"/>): what its players know and own, its research and
     /// its squads. In a snapshot's other members they hold their neutral values.
     /// </summary>
-    internal WorldSnapshot FactionViewsOf(PlayerFaction faction)
+    internal WorldSnapshot FactionViewsOf(PlayerFaction faction) => FactionViewsOf(faction, FactionCensus.Of(this, [faction])[faction]);
+
+    /// <summary>
+    /// <see cref="FactionViewsOf(PlayerFaction)"/> with the squads and heads <paramref name="census"/> counted for it (made for many factions at
+    /// once).
+    /// </summary>
+    internal WorldSnapshot FactionViewsOf(PlayerFaction faction, FactionCensus census)
     {
         var population = SystemOf<PopulationSystem>()?.Data;
         var (standings, standingsRevision) = FactionViews.StandingsOf(faction, population?.Relations);
@@ -471,10 +484,10 @@ public sealed partial class World
             Camps = faction.Camps,
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
-            PlayerSquads = PublishSquads(faction),
-            IndependentSquads = PublishIndependentSquads(faction),
-            FactionHeads = SquadManagement.FactionHeads(this, faction),
-            CappedHeads = SquadManagement.CappedHeads(this, faction),
+            PlayerSquads = PublishSquads(census.LedSquads),
+            IndependentSquads = PublishIndependentSquads(census.IndependentSquads),
+            FactionHeads = census.Heads,
+            CappedHeads = census.Capped,
             UnlockedBuildings = faction.Research.Unlocked,
             OwnedTownBuildings = Fixtures.OwnedProperties(faction.Index),
             Research = _production?.ResearchView(this, faction) ?? Production.ResearchSnapshot.Empty,
@@ -487,6 +500,13 @@ public sealed partial class World
             Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
         };
     }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/>'s relation to each faction of <paramref name="relations"/> is hostile, kept while the relations do not
+    /// change.
+    /// </summary>
+    internal IReadOnlyList<bool> HostileRowOf(PlayerFaction faction, Meitou.Data.Gameplay.FactionRelations relations) =>
+        FactionViews.HostileRowOf(faction, relations);
 
     /// <summary>
     /// The views of one viewer's seat (<see cref="SnapshotBucket.Seat"/>): its windows, sessions, held item and selection's panels. In a snapshot's
@@ -580,19 +600,17 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The squads <paramref name="faction"/> leads, for <see cref="WorldSnapshot.PlayerSquads"/>.
+    /// The squads the faction leads, for <see cref="WorldSnapshot.PlayerSquads"/>.
     /// </summary>
-    SquadView[] PublishSquads(PlayerFaction faction) =>
-        [.. SquadManagement.LedSquads(this, faction)
-            .Select(s => new SquadView(s.Id, s.Name, [.. s.Members])
-                { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader })];
+    static SquadView[] PublishSquads(IEnumerable<Squad> led) =>
+        [.. led.Select(s => new SquadView(s.Id, s.Name, [.. s.Members])
+            { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader })];
 
     /// <summary>
-    /// The squads of <paramref name="faction"/> it does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>.
+    /// The squads of a faction it does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>.
     /// </summary>
-    SquadView[] PublishIndependentSquads(PlayerFaction faction) =>
-        [.. SquadManagement.PlayerSquads(this, faction).Where(s => s.Independent)
-            .Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId, Leader = s.Leader })];
+    static SquadView[] PublishIndependentSquads(IEnumerable<Squad> independent) =>
+        [.. independent.Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId, Leader = s.Leader })];
 
     #endregion
 
@@ -1092,7 +1110,12 @@ public sealed partial class World
     /// How many publishes the world has made (a counter that only goes up): the snapshot buffers of the ring are refilled every few of them, so a
     /// replication send trusts that a character object it saw again is unchanged only for publishes close together (<see cref="Replication.ReplicationSend"/>).
     /// </summary>
-    public long PublishSerial { get; private set; }
+    public long PublishSerial => Volatile.Read(ref _publishSerial);
+
+    /// <summary>
+    /// <see cref="PublishSerial"/>'s count (written by the tick thread only; a send being encoded beside the ticks reads it).
+    /// </summary>
+    long _publishSerial;
 
     /// <summary>
     /// What the last publish found that every viewer's fills share (<see cref="PublishedParts"/> fills the viewers' characters from it).

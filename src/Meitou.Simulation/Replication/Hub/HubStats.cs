@@ -104,6 +104,11 @@ public sealed class HubStats
     long _skippedBusy;
 
     /// <summary>
+    /// Sends abandoned.
+    /// </summary>
+    long _abandoned;
+
+    /// <summary>
     /// Frames queued.
     /// </summary>
     long _framesSent;
@@ -134,7 +139,13 @@ public sealed class HubStats
     long _largestFrame;
 
     /// <summary>
-    /// The time <see cref="ReplicationSend.Encode"/> took on the tick thread.
+    /// The time the capture of a send took on the tick thread (<see cref="ReplicationCapture.Take"/>).
+    /// </summary>
+    public Timing Capture { get; } = new();
+
+    /// <summary>
+    /// The wall time of a send's encode on a worker, beside the world's ticks
+    /// (<see cref="ReplicationSend.Encode(ReplicationCapture, ReplicationSend?, bool, Action{int, Action{int}})"/>).
     /// </summary>
     public Timing Encode { get; } = new();
 
@@ -169,9 +180,14 @@ public sealed class HubStats
     public long Sends => Interlocked.Read(ref _sends);
 
     /// <summary>
-    /// Sends not made because the last send's fan-out was still running.
+    /// Sends not made because the last send was still being encoded or fanned out.
     /// </summary>
     public long SkippedBusy => Interlocked.Read(ref _skippedBusy);
+
+    /// <summary>
+    /// Sends dropped after their capture because the snapshot ring overwrote the captured characters before the encode ended.
+    /// </summary>
+    public long Abandoned => Interlocked.Read(ref _abandoned);
 
     /// <summary>
     /// Frames queued to clients.
@@ -219,6 +235,11 @@ public sealed class HubStats
     internal void CountSkippedBusy() => Interlocked.Increment(ref _skippedBusy);
 
     /// <summary>
+    /// Counts a send abandoned for an overwritten capture.
+    /// </summary>
+    internal void CountAbandoned() => Interlocked.Increment(ref _abandoned);
+
+    /// <summary>
     /// Counts a frame of <paramref name="bytes"/> queued.
     /// </summary>
     internal void CountFrameSent(int bytes)
@@ -258,8 +279,10 @@ public sealed class HubStats
         double worst = PerClient.Count == 0 ? 0 : PerClient.Max(c => c.BytesPerSecond);
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"hub  {Clients} clients, {BytesPerSecond / 1024:0.0} KB/s total, {perClient / 1024:0.0} KB/s a client (worst {worst / 1024:0.0}); "
-            + $"encode {Encode.Mean:0.00} ms (max {Encode.TakeMax():0.0}), fan-out wall {FanOutWall.Mean:0.00} (max {FanOutWall.TakeMax():0.0}) "
-            + $"work {FanOutWork.Mean:0.00} ms, pump {Pump.Mean:0.00} (max {Pump.TakeMax():0.0}); {Sends} sends, {SkippedBusy} skipped, "
+            + $"capture {Capture.Mean:0.00} ms (max {Capture.TakeMax():0.0}), encode {Encode.Mean:0.00} ms (max {Encode.TakeMax():0.0}), "
+            + $"fan-out wall {FanOutWall.Mean:0.00} (max {FanOutWall.TakeMax():0.0}) "
+            + $"work {FanOutWork.Mean:0.00} ms, pump {Pump.Mean:0.00} (max {Pump.TakeMax():0.0}); "
+            + $"{Sends} sends, {SkippedBusy} skipped, {Abandoned} abandoned, "
             + $"{FramesSent} frames, {FramesDropped} dropped, commands {CommandsAccepted} taken {CommandsRefused} refused, "
             + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB");
     }

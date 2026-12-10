@@ -40,7 +40,9 @@ one update a frame covers frame time x speed ([game loop](game/game-loop.md#fram
 publish) into a set none of `Snapshot`, `PreviousSnapshot` and the one before them uses, so the shown pair stays untouched while ticks run ahead and publish twice. A
 paused publish and loading keep `PreviousSnapshot`'s set out of the ring with it. Contract: a published snapshot's characters stay as they are until
 two more snapshots are published; hold them across frames, not across ticks (the host's per-id index and the HUD's selection are rebuilt when the
-snapshot object changes). `WorldSnapshot` itself is new on each publish.
+snapshot object changes). `WorldSnapshot` itself is new on each publish. A set is filled again by the publish `World.SnapshotSets` (4) after its own, while
+`World.PublishSerial` still counts the one before, so a replication send reads its capture's characters beside later ticks only while the counter is at most
+`SnapshotSets - 2` past the capture's ([replication](replication.md#transport-and-fan-out), "Capture and encode").
 Its outposts, speech bubbles and projectiles are the last publish's list (never changed once published) while unchanged (**engine choice**), so the
 host's reference checks hold (the foliage towns are given again only when an outpost moves or changes hands).
 A frame's second-to-last tick publishes a motion snapshot (**engine choice**, `World.MotionOf`): its characters and projectiles are the tick's, every
