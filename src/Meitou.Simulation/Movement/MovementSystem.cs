@@ -869,6 +869,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         var next = table.Next;
         _groupSpeeds.Gather(world);
+        Paths.BeginTick(world.Settings.Server);
         _ = world.Fixtures.DoorPicks;   // the door spots and the doors by building, for the followers of a leader shut in (Think reads them)
         _ = world.Fixtures.DoorsByBuilding;
 
@@ -892,8 +893,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             float nearY = onFloor ? cold.GoalHeight : next[i].Position.Y;
             var splice = SpliceTarget(next[i], cold);
             var to = splice ?? new Vector3(next[i].Goal.X, GoalHeight(world.Walkability, next[i].Goal, nearY, onFloor), next[i].Goal.Y);
-            cold.PathRequest = Paths.Submit(new CharacterId(i, next[i].Generation), next[i].Position, to, CombatSteering.Radius(cold),
-                WaterCost.Of(cold), cold.RoadPreference);
+            cold.PathRequest = Paths.Submit(new CharacterId(i, next[i].Generation), PathOwner(world, cold), next[i].Position, to,
+                CombatSteering.Radius(cold), WaterCost.Of(cold), cold.RoadPreference);
             if (splice is null) cold.SplicePath = null;
             else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
 
@@ -903,6 +904,13 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // The synchronous service has the answers already.
         if (Paths.IsSynchronous) ApplyAnswers(world);
     }
+
+    /// <summary>
+    /// Whose turn a character's path request takes in a server's queue: its seat's number, or the shared NPC turn (a single player's world has
+    /// no turns, so it does not look).
+    /// </summary>
+    static int PathOwner(World world, CharacterCold cold) =>
+        world.Settings.Server is null ? PathService.NpcOwner : world.Players.SeatFor(cold)?.Id ?? PathService.NpcOwner;
 
     /// <summary>
     /// The height a path is asked to: the surface at the goal on the floor <paramref name="nearY"/> is on. For a goal given with its floor

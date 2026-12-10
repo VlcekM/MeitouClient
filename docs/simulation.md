@@ -119,6 +119,29 @@ slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its s
 **Engine** (not in the original): `WorldSettings.Server` (`ServerScaling`, set by `--server`) is how a dedicated server's world scales to many players.
 It is null in a single player's game, whose state hash and saves it leaves unchanged.
 
+**Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): a single player's service is one first-in-first-out queue
+per lane on 2-4 threads. A server's service queues each request under its owner (`MovementSystem.PathOwner`: the seat whose human faction the character
+belongs to, `World.Players.SeatFor`; every NPC shares one owner) and a thread takes, in this order: the next owner's short request (straight distance
+up to 1000, so a fighter's way to its target or a follower's to its slot), else (unless it is one of the short-only threads) the next owner's long one.
+The owners' turns go round in the order they first asked, one request a turn, so a seat that orders 30 characters across the continent has one long
+search running per turn, not 30 in a row; within an owner and lane the order is first-in-first-out. A seat has at most `PathRequestsPerSeatPerTick`
+(default 16) requests taken up per tick: the others wait in the seat's own queue, short ones released first, in order, at the start of the next tick
+(`PathService.BeginTick`, called by `MovementSystem.Schedule`); one a character has replaced meanwhile is dropped when its turn comes without using the
+limit, none is dropped otherwise. `PathThreads` (default half the cores, 4 to 12, never above the cores) threads take any request, and a quarter of that,
+at least one, take only short ones (`PathService.NearOnlyThreads`). The threads start at the world's first tick (`BeginTick`), when the world's settings
+are known. Determinism is the rule above, unchanged: the queue, the limit and the owners' turns only decide when a search runs, never how its answer
+enters, and a synchronous server world answers inside `Submit` with no queue, so its state hash is the same as before. **Observed** (headless probe, 12
+cores, async paths with a search made to take 5 ms + 0.03 ms a unit, ticks paced at 30 Hz, 60 clan seats of one character each and one seat given 30,
+whose 30 characters are ordered 8,000-9,000 units away at once while 4 seats order 2,500 away and 26 seats 300 away every 10 ticks for 150 ticks;
+latency is from the order to the end of the search, two runs each, old FIFO then 6+1 threads and K 16, then the old 3+1 threads with the new queue):
+a short order's median was 183 / 163 ms, p95 359 / 249 ms, max 422 / 316 ms; 133 / 132, 251 / 249, 294 / 295; 153 / 156, 282 / 259, 324 / 337. A
+2,500-unit order of another seat: FIFO answered 47 and 22 of 60, the rest replaced by the next order before a thread reached them (median 289 / 262 ms); the
+new queue answered all 60 (median 128 / 207 ms, p95 366 / 369 ms), with 3+1 threads 59 (median 345 / 327 ms). The 30 far orders took median 1.7 / 1.8 s, max
+3.0 / 3.1 s on FIFO, 0.98 s and 1.9 s on 6+1 threads, 2.7 / 3.3 s and 6.1 / 5.1 s on 3+1 threads (the other seats' searches are now done in between). With the 30
+characters ordered 800 away (the short lane itself flooded): short median 151 / 149 ms, p95 197 / 194 ms on FIFO, 112 / 110 and 153 / 154 on the new queue.
+The short orders were not starved on FIFO either (the short lane and its own thread already existed), so the gain there is small: the queue's effect is on the
+long and medium requests of the other seats.
+
 ## Threading
 
 Tick order: Inputs → Schedule → Think → Move → Act → ordered Apply → SlowWorld → Publish.
@@ -169,7 +192,7 @@ navmesh forgets a goal found unreachable after `UnreachableSeconds` (10) of game
 Determinism tests use synchronous services; the headless probes' building collision too
 (`RagdollGeometry.Synchronous`): with zones gathered on a worker, whether a zone was in by a tick depended on the machine's load, and a sight ray it
 blocks changed the look (**Observed**, #803's save, 300 + 1500 ticks: 2 runs in 48 under load ended on the hash every synchronous run gives). `PathService` runs 2-4 threads (a quarter of the cores) taking requests within 1000 units first, plus one taking only those, and drops a
-request its character replaced before a thread took it up; F12's sim rows show the requests waiting.
+request its character replaced before a thread took it up; F12's sim rows show the requests waiting. A server's service queues per owner ([server scaling](#server-scaling)).
 
 `StateHash` is ordered, includes slot/generation/free-list and hashed subsystem state, normalizes
 negative zero, and is a diagnostic rather than gameplay work. Golden scenarios must agree at
@@ -962,6 +985,10 @@ Heights use the character's (or clicked) Y to pick stacked floors; long paths ha
 A character out of the camera's view steps on twice the tick time, as the original's off-screen update time does
 ([game loop](game/game-loop.md#update-time-off-screen)); without a camera (`World.View` null) the time is the tick's.
 A walk's end is `CharacterCold.WalkEnd`: `Finished` (the path followed to its last point), `Failed` (no path, blocked past the limit, stopped at a locked door) or `None` (still walking, or another system stopped it); the AI's arrival reads it ([isAtLocation](game/ai-tasks.md#planner)).
+Path requests (`PathService`, `PathQueue`): an answer is taken in at the start of the next tick (`MovementSystem.Inputs`, by request id), and a synchronous
+service (tests, probes, duels) answers inside `Submit`, so its order never depends on a thread. Asynchronously, a request the same character has
+replaced is dropped, and the queue gives short requests (straight distance up to 1000, the near lane) to any thread before long ones, plus a thread of
+their own. A server's world serves the owners in turn within each lane ([server scaling](#server-scaling)).
 Squad followers follow the original ([squads travelling together](game/pathfinding.md#squads-travelling-together)): `Formation.Layout` gives each
 member a slot by its faction's `squad formation` (`World.FactionFormations`, RANDOM without data), kept in `Squad.FormationSlots` and rebuilt in
 `MovementSystem.Inputs` (serial) when the formation, head or members change; the draws are keyed by squad and that key. A squad mate aims at its slot
