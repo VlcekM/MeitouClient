@@ -209,12 +209,14 @@ public sealed class ReplicaAssembler
         {
             _characters.FactionHolders.Clear();
             _characters.Revealed.Clear();
+            _characters.DetailHolders.Clear();
         }
 
         if (StreamEncoders.ReadFaction(_reader, _values) is var (all, row)) _characters.SetHostile(all, row);
 
         CharSetCodec.Apply(_reader, OverlayUnits.Faction, _tables, _characters.FactionHolders);
         CharSetCodec.Apply(_reader, PublicUnits.Table, _tables, _characters.Revealed);
+        CharSetCodec.Apply(_reader, OverlayUnits.Details, _tables, _characters.DetailHolders);
 
         var machines = StreamEncoders.ReadFactionMachines(_reader, _factionMachines);
         _machinesChanged |= !ReferenceEquals(machines, _factionMachines);

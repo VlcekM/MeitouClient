@@ -37,6 +37,11 @@ sealed class StreamDecoder
     public Dictionary<CharacterId, CharacterSnapshot> FactionCharacters { get; } = [];
 
     /// <summary>
+    /// The details of the characters the faction overlay carries for its seats' selections and inspections.
+    /// </summary>
+    public Dictionary<CharacterId, CharacterSnapshot> FactionDetails { get; } = [];
+
+    /// <summary>
     /// The characters the seat overlay singles out.
     /// </summary>
     public Dictionary<CharacterId, CharacterSnapshot> SeatCharacters { get; } = [];
@@ -94,12 +99,14 @@ sealed class StreamDecoder
         {
             FactionCharacters.Clear();
             Revealed.Clear();
+            FactionDetails.Clear();
         }
 
         _reader.Reset(payload);
         Hostile = StreamEncoders.ReadFaction(_reader, Values) ?? Hostile;
         CharSetCodec.Apply(_reader, OverlayUnits.Faction, Tables, FactionCharacters);
         CharSetCodec.Apply(_reader, PublicUnits.Table, Tables, Revealed);
+        CharSetCodec.Apply(_reader, OverlayUnits.Details, Tables, FactionDetails);
         FactionMachines = StreamEncoders.ReadFactionMachines(_reader, FactionMachines);
     }
 

@@ -39,6 +39,12 @@ internal sealed class CharacterUnit
     public Func<CharacterSnapshot, byte[]>? Shared { get; init; }
 
     /// <summary>
+    /// For a unit of a collection: how a record that changes a character carries only the elements that changed (<see cref="ElementUnits"/>). Null
+    /// for the other units, which a changing record carries whole.
+    /// </summary>
+    public ElementDelta? Delta { get; init; }
+
+    /// <summary>
     /// A unit of one member, written by its generic codec.
     /// </summary>
     public static CharacterUnit Value<T>(string name, Func<CharacterSnapshot, T> get, Action<CharacterSnapshot, T> set)

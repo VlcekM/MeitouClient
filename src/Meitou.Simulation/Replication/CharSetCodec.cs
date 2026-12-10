@@ -153,7 +153,7 @@ internal static class CharSetCodec
         if (mask == 0) return false;
 
         WriteHeader(w, current.Ids[c], enter: false, mask, ref lastSlot);
-        WriteUnits(w, current, c, mask, afterStarts, afterLengths);
+        WriteChanges(w, previous, p, beforeStarts, beforeLengths, current, c, afterStarts, afterLengths, mask);
         return true;
     }
 
@@ -166,6 +166,25 @@ internal static class CharSetCodec
         w.WriteVarInt(id.Generation);
         w.WriteVarUInt(mask);
         lastSlot = id.Slot;
+    }
+
+    /// <summary>
+    /// Writes the units of <paramref name="mask"/> of a character that is in both sets: a unit of a collection as the elements that changed, the others
+    /// whole.
+    /// </summary>
+    static void WriteChanges(WireWriter w, CharSet previous, int p, ReadOnlySpan<int> beforeStarts, ReadOnlySpan<int> beforeLengths,
+        CharSet current, int c, ReadOnlySpan<int> afterStarts, ReadOnlySpan<int> afterLengths, ulong mask)
+    {
+        for (int u = 0; u < current.Table.Units.Length; u++)
+        {
+            if ((mask & (1UL << u)) == 0) continue;
+
+            var now = current.Unit(c, u, afterStarts, afterLengths);
+
+            if (current.Table.Units[u].Delta is { } delta) delta.Write(previous.Unit(p, u, beforeStarts, beforeLengths), now, w);
+            else w.WriteBytes(now);
+
+        }
     }
 
     /// <summary>
@@ -228,7 +247,7 @@ internal static class CharSetCodec
             character = held.Copy();
         }
 
-        table.ReadUnits(r, mask, character, tables);
+        table.ReadUnits(r, mask, character, tables, enters: (header & 1) != 0);
         characters[id] = character;
     }
 

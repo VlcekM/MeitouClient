@@ -3,8 +3,9 @@ namespace Meitou.Simulation.Replication;
 /// <summary>
 /// The characters a replica holds and what it makes of them (docs/replication.md "Zone chunks and overlays"): the public characters of the zones it holds,
 /// the sneakers its faction's overlay reveals, and the holders of the faction's and the seat's overlays, kept apart and composed at the end of each frame
-/// the way <see cref="ReplicationParts.ComposeFor"/> does: the seat's character if the seat singles it out, else the faction's, else the public one
-/// with its seat and faction members neutral, and the derived members worked out last. A character object is never changed once composed; one whose
+/// the way <see cref="ReplicationParts.ComposeFor"/> does: the seat's character if the seat singles it out (with the faction's details if the seat
+/// selected or inspected it), else the faction's, else the public one with its seat and faction members neutral, and the derived members worked out
+/// last. A character object is never changed once composed; one whose
 /// inputs are the same objects keeps its composed object (docs/simulation.md "Snapshots").
 /// </summary>
 internal sealed class ReplicaCharacters
@@ -32,9 +33,16 @@ internal sealed class ReplicaCharacters
     public Dictionary<CharacterId, CharacterSnapshot> SeatHolders { get; } = [];
 
     /// <summary>
+    /// The holders of the faction overlay's details (only <see cref="OverlayUnits.Details"/>' members are filled): the characters any seat of the
+    /// faction selects or inspects, whether this seat does or not.
+    /// </summary>
+    public Dictionary<CharacterId, CharacterSnapshot> DetailHolders { get; } = [];
+
+    /// <summary>
     /// What a composed character was made of.
     /// </summary>
-    sealed record Made(CharacterSnapshot Public, CharacterSnapshot? Faction, CharacterSnapshot? Seat, int Derivation, CharacterSnapshot Result);
+    sealed record Made(CharacterSnapshot Public, CharacterSnapshot? Faction, CharacterSnapshot? Seat, CharacterSnapshot? Details, int Derivation,
+        CharacterSnapshot Result);
 
     /// <summary>
     /// The characters composed in the last frame, by id.
@@ -50,6 +58,7 @@ internal sealed class ReplicaCharacters
         Revealed.Clear();
         FactionHolders.Clear();
         SeatHolders.Clear();
+        DetailHolders.Clear();
         _made.Clear();
         SetHostile(true, []);
         SetKnockOut(CharacterId.None);
@@ -149,20 +158,21 @@ internal sealed class ReplicaCharacters
     {
         var faction = FactionHolders.GetValueOrDefault(pub.Id);
         var seat = SeatHolders.GetValueOrDefault(pub.Id);
+        var details = seat is { Selected: true } or { Inspected: true } ? DetailHolders.GetValueOrDefault(pub.Id) : null;
 
         if (_made.TryGetValue(pub.Id, out var before) && before.Public == pub && before.Faction == faction && before.Seat == seat
-            && before.Derivation == _derivation)
+            && before.Details == details && before.Derivation == _derivation)
         {
             return before;
         }
 
-        return new Made(pub, faction, seat, _derivation, Build(pub, faction, seat));
+        return new Made(pub, faction, seat, details, _derivation, Build(pub, faction, seat, details));
     }
 
     /// <summary>
     /// Makes a composed character.
     /// </summary>
-    CharacterSnapshot Build(CharacterSnapshot pub, CharacterSnapshot? faction, CharacterSnapshot? seat)
+    CharacterSnapshot Build(CharacterSnapshot pub, CharacterSnapshot? faction, CharacterSnapshot? seat, CharacterSnapshot? details)
     {
         CharacterSnapshot c;
 
@@ -170,6 +180,7 @@ internal sealed class ReplicaCharacters
         {
             c = pub.Copy();
             foreach (var unit in OverlayUnits.Seat.Units) unit.Copy(seat, c);
+            if (details is not null) foreach (var unit in OverlayUnits.Details.Units) unit.Copy(details, c);
         }
         else
         {

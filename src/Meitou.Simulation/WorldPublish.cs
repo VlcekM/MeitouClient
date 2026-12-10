@@ -634,7 +634,8 @@ public sealed partial class World
     /// <param name="Inspected">Inspected (not selected).</param>
     /// <param name="Detailed">Selected or inspected: the panels' details are filled.</param>
     /// <param name="Shown">Detailed or under the pointer: the context menu's figures are filled.</param>
-    readonly record struct ViewedCharacter(bool Selected, bool Inspected, bool Detailed, bool Shown);
+    /// <param name="Windowed">An inventory window shows the character (<see cref="GridShown"/>): its closed sections and grid are filled.</param>
+    readonly record struct ViewedCharacter(bool Selected, bool Inspected, bool Detailed, bool Shown, bool Windowed);
 
     /// <summary>
     /// Fills a character's snapshot as the viewer of <paramref name="vf"/> sees it: the public members (<see cref="FillPublic"/>), then the
@@ -679,8 +680,9 @@ public sealed partial class World
         // The details only the selection shows: asked once per character, the selection is a list.
         bool selected = v.Cold is { IsPlayer: true } && viewer.Selection.Contains(v.Id), inspected = !selected && v.Id == viewer.Inspected;
         bool detailed = selected || inspected;
+        var seen = new ViewedCharacter(selected, inspected, detailed, detailed || v.Id == vf.Pointed, false);
 
-        return new ViewedCharacter(selected, inspected, detailed, detailed || v.Id == vf.Pointed);
+        return seen with { Windowed = GridShown(v.Id.Slot, in v, in seen, in vf) };
     }
 
     /// <summary>
@@ -901,15 +903,38 @@ public sealed partial class World
 
     /// <summary>
     /// Fills the members that depend on the viewer's seat (<see cref="SnapshotBucket.Seat"/> and the seat part of the derived ones): selection and
-    /// inspection, the panels of a selected or inspected character, the context menu's figures of one under the pointer.
+    /// inspection, the panels of a selected or inspected character, the context menu's figures of one under the pointer. The members that do not
+    /// differ between the viewers of one faction who look at the character alike (<see cref="FillShared"/>) and the viewer's own
+    /// (<see cref="FillOwn"/>) are filled apart, so that a server fills the first once for all its seats (<see cref="ForViewers"/>).
     /// </summary>
     void FillSeat(CharacterSnapshot s, int i, in PublishedCharacter v, in PublishFacts f, in ViewerFacts vf)
     {
         var seen = ViewedBy(in v, in vf);
-        FillSelection(s, i, in seen, in vf);
-        FillSeatPanels(s, i, in v, in seen, in f, in vf);
+        FillShared(s, i, in v, in seen, in f, vf.Viewer.Faction);
+        FillOwn(s, i, in v, in seen, in f, in vf);
+    }
+
+    /// <summary>
+    /// The seat members that are the same for every viewer of the faction <paramref name="viewerFaction"/> that looks at the character as
+    /// <paramref name="seen"/> says: the panels' details of a selected or inspected character, and the shackle, kit and activity lines of a shown one.
+    /// </summary>
+    void FillShared(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, int viewerFaction)
+    {
+        FillDetails(s, i, in v, in seen, in f, viewerFaction);
         FillSeatBody(s, i, in v, in seen);
         FillSeatOrders(s, i, in v, in seen, in f);
+        FillSeatDetailLines(s, i, in v, in seen, in f);
+        s.ClosedSlots = v.Cold is null || !(seen.Detailed || seen.Windowed) ? [] : ClosedSlotsOf(v.Cold);
+    }
+
+    /// <summary>
+    /// The seat members only the viewer's own state decides: selection, the inventory window's grid, the knock-out and kidnap figures against its
+    /// selection and the talk facts.
+    /// </summary>
+    void FillOwn(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, in ViewerFacts vf)
+    {
+        FillSelection(s, i, in seen, in vf);
+        FillGrid(s, i, in v, in seen, in vf, f.BodyConstants, f.Population);
         FillSeatInteraction(s, i, in v, in seen, in f, in vf);
     }
 
@@ -924,9 +949,10 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The panels of a selected or inspected character: skills, inventory, HUD, health, bounties, disguise and status.
+    /// The panels of a selected or inspected character: skills, HUD, health, bounties, disguise and status. The same for every viewer of
+    /// <paramref name="viewerFaction"/> (the disguise shows only on a character of the viewer's faction).
     /// </summary>
-    void FillSeatPanels(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, in ViewerFacts vf)
+    void FillDetails(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, int viewerFaction)
     {
         var state = Characters.Previous;
         var id = v.Id;
@@ -935,7 +961,6 @@ public sealed partial class World
         var combat = f.Combat;
         var bodyConstants = f.BodyConstants;
         var population = f.Population;
-        var viewer = vf.Viewer;
 
         s.Skills = detailed && cold!.Stats is { } sk
             ? new SkillSummary(sk[StatsEnumerated.MeleeAttack], sk[StatsEnumerated.MeleeDefence], sk[StatsEnumerated.Dodge], sk.Toughness,
@@ -951,22 +976,30 @@ public sealed partial class World
             ? Array.AsReadOnly(Bodies.ModSkills.Levels(modStats))
             : [];
         s.Effects = detailed && cold!.Stats is { EffectsOrNull.Count: > 0 } effectStats ? Bodies.StatusEffects.Shown(effectStats, TickSeconds) : [];
-
-        // A character an inventory window shows (the inventory's own, the open loot, a pinned own one) gets its grid and closed sections.
-        bool windowed = GridShown(i, in v, in seen, in vf);
-        s.ClosedSlots = cold is null || !(detailed || windowed) ? [] : ClosedSlotsOf(cold);
         s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy ? HealthPartsOf(health, anatomy) : [];
-        s.ItemGrid = windowed
-            && cold!.Inventory is { } grid
-            ? InventoryViewOf(cold, grid, population, bodyConstants, id == viewer.OpenLoot ? LootStealChance(i, viewer) : null, viewer) : null;
         s.Bounties = detailed && cold!.Bounties is not null
             ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, LocalFaction(cold, state[i].Position, population))
             : [];
-        s.Disguise = detailed && cold!.Faction == viewer.Faction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
+        s.Disguise = detailed && cold!.Faction == viewerFaction && (cold.DisguiseLevel > 0 || cold.RecentlyWanted > 0)
             ? DisguiseOf(cold, state[i].Position, population)
             : null;
         s.Status = detailed ? StatusOf(id, cold!, state[i].Position, population) : null;
         s.KidnapVictim = detailed && cold!.KidnapVictim;
+    }
+
+    /// <summary>
+    /// A character an inventory window shows (the inventory's own, the open loot, a pinned own one) gets its grid. The grid counts the item on the
+    /// viewer's mouse and the open loot's stealing chances for its opener, so it is the viewer's own.
+    /// </summary>
+    void FillGrid(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in ViewerFacts vf, GameConstants? bodyConstants,
+        PopulationData? population)
+    {
+        var viewer = vf.Viewer;
+        var cold = v.Cold;
+
+        s.ItemGrid = seen.Windowed && cold!.Inventory is { } grid
+            ? InventoryViewOf(cold, grid, population, bodyConstants, v.Id == viewer.OpenLoot ? LootStealChance(i, viewer) : null, viewer)
+            : null;
     }
 
     /// <summary>
@@ -1023,22 +1056,31 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The ranged line and bed recovery of a selected or inspected character, and the stealth knock-out and kidnap figures against the selection.
+    /// The ranged line and bed recovery of a selected or inspected character.
     /// </summary>
-    void FillSeatInteraction(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, in ViewerFacts vf)
+    void FillSeatDetailLines(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f)
     {
-        var table = Characters;
         var state = Characters.Previous;
         var cold = v.Cold;
         bool detailed = seen.Detailed;
-        bool shown = seen.Shown;
-        int koSlot = vf.KoSlot;
-        int leadSlot = vf.LeadSlot;
 
         s.RangedLine = detailed && cold is not null ? f.Combat?.RangedLineOf(this, v.Id, cold) : null;
         s.BedRecoveryRate = detailed && cold is { InSomething: Locks.HeldState.Bed }
             ? SystemOf<BodySystem>()?.BedRecoveryRate(this, cold, in state[i])
             : null;
+    }
+
+    /// <summary>
+    /// The stealth knock-out and kidnap figures against the viewer's selection, and the talk facts.
+    /// </summary>
+    void FillSeatInteraction(CharacterSnapshot s, int i, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, in ViewerFacts vf)
+    {
+        var table = Characters;
+        var cold = v.Cold;
+        bool shown = seen.Shown;
+        int koSlot = vf.KoSlot;
+        int leadSlot = vf.LeadSlot;
+
         s.CanStealthKo = koSlot >= 0 && i != koSlot && cold is { IsPlayer: false } && Carrying.CarrySystem.CanBeKnockedOut(cold);
         s.StealthKoChance = s.CanStealthKo && shown
             ? Carrying.CarrySystem.StealthKoChance(table.Cold(koSlot)!, cold!, Carrying.CarrySystem.TargetSees(f.Aggro, i, table.IdOf(koSlot)))
@@ -1145,6 +1187,43 @@ public sealed partial class World
         var s = source.CloneNeutral();
         FillFaction(s, i, in v, in f, vf.Viewer.Seat.Faction);
         FillSeat(s, i, in v, in f, in vf);
+        return s;
+    }
+
+    /// <summary>
+    /// <see cref="ForViewer"/> of the public snapshot <paramref name="source"/> for each of <paramref name="viewers"/>, into <paramref name="filled"/>
+    /// at the same places. The members the viewers of one faction who look at the character alike have in common (<see cref="FillShared"/>) are
+    /// filled once and shared: their lists and views are the same objects in each viewer's copy, which only the viewer's own members
+    /// (<see cref="FillOwn"/>) differ in. The result of each is the one <see cref="ForViewer"/> makes.
+    /// </summary>
+    internal void ForViewers(CharacterSnapshot source, in PublishFacts f, ViewerFacts[] viewers, CharacterSnapshot[] filled)
+    {
+        int i = source.Id.Slot;
+        var v = Viewed(i, f);
+        var common = new Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot>();
+
+        for (int k = 0; k < viewers.Length; k++)
+        {
+            var seen = ViewedBy(in v, in viewers[k]);
+            var key = (viewers[k].Viewer.Faction, seen);
+
+            if (!common.TryGetValue(key, out var shared)) common[key] = shared = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
+
+            filled[k] = shared.Copy();
+            FillOwn(filled[k], i, in v, in seen, in f, in viewers[k]);
+        }
+    }
+
+    /// <summary>
+    /// A copy of the public snapshot <paramref name="source"/> with the faction's members and the seat members that every viewer of the faction who
+    /// looks at the character as <paramref name="seen"/> says has in common filled (<see cref="FillShared"/>); the viewer's own are neutral.
+    /// </summary>
+    CharacterSnapshot SharedFor(CharacterSnapshot source, in PublishedCharacter v, in ViewedCharacter seen, in PublishFacts f, PlayerFaction faction)
+    {
+        int i = source.Id.Slot;
+        var s = source.CloneNeutral();
+        FillFaction(s, i, in v, in f, faction);
+        FillShared(s, i, in v, in seen, in f, faction.Index);
         return s;
     }
 

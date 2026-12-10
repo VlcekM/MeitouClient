@@ -54,16 +54,21 @@ internal sealed class UnitTable
     }
 
     /// <summary>
-    /// Reads the units of <paramref name="mask"/> into <paramref name="c"/>, each from a byte boundary with a string table of its own.
+    /// Reads the units of <paramref name="mask"/> into <paramref name="c"/>, each from a byte boundary with a string table of its own. A unit of a
+    /// collection is a change to what <paramref name="c"/> holds unless the record <paramref name="enters"/> the character
+    /// (<see cref="CharacterUnit.Delta"/>).
     /// </summary>
-    public void ReadUnits(WireReader r, ulong mask, CharacterSnapshot c, WireTables tables)
+    public void ReadUnits(WireReader r, ulong mask, CharacterSnapshot c, WireTables tables, bool enters)
     {
         for (int u = 0; u < Units.Length; u++)
         {
             if ((mask & (1UL << u)) == 0) continue;
 
             r.ClearStrings();
-            Units[u].Read(r, c, tables);
+
+            if (!enters && Units[u].Delta is { } delta) delta.Read(r, c, tables);
+            else Units[u].Read(r, c, tables);
+
             r.AlignToByte();
         }
     }

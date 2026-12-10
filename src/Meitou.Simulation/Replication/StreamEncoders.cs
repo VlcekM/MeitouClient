@@ -57,9 +57,11 @@ internal static class StreamEncoders
     #region Faction
 
     /// <summary>
-    /// A faction's stream: its members, its relation row, the characters it singles out and the sneakers it may see.
+    /// A faction's stream: its members, its relation row, the characters it singles out, the sneakers it may see and the details of the characters its
+    /// seats select or inspect (<paramref name="details"/>, <see cref="ReplicationParts.DetailsOf"/>).
     /// </summary>
-    public static StreamState Faction(FactionPart part, WireTables tables, IReadOnlyList<CharacterSnapshot> revealed, StreamState? previous)
+    public static StreamState Faction(FactionPart part, WireTables tables, IReadOnlyList<CharacterSnapshot> revealed,
+        IReadOnlyList<CharacterSnapshot> details, StreamState? previous)
     {
         var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part)]);
 
@@ -67,6 +69,7 @@ internal static class StreamEncoders
         [
             CharSetEncoder.Encode(OverlayUnits.Faction, tables, part.Characters),
             CharSetEncoder.Encode(PublicUnits.Table, tables, revealed),
+            CharSetEncoder.Encode(OverlayUnits.Details, tables, details),
         ];
 
         var machines = ElementList.Encode(MachineShape, part.Machines, previous?.Lists[0]);

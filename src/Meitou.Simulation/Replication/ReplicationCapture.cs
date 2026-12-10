@@ -45,6 +45,11 @@ internal sealed class ReplicationCapture
     public IReadOnlyDictionary<int, SeatPart> Seats { get; }
 
     /// <summary>
+    /// The characters the seats of each faction in play select or inspect, by faction index (<see cref="ReplicationParts.DetailsOf"/>).
+    /// </summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<CharacterSnapshot>> Details { get; }
+
+    /// <summary>
     /// The sneakers each faction in play may see as public records, by faction index (<see cref="StealthMasks.SeenBy"/>).
     /// </summary>
     public IReadOnlyDictionary<int, List<CharacterSnapshot>> Revealed { get; }
@@ -81,6 +86,7 @@ internal sealed class ReplicationCapture
         Factions = factions;
         Seats = seats;
         Revealed = factions.Keys.ToDictionary(static f => f, f => RevealedTo(masks, f));
+        Details = factions.Values.ToDictionary(static f => f.Faction.Index, f => parts.DetailsOf(f.Faction));
         OwnZones = factions.Values.ToDictionary(static f => f.Faction.Index, f => ZonesAround(parts, f));
     }
 

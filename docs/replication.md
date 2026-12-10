@@ -9,7 +9,9 @@ bucket (`SnapshotBucket`, carried by each member as `SnapshotBucketAttribute`), 
 
 - **Public**: the same for every viewer; goes into the zone chunk.
 - **Faction**: depends on the viewer's faction only; the faction overlay.
-- **Seat**: depends on the viewer's seat (selection, inspected, pointed, open windows, held item, sessions); the seat overlay.
+- **Seat**: depends on the viewer's seat (selection, inspected, pointed, open windows, held item, sessions); the seat overlay. The panels of a selected or inspected
+  character (skills, HUD, health, bounties, disguise, status, path, ranged line, bed) depend on the character and the viewer's faction only, so they travel as the
+  faction overlay's **details** and the seat overlay carries only which characters its seat selects or inspects.
 - **Derived**: the replica computes it exactly from the public, faction and seat data it receives (`SnapshotDerive`); not sent.
 - **Host**: meaningless on a replica; not sent.
 
@@ -56,6 +58,8 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
 - `SeatOf(seat)` a `SeatPart`, per seat: `Views` (the Seat world members), `Characters` (only the characters its selection, inspected, pointed,
   open loot, pinned windows and trade customer single out, each filled for the seat), `ShownMachines` and `KoAttacker`, the member
   `CanStealthKo` derives from;
+- `DetailsOf(faction)`: the characters any made seat part of the faction selects or inspects (slot order, one object each): the members of `OverlayUnits.Details` are the
+  same in every seat's copy of them;
 - `FullFor(seat)` and `ComposeFor(seat)`, two O(characters) snapshots of what the seat sees (the reference and what a replica rebuilds from the
   parts); `ReferenceCharactersFor(seat)`, the single fill for the seat's viewer, for checks.
 
@@ -70,7 +74,11 @@ its one faction through it too), the faction shops' keepers (`TradeSystem.Factio
 publish instead of tested for every faction, and a faction's hostile row is kept while the relations do not change (`FactionViewCache.HostileRowOf`).
 **Seat parts**: each seat's facts, trade and views are made one after the other (the talk facts are the one step that must be serial), then the fills of
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
-out, on one worker, as the publish's own fills of one character are). **Observed** (a local probe on the fixture save with 20 seats, 300 ticks, comparing against
+out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
+(selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own
+(`FillOwn`: selection flags, the inventory window's grid, the knock-out, kidnap and talk facts); `World.ForViewers` fills the first once per faction and look and copies
+it for each seat, so that 20 seats selecting the same 27 characters build 27 HUDs, not 540 (the copies share the one HUD object). `FullFor` still fills each seat from scratch
+(`ForViewer`), so the shared fill is checked against it. **Observed** (a local probe on the fixture save with 20 seats, 300 ticks, comparing against
 `ReferenceCharactersFor` and the per-faction functions): the one-pass census, the singled-out faction characters and every singled-out seat character equal
 the one-at-a-time results, in 1,365 comparisons, and a deliberately flipped `Selected` flag in the batch is reported.
 
@@ -697,7 +705,7 @@ zone that had content in the send before and none now stays in `Zones` for one s
 the publish but as an identity token (below), and not the send before. `Epoch` is 1 for the first send and counts up when the send continues no send of the same world at an
 earlier tick (or `newEpoch`): a client drops everything.
 
-**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 2, a flags byte, the epoch and the tick (varints),
+**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 3, a flags byte, the epoch and the tick (varints),
 then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe, bit 6 for a packed payload), the key (a zone key, a faction index, a seat
 id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`): a payload of 512 bytes or more that Brotli (quality 3, 4 MiB window) takes under 90 % of its
 length is sent as the unpacked length (varint, at most 8 MiB) and the Brotli stream, with bit 6 set; `ReplicationFrame.Read` unpacks it, so the assembler sees the payload as the
@@ -719,10 +727,18 @@ costs its changed units. A character that changes zone leaves the old zone's chu
 before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views` (a list or a
 dictionary of them, such as the crafts, is an element list: only the changed elements travel), the relation row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the
 characters it singles out (units `IsTrader` and `InPlayerBuilding`), the sneakers it may see (public records) and the machines of its own and its allies' sites
-(`FactionPart.Machines`, an element list; `ProductionSystem.OwnerOfSite`, `IsFriendlyOwner`). The **seat** overlay: the 20 seat members of `SeatPart.Views` but the machines, the seat's
+(`FactionPart.Machines`, an element list; `ProductionSystem.OwnerOfSite`, `IsFriendlyOwner`). The faction overlay also carries the **details** (`ReplicationParts.DetailsOf`, `OverlayUnits.Details`): a third character set of the characters
+any seat of the faction selects or inspects, with the panels of the Seat bucket that the character and the faction decide, as 26 units: one flag unit (`KidnapVictim`), 14
+members through the generic codec, and the HUD in 11 units (`HudUnits`: the view's scalars, the stats lines, the extended figures, the tips' scalars and their four row lists, the current
+skill, the stat readouts, the effective skills), so that a changed hunger figure is not the whole stats window again. The collections among them (`ElementUnits`: the stats lines, readouts,
+effective skills, tips rows, all skills, bounties, health parts) are sent element by element: a record that enters a character carries the unit whole (a count, then each element's
+length and bytes), a record that changes one carries the count, and the index, length and bytes of the places whose bytes changed, applied to the collection the replica holds (the
+elements are compared by their bytes, `ElementShape` splits and reads them). The **seat** overlay: the 20 seat members of `SeatPart.Views` but the machines, the seat's
 changes to the machines list (the machines whose view differs from the neutral one, whole and named by site, then the extra machines past the neutral ones, the open container's),
-`KoAttacker`, and the characters it singles out as 23 absolute units (the faction's flags, the seat's flags and the other 21 seat members; the composed character takes all of them
-from it, as `ComposeFor` takes `SeatPart.Characters`).
+`KoAttacker`, and the characters it singles out as 8 absolute units (the faction's flags, the seat's flags: selection, shackle and kit lines, talk facts, and the shackle level, closed
+sections, inventory grid, knock-out and kidnap chances and activity line). The composed character takes all of them from the seat's record, and the details from the faction's
+when the seat's record says `Selected` or `Inspected` (as `ComposeFor` does). A faction's seats thus share one set of detail bytes in each send, packed once and sent to each of them; a seat
+of the faction that does not select a character gets its details in the stream but never composes them (nothing in `FullFor` differs).
 
 **Element lists** (`ElementList`, `ElementShape`). A collection member (a list, a set or a dictionary; a dictionary's element is a key and a value) of any stream is sent element by
 element: each element's bytes are kept from the send before when it is the same object (or its bytes are equal, for a value), so a list that did not change costs nothing to encode or
@@ -760,8 +776,8 @@ seen it; the raw meter `AggroSystem.Spotted` stays full for minutes out of view,
 travel wherever they are.
 
 **Replica** (`ReplicaAssembler`, `ReplicaCharacters`). Single consumer thread; `Apply(frame)` makes a new `WorldSnapshot` per frame. It keeps apart the public characters of each held zone,
-the revealed sneakers, and the faction's and the seat's holders, and composes them in slot order the way `ReplicationParts.ComposeFor` does (the seat's holder if the seat singles the
-character out, else the faction's, else `CloneNeutral`, then `SnapshotDerive`). A character object is never changed after a snapshot shows it: a changed unit makes a copy, an
+the revealed sneakers, the faction's, the faction's details' and the seat's holders, and composes them in slot order the way `ReplicationParts.ComposeFor` does (the seat's holder if the
+seat singles the character out, with the details' holder when the seat selected or inspected it, else the faction's, else `CloneNeutral`, then `SnapshotDerive`). A character object is never changed after a snapshot shows it: a changed unit makes a copy, an
 unchanged character keeps its composed object, and a world member that was not sent keeps its decoded object. A zone's position comes from the segment's key, never from the
 quantised position. A frame that is not valid throws `WireException` and leaves the assembler half-updated: drop the connection and start again with keyframes.
 
@@ -778,8 +794,15 @@ at 20 players, 11-33 ms and 3.0-3.2 MB at 100 players (2,841 characters, 358 zon
 the figures after 60 s; bytes as sent, packed; the wall times swing with the machine's load, 5 in the figures given and 15-28 in the slower runs noted). The tick thread pays the capture: 1.1 ms a send
 at 20 bots and 3.8 ms at 100 bots (6-13 ms with the machine busy), the world tick 4.2 and 6.4 ms; the encode with its fan-out runs on a worker in 1.4 ms (20 bots) and 2.9 ms (100 bots; up to
 14 ms busy), with at most 4 sends in 700-1,100 skipped (a send still encoding when the next is due) and none abandoned. A client receives 22 KB/s at 20 bots and 43 KB/s at 100 (the bots subscribe
-to a 3x3 view of their squad's zone; fights add events). The same run without `--player-mode clans` (the fixture is a shared-coop world) seats every bot on the one player faction, whose 27 characters each bot selects: every seat's overlay then carries 27 HUD panels that change in each send, which is 175 KB/s a client at 20 bots (the seat overlay is 7 of the 12 KB a frame) and 97-113 KB/s at 100, with the capture 11 ms (20) and 67 ms (100 bots, 436-554 sends skipped, 20 abandoned in 90 s) and the encode 9 and 28 ms (**Observed**, 20 and 100 bots, 70-90 s runs). The capture's steady cost at 100 bots is about 20 ms of CPU for the seats' HUD members (the selected characters' skills, stats,
-inventory, verbs and talk facts, read from the live world), spread over the world's workers, and a few ms serial for the faction views, mostly the research view each faction rebuilds once a second
+to a 3x3 view of their squad's zone; fights add events). The same run without `--player-mode clans` (the fixture is a shared-coop world) seats every bot on the one player faction, whose 27 characters each bot selects: every seat then
+singles out 27 characters with their HUD panels, which are built once for all the seats (`World.ForViewers`) and sent once for the faction (the overlay's details, each panel in
+parts, the lists element by element). **Observed** (20 and 100 bots, 90 s runs, the figures of the last 50 s, the head before this change and after it run one after the other on one
+machine with a load of 5-12; clans in brackets): 20 bots, a client receives 99 KB/s (head: 179; clans: 21), the capture is 0.9 ms (9.5; 1.1), the encode 2.1 ms (7.0; 1.5), the fan-out
+1.1 ms (6.6; 0.3); 100 bots, 106 KB/s (head: 91 with 568 of 664 sends skipped; clans: 43), the capture 2.2 ms (74; 3.4), the encode 3.2 ms (32; 3.0), the fan-out 1.9 ms (38; 1.0), 13 sends
+skipped of 1,302 and 1 abandoned (head: 568 of 664, 33 abandoned). In a coop world a client's 3x3 view holds all 27 characters, so its zone chunks (about 2.5 KB packed a send of the
+probe's 20-seat run) are most of what it is sent beyond the clans' figure; the faction overlay's details are 1.8 KB packed a send (the HUD's changing figures: the stats lines, the
+current skill, blood and hunger, the bounties' countdown, the health parts), a seat's own overlay 0.1 KB. The capture's remaining cost is the seats' views, the per-seat inventory grid
+and the faction views, mostly the research view each faction rebuilds once a second
 (its first build is staggered across ticks on a server world). Events: with the bots asking for sounds, blood, sparks, floaters and notices, 100 bots decoded 328,000 events with 0 frames failed.
 
 **Tests** (**Verified**: each fails when the code it guards is broken). `SnapshotCodecTests` reads the zones, overlays and global stream through a keyframe and through deltas for
@@ -801,7 +824,7 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
 64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
-`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`). The protocol is version 2 (frame version 2, packed segments). A hello of another version or schema, or with no
+`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`). The protocol is version 3 (frame version 3: packed segments, the faction overlay's details set). A hello of another version or schema, or with no
 valid id, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 

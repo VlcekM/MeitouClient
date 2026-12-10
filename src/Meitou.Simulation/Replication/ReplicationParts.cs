@@ -362,6 +362,23 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
+    /// The characters any made seat part of <paramref name="faction"/> selects or inspects, in slot order, each as the first seat that has it filled
+    /// it: read only the members of <see cref="OverlayUnits.Details"/> from them, which the character and the faction decide, so they are the same
+    /// whichever seat's copy this is. What a send puts in the faction's overlay once, for all its seats (docs/replication.md "Zone chunks and overlays").
+    /// </summary>
+    public IReadOnlyList<CharacterSnapshot> DetailsOf(PlayerFaction faction)
+    {
+        var bySlot = new SortedDictionary<int, CharacterSnapshot>();
+
+        foreach (var part in _seats.Values.Where(p => p.Seat.Faction.Index == faction.Index))
+        {
+            foreach (var c in part.Characters.Where(static c => c.Selected || c.Inspected)) bySlot.TryAdd(c.Id.Slot, c);
+        }
+
+        return [.. bySlot.Values];
+    }
+
+    /// <summary>
     /// Makes the parts of <paramref name="seats"/> that are not made yet: each seat's facts and views one after the other (the dialogue's talk
     /// facts change its dice and put them back), then the fills of every character any of them singles out together on the world's workers, each
     /// character's by one worker (a fill reads the tick's state only, as the publish's own do).
@@ -390,7 +407,8 @@ public sealed class ReplicationParts
     }
 
     /// <summary>
-    /// Fills the singled-out characters of <paramref name="pending"/> for their seats, the characters of one slot in turn on one worker.
+    /// Fills the singled-out characters of <paramref name="pending"/> for their seats, a slot's characters for all the seats that single it out
+    /// together on one worker (<see cref="World.ForViewers"/>: what the seats of a faction who look at it alike have in common is filled once).
     /// </summary>
     void FillSingled(PendingSeat[] pending)
     {
@@ -408,10 +426,21 @@ public sealed class ReplicationParts
         }
 
         var groups = bySlot.Values.ToArray();
-        _world.ParallelFor(groups.Length, World.ParallelFromJobs, g =>
-        {
-            foreach (var (seat, place) in groups[g]) seat.Filled[place] = _world.ForViewer(seat.Sources[place], _facts, in seat.Facts);
-        });
+        _world.ParallelFor(groups.Length, World.ParallelFromJobs, g => FillSlot(groups[g]));
+    }
+
+    /// <summary>
+    /// Fills one slot's character for each of the seats of <paramref name="asked"/> (each a seat and the place of the character in its sources).
+    /// </summary>
+    void FillSlot(List<(PendingSeat Seat, int Place)> asked)
+    {
+        var source = asked[0].Seat.Sources[asked[0].Place];
+        var viewers = asked.Select(static a => a.Seat.Facts).ToArray();
+        var filled = new CharacterSnapshot[asked.Count];
+
+        _world.ForViewers(source, _facts, viewers, filled);
+
+        for (int k = 0; k < asked.Count; k++) asked[k].Seat.Filled[asked[k].Place] = filled[k];
     }
 
     /// <summary>
@@ -498,16 +527,36 @@ public sealed class ReplicationParts
         var part = SeatOf(seat);
         var bySeat = part.Characters.ToDictionary(static c => c.Id.Slot);
         var byFaction = faction.Characters.ToDictionary(static c => c.Id.Slot);
+        var details = DetailsOf(seat.Faction).ToDictionary(static c => c.Id.Slot);
         var characters = new List<CharacterSnapshot>(Characters.Count);
 
         foreach (var c in Characters)
         {
-            var rebuilt = bySeat.GetValueOrDefault(c.Id.Slot) ?? byFaction.GetValueOrDefault(c.Id.Slot) ?? c.CloneNeutral();
+            var rebuilt = bySeat.TryGetValue(c.Id.Slot, out var own)
+                ? Composed(c, own, details)
+                : byFaction.GetValueOrDefault(c.Id.Slot) ?? c.CloneNeutral();
             SnapshotDerive.Apply(rebuilt, faction, part);
             characters.Add(rebuilt);
         }
 
         return Snapshot.WithViewer(faction.Views, part.Views) with { Characters = characters };
+    }
+
+    /// <summary>
+    /// The public character <paramref name="pub"/> as a replica composes it for a seat that singles it out as <paramref name="own"/> does: the seat's
+    /// members of <see cref="OverlayUnits.Seat"/> and, when the seat selects or inspects it, the faction's <paramref name="details"/> (by slot).
+    /// </summary>
+    static CharacterSnapshot Composed(CharacterSnapshot pub, CharacterSnapshot own, Dictionary<int, CharacterSnapshot> details)
+    {
+        var c = pub.Copy();
+        foreach (var unit in OverlayUnits.Seat.Units) unit.Copy(own, c);
+
+        if (own.Selected || own.Inspected)
+        {
+            foreach (var unit in OverlayUnits.Details.Units) unit.Copy(details[c.Id.Slot], c);
+        }
+
+        return c;
     }
 
     /// <summary>

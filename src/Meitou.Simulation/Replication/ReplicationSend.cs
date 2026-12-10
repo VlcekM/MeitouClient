@@ -329,7 +329,7 @@ public sealed class ReplicationSend
             {
                 int faction = factionKeys[i];
                 var held = before?._factions.GetValueOrDefault(faction);
-                factionStates[i] = StreamEncoders.Faction(capture.Factions[faction], tables, capture.Revealed[faction], held);
+                factionStates[i] = StreamEncoders.Faction(capture.Factions[faction], tables, capture.Revealed[faction], capture.Details[faction], held);
             }
             else
             {

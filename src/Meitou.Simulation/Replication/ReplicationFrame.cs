@@ -60,7 +60,7 @@ public static class ReplicationFrame
     /// <summary>
     /// The format's version.
     /// </summary>
-    public const byte Version = 2;
+    public const byte Version = 3;
 
     /// <summary>
     /// The bit of a segment's kind byte that says it is a keyframe.

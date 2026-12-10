@@ -147,6 +147,7 @@ public class SnapshotCodecTests
         Assert.Equal(part.KoAttacker, decoder.KnockOut);
         AssertHolders(faction.Characters, decoder.FactionCharacters, OverlayUnits.Faction, where + " faction characters");
         AssertHolders(part.Characters, decoder.SeatCharacters, OverlayUnits.Seat, where + " seat characters");
+        AssertHolders(parts.DetailsOf(seat.Faction), decoder.FactionDetails, OverlayUnits.Details, where + " faction details");
         AssertSneaker(scene, seat, decoder, tick, where);
     }
 
