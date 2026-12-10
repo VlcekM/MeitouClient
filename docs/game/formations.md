@@ -9,7 +9,9 @@ squad formations** (`UserConfig.SquadFormations`). Neither is in the original ga
 
 With two or more characters selected, hold the right mouse button on open ground (nothing else took the press) and drag sideways: the dragged
 line is the formation's front, and the characters walk to stand along it. A longer drag spaces them further apart. Shift queues it as it queues
-a move. Off while Instant move is on.
+a move. Off while Instant move is on. The drag takes the right press in place of steering (the move order that follows the pointer while the
+button is held, `PlayerInterface.Steer`): with Formation drag on, two or more characters no longer steer, one still does
+(`FormationDrag.MinCharacters`).
 
 - Released within 12 screen pixels of the press (`FormationDrag.DragPixels`), it is the game's plain move to the press point, marker included.
 - Past 12 pixels it is a drag from the ground under the press to the ground under the pointer; released off the ground, the last line seen is
