@@ -2363,9 +2363,12 @@ backpack slot, else the main grid; a drag puts it where it is dropped, the backp
 A live animal's shut main grid takes no buy, only its bag slot and worn bag do ([animals](game/animals.md#pack-animals)).
 
 Buyback (the original's: [economy](game/economy.md#buyback-during-an-open-trade)): a purchase or sale leaves a receipt on the moved units (`TradeReceipt`, the coins paid per
-unit, kept through stack splits); moving them back in the same open trade costs or refunds exactly those coins and clears it. Units of the same trade and direction share a stack
-(their coins join); they top up plain stacks only when no free cell is left, losing the receipt for those units. Closing or replacing the trade voids every receipt, moved items'
-too; stacks it kept apart stay apart. Receipts are in the state hash but not saved, so a save made mid-trade reloads without them, with a different hash.
+unit, kept through stack splits); moving them back in the same open trade costs or refunds exactly those coins and clears it. A receipt covers only the first `Units` units of its
+stack, as the original's per-item count: moved units top up any stack of their kind with their receipt (`InventoryCommands.Merge`, and the drag join
+`InventoryCommands.Join`; two receipts combine in `TradeReceipt.Join`), a growing stack keeps its receipt, units leave a stack receipt first, and a deal prices its buy-back
+units at their coins and the rest at the market. A deal mixing the two lands its buy-back units first, so when only some fit, those placed are the ones paid for, and it is
+reported to trade observers as two sales. Closing or replacing the trade voids every receipt, moved items' too. Receipts are in the state hash but not saved, so a save made
+mid-trade reloads without them, with a different hash.
 
 ### Shopkeepers of the player's faction (Meitou only)
 

@@ -169,18 +169,17 @@ public sealed class Inventory(int width, int height)
     /// in the main grid, then in the backpack; what is left takes the first free cells of <c>main</c>, then of the backpack, at most a full stack per
     /// cell (the item itself goes into the last cell, split-off copies into the others). True when every unit found a place; otherwise what did not
     /// fit stays in <paramref name="item"/>'s <see cref="ItemInstance.Quantity"/> (the caller keeps or drops it) and the units placed stay placed.
-    /// Units with a buyback receipt top up only stacks of the same trade and direction; with no free cell left they join plain stacks too and lose
-    /// the receipt (docs/simulation.md, trading). <paramref name="mainShut"/>: the main grid takes nothing, only the backpack does (a live animal's,
-    /// <see cref="InventoryCommands.MainClosed"/>). A container holding items never goes into the backpack (<see
+    /// Units with a buy-back receipt top up any stack of their kind and their receipt joins it (<see cref="TradeReceipt.Join"/>), as the original's
+    /// auto-add (<c>FUN_14074c8b0</c>) moves their buy-back count. <paramref name="mainShut"/>: the main grid takes nothing, only the backpack does
+    /// (a live animal's, <see cref="InventoryCommands.MainClosed"/>). A container holding items never goes into the backpack (<see
     /// cref="InventoryCommands.FitsInBag"/>).
     /// </summary>
     public bool Add(ItemInstance item, bool mainShut = false)
     {
         var bag = InventoryCommands.FitsInBag(item) ? Backpack?.Contents : null;
-        if ((!mainShut && TopUp(this, item, false)) || (bag is not null && TopUp(bag, item, false))) return true;
+        if ((!mainShut && TopUp(this, item)) || (bag is not null && TopUp(bag, item))) return true;
         if (!mainShut && Place(this, "main", item)) return true;
-        if (bag is not null && Place(bag, "backpack_content", item)) return true;
-        return item.Buyback is not null && ((!mainShut && TopUp(this, item, true)) || (bag is not null && TopUp(bag, item, true)));
+        return bag is not null && Place(bag, "backpack_content", item);
     }
 
     /// <summary>
@@ -211,19 +210,10 @@ public sealed class Inventory(int width, int height)
         int limit = inv.LimitOf(item);
         if (limit > 1)
             foreach (var other in inv.Items)
-                if (other.Section == section && SameStack(other, item) && other.Contents is null && other.Quantity < limit
-                    && ReceiptJoins(other, item))
+                if (other.Section == section && SameStack(other, item) && other.Contents is null && other.Quantity < limit)
                     return true;
         return inv.FindCell(section, item.Width, item.Height, out _, out _);
     }
-
-    /// <summary>
-    /// Whether <see cref="Add"/> lets <paramref name="item"/> join the stack <paramref name="kept"/> as far as trade receipts go
-    /// (<see cref="TopUp"/>): a stack without a receipt takes any unit (one with a receipt drops it as a last resort); a stack with one only units
-    /// of the same session.
-    /// </summary>
-    static bool ReceiptJoins(ItemInstance kept, ItemInstance item) =>
-        kept.Buyback is not { } receipt || item.Buyback is { } coming && receipt.Joins(coming);
 
     /// <summary>
     /// Whether two items may share a stack: same record, company and material (as <see cref="InventoryCommands.Stackable"/>, <c>FUN_14075d510</c>),
@@ -239,20 +229,19 @@ public sealed class Inventory(int width, int height)
     /// free cells row by row from the top, left to right, a full stack per cell. True when every unit found a place; what did not fit stays in
     /// <paramref name="item"/>.
     /// </summary>
-    public bool AddTo(string section, ItemInstance item) => TopUp(this, item, false, section) || Place(this, section, item);
+    public bool AddTo(string section, ItemInstance item) => TopUp(this, item, section) || Place(this, section, item);
 
     /// <summary>
     /// <see cref="AddTo"/>'s top-up alone: units of <paramref name="item"/> into the stacks of <paramref name="section"/> with room left; true when
     /// none are left.
     /// </summary>
-    internal bool TopUpIn(string section, ItemInstance item) => TopUp(this, item, false, section);
+    internal bool TopUpIn(string section, ItemInstance item) => TopUp(this, item, section);
 
     /// <summary>
     /// Moves units of <paramref name="item"/> into stacks of <paramref name="into"/> with room left (of <paramref name="section"/>, else of its
-    /// grids; <paramref name="dropReceipt"/>: plain stacks too); true when none are left. Partial charges combine as in
-    /// <see cref="InventoryCommands.Merge"/>.
+    /// grids), with their buy-back receipt (<see cref="InventoryCommands.Merge(ItemInstance, ItemInstance, int)"/>); true when none are left.
     /// </summary>
-    static bool TopUp(Inventory into, ItemInstance item, bool dropReceipt, string? section = null)
+    static bool TopUp(Inventory into, ItemInstance item, string? section = null)
     {
         int limit = into.LimitOf(item);
         if (limit <= 1) return false;
@@ -260,18 +249,12 @@ public sealed class Inventory(int width, int height)
         {
             if (ReferenceEquals(other, item) || !SameStack(other, item) || other.Contents is not null
                 || (section is null ? other.Section is not ("main" or "backpack_content") : other.Section != section)) continue;
-            var (kept, coming) = (other.Buyback, item.Buyback);
-            if (kept is null ? coming is not null && !dropReceipt : coming is null || !kept.Joins(coming)) continue;
             int move = Math.Min(limit - other.Quantity, item.Quantity);
             if (move <= 0) continue;
-            other.Quantity += move;   // clears other's receipt; the joined one is set after
-            if (kept is not null) other.Buyback = kept.Append(coming!.Take(move));
-            item.Quantity -= move;
-            if (item.Quantity > 0) continue;
 
             // The last units bring the stack's partly used one: its charges join the kept stack's instead of being dropped (#620).
-            InventoryCommands.JoinPart(other, item.Charges);
-            return true;
+            InventoryCommands.Merge(other, item, move);
+            if (item.Quantity <= 0) return true;
         }
         return false;
     }

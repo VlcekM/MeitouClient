@@ -454,7 +454,7 @@ sealed class HeldItems(PopulationData? data)
         if (under is [var other])
         {
             bool kind = !slot && InventoryCommands.Stackable(item, other);
-            if (kind && !buy && !sell && item.Buyback is null && other.Buyback is null) Combine(in p, other);
+            if (kind && !buy && !sell) Combine(in p, other);
             else if (kind && limit > 1) Merge(in p, other);
             else
                 Swap(in p, other);
@@ -673,10 +673,9 @@ sealed class HeldItems(PopulationData? data)
             Refuse(in p);
             return;
         }
-        // Units of the same trade and direction keep their coins in the joined stack.
-        var (kept, coming) = (other.Buyback, buy || sell ? p.Trade!.PayHeld(world, item, n, sell) : item.Buyback?.Take(n));
-        InventoryCommands.Merge(other, item, n);
-        if (kept is not null && coming is not null && kept.Joins(coming)) other.Buyback = kept.Append(coming);
+        // The moved units' receipt joins the stack's: a deal's new one, else their own.
+        var coming = buy || sell ? p.Trade!.PayHeld(world, item, n, sell) : item.Buyback?.Take(n);
+        InventoryCommands.Merge(other, item, n, coming);
         // The merged stack lies at the drop's cell.
         (other.X, other.Y) = (p.X, p.Y);
         if (item.Quantity <= 0) world.Player.Held = null;

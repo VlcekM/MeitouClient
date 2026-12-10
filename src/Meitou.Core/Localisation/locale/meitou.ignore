@@ -3,6 +3,7 @@
 # Shown as text, but Kenshi's own catalog (locale/<code>/LC_MESSAGES/main.mo) translates them; Meitou's catalog cannot override it.
  (No XP)
  (skill: {1,num}{2})
+ ({1,num})
  degrees
 (Unlocked...)
 (at 1x rate)
