@@ -417,9 +417,14 @@ public sealed partial class CombatSystem
 
         // The current target is whoever the order named, of any faction.
         if (c != q.Current && (tc.Faction == q.Cold.Faction || q.Cold.SquadId >= 0 && tc.SquadId == q.Cold.SquadId)) return;
+
+        // An ally of another faction is left out unless it is the focused target (orders 5 and 61 are not scored: docs/game/combat.md "Target
+        // selection").
+        bool focused = q.Picked && c == q.Current;
+        if (tc.Faction != q.Cold.Faction && !focused && TargetScore.SparesAlly(Relations, q.Cold, tc)) return;
         if (TargetScore.SparesSlave(q.Cold, tc)) return;
         if (LeaveAlone.Spares(world, new LeaveAlone.Kit(Relations, Memory, this), i, q.Cold, c, tc)) return;
-        if (!world.CombatEngageFilters.Allows(world, i, c, EngageKind.Choice, q.Picked && c == q.Current, false)) return;
+        if (!world.CombatEngageFilters.Allows(world, i, c, EngageKind.Choice, focused, false)) return;
 
         ref readonly var o = ref _read[c];
         bool downed = tc.Medical is { Crawling: true } || o.AttackTech >= 0;

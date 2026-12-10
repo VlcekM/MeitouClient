@@ -2430,7 +2430,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         ref readonly var other = ref s.Table.Previous[slot];
         var fight = s.Combat?.StateOf(new CharacterId(slot, other.Generation)) ?? CombatSlot.Fresh(other.Generation);
-        if (s.Cold is { } chooser && TargetScore.SparesSlave(chooser, c)) return null;
+        if (s.Cold is { } chooser && (TargetScore.SparesSlave(chooser, c) || TargetScore.SparesAlly(s.Relations, chooser, c)))
+            return null;
 
         // The leave-alone test gates the whole score (FUN_14059e300 -> FUN_1408569a0, Verified).
         var kit = new LeaveAlone.Kit(s.Relations, s.Memory, s.Combat);
