@@ -389,8 +389,8 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   `FUN_1408569a0` passes, allies by faction (`FUN_1406b2630`: the same faction or a relation of at least 50, `DAT_141683170`; unless the
   candidate is a slave, state 1; **Verified**, decompile, and in the running game: Hub Ninja Guards whose faction held a player character's at 100
   took 210 and 38, never 34, while he attacked their barman, though their senses held him as an aggressive enemy in their town; Meitou
-  `TargetScore.SparesAlly` in the look and its finders, the attacker of a protectee, the fight's own choice, its current target excepted as for its
-  own faction, and the assault finder), impossible-path candidates and an obedient slave of the
+  `TargetScore.SparesAlly` in the look and its finders, the fight's own choice (a focused target, orders 5 and 61, is not scored and is kept)
+  and the assault finder; `BestAttackerOf`'s own ally test leaves allies out before it scores), impossible-path candidates and an obedient slave of the
   chooser's faction (slave state 1, chained with that faction its owner, `FUN_14032e2a0`, and holding job 187; **Verified**, the test gates the
   candidate's whole score; Meitou `TargetScore.SparesSlave` in the fight, look and assault choosers). Leave alone: for
   an NPC chooser, a candidate it does not remember as an attacker and whose faction is not an enemy, when the candidate has diplomatic status
