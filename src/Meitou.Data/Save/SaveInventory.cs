@@ -352,6 +352,7 @@ public static class SaveInventory
     static FcsRecord RecordOf(SaveItem item)
     {
         var r = new FcsRecord { Type = (int)FcsRecordType.InventoryItemState, Name = "0" };
+        r.Reserve(ints: 16, floats: 3, bools: 3, strings: 8);
         if (item.Source is { } s)
         {
             foreach (var (k, v) in s.Strings) r.Strings[k] = v;

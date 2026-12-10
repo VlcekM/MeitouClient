@@ -1,4 +1,5 @@
 ﻿using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Fcs;
 using Meitou.Data.World;
 
@@ -89,10 +90,16 @@ public sealed class SaveBuilder
     /// <summary>
     /// The next number of a file: one more than the highest numeric id in it.
     /// </summary>
-    public static int NextNumber(SaveFile file) =>
-        file.Records.Count == 0
-            ? Math.Max(file.Data.NextId, 0) + 1
-            : Math.Max(file.Data.NextId, file.Records.Max(r => Math.Max(r.Id, SaveGame.NumberOf(r)))) + 1;
+    public static int NextNumber(SaveFile file)
+    {
+        var records = CollectionsMarshal.AsSpan(file.Records);
+        if (records.Length == 0) return Math.Max(file.Data.NextId, 0) + 1;
+
+        int highest = file.Data.NextId;
+        foreach (var record in records) highest = Math.Max(highest, Math.Max(record.Id, SaveGame.NumberOf(record)));
+
+        return highest + 1;
+    }
 
     /// <summary>
     /// The id of record <paramref name="n"/> in <c>quick.save</c>: <c>&lt;n&gt;-quick.save-INGAME</c>.
@@ -273,6 +280,7 @@ public sealed class SaveBuilder
         int squadIndex = 0)
     {
         var r = new FcsRecord { Type = (int)FcsRecordType.Platoon, Name = name, StringId = name, Id = NextNumber(Game.Quick) };
+        r.Reserve(ints: 60, floats: 3, bools: 12, strings: 12);
         Game.Quick.Records.Add(r);
         Game.Quick.Data.NextId = Math.Max(Game.Quick.Data.NextId, r.Id);
         // `persistent` with `sqt` 1 (every sqt-1 platoon of the samples is persistent): a caller writing another pool sets both.
@@ -368,10 +376,26 @@ public sealed class SaveBuilder
     static FcsRecord AddState(SaveFile file, FcsInstance instance, FcsRecordType type, string recordName = "0")
     {
         var r = new FcsRecord { Type = (int)type, Name = recordName };
+        ReserveState(r, type);
         AssignId(file, r, "");
         file.Records.Add(r);
         instance.States.Add(r.StringId);
         return r;
+    }
+
+    /// <summary>
+    /// Room for the keys a character's state record of <paramref name="type"/> ends up with (the averages of a server's save), so filling it does
+    /// not resize its tables again and again.
+    /// </summary>
+    static void ReserveState(FcsRecord r, FcsRecordType type)
+    {
+        switch (type)
+        {
+            case FcsRecordType.GamestateCharacter: r.Reserve(ints: 40, floats: 5, bools: 8, strings: 3); break;
+            case FcsRecordType.MedicalState: r.Reserve(ints: 2, floats: 56, bools: 5, strings: 8); break;
+            case FcsRecordType.Stats: r.Reserve(floats: 42); break;
+            case FcsRecordType.CharacterAppearance: r.Reserve(floats: 44, bools: 2, strings: 5); break;
+        }
     }
 
     /// <summary>

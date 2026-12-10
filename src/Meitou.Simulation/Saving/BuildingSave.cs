@@ -995,7 +995,7 @@ public static class BuildingSave
     /// </summary>
     static int NextQuick(SaveFile file)
     {
-        int n = Math.Max(file.Data.NextId, file.Records.Count == 0 ? 0 : file.Records.Max(r => Math.Max(r.Id, SaveGame.NumberOf(r)))) + 1;
+        int n = SaveBuilder.NextNumber(file);
         file.Data.NextId = n;
         return n;
     }

@@ -1152,10 +1152,26 @@ public static partial class SaveCapture
     static string FreshName(SaveGame game, SaveFaction? faction, string factionName)
     {
         int n = faction?.PlatoonCounter ?? 0;
-        while (game.Platoons.Any(p => p.Name == $"{factionName}_{n}")) n++;
+        var taken = TakenNames(game, factionName + "_");
+        while (taken.Contains($"{factionName}_{n}")) n++;
 
         if (faction is not null) faction.PlatoonCounter = n + 1;
         return $"{factionName}_{n}";
+    }
+
+    /// <summary>
+    /// The names of the save's platoons that start with <paramref name="prefix"/>: one pass, so a name is tested by a lookup, not a scan of every platoon.
+    /// </summary>
+    static HashSet<string> TakenNames(SaveGame game, string prefix)
+    {
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var platoon in game.Platoons)
+        {
+            string name = platoon.Name;
+            if (name.StartsWith(prefix, StringComparison.Ordinal)) taken.Add(name);
+        }
+
+        return taken;
     }
 
     /// <summary>

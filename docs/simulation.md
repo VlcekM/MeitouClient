@@ -215,6 +215,20 @@ human stood in them. Headless `--server --load` of the same save with `seat-join
 and the town's NPCs around it in `world`. ms per tick, 20 seats, 6 threads, before / after: 318 and 175 / 197 and 213 (no cameras), 306 and 273 / 181 and 203 (cameras: 22 % more
 characters).
 
+**Save capture** (**Engine**; no setting: a server saves through the single player's path, `GameSaves.QuickSaveNow`). **Observed** (probe bench, Release, 20 clan seats, 6 threads,
+shared 12-core machine at load 7-20, so only back-to-back runs compare; `CaptureState` with its base made ahead, ms; the first round of each run, JIT and caches cold, left out):
+~2,200 characters 360-580 ms and 167 MiB allocated, of which NPC platoons 220-365, buildings (zones, locks, interiors, machines, ground items) 58-133, player and clan squads 7-25,
+wild squads 16-55, towns and factions 5-10, memories 4-15, the clans' sidecar 4-8 and the rest under 2; then `UpdateDerived` 10-40 and the write 150-300 on the worker. With 10,000
+characters added to the seats' squads of 8 (about 12,200 in all): 3,600-4,700 ms and 1.78 GiB, 2,900-3,800 of it the player and clan squads. That part was quadratic:
+`FreshName` tested each candidate platoon name, counting up from the faction's counter, against every platoon of the save, so a new platoon of a faction whose counter lagged cost
+its candidates times the platoons of the save. It reads the platoons' names once into a set now and tests the candidates against it (the names chosen are the same).
+`SaveBuilder.NextNumber` (a scan of the file's records, called for every record added to `quick.save`) parses each record's id once (`FcsRecord.NumberMemo`), `BuildingSave` and the wild
+writer call it instead of their own copies, and the state records of a character and the platoon record are sized when made, so filling them does not resize their key tables
+(allocation down 20 %). After: ~2,200 characters 326-490 ms and 134 MiB; about 12,200 characters 860-2,000 ms and 403 MiB (two runs of five rounds; the second ran with the machine
+about twice as slow, as its base copy shows). **Verified**: the single player and clan probes' state hashes, part hashes and re-saved files are unchanged. A server's pause is still
+the capture: about a second at 12,200 characters.
+
+
 ## Threading
 
 Tick order: Inputs → Schedule → Think → Move → Act → ordered Apply → SlowWorld → Publish.
@@ -3011,6 +3025,11 @@ Code map:
 - **Capture.** `SaveCapture.PrepareBase` clones the loaded `SaveGame` on a worker (else builds a fresh one with `SaveBuilder`). The frame overlays
   live state and host fields. Characters from the loaded save keep their records and unmodelled keys. The write worker updates slot lists, record
   counters and other derived fields. Synchronous callers use `SaveCapture.Capture`, which updates those fields before returning.
+- **Threads and cost.** The world waits for `SaveCapture.CaptureState` (frame thread, between ticks): `PrepareBase` is made ahead on a worker, and
+  `UpdateDerived` and the file write run on the write worker, so a save's pause is the capture alone. The capture reads the live tables of every system it
+  saves, so it stays on that thread: a mod's `CaptureModData` is called on it by contract, the weather, decals and level edits it adds are frame-thread
+  stores, and the character writers hold live `CharacterCold`, `StoredMember` and `SavedMember` objects until `WriteMemories` (`ColdHandles` is keyed by
+  their identity). Numbers: [Server scaling](#server-scaling), "Save capture".
 - **Host hooks.** `GameSaves.CaptureOptions` supplies the strategy camera view. `GameSaves.SwapInSave` restores the camera and weather after
   `SaveLoader.Load`.
 - **Load.** `SaveLoader.Load` makes characters before the first tick. The character table copies its previous state over the next one at

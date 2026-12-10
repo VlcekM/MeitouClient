@@ -646,7 +646,21 @@ public sealed class SaveGame
     /// </summary>
     public static int NumberOf(FcsRecord r)
     {
-        ReadOnlySpan<char> id = r.StringId;
+        string stringId = r.StringId;
+        if (ReferenceEquals(Volatile.Read(ref r.NumberMemoFor), stringId)) return r.NumberMemo;
+
+        int number = ParseNumber(stringId);
+        r.NumberMemo = number;
+        Volatile.Write(ref r.NumberMemoFor, stringId);
+        return number;
+    }
+
+    /// <summary>
+    /// <see cref="NumberOf"/> of a string id.
+    /// </summary>
+    static int ParseNumber(string stringId)
+    {
+        ReadOnlySpan<char> id = stringId;
         int digits = 0;
         while (digits < id.Length && char.IsAsciiDigit(id[digits])) digits++;
 

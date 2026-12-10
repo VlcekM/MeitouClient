@@ -48,6 +48,16 @@ public sealed class FcsRecord
     public string StringId { get; set; } = "";
 
     /// <summary>
+    /// The string id <see cref="NumberMemo"/> was worked out from (compared by reference: a string never changes).
+    /// </summary>
+    internal string? NumberMemoFor;
+
+    /// <summary>
+    /// The number in the front of <see cref="NumberMemoFor"/> (<c>Save.SaveGame.NumberOf</c>), kept so a scan of many records parses each id once.
+    /// </summary>
+    internal int NumberMemo;
+
+    /// <summary>
     /// Raw flags: <see cref="IsModified"/>, <see cref="IsRenamed"/> and <see cref="SaveCounter"/>.
     /// </summary>
     public uint Flags { get; set; }
@@ -113,6 +123,18 @@ public sealed class FcsRecord
     /// Links to other records, grouped by category (e.g. <c>conditions</c>).
     /// </summary>
     public OrderedDictionary<string, List<FcsReference>> References { get; } = [];
+
+    /// <summary>
+    /// Makes room for that many keys of each kind up front, so a record about to be filled (a save's) does not grow its tables one resize after
+    /// another. The order of the keys is untouched.
+    /// </summary>
+    public void Reserve(int ints = 0, int floats = 0, int bools = 0, int strings = 0)
+    {
+        if (ints > 0) Ints.EnsureCapacity(ints);
+        if (floats > 0) Floats.EnsureCapacity(floats);
+        if (bools > 0) Bools.EnsureCapacity(bools);
+        if (strings > 0) Strings.EnsureCapacity(strings);
+    }
 
     /// <summary>
     /// Other records placed inside this one (building interiors, towns, ...).
