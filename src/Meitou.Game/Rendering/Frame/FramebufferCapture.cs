@@ -8,8 +8,8 @@ namespace Meitou.Game.Rendering.Frame;
 
 /// <summary>
 /// Reads a target back into a picture file (screenshots; always PNG). Native (docs/renderer-native.md 7.5, 8.9): the frame so far is submitted and
-/// waited for (<see cref="GpuContext.Finish"/>), then the target's image is copied to host memory. The target is RGBA8 with one sample, at least
-/// <c>w</c> × <c>h</c>.
+/// waited for (<see cref="GpuContext.Finish"/>), then the target's image is copied to host memory. The target is RGBA8 or RGBA16F with one sample,
+/// at least <c>w</c> × <c>h</c>.
 /// </summary>
 public static unsafe class FramebufferCapture
 {
@@ -42,20 +42,23 @@ public static unsafe class FramebufferCapture
     }
 
     /// <summary>
-    /// The target's RGBA8 texels in the lower-left <paramref name="w"/> × <paramref name="h"/> (rows in the image's own order).
+    /// The target's texels in the lower-left <paramref name="w"/> × <paramref name="h"/> as RGBA8 (rows in the image's own order). An RGBA16F HDR
+    /// target is clamped to [0, 1] and quantized to 8-bit UNORM, matching the SDR composite.
     /// </summary>
     public static byte[] Read(GpuContext ctx, GpuTexture target, int w, int h)
     {
         var d = target.Desc;
-        if (d.Format != InternalFormat.Rgba8 || d.Samples != 1 || d.Width < w || d.Height < h)
+        bool halfFloat = d.Format == InternalFormat.Rgba16F;
+        if ((!halfFloat && d.Format != InternalFormat.Rgba8) || d.Samples != 1 || w <= 0 || h <= 0 || d.Width < w || d.Height < h)
         {
-            throw new ArgumentException($"a capture reads an RGBA8 single-sample target of at least {w} x {h} " +
+            throw new ArgumentException($"a capture reads an RGBA8 or RGBA16F single-sample target of at least {w} x {h} " +
                                         $"({d.Format}, {d.Samples} samples, {d.Width} x {d.Height})");
         }
 
         ctx.Finish();   // submits the frame so far and waits for it (the readback below is outside the frame)
         var device = ctx.Device;
-        ulong size = (ulong)(w * h * 4);
+        int channels = checked(w * h * 4);
+        ulong size = (ulong)channels * (halfFloat ? 2UL : 1UL);
         var buffer = device.Allocator.CreateBuffer(size, Vk.BufferUsageFlags.TransferDstBit, MemoryKind.Readback, "screenshot");
         try
         {
@@ -68,11 +71,27 @@ public static unsafe class FramebufferCapture
             device.Vk.CmdCopyImageToBuffer(cb, device.NativeImage(target), Vk.ImageLayout.General, buffer.Buffer, 1, &region);
             device.EndImmediate(cb);
             device.Allocator.Invalidate(buffer.Allocation);
-            return new ReadOnlySpan<byte>(buffer.Mapped, (int)size).ToArray();
+            return halfFloat
+                ? ConvertHalfRgba(new ReadOnlySpan<Half>(buffer.Mapped, channels))
+                : new ReadOnlySpan<byte>(buffer.Mapped, channels).ToArray();
         }
         finally
         {
             device.Allocator.Free(buffer);
         }
+    }
+
+    /// <summary>
+    /// Converts half-float RGBA channels (HDR backbuffer values in gamma 2.2 space) to clamped 8-bit UNORM. NaN and negative values clamp to 0.
+    /// </summary>
+    static byte[] ConvertHalfRgba(ReadOnlySpan<Half> src)
+    {
+        var dst = new byte[src.Length];
+        for (int i = 0; i < src.Length; i++)
+        {
+            float v = (float)src[i];
+            dst[i] = v > 0f ? v < 1f ? (byte)(v * 255f + 0.5f) : (byte)255 : (byte)0;
+        }
+        return dst;
     }
 }
