@@ -404,7 +404,8 @@ sealed class DevConsoleHost(GameHost host)
     {
         // Every command that the F10 menu also has runs the menu's own DebugApply / DebugGive (DebugMenu), so there is one implementation; only kill
         // is the console's.
-        Add("money", "money <delta>", "add (or with a minus take away) cats; never below 0", ConsoleMoney);
+        Add("money", "money [<delta>]", "add (or with a minus take away) cats; never below 0; without a number, print the purse (also on a replica, from the "
+            + "snapshot)", ConsoleMoney);
 
         Add("heal", "heal", "heal the selected characters fully (else the inspected one)", ConsoleHeal);
 
@@ -462,8 +463,8 @@ sealed class DevConsoleHost(GameHost host)
             + "--radius kills every living character within <m> metres (max 2000) of X Z, or of the selected (else first) squad member, "
             + "in one command; never the player's squad or faction, animals only with --animals", ConsoleKill);
 
-        Add("world-events", "world-events [on|off|reset]", "takes the session's world events (sounds, blood, sparks, floaters, hits) itself and prints how many it "
-            + "took since it was turned on; turn it on only where nothing else plays them (--no-gpu)", (args, con) => host.AgentEvents.Run(args, con));
+        Add("world-events", "world-events [on|off|reset|stats]", "takes the session's world events (sounds, blood, sparks, floaters, hits) itself and prints how many it "
+            + "took since it was turned on; turn it on only where nothing else plays them (--no-gpu); stats (a replica): the event bytes and counts by origin", (args, con) => host.AgentEvents.Run(args, con));
 
         Add("weather-sim", "weather-sim <none|dust|acid|off>", "what the simulation reads as the weather everywhere (affect type only; the sky keeps "
             + "its own weather); off = the schedule's", ConsoleWeatherSim);
@@ -604,7 +605,19 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     void ConsoleMoney(IReadOnlyList<string> args, DevConsole con)
     {
-        if (!Need(args, 1, 1, Self("money"))) return;
+        if (!Need(args, 0, 1, Self("money"))) return;
+        if (args.Count == 0)
+        {
+            con.Print($"money {host.Player.Viewer.Money}");
+            return;
+        }
+
+        if (host.Session is not Host.WorldSession)
+        {
+            con.Error("money: the cheat is the server's host's; a replica can only read the purse (money)");
+            return;
+        }
+
         Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Money, args[0]));
     }
 

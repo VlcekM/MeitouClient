@@ -16,8 +16,16 @@ sealed class WorldRecords(GameDatabase database, WorldLevelData levels) : IWireR
     /// </summary>
     readonly ConcurrentDictionary<string, GameRecord?> _states = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The crops of the game data's FARM_DATA records (a farm crosses the wire as the id of its crop).
+    /// </summary>
+    readonly DatabaseRecords _database = new(database);
+
     /// <inheritdoc/>
     public GameRecord? Find(string stringId) => database.Find(stringId) ?? _states.GetOrAdd(stringId, FindState);
+
+    /// <inheritdoc/>
+    public Meitou.Data.Gameplay.Construction.FarmData? FindFarm(string stringId) => _database.FindFarm(stringId);
 
     /// <summary>
     /// The state with the string id <paramref name="stringId"/> in some zone's records, or null.

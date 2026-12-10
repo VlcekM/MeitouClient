@@ -43,9 +43,40 @@ public enum EventStreams : byte
     Notices = 32,
 
     /// <summary>
+    /// Not a stream but a promise: the client makes the combat sounds, the parries' sparks and the blood marks of the characters it sees itself,
+    /// from the snapshots (<c>ReplicaDerivedEvents</c>, docs/replication.md "Derived effects"), so the server leaves those kinds out of its
+    /// segments and, for this client, collects no blood or sparks (<see cref="EventStreamsExtensions.Collected"/>).
+    /// </summary>
+    Derived = 64,
+
+    /// <summary>
+    /// The luckyren bursts (<see cref="BloodMarkKind.Explosion"/>) of the blood stream alone, which no client can derive: what a client that sets
+    /// <see cref="Derived"/> gets of <see cref="Blood"/>.
+    /// </summary>
+    Bursts = 128,
+
+    /// <summary>
     /// Every stream.
     /// </summary>
-    All = Sounds | Blood | Sparks | Floaters | Hits | Notices,
+    All = Sounds | Blood | Sparks | Floaters | Hits | Notices | Derived | Bursts,
+}
+
+/// <summary>
+/// What the server does with a client's wanted streams.
+/// </summary>
+public static class EventStreamsExtensions
+{
+    /// <summary>
+    /// What a client's <paramref name="wanted"/> streams make the server collect: as asked, except that a client that derives its effects
+    /// (<see cref="EventStreams.Derived"/>) needs no blood marks or sparks, only the bursts a wanted blood stream holds.
+    /// </summary>
+    public static EventStreams Collected(this EventStreams wanted)
+    {
+        if ((wanted & EventStreams.Derived) == 0) return wanted;
+
+        var bursts = (wanted & (EventStreams.Blood | EventStreams.Bursts)) != 0 ? EventStreams.Bursts : EventStreams.None;
+        return wanted & ~(EventStreams.Blood | EventStreams.Sparks) | bursts;
+    }
 }
 
 /// <summary>

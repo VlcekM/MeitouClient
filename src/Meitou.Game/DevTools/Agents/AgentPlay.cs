@@ -1346,8 +1346,8 @@ sealed class AgentPlay(GameHost host)
         add("root-log", "root-log on|off|dump", "log every root-motion step that was shortened (wall slide, body, end-point refusal) by character, "
             + "then dump and clear the log", ControlRootLog);
 
-        add("anim-layers", "anim-layers [--id c:slot.gen]", "debug: the animation layers (name, clip time, weight) of the selected characters (or the one "
-            + "given) as the last tick published them, as JSON; read-only", ControlAnimLayers);
+        add("anim-layers", "anim-layers [--id c:slot.gen | --actions]", "debug: the animation layers (name, library definition, clip time and length, weight) of the selected characters "
+            + "(or the one given) as the last tick published them, as JSON; --actions: every character with a one-shot layer, those layers only; read-only", ControlAnimLayers);
     }
 
     /// <summary>
@@ -1356,14 +1356,23 @@ sealed class AgentPlay(GameHost host)
     void ControlAnimLayers(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Loaded(con)) return;
-        if (!ControlTargets(args, con, "anim-layers", out var who, out var rest) || rest.Count != 0) return;
+        bool actions = args.Contains("--actions", StringComparer.OrdinalIgnoreCase);
+        var words = args.Where(a => !a.Equals("--actions", StringComparison.OrdinalIgnoreCase)).ToList();
+        CharacterId[] who = [];
+        if (!actions && (!ControlTargets(words, con, "anim-layers", out who, out var rest) || rest.Count != 0)) return;
 
         var snapshot = host.Session.CurrentSnapshot;
-        var listed = who.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).Where(c => c is not null).Select(c => new
+        var shown = actions ? snapshot.Characters.Where(c => c.Animations.Any(l => !l.Loops)).ToList()
+            : who.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).Where(c => c is not null).Select(c => c!).ToList();
+        var listed = shown.Select(c => new
         {
-            id = $"c:{c!.Id.Slot}.{c.Id.Generation}",
+            id = $"c:{c.Id.Slot}.{c.Id.Generation}",
             tick = snapshot.Tick,
-            layers = c.Animations.Select(l => new { name = l.Name, time = MathF.Round(l.Time, 3), weight = MathF.Round(l.Weight, 3) }).ToArray(),
+            layers = c.Animations.Where(l => !actions || !l.Loops).Select(l => new
+            {
+                name = l.Name, definition = l.Definition, time = MathF.Round(l.Time, 3), length = MathF.Round(l.Length, 3), loops = l.Loops,
+                weight = MathF.Round(l.Weight, 3),
+            }).ToArray(),
         }).ToArray();
         host.AgentChannel.PrintData(con, JsonSerializer.Serialize(new { characters = listed }));
     }

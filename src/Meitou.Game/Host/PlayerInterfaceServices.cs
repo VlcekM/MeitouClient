@@ -53,7 +53,11 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         if (HumanFactionOf(faction) is { Name: { } renamed }) return renamed;
 
-        return host.PopData is { } d && d.Relations.Knows(faction) ? d.FactionRecord(faction).Name : null;
+        if (host.PopData is { } d) return d.Relations.Knows(faction) ? d.FactionRecord(faction).Name : null;
+
+        // A replica has no population data: the server's faction directory names the factions (clans founded since the start included).
+        var directory = host.Session.CurrentSnapshot.FactionDirectory;
+        return (uint)faction < (uint)directory.Count ? directory[faction].Name : null;
     }
 
     /// <summary>
@@ -305,15 +309,16 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.PlayerFactionName = () => ui.ShownFactionName(Viewer.Faction) ?? "";
 
         // The rename's test (FUN_1402e7950, as RenameFactionCommand's): another faction of the data has the name.
-        ui.FactionWindow.FactionNameTaken = name =>
-            host.PopData is { } fd && fd.Factions.Where((f, i) => i != Viewer.Faction).Any(f => f.Name == name);
+        ui.FactionWindow.FactionNameTaken = name => host.PopData is { } fd
+            ? fd.Factions.Where((f, i) => i != Viewer.Faction).Any(f => f.Name == name)
+            : host.Session.CurrentSnapshot.FactionDirectory.Where((f, i) => i != Viewer.Faction).Any(f => f.Name == name);
 
         // The faction tab's list (docs/game/ui-screens.md "Faction tab"): every faction the player has met but the player's, the `not real` ones and
         // the generation template, with the player's relation towards it.
         ui.FactionWindow.FactionRelations = () =>
         {
-            if (host.PopData is not { } d || Viewer.Faction is not (>= 0 and var own) || !d.Relations.Contains(own))
-                return [];
+            if (host.PopData is not { } d) return ReplicaFactionRows(ui);
+            if (Viewer.Faction is not (>= 0 and var own) || !d.Relations.Contains(own)) return [];
 
             var known = host.Session.CurrentSnapshot.KnownFactions;
             return [.. d.Relations.Factions
@@ -335,6 +340,20 @@ sealed class PlayerInterfaceServices(GameHost host)
                 return ([], []);
             }
         };
+    }
+
+    /// <summary>
+    /// The faction tab's list of a replica (no population data): the same rows from the snapshot's faction directory and standings.
+    /// </summary>
+    IReadOnlyList<FactionListRow> ReplicaFactionRows(PlayerInterface ui)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        if (Viewer.Faction is not (>= 0 and var own)) return [];
+
+        return [.. snapshot.FactionDirectory
+            .Select((f, i) => (f, i))
+            .Where(p => p.i != own && snapshot.KnownFactions.Contains(p.i) && !p.f.NotReal && p.f.Id != "GENERATION_TEMPLATE_FACTION")
+            .Select(p => new FactionListRow(p.i, FactionNameOf(p.i) ?? p.f.Name, ui.StandingTo(p.i).Value))];
     }
 
     /// <summary>

@@ -46,6 +46,30 @@ internal sealed class FactionViewCache(World world)
     }
 
     /// <summary>
+    /// The factions of the world's list as last published.
+    /// </summary>
+    IReadOnlyList<FactionEntry> _directory = [];
+
+    /// <summary>
+    /// The relations <see cref="_directory"/> was made from.
+    /// </summary>
+    FactionRelations? _directoryOf;
+
+    /// <summary>
+    /// Every faction of the world's list, clans founded since the start included: the same list while the relations are the same table with as many
+    /// factions (a faction's record does not change after it is made).
+    /// </summary>
+    public IReadOnlyList<FactionEntry> Directory(PopulationData? population)
+    {
+        var relations = population?.Relations;
+        if (relations is null || ReferenceEquals(relations, _directoryOf) && relations.Total == _directory.Count) return _directory;
+
+        _directoryOf = relations;
+        return _directory = [.. Enumerable.Range(0, relations.Total).Select(i => relations.FactionOf(i)).Select(static f => f is null
+            ? new FactionEntry("", "", true) : new FactionEntry(f.Id, f.Name, f.NotReal))];
+    }
+
+    /// <summary>
     /// The treaties now (made with <see cref="Humans"/>, so call it after).
     /// </summary>
     public IReadOnlyList<TreatyView> Treaties => _treaties;

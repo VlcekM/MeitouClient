@@ -1589,6 +1589,25 @@ sealed class AgentOrders(PlayerInterface player)
     Dictionary<string, string>? _lastBrief;
 
     /// <summary>
+    /// The world numbers <c>observe</c> reports besides the snapshot's: the tick, whether it is day, the game hours, the player's money and faction and the
+    /// length of a tick.
+    /// </summary>
+    readonly record struct ObserveFacts(long Tick, bool Daytime, double GameHours, long Money, int Faction, double TickSeconds);
+
+    /// <summary>
+    /// The world numbers of <see cref="ObserveFacts"/>: a session with a world gives its own; a replica's (no world) are the snapshot's and the clock's.
+    /// </summary>
+    ObserveFacts Facts()
+    {
+        if (player.Session is Host.WorldSession { World: { } world })
+            return new(world.Tick, world.Daytime, world.GameHours, world.Player.Money, world.Player.Faction, world.TickSeconds);
+
+        var session = player.Session;
+        var viewer = session.CurrentSnapshot.Viewer;
+        return new(session.CommandTick, session.Clock.IsDaytime, session.Clock.TotalHours, viewer.Money, viewer.Faction, session.Simulation.TickSeconds);
+    }
+
+    /// <summary>
     /// The terse state for polling (<c>observe --brief</c>, about 200 bytes): tick, clock, paused, speed, the lead's id, name, position [x,z], state,
     /// hp fraction, task, order, the squad as "alive/total", the nearest hostile's distance (null: none) and money. With
     /// <paramref name="changedOnly"/> only the fields that differ from the last brief call (always <c>tick</c>); the first call gives all.
@@ -1596,14 +1615,14 @@ sealed class AgentOrders(PlayerInterface player)
     public string ControlBriefJson(bool changedOnly)
     {
         var snap = player.Session.CurrentSnapshot;
-        var world = player.LocalSession.World;
+        var facts = Facts();
         var squad = snap.Characters.Where(c => c.IsPlayer).ToList();
         var lead = squad.FirstOrDefault(c => c.Selected) ?? squad.FirstOrDefault();
         var inv = CultureInfo.InvariantCulture;
         static string Str(string? v) => v is null ? "null" : JsonSerializer.Serialize(v);
         var f = new List<(string Key, string Value)>();
         double hour = player.Session.Clock.HourOfDay;
-        f.Add(("tick", world.Tick.ToString(inv)));
+        f.Add(("tick", facts.Tick.ToString(inv)));
         f.Add(("clock", Str($"{(int)hour:00}:{(int)((hour - Math.Floor(hour)) * 60):00}")));
         f.Add(("paused", player.Session.Simulation.IsPaused ? "true" : "false"));
         f.Add(("speed", player.Session.Simulation.Speed.ToString(inv)));
@@ -1634,7 +1653,7 @@ sealed class AgentOrders(PlayerInterface player)
             f.Add(("combat", Str(Combat.ControlCombatLine(lead))));
         }
         f.Add(("squad", Str($"{squad.Count(c => c.Body is { Dead: false, Unconscious: false })}/{squad.Count}")));
-        f.Add(("money", world.Player.Money.ToString(inv)));
+        f.Add(("money", facts.Money.ToString(inv)));
         var previous = _lastBrief;
         _lastBrief = f.ToDictionary(x => x.Key, x => x.Value);
         var sb = new StringBuilder("{");
@@ -1658,7 +1677,7 @@ sealed class AgentOrders(PlayerInterface player)
     public string ControlObserveJson(float radius, bool full)
     {
         var snap = player.Session.CurrentSnapshot;
-        var world = player.LocalSession.World;
+        var facts = Facts();
         var squad = snap.Characters.Where(c => c.IsPlayer).ToList();
         var lead = squad.FirstOrDefault(c => c.Selected) ?? squad.FirstOrDefault();
         var from = lead is null ? player.Session.Camera.Current.Target : player.Where(lead);
@@ -1667,8 +1686,8 @@ sealed class AgentOrders(PlayerInterface player)
         using (var w = new Utf8JsonWriter(stream))
         {
             w.WriteStartObject();
-            w.WriteNumber("tick", world.Tick);
-            WriteObserveTime(w, world);
+            w.WriteNumber("tick", facts.Tick);
+            WriteObserveTime(w, facts);
             w.WriteBoolean("paused", player.Session.Simulation.IsPaused);
             w.WriteNumber("speed", player.Session.Simulation.Speed);
             WritePosition(w, "origin", from);
@@ -1680,11 +1699,11 @@ sealed class AgentOrders(PlayerInterface player)
             foreach (var c in squad.OrderByDescending(c => c.Selected).Take(full ? 20 : 8))
                 WriteSquadMember(w, c, full);
             w.WriteEndArray();
-            w.WriteNumber("money", world.Player.Money);
+            w.WriteNumber("money", facts.Money);
 
             WriteObserveNearby(w, snap, lead, area);
             WriteObserveItems(w, snap, area);
-            var own = WriteObserveBuildings(w, snap, world, area);
+            var own = WriteObserveBuildings(w, snap, facts, area);
             WriteObserveContainers(w, snap, area);
             WriteObserveMachines(w, snap, area);
 
@@ -1697,7 +1716,7 @@ sealed class AgentOrders(PlayerInterface player)
             }
             else w.WriteNull("resources");   // null until 'prospect' has run in this world
 
-            WriteObserveScore(w, squad, world, own);
+            WriteObserveScore(w, squad, facts, own);
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -1718,15 +1737,15 @@ sealed class AgentOrders(PlayerInterface player)
     /// <summary>
     /// observe's <c>time</c>: the day, the hour, the clock and whether it is day.
     /// </summary>
-    void WriteObserveTime(Utf8JsonWriter w, World world)
+    void WriteObserveTime(Utf8JsonWriter w, ObserveFacts facts)
     {
         w.WriteStartObject("time");
         double hour = player.Session.Clock.HourOfDay;
         w.WriteNumber("day", (int)player.Session.Clock.Day);
         w.WriteNumber("hour", R2(hour));
         w.WriteString("clock", $"{(int)hour:00}:{(int)((hour - Math.Floor(hour)) * 60):00}");
-        w.WriteBoolean("daytime", world.Daytime);
-        w.WriteNumber("gameHours", R2(world.GameHours));
+        w.WriteBoolean("daytime", facts.Daytime);
+        w.WriteNumber("gameHours", R2(facts.GameHours));
         w.WriteEndObject();
     }
 
@@ -1799,11 +1818,11 @@ sealed class AgentOrders(PlayerInterface player)
     /// <summary>
     /// observe's <c>buildings</c>: your own sites, and the level's buildings within the radius; returns your own.
     /// </summary>
-    List<BuildingSnapshot> WriteObserveBuildings(Utf8JsonWriter w, WorldSnapshot snap, World world, ObserveArea area)
+    List<BuildingSnapshot> WriteObserveBuildings(Utf8JsonWriter w, WorldSnapshot snap, ObserveFacts facts, ObserveArea area)
     {
         var (flat, radius, full) = (area.Flat, area.Radius, area.Full);
         w.WriteStartObject("buildings");
-        var own = snap.Buildings.Where(b => b.Owner == world.Player.Faction && b.LevelPlacement is null).ToList();
+        var own = snap.Buildings.Where(b => b.Owner == facts.Faction && b.LevelPlacement is null).ToList();
         w.WriteNumber("ownCount", own.Count);
         w.WriteStartArray("own");
         foreach (var b in own.OrderBy(b => area.D(b.Position)).Take(full ? 40 : 15))
@@ -1912,7 +1931,7 @@ sealed class AgentOrders(PlayerInterface player)
     /// <summary>
     /// observe's <c>score</c>: the squad alive and its health, the money, your buildings, the kills and the time played.
     /// </summary>
-    void WriteObserveScore(Utf8JsonWriter w, List<CharacterSnapshot> squad, World world, List<BuildingSnapshot> own)
+    void WriteObserveScore(Utf8JsonWriter w, List<CharacterSnapshot> squad, ObserveFacts facts, List<BuildingSnapshot> own)
     {
         int alive = squad.Count(c => c.Body is { Dead: false, Unconscious: false });
         var parted = squad.Where(c => c.HealthParts.Count > 0).ToList();
@@ -1925,12 +1944,12 @@ sealed class AgentOrders(PlayerInterface player)
                 parted.Sum(c => c.HealthParts.Sum(p => p.Maximum)))));
         }
         else w.WriteNull("hpFraction");
-        w.WriteNumber("money", world.Player.Money);
+        w.WriteNumber("money", facts.Money);
         w.WriteNumber("buildingsOwned", own.Count);
         w.WriteNumber("buildingsBuilt", own.Count(b => b.Complete));
         w.WriteNumber("kills", Kills.ControlKills());   // hostile characters seen dead since the load
-        w.WriteNumber("elapsedGameSeconds", R1(world.Tick * world.TickSeconds));
-        w.WriteNumber("tick", world.Tick);
+        w.WriteNumber("elapsedGameSeconds", R1(facts.Tick * facts.TickSeconds));
+        w.WriteNumber("tick", facts.Tick);
         w.WriteEndObject();
     }
 
@@ -2010,7 +2029,7 @@ sealed class AgentOrders(PlayerInterface player)
     /// </summary>
     string? ControlResourcesJson(Vector2 near)
     {
-        if (player.LocalSession.World.Prospected is not { } r) return null;
+        if ((player.Session as Host.WorldSession)?.World.Prospected is not { } r) return null;
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
         {

@@ -50,6 +50,11 @@ sealed class AgentSeats(GameHost host)
     void ControlSeats(IReadOnlyList<string> args, DevConsole con)
     {
         if (!host.AgentWorld.Loaded(con)) return;
+        if (host.Session is not Host.WorldSession)
+        {
+            ControlSeatsOfReplica(con);
+            return;
+        }
 
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
@@ -62,6 +67,79 @@ sealed class AgentSeats(GameHost host)
         }
         host.AgentChannel.PrintData(con, Encoding.UTF8.GetString(stream.ToArray()));
     }
+
+    /// <summary>
+    /// <c>seats</c> on a replica, which has no world: the snapshot's own seat, the human factions and the treaties (no mode: the world holds it).
+    /// </summary>
+    void ControlSeatsOfReplica(DevConsole con)
+    {
+        var snap = host.Session.CurrentSnapshot;
+        var viewer = snap.Viewer;
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartObject();
+            w.WriteBoolean("replica", true);
+            w.WriteStartArray("seats");
+            w.WriteStartObject();
+            w.WriteNumber("seat", viewer.SeatId);
+            w.WriteNumber("faction", viewer.Faction);
+            w.WriteString("id", viewer.FactionId);
+            w.WriteString("name", viewer.FactionName ?? NameOfFaction(snap, viewer.Faction));
+            w.WriteNumber("money", viewer.Money);
+            w.WriteStartArray("selected");
+            foreach (var c in snap.Characters.Where(c => c.IsPlayer && c.Selected)) w.WriteStringValue($"c:{c.Id.Slot}.{c.Id.Generation}");
+            w.WriteEndArray();
+            w.WriteEndObject();
+            w.WriteEndArray();
+            WriteHumanFactions(w, snap);
+            w.WriteEndObject();
+        }
+
+        host.AgentChannel.PrintData(con, Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    /// <summary>
+    /// The snapshot's human factions and the treaties between factions, in the shape of the world's reply.
+    /// </summary>
+    static void WriteHumanFactions(Utf8JsonWriter w, WorldSnapshot snap)
+    {
+        w.WriteStartArray("humanFactions");
+        foreach (var f in snap.HumanFactions)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("faction", f.Index);
+            w.WriteString("id", f.Id);
+            w.WriteString("name", f.Name ?? NameOfFaction(snap, f.Index));
+            w.WriteBoolean("clan", f.Clan);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteStartArray("treaties");
+        foreach (var t in snap.Treaties)
+        {
+            w.WriteStartObject();
+            w.WriteString("a", IdOfFaction(snap, t.First));
+            w.WriteString("b", IdOfFaction(snap, t.Second));
+            w.WriteString("treaty", t.Treaty.ToString());
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The record name of faction <paramref name="index"/> in the snapshot's directory; null when it is not listed.
+    /// </summary>
+    static string? NameOfFaction(WorldSnapshot snap, int index) =>
+        index >= 0 && index < snap.FactionDirectory.Count ? snap.FactionDirectory[index].Name : null;
+
+    /// <summary>
+    /// The record id of faction <paramref name="index"/> in the snapshot's directory; null when it is not listed.
+    /// </summary>
+    static string? IdOfFaction(WorldSnapshot snap, int index) =>
+        index >= 0 && index < snap.FactionDirectory.Count ? snap.FactionDirectory[index].Id : null;
 
     /// <summary>
     /// The <c>seats</c> reply's seats.

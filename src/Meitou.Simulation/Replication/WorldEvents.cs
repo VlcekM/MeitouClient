@@ -65,7 +65,7 @@ public abstract class WorldEvent
     /// <summary>
     /// The stream a client turns on to get it.
     /// </summary>
-    public EventStreams Stream => Kind switch
+    public virtual EventStreams Stream => Kind switch
     {
         WorldEventKind.Sound or WorldEventKind.SoundStop => EventStreams.Sounds,
         WorldEventKind.Blood => EventStreams.Blood,
@@ -74,6 +74,13 @@ public abstract class WorldEvent
         WorldEventKind.CombatHit => EventStreams.Hits,
         _ => EventStreams.Notices,
     };
+
+    /// <summary>
+    /// Whether a client that sets <see cref="EventStreams.Derived"/> makes this event itself from the snapshots, so the server does not send it to
+    /// it (docs/replication.md "Derived effects"): the melee impact sounds and the knock-out sound, the parries' sparks and the blood marks but the
+    /// bursts.
+    /// </summary>
+    public virtual bool Derivable => false;
 }
 
 /// <summary>
@@ -114,6 +121,9 @@ public sealed class SoundWorldEvent : WorldEvent
 
     /// <inheritdoc />
     public override WorldEventKind Kind => WorldEventKind.Sound;
+
+    /// <inheritdoc />
+    public override bool Derivable => Sound.Kind is SoundKind.Blocked or SoundKind.Hit or SoundKind.Down;
 }
 
 /// <summary>
@@ -147,6 +157,12 @@ public sealed class BloodWorldEvent(long tick, in BloodMark mark) : WorldEvent(t
 
     /// <inheritdoc />
     public override WorldEventKind Kind => WorldEventKind.Blood;
+
+    /// <inheritdoc />
+    public override EventStreams Stream => Mark.Kind == BloodMarkKind.Explosion ? EventStreams.Blood | EventStreams.Bursts : EventStreams.Blood;
+
+    /// <inheritdoc />
+    public override bool Derivable => Mark.Kind != BloodMarkKind.Explosion;
 }
 
 /// <summary>
@@ -161,6 +177,9 @@ public sealed class SparkWorldEvent(long tick, CharacterId who, Vector3 position
 
     /// <inheritdoc />
     public override WorldEventKind Kind => WorldEventKind.BlockSpark;
+
+    /// <inheritdoc />
+    public override bool Derivable => true;
 }
 
 /// <summary>

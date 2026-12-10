@@ -178,7 +178,8 @@ sealed class AgentCombatWatch(PlayerInterface player)
     }
 
     /// <summary>
-    /// The one-line summary for <c>observe --brief</c>.
+    /// The one-line summary for <c>observe --brief</c>; "n/a" on a replica, whose combat check (the world's systems) is the host's.
     /// </summary>
-    internal string ControlCombatLine(CharacterSnapshot lead) => CombatFor(lead)?.Line ?? "n/a";
+    internal string ControlCombatLine(CharacterSnapshot lead) =>
+        player.Session is not Host.WorldSession ? "n/a" : CombatFor(lead)?.Line ?? "n/a";
 }

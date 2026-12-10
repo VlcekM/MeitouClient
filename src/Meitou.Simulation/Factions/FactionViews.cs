@@ -26,3 +26,12 @@ public readonly record struct TreatyView(int First, int Second, Meitou.Data.Game
 /// <param name="Ally">At or above the ally threshold.</param>
 /// <param name="Hostile">At or below the hostile threshold.</param>
 public readonly record struct FactionStanding(float Value, bool Ally, bool Hostile);
+
+/// <summary>
+/// A faction of the world's faction list as the interface names it (<see cref="WorldSnapshot.FactionDirectory"/>): the record's id and name, and
+/// whether it is one the player never sees (<c>not real</c>).
+/// </summary>
+/// <param name="Id">The faction's string id (a clan's own).</param>
+/// <param name="Name">The record's name (a human faction's players may have renamed it: <see cref="HumanFactionView.Name"/>).</param>
+/// <param name="NotReal">The record's <c>not real</c> flag: a pseudo faction the faction list leaves out.</param>
+public readonly record struct FactionEntry(string Id, string Name, bool NotReal);

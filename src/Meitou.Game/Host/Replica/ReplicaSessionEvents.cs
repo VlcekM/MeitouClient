@@ -50,9 +50,57 @@ public sealed class ReplicaSessionEvents(Func<long> shownTick) : ISessionEvents
     }
 
     /// <summary>
+    /// What the feed carried, by kind, for the control channel.
+    /// </summary>
+    public ReplicaEventStats Stats { get; } = new();
+
+    /// <summary>
     /// Raised when <see cref="Wanted"/> changes, for the session to tell the server (its interest message).
     /// </summary>
     public event Action<EventStreams>? WantedChanged;
+
+    /// <summary>
+    /// Whether the session makes the combat sounds, sparks and blood itself (<see cref="ReplicaDerivedEvents"/>), which it tells the server by
+    /// <see cref="EventStreams.Derived"/>. Off for a session that reads the full stream (a listen server's own seat).
+    /// </summary>
+    public bool Derives { get; set; }
+
+    /// <summary>
+    /// Verification: the server keeps sending the kinds the session derives, and what the session makes is only logged (<see cref="Stats"/>), not
+    /// played, so the two can be paired.
+    /// </summary>
+    public bool Comparing { get; set; }
+
+    /// <summary>
+    /// The streams the server is told to send: what the consumers want, except that a session that derives its effects asks for the sounds without the
+    /// derived kinds and for the blood's bursts alone, and for no sparks (<see cref="EventStreams.Derived"/>).
+    /// </summary>
+    public EventStreams ServerWanted
+    {
+        get
+        {
+            var wanted = Wanted;
+            if (!Derives || Comparing) return wanted;
+
+            var bursts = (wanted & EventStreams.Blood) != 0 ? EventStreams.Bursts : EventStreams.None;
+            return wanted & ~(EventStreams.Blood | EventStreams.Sparks) | bursts | EventStreams.Derived;
+        }
+    }
+
+    /// <summary>
+    /// Adds an event the session derived itself (<see cref="ReplicaDerivedEvents"/>) to its stream's queue like one the server sent, when a
+    /// consumer wants the stream (and unless the session is only <see cref="Comparing"/>).
+    /// </summary>
+    public void FeedDerived(WorldEvent e)
+    {
+        Stats.Derived(e);
+        if (Comparing) return;
+
+        lock (_gate)
+        {
+            if ((_wanted & e.Stream) != 0) QueueOf(e.Kind).Enqueue(e);
+        }
+    }
 
     /// <summary>
     /// Adds the events a segment decoded to, at the end of their streams; those of a stream nobody wants are dropped. The server sent only what
@@ -64,6 +112,7 @@ public sealed class ReplicaSessionEvents(Func<long> shownTick) : ISessionEvents
         {
             foreach (var e in events)
             {
+                Stats.Received(e);
                 if ((_wanted & e.Stream) != 0 || e.Stream == EventStreams.Notices) QueueOf(e.Kind).Enqueue(e);
             }
         }
@@ -99,6 +148,11 @@ public sealed class ReplicaSessionEvents(Func<long> shownTick) : ISessionEvents
 
         WantedChanged?.Invoke(changed);
     }
+
+    /// <summary>
+    /// Tells the server again what it is wanted to send (after <see cref="Derives"/> or <see cref="Comparing"/> changed).
+    /// </summary>
+    public void WantedChangedByMode() => WantedChanged?.Invoke(Wanted);
 
     /// <inheritdoc />
     public void Clear(EventStreams streams)

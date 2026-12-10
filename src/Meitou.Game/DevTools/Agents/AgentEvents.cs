@@ -43,17 +43,55 @@ sealed class AgentEvents(GameHost host)
                 break;
             case "reset":
                 _counts.Clear();
+                (host.Session as Host.Replica.ReplicaSession)?.EventStats.Reset();
                 break;
+            case "stats":
+                PrintReplicaStats(con);
+                return;
+            case "compare":
+                SetComparing(args, con);
+                return;
             case "":
                 break;
             default:
-                con.Error("usage: world-events [on|off|reset]");
+                con.Error("usage: world-events [on|off|reset|stats|compare on|off]");
                 return;
         }
 
         TakeAll(events);
         string counts = string.Join(" ", _counts.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}={c.Value}"));
         con.Print($"world-events wanted={events.Wanted} {(counts.Length == 0 ? "none taken" : counts)}{(_lastFloater.Length > 0 ? $" last-floater='{_lastFloater}'" : "")}");
+    }
+
+    /// <summary>
+    /// A replica's feed: the Events segment bytes, the events the server sent and the ones derived, and the pairing of the two by kind and character.
+    /// </summary>
+    void PrintReplicaStats(DevConsole con)
+    {
+        if (host.Session is not Host.Replica.ReplicaSession replica)
+        {
+            con.Error("world-events stats: this session is not a replica's");
+            return;
+        }
+
+        con.Print($"world-events stats segments={replica.EventBytes} bytes tick={replica.ShownTick} {replica.EventStats.Report()}");
+        con.Print($"world-events pairs {replica.EventStats.Pairing()}");
+        con.Print($"world-events unpaired Sound.Hit: {replica.EventStats.Unpaired("Sound.Hit")}");
+    }
+
+    /// <summary>
+    /// <c>world-events compare on|off</c>: the server sends the kinds the replica derives too, and the derived ones are only logged, to be paired.
+    /// </summary>
+    void SetComparing(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (host.Session is not Host.Replica.ReplicaSession replica || args.Count != 2)
+        {
+            con.Error("usage (a replica): world-events compare on|off");
+            return;
+        }
+
+        replica.ComparingEvents = args[1].Equals("on", StringComparison.OrdinalIgnoreCase);
+        con.Print($"world-events compare {(replica.ComparingEvents ? "on" : "off")}");
     }
 
     /// <summary>

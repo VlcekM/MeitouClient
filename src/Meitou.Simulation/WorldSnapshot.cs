@@ -97,6 +97,11 @@ public readonly record struct BodyStatus(float Blood, float WorstPart, float Hun
     /// The right arm does not work (see <see cref="BeingEaten"/>).
     /// </summary>
     public bool RightArmDisabled { get; init; }
+    /// <summary>
+    /// How fast the character bleeds (<see cref="Bodies.MedicalState.Bleeding"/>), 0 in the water: what a replica makes the blood on the ground of
+    /// (<c>BodySystem.BloodTrail</c> reads the same value, docs/replication.md "Derived effects").
+    /// </summary>
+    public float Bleeding { get; init; }
 }
 
 /// <summary>
@@ -1620,6 +1625,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Factions.HumanFactionView> HumanFactions { get; init; } = [];
     /// <summary>
+    /// Every faction of the world's faction list by its place (<see cref="CharacterSnapshot.Faction"/>, <see cref="HumanFactionView.Index"/>): its id,
+    /// name and whether it is a pseudo faction. What a replica, which has no population data, names factions by; the same list while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.FactionEntry> FactionDirectory { get; init; } = [];
+    /// <summary>
     /// The treaties between factions (<see cref="Meitou.Data.Gameplay.FactionRelations.Treaties"/>).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -1677,6 +1688,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Publishing.LevelBuildingState> LevelBuildings { get; init; } = [];
+    /// <summary>
+    /// The placed towns by their place in the population's sites (<see cref="Publishing.LevelBuildingState.Site"/>): name, place and whether secret;
+    /// the same list as long as <see cref="LevelBuildings"/> is.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Publishing.SiteView> Sites { get; init; } = [];
     /// <summary>
     /// How often <see cref="LevelBuildings"/> changed.
     /// </summary>

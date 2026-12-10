@@ -1,6 +1,9 @@
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
+using System.Text;
+using System.Text.Json;
 using Meitou.Simulation.Navigation;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Game.DevTools.Agents;
@@ -49,7 +52,58 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
+        if (host.Session is not Host.WorldSession)
+        {
+            host.AgentChannel.PrintData(con, ListJsonOfSnapshot(host.Session.CurrentSnapshot));
+            return;
+        }
+
         host.AgentChannel.PrintData(con, TownReport.ListJson(host.LocalSession.World, host.PopData));
+    }
+
+    /// <summary>
+    /// <c>towns</c> on a replica, which has no world: the viewer's outposts and the placed towns' sites with what the viewer knows of each.
+    /// </summary>
+    static string ListJsonOfSnapshot(WorldSnapshot snap)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartObject();
+            w.WriteBoolean("replica", true);
+            w.WriteStartArray("outposts");
+            foreach (var o in snap.OwnedTowns)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("number", o.Number);
+                w.WriteString("name", o.Name);
+                w.WriteNumber("x", o.Position.X);
+                w.WriteNumber("z", o.Position.Z);
+                w.WriteNumber("radius", o.Radius);
+                w.WriteNumber("owner", o.Owner);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteStartArray("sites");
+            for (int i = 0; i < snap.Sites.Count; i++)
+            {
+                var site = snap.Sites[i];
+                if (site.Secret) continue;
+                w.WriteStartObject();
+                w.WriteString("id", site.Id);
+                w.WriteString("name", site.Name);
+                w.WriteNumber("x", site.Position.X);
+                w.WriteNumber("z", site.Position.Z);
+                w.WriteString("known", (i < snap.Towns.Count ? snap.Towns[i] : TownKnowledge.None).ToString());
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     /// <summary>

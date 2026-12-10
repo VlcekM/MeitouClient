@@ -60,12 +60,13 @@ public sealed class EventViewer
     public IReadOnlySet<ZoneCoordinate>? Zones { get; }
 
     /// <summary>
-    /// Whether the client gets <paramref name="e"/>: its stream is on, it is addressed to the client (or to everyone) and, when it has a place, the
+    /// Whether the client gets <paramref name="e"/>: its stream is on, it does not derive the event itself (<see cref="EventStreams.Derived"/>), it is addressed to the client (or to everyone) and, when it has a place, the
     /// place is in view.
     /// </summary>
     public bool Admits(WorldEvent e)
     {
         if ((Wanted & e.Stream) == 0) return false;
+        if ((Wanted & EventStreams.Derived) != 0 && e.Derivable) return false;
         if (!AddressedToMe(e.Audience)) return false;
 
         return !e.Positional || Zones is null || Zones.Contains(e.Zone);

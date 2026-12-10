@@ -395,6 +395,7 @@ public sealed partial class World
             Rules = RuleViews.Rules(population),
             RulesRevision = RuleViews.RulesRevision,
             HumanFactions = FactionViews.Humans(population),
+            FactionDirectory = FactionViews.Directory(population),
             Treaties = FactionViews.Treaties,
             FactionsRevision = FactionViews.FactionsRevision,
             WeatherRegions = GroundViews.WeatherRegions(),
@@ -407,6 +408,7 @@ public sealed partial class World
             MapPatchesRevision = GroundViews.MapPatchesRevision,
             LevelBuildings = LevelViews.States(population),
             LevelBuildingsRevision = LevelViews.Revision,
+            Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,
             NavShapesRevision = GroundViews.NavShapesRevision,
         };
@@ -1525,7 +1527,7 @@ public sealed partial class World
             cold.MedicJob, cold.RescueJob,
             med.NeedsSplint(race, 50), med.KoTimer, med.PlayingDead, med is { StayingLow: true, Prone: true, Crawling: false }, robot)
         { NeedsOrganicAid = organic, NeedsRepairs = robotNeed, BeingEaten = med.EatenCountdown > 0, Coma = med.Coma, Crawling = med.Crawling,
-            RightArmDisabled = !med.ArmWorks(left: false) };
+            RightArmDisabled = !med.ArmWorks(left: false), Bleeding = cold.WaterState == 0 ? med.Bleeding : 0 };
     }
 
     #endregion

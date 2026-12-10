@@ -72,6 +72,9 @@ spaces needs quotes on the command line (the `c` helper drops them; write the li
 Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
 characters ignored seat 1's.
 
+On a replica (`--connect`, no world) `observe`, `money` (read), `seats`, `towns`, `doors`, `ground-items` and `dialogue` answer from the shown snapshot; the commands that need the
+world say "this session has no world: it is a replica's" ([replication](replication.md#replica-session)).
+
 ### Server and bots
 A multiplayer server is driven like any game, plus its hub: `--server --no-gpu --low-end --texture-quality 4 --load <save folder> --listen <port> --player-mode clans --control-dir <dir>`.
 The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) is in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` ids are in `PlayerId`;
@@ -127,7 +130,8 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `kill` | `kill [--id <c:slot.gen>] \| kill --radius <m> [<x> <z>] [--animals]` |
 | `spawn-trace` | `spawn-trace on\|off\|clear\|summary\|dump <tsv path>` (every squad the population makes: source, template, leader record, position, terrain height, water depth, walkability, distance to the nearest player character) |
 | `birds` | `birds [near <m>]` (per bird kind: alive, near the camera, the spawn rule's cell sum, listing cells, distance, flock size) |
-| `world-events` | `world-events [on\|off\|reset]` (takes the session's world events itself and prints how many of each stream it took; only where nothing else plays them, `--no-gpu`) |
+| `world-events` | `world-events [on\|off\|reset\|stats]` (takes the session's world events itself and prints how many of each stream it took; only where nothing else plays them, `--no-gpu`; on a replica `stats` gives the event bytes and the counts by origin, `compare on\|off` keeps the server's derivable events and logs the derived ones beside them, paired by label, character and tick) |
+| `dialogue` | `dialogue [choose <n>\|end]` (the open conversation from the snapshot: npc, speaker, text, choices from 0; `choose` and `end` give the panel's commands; start one with `look talk <c:slot.gen>`; works on a replica) |
 | `weather-sim` | `weather-sim <none|dust|acid|off>` (the weather the simulation reads everywhere; the sky keeps its own) |
 | `flies` | `flies` (each dead character: flies, effect shown, the weather there) |
 | `ko` | `ko [seconds] [--id <c:slot.gen>]` |
@@ -148,7 +152,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `place-item` | `place-item "<item>" <x> <z> [yawDegrees] [y] [qty] [--maker <id or name>] [--model <id or name>] [--level <n>]` (same grade flags as `give`) |
 | `root-probe` | `root-probe [--id c:slot.gen] [--at x z] [length] [directions]` (read-only: root-motion step from a spot in N headings, wall slide and end-point refusal) |
 | `root-log` | `root-log on\|off\|dump` (log of every shortened root-motion step) |
-| `anim-layers` | `anim-layers [--id <c:slot.gen>]` (read-only, debug: the selected characters' or the given one's animation layers as the last tick published them, JSON: layer name, clip time, weight; with `pause` and `step 1` a per-tick trace) |
+| `anim-layers` | `anim-layers [--id <c:slot.gen>]` (read-only, debug: the selected characters' or the given one's animation layers as the last tick published them, JSON: layer name, clip time, weight; `--actions`: every character with a one-shot layer; with `pause` and `step 1` a per-tick trace) |
 | `root-scan` | `root-scan <x> <z> <radius> [spacing] [length]` (counts free/slid/cut/refused root steps over a grid) |
 | `prospect` | `prospect` |
 | `putdown` | `putdown` |

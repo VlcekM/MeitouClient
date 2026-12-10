@@ -18,7 +18,7 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 117 members (Public 78, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 94 (Public 51, Faction 18, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+Counts: `CharacterSnapshot` 117 members (Public 78, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 96 (Public 53, Faction 18, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
 classified.
 
 **Verified** by a headless server world loaded from a mid-game save with 7 seats (the host's and 6 clan seats; a selection on every seat, a pointed NPC,
@@ -268,6 +268,8 @@ request are seat 0's only.
 | `RulesRevision` | Public | counts the changes of `Rules` |  |
 | `HumanFactions` | Public | every human faction (`PlayerRoster.Factions`): index, string id, the name its players gave it, whether it is a clan | compared with the last list without building one; the same list while unchanged |
 | `Treaties` | Public | `FactionRelations.Treaties` |  |
+| `FactionDirectory` | Public | every faction of the world's faction list by its place: record id, name, whether it is a pseudo faction (`FactionEntry`); what a replica, which has no `PopData`, names factions by | cached by the relations instance and `FactionRelations.Total`; the same list while unchanged |
+| `Sites` | Public | the placed towns by site index: id, name, position, secret (`SiteView`); with `Towns` (the viewer's knowledge by the same index) what a replica's `towns` and map name towns by | made with `LevelViews`, again with the level data |
 | `FactionsRevision` | Public | counts the changes of `HumanFactions` and `Treaties` |  |
 | `WeatherRegions` | Public | `IWeatherSource.Regions` (the host's `WeatherWorld.Snapshot()`), asked once a game minute | the same list while unchanged; empty without a weather source |
 | `WeatherRegionsRevision` | Public | counts the changes of `WeatherRegions` |  |
@@ -509,7 +511,8 @@ data load as for any game, but there is no `World`: no systems, population, save
 - **`ReplicaSession`**: the shown pair is the last two frames; `SimulationAlpha` is the time since the newest frame over the frame interval (the
   picture is one interval behind the server). `CommandTick` is the server's newest tick. `Enqueue` encodes with `CommandWire` and sends; a command the
   server would not take from a seat (`CommandTable` access not `Seat`) is dropped and named once in the log. Menu and build-mode pauses never hold a
-  shared game. `Events` is a `ReplicaSessionEvents` fed by the Events segments (the hub does not send them yet).
+  shared game. `Events` is a `ReplicaSessionEvents`, fed by the Events segments (`ReplicaLink.FrameApplied` -> `ReplicaConnection` -> `Feed`) and by the events the replica derives
+  itself ([Derived effects](#derived-effects-replica)).
 - **Seat inputs up**: one `SeatInterest` client message (at most every 50 ms, only on change): view position, pointed character, shown machines and
   containers, all-selected-grids, highlight centre, formation drag and per-squad shapes, shown interiors, near reach and wanted event streams. The hub
   writes it into `PlayerSeat` (`ViewPosition`, `Reach`, `ShownInteriors`, `FormationDrag`, `SquadFormations`, ...) and `HubClient.WantedStreams`;
@@ -535,10 +538,44 @@ the control channel, results read back from the server's channel): select and mo
 (`unequip` / `equip`), trade (`trade open` / `buy`: the purse changed on the server), a build site placed in build mode (judged on the replica,
 present on the server), speed 2 and pause and resume (server clock and the replica's `state` follow), `seat-mode clans` refuses the speed request;
 the headless picture shows the terrain, the squad, buildings, the HUD with the squad panel and the town panel.
-**Not verified / gaps**: a dialogue window (right clicks on the NPCs tried gave no Talk order: none of them was talkable, a trader opened its trade
-window); the Events stream (the hub sends none yet); level buildings' owners and destroyed state beyond the snapshot's list; the faction list of a
-clan founded at runtime on a replica (`PopData.Relations`); mod sound assets in the event decoder; own characters outside the view zones (above);
-control and DevTools commands that need the world.
+**Verified** (the same setup, 2026-12): the Events segment reaches the replica and its events play through the same queues the host drains (`world-events stats` on the replica counts
+them by origin); a **dialogue** on a replica end to end: a `look talk` Talk order to the Barman at The Hub opened the conversation in the replica's snapshot (`dialogue` shows
+the line and the choices), `dialogue choose 0` ("Let's do business.") closed it and opened the trade window (`trade` lists the stock and the shop's money); a clan founded at runtime
+(`seat-mode clans`, `clan-found`) appears in the replica's `HumanFactions` at once and its name in `FactionDirectory`; the faction list is built from `FactionDirectory`, `KnownFactions` and the
+standings when there is no `PopData` (`PlayerInterfaceServices.ReplicaFactionRows`); `BuildingSync` takes a level building's owner and name from `LevelBuildings`, `FactionDirectory` and `Sites`.
+**Control channel on a replica**: `observe` (also `--brief`), `money` (read; a delta is refused: the cheat is the host's), `seats` (the own seat, `humanFactions`, `treaties`), `towns`
+(outposts and sites with the viewer's knowledge), `doors` (the snapshot's door states), `ground-items` (the snapshot's loose items) and `dialogue` answer from the snapshot; a command that needs the
+world answers "this session has no world: it is a replica's".
+**Not verified / gaps**: mod sound assets in the event decoder; own characters outside the view zones (above); the faction window's list for a clan another seat founded is
+only as wide as `KnownFactions` (as in a single player's); `building-info`, `spawn*`, `step` and the other world-only commands.
+
+### Derived effects (replica)
+
+What a replica can see happen it makes itself, from the snapshots it receives, and the server stops sending those kinds (the seat-interest `EventStreams.Derived` bit; `Admits` drops an event whose
+`Derivable` is true for such a client; `EventStreams.Collected` collects only the streams nothing derived covers, plus `Bursts`). Code: `src/Meitou.Game/Host/Replica/` (`ReplicaDerivedEvents`,
+`DerivedCombat`, `DerivedBlood`, `DerivedMemory`, `CombatClips`, `ReplicaEventStats`). Each newly shown frame is diffed against the replica's own per-character memory (`SeenCharacter`) and the
+events are fed to `ReplicaSessionEvents` stamped with the frame's tick (`FeedDerived`); single player and a listen server's own seat keep the full path unchanged.
+
+| Kind | Where it comes from on the replica | Kept from the server? |
+|---|---|---|
+| `Sound` Blocked, `BlockSpark` | a block / parry clip layer (`CombatClips`: library definitions sorted through the techniques) on the victim while a blow's strike frame passes (`CombatTechnique.StrikeProgress`, 1-based) | no |
+| `Sound` Hit | a blow's strike frame within reach (`max(AttackDistance, 3) + 7`, up to 3 candidate victims) followed by a hit reaction: a stumble clip layer (a definition with `Stumbles`), a rise of `BloodAmounts`, or damage; each piece of evidence is used once; a stumble with no blow seen is `hit-from-stumble` | no |
+| `Sound` Down | `Body.Unconscious` or `Dead` turning on | no |
+| `Blood` pool, smear, drip | a bleeding character (`BodyStatus.Bleeding`, new, from `Medical.Bleeding`; 0 while submerged) with the race's blood colour (`DerivedRaces`, per `CharacterAppearance`); smears only while it moves (a staggering or down character counts as still: root motion moves it with a velocity of 0) | no |
+| `Blood` splash | a hit reaction | no |
+| `Blood` explosion marks | a bomb's burst cannot be told from the state | yes (`Bursts` stream) |
+| `Floater` (damage, XP, `Ate {1}`...), `CombatHit` | the exact numbers are the server's | yes |
+| `Sound` Alert, Victory, TurretShot, Shot, BoltHit, BoltStuck, Eat, FedToMachine, PickedUp, mods' `PostSound` | AI and machine states, or posted by code | yes |
+| `Message`, `Said`, `Knockout`, `ModFault` | factions' news, dialogue lines, mod faults (out of view or faction level) | yes |
+
+**Observed** (a search of the simulation and the interface): no popup is posted when a character goes unconscious or dies; the `Knockout` notice is the stealth knock-out try's result, which the server alone knows (kept), so no popup is derived.
+`BodyStatus.Bleeding` also rises with a bandage wearing off or a stun fading, so `BloodAmounts` alone is weak hit evidence and only confirms a blow seen.
+
+**Observed** (fixture, 6 aggressive "Dust Bandit"s spawned 35 m round the squad leader, about 75 s of fighting, replica `--no-gpu`, `world-events compare on`: the server keeps sending, the derived
+events are logged and paired by label, character and tick): against what the server sent, Hit 44 (server 43, 36 paired, mean gap -0.3 ticks), Down 19 (22), Blocked 7 (8) and BlockSpark 7 (8) with the same
+timing within 2.3 ticks, Pool 20,090 (18,322, 17,932 paired), Splash 44 (57), Smear 551 (876, 536 paired: the smear is the least exact). Event bytes per client: before, every stream, 440,373 bytes in about
+70 s (6.3 KB/s of 83-98 KB/s total per client in the fight); derived (the server sends only the kept kinds): 8,969 bytes in 75 s (about 0.12 KB/s). Recall of blows is about 90 %: a blow
+with no victim in reach or whose victim shows no block layer is missed (counted as `saw:blow-no-victim`, `blow-missed`).
 
 ## World events
 
@@ -561,7 +598,7 @@ ordered, lossless stream of immutable `WorldEvent`s, each stamped with its tick,
 | `Knockout` (9) | the player characters' stealth knock-out tries | the attacker's faction | none | `Notices` |
 | `ModFault` (10) | `World.TryTakeModFaultNotice` | public | none | `Notices` |
 
-Keys are append-only. An event without a place goes to every client it is addressed to; one with a place only to the clients that have its zone in view.
+Keys are append-only. A client that sends `Derived` (a replica) is not sent the derivable kinds ([Derived effects](#derived-effects-replica)): Sound Blocked, Hit and Down, every Blood but an explosion, and sparks. An event without a place goes to every client it is addressed to; one with a place only to the clients that have its zone in view.
 
 ### Collecting (server)
 

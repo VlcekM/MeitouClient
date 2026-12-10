@@ -16,6 +16,16 @@ namespace Meitou.Simulation.Publishing;
 public sealed record LevelBuildingState(string Key, int Site, int Owner, bool Destroyed, string Name, string SquadTemplate);
 
 /// <summary>
+/// A placed town of the world as the interface names it (<see cref="WorldSnapshot.Sites"/>, <see cref="LevelBuildingState.Site"/> is its place in
+/// the list).
+/// </summary>
+/// <param name="Id">The TOWN record's string id.</param>
+/// <param name="Name">The town's name (its replacement's when it has one).</param>
+/// <param name="Position">Where the town is.</param>
+/// <param name="Secret">The town is <c>secret</c>: its owner is not shown before it is explored.</param>
+public readonly record struct SiteView(string Id, string Name, System.Numerics.Vector3 Position, bool Secret);
+
+/// <summary>
 /// The level buildings' state of a world as its publish shows it: made again when what it is made from changes (the towns' building lists, the
 /// towns' factions, the loaded save's states), the same list otherwise.
 /// </summary>
@@ -30,6 +40,16 @@ internal sealed class LevelViews(World world)
     /// The list as last made.
     /// </summary>
     IReadOnlyList<LevelBuildingState> _states = [];
+
+    /// <summary>
+    /// The placed towns as last made, with <see cref="_states"/>.
+    /// </summary>
+    IReadOnlyList<SiteView> _sites = [];
+
+    /// <summary>
+    /// The placed towns (made with <see cref="States"/>, so call it first); the same list while the states are.
+    /// </summary>
+    public IReadOnlyList<SiteView> Sites => _sites;
 
     /// <summary>
     /// How often the list changed (<see cref="WorldSnapshot.LevelBuildingsRevision"/>).
@@ -48,6 +68,7 @@ internal sealed class LevelViews(World world)
 
         _made = made;
         Revision++;
+        _sites = [.. data.Sites.Select(static s => new SiteView(s.Town.Id, s.Town.Name, s.Position, s.Town.IsSecret))];
         return _states = Make(data);
     }
 

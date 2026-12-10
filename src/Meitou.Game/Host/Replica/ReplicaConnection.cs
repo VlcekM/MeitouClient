@@ -149,6 +149,16 @@ public sealed class ReplicaConnection : IDisposable
     public ReplicaFrame? Latest => Volatile.Read(ref _latest);
 
     /// <summary>
+    /// The bytes of the Events segments received so far.
+    /// </summary>
+    long _eventBytes;
+
+    /// <summary>
+    /// The bytes of the Events segments received so far, for the statistics.
+    /// </summary>
+    public long EventBytes => Interlocked.Read(ref _eventBytes);
+
+    /// <summary>
     /// Where the events of each frame go (set by the session before frames are shown).
     /// </summary>
     public Action<IReadOnlyList<WorldEvent>>? Events { get; set; }
@@ -181,6 +191,7 @@ public sealed class ReplicaConnection : IDisposable
     {
         foreach (var segment in events)
         {
+            Interlocked.Add(ref _eventBytes, segment.Length);
             var decoded = _decoder.Decode(segment);
             if (decoded.Count > 0) Events?.Invoke(decoded);
         }

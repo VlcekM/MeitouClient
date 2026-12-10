@@ -257,6 +257,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     {
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
         var session = new Replica.ReplicaSession(host.Replica!, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability);
+        session.Derive(() => host.Scene.Database, () => host.AnimationLibrary);
         if (host.CharacterRigs is { } rigs && host.PopData is { } data)
             session.Ragdolls = new ReplicaRagdolls(rigs, host.RagdollGeometry, data.BodyOptions, walkability);
 

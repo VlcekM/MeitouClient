@@ -131,6 +131,7 @@ public sealed class ReplicaSession : ClientSession
             _frame = WithRagdolls(latest);
             TakeClock(latest.Current.Clock);
             _ground.Take(latest.Current, latest.Epoch);
+            _derived?.Derive(latest.Current, latest.Epoch);
             moved = 1;
         }
 
@@ -171,6 +172,45 @@ public sealed class ReplicaSession : ClientSession
 
     /// <inheritdoc/>
     public override ISessionEvents Events => _events;
+
+    /// <summary>
+    /// The effects made from the snapshots (null until <see cref="Derive"/>).
+    /// </summary>
+    ReplicaDerivedEvents? _derived;
+
+    /// <summary>
+    /// Makes the combat sounds, the parries' sparks and the blood of the characters in view from the snapshots instead of receiving them from the
+    /// server (docs/replication.md "Derived effects"); the game data and the animation library are read when they are loaded.
+    /// </summary>
+    public void Derive(Func<Meitou.Data.GameDatabase?> database, Func<Meitou.Data.Gameplay.AnimationLibrary?> library)
+    {
+        _derived = new ReplicaDerivedEvents(database, library, _events.FeedDerived, _events.Stats.Saw);
+        _events.Derives = true;
+        _events.WantedChangedByMode();
+    }
+
+    /// <summary>
+    /// Verification: the server sends the derived kinds too and the derived events are only logged, to be paired with them.
+    /// </summary>
+    public bool ComparingEvents
+    {
+        get => _events.Comparing;
+        set
+        {
+            _events.Comparing = value;
+            _events.WantedChangedByMode();
+        }
+    }
+
+    /// <summary>
+    /// What the event feed carried, by kind.
+    /// </summary>
+    public ReplicaEventStats EventStats => _events.Stats;
+
+    /// <summary>
+    /// The bytes of the Events segments received so far.
+    /// </summary>
+    public long EventBytes => _connection.EventBytes;
 
     #endregion
 
@@ -337,7 +377,7 @@ public sealed class ReplicaSession : ClientSession
         var near = NearReach?.Invoke();
         var view = ViewEye ?? Camera.Current.Target;
         return new SeatInterestMessage(view, Pointed, HighlightCentre, ShownMachines, AllSelectedGrids, ShownInteriors, near?.Near ?? 0,
-            near?.Gigantic ?? 0, FormationDrag, SquadFormations, Events.Wanted);
+            near?.Gigantic ?? 0, FormationDrag, SquadFormations, _events.ServerWanted);
     }
 
     #endregion

@@ -110,14 +110,14 @@ public sealed class WorldEventCollector
     {
         var wanted = Wanted | LocalWanted;
         World.Sounds = Choose(wanted, EventStreams.Sounds, _sounds);
-        World.BloodMarks = Choose(wanted, EventStreams.Blood, _blood);
+        World.BloodMarks = Choose(wanted, EventStreams.Blood | EventStreams.Bursts, _blood);
         World.BlockSparks = Choose(wanted, EventStreams.Sparks, _sparks);
         World.Floaters = Choose(wanted, EventStreams.Floaters, _floaters);
         World.CombatHitFeed = Choose(wanted, EventStreams.Hits, _hits);
     }
 
     /// <summary>
-    /// <paramref name="queue"/> when <paramref name="stream"/> is in <paramref name="wanted"/>, else null with the queue emptied.
+    /// <paramref name="queue"/> when any of <paramref name="stream"/> is in <paramref name="wanted"/>, else null with the queue emptied.
     /// </summary>
     static ConcurrentQueue<T>? Choose<T>(EventStreams wanted, EventStreams stream, ConcurrentQueue<T> queue)
     {
@@ -251,11 +251,15 @@ public sealed class WorldEventCollector
     #region Marks, sparks, floaters and hits
 
     /// <summary>
-    /// The blood marks.
+    /// The blood marks; only the bursts when no one wants the whole stream (the clients that derive their blood take the bursts alone).
     /// </summary>
     void DrainBlood(long stamp, List<WorldEvent> into)
     {
-        while (_blood.TryDequeue(out var mark)) into.Add(new BloodWorldEvent(stamp, in mark));
+        bool all = ((Wanted | LocalWanted) & EventStreams.Blood) != 0;
+        while (_blood.TryDequeue(out var mark))
+        {
+            if (all || mark.Kind == BloodMarkKind.Explosion) into.Add(new BloodWorldEvent(stamp, in mark));
+        }
     }
 
     /// <summary>

@@ -261,6 +261,7 @@ sealed class AgentWorld(GameHost host)
         RegisterControlBaseCommands(Add);
         host.AgentPlay.RegisterControlPlayCommands(Add);
         host.AgentTowns.RegisterControlTownCommands(Add);
+        host.AgentDialogue.RegisterControlDialogueCommands(Add);
         host.AgentSeats.RegisterControlSeatCommands(Add);
         RegisterControlNavCommands(Add);
         host.AgentGraphics.RegisterControlGraphicsCommands(Add);
@@ -1103,10 +1104,27 @@ sealed class AgentWorld(GameHost host)
     }
 
     /// <summary>
+    /// <c>doors</c> on a replica, which has no world: the snapshot's door states, of one building when named.
+    /// </summary>
+    void PrintDoorsOfSnapshot(DevConsole con, IReadOnlyList<string> args)
+    {
+        var doors = host.Session.CurrentSnapshot.Doors.Where(d => args.Count == 0 || d.Key.Building == args[0]).ToList();
+        string scope = args.Count == 0 ? "the snapshot" : args[0];
+        con.Print($"{doors.Count} doors in {doors.Select(d => d.Key.Building).Distinct().Count()} buildings of {scope}, "
+            + $"{doors.Count(d => d.Value.Locked)} locked, {doors.Count(d => d.Value.Open > 0.5f)} open");
+    }
+
+    /// <summary>
     /// The <c>doors</c> command (usage and help at its registration in <see cref="RegisterControlWorldCommands"/>).
     /// </summary>
     void ControlDoors(IReadOnlyList<string> args, DevConsole con)
     {
+        if (host.Session is not Host.WorldSession)
+        {
+            PrintDoorsOfSnapshot(con, args);
+            return;
+        }
+
         var reg = host.LocalSession.World.Fixtures;
         if (args.Count == 0)
         {
@@ -1713,6 +1731,12 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
+        if (host.Session is not Host.WorldSession)
+        {
+            PrintGroundItemsOfSnapshot(con, x, z, r);
+            return;
+        }
+
         var near = host.LocalSession.World.GroundItems.All.Where(g => Vector2.Distance(new Vector2(g.Position.X, g.Position.Z),
             new Vector2(x, z)) <= r).ToList();
         con.Print($"{near.Count} items within {r:F0} of {x:F0} {z:F0} (all {host.LocalSession.World.GroundItems.Count} in the world)");
@@ -1721,6 +1745,18 @@ sealed class AgentWorld(GameHost host)
             con.Print($"item {g.Id} {g.Item.Record} {g.Item.Name} x{g.Item.Quantity} "
                 + $"at {g.Position.X:F1} {g.Position.Y:F1} {g.Position.Z:F1}{(g.Slot is null ? "" : " slot " + g.Slot)}");
         }
+    }
+
+    /// <summary>
+    /// <c>ground-items</c> on a replica, which has no world: the loose items of the shown snapshot (those the replica's zones carry).
+    /// </summary>
+    void PrintGroundItemsOfSnapshot(DevConsole con, float x, float z, float r)
+    {
+        var all = host.Session.CurrentSnapshot.GroundItems;
+        var near = all.Where(g => Vector2.Distance(new Vector2(g.Position.X, g.Position.Z), new Vector2(x, z)) <= r).ToList();
+        con.Print($"{near.Count} items within {r:F0} of {x:F0} {z:F0} (all {all.Count} in the snapshot)");
+        foreach (var g in near.Take(30))
+            con.Print($"item {g.Id} {g.Record} {g.Name} at {g.Position.X:F1} {g.Position.Y:F1} {g.Position.Z:F1}");
     }
 
     /// <summary>

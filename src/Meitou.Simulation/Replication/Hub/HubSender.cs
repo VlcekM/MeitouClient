@@ -111,7 +111,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     {
         if (world.EventCollector is not { } collector) return;
 
-        var wanted = active.Aggregate(EventStreams.None, static (all, client) => all | client.WantedStreams);
+        var wanted = active.Aggregate(EventStreams.None, static (all, client) => all | client.WantedStreams.Collected());
         if (collector.Wanted != wanted) collector.Wanted = wanted;
     }
 
