@@ -2885,6 +2885,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud.GroundItemPicks.HighlightFocus = highlighting ? host.Camera.Target : null;
         }
         if (_objects is not null) _objects.HighlightSigns = highlighting;
+        host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
         UpdateWorldViews(dt);
         return highlighting;
     }

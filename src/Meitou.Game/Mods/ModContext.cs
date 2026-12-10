@@ -948,6 +948,24 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// A snapshot extra type of the mod's that crosses from a server to a replica (docs/modding.md "Networked snapshot extras"): what its
+    /// <see cref="ISnapshotSource"/> publishes into <see cref="WorldSnapshot.Extras"/>, which <paramref name="codec"/> writes and reads. Known
+    /// everywhere as <c>id:name</c>; <paramref name="name"/> is letters, digits, dots, dashes and underscores, unique within the mod, and a type
+    /// belongs to one mod. An extra of a type with no codec stays on the machine that published it.
+    /// </summary>
+    public void RegisterSnapshotExtra<T>(string name, ISnapshotExtraCodec<T> codec) where T : class
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(codec);
+        if (string.IsNullOrEmpty(name) || name.Length > 64 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+            throw new ArgumentException("A snapshot extra's name is 1 to 64 letters, digits, dots, dashes and underscores.", nameof(name));
+
+        var entry = ModExtraType.Of(Id, name, codec);
+        _registry.CheckSnapshotExtraFree(entry, Pending);
+        Pending.SnapshotExtras.Add(entry);
+    }
+
+    /// <summary>
     /// The mod's meshes that move every frame (docs/modding.md "Moving meshes"), drawn from its frame.
     /// </summary>
     public ModMeshes Meshes => field ??= new ModMeshes(_registry.Meshes, Id);

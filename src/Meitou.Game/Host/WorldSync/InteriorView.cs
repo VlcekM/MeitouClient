@@ -347,7 +347,7 @@ sealed partial class InteriorView(GameHost host)
     /// </summary>
     void CollectOwnedIds(WorldSnapshot snapshot, Vector3 centre, float radius)
     {
-        int faction = host.Session.World.Player.Faction;
+        int faction = host.Session.CurrentSnapshot.Viewer.Faction;
         _furnishIds.Clear();
         foreach (var b in snapshot.Buildings)
         {

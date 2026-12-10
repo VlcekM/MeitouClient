@@ -2340,7 +2340,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Canvas.SidebarAction("Main menu", Canvas.R(10, baseY + step * 3, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Return to main menu?";
-            Confirmation = Player.Session.World.Player.Exists ? "Unsaved progress will be lost." : "";
+            Confirmation = Player.Viewer.Exists ? "Unsaved progress will be lost." : "";
             PendingAction = () =>
             {
                 Visible = false;
@@ -2353,7 +2353,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Canvas.SidebarAction("Exit game", Canvas.R(10, baseY + step * 4, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Exit game";
-            Confirmation = Player.Session.World.Player.Exists
+            Confirmation = Player.Viewer.Exists
                 ? "Are you sure you want to exit? Unsaved progress will be lost."
                 : "Are you sure you want to exit?";
             PendingAction = () =>

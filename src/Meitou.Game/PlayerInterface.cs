@@ -37,6 +37,16 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     internal readonly WorldSession Session = session;
     /// <summary>
+    /// The viewer's own identity and standing as the shown snapshot has it: its faction, money, whether a game has started, the debug switches.
+    /// </summary>
+    internal Simulation.Player.SeatView Viewer => Session.CurrentSnapshot.Viewer;
+    /// <summary>
+    /// How the viewer's faction stands to <paramref name="faction"/> (a place in the faction list) in the shown snapshot: the relation, ally,
+    /// hostile. Nothing (0, neither) for a faction its row lacks, as <c>FactionRelations.Get</c> answers one the table does not know.
+    /// </summary>
+    internal Simulation.Factions.FactionStanding StandingTo(int faction) =>
+        Session.CurrentSnapshot.Standings is { } row && (uint)faction < (uint)row.Count ? row[faction] : default;
+    /// <summary>
     /// The ground height at a point.
     /// </summary>
     internal readonly Func<float, float, float> Ground = ground;
@@ -1103,8 +1113,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     public void Move(Vector3 target, bool queued)
     {
-        var world = Session.World;
-        if (world.Player.InstantMove)
+        if (Viewer.InstantMove)
         {
             Say(new DebugTeleport([], target) { Tick = Session.CommandTick });
             return;
@@ -1340,7 +1349,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// The talk pointer:<c>s_talk</c> while the character holds a line for the player (Dialogue <c>playerInterruptionDialog</c> +0xc8,
     /// <c>FUN_1407fb410</c>), else <c>talk</c>.
     /// </summary>
-    string TalkPointer(CharacterSnapshot c) => Session.World.WantsToTalk(c.Id) ? "s_talk" : "talk";
+    string TalkPointer(CharacterSnapshot c) => c.WantsToTalk ? "s_talk" : "talk";
 
     /// <summary>
     /// The quick right click on <paramref name="c"/> (<c>FUN_1407fb410</c>, docs/game/ui-input.md "Quick right click"). The lead is the selected
@@ -1362,7 +1371,6 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         // One character's order goes to the nearest selected that stands and is no animal (FUN_1407fae70). With only animals selected (the original's
         // +0x268: no human among the selection) the click gives only the attack on a standing hostile.
         var doer = NearestTo(c, characters, o => selection.Contains(o.Id) && !o.Down && !o.Animal)?.Id ?? default;
-        var world = Session.World;
         long tick = Session.CommandTick;
         bool give = selection.Count > 0 && characters.Any(o => selection.Contains(o.Id) && !o.Animal);
         bool animalsOnly = selection.Count > 0 && !give;
@@ -1411,10 +1419,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
 
         // Order 12 (Task_PlayerTalkto) walks over and starts the conversation, a trader's included: its trade window is a reply of that conversation
         // (DA_TRADE).
-        if (world.CanTalk(id, lead.Id)) return (TalkPointer(c), id, One(() => Say(new Simulation.Dialogue.TalkOrder(doer, id) { Tick = tick })));
+        if (c.CanTalk) return (TalkPointer(c), id, One(() => Say(new Simulation.Dialogue.TalkOrder(doer, id) { Tick = tick })));
         // engine: a shop whose keeper has no line to say
         if (c.IsTrader) return ("talk", id, One(() => Say(new Simulation.Trading.OpenTrade(doer, id) { Tick = tick })));
-        return world.RegardsFriendly(id, lead.Id) ? ("green", id, null) : null;   // slot 126: the target regards the lead as friendly
+        return c.RegardsLeadFriendly ? ("green", id, null) : null;   // slot 126: the target regards the lead as friendly
     }
 
     /// <summary>
@@ -1426,14 +1434,13 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         CharacterSnapshot lead, CharacterId doer, Action? loot, bool animalsOnly)
     {
         var id = c.Id;
-        var world = Session.World;
         long tick = Session.CommandTick;
         Action? One(Action a) => doer.IsNone ? null : a;
 
         if (c.Down) return animalsOnly ? null : ("search", id, loot);
         if (c.CanStealthKo) return SneakOrder(c, loot, One(() => Say(new Simulation.Carrying.StealthKoOrder([doer], id) { Tick = tick })));
         if (c.Prison is not null) return animalsOnly ? null : ("search", id, loot);
-        if (animalsOnly || c.InCombat || !(c.IsDiplomat || c.Slave is { State: 1 }) || !world.CanTalk(id, lead.Id))
+        if (animalsOnly || c.InCombat || !(c.IsDiplomat || c.Slave is { State: 1 }) || !c.CanTalk)
             return ("attk", id, selection.Count == 0 ? null : AttackClick(c, selection, lead, tick));
 
         return (TalkPointer(c), id, One(() => Say(new Simulation.Dialogue.TalkOrder(doer, id) { Tick = tick })));
@@ -1634,7 +1641,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         WorldMap.UpdateMap();
         if (!final) Build.UpdateBuild();
         if (!final) Formations.Update();
-        if (!Steering || Session.World.Player.InstantMove || OverHud(Mouse)) return;   // a teleport happens on the press, not every frame
+        if (!Steering || Viewer.InstantMove || OverHud(Mouse)) return;   // a teleport happens on the press, not every frame
         if (Ray(Mouse) is not { } ray || Picking.MoveHit(ray.Origin, ray.Direction) is not { } hit) return;
         MoveMarker.PlaceMarker(hit);   // the marker follows the cursor every frame; the order only once a tick
         if (!final && Session.CommandTick == _steerTick) return;

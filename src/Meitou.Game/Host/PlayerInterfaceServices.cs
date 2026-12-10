@@ -18,6 +18,11 @@ namespace Meitou.Game.Host;
 sealed class PlayerInterfaceServices(GameHost host)
 {
     /// <summary>
+    /// The viewer's own identity and standing in the shown snapshot.
+    /// </summary>
+    Simulation.Player.SeatView Viewer => host.Session.CurrentSnapshot.Viewer;
+
+    /// <summary>
     /// Connects the host's data and UI callbacks to <paramref name="ui"/>.
     /// </summary>
     internal void Configure(PlayerInterface ui)
@@ -45,9 +50,22 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// </summary>
     internal string? FactionNameOf(int faction)
     {
-        if (host.Session.World.Players.Of(faction) is { FactionName: { } renamed }) return renamed;
+        if (HumanFactionOf(faction) is { Name: { } renamed }) return renamed;
 
         return host.PopData is { } d && d.Relations.Knows(faction) ? d.FactionRecord(faction).Name : null;
+    }
+
+    /// <summary>
+    /// The human faction (the first player's or a clan) at place <paramref name="faction"/> of the faction list in the shown snapshot; null for another.
+    /// </summary>
+    internal Simulation.Factions.HumanFactionView? HumanFactionOf(int faction)
+    {
+        foreach (var human in host.Session.CurrentSnapshot.HumanFactions)
+        {
+            if (human.Index == faction) return human;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -100,7 +118,7 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// </summary>
     bool SaveInUse(string folder)
     {
-        if (!host.Session.World.Player.Exists || host.Saves.SaveInUse is not { } used) return false;
+        if (!Viewer.Exists || host.Saves.SaveInUse is not { } used) return false;
 
         return string.Equals(Path.GetFullPath(used), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase);
     }
@@ -152,7 +170,7 @@ sealed class PlayerInterfaceServices(GameHost host)
             string target = Path.TrimEndingDirectorySeparator(Data.Save.SaveCatalog.GroupFolder(root, relativeGroup));
             if (string.Equals(target, root, StringComparison.OrdinalIgnoreCase)) return "Cannot delete the main save folder.";
 
-            if (host.Session.World.Player.Exists && host.Saves.SaveInUse is { } used)
+            if (Viewer.Exists && host.Saves.SaveInUse is { } used)
             {
                 string usedFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(used));
                 if (string.Equals(usedFull, target, StringComparison.OrdinalIgnoreCase)
@@ -191,7 +209,7 @@ sealed class PlayerInterfaceServices(GameHost host)
             string dest = Path.TrimEndingDirectorySeparator(Path.Combine(parent, validated));
             if (string.Equals(source, dest, StringComparison.Ordinal)) return null;
 
-            if (host.Session.World.Player.Exists && host.Saves.SaveInUse is { } used)
+            if (Viewer.Exists && host.Saves.SaveInUse is { } used)
             {
                 string usedFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(used));
                 if (string.Equals(usedFull, source, StringComparison.OrdinalIgnoreCase)
@@ -283,24 +301,24 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         ui.FactionName = FactionNameOf;
         ui.OwnerName = (faction, town) => host.BuildingSync.OwnerName(faction, town);
-        ui.PlayerFactionName = () => ui.ShownFactionName(host.Session.World.Player.Faction) ?? "";
+        ui.PlayerFactionName = () => ui.ShownFactionName(Viewer.Faction) ?? "";
 
         // The rename's test (FUN_1402e7950, as RenameFactionCommand's): another faction of the data has the name.
         ui.FactionWindow.FactionNameTaken = name =>
-            host.PopData is { } fd && fd.Factions.Where((f, i) => i != host.Session.World.Player.Faction).Any(f => f.Name == name);
+            host.PopData is { } fd && fd.Factions.Where((f, i) => i != Viewer.Faction).Any(f => f.Name == name);
 
         // The faction tab's list (docs/game/ui-screens.md "Faction tab"): every faction the player has met but the player's, the `not real` ones and
         // the generation template, with the player's relation towards it.
         ui.FactionWindow.FactionRelations = () =>
         {
-            if (host.PopData is not { } d || host.Session.World.Player.Faction is not (>= 0 and var own) || !d.Relations.Contains(own))
+            if (host.PopData is not { } d || Viewer.Faction is not (>= 0 and var own) || !d.Relations.Contains(own))
                 return [];
 
             var known = host.Session.CurrentSnapshot.KnownFactions;
             return [.. d.Relations.Factions
                 .Select((f, i) => (f, i))
                 .Where(p => p.i != own && known.Contains(p.i) && !p.f.NotReal && p.f.Id != "GENERATION_TEMPLATE_FACTION")
-                .Select(p => new FactionListRow(p.i, d.ShownFactionName(p.i), d.Relations.Get(own, p.i)))];
+                .Select(p => new FactionListRow(p.i, d.ShownFactionName(p.i), ui.StandingTo(p.i).Value))];
         };
 
         // Its info panel's contracts and events, read from the live world as the list above is (a collection changed mid-read shows the panel empty
@@ -359,7 +377,7 @@ sealed class PlayerInterfaceServices(GameHost host)
             if (host.PopData is not { } d || d.Db.Find(record) is not { Type: FcsRecordType.MapItem } map)
                 return null;
 
-            var revealed = MapItems.Reveals(d, map, host.Session.CurrentSnapshot.Towns, host.Session.World.Seed);
+            var revealed = MapItems.Reveals(d, map, host.Session.CurrentSnapshot.Towns, host.Session.CurrentSnapshot.Rules.Seed);
             return [.. revealed.Select(i => ShownText.Record(d.Sites[i].Town.Id, d.Sites[i].Town.Name))];
         };
     }
@@ -372,12 +390,13 @@ sealed class PlayerInterfaceServices(GameHost host)
         if (host.PopData is not { } d || id is null || d.FactionIndex(id) is not (>= 0 and var town)) return null;
 
         var faction = d.Factions[town];
-        if (host.Session.World.Player.Faction is not (>= 0 and var mine))
+        if (Viewer.Faction is not (>= 0 and var mine))
             return new MapFaction(d.ShownFactionName(town), 0, MapStanding.Neutral, faction.NotReal);
 
-        float relation = d.Relations.Get(mine, town);
+        var shown = host.Player.StandingTo(town);
+        float relation = shown.Value;
         var standing = town == mine ? MapStanding.Player
-            : d.Relations.IsAlly(mine, town) ? MapStanding.Ally
+            : shown.Ally ? MapStanding.Ally
             : relation < -30 ? MapStanding.Enemy
             : MapStanding.Neutral;
         return new MapFaction(d.ShownFactionName(town, FactionNameOf(town)), relation, standing, faction.NotReal);
@@ -408,7 +427,7 @@ sealed class PlayerInterfaceServices(GameHost host)
             return text;
         };
         ui.TooltipRuntime.CombatOf = () => host.PopData?.Combat;
-        ui.TooltipRuntime.RangedDamageMultiplier = () => host.PopData?.BodyOptions.GlobalDamageMultiplier ?? 1;
+        ui.TooltipRuntime.RangedDamageMultiplier = () => host.Session.CurrentSnapshot.Rules.Body?.GlobalDamageMultiplier ?? 1;
     }
 
     /// <summary>

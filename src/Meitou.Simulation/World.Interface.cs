@@ -19,9 +19,19 @@ public sealed partial class World
     CharacterId _publishedPointed;
 
     /// <summary>
+    /// <see cref="PlayerState.HighlightCentre"/> when the last snapshot was published.
+    /// </summary>
+    System.Numerics.Vector3? _publishedHighlight;
+
+    /// <summary>
     /// <see cref="PlayerState.AllSelectedGrids"/> when the last snapshot was published.
     /// </summary>
     bool _publishedAllGrids;
+
+    /// <summary>
+    /// <see cref="World.ClockMode"/> when the last snapshot was published.
+    /// </summary>
+    Session.ClockMode? _publishedClockMode;
 
     /// <summary>
     /// The shown machines the last machine views were made for (<see cref="PlayerState.ShownMachines"/>; null: none made yet).
@@ -61,13 +71,15 @@ public sealed partial class World
         due = Simulation.Player.OrderGiver.SkipGettingUp(this, due);
         if (due.Count == 0)
         {
-            // The pointer moved onto another character, the selection's grids are wanted or no longer, or a machine window opened or closed:
+            // The pointer moved onto another character, the Highlight key went down, up or the focus moved, the selection's grids are wanted or no longer, or a machine window opened or closed:
             // publish again, as what its menu offers with a chance (stealth KO, kidnap) is published only for the character pointed at, selected or
             // inspected (#878), and a storage's items only for a shown machine.
             StateObservers.Loaded?.TellPending(this);
             bool shownChanged = !ReferenceEquals(Player.ShownMachines, _publishedShownMachines);
             bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
-            if (Player.Pointed != _publishedPointed || gridsChanged || shownChanged) PublishPaused();
+            bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode);
+            bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
+            if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged) PublishPaused();
             return;
         }
 

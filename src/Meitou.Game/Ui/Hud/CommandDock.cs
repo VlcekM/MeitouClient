@@ -284,7 +284,7 @@ internal sealed class CommandDock
 
         float catsPx = 15f * s;
         float catsMaxW = MathF.Max(0f, dayX - (r.X + padX) - clockGap);
-        string cats = canvas.Renderer.FitText("c." + player.Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture),
+        string cats = canvas.Renderer.FitText("c." + player.Viewer.Money.ToString("N0", CultureInfo.InvariantCulture),
             catsMaxW, catsPx);
         float catsY = r.Y + (r.Height - canvas.Renderer.LineHeight(catsPx)) * 0.5f;
         canvas.Renderer.DrawText(cats, r.X + padX, catsY, catsPx, canvas.Tokens.Secondary);
@@ -546,7 +546,7 @@ internal sealed class CommandDock
                 var rowR = new UiRect(innerR.X, cy, innerR.Width, rowH);
                 cy += rowH + rowGap;
 
-                bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(player.Session.World, job.Type);
+                bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(job.Type, player.Session.CurrentSnapshot.Rules.AnimalStayCloseFix);
                 bool active = i == 0 && !muted;
                 var bg = active ? UiTokens.Rgba(42, 35, 30, 0.84f) : UiTokens.Rgba(26, 21, 19, muted ? 0.35f : 0.62f);
                 var border = active ? canvas.Tokens.PaperLight with { W = 0.20f } : (Vector4?)null;

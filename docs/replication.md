@@ -18,7 +18,7 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 112 members (Public 76, Faction 2, Seat 31, Derived 2, Host 1); `WorldSnapshot` 67 (Public 31, Faction 14, Seat 21, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+Counts: `CharacterSnapshot` 116 members (Public 77, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 94 (Public 51, Faction 18, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
 classified.
 
 **Verified** by a headless server world loaded from a mid-game save with 7 seats (the host's and 6 clan seats; a selection on every seat, a pointed NPC,
@@ -29,6 +29,9 @@ single fill (`ReferenceCharactersFor`); `FullFor` of seat 0 equals `World.Snapsh
 every seat; the faction part's building owners agree with `InPlayerBuilding` at 6,400 points round 427 buildings. **Observed** with the tiers on
 (300 ticks): `ComposeFor` equals `FullFor` still; the single fill differs from them only in `Task` and `Prison` of the few characters the far
 cadence skipped, which are published as the last publish had them (so a seat's snapshot holds that older value for them too).
+**Verified** again with the clock, rules, faction, talk, terrain, level, weather and viewer members below (a server world of the same
+shape: 7 seats, checks at ticks 100, 200 and 300, tiers off): 0 mismatches over every world member and every character member, and every member
+has a bucket.
 
 **Observed** cost (Release, shared machine, a server world of about 2,300 characters with 20 clan seats and the host's, each with its squad
 selected, two runs of 600 ticks): the public part 0.19-0.27 ms a tick (77 KB allocated); a faction part 0.12-0.17 ms (8 KB), 21 factions; a seat
@@ -55,6 +58,10 @@ With `WorldSettings.Server` set (or on request in any world) `World.PublishedPar
   `CanStealthKo` derives from;
 - `FullFor(seat)` and `ComposeFor(seat)`, two O(characters) snapshots of what the seat sees (the reference and what a replica rebuilds from the
   parts); `ReferenceCharactersFor(seat)`, the single fill for the seat's viewer, for checks.
+
+`ViewerFactsOf`, which `Publish` and `SeatOf` both call, asks the dialogue system the talk facts of the seat's pointed and inspected NPCs and of every
+NPC within `HighlightRadius` of its `HighlightCentre` (the camera focus while the Highlight key is held, else null), and the world the pointed NPC's
+verb facts (`TalkViews`; a dry run of a dialogue pick), so `SeatOf` is made on the world's thread between ticks, never beside a tick.
 
 A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top; `World.Snapshot` is still the
 first player's view. `IDialogueSource` and `ITradeSource` gained seat-taking members (default: seat 0's only; `DialogueSystem` and `TradeSystem`
@@ -86,6 +93,7 @@ request are seat 0's only.
 | `IsPlayer` | Public | cold row | of any human faction |
 | `IsTrader` | Faction | NPC: dialogue `Trades`, else the squad's shop; human character: `TradeSystem.KeepsFactionShop` for the viewer's faction | neutral: the NPC value, false for a human character; only a human character of a squad whose faction shop is open to the viewer's faction differs |
 | `IsDiplomat` | Public | cold NPC class |  |
+| `WantsToTalk` | Public | `IDialogueSource.HasInterrupt`: the NPC holds a line for the player (its `s_talk` pointer) | one dictionary lookup per character |
 | `Selected` | Seat | `seat.Selection` holds the id (human characters only) | neutral false |
 | `FirstSelected` | Seat | the seat's selection lead (`ViewerFacts.LeadSlot`) | neutral false; depends on selection order, not on `Selected` |
 | `Inspected` | Seat | `seat.Inspected` is the id, not selected | neutral false |
@@ -163,6 +171,9 @@ request are seat 0's only.
 | `StealthKoChance` | Seat | `CarrySystem.StealthKoChance` of a shown NPC against the selection's knock-out member | neutral null |
 | `CanStealthKo` | Derived | the seat's knock-out member (`SeatPart.KoAttacker`) is another character than this NPC, which `CanBeKnockedOut`: alive with a body, not carried, not an animal | `SnapshotDerive.CanStealthKo` from public `IsPlayer`, `Body`, `CarriedBy`, `Animal` and the seat's `KoAttacker` |
 | `KidnapChance` | Seat | `CarrySystem.KidnapChance` of a shown NPC against the selection's lead | neutral null |
+| `CanTalk` | Seat | `World.CanTalk(npc, lead)` for the NPC the seat points at or inspects, or that the held Highlight key outlines (within 500 of `HighlightCentre`); lead: the selected character nearest to it, with nothing selected the seat's faction's nearest | neutral false for every other NPC. A dry run of the dialogue pick that changes the system's dice and puts them back, so it is asked once in `ViewerFactsOf` (`TalkViews`), before the parallel fills, which only read the answer |
+| `CanTalkAsCustomer` | Seat | `World.CanTalk(npc, customer)`; customer: the selected character nearest to it that stands and is no animal (the menu's Talk To) | as `CanTalk` |
+| `RegardsLeadFriendly` | Seat | `World.RegardsFriendly(npc, lead)` (the green pointer) | as `CanTalk` |
 | `LockpickSkill` | Public | cold stats of a human character |  |
 | `Asleep` | Public | cold row and table |  |
 | `Down` | Public | cold row and table |  |
@@ -188,7 +199,7 @@ request are seat 0's only.
 | `Characters` | Public | the living characters in slot order | the list and its membership are public; each member has its own bucket above |
 | `TutorialFacts` | Public | every human faction's characters (`PublishTutorialFacts`) | a single player's tutorial facts; on a server they span every human faction |
 | `Projectiles` | Public | projectile source |  |
-| `Extras` | Host | code mods' `ISnapshotSource.Publish(world)` | built by a mod from the world as it sees it (its signature is the mods', left as it is), not typed: not split by seat and not sent |
+| `Extras` | Host | code mods' `ISnapshotSource.Publish(world)` | built by a mod from the world as it sees it (its signature is the mods', left as it is), not typed: not split by seat; crosses the wire as `ModExtras` |
 | `Trade` | Seat | the seat's trade window (`ITradeSource.PublishTrade(world, seat)`) | neutral null |
 | `Conversation` | Seat | the seat's open conversation (`IDialogueSource.PublishConversation(world, seat)`) | neutral null |
 | `CharacterTrade` | Seat | the character trading window: seat 0's only | neutral null |
@@ -251,6 +262,36 @@ request are seat 0's only.
 | `CraftStations` | Faction | crafting machines of the faction and its allies |  |
 | `Crafts` | Faction | bench options unlocked by the faction's research |  |
 | `Smiths` | Public | each crafting bench's smith |  |
+| `Epoch` | Public | `World.Epoch`: a counter of the worlds the process made | another value after a new game or a load |
+| `Clock` | Public | `ClockView`: the world's `GameHours` and tick length with the host's `ClockMode` (speed, last speed, requested pause, loading hold, speed buttons, sunrise, sunset, days a year); `ToGameClock()` and `ToSimulationClock()` make a replica session's clocks | `World.ClockMode` is an input like `GameHours` (not hashed or saved) that `WorldSession` sets with each tick and each paused step (the paused step publishes again when it changes). Made each publish; a world with no host clock shows 1x running |
+| `Rules` | Public | `WorldRules`: the seed, the 28 `WorldSwitch` flags (the Fixes and gameplay pages), `Luckyren`, `StorageLevelsApply`, `GroundItems.Limit` and a copy of the population's `BodyOptions` (size limits, damage multiplier, experience rates) | the same object while unchanged |
+| `RulesRevision` | Public | counts the changes of `Rules` |  |
+| `HumanFactions` | Public | every human faction (`PlayerRoster.Factions`): index, string id, the name its players gave it, whether it is a clan | compared with the last list without building one; the same list while unchanged |
+| `Treaties` | Public | `FactionRelations.Treaties` |  |
+| `FactionsRevision` | Public | counts the changes of `HumanFactions` and `Treaties` |  |
+| `WeatherRegions` | Public | `IWeatherSource.Regions` (the host's `WeatherWorld.Snapshot()`), asked once a game minute | the same list while unchanged; empty without a weather source |
+| `WeatherRegionsRevision` | Public | counts the changes of `WeatherRegions` |  |
+| `HazardZones` | Public | `IWeatherSource.Zones`: the live effect zones that act on characters | a copy, made when the host's list differs |
+| `HazardZonesRevision` | Public | counts the changes of `HazardZones` |  |
+| `TerrainPatches` | Public | `WorldTerrain.Patches.All`: what a replica publishes to `TerrainEditLayer.Shared` | the same list until a patch is set, removed or a save loaded |
+| `TerrainPatchesRevision` | Public | `WorldTerrain.Revision` |  |
+| `MapPatches` | Public | `WorldMaps.Patches`: paint, biome, then area patches in one list (each patch has its `Kind`) | made again when the maps change |
+| `MapPatchesRevision` | Public | `WorldMaps.Revision` |  |
+| `LevelBuildings` | Public | every town building of the level data (`LevelBuildingState`): key, town, owner by the housing's rule (`PopulationData.LevelOwnerOf`), saved destroyed flag (`FixtureRegistry.SavedDestroyed`), the name and squad template a town override or the save gave it | made again when `PopulationData.BuildingsRevision`, the loaded save's states or the towns' factions change |
+| `LevelBuildingsRevision` | Public | counts the changes of `LevelBuildings` |  |
+| `NavShapes` | Public | `World.NavShapes`: the mods' navmesh shapes (`ModNavigationHost`, set by the host with the mod registry) | empty without mods that place shapes |
+| `NavShapesRevision` | Public | `INavShapeSource.Revision` |  |
+| `ModExtras` | Public | `Extras` as bytes through the codecs the mods registered (`ModSnapshotExtras.Encode`, docs/modding.md "Networked snapshot extras") | made by a server's world only (`WorldSettings.Server`); empty in a single player's |
+| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
+| `ArrivalResult` | Seat | `DialogueSystem.ArrivalResult`: the serial of the arrival banter's last try and whether the host forgets the group | the system keeps one result for the world; neutral null (`ArrivalForget(serial)` answers as `World.ArrivalForget`) |
+| `PointedVerbs` | Seat | `World.VerbFactsOf(selection's last member by slot, pointed NPC)`, asked once in `ViewerFactsOf` | neutral null; `VerbFactsOf(target)` answers for the pointed character only |
+| `Standings` | Faction | the faction's `FactionRelations` row to every faction of the table: value, ally, hostile | neutral empty; rebuilt when `FactionRelations.Changes` moves, the same list while its values are unchanged |
+| `StandingsRevision` | Faction | counts the changes of the faction's row |  |
+| `FactionFormation` | Faction | `SquadAiKeys.FormationOf` of the faction | neutral 0 (RANDOM, which is also the fallback) |
+| `Prospected` | Faction | `World.Prospected` when its `ProspectReport.Faction` (the prospector's human faction) is the viewer's | neutral null |
+
+Types the tables reach that gained a member with them: `SquadView.Leader` (the squad's leader, in `PlayerSquads` and `IndependentSquads`) and
+`BountyLine.FactionIndex` (the faction's place in the faction list, -1 when not known; the faction name string stays), `ProspectReport.Faction`.
 
 ## Wire format
 
@@ -327,12 +368,12 @@ Members of a record, class or struct (`RecordShape`):
   one made with them, which `MarksOf` checks differently) and `TerrainPatch` and `MapPatch` (validated immutable grids, read through their constructor).
 - `WireSchema` describes every named codec as a line (its members in wire order) and hashes them; `CommandWire.SchemaHash` is that of every command, for the handshake.
 
-**Snapshot view types.** The types `WorldSnapshot` reaches (142 classes, records and structs with their Data types) all have a generic codec, and each round-trips with every
+**Snapshot view types.** The types `WorldSnapshot` reaches (163 classes, records and structs with their Data types) all have a generic codec, and each round-trips with every
 member set to a distinct value and again with collections empty, nullables absent and strings empty, compared member by member by reflection independent of the codec's
 member list (**Observed**; includes `WorldSnapshot` and `CharacterSnapshot`). What it took: `[WireIgnore]` on `WorldSnapshot.Extras` (the mods' objects are not
 replicated), on `CharacterSnapshot.Layers` (the buffer `Animations` points into) and on `CarrierFloor.Radius` (a cache); `ModifierTarget` got two internal accessors for its
 codec. No view holds a `GameRecord` made by `GameRecord.Synthetic` (only the Game's mod-mesh drawing makes them): one that is not in the reader's game data cannot be read. The one difference
-from the source is `BuildingPlacement`'s lazy key, which is made again on the reader's side.
+from the source is `BuildingPlacement`'s lazy key, which is made again on the reader's side. `TerrainPatch` and `MapPatch` round-trip with their owned marks (**Observed**: `WireReader.BitsLeft` counts the bits of the byte being read too).
 **Observed** generic cost of `CharacterSnapshot` with its default members and two animations: 161 bytes, about 4 µs to write and 5 µs to read; with every member filled
 (appearance, health, inventory) 4,120 bytes; 300 character ids 859 bytes. The hand-written hot-path codec of `CharacterSnapshot` replaces it where that matters.
 
@@ -439,16 +480,16 @@ break. Find them with `grep -rnE "Session\??\.World" src/Meitou.Game src/Meitou.
 
 Categories: T tick, C command enqueue, S already in the snapshot, N needs a new snapshot member, G static or client-local data, W direct write that needs a command, H host only, Q request/response.
 
-- **N (needs a snapshot member)**: the seat's faction (`Player.Faction`: ~30 ownership checks in `ContextMenuWindow`, `FurnitureUse`, `BuildMode`,
-  `BuildGizmo`, `BuildingSelection`, `TownPanel`, `OutpostDock`, `GroundItemPicks`, `TooltipRuntime`, `FactionWindow`, `PlayerInterfaceServices`,
-  `BuildingSync`, `InteriorView`, `TownRangeRing`, `TutorialPanel`), `Player.Money` (`PlayerInterface.Ui`, `CommandDock`), `Player.Exists`
-  (`SettingsMenu`, `TutorialPanel`, `FrontendScreens`; `FeedbackCapture` is H), `Player.InstantMove` (`PlayerInterface.Move`/`Steer`,
-  `FormationInput`), `Player.CreationRaces` (`CharacterEditorPanel`), `Players.Of(...).FactionName` and `Players.Of(owner)` (`PlayerInterfaceServices`,
-  `BuildingSync`), `Seed` (`PlayerInterfaceServices`), `WantsToTalk` (`PlayerInterface.TalkPointer`) and `CanTalk` (`ContextMenuWindow`; Q at click
-  time as the fallback), `ArrivalForget` (`ArrivalBanter`), `Prospected` (`ProspectingPanel`), `SquadAiKeys.FormationOf` (`SquadAiTab`),
-  `PermaJobs.IgnoresSwitch(world, ...)` (`CommandDock`, `OrdersPanel`), `Fixtures.Saved*` (`BuildingSync`), `ModFrame.WorldNumber`
-  (keyed on the `World`; the epoch replaces it).
-- **Q (request/response)**: `VerbFactsOf` (`ContextMenuWindow`), `ActiveContracts` and `Population.UpcomingEvents` (`PlayerInterfaceServices`),
+- **N (needs a snapshot member)**: the members are published (above); reads that stay on the `World` because the snapshot cannot answer what the
+  `World` does: `PlayerFactionId` in `BuildingSync` (`PopData.PlayerFaction`, the data's faction; `Viewer.FactionId` also names a clan's), the level
+  buildings' owners from `PopData.Sites` (`LevelOwners`, `TownBuildings` in `BuildingSync`) and the saved names of `MakeWorldInfo`
+  (`Fixtures.Saved`: an empty saved string and an absent one differ there), the mod job offers (`BuildMode`, `PlayerSystem.Extensions.JobOffers`),
+  `TurretAudio`'s relations between arbitrary factions. The Alt-key highlight (`PointerView.HighlightTargets`, which asks `QuickOrderFor` for every character in
+  radius) reads the talk facts of each: the seat's `ISeatInterest.HighlightCentre` (the camera focus while the key is held, else null; a paused
+  world publishes again when it changes) makes `ViewerFactsOf` ask them for every NPC within the radius.
+  **Replica contract**: a seat input reaches the facts one publish late, so a pointer that has just moved onto a character shows its talk
+  shape, and the Highlight key's colours appear, from the next publish; money and faction lag the same way.
+- **Q (request/response)**: `ActiveContracts` and `Population.UpcomingEvents` (`PlayerInterfaceServices`),
   `PreparePopulation` (`SceneTransitions`).
 - **Events stream**: read through `ISessionView.Events` ("World events" below).
 - **W (a command or a server rule)**: `SettingsLink`, `GameSaves.ApplyGameplay`, `GameBoot` and `WorldSwitch` pushes into `World.Systems`,

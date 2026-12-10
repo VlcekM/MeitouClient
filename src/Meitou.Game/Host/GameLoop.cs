@@ -1782,6 +1782,7 @@ sealed class GameLoop(GameHost host)
         bool highlighting = _highlightHeld && _windowFocused && !host.Transitions.Covered && !host.Session.Camera.IsFree &&
             _panel?.Modal != true && !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinemaHolds && !_cinema.EditorVisible;
         if (host.Gpu.Objects is { } signObjects) signObjects.HighlightSigns = highlighting;
+        host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
         host.Player.GroundItemPicks.HighlightFocus = highlighting && !host.ScreenshotRequested && takeFile is null ? host.Camera.Target : null;
         return highlighting;
     }

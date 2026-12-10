@@ -404,7 +404,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         void Start() => player.RaiseScreenAction(new("new-game", "BeginButton", "new-game", start.Id));
 
-        if (player.Session.World.Player.Exists)
+        if (player.Viewer.Exists)
             player.Confirm("NEW GAME", "Start a new game? Unsaved progress will be lost.", Start);
         else
             Start();
@@ -566,7 +566,7 @@ sealed class FrontendScreens(PlayerInterface player)
                 break;
             // In play the Esc menu's Exit offers the main menu as well (engine choice: the original asks only "Are you sure you want to exit?").
             case "ExitGameButton":
-                player.Confirm("EXIT", player.Session.World.Player.Exists
+                player.Confirm("EXIT", player.Viewer.Exists
                         ? "Return to the main menu or quit the game? Unsaved progress will be lost."
                         : "Return to the main menu or quit the game?",
                     () => player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu")), "MAIN MENU",
@@ -665,7 +665,7 @@ sealed class FrontendScreens(PlayerInterface player)
 
         if (!_slotReadable)
             player.Notice("This save file is invalid", true);   // the original's message box for a save whose row reads ERROR
-        else if (player.Session.World.Player.Exists)
+        else if (player.Viewer.Exists)
             player.Confirm("IMPORT GAME", "Import this save into a new game? Unsaved progress will be lost.", Import);
         else
             Import();
@@ -691,7 +691,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         void Load() => player.RaiseScreenAction(new("load", "LoadButton", "load", loadSlot.Folder));
 
-        if (player.Session.World.Player.Exists)
+        if (player.Viewer.Exists)
             player.Confirm("LOAD GAME", "Load this save? Unsaved progress will be lost.", Load);
         else
             Load();
@@ -818,7 +818,7 @@ sealed class FrontendScreens(PlayerInterface player)
         if (id == "menu")
         {
             Enable(b, "ExitGameButton", "ResumeButton");
-            if (player.Session.World.Player.Exists) Enable(b, "SaveGameButton");
+            if (player.Viewer.Exists) Enable(b, "SaveGameButton");
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
 
             return;

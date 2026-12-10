@@ -342,6 +342,17 @@ public sealed partial class World : IDisposable
     /// </summary>
     public WorldSettings Settings { get; private set; }
     /// <summary>
+    /// The number of worlds made in this process: what <see cref="Epoch"/> counts.
+    /// </summary>
+    static long s_epochs;
+
+    /// <summary>
+    /// Identifies this world among the ones the process made (never 0, never repeated): a new game or a load makes another world, so another value
+    /// (<see cref="WorldSnapshot.Epoch"/>).
+    /// </summary>
+    public long Epoch { get; } = Interlocked.Increment(ref s_epochs);
+
+    /// <summary>
     /// The world seed.
     /// </summary>
     public ulong Seed => Settings.Seed;
@@ -1109,6 +1120,16 @@ public sealed partial class World : IDisposable
     /// one. An input, not hashed. Light buildings outdoors work only at night (docs/game/ui-screens.md "Selected building", slot 164).
     /// </summary>
     public bool Daytime { get; set; }
+    /// <summary>
+    /// What the host's clocks do besides the hours above: the speed, the pause, the loading hold and the speed buttons (<see cref="WorldSnapshot.Clock"/>
+    /// shows them). A host with a clock sets it before each tick and while paused; null without one (running at 1x). An input like
+    /// <see cref="GameHours"/>: not hashed, not saved.
+    /// </summary>
+    public Session.ClockMode? ClockMode { get; set; }
+    /// <summary>
+    /// The mods' navmesh shapes the host keeps (<see cref="WorldSnapshot.NavShapes"/> shows them); null: none. Set by the host with the mod registry.
+    /// </summary>
+    public Publishing.INavShapeSource? NavShapes { get; set; }
     /// <summary>
     /// How many times faster than real time the host runs ticks (the game speed 1, 2 or 5; 1 without a clock). The ragdoll physics steps in real
     /// time, not game time (<see cref="Ragdolls.RagdollPhysics.StepOf"/>), so a ragdoll's outcome depends on it, as in the original; headless runs

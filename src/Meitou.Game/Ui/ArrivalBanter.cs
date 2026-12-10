@@ -46,7 +46,7 @@ sealed class ArrivalBanter(PlayerInterface player)
     {
         if (_arrivalGroup is not { } group) return;
 
-        bool? forget = player.Session.World.ArrivalForget(_arrivalSerial);
+        bool? forget = player.Session.CurrentSnapshot.ArrivalForget(_arrivalSerial);
         if (here != group || forget == true) _arrivalGroup = null;
         else if (forget == false && Stopwatch.GetElapsedTime(_arrivalAt).TotalSeconds > ArrivalRetrySeconds) TryArrival(group);
     }

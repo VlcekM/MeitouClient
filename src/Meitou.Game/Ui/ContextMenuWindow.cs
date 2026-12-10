@@ -199,7 +199,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     void AddTalkVerb(List<(string, Action)> verbs, CharacterSnapshot target)
     {
         var id = target.Id;
-        if (Customer(target) is not { } talker || !player.Session.World.CanTalk(id, talker.Id)) return;
+        if (!target.CanTalkAsCustomer || Customer(target) is not { } talker) return;
 
         verbs.Add(("Talk To", () => player.Say(new Simulation.Dialogue.TalkOrder(talker.Id, id) { Tick = player.Session.CommandTick })));
     }
@@ -497,7 +497,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         // 26 unless it is the player's and selected: Trade for the player's own, else Loot (a pickpocket while it is awake).
         if (target.CanOpenInventory && !(target.IsPlayer && selected)) verbs.Add(InventoryVerb(target));
 
-        bool ownCage = prison.CageOwner == player.Session.World.Player.Faction;
+        bool ownCage = prison.CageOwner == player.Viewer.Faction;
 
         // Set Free is the occupant's row only in the player's own cage (another faction's has it in the cage's menu); never for a dead or knocked-out
         // one (Set Free wants a conscious target, precondition 125). The own cage frees its prisoner while locked too (the release unlocks it).
@@ -596,7 +596,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     {
         var id = target.Id;
 
-        if (player.Selected().LastOrDefault() is { } lead && player.Session.World.VerbFactsOf(lead.Id, id) is { Town: TownOwnership.Player } facts)
+        if (player.Session.CurrentSnapshot.VerbFactsOf(id) is { Town: TownOwnership.Player } facts)
         {
             if (facts.InsideWalls && !facts.LeadRegards)
             {
@@ -720,8 +720,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
             () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, Picked = true, Unprovoked = true })));
         verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
         verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
-        if (!target.IsDiplomat && player.Selected().LastOrDefault() is { } lead
-            && player.Session.World.VerbFactsOf(lead.Id, id) is { RegardsLead: true })
+        if (!target.IsDiplomat && player.Session.CurrentSnapshot.VerbFactsOf(id) is { RegardsLead: true })
         {
             // A plain 225 here: never Kidnap (FUN_1407a6bc0).
             verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
@@ -788,7 +787,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// </summary>
     bool KidnapOffered(CharacterSnapshot lead, CharacterSnapshot target)
     {
-        if (target.Faction == lead.Faction || player.Session.World.VerbFactsOf(lead.Id, target.Id) is not { } facts)
+        if (target.Faction == lead.Faction || player.Session.CurrentSnapshot.VerbFactsOf(target.Id) is not { } facts)
             return false;
         if (facts.Town != TownOwnership.Other || facts.NotReal) return false;
         if (facts.RegardsLead && !facts.SquadTrader && !target.IsDiplomat) return false;
@@ -818,7 +817,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         var verbs = new List<(string, Action)>();
         if (player.SelectedIds().Count == 0) return verbs;
 
-        bool own = container.Owner == player.Session.World.Player.Faction;
+        bool own = container.Owner == player.Viewer.Faction;
 
         if (!container.Locked) verbs.Add((own ? "Inventory" : "Loot", () => OpenContainer(container.Id, true)));
         else
@@ -868,7 +867,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (player.SelectedIds().Count == 0) return verbs;
 
         var door = pick.Door;
-        bool own = door.Owner == player.Session.World.Player.Faction;
+        bool own = door.Owner == player.Viewer.Faction;
 
         // A broken door is repaired (95, the building branch of FUN_1407fc6e0); with Shift the Engineer job (125) too.
         if (player.Furniture.DoorBroken(door))

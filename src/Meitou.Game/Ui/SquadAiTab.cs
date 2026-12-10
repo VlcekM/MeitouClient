@@ -164,13 +164,13 @@ sealed class SquadAiTab(PlayerInterface player)
     }
 
     /// <summary>
-    /// The combo's items and the player faction's formation (<see cref="SquadAiKeys.FormationOf"/>), once the combo is in the layout.
+    /// The combo's items and the player faction's formation (<see cref="Meitou.Simulation.WorldSnapshot.FactionFormation"/>), once the combo is in the layout.
     /// </summary>
     internal void BindFormation(UiBindings b)
     {
         if (_formationComboPlace is null) return;
 
-        int current = SquadAiKeys.FormationOf(player.Session.World, player.Session.World.Player.Faction, null);
+        int current = player.Session.CurrentSnapshot.FactionFormation;
         b.Lists[FormationCombo] =
             [.. FormationItems.Select(f => new UiListItem(((int)f.Formation).ToString(CultureInfo.InvariantCulture), Loc.Tr(f.Caption)))];
         b.SelectedItems[FormationCombo] = Array.FindIndex(FormationItems, f => (int)f.Formation == current);

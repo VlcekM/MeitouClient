@@ -1143,7 +1143,7 @@ sealed class BuildMode(PlayerInterface player)
         _nodeTargets.Clear();
         _snapHostSeen.Clear();
         bool levelBuild = player.LevelEditorPanel.LevelBuild;
-        int playerFaction = player.Session.World.Player.Faction;
+        int playerFaction = player.Viewer.Faction;
         var sites = player.Session.CurrentSnapshot.Buildings;
         float maxDistSq = radius * radius;
         foreach (var s in sites)
@@ -2379,7 +2379,7 @@ sealed class BuildMode(PlayerInterface player)
         if (selection.Count == 0) return verbs;
         // Build is offered on any standing unfinished building, whoever owns it (FUN_1407a6bc0, ui-input.md); Repair and the other verbs are
         // the owner's.
-        bool own = site.Owner == player.Session.World.Player.Faction;
+        bool own = site.Owner == player.Viewer.Faction;
         if (own && (site.Destroyed || site.Complete && site.NeedsWork)) verbs.Add(("Repair", () => OrderConstruction(site, selection)));
         else if (!site.Complete && !site.Destroyed) verbs.Add(("Build", () => OrderConstruction(site, selection)));
         player.Production.AddMachineVerb(verbs, site, selection);
@@ -2463,7 +2463,7 @@ sealed class BuildMode(PlayerInterface player)
         var rows = new List<(string, Action)>();
         if (!site.Complete) return rows;
 
-        int faction = player.Session.World.Player.Faction;
+        int faction = player.Viewer.Faction;
         var selected = player.Selected();
         var selection = player.SelectedIds();
         foreach (var offer in JobOffers())

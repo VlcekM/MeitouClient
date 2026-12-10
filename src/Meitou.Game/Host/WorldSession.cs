@@ -266,6 +266,13 @@ public sealed class WorldSession : ISessionView, IDisposable
     }
 
     /// <inheritdoc/>
+    public Vector3? HighlightCentre
+    {
+        get => World.Player.HighlightCentre;
+        set => World.Player.HighlightCentre = value;
+    }
+
+    /// <inheritdoc/>
     public IReadOnlyList<string> ShownMachines
     {
         get => World.Player.ShownMachines;
@@ -348,6 +355,7 @@ public sealed class WorldSession : ISessionView, IDisposable
         EnsureNotRunning();
         StepLoadingPause();
         int n = Simulation.Advance(realSeconds);
+        TakeClockMode();
         if (!Simulation.IsPaused)
         {
             // A speed change scales the estimate at once: a batch sized for 5x would hold the picture for frames at 1x.
@@ -401,6 +409,12 @@ public sealed class WorldSession : ISessionView, IDisposable
     }
 
     /// <summary>
+    /// Hands the world what the clocks do besides the hours (<see cref="World.ClockMode"/>): the speed, the pause, the loading hold and the speed
+    /// buttons, which its snapshot shows.
+    /// </summary>
+    void TakeClockMode() => World.ClockMode = ClockMode.Of(Simulation, Clock, World.ClockMode);
+
+    /// <summary>
     /// Hands the world the host's view inputs at a tick's start: the eye, the near radius, the interiors shown and whether the storage levels count.
     /// </summary>
     void TakeViewInputs()
@@ -417,6 +431,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// </summary>
     void SimulationTick(bool publish, bool views)
     {
+        TakeClockMode();
         World.GameHours = Clock.TotalHours;
         World.Daytime = Clock.IsDaytime;
         // the ragdoll physics steps in real time

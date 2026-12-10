@@ -73,6 +73,16 @@ public sealed class PlayerSeat
     long _pointed = (long)CharacterId.None.Generation << 32 | (uint)CharacterId.None.Slot;
 
     /// <summary>
+    /// How far from <see cref="HighlightCentre"/> the held Highlight key outlines characters.
+    /// </summary>
+    public const float HighlightRadius = 500;
+
+    /// <summary>
+    /// <see cref="HighlightCentre"/>, boxed so it is replaced whole (null: none), read and written atomically.
+    /// </summary>
+    object? _highlightCentre;
+
+    /// <summary>
     /// <see cref="ShownMachines"/>, replaced whole, read and written atomically.
     /// </summary>
     IReadOnlyList<string> _shownMachines = [];
@@ -145,6 +155,17 @@ public sealed class PlayerSeat
             return new((int)v, (int)(v >> 32));
         }
         set => Volatile.Write(ref _pointed, (long)value.Generation << 32 | (uint)value.Slot);
+    }
+
+    /// <summary>
+    /// The camera's focus while the Highlight key is held, null otherwise: the publish gives every NPC within <see cref="HighlightRadius"/> of it the
+    /// talk facts the pointer's colour reads, as it does for the pointed one. Set by the host each frame, not by a command (any thread); a change
+    /// while paused publishes again. Display only: not hashed and not saved.
+    /// </summary>
+    public System.Numerics.Vector3? HighlightCentre
+    {
+        get => Volatile.Read(ref _highlightCentre) is System.Numerics.Vector3 centre ? centre : null;
+        set => Volatile.Write(ref _highlightCentre, value is { } centre ? centre : null);
     }
 
     /// <summary>

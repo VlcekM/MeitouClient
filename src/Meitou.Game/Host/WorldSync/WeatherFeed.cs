@@ -30,6 +30,9 @@ sealed class WeatherFeed(GameHost host)
         public WeatherHere? Forced;
 
         /// <inheritdoc/>
+        public IReadOnlyList<WeatherRegionSnapshot> Regions => weather()?.World.Snapshot() ?? [];
+
+        /// <inheritdoc/>
         public WeatherHere? At(float x, float z)
         {
             if (Forced is { } forced) return forced;

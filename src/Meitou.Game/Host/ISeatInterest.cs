@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
 
 namespace Meitou.Game.Host;
@@ -14,6 +15,12 @@ public interface ISeatInterest
     /// The character under the pointer (<see cref="CharacterId.None"/>: none); the simulation reads it for the pointer's talk and treatment facts.
     /// </summary>
     CharacterId Pointed { get; set; }
+
+    /// <summary>
+    /// The camera's focus while the Highlight key (Alt) is held, null otherwise: the simulation then publishes the talk facts the outline colours
+    /// read for every NPC within <see cref="PointerView.HighlightRadius"/> of it, not only for the pointed and inspected ones.
+    /// </summary>
+    Vector3? HighlightCentre { get; set; }
 
     /// <summary>
     /// The machines (production sites by key) whose windows are shown: only their storages are published with their items. A new list each time

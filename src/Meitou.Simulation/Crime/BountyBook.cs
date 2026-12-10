@@ -116,7 +116,7 @@ sealed class BountyBook
             if (e.Amount > 0)
             {
                 lines.Add(new BountyLine(e.FactionName, e.Amount, CrimeTable.Names(e.Crimes),
-                    CrimeTable.LifetimeHours(e.Amount) - (tick - e.RaisedTick) * hoursPerTick, e.Faction == local));
+                    CrimeTable.LifetimeHours(e.Amount) - (tick - e.RaisedTick) * hoursPerTick, e.Faction == local) { FactionIndex = e.Faction });
             }
         }
         return lines;

@@ -747,7 +747,7 @@ sealed partial class PlayerInterface
         b.Text["TimeText"] = Session.Clock.TimeText;
 
         // The exe's money format string is c.{1,num} (docs/game/ui-screens.md section 1): no space after the point.
-        b.Text["MoneyAmountText"] = "c." + Session.World.Player.Money.ToString("N0", CultureInfo.InvariantCulture);
+        b.Text["MoneyAmountText"] = "c." + Viewer.Money.ToString("N0", CultureInfo.InvariantCulture);
 
         // The name bar draws its own lines over the widget (HudPanels).
         b.Text["NameText"] = lead is null ? "No character selected" : ShownName(lead, ShownPlace.Panel);

@@ -46,7 +46,7 @@ sealed class FormationInput(PlayerInterface player)
     /// </summary>
     public bool Press(Vector2 pixel, bool queued)
     {
-        if (!player.FormationDrag || player.Session.World.Player.InstantMove) return false;
+        if (!player.FormationDrag || player.Viewer.InstantMove) return false;
 
         return _drag.PressSquads(pixel, queued, Squads(player.SelectedIds(), player.Session.CurrentSnapshot, player.SquadFormations));
     }

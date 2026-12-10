@@ -274,6 +274,10 @@ public sealed class SimulationExtensions
     /// The mods' command types that cross between machines, with their codecs and checks (docs/modding.md "Networked commands").
     /// </summary>
     public Network.ModCommands Commands { get; } = new();
+    /// <summary>
+    /// The mods' snapshot extra types that cross from a server to a replica, with their codecs (docs/modding.md "Networked snapshot extras").
+    /// </summary>
+    public Network.ModSnapshotExtras SnapshotExtras { get; } = new();
 
     /// <summary>
     /// Whether the mods add nothing.

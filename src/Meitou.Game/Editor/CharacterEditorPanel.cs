@@ -543,7 +543,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// The races this session offers: at creation the playable ones, limited to the start's <c>force race</c>; a surgeon offers none (race stays).
     /// </summary>
     internal IReadOnlyList<EditorRaceGroup> EditorRaces(GameDatabase db) =>
-        Editor?.Kind == EditKind.Creation ? PlayableRaces.Of(db, [.. player.Session.World.Player.CreationRaces]) : [];
+        Editor?.Kind == EditKind.Creation ? PlayableRaces.Of(db, [.. player.Viewer.CreationRaces]) : [];
 
     /// <summary>
     /// CONFIRM. Like the original (<c>FUN_1405e9f40</c>), a squad with characters never shown asks first ("There are other characters whose

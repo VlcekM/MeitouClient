@@ -1,0 +1,222 @@
+using Meitou.Simulation.Bodies;
+
+namespace Meitou.Simulation.Session;
+
+/// <summary>
+/// The rules the world plays by that the interface and the mods read (<see cref="WorldSnapshot.Rules"/>): the seed, the switches of the settings'
+/// Fixes and gameplay pages (<c>WorldSwitch</c>), the body options' limits and multipliers and the ground item limit. Made again each publish and
+/// kept as the same object while nothing in it moves (<see cref="WorldSnapshot.RulesRevision"/> counts the changes).
+/// </summary>
+public sealed record WorldRules
+{
+    /// <summary>
+    /// The rules of a world before its first publish: every switch off, no body options.
+    /// </summary>
+    public static readonly WorldRules Default = new();
+
+    /// <summary>
+    /// The world's seed (<see cref="World.Seed"/>).
+    /// </summary>
+    public ulong Seed { get; init; }
+
+    /// <summary>
+    /// <see cref="World.BenchFacingFix"/>.
+    /// </summary>
+    public bool BenchFacingFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.SeatBedFix"/>.
+    /// </summary>
+    public bool SeatBedFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.BedNodeFix"/>.
+    /// </summary>
+    public bool BedNodeFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.WokenCarryFix"/>.
+    /// </summary>
+    public bool WokenCarryFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.KidnapRescueFix"/>.
+    /// </summary>
+    public bool KidnapRescueFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.FollowerDefenceFix"/>.
+    /// </summary>
+    public bool FollowerDefenceFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.PrisonPoseFix"/>.
+    /// </summary>
+    public bool PrisonPoseFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.CagedAnimalFix"/>.
+    /// </summary>
+    public bool CagedAnimalFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.BagSearchFix"/>.
+    /// </summary>
+    public bool BagSearchFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.PickUpTheftFix"/>.
+    /// </summary>
+    public bool PickUpTheftFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.MissingMaterialsFix"/>.
+    /// </summary>
+    public bool MissingMaterialsFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.FetchAllFix"/>.
+    /// </summary>
+    public bool FetchAllFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.KeepMaterialsFix"/>.
+    /// </summary>
+    public bool KeepMaterialsFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.CoveredUpgradeFix"/>.
+    /// </summary>
+    public bool CoveredUpgradeFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.FreedSlaveFix"/>.
+    /// </summary>
+    public bool FreedSlaveFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.SleepersStayFix"/>.
+    /// </summary>
+    public bool SleepersStayFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.ResearchOrderFix"/>.
+    /// </summary>
+    public bool ResearchOrderFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.AnimalStayCloseFix"/>.
+    /// </summary>
+    public bool AnimalStayCloseFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.AnimalBedFix"/>.
+    /// </summary>
+    public bool AnimalBedFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.RelaxWithLeaderFix"/>.
+    /// </summary>
+    public bool RelaxWithLeaderFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.TalkOverStarterFix"/>.
+    /// </summary>
+    public bool TalkOverStarterFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.FreedThanksFix"/>.
+    /// </summary>
+    public bool FreedThanksFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.HungerFloorFix"/>.
+    /// </summary>
+    public bool HungerFloorFix { get; init; }
+
+    /// <summary>
+    /// <see cref="World.CounterTalk"/>.
+    /// </summary>
+    public bool CounterTalk { get; init; }
+
+    /// <summary>
+    /// <see cref="World.AnimalsEatLimbs"/>.
+    /// </summary>
+    public bool AnimalsEatLimbs { get; init; }
+
+    /// <summary>
+    /// <see cref="World.FullHaulLoads"/>.
+    /// </summary>
+    public bool FullHaulLoads { get; init; }
+
+    /// <summary>
+    /// <see cref="World.TakeIntoBackpack"/>.
+    /// </summary>
+    public bool TakeIntoBackpack { get; init; }
+
+    /// <summary>
+    /// <see cref="World.DropFromLoot"/>.
+    /// </summary>
+    public bool DropFromLoot { get; init; }
+
+    /// <summary>
+    /// <see cref="World.Luckyren"/>.
+    /// </summary>
+    public bool Luckyren { get; init; }
+
+    /// <summary>
+    /// <see cref="World.StorageLevelsApply"/>.
+    /// </summary>
+    public bool StorageLevelsApply { get; init; }
+
+    /// <summary>
+    /// The most loose items kept in the world (<see cref="Items.GroundItems.Limit"/>).
+    /// </summary>
+    public int GroundItemLimit { get; init; }
+
+    /// <summary>
+    /// The population's body options (<see cref="Population.PopulationData.BodyOptions"/>): the faction and squad size limits, the damage multiplier,
+    /// the experience rates; a copy, null without a population.
+    /// </summary>
+    public BodyOptions? Body { get; init; }
+
+    /// <summary>
+    /// The rules of <paramref name="world"/> now, its population's body options <paramref name="body"/> (null: none).
+    /// </summary>
+    internal static WorldRules Of(World world, BodyOptions? body) => new()
+    {
+        Seed = world.Seed,
+        BenchFacingFix = world.BenchFacingFix,
+        SeatBedFix = world.SeatBedFix,
+        BedNodeFix = world.BedNodeFix,
+        WokenCarryFix = world.WokenCarryFix,
+        KidnapRescueFix = world.KidnapRescueFix,
+        FollowerDefenceFix = world.FollowerDefenceFix,
+        PrisonPoseFix = world.PrisonPoseFix,
+        CagedAnimalFix = world.CagedAnimalFix,
+        BagSearchFix = world.BagSearchFix,
+        PickUpTheftFix = world.PickUpTheftFix,
+        MissingMaterialsFix = world.MissingMaterialsFix,
+        FetchAllFix = world.FetchAllFix,
+        KeepMaterialsFix = world.KeepMaterialsFix,
+        CoveredUpgradeFix = world.CoveredUpgradeFix,
+        FreedSlaveFix = world.FreedSlaveFix,
+        SleepersStayFix = world.SleepersStayFix,
+        ResearchOrderFix = world.ResearchOrderFix,
+        AnimalStayCloseFix = world.AnimalStayCloseFix,
+        AnimalBedFix = world.AnimalBedFix,
+        RelaxWithLeaderFix = world.RelaxWithLeaderFix,
+        TalkOverStarterFix = world.TalkOverStarterFix,
+        FreedThanksFix = world.FreedThanksFix,
+        HungerFloorFix = world.HungerFloorFix,
+        CounterTalk = world.CounterTalk,
+        AnimalsEatLimbs = world.AnimalsEatLimbs,
+        FullHaulLoads = world.FullHaulLoads,
+        TakeIntoBackpack = world.TakeIntoBackpack,
+        DropFromLoot = world.DropFromLoot,
+        Luckyren = world.Luckyren,
+        StorageLevelsApply = world.StorageLevelsApply,
+        GroundItemLimit = world.GroundItems.Limit,
+        Body = body is null ? null : body with { },
+    };
+}

@@ -53,7 +53,7 @@ internal sealed class OutpostDock
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
 
-        bool own = town.Number > 0 && town.Owner == player.Session.World.Player.Faction;
+        bool own = town.Number > 0 && town.Owner == player.Viewer.Faction;
         var modLines = player.HasModTownLines ? player.ModTownLines(town, own, player.Session.CurrentSnapshot) : [];
 
         float bodyH = placement.Collapsed ? 0f : (140f + modLines.Count * 18f);

@@ -25,6 +25,11 @@ public interface IWeatherSource
     /// The live effect units that act on characters (burning, gas, dust).
     /// </summary>
     IReadOnlyList<WeatherAffectZone> Zones { get; }
+
+    /// <summary>
+    /// The weather regions' schedules as of now (<see cref="WorldSnapshot.WeatherRegions"/> publishes them once a game minute); none by default.
+    /// </summary>
+    IReadOnlyList<Meitou.Data.World.WeatherRegionSnapshot> Regions => [];
 }
 
 /// <summary>

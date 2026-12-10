@@ -644,6 +644,7 @@ sealed class GameMods(GameHost host)
         if (Mods is { WantsFrames: true } mods)
         {
             mods.Navigation.Nav ??= () => host.Nav;
+            host.Session.World.NavShapes = mods.Navigation;
             (_frame ??= new ModFrame(host)).Advance();
             mods.DeliverFrame(_frame);
         }

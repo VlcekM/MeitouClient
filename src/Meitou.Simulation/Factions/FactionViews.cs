@@ -1,0 +1,28 @@
+namespace Meitou.Simulation.Factions;
+
+/// <summary>
+/// A faction humans play, as the interface names it (<see cref="WorldSnapshot.HumanFactions"/>): the first player's and every clan, with the names
+/// their players gave them.
+/// </summary>
+/// <param name="Index">The faction's place in the world's faction list (<see cref="Player.PlayerFaction.Index"/>).</param>
+/// <param name="Id">The faction's string id (a clan's own).</param>
+/// <param name="Name">The name its players gave it (null: the record's).</param>
+/// <param name="Clan">A clan: a human faction other than the first (<see cref="Player.PlayerRoster.IsOtherHuman"/>).</param>
+public readonly record struct HumanFactionView(int Index, string Id, string? Name, bool Clan);
+
+/// <summary>
+/// A treaty between two factions (<see cref="WorldSnapshot.Treaties"/>, <see cref="Meitou.Data.Gameplay.FactionRelations.Treaties"/>).
+/// </summary>
+/// <param name="First">The lower faction index of the pair.</param>
+/// <param name="Second">The higher faction index.</param>
+/// <param name="Treaty">What they agreed.</param>
+public readonly record struct TreatyView(int First, int Second, Meitou.Data.Gameplay.FactionTreaty Treaty);
+
+/// <summary>
+/// How a faction stands to another (<see cref="WorldSnapshot.Standings"/>): the relation value and what it makes of the two
+/// (<see cref="Meitou.Data.Gameplay.FactionRelations.IsAlly"/>, <see cref="Meitou.Data.Gameplay.FactionRelations.IsHostile"/>).
+/// </summary>
+/// <param name="Value">The relation (<see cref="Meitou.Data.Gameplay.FactionRelations.Get"/>).</param>
+/// <param name="Ally">At or above the ally threshold.</param>
+/// <param name="Hostile">At or below the hostile threshold.</param>
+public readonly record struct FactionStanding(float Value, bool Ally, bool Hostile);

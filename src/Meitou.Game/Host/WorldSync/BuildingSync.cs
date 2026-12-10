@@ -8,6 +8,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Publishing;
 
 namespace Meitou.Game.Host.WorldSync;
 
@@ -167,7 +168,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     void UpdateNavFoliageTowns(Simulation.Navigation.NavSystem nav, Meitou.Data.GameDatabase db, WorldSnapshot snapshot)
     {
-        int player = host.Session.World.Player.Faction;
+        int player = snapshot.Viewer.Faction;
         var key = (nav, db, db.Version, player);
         bool sameKey = key == _foliageKey;
         if (sameKey && ReferenceEquals(snapshot.Outposts, _foliageOutposts)) return;
@@ -368,7 +369,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     BuildingPlacement Placement(BuildingSnapshot site)
     {
-        bool mine = site.Owner == host.Session.World.Player.Faction;
+        bool mine = site.Owner == host.Session.CurrentSnapshot.Viewer.Faction;
         if (site.LevelPlacement is { } level)
             return level with { Key = site.Id, WorldY = site.Position.Y, DestroyedOverride = site.Destroyed, PlayerOwned = mine };
 
@@ -437,6 +438,10 @@ sealed class BuildingSync(GameHost host)
     /// The <see cref="Meitou.Simulation.Population.PopulationData.BuildingsRevision"/> <see cref="_levelOwners"/> was made for.
     /// </summary>
     int _levelOwnersRevision = -1;
+    /// <summary>
+    /// The snapshot's level building states by key (<see cref="SavedLevelDestroyed"/>), with the list they were made from.
+    /// </summary>
+    (IReadOnlyList<LevelBuildingState>? List, Dictionary<string, LevelBuildingState> ByKey) _levelStates = (null, []);
 
     /// <summary>
     /// The towns <see cref="PlacementTowns"/> last gave, with the population data and the snapshot's outpost list they were made from.
@@ -495,7 +500,7 @@ sealed class BuildingSync(GameHost host)
         var outposts = host.Session.CurrentSnapshot.Outposts;
         if (ReferenceEquals(data, _placementTowns.Data) && ReferenceEquals(outposts, _placementTowns.Outposts)) return _placementTowns.Towns;
 
-        int player = host.Session.World.Player.Faction;
+        int player = host.Session.CurrentSnapshot.Viewer.Faction;
         var towns = new List<PlacementTown>();
         foreach (var outpost in outposts)
             towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, outpost.Owner == player));
@@ -574,7 +579,7 @@ sealed class BuildingSync(GameHost host)
                 {
                     bool owned = ownedTown.Contains(b.Key) || player.Length > 0 && level.Owner == player;
                     bool destroyed = host.TownChanges.ShownRuins.TryGetValue(b.Key, out var ruin) ? ruin.Destroyed
-                        : host.Session.World.Fixtures.SavedDestroyed(level.Building);
+                        : SavedLevelDestroyed(level.Building);
                     bool ownerNotReal = level.Owner is not { } owner || real is null || !real.Contains(owner);
                     snapHostsScratch.Add((b.Key, b.Record, b.Position, b.Rotation,
                         new Building.SnapHost(b.Key, level.Instance, true, owned, destroyed, ownerNotReal)));
@@ -753,7 +758,7 @@ sealed class BuildingSync(GameHost host)
     internal string? OwnerName(int owner, FixtureTown town)
     {
         if (host.PopData is not { } d || !d.Relations.Knows(owner)) return null;
-        if (host.Session.World.Players.Of(owner) is not null)
+        if (host.InterfaceServices.HumanFactionOf(owner) is not null)
             return host.InterfaceServices.FactionNameOf(owner) is { } own ? d.ShownFactionName(owner, own) : null;
 
         var snapshot = host.Session.CurrentSnapshot;
@@ -815,7 +820,7 @@ sealed class BuildingSync(GameHost host)
         return new(room.PlacementId, room.Footprint, floor, level.Instance, owned)
         {
             Destroyed = host.TownChanges.ShownRuins.TryGetValue(room.PlacementId, out var ruin) ? ruin.Destroyed
-                : host.Session.World.Fixtures.SavedDestroyed(level.Building),
+                : SavedLevelDestroyed(level.Building),
             OwnerNotReal = level.Owner is not { } owner || host.PopData?.Factions.FirstOrDefault(f => f.Id == owner) is not { NotReal: false },
         };
     }
@@ -837,6 +842,29 @@ sealed class BuildingSync(GameHost host)
             foreach (var b in site.Buildings) _levelOwners[b.Key] = (b.InstanceId, b.OwnerFactionId ?? townOwner, b);
         }
         return _levelOwners;
+    }
+
+    /// <summary>
+    /// Whether the loaded save says <paramref name="building"/> is destroyed, as the snapshot's level building state has it (the world's
+    /// <c>Fixtures.SavedDestroyed</c>); the building's own flag while the snapshot has no state of it (no save).
+    /// </summary>
+    bool SavedLevelDestroyed(TownBuilding building) =>
+        LevelStates().TryGetValue(building.Key, out var state) ? state.Destroyed : building.Destroyed;
+
+    /// <summary>
+    /// The snapshot's level building states by key (the last of a repeated key, as <see cref="LevelOwners"/> keeps), made again when the snapshot
+    /// publishes another list.
+    /// </summary>
+    Dictionary<string, LevelBuildingState> LevelStates()
+    {
+        var list = host.Session.CurrentSnapshot.LevelBuildings;
+        if (ReferenceEquals(list, _levelStates.List)) return _levelStates.ByKey;
+
+        var byKey = new Dictionary<string, LevelBuildingState>(list.Count, StringComparer.Ordinal);
+        foreach (var state in list) byKey[state.Key] = state;
+
+        _levelStates = (list, byKey);
+        return byKey;
     }
 
     #endregion

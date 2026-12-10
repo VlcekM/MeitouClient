@@ -238,8 +238,14 @@ public static class PermaJobs
     /// Whether the type runs with the jobs switch off in <paramref name="world"/>: the original's set (<see cref="IgnoresSwitch(TaskType)"/>), and
     /// 289, the animals' staying close, while <see cref="World.AnimalStayCloseFix"/> is on (engine rule).
     /// </summary>
-    public static bool IgnoresSwitch(World world, TaskType type) =>
-        IgnoresSwitch(type) || (type == TaskType.Unnamed289 && world.AnimalStayCloseFix);
+    public static bool IgnoresSwitch(World world, TaskType type) => IgnoresSwitch(type, world.AnimalStayCloseFix);
+
+    /// <summary>
+    /// <see cref="IgnoresSwitch(World, TaskType)"/> with the world's <see cref="World.AnimalStayCloseFix"/> given (a snapshot's
+    /// <see cref="Session.WorldRules.AnimalStayCloseFix"/>).
+    /// </summary>
+    public static bool IgnoresSwitch(TaskType type, bool animalStayCloseFix) =>
+        IgnoresSwitch(type) || (type == TaskType.Unnamed289 && animalStayCloseFix);
 
     /// <summary>
     /// The row's display text (TaskData +0x138, <c>FUN_140319a60</c>) for the jobs list; null when Meitou does not know it.

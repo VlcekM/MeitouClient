@@ -1483,6 +1483,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (`SimCommand.Seat`, never taken from the payload; false for an unknown key or unreadable bytes, a codec's throw logged under its mod), `Allows`
   refuses a seat not at the world and runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
   any command. Engine API, not in the original. **Verified** by `ModCommandsTests`.
+- <a id="networked-snapshot-extras"></a>**Networked snapshot extras:** `RegisterSnapshotExtra<T>(name, codec)` (API 9) names a type a mod's
+  `ISnapshotSource` publishes into `WorldSnapshot.Extras` for one that crosses from a server to a replica. `codec`
+  (`Meitou.Simulation.Network.ISnapshotExtraCodec<T>`, `T` a class) writes the extra and reads it back (`BinaryWriter`/`BinaryReader`, UTF-8
+  strings); the type is known everywhere as `<mod id>:<name>` (name as for commands), a key or type registered twice refuses the mod.
+  `SimulationExtensions.SnapshotExtras` (`ModSnapshotExtras`) holds them: `Encode(extras)` gives a `ModExtraBlob` (key, payload) for each extra
+  whose type has a codec (an extra without one stays on the machine that published it; a codec's throw leaves its extra out, logged under its mod),
+  `Decode(blobs)` makes the extras again on the replica, which fills `WorldSnapshot.Extras` from `WorldSnapshot.ModExtras`. A server's world
+  encodes them at every publish (`WorldSnapshot.ModExtras`); a single player's world makes none. The extra is the same for every seat (the source
+  publishes from the world, not for a seat). No manifest change, so no new API version. Engine API, not in the original.
 - <a id="carriers"></a>**Carriers** (`Meitou.Simulation.Carriers`; engine API, not in the original): moving things a mod simulates that carry
   characters, bodies and buildings (a vehicle, a ship, a lift). A carrier's id is a `CarrierId`: the owning mod and the mod's own number,
   made by `context.Carrier(number)` or `CarrierId.Of(modId, number)`, so two mods' carriers never share one. Every hook is inert while no mod
@@ -2788,7 +2797,8 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
   patches](#terrain-patches). 6 added the [map patches](#map-patches). 7 added the native HUD's `ModContext.MeitouUi`
   ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows, [item
-  picker categories](#item-picker-categories) and the production holds (`IProductionHold`). 9 added [networked commands](#networked-commands).
+  picker categories](#item-picker-categories) and the production holds (`IProductionHold`). 9 added [networked commands](#networked-commands) and
+  [networked snapshot extras](#networked-snapshot-extras).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a

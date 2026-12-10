@@ -156,7 +156,7 @@ sealed class TutorialPanel(PlayerInterface player)
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         float dt = _tutorialClock == 0 ? 0 : MathF.Min((float)System.Diagnostics.Stopwatch.GetElapsedTime(_tutorialClock, now).TotalSeconds, 0.25f);
         _tutorialClock = now;
-        if (_tutorials is not { } manager || player.TitleOpen || !player.Session.World.Player.Exists) return;
+        if (_tutorials is not { } manager || player.TitleOpen || !player.Viewer.Exists) return;
         if (!manager.Enabled)
         {
             TutorialShown = null;
@@ -327,7 +327,7 @@ sealed class TutorialPanel(PlayerInterface player)
     internal void AddTutorialPanel(List<UiControl> controls)
     {
         if (_tutorials is not { Enabled: true } manager || TutorialLineLayout is null || TutorialPanelLayout is null
-            || !player.Session.World.Player.Exists || player.CharacterEditor.EditorOpen)
+            || !player.Viewer.Exists || player.CharacterEditor.EditorOpen)
             return;
 
         AddTutorialLines(controls, manager.Active);
@@ -614,7 +614,7 @@ sealed class TutorialPanel(PlayerInterface player)
     internal TutorialPoll TutorialPoll(bool loading)
     {
         var snap = player.Session.CurrentSnapshot;
-        int faction = player.Session.World.Player.Faction;
+        int faction = player.Viewer.Faction;
         bool unsettled = false, aid = false, attack = false, ko = false, awake = false;
         bool sneak = false, hungry = false, playingDead = false, slave = false;
         int pcs = 0;

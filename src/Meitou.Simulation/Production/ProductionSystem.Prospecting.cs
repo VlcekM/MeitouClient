@@ -108,7 +108,7 @@ public sealed partial class ProductionSystem
         world.Prospected = new ProspectReport((world.Prospected?.Serial ?? 0) + 1, at, world.ShownName(prospector, ShownPlace.Window), (int)skill,
             _resources.ZoneName(at.X, at.Z) ?? "", (int)at.Y,
             (int)((skill * 0.01f * 6000 + 2000) * 0.2f), environment, found, SampleProspectMap(world, at, skill * 0.01f),
-            world.Weather?.At(at.X, at.Z)?.WindSpeed ?? 0);
+            world.Weather?.At(at.X, at.Z)?.WindSpeed ?? 0) { Faction = world.Players.OfOrFirst(prospector).Index };
     }
 
     /// <summary>

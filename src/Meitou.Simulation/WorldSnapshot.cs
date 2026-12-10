@@ -478,6 +478,7 @@ public sealed class CharacterSnapshot
         (ShacklesLocked, ShackleLevel, ShacklesOpen, CanBeShackled) = (n.ShacklesLocked, n.ShackleLevel, n.ShacklesOpen, n.CanBeShackled);
         (CarriesShackles, HasMedkit, HasSplintKit) = (n.CarriesShackles, n.HasMedkit, n.HasSplintKit);
         (StealthKoChance, KidnapChance, RangedLine, BedRecoveryRate) = (n.StealthKoChance, n.KidnapChance, n.RangedLine, n.BedRecoveryRate);
+        (CanTalk, CanTalkAsCustomer, RegardsLeadFriendly) = (n.CanTalk, n.CanTalkAsCustomer, n.RegardsLeadFriendly);
         CanStealthKo = n.CanStealthKo;
     }
 
@@ -1021,6 +1022,30 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Seat)]
     public float? KidnapChance { get; internal set; }
     /// <summary>
+    /// Whether this NPC answers a Talk from the viewer's lead (<see cref="World.CanTalk"/>; the lead is the selected character nearest to it, with
+    /// nothing selected the viewer's nearest). Filled for the NPCs the viewer points at or inspects: false for any other.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public bool CanTalk { get; internal set; }
+    /// <summary>
+    /// Whether this NPC answers a Talk from the viewer's customer: the selected character nearest to it that stands and is no animal (the context
+    /// menu's Talk To). Filled as <see cref="CanTalk"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public bool CanTalkAsCustomer { get; internal set; }
+    /// <summary>
+    /// Whether this NPC regards the viewer's lead as friendly (<see cref="World.RegardsFriendly"/>: the green pointer). Filled as
+    /// <see cref="CanTalk"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public bool RegardsLeadFriendly { get; internal set; }
+    /// <summary>
+    /// The character holds a line it wants to say to the player (<see cref="Dialogue.IDialogueSource.HasInterrupt"/>): its quick right click
+    /// pointer is <c>s_talk</c>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public bool WantsToTalk { get; internal set; }
+    /// <summary>
     /// A player character's effective lockpicking (<see cref="Locks.Lockpicking.Skill"/>): the Pick Lock rows' chance column is
     /// <see cref="Locks.Lockpicking.Chance"/> of the lock's level and the lead's skill.
     /// </summary>
@@ -1562,6 +1587,163 @@ public sealed record WorldSnapshot(
         new Dictionary<string, Production.CraftSmithView>();
 
     /// <summary>
+    /// Identifies the world the snapshot is of (<see cref="World.Epoch"/>): another value after a new game or a load, never 0 for a published one.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long Epoch { get; init; }
+    /// <summary>
+    /// The clocks: the game hours, the tick length and the host's speed, pause and speed buttons (<see cref="Session.ClockView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Session.ClockView Clock { get; init; } = Session.ClockView.Default;
+    /// <summary>
+    /// The rules the world plays by: the seed, the settings' switches, the body options' limits and multipliers (<see cref="Session.WorldRules"/>).
+    /// The same object while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public Session.WorldRules Rules { get; init; } = Session.WorldRules.Default;
+    /// <summary>
+    /// How often <see cref="Rules"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long RulesRevision { get; init; }
+    /// <summary>
+    /// The factions humans play, the first player's and every clan, with the names their players gave them; the same list while unchanged
+    /// (<see cref="FactionsRevision"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.HumanFactionView> HumanFactions { get; init; } = [];
+    /// <summary>
+    /// The treaties between factions (<see cref="Meitou.Data.Gameplay.FactionRelations.Treaties"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.TreatyView> Treaties { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="HumanFactions"/> or <see cref="Treaties"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long FactionsRevision { get; init; }
+    /// <summary>
+    /// The weather regions' schedules (docs/formats/weather.md), as of the game minute: what a replica's scheduler restores to; the same list while
+    /// unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.WeatherRegionSnapshot> WeatherRegions { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="WeatherRegions"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long WeatherRegionsRevision { get; init; }
+    /// <summary>
+    /// The live effect zones that act on characters (burning, gas, dust: <see cref="IWeatherSource.Zones"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.WeatherAffectZone> HazardZones { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="HazardZones"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long HazardZonesRevision { get; init; }
+    /// <summary>
+    /// The terrain patches in force (<see cref="Ground.WorldTerrain.Patches"/>), oldest first: what a replica publishes to
+    /// <see cref="Meitou.Data.World.TerrainEditLayer.Shared"/>; the same list while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.TerrainPatch> TerrainPatches { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="TerrainPatches"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long TerrainPatchesRevision { get; init; }
+    /// <summary>
+    /// The map patches in force (<see cref="Ground.WorldMaps.Patches"/>): paint, then biome, then area patches, each kind oldest first.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Meitou.Data.World.MapPatch> MapPatches { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="MapPatches"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long MapPatchesRevision { get; init; }
+    /// <summary>
+    /// The state of every town building of the level data: its town, owner, destroyed flag and the name a save or town override gave it
+    /// (<see cref="Publishing.LevelBuildingState"/>); the same list while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Publishing.LevelBuildingState> LevelBuildings { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="LevelBuildings"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long LevelBuildingsRevision { get; init; }
+    /// <summary>
+    /// The shapes the code mods put in the navmesh (<see cref="Publishing.INavShapeSource"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Navigation.NavRuntimeShape> NavShapes { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="NavShapes"/> changed.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public long NavShapesRevision { get; init; }
+    /// <summary>
+    /// <see cref="Extras"/> as bytes through the codecs the mods registered (<see cref="Network.ModSnapshotExtras"/>): what crosses the wire, made
+    /// by a server's world only (empty in a single player's); a replica turns it back into <see cref="Extras"/>.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Network.ModExtraBlob> ModExtras { get; init; } = [];
+    /// <summary>
+    /// The viewer's seat and faction: ids, name, money, whether a game started, creation races and the debug switches
+    /// (<see cref="Player.SeatView"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Player.SeatView Viewer { get; init; } = Player.SeatView.None;
+    /// <summary>
+    /// The result of the arrival banter's last try (<see cref="Dialogue.DialogueSystem.ArrivalResult"/>); null without a dialogue system.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Dialogue.ArrivalResultView? ArrivalResult { get; init; }
+    /// <summary>
+    /// The pick-up and throw-out verbs' facts of the NPC the viewer points at, against its selection's last member; null when it points at none or
+    /// selects no one.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Publishing.PointedVerbFacts? PointedVerbs { get; init; }
+    /// <summary>
+    /// How the viewer's faction stands to each faction of the table, by faction index: the relation, ally and hostile
+    /// (<see cref="Factions.FactionStanding"/>); empty for a viewer with no faction. The same list while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Factions.FactionStanding> Standings { get; init; } = [];
+    /// <summary>
+    /// How often <see cref="Standings"/> changed (for the faction it is of).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public long StandingsRevision { get; init; }
+    /// <summary>
+    /// The faction's squad formation as the AI tab shows it (<see cref="SquadAiKeys.FormationOf"/>; the number of a
+    /// <see cref="Movement.SquadFormation"/>).
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public int FactionFormation { get; init; }
+    /// <summary>
+    /// The last prospecting result of the faction's characters (<see cref="World.Prospected"/>); null for none.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public Production.ProspectReport? Prospected { get; init; }
+
+    /// <summary>
+    /// The verb facts of <paramref name="target"/> when it is the character the viewer points at (<see cref="PointedVerbs"/>); null otherwise.
+    /// </summary>
+    public VerbFacts? VerbFactsOf(CharacterId target) => PointedVerbs is { } pointed && pointed.Target == target ? pointed.Facts : null;
+
+    /// <summary>
+    /// What <see cref="World.ArrivalForget"/> answers for arrival try <paramref name="serial"/>: null while it has not run yet, else whether the
+    /// group is forgotten; true without a dialogue system.
+    /// </summary>
+    public bool? ArrivalForget(int serial) => ArrivalResult is not { } result ? true : result.Serial == serial ? result.Forget : null;
+
+    /// <summary>
     /// This snapshot with the members of the faction's views (<paramref name="faction"/>, <see cref="SnapshotBucket.Faction"/>) and the seat's views
     /// (<paramref name="seat"/>, <see cref="SnapshotBucket.Seat"/>, which also set <see cref="Machines"/>) taken from the two snapshots that carry
     /// them: the one place that lists which members those buckets hold.
@@ -1583,6 +1765,13 @@ public sealed record WorldSnapshot(
             OwnedTowns = faction.OwnedTowns,
             CraftStations = faction.CraftStations,
             Crafts = faction.Crafts,
+            Standings = faction.Standings,
+            StandingsRevision = faction.StandingsRevision,
+            FactionFormation = faction.FactionFormation,
+            Prospected = faction.Prospected,
+            Viewer = seat.Viewer,
+            ArrivalResult = seat.ArrivalResult,
+            PointedVerbs = seat.PointedVerbs,
             Trade = seat.Trade,
             Conversation = seat.Conversation,
             CharacterTrade = seat.CharacterTrade,
@@ -1667,6 +1856,10 @@ public interface IProjectileSource
 /// </summary>
 public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> Members)
 {
+    /// <summary>
+    /// The squad's leader (<see cref="Factions.Squad.Leader"/>; <see cref="CharacterId.None"/> for none), who the squad bar follows.
+    /// </summary>
+    public CharacterId Leader { get; init; } = CharacterId.None;
     /// <summary>
     /// The SQUAD_TEMPLATE the squad was made from ("" none), for showing its name through the mods' text sources.
     /// </summary>

@@ -299,6 +299,15 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The seat's <see cref="PlayerSeat.HighlightCentre"/>.
+    /// </summary>
+    public System.Numerics.Vector3? HighlightCentre
+    {
+        get => Seat.HighlightCentre;
+        set => Seat.HighlightCentre = value;
+    }
+
+    /// <summary>
     /// The seat's <see cref="PlayerSeat.ShownMachines"/>.
     /// </summary>
     public IReadOnlyList<string> ShownMachines

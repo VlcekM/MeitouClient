@@ -7,6 +7,7 @@ using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Publishing;
 using Meitou.Simulation.Weather;
 
 namespace Meitou.Simulation;
@@ -138,6 +139,7 @@ public sealed partial class World
     /// The facts of one publish every viewer's fills share (<see cref="Fill"/>).
     /// </summary>
     /// <param name="Aggro">The senses: the threat to each character and the stealth KO's spotted test.</param>
+    /// <param name="Highlight">The camera focus the held Highlight key outlines round (<see cref="PlayerState.HighlightCentre"/>), null: not held.</param>
     /// <param name="Talk">The dialogue system, for the trader flag.</param>
     /// <param name="Combat">The fights.</param>
     /// <param name="BodyConstants">The body system's constants.</param>
@@ -160,8 +162,10 @@ public sealed partial class World
     /// <param name="OwnerSlot">The inventory window's default character (<see cref="InventoryOwnerSlot"/>; -1: none).</param>
     /// <param name="Trade">The trade the viewer's snapshot shows, for the inventory of its held customer.</param>
     /// <param name="AllSelectedGrids">Every selected character gets its grid (<see cref="PlayerState.AllSelectedGrids"/>).</param>
+    /// <param name="Talk">What the context menu and pointer ask about the NPCs the viewer shows (<see cref="TalkViews"/>), asked once here: the fills
+    /// only read it.</param>
     internal readonly record struct ViewerFacts(PlayerState Viewer, int KoSlot, int LeadSlot, CharacterId Pointed, int OwnerSlot,
-        Trading.TradeView? Trade, bool AllSelectedGrids);
+        Trading.TradeView? Trade, bool AllSelectedGrids, Vector3? Highlight, TalkViews Talk);
 
     /// <summary>
     /// Builds the <see cref="WorldSnapshot"/> of the tick that just ended from the state it left in <see cref="CharacterTable.Previous"/>, as the
@@ -193,6 +197,8 @@ public sealed partial class World
         var viewerFacts = ViewerFactsOf(viewer, trade);
         _publishedPointed = viewerFacts.Pointed;
         _publishedAllGrids = viewerFacts.AllSelectedGrids;
+        _publishedHighlight = viewerFacts.Highlight;
+        _publishedClockMode = ClockMode;
         Movement.LookTargets.Gather(this, _looks);
 
         // A character the far cadence skipped this tick has not changed: the last publish's object stands for it again (docs/simulation.md "Far
@@ -251,21 +257,31 @@ public sealed partial class World
     {
         var (koSlot, leadSlot) = SelectionSlots(viewer);
 
-        return new ViewerFacts(viewer, koSlot, leadSlot, viewer.Pointed, InventoryOwnerSlot(viewer), trade, viewer.AllSelectedGrids);
+        var pointed = viewer.Pointed;
+        var highlight = viewer.HighlightCentre;
+
+        return new ViewerFacts(viewer, koSlot, leadSlot, pointed, InventoryOwnerSlot(viewer), trade, viewer.AllSelectedGrids, highlight,
+            TalkViews.Of(this, viewer, pointed, highlight));
     }
 
     /// <summary>
     /// The snapshot of a tick the host only interpolates from (a frame's second-to-last, docs/simulation.md "Snapshots"): the characters and the
     /// projectiles of the tick, every other view the last snapshot's.
     /// </summary>
-    WorldSnapshot MotionOf(List<CharacterSnapshot> list) =>
-        Snapshot with
+    WorldSnapshot MotionOf(List<CharacterSnapshot> list)
+    {
+        var extras = PublishExtras();
+
+        return Snapshot with
         {
             Tick = Tick,
             Characters = list,
             Projectiles = _projectiles?.PublishProjectiles() ?? [],
-            Extras = PublishExtras(),
+            Extras = extras,
+            ModExtras = ModExtrasOf(extras),
+            Clock = RuleViews.Clock(),
         };
+    }
 
     /// <summary>
     /// What each <see cref="ISnapshotSource"/> publishes with this tick, in the systems' order (a mod's that throws is stopped and left out). The
@@ -370,13 +386,43 @@ public sealed partial class World
     /// The views every viewer gets alike (<see cref="SnapshotBucket.Public"/>): the characters, the projectiles and the world's buildings, fixtures,
     /// ground items and the machines' version. The members of the other buckets hold their neutral values.
     /// </summary>
-    WorldSnapshot PublicViewsOf(List<CharacterSnapshot> list, PopulationData? population)
+    WorldSnapshot PublicViewsOf(List<CharacterSnapshot> list, PopulationData? population) =>
+        WorldViewsOf(list, population) with
+        {
+            Epoch = Epoch,
+            Clock = RuleViews.Clock(),
+            Rules = RuleViews.Rules(population),
+            RulesRevision = RuleViews.RulesRevision,
+            HumanFactions = FactionViews.Humans(population),
+            Treaties = FactionViews.Treaties,
+            FactionsRevision = FactionViews.FactionsRevision,
+            WeatherRegions = GroundViews.WeatherRegions(),
+            WeatherRegionsRevision = GroundViews.WeatherRegionsRevision,
+            HazardZones = GroundViews.HazardZones(),
+            HazardZonesRevision = GroundViews.HazardZonesRevision,
+            TerrainPatches = GroundViews.TerrainPatches,
+            TerrainPatchesRevision = GroundViews.TerrainPatchesRevision,
+            MapPatches = GroundViews.MapPatches(),
+            MapPatchesRevision = GroundViews.MapPatchesRevision,
+            LevelBuildings = LevelViews.States(population),
+            LevelBuildingsRevision = LevelViews.Revision,
+            NavShapes = GroundViews.NavShapes,
+            NavShapesRevision = GroundViews.NavShapesRevision,
+        };
+
+    /// <summary>
+    /// The public views of the world's own things: the characters, the projectiles, the buildings, fixtures and ground items.
+    /// </summary>
+    WorldSnapshot WorldViewsOf(List<CharacterSnapshot> list, PopulationData? population)
     {
+        var extras = PublishExtras();
+
         return new WorldSnapshot(Tick, list)
         {
             TutorialFacts = PublishTutorialFacts(population),
             Projectiles = _projectiles?.PublishProjectiles() ?? [],
-            Extras = PublishExtras(),
+            Extras = extras,
+            ModExtras = ModExtrasOf(extras),
             CameraCut = _dialogues?.PublishCut(),
             Speech = PublishSpeech(),
             Buildings = Buildings.Published(),
@@ -413,6 +459,9 @@ public sealed partial class World
     /// </summary>
     internal WorldSnapshot FactionViewsOf(PlayerFaction faction)
     {
+        var population = SystemOf<PopulationSystem>()?.Data;
+        var (standings, standingsRevision) = FactionViews.StandingsOf(faction, population?.Relations);
+
         return new WorldSnapshot(Tick, [])
         {
             Towns = faction.Towns,
@@ -429,6 +478,10 @@ public sealed partial class World
             OwnedTowns = _production?.OwnedTownsView(this, faction) ?? [],
             CraftStations = _production?.CraftStationsView(this, faction) ?? [],
             Crafts = _production?.CraftsView(this, faction) ?? Snapshot.Crafts,
+            Standings = standings,
+            StandingsRevision = standingsRevision,
+            FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
+            Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
         };
     }
 
@@ -466,8 +519,17 @@ public sealed partial class World
             InspectedTurret = combat?.TurretPanelOf(this, viewer.InspectedBuilding),
             Machines = OpenContainerView(viewer) is { } container ? [.. machines, container] : machines,
             ContainerSections = Items.ContainerSections.Published(this, viewer.Seat),
+            Viewer = SeatViews.Of(viewer, SystemOf<PopulationSystem>()?.Data),
+            ArrivalResult = ArrivalResultOf(),
+            PointedVerbs = vf.Talk.Verbs,
         };
     }
+
+    /// <summary>
+    /// The arrival banter's last result (null without a dialogue system).
+    /// </summary>
+    Dialogue.ArrivalResultView? ArrivalResultOf() =>
+        SystemOf<Dialogue.DialogueSystem>()?.ArrivalResult is var (serial, forget) ? new Dialogue.ArrivalResultView(serial, forget) : null;
 
     /// <summary>
     /// The dialogue's speech bubbles, then the <see cref="Bark"/>s still due whose speaker has no dialogue line on show; expired barks are dropped.
@@ -519,14 +581,15 @@ public sealed partial class World
     /// </summary>
     SquadView[] PublishSquads(PlayerFaction faction) =>
         [.. SquadManagement.LedSquads(this, faction)
-            .Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead })];
+            .Select(s => new SquadView(s.Id, s.Name, [.. s.Members])
+                { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader })];
 
     /// <summary>
     /// The squads of <paramref name="faction"/> it does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>.
     /// </summary>
     SquadView[] PublishIndependentSquads(PlayerFaction faction) =>
         [.. SquadManagement.PlayerSquads(this, faction).Where(s => s.Independent)
-            .Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId })];
+            .Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId, Leader = s.Leader })];
 
     #endregion
 
@@ -645,6 +708,7 @@ public sealed partial class World
         s.IsPlayer = cold?.IsPlayer ?? false;
         s.IsTrader = talk?.Trades(this, i) ?? (cold is { IsPlayer: false, SquadId: >= 0 } && Squads.Find(cold.SquadId)?.Shop is not null);
         s.IsDiplomat = cold?.NpcClass == FundamentalType.Diplomat;
+        s.WantsToTalk = _dialogues?.HasInterrupt(id) ?? false;
     }
 
     /// <summary>
@@ -959,7 +1023,62 @@ public sealed partial class World
         s.KidnapChance = shown && leadSlot >= 0 && i != leadSlot && cold is { IsPlayer: false }
             ? Carrying.CarrySystem.KidnapChance(table.Cold(leadSlot)!, cold, Tick)
             : null;
+        FillTalk(s, v.Id, in vf);
     }
+
+    /// <summary>
+    /// The talk facts of a character the viewer points at or inspects (<see cref="TalkViews"/>, asked before the fills).
+    /// </summary>
+    static void FillTalk(CharacterSnapshot s, CharacterId id, in ViewerFacts vf)
+    {
+        var fact = vf.Talk.Of(id);
+
+        s.CanTalk = fact?.CanTalk ?? false;
+        s.CanTalkAsCustomer = fact?.CanTalkAsCustomer ?? false;
+        s.RegardsLeadFriendly = fact?.RegardsLead ?? false;
+    }
+
+    #endregion
+
+    #region Published members
+
+    /// <summary>
+    /// The clock and the rules as the publish shows them (<see cref="WorldSnapshot.Clock"/>, <see cref="WorldSnapshot.Rules"/>).
+    /// </summary>
+    RuleViews RuleViews => field ??= new RuleViews(this);
+
+    /// <summary>
+    /// The human factions, treaties and standings as the publish shows them.
+    /// </summary>
+    FactionViewCache FactionViews => field ??= new FactionViewCache(this);
+
+    /// <summary>
+    /// The weather, hazard zones, terrain and map patches and the mods' navmesh shapes as the publish shows them.
+    /// </summary>
+    GroundViews GroundViews => field ??= new GroundViews(this);
+
+    /// <summary>
+    /// The level buildings' state as the publish shows it.
+    /// </summary>
+    LevelViews LevelViews => field ??= new LevelViews(this);
+
+    /// <summary>
+    /// The seat views as the publish shows them.
+    /// </summary>
+    SeatViewCache SeatViews => field ??= new SeatViewCache();
+
+    /// <summary>
+    /// <paramref name="extras"/> as the bytes their mods' codecs make of them, on a server's world only (<see cref="WorldSnapshot.ModExtras"/>): a
+    /// single player's world has nobody to send them to.
+    /// </summary>
+    IReadOnlyList<Network.ModExtraBlob> ModExtrasOf(IReadOnlyList<object> extras) =>
+        Settings.Server is null || extras.Count == 0 ? [] : Extensions()?.SnapshotExtras.Encode(extras) ?? [];
+
+    /// <summary>
+    /// Where the character in <paramref name="slot"/> is drawn (<see cref="DrawnPosition"/> of its position as of the last tick): what the
+    /// interface measures its distances by.
+    /// </summary>
+    internal Vector3 DrawnPositionOf(int slot) => DrawnPosition(Characters.Cold(slot), Characters.Previous[slot].Position);
 
     #endregion
 

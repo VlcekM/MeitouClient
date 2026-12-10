@@ -200,7 +200,7 @@ sealed class LevelEditorHost(GameHost host)
     bool IsPlayerOutpostTarget(QueuedGhost ghost)
     {
         var snapshot = host.Session.CurrentSnapshot;
-        int playerFaction = host.Session.World.Player.Faction;
+        int playerFaction = snapshot.Viewer.Faction;
         if (playerFaction < 0) return false;
 
         if (ghost.Parent is { } parent)
@@ -275,7 +275,7 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal bool LevelClearPlayerBuilding(string siteId)
     {
-        int playerFaction = host.Session.World.Player.Faction;
+        int playerFaction = host.Session.CurrentSnapshot.Viewer.Faction;
         foreach (var b in host.Session.CurrentSnapshot.Buildings)
         {
             if (b.Id == siteId && b.LevelPlacement is null && b.Owner == playerFaction)

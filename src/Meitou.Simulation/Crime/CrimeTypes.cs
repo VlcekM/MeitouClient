@@ -402,7 +402,13 @@ public sealed record PutInCageOrder(IReadOnlyList<CharacterId> Carriers) : Order
 /// expires). <see cref="Local"/>: the local faction's (the cage owner's while imprisoned, else the town the character stands in;
 /// docs/game/ui-screens.md section 4).
 /// </summary>
-public readonly record struct BountyLine(string Faction, int Amount, string Crimes, double HoursLeft, bool Local = false);
+public readonly record struct BountyLine(string Faction, int Amount, string Crimes, double HoursLeft, bool Local = false)
+{
+    /// <summary>
+    /// The faction's place in the world's faction list (-1: not known), so a replica can show the name its own data has for it.
+    /// </summary>
+    public int FactionIndex { get; init; } = -1;
+}
 
 /// <summary>
 /// A crime booked by a police-like witness this tick (<see cref="CrimeSystem.BookingsOf"/>).

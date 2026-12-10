@@ -121,7 +121,7 @@ internal static class GridPatchCodecs
     {
         if (r.ReadBit()) return [];
 
-        var owned = new bool[Math.Clamp(cells, 0, r.Remaining * 8)];
+        var owned = new bool[(int)Math.Clamp(cells, 0, r.BitsLeft)];
         for (int k = 0; k < owned.Length; k++) owned[k] = r.ReadBit();
 
         return owned;

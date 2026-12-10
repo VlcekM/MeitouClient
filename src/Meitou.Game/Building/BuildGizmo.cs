@@ -732,7 +732,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     /// </summary>
     public void DeleteFurniture(BuildMode build, string siteId)
     {
-        if (FindSite(siteId) is not { LevelPlacement: null } site || site.Owner != player.Session.World.Player.Faction) return;
+        if (FindSite(siteId) is not { LevelPlacement: null } site || site.Owner != player.Viewer.Faction) return;
 
         bool nothingDelivered = !site.Complete && site.Materials.All(m => m.Delivered <= 0f);
         if (nothingDelivered)
@@ -828,7 +828,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
     public bool IsMovableFurniture(BuildMode build, BuildingSnapshot site)
     {
         if (site.LevelPlacement is not null || site.Destroyed || site.Stowed || site.Carrier is not null) return false;
-        if (site.Owner != player.Session.World.Player.Faction) return false;
+        if (site.Owner != player.Viewer.Faction) return false;
         if (build.DataOf(site.Record) is not { } data) return false;
         return data.IsInteriorFurniture || data.IsExteriorFurniture || site.Parent is not null;
     }

@@ -84,6 +84,11 @@ public sealed class WireReader
     public int Remaining => _end - _position;
 
     /// <summary>
+    /// The bits not read yet: the whole bytes left and the bits of the byte being read.
+    /// </summary>
+    public long BitsLeft => (long)Remaining * 8 + _bitCount;
+
+    /// <summary>
     /// Where the records of the game data are found by their string id: what reading a <see cref="Meitou.Data.GameRecord"/> needs (the replica's own
     /// game data; null: a record cannot be read).
     /// </summary>

@@ -102,7 +102,7 @@ sealed class BuildingSelection(PlayerInterface player)
     internal SelectedBuilding SiteBuilding(Simulation.Construction.BuildingSnapshot site)
     {
         var name = player.Build.ShownSiteName(site);
-        var owner = player.ShownFactionName(player.Session.World.Player.Faction);
+        var owner = player.ShownFactionName(player.Viewer.Faction);
         var footprint = player.Build.Services?.Placement.Footprint(site.Record) ?? player.Build.Services?.Placement.Plot(site.Record);
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, PlacementCheck.YawOf(site.Rotation));
         var hull = footprint is { } f ? f.Place(site.Position, rotation) : null;
@@ -681,7 +681,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
         // A site's name is read each frame, so a rename shows at once.
         var name = detail?.Bed?.Name ?? (site is not null ? player.Build.ShownSiteName(site) : focus.Name);
-        var value = mine ? player.ShownFactionName(player.Session.World.Player.Faction) ?? "" : owner ?? "";
+        var value = mine ? player.ShownFactionName(player.Viewer.Faction) ?? "" : owner ?? "";
         return new PlayerInterface.HudLine(name, value, PlayerInterface.TitleColour, PlayerInterface.TitleColour);
     }
 
