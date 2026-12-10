@@ -1909,10 +1909,14 @@ public static partial class SaveCapture
 
         /// <summary>
         /// The town a squad in the world is written under: its own, else (a homeless squad a campaign drafted, <c>PopulationSystem.DraftedPlatoon</c>)
-        /// the home its platoon was given; -1 for a squad of no town otherwise.
+        /// the home its platoon was given; -1 for a squad of no town otherwise (a captive split off one included, written townless, #677).
         /// </summary>
-        static int HomeOf(Squad squad, Platoon? roamer) =>
-            squad.Town >= 0 || roamer is not { Saved: null, Wild: false, SlaveCreated: false, Origin: >= 0 } ? squad.Town : roamer.Origin;
+        static int HomeOf(Squad squad, Platoon? roamer)
+        {
+            if (squad.Town >= 0 || roamer is not { Saved: null, Wild: false, SlaveCreated: false, Origin: >= 0 }) return squad.Town;
+
+            return PopulationSystem.SplitOff(roamer) ? squad.Town : roamer.Origin;
+        }
 
         /// <summary>
         /// Whether a squad in the world with no one left alive is declared dead: its platoon's flag, else (a town's squad of no platoon) unless its

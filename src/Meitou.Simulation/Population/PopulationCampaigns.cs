@@ -989,7 +989,7 @@ public sealed partial class PopulationSystem : IStateHashed
             .Take(4)
             .ToList();
         FindHomeless(world, m.Faction, c);
-        DraftHomeless(world, inst, -1, HomelessHome(inst, towns));
+        DraftHomeless(world, inst, -1, CampaignHome(inst, towns));
         if (inst.Men > inst.Required) return;
 
         var weights = new List<(string Id, float Weight)>();
@@ -1009,6 +1009,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
             DraftHomeless(world, inst, town.Index, town.Index);
             if (inst.Men > inst.Required) return;
+
             if (total <= 0) continue;
 
             for (int n = 0; n < 100 && inst.Men <= inst.Required; n++)
@@ -1047,7 +1048,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// The town a drafted home-less squad is homed at (engine stand-in, <see cref="DraftedPlatoon"/>): the campaign's home, else the faction's town
     /// nearest the target; -1 with neither.
     /// </summary>
-    static int HomelessHome(CampaignInstance inst, List<TownSite> towns)
+    static int CampaignHome(CampaignInstance inst, List<TownSite> towns)
     {
         if (inst.Home.Site >= 0) return inst.Home.Site;
 
@@ -1056,7 +1057,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// Lists the faction's free homeless squads of the loaded area sectors (<see cref="FreeHomeless"/>) in <see cref="_draftBuffer"/>, in squad id
-    /// order, each with its home (<see cref="HomeOf"/>): a town's site, -1 for none, -2 for a nest.
+    /// order, each with its home (<see cref="HomeSite"/>): a town's site, -1 for none, -2 for a nest.
     /// </summary>
     void FindHomeless(World world, int faction, CampaignData c)
     {
@@ -1071,9 +1072,7 @@ public sealed partial class PopulationSystem : IStateHashed
             {
                 if (world.Squads.Find(id) is not { } squad || !FreeHomeless(world, squad, faction, c)) continue;
 
-                var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
-                var home = HomeOf(squad, sites[i].Zone, at, out int site);
-                _draftBuffer.Add((id, home is null ? -1 : site >= 0 ? site : -2));
+                _draftBuffer.Add((id, HomeSite(world, squad, sites[i].Zone)));
             }
         }
 
@@ -1214,7 +1213,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     bool Free(World world, Platoon p, int faction, CampaignData? c) =>
         p.Campaign is null && !p.Pinned && !p.Wild && p.Origin >= 0 && p.Faction == faction
-        && p.SeparatedFrom < 0 && p.SeparatedFromSquad < 0
+        && !SplitOff(p)
         && p.State != PlatoonState.Activating && !p.Regenerate
         && (c is null || c.SquadsToUse.Count == 0 || c.SquadsToUse.Any(e => e.Id == p.TemplateId))
         && Intact(world, p);

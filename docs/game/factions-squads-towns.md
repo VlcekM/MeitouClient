@@ -1068,7 +1068,8 @@ platoon's `forces` entry, makes it leader when there is none, and adds its chara
 ends the same way, so the new squads it made stay.
 
 Meitou: step 2 takes the loaded sectors' homeless squads with no home town (`HomeOf`; homed at the campaign's home, engine stand-in) and step 3
-the town's free roaming platoons, then its loaded homeless squads (squad id order for both); each joins only once the start goes
+the town's free roaming platoons (platoon id order), then its loaded homeless squads (squad id order; a squad's home is worked out once, at
+its first patrol or draft); each joins only once the start goes
 (`EnlistDrafted`), and released while loaded is a homeless squad of its sector again. Not drafted: a town's own squads and a save's homeless
 platoons. `DraftNewSquad`, `NewSquad`: a walkable point within 700 of the town's centre, or of the leader platoon (engine stand-in).
 
