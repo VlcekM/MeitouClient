@@ -497,14 +497,14 @@ do is asked of `GameHost.LocalSession` / `PlayerInterface.LocalSession` (throws 
   confirm use the `Request` members. Clock reads (`Session.Simulation`, `Session.Clock`) were already seam members.
 - A replica sends the interest inputs to the server as one seat-interest message ("Replica session"); a `WorldSession` writes them locally.
 
-### Remaining direct `World` uses, by census category
+### Direct `World` uses on the game side
 
 Categories: T tick, C command enqueue, S already in the snapshot, N needs a new snapshot member, G static or client-local data, W direct write that
 needs a command, H host only, Q request/response. After the retype every use below is either behind a `ClientSession` member, a `LocalSession` /
 `LocalWorld` guard, or in code a replica never reaches; what a replica does for each is in "Replica session".
 
 - **N**: the faction window's contracts and events are a **Q** (`QueryKind.FactionInfo`). `PlayerFactionId` and the level buildings' owners in
-  `BuildingSync` read `PopData`, which a replica does not build: its level buildings show the data's owners, not the server's changes (**Gap**).
+  `BuildingSync` read `PopData` on a host; a replica, which builds none, reads the snapshot's `LevelBuildings`, `FactionDirectory` and `Sites`.
   The mod job offers come from `PlayerInterface.ModExtensions` (the host's mod registry). The Alt-key highlight and the talk facts need the seat's
   `HighlightCentre` and `Pointed`, which the interest message carries; they arrive one publish late.
 - **Q**: `FactionInfo` is answered by the hub (`HubQueries`); `PreparePopulation` is skipped (`LocalWorld` null).
@@ -512,9 +512,9 @@ needs a command, H host only, Q request/response. After the retype every use bel
   `InteriorLampsAllDay`, `Luckyren`, `Walkability`, `InsideCutRoom` and `FactionInfo` are `ClientSession` members (the replica reads or ignores them);
   `WeatherFeed` restores the scheduler from `snapshot.WeatherRegions` once per world.
 - **T**: `TickSeconds` is `Session.Simulation.TickSeconds`. `RunTick` sites are host-only.
-- **H**: saves, loads, the level editor, the debug menu, scenarios, `NewGameLaunch`, `SimProfileWindow`, `WorldNews` spike logs; DevTools and control
-  commands that read the world (`towns`, `doors`, `money`, `ground-items`, `observe`, `seats`, `spawn*`, `step`, ...) answer "this session has no
-  world: it is a replica's".
+- **H**: saves, loads, the level editor, the debug menu, scenarios, `NewGameLaunch`, `SimProfileWindow`, `WorldNews` spike logs. On a replica the control
+  commands `observe`, `money`, `seats`, `towns`, `doors` and `ground-items` answer from the snapshot; the world-only ones (`building-info`, `spawn*`, `step`,
+  ...) answer "this session has no world: it is a replica's".
 
 ## Replica session
 
@@ -537,8 +537,8 @@ data load as for any game, but there is no `World`: no systems, population, save
   containers, all-selected-grids, highlight centre, formation drag and per-squad shapes, shown interiors, near reach and wanted event streams. The hub
   writes it into `PlayerSeat` (`ViewPosition`, `Reach`, `ShownInteriors`, `FormationDrag`, `SquadFormations`, ...) and `HubClient.WantedStreams`;
   the world reads them only on a server (`World.HasInteriorView`, `RemoteInteriorViews`, `FormationDragFor`, `SquadFormationsFor`; seat 0's reads are
-  unchanged). A zone is sent for the seat's view only: **own characters outside the view zones are not in the snapshot** (the camera leash and portraits
-  then see only those near the view; a squad sent elsewhere is out of reach until the camera follows it).
+  unchanged). A seat gets the zones round its view and round its faction's squad members ("Transport and fan-out", `ReplicationSend.OwnZones`), so a
+  squad sent elsewhere stays in its snapshot.
 - **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
   `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests: in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` requests are refused and the clock is
@@ -571,8 +571,7 @@ server's `seats`): in `SharedCoop` `clan-found` is refused (no seat moved); afte
 are its), invites bob by player id, bob accepts bringing one character and plays alice's clan, then leaves with that character for a clan of his own; the bindings follow each move. A save, a restart of the
 server on that save and a rejoin of both ids seats each on the faction it was bound to. A headless replica's faction tab shows the clan section (its faction and players, the name box, the invitations with Accept,
 Decline and the tick, the players to invite) and pressing Accept moves the seat.
-**Not verified / gaps**: mod sound assets in the event decoder; own characters outside the view zones (above); the faction window's list for a clan another seat founded is
-only as wide as `KnownFactions` (as in a single player's); `building-info`, `spawn*`, `step` and the other world-only commands.
+The faction window lists a clan another seat founded once it is in the viewer's `KnownFactions`, as a single player's lists the factions it has met.
 
 ### Derived effects (replica)
 
