@@ -374,6 +374,11 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     public float? StealChance { get; init; }
 
     /// <summary>
+    /// The item's own lock (shackles; <see cref="Items.ItemLockView.Of"/>), for its tooltip's State and Strength rows; null for an item without one.
+    /// </summary>
+    public Items.ItemLockView? Lock { get; init; }
+
+    /// <summary>
     /// The view of <paramref name="item"/> as item <paramref name="index"/> of a window: everything the item itself says, none of what depends on
     /// its holder (stolen marks, stealing chance). A field read here is also recorded by <c>MachineViewCache.RecordItem</c>; keep them in step.
     /// </summary>
@@ -394,6 +399,7 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Unique = item.Unique,
             Uniform = item.Uniform,
             BagItems = item.Contents?.Items.Count ?? -1,
+            Lock = Items.ItemLockView.Of(item),
         };
 }
 

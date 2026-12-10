@@ -181,6 +181,10 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// </summary>
     public int BagItems { get; init; } = -1;
     /// <summary>
+    /// The item's own lock (shackles; <see cref="ItemLockView.Of"/>), for its tooltip's State and Strength rows; null for an item without one.
+    /// </summary>
+    public ItemLockView? Lock { get; init; }
+    /// <summary>
     /// The tooltip's two prices of one unit (<c>FUN_14079e7a0</c> calls slot 81, <b>Verified</b>): what the shop asks for it (Value) and what it pays
     /// (Sell value).
     /// </summary>
@@ -2133,6 +2137,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 Level = item.Level,
                 Charges = item.Charges,
                 MaxCharges = item.MaxCharges,
+                Lock = ItemLockView.Of(item),
                 StolenFrom = stolen ? item.StolenFrom : -1,
                 StolenOwner = stolen ? world.ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
                 Unique = item.Unique,
