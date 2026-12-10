@@ -613,8 +613,9 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
 - **Squads keep their people** (`KeepRoamers`). Meitou: a roaming squad the population made keeps its characters as a `StoredSquad` from the
   first time it leaves, travels on as them and comes back as them (moved along with its stand-in); saves write it as a new platoon (`sqt` 2,
   `persistent` false). Faithful (the original): a platoon that is not a town's own is despawned as it leaves, and a stand-in out of range for
-  60 s is despawned (the orphan timer); a save's despawned platoon leaves the save; loaded towns refill their pools. **Observed** (headless):
-  Meitou brings back the same characters; Faithful replaces them from the pool, and a test save loses 15 of its 15 travelling platoons in six minutes.
+  60 s is despawned (the orphan timer); a save's despawned platoon leaves the save; no town makes roaming squads to replace them (Pools below).
+  **Observed** (headless): Meitou brings back the same characters; Faithful loses them, a test save 15 of its 15 travelling platoons in six
+  minutes (observed while towns still refilled roaming squads from their pools).
   A platoon kept only by this switch, the wild one or a code mod's spawn stays loaded while a member lies knocked out inside the loaded zones
   (not one the unload splits off as a captive), where the original's member-by-member thinning keeps such a member unless he lies out of view
   within 600 of the departed leader ([off-screen world](game/factions-squads-towns.md#off-screen-world)). **Observed** (headless, a reporter's

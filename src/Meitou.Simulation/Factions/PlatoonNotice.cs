@@ -72,7 +72,8 @@ public enum PlatoonGone : byte
     ByMod,
 
     /// <summary>
-    /// Removed by a caller that named no reason (<see cref="PlatoonRegistry.Remove(int)"/>).
+    /// Removed by a caller that named no reason (<see cref="PlatoonRegistry.Remove(int)"/>), or a campaign's drafted homeless squad going back to its
+    /// sector as a squad of no platoon.
     /// </summary>
     Other,
 }
