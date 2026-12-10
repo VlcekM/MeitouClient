@@ -527,7 +527,7 @@ public static class InventoryCommands
         var grids = new List<(Inventory Grid, string Section, ItemInstance[] Items)>();
         foreach (var (grid, section) in sections)
             if (grid is not null) grids.Add((grid, section, [.. grid.Items]));
-        var saved = grids.SelectMany(g => g.Items).Select(i => (Item: i, i.X, i.Y, i.Quantity, i.Charges)).ToArray();
+        var saved = grids.SelectMany(g => g.Items).Select(i => (Item: i, i.X, i.Y, i.Quantity, i.Charges, i.Buyback)).ToArray();
         void Restore()
         {
             foreach (var g in grids)
@@ -535,8 +535,12 @@ public static class InventoryCommands
                 g.Grid.Items.Clear();
                 g.Grid.Items.AddRange(g.Items);
             }
+            // The buy-back receipt after the quantity, whose setter trims it.
             foreach (var old in saved)
+            {
                 (old.Item.X, old.Item.Y, old.Item.Quantity, old.Item.Charges) = (old.X, old.Y, old.Quantity, old.Charges);
+                old.Item.Buyback = old.Buyback;
+            }
         }
         Func<ItemInstance, long>[] orders = [i => Math.Max(i.Width, i.Height), i => i.Width * (long)i.Height, i => i.Width];
         foreach (var order in orders)
@@ -582,10 +586,13 @@ public static class InventoryCommands
     /// The original's stack join (<c>FUN_14075e220</c>, <b>Verified</b> by decompile): <paramref name="from"/>'s units and charges go into
     /// <paramref name="into"/>. The two partly used units pool their charges: one unit when they fit in one, else a full one and the rest.
     /// <paramref name="into"/> keeps the units up to <paramref name="limit"/>, all full when it is cut there; <paramref name="from"/> keeps what is
-    /// left, the partly used unit with it (0 units: nothing is left). So two half-used first aid kits, which do not stack, make one full kit.
+    /// left, the partly used unit with it (0 units: nothing is left). So two half-used first aid kits, which do not stack, make one full kit. The
+    /// units <paramref name="into"/> gains bring their buy-back receipt (<see cref="TradeReceipt.Join"/>).
     /// </summary>
     public static void Join(ItemInstance into, ItemInstance from, int limit)
     {
+        int had = into.Quantity;
+        var receipt = from.Buyback;
         int units = into.Quantity + from.Quantity;
         float part = into.Charges;
 
@@ -601,6 +608,7 @@ public static class InventoryCommands
         int kept = Math.Min(units, limit);
         bool cut = units > kept;
         into.Quantity = kept;
+        into.Buyback = TradeReceipt.Join(into.Buyback, receipt?.Take(kept - had));
         from.Quantity = units - kept;
         if (into.MaxCharges <= 1) return;
 
@@ -609,15 +617,24 @@ public static class InventoryCommands
     }
 
     /// <summary>
-    /// Moves <paramref name="units"/> of <paramref name="from"/> onto the stack <paramref name="into"/>. Partial charges combine: a stack is full
-    /// units and one partly used one (its <see cref="ItemInstance.Charges"/>), so when the last of <paramref name="from"/> moves, its part joins
-    /// <paramref name="into"/>'s; two parts that fit in one unit make one.
+    /// Moves <paramref name="units"/> of <paramref name="from"/> onto the stack <paramref name="into"/>, their buy-back receipt with them. Partial
+    /// charges combine: a stack is full units and one partly used one (its <see cref="ItemInstance.Charges"/>), so when the last of
+    /// <paramref name="from"/> moves, its part joins <paramref name="into"/>'s; two parts that fit in one unit make one.
     /// </summary>
-    public static void Merge(ItemInstance into, ItemInstance from, int units)
+    public static void Merge(ItemInstance into, ItemInstance from, int units) => Merge(into, from, units, from.Buyback?.Take(units));
+
+    /// <summary>
+    /// The one way units move onto another stack of their kind (<see cref="Merge(ItemInstance, ItemInstance, int)"/>), with the moved units'
+    /// <paramref name="receipt"/> given: their own, or a trade's new one when the move is a deal. It joins the stack's
+    /// (<see cref="TradeReceipt.Join"/>); never add units to a stack by hand.
+    /// </summary>
+    internal static void Merge(ItemInstance into, ItemInstance from, int units, TradeReceipt? receipt)
     {
         if (units <= 0) return;
+
         bool last = units >= from.Quantity;
         into.Quantity += units;
+        into.Buyback = TradeReceipt.Join(into.Buyback, receipt);
         from.Quantity -= units;
         if (last) JoinPart(into, from.Charges);
     }

@@ -448,15 +448,14 @@ public class TradeTests
         IReadOnlyList<TradeItemView> Target() => buyFirst ? b.View.Goods : b.View.Stock;
         SimCommand Move(TradeItemView v, int n, bool undo) => buyFirst != undo ? new BuyItem(v.Token, n) { Tick = 0 }
                 : new SellItem(v.Token, n) { Tick = 0 };
-        // Moved one unit at a time, the units share one stack, kept apart from the plain one.
+        // Moved one unit at a time, the units join the plain one's stack, which holds their receipt (the original's buy-back count, #2294).
         for (int n = 0; n < 4; n++)
         {
             b.Say(Move(Assert.Single(Source()), 1, false));
             b.World.RunTick();
         }
-        var reverse = Assert.Single(Target(), v => v.Buyback);
-        Assert.Equal((4, Math.Abs(b.World.Player.Money - player)), (reverse.Quantity, reverse.Price));
-        Assert.Equal(1, Assert.Single(Target(), v => !v.Buyback).Quantity);
+        var reverse = Assert.Single(Target());
+        Assert.Equal((true, 5, 4), (reverse.Buyback, reverse.Quantity, reverse.BuybackUnits));
         if (close)
         {
             b.Say(new CloseTrade { Tick = 0 });
@@ -471,7 +470,7 @@ public class TradeTests
         b.Say(Move(reverse, 1, true));
         b.World.RunTick();
         reverse = Assert.Single(Target(), v => v.Buyback);
-        Assert.Equal(3, reverse.Quantity);
+        Assert.Equal((4, 3), (reverse.Quantity, reverse.BuybackUnits));
         b.Say(Move(reverse, 3, true));
         b.World.RunTick();
         Assert.Equal(player, b.World.Player.Money);

@@ -1207,7 +1207,7 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         var lines = new List<TooltipLine> { new(t.Quantity > 1 ? $"{name} ({t.Quantity})" : name, "", TooltipTone.Title) };
         if (!t.Brief && type == Data.Fcs.FcsRecordType.Armour && UniformRow(t) is { } uniform) lines.Add(uniform);
-        if (t.Trade is { Buyback: true }) lines.Add(new("Buyback", ""));
+        if (t.Trade is { Buyback: true } trade) lines.Add(new(BuybackRow(trade, t.Quantity), ""));
         if (t.Brief) return lines;
 
         AddGradeRows(lines, t, type, model, research);
@@ -1332,6 +1332,13 @@ sealed class TooltipRuntime(PlayerInterface player)
         var tone = mine >= 0 && d.Relations.IsAlly(mine, faction) ? TooltipTone.Ink : TooltipTone.Bad;
         return new("Faction Uniform:", player.ShownFactionName(faction) ?? "", TooltipTone.Bad, tone);
     }
+
+    /// <summary>
+    /// The buy-back row (<c>FUN_1407a13a0</c>): <c>Buyback</c>, and after it <c> ({1,num})</c> with the buy-back units when the stack holds more
+    /// units than that (the open trade's units joined a stack).
+    /// </summary>
+    static string BuybackRow(TradeItemView trade, int quantity) =>
+        trade.BuybackUnits < quantity ? Loc.Tr("Buyback") + Loc.Tr(" ({1,num})", trade.BuybackUnits) : "Buyback";
 
     /// <summary>
     /// A blueprint's research title and rows, then the grade line right under the name (a weapon's model, a crossbow's grade).

@@ -569,7 +569,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   (the stock container's fixture id or the counter's site id; "" in the trade window, whose stock is the trader's shop), whether the goods
   reached the buyer (a shopper's unit from an NPC's stock can be paid for and leave the stock without reaching it, [NPC
   purchases](game/economy.md#npc-purchases)) and whether it is a buy-back (`Buyback`: it undoes an earlier deal of the open trade window at that
-  deal's own coins, so a mod that counts sales can take the earlier deal back instead of counting a second one). A refused deal (no money, no
+  deal's own coins, so a mod that counts sales can take the earlier deal back instead of counting a second one; a deal that undoes only some of its
+  units, as when they had joined a stack held before, is told as two sales, the buy-back units and the rest). A refused deal (no money, no
   room, caught fencing, smuggling) is not a sale. Slaves, animals, buildings, beds and bounties are not item deals and are not reported.
   Observers are called serially in system order (mods in load order); a trade made in the paused interface is told between ticks on the host's
   thread, with the coming tick's number. They may read the world and change their own hashed state, and gameplay changes go through commands. One

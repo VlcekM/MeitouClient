@@ -114,6 +114,10 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// </summary>
     public bool Buyback { get; init; }
     /// <summary>
+    /// How many of the stack's units are a buy-back (<see cref="Buyback"/>): the units the open trade moved, which may be fewer than the stack's.
+    /// </summary>
+    public int BuybackUnits { get; init; }
+    /// <summary>
     /// A bag (a container with a contents grid): it trades whole, and may go into the backpack slot.
     /// </summary>
     public bool Container { get; init; }
@@ -1611,7 +1615,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
         var m = Market(world);
         int holder = sell ? cold.Faction : squad.Faction;
-        bool buyback = IsBuyback(item, sell);
+        var back = BuybackPart(item, units, sell);
         var receipt = Receipt(world, m, item, units, sell, shop!.Terms, holder);
         long price = Price(world, m, item, units, sell, shop.Terms, holder);
 
@@ -1626,7 +1630,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             squad.Money += price;
         }
 
-        _heldDeal = world.TradeObservers.Active ? new HeldDeal(c, t, sell, item.Record, units, price, buyback) : null;
+        _heldDeal = world.TradeObservers.Active ? new HeldDeal(c, t, sell, item.Record, units, price, back) : null;
         return receipt;
     }
 
@@ -1638,14 +1642,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (_heldDeal is not { } d) return;
 
         _heldDeal = null;
-        ReportDeal(world, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Buyback);
+        ReportDeal(world, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Back);
     }
 
     /// <summary>
-    /// A held item's deal waiting for the item to land: the customer's and trader's slots, the direction, the item, the units, the price and whether
-    /// it undid an earlier trade of the window.
+    /// A held item's deal waiting for the item to land: the customer's and trader's slots, the direction, the item, the units, the price and its
+    /// buy-back share (<see cref="BuybackPart"/>).
     /// </summary>
-    readonly record struct HeldDeal(int Customer, int Trader, bool Sell, string Record, int Units, long Price, bool Buyback);
+    readonly record struct HeldDeal(int Customer, int Trader, bool Sell, string Record, int Units, long Price, (int Units, long Price) Back);
 
     #endregion
 
@@ -1682,12 +1686,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return;
         }
 
-        bool buyback = IsBuyback(item, false);
+        var back = BuybackPart(item, units, false);
         var receipt = Receipt(world, m, item, units, false, shop.Terms, squad.Faction);
-        var bought = item.WithQuantity(units);
-        bought.Buyback = receipt;
         long price = Price(world, m, item, units, false, shop.Terms, squad.Faction);
-        int placed = PutBought(buy, shop.Window, item, bought, units, receipt, cold);
+        var stock = shop.Window;
+        int placed = PutInOrder(item, units, back.Units, receipt, (bought, n) => PutBought(buy, stock, item, bought, n, receipt, cold));
 
         if (placed == 0)
         {
@@ -1695,12 +1698,17 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return;
         }
 
-        if (placed < units) price = Price(world, m, item, placed, false, shop.Terms, squad.Faction);
+        if (placed < units)
+        {
+            price = Price(world, m, item, placed, false, shop.Terms, squad.Faction);
+            back = BuybackPart(item, placed, false);
+        }
+
         if (item.Contents is null) Take(shop.Window, item, placed);
 
         world.Player.Money -= price;
         squad.Money += price;
-        ReportDeal(world, c, t, false, item.Record, placed, price, buyback);
+        ReportDeal(world, c, t, false, item.Record, placed, price, back);
     }
 
     /// <summary>
@@ -1812,16 +1820,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (Smuggling(world, c, item, shop.Terms)) return;
 
-        bool buyback = IsBuyback(item, true);
+        var back = BuybackPart(item, units, true);
         var receipt = Receipt(world, m, item, units, true, shop.Terms, cold.Faction);
-        var sold = item.WithQuantity(units);
-        sold.Buyback = receipt;
         long price = Price(world, m, item, units, true, shop.Terms, cold.Faction);
         bool equipped = InventoryCommands.IsEquipmentSection(item.Section);
+        var window = shop.Window;
         int placed = item.Contents is not null
-            ? TransferContainer(cold.Inventory!, sell.Item, shop.Window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null,
-                grow: true)
-            : sell.X is { } sx ? PlaceAt(shop.Window, sold, units, "main", sx, sell.Y, grow: true) : PlaceStock(shop.Window, sold, units);
+            ? TransferContainer(cold.Inventory!, sell.Item, window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null, grow: true)
+            : PutInOrder(item, units, back.Units, receipt, (sold, n) => PutSold(sell, window, sold, n));
 
         if (placed == 0)
         {
@@ -1830,27 +1836,68 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         }
 
         if (item.Contents is not null) item.Buyback = receipt;
-        if (placed < units) price = Price(world, m, item, placed, true, shop.Terms, cold.Faction);
+        if (placed < units)
+        {
+            price = Price(world, m, item, placed, true, shop.Terms, cold.Faction);
+            back = BuybackPart(item, placed, true);
+        }
+
         if (item.Contents is null) Take(cold.Inventory!, item, placed);
         if (equipped) _assembly.RefreshEquipment(cold);
 
         squad.Money -= price;
         world.Player.Money += price;
-        ReportDeal(world, c, t, true, item.Record, placed, price, buyback);
+        ReportDeal(world, c, t, true, item.Record, placed, price, back);
+    }
+
+    /// <summary>
+    /// Puts the sold units into the trader window: at the cell dropped on, else wherever they fit, growing the grid when full; the units placed.
+    /// </summary>
+    static int PutSold(SellItem sell, Inventory window, ItemInstance sold, int units) =>
+        sell.X is { } x ? PlaceAt(window, sold, units, "main", x, sell.Y, grow: true) : PlaceStock(window, sold, units);
+
+    /// <summary>
+    /// Puts a deal's <paramref name="units"/> of <paramref name="item"/> through <paramref name="put"/> (a copy of the units and their count; the
+    /// units placed): its <paramref name="back"/> buy-back units first, without a receipt, then the rest with the deal's
+    /// <paramref name="receipt"/>. So units that land are the ones priced and taken off the source, which go receipt first
+    /// (<see cref="BuybackPart"/>), even when only some fit.
+    /// </summary>
+    static int PutInOrder(ItemInstance item, int units, int back, TradeReceipt? receipt, Func<ItemInstance, int, int> put)
+    {
+        if (back == 0 || back == units) return put(Units(item, units, receipt), units);
+
+        int placed = put(Units(item, back, null), back);
+        if (placed < back) return placed;
+
+        return placed + put(Units(item, units - back, receipt), units - back);
+    }
+
+    /// <summary>
+    /// A copy of <paramref name="units"/> units of the item carrying <paramref name="receipt"/>.
+    /// </summary>
+    static ItemInstance Units(ItemInstance item, int units, TradeReceipt? receipt)
+    {
+        var copy = item.WithQuantity(units);
+        copy.Buyback = receipt;
+        return copy;
     }
 
     /// <summary>
     /// Tells the trade observers of a deal of the window (<see cref="ITradeObserver"/>) between the customer <paramref name="c"/> and the trader
-    /// <paramref name="t"/>, once its money and goods moved; the window's stock is the trader's shop, so no site.
+    /// <paramref name="t"/>, once its money and goods moved; the window's stock is the trader's shop, so no site. A deal that undid part of an
+    /// earlier one (<paramref name="back"/>: its buy-back units and their coins, <see cref="BuybackPart"/>) is told as two sales, the buy-back and
+    /// the rest.
     /// </summary>
-    static void ReportDeal(World world, int c, int t, bool sell, string record, int units, long price, bool buyback)
+    static void ReportDeal(World world, int c, int t, bool sell, string record, int units, long price, (int Units, long Price) back)
     {
         if (!world.TradeObservers.Active) return;
 
         var customer = TradeObservers.Party(world, c);
         var trader = TradeObservers.Party(world, t);
         var kind = sell ? TradeSaleKind.WindowSell : TradeSaleKind.WindowBuy;
-        TradeObservers.Report(world, kind, record, units, price, sell ? trader : customer, sell ? customer : trader, buyback: buyback);
+        var (buyer, seller) = sell ? (trader, customer) : (customer, trader);
+        if (back.Units > 0) TradeObservers.Report(world, kind, record, back.Units, back.Price, buyer, seller, buyback: true);
+        if (units > back.Units) TradeObservers.Report(world, kind, record, units - back.Units, price - back.Price, buyer, seller, buyback: false);
     }
 
     #endregion
@@ -1991,15 +2038,38 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     bool IsBuyback(ItemInstance item, bool sell) => item.Buyback is { } r && ReferenceEquals(r.Session, _session) && r.Sell == sell;
 
     /// <summary>
-    /// The price of <paramref name="units"/> units: a buy-back's coins, else the market's stack price as the price filters leave it
-    /// (<see cref="ITradePriceFilter"/>).
+    /// How many of the item's units trade back at their receipt's coins (<see cref="IsBuyback"/>): a stack's receipt covers only the units the open
+    /// trade moved (<see cref="TradeReceipt"/>).
+    /// </summary>
+    int BuybackUnits(ItemInstance item, bool sell) => IsBuyback(item, sell) ? Math.Min(item.Buyback!.Units, item.Quantity) : 0;
+
+    /// <summary>
+    /// The buy-back share of a deal of the item's first <paramref name="units"/> units (units leave a stack receipt first): its units and their
+    /// receipt's coins.
+    /// </summary>
+    (int Units, long Price) BuybackPart(ItemInstance item, int units, bool sell)
+    {
+        int back = Math.Min(units, BuybackUnits(item, sell));
+        return (back, back > 0 ? item.Buyback!.Price(back) : 0);
+    }
+
+    /// <summary>
+    /// The price of <paramref name="units"/> units: the buy-back units' coins (<see cref="BuybackPart"/>), the rest at the market
+    /// (<see cref="MarketPrice"/>).
     /// </summary>
     long Price(World world, Market market, ItemInstance item, int units, bool sell, Trader terms, int holder)
     {
-        if (IsBuyback(item, sell)) return item.Buyback!.Price(units);
+        var back = BuybackPart(item, units, sell);
+        if (back.Units == units) return back.Price;
 
-        return Filtered(world, item, units, sell, market.StackPrice(item.WithQuantity(units), sell, terms, holder));
+        return back.Price + MarketPrice(world, market, item, units - back.Units, sell, terms, holder);
     }
+
+    /// <summary>
+    /// The market's stack price of <paramref name="units"/> units as the price filters leave it (<see cref="ITradePriceFilter"/>).
+    /// </summary>
+    long MarketPrice(World world, Market market, ItemInstance item, int units, bool sell, Trader terms, int holder) =>
+        Filtered(world, item, units, sell, market.StackPrice(item.WithQuantity(units), sell, terms, holder));
 
     /// <summary>
     /// <paramref name="price"/> for <paramref name="units"/> units of <paramref name="item"/> after the price filters, as the open window's
@@ -2015,18 +2085,20 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// The receipt of the units' coins, each unit's share of the stack price; null for a buy-back.
+    /// The receipt of the units the deal pays the market for (those past its buy-back units, <see cref="BuybackPart"/>), each unit's share of their
+    /// stack price; null when every unit is a buy-back.
     /// </summary>
     TradeReceipt? Receipt(World world, Market market, ItemInstance item, int units, bool sell, Trader terms, int holder)
     {
-        if (IsBuyback(item, sell)) return null;
+        int fresh = units - BuybackPart(item, units, sell).Units;
+        if (fresh <= 0) return null;
 
-        var coins = new long[units];
+        var coins = new long[fresh];
         long previous = 0;
 
-        for (int n = 1; n <= units; n++)
+        for (int n = 1; n <= fresh; n++)
         {
-            long total = Price(world, market, item, n, sell, terms, holder);
+            long total = MarketPrice(world, market, item, n, sell, terms, holder);
             coins[n - 1] = total - previous;
             previous = total;
         }
@@ -2122,6 +2194,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 ModTag = item.ModTag,
                 Tags = item.Tags,
                 Buyback = buyback,
+                BuybackUnits = BuybackUnits(item, sell),
                 Container = item.Contents is not null,
                 BagItems = item.Contents?.Items.Count ?? -1,
                 Material = item.MaterialId,

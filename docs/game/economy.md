@@ -875,6 +875,10 @@ Roll convention: a `rand()` draw in [0, 1) against the chance p; the thief gets 
 **Observed** (reported by the PR #41 contributor from the original game; not checked by the owner): an item bought and returned before the trade closes refunds its
 purchase price; one sold and bought back costs what the sale paid; closing the trade ends this. The original's item rows have a `Buyback` row right after the name
 (**Observed**, decompile, [item rows](ui-screens.md#tooltips)).
+The original keeps the buy-back as a unit count per item in a map (read by `FUN_14070e3b0`; `FUN_14070f0d0` moves up to n of the count from one item to another), not as a
+mark that keeps stacks apart: the trade window's buy (`FUN_140712490`) adds the item through the inventory's add (`FUN_14074bd20`, each section's auto-add `FUN_14074c8b0`),
+which tops up held stacks of its kind with no buy-back test and moves the count with the units, so a stack can be partly a buy-back; the `Buyback` row then adds ` ({1,num})`
+with the count when it differs from the stack's quantity (`FUN_1407a13a0`) (**Observed**, decompile).
 Meitou: [simulation](../simulation.md#trade).
 
 ## Evidence index
