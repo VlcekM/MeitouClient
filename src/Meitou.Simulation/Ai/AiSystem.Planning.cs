@@ -868,7 +868,7 @@ public sealed partial class AiSystem
             StateType.HasDestinationTown => !SquadTown.Of(_world, _mind.Squad, _board, homeFallback: false).IsNone,
             StateType.AtATown => _system.TownAt(Me.Position) >= 0,
             // Any alarm of its town in reach (goal 210's own-faction filter is its desire's).
-            StateType.AlarmsInTheVicinity => _system.AlarmOf(_world, _slot, TaskType.InvestigateAlarms, _board) is not null,
+            StateType.AlarmsInTheVicinity => _system.AlarmOf(_world, _slot, TaskType.InvestigateAlarms) is not null,
             // FUN_140997c70: no leader, dead, down or crippled
             StateType.IsLeaderDown => SquadIntact.Down(_world.Characters, _mind.Squad.Leader)
                 || _world.Characters.TryResolveNext(_mind.Squad.Leader, out int lead)

@@ -1268,8 +1268,9 @@ and the building is not open (a shop by its record's designation, or `FixtureReg
 7:00-22:59); police-like in another's
 building when the residents' faction and leader do not regard the culprit as an ally and the residents have locked up, or the building is not
 public and the culprit has a slave state. The witness rules above then fire event 17 and a police-like witness books 100. DA 33 CRIME_ALARM (`CrimeSystem.Alarm`): the speaker attacks the target, the target's crime timer is 30 and it is recently
-wanted; a speaker of a town squad sets Trespassing on a target with nothing pending inside its private home, and raises the town alarm for
-the target's pending crime, which the town's investigators answer ([town alarms](game/economy.md#town-alarms)).
+wanted; in the town the speaker stands in (`CrimeSystem.StandingTown`, its status town, a player's outpost too, not its squad's home town),
+when its faction is not hostile to the town's, it sets Trespassing on a target with nothing pending inside its private home and raises that
+town's alarm for the target's pending crime, which the investigators standing in that town answer ([town alarms](game/economy.md#town-alarms)).
 Stealing (`CrimeSystem.Steal`, [carry-loot](game/carry-loot.md#theft-and-witnesses)): taking from another faction's container (right click: Theft;
 drag: Looting; give to a character: Theft) sets the pending crime, then the steal roll; caught, the item stays. Pickpocketing (`CrimeSystem.Pickpocket`):
 Loot on another faction's sleeper or prisoner opens its inventory (`CarrySystem.CanBePickpocketed`). Every take out of another faction's
@@ -1278,8 +1279,8 @@ too); the take-all (`LootOrder`) keeps the Looting of `CrimeSystem.Loot`. Floors
 living in the building watches (Meitou may house more than one), the window closes when the sleeper wakes. A stolen ground pick-up inside
 a building is a pending Theft with thievery XP 20, no roll; against the building's faction with its resident leader as the victim, or with the Fixes option "Pick-up thefts from the owner" (on by default)
 against the item's owner (`StolePickUp`, [economy](game/economy.md#fencing-stealing-and-smuggling)).
-Every witness says its witness line at a player's culprit once per pending crime (`PendingCrime.Told`; the original on every reacting run), so the
-victim's guards who see the crime after the first witness still say theirs, the Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the
+Every witness says its witness line once per pending crime, whoever the culprit (`PendingCrime.Told`; the original on every reacting run): an NPC
+culprit draws every witness's line, not only the police's (a civilian's DA 33 alarm, a mercenary's chase), and the victim's guards who see the crime after the first witness still say theirs, the Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the
 probe on the report's save).
 
 ## Cages, beds and locks

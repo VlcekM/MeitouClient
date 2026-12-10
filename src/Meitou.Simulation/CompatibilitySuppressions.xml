@@ -21,4 +21,8 @@
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Meitou.Simulation.Bodies.TopSpeedDelay.MedicalTurn(Meitou.Simulation.World,Meitou.Simulation.CharacterCold,System.Numerics.Vector3)</Target>
   </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Meitou.Simulation.Crime.TownAlarm.get_Town</Target>
+  </Suppression>
 </Suppressions>

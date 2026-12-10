@@ -105,7 +105,8 @@ public sealed partial class CarrySystem
         }
         Train(300);
         bool asleep = Asleep(table, b);
-        int town = victim.SquadId >= 0 ? world.Squads.Find(victim.SquadId)?.Town ?? -1 : -1;
+        // The alarm goes to the town the victim stands in, not its squad's home town.
+        var town = Crime.CrimeSystem.StandingTown(world, b, table.Next[b].Position);
         Crimes?.TownAlarm(world, i, town, Crime.CrimeCode.Kidnapping, victim.Faction);
 
         // The kidnapper is marked recently wanted (its status +0x110 = 250), so a looker who knows it recognises it at once.
