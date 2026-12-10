@@ -385,6 +385,12 @@ public sealed record TownFixture(string Id, string RecordId, bool IsCage, Vector
     /// </summary>
     public bool HoldsShopStock => StorageWidth > 0 && StorageHeight > 0
         && Function is TownBuildings.ResourceStorageFunction or TownBuildings.ShopFunction or TownBuildings.GeneralStorageFunction;
+    /// <summary>
+    /// The one test of a town container NPC shoppers buy from: a shop counter (function 9 BF_SHOP) with an inventory (<c>FUN_14054add0</c>, goal
+    /// 118/119); the resource and general storage a shop restocks (<see cref="HoldsShopStock"/>) are never sold from. Never test
+    /// <see cref="HoldsShopStock"/> for selling.
+    /// </summary>
+    public bool SellsToShoppers => StorageWidth > 0 && StorageHeight > 0 && Function == TownBuildings.ShopFunction;
 }
 
 /// <summary>

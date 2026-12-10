@@ -1404,7 +1404,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             if (squad.Members.Count >= 2) SplitCaptives(world, squad, new SplitFrom(site, squad.TemplateId, squad.Faction, 0, squad.Pinned));
             if (KeepLoaded(world, site, squad)) continue;
             var stored = new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Shop = squad.Shop,
-                NextHomeFillTick = squad.NextHomeFillTick, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
+                HomeFilled = squad.HomeFilled, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi,
                 Memory = Memory?.Take(squad.Id) };
             var at = Store(world, squad, stored);
             world.Squads.Remove(id);
@@ -1456,7 +1456,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         if (!held) return false;
 
         var stored = new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Shop = squad.Shop,
-            NextHomeFillTick = squad.NextHomeFillTick, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi };
+            HomeFilled = squad.HomeFilled, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi };
         var platoon = LoadedPlatoon(world, squad, site, at, stored.Package, stored);
         squad.PlatoonId = platoon.Id;
         squad.Pinned = true;

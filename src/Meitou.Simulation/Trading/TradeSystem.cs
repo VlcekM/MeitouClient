@@ -936,22 +936,17 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// A housed squad with <c>vendors</c> that is no trader (a resident's <c>house contents</c>): the building filler fills its home's storage
     /// containers as a trader's (the squad factory <c>FUN_140583a10</c> tests <c>vendors</c>, not <c>is trader</c>, <b>Observed</b>), unlocking them;
-    /// the units are spread over them as the filler does (<see cref="HomeStock"/>) and what fits nowhere is lost. Engine choice: again every <c>vendors refresh time</c>
-    /// hours, but only while the containers hold nothing but unique items (a loaded save keeps what they hold); the purse is not touched.
+    /// the units are spread over them as the filler does (<see cref="HomeStock"/>) and what fits nowhere is lost. Once, when the squad is made or
+    /// remade (<see cref="Squad.HomeFilled"/>), with the specials: only a trader's platoon restocks on a timer, so an emptied home stays empty, and the
+    /// factory's fill clears the containers it uses (docs/game/economy.md "Building shops"). The purse is not touched.
     /// </summary>
     void FillHome(World world, Squad squad, SquadTemplate template, Meitou.Data.World.TownBuilding home)
     {
-        if (world.Tick < squad.NextHomeFillTick) return;
+        if (squad.HomeFilled) return;
 
-        // While the home's interior is shown the refill waits without moving its time, as the original's restock (FUN_1404ff5e0). The first fill,
-        // with the specials, is the squad factory's when the squad is made (FUN_140583a10): a squad a save gave back comes with its time at 1
-        // (SavedPopulation), having had it before that save.
-        bool first = squad.NextHomeFillTick == 0;
-        if (!first && squad.HomeInteriorShown) return;
-
-        squad.NextHomeFillTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
-        StockHome(world, home, template, new Trader(squad.Town, squad.Faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
-            (ulong)squad.Id, first);
+        squad.HomeFilled = true;
+        var terms = new Trader(squad.Town, squad.Faction, template.BuyMult, template.BuysStolen, template.BuysIllegal);
+        StockHome(world, home, template, terms, (ulong)squad.Id, keepFilled: false);
     }
 
     /// <summary>
@@ -965,7 +960,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!HoldsStock(template, FactionRecord(faction))) return;
 
         StockHome(world, home, template, new Trader(site, faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
-            Rng.StableHash(home.Key), true);
+            Rng.StableHash(home.Key), keepFilled: true);
     }
 
     /// <summary>
@@ -978,21 +973,24 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// The building filler (<c>FUN_14095b210</c>, <b>Observed</b>) returns at once for a building that is another object's child: its location hand
     /// <c>+0x88</c> not null (set only from a parent), its parent <c>+0x238</c> set (a turret mounted on a building) or its door flag <c>+0x1a0</c>
-    /// (<c>DoorStuff</c>, made only for a parent building's door). A level-data home is none of these; a turret post is.
+    /// (<c>DoorStuff</c>, made only for a parent building's door). A level-data home is none of these; a turret post is. Every home fill is a first
+    /// fill, with the specials. <paramref name="keepFilled"/>: a home holding anything but unique items is left as it is (engine choice for
+    /// <see cref="StockEmptyHome"/>, which runs when a town is built); else the containers used are cleared but their unique items (<see cref="PlaceFill"/>).
     /// </summary>
-    void StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool first)
+    void StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled)
     {
         if (home.Turret is not null) return;
 
         var boxes = StockBoxes(world, home);
-        if (boxes.Count == 0 || boxes.Any(b => b.Grid.Items.Any(i => !i.Unique))) return;
+        if (boxes.Count == 0) return;
+        if (keepFilled && boxes.Any(b => b.Grid.Items.Any(i => !i.Unique))) return;
         if (Shop.ForBuilding(home, terms) is not { } merged) return;
 
         var usable = OpenBoxes(world, boxes, template, terms.Faction);
         if (usable.Count == 0) return;
 
         merged.Fills = (int)world.Tick;
-        var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: first);
+        var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: true);
         ReportFill(world, fill, -1);
         PlaceFill(world, usable, fill, terms, key, merged.Fills);
         LockFilled(usable);

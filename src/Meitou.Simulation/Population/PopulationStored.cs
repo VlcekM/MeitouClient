@@ -205,7 +205,7 @@ public sealed partial class PopulationSystem
             Shop = stored.Shop,
             SavedAi = stored.Ai,
             LeftPackage = stored.Package,
-            NextHomeFillTick = stored.NextHomeFillTick,
+            HomeFilled = stored.HomeFilled,
         };
 
         // A stand-in that travelled since takes its members along, each on walkable ground (else at the stand-in).
