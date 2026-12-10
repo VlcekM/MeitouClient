@@ -382,7 +382,7 @@ public static partial class SaveCapture
             factions.TryGetValue(faction.Id, out var state);
             var at = members.First(m => m.Leader).Position;
             int platoonMoney = (int)Math.Clamp(money, int.MinValue, int.MaxValue);
-            var platoon = builder.AddPlatoon(FreshName(builder.Game, state, faction.Name), faction.Name, faction.Id, templateId, at, platoonMoney);
+            var platoon = builder.AddPlatoon(FreshName(builder, state, faction.Name), faction.Name, faction.Id, templateId, at, platoonMoney);
             var record = platoon.Record;
             record.Ints["sqt"] = 2;
 

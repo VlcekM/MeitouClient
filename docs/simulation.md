@@ -221,7 +221,8 @@ shared 12-core machine at load 7-20, so only back-to-back runs compare; `Capture
 wild squads 16-55, towns and factions 5-10, memories 4-15, the clans' sidecar 4-8 and the rest under 2; then `UpdateDerived` 10-40 and the write 150-300 on the worker. With 10,000
 characters added to the seats' squads of 8 (about 12,200 in all): 3,600-4,700 ms and 1.78 GiB, 2,900-3,800 of it the player and clan squads. That part was quadratic:
 `FreshName` tested each candidate platoon name, counting up from the faction's counter, against every platoon of the save, so a new platoon of a faction whose counter lagged cost
-its candidates times the platoons of the save. It reads the platoons' names once into a set now and tests the candidates against it (the names chosen are the same).
+its candidates times the platoons of the save. It asks `SaveBuilder.IsPlatoonNameTaken` now, a count of every platoon name that `AddPlatoon` and `RemovePlatoon` keep in step (made
+again when the platoon list is not the length it was made at), so a name costs a lookup (the names chosen are the same).
 `SaveBuilder.NextNumber` (a scan of the file's records, called for every record added to `quick.save`) parses each record's id once (`FcsRecord.NumberMemo`), `BuildingSave` and the wild
 writer call it instead of their own copies, and the state records of a character and the platoon record are sized when made, so filling them does not resize their key tables
 (allocation down 20 %). After: ~2,200 characters 326-490 ms and 134 MiB; about 12,200 characters 860-2,000 ms and 403 MiB (two runs of five rounds; the second ran with the machine
@@ -240,6 +241,22 @@ at 12,200 characters. **Verified** (probe `EQ`, a check of the probe, not a repo
 12,200, 109 for the single-player fixture) are identical between a synchronous capture at tick T and a capture frozen at T whose `Finish` ran after 40 more ticks
 and after the probe changed the relations, money, variables, slave marks, names, memories and founded a clan (strict), and with `Finish` running on a worker while
 the world ticked (live); the control, a synchronous capture after the same changes, differs (21 clans against 20, other money).
+
+The stages that stay on the tick thread (everything but the tail) were made cheaper by allocating less and doing each per-character step once; no byte changes. The pause is
+memory-bound, not a single hot spot: a capture of about 12,200 characters allocated 403 MiB (16 KiB per character in `SaveBuilder.AddCharacter` alone), all of it live
+until the write, and the game's runtime settings (Server GC, no tiered JIT: `Meitou.Game.csproj`) run no GC in that, while the probe's defaults (workstation GC, tiered JIT) ran 24 gen0
+and 22 gen1 GCs, 250-460 ms of pause per capture, which is what the 718-745 ms above included. `FcsRecord` makes each of its tables (`Ints`, `Floats`, ...) when first asked for (an
+empty record 760 B, now 150 B; most records use three or four of nine); `Hand` makes the five key names of a prefix once; `MedicalState.WriteSave` the key names of each part; the
+next slot of a platoon reads one int, not the whole handle of every character before it; the warrior spirit of a character record is looked up once per capture; a squad of
+another faction is passed over without building a list of its members (every clan's pass walks every squad); the appearance copy sizes its tables first; the ragdoll, dialogue and
+population systems come from `World.SystemOf`. **Observed** (probe bench, Release, 20 clan seats, 6 threads, `Server GC` and no tiered JIT as the game runs, steady rounds 3-8 of a
+run, median, two runs back to back on a machine at load 9-10; ms of the tick thread's pause, before / after): about 2,200
+characters 137 / 109 (buildings 45 / 41, NPC platoons 71 / 49, player and clan squads 6.5 / 6, wild 1.9 / 1.4, allocated 133 / 90 MiB); about 12,200 characters 466 / 306 and 641 / 333
+(buildings 46 / 43, NPC platoons 120 / 58, player and clan squads 267 / 174 and 368 / 184, allocated 403 / 255 MiB). With the probe's workstation GC and tiered JIT the same worlds:
+about 2,200 characters 266 / 264 and 285 / 246, about 12,200 characters 585 / 442 and 1,044 / 454 (GC pause 246 / 192 and 464 / 212 ms). A server with a larger live heap than the
+probe's may run a gen0 GC inside a capture; its cost follows the allocated bytes. **Verified** (probe, not a repo test): the single-player and clan probes' state hashes, part hashes
+and re-saved files are unchanged (empty diffs), and one-thread worlds of 4,178 and 12,178 characters (the bench world with `CROWD` 2,000 and 10,000, whose 6-thread state is not
+repeatable across processes) captured by the build before and the build after write 899 and 1,899 files with the same SHA each.
 
 
 **Navmesh on a server** (`NavStreamer`, `NavPrebaker`, `NavPrebakeZones`, `ZoneKeptSolver`, `NavTileReuse`; `ServerScaling.NavPrebake`, `NavPrebakeTownRadius`,

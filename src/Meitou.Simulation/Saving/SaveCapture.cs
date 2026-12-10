@@ -375,6 +375,10 @@ public static partial class SaveCapture
         /// </summary>
         public readonly Dictionary<CharacterId, Hand> Handles = [];
         /// <summary>
+        /// <see cref="WarriorSpiritOf"/> of the character records met so far: a squad's characters repeat a few records.
+        /// </summary>
+        public readonly Dictionary<string, float> WarriorSpirits = new(StringComparer.Ordinal);
+        /// <summary>
         /// The platoon records to put a squad's memory on, with the memory (null: none).
         /// </summary>
         public readonly List<(FcsRecord Record, SquadMemoryData? Data)> Targets = [];
@@ -496,7 +500,7 @@ public static partial class SaveCapture
     /// <summary>
     /// The squads' memories of the world's dialogue system; null without one.
     /// </summary>
-    static Dialogue.SquadMemory? MemoryOf(World world) => world.Systems.OfType<Dialogue.DialogueSystem>().FirstOrDefault()?.Memory;
+    static Dialogue.SquadMemory? MemoryOf(World world) => world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
 
     /// <summary>
     /// Puts a squad's memory (null: none, which clears the record's) on a platoon record once the capture has written every
@@ -891,11 +895,12 @@ public static partial class SaveCapture
             // A member of a loaded player platoon is written whoever owns it (a prisoner or slave kept in the squad is not the player's but is in the
             // file). An NPC of a saved NPC platoon now in a squad of its own (a slave handed over or bought free) stays in that platoon's file
             // (WriteSavedMembers): written here it came back as the player's (#619).
-            var alive = squad.Members.Where(m => table.IsAlive(m) && InSideFile(table.Cold(m.Slot)!, side, data.Relations)).ToList();
             int index = order.IndexOf(squad);
 
             // A player's squad is written even when empty: the original keeps empty squads (the squads screen removes them).
-            if (alive.Count == 0 && index < 0) continue;
+            if (index < 0 && !HoldsSideMember(squad, table, side, data.Relations)) continue;
+
+            var alive = SideMembers(squad, table, side, data.Relations);
 
             squads++;
             var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side);
@@ -930,6 +935,30 @@ public static partial class SaveCapture
     }
 
     /// <summary>
+    /// Whether any member of <paramref name="squad"/> is alive and belongs in the faction's files (<see cref="InSideFile"/>): the test that
+    /// keeps a squad of other factions from costing a list.
+    /// </summary>
+    static bool HoldsSideMember(Squad squad, CharacterTable table, SidePlatoons side, FactionRelations relations)
+    {
+        foreach (var member in squad.Members)
+            if (table.IsAlive(member) && InSideFile(table.Cold(member.Slot)!, side, relations)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// The members of <paramref name="squad"/> that are alive and belong in the faction's files (<see cref="InSideFile"/>), in the squad's order.
+    /// </summary>
+    static List<CharacterId> SideMembers(Squad squad, CharacterTable table, SidePlatoons side, FactionRelations relations)
+    {
+        var alive = new List<CharacterId>(squad.Members.Count);
+        foreach (var member in squad.Members)
+            if (table.IsAlive(member) && InSideFile(table.Cold(member.Slot)!, side, relations)) alive.Add(member);
+
+        return alive;
+    }
+
+    /// <summary>
     /// Whether a character belongs in a faction's platoon files: a character of the faction (a player character, for the player's), or one made from a
     /// slot of a loaded platoon of it (<see cref="SidePlatoons.Spawned"/>). A clan's characters are never the player's: they are player characters
     /// too (<see cref="CharacterCold.IsPlayer"/> means "of a human faction"), and written as the player's they would come back as its.
@@ -957,7 +986,7 @@ public static partial class SaveCapture
         var platoon = name is null || kept.Contains(name) ? null : game.Platoons.FirstOrDefault(p => p.Name == name && side.Owns(p));
         var at = alive.Count > 0 ? table.Previous[alive[0].Slot].Position : squad.Position;
         if (platoon is null)
-            platoon = builder.AddPlatoon(FreshName(game, side.State, side.FactionName), side.FactionName, side.FactionId, squad.TemplateId, at);
+            platoon = builder.AddPlatoon(FreshName(builder, side.State, side.FactionName), side.FactionName, side.FactionId, squad.TemplateId, at);
         else
             platoon.Position = at;
 
@@ -1024,29 +1053,13 @@ public static partial class SaveCapture
     /// <summary>
     /// The next free <c>&lt;faction name&gt;_&lt;n&gt;</c> platoon name of a faction, counting its platoon counter on.
     /// </summary>
-    static string FreshName(SaveGame game, SaveFaction? faction, string factionName)
+    static string FreshName(SaveBuilder builder, SaveFaction? faction, string factionName)
     {
         int n = faction?.PlatoonCounter ?? 0;
-        var taken = TakenNames(game, factionName + "_");
-        while (taken.Contains($"{factionName}_{n}")) n++;
+        while (builder.IsPlatoonNameTaken($"{factionName}_{n}")) n++;
 
         if (faction is not null) faction.PlatoonCounter = n + 1;
         return $"{factionName}_{n}";
-    }
-
-    /// <summary>
-    /// The names of the save's platoons that start with <paramref name="prefix"/>: one pass, so a name is tested by a lookup, not a scan of every platoon.
-    /// </summary>
-    static HashSet<string> TakenNames(SaveGame game, string prefix)
-    {
-        var taken = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var platoon in game.Platoons)
-        {
-            string name = platoon.Name;
-            if (name.StartsWith(prefix, StringComparison.Ordinal)) taken.Add(name);
-        }
-
-        return taken;
     }
 
     /// <summary>
@@ -1176,7 +1189,7 @@ public static partial class SaveCapture
 
         // A world without ragdolls (headless) keeps what was read; a stale pose is not used where the character no longer lies.
         if (id.IsNone) RagdollSave.Write(g, null);
-        else if (world.Systems.OfType<Ragdolls.RagdollSystem>().FirstOrDefault() is { } ragdolls) RagdollSave.Write(g, ragdolls.SaveState(id));
+        else if (world.SystemOf<Ragdolls.RagdollSystem>() is { } ragdolls) RagdollSave.Write(g, ragdolls.SaveState(id));
 
         if (cold.PortraitSerial is { } portraitSerial) g.Ints["portrait_serial"] = (int)portraitSerial;
 
@@ -1247,7 +1260,18 @@ public static partial class SaveCapture
     /// <summary>
     /// The <c>warrior spirit</c> of the character record's STATS template (0 without one or without the field).
     /// </summary>
-    static float WarriorSpiritOf(GameDatabase db, string recordId) =>
+    static float WarriorSpiritOf(GameDatabase db, string recordId)
+    {
+        if (s_memoryPass is not { } pass) return WarriorSpiritOfRecord(db, recordId);
+        if (pass.WarriorSpirits.TryGetValue(recordId, out float known)) return known;
+
+        return pass.WarriorSpirits[recordId] = WarriorSpiritOfRecord(db, recordId);
+    }
+
+    /// <summary>
+    /// <see cref="WarriorSpiritOf"/> worked out from the data.
+    /// </summary>
+    static float WarriorSpiritOfRecord(GameDatabase db, string recordId) =>
         db.Find(recordId)?.GetReferences("stats").Where(r => r.Values.Value0 > 0).Select(r => db.Find(r.TargetStringId))
             .FirstOrDefault(s => s?.Type == FcsRecordType.Stats)?.GetFloat("warrior spirit") ?? 0;
 
@@ -1308,12 +1332,7 @@ public static partial class SaveCapture
                 target.References.Clear();
             }
 
-            foreach (var (k, v) in source.Bools) target.Bools[k] = v;
-            foreach (var (k, v) in source.Floats) target.Floats[k] = v;
-            foreach (var (k, v) in source.Ints) target.Ints[k] = v;
-            foreach (var (k, v) in source.Vector3S) target.Vector3S[k] = v;
-            foreach (var (k, v) in source.Strings) target.Strings[k] = v;
-            foreach (var (k, v) in source.References) target.References[k] = [.. v];
+            CopyKeys(source, target);
             return;
         }
 
@@ -1325,6 +1344,25 @@ public static partial class SaveCapture
         foreach (var k in new[] { "head", "idle stance", "beard", "hair style" }) target.Strings[k] = "";
         if (db.Find(cold.RecordId) is { } record && CharacterAssembly.RaceId(record) is { } raceId)
             target.References["race"] = [new FcsReference(raceId, 0, 0, 0)];
+    }
+
+    /// <summary>
+    /// Sets every key of <paramref name="source"/> on <paramref name="target"/> (the target's own other keys stay), its tables made big enough first
+    /// so the copy does not grow them again and again.
+    /// </summary>
+    static void CopyKeys(FcsRecord source, FcsRecord target)
+    {
+        target.Reserve(target.Ints.Count + source.Ints.Count, target.Floats.Count + source.Floats.Count, target.Bools.Count + source.Bools.Count,
+            target.Strings.Count + source.Strings.Count);
+        target.Vector3S.EnsureCapacity(target.Vector3S.Count + source.Vector3S.Count);
+        target.References.EnsureCapacity(target.References.Count + source.References.Count);
+
+        foreach (var (k, v) in source.Bools) target.Bools[k] = v;
+        foreach (var (k, v) in source.Floats) target.Floats[k] = v;
+        foreach (var (k, v) in source.Ints) target.Ints[k] = v;
+        foreach (var (k, v) in source.Vector3S) target.Vector3S[k] = v;
+        foreach (var (k, v) in source.Strings) target.Strings[k] = v;
+        foreach (var (k, v) in source.References) target.References[k] = [.. v];
     }
 
     #endregion
@@ -1905,7 +1943,7 @@ public static partial class SaveCapture
         {
             if (roamer is not null) return roamer.Dead;
 
-            var population = _world.Systems.OfType<PopulationSystem>().FirstOrDefault();
+            var population = _world.SystemOf<PopulationSystem>();
             return !(squad.Town >= 0 && population?.Regenerates(squad.TemplateId, squad.Town) == true);
         }
 
@@ -2121,7 +2159,7 @@ public static partial class SaveCapture
             }
 
             _factions.TryGetValue(faction.Id, out var state);
-            var platoon = _builder.AddPlatoon(FreshName(_game, state, faction.Name), faction.Name, faction.Id, templateId, at, purse);
+            var platoon = _builder.AddPlatoon(FreshName(_builder, state, faction.Name), faction.Name, faction.Id, templateId, at, purse);
             if (count == 0)
             {
                 // A stand-in with no characters: no platoon file, as the original writes a platoon that is not loaded (`content file` "platoon/").

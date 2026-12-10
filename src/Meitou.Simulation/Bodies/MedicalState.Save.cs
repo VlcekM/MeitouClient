@@ -22,6 +22,24 @@ public sealed partial class MedicalState
     const string ExtraLimbKey = "meitou limb";
 
     /// <summary>
+    /// How many parts' key names <see cref="PartKeys"/> holds; a body with more makes the names of the rest as it writes them.
+    /// </summary>
+    const int CachedPartKeys = 48;
+
+    /// <summary>
+    /// The save key names of the fields of each part (<c>flesh</c> + k, ...), in the order <see cref="WriteSave"/> writes them: made once, because a
+    /// save writes them for every part of every character.
+    /// </summary>
+    static readonly (string Flesh, string Hit, string Bandage, string Rig, string Stun, string Wear, string HitMult, string Sid)[] PartKeys =
+        Enumerable.Range(0, CachedPartKeys).Select(PartKeysOf).ToArray();
+
+    /// <summary>
+    /// The key names of part <paramref name="k"/>'s fields.
+    /// </summary>
+    static (string Flesh, string Hit, string Bandage, string Rig, string Stun, string Wear, string HitMult, string Sid) PartKeysOf(int k) =>
+        ("flesh" + k, "hit" + k, "bandage" + k, "rig" + k, "stun" + k, "wear" + k, "hitmult" + k, "sid" + k);
+
+    /// <summary>
     /// Writes the MEDICAL_STATE fields (docs/formats/save.md): the bools <c>coma dead unconcious incapacitated</c>, the floats <c>blood bleeding hung
     /// fed KO</c> and per part <c>k</c> <c>flesh hit bandage rig stun wear hitmult</c> and the string <c>sid</c>. Wounds are not part of these keys;
     /// the limbs (<see cref="LimbBits"/>) are written by the save code with their items. An extra limb's state goes into <paramref name="ints"/>
@@ -45,14 +63,15 @@ public sealed partial class MedicalState
         for (int k = 0; k < Parts.Count; k++)
         {
             var p = Parts[k];
-            floats["flesh" + k] = p.Flesh;
-            floats["hit" + k] = p.HitWeight;
-            floats["bandage" + k] = p.Bandage;
-            floats["rig" + k] = p.Rig;
-            floats["stun" + k] = p.Stun;
-            floats["wear" + k] = p.Wear;
-            floats["hitmult" + k] = p.HitMult;
-            strings["sid" + k] = p.Template.StringId;
+            var keys = k < PartKeys.Length ? PartKeys[k] : PartKeysOf(k);
+            floats[keys.Flesh] = p.Flesh;
+            floats[keys.Hit] = p.HitWeight;
+            floats[keys.Bandage] = p.Bandage;
+            floats[keys.Rig] = p.Rig;
+            floats[keys.Stun] = p.Stun;
+            floats[keys.Wear] = p.Wear;
+            floats[keys.HitMult] = p.HitMult;
+            strings[keys.Sid] = p.Template.StringId;
         }
 
         if (ints is not null) WriteExtraLimbs(ints);

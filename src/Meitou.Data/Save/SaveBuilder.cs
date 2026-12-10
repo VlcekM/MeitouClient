@@ -270,6 +270,66 @@ public sealed class SaveBuilder
 
     #endregion
 
+    #region Platoon names
+
+    /// <summary>
+    /// How many platoons carry each name, for <see cref="IsPlatoonNameTaken"/>; null until first asked. Kept in step by <see cref="AddPlatoon"/> and
+    /// <see cref="RemovePlatoon"/>, the only places a capture adds or removes a platoon.
+    /// </summary>
+    Dictionary<string, int>? _platoonNames;
+
+    /// <summary>
+    /// How many platoons <see cref="_platoonNames"/> was last made from or kept in step with: a platoon list changed any other way is noticed here and
+    /// the index is made again.
+    /// </summary>
+    int _platoonNamesCount;
+
+    /// <summary>
+    /// Whether a platoon of the save has <paramref name="name"/>: a lookup, where a scan of every platoon for each new platoon's name made a capture
+    /// quadratic in its platoons.
+    /// </summary>
+    public bool IsPlatoonNameTaken(string name)
+    {
+        if (_platoonNames is null || _platoonNamesCount != Game.Platoons.Count) IndexPlatoonNames();
+
+        return _platoonNames!.ContainsKey(name);
+    }
+
+    /// <summary>
+    /// Makes <see cref="_platoonNames"/> from the save's platoons.
+    /// </summary>
+    void IndexPlatoonNames()
+    {
+        _platoonNames = new Dictionary<string, int>(Game.Platoons.Count * 2, StringComparer.Ordinal);
+        foreach (var platoon in Game.Platoons) CountPlatoonName(platoon.Name, 1);
+
+        _platoonNamesCount = Game.Platoons.Count;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="by"/> to the platoons named <paramref name="name"/>; a name no platoon has leaves the index.
+    /// </summary>
+    void CountPlatoonName(string name, int by)
+    {
+        var names = _platoonNames!;
+        int count = names.GetValueOrDefault(name) + by;
+        if (count > 0) names[name] = count;
+        else names.Remove(name);
+    }
+
+    /// <summary>
+    /// Keeps the index in step when a platoon is added (<paramref name="by"/> 1) or removed (-1) through the builder.
+    /// </summary>
+    void NotePlatoon(SavePlatoon platoon, int by)
+    {
+        if (_platoonNames is null || _platoonNamesCount != Game.Platoons.Count - by) return;
+
+        CountPlatoonName(platoon.Name, by);
+        _platoonNamesCount += by;
+    }
+
+    #endregion
+
     #region Platoons and characters
 
     /// <summary>
@@ -313,6 +373,7 @@ public sealed class SaveBuilder
         var platoon = new SavePlatoon(r, null);
         GiveFile(platoon);
         Game.Platoons.Add(platoon);
+        NotePlatoon(platoon, 1);
         return platoon;
     }
 
@@ -422,6 +483,20 @@ public sealed class SaveBuilder
     }
 
     /// <summary>
+    /// The next free slot of a platoon's container: one past its highest, from 1.
+    /// </summary>
+    static int NextSlot(SavePlatoon platoon)
+    {
+        var characters = platoon.Characters;
+        if (characters.Count == 0) return 1;
+
+        int highest = characters[0].Slot;
+        for (int i = 1; i < characters.Count; i++) highest = Math.Max(highest, characters[i].Slot);
+
+        return highest + 1;
+    }
+
+    /// <summary>
     /// Gives the character its handle (the platoon's container and serial, the next free slot from 1) and its instance a number, and adds it to the
     /// platoon file's collection and the platoon.
     /// </summary>
@@ -429,7 +504,7 @@ public sealed class SaveBuilder
     {
         var instance = c.Instance;
         var collection = platoon.Collection ?? throw new InvalidOperationException("The platoon file has no collection.");
-        int slot = platoon.Characters.Count == 0 ? 1 : platoon.Characters.Max(x => x.Handle.I) + 1;
+        int slot = NextSlot(platoon);
         var ph = platoon.Handle;
         new Hand((int)FcsRecordType.Character, ph.C, ph.Cs, slot, Serial()).Write(g, "handle");
 
@@ -449,7 +524,7 @@ public sealed class SaveBuilder
     public void RemovePlatoon(SavePlatoon platoon)
     {
         Game.Quick.Records.Remove(platoon.Record);
-        Game.Platoons.Remove(platoon);
+        if (Game.Platoons.Remove(platoon)) NotePlatoon(platoon, -1);
     }
 
     /// <summary>

@@ -27,6 +27,35 @@ public readonly record struct Hand(int Type, int C, int Cs, int I, int S)
     public static readonly Hand NoTown = new((int)FcsRecordType.Town, 511, -1064864767, 0, 0);
 
     /// <summary>
+    /// The five key names of a handle's prefix (<c>handleTYPE</c> ...), by prefix: a capture writes a handle's keys millions of times and the same few
+    /// prefixes each time, so the names are made once.
+    /// </summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PartKeys> PartKeysByPrefix = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The most prefixes <see cref="PartKeysByPrefix"/> remembers; a prefix made from data (not a literal) beyond it is built each time.
+    /// </summary>
+    const int RememberedPrefixes = 512;
+
+    /// <summary>
+    /// The key names of one prefix: the five parts in the order the game writes them.
+    /// </summary>
+    sealed record PartKeys(string Type, string C, string Cs, string I, string S);
+
+    /// <summary>
+    /// The key names of <paramref name="prefix"/>.
+    /// </summary>
+    static PartKeys KeysOf(string prefix)
+    {
+        if (PartKeysByPrefix.TryGetValue(prefix, out var keys)) return keys;
+
+        keys = new PartKeys(prefix + "TYPE", prefix + "C", prefix + "CS", prefix + "I", prefix + "S");
+        if (PartKeysByPrefix.Count < RememberedPrefixes) PartKeysByPrefix[prefix] = keys;
+
+        return keys;
+    }
+
+    /// <summary>
     /// Whether this is the null handle (see <see cref="NullType"/>).
     /// </summary>
     public bool IsNull => Type == NullType;
@@ -42,27 +71,38 @@ public readonly record struct Hand(int Type, int C, int Cs, int I, int S)
     /// </summary>
     public static Hand Read(FcsRecord record, string prefix)
     {
-        if (!record.Ints.TryGetValue(prefix + "I", out int i)) return Null;
-        return new Hand(Get(record, prefix + "TYPE"), Get(record, prefix + "C"), Get(record, prefix + "CS"), i, Get(record, prefix + "S"));
+        var keys = KeysOf(prefix);
+        if (!record.Ints.TryGetValue(keys.I, out int i)) return Null;
+
+        return new Hand(Get(record, keys.Type), Get(record, keys.C), Get(record, keys.Cs), i, Get(record, keys.S));
     }
+
+    /// <summary>
+    /// The slot (<c>I</c>) of the handle under <paramref name="prefix"/>: what <see cref="Read"/> gives, without reading the other four parts.
+    /// </summary>
+    public static int SlotOf(FcsRecord record, string prefix) => record.Ints.GetValueOrDefault(KeysOf(prefix).I);
 
     /// <summary>
     /// True when the record has all five parts under the prefix.
     /// </summary>
-    public static bool IsComplete(FcsRecord record, string prefix) =>
-        record.Ints.ContainsKey(prefix + "TYPE") && record.Ints.ContainsKey(prefix + "C") && record.Ints.ContainsKey(prefix + "CS") &&
-        record.Ints.ContainsKey(prefix + "I") && record.Ints.ContainsKey(prefix + "S");
+    public static bool IsComplete(FcsRecord record, string prefix)
+    {
+        var (type, c, cs, i, s) = KeysOf(prefix);
+        var ints = record.Ints;
+        return ints.ContainsKey(type) && ints.ContainsKey(c) && ints.ContainsKey(cs) && ints.ContainsKey(i) && ints.ContainsKey(s);
+    }
 
     /// <summary>
     /// Writes the five parts under <paramref name="prefix"/> in the order the game does (TYPE, C, CS, I, S).
     /// </summary>
     public void Write(FcsRecord record, string prefix)
     {
-        record.Ints[prefix + "TYPE"] = Type;
-        record.Ints[prefix + "C"] = C;
-        record.Ints[prefix + "CS"] = Cs;
-        record.Ints[prefix + "I"] = I;
-        record.Ints[prefix + "S"] = S;
+        var keys = KeysOf(prefix);
+        record.Ints[keys.Type] = Type;
+        record.Ints[keys.C] = C;
+        record.Ints[keys.Cs] = Cs;
+        record.Ints[keys.I] = I;
+        record.Ints[keys.S] = S;
     }
 
     /// <summary>
