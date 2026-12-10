@@ -7215,3 +7215,168 @@ msgstr "Le réapprovisionnement vide tous les conteneurs"
 
 msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
 msgstr "Lorsqu'une boutique se réapprovisionne, tous les objets non uniques sont retirés de chacun de ses conteneurs de stock, y compris les râteliers d'armes et autres conteneurs que ses propres listes de vente ne remplissent jamais. Dans le jeu, ces conteneurs sont ignorés et les objets que vous y avez vendus y restent indéfiniment."
+
+msgid "---Active Contracts---"
+msgstr "---Contrats actifs---"
+
+msgid "Ally"
+msgstr "Allié"
+
+msgid "Available"
+msgstr "Disponible"
+
+msgid "Bench L{1,num}"
+msgstr "Établi N{1,num}"
+
+msgid "Blocked"
+msgstr "Bloqué"
+
+msgid "Blueprint"
+msgstr "Plan"
+
+msgid "Cancel research"
+msgstr "Annuler la recherche"
+
+msgid "Completed"
+msgstr "Terminé"
+
+msgid "Cost"
+msgstr "Coût"
+
+msgid "Crafting"
+msgstr "Artisanat"
+
+msgid "Description"
+msgstr "Description"
+
+msgid "Done"
+msgstr "Fait"
+
+msgid "Drag here to dismiss"
+msgstr "Glisser ici pour renvoyer"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "Glissez les portraits entre escouades | Maj pour échanger | Glissez les en-têtes pour réorganiser"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "Glisser pour déplacer | Molette pour zoomer | Clic droit pour se déplacer"
+
+msgid "Drop characters here"
+msgstr "Déposez des personnages ici"
+
+msgid "Enemy"
+msgstr "Ennemi"
+
+msgid "Fit"
+msgstr "Ajuster"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "Survolez une option d'IA ci-dessus pour voir son effet."
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "Survolez un objet ou une fabrication en file pour voir ses détails"
+
+msgid "Information"
+msgstr "Informations"
+
+msgid "Items"
+msgstr "Objets"
+
+msgid "Jump to prerequisite"
+msgstr "Aller au prérequis"
+
+msgid "Neutral"
+msgstr "Neutre"
+
+msgid "No crafting stations"
+msgstr "Aucun atelier d'artisanat"
+
+msgid "No dialogue recorded yet"
+msgstr "Aucun dialogue enregistré"
+
+msgid "No factions met yet"
+msgstr "Aucune faction rencontrée"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "Aucun objet à fabriquer. Achetez des plans ou recherchez de nouveaux objets pour les fabriquer ici"
+
+msgid "No research available"
+msgstr "Aucune recherche disponible"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "Aucune recherche en file. Double-cliquez sur un nœud en parchemin disponible ou utilisez Lancer la recherche."
+
+msgid "Player"
+msgstr "Joueur"
+
+msgid "Queue"
+msgstr "File"
+
+msgid "Queue ({1,num})"
+msgstr "File ({1,num})"
+
+msgid "Queued"
+msgstr "En file"
+
+msgid "Queue empty"
+msgstr "File vide"
+
+msgid "Queue research"
+msgstr "Lancer la recherche"
+
+msgid "Relations"
+msgstr "Relations"
+
+msgid "Repeat Queue"
+msgstr "Répéter la file"
+
+msgid "Requires blueprint"
+msgstr "Plan requis"
+
+msgid "Select a crafting station"
+msgstr "Choisissez un atelier"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "Choisissez un atelier pour voir les recettes"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "Sélectionnez un nœud pour voir son plan"
+
+msgid "Stations"
+msgstr "Ateliers"
+
+msgid "Status:"
+msgstr "Statut :"
+
+msgid "Tier {1,num}"
+msgstr "Palier {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "Palier {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "Débloque"
+
+msgid "Search character or squad..."
+msgstr "Rechercher un personnage ou une escouade..."
+
+msgid "No matches"
+msgstr "Aucun résultat"
+
+msgid "1 match"
+msgstr "1 résultat"
+
+msgid "{1,num} matches"
+msgstr "{1,num} résultats"
+
+msgid "No matching characters"
+msgstr "Aucun personnage correspondant"
+
+msgid "Injured"
+msgstr "Blessé"
+
+msgid "Healthy"
+msgstr "En bonne santé"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "Glisser les portraits entre escouades | Maj+déposer pour échanger | Double-clic pour centrer"

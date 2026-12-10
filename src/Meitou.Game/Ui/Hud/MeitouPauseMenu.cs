@@ -1,0 +1,203 @@
+using System.Numerics;
+using Meitou.Data.Ui;
+using Meitou.Game.Ui.Kit;
+using Meitou.Localisation;
+
+namespace Meitou.Game.Ui.Hud;
+
+/// <summary>
+/// Native Meitou UI Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner: weathered dark rust plates matching the Meitou HUD
+/// and title theme while preserving Kenshi's iconic big western stamp font (<c>MailartRubberstamp-Regular.ttf</c>) for <c>PAUSED</c>.
+/// </summary>
+internal sealed class MeitouPauseMenu
+{
+    #region Constants & Fields
+
+    /// <summary>
+    /// Logical dimensions of the Escape pause menu plate.
+    /// </summary>
+    const float MenuWidth = 316f, BannerHeight = 76f, ResumeHeight = 42f, ButtonHeight = 35f, ButtonGap = 6f, Pad = 14f;
+
+    /// <summary>
+    /// Logical dimensions of the top-center gameplay <c>PAUSED</c> banner.
+    /// </summary>
+    const float TopBannerWidth = 256f, TopBannerHeight = 64f;
+
+    /// <summary>
+    /// Menu buttons below the primary parchment <c>RESUME</c> card (matching <c>TitleMenu.MenuCaptions</c>).
+    /// </summary>
+    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] Items =
+    [
+        ("SaveGameButton", "Save game", false, false),
+        ("LoadGameButton", "Load game", false, false),
+        ("NewGameButton", "New game", false, false),
+        ("OptionsButton", "Options", false, false),
+        ("ExitGameButton", "Exit", true, true),
+    ];
+
+    /// <summary>
+    /// Current open/close animation progress (<c>0..1</c>) for the Escape menu.
+    /// </summary>
+    float _openProgress;
+
+    #endregion
+
+    #region Top Gameplay Paused Banner
+
+    /// <summary>
+    /// Draws the Meitou-themed top-center <c>PAUSED</c> rust plate with Kenshi's big western stamp font when the simulation is paused and no
+    /// full-screen menu/dialog covers it; returns <see langword="true"/> when drawn.
+    /// </summary>
+    public static bool DrawPausedBanner(KitCanvas canvas, PlayerInterface player, float viewportW, float baseScale)
+    {
+        bool paused = player.Session.Simulation.Speed == 0 || player.Session.Simulation.LoadingHold;
+        bool hidden = !paused
+            || !player.UiVisible
+            || player.TitleOpen
+            || player.CharacterEditor.EditorOpen
+            || player.DialogueWindow.ConversationShown
+            || player.HideHudForSettings
+            || player.FaithfulScreens.IsOpen("menu")
+            || player.FaithfulScreens.IsOpen("overview")
+            || player.FaithfulScreens.IsOpen("stats")
+            || player.FaithfulScreens.IsOpen("prospect")
+            || player.NativeFrontendDialogActive;
+        if (hidden) return false;
+
+        float prevScale = canvas.Scale;
+        canvas.Scale = baseScale;
+
+        float w = TopBannerWidth * baseScale;
+        float h = TopBannerHeight * baseScale;
+        float x = MathF.Round((viewportW - w) * 0.5f);
+        float y = MathF.Round(8f * baseScale);
+        var bannerR = new UiRect(x, y, w, h);
+
+        canvas.Plate(bannerR, 6f, tileOffset: new Vector2(-60f, -20f));
+        var innerRimR = new UiRect(bannerR.X + 3f * baseScale, bannerR.Y + 3f * baseScale,
+            bannerR.Width - 6f * baseScale, bannerR.Height - 6f * baseScale);
+        canvas.Renderer.Rect(innerRimR, Vector4.Zero, 4f * baseScale, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
+
+        canvas.Renderer.DrawBannerText(Loc.Tr("PAUSED"), bannerR, 52f * baseScale, canvas.Tokens.PaperLight, letterSpacing: 2.5f * baseScale);
+
+        canvas.Scale = prevScale;
+        return true;
+    }
+
+    #endregion
+
+    #region Escape Pause Menu
+
+    /// <summary>
+    /// Draws the centered Meitou Escape Pause Menu when <c>"menu"</c> is open (and not covered by a child Save/Load/New Game dialog);
+    /// returns <see langword="true"/> when drawn.
+    /// </summary>
+    public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale)
+    {
+        bool childDialogOpen = player.FaithfulScreens.IsOpen("new-game")
+            || player.FaithfulScreens.IsOpen("load")
+            || player.FaithfulScreens.IsOpen("import")
+            || player.FaithfulScreens.IsOpen("save");
+        bool isOpen = player.UiVisible && !player.TitleOpen && !player.HideHudForSettings
+            && player.FaithfulScreens.IsOpen("menu") && !childDialogOpen;
+
+        float dt = canvas.Motion.DeltaTime;
+        _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? 0.14f : -0.10f), 0f, 1f);
+        if (_openProgress <= 0.001f) return false;
+
+        float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
+        float prevScale = canvas.Scale;
+        bool prevBlocked = canvas.Input.BlockedByWindow;
+        float s = Math.Clamp(MathF.Min(baseScale, MathF.Min((viewportW - 32f) / MenuWidth, (viewportH - 32f) / 410f)), 0.65f, 1.45f);
+        canvas.Scale = s;
+        canvas.Input.BlockedByWindow = !isOpen || player.FaithfulScreens.IsOpen("message");
+
+        canvas.Renderer.PushOpacity(ease);
+
+        // Subtle vignette scrim dimming the paused world behind the menu.
+        canvas.Renderer.Rect(new UiRect(0f, 0f, viewportW, viewportH), UiTokens.Rgba(8, 6, 5, 0.56f));
+
+        float w = MenuWidth * s;
+        float pad = Pad * s;
+        float bannerH = BannerHeight * s;
+        float resumeH = ResumeHeight * s;
+        float btnH = ButtonHeight * s;
+        float gap = ButtonGap * s;
+        float dividerSpace = 12f * s;
+        float totalH = pad + bannerH + 10f * s + resumeH + 10f * s
+            + Items.Length * btnH + (Items.Length - 1) * gap + dividerSpace + pad;
+
+        float slideY = (1f - ease) * 12f * s;
+        var winR = new UiRect(MathF.Round((viewportW - w) * 0.5f), MathF.Round((viewportH - totalH) * 0.48f + slideY), w, totalH);
+        if (isOpen) canvas.Input.RegisterOverlayHitArea(winR);
+
+        canvas.Plate(winR, canvas.Tokens.RadiusWindow, tileOffset: new Vector2(-90f, -45f));
+
+        // Top recessed western-stamp PAUSED banner inside the unified plate.
+        float innerW = w - pad * 2f;
+        var stampR = new UiRect(winR.X + pad, winR.Y + pad, innerW, bannerH);
+        MeitouPanelHelpers.DrawWarmWell(canvas, stampR, 4f);
+        canvas.Renderer.DrawBannerText(Loc.Tr("PAUSED"), stampR, 58f * s, canvas.Tokens.PaperLight, letterSpacing: 3f * s);
+
+        float y = stampR.Y + stampR.Height + 10f * s;
+
+        // Primary worn-parchment RESUME button with subtle [ESC] key chip.
+        var resumeR = new UiRect(winR.X + pad, y, innerW, resumeH);
+        if (DrawResumeCard(canvas, resumeR, s))
+            Trigger(player, "ResumeButton");
+        y += resumeH + 10f * s;
+
+        // Forged menu buttons below.
+        for (int i = 0; i < Items.Length; i++)
+        {
+            var (widget, label, danger, dividerBefore) = Items[i];
+            if (dividerBefore)
+            {
+                canvas.Rule(winR.X + pad, y + 3f * s, innerW, soft: false);
+                y += dividerSpace;
+            }
+
+            var btnR = new UiRect(winR.X + pad, y, innerW, btnH);
+            if (canvas.ForgedButton(KitMotion.Id(0x7B10u, i), btnR, Loc.Tr(label), danger: danger, fontSize: 13f))
+                Trigger(player, widget);
+
+            y += btnH + gap;
+        }
+
+        canvas.Renderer.PopOpacity();
+        canvas.Input.BlockedByWindow = prevBlocked;
+        canvas.Scale = prevScale;
+        return true;
+    }
+
+    /// <summary>
+    /// Draws the primary worn-parchment <c>RESUME</c> action button with an <c>ESC</c> hint chip on the right.
+    /// </summary>
+    static bool DrawResumeCard(KitCanvas canvas, UiRect r, float s)
+    {
+        var (hov, pressed, clicked, _, _) = canvas.Input.Interact(KitMotion.Id(0x7B00u), r, focusable: true);
+        var drawR = pressed ? r with { Y = r.Y + 1f } : r;
+        float bright = pressed ? 0.94f : hov ? 1.09f : 1.00f;
+        canvas.PaperCard(drawR, 4f, brightness: bright, dropShadow: false);
+
+        float chipW = 36f * s, chipH = 19f * s;
+        var chipR = new UiRect(drawR.X + drawR.Width - chipW - 9f * s, drawR.Y + (drawR.Height - chipH) * 0.5f, chipW, chipH);
+        canvas.Renderer.Rect(chipR, canvas.Tokens.Secondary with { W = 0.14f }, 3f * s, canvas.Tokens.Secondary with { W = 0.42f }, 1f);
+        canvas.DrawCenteredText("ESC", chipR, 9.5f * s, canvas.Tokens.Secondary, 0.5f * s);
+
+        canvas.DrawCenteredText(Loc.Tr("Resume"), drawR, 14.5f * s, canvas.Tokens.Secondary, 1.0f * s, uppercase: true);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Dispatches a pause menu button click through the existing frontend action pipeline (preserving sounds, dialogs, and exit confirmation).
+    /// </summary>
+    static void Trigger(PlayerInterface player, string widget)
+    {
+        var e = new MyGuiEvent("menu", widget, widget);
+        player.InterfaceSounds.SoundForScreen(e);
+        player.Frontend.HandleFrontendAction(e);
+    }
+
+    #endregion
+}

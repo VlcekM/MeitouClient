@@ -7212,3 +7212,168 @@ msgstr "店の在庫補充ですべての収納を空にする"
 
 msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
 msgstr "店が在庫を補充する際、店の販売リストでは補充されない武器庫などの収納も含め、店内のすべての在庫収納からユニーク以外のアイテムを削除します。原作ではこれらの収納が飛ばされるため、売却したアイテムがずっと残ります。"
+
+msgid "---Active Contracts---"
+msgstr "---有効な契約---"
+
+msgid "Ally"
+msgstr "同盟"
+
+msgid "Available"
+msgstr "研究可能"
+
+msgid "Bench L{1,num}"
+msgstr "研究台 L{1,num}"
+
+msgid "Blocked"
+msgstr "条件不足"
+
+msgid "Blueprint"
+msgstr "設計図"
+
+msgid "Cancel research"
+msgstr "研究を中止"
+
+msgid "Completed"
+msgstr "完了"
+
+msgid "Cost"
+msgstr "消費"
+
+msgid "Crafting"
+msgstr "製作"
+
+msgid "Description"
+msgstr "説明"
+
+msgid "Done"
+msgstr "完了"
+
+msgid "Drag here to dismiss"
+msgstr "ここへドラッグして解雇"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "顔写真を部隊間でドラッグ | Shiftで入替 | 見出しドラッグで並び替え"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "ドラッグで移動 | ホイールで拡大縮小 | 右クリックで移動指示"
+
+msgid "Drop characters here"
+msgstr "ここにキャラクターをドロップ"
+
+msgid "Enemy"
+msgstr "敵対"
+
+msgid "Fit"
+msgstr "全体表示"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "上のAI項目にカーソルを合わせると効果が表示されます。"
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "アイテムや製作キューにカーソルを合わせると詳細が表示されます"
+
+msgid "Information"
+msgstr "情報"
+
+msgid "Items"
+msgstr "アイテム"
+
+msgid "Jump to prerequisite"
+msgstr "前提研究へ移動"
+
+msgid "Neutral"
+msgstr "中立"
+
+msgid "No crafting stations"
+msgstr "作業台がありません"
+
+msgid "No dialogue recorded yet"
+msgstr "会話履歴はまだありません"
+
+msgid "No factions met yet"
+msgstr "まだ接触した勢力はありません"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "製作可能なアイテムがありません。設計図を購入するか研究を完了してください"
+
+msgid "No research available"
+msgstr "利用可能な研究はありません"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "研究キューは空です。研究可能な羊皮紙ノードをダブルクリックするか、研究を追加してください。"
+
+msgid "Player"
+msgstr "自勢力"
+
+msgid "Queue"
+msgstr "キュー"
+
+msgid "Queue ({1,num})"
+msgstr "キュー ({1,num})"
+
+msgid "Queued"
+msgstr "待機中"
+
+msgid "Queue empty"
+msgstr "キューは空です"
+
+msgid "Queue research"
+msgstr "研究をキューに追加"
+
+msgid "Relations"
+msgstr "友好度"
+
+msgid "Repeat Queue"
+msgstr "キューを繰り返す"
+
+msgid "Requires blueprint"
+msgstr "設計図が必要"
+
+msgid "Select a crafting station"
+msgstr "作業台を選択"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "作業台を選択してレシピを確認"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "ノードを選択して詳細を確認"
+
+msgid "Stations"
+msgstr "作業台"
+
+msgid "Status:"
+msgstr "状態:"
+
+msgid "Tier {1,num}"
+msgstr "ティア {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "ティア {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "解放"
+
+msgid "Search character or squad..."
+msgstr "キャラクターや部隊を検索..."
+
+msgid "No matches"
+msgstr "一致なし"
+
+msgid "1 match"
+msgstr "1 件一致"
+
+msgid "{1,num} matches"
+msgstr "{1,num} 件一致"
+
+msgid "No matching characters"
+msgstr "一致するキャラクターがいません"
+
+msgid "Injured"
+msgstr "負傷"
+
+msgid "Healthy"
+msgstr "健康"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "部隊間でドラッグ移動 | Shift+ドロップで入替 | ダブルクリックで注目"

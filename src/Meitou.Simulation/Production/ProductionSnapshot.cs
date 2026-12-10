@@ -625,6 +625,101 @@ public readonly record struct ResearchOption(string Id, string Name, string Cate
 }
 
 /// <summary>
+/// Availability state of a node in the full research tech tree (<see cref="ResearchTreeNode"/>).
+/// </summary>
+public enum ResearchTreeNodeState
+{
+    /// <summary>
+    /// Future research: prerequisites unmet, tech level above current, or awaits a blueprint.
+    /// </summary>
+    Locked,
+
+    /// <summary>
+    /// Offered in the research list, but cannot be queued right now (bench level too low, unaffordable, or unmet requirement).
+    /// </summary>
+    Blocked,
+
+    /// <summary>
+    /// Ready to queue immediately.
+    /// </summary>
+    Available,
+
+    /// <summary>
+    /// Currently in the research queue.
+    /// </summary>
+    Queued,
+
+    /// <summary>
+    /// All repetitions completed.
+    /// </summary>
+    Completed,
+}
+
+/// <summary>
+/// A node in the full research tech tree (<see cref="ResearchSnapshot.Tree"/>), including completed, queued, available, blocked, and locked
+/// researches along with their prerequisite <see cref="PrerequisiteIds"/> edges.
+/// </summary>
+public readonly record struct ResearchTreeNode(
+    string Id,
+    string Name,
+    string Category,
+    int Level,
+    float Hours,
+    int TimesDone,
+    int MaxRepeats,
+    float Progress,
+    ResearchTreeNodeState State,
+    bool IsLevelUpgrade,
+    bool BlueprintOnly,
+    bool Affordable,
+    bool BenchTooLow,
+    bool RequirementsUnmet)
+{
+    /// <summary>
+    /// The RESEARCH record string IDs that must precede this node.
+    /// </summary>
+    public IReadOnlyList<string> PrerequisiteIds { get; init; } = [];
+
+    /// <summary>
+    /// The research's description.
+    /// </summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>
+    /// The items paid at queue time (empty once paid or completed), each with whether the benches hold enough.
+    /// </summary>
+    public IReadOnlyList<(string Name, int Count, bool Held)> Cost { get; init; } = [];
+
+    /// <summary>
+    /// Its cost was paid already, so queuing it is free.
+    /// </summary>
+    public bool Paid { get; init; }
+
+    /// <summary>
+    /// The RESEARCH it requires by name, each finished or queued.
+    /// </summary>
+    public IReadOnlyList<(string Name, bool Finished, bool Queued)> Requirements { get; init; } = [];
+
+    /// <summary>
+    /// The records it unlocks by name, with their <see cref="Meitou.Data.Gameplay.Construction.ResearchData.UnlockFields"/> field.
+    /// </summary>
+    public IReadOnlyList<(string Field, string Name)> Unlocks { get; init; } = [];
+
+    /// <summary>
+    /// Enriched unlock previews for tree cards, carrying each unlocked building/item name and (for weapon grade models) its Kenshi item grade tier
+    /// (<c>0..5</c>, matching <c>ItemGrade0..4</c>).
+    /// </summary>
+    public IReadOnlyList<ResearchUnlockPreview> UnlockPreviews { get; init; } = [];
+}
+
+/// <summary>
+/// A single research unlock preview entry for the tech tree: its unlock field, localized record name, optional Kenshi quality grade tier
+/// (<c>0..5</c> for weapon models; <see langword="null"/> for buildings and items), unlocked FCS record ID for icon lookup, and optional
+/// material record ID (for weapon model grades).
+/// </summary>
+public readonly record struct ResearchUnlockPreview(string Field, string Name, int? Grade = null, string RecordId = "", string? MaterialId = null);
+
+/// <summary>
 /// The research state as the host shows it (docs/simulation.md "Production", Research).
 /// </summary>
 public sealed record ResearchSnapshot(int TechLevel, int BenchLevel, IReadOnlyList<(string Id, string Name, float Progress, float Hours)> Queue,
@@ -644,6 +739,10 @@ public sealed record ResearchSnapshot(int TechLevel, int BenchLevel, IReadOnlyLi
     /// The researches whose requirements are met strictly (see <see cref="Known"/>).
     /// </summary>
     public IReadOnlySet<string> RequirementsMet { get; init; } = new HashSet<string>();
+    /// <summary>
+    /// The full tech tree (completed, queued, available, blocked, and locked research nodes with prerequisite edges).
+    /// </summary>
+    public IReadOnlyList<ResearchTreeNode> Tree { get; init; } = [];
     /// <summary>
     /// The state before any research: tech level 1, no bench, nothing queued or available.
     /// </summary>

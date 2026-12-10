@@ -8033,3 +8033,168 @@ msgstr "商店补货清空所有容器"
 
 msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
 msgstr "商店补货时，会清空店内所有库存容器中的非唯一物品，包括武器柜以及其他商店自身货单从不填充的容器。原版游戏会跳过这些容器，导致你卖进去的物品永远留在里面。"
+
+msgid "---Active Contracts---"
+msgstr "---当前雇佣合约---"
+
+msgid "Ally"
+msgstr "盟友"
+
+msgid "Available"
+msgstr "可研究"
+
+msgid "Bench L{1,num}"
+msgstr "研究台 {1,num}级"
+
+msgid "Blocked"
+msgstr "条件不足"
+
+msgid "Blueprint"
+msgstr "蓝图"
+
+msgid "Cancel research"
+msgstr "取消研究"
+
+msgid "Completed"
+msgstr "已完成"
+
+msgid "Cost"
+msgstr "消耗"
+
+msgid "Crafting"
+msgstr "制作"
+
+msgid "Description"
+msgstr "说明"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Drag here to dismiss"
+msgstr "拖至此处遣散"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "在小队间拖动头像 | 按住Shift交换位置 | 拖动小队标题排序"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "拖动平移 | 滚轮缩放 | 右键移动"
+
+msgid "Drop characters here"
+msgstr "将角色拖放至此"
+
+msgid "Enemy"
+msgstr "敌对"
+
+msgid "Fit"
+msgstr "适应画面"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "将鼠标悬停在上方AI选项上可查看其作用。"
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "将鼠标悬停在物品或制作队列上可查看详情"
+
+msgid "Information"
+msgstr "信息"
+
+msgid "Items"
+msgstr "物品"
+
+msgid "Jump to prerequisite"
+msgstr "跳转到前置研究"
+
+msgid "Neutral"
+msgstr "中立"
+
+msgid "No crafting stations"
+msgstr "暂无工作台"
+
+msgid "No dialogue recorded yet"
+msgstr "暂无对话记录"
+
+msgid "No factions met yet"
+msgstr "尚未接触任何派系"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "暂无可制作物品。请购买蓝图或研究新项目后在此制作"
+
+msgid "No research available"
+msgstr "暂无可用研究"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "研究队列为空。双击可研究的羊皮纸节点或点击加入研究队列。"
+
+msgid "Player"
+msgstr "玩家"
+
+msgid "Queue"
+msgstr "队列"
+
+msgid "Queue ({1,num})"
+msgstr "队列 ({1,num})"
+
+msgid "Queued"
+msgstr "队列中"
+
+msgid "Queue empty"
+msgstr "队列为空"
+
+msgid "Queue research"
+msgstr "加入研究队列"
+
+msgid "Relations"
+msgstr "关系"
+
+msgid "Repeat Queue"
+msgstr "循环队列"
+
+msgid "Requires blueprint"
+msgstr "需要蓝图"
+
+msgid "Select a crafting station"
+msgstr "选择工作台"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "选择工作台以查看配方"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "选择一个节点以查看蓝图详情"
+
+msgid "Stations"
+msgstr "工作台"
+
+msgid "Status:"
+msgstr "状态："
+
+msgid "Tier {1,num}"
+msgstr "层级 {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "层级 {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "解锁"
+
+msgid "Search character or squad..."
+msgstr "搜索角色或小队..."
+
+msgid "No matches"
+msgstr "无匹配项"
+
+msgid "1 match"
+msgstr "1 个匹配"
+
+msgid "{1,num} matches"
+msgstr "{1,num} 个匹配"
+
+msgid "No matching characters"
+msgstr "没有匹配的角色"
+
+msgid "Injured"
+msgstr "受伤"
+
+msgid "Healthy"
+msgstr "健康"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "在小队间拖动头像 | Shift+拖放交换 | 双击聚焦视角"

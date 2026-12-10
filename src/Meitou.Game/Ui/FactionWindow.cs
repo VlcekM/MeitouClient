@@ -30,7 +30,7 @@ sealed class FactionWindow(PlayerInterface player)
     /// <summary>
     /// A contract or event row in the original's colours: names #492620, details and headings Main, queued campaigns Greyed.
     /// </summary>
-    static PlayerInterface.HudLine InfoLine(FactionInfoLine l)
+    internal static PlayerInterface.HudLine InfoLine(FactionInfoLine l)
     {
         string value = double.IsNaN(l.Hours) ? l.Value : TotalTime(l.Hours);
         string? colour = l.Kind switch
@@ -50,7 +50,7 @@ sealed class FactionWindow(PlayerInterface player)
     /// A time left as <c>TimeOfDay::getTotalTimeString</c> (<c>FUN_1407a6940</c>) prints it: below 0 "Expired", above a day "{d} Days, {h}hrs", above
     /// an hour "{h}hrs", else "{m} mins" (each part floored, the day branch's hours as (uint)h % 24).
     /// </summary>
-    static string TotalTime(double hours) =>
+    internal static string TotalTime(double hours) =>
         hours < 0 ? Loc.Tr("Expired")
         : hours > 24 ? Loc.Tr("{1,num} Days, {2,num}hrs", (int)(hours / 24), (int)(hours % 24))
         : hours > 1 ? Loc.Tr("{1,num}hrs", (int)hours)
@@ -249,6 +249,20 @@ sealed class FactionWindow(PlayerInterface player)
     }
 
     /// <summary>
+    /// Submits a faction rename draft immediately, showing the duplicate-name dialog when another faction already uses <paramref name="draft"/>.
+    /// </summary>
+    internal void SubmitFactionName(string draft)
+    {
+        if (FactionNameTaken?.Invoke(draft) == true)
+        {
+            player.MessageBox("Faction Name", "This faction name already exists");
+            return;
+        }
+
+        player.Say(new RenameFactionCommand(draft) { Tick = player.Session.World.Tick });
+    }
+
+    /// <summary>
     /// Once a frame: a draft whose box no longer has the key focus is sent as <see cref="RenameFactionCommand"/>; a name another faction has opens
     /// the original's Ok box "Faction Name" / "This faction name already exists" instead (<c>FUN_1404923d0</c>, button mask 1), and the box shows the
     /// old name again.
@@ -258,13 +272,7 @@ sealed class FactionWindow(PlayerInterface player)
         if (_factionDraft is not { } draft || player.FaithfulScreens.Focus is { Screen: "overview", Widget: FactionNameBox }) return;
 
         _factionDraft = null;
-        if (FactionNameTaken?.Invoke(draft) == true)
-        {
-            player.MessageBox("Faction Name", "This faction name already exists");
-            return;
-        }
-
-        player.Say(new RenameFactionCommand(draft) { Tick = player.Session.World.Tick });
+        SubmitFactionName(draft);
     }
 
     #endregion

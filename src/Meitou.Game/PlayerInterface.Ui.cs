@@ -1017,11 +1017,23 @@ sealed partial class PlayerInterface
     int _messageControlsStart = -1;
 
     /// <summary>
-    /// True while a native Meitou frontend modal dialog (<c>new-game</c>, <c>load</c>, <c>import</c>, or <c>save</c>) is open and not covered by a
-    /// message box.
+    /// Index in the arranged controls list where per-frame top overlays (held item drag, context menu, hover tooltips, inspector) begin,
+    /// so <see cref="DrawGameUi"/> paints them above <see cref="HudComposer.DrawOverlayLayer"/>.
+    /// </summary>
+    int _topControlsStart;
+
+    /// <summary>
+    /// Control index ranges in <see cref="_uiBase"/> belonging to inventory/container screens painted natively by
+    /// <see cref="Ui.Hud.MeitouInventoryWindows"/> (kept in the control list for hit-testing and tooltips, omitted from <see cref="UiPainter"/>).
+    /// </summary>
+    readonly List<(int Start, int End)> _nativeInventoryRanges = [];
+
+    /// <summary>
+    /// True while a native Meitou frontend modal dialog (<c>menu</c>, <c>new-game</c>, <c>load</c>, <c>import</c>, or <c>save</c>) is open and not
+    /// covered by a message box.
     /// </summary>
     internal bool NativeFrontendDialogActive => NativeMeitouHud
-        && (FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
+        && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save"))
         && !FaithfulScreens.IsOpen("message");
 
@@ -1047,13 +1059,14 @@ sealed partial class PlayerInterface
         TownPanel.SyncTownPanel(hud);
         if (!TitleOpen) TitleMenu.ReleaseTitleLogo();
         var controls = ArrangedBase(hud);
+        _topControlsStart = controls.Count;
         AddFrameControls(controls, hud);
         var top = MyGuiPresentation.HitTest(controls, Mouse.X, Mouse.Y);
         PointerOverPopupOverlay = _uiHost.HasOverlayNodes && top is not null && UiHost.LayerOf(top) == UiOverlayLayer.Popup;
         PointerPanel.PointerOverMyGui = FaithfulScreens.Contains(Mouse) || top is not null;
         PointerPanel.PointerOverButton = top is { Enabled: true } && (top.Type == "Button" || top.Action.Length > 0);
         _uiHost.Hover(top, Mouse);
-        TooltipRuntime.AddHoverLabel(controls);
+        if (!NativeMeitouHud || !HudComposer!.ContainsOverlay(Mouse)) TooltipRuntime.AddHoverLabel(controls);
         Inspector.AddInspectorPanel(controls);
         return controls;
     }
@@ -1089,8 +1102,6 @@ sealed partial class PlayerInterface
         bool faithfulHud = hud && !NativeMeitouHud;
         var b = faithfulHud ? BindUi() : new UiBindings();
         var controls = faithfulHud ? ArrangeHud(b) : [];
-        if (hud && NativeMeitouHud && (Session.Simulation.Speed == 0 || Session.Simulation.LoadingHold))
-            AddVanillaPausedPanel(controls);
         UiRect FaithfulSlot(string name) => FindControl(controls, name)?.Bounds ?? default;
         var slots = new Dictionary<string, UiRect>
         {
@@ -1124,42 +1135,29 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// Adds the vanilla <c>PausedPanel</c> (<c>Kenshi_FloatingPanelSkin</c> + <c>Kenshi_UI_Messages</c> "PAUSED" label)
-    /// when the native Meitou HUD is active and the simulation is paused.
-    /// </summary>
-    void AddVanillaPausedPanel(List<UiControl> controls)
-    {
-        var bounds = new UiRect(Width * 0.403646f, Height * 0.00462963f, Width * 0.192708f, Height * 0.101852f);
-        controls.Add(new("PausedPanel", "Widget", bounds, "", "", "Kenshi_FloatingPanelSkin", true,
-            new Dictionary<string, string>(), Vector4.Zero, Pickable: false));
-        controls.Add(new("lbPaused", "TextBox", bounds, Loc.Tr("PAUSED"), "", "Kenshi_TextBoxEmptySkin", true,
-            new Dictionary<string, string>
-            {
-                ["FontName"] = "Kenshi_UI_Messages",
-                ["TextColour"] = "0.871345 0.845139 0.810198",
-                ["TextAlign"] = "Center",
-            },
-            Vector4.Zero, Pickable: false));
-    }
-
-    /// <summary>
     /// The open screens over <paramref name="controls"/>.
     /// </summary>
     void AddScreens(List<UiControl> controls)
     {
         FaithfulScreens.WindowScale = InterfaceScale;
-        FaithfulScreens.SkipScreen = NativeMeitouHud ? static id => id is "stats" or "build" or "new-game" or "load" or "import" or "save" : null;
+        FaithfulScreens.SkipScreen = NativeMeitouHud
+            ? static id => id is "stats" or "build" or "overview" or "prospect" or "menu" or "new-game" or "load" or "import" or "save"
+            : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;
+        _nativeInventoryRanges.Clear();
         foreach (var screen in FaithfulScreens.Arrange(Width, Height, ScreenRouter.BindFaithfulScreen, ScreenRouter.AddFaithfulContent))
         {
             if (FeedbackPanel.ShotWithoutMenus && FeedbackPanel.FeedbackShotHides.Contains(screen.Id)) continue;
             if (_modalControlsStart < 0 && FaithfulScreens.IsModal(screen.Id)) _modalControlsStart = controls.Count;
             if (_messageControlsStart < 0 && screen.Id == "message") _messageControlsStart = controls.Count;
+            int rangeStart = controls.Count;
             if (screen.Id == "editor") controls.AddRange(CharacterEditor.EditorBackdrop());
             controls.AddRange(screen.Controls.Where(c => !MeitouMainMenu ||
                 !c.Properties.TryGetValue("ImageResource", out var resource) || resource != "Kenshi_TitleScreen"));
             if (screen.Id == "title" && MeitouMainMenu && !Frontend.ShowCredits) AddTitleMark(controls);
+            if (NativeMeitouHud && Ui.Hud.MeitouInventoryWindows.HandlesScreen(screen.Id) && controls.Count > rangeStart)
+                _nativeInventoryRanges.Add((rangeStart, controls.Count));
         }
     }
 
@@ -1631,24 +1629,65 @@ sealed partial class PlayerInterface
             controls = [.. controls, .. bar.Controls(UiResources, width, height)];
         if (NativeMeitouHud)
         {
-            int modalStart = _modalControlsStart >= 0 ? Math.Min(_modalControlsStart, controls.Count) : controls.Count;
-            int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, controls.Count) : controls.Count;
+            int topStart = Math.Clamp(_topControlsStart, 0, controls.Count);
+            int modalStart = _modalControlsStart >= 0 ? Math.Min(_modalControlsStart, topStart) : topStart;
+            int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, topStart) : topStart;
+
             if (modalStart > 0)
-                UiPainter?.Draw([.. controls.Take(modalStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+                DrawUiPainterSlice(controls, 0, modalStart, skipNativeInventory: true, width, height, minimumTextPixels, pass);
             pass?.Flush();
             HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height);
             if (messageStart > modalStart)
-                UiPainter?.Draw([.. controls.Skip(modalStart).Take(messageStart - modalStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+                DrawUiPainterSlice(controls, modalStart, messageStart, skipNativeInventory: false, width, height, minimumTextPixels, pass);
             pass?.Flush();
             HudComposer!.DrawFrontendLayer(this, overlay.Target, width, height);
             if (messageStart < controls.Count)
-                UiPainter?.Draw([.. controls.Skip(messageStart)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+                DrawUiPainterSlice(controls, messageStart, controls.Count, skipNativeInventory: false, width, height, minimumTextPixels, pass);
             HudComposer!.EndFrame();
         }
         else
         {
             UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
         }
+    }
+
+    /// <summary>
+    /// Paints the slice <c>[start..end)</c> of <paramref name="controls"/> through <see cref="UiPainter"/>, optionally omitting ranges drawn
+    /// natively by <see cref="Ui.Hud.MeitouInventoryWindows"/>.
+    /// </summary>
+    void DrawUiPainterSlice(IReadOnlyList<UiControl> controls, int start, int end, bool skipNativeInventory,
+        int width, int height, float minimumTextPixels, DebugOverlay.OverlayPass? pass)
+    {
+        if (UiPainter is null || end <= start) return;
+
+        if (!skipNativeInventory || _nativeInventoryRanges.Count == 0)
+        {
+            UiPainter.Draw([.. controls.Skip(start).Take(end - start)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            return;
+        }
+
+        var filtered = new List<UiControl>(end - start);
+        for (int i = start; i < end; i++)
+        {
+            if (!InNativeInventoryRange(i)) filtered.Add(controls[i]);
+        }
+
+        if (filtered.Count > 0)
+            UiPainter.Draw(filtered, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+    }
+
+    /// <summary>
+    /// Whether control index <paramref name="index"/> lies inside a screen painted natively by <see cref="Ui.Hud.MeitouInventoryWindows"/>.
+    /// </summary>
+    bool InNativeInventoryRange(int index)
+    {
+        for (int i = 0; i < _nativeInventoryRanges.Count; i++)
+        {
+            var (s, e) = _nativeInventoryRanges[i];
+            if (index >= s && index < e) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

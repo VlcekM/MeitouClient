@@ -18,12 +18,12 @@ sealed class SquadAiTab(PlayerInterface player)
     /// <summary>
     /// The AI tab's index in the overview's <c>TabsMain</c>.
     /// </summary>
-    const int AiTab = 6;
+    internal const int AiTab = 6;
 
     /// <summary>
     /// The tick buttons in order: the option each toggles, its caption and its tooltip.
     /// </summary>
-    static readonly (SquadAi Option, string Caption, string Tip)[] AiOptionRows =
+    internal static readonly (SquadAi Option, string Caption, string Tip)[] AiOptionRows =
     [
         (SquadAi.Ditch, "Ditch items", "If they have nothing else to do, characters will automatically put any excess materials they are carrying "
             + "into storage.  This can help to un-block the base AI when things grind to a halt from over-filled inventories."),
@@ -45,12 +45,12 @@ sealed class SquadAiTab(PlayerInterface player)
     /// <summary>
     /// The options whose line reads ticked while the option is off (Heal Carried, the original's behaviour, is <see cref="SquadAi.SkipCarried"/> clear).
     /// </summary>
-    const SquadAi InvertedOptions = SquadAi.SkipCarried;
+    internal const SquadAi InvertedOptions = SquadAi.SkipCarried;
 
     /// <summary>
     /// The Follow Formation items in the original's order (<c>FUN_140494ce0</c>: Random 0, Military 2, Caravan 1).
     /// </summary>
-    static readonly (SquadFormation Formation, string Caption)[] FormationItems =
+    internal static readonly (SquadFormation Formation, string Caption)[] FormationItems =
         [(SquadFormation.Random, "Random"), (SquadFormation.Military, "Military"), (SquadFormation.Caravan, "Caravan")];
 
     /// <summary>

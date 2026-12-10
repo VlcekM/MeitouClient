@@ -76,6 +76,21 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouStatsWindow _statsWindow = new();
 
     /// <summary>
+    /// Native Meitou floating Overview window (Map, Faction, node-based Research Tech Tree, Crafting, Squads, Dialogue, AI).
+    /// </summary>
+    readonly MeitouOverviewWindow _overviewWindow = new();
+
+    /// <summary>
+    /// Native Meitou renderer for the Inventory, Bag, Limbs, Loot, Trader, and Machine/Storage windows (preserving exact Kenshi layout).
+    /// </summary>
+    readonly MeitouInventoryWindows _inventoryWindows = new();
+
+    /// <summary>
+    /// Native Meitou floating Prospecting Results window.
+    /// </summary>
+    readonly MeitouProspectWindow _prospectWindow = new();
+
+    /// <summary>
     /// Native Meitou Build Mode selector, details plate, actions plate, and 3D translation gizmo.
     /// </summary>
     readonly MeitouBuildWindow _buildWindow = new();
@@ -89,6 +104,11 @@ internal sealed class HudComposer : IDisposable
     /// Native Meitou Load &amp; Import Game dialog (rendered when <c>"load"</c> or <c>"import"</c> is open in <see cref="UiMode.Meitou"/>).
     /// </summary>
     readonly Title.MeitouLoadDialog _loadDialog = new();
+
+    /// <summary>
+    /// Native Meitou Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner.
+    /// </summary>
+    readonly MeitouPauseMenu _pauseMenu = new();
 
     /// <summary>
     /// Active player interface reference from the latest frame (used to route frontend dialog shortcuts).
@@ -386,6 +406,7 @@ internal sealed class HudComposer : IDisposable
 
         _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
+        MeitouPauseMenu.DrawPausedBanner(_canvas, player, width, baseScale);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
@@ -424,7 +445,10 @@ internal sealed class HudComposer : IDisposable
         }
 
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
+        bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
+        bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
+        bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewBuild = _buildWindow.Draw(_canvas, player, width, height, baseScale, buildVis, BuildSlidePx);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
@@ -463,7 +487,7 @@ internal sealed class HudComposer : IDisposable
         }
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
-        if (drewStats || drewBuild || drewPanels || drewEdit) _renderer.Flush(target);
+        if (drewInventory || drewStats || drewOverview || drewProspect || drewBuild || drewPanels || drewEdit) _renderer.Flush(target);
     }
 
     /// <summary>
@@ -474,20 +498,23 @@ internal sealed class HudComposer : IDisposable
     {
         _lastPlayer = player;
         bool hasDialog = player.UiVisible
-            && (player.FaithfulScreens.IsOpen("new-game") || player.FaithfulScreens.IsOpen("load")
-                || player.FaithfulScreens.IsOpen("import") || player.FaithfulScreens.IsOpen("save"));
+            && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
+                || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
+                || player.FaithfulScreens.IsOpen("save"));
         _frontendDialogActive = hasDialog && !player.FaithfulScreens.IsOpen("message");
 
         var cfg = Config;
         _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
             _renderer.Atlas.PaperInkColour);
 
+        float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         string? tipBefore = _input.HoveredTooltip;
+        bool drewPause = _pauseMenu.Draw(_canvas, player, width, height, baseScale);
         bool drewNewGame = _newGameDialog.Draw(_canvas, player, width, height);
         bool drewLoad = _loadDialog.Draw(_canvas, player, width, height);
         if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
 
-        if (drewNewGame || drewLoad) _renderer.Flush(target);
+        if (drewPause || drewNewGame || drewLoad) _renderer.Flush(target);
     }
 
     /// <summary>

@@ -99,6 +99,11 @@ internal sealed class KitInput
     public bool RightDown { get; private set; }
 
     /// <summary>
+    /// Whether the middle mouse button is currently held down on a kit widget.
+    /// </summary>
+    public bool MiddleDown { get; private set; }
+
+    /// <summary>
     /// Whether Shift was held on the latest pointer event.
     /// </summary>
     public bool ShiftHeld { get; private set; }
@@ -189,6 +194,26 @@ internal sealed class KitInput
     public bool LeftJustPressed => _leftJustPressed;
 
     /// <summary>
+    /// True when the latest left release happened this frame.
+    /// </summary>
+    public bool LeftJustReleased => _leftJustReleased;
+
+    /// <summary>
+    /// True when the latest right press happened this frame.
+    /// </summary>
+    public bool RightJustPressed => _rightJustPressed;
+
+    /// <summary>
+    /// True when the latest right release happened this frame.
+    /// </summary>
+    public bool RightJustReleased => _rightJustReleased;
+
+    /// <summary>
+    /// True when the latest middle press happened this frame.
+    /// </summary>
+    public bool MiddleJustPressed => _middleJustPressed;
+
+    /// <summary>
     /// Widget ID currently being inline-edited (0 if none).
     /// </summary>
     public ulong EditingId { get; private set; }
@@ -259,6 +284,16 @@ internal sealed class KitInput
     bool _rightJustPressed;
 
     /// <summary>
+    /// True when the latest right release happened this frame.
+    /// </summary>
+    bool _rightJustReleased;
+
+    /// <summary>
+    /// True when the latest middle press happened inside a kit widget this frame.
+    /// </summary>
+    bool _middleJustPressed;
+
+    /// <summary>
     /// Current animation clock passed in from <see cref="KitMotion.Time"/> (-1 before the first frame).
     /// </summary>
     float _time = -1f;
@@ -299,6 +334,8 @@ internal sealed class KitInput
         _leftJustPressed = false;
         _leftJustReleased = false;
         _rightJustPressed = false;
+        _rightJustReleased = false;
+        _middleJustPressed = false;
         ClickedId = 0;
         DoubleClickedId = 0;
         RightClickedId = 0;
@@ -382,6 +419,14 @@ internal sealed class KitInput
             return true;
         }
 
+        if (button == MouseButton.Middle)
+        {
+            MiddleDown = true;
+            _middleJustPressed = true;
+            DragOrigin = p;
+            return true;
+        }
+
         return false;
     }
 
@@ -416,7 +461,14 @@ internal sealed class KitInput
         if (button == MouseButton.Right && RightDown)
         {
             RightDown = false;
+            _rightJustReleased = true;
             return Contains(p);
+        }
+
+        if (button == MouseButton.Middle && MiddleDown)
+        {
+            MiddleDown = false;
+            return true;
         }
 
         return false;
@@ -431,6 +483,17 @@ internal sealed class KitInput
         if (!Contains(p)) return false;
         PendingWheel += steps;
         return true;
+    }
+
+    /// <summary>
+    /// Consumes and returns pending wheel steps when <see cref="Pointer"/> lies inside <paramref name="rect"/> and input is not blocked.
+    /// </summary>
+    public float ConsumeWheel(UiRect rect)
+    {
+        if (BlockedByWindow || MathF.Abs(PendingWheel) <= 0.001f || !rect.Contains(Pointer.X, Pointer.Y)) return 0f;
+        float w = PendingWheel;
+        PendingWheel = 0f;
+        return w;
     }
 
     /// <summary>
@@ -633,6 +696,16 @@ internal sealed class KitInput
     {
         _scrollOffsets.TryGetValue(id, out float offset);
         return (_scrollHoverId == id, _scrollDragId == id, offset);
+    }
+
+    /// <summary>
+    /// Sets both the current and target scroll offsets of <paramref name="id"/> immediately (used to snap logs to their newest entry).
+    /// </summary>
+    public void SetScroll(ulong id, float offset)
+    {
+        float clamped = MathF.Max(0f, offset);
+        _scrollOffsets[id] = clamped;
+        _scrollTargets[id] = clamped;
     }
 
     /// <summary>

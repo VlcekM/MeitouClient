@@ -87,9 +87,19 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly string? _fontPath;
 
     /// <summary>
+    /// Resolved path to Kenshi's display stamp/cowboy banner font (<c>MailartRubberstamp-Regular.ttf</c>); null if unavailable.
+    /// </summary>
+    readonly string? _bannerFontPath;
+
+    /// <summary>
     /// Cached <see cref="UiFont"/> instances by integer pixel height.
     /// </summary>
     readonly Dictionary<int, UiFont> _fonts = [];
+
+    /// <summary>
+    /// Cached display banner <see cref="UiFont"/> instances (<c>MailartRubberstamp-Regular.ttf</c>) by integer pixel height.
+    /// </summary>
+    readonly Dictionary<int, UiFont> _bannerFonts = [];
 
     /// <summary>
     /// Pooled frame vertex buffer (grows on demand, never reallocated on steady-state frames).
@@ -203,6 +213,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _shader = new MeitouUiShader(gpu);
         Atlas = new MeitouAtlas(gpu, resources, resolve, preloadedAtlas);
         _fontPath = resolve(UiPainter.StandardFontFile);
+        _bannerFontPath = resolve("MailartRubberstamp-Regular.ttf");
     }
 
     /// <summary>
@@ -531,6 +542,60 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws a custom GPU texture rotated clockwise by <paramref name="angleRadians"/> around the centre of <paramref name="r"/> (used for
+    /// rotated inventory item icons and the map camera arrow).
+    /// </summary>
+    public void RotatedTexture(SampledTexture texture, UiRect r, Vector4 uvBounds, float angleRadians, Vector4 tint, bool flipV = false)
+    {
+        if (_opacity <= 0.001f || r.Width <= 0f || r.Height <= 0f || tint.W <= 0.001f) return;
+
+        if (MathF.Abs(angleRadians) < 1e-5f)
+        {
+            Texture(texture, r, uvBounds, tint, flipV: flipV);
+            return;
+        }
+
+        float hw = r.Width * 0.5f;
+        float hh = r.Height * 0.5f;
+        float cx = r.X + hw + _offset.X;
+        float cy = r.Y + hh + _offset.Y;
+        float cos = MathF.Cos(angleRadians);
+        float sin = MathF.Sin(angleRadians);
+
+        Vector2 Rot(float lx, float ly) => new(cx + lx * cos - ly * sin, cy + lx * sin + ly * cos);
+        var p0 = Rot(-hw, -hh);
+        var p1 = Rot(hw, -hh);
+        var p2 = Rot(hw, hh);
+        var p3 = Rot(-hw, hh);
+
+        float minX = MathF.Min(MathF.Min(p0.X, p1.X), MathF.Min(p2.X, p3.X));
+        float minY = MathF.Min(MathF.Min(p0.Y, p1.Y), MathF.Min(p2.Y, p3.Y));
+        float maxX = MathF.Max(MathF.Max(p0.X, p1.X), MathF.Max(p2.X, p3.X));
+        float maxY = MathF.Max(MathF.Max(p0.Y, p1.Y), MathF.Max(p2.Y, p3.Y));
+        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        if (scissor.Width == 0 || scissor.Height == 0) return;
+
+        if (_opacity < 0.999f) tint.W *= _opacity;
+
+        float u0 = uvBounds.X, u1 = uvBounds.Z;
+        float v0 = flipV ? uvBounds.W : uvBounds.Y;
+        float v1 = flipV ? uvBounds.Y : uvBounds.W;
+        var parms = new Vector4(0f, 0f, MeitouUiShader.ModeSprite, 0f);
+
+        EnsureCapacity(MeitouUiShader.VertexFloats * 6);
+        int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
+
+        WriteVertex(p0.X, p0.Y, -hw, -hh, hw, hh, new(u0, v0, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p1.X, p1.Y, hw, -hh, hw, hh, new(u1, v0, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p2.X, p2.Y, hw, hh, hw, hh, new(u1, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p0.X, p0.Y, -hw, -hh, hw, hh, new(u0, v0, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p2.X, p2.Y, hw, hh, hw, hh, new(u1, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
+        WriteVertex(p3.X, p3.Y, -hw, hh, hw, hh, new(u0, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
+
+        AppendRun(texture, scissor, firstVertex, 6);
+    }
+
+    /// <summary>
     /// Draws an analytical radial gradient (used for the HUD corner vignette and portrait backdrops).
     /// </summary>
     public void RadialGradient(UiRect r, Vector4 centerColor, Vector4 edgeColor, float radius = 0f, Vector2 centerOffset = default)
@@ -655,6 +720,50 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         }
 
         return x - startX;
+    }
+
+    /// <summary>
+    /// Draws centered display text using Kenshi's western stamp banner font (<c>MailartRubberstamp-Regular.ttf</c>, falling back to the standard
+    /// UI font if absent) at <paramref name="pixelSize"/> with optional stamped drop shadow.
+    /// </summary>
+    public void DrawBannerText(string text, UiRect bounds, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool shadow = true)
+    {
+        if (string.IsNullOrEmpty(text) || colour.W <= 0.001f) return;
+
+        var (font, scale) = ResolveBannerFont(pixelSize);
+        if (font is null) return;
+
+        string shown = text.ToUpperInvariant();
+        font.CheckFallbacks();
+        font.Ensure(shown);
+
+        float width = 0f;
+        int prev = -1;
+        foreach (var rune in MyGuiText.Runes(shown))
+        {
+            int cp = rune.Value;
+            if (prev >= 0) width += font.Kern(prev, cp) * scale + letterSpacing;
+            prev = cp;
+            width += font.Lookup(cp, 0).Advance * scale;
+        }
+
+        // Fit inside bounds horizontally if localized text is wider than the banner plate.
+        float maxW = MathF.Max(10f, bounds.Width - 16f);
+        if (width > maxW && width > 0.01f)
+        {
+            float shrink = maxW / width;
+            scale *= shrink;
+            letterSpacing *= shrink;
+            width = maxW;
+        }
+
+        float startX = bounds.X + (bounds.Width - width) * 0.5f;
+        float glyphH = font.LineHeight * scale;
+        float baseline = bounds.Y + (bounds.Height - glyphH) * 0.5f + font.Baseline * scale;
+
+        if (shadow)
+            DrawBannerRun(font, shown, startX + 2f, baseline + 2.5f, scale, letterSpacing, new Vector4(0f, 0f, 0f, colour.W * 0.65f));
+        DrawBannerRun(font, shown, startX, baseline, scale, letterSpacing, colour);
     }
 
     /// <summary>
@@ -825,6 +934,65 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         var font = new UiFont(_gpu, new UiFontOptions(_fontPath, key * 64L, 72, Faithful: false, Snapped: true, Resource: null));
         _fonts[key] = font;
         return (font, exactScale);
+    }
+
+    /// <summary>
+    /// Gets or creates a cached display banner <see cref="UiFont"/> (<c>MailartRubberstamp-Regular.ttf</c>), falling back to the primary font.
+    /// </summary>
+    (UiFont? Font, float Scale) ResolveBannerFont(float pixelSize)
+    {
+        if (_bannerFontPath is null) return ResolveFont(pixelSize);
+
+        int key = Math.Clamp((int)MathF.Round(pixelSize), 20, 110);
+        float scale = pixelSize / Math.Max(key, 1);
+        if (_bannerFonts.TryGetValue(key, out var existing)) return (existing, scale);
+
+        if (_bannerFonts.Count >= 6)
+        {
+            UiFont? nearest = null;
+            int bestKey = key, bestDiff = int.MaxValue;
+            foreach (var (k, v) in _bannerFonts)
+            {
+                int diff = Math.Abs(k - key);
+                if (diff < bestDiff)
+                {
+                    bestDiff = diff;
+                    bestKey = k;
+                    nearest = v;
+                }
+            }
+
+            if (nearest is not null) return (nearest, pixelSize / Math.Max(bestKey, 1));
+        }
+
+        var font = new UiFont(_gpu, new UiFontOptions(_bannerFontPath, key * 64L, 72, Faithful: false, Snapped: false, Resource: null));
+        _bannerFonts[key] = font;
+        return (font, scale);
+    }
+
+    /// <summary>
+    /// Emits glyphs for a single <see cref="DrawBannerText"/> pass at (<paramref name="x"/>, <paramref name="baseline"/>).
+    /// </summary>
+    void DrawBannerRun(UiFont font, string text, float x, float baseline, float scale, float letterSpacing, Vector4 colour)
+    {
+        int prev = -1;
+        foreach (var rune in MyGuiText.Runes(text))
+        {
+            int cp = rune.Value;
+            if (prev >= 0) x += font.Kern(prev, cp) * scale + letterSpacing;
+            prev = cp;
+
+            var g = font.Lookup(cp, 0);
+            if (g.PixelWidth > 0)
+            {
+                float side = font.Side;
+                EmitGlyphQuad(font.Sampled, x + g.OffsetX * scale, baseline + g.OffsetY * scale,
+                    g.Width * scale, g.Height * scale,
+                    g.X / side, g.Y / side, (g.X + g.PixelWidth) / side, (g.Y + g.PixelHeight) / side, colour);
+            }
+
+            x += g.Advance * scale;
+        }
     }
 
     /// <summary>
@@ -1038,6 +1206,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         foreach (var font in _fonts.Values) font.Dispose();
         _fonts.Clear();
+        foreach (var font in _bannerFonts.Values) font.Dispose();
+        _bannerFonts.Clear();
         Atlas.Dispose();
         _shader.Dispose();
     }

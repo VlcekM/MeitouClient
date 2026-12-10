@@ -1772,6 +1772,54 @@ public sealed partial class UiPainter : IDisposable
     }
 
     /// <summary>
+    /// Resolves a named MyGUI texture (such as <c>GUI_Map.dds</c>, <c>meitou:prospect:map</c>, or a sprite sheet) to a <see cref="SampledTexture"/>
+    /// and its pixel dimensions for <see cref="MeitouUiRenderer"/>; returns null when missing.
+    /// </summary>
+    internal (SampledTexture Sampled, int Width, int Height)? TryGetTextureSampled(string textureName)
+    {
+        try
+        {
+            if (textureName.StartsWith(IconPrefix, StringComparison.Ordinal))
+            {
+                string path = textureName[IconPrefix.Length..];
+                return IconReady(path) && _textures.TryGetValue(textureName, out var iconTex)
+                    ? (iconTex.Sampled, (int)iconTex.Texture.Desc.Width, (int)iconTex.Texture.Desc.Height)
+                    : null;
+            }
+
+            var loaded = LoadTexture(textureName);
+            return (loaded.Sampled, (int)loaded.Texture.Desc.Width, (int)loaded.Texture.Desc.Height);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Resolves a named MyGUI <c>ResourceImageSet</c> entry (such as <c>Kenshi_MapMarkers</c>) to a <see cref="SampledTexture"/>, normalized UV
+    /// bounds <c>(u0, v0, u1, v1)</c>, and natural source pixel dimensions for <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    internal (SampledTexture Sampled, Vector4 Uv, float Width, float Height)? TryResolveImageSampled(
+        MyGuiResources resources, string imageSet, string group, string name)
+    {
+        var props = new Dictionary<string, string>(3, StringComparer.Ordinal)
+        {
+            ["ImageResource"] = imageSet,
+            ["ImageGroup"] = group,
+            ["ImageName"] = name,
+        };
+        if (MyGuiImages.Resolve(resources, props) is not { } img || img.Source.Width <= 0f || img.Source.Height <= 0f) return null;
+        if (TryGetTextureSampled(img.Texture) is not { Width: > 0, Height: > 0 } tex) return null;
+
+        float u0 = img.Source.X / tex.Width;
+        float v0 = img.Source.Y / tex.Height;
+        float u1 = (img.Source.X + img.Source.Width) / tex.Width;
+        float v1 = (img.Source.Y + img.Source.Height) / tex.Height;
+        return (tex.Sampled, new Vector4(u0, v0, u1, v1), img.Source.Width, img.Source.Height);
+    }
+
+    /// <summary>
     /// The <c>ImageTexture</c> name under which the image file <paramref name="path"/> is shown once <see cref="IconReady"/>.
     /// </summary>
     public static string IconTexture(string path) => IconPrefix + path;

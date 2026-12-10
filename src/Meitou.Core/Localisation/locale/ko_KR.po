@@ -7212,3 +7212,168 @@ msgstr "상점 재입고 시 모든 보관함 비우기"
 
 msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
 msgstr "상점이 재입고할 때 상점의 판매 목록으로 채워지지 않는 무기 보관함 등의 보관함을 포함해 상점의 모든 재고 보관함에서 고유 아이템을 제외한 아이템을 비웁니다. 원작에서는 이러한 보관함을 건너뛰어 판매한 아이템이 영구히 남습니다."
+
+msgid "---Active Contracts---"
+msgstr "---활성 계약---"
+
+msgid "Ally"
+msgstr "동맹"
+
+msgid "Available"
+msgstr "연구 가능"
+
+msgid "Bench L{1,num}"
+msgstr "연구대 L{1,num}"
+
+msgid "Blocked"
+msgstr "조건 부족"
+
+msgid "Blueprint"
+msgstr "설계도"
+
+msgid "Cancel research"
+msgstr "연구 취소"
+
+msgid "Completed"
+msgstr "완료"
+
+msgid "Cost"
+msgstr "비용"
+
+msgid "Crafting"
+msgstr "제작"
+
+msgid "Description"
+msgstr "설명"
+
+msgid "Done"
+msgstr "완료"
+
+msgid "Drag here to dismiss"
+msgstr "여기로 끌어 해고"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "초상화를 부대 간 드래그 | Shift로 교체 | 헤더 드래그로 순서 변경"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "드래그로 이동 | 휠로 확대/축소 | 우클릭으로 이동 명령"
+
+msgid "Drop characters here"
+msgstr "여기에 캐릭터를 놓으세요"
+
+msgid "Enemy"
+msgstr "적대"
+
+msgid "Fit"
+msgstr "맞춤"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "위의 AI 옵션에 커서를 올리면 설명이 표시됩니다."
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "항목이나 대기열에 커서를 올리면 세부 정보가 표시됩니다"
+
+msgid "Information"
+msgstr "정보"
+
+msgid "Items"
+msgstr "항목"
+
+msgid "Jump to prerequisite"
+msgstr "선행 연구로 이동"
+
+msgid "Neutral"
+msgstr "중립"
+
+msgid "No crafting stations"
+msgstr "제작대가 없습니다"
+
+msgid "No dialogue recorded yet"
+msgstr "기록된 대화가 없습니다"
+
+msgid "No factions met yet"
+msgstr "만난 세력이 없습니다"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "제작할 수 있는 아이템이 없습니다. 설계도를 구매하거나 새 항목을 연구하세요"
+
+msgid "No research available"
+msgstr "가능한 연구가 없습니다"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "예약된 연구가 없습니다. 연구 가능한 양피지 노드를 더블클릭하거나 연구 예약을 누르세요."
+
+msgid "Player"
+msgstr "플레이어"
+
+msgid "Queue"
+msgstr "대기열"
+
+msgid "Queue ({1,num})"
+msgstr "대기열 ({1,num})"
+
+msgid "Queued"
+msgstr "대기 중"
+
+msgid "Queue empty"
+msgstr "대기열 비어 있음"
+
+msgid "Queue research"
+msgstr "연구 예약"
+
+msgid "Relations"
+msgstr "관계"
+
+msgid "Repeat Queue"
+msgstr "대기열 반복"
+
+msgid "Requires blueprint"
+msgstr "설계도 필요"
+
+msgid "Select a crafting station"
+msgstr "제작대 선택"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "제작대를 선택하여 레시피를 확인하세요"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "노드를 선택하여 세부 정보를 확인하세요"
+
+msgid "Stations"
+msgstr "제작대"
+
+msgid "Status:"
+msgstr "상태:"
+
+msgid "Tier {1,num}"
+msgstr "단계 {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "단계 {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "잠금 해제"
+
+msgid "Search character or squad..."
+msgstr "캐릭터 또는 분대 검색..."
+
+msgid "No matches"
+msgstr "일치 항목 없음"
+
+msgid "1 match"
+msgstr "1개 일치"
+
+msgid "{1,num} matches"
+msgstr "{1,num}개 일치"
+
+msgid "No matching characters"
+msgstr "일치하는 캐릭터가 없습니다"
+
+msgid "Injured"
+msgstr "부상"
+
+msgid "Healthy"
+msgstr "건강"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "분대 간 초상화 드래그 | Shift+드롭으로 교체 | 더블 클릭으로 포커스"

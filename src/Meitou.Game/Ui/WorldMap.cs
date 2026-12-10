@@ -411,10 +411,98 @@ sealed class WorldMap(PlayerInterface player)
 
 
     /// <summary>
+    /// Updates the native map viewport, prepares <see cref="ModView"/>, and returns the map image bounds and zoom level for the native Meitou Map tab.
+    /// </summary>
+    internal (UiRect ImageBounds, int ZoomLevel) PrepareNativeViewport(UiRect viewport)
+    {
+        _mapViewport = viewport;
+        if (viewport.Width <= 0f || viewport.Height <= 0f)
+        {
+            ModView = null;
+            return (viewport, 0);
+        }
+
+        float ui = UiScale;
+        _mapView.MaxZoom = 1.5f * ui / MapMinScale;
+        var bounds = _mapView.ImageBounds(viewport);
+        int level = MapZoomLevel;
+        ModView = MapTabOpen ? new(bounds, viewport, level, ui) : null;
+        return (bounds, level);
+    }
+
+    /// <summary>
+    /// Builds the full list of map markers and labels for the current frame by running <see cref="AddMapContent"/>'s exact marker pipeline into a
+    /// scratch control list, keeping one authoritative rule for places, camps, outposts, squads, characters, mod markers, movement, and camera.
+    /// </summary>
+    internal List<UiControl> BuildNativeMarkers(UiRect viewport, out UiRect imageBounds)
+    {
+        var (bounds, level) = PrepareNativeViewport(viewport);
+        imageBounds = bounds;
+        var controls = new List<UiControl>(64)
+        {
+            new("MapImage", "ImageBox", bounds, "", "", "", true, new Dictionary<string, string>(), Vector4.Zero, Pickable: true, Clip: viewport),
+        };
+        if (viewport.Width <= 0f || viewport.Height <= 0f) return controls;
+
+        var snapshot = player.Session.CurrentSnapshot;
+        var players = snapshot.Characters.Where(c => c.IsPlayer).ToList();
+        var frame = new MapFrame { Controls = controls, At = 0, Bounds = bounds, Ui = UiScale, Level = level, Players = players };
+        AddPlaces(ref frame, snapshot);
+        AddModMarkers(ref frame, snapshot);
+
+        if (level > 0)
+        {
+            AddSquadMarkers(ref frame, snapshot.MapSquads);
+            AddCharacterMarkers(ref frame);
+        }
+
+        if (Stopwatch.GetTimestamp() < _movementMarkerUntil)
+        {
+            var size = GroupSize("Movement") * UiScale;
+            var at = MapScreen(ref frame, _movementMarker);
+            AddMarker(ref frame, "map-movement", "Movement", new(at.X - size.X / 2, at.Y - size.Y, size.X, size.Y), MovementColour);
+        }
+
+        AddCameraMarker(ref frame);
+        return controls;
+    }
+
+    /// <summary>
+    /// Pans the map by <paramref name="delta"/> pixels.
+    /// </summary>
+    internal void PanBy(Vector2 delta) => _mapView.Pan(_mapViewport, delta);
+
+    /// <summary>
+    /// Issues a map right-click move order at screen point <paramref name="p"/> (same logic as <see cref="MapRightUp"/>).
+    /// </summary>
+    internal void IssueMoveOrderAt(Vector2 p)
+    {
+        if (!_mapViewport.Contains(p.X, p.Y) || player.SelectedIds().Count == 0) return;
+
+        var at = MapWorld(Vector2.Clamp(_mapView.At(_mapViewport, p), Vector2.Zero, Vector2.One));
+        at.Y = MathF.Max(player.Ground(at.X, at.Z), 100);
+        player.Move(at, queued: false);
+        _movementMarker = at;
+        _movementMarkerUntil = Stopwatch.GetTimestamp() + (long)(MovementMarkerSeconds * Stopwatch.Frequency);
+    }
+
+    /// <summary>
+    /// Triggers the debug map pick callback at screen point <paramref name="p"/> when armed.
+    /// </summary>
+    internal bool TryPickAt(Vector2 p)
+    {
+        if (MapPick is not { } pick || !_mapViewport.Contains(p.X, p.Y)) return false;
+        if (!MapPickSticky) MapPick = null;
+
+        pick(MapWorld(Vector2.Clamp(_mapView.At(_mapViewport, p), Vector2.Zero, Vector2.One)));
+        return true;
+    }
+
+    /// <summary>
     /// MarkerAlly, MarkerNeutral, MarkerEnemy, MarkerPlayer and MarkerMovement of data/gui/colours/kenshi_colours.xml; PlayerSelected is the game's
     /// built-in one (not in the file).
     /// </summary>
-    static readonly Vector4 AllyColour = Rgb(0x5cb473), NeutralColour = Rgb(0xdfdfdf), EnemyColour = Rgb(0xe65139), PlayerColour = Rgb(0x8dcdff),
+    internal static readonly Vector4 AllyColour = Rgb(0x5cb473), NeutralColour = Rgb(0xdfdfdf), EnemyColour = Rgb(0xe65139), PlayerColour = Rgb(0x8dcdff),
         MovementColour = Rgb(0x79b44b), SelectedColour = new(0.652f, 0.903f, 1, 1);
 
     /// <summary>

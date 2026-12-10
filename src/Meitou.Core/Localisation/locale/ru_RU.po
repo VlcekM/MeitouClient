@@ -7218,3 +7218,168 @@ msgstr "Пополнение магазина очищает все контей
 
 msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
 msgstr "При пополнении магазина неуникальные предметы удаляются из всех складских контейнеров магазина, включая оружейные шкафы и другие контейнеры, которые его списки товаров никогда не заполняют. В оригинальной игре эти контейнеры пропускаются, поэтому проданные в них предметы остаются навсегда."
+
+msgid "---Active Contracts---"
+msgstr "---Активные контракты---"
+
+msgid "Ally"
+msgstr "Союзник"
+
+msgid "Available"
+msgstr "Доступно"
+
+msgid "Bench L{1,num}"
+msgstr "Стол ур.{1,num}"
+
+msgid "Blocked"
+msgstr "Недоступно"
+
+msgid "Blueprint"
+msgstr "Чертёж"
+
+msgid "Cancel research"
+msgstr "Отменить исследование"
+
+msgid "Completed"
+msgstr "Завершено"
+
+msgid "Cost"
+msgstr "Стоимость"
+
+msgid "Crafting"
+msgstr "Ремесло"
+
+msgid "Description"
+msgstr "Описание"
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Drag here to dismiss"
+msgstr "Перетащите сюда для увольнения"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "Перетаскивайте портреты между отрядами | Shift для обмена | Перетаскивайте заголовки для порядка"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "Перетаскивание для обзора | Колесо для масштаба | ПКМ для перемещения"
+
+msgid "Drop characters here"
+msgstr "Перетащите персонажей сюда"
+
+msgid "Enemy"
+msgstr "Враг"
+
+msgid "Fit"
+msgstr "По размеру"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "Наведите курсор на параметр ИИ выше, чтобы увидеть его описание."
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "Наведите на предмет или очередь для просмотра подробностей"
+
+msgid "Information"
+msgstr "Информация"
+
+msgid "Items"
+msgstr "Предметы"
+
+msgid "Jump to prerequisite"
+msgstr "Перейти к требованию"
+
+msgid "Neutral"
+msgstr "Нейтрал"
+
+msgid "No crafting stations"
+msgstr "Нет верстаков"
+
+msgid "No dialogue recorded yet"
+msgstr "Диалоги ещё не записаны"
+
+msgid "No factions met yet"
+msgstr "Фракции ещё не встречены"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "Нет доступных предметов. Купите чертежи или изучите новые технологии"
+
+msgid "No research available"
+msgstr "Нет доступных исследований"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "Очередь исследований пуста. Дважды нажмите на доступный узел или кнопку добавления в очередь."
+
+msgid "Player"
+msgstr "Игрок"
+
+msgid "Queue"
+msgstr "Очередь"
+
+msgid "Queue ({1,num})"
+msgstr "Очередь ({1,num})"
+
+msgid "Queued"
+msgstr "В очереди"
+
+msgid "Queue empty"
+msgstr "Очередь пуста"
+
+msgid "Queue research"
+msgstr "В очередь исследований"
+
+msgid "Relations"
+msgstr "Отношения"
+
+msgid "Repeat Queue"
+msgstr "Повторять очередь"
+
+msgid "Requires blueprint"
+msgstr "Требуется чертёж"
+
+msgid "Select a crafting station"
+msgstr "Выберите верстак"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "Выберите верстак для просмотра рецептов"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "Выберите узел для просмотра чертежа"
+
+msgid "Stations"
+msgstr "Верстаки"
+
+msgid "Status:"
+msgstr "Статус:"
+
+msgid "Tier {1,num}"
+msgstr "Уровень {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "Уровень {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "Открывает"
+
+msgid "Search character or squad..."
+msgstr "Поиск персонажа или отряда..."
+
+msgid "No matches"
+msgstr "Нет совпадений"
+
+msgid "1 match"
+msgstr "1 совпадение"
+
+msgid "{1,num} matches"
+msgstr "Совпадений: {1,num}"
+
+msgid "No matching characters"
+msgstr "Нет подходящих персонажей"
+
+msgid "Injured"
+msgstr "Ранен"
+
+msgid "Healthy"
+msgstr "Здоров"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "Перетаскивайте портреты между отрядами | Shift+отпустить для обмена | Двойной клик: фокус"

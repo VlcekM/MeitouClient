@@ -1,0 +1,537 @@
+using System.Globalization;
+using System.Numerics;
+using Meitou.Data.Ui;
+using Meitou.Game.Ui.Kit;
+
+namespace Meitou.Game.Ui.Hud;
+
+/// <summary>
+/// Native Meitou UI renderer for the Inventory &amp; Container window family (<c>inventory</c>, pinned inventories, <c>bag</c>, pinned bags,
+/// <c>limbs</c>, <c>loot</c>, <c>loot-bag</c>, <c>trader</c>, and machine/storage windows <c>storage</c>/<c>bench</c>/<c>building</c>).
+/// Renders the exact arranged <see cref="MyGuiScreenHost.LastFrame"/> geometry onto <see cref="KitCanvas"/> so the classic Kenshi slot layout,
+/// pinning, dragging, item lifting, stack splitting, rotation, right-click quick move, mod slots, and tooltips stay 100% identical while every
+/// surface uses Meitou's rust plates, worn parchment headers &amp; summary ledgers, recessed iron cell-grid wells, and forged buttons.
+/// </summary>
+internal sealed class MeitouInventoryWindows
+{
+    #region Screen Identification
+
+    /// <summary>
+    /// Returns whether <paramref name="screenId"/> belongs to the inventory/container family rendered natively by this class in Meitou UI mode.
+    /// </summary>
+    public static bool HandlesScreen(string screenId)
+    {
+        string kind = InventoryWindows.ScreenKind(screenId);
+        return kind is "inventory" or "bag" or "limbs" or "loot" or "loot-bag" or "trader" or "storage" or "bench" or "building";
+    }
+
+    #endregion
+
+    #region Entry Point
+
+    /// <summary>
+    /// Renders all open inventory and container windows from <see cref="MyGuiScreenHost.LastFrame"/> in their exact Z-order onto
+    /// <paramref name="canvas"/>; returns <see langword="true"/> if at least one window was drawn.
+    /// </summary>
+    public bool Draw(KitCanvas canvas, PlayerInterface player, float baseScale)
+    {
+        if (!player.UiVisible || player.TitleOpen || player.CharacterEditor.EditorOpen
+            || player.DialogueWindow.ConversationShown || player.Build.Active || player.HideHudForSettings)
+        {
+            return false;
+        }
+
+        var frames = player.FaithfulScreens.LastFrame;
+        if (frames.Count == 0) return false;
+
+        float prevScale = canvas.Scale;
+        canvas.Scale = baseScale;
+
+        bool drewAny = false;
+        var ptr = player.Mouse;
+        for (int i = 0; i < frames.Count; i++)
+        {
+            var frame = frames[i];
+            if (!HandlesScreen(frame.Id) || frame.Controls.Count == 0) continue;
+
+            DrawScreen(canvas, player, frame.Id, frame.Controls, ptr, baseScale);
+            drewAny = true;
+        }
+
+        canvas.Scale = prevScale;
+        return drewAny;
+    }
+
+    #endregion
+
+    #region Screen Rendering
+
+    /// <summary>
+    /// Renders one arranged inventory/container screen from its <paramref name="controls"/> using <see cref="KitCanvas"/>.
+    /// </summary>
+    static void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr, float s)
+    {
+        var win = controls.FirstOrDefault(c => c.Type == "Window");
+        if (win is null) return;
+
+        var winR = win.Bounds;
+        var captionCtrl = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("TemplatePart") == "Caption");
+        var clientCtrl = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("TemplatePart") == "Client");
+
+        // 1. Unified Meitou rust plate for the entire window, with the worn-parchment header folded inside its top band.
+        float captionH = captionCtrl is not null && captionCtrl.Bounds.Height > 8f
+            ? captionCtrl.Bounds.Height
+            : clientCtrl is not null ? MathF.Max(24f * s, clientCtrl.Bounds.Y - winR.Y) : 28f * s;
+
+        float inset = 4f * s;
+        var headR = new UiRect(winR.X + inset, winR.Y + inset, MathF.Max(20f, winR.Width - inset * 2f), MathF.Max(20f * s, captionH - inset));
+
+        canvas.Plate(winR, 6f, tileOffset: new Vector2(winR.X * 0.25f, winR.Y * 0.25f));
+        DrawParchmentHeader(canvas, win, captionCtrl, headR, controls, ptr, s);
+
+        // Track drawn parchment card bounds (such as datapanel summary / money box) so text inside them uses crisp dark ink.
+        var paperRects = new List<UiRect>(4);
+        var painter = player.UiPainter;
+        bool mouseDown = canvas.Input.LeftDown;
+
+        for (int i = 0; i < controls.Count; i++)
+        {
+            var c = controls[i];
+            if (c.Type == "Window" || IsWindowChrome(c)) continue;
+            if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+
+            // Clip to the control's clip rect when set
+            bool pushedClip = false;
+            if (c.Clip is { Width: > 0f, Height: > 0f } clip)
+            {
+                canvas.Renderer.PushClip(clip);
+                pushedClip = true;
+            }
+
+            if (IsParchmentSurface(c))
+            {
+                canvas.PaperCard(c.Bounds, 4f, dropShadow: false);
+                paperRects.Add(c.Bounds);
+                if (!string.IsNullOrEmpty(c.Caption))
+                    DrawAlignedText(canvas, c, paperInk: true, s);
+            }
+            else if (IsInventorySlot(c))
+            {
+                DrawInventorySlot(canvas, c, s);
+            }
+            else if (IsItemBackground(c))
+            {
+                bool hovered = c.Bounds.Contains(ptr.X, ptr.Y);
+                var bg = hovered ? UiTokens.Rgba(34, 29, 24, 0.78f) : UiTokens.Rgba(12, 10, 9, 0.64f);
+                var rim = hovered ? canvas.Tokens.BrassLight with { W = 0.45f } : canvas.Tokens.Main with { W = 0.16f };
+                canvas.Renderer.Rect(c.Bounds, bg, 2f * s, rim, 1f);
+            }
+            else if (IsItemIcon(c))
+            {
+                DrawItemIcon(canvas, painter, c);
+            }
+            else if (c.Name.EndsWith("-charge-track", StringComparison.Ordinal))
+            {
+                canvas.Renderer.Rect(c.Bounds, UiTokens.Rgba(8, 6, 5, 0.90f), 1f);
+            }
+            else if (c.Name.EndsWith("-charge", StringComparison.Ordinal))
+            {
+                canvas.Renderer.Rect(c.Bounds, canvas.Tokens.Good, 1f);
+            }
+            else if (IsProgressBar(c))
+            {
+                DrawProgressBarControl(canvas, c, s);
+            }
+            else if (IsScrollPart(c))
+            {
+                DrawScrollPart(canvas, c, ptr, s);
+            }
+            else if (c.Type == "Button")
+            {
+                DrawForgedControlButton(canvas, c, ptr, mouseDown, s);
+            }
+            else if (c.Type is "TextBox" or "EditBox" && !string.IsNullOrEmpty(c.Caption))
+            {
+                bool onPaper = InsideAny(paperRects, c.Bounds);
+                DrawAlignedText(canvas, c, paperInk: onPaper, s);
+            }
+            else if (c.Type == "Widget" && c.Background.W > 0.01f && string.IsNullOrEmpty(c.Skin))
+            {
+                canvas.Renderer.Rect(c.Bounds, c.Background, 2f * s);
+            }
+
+            if (pushedClip) canvas.Renderer.PopClip();
+        }
+
+        _ = screenId;
+    }
+
+    /// <summary>
+    /// Draws the worn-parchment window caption strip with dark ink title and forged Close / Pin caption buttons at their exact layout rects.
+    /// </summary>
+    static void DrawParchmentHeader(KitCanvas canvas, UiControl win, UiControl? captionCtrl, UiRect headR, IReadOnlyList<UiControl> controls,
+        Vector2 ptr, float s)
+    {
+        canvas.PaperCard(headR, 3f, dropShadow: false);
+
+        float rightLimit = headR.X + headR.Width - 8f * s;
+        for (int i = 0; i < controls.Count; i++)
+        {
+            var c = controls[i];
+            bool isClose = c.Action.StartsWith("mygui:close", StringComparison.Ordinal);
+            bool isPin = c.Action.StartsWith("mygui:pin", StringComparison.Ordinal);
+            if (!isClose && !isPin) continue;
+
+            rightLimit = MathF.Min(rightLimit, c.Bounds.X - 6f * s);
+            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+            bool pinned = isPin && c.Properties.GetValueOrDefault("StateSelected") == "true";
+            DrawMiniForgedButton(canvas, c.Bounds, isClose ? "x" : "", isPin: isPin, selected: pinned, hovered: hov, danger: false, s);
+        }
+
+        string rawTitle = !string.IsNullOrEmpty(captionCtrl?.Caption) ? captionCtrl.Caption : win.Caption;
+        float padX = 11f * s;
+        float availW = MathF.Max(20f, rightLimit - (headR.X + padX));
+        float px = Math.Clamp(headR.Height * 0.48f, 12f * s, 16f * s);
+        string title = canvas.Renderer.FitText(rawTitle, availW, px, 0.5f * s, uppercase: true);
+        float ty = headR.Y + (headR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(title, headR.X + padX, ty, px, canvas.Tokens.Secondary, 0.5f * s);
+    }
+
+    /// <summary>
+    /// Draws a recessed iron equipment slot or inventory grid well with crisp cell subdivisions and disabled crimson hatching when closed.
+    /// </summary>
+    static void DrawInventorySlot(KitCanvas canvas, UiControl c, float s)
+    {
+        var r = c.Bounds;
+        bool disabled = string.Equals(c.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase);
+
+        canvas.Well(r, 3f);
+
+        // Draw crisp cell grid lines when TileSize is present (every equipment slot, main grid, bag grid, limbs, trader, storage).
+        if (TryParseTileSize(c.Properties, out float cw, out float ch) && cw >= 6f && ch >= 6f)
+        {
+            var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.22f } : canvas.Tokens.Main with { W = 0.13f };
+            float lineW = MathF.Max(1f, MathF.Round(0.8f * s));
+            int cols = Math.Min(64, (int)MathF.Round(r.Width / cw));
+            int rows = Math.Min(128, (int)MathF.Round(r.Height / ch));
+
+            for (int col = 1; col < cols; col++)
+            {
+                float x = MathF.Round(r.X + col * cw);
+                if (x > r.X && x < r.X + r.Width)
+                    canvas.Renderer.Rect(new UiRect(x, r.Y + 1f, lineW, r.Height - 2f), gridCol);
+            }
+
+            for (int row = 1; row < rows; row++)
+            {
+                float y = MathF.Round(r.Y + row * ch);
+                if (y > r.Y && y < r.Y + r.Height)
+                    canvas.Renderer.Rect(new UiRect(r.X + 1f, y, r.Width - 2f, lineW), gridCol);
+            }
+        }
+
+        if (disabled)
+        {
+            canvas.Renderer.Rect(r, UiTokens.Rgba(102, 28, 22, 0.44f), 3f * s, canvas.Tokens.BadBright with { W = 0.55f }, 1f);
+            // Subtle X mark across disabled slots so closed race slots / intact limbs read immediately.
+            var xCol = canvas.Tokens.BadBright with { W = 0.32f };
+            canvas.Renderer.Line(new Vector2(r.X + 4f, r.Y + 4f), new Vector2(r.X + r.Width - 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
+            canvas.Renderer.Line(new Vector2(r.X + r.Width - 4f, r.Y + 4f), new Vector2(r.X + 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
+        }
+    }
+
+    /// <summary>
+    /// Draws a single item icon (supporting file icons, 3D rendered icons with <c>ImageFlipV</c>, and 90-degree rotated grid items).
+    /// </summary>
+    static void DrawItemIcon(KitCanvas canvas, Rendering.Ui.UiPainter? painter, UiControl c)
+    {
+        if (painter is null || !c.Properties.TryGetValue("ImageTexture", out string? texName)) return;
+        if (painter.TryGetTextureSampled(texName) is not { } tex) return;
+
+        bool flipV = string.Equals(c.Properties.GetValueOrDefault("ImageFlipV"), "true", StringComparison.OrdinalIgnoreCase);
+        float angle = c.Properties.TryGetValue("ImageAngle", out string? rawAngle)
+            && float.TryParse(rawAngle, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed)
+            ? parsed
+            : 0f;
+
+        canvas.Renderer.RotatedTexture(tex.Sampled, c.Bounds, new Vector4(0f, 0f, 1f, 1f), angle, Vector4.One, flipV);
+    }
+
+    /// <summary>
+    /// Draws a forged 9-slice button for inventory/container controls (<c>OPEN BAG</c>, <c>LIMBS</c>, <c>ARRANGE</c>, <c>RESEARCH</c>,
+    /// <c>QUEUE...</c>).
+    /// </summary>
+    static void DrawForgedControlButton(KitCanvas canvas, UiControl c, Vector2 ptr, bool mouseDown, float s)
+    {
+        bool disabled = !c.Enabled;
+        bool hovered = !disabled && c.Bounds.Contains(ptr.X, ptr.Y);
+        bool pressed = hovered && mouseDown;
+        bool selected = c.Properties.GetValueOrDefault("StateSelected") == "true" || c.Properties.GetValueOrDefault("Checked") == "true";
+
+        var drawR = pressed ? c.Bounds with { Y = c.Bounds.Y + 1f * s } : c.Bounds;
+        float rad = canvas.Tokens.RadiusButton * s;
+        float bright = disabled ? 0.46f : pressed || selected ? 0.88f : hovered ? 0.92f : 0.76f;
+        var tint = new Vector4(bright, bright, bright, disabled ? 0.55f : 1f);
+        var rim = selected || pressed
+            ? canvas.Tokens.PaperLight with { W = 0.34f }
+            : hovered ? canvas.Tokens.PaperLight with { W = 0.28f } : canvas.Tokens.Main with { W = 0.18f };
+
+        var atlas = canvas.Renderer.Atlas;
+        var skin = pressed || selected ? atlas.ButtonPressed : atlas.ButtonRaised;
+        if (atlas.HasAtlas && skin.Valid)
+            canvas.Renderer.NineSlice(skin, drawR, 6f * s, 6f * s, rad, tint, rim, 1f, pressed ? 0f : 0.08f);
+        else
+            canvas.Renderer.Rect(drawR, canvas.Tokens.Plate with { W = disabled ? 0.55f : 0.94f }, rad, rim, 1f, 0.08f);
+
+        if (!string.IsNullOrEmpty(c.Caption))
+        {
+            var textCol = disabled ? canvas.Tokens.GreyedBright with { W = 0.55f }
+                : hovered || selected ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+            float px = Math.Clamp(drawR.Height * 0.44f, 10.5f * s, 13f * s);
+            string fitted = canvas.Renderer.FitText(c.Caption, MathF.Max(8f, drawR.Width - 8f * s), px, 0.5f * s, uppercase: true);
+            canvas.DrawCenteredText(fitted, drawR, px, textCol, 0.5f * s);
+        }
+    }
+
+    /// <summary>
+    /// Draws a small forged caption button (Close <c>x</c> or a geometric push-pin tack icon).
+    /// </summary>
+    static void DrawMiniForgedButton(KitCanvas canvas, UiRect r, string glyph, bool isPin, bool selected, bool hovered, bool danger, float s)
+    {
+        float rad = 3f * s;
+        float bright = selected ? 0.94f : hovered ? 0.94f : 0.78f;
+        var tint = danger ? new Vector4(bright * 1.05f, bright * 0.82f, bright * 0.80f, 1f) : new Vector4(bright, bright, bright, 1f);
+        var rim = selected ? canvas.Tokens.BrassLight with { W = 0.75f }
+            : hovered ? canvas.Tokens.PaperLight with { W = 0.36f } : canvas.Tokens.Main with { W = 0.20f };
+
+        var atlas = canvas.Renderer.Atlas;
+        var skin = selected ? atlas.ButtonPressed : atlas.ButtonRaised;
+        if (atlas.HasAtlas && skin.Valid)
+            canvas.Renderer.NineSlice(skin, r, 5f * s, 5f * s, rad, tint, rim, 1f, selected ? 0f : 0.08f);
+        else
+            canvas.Renderer.Rect(r, canvas.Tokens.Plate, rad, rim, 1f);
+
+        if (isPin)
+        {
+            var ink = selected ? canvas.Tokens.BrassLight : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+            float cx = r.X + r.Width * 0.5f;
+            float cy = r.Y + r.Height * 0.5f;
+            float headW = MathF.Round(7f * s), headH = MathF.Round(3.5f * s);
+            float barW = MathF.Round(9f * s), barH = MathF.Round(2f * s);
+            float stemW = MathF.Max(1.5f, MathF.Round(2f * s)), stemH = MathF.Round(5f * s);
+            canvas.Renderer.Rect(new UiRect(cx - headW * 0.5f, cy - 5.5f * s, headW, headH), ink, 1f * s);
+            canvas.Renderer.Rect(new UiRect(cx - barW * 0.5f, cy - 1.5f * s, barW, barH), ink, 0.5f * s);
+            canvas.Renderer.Rect(new UiRect(cx - stemW * 0.5f, cy + 0.5f * s, stemW, stemH), ink);
+            return;
+        }
+
+        float px = Math.Clamp(r.Height * 0.52f, 10f * s, 12.5f * s);
+        canvas.DrawCenteredText(glyph, r, px, selected || hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+    }
+
+    /// <summary>
+    /// Draws a progress or life bar widget (used on crafting/production building windows).
+    /// </summary>
+    static void DrawProgressBarControl(KitCanvas canvas, UiControl c, float s)
+    {
+        var atlas = canvas.Renderer.Atlas;
+        if (c.Skin.Contains("Empty", StringComparison.OrdinalIgnoreCase))
+        {
+            canvas.Well(c.Bounds, 2f);
+        }
+        else if (atlas.HasAtlas && atlas.BarLife.Valid)
+        {
+            canvas.Renderer.Sprite(atlas.BarLife, c.Bounds, Vector4.One, 1.5f * s);
+        }
+        else
+        {
+            canvas.Renderer.Rect(c.Bounds, canvas.Tokens.Good, 1.5f * s);
+        }
+    }
+
+    /// <summary>
+    /// Draws a scrollbar track or thumb (such as the Trader stock scroll view) in Meitou's forged style.
+    /// </summary>
+    static void DrawScrollPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    {
+        string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
+        if (part == "Track" || c.Name.EndsWith("-thumb", StringComparison.Ordinal))
+        {
+            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+            float pad = 2f * s;
+            var thumbR = new UiRect(c.Bounds.X + pad, c.Bounds.Y + 1f, MathF.Max(4f, c.Bounds.Width - pad * 2f), MathF.Max(12f, c.Bounds.Height - 2f));
+            var col = hov ? canvas.Tokens.PaperLight with { W = 0.85f } : canvas.Tokens.PlateRim with { W = 0.65f };
+            canvas.Renderer.Rect(thumbR, col, thumbR.Width * 0.5f);
+        }
+        else if (part == "TrackPlace" || c.Name.EndsWith("-track", StringComparison.Ordinal))
+        {
+            float pad = 3f * s;
+            var trackR = new UiRect(c.Bounds.X + pad, c.Bounds.Y, MathF.Max(3f, c.Bounds.Width - pad * 2f), c.Bounds.Height);
+            canvas.Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.55f), trackR.Width * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// Draws aligned text from a <see cref="UiControl"/>, choosing crisp dark parchment ink inside parchment cards, bright bone/brass ink for
+    /// section captions on rust plates, and shadowed white ink for item stack quantities.
+    /// </summary>
+    static void DrawAlignedText(KitCanvas canvas, UiControl c, bool paperInk, float s)
+    {
+        var (plain, inlineHex) = MeitouPanelHelpers.StripMyGuiTags(c.Caption);
+        if (string.IsNullOrWhiteSpace(plain)) return;
+
+        bool isItemOverlay = c.Properties.ContainsKey(TooltipRuntime.ItemTipKey);
+        string align = c.Properties.GetValueOrDefault("TextAlign") ?? "Left Top";
+
+        Vector4 col;
+        if (isItemOverlay)
+        {
+            col = Vector4.One;
+        }
+        else if (paperInk)
+        {
+            string? propCol = inlineHex ?? c.Properties.GetValueOrDefault("TextColour");
+            col = propCol is not null ? MeitouPanelHelpers.PaperInkFor(canvas.Tokens, propCol)
+                : c.TextColour is { W: > 0.01f } tc ? ResolveDarkerPaperInk(canvas.Tokens, tc)
+                : canvas.Tokens.Secondary;
+        }
+        else
+        {
+            string? propCol = inlineHex ?? c.Properties.GetValueOrDefault("TextColour");
+            bool isSlotLabel = c.Name.StartsWith("lb", StringComparison.Ordinal) || c.Name.EndsWith("Title", StringComparison.Ordinal)
+                || c.Name.EndsWith("Label", StringComparison.Ordinal) || c.Name == "MainSectionName";
+            col = isSlotLabel ? canvas.Tokens.BrassLight
+                : propCol is not null ? MeitouPanelHelpers.DarkInkFor(canvas.Tokens, propCol)
+                : canvas.Tokens.Main;
+        }
+
+        float basePx = isItemOverlay ? 11.5f * s : paperInk ? 12f * s : 11.5f * s;
+        if (c.Bounds.Height > 0f && !isItemOverlay)
+            basePx = MathF.Min(basePx, MathF.Max(9.5f * s, c.Bounds.Height * 0.72f));
+
+        float pad = isItemOverlay ? 3f * s : 2f * s;
+        float maxW = MathF.Max(8f, c.Bounds.Width - pad * 2f);
+        string fitted = canvas.Renderer.FitText(plain, maxW, basePx);
+        float textW = canvas.Renderer.MeasureText(fitted, basePx);
+        float textH = canvas.Renderer.LineHeight(basePx);
+
+        float x = align.Contains("Right", StringComparison.OrdinalIgnoreCase)
+            ? c.Bounds.X + c.Bounds.Width - pad - textW
+            : align.Contains("HCenter", StringComparison.OrdinalIgnoreCase) || align.Equals("Center", StringComparison.OrdinalIgnoreCase)
+                ? c.Bounds.X + (c.Bounds.Width - textW) * 0.5f
+                : c.Bounds.X + pad;
+
+        float y = align.Contains("Bottom", StringComparison.OrdinalIgnoreCase)
+            ? c.Bounds.Y + c.Bounds.Height - pad - textH
+            : align.Contains("Top", StringComparison.OrdinalIgnoreCase) && !align.Contains("VCenter", StringComparison.OrdinalIgnoreCase)
+                ? c.Bounds.Y + pad
+                : c.Bounds.Y + (c.Bounds.Height - textH) * 0.5f;
+
+        if (isItemOverlay)
+            canvas.Renderer.DrawText(fitted, x + 1f, y + 1f, basePx, new Vector4(0f, 0f, 0f, 0.90f));
+
+        canvas.Renderer.DrawText(fitted, x, y, basePx, col);
+    }
+
+    #endregion
+
+    #region Predicates & Helpers
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is part of the MyGUI window frame/caption chrome replaced by our native plate &amp; parchment header.
+    /// </summary>
+    static bool IsWindowChrome(UiControl c)
+    {
+        if (c.Action.StartsWith("mygui:close", StringComparison.Ordinal) || c.Action.StartsWith("mygui:pin", StringComparison.Ordinal))
+            return true;
+
+        string owner = c.Properties.GetValueOrDefault("TemplateOwner") ?? "";
+        string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
+        if (string.Equals(owner, "root", StringComparison.OrdinalIgnoreCase) && part is not ("Track" or "TrackPlace")) return true;
+        if (c.Skin.Contains("Window", StringComparison.Ordinal) && c.Type == "Widget") return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a Kenshi parchment panel/text-box skin that should render as a worn <see cref="KitCanvas.PaperCard"/>.
+    /// </summary>
+    static bool IsParchmentSurface(UiControl c) =>
+        c.Skin is "Kenshi_GenericTextBoxSkin" or "Kenshi_GenericTextBoxFlatSkin" or "Kenshi_GenericTextBoxFlat"
+            or "Kenshi_GenericTextBoxFlatSmall";
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is an equipment slot or item grid widget.
+    /// </summary>
+    static bool IsInventorySlot(UiControl c) =>
+        c.Skin.Contains("InventorySlot", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is an item cell background quad.
+    /// </summary>
+    static bool IsItemBackground(UiControl c) =>
+        c.Name.EndsWith("-background", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is an item cell icon quad.
+    /// </summary>
+    static bool IsItemIcon(UiControl c) =>
+        c.Type == "ImageBox" && c.Name.EndsWith("-icon", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a progress or life bar widget.
+    /// </summary>
+    static bool IsProgressBar(UiControl c) =>
+        c.Skin.Contains("LifeBar", StringComparison.Ordinal) || c.Skin.Contains("ProgressBar", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is part of a scroll view or scroll bar.
+    /// </summary>
+    static bool IsScrollPart(UiControl c)
+    {
+        string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
+        return part is "Track" or "TrackPlace" or "FirstPart" or "SecondPart" or "Start"
+            || string.Equals(part, "end", StringComparison.OrdinalIgnoreCase)
+            || c.Name.EndsWith("-thumb", StringComparison.Ordinal)
+            || c.Name.EndsWith("-track", StringComparison.Ordinal)
+            || c.Skin.Contains("scroll", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Whether the center of <paramref name="bounds"/> lies inside any rectangle in <paramref name="rects"/>.
+    /// </summary>
+    static bool InsideAny(List<UiRect> rects, UiRect bounds)
+    {
+        float cx = bounds.X + bounds.Width * 0.5f;
+        float cy = bounds.Y + bounds.Height * 0.5f;
+        for (int i = 0; i < rects.Count; i++)
+            if (rects[i].Contains(cx, cy)) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Parses a space-separated <c>TileSize</c> property (<c>cellW cellH</c>).
+    /// </summary>
+    static bool TryParseTileSize(IReadOnlyDictionary<string, string> props, out float w, out float h)
+    {
+        w = 0f;
+        h = 0f;
+        if (!props.TryGetValue("TileSize", out string? raw)) return false;
+        var parts = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2
+            && float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out w)
+            && float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out h);
+    }
+
+    /// <summary>
+    /// Ensures a parsed RGBA vector remains legible as dark ink on worn parchment.
+    /// </summary>
+    static Vector4 ResolveDarkerPaperInk(UiTokens tokens, Vector4 c)
+    {
+        float luma = c.X * 0.299f + c.Y * 0.587f + c.Z * 0.114f;
+        if (luma > 0.55f) return tokens.Secondary;
+        return c;
+    }
+
+    #endregion
+}

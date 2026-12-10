@@ -43,7 +43,38 @@ sealed class ProspectingPanel(PlayerInterface player)
     /// <summary>
     /// The texture name of the results' map.
     /// </summary>
-    const string ProspectMapTexture = "meitou:prospect:map";
+    internal const string ProspectMapTexture = "meitou:prospect:map";
+
+    /// <summary>
+    /// The latest prospecting report shown by the window (null for none).
+    /// </summary>
+    internal ProspectReport? Report => _prospectReport;
+
+    /// <summary>
+    /// The selected resource row index whose heatmap is rendered on the prospecting map.
+    /// </summary>
+    internal int SelectedRow
+    {
+        get => _prospectRow;
+        set => _prospectRow = value;
+    }
+
+    /// <summary>
+    /// Ensures the prospecting heatmap texture is generated and uploaded on <see cref="PlayerInterface.UiPainter"/> for the current report and row.
+    /// </summary>
+    internal bool EnsureMapTexture()
+    {
+        if (_prospectReport is not { Map: { } map } r || player.UiPainter is not { } painter) return false;
+
+        long drawn = r.Serial * 8 + _prospectRow;
+        if (drawn != _prospectMapDrawn || !painter.HasTexture(ProspectMapTexture))
+        {
+            painter.SetImage(ProspectMapTexture, DrawProspectMap(map, _prospectRow), srgb: false);
+            _prospectMapDrawn = drawn;
+        }
+
+        return true;
+    }
 
     #endregion
 
