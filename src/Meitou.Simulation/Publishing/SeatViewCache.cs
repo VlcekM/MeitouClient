@@ -7,7 +7,7 @@ namespace Meitou.Simulation.Publishing;
 /// The seat views of a world as its publish shows them (<see cref="WorldSnapshot.Viewer"/>): one for each seat, made again each publish and kept
 /// as the same object while nothing in it changes.
 /// </summary>
-internal sealed class SeatViewCache
+internal sealed class SeatViewCache(World world)
 {
     /// <summary>
     /// The views as last published, by <see cref="PlayerSeat.Id"/>.
@@ -21,9 +21,12 @@ internal sealed class SeatViewCache
     {
         var seat = viewer.Seat;
         string factionId = population?.Relations.FactionOf(seat.Faction.Index)?.Id ?? "";
-        var fresh = SeatView.Of(seat, factionId);
-        if (_views.TryGetValue(seat.Id, out var kept) && kept == fresh) return kept;
+        var fresh = SeatView.Of(seat, factionId, world.Players);
+        if (!_views.TryGetValue(seat.Id, out var kept)) return _views[seat.Id] = fresh;
 
-        return _views[seat.Id] = fresh;
+        // The invitations are a list, so a made-again list equal to the kept one is the kept one for the record's comparison.
+        if (kept.Invites.SequenceEqual(fresh.Invites)) fresh = fresh with { Invites = kept.Invites };
+
+        return kept == fresh ? kept : _views[seat.Id] = fresh;
     }
 }

@@ -18,7 +18,7 @@ as the member's default). An overlay lists only the characters (and the views) w
 the default, the note says so (`Activity`, `IsTrader`). `CharacterSnapshot.CloneNeutral` is the one place that resets a snapshot's non-public
 members to neutral; the fills that follow write every non-public member again.
 
-Counts: `CharacterSnapshot` 117 members (Public 78, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 96 (Public 53, Faction 18, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
+Counts: `CharacterSnapshot` 117 members (Public 78, Faction 2, Seat 34, Derived 2, Host 1); `WorldSnapshot` 97 (Public 54, Faction 18, Seat 24, Derived 0, Host 1), `Tick` and `Characters` included. Every member is
 classified.
 
 **Verified** by a headless server world loaded from a mid-game save with 7 seats (the host's and 6 clan seats; a selection on every seat, a pointed NPC,
@@ -278,6 +278,7 @@ request are seat 0's only.
 | `Rules` | Public | `WorldRules`: the seed, the 28 `WorldSwitch` flags (the Fixes and gameplay pages), `Luckyren`, `StorageLevelsApply`, `GroundItems.Limit` and a copy of the population's `BodyOptions` (size limits, damage multiplier, experience rates) | the same object while unchanged |
 | `RulesRevision` | Public | counts the changes of `Rules` |  |
 | `HumanFactions` | Public | every human faction (`PlayerRoster.Factions`): index, string id, the name its players gave it, whether it is a clan | compared with the last list without building one; the same list while unchanged |
+| `Players` | Public | the session's seats: seat number, faction index, player id, whether nobody holds it (`SeatListing`); the faction window's clan section lists them | compared with the last list without building one; the same list while unchanged |
 | `Treaties` | Public | `FactionRelations.Treaties` |  |
 | `FactionDirectory` | Public | every faction of the world's faction list by its place: record id, name, whether it is a pseudo faction (`FactionEntry`); what a replica, which has no `PopData`, names factions by | cached by the relations instance and `FactionRelations.Total`; the same list while unchanged |
 | `Sites` | Public | the placed towns by site index: id, name, position, secret (`SiteView`); with `Towns` (the viewer's knowledge by the same index) what a replica's `towns` and map name towns by | made with `LevelViews`, again with the level data |
@@ -295,7 +296,7 @@ request are seat 0's only.
 | `NavShapes` | Public | `World.NavShapes`: the mods' navmesh shapes (`ModNavigationHost`, set by the host with the mod registry) | empty without mods that place shapes |
 | `NavShapesRevision` | Public | `INavShapeSource.Revision` |  |
 | `ModExtras` | Public | `Extras` as bytes through the codecs the mods registered (`ModSnapshotExtras.Encode`, docs/modding.md "Networked snapshot extras") | made by a server's world only (`WorldSettings.Server`); empty in a single player's |
-| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
+| `Viewer` | Seat | `SeatView`: seat id, faction index, id and shown name, `Exists`, money, creation state and races, `InstantMove` and the other debug switches, `Mode` (`PlayerMode`) and `Invites` (the clan invitations the seat gave or holds, `ClanInvite`) | neutral `SeatView.None` (faction -1, no game). The faction's money and switches travel with the seat's overlay; the same object while unchanged |
 | `ArrivalResult` | Seat | `DialogueSystem.ArrivalResult`: the serial of the arrival banter's last try and whether the host forgets the group | the system keeps one result for the world; neutral null (`ArrivalForget(serial)` answers as `World.ArrivalForget`) |
 | `PointedVerbs` | Seat | `World.VerbFactsOf(selection's last member by slot, pointed NPC)`, asked once in `ViewerFactsOf` | neutral null; `VerbFactsOf(target)` answers for the pointed character only |
 | `Standings` | Faction | the faction's `FactionRelations` row to every faction of the table: value, ally, hostile | neutral empty; rebuilt when `FactionRelations.Changes` moves, the same list while its values are unchanged |
@@ -397,16 +398,16 @@ is `[WireIgnore]`); `TryDecode(reader, seat, out command, out error)` reads one 
 the reason for anything that is not a command (no exception escapes). A key of 0 is a mod's command: a length and the bytes `ModCommands.Encode` makes, read by `ModCommands.TryDecode`
 with the same seat rule. Every built-in codec, and the codecs the hand-written ones use, is built when `CommandWire` first loads (a type that cannot be built fails there, naming the member), so none is built on an I/O thread. A command goes through `CommandWire`, not `WireCodecs.For<SimCommand>()` (the base is not registered).
 
-**Keys** (`CommandTable`, written out so a key never moves): 191 built-in command types; keys are append-only. The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
+**Keys** (`CommandTable`, written out so a key never moves): 196 built-in command types; keys are append-only. The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
 `SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 117 (1 byte), the rest 128 to 201
-(2 bytes). `SetTimeScale` took 118; new seat commands take 119 to 127, then 202 on.
+(2 bytes). `SetTimeScale` took 118; new seat commands take 124 to 127, then 202 on.
 
 **Who may send what** (`CommandAccess`; a remote seat is only taken for `Seat`; every type is encodable whatever its access):
 
 | Access | Types | Why not from a remote seat |
 |---|---|---|
-| `Seat` (117) | orders, selection, inspection, squads, inventory, trade, dialogue, building, production, the character editor | sent from a player's interface |
-| `Host` (5) | `SeatJoinCommand`, `PlayerModeCommand`, `TreatyCommand`, `FoundClanCommand`, `FinishCreation` | the host's session commands: `SessionCommands` refuses another seat's; clans have no id or count limits; creation is the new game's |
+| `Seat` (122) | orders, selection, inspection, squads, inventory, trade, dialogue, building, production, the character editor | sent from a player's interface |
+| `Host` (5) | `SeatJoinCommand`, `PlayerModeCommand`, `TreatyCommand`, `FoundClanCommand`, `FinishCreation` | the host's session commands: `SessionCommands` refuses another seat's; `FoundClanCommand` names its clan id (no id or count limits), a seat founds its own with `ClanFoundCommand`; creation is the new game's |
 | `Debug` (39) | every `Debug*` command (also the ones that are `HeldCommand` or plain `SimCommand`) | cheats; their handlers check no seat |
 | `Server` (13) | `DialogueEvent`, `OpenTradeNow`, `ChangeAi`, `StartContract`, `EndContract`, `VisitTown`, `SetSquadPackages`, `RepathCommand`, the five `Script*` | deferred by the simulation's own systems; no interface sends them; their handlers check no seat |
 | `Mod` (14) | `SetSquad*` (autonomy, conduct, home, work, uncounted, options, purse, dormant, shop), `SquadFormationSlots`, the four map and terrain patch commands | the code-mod API, sent from the world's own process |
@@ -431,6 +432,13 @@ Game assemblies.
 4. **Tick clamp**: the command's tick is clamped to the world's current tick and `MaxTicksAhead` = 10 ticks (a third of a second at 30 ticks a second) after it. A tick at or before the world's is
    due at the next tick (`CommandQueue.TakeDue` takes every command at or before it), and in the paused interface step at once (it takes those at or before the world's tick: clamping up
    to the next tick would hold a paused world's commands back), so the world's tick is the earliest that changes nothing about when it applies and records it truthfully.
+
+**Clan commands** (`ClanFoundCommand` 119, `ClanInviteCommand` 120, `ClanAcceptCommand` 121, `ClanDeclineCommand` 122, `ClanLeaveCommand` 123, all `Seat`; applied by
+`ClanMembership` in the population's inputs, docs/simulation.md "Players"): the guards drop characters the seat does not own from `Characters` and refuse a list that names some and none is
+the seat's, a list over 64, and a name or player id over 64 characters. The mode and the seat are not guards, since a refusal there has to tell the player why: in `SharedCoop` every one of them is
+taken and answered with a message posted to the seat's faction ("Clans are only available while every player has a faction of their own."), the host's seat (0) cannot found, accept or leave
+("The host's seat keeps its faction.": it may invite), and Accept without an invitation, a name another faction has, no character to found with and Leave alone in a faction are answered likewise.
+A seat that moves is put on a faction the hub's `Refresh` notices (the client's overlays start over: `NeedsResync`).
 
 Remaining trust, as the handlers stand (the gate does not cover it): `EditCharacter.Paid` is taken as sent (a surgeon's dialogue takes the money before the editor opens, and the server has no record of it);
 `Kind = Recruit` remakes a character of the seat's with no cost; a site that `ProductionSystem.Site` finds somewhere other than `world.Buildings` (a seat, a natural resource, a town's dummy or work site) is
@@ -557,6 +565,11 @@ standings when there is no `PopData` (`PlayerInterfaceServices.ReplicaFactionRow
 **Control channel on a replica**: `observe` (also `--brief`), `money` (read; a delta is refused: the cheat is the host's), `seats` (the own seat, `humanFactions`, `treaties`), `towns`
 (outposts and sites with the viewer's knowledge), `doors` (the snapshot's door states), `ground-items` (the snapshot's loose items) and `dialogue` answer from the snapshot; a command that needs the
 world answers "this session has no world: it is a replica's".
+**Verified** (2026-12, server `--server --listen` on the fixture mid-game save, replicas `--connect` for players `alice` and `bob`, driven through their channels so the commands go over the wire and the gate; read back on the
+server's `seats`): in `SharedCoop` `clan-found` is refused (no seat moved); after `seat-mode clans` alice founds a clan with two characters (her seat is on the new faction, her selection and active squad
+are its), invites bob by player id, bob accepts bringing one character and plays alice's clan, then leaves with that character for a clan of his own; the bindings follow each move. A save, a restart of the
+server on that save and a rejoin of both ids seats each on the faction it was bound to. A headless replica's faction tab shows the clan section (its faction and players, the name box, the invitations with Accept,
+Decline and the tick, the players to invite) and pressing Accept moves the seat.
 **Not verified / gaps**: mod sound assets in the event decoder; own characters outside the view zones (above); the faction window's list for a clan another seat founded is
 only as wide as `KnownFactions` (as in a single player's); `building-info`, `spawn*`, `step` and the other world-only commands.
 

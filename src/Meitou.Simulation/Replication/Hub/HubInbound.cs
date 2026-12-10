@@ -92,13 +92,15 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// The seated clients' faction (it can change) and, for one that has said nothing of its view, a view at its first character.
+    /// The seated clients' faction (it can change: a client whose seat moved to another is sent everything again) and, for one that has said nothing
+    /// of its view, a view at its first character.
     /// </summary>
     public void Refresh(World world, IEnumerable<HubClient> clients)
     {
         foreach (var client in clients.Where(c => c.Phase == ClientPhase.Active))
         {
             var seat = client.Seat!;
+            if (client.FactionIndex != seat.Faction.Index) client.NeedsResync = true;   // the seat moved to another faction: its overlays start over
             client.FactionIndex = seat.Faction.Index;
             if (seat.ViewPosition is null && client.FallbackView is null) client.FallbackView = FirstCharacter(world, seat.Faction.Index);
         }

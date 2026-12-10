@@ -375,7 +375,7 @@ read (`ClanBuildingSave`), their level buildings laid over the building states t
 same readers as the player's. What a clan's building holds (machines, items, interiors) is not kept. A clan whose id a game data faction
 now has is left out with a load note, and its squads with it; a faction or town the data lacks skips that row. A missing or unreadable file
 loads as no clans (a note for the latter); nothing is restored when the load does not take the save's relations (an import).
-Seats are not saved, only the `bindings`: a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
+Seats are not saved, only the `bindings` (a seat that founds or joins another faction moves its player's binding): a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
 **Verified** by `ClanSaveTests` (round trip over the same data, two generations, no sidecar, the original's files) and `ClanSaveExtrasTests`
 (bindings, research, formation, camps, outposts, a research bench and a claimed rock, the home found again, a level building bought by a clan, slaves,
 squad memory, no sidecar without clans or bindings, nothing named in the original's files). **Observed**: a headless

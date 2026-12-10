@@ -11,6 +11,15 @@ namespace Meitou.Simulation.Factions;
 public readonly record struct HumanFactionView(int Index, string Id, string? Name, bool Clan);
 
 /// <summary>
+/// A seat of the session as the interface lists it (<see cref="WorldSnapshot.Players"/>): who plays which faction.
+/// </summary>
+/// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
+/// <param name="Faction">The faction it plays (<see cref="HumanFactionView.Index"/>).</param>
+/// <param name="PlayerId">The id of the player the seat was given to (null: the host's seat, or a join that gave none).</param>
+/// <param name="Away">Nobody holds the seat now (<see cref="Player.PlayerSeat.Away"/>).</param>
+public readonly record struct SeatListing(int Seat, int Faction, string? PlayerId, bool Away);
+
+/// <summary>
 /// A treaty between two factions (<see cref="WorldSnapshot.Treaties"/>, <see cref="Meitou.Data.Gameplay.FactionRelations.Treaties"/>).
 /// </summary>
 /// <param name="First">The lower faction index of the pair.</param>

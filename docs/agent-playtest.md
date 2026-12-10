@@ -62,15 +62,21 @@ c help                                # one usage line per command; `c help <nam
 
 ### Seats
 Several players' seats in one world, driven headless (`AgentSeats`; the rules are in docs/simulation.md "Players"). `seats` replies one JSON: `mode`
-(`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, selected ids) and `treaties[]` (a, b by
+(`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, player id, away, selected ids), `invites[]` (from, to, faction, ticks left), `bindings[]` (player id, faction) and `treaties[]` (a, b by
 faction id, treaty). The others queue the simulation's own commands: `seat-mode coop|clans` and
 `treaty` are the host's; `seat-join` adds the next seat (in clans mode with `--clan <id> <name>`, which founds and starts the clan, or after a
-load seats the saved clan of that id); `seat-select`, `seat-move` and `clan-found` are given as that seat, so the world refuses another faction's
+load seats the saved clan of that id); `seat-select` and `seat-move` are given as that seat, so the world refuses another faction's
 characters. Each replies with what the world did once it has applied the command (a paused game steps that one tick, as
 `order move --wait` does): the seat that joined, the characters taken and the ones refused, or an error when nothing was done. A name with
 spaces needs quotes on the command line (the `c` helper drops them; write the line into `cmd` yourself).
 Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
 characters ignored seat 1's.
+
+Clan moves: `clan-found [<seat>] [<name>] [id...]`, `clan-invite [<seat>] <seat number|player id>`, `clan-accept [<seat>] [<from seat>] [id...]`, `clan-decline [<seat>] [<from seat>]` and
+`clan-leave [<seat>] [id...]` send the simulation's `ClanCommand`s (docs/simulation.md "Players"). In a world the first argument is the seat that gives the command (stamped on it, so the gate is not
+between). On a replica there is no seat argument: the command is the connection's own, goes over the wire and the server's gate, and the reply waits up to 15 s for the snapshot to show the change
+(`seats` on a replica shows `mode`, its `invites[]` and the `players[]` listing). `clan-found <seat> --split <clan id> <name> <id...>` is the host's `FoundClanCommand`: the characters leave for a clan
+and the seat stays.
 
 On a replica (`--connect`, no world) `observe`, `money` (read), `seats`, `towns`, `doors`, `ground-items` and `dialogue` answer from the shown snapshot; the commands that need the
 world say "this session has no world: it is a replica's" ([replication](replication.md#replica-session)).
@@ -94,7 +100,11 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `carry` | `carry <id>` |
 | `clear` | `clear` |
 | `clear-building` | `clear-building <building key>` |
-| `clan-found` | `clan-found <seat> <clan id> <clan name> <id...>` |
+| `clan-accept` | `clan-accept [<seat>] [<from seat>] [id...]` |
+| `clan-decline` | `clan-decline [<seat>] [<from seat>]` |
+| `clan-found` | `clan-found [<seat>] [<name>] [id...] \| clan-found <seat> --split <clan id> <name> <id...>` |
+| `clan-invite` | `clan-invite [<seat>] <seat number\|player id>` |
+| `clan-leave` | `clan-leave [<seat>] [id...]` |
 | `click` | `click <x> <y> [--button left\|right] [--double]` |
 | `press` | `press <x> <y> [--button left\|right]`: the button stays down until a `release` (a held right button opens a target's menu) |
 | `release` | `release <x> <y> [--button left\|right]`: lets the pressed button go there (over a menu row it picks the row) |

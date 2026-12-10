@@ -46,6 +46,42 @@ internal sealed class FactionViewCache(World world)
     }
 
     /// <summary>
+    /// The seats as last published.
+    /// </summary>
+    IReadOnlyList<SeatListing> _seats = [];
+
+    /// <summary>
+    /// The seats now and the faction each plays, the list last published while they are the same.
+    /// </summary>
+    public IReadOnlyList<SeatListing> Players()
+    {
+        var seats = world.Players.Seats;
+        if (SeatsMatch(seats)) return _seats;
+
+        return _seats = [.. seats.Select(SeatOf)];
+    }
+
+    /// <summary>
+    /// The listing of <paramref name="seat"/>.
+    /// </summary>
+    static SeatListing SeatOf(PlayerSeat seat) => new(seat.Id, seat.Faction.Index, seat.PlayerId, seat.Away);
+
+    /// <summary>
+    /// Whether <see cref="_seats"/> still says who the seats are.
+    /// </summary>
+    bool SeatsMatch(IReadOnlyList<PlayerSeat> seats)
+    {
+        if (seats.Count != _seats.Count) return false;
+
+        for (int i = 0; i < seats.Count; i++)
+        {
+            if (_seats[i] != SeatOf(seats[i])) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The factions of the world's list as last published.
     /// </summary>
     IReadOnlyList<FactionEntry> _directory = [];

@@ -23,8 +23,17 @@ static class Clans
         if (movers.Count == 0) return;   // a clan with nobody comes only of a seat join (SessionCommands)
         if (Add(world, data, found.Id, found.Name) is not { } clan) return;
 
-        clan.Research.Set(data.Db, seat.Faction.Research.Completed);   // a clan keeps what its founders' faction had finished
-        Join(world, data, clan, found.Name, movers);
+        Settle(world, data, seat.Faction, clan, found.Name, movers);
+    }
+
+    /// <summary>
+    /// Starts the new clan <paramref name="clan"/> of <paramref name="movers"/> from <paramref name="from"/>: it keeps what its founders' faction had
+    /// finished of the research, and they move into a squad of it named <paramref name="name"/> (<see cref="Join"/>); the squad.
+    /// </summary>
+    internal static Squad Settle(World world, PopulationData data, PlayerFaction from, PlayerFaction clan, string name, List<CharacterId> movers)
+    {
+        clan.Research.Set(data.Db, from.Research.Completed);
+        return Join(world, data, clan, name, movers);
     }
 
     /// <summary>
@@ -43,9 +52,9 @@ static class Clans
 
     /// <summary>
     /// Moves <paramref name="movers"/> (living characters of the founding seat's faction, <see cref="Movable"/>) into a new squad of
-    /// <paramref name="clan"/> named <paramref name="name"/> at the first one's place; they leave every seat's selection.
+    /// <paramref name="clan"/> named <paramref name="name"/> at the first one's place; they leave every seat's selection. The squad.
     /// </summary>
-    static void Join(World world, PopulationData data, PlayerFaction clan, string name, List<CharacterId> movers)
+    internal static Squad Join(World world, PopulationData data, PlayerFaction clan, string name, List<CharacterId> movers)
     {
         var table = world.Characters;
         var at = table.Next[movers[0].Slot].Position;
@@ -61,12 +70,14 @@ static class Clans
         }
         SquadManagement.ResetRoles(table, squad, 0, squad.Members.Count - 1);
         SquadManagement.Relead(table, squad);
+
+        return squad;
     }
 
     /// <summary>
     /// Whether <paramref name="id"/> is a living player character of <paramref name="seat"/>'s faction.
     /// </summary>
-    static bool Movable(CharacterTable table, PlayerSeat seat, CharacterId id) =>
+    internal static bool Movable(CharacterTable table, PlayerSeat seat, CharacterId id) =>
         table.TryResolveNext(id, out int slot) && table.Cold(slot) is { IsPlayer: true, DiedTick: < 0 } cold && seat.Faction.Includes(cold);
 
     /// <summary>

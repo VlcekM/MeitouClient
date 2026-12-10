@@ -7207,3 +7207,102 @@ msgstr "Дни"
 
 msgid "Only the server's host can do this."
 msgstr "Это может сделать только хост сервера."
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "Кланы доступны, только пока у каждого игрока своя фракция."
+
+msgid "The host's seat keeps its faction."
+msgstr "Место хоста остаётся в его фракции."
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "Выберите персонажей своей фракции, чтобы основать клан."
+
+msgid "A faction named {1} exists already."
+msgstr "Фракция с названием {1} уже существует."
+
+msgid "{1} founded the clan {2}."
+msgstr "{1} основал клан {2}."
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1} ушёл, чтобы основать клан {2}."
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "Вы единственный игрок своей фракции. Вместо этого основайте клан из части её персонажей."
+
+msgid "There is no such player to invite."
+msgstr "Такого игрока для приглашения нет."
+
+msgid "{1} cannot join your faction."
+msgstr "{1} не может вступить в вашу фракцию."
+
+msgid "Invited {1} to play {2}."
+msgstr "{1} приглашён играть за {2}."
+
+msgid "{1} invited you to play {2}."
+msgstr "{1} приглашает вас играть за {2}."
+
+msgid "There is no invitation to accept."
+msgstr "Нет приглашения, которое можно принять."
+
+msgid "The invitation is no longer open."
+msgstr "Приглашение больше не действует."
+
+msgid "{1} joined {2}."
+msgstr "{1} вступил в {2}."
+
+msgid "Not every character could join {1}."
+msgstr "Не все персонажи смогли вступить в {1}."
+
+msgid "Player {1}"
+msgstr "Игрок {1}"
+
+msgid "---Clan---"
+msgstr "---Клан---"
+
+msgid "Your faction"
+msgstr "Ваша фракция"
+
+msgid "Players"
+msgstr "Игроки"
+
+msgid "Clans need the free clans mode."
+msgstr "Для кланов нужен режим свободных кланов."
+
+msgid "Clan name"
+msgstr "Название клана"
+
+msgid "Found clan"
+msgstr "Основать клан"
+
+msgid "Leave faction"
+msgstr "Покинуть фракцию"
+
+msgid "Accept"
+msgstr "Принять"
+
+msgid "Decline"
+msgstr "Отклонить"
+
+msgid "Invite"
+msgstr "Пригласить"
+
+msgid "Invited"
+msgstr "Приглашён"
+
+msgid "Bring selected characters"
+msgstr "Взять выбранных персонажей"
+
+msgid "---Invitations---"
+msgstr "---Приглашения---"
+
+msgid "---Invite a player---"
+msgstr "---Пригласить игрока---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "Основать клан из выбранных персонажей и играть за него."
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "Покинуть эту фракцию и основать клан из выбранных персонажей."
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "Играть за эту фракцию с этого момента, с выбранными персонажами, если отмечено."

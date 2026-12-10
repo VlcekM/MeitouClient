@@ -50,7 +50,7 @@ public sealed record CommandEntry(int Key, Type Type, CommandAccess Access);
 
 /// <summary>
 /// The built-in commands' keys and access, written out so that a key never moves when a type is added or renamed. A new command type takes the next
-/// unused key (a seat's in 118 to 127 while those last, then 202 and up) and <see cref="CommandWire.Undeclared"/> names a type that has none.
+/// unused key (a seat's in 124 to 127 while those last, then 202 and up) and <see cref="CommandWire.Undeclared"/> names a type that has none.
 /// </summary>
 public static class CommandTable
 {
@@ -194,6 +194,13 @@ public static class CommandTable
 
         // The seat's clock request (a replica's speed and pause buttons)
         new(118, typeof(SetTimeScale), CommandAccess.Seat),
+
+        // A seat moving between human factions in the free clans mode
+        new(119, typeof(Factions.ClanFoundCommand), CommandAccess.Seat),
+        new(120, typeof(Factions.ClanInviteCommand), CommandAccess.Seat),
+        new(121, typeof(Factions.ClanAcceptCommand), CommandAccess.Seat),
+        new(122, typeof(Factions.ClanDeclineCommand), CommandAccess.Seat),
+        new(123, typeof(Factions.ClanLeaveCommand), CommandAccess.Seat),
 
         // Session commands of the host (seat 0)
         new(128, typeof(SeatJoinCommand), CommandAccess.Host),

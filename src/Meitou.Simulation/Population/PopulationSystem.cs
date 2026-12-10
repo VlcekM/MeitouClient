@@ -322,11 +322,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.ForcedSpeeds ??= _data.Db.OfType(FcsRecordType.SquadTemplate).Concat(_data.Db.OfType(FcsRecordType.UniqueSquadTemplate))
             .Where(r => SquadTemplate.ForceSpeedOf(r) is >= 0 and < Squad.NoForceSpeed).ToDictionary(r => r.StringId,
                 r => (byte)SquadTemplate.ForceSpeedOf(r));
+        ClanMembership.Step(world);
         foreach (var c in commands)
         {
             if (c is FocusCommand f) NoteFocus(world, f);
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (c is SeatJoinCommand or PlayerModeCommand or TreatyCommand) SessionCommands.Apply(world, this, _data, c);
+            else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
 

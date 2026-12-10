@@ -7201,3 +7201,102 @@ msgstr "日数"
 
 msgid "Only the server's host can do this."
 msgstr "これはサーバーのホストだけが行えます。"
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "クランは、各プレイヤーが自分の勢力を持っている間のみ利用できます。"
+
+msgid "The host's seat keeps its faction."
+msgstr "ホストの席は自分の勢力にとどまります。"
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "クランを設立するには、自分の勢力のキャラクターを選択してください。"
+
+msgid "A faction named {1} exists already."
+msgstr "{1}という名前の勢力は既に存在します。"
+
+msgid "{1} founded the clan {2}."
+msgstr "{1}がクラン{2}を設立しました。"
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1}はクラン{2}を設立するために去りました。"
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "あなたは勢力の唯一のプレイヤーです。代わりに、その一部のキャラクターでクランを設立してください。"
+
+msgid "There is no such player to invite."
+msgstr "招待できるそのようなプレイヤーはいません。"
+
+msgid "{1} cannot join your faction."
+msgstr "{1}はあなたの勢力に加われません。"
+
+msgid "Invited {1} to play {2}."
+msgstr "{1}に{2}でのプレイを招待しました。"
+
+msgid "{1} invited you to play {2}."
+msgstr "{1}があなたを{2}でのプレイに招待しました。"
+
+msgid "There is no invitation to accept."
+msgstr "承諾できる招待はありません。"
+
+msgid "The invitation is no longer open."
+msgstr "この招待はもう有効ではありません。"
+
+msgid "{1} joined {2}."
+msgstr "{1}が{2}に加わりました。"
+
+msgid "Not every character could join {1}."
+msgstr "一部のキャラクターは{1}に加われませんでした。"
+
+msgid "Player {1}"
+msgstr "プレイヤー{1}"
+
+msgid "---Clan---"
+msgstr "---クラン---"
+
+msgid "Your faction"
+msgstr "あなたの勢力"
+
+msgid "Players"
+msgstr "プレイヤー"
+
+msgid "Clans need the free clans mode."
+msgstr "クランにはフリークランモードが必要です。"
+
+msgid "Clan name"
+msgstr "クラン名"
+
+msgid "Found clan"
+msgstr "クランを設立"
+
+msgid "Leave faction"
+msgstr "勢力を離れる"
+
+msgid "Accept"
+msgstr "承諾"
+
+msgid "Decline"
+msgstr "辞退"
+
+msgid "Invite"
+msgstr "招待"
+
+msgid "Invited"
+msgstr "招待済み"
+
+msgid "Bring selected characters"
+msgstr "選択したキャラクターを連れて行く"
+
+msgid "---Invitations---"
+msgstr "---招待---"
+
+msgid "---Invite a player---"
+msgstr "---プレイヤーを招待---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "選択したキャラクターでクランを設立し、そのクランでプレイします。"
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "この勢力を離れ、選択したキャラクターでクランを設立します。"
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "今後はこの勢力でプレイします。チェックしていれば選択したキャラクターも連れて行きます。"

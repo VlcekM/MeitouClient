@@ -1625,6 +1625,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Factions.HumanFactionView> HumanFactions { get; init; } = [];
     /// <summary>
+    /// The session's seats and the faction each plays (the host's, a clan's players): what the faction window's clan section lists; the same list
+    /// while unchanged.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Public)]
+    public IReadOnlyList<Factions.SeatListing> Players { get; init; } = [];
+    /// <summary>
     /// Every faction of the world's faction list by its place (<see cref="CharacterSnapshot.Faction"/>, <see cref="HumanFactionView.Index"/>): its id,
     /// name and whether it is a pseudo faction. What a replica, which has no population data, names factions by; the same list while unchanged.
     /// </summary>

@@ -7201,3 +7201,102 @@ msgstr "일차"
 
 msgid "Only the server's host can do this."
 msgstr "서버 호스트만 할 수 있습니다."
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "클랜은 모든 플레이어가 각자 자신의 세력을 가진 동안에만 사용할 수 있습니다."
+
+msgid "The host's seat keeps its faction."
+msgstr "호스트의 자리는 자신의 세력에 머뭅니다."
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "클랜을 세우려면 자신의 세력 캐릭터를 선택하세요."
+
+msgid "A faction named {1} exists already."
+msgstr "{1}(이)라는 이름의 세력이 이미 있습니다."
+
+msgid "{1} founded the clan {2}."
+msgstr "{1}이(가) 클랜 {2}을(를) 세웠습니다."
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1}이(가) 클랜 {2}을(를) 세우기 위해 떠났습니다."
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "당신은 자신의 세력의 유일한 플레이어입니다. 대신 일부 캐릭터로 클랜을 세우세요."
+
+msgid "There is no such player to invite."
+msgstr "초대할 수 있는 해당 플레이어가 없습니다."
+
+msgid "{1} cannot join your faction."
+msgstr "{1}은(는) 당신의 세력에 가입할 수 없습니다."
+
+msgid "Invited {1} to play {2}."
+msgstr "{1}을(를) {2}에서 플레이하도록 초대했습니다."
+
+msgid "{1} invited you to play {2}."
+msgstr "{1}이(가) 당신을 {2}에서 플레이하도록 초대했습니다."
+
+msgid "There is no invitation to accept."
+msgstr "수락할 초대가 없습니다."
+
+msgid "The invitation is no longer open."
+msgstr "이 초대는 더 이상 유효하지 않습니다."
+
+msgid "{1} joined {2}."
+msgstr "{1}이(가) {2}에 가입했습니다."
+
+msgid "Not every character could join {1}."
+msgstr "일부 캐릭터는 {1}에 가입하지 못했습니다."
+
+msgid "Player {1}"
+msgstr "플레이어 {1}"
+
+msgid "---Clan---"
+msgstr "---클랜---"
+
+msgid "Your faction"
+msgstr "당신의 세력"
+
+msgid "Players"
+msgstr "플레이어"
+
+msgid "Clans need the free clans mode."
+msgstr "클랜은 자유 클랜 모드가 필요합니다."
+
+msgid "Clan name"
+msgstr "클랜 이름"
+
+msgid "Found clan"
+msgstr "클랜 세우기"
+
+msgid "Leave faction"
+msgstr "세력 떠나기"
+
+msgid "Accept"
+msgstr "수락"
+
+msgid "Decline"
+msgstr "거절"
+
+msgid "Invite"
+msgstr "초대"
+
+msgid "Invited"
+msgstr "초대함"
+
+msgid "Bring selected characters"
+msgstr "선택한 캐릭터 데려가기"
+
+msgid "---Invitations---"
+msgstr "---초대---"
+
+msgid "---Invite a player---"
+msgstr "---플레이어 초대---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "선택한 캐릭터로 클랜을 세우고 그 클랜으로 플레이합니다."
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "이 세력을 떠나 선택한 캐릭터로 클랜을 세웁니다."
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "지금부터 이 세력으로 플레이합니다. 체크하면 선택한 캐릭터도 데려갑니다."

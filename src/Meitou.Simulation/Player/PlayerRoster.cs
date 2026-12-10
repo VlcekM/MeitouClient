@@ -415,6 +415,33 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// The invitations seats gave each other to play a faction (docs/simulation.md "Players"): runtime only, not saved.
+    /// </summary>
+    public ClanInvites Invites { get; } = new();
+
+    /// <summary>
+    /// Seats <paramref name="seat"/> on <paramref name="faction"/>, which it did not play (a clan it founded, or the one it accepted): its
+    /// <see cref="PlayerSeat.Rehome"/>, its player's binding follows, and the invitations it gave lapse (they named its old faction). The faction it
+    /// left keeps its characters and sleeps when no present seat plays it (<see cref="PresentSeatsOf"/>).
+    /// </summary>
+    internal void MoveSeat(PlayerSeat seat, PlayerFaction faction)
+    {
+        seat.Rehome(faction);
+        Invites.RemoveGivenBy(seat.Id);
+        if (seat.PlayerId is { } playerId) Rebind(playerId, faction);
+    }
+
+    /// <summary>
+    /// Binds <paramref name="playerId"/> to <paramref name="faction"/> in place of the faction it was bound to (a new binding when it had none).
+    /// </summary>
+    void Rebind(string playerId, PlayerFaction faction)
+    {
+        int at = _bindings.FindIndex(b => b.PlayerId == playerId);
+        if (at < 0) _bindings.Add((playerId, faction));
+        else _bindings[at] = (playerId, faction);
+    }
+
+    /// <summary>
     /// Whether a seat is held by the player <paramref name="playerId"/>.
     /// </summary>
     internal bool IsSeated(string playerId)

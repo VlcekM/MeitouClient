@@ -18,6 +18,11 @@ sealed class AgentSeats(GameHost host)
     #region Commands
 
     /// <summary>
+    /// The clan commands (<c>clan-found</c>, <c>clan-invite</c>, ...).
+    /// </summary>
+    AgentClans Clans => field ??= new AgentClans(host, this);
+
+    /// <summary>
     /// Registers the seat commands with the control channel's command table.
     /// </summary>
     internal void RegisterControlSeatCommands(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
@@ -37,8 +42,7 @@ sealed class AgentSeats(GameHost host)
         add("seat-move", "seat-move <seat> <x> <z> <id...>", "the seat gives the characters a move order (the world moves only its own faction's)",
             ControlSeatMove);
 
-        add("clan-found", "clan-found <seat> <clan id> <clan name> <id...>", "the seat founds a clan (clans mode only) with the named characters of "
-            + "its faction", ControlClanFound);
+        Clans.Register(add);
 
         add("treaty", "treaty <faction id> <faction id> allied|neutral|war", "the host sets the treaty between two human factions (record ids, "
             + "seats lists them)", ControlTreaty);
@@ -62,6 +66,7 @@ sealed class AgentSeats(GameHost host)
             w.WriteStartObject();
             w.WriteString("mode", host.LocalSession.World.Players.Mode.ToString());
             WriteSeats(w);
+            WriteRoster(w, host.LocalSession.World);
             WriteTreaties(w);
             w.WriteEndObject();
         }
@@ -80,6 +85,9 @@ sealed class AgentSeats(GameHost host)
         {
             w.WriteStartObject();
             w.WriteBoolean("replica", true);
+            w.WriteString("mode", viewer.Mode.ToString());
+            AgentClans.WriteInvites(w, "invites", viewer.Invites, snap.Tick);
+            WritePlayers(w, snap);
             w.WriteStartArray("seats");
             w.WriteStartObject();
             w.WriteNumber("seat", viewer.SeatId);
@@ -97,6 +105,45 @@ sealed class AgentSeats(GameHost host)
         }
 
         host.AgentChannel.PrintData(con, Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    /// <summary>
+    /// The snapshot's listing of the session's seats: seat, faction index, player id and whether nobody holds it.
+    /// </summary>
+    static void WritePlayers(Utf8JsonWriter w, WorldSnapshot snap)
+    {
+        w.WriteStartArray("players");
+        foreach (var p in snap.Players)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("seat", p.Seat);
+            w.WriteNumber("faction", p.Faction);
+            w.WriteString("player", p.PlayerId);
+            w.WriteBoolean("away", p.Away);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The world's open invitations and the player ids bound to factions (kept in a save).
+    /// </summary>
+    void WriteRoster(Utf8JsonWriter w, World world)
+    {
+        var players = world.Players;
+        AgentClans.WriteInvites(w, "invites", players.Invites.Pending, world.Tick);
+        w.WriteStartArray("bindings");
+        foreach (var (playerId, faction) in players.Bindings)
+        {
+            w.WriteStartObject();
+            w.WriteString("player", playerId);
+            w.WriteNumber("faction", faction.Index);
+            w.WriteString("id", FactionRecord(faction.Index)?.Id);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -157,6 +204,8 @@ sealed class AgentSeats(GameHost host)
             w.WriteString("name", FactionRecord(faction.Index)?.Name);
             w.WriteNumber("money", faction.Money);
             w.WriteNumber("squad", seat.Squad);
+            w.WriteString("player", seat.PlayerId);
+            w.WriteBoolean("away", seat.Away);
             w.WriteStartArray("selected");
             foreach (var id in seat.Selection.ToArray()) w.WriteStringValue($"c:{id.Slot}.{id.Generation}");
             w.WriteEndArray();
@@ -288,21 +337,21 @@ sealed class AgentSeats(GameHost host)
     }
 
     /// <summary>
-    /// The <c>clan-found</c> command (usage and help at its registration in <see cref="RegisterControlSeatCommands"/>).
+    /// The <c>--split</c> form of <c>clan-found</c> (registered by <see cref="AgentClans"/>): the host's <see cref="FoundClanCommand"/>, which
+    /// moves the characters into a clan and leaves the seat where it is.
     /// </summary>
-    void ControlClanFound(IReadOnlyList<string> args, DevConsole con)
+    internal void ControlClanSplit(IReadOnlyList<string> args, DevConsole con)
     {
-        if (!host.AgentWorld.Loaded(con)) return;
-        if (args.Count < 4 || !int.TryParse(args[0], out int seat))
+        if (args.Count < 5 || !int.TryParse(args[0], out int seat) || args[1] != "--split")
         {
-            con.Error("usage: clan-found <seat> <clan id> <clan name> <id...>");
+            con.Error("usage: clan-found <seat> --split <clan id> <clan name> <id...>");
             return;
         }
-        if (!TryCharacters(args, 3, con, out var ids)) return;
+        if (!TryCharacters(args, 4, con, out var ids)) return;
 
-        var found = new FoundClanCommand(args[1], args[2], ids) { Tick = Tick, Seat = seat };
-        Give(con, found, () => host.PopData?.Relations.IndexOf(args[1]) is >= 0 and var clan
-            ? Outcome($"clan {args[1]} founded as faction {clan}", ids, InFaction(ids, clan))
+        var found = new FoundClanCommand(args[2], args[3], ids) { Tick = Tick, Seat = seat };
+        Give(con, found, () => host.PopData?.Relations.IndexOf(args[2]) is >= 0 and var clan
+            ? Outcome($"clan {args[2]} founded as faction {clan}", ids, InFaction(ids, clan))
             : (false, "refused: no clan founded (clans mode, a free id and at least one of the seat's own living characters)"));
     }
 
@@ -326,7 +375,7 @@ sealed class AgentSeats(GameHost host)
     /// <summary>
     /// The character ids in <paramref name="args"/> from <paramref name="from"/> on; false (with the error printed) for one that is not an id.
     /// </summary>
-    static bool TryCharacters(IReadOnlyList<string> args, int from, DevConsole con, out List<CharacterId> ids)
+    internal static bool TryCharacters(IReadOnlyList<string> args, int from, DevConsole con, out List<CharacterId> ids)
     {
         ids = [];
         for (int i = from; i < args.Count; i++)
@@ -344,7 +393,7 @@ sealed class AgentSeats(GameHost host)
     /// <summary>
     /// The world's current tick, the one a command given now applies at.
     /// </summary>
-    long Tick => host.Session.CommandTick;
+    internal long Tick => host.Session.CommandTick;
 
     /// <summary>
     /// The treaty between the factions of record ids <paramref name="a"/> and <paramref name="b"/>.
@@ -383,7 +432,7 @@ sealed class AgentSeats(GameHost host)
     /// Queues <paramref name="command"/> and replies with <paramref name="outcome"/> read once the world has applied it: at once in a paused game,
     /// which steps that one tick (as <c>order move --wait</c> does), else when the running world has ticked past it.
     /// </summary>
-    void Give(DevConsole con, SimCommand command, Func<(bool Ok, string Text)> outcome)
+    internal void Give(DevConsole con, SimCommand command, Func<(bool Ok, string Text)> outcome)
     {
         var session = host.Session;
         session.Enqueue(command);
@@ -405,6 +454,7 @@ sealed class AgentSeats(GameHost host)
     /// </summary>
     internal void ControlSeatPoll()
     {
+        Clans.Poll();
         for (int i = _pending.Count - 1; i >= 0; i--)
         {
             var (id, tick, outcome, deadline) = _pending[i];

@@ -8022,3 +8022,102 @@ msgstr "天数"
 
 msgid "Only the server's host can do this."
 msgstr "只有服务器主机才能执行此操作。"
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "只有在每位玩家各有自己的帮派时，才能使用氏族。"
+
+msgid "The host's seat keeps its faction."
+msgstr "主机玩家的席位保持在自己的帮派中。"
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "请选择你所在帮派的角色来创建氏族。"
+
+msgid "A faction named {1} exists already."
+msgstr "名为{1}的帮派已经存在。"
+
+msgid "{1} founded the clan {2}."
+msgstr "{1}创建了氏族{2}。"
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1}离开去创建氏族{2}。"
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "你是所在帮派唯一的玩家。请改为用其中一部分角色创建氏族。"
+
+msgid "There is no such player to invite."
+msgstr "没有可邀请的这名玩家。"
+
+msgid "{1} cannot join your faction."
+msgstr "{1}无法加入你的帮派。"
+
+msgid "Invited {1} to play {2}."
+msgstr "已邀请{1}加入{2}。"
+
+msgid "{1} invited you to play {2}."
+msgstr "{1}邀请你加入{2}。"
+
+msgid "There is no invitation to accept."
+msgstr "没有可接受的邀请。"
+
+msgid "The invitation is no longer open."
+msgstr "该邀请已不再有效。"
+
+msgid "{1} joined {2}."
+msgstr "{1}加入了{2}。"
+
+msgid "Not every character could join {1}."
+msgstr "并非所有角色都能加入{1}。"
+
+msgid "Player {1}"
+msgstr "玩家{1}"
+
+msgid "---Clan---"
+msgstr "---氏族---"
+
+msgid "Your faction"
+msgstr "你的帮派"
+
+msgid "Players"
+msgstr "玩家"
+
+msgid "Clans need the free clans mode."
+msgstr "氏族需要自由氏族模式。"
+
+msgid "Clan name"
+msgstr "氏族名称"
+
+msgid "Found clan"
+msgstr "创建氏族"
+
+msgid "Leave faction"
+msgstr "离开帮派"
+
+msgid "Accept"
+msgstr "接受"
+
+msgid "Decline"
+msgstr "拒绝"
+
+msgid "Invite"
+msgstr "邀请"
+
+msgid "Invited"
+msgstr "已邀请"
+
+msgid "Bring selected characters"
+msgstr "带上选中的角色"
+
+msgid "---Invitations---"
+msgstr "---邀请---"
+
+msgid "---Invite a player---"
+msgstr "---邀请玩家---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "用选中的角色创建氏族，并以其身份游玩。"
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "离开此帮派，并用选中的角色创建氏族。"
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "从现在起使用此帮派游玩；勾选后会带上选中的角色。"

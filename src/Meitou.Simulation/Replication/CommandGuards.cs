@@ -31,6 +31,16 @@ internal static class CommandGuards
     public const int MaxContainers = 16;
 
     /// <summary>
+    /// The longest clan name or player id a clan command carries.
+    /// </summary>
+    const int MaxName = 64;
+
+    /// <summary>
+    /// The most characters a clan command names (a squad's size at most).
+    /// </summary>
+    const int MaxMovers = 64;
+
+    /// <summary>
     /// The largest coordinate a position or a point may have (the world is 294912 wide).
     /// </summary>
     const float Limit = 1_000_000f;
@@ -60,6 +70,10 @@ internal static class CommandGuards
         MoveJob c => Own(world, seat, c.Character) ? c : null,
         RemoveJob c => Own(world, seat, c.Character) ? c : null,
         EditCharacter c => Own(world, seat, c.Character) ? c with { AnyCharacter = false } : null,
+        Factions.ClanFoundCommand c => c.Name.Length <= MaxName && OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
+        Factions.ClanLeaveCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
+        Factions.ClanAcceptCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
+        Factions.ClanInviteCommand c => (c.InviteePlayer?.Length ?? 0) <= MaxName ? c : null,
         _ => GuardSites(world, seat, command)
     };
 
@@ -109,6 +123,12 @@ internal static class CommandGuards
         var own = ids.Where(id => Own(world, seat, id)).ToArray();
         return own.Length == 0 ? null : own.Length == ids.Count ? ids : own;
     }
+
+    /// <summary>
+    /// <see cref="OwnList"/> of at most <see cref="MaxMovers"/> characters (null for a longer list).
+    /// </summary>
+    static IReadOnlyList<CharacterId>? OwnBounded(World world, PlayerSeat seat, IReadOnlyList<CharacterId> ids) =>
+        ids.Count <= MaxMovers ? OwnList(world, seat, ids) : null;
 
     /// <summary>
     /// Whether <paramref name="site"/> is a building site of the seat's faction.

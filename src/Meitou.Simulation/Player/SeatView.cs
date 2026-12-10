@@ -33,6 +33,17 @@ public sealed record SeatView
     public string? FactionName { get; init; }
 
     /// <summary>
+    /// How the session's seats share the world (<see cref="PlayerRoster.Mode"/>): the clan section of the faction window works in
+    /// <see cref="PlayerMode.FreeClans"/>.
+    /// </summary>
+    public PlayerMode Mode { get; init; }
+
+    /// <summary>
+    /// The pending invitations the seat gave or was given (<see cref="ClanInvites.Involving"/>), oldest first; made again only when they change.
+    /// </summary>
+    public IReadOnlyList<ClanInvite> Invites { get; init; } = [];
+
+    /// <summary>
     /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
     /// </summary>
     public bool Exists { get; init; }
@@ -98,9 +109,9 @@ public sealed record SeatView
     public bool BanditsLoot { get; init; } = true;
 
     /// <summary>
-    /// The view of <paramref name="seat"/> and its faction; <paramref name="factionId"/> is the faction's string id.
+    /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
     /// </summary>
-    internal static SeatView Of(PlayerSeat seat, string factionId)
+    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster)
     {
         var faction = seat.Faction;
 
@@ -110,6 +121,8 @@ public sealed record SeatView
             Faction = faction.Index,
             FactionId = factionId,
             FactionName = faction.FactionName,
+            Mode = roster.Mode,
+            Invites = roster.Invites.Involving(seat.Id),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,

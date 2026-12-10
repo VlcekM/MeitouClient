@@ -53,7 +53,9 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         if (HumanFactionOf(faction) is { Name: { } renamed }) return renamed;
 
-        if (host.PopData is { } d) return d.Relations.Knows(faction) ? d.FactionRecord(faction).Name : null;
+        // A replica's data does not know the clans founded since its start, so the directory names them.
+        if (host.PopData is { } d && (host.Session is WorldSession || d.Relations.Knows(faction)))
+            return d.Relations.Knows(faction) ? d.FactionRecord(faction).Name : null;
 
         // A replica has no population data: the server's faction directory names the factions (clans founded since the start included).
         var directory = host.Session.CurrentSnapshot.FactionDirectory;
@@ -317,7 +319,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         // the generation template, with the player's relation towards it.
         ui.FactionWindow.FactionRelations = () =>
         {
-            if (host.PopData is not { } d) return ReplicaFactionRows(ui);
+            if (host.PopData is not { } d || host.Session is not WorldSession) return ReplicaFactionRows(ui);
             if (Viewer.Faction is not (>= 0 and var own) || !d.Relations.Contains(own)) return [];
 
             var known = host.Session.CurrentSnapshot.KnownFactions;

@@ -7628,3 +7628,102 @@ msgstr "Dias"
 
 msgid "Only the server's host can do this."
 msgstr "Somente o anfitrião do servidor pode fazer isso."
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "Clãs só estão disponíveis enquanto cada jogador tiver a própria facção."
+
+msgid "The host's seat keeps its faction."
+msgstr "O assento do anfitrião mantém sua facção."
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "Selecione personagens da sua facção para fundar um clã."
+
+msgid "A faction named {1} exists already."
+msgstr "Já existe uma facção chamada {1}."
+
+msgid "{1} founded the clan {2}."
+msgstr "{1} fundou o clã {2}."
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1} saiu para fundar o clã {2}."
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "Você é o único jogador da sua facção. Em vez disso, funde um clã com alguns de seus personagens."
+
+msgid "There is no such player to invite."
+msgstr "Não existe esse jogador para convidar."
+
+msgid "{1} cannot join your faction."
+msgstr "{1} não pode entrar na sua facção."
+
+msgid "Invited {1} to play {2}."
+msgstr "Você convidou {1} para jogar com {2}."
+
+msgid "{1} invited you to play {2}."
+msgstr "{1} convidou você para jogar com {2}."
+
+msgid "There is no invitation to accept."
+msgstr "Não há nenhum convite para aceitar."
+
+msgid "The invitation is no longer open."
+msgstr "O convite não está mais disponível."
+
+msgid "{1} joined {2}."
+msgstr "{1} entrou em {2}."
+
+msgid "Not every character could join {1}."
+msgstr "Nem todos os personagens puderam entrar em {1}."
+
+msgid "Player {1}"
+msgstr "Jogador {1}"
+
+msgid "---Clan---"
+msgstr "---Clã---"
+
+msgid "Your faction"
+msgstr "Sua facção"
+
+msgid "Players"
+msgstr "Jogadores"
+
+msgid "Clans need the free clans mode."
+msgstr "Clãs exigem o modo de clãs livres."
+
+msgid "Clan name"
+msgstr "Nome do clã"
+
+msgid "Found clan"
+msgstr "Fundar clã"
+
+msgid "Leave faction"
+msgstr "Sair da facção"
+
+msgid "Accept"
+msgstr "Aceitar"
+
+msgid "Decline"
+msgstr "Recusar"
+
+msgid "Invite"
+msgstr "Convidar"
+
+msgid "Invited"
+msgstr "Convidado"
+
+msgid "Bring selected characters"
+msgstr "Levar os personagens selecionados"
+
+msgid "---Invitations---"
+msgstr "---Convites---"
+
+msgid "---Invite a player---"
+msgstr "---Convidar um jogador---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "Funde um clã com os personagens selecionados e jogue com ele."
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "Saia desta facção e funde um clã com os personagens selecionados."
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "Jogue com esta facção a partir de agora, com os personagens selecionados se marcado."

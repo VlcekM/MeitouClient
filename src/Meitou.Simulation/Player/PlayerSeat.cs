@@ -57,6 +57,20 @@ public sealed class PlayerSeat
     }
 
     /// <summary>
+    /// Puts the seat on <paramref name="faction"/> (<see cref="PlayerRoster.MoveSeat"/>): what it had in hand of the old one is let go, its active squad
+    /// is found again among the new faction's (<see cref="SquadManagement.KeepActive(World)"/>), and it selects nobody until the move names its
+    /// characters.
+    /// </summary>
+    internal void Rehome(PlayerFaction faction)
+    {
+        Faction = faction;
+        Squad = -1;
+        Selection.Clear();
+        Inspected = CharacterId.None;
+        InventoryShown.Clear();
+    }
+
+    /// <summary>
     /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's (seat 0 is not asked:
     /// <see cref="PlayerRoster.Ordered"/>).
     /// </summary>
