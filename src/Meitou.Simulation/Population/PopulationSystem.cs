@@ -614,15 +614,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// A sense update that finds this many characters in sight range also takes everyone within <see cref="CrowdReach"/> (<c>FUN_1407866d0</c>).
-    /// </summary>
-    const int CrowdCount = 40;
-    /// <summary>
-    /// The reach within which a crowded sense update also takes everyone (see <see cref="CrowdCount"/>).
-    /// </summary>
-    const float CrowdReach = 250;
-
-    /// <summary>
     /// The combat system, looked up on first need (a fight target is met too).
     /// </summary>
     Combat.CombatSystem? _fights;
@@ -632,42 +623,9 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     Locks.LockSystem? _locks;
 
     /// <summary>
-    /// The characters round the one whose sense update runs (<see cref="MeetAround"/>): slot and squared distance; serial, reused.
+    /// The player's characters' look at the factions round them (<see cref="FactionsMet"/>).
     /// </summary>
-    readonly List<(int Slot, float D2)> _around = [];
-
-    /// <summary>
-    /// The state of a grid query for <see cref="MeetAround"/>: the characters within the squared reach of a point.
-    /// </summary>
-    struct Around
-    {
-        /// <summary>
-        /// The characters whose positions are read.
-        /// </summary>
-        public CharacterTable Table;
-        /// <summary>
-        /// The point on the ground plane.
-        /// </summary>
-        public Vector2 At;
-        /// <summary>
-        /// The squared reach.
-        /// </summary>
-        public float Reach2;
-        /// <summary>
-        /// Takes the slots found with their squared distance.
-        /// </summary>
-        public List<(int Slot, float D2)> Found;
-
-        /// <summary>
-        /// Notes a character within the reach.
-        /// </summary>
-        public static void Visit(int slot, ref Around state)
-        {
-            ref readonly var other = ref state.Table.Previous[slot];
-            float d2 = Vector2.DistanceSquared(state.At, new Vector2(other.Position.X, other.Position.Z));
-            if (d2 < state.Reach2) state.Found.Add((slot, d2));
-        }
-    }
+    readonly FactionsMet _met = new();
 
     /// <summary>
     /// One of the player's characters whose sense update runs, so it meets factions: not unconscious, dead or carried (<c>FUN_140598c20</c>).
@@ -676,64 +634,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         c is { IsPlayer: true, DiedTick: < 0, CarriedBy.IsNone: true } && c.Medical?.Incapacitated != true;
 
     /// <summary>
-    /// The player's characters meet the factions round them (docs/game/factions-squads-towns.md "Factions met"; <c>FUN_14085a8d0</c>,
-    /// <c>FUN_1408593d0</c>): on its turn (one tick in <see cref="PopulationSettings.CheckEveryTicks"/>, by slot), each one not unconscious, dead or
-    /// carried meets the faction of every character within its sight range on the ground plane, seen or not, the dead, the down and animals too, and
-    /// of its fight target. Not during the character creation. Inside town walls (a gate code above 0, docs/game/pathfinding.md "Gate codes") 500
-    /// takes the place of the outdoor sight.
+    /// The player's characters meet the factions round them on their turns (<see cref="FactionsMet"/>); not during the character creation.
     /// </summary>
     void MeetFactions(World world)
     {
-        if (!world.Player.Exists) return;
-
-        var table = world.Characters;
-        var prev = table.Previous;
         _fights ??= world.Systems.OfType<Combat.CombatSystem>().FirstOrDefault();
         _locks ??= world.Systems.OfType<Locks.LockSystem>().FirstOrDefault();
-        int every = Math.Max(1, _settings.CheckEveryTicks);
-        for (int i = (int)(world.Tick % every); i < prev.Length; i += every)
-        {
-            if (!prev[i].Alive || table.Cold(i) is not { } cold || !MeetsFactions(cold)) continue;
-            if (world.Players.OfCharacter(cold) is not { InCreation: false } side) continue;
-
-            var at = new Vector2(prev[i].Position.X, prev[i].Position.Z);
-            float range = (_locks?.Regions?.CodeAt(prev[i].Position) > 0
-                ? SightMap.IndoorSight * WeatherSystem.SightFactor(cold)
-                : AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight))
-                * (0.5f + 0.5f * world.Sight.Daylight);
-            MeetAround(world, side, i, at, range);
-
-            if (_fights?.StateOf(new CharacterId(i, prev[i].Generation)) is { TargetSlot: >= 0 and var t } fight && t < prev.Length && prev[t].Alive
-                && prev[t].Generation == fight.TargetGeneration && table.Cold(t) is { } target)
-                side.Meet(target.Faction);
-        }
-    }
-
-    /// <summary>
-    /// Character <paramref name="i"/> at <paramref name="at"/> meets the faction of every character within <paramref name="range"/> on the ground plane,
-    /// or within <see cref="CrowdReach"/> when it finds <see cref="CrowdCount"/> of them (itself included, as the grid lookup's count is). The
-    /// characters come from the grid (the last tick's positions, as the slots are read), met in slot order.
-    /// </summary>
-    void MeetAround(World world, PlayerFaction side, int i, Vector2 at, float range)
-    {
-        var table = world.Characters;
-        float reach = MathF.Max(range, CrowdReach);
-        var gather = new Around { Table = table, At = at, Reach2 = reach * reach, Found = _around };
-        _around.Clear();
-        world.Grid.Query(at.X, at.Y, reach, ref gather, Around.Visit);
-        _around.Sort(static (a, b) => a.Slot.CompareTo(b.Slot));
-
-        int found = 0;
-        foreach (var (_, d2) in _around)
-            if (d2 < range * range) found++;
-
-        if (found >= CrowdCount) range = MathF.Max(range, CrowdReach);
-
-        foreach (var (slot, d2) in _around)
-        {
-            if (slot != i && d2 < range * range && table.Cold(slot) is { } other)
-                side.Meet(other.Faction);
-        }
+        _met.Run(world, _fights, _locks, _settings.CheckEveryTicks);
     }
 
     /// <summary>

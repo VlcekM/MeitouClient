@@ -137,6 +137,12 @@ public sealed partial class FixtureRegistry
     public IReadOnlyList<Fixture> All => _all;
 
     /// <summary>
+    /// Every cage, in registration order (the cages of <see cref="All"/>): the finders walk this, not every fixture. Built on the first read after the
+    /// fixtures changed (<see cref="DropDerivedLists"/>); a parallel read at worst builds it twice.
+    /// </summary>
+    public IReadOnlyList<Fixture> Cages => _cageList ??= [.. _all.Where(f => f.Kind == FixtureKind.Cage)];
+
+    /// <summary>
     /// The fixture <paramref name="id"/> (null: none).
     /// </summary>
     public Fixture? Find(string id) => _byId.GetValueOrDefault(id);
@@ -336,11 +342,11 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public IReadOnlyList<CageSpot> CageSpots(CharacterTable table)
     {
-        _cageList ??= [.. _all.Where(f => f.Kind == FixtureKind.Cage)];
-        ulong key = 0x43616765 ^ (ulong)_cageList.Count;
-        for (int i = 0; i < _cageList.Count; i++)
+        var cages = Cages;
+        ulong key = 0x43616765 ^ (ulong)cages.Count;
+        for (int i = 0; i < cages.Count; i++)
         {
-            var f = _cageList[i];
+            var f = cages[i];
             var held = IsFree(table, f) ? CharacterId.None : f.Occupant;
             key = Rng.Mix(key ^ (ulong)i) ^ (uint)held.Slot ^ ((ulong)(uint)held.Generation << 32) ^ ((ulong)(uint)(f.Lock?.Level ?? 0) << 16)
                     ^ ((ulong)(uint)f.Owner << 40)
@@ -349,7 +355,7 @@ public sealed partial class FixtureRegistry
 
         if (_publishedCages is not null && key == _publishedCagesKey) return _publishedCages;
         _publishedCagesKey = key;
-        return _publishedCages = [.. _cageList.Select(f
+        return _publishedCages = [.. cages.Select(f
                 => new CageSpot(f.Id, f.RecordId, f.Position, f.Owner, f.Lock is { EffectivelyLocked: true }, IsFree(table, f) ? CharacterId.None
                         : f.Occupant, f.Lock?.Level ?? 0, f.Yaw, f.OccupantSelection) { Town = FixtureTown.Of(f) })];
     }
@@ -1413,7 +1419,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     Fixture? InteriorCageAt(SavedSpot spot)
     {
-        foreach (var f in _cageList ??= [.. _all.Where(x => x.Kind == FixtureKind.Cage)])
+        foreach (var f in Cages)
         {
             bool near = Vector3.DistanceSquared(f.Position, spot.Position) <= SavedSpotReach * SavedSpotReach;
             if (f.Id != f.Building && f.RecordId == spot.Record && near) return f;
@@ -1856,18 +1862,15 @@ public sealed partial class FixtureRegistry
         float bestWeight = 0;
         int faction = carrier.Faction;
         bool police = false, policeKnown = false;
-        foreach (var f in _all)
+        var here = new Vector2(at.X, at.Z);
+        foreach (var f in Cages)
         {
-            if (f.Kind != FixtureKind.Cage || IsFree(world.Characters, f) == occupied || !occupied && !Reachable(world, f, faction)
-                    || skip?.Invoke(f) == true)
-                continue;
-
             bool own = faction >= 0 && f.Owner == faction;
-            if (!own && !carrier.IsPlayer && !CanUseGathered(world, carrier, f)) continue;   // an AI ownership test: the player's characters may use any cage
-            float d2 = Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(f.Position.X, f.Position.Z));
-            float w = Math.Clamp(1 - d2 / (CageSearchScale * CageSearchScale), 1e-5f, 1);
-            if (own) w *= 100;
-            if (home is not null && f.Building == home) w *= 100;
+            float w = CageWeight(here, f, own, home);
+
+            // The weight only falls from here (the law enforcer's factor is below 1), so a cage that cannot beat the best is left out unasked.
+            if (w <= bestWeight || !Admits(world, carrier, f, occupied, skip)) continue;
+
             if (IsInside(f) && !IsPublic(f.Building))
             {
                 if (!policeKnown)
@@ -1880,6 +1883,47 @@ public sealed partial class FixtureRegistry
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// Whether <see cref="FindCage"/> (a free cage, <paramref name="skip"/> as there) finds a cage: the first one that passes its tests answers, as the
+    /// finder's best has a weight above 0 whatever it is.
+    /// </summary>
+    public bool AnyCage(World world, CharacterCold carrier, Func<Fixture, bool>? skip = null)
+    {
+        foreach (var f in Cages)
+        {
+            if (Admits(world, carrier, f, occupied: false, skip)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="FindCage"/>'s tests of a cage before its weight: free (or occupied, with <paramref name="occupied"/>), one the carrier can reach,
+    /// not left out by <paramref name="skip"/>, and one of its own faction or one it may use (an AI ownership test: the player's characters may use
+    /// any cage).
+    /// </summary>
+    bool Admits(World world, CharacterCold carrier, Fixture f, bool occupied, Func<Fixture, bool>? skip)
+    {
+        int faction = carrier.Faction;
+        if (IsFree(world.Characters, f) == occupied || !occupied && !Reachable(world, f, faction) || skip?.Invoke(f) == true) return false;
+
+        return faction >= 0 && f.Owner == faction || carrier.IsPlayer || CanUseGathered(world, carrier, f);
+    }
+
+    /// <summary>
+    /// A cage's weight for <see cref="FindCage"/> before the law enforcer's factor: clamp(1 - d^2 / 4608^2, 1e-5, 1), x100 for the carrier's own
+    /// faction, x100 in <paramref name="home"/>.
+    /// </summary>
+    static float CageWeight(Vector2 here, Fixture f, bool own, string? home)
+    {
+        float d2 = Vector2.DistanceSquared(here, new Vector2(f.Position.X, f.Position.Z));
+        float w = Math.Clamp(1 - d2 / (CageSearchScale * CageSearchScale), 1e-5f, 1);
+        if (own) w *= 100;
+        if (home is not null && f.Building == home) w *= 100;
+
+        return w;
     }
 
     /// <summary>
@@ -2233,7 +2277,7 @@ public sealed partial class FixtureRegistry
     public void HoldCaged(World world)
     {
         var table = world.Characters;
-        foreach (var f in _cageList ??= [.. _all.Where(x => x.Kind == FixtureKind.Cage)])
+        foreach (var f in Cages)
         {
             if (IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s) || table.Cold(s) is not { InSomething: HeldState.Imprisoned } c
                     || c.InWhat != f.Id)

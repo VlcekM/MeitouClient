@@ -63,6 +63,16 @@ public sealed partial class FirstAidSystem
     readonly List<int> _sweepNeedy = [];
 
     /// <summary>
+    /// The slots one job of the needs pass works out.
+    /// </summary>
+    const int NeedSlotsPerJob = 256;
+
+    /// <summary>
+    /// The world of the needs pass, set while its jobs run.
+    /// </summary>
+    World? _sweepWorld;
+
+    /// <summary>
     /// Starts a sweep: every character's first-aid needs and the ones with a need (the passes skip a patient whose <see cref="KitNeed"/> is 0, so
     /// these are a medic's only candidates: one pass over the table instead of a grid query per medic) and the factions that own a cage (one pass
     /// over the fixtures instead of one per medic).
@@ -71,20 +81,43 @@ public sealed partial class FirstAidSystem
     {
         var table = world.Characters;
         if (_sweepNeeds.Length < table.HighWater * 2) _sweepNeeds = new float[table.HighWater * 2];
+
+        _sweepWorld = world;
+        world.ParallelFor((table.HighWater + NeedSlotsPerJob - 1) / NeedSlotsPerJob, World.ParallelFromJobs, NeedsJob);
+        _sweepWorld = null;
+        ListNeedy(table.HighWater);
+
+        _sweepCageFactions.Clear();
+        foreach (var cage in world.Fixtures.Cages) _sweepCageFactions.Add(cage.Owner);
+        _sweeping = true;
+    }
+
+    /// <summary>
+    /// Job <paramref name="j"/> of the needs pass: the needs of its slots, each written to its own entries (a pure read of the character).
+    /// </summary>
+    void NeedsJob(int j)
+    {
+        var table = _sweepWorld!.Characters;
         var next = table.Next;
-        _sweepNeedy.Clear();
-        for (int s = 0; s < table.HighWater; s++)
+        int end = Math.Min((j + 1) * NeedSlotsPerJob, table.HighWater);
+        for (int s = j * NeedSlotsPerJob; s < end; s++)
         {
             float organic = 0, robot = 0;
             if (next[s].Alive && table.Cold(s) is { } c) (organic, robot) = AidNeeds(c);
             (_sweepNeeds[s * 2], _sweepNeeds[s * 2 + 1]) = (organic, robot);
-            if (organic > 0 || robot > 0) _sweepNeedy.Add(s);
         }
+    }
 
-        _sweepCageFactions.Clear();
-        for (int k = 0; k < world.Fixtures.All.Count; k++)
-            if (world.Fixtures.All[k] is { Kind: FixtureKind.Cage } cage) _sweepCageFactions.Add(cage.Owner);
-        _sweeping = true;
+    /// <summary>
+    /// Lists the slots with a need above 0, in slot order, from the needs pass.
+    /// </summary>
+    void ListNeedy(int highWater)
+    {
+        _sweepNeedy.Clear();
+        for (int s = 0; s < highWater; s++)
+        {
+            if (_sweepNeeds[s * 2] > 0 || _sweepNeeds[s * 2 + 1] > 0) _sweepNeedy.Add(s);
+        }
     }
 
     /// <summary>
@@ -600,13 +633,12 @@ public sealed partial class FirstAidSystem
         if (_sweeping) ownsCages = _sweepCageFactions.Contains(cold.Faction);
         else
         {
-            for (int k = 0; k < world.Fixtures.All.Count; k++)
+            foreach (var cage in world.Fixtures.Cages)
             {
-                if (world.Fixtures.All[k] is { Kind: FixtureKind.Cage } cage && cage.Owner == cold.Faction)
-                {
-                    ownsCages = true;
-                    break;
-                }
+                if (cage.Owner != cold.Faction) continue;
+
+                ownsCages = true;
+                break;
             }
         }
 
@@ -810,9 +842,9 @@ public sealed partial class FirstAidSystem
     static (string? Cage, bool Owned) CageOwnedBy(World world, int patient, int faction, string? homeKey)
     {
         var id = world.Characters.IdOf(patient);
-        foreach (var f in world.Fixtures.All)
+        foreach (var f in world.Fixtures.Cages)
         {
-            if (f.Kind == FixtureKind.Cage && f.Occupant == id)
+            if (f.Occupant == id)
                 return (f.Id, homeKey is not null ? f.Building == homeKey : f.Owner == faction);
         }
 

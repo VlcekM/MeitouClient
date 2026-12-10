@@ -75,7 +75,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
             return;
         }
 
-        scratch.Downed ??= Downed(table);
+        scratch.Downed ??= Downed(world);
         scratch.Claimed ??= Claimed(table);
         int victim = Nearest(world, s, cold, scratch.Downed, scratch.Claimed);
         if (victim < 0)
@@ -89,20 +89,21 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     }
 
     /// <summary>
+    /// The finder of <see cref="Downed"/>.
+    /// </summary>
+    readonly SlotFinder _downedFinder = new();
+
+    /// <summary>
     /// The slots of the living downed of a carriable race that nobody carries or cages, and of those lying in a bed.
     /// </summary>
-    static List<int> Downed(CharacterTable table)
-    {
-        var downed = new List<int>();
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (table.Next[s].Alive && table.Cold(s) is { Medical.Dead: false, Race.Carriable: true, IsImprisoned: false } c && c.CarriedBy.IsNone
-                && (c.Medical.Incapacitated || c.InSomething == HeldState.Bed))
-                downed.Add(s);
-        }
+    List<int> Downed(World world) => [.. _downedFinder.Find(world, IsDowned)];
 
-        return downed;
-    }
+    /// <summary>
+    /// Whether the character at <paramref name="s"/> is a living downed of a carriable race that nobody carries or cages, or one lying in a bed.
+    /// </summary>
+    static bool IsDowned(CharacterTable table, int s) =>
+        table.Next[s].Alive && table.Cold(s) is { Medical.Dead: false, Race.Carriable: true, IsImprisoned: false } c && c.CarriedBy.IsNone
+        && (c.Medical.Incapacitated || c.InSomething == HeldState.Bed);
 
     /// <summary>
     /// The characters someone is picking up now (a running pick-up's target) or lifts for 254.

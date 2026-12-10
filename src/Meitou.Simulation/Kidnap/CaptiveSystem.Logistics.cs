@@ -141,7 +141,7 @@ public sealed partial class CaptiveSystem
     /// </summary>
     internal IEnumerable<Fixture> NearbyCages(World world, int site, Vector3 at, int faction)
     {
-        IEnumerable<Fixture> all = site >= 0 ? CagesOf(world, site) : world.Fixtures.All.Where(f => f.Kind == FixtureKind.Cage);
+        IEnumerable<Fixture> all = site >= 0 ? CagesOf(world, site) : world.Fixtures.Cages;
         foreach (var f in all)
         {
             if (f.Owner == faction && WorldLayout.WithinOneZone(at.X, at.Z, f.Position.X, f.Position.Z)) yield return f;

@@ -869,13 +869,24 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     }
 
     /// <summary>
+    /// The finder of the characters the serial step has work for (<see cref="NeedsSlowStep"/>).
+    /// </summary>
+    readonly SlotFinder _stepping = new();
+
+    /// <summary>
+    /// Whether the serial step has work for the character at <paramref name="i"/>: a collapse, a burst or a corpse.
+    /// </summary>
+    static bool NeedsSlowStep(CharacterTable table, int i) =>
+        table.Next[i].Alive && table.Cold(i) is { } c && (c.Medical is { CollapseOnset: true } || c.Burst is not null || c.DiedTick >= 0);
+
+    /// <summary>
     /// The serial corpse and collapse step: a leg's first collapse stops the character, a burst blows, and a corpse past <see cref="CorpseTicksOf"/>
     /// (or in a zone that is not loaded) is removed; one carried or held in a bed or cage is kept at most <see cref="HeldCorpseHours"/> old.
     /// </summary>
     public void SlowWorld(World world)
     {
         var table = world.Characters;
-        for (int i = 0; i < table.HighWater; i++)
+        foreach (int i in _stepping.Find(world, NeedsSlowStep))
         {
             if (table.Next[i].Alive && table.Cold(i) is { Medical.CollapseOnset: true } collapsed) Collapse(world, i, collapsed);
             if (table.Next[i].Alive && table.Cold(i) is { Burst: { } blow } burst) Burst(world, i, burst, blow);

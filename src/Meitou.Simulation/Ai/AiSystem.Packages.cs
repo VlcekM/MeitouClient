@@ -104,11 +104,10 @@ public sealed partial class AiSystem
         var at = Flat(p);
         var best = CampaignTown.None;
         float bestD = float.MaxValue, bestR = 0;
-        foreach (var site in data.Sites)
+        if (data.TownIndex.Nearest(at) is ( >= 0 and var nearest, var nearestD))
         {
-            if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
-            float d = Vector2.DistanceSquared(at, Flat(site.Position));
-            if (d < bestD) (best, bestD, bestR) = (CampaignTown.OfSite(site.Index), d, site.Town.Radius);
+            var site = data.Sites[nearest];
+            (best, bestD, bestR) = (CampaignTown.OfSite(site.Index), nearestD, site.Town.Radius);
         }
 
         foreach (var town in world.Buildings.Towns)

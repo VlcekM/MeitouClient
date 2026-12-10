@@ -540,6 +540,26 @@ public sealed class PopulationData
     int _siteFactionsVersion;
 
     /// <summary>
+    /// The placed towns in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when a site's town was replaced. The parallel
+    /// phases may ask: two threads at worst make it twice.
+    /// </summary>
+    internal TownSiteIndex TownIndex
+    {
+        get
+        {
+            var made = _townIndex;
+            if (made is not null && made.Version == _siteFactionsVersion) return made;
+
+            return _townIndex = new TownSiteIndex(Sites, _siteFactionsVersion);
+        }
+    }
+
+    /// <summary>
+    /// The last <see cref="TownIndex"/>.
+    /// </summary>
+    TownSiteIndex? _townIndex;
+
+    /// <summary>
     /// The last answer of <see cref="PlacedSitesOwnedBy"/>.
     /// </summary>
     OwnedSites? _ownedSites;

@@ -46,6 +46,11 @@ public sealed partial class CarrySystem
     static readonly string[] WeaponSections = ["back", "hip"];
 
     /// <summary>
+    /// The finder of <see cref="LootableBodies"/>.
+    /// </summary>
+    readonly SlotFinder _lootable = new();
+
+    /// <summary>
     /// Goal 177's finder (<c>FUN_14099ae10(ai, 0)</c>): within <see cref="ScavengeRange"/> in 3D (<c>FUN_14099ae10</c> :42, :88), not carried, not
     /// worked by a squad mate (the squad's goal list) and not tagged <see cref="MemoryTag.Looted"/> by the looter's squad; first the dead, then the
     /// downed living of factions neither its own nor allied (the kidnap finder's masks), not of a player's faction unless
@@ -96,13 +101,12 @@ public sealed partial class CarrySystem
     /// The lootable characters (carried ones too: a looter that starts may drop its load), in slot order: what <see cref="LootTarget"/> tests,
     /// collected once a pass.
     /// </summary>
-    internal static List<int> LootableBodies(CharacterTable table)
-    {
-        var bodies = new List<int>();
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s) is { } body && CanBeLooted(body)) bodies.Add(s);
-        return bodies;
-    }
+    internal List<int> LootableBodies(World world) => [.. _lootable.Find(world, IsLootable)];
+
+    /// <summary>
+    /// Whether the character at <paramref name="s"/> is alive in the table and lootable (<see cref="CanBeLooted"/>).
+    /// </summary>
+    static bool IsLootable(CharacterTable table, int s) => table.Next[s].Alive && table.Cold(s) is { } body && CanBeLooted(body);
 
     /// <summary>
     /// Whether the looter at <paramref name="slot"/> stands where its loot of the body at <paramref name="body"/> takes (the loot's reach,

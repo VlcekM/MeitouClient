@@ -787,8 +787,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     static IEnumerable<Fixture> CagesOf(World world, PopulationData data, int site)
     {
         if (!world.Fixtures.IsRegistered(site)) world.Fixtures.RegisterSite(world, data, site);
-        foreach (var f in world.Fixtures.All)
-            if (f.Kind == FixtureKind.Cage && f.Site == site) yield return f;
+        foreach (var f in world.Fixtures.Cages)
+            if (f.Site == site) yield return f;
     }
 
     /// <summary>
@@ -1055,9 +1055,9 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
 
         var asker = world.Characters.IdOf(slot);
         var goals = SquadGoals.Of(world);
-        foreach (var f in world.Fixtures.All)
+        foreach (var f in world.Fixtures.Cages)
         {
-            if (f.Kind != FixtureKind.Cage || !Data.World.WorldLayout.WithinOneZone(at.X, at.Z, f.Position.X, f.Position.Z)) continue;
+            if (!Data.World.WorldLayout.WithinOneZone(at.X, at.Z, f.Position.X, f.Position.Z)) continue;
             if (!town.IsNone && CageTown(world, f) != town) continue;
             if (Liberable(world, asker, cold, f, goals)) return f;
         }

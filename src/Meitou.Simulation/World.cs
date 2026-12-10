@@ -1004,6 +1004,27 @@ public sealed partial class World : IDisposable
     internal void ParallelFor(int count, Action<int> body) => _pool.ForEach(count, body);
 
     /// <summary>
+    /// <see cref="ParallelFor(int, Action{int})"/> for a pass that pays for the hand-off to the workers only from <paramref name="parallelFrom"/>
+    /// jobs: fewer run on the calling thread, in order (a small world's pass costs less than waking the workers).
+    /// </summary>
+    internal void ParallelFor(int count, int parallelFrom, Action<int> body)
+    {
+        if (count >= parallelFrom)
+        {
+            ParallelFor(count, body);
+            return;
+        }
+
+        for (int i = 0; i < count; i++) body(i);
+    }
+
+    /// <summary>
+    /// The jobs from which a pass over the slots is worth handing to the workers (<see cref="ParallelFor(int, int, Action{int})"/>): about 4,000
+    /// characters, whatever the job's size.
+    /// </summary>
+    internal const int ParallelFromJobs = 8;
+
+    /// <summary>
     /// Whether <paramref name="who"/> may use <paramref name="storage"/> for <paramref name="record"/> (null: not one item, such as any food): the
     /// storage filters allow it and no priority system forbids it; true without either. Thread-safe, for the game's own storage searches.
     /// </summary>

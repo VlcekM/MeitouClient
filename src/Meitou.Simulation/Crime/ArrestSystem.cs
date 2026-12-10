@@ -1491,16 +1491,31 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         var table = world.Characters;
         var gc = table.Cold(g)!;
-        var at = table.Next[g].Position;
-        var candidate = Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, at) : null;
 
         // His squad's own home, not the bar a bar package has it sitting in: the finder reads the ownerships' home (economy.md 11.7).
         string? home = FixtureRegistry.HomeOf(world, gc);
+        return world.Fixtures.FindCage(world, gc, table.Next[g].Position, home, CageSkip(world, g, self));
+    }
 
+    /// <summary>
+    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them.
+    /// </summary>
+    internal bool HasGuardCage(World world, int g, Arrest? self) =>
+        world.Fixtures.AnyCage(world, world.Characters.Cold(g)!, CageSkip(world, g, self));
+
+    /// <summary>
+    /// The cages the guard's finder leaves out (<see cref="GuardCage"/>): those beyond his town candidates, reserved, ignored or taken by a town
+    /// errand.
+    /// </summary>
+    Func<Fixture, bool> CageSkip(World world, int g, Arrest? self)
+    {
+        var table = world.Characters;
+        var gc = table.Cold(g)!;
+        var candidate = Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, table.Next[g].Position) : null;
         var guard = table.IdOf(g);
         _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
-        return world.Fixtures.FindCage(world, gc, at, home, f => candidate?.Invoke(f) == false || Reserved(world, f, self, gc.SquadId)
-            || gc.IsIgnored(CageKey(f), world.Tick) || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true);
+        return f => candidate?.Invoke(f) == false || Reserved(world, f, self, gc.SquadId)
+            || gc.IsIgnored(CageKey(f), world.Tick) || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
     }
 
     /// <summary>

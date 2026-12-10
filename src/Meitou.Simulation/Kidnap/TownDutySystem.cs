@@ -236,6 +236,26 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     readonly HashSet<CharacterId> _reserved = [];
 
     /// <summary>
+    /// The bodies the corpse finder (138) chooses among, gathered for a pass of looks (<see cref="BeginCorpseLook"/>); null outside one.
+    /// </summary>
+    CorpseCandidates? _corpseView;
+
+    /// <summary>
+    /// The finder of the characters the census has something to note of (<see cref="CountsInCensus"/>).
+    /// </summary>
+    readonly SlotFinder _census = new();
+
+    /// <summary>
+    /// The finder of the characters whose mind asks for a fetch run (<see cref="StartRequestedFetches"/>).
+    /// </summary>
+    readonly SlotFinder _fetching = new();
+
+    /// <summary>
+    /// The finder of the characters whose mind asks for a ditch run (<see cref="StartRequestedDitches"/>).
+    /// </summary>
+    readonly SlotFinder _ditching = new();
+
+    /// <summary>
     /// The tick the bodies were last counted (-1: never).
     /// </summary>
     long _countedTick = -1;
@@ -390,7 +410,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     void StartRequestedDitches(World world)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in _ditching.Find(world, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.DitchRequest: true }))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Ai: { DitchRequest: true } mind } c) continue;
             mind.DitchRequest = false;
@@ -438,7 +458,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     void StartRequestedFetches(World world)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in _fetching.Find(world, static (t, s) => t.Next[s].Alive && t.Cold(s) is { Ai.FetchRequest: true }))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Ai: { FetchRequest: true } mind } c) continue;
 
@@ -458,7 +478,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     bool StartPickUp(World world, int slot, CharacterCold cold, int item, string record)
     {
         var table = world.Characters;
-        if (world.GroundItems.Find(item) is not { } loose || CarrySystem.Claimed(table).Contains(item)) return false;
+        if (world.GroundItems.Find(item) is not { } loose || carry.Claimed(world).Contains(item)) return false;
 
         var task = Items.PickUps.InReach(table.Next[slot].Position, loose.Position) ? CharacterTask.Idle : CharacterTask.GoTo;
         var request = new TaskRequest(task, TaskType.Pickup, TaskSource.Goal) { Point = loose.Position, Detail = item };
@@ -514,7 +534,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         foreach (var d in _duties)
             if (!d.Body.IsNone && !WalksToIntruder(table, d)) _reserved.Add(d.Body);
 
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in _census.Find(world, CountsInCensus))
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { } c) continue;
 
@@ -526,6 +546,14 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                 _downed.Add(s);
         }
     }
+
+    /// <summary>
+    /// Whether the census notes the character at <paramref name="s"/>: it lifts a body, carries one, or is a downed that may be lifted.
+    /// </summary>
+    static bool CountsInCensus(CharacterTable table, int s) =>
+        table.Next[s].Alive && table.Cold(s) is { } c
+        && (table.Next[s].Task == (byte)CharacterTask.PickUp && !c.CarryTarget.IsNone || !c.Carrying.IsNone
+            || c is { Medical: { Unconscious: true, Dead: false } } && c.InSomething != HeldState.Imprisoned && CarrySystem.CanBeLifted(c));
 
     /// <summary>
     /// Whether <paramref name="id"/> runs an errand.
@@ -657,9 +685,19 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         var at = world.Characters.Next[slot].Position;
         var inReach = world.Fixtures.TownCandidates(world, data, cold, at);
         float sight = AggroSystem.RangeOf(cold, Settings.Sight);
-        var body = CorpseDisposal.FindCorpse(world, slot, f => inReach(f.Position), sight, _reserved.Contains);
+        var body = CorpseDisposal.FindCorpse(world, slot, f => inReach(f.Position), sight, _reserved.Contains, _corpseView);
         return body.IsNone ? -1 : body.Slot;
     }
+
+    /// <summary>
+    /// Gathers the dead for a pass of corpse finder looks (<see cref="TownGoals.Look"/>): nothing a look does moves a body.
+    /// </summary>
+    internal void BeginCorpseLook(World world) => _corpseView = CorpseCandidates.Gather(world);
+
+    /// <summary>
+    /// Ends the pass of looks: the dead are gathered again for the next one.
+    /// </summary>
+    internal void EndCorpseLook() => _corpseView = null;
 
     /// <summary>
     /// 243's pick: its desire (<see cref="NpcFoodDesire"/>), the nearest store with food of the target or current town (<see cref="FoodStore"/>),
@@ -2011,9 +2049,9 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         var table = world.Characters;
         if (town.Site >= 0) world.Fixtures.RegisterSite(world, data, town.Site);
-        foreach (var f in world.Fixtures.All)
+        foreach (var f in world.Fixtures.Cages)
         {
-            if (f.Kind != FixtureKind.Cage || FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)
+            if (FixtureRegistry.IsFree(table, f) || !table.TryResolveNext(f.Occupant, out int s)
                     || HasDutyOn(f.Occupant))
                 continue;
 

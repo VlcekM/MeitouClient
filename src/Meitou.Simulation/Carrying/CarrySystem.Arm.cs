@@ -23,15 +23,37 @@ public sealed partial class CarrySystem
     public const float FindWeaponRange = 100;
 
     /// <summary>
+    /// The finder of the characters walking to a ground item (<see cref="IsPickingUp"/>).
+    /// </summary>
+    readonly SlotFinder _picking = new();
+
+    /// <summary>
     /// The ground items characters are walking to pick up.
     /// </summary>
     internal static HashSet<int> Claimed(CharacterTable table)
     {
         var claimed = new HashSet<int>();
         for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Cold(i)?.PickingUpItem is { } id) claimed.Add(id);
+            if (IsPickingUp(table, i)) claimed.Add(table.Cold(i)!.PickingUpItem!.Value);
         return claimed;
     }
+
+    /// <summary>
+    /// <see cref="Claimed(CharacterTable)"/> with the characters found by a finder on the workers: a world of thousands is asked at every pick-up
+    /// that starts.
+    /// </summary>
+    internal HashSet<int> Claimed(World world)
+    {
+        var table = world.Characters;
+        var claimed = new HashSet<int>();
+        foreach (int i in _picking.Find(world, IsPickingUp)) claimed.Add(table.Cold(i)!.PickingUpItem!.Value);
+        return claimed;
+    }
+
+    /// <summary>
+    /// Whether the character at <paramref name="i"/> is alive and walking to a ground item to pick up.
+    /// </summary>
+    static bool IsPickingUp(CharacterTable table, int i) => table.Next[i].Alive && table.Cold(i)?.PickingUpItem is not null;
 
     /// <summary>
     /// <c>AI::findWeapon</c> (<c>FUN_14099b1d0</c>, docs/game/ai-tasks.md), first pass with a match wins, each within <see cref="FindWeaponRange"/>:
@@ -96,7 +118,7 @@ public sealed partial class CarrySystem
         if (world.SystemOf<PopulationSystem>() is not { } population) return (-1, -1);
 
         var table = world.Characters;
-        var (item, body) = FindWeapon(world, population.Data, table, slot, cold, Looting(table), Claimed(table));
+        var (item, body) = FindWeapon(world, population.Data, table, slot, cold, Looting(table), Claimed(world));
         return cold.IsPlayer ? (item, -1) : (item, body);
     }
 

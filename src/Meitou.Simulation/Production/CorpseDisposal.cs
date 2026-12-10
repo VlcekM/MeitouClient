@@ -141,27 +141,36 @@ public static class CorpseDisposal
     /// The corpse goal 138 lifts (<c>FUN_1408cfb00</c>, <b>Verified</b>): a dead, non-robot body in a cage of the carrier's faction that
     /// <paramref name="cageInReach"/> offers (the gatherer's cage mask 0x100), else (<c>FUN_1408ce170</c>) the nearest dead body within
     /// <paramref name="sight"/> (the sensed list's stand-in), robots included. Neither one carried nor one <paramref name="taken"/> leaves out (a squad
-    /// mate's goal, a path that failed). None: <see cref="CharacterId.None"/>.
+    /// mate's goal, a path that failed). None: <see cref="CharacterId.None"/>. A pass of looks shares one <paramref name="view"/>
+    /// (<see cref="CorpseCandidates.Gather"/>); without one the bodies are gathered for this look.
     /// </summary>
-    public static CharacterId FindCorpse(World world, int slot, Func<Fixture, bool> cageInReach, float sight, Func<CharacterId, bool> taken)
+    public static CharacterId FindCorpse(World world, int slot, Func<Fixture, bool> cageInReach, float sight, Func<CharacterId, bool> taken,
+        CorpseCandidates? view = null)
     {
-        var caged = CagedCorpse(world, slot, cageInReach, taken);
-        return caged.IsNone ? NearestCorpse(world, slot, sight, taken) : caged;
+        view ??= CorpseCandidates.Gather(world);
+        var caged = CagedCorpse(world, slot, cageInReach, taken, view);
+        return caged.IsNone ? NearestCorpse(world, slot, sight, taken, view) : caged;
     }
+
+    /// <summary>
+    /// The signature before the shared view, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public static CharacterId FindCorpse(World world, int slot, Func<Fixture, bool> cageInReach, float sight, Func<CharacterId, bool> taken) =>
+        FindCorpse(world, slot, cageInReach, sight, taken, null);
 
     /// <summary>
     /// The nearest dead, non-robot occupant of a cage of the carrier's faction in reach (<see cref="FindCorpse"/>'s first stage).
     /// </summary>
-    static CharacterId CagedCorpse(World world, int slot, Func<Fixture, bool> cageInReach, Func<CharacterId, bool> taken)
+    static CharacterId CagedCorpse(World world, int slot, Func<Fixture, bool> cageInReach, Func<CharacterId, bool> taken, CorpseCandidates view)
     {
         var table = world.Characters;
         var cold = table.Cold(slot)!;
         var at = table.Next[slot].Position;
         var best = CharacterId.None;
         float bestD = float.MaxValue;
-        foreach (var f in world.Fixtures.All)
+        foreach (var f in view.Cages)
         {
-            if (f.Kind != FixtureKind.Cage || f.Owner != cold.Faction || f.Occupant.IsNone || !table.TryResolveNext(f.Occupant, out int s)) continue;
+            if (f.Owner != cold.Faction || !table.TryResolveNext(f.Occupant, out int s)) continue;
             if (table.Cold(s) is not { Medical.Dead: true, Race.IsRobot: false } body || taken(f.Occupant) || !cageInReach(f)) continue;
             if (!CarrySystem.CanBeLifted(world, body)) continue;
 
@@ -177,15 +186,15 @@ public static class CorpseDisposal
     /// (<see cref="FindCorpse"/>'s second stage); nearest by 3D distance (<c>FUN_1408ce170</c>, <b>Verified</b>), so a body on a terrace above
     /// is farther than one at the carrier's feet.
     /// </summary>
-    static CharacterId NearestCorpse(World world, int slot, float sight, Func<CharacterId, bool> taken)
+    static CharacterId NearestCorpse(World world, int slot, float sight, Func<CharacterId, bool> taken, CorpseCandidates view)
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
         var best = CharacterId.None;
         float bestD = float.MaxValue;
-        for (int s = 0; s < table.HighWater; s++)
+        foreach (int s in view.Bodies)
         {
-            if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical.Dead: true } body || !CarrySystem.CanBeLifted(body)) continue;
+            if (s == slot) continue;
 
             var there = table.Next[s].Position;
             if (Vector2.DistanceSquared(new(at.X, at.Z), new(there.X, there.Z)) > sight * sight) continue;
@@ -251,5 +260,55 @@ public sealed class CorpseMachineCache(int everyTicks)
         _machines.AddRange(CorpseDisposal.Machines(world, data));
         _tick = world.Tick;
         return _machines;
+    }
+}
+
+/// <summary>
+/// The dead bodies a pass of corpse finders chooses among, gathered once (the pass changes no body): the slots of the dead that may be lifted, in
+/// slot order, and the cages whose occupant is dead and no robot, in registry order. A finder reads these in place of a scan of every slot and
+/// every cage per look. Not kept past the pass (a body changes between ticks); the fixtures' cage list is the one it was gathered from.
+/// </summary>
+public sealed class CorpseCandidates
+{
+    /// <summary>
+    /// The slots of the dead that may be lifted (<see cref="CarrySystem.CanBeLifted(CharacterCold)"/>), in slot order.
+    /// </summary>
+    public IReadOnlyList<int> Bodies => _bodies;
+
+    /// <summary>
+    /// The cages holding a dead, non-robot body, in registry order.
+    /// </summary>
+    public IReadOnlyList<Fixture> Cages => _cages;
+
+    /// <summary>
+    /// The backing list of <see cref="Bodies"/>.
+    /// </summary>
+    readonly List<int> _bodies = [];
+
+    /// <summary>
+    /// The backing list of <see cref="Cages"/>.
+    /// </summary>
+    readonly List<Fixture> _cages = [];
+
+    /// <summary>
+    /// Gathers the dead bodies and the cages that hold one, as the table and the fixtures stand now.
+    /// </summary>
+    public static CorpseCandidates Gather(World world)
+    {
+        var view = new CorpseCandidates();
+        var table = world.Characters;
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (table.Next[s].Alive && table.Cold(s) is { Medical.Dead: true } body && CarrySystem.CanBeLifted(body)) view._bodies.Add(s);
+        }
+
+        foreach (var f in world.Fixtures.Cages)
+        {
+            if (!table.TryResolveNext(f.Occupant, out int s) || table.Cold(s) is not { Medical.Dead: true, Race.IsRobot: false }) continue;
+
+            view._cages.Add(f);
+        }
+
+        return view;
     }
 }
