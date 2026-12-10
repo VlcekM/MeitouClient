@@ -703,7 +703,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     /// </summary>
     void ApplyWhilePaused()
     {
-        if (player.Session.Simulation.IsPaused) player.Session.Step(1);
+        if (player.Session.Simulation.IsPaused) player.LocalSession.Step(1);
     }
 
     /// <summary>
@@ -743,7 +743,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     {
         if (_character.IsNone) return null;
 
-        var table = player.Session.World.Characters;
+        var table = player.LocalSession.World.Characters;
         return table.TryResolveNext(_character, out int slot) ? table.Cold(slot)?.Stats : null;
     }
 

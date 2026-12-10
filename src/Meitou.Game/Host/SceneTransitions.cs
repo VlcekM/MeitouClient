@@ -290,7 +290,7 @@ sealed class SceneTransitions(GameHost host)
         }
         // A ready character mesh alone is insufficient: finish terrain, scenery and deferred textures too.
         // Content readiness has no pacing timeout that can expose missing NPCs or white stand-ins.
-        bool populationReady = host.TitleScreen.TitleVisible || host.Session.World.PreparePopulation(host.Session.Camera.Current.Target);
+        bool populationReady = host.TitleScreen.TitleVisible || host.LocalWorld is not { } preparing || preparing.PreparePopulation(host.Session.Camera.Current.Target);
         // A game's view waits for the characters round the camera's focus only (CharacterRenderer.LoadingFocus); the rest are prepared once the
         // screen lifts.
         var focus = host.Session.Camera.Current.Target;
@@ -380,11 +380,11 @@ sealed class SceneTransitions(GameHost host)
         host.CameraSync.ResetFocusSent();
         host.CameraSync.SendFocus();
         host.CameraSync.SendView();
-        host.Session.World.GameHours = host.Session.Clock.TotalHours;
-        host.Session.World.Daytime = host.Session.Clock.IsDaytime;
+        host.LocalSession.World.GameHours = host.Session.Clock.TotalHours;
+        host.LocalSession.World.Daytime = host.Session.Clock.IsDaytime;
         host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
-        host.Session.World.StorageLevelsApply = host.Session.StorageLevelsApply;
-        host.Session.World.RunTick();
+        host.LocalSession.World.StorageLevelsApply = host.Session.StorageLevelsApply;
+        host.LocalSession.World.RunTick();
         host.Characters.IndexedFor = null;
         host.Characters.PreviousById.Clear();
         host.Player.Reset();

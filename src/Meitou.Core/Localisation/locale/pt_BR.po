@@ -7625,3 +7625,6 @@ msgstr "Excluir mobília posicionada"
 
 msgid "Days"
 msgstr "Dias"
+
+msgid "Only the server's host can do this."
+msgstr "Somente o anfitrião do servidor pode fazer isso."

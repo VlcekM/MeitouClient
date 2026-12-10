@@ -253,8 +253,8 @@ internal sealed class CommandDock
 
             if (click)
             {
-                if (i == 0) sim.TogglePause();
-                else sim.SetSpeed(speeds[i]);
+                if (i == 0) player.Session.RequestTogglePause();
+                else player.Session.RequestSpeed(speeds[i]);
             }
         }
     }

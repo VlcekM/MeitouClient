@@ -147,7 +147,7 @@ sealed class SandboxScenario(GameHost host)
     /// </summary>
     internal Vector3 SandboxSpawn()
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         string record = SandboxRecord(host.Scene.Database!);
         float half = host.GameOptions.Sandbox >= 2 ? 15 : 0;
         SandboxHero = host.Population!.SpawnSandbox(world, record, new Vector2(-half, 0), player: true, yaw: MathF.PI / 2);
@@ -240,7 +240,7 @@ sealed class SandboxScenario(GameHost host)
     /// </summary>
     internal void SpawnCrowd(Vector3 around, int count)
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         string record = SandboxRecord(host.Scene.Database!);
         int placed = 0;
         for (int ring = 1; placed < count && ring < 200; ring++)
@@ -439,7 +439,7 @@ sealed class SandboxScenario(GameHost host)
     /// </summary>
     void AddCharacter(string label, CharacterId id, Action<string, Vector4?> add, Vector4 heading, bool detailed)
     {
-        var table = host.Session.World.Characters;
+        var table = host.LocalSession.World.Characters;
         var snapshot = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id);
         if (snapshot is null || !table.IsAlive(id))
         {

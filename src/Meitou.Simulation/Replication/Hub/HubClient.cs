@@ -82,6 +82,21 @@ sealed class HubClient(IConnection connection)
     public System.Numerics.Vector3? FallbackView { get; set; }
 
     /// <summary>
+    /// <see cref="WantedStreams"/> as an int for the atomic read.
+    /// </summary>
+    int _wanted;
+
+    /// <summary>
+    /// The event streams the client turned on (its last seat interest message; none until it sends one): what <see cref="EventViewer"/> admits. Set on
+    /// the tick thread, read by the fan-out.
+    /// </summary>
+    public EventStreams WantedStreams
+    {
+        get => (EventStreams)Volatile.Read(ref _wanted);
+        set => Volatile.Write(ref _wanted, (int)value);
+    }
+
+    /// <summary>
     /// The clock (<see cref="Stopwatch.GetTimestamp"/>) when the connection was made (joining times out from it).
     /// </summary>
     public long ConnectedAt { get; } = Stopwatch.GetTimestamp();

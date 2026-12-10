@@ -8019,3 +8019,6 @@ msgstr "删除已放置家具"
 
 msgid "Days"
 msgstr "天数"
+
+msgid "Only the server's host can do this."
+msgstr "只有服务器主机才能执行此操作。"

@@ -1162,6 +1162,55 @@ public sealed partial class World : IDisposable
     /// a view (headless runs, tests): no such gate. An input like <see cref="ViewPosition"/>: not hashed, not saved.
     /// </summary>
     public IReadOnlySet<string>? ShownInteriors { get; set; }
+
+    /// <summary>
+    /// Whether some player's interior view is known: the host's own (<see cref="ShownInteriors"/>) or, on a server, a present seat's.
+    /// </summary>
+    internal bool HasInteriorView => ShownInteriors is not null || Settings.Server is not null && RemoteInteriorViews().Any();
+
+    /// <summary>
+    /// Whether the interior of the building <paramref name="building"/> (a town building's key) is shown to no player (see <see cref="HasInteriorView"/>).
+    /// </summary>
+    internal bool InteriorUnseen(string building)
+    {
+        if (ShownInteriors is { } own && own.Contains(building)) return false;
+
+        return Settings.Server is null || !RemoteInteriorViews().Any(shown => shown.Contains(building));
+    }
+
+    /// <summary>
+    /// The interior views of the seats a remote client plays and that are present (a server's players send theirs).
+    /// </summary>
+    IEnumerable<IReadOnlySet<string>> RemoteInteriorViews() =>
+        Players.Seats.Where(s => s.Id > 0 && !s.Away).Select(s => s.ShownInteriors).OfType<IReadOnlySet<string>>();
+
+    /// <summary>
+    /// Formation drag for a squad of <paramref name="faction"/> (<see cref="FormationDrag"/>): the host's setting, and on a server also each present
+    /// remote seat's of that faction.
+    /// </summary>
+    internal bool FormationDragFor(int faction) => SeatChoice(faction, FormationDrag, static s => s.FormationDrag);
+
+    /// <summary>
+    /// Advanced squad formations for a squad of <paramref name="faction"/> (<see cref="SquadFormations"/>), chosen as <see cref="FormationDragFor"/> is.
+    /// </summary>
+    internal bool SquadFormationsFor(int faction) => SeatChoice(faction, SquadFormations, static s => s.SquadFormations);
+
+    /// <summary>
+    /// A switch the seats of <paramref name="faction"/> set: the host's value alone in a single player's world; on a server the host's seat's value (seat
+    /// 0 plays whatever <paramref name="host"/> says) or a present remote seat's <paramref name="choice"/>.
+    /// </summary>
+    bool SeatChoice(int faction, bool host, Func<PlayerSeat, bool> choice)
+    {
+        if (Settings.Server is null) return host;
+
+        foreach (var seat in Players.Seats)
+        {
+            if (seat.Faction.Index != faction) continue;
+            if (seat.Id == 0 ? host : !seat.Away && choice(seat)) return true;
+        }
+
+        return false;
+    }
     /// <summary>
     /// Within this distance of <see cref="ViewPosition"/> a character is near for the far cadence (<see cref="WorldSettings.FarTickPeriod"/>): the
     /// renderer's character draw distance plus its reach margin, so every drawn character steps every tick. The host sets it; an input like

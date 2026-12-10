@@ -99,7 +99,7 @@ sealed class FeedbackCapture(GameHost host)
     /// <summary>
     /// In a game: there is a world to save, a camera to report and a navmesh to draw.
     /// </summary>
-    bool FeedbackInGame => host.Saves.SavesAvailable(out _) && host.Session.World.Player.Exists;
+    bool FeedbackInGame => host.Saves.SavesAvailable(out _) && host.Session.CurrentSnapshot.Viewer.Exists;
 
     /// <summary>
     /// The feedback frame was drawn: <paramref name="rgba"/> is its picture (rows from the top; null when it could not be read). The form opens; for

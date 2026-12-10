@@ -653,7 +653,7 @@ sealed class AgentOrders(PlayerInterface player)
     {
         // the world has not run a tick since the select: its selection is still the old one
         if (_controlSelectTick == player.Session.CommandTick) return _controlSelectIssued;
-        return player.Session.World.Player.Selection.ToArray();
+        return player.SelectedIds().ToArray();
     }
 
     /// <summary>
@@ -1596,7 +1596,7 @@ sealed class AgentOrders(PlayerInterface player)
     public string ControlBriefJson(bool changedOnly)
     {
         var snap = player.Session.CurrentSnapshot;
-        var world = player.Session.World;
+        var world = player.LocalSession.World;
         var squad = snap.Characters.Where(c => c.IsPlayer).ToList();
         var lead = squad.FirstOrDefault(c => c.Selected) ?? squad.FirstOrDefault();
         var inv = CultureInfo.InvariantCulture;
@@ -1658,7 +1658,7 @@ sealed class AgentOrders(PlayerInterface player)
     public string ControlObserveJson(float radius, bool full)
     {
         var snap = player.Session.CurrentSnapshot;
-        var world = player.Session.World;
+        var world = player.LocalSession.World;
         var squad = snap.Characters.Where(c => c.IsPlayer).ToList();
         var lead = squad.FirstOrDefault(c => c.Selected) ?? squad.FirstOrDefault();
         var from = lead is null ? player.Session.Camera.Current.Target : player.Where(lead);
@@ -1957,7 +1957,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        if (found.Owner != player.Session.World.Player.Faction)
+        if (found.Owner != player.Viewer.Faction)
         {
             message = $"refused: {site} is not yours";
             return false;
@@ -2010,7 +2010,7 @@ sealed class AgentOrders(PlayerInterface player)
     /// </summary>
     string? ControlResourcesJson(Vector2 near)
     {
-        if (player.Session.World.Prospected is not { } r) return null;
+        if (player.LocalSession.World.Prospected is not { } r) return null;
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
         {

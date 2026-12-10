@@ -50,7 +50,12 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     /// <summary>
     /// The ticks 12 game hours take at this world's tick length (<see cref="World.SecondsPerGameHour"/>).
     /// </summary>
-    public static long CorpseTicksOf(World world) => (long)(CorpseHours * World.SecondsPerGameHour / world.TickSeconds);
+    public static long CorpseTicksOf(World world) => CorpseTicksAt(world.TickSeconds);
+
+    /// <summary>
+    /// <see cref="CorpseHours"/> in ticks of <paramref name="tickSeconds"/> long (a replica's clock knows the tick length without a world).
+    /// </summary>
+    public static long CorpseTicksAt(float tickSeconds) => (long)(CorpseHours * World.SecondsPerGameHour / tickSeconds);
 
     /// <summary>
     /// The CONSTANTS the medical tick and the XP rates read.

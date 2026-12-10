@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Save;
+using Meitou.Game.Host;
 using Meitou.Game.Rendering.Characters;
 using Meitou.Simulation;
 
@@ -96,7 +97,9 @@ sealed partial class BloodDecals
     {
         if (_pendingWeapons.Count == 0 || !GearBlood.Enabled || host.Gpu?.Characters is not { } crowd) return;
 
-        var table = host.Session.World.Characters;
+        if (host.Session is not WorldSession local) return;
+
+        var table = local.World.Characters;
         var wanted = new Dictionary<Hand, SaveWeaponBlood.Entry>();
         foreach (var e in _pendingWeapons) wanted[e.Hand] = e;
         for (int slot = 0; slot < table.HighWater && wanted.Count > 0; slot++)

@@ -124,7 +124,7 @@ sealed class BloodFootprints(GameHost host)
         _tick = snapshot.Tick;
 
         var focus = Xz(host.Camera.Target);
-        double now = _now = _tick * (double)host.Session.World.TickSeconds;
+        double now = _now = _tick * host.Session.Simulation.TickSeconds;
         foreach (var actor in snapshot.Characters)
         {
             if (!Walks(actor, out _)) continue;

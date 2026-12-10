@@ -386,7 +386,7 @@ with the same seat rule. Every built-in codec, and the codecs the hand-written o
 
 **Keys** (`CommandTable`, written out so a key never moves): 191 built-in command types; keys are append-only. The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
 `SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 117 (1 byte), the rest 128 to 201
-(2 bytes). New seat commands take 118 to 127, then 202 on.
+(2 bytes). `SetTimeScale` took 118; new seat commands take 119 to 127, then 202 on.
 
 **Who may send what** (`CommandAccess`; a remote seat is only taken for `Seat`; every type is encodable whatever its access):
 
@@ -456,9 +456,10 @@ members and the seat's inputs only through `ISeatInterest`. `ModContext.Tick` an
 `ModHostOptions.World` otherwise (the headless server has no session). `Camera`, `Input`, `Bindings`, `Ticks`, `Focus`, `Region` and
 `ZonesLoading` of `WorldSession` are client-only and not on the interface.
 
-`PlayerInterface.Session` and `GameHost.Session` are typed `WorldSession`; the direct `World` uses below are what typing them as the interface would
-break. Find them with `grep -rnE "Session\??\.World" src/Meitou.Game src/Meitou.Lua` plus the `var world = Session.World` aliases (marking
-`WorldSession.World` `[Obsolete]` lists all).
+`PlayerInterface.Session` and `GameHost.Session` are typed `ClientSession`, the abstract base of `WorldSession` and `ReplicaSession` (it restates both
+interfaces and holds the camera, input and clock plumbing), so the compiler keeps `World` out of the game side. What only a session with a world may
+do is asked of `GameHost.LocalSession` / `PlayerInterface.LocalSession` (throws on a replica) or `LocalWorld` (null on a replica).
+`ISessionView.PausesForWindows` is true for a game of one's own and false for a shared one (build mode's pause and the character editor's resume skip).
 
 ### On the seam
 
@@ -473,43 +474,71 @@ break. Find them with `grep -rnE "Session\??\.World" src/Meitou.Game src/Meitou.
   `AgentChannel` (`AllSelectedGrids`); `ModFrame.Hovered` reads `Pointed`. `ViewEye`, `ShownInteriors`, `StorageLevelsApply`, `NearReach` were
   already `WorldSession` properties set by the host. The menu auto-pause, the speed buttons, build mode's pause and the character editor's
   confirm use the `Request` members. Clock reads (`Session.Simulation`, `Session.Clock`) were already seam members.
-- The interest inputs have no command yet: a replica sends them to the server as one seat-interest message; until then their only
-  implementation is the local write.
+- A replica sends the interest inputs to the server as one seat-interest message ("Replica session"); a `WorldSession` writes them locally.
 
 ### Remaining direct `World` uses, by census category
 
-Categories: T tick, C command enqueue, S already in the snapshot, N needs a new snapshot member, G static or client-local data, W direct write that needs a command, H host only, Q request/response.
+Categories: T tick, C command enqueue, S already in the snapshot, N needs a new snapshot member, G static or client-local data, W direct write that
+needs a command, H host only, Q request/response. After the retype every use below is either behind a `ClientSession` member, a `LocalSession` /
+`LocalWorld` guard, or in code a replica never reaches; what a replica does for each is in "Replica session".
 
-- **N (needs a snapshot member)**: the members are published (above); reads that stay on the `World` because the snapshot cannot answer what the
-  `World` does: `PlayerFactionId` in `BuildingSync` (`PopData.PlayerFaction`, the data's faction; `Viewer.FactionId` also names a clan's), the level
-  buildings' owners from `PopData.Sites` (`LevelOwners`, `TownBuildings` in `BuildingSync`) and the saved names of `MakeWorldInfo`
-  (`Fixtures.Saved`: an empty saved string and an absent one differ there), the mod job offers (`BuildMode`, `PlayerSystem.Extensions.JobOffers`),
-  `TurretAudio`'s relations between arbitrary factions. The Alt-key highlight (`PointerView.HighlightTargets`, which asks `QuickOrderFor` for every character in
-  radius) reads the talk facts of each: the seat's `ISeatInterest.HighlightCentre` (the camera focus while the key is held, else null; a paused
-  world publishes again when it changes) makes `ViewerFactsOf` ask them for every NPC within the radius.
-  **Replica contract**: a seat input reaches the facts one publish late, so a pointer that has just moved onto a character shows its talk
-  shape, and the Highlight key's colours appear, from the next publish; money and faction lag the same way.
-- **Q (request/response)**: `ActiveContracts` and `Population.UpcomingEvents` (`PlayerInterfaceServices`),
-  `PreparePopulation` (`SceneTransitions`).
-- **Events stream**: read through `ISessionView.Events` ("World events" below).
-- **W (a command or a server rule)**: `SettingsLink`, `GameSaves.ApplyGameplay`, `GameBoot` and `WorldSwitch` pushes into `World.Systems`,
-  `Population` and `PopData.BodyOptions`; `WeatherFeed` (`World.Weather`), `GroundItemSync` (`GroundItems.Limit`), `BloodDecals` (`Luckyren`),
-  `WorldFrameRunner` (`Sight.InteriorLampsAllDay`), `SceneTransitions.SettleNewWorld` and `WorldSession.SimulationTick` (`GameHours`, `Daytime`,
-  `PhysicsSpeed`); direct clock writes: `PhotoMode`, `SettingsLink` (`SetFastSpeeds`), `GameSaves` (pause on load, `SetTime`), the mod clock API
-  (`IModUiHost.Clock` is a `SimulationClock`; `ModInterface.SetSpeed/Pause/HoldPause`) and the control tick's pause and speed keys
-  (`WorldSession.Tick`); Lua `world.Floaters.Enqueue` (`LuaActionApplier`, server side).
-- **T**: `TickSeconds` reads (`Decapitation`, `GroundSplashes`, `BloodFootprints`, `BloodDecals`, `InteriorView`, `BattleScenario`: constant per
-  session), `RunTick` (`SceneTransitions`, `CharacterEditorHost`, `DuelScenario`), `ModContext.PostSound*`, `Terrain`, `Maps` (through
-  `ModHostOptions.World`), and in DevTools `AgentOrders`, `AgentCombatWatch`, `DebugMenu` (its apply helpers take a `World`), `ScreenshotScenes`.
-- **C**: server-side Lua (`LuaActionApplier`, `LuaWorldBridge.ApplyQueuedActions`, `LuaTickSystem` dispatch), the scenarios' world setup
-  (`DuelScenario`, `SandboxScenario`, `BattleScenario.BattleSetup`), `TitleBattle` and `TitleAmbush` (a private world), `DebugMenu`'s apply helpers.
-- **G / G\* (client-side data fed by the world today)**: `World.Walkability` (`Decapitation`, `FormationInput`, `PhotoPoses`; a replica needs its own
-  from `snapshot.Buildings` and the terrain), `Sight.InsideCutRoom` (`GroundTrails`, `GameBoot`), `Systems` reads of mod registries (`BuildMode`
-  offers, `OrdersPanel.ModJobName`).
-- **H (host only)**: `GameSaves`, `SceneTransitions`, `GameBoot`, `MetalGameLoop`, `GameLoop`, `HeadlessGameLoop` (`Profile.Enabled`),
-  `WorldFrameRunner`, `SimProfileWindow`, `WorldNews`, `NavStreamer` (`Nav.Favour(World)`, `Settings.Server`, `PhysicsSpeed`), `NewGameLaunch`,
-  `CharacterEditorHost`, `BuildingSync._navPreparedFor` (`AdoptPreparedNav`), `FeedbackCapture`, `ModEffectPlayer` and `GameMods` plugs into the
-  world, scenarios, DevTools (`host.Session.World` in about 80 lines).
+- **N**: the faction window's contracts and events are a **Q** (`QueryKind.FactionInfo`). `PlayerFactionId` and the level buildings' owners in
+  `BuildingSync` read `PopData`, which a replica does not build: its level buildings show the data's owners, not the server's changes (**Gap**).
+  The mod job offers come from `PlayerInterface.ModExtensions` (the host's mod registry). The Alt-key highlight and the talk facts need the seat's
+  `HighlightCentre` and `Pointed`, which the interest message carries; they arrive one publish late.
+- **Q**: `FactionInfo` is answered by the hub (`HubQueries`); `PreparePopulation` is skipped (`LocalWorld` null).
+- **W**: server-side settings pushes (`SettingsLink`, `GameSaves.ApplyGameplay`, `WorldSwitch`) return on a replica; `GroundItemLimit`,
+  `InteriorLampsAllDay`, `Luckyren`, `Walkability`, `InsideCutRoom` and `FactionInfo` are `ClientSession` members (the replica reads or ignores them);
+  `WeatherFeed` restores the scheduler from `snapshot.WeatherRegions` once per world.
+- **T**: `TickSeconds` is `Session.Simulation.TickSeconds`. `RunTick` sites are host-only.
+- **H**: saves, loads, the level editor, the debug menu, scenarios, `NewGameLaunch`, `SimProfileWindow`, `WorldNews` spike logs; DevTools and control
+  commands that read the world (`towns`, `doors`, `money`, `ground-items`, `observe`, `seats`, `spawn*`, `step`, ...) answer "this session has no
+  world: it is a replica's".
+
+## Replica session
+
+`--connect <host:port>` without `--bots` starts the game as a player of a server (`--server --listen <port>`): the install, mods, terrain and level
+data load as for any game, but there is no `World`: no systems, population, saves or title screen. The seat is `--player-id <id>` (default
+`player-<user name>`; the same id takes the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
+
+- **`ReplicaConnection`**: TCP client over `ReplicaLink` (the hub's protocol; receive thread `Meitou.Replica`, keep-alive every 5 s). It applies frames
+  with `ReplicaAssembler` and publishes the newest pair `ReplicaFrame` (previous, current, epoch, arrival time, smoothed interval) whole; the process
+  epoch changes only with a new world (a new wire epoch at the same tick is a paused world published again). `ReplicaStart` connects before the scene
+  loads (waits up to 60 s, names a reject reason) and places the camera on the leader of the seat's active squad. Records the frames name come from
+  `WorldRecords` (the database, then the level data's zone databases).
+- **`ReplicaSession`**: the shown pair is the last two frames; `SimulationAlpha` is the time since the newest frame over the frame interval (the
+  picture is one interval behind the server). `CommandTick` is the server's newest tick. `Enqueue` encodes with `CommandWire` and sends; a command the
+  server would not take from a seat (`CommandTable` access not `Seat`) is dropped and named once in the log. Menu and build-mode pauses never hold a
+  shared game. `Events` is a `ReplicaSessionEvents` fed by the Events segments (the hub does not send them yet).
+- **Seat inputs up**: one `SeatInterest` client message (at most every 50 ms, only on change): view position, pointed character, shown machines and
+  containers, all-selected-grids, highlight centre, formation drag and per-squad shapes, shown interiors, near reach and wanted event streams. The hub
+  writes it into `PlayerSeat` (`ViewPosition`, `Reach`, `ShownInteriors`, `FormationDrag`, `SquadFormations`, ...) and `HubClient.WantedStreams`;
+  the world reads them only on a server (`World.HasInteriorView`, `RemoteInteriorViews`, `FormationDragFor`, `SquadFormationsFor`; seat 0's reads are
+  unchanged). A zone is sent for the seat's view only: **own characters outside the view zones are not in the snapshot** (the camera leash and portraits
+  then see only those near the view; a squad sent elsewhere is out of reach until the camera follows it).
+- **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
+  `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests: in `SharedCoop` the
+  slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` requests are refused and the clock is
+  fixed at 1x. The replica reads speed and pause from `snapshot.Clock`. A paused world publishes again at the same tick when its interface changes
+  (selection, windows, clock); `HubSender` sends that as a new epoch of keyframes, at most every 200 ms (**Verified**: pause and resume from the replica
+  reach the snapshot).
+- **Requests**: the faction window's contracts and events (`Query` / `Reply` messages, `QueryKind.FactionInfo`; answered by `HubQueries`, asked at most
+  once a second).
+- **Ground**: `ReplicaGround` puts `snapshot.TerrainPatches` and `MapPatches` in `TerrainEditLayer.Shared`; `NavStreamer.UpdateReplicaNav` streams the
+  navmesh zones round the camera and up to 12 own characters for picking, build placement and formation previews; `BuildingSync` builds the
+  snapshot's sites and doors; `WeatherFeed` takes the scheduler's regions from the snapshot once per world.
+- **Host only** (refused with the `Loc.Tr` notice "Only the server's host can do this."): saving, loading (`SavesAvailable`), the level editor, the
+  debug menu (F10). The title screen is skipped; world switches and gameplay settings are the server's (their pushes do nothing).
+
+**Verified** (`--server --no-gpu --listen`, fixture mid-game save in SharedCoop; replica `--connect --no-gpu` and once `--headless`, both driven through
+the control channel, results read back from the server's channel): select and move, attack (a hostile spawned on the server), inventory moves
+(`unequip` / `equip`), trade (`trade open` / `buy`: the purse changed on the server), a build site placed in build mode (judged on the replica,
+present on the server), speed 2 and pause and resume (server clock and the replica's `state` follow), `seat-mode clans` refuses the speed request;
+the headless picture shows the terrain, the squad, buildings, the HUD with the squad panel and the town panel.
+**Not verified / gaps**: a dialogue window (right clicks on the NPCs tried gave no Talk order: none of them was talkable, a trader opened its trade
+window); the Events stream (the hub sends none yet); level buildings' owners and destroyed state beyond the snapshot's list; the faction list of a
+clan founded at runtime on a replica (`PopData.Relations`); mod sound assets in the event decoder; own characters outside the view zones (above);
+control and DevTools commands that need the world.
 
 ## World events
 
@@ -671,8 +700,8 @@ holds within `CloseGrace`, then drops the socket). **Verified** (an ad hoc run o
 refused, `StalledFor` grows, and once it reads the queue drains with the byte counts matching; a peer that closes is seen as closed; the loopback queue refuses past its bound.
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
-64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
-`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it). A hello of another version or schema, or with no
+64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
+`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`). A hello of another version or schema, or with no
 valid id, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
@@ -697,7 +726,7 @@ A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the s
   empty) for one it does, and a `ZoneLeave` for one it holds that left the block or that the send no longer lists. Zone keys are `ZoneKeys` (X in the high 16 bits, Y in the low 16, signed).
 - **Back-pressure**: a client whose connection holds more than `MaxQueuedBytes` (256 KiB) gets no frame, and its next frame restarts every stream (a frame skipped breaks the chain of deltas): every
   held zone still wanted is sent whole again, the global part and the overlays too, the others leave, the frame carries `Reset`. The restart waits until the queue has drained to a quarter of the
-  limit. A `TrySend` that refuses has the same effect, as has a `Resync` message. While the world's tick has not moved (paused), a client that needs a restart gets the last send's keyframes; one seated
+  limit. A `TrySend` that refuses has the same effect, as has a `Resync` message. While the world's tick has not moved (paused), a client that needs a restart gets the last send's keyframes (a paused world's own republish is sent as a new epoch, see "Replica session"); one seated
   after that send waits for the next.
 The send must not touch the world once `Encode` returns: its lazy keyframes are built by the workers while the world ticks on, and `Resend` asks an older send again.
 **Verified** (a headless world loaded from a mid-game save, an in-process client with `MaxQueuedBytes` 3 KB that stopped reading for 80 ticks): 31 of the sends were dropped for it, and once it read

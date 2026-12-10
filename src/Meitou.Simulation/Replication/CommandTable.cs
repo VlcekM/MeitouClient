@@ -192,6 +192,9 @@ public static class CommandTable
         new(116, typeof(Editing.EditCharacter), CommandAccess.Seat),
         new(117, typeof(Editing.InPlayEditorOpened), CommandAccess.Seat),
 
+        // The seat's clock request (a replica's speed and pause buttons)
+        new(118, typeof(SetTimeScale), CommandAccess.Seat),
+
         // Session commands of the host (seat 0)
         new(128, typeof(SeatJoinCommand), CommandAccess.Host),
         new(129, typeof(PlayerModeCommand), CommandAccess.Host),

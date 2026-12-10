@@ -23,6 +23,21 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     long? _previousTick;
 
     /// <summary>
+    /// The snapshot object of <see cref="_previous"/>: a paused world publishes a new one at the same tick when its interface changes.
+    /// </summary>
+    WorldSnapshot? _previousSnapshot;
+
+    /// <summary>
+    /// When the last send of a paused world's republish was made (the clock's ticks, <see cref="Stopwatch.GetTimestamp"/>).
+    /// </summary>
+    long _pausedSendAt;
+
+    /// <summary>
+    /// The least time between two sends of a paused world's republishes, in milliseconds (each is a whole new epoch of keyframes).
+    /// </summary>
+    const int PausedSendMs = 200;
+
+    /// <summary>
     /// The fan-out in flight (completed when none is).
     /// </summary>
     Task _running = Task.CompletedTask;
@@ -44,7 +59,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     public void Settle()
     {
         _running.Wait();
-        _previousTick = null;
+        (_previousTick, _previousSnapshot) = (null, null);
     }
 
     /// <summary>
@@ -57,8 +72,29 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
         if (active.Length == 0) return;
 
         long tick = world.Snapshot.Tick;
-        if (tick == _previousTick) Resend(active);
+        if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, active, tick);
+        else if (tick == _previousTick) Resend(active);
         else if (_previousTick is not { } last || tick < last || tick - last >= sendTicks) Send(world, active, tick);
+    }
+
+    /// <summary>
+    /// Whether the world, whose tick has not moved, published again since the last send (a paused world does when the pause, the selection, the
+    /// pointer or a window changes what its snapshot says) and the last such send is not just made.
+    /// </summary>
+    bool IsRepublishedWhilePaused(World world) =>
+        !ReferenceEquals(world.Snapshot, _previousSnapshot) && Stopwatch.GetElapsedTime(_pausedSendAt).TotalMilliseconds >= PausedSendMs;
+
+    /// <summary>
+    /// Sends a paused world's republish: the same tick cannot continue the last send's deltas, so it is a new epoch and every client starts from
+    /// keyframes.
+    /// </summary>
+    void SendPaused(World world, HubClient[] active, long tick)
+    {
+        if (!_running.IsCompleted) return;
+
+        Array.ForEach(active, c => c.NeedsResync = true);
+        _pausedSendAt = Stopwatch.GetTimestamp();
+        Send(world, active, tick);
     }
 
     /// <summary>
@@ -98,7 +134,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
 
         stats.Encode.Add(HubStats.MsSince(start));
         stats.CountSend();
-        (_previous, _previousTick) = (send, tick);
+        (_previous, _previousTick, _previousSnapshot) = (send, tick, world.Snapshot);
         _running = Task.Run(() => FanOutSafely(send, active, onlyResync: false));
     }
 

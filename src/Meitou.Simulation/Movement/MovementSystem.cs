@@ -663,14 +663,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
     {
-        if (!world.FormationDrag || squad.Faction < 0 || !world.Players.IsPlayed(squad.Faction)) return null;
+        if (squad.Faction < 0 || !world.FormationDragFor(squad.Faction) || !world.Players.IsPlayed(squad.Faction)) return null;
 
-        bool own = world.SquadFormations && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
+        bool advanced = world.SquadFormationsFor(squad.Faction);
+        bool own = advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
         if (!own && squad.FormationGap < 0) return null;
 
-        var shape = world.SquadFormations ? squad.Shape : FormationShape.Line;
+        var shape = advanced ? squad.Shape : FormationShape.Line;
         float gap = squad.FormationGap >= 0 ? Math.Min(squad.FormationGap, SquadSpacing.MaxGap) : FollowSlots.Gap;
-        return (shape, world.SquadFormations && squad.LeaderAhead, gap);
+        return (shape, advanced && squad.LeaderAhead, gap);
     }
 
     /// <summary>

@@ -36,6 +36,27 @@ public enum ClientMessage : byte
     /// The client leaves; the connection closes.
     /// </summary>
     Bye = 6,
+
+    /// <summary>
+    /// What the seat's player looks at and wants, besides its view (<see cref="SeatInterestMessage"/>): the hub applies it to the seat.
+    /// </summary>
+    SeatInterest = 7,
+
+    /// <summary>
+    /// A question (<see cref="QueryKind"/>): a request id, the kind and the question's fields; the answer is a <see cref="ServerMessage.Reply"/>.
+    /// </summary>
+    Query = 8,
+}
+
+/// <summary>
+/// What a client may ask the server that no snapshot member carries (docs/replication.md "Replica session"). Keys are append-only.
+/// </summary>
+public enum QueryKind : byte
+{
+    /// <summary>
+    /// The Faction tab's contracts and upcoming events for the seat's faction (no fields; the answer is two lists of <see cref="FactionInfoLine"/>).
+    /// </summary>
+    FactionInfo = 1,
 }
 
 /// <summary>
@@ -57,6 +78,11 @@ public enum ServerMessage : byte
     /// The hello was refused (a string, the reason); the connection closes after it.
     /// </summary>
     Reject = 3,
+
+    /// <summary>
+    /// The answer to a <see cref="ClientMessage.Query"/>: its request id, its kind and the answer's fields.
+    /// </summary>
+    Reply = 4,
 }
 
 /// <summary>
@@ -128,6 +154,35 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ClientMessage.Interest);
         writer.WriteVector3(view);
+    }
+
+    /// <summary>
+    /// Writes a seat interest message.
+    /// </summary>
+    public static void WriteSeatInterest(WireWriter writer, SeatInterestMessage message)
+    {
+        writer.WriteByte((byte)ClientMessage.SeatInterest);
+        message.Write(writer);
+    }
+
+    /// <summary>
+    /// Writes a query with the request id <paramref name="id"/> (a question with no fields).
+    /// </summary>
+    public static void WriteQuery(WireWriter writer, uint id, QueryKind kind)
+    {
+        writer.WriteByte((byte)ClientMessage.Query);
+        writer.WriteVarUInt(id);
+        writer.WriteByte((byte)kind);
+    }
+
+    /// <summary>
+    /// Writes the start of a reply to request <paramref name="id"/>; the answer's fields follow.
+    /// </summary>
+    public static void WriteReplyHeader(WireWriter writer, uint id, QueryKind kind)
+    {
+        writer.WriteByte((byte)ServerMessage.Reply);
+        writer.WriteVarUInt(id);
+        writer.WriteByte((byte)kind);
     }
 
     /// <summary>

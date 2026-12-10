@@ -294,10 +294,7 @@ sealed class LuaMods
     {
         IReadOnlyList<CharacterId> selected = ui.SelectedIds();
         if (selected.Count == 0) return null;
-        if (host.Session?.World is not { } w) return null;
-        if (!w.Characters.TryResolveNext(selected[0], out int slot)) return null;
-
-        return w.Characters.Cold(slot)?.Name;
+        return host.Session?.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == selected[0])?.Name;
     }
 
     /// <summary>

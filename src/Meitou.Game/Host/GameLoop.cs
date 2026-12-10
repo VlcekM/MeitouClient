@@ -1569,8 +1569,12 @@ sealed class GameLoop(GameHost host)
             || _cinemaHolds || _cinema.EditorVisible;
         host.Session.Camera.Strategy.EdgePointer = edgeOff ? null : _window is null ? null : WindowPointer.InWindow(_window);
         host.CameraSync.UpdateCameraLeash(_cinemaHolds || _tour.Active);
-        host.Session.World.Profile.Enabled = host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off }
-            || host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+        if (host.LocalWorld is { } world)
+        {
+            world.Profile.Enabled = host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off }
+                || host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+        }
+
         host.CameraSync.UpdateLoadingPause();
 
         // TICKS HAPPEN HERE!

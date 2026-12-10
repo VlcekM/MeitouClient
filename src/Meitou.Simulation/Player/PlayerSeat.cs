@@ -201,6 +201,97 @@ public sealed class PlayerSeat
     public bool AllSelectedGrids { get; set; }
 
     /// <summary>
+    /// What a seat asks of the game's clock (<see cref="SetTimeScale"/>).
+    /// </summary>
+    public sealed record ClockRequest(bool Paused, double Speed);
+
+    /// <summary>
+    /// <see cref="TimeRequest"/>, replaced whole, read and written atomically.
+    /// </summary>
+    ClockRequest? _timeRequest;
+
+    /// <summary>
+    /// The clock the seat's player asked for last (null: it never asked): the server's host reads it to set the game's clock (docs/replication.md
+    /// "Replica session"). Not hashed and not saved.
+    /// </summary>
+    public ClockRequest? TimeRequest
+    {
+        get => Volatile.Read(ref _timeRequest);
+        set => Volatile.Write(ref _timeRequest, value);
+    }
+
+    /// <summary>
+    /// How far a remote client's characters are drawn: the near radii of the far cadence round its <see cref="ViewPosition"/>.
+    /// </summary>
+    public sealed record ViewReach(float Near, float Gigantic);
+
+    /// <summary>
+    /// <see cref="Reach"/>, replaced whole, read and written atomically.
+    /// </summary>
+    ViewReach? _reach;
+
+    /// <summary>
+    /// <see cref="ShownInteriors"/>, replaced whole, read and written atomically.
+    /// </summary>
+    IReadOnlySet<string>? _shownInteriors;
+
+    /// <summary>
+    /// <see cref="FormationDrag"/> and <see cref="SquadFormations"/> as bits, read and written atomically.
+    /// </summary>
+    int _formationBits;
+
+    /// <summary>
+    /// The near radii of the far cadence round <see cref="ViewPosition"/> a remote client's renderer gives (null: the world's own,
+    /// <see cref="World.NearRadius"/>). Sent by the client with its view; display only: not hashed and not saved.
+    /// </summary>
+    public ViewReach? Reach
+    {
+        get => Volatile.Read(ref _reach);
+        set => Volatile.Write(ref _reach, value);
+    }
+
+    /// <summary>
+    /// The buildings (by key) whose interior a remote client's player sees (null: no view, no gate), a new set on each change. What
+    /// <see cref="World.ShownInteriors"/> is for the host's own player. Sent by the client; display only: not hashed and not saved.
+    /// </summary>
+    public IReadOnlySet<string>? ShownInteriors
+    {
+        get => Volatile.Read(ref _shownInteriors);
+        set => Volatile.Write(ref _shownInteriors, value);
+    }
+
+    /// <summary>
+    /// Formation drag as the seat's player set it (<see cref="World.FormationDrag"/> is the host's own player's). Sent by a remote client.
+    /// </summary>
+    public bool FormationDrag
+    {
+        get => (Volatile.Read(ref _formationBits) & 1) != 0;
+        set => SetFormationBit(1, value);
+    }
+
+    /// <summary>
+    /// Advanced squad formations as the seat's player set it (<see cref="World.SquadFormations"/> is the host's own player's). Sent by a remote client.
+    /// </summary>
+    public bool SquadFormations
+    {
+        get => (Volatile.Read(ref _formationBits) & 2) != 0;
+        set => SetFormationBit(2, value);
+    }
+
+    /// <summary>
+    /// Sets or clears <paramref name="bit"/> of <see cref="_formationBits"/> atomically.
+    /// </summary>
+    void SetFormationBit(int bit, bool on)
+    {
+        int seen;
+        do
+        {
+            seen = Volatile.Read(ref _formationBits);
+        }
+        while (Interlocked.CompareExchange(ref _formationBits, on ? seen | bit : seen & ~bit, seen) != seen);
+    }
+
+    /// <summary>
     /// Drops characters that are gone, and from the selection those of a squad the player does not lead (<see cref="Squad.Independent"/>; serial
     /// phases, after the commit).
     /// </summary>

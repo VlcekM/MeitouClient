@@ -112,28 +112,27 @@ sealed partial class BloodDecals(GameHost host)
     /// </summary>
     internal void UpdateBlood()
     {
-        var world = host.Session.World;
-        world.Luckyren = host.Config.LuckyrenMode;
+        float tick = (float)host.Session.Simulation.TickSeconds;
+        host.Session.Luckyren = host.Config.LuckyrenMode;
         UpdateBlockSparks();
         if (DecalStore is null && !host.Config.LuckyrenMode && host.Debris.Pieces.Count == 0)
         {
             host.Session.Events.Want(EventStreams.Blood, false);
             host.Gpu.DebrisPieces.Clear();
             host.Debris.AddBolts();   // the bolts are drawn whatever the Blood setting
-            host.Debris.AddTracers(world);   // with their tracers
-            host.Debris.UpdateFalls(world);   // and the severed limbs falling
+            host.Debris.AddTracers(tick);   // with their tracers
+            host.Debris.UpdateFalls(tick);   // and the severed limbs falling
             return;
         }
         if (_bloodFor != host.Session.Epoch) BloodForNewWorld(null);
         host.Session.Events.Want(EventStreams.Blood, true);
-        float tick = world.TickSeconds;
         while (host.Session.Events.TryTakeBloodMark(out var m))
         {
             if (m.Kind == BloodMarkKind.Splash && m.Attacker is { } attacker && host.Gpu.Characters is { } crowd)
                 crowd.WeaponHit(host.Characters.DrawKey(attacker), m.Colour, m.Amount);
             if (m.Kind == BloodMarkKind.Explosion)
             {
-                host.Debris.Burst(m, world);
+                host.Debris.Burst(m);
                 continue;
             }
             if (DecalStore is not { } store) continue;
@@ -172,7 +171,7 @@ sealed partial class BloodDecals(GameHost host)
         // The pieces move by the game time between frames, the tick count plus the simulation's alpha, so they fly smoothly at the display rate, not
         // in tick steps.
         double clock = host.Session.ShownTick + host.Session.SimulationAlpha;   // the shown tick: one run ahead is not on screen yet
-        host.Debris.UpdateDebris(world, (float)Math.Clamp((clock - _debrisClock) * tick, 0, 0.5));
+        host.Debris.UpdateDebris(tick, (float)Math.Clamp((clock - _debrisClock) * tick, 0, 0.5));
         _debrisClock = clock;
     }
 

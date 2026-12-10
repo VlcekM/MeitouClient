@@ -26,6 +26,11 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     readonly WireReader _reader = new();
 
     /// <summary>
+    /// Answers the clients' queries.
+    /// </summary>
+    readonly HubQueries _queries = new(replies);
+
+    /// <summary>
     /// Takes the connections that were made since the last pump; one beyond <see cref="HubSettings.MaxClients"/> is refused and closed.
     /// </summary>
     public void Accept(IListener listener, List<HubClient> clients)
@@ -171,6 +176,12 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Interest:
                 Interest(client);
                 break;
+            case ClientMessage.SeatInterest:
+                SeatInterest(client);
+                break;
+            case ClientMessage.Query:
+                Query(world, client);
+                break;
             case ClientMessage.Resync:
                 client.NeedsResync = true;
                 break;
@@ -232,6 +243,39 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
         if (IsInWorld(view)) seat.ViewPosition = view;
         else client.BadMessages++;
+    }
+
+    /// <summary>
+    /// A seat interest message: the seat's view, pointer, windows and settings, put on the seat, and the streams its connection wants. Values that are
+    /// not places in the world are ignored.
+    /// </summary>
+    void SeatInterest(HubClient client)
+    {
+        var message = SeatInterestMessage.Read(_reader);
+        if (client.Seat is not { } seat) return;
+
+        if (message.View is { } view && IsInWorld(view)) seat.ViewPosition = view;
+
+        seat.Pointed = message.Pointed;
+        seat.HighlightCentre = message.HighlightCentre is { } centre && IsInWorld(centre) ? centre : null;
+        if (!message.ShownMachines.SequenceEqual(seat.ShownMachines)) seat.ShownMachines = message.ShownMachines;
+
+        seat.AllSelectedGrids = message.AllSelectedGrids;
+        seat.ShownInteriors = message.ShownInteriors;
+        seat.Reach = message.Near > 0 ? new Player.PlayerSeat.ViewReach(message.Near, message.Gigantic > 0 ? message.Gigantic : message.Near) : null;
+        seat.FormationDrag = message.FormationDrag;
+        seat.SquadFormations = message.SquadFormations;
+        client.WantedStreams = message.Wanted;
+    }
+
+    /// <summary>
+    /// A query: answered at once, from the world as it stands between ticks.
+    /// </summary>
+    void Query(World world, HubClient client)
+    {
+        uint id = (uint)_reader.ReadVarUInt();
+        var kind = (QueryKind)_reader.ReadByte();
+        _queries.Answer(world, client, id, kind);
     }
 
     /// <summary>

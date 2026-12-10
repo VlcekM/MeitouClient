@@ -49,7 +49,7 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        host.AgentChannel.PrintData(con, TownReport.ListJson(host.Session.World, host.PopData));
+        host.AgentChannel.PrintData(con, TownReport.ListJson(host.LocalSession.World, host.PopData));
     }
 
     /// <summary>
@@ -65,13 +65,13 @@ sealed class AgentTowns(GameHost host)
         }
 
         string typed = string.Join(' ', args);
-        if (TownReport.Find(host.Session.World, host.PopData, typed, out _) is not { } town)
+        if (TownReport.Find(host.LocalSession.World, host.PopData, typed, out _) is not { } town)
         {
             con.Error($"no town matches '{typed}'");
             return;
         }
 
-        host.AgentChannel.PrintData(con, TownReport.TownJson(host.Session.World, host.PopData, town));
+        host.AgentChannel.PrintData(con, TownReport.TownJson(host.LocalSession.World, host.PopData, town));
     }
 
     /// <summary>
@@ -85,7 +85,7 @@ sealed class AgentTowns(GameHost host)
         if (args.Count > 0)
         {
             string typed = string.Join(' ', args);
-            town = TownReport.Find(host.Session.World, host.PopData, typed, out _);
+            town = TownReport.Find(host.LocalSession.World, host.PopData, typed, out _);
             if (town is null)
             {
                 con.Error($"no town matches '{typed}'");
@@ -93,7 +93,7 @@ sealed class AgentTowns(GameHost host)
             }
         }
 
-        host.AgentChannel.PrintData(con, TownReport.MachinesJson(host.Session.World, town));
+        host.AgentChannel.PrintData(con, TownReport.MachinesJson(host.LocalSession.World, town));
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         if (world.Buildings.Find(args[0]) is not { } site)
         {
             con.Error($"no site '{args[0]}' (ids: town <number|name>)");
@@ -145,7 +145,7 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        host.AgentChannel.PrintData(con, NavNear.Json(host.Session.World.Walkability, x, z, Math.Min(radius, NavNear.MaxRadius)));
+        host.AgentChannel.PrintData(con, NavNear.Json(host.LocalSession.World.Walkability, x, z, Math.Min(radius, NavNear.MaxRadius)));
     }
 
     /// <summary>

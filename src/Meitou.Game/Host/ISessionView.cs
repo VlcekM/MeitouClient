@@ -83,4 +83,10 @@ public interface ISessionView : ISeatInterest
     /// Whether a menu or a modal window asks the game to hold (set each frame); a hold that leaves the speed alone.
     /// </summary>
     bool MenuPauseRequested { get; set; }
+
+    /// <summary>
+    /// Whether the game stops for this player's own windows (build mode's pause, the character editor's resume): true for a game of one's own, false
+    /// for a shared one, which no one player's window holds.
+    /// </summary>
+    bool PausesForWindows { get; }
 }

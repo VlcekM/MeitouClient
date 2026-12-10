@@ -268,7 +268,7 @@ sealed class DevConsoleHost(GameHost host)
         others = [];
         if (host.Transitions.Covered || host.Player.TitleOpen) return null;
 
-        return TownReport.Find(host.Session.World, host.PopData, typed, out others);
+        return TownReport.Find(host.LocalSession.World, host.PopData, typed, out others);
     }
 
     /// <summary>
@@ -498,7 +498,7 @@ sealed class DevConsoleHost(GameHost host)
         var names = d.Sites
             .Where(s => s.Town.Type is not (TownType.NestMarker or TownType.Null))
             .Select(s => s.Town.Name);
-        if (!host.Transitions.Covered && !host.Player.TitleOpen) names = names.Concat(host.Session.World.Buildings.Towns.Select(t => t.Name));
+        if (!host.Transitions.Covered && !host.Player.TitleOpen) names = names.Concat(host.LocalSession.World.Buildings.Towns.Select(t => t.Name));
 
         var unique = names
             .Where(n => n.Length > 0)
@@ -615,7 +615,7 @@ sealed class DevConsoleHost(GameHost host)
     void ConsoleRelation(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Need(args, 2, 3, Self("relation"))) return;
-        if (host.PopData?.Relations is not { } relations || host.Session.World.Player.Faction < 0)
+        if (host.PopData?.Relations is not { } relations || host.Player.Viewer.Faction < 0)
         {
             con.Error("relation: no game loaded");
             return;
@@ -671,7 +671,7 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     int? RelationFaction(FactionRelations relations, string name, DevConsole con)
     {
-        if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Session.World.Player.Faction;
+        if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Player.Viewer.Faction;
 
         for (int i = 0; i < relations.Total; i++)
         {
@@ -979,8 +979,8 @@ sealed class DevConsoleHost(GameHost host)
         {
             if (c.Body is not { Dead: true }) continue;
 
-            var w = host.Session.World.Weather?.At(c.Position.X, c.Position.Z);
-            var died = host.Session.World.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
+            var w = host.LocalSession.World.Weather?.At(c.Position.X, c.Position.Z);
+            var died = host.LocalSession.World.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
             con.Print($"{c.Id} at {c.Position.X:0},{c.Position.Z:0} died={died} now={host.Session.CommandTick} flies={c.HasFlies} "
                 + $"shown={host.CorpseFlies.IsShown(c.Id)} weather={(w is { } h ? $"{h.Affect}/{h.Strength:0.##}" : "none")}");
         }

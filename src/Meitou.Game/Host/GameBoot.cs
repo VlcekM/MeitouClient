@@ -101,7 +101,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// <see cref="Simulation.Ground.WorldTerrain.Ground"/>); the worlds loaded after it keep the reader.
     /// </summary>
     internal void FollowTerrainGround() =>
-        host.Session!.World.Terrain.Ground = (x, z, patches) => (_terrainGround ??= OpenTerrainGround()).HeightAt(x, z, patches);
+        host.LocalSession.World.Terrain.Ground = (x, z, patches) => (_terrainGround ??= OpenTerrainGround()).HeightAt(x, z, patches);
 
     /// <summary>
     /// The simulation's side of <see cref="Boot"/>, on a worker (it reads the game data and the scene's level data and makes no GPU resource): the
@@ -127,13 +127,18 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             host.Modding.StartMods(gameDb, boot.Data);
             walkability = host.SimWalkability = boot.Walkability;
 
-            var built = host.Saves.BuildSystems(interactive);
-            host.Population = built.Population;
-            if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
-
-            host.Saves.SnapshotPlayerTowns();
-            systems = built.Systems;
             constants = boot.Data.Bodies.Constants;
+
+            // A replica has no world: the server runs the population and the systems, the game keeps the content and the navmesh for its own picks.
+            if (host.Replica is null)
+            {
+                var built = host.Saves.BuildSystems(interactive);
+                host.Population = built.Population;
+                if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
+
+                host.Saves.SnapshotPlayerTowns();
+                systems = built.Systems;
+            }
         }
 
         host.Modding.StartDeferredWarmup();
@@ -208,6 +213,12 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     internal void CreateSession(Func<float, float, float> heightAt, IWalkability walkability, IReadOnlyList<ITickSystem> systems,
         GameConstants? constants)
     {
+        if (host.Replica is not null)
+        {
+            CreateReplicaSession(heightAt, walkability);
+            return;
+        }
+
         constants ??= host.Scene.Database is { } clockDb ? GameConstants.FromDatabase(clockDb) : null;
         var clock = GameClockFor(constants, host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay);
 
@@ -226,13 +237,25 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
         host.Session = new WorldSession(host.Scene.Focus, bounds, heightAt, host.WorldOptions.Hour, host.Config.TickRate,
             clock: clock, simulation: settings, systems: systems, walkability: walkability);
-        if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.Session.World.Sight.InsideCutRoom(p);
+        if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.LocalSession.World.Sight.InsideCutRoom(p);
 
-        WorldSwitch.ApplyAll(host.Config, host.Session.World);
-        host.Session.World.ActionLog = host.ActionLogs.Log;
+        WorldSwitch.ApplyAll(host.Config, host.LocalSession.World);
+        host.LocalSession.World.ActionLog = host.ActionLogs.Log;
         FollowTerrainGround();
         host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
         // Every drawn character steps every tick (docs/simulation.md "Far cadence"); the renderer is made later, and its draw distance can change.
+        float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
+        host.Session.NearReach = () => NearReach(rendererlessRange);
+    }
+
+    /// <summary>
+    /// Makes the replica session (<c>--connect</c>) over the connection that was seated before the scene loaded: the server's clocks and snapshots, the
+    /// client's camera on the ground <paramref name="heightAt"/> and its picks on <paramref name="walkability"/>.
+    /// </summary>
+    void CreateReplicaSession(Func<float, float, float> heightAt, IWalkability walkability)
+    {
+        var bounds = (host.Scene.X0, host.Scene.Z0, host.Scene.X1, host.Scene.Z1);
+        host.Session = new Replica.ReplicaSession(host.Replica!, host.Scene.Focus, bounds, heightAt, host.Config.TickRate, walkability);
         float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
         host.Session.NearReach = () => NearReach(rendererlessRange);
     }
@@ -307,7 +330,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         if (context is not null) CreatePlayerOverlays(context);
         ConnectPicking();
         host.InterfaceServices.Configure(host.Player);
-        host.Player.LevelEditorPanel.LevelHost = host.LevelEditorHost.MakeLevelEditorServices();
+        if (host.Replica is null) host.Player.LevelEditorPanel.LevelHost = host.LevelEditorHost.MakeLevelEditorServices();
         ConfigureFrontend(interactive);
 
         LoadStartZones(interactive);
@@ -490,7 +513,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     /// </summary>
     void LoadStartZones(bool interactive)
     {
-        if (host.Nav is null || host.StartSave is not null || start is null && interactive) return;
+        if (host.Nav is null || host.StartSave is not null || host.Replica is not null || start is null && interactive) return;
 
         var watch = Stopwatch.StartNew();
         var zones = ZoneActivation.ZonesAround(host.Scene.Focus, 0);
@@ -512,9 +535,9 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
 
         if (start is not null)
         {
-            host.PlayerSquad = host.Population.StartPlayer(host.Session.World, start);
-            host.Session.World.TellReady(new WorldStart(WorldStartKind.NewGame));
-            var lead = host.Session.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
+            host.PlayerSquad = host.Population.StartPlayer(host.LocalSession.World, start);
+            host.LocalSession.World.TellReady(new WorldStart(WorldStartKind.NewGame));
+            var lead = host.LocalSession.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
             target = lead;
             Console.WriteLine($"player    {host.PlayerSquad.Members.Count} characters, leader at {lead.X:0}, {lead.Z:0}");
 

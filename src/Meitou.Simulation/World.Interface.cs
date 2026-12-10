@@ -110,7 +110,7 @@ public sealed partial class World
     /// The game's own interface commands the paused step applies (<see cref="ApplyPausedInterfaceCommands"/>).
     /// </summary>
     static bool IsInterfaceCommand(SimCommand c) =>
-        c is OrderCommand or StopCommand or SelectCommand or OrdersCommand or RunSpeedCommand
+        c is OrderCommand or StopCommand or SelectCommand or SetTimeScale or OrdersCommand or RunSpeedCommand
             or StandUpCommand or ManoeuvreCommand or SquadCommand or SquadAiCommand
             or SquadFormationCommand or RenameFactionCommand or SeenDiscoveriesCommand
             or Production.AddJob or Production.AddOrderJob or Production.RemoveJob or Production.MoveJob

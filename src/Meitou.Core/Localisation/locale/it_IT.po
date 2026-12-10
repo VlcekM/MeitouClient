@@ -7201,3 +7201,6 @@ msgstr "Elimina mobile posizionato"
 
 msgid "Days"
 msgstr "Giorni"
+
+msgid "Only the server's host can do this."
+msgstr "Solo l'host del server può farlo."

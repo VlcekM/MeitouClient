@@ -162,7 +162,7 @@ sealed class Decapitation(GameHost host)
             Axis = new Vector3(-MathF.Sin(angle), 0, MathF.Cos(angle)),
             Spin = 2.5f + ((roll >> 32) & 0xFFFF) / 65536f * 3 + flat.Length() * 0.1f,
             Velocity = thrown,
-            Flight = MathF.Sqrt(2 * MathF.Max(start.Y - host.Session.World.Walkability.GroundHeight(start.X, start.Z, start.Y) - HeadRestHeight,
+            Flight = MathF.Sqrt(2 * MathF.Max(start.Y - host.Session.Walkability.GroundHeight(start.X, start.Z, start.Y) - HeadRestHeight,
                 0) / Debris.FallGravity),
             Blood = c.BloodAmounts,
         };
@@ -189,7 +189,7 @@ sealed class Decapitation(GameHost host)
         if (_heads.Count == 0 || host.ActiveCharacters is not { } characters) return;
 
         double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
-        float tick = host.Session.World.TickSeconds;
+        float tick = (float)host.Session.Simulation.TickSeconds;
         foreach (var h in _heads)
         {
             // Its clock starts with the first frame its look is drawn; until then it is listed (so it gets ready) where it was cut.
@@ -276,7 +276,7 @@ sealed class Decapitation(GameHost host)
     /// </summary>
     float SurfaceUnder(Rendering.Characters.CharacterRenderer characters, Vector2 at, FallingHead head)
     {
-        float ground = host.Session.World.Walkability.GroundHeight(at.X, at.Y, head.Start.Y), top = ground;
+        float ground = host.Session.Walkability.GroundHeight(at.X, at.Y, head.Start.Y), top = ground;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (Vector2.DistanceSquared(new Vector2(c.Position.X, c.Position.Z), at) > 30 * 30) continue;
@@ -384,7 +384,7 @@ sealed class Decapitation(GameHost host)
     {
         if (_spurts.Count == 0) return;
         double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
-        float tick = host.Session.World.TickSeconds;
+        float tick = (float)host.Session.Simulation.TickSeconds;
         for (int i = _spurts.Count - 1; i >= 0; i--)
         {
             var s = _spurts[i];
@@ -443,7 +443,7 @@ sealed class Decapitation(GameHost host)
         flat = flat.LengthSquared() > 1e-6f ? Vector2.Normalize(flat) : host.Debris.RandomDirection();
         float far = SpurtReach * strength * (0.5f + host.BloodDecals.BloodRandom.NextSingle() * 0.5f);
         var at = s.Neck + new Vector3(flat.X, 0, flat.Y) * far;
-        at.Y = host.Session.World.Walkability.GroundHeight(at.X, at.Z, s.Neck.Y);
+        at.Y = host.Session.Walkability.GroundHeight(at.X, at.Z, s.Neck.Y);
         float size = 0.15f + 0.25f * strength;
         if (host.Gpu?.Decals is { Surfaces: true } surfaces)
             surfaces.AddSurface(TerrainDecalType.Splash, at, flat, size, s.Colour, host.BloodDecals.BloodRandom);

@@ -7198,3 +7198,6 @@ msgstr "配置済みの家具を削除"
 
 msgid "Days"
 msgstr "日数"
+
+msgid "Only the server's host can do this."
+msgstr "これはサーバーのホストだけが行えます。"

@@ -151,7 +151,7 @@ sealed class GroundSplashes(GameHost host)
 
         // The speed is the distance between the two snapshots over the time between them: a frame can follow more than one tick.
         long ticks = Math.Max(host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick, 1);
-        float alpha = host.Session.SimulationAlpha, tick = host.Session.World.TickSeconds * ticks;
+        float alpha = host.Session.SimulationAlpha, tick = (float)host.Session.Simulation.TickSeconds * ticks;
         foreach (var c in host.Session.CurrentSnapshot.Characters) SplashCharacter(particles, characters, library, c, eye, alpha, tick);
 
         if (_splashFrame % 256 == 0)

@@ -7204,3 +7204,6 @@ msgstr "Удалить размещённую мебель"
 
 msgid "Days"
 msgstr "Дни"
+
+msgid "Only the server's host can do this."
+msgstr "Это может сделать только хост сервера."

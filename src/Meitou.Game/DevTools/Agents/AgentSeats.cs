@@ -55,7 +55,7 @@ sealed class AgentSeats(GameHost host)
         using (var w = new Utf8JsonWriter(stream))
         {
             w.WriteStartObject();
-            w.WriteString("mode", host.Session.World.Players.Mode.ToString());
+            w.WriteString("mode", host.LocalSession.World.Players.Mode.ToString());
             WriteSeats(w);
             WriteTreaties(w);
             w.WriteEndObject();
@@ -69,7 +69,7 @@ sealed class AgentSeats(GameHost host)
     void WriteSeats(Utf8JsonWriter w)
     {
         w.WriteStartArray("seats");
-        foreach (var seat in host.Session.World.Players.Seats)
+        foreach (var seat in host.LocalSession.World.Players.Seats)
         {
             var faction = seat.Faction;
             w.WriteStartObject();
@@ -132,7 +132,7 @@ sealed class AgentSeats(GameHost host)
             return;
         }
 
-        var players = host.Session.World.Players;
+        var players = host.LocalSession.World.Players;
         Give(con, new PlayerModeCommand(mode.Value) { Tick = Tick }, () => players.Mode == mode
             ? (true, $"mode {mode}")
             : (false, $"refused: mode stays {players.Mode}"));
@@ -161,7 +161,7 @@ sealed class AgentSeats(GameHost host)
             }
         }
 
-        var players = host.Session.World.Players;
+        var players = host.LocalSession.World.Players;
         int seat = players.Seats.Count;
         Give(con, new SeatJoinCommand(clanId, clanName, start) { Tick = Tick }, () => players.Seat(seat) is { } joined
             ? (true, $"seat {seat} joined on faction {joined.Faction.Index} ({FactionRecord(joined.Faction.Index)?.Id})")
@@ -185,7 +185,7 @@ sealed class AgentSeats(GameHost host)
         if (!none && !TryCharacters(args, 1, con, out ids)) return;
 
         var select = new SelectCommand(ids) { Tick = Tick, Seat = seat };
-        var players = host.Session.World.Players;
+        var players = host.LocalSession.World.Players;
         Give(con, select, () => players.Seat(seat) is { } chosen
             ? Outcome($"seat {seat} selected", ids, chosen.Selection.ToArray())
             : (false, $"refused: no seat {seat}"));
@@ -205,7 +205,7 @@ sealed class AgentSeats(GameHost host)
         if (!TryCharacters(args, 3, con, out var ids)) return;
 
         var move = new MoveOrder(ids, new Vector3(x, 0, z)) { Tick = Tick, Seat = seat };
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         Give(con, move, () => Outcome($"seat {seat} moved to {x:0.#} {z:0.#}", ids, world.Ordered(move, ids)));
     }
 
@@ -278,7 +278,7 @@ sealed class AgentSeats(GameHost host)
     /// Those of <paramref name="ids"/> now of faction <paramref name="faction"/>.
     /// </summary>
     List<CharacterId> InFaction(IReadOnlyList<CharacterId> ids, int faction) =>
-        [.. ids.Where(id => host.Session.World.Characters.Cold(id.Slot)?.Faction == faction)];
+        [.. ids.Where(id => host.LocalSession.World.Characters.Cold(id.Slot)?.Faction == faction)];
 
     /// <summary>
     /// The reply for a command that named <paramref name="named"/> and took <paramref name="taken"/>: done with the count, the ones the world refused

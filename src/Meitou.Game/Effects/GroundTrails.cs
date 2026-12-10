@@ -227,7 +227,7 @@ sealed class GroundTrails(GameHost host)
         if (trails is null) return;
 
         float height = host.Gpu.Terrain.HeightAt(stamp.Centre.X, stamp.Centre.Y);
-        if (at.Y - height > MarkAboveGround || height < WorldWater.Height || host.Session.World.Sight.InsideCutRoom(at))
+        if (at.Y - height > MarkAboveGround || height < WorldWater.Height || host.Session.InsideCutRoom(at))
             return;
 
         var (type, texture) = ground.LayerAt(stamp.Centre.X, stamp.Centre.Y);

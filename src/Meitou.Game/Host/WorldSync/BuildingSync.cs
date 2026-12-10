@@ -85,7 +85,7 @@ sealed class BuildingSync(GameHost host)
         if (_buildingsWorld != host.Session.Epoch)
         {
             // A new world (a loaded save, a new game): the old world's sites go, the new one's first snapshot carries all of its own.
-            bool keepNav = ReferenceEquals(_navPreparedFor, host.Session.World);
+            bool keepNav = ReferenceEquals(_navPreparedFor, (host.Session as WorldSession)?.World);
             _navPreparedFor = null;
             ForgetBuildings(keepNav);
             _buildingsWorld = host.Session.Epoch;
@@ -695,7 +695,7 @@ sealed class BuildingSync(GameHost host)
             var building = info is { } at && host.PopData is { } live && at.Site < live.Sites.Count
                 && at.Index < live.Sites[at.Site].Buildings.Count
                 ? live.Sites[at.Site].Buildings[at.Index] : null;
-            var saved = host.Session.World.Fixtures.Saved?.GetValueOrDefault(placement.Key);
+            var saved = (host.Session as WorldSession)?.World.Fixtures.Saved?.GetValueOrDefault(placement.Key);
             var own = building?.Key == placement.Key ? building : null;
             var (name, type) = WorldBuildingName(db, placement, state, saved, own);
             var (town, owner) = info is { } t ? (ShownTown(t.Town, t.Site), OwnerName(t.Owner, new FixtureTown(t.Site, -1))) : (null, null);

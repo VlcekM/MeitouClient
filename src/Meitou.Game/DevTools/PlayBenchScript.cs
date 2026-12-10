@@ -257,7 +257,7 @@ sealed class PlayBenchScript
     {
         _host.Session.Simulation.SetSpeed(1);
         _talkee = Nearest("talker", _host.Session.CurrentSnapshot.Characters.Where(c => !c.IsPlayer && Alive(c)
-            && _host.Session.World.CanTalk(c.Id, _leader)).ToList(), c => c.Position);
+            && _host.LocalSession.World.CanTalk(c.Id, _leader)).ToList(), c => c.Position);
         if (_talkee is not null) Order(new Simulation.Dialogue.TalkOrder(_leader, _talkee.Id) { Tick = 0 });
     }
 

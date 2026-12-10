@@ -69,6 +69,11 @@ sealed class HeadlessGameLoop(GameHost host)
     ServerHubHost? _hub;
 
     /// <summary>
+    /// The server's clock as its players ask for it (null without a hub).
+    /// </summary>
+    ServerClockPolicy? _clockPolicy;
+
+    /// <summary>
     /// The run ends after this frame (the exit button, Esc, the script's end).
     /// </summary>
     bool _quit;
@@ -84,6 +89,7 @@ sealed class HeadlessGameLoop(GameHost host)
         host.AgentChannel.InitControl();
         ConnectPlayBench();
         _hub = ServerHubHost.Start(host.GameOptions);
+        if (_hub is not null) _clockPolicy = new ServerClockPolicy();
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
@@ -243,12 +249,14 @@ sealed class HeadlessGameLoop(GameHost host)
         long started = Stopwatch.GetTimestamp();
         host.Session.Camera.Strategy.EdgePointer = null;   // no window edge to scroll at
         host.CameraSync.UpdateCameraLeash(false);
-        host.Session.World.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+        if (host.LocalWorld is { } world) world.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
         host.CameraSync.UpdateLoadingPause();
+
+        if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation);
 
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
-        if (!host.Transitions.Covered) _hub?.Frame(host.Session.World, host.Session.TickMs);
+        if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
 
         host.Duel.DuelHoldClock();
         double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

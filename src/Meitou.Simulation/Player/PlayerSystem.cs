@@ -179,6 +179,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             case SelectCommand select:
                 Select(world, select);
                 break;
+            case SetTimeScale time:
+                AskForTime(world, seat, time);
+                break;
             case SquadCommand squadCommand:
                 SquadManagement.Apply(world, data, squadCommand);
                 break;
@@ -308,6 +311,23 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 break;
         }
     }
+
+    /// <summary>
+    /// Keeps a seat's clock request (<see cref="SetTimeScale"/>) for the server's host to apply: refused in <see cref="PlayerMode.FreeClans"/>, where
+    /// the clock is fixed at 1x, and for a speed that is not a number; the speed is held within the clock's range.
+    /// </summary>
+    static void AskForTime(World world, PlayerSeat seat, SetTimeScale time)
+    {
+        if (world.Players.Mode == PlayerMode.FreeClans || !double.IsFinite(time.Speed)) return;
+
+        double speed = Math.Clamp(time.Speed, MinRequestedSpeed, Session.SimulationClock.MaxFastestSpeed);
+        seat.TimeRequest = new PlayerSeat.ClockRequest(time.Paused, speed);
+    }
+
+    /// <summary>
+    /// The slowest speed a seat may ask the clock for (slow motion).
+    /// </summary>
+    const double MinRequestedSpeed = 0.1;
 
     /// <summary>
     /// Selects player characters (<see cref="SelectCommand"/>) into the selection of the seat that gave it: alone, added or toggled; the dead are

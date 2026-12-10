@@ -258,6 +258,8 @@ sealed class DebugMenu(GameHost host)
         get => _debugMenuOpen && DebugMenuAvailable;
         set
         {
+            if (value && host.Replica is not null) host.Player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+
             _debugMenuOpen = value && DebugMenuAvailable;
             if (!_debugMenuOpen) return;
             _category = -1;
@@ -268,7 +270,7 @@ sealed class DebugMenu(GameHost host)
     /// <summary>
     /// The menu can be shown: a game is loaded to the world (not the title, not a loading screen).
     /// </summary>
-    internal bool DebugMenuAvailable => !host.Player.TitleOpen && !host.Transitions.Covered;
+    internal bool DebugMenuAvailable => host.Replica is null && !host.Player.TitleOpen && !host.Transitions.Covered;
 
     /// <summary>
     /// The open flag behind <see cref="DebugMenuOpen"/>.
@@ -498,13 +500,13 @@ sealed class DebugMenu(GameHost host)
             if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.IsPlayer) is not { } first)
             {
                 _mapTeleportNote = "no player character to teleport";
-                host.Session.World.Post("Teleport on map: " + _mapTeleportNote);
+                host.LocalSession.World.Post("Teleport on map: " + _mapTeleportNote);
                 return;
             }
             host.Session.Enqueue(new DebugTeleport([first.Id], at) { Tick = host.Session.CommandTick });
             lead = $" (nothing selected: the lead, {first.Name})";
             _debugStatus = _mapTeleportNote = $"teleported 1 to {at.X:0}, {at.Z:0}{lead}";
-            host.Session.World.Post("Teleport on map: " + _mapTeleportNote);
+            host.LocalSession.World.Post("Teleport on map: " + _mapTeleportNote);
         }
         else
         {
@@ -512,7 +514,7 @@ sealed class DebugMenu(GameHost host)
             _mapTeleportNote = _debugStatus;
             if (DebugFailed)
             {
-                host.Session.World.Post("Teleport on map: " + _mapTeleportNote);
+                host.LocalSession.World.Post("Teleport on map: " + _mapTeleportNote);
                 return;
             }
         }
@@ -646,7 +648,7 @@ sealed class DebugMenu(GameHost host)
         if (!ExplodeClickOn) return false;
         if (DebugMenuOpen || host.DevConsoleHost.ConsoleOpen) return false;   // clicks on the F10 menu and the console are theirs
         if (ground is not { } at) return true;
-        _debugStatus = DebugExplodeApply(host.Session.World, string.Create(CultureInfo.InvariantCulture, $"{at.X} {at.Z} {_explodeClickArgs}"),
+        _debugStatus = DebugExplodeApply(host.LocalSession.World, string.Create(CultureInfo.InvariantCulture, $"{at.X} {at.Z} {_explodeClickArgs}"),
             host.Session.CommandTick, click: true);
         return true;
     }
@@ -956,7 +958,7 @@ sealed class DebugMenu(GameHost host)
             _debugStatus = "select or inspect a character first";
             return null;
         }
-        var table = host.Session.World.Characters;
+        var table = host.LocalSession.World.Characters;
         var body = table.TryResolveNext(first, out int slot) ? table.Cold(slot)?.Medical?.Parts : null;
         var parts = (body ?? []).Select(p => ((string?)p.Template.StringId, p.Template.Name.Length > 0 ? p.Template.Name : p.Template.StringId));
         return [(null, (DebugRow)_debugRow == DebugRow.Damage ? "Random (as a blow)" : "Off (as a blow)"), .. parts];
@@ -967,8 +969,8 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     (string? Id, string Name)[]? DebugBountyList()
     {
-        var table = host.Session.World.Characters;
-        var selected = host.Session.World.Player.Selection.ToArray();
+        var table = host.LocalSession.World.Characters;
+        var selected = host.LocalSession.World.Player.Selection.ToArray();
         var ledgers = new List<Simulation.Crime.BountyLedger>();
         for (int s = 0; s < table.HighWater; s++)
         {
@@ -1002,7 +1004,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal static CharacterId[] DebugTargets(GameHost host)
     {
-        var player = host.Session.World.Player;
+        var player = host.LocalSession.World.Player;
         // includes a select issued this tick (--setup / --exec run commands in one frame)
         var selected = host.Player.AgentOrders.ControlOrderers().ToArray();
         return selected.Length > 0 ? selected : player.Inspected.IsNone ? [] : [player.Inspected];
@@ -1166,7 +1168,7 @@ sealed class DebugMenu(GameHost host)
     internal string DebugApply(DebugRow row, string field, (string? Id, string Name) part = default, Vector3? at = null)
     {
         DebugFailed = false;
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         long tick = world.Tick;
         var selected = host.Player.AgentOrders.ControlOrderers().ToArray();
         var targets = DebugTargets(host);
@@ -1314,9 +1316,9 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     string DebugApplyNow(DebugRow row, string field, (string? Id, string Name) part = default, Vector3? at = null)
     {
-        int queued = host.Session.World.Commands.Count;
+        int queued = host.LocalSession.World.Commands.Count;
         string status = DebugApply(row, field, part, at);
-        if (host.Session.World.Commands.Count > queued) ApplyWhilePaused();
+        if (host.LocalSession.World.Commands.Count > queued) ApplyWhilePaused();
         return status;
     }
 
@@ -1326,7 +1328,7 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     static CharacterId RecruitTarget(GameHost host)
     {
-        var player = host.Session.World.Player;
+        var player = host.LocalSession.World.Player;
         if (!player.Inspected.IsNone) return player.Inspected;
         var selected = host.Player.AgentOrders.ControlOrderers();
         return selected.Count > 0 ? selected[0] : CharacterId.None;
@@ -1381,7 +1383,7 @@ sealed class DebugMenu(GameHost host)
     internal string DebugGigachadmodeApply(string field)
     {
         DebugFailed = false;
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         bool on = Toggled(field, world.Player.StatsTo1000 && world.Player.AutoHeal);
         world.Commands.Enqueue(new DebugGigachadmode(on) { Tick = world.Tick });
         return on
@@ -1396,7 +1398,7 @@ sealed class DebugMenu(GameHost host)
     internal void ApplyWhilePaused()
     {
         if (!host.Session.Simulation.IsPaused || host.Transitions.Covered) return;
-        host.Session.Step(1);
+        host.LocalSession.Step(1);
     }
 
     /// <summary>
@@ -1540,7 +1542,7 @@ sealed class DebugMenu(GameHost host)
             return;
         }
 
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         var here = host.Session.Camera.Current.Target;
         var lines = new List<MenuLine>();
         var onNames = new List<string>();

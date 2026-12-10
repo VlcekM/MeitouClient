@@ -180,13 +180,12 @@ sealed class CharacterAudio(GameHost host)
         if (Sounds is null) CreateSounds(sound, db, library);
 
         var sounds = Sounds!;
-        var world = host.Session.World;
         if (_soundsFor != host.Session.Epoch) FollowWorld(sounds);
 
         sounds.BeginFrame(eye);
         _soundFrame++;
         host.Characters.IndexPrevious();
-        UpdateCharacters(sounds, db, world);
+        UpdateCharacters(sounds, db);
         sounds.EndFrame();
         ForgetStaleMemos();
         _fedBodies!.Update(host.Session.Simulation.Speed);
@@ -254,10 +253,10 @@ sealed class CharacterAudio(GameHost host)
     /// <summary>
     /// Hands every snapshot character with an appearance to its sound object at its drawn place, yaw and speed.
     /// </summary>
-    void UpdateCharacters(CharacterSounds sounds, GameDatabase db, World world)
+    void UpdateCharacters(CharacterSounds sounds, GameDatabase db)
     {
         float alpha = host.Session.SimulationAlpha;
-        float tick = world.TickSeconds;
+        float tick = (float)host.Session.Simulation.TickSeconds;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (c.Appearance is not { } look) continue;

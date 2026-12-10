@@ -70,6 +70,11 @@ sealed partial class GameHost(
     public Data.Save.SaveGame? StartSave { get; init; }
 
     /// <summary>
+    /// The connection of a <c>--connect</c> run, made and seated before the scene loaded; null for a game with a world of its own.
+    /// </summary>
+    internal Host.Replica.ReplicaConnection? Replica { get; init; }
+
+    /// <summary>
     /// Reads the world in the interactive run, on a worker behind the loading screen (the host owns the scene then); null: the scene was given.
     /// </summary>
     public Func<WorldScene?>? LoadScene { get; init; }
@@ -380,9 +385,22 @@ sealed partial class GameHost(
     #region World state
 
     /// <summary>
-    /// The world, its clocks, camera rig and input; disposed with the host (Run).
+    /// The session the game shows: a world's (<see cref="WorldSession"/>) or a server's replica; its clocks, camera rig and input. Disposed with the host
+    /// (Run).
     /// </summary>
-    internal WorldSession Session = null!;
+    internal ClientSession Session = null!;
+
+    /// <summary>
+    /// The session as a world's: what the saves, loads, scenes, editors and the server's hub do. Throws on a replica, which has no world; the code
+    /// that asks it is host-only (docs/replication.md "Remaining direct World uses").
+    /// </summary>
+    internal WorldSession LocalSession =>
+        Session as WorldSession ?? throw new InvalidOperationException("this session has no world: it is a replica's");
+
+    /// <summary>
+    /// The world of a session that has one; null on a replica. For the host's own bookkeeping (the profiler, the logs) that a replica simply lacks.
+    /// </summary>
+    internal World? LocalWorld => (Session as WorldSession)?.World;
     /// <summary>
     /// The action log the session's worlds follow characters with (log_actions.txt; <c>--action-log</c>, F10 "Action log").
     /// </summary>
@@ -680,7 +698,7 @@ sealed partial class GameHost(
     {
         if (GameOptions.TitlePreview) return true;
 
-        bool startAsked = start is not null || StartSave is not null || Sandbox.IsSandbox || Duel.IsDuel || Battle.IsBattle;
+        bool startAsked = start is not null || StartSave is not null || Replica is not null || Sandbox.IsSandbox || Duel.IsDuel || Battle.IsBattle;
         return interactive && !startAsked && !GameOptions.NoPopulation;
     }
 

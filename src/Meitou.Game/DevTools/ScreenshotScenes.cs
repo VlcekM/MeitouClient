@@ -68,7 +68,7 @@ sealed class ScreenshotScenes(GameHost host)
             return false;
         // Most NPCs answer a Talk only in a special state (a guard while caged): try the nearest ones, shopkeepers first, until one talks.
         var candidates = characters.Where(c => !c.IsPlayer && c.Body is not { Dead: true } and not { Unconscious: true }
-            && host.Session.World.CanTalk(c.Id))
+            && host.LocalSession.World.CanTalk(c.Id))
             .OrderBy(c => c.IsTrader ? 0 : 1).ThenBy(c => Vector3.DistanceSquared(c.Position, leader.Position)).Take(12).ToList();
         if (candidates.Count == 0)
         {
@@ -366,7 +366,7 @@ sealed class ScreenshotScenes(GameHost host)
     /// </summary>
     Vector3? StageScene(string scene)
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         long tick = world.Tick;
         if (host.PlayerSquad is null
             || host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == host.PlayerSquad.Leader) is not { } leader)
@@ -556,7 +556,7 @@ sealed class ScreenshotScenes(GameHost host)
     /// </summary>
     string SceneNearLine(CharacterSnapshot c)
     {
-        string faction = host.Session.World.Characters.TryResolveNext(c.Id, out int cs) && host.Session.World.Characters.Cold(cs) is { } cc
+        string faction = host.LocalSession.World.Characters.TryResolveNext(c.Id, out int cs) && host.LocalSession.World.Characters.Cold(cs) is { } cc
             ? $" faction {cc.Faction}{(cc.Fleeing ? ", fleeing" : "")}{(cc.Fighter is { CanAttack: false } ? ", no attack" : "")}"
             : "";
         return $"{c.Name} [{c.Task}{faction}{(c.InCombat ? ", fighting" : "")}{(c.FightsPlayer ? ", vs player" : "")}"

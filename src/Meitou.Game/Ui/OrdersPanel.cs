@@ -245,9 +245,7 @@ sealed class OrdersPanel(PlayerInterface player)
     /// </summary>
     string? ModJobName(Data.Gameplay.Ai.TaskType type)
     {
-        string? name = player.Session.World.Systems
-            .OfType<Simulation.Player.PlayerSystem>()
-            .FirstOrDefault()?.Extensions?.JobTypes.GetValueOrDefault(type);
+        string? name = player.ModExtensions?.Invoke()?.JobTypes.GetValueOrDefault(type);
         if (name is null || JobTypeTexts?.GetValueOrDefault(type) is not { } texts) return name;
 
         return texts.Text(name);

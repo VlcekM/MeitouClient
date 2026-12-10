@@ -43,7 +43,8 @@ sealed class SimProfileWindow(GameHost host)
     /// </summary>
     internal void SimProfile(FrameProfiler profiler, double advanceMs)
     {
-        var world = host.Session.World;
+        if (host.LocalWorld is not { } world) return;
+
         var profile = world.Profile;
         int phases = TickProfile.PhaseNames.Length, firstSystem = phases + 1 + OutsideParts.Length;
         int systems = world.Systems.Count, parts = firstSystem + systems;
@@ -174,7 +175,7 @@ sealed class SimProfileWindow(GameHost host)
         for (int k = firstSystem; k < _simMs.Length - 1; k++) Add((k >= firstPart ? "." : "") + _simNames[k], _simMs[k]);
         for (int k = 0; k < profile.SystemMs.Length && firstSystem + k < firstPart; k++)
             Add("~" + _simNames[firstSystem + k], profile.Ms(TickProfile.SlowWorld, k));
-        if (host.Session.World.Systems.OfType<Simulation.Ragdolls.RagdollSystem>().FirstOrDefault() is { } rag)
+        if (host.LocalSession.World.Systems.OfType<Simulation.Ragdolls.RagdollSystem>().FirstOrDefault() is { } rag)
         {
             (_simWindowRagdolls, _simWindowMoving, _simWindowAwake, _simWindowStepping) = (_simWindowRagdolls + rag.Count,
                 _simWindowMoving + rag.Moving, _simWindowAwake + rag.AwakeBodies, _simWindowStepping + (rag.Moving > 0 ? 1 : 0));
@@ -196,7 +197,7 @@ sealed class SimProfileWindow(GameHost host)
         double tickMs = _simWindowMs.Where(p => p.Key[0] == '#').Sum(p => p.Value) / _simWindowTicks;
         Console.WriteLine(string.Create(inv, $"simprof   {host.Session.Simulation.Speed:0}x {_simWindowFrames / seconds:0} fps, ") +
             string.Create(inv, $"{_simWindowTicks / seconds:0} ticks/s, ") +
-            string.Create(inv, $"{host.Session.World.Snapshot.Characters.Count} characters; ") +
+            string.Create(inv, $"{host.LocalSession.World.Snapshot.Characters.Count} characters; ") +
             string.Create(inv, $"ms a frame: in frame {_simWindowMain / _simWindowFrames:0.00}, ahead {_simWindowAhead / _simWindowFrames:0.00}; ") +
             string.Create(inv, $"ms a tick {tickMs:0.00}: ") +
             $"phases: {Top('#', 10)}; systems: {Top(' ', 12)}; slow world: {Top('~', 12)}; parts: {Top('.', 12)}; " +

@@ -163,7 +163,7 @@ static class Program
     {
         // Booting to the Meitou title: the world is loaded round the title's view, which it shows first (docs/engine.md).
         bool toTitle = game.TitlePreview || world.Screenshot is null && !game.NewGame && game.Load is null && !game.Continue && game.Sandbox == 0
-            && !game.Duel && game.Battle is null && !game.NoPopulation;
+            && !game.Duel && game.Battle is null && !game.NoPopulation && (game.Connect is null || game.Bots > 0);
         game.BootsToTitle = toTitle && world.Screenshot is null;
         if (world.X is null && world.Zone is null && world.Town is null && toTitle) (world.X, world.Z) = TitleComposition.Focus;
         if (world.X is null && world.Zone is null && world.Town is null) world.Town = "The Hub";
@@ -312,20 +312,25 @@ static class Program
         if ((game.ListStarts || game.NewGame) && PrepareNewGame(install, dataPhase, game, rest, world, out db, out start) is { } startExit)
             return startExit;
         if (LoadStartSave(game, world, out var save) is { } loadExit) return loadExit;
+        Replica.ReplicaConnection? replica = null;
+        if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit) return connectExit;
 
         // Interactive: the host reads the world behind its loading screen (docs/engine.md "Loading"); a picture reads it first.
         if (world.Screenshot is null)
         {
             var sceneHost = new GameHost(install, null!, new AssetLocator(install), world, game, config, start)
             {
-                StartSave = save, Splash = splash, DataPhase = dataPhase,
+                StartSave = save, Splash = splash, DataPhase = dataPhase, Replica = replica,
                 LoadScene = () => WorldFrame.Load(install, world, db, dataPhase.LoadData),
             };
             return sceneHost.Run();
         }
         using var scene = WorldFrame.Load(install, world, db, dataPhase.LoadData);
         if (scene is null) return 1;
-        return new GameHost(install, scene, new AssetLocator(install), world, game, config, start) { StartSave = save, DataPhase = dataPhase }.Run();
+        return new GameHost(install, scene, new AssetLocator(install), world, game, config, start)
+        {
+            StartSave = save, DataPhase = dataPhase, Replica = replica,
+        }.Run();
     }
 
     /// <summary>

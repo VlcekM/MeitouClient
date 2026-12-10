@@ -36,6 +36,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.BiomeBanner.RegionAt = (x, z) => host.ActiveWeather?.World.RegionAt(x, z).Def is { } def ? (def.StringId, def.Name) : null;
         ui.Build.BuildHost = host.BuildingSync.MakeBuildServices();
         ui.SquadWindows.SquadLimits = () => host.PopData?.Bodies;
+        ui.ModExtensions = () => host.Modding.WorldExtensions;
         ui.Furniture.Rocks = () => host.PopData?.ResourceNodes;
 
         ConnectFactions(ui);
@@ -327,8 +328,7 @@ sealed class PlayerInterfaceServices(GameHost host)
         {
             try
             {
-                return (host.Session.World.ActiveContracts(ui.FactionName),
-                    host.Population?.UpcomingEvents(host.Session.World, ui.FactionName) ?? []);
+                return host.Session.FactionInfo(FactionNameOf);
             }
             catch (InvalidOperationException)
             {

@@ -97,6 +97,10 @@ sealed class GameOptions
     /// </summary>
     public string? Connect;
     /// <summary>
+    /// <c>--player-id</c>: with <c>--connect</c>, the id the server knows the player by (the same id gets the same seat again); null: the user's name.
+    /// </summary>
+    public string? PlayerId;
+    /// <summary>
     /// <c>--bots</c>: with <c>--connect</c>, how many headless bot clients to run in this process instead of the game (0: none).
     /// </summary>
     public int Bots;
@@ -316,7 +320,8 @@ sealed class GameOptions
           --listen <port>            with --server --no-gpu: accept replica clients on this TCP port (docs/replication.md "Transport and fan-out")
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
-          --connect <host:port>      the replication hub to connect to
+          --connect <host:port>      play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
+          --player-id <id>           with --connect: the id the server knows you by (the same id gets the same seat again; default: your user name)
           --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
           --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
@@ -472,7 +477,9 @@ sealed class GameOptions
         if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
-        if (g.Connect is not null && g.Bots == 0) throw new ArgumentException("--connect needs --bots <n> (a replica client is not part of this build)");
+        if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
+        if (g.Connect is not null && g.Bots == 0 && (g.Server || g.NewGame || g.Load is not null || g.Continue || g.Sandbox > 0 || g.Duel || g.Battle is not null))
+            throw new ArgumentException("--connect plays on the server's world: drop --server, --new-game, --load, --continue, --sandbox, --duel and --battle");
     }
 
     /// <summary>
@@ -496,6 +503,9 @@ sealed class GameOptions
                 break;
             case "--connect":
                 g.Connect = Next();
+                break;
+            case "--player-id":
+                g.PlayerId = Next();
                 break;
             case "--bots":
                 g.Bots = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));

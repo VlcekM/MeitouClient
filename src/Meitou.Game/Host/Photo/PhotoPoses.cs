@@ -380,7 +380,7 @@ sealed class PhotoPoses(GameHost host)
 
         (p.Forward, p.Side) = (Math.Clamp(forward, -MoveRange, MoveRange), Math.Clamp(side, -MoveRange, MoveRange));
         var at = Place(p);
-        p.Ground = p.Moved ? host.Session.World.Walkability.GroundHeight(at.X, at.Z, p.Origin.Y) : p.Origin.Y;
+        p.Ground = p.Moved ? host.Session.Walkability.GroundHeight(at.X, at.Z, p.Origin.Y) : p.Origin.Y;
     }
 
     /// <summary>
@@ -423,7 +423,7 @@ sealed class PhotoPoses(GameHost host)
         var d = hit - p.Origin;
         (p.Forward, p.Side) = (Math.Clamp(Vector3.Dot(d, forward), -MoveRange, MoveRange), Math.Clamp(Vector3.Dot(d, side), -MoveRange, MoveRange));
         p.Ground = Vector3.DistanceSquared(Place(p) with { Y = hit.Y }, hit) < 1 ? hit.Y
-            : host.Session.World.Walkability.GroundHeight(Place(p).X, Place(p).Z, hit.Y);
+            : host.Session.Walkability.GroundHeight(Place(p).X, Place(p).Z, hit.Y);
     }
 
     /// <summary>

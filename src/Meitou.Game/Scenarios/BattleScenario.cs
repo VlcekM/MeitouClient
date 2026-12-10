@@ -111,8 +111,8 @@ sealed class BattleScenario(GameHost host)
 
         BattleFactions();
         var spot = host.GameOptions.BattleFlat ? Vector2.Zero : host.GameOptions.BattleAt is { } at ? new Vector2(at.X, at.Z) : BattleSpot;
-        _battleSpot = new Vector3(spot.X, host.Session.World.Walkability.GroundHeight(spot.X, spot.Y), spot.Y);
-        BattleSetup(host.Session.World, host.Population!);
+        _battleSpot = new Vector3(spot.X, host.LocalSession.World.Walkability.GroundHeight(spot.X, spot.Y), spot.Y);
+        BattleSetup(host.LocalSession.World, host.Population!);
         host.Session.Ticked += _ => BattleTick();
         CountWetStarts();
         string floor = host.GameOptions.BattleFlat ? " (sandbox floor)" : "";
@@ -125,7 +125,7 @@ sealed class BattleScenario(GameHost host)
     /// </summary>
     void CountWetStarts()
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         int wet = _battleFighters.SelectMany(f => f).Count(id => !IsWalkableAt(world, id));
         if (wet > 0) Console.Error.WriteLine($"battle    {wet} fighter(s) start under water: pick another spot with --battle-map x,z");
     }
@@ -212,7 +212,7 @@ sealed class BattleScenario(GameHost host)
     /// </summary>
     void BattleTick()
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         long tick = host.Session.CommandTick;
         if (BattleOver || tick < BattleOrderTick || tick == _battleOrderedAt) return;
         _battleOrderedAt = tick;
@@ -293,7 +293,7 @@ sealed class BattleScenario(GameHost host)
         if (_battleCountedAt != tick || _battleCountedIn != host.Session.Epoch)
         {
             (_battleCountedAt, _battleCountedIn) = (tick, host.Session.Epoch);
-            var table = host.Session.World.Characters;
+            var table = host.LocalSession.World.Characters;
             for (int side = 0; side < 2; side++)
             {
                 int standing = 0, alive = 0;
@@ -327,7 +327,7 @@ sealed class BattleScenario(GameHost host)
         if (!IsBattle || !BattleRestartRequested) return;
         BattleRestartRequested = false;
         var built = host.Saves.BuildSystems(interactive: true);
-        host.Session.ReplaceWorld(built.Systems, world => BattleSetup(world, built.Population!));
+        host.LocalSession.ReplaceWorld(built.Systems, world => BattleSetup(world, built.Population!));
         host.Population = built.Population;
         host.Saves.WorldEpoch++;
         host.Characters.IndexedFor = null;

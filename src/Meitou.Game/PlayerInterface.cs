@@ -28,14 +28,21 @@ namespace Meitou.Game;
 /// Positions are framebuffer pixels, top-left origin. The host sets <see cref="ViewProjection"/>, <see cref="Eye"/>, <see cref="Width"/>
 /// and <see cref="Height"/> each frame (events arrive on the same thread, between frames).
 /// </summary>
-sealed partial class PlayerInterface(WorldSession session, Func<float, float, float> ground, Func<CharacterSnapshot, Vector3> where)
+sealed partial class PlayerInterface(ClientSession session, Func<float, float, float> ground, Func<CharacterSnapshot, Vector3> where)
 {
     #region Features
 
     /// <summary>
     /// The session whose snapshots the interface reads and whose world takes its commands.
     /// </summary>
-    internal readonly WorldSession Session = session;
+    internal readonly ClientSession Session = session;
+
+    /// <summary>
+    /// The session as a world's, for the developer windows that act on the world itself; throws on a replica, which has no world and offers none of them.
+    /// </summary>
+    internal WorldSession LocalSession =>
+        Session as WorldSession ?? throw new InvalidOperationException("this session has no world: it is a replica's");
+
     /// <summary>
     /// The viewer's own identity and standing as the shown snapshot has it: its faction, money, whether a game has started, the debug switches.
     /// </summary>
@@ -1814,6 +1821,27 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// Resolves a faction (a position in the world's faction list) to its name; the host sets it.
     /// </summary>
     public Func<int, string?>? FactionName { get; set; }
+
+    /// <summary>
+    /// The host's answer for <see cref="ModExtensions"/>, when it gave one.
+    /// </summary>
+    Func<Simulation.SimulationExtensions?>? _modExtensions;
+
+    /// <summary>
+    /// The code mods' simulation registrations (job offers and job types); null without code mods. The game's mod host holds them and gives them on
+    /// a replica; without it a session with a world reads them from its player system.
+    /// </summary>
+    public Func<Simulation.SimulationExtensions?> ModExtensions
+    {
+        get => _modExtensions ?? WorldExtensions;
+        set => _modExtensions = value;
+    }
+
+    /// <summary>
+    /// The registrations the session's own world has.
+    /// </summary>
+    Simulation.SimulationExtensions? WorldExtensions() =>
+        (Session as WorldSession)?.World.Systems.OfType<Simulation.Player.PlayerSystem>().FirstOrDefault()?.Extensions;
 
     /// <summary>
     /// The owner a building's name bar shows for an owner faction and the building's town (Building slot 113, docs/game/ui-screens.md "Selected

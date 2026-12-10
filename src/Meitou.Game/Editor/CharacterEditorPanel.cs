@@ -568,7 +568,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             if (name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
         if (s.Kind == EditKind.Creation) player.Say(new FinishCreation { Tick = tick });
         CloseEditor();
-        player.Session.RequestSpeed(1);   // CONFIRM unpauses and sets the speed to Normal for every kind of editor (FUN_1405e9f40)
+        if (player.Session.PausesForWindows) player.Session.RequestSpeed(1);   // CONFIRM unpauses and sets the speed to Normal for every kind of editor (FUN_1405e9f40)
     }
 
     /// <summary>

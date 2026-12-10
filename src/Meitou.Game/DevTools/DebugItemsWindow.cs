@@ -814,7 +814,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
         if (player.OverHud(p)) return;
 
         var target = player.Session.Camera.Current.Target;
-        var world = player.Session.World;
+        var world = player.LocalSession.World;
         PlaceOnGround(cell, new Vector3(target.X, world.Walkability.GroundHeight(target.X, target.Z, target.Y), target.Z), quantity);
     }
 
@@ -857,7 +857,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// </summary>
     void ApplyWhilePaused()
     {
-        if (player.Session.Simulation.IsPaused) player.Session.Step(1);
+        if (player.Session.Simulation.IsPaused) player.LocalSession.Step(1);
     }
 
     #endregion

@@ -132,7 +132,7 @@ sealed class DebugRelationsEditor(GameHost host)
     {
         if (Relations is not { } relations) return "no world loaded";
 
-        _subjects = ListedFactions(relations, host.Session.World.Player.Faction);
+        _subjects = ListedFactions(relations, host.LocalSession.World.Player.Faction);
         (_editing, _subjectCursor, _otherCursor, _scroll, _status) = (false, 0, 0, 0, "");
         Open = true;
         return "";
@@ -372,7 +372,7 @@ sealed class DebugRelationsEditor(GameHost host)
     /// </summary>
     List<string> DisplayLines(FactionRelations relations)
     {
-        int player = host.Session.World.Player.Faction;
+        int player = host.LocalSession.World.Player.Faction;
         if (!_editing)
             return [.. _subjects.Select(f => relations.Factions[f].Name + (f == player ? "   (yours)" : ""))];
 

@@ -20,8 +20,7 @@ sealed class WorldNews(GameHost host)
     /// </summary>
     internal void NoteAheadTick()
     {
-        if (!SpikeLog.Enabled || host.Session.AheadMs <= SpikeSimMs) return;
-        var world = host.Session.World;
+        if (!SpikeLog.Enabled || host.Session.AheadMs <= SpikeSimMs || host.LocalWorld is not { } world) return;
         var profile = world.Profile;
         SpikeLog.Note("sim ahead tick", ms: host.Session.AheadMs);
         for (int k = 0; k < profile.SystemMs.Length && k < world.Systems.Count; k++)
@@ -36,7 +35,6 @@ sealed class WorldNews(GameHost host)
     /// </summary>
     internal void Pump()
     {
-        var world = host.Session.World;
         var events = host.Session.Events;
         foreach (string message in events.TakeMessages())
         {
@@ -49,8 +47,12 @@ sealed class WorldNews(GameHost host)
                 host.DevConsoleHost.ExplodeAsker = null;
             }
         }
-        foreach (string line in world.Events.Take()) Console.WriteLine(line);
-        host.ActionLogs.WriteDialogue(world.DialogueLines.Take());
+        if (host.LocalWorld is { } world)
+        {
+            foreach (string line in world.Events.Take()) Console.WriteLine(line);
+            host.ActionLogs.WriteDialogue(world.DialogueLines.Take());
+        }
+
         foreach (var line in events.TakeSaid())
             host.Player.DialogueLog.LogMessage(line.Owner, line.Text, line.Player ? MessageTone.Player : MessageTone.Normal);
         // Stealth knock-outs: the original's floating "*Thunk*" (a hit) or "Failed!" over the attacker, here as a notice.

@@ -86,7 +86,7 @@ sealed class GameSaves(GameHost host)
         }
 
         // Once the loading screen is gone: a large save's copy is seconds of a worker, which the warm-up wants (nothing saves under the screen).
-        if (PreparedBase is null && !host.Transitions.Warming && host.Transitions.ActiveSceneLoad is null && SavesAvailable(out _) && host.Session.World.Player.Exists)
+        if (PreparedBase is null && !host.Transitions.Warming && host.Transitions.ActiveSceneLoad is null && SavesAvailable(out _) && host.LocalSession.World.Player.Exists)
         {
             var (data, from, options) = (host.PopData!, LoadedSave, CaptureOptions());
             (PreparedBase, _preparedFor) = (Task.Run(() => SaveCapture.PrepareBase(data, from, options)), from);
@@ -110,7 +110,7 @@ sealed class GameSaves(GameHost host)
             QuickSaveNow(QuickSave.AutosaveFolder(host.Config.AutosaveIndex));
             return;
         }
-        if (!Gameplay.AutoSave || host.Transitions.Covered || host.Session.Simulation.IsPaused || !host.Session.World.Player.Exists || !SavesAvailable(out _))
+        if (!Gameplay.AutoSave || host.Transitions.Covered || host.Session.Simulation.IsPaused || !SavesAvailable(out _) || !host.LocalSession.World.Player.Exists)
             return;
         _autosaveSeconds += realDt;
         if (_autosaveSeconds < Gameplay.AutoSaveMinutes * 60 || Busy()) return;
@@ -124,6 +124,12 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     internal bool SavesAvailable(out string reason)
     {
+        if (host.Replica is not null)
+        {
+            reason = Replica.ReplicaRefusals.HostOnly();
+            return false;
+        }
+
         reason = host.PopData is null || host.Population is null || host.Battle.IsFlat
             ? "No game to save or load here (needs the town population)" : "";
         return reason.Length == 0;
@@ -197,7 +203,7 @@ sealed class GameSaves(GameHost host)
             DataFiles = _saveDataFiles,
             Placements = host.TownPlacements,
             Levels = host.SaveLevels,
-            Seed = host.Session.World.Seed ^ (ulong)++_captures << 20,
+            Seed = host.LocalSession.World.Seed ^ (ulong)++_captures << 20,
             View = new SavedView(view.Pivot, view.Yaw, view.Pitch, view.Distance),
             HandlesWritten = host.BloodDecals.NoteHandles,
             GroundPoses = host.GroundItemSync.DrawnPose,
@@ -215,8 +221,8 @@ sealed class GameSaves(GameHost host)
             host.Player.Notice(reason, true);
             return;
         }
-        host.Session.SettleAhead();   // a tick run ahead counts as run: the saved world and its clock agree
-        var world = host.Session.World;
+        host.LocalSession.SettleAhead();   // a tick run ahead counts as run: the saved world and its clock agree
+        var world = host.LocalSession.World;
         if (!world.Player.Exists)
         {
             host.Player.Notice("Nothing to save: no player squad (start a new game)", true);
@@ -408,7 +414,7 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     internal void PrintSavedLog()
     {
-        if (host.Session.World.Saved is { } saved)
+        if (host.LocalSession.World.Saved is { } saved)
             foreach (var line in saved.TakeLog()) Console.WriteLine($"saved     {line}");
     }
 
@@ -675,7 +681,7 @@ sealed class GameSaves(GameHost host)
         {
             var data = nextData;
             // A world that fails to load leaves the old one running (ReplaceWorld drops the half-made one).
-            host.Session.ReplaceWorld(built.Systems, world =>
+            host.LocalSession.ReplaceWorld(built.Systems, world =>
             {
                 loaded = SaveLoader.Load(world, read.Result, data, loadOptions ?? DefaultLoadOptions(data));
                 host.Modding.RestoreModData(world, read.Result);
@@ -697,10 +703,10 @@ sealed class GameSaves(GameHost host)
         }
 
         if (host.Transitions.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
-        if (rollback is not null) host.BuildingSync.AdoptPreparedNav(host.Session.World);
+        if (rollback is not null) host.BuildingSync.AdoptPreparedNav(host.LocalSession.World);
 
         // After the swap, so a mod's Ready that queues a command or reads the tick reaches this world, not the one it replaced.
-        host.Session.World.TellReady(new WorldStart(start, SaveFolderPath(ReadingFolder)));
+        host.LocalSession.World.TellReady(new WorldStart(start, SaveFolderPath(ReadingFolder)));
 
         host.PopData = nextData;
         Difficulty = nextDifficulty;
@@ -715,7 +721,7 @@ sealed class GameSaves(GameHost host)
         host.Modding.NoticeModChanges(read.Result);
         if (Rendering.Display.SoftwareRendererNotice.Text is { } software) host.Player.Notice(software, true);
         host.LevelEditorHost.PendingLevelEdits = read.Result.LevelEdits;   // replayed once the host has met the new world (UpdateBuildings)
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         host.BloodDecals.BloodForNewWorld(read.Result.Decals);
         host.BloodDecals.ReadWeaponBlood(read.Result);
         host.Session.Clock.SetTime(loaded!.Clock.Day, loaded.Clock.HourOfDay);
@@ -878,8 +884,8 @@ sealed class GameSaves(GameHost host)
     {
         if (rollback is null)
         {
-            TerrainEditLayer.Shared.Publish(host.Session.World.Terrain.Patches);
-            TerrainEditLayer.Shared.PublishMaps(host.Session.World.Maps.Patches);
+            TerrainEditLayer.Shared.Publish(host.LocalSession.World.Terrain.Patches);
+            TerrainEditLayer.Shared.PublishMaps(host.LocalSession.World.Maps.Patches);
             host.Nav?.FollowTerrain();
             return;
         }
@@ -1048,16 +1054,18 @@ sealed class GameSaves(GameHost host)
                 (host.Config.MaxFactionSize, host.Config.MaxSquadSize, host.Config.MaxSquads);
         }
 
-        foreach (var population in host.Session.World.Systems.OfType<PopulationSystem>())
+        if (host.LocalWorld is not { } world) return;   // a replica's server has the world's settings
+
+        foreach (var population in world.Systems.OfType<PopulationSystem>())
         {
             (population.Settings.SquadSizeMultiplier, population.Settings.PopulationMultiplier, population.Settings.RaidSizeMult,
                 population.Settings.RaidFrequencyMult) = (gameplay.SquadSize, gameplay.Population, gameplay.RaidSize, gameplay.RaidFrequency);
         }
-        foreach (var population in host.Session.World.Systems.OfType<PopulationSystem>())
+        foreach (var population in world.Systems.OfType<PopulationSystem>())
             population.Settings.FastZoneHopping = gameplay.FastZoneHopping;
-        foreach (var ai in host.Session.World.Systems.OfType<Simulation.Ai.AiSystem>()) ai.Settings.TownAttacks = gameplay.TownAttacks;
-        foreach (var combat in host.Session.World.Systems.OfType<Simulation.Combat.CombatSystem>()) combat.StuckLimit = gameplay.HarpoonLimit;
-        foreach (var captives in host.Session.World.Systems.OfType<Simulation.Kidnap.CaptiveSystem>())
+        foreach (var ai in world.Systems.OfType<Simulation.Ai.AiSystem>()) ai.Settings.TownAttacks = gameplay.TownAttacks;
+        foreach (var combat in world.Systems.OfType<Simulation.Combat.CombatSystem>()) combat.StuckLimit = gameplay.HarpoonLimit;
+        foreach (var captives in world.Systems.OfType<Simulation.Kidnap.CaptiveSystem>())
             captives.Settings.SpareOwnFaction = host.Config.CagesSpareOwn;
     }
 

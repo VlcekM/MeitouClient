@@ -300,7 +300,7 @@ sealed class AgentChannel(GameHost host)
 
         if (_setupLoadedAt == 0) _setupLoadedAt = Stopwatch.GetTimestamp();
         if (!host.Session.Simulation.IsPaused && host.Session.ShownTick < 1) return false;
-        return host.Session.World.Player.Selection.Any() || Stopwatch.GetElapsedTime(_setupLoadedAt).TotalSeconds >= 3;
+        return host.Player.SelectedIds().Count > 0 || Stopwatch.GetElapsedTime(_setupLoadedAt).TotalSeconds >= 3;
     }
 
     /// <summary>
@@ -374,7 +374,7 @@ sealed class AgentChannel(GameHost host)
     {
         bool loaded = !host.Transitions.Covered && !host.Player.TitleOpen;
         return new ControlSnap(string.Join(',', ControlScreenSet()), ControlScreen(), SettingsPanel is { Visible: true } p ? p.PageName : "", loaded,
-            host.Player.UiMode.ToString(), loaded ? host.Session.World.Player.Selection.Count() : 0);
+            host.Player.UiMode.ToString(), loaded ? host.Player.SelectedIds().Count : 0);
     }
 
     /// <summary>
@@ -653,7 +653,7 @@ sealed class AgentChannel(GameHost host)
     void WriteWorldState(Utf8JsonWriter w)
     {
         var snapshot = host.Session.CurrentSnapshot;
-        var selected = host.Session.World.Player.Selection.ToArray();
+        var selected = host.Player.SelectedIds().ToArray();
         var first = selected.Length > 0 ? snapshot.Characters.FirstOrDefault(c => c.Id == selected[0]) : null;
         w.WriteNumber("selected", selected.Length);
         w.WriteNumber("tick", host.Session.ShownTick);   // wait-ready --world: the world has run

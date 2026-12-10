@@ -222,7 +222,7 @@ sealed class DuelScenario(GameHost host)
     void DuelRestart()
     {
         var built = host.Saves.BuildSystems(interactive: true);
-        host.Session.ReplaceWorld(built.Systems, world => DuelSetup(world, built.Population!));
+        host.LocalSession.ReplaceWorld(built.Systems, world => DuelSetup(world, built.Population!));
         host.Population = built.Population;
         host.Saves.WorldEpoch++;
         host.Session.Clock.SetTime(host.WorldOptions.Day ?? Simulation.Session.GameClock.DefaultStartDay, HeldHour);
@@ -231,7 +231,7 @@ sealed class DuelScenario(GameHost host)
         // The fight before the lap, headless; the last tick publishes the snapshot (the frame draws the pair at once).
         do
         {
-            host.Session.World.RunTick();
+            host.LocalSession.World.RunTick();
         }
         while (host.Session.CommandTick <= _lap.SkipTicks);
 
@@ -259,7 +259,7 @@ sealed class DuelScenario(GameHost host)
     {
         if (!IsDuel) return;
 
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         long tick = host.Session.CommandTick;
         if (!DuelRestartRequested && !flightStarted && tick < _lap.EndTick) return;
 

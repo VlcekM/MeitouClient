@@ -95,7 +95,14 @@ sealed class NavStreamer(GameHost host)
     /// </summary>
     internal void UpdateNav(bool wait = false)
     {
-        if (host.Nav is null || host.Population is null) return;
+        if (host.Nav is null) return;
+        if (host.Session is not WorldSession local)
+        {
+            UpdateReplicaNav(host.Nav);
+            return;
+        }
+
+        if (host.Population is null) return;
         if (!wait && host.Transitions.ActiveSceneLoad is not null) return;   // scene loads stage and await their own zones without pulling the old world's back in
 
         host.Nav.FollowTerrain();
@@ -111,8 +118,8 @@ sealed class NavStreamer(GameHost host)
         }
         if (wait) FinishNavUnload();
 
-        host.Nav.Favour(host.Session.World);
-        host.Nav.Walkability.GameSpeed = host.Session.World.PhysicsSpeed;
+        host.Nav.Favour(local.World);
+        host.Nav.Walkability.GameSpeed = local.World.PhysicsSpeed;
         var pending = LoadWantedZones(host.Nav, host.Population, now);
         ServerNavStep(host.Nav);
         DropStaleZones(host.Nav, now);
@@ -120,6 +127,37 @@ sealed class NavStreamer(GameHost host)
 
         SendRepath(pending, wait, now);
     }
+
+    /// <summary>
+    /// A replica's navmesh: the zones round the camera's target and the seat's characters, for the picks and the formation preview (the server's world
+    /// has its own mesh for the characters' paths). Left zones are dropped as in a single player's game.
+    /// </summary>
+    void UpdateReplicaNav(NavSystem nav)
+    {
+        nav.FollowTerrain();
+        long now = Stopwatch.GetTimestamp();
+        var wanted = new HashSet<ZoneCoordinate>();
+        ZoneActivation.AddZonesAround(host.Camera.Target, 0, wanted);
+        foreach (var c in host.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer).Take(ReplicaNavCharacters))
+            ZoneActivation.AddZonesAround(c.Position, 0, wanted);
+
+        foreach (var z in wanted)
+        {
+            if (_navUnloading.Contains(z)) continue;
+            if (!NavZones.ContainsKey(z)) _ = nav.LoadZone(z);
+
+            NavZones[z] = now;
+        }
+
+        if (_navUnloading.Count > 0 && _navUnload.IsCompleted) _navUnloading = [];
+
+        DropStaleZones(nav, now);
+    }
+
+    /// <summary>
+    /// At most this many of the seat's characters keep their zones loaded on a replica.
+    /// </summary>
+    const int ReplicaNavCharacters = 12;
 
     /// <summary>
     /// Starts loading the population's zones and those the walkers' long routes lead into (NavmeshWalkability.RouteZones), and marks them wanted now.
@@ -163,7 +201,7 @@ sealed class NavStreamer(GameHost host)
     /// <summary>
     /// The server's settings (<see cref="ServerScaling"/>); null in a single player's game, whose navmesh cache limits above apply.
     /// </summary>
-    ServerScaling? Server => host.Session.World.Settings.Server;
+    ServerScaling? Server => (host.Session as WorldSession)?.World.Settings.Server;
 
     /// <summary>
     /// On a server: the first time, has the builder keep rebuilt zones' tiles (<see cref="ServerScaling.NavTileReuseZones"/>) and starts the

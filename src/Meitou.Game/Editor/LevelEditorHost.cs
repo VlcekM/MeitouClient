@@ -39,6 +39,12 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal void OpenLevelEditor()
     {
+        if (host.Replica is not null)
+        {
+            host.Player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+            return;
+        }
+
         host.DebugMenu.DebugMenuOpen = false;
         host.Player.LevelEditorPanel.OpenLevelEditor();
     }

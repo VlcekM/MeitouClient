@@ -17,7 +17,7 @@ namespace Meitou.Game.Host;
 /// simulation ticks the speed they left allows (docs/simulation.md "Time model").</item>
 /// </list>
 /// </summary>
-public sealed class WorldSession : ISessionView, IDisposable
+public sealed class WorldSession : ClientSession
 {
     #region Session
 
@@ -38,49 +38,26 @@ public sealed class WorldSession : ISessionView, IDisposable
         double startHour = GameClock.DefaultStartHour, double tickRate = FixedStepClock.DefaultTickRate, InputBindings? bindings = null,
         GameClock? clock = null, WorldSettings? simulation = null, IEnumerable<ITickSystem>? systems = null,
         IWalkability? walkability = null)
+        : base(focus, region, ground, tickRate, bindings)
     {
         // The game clock advances by the simulation clock's tick and the world by its own: they must be the same length.
         var settings = simulation ?? new WorldSettings();
         if (Math.Abs(settings.TickSeconds - Simulation.TickSeconds) > 1e-6)
             throw new ArgumentException(
                 $"the world ticks {settings.TickSeconds} s but the simulation clock {Simulation.TickSeconds} s", nameof(simulation));
-        Focus = focus;
-        Region = region;
-        Ticks = new FixedStepClock(tickRate);
         Clock = clock ?? new GameClock(startHour);
-        Bindings = bindings ?? new InputBindings();
-        // The game keeps its cameras above the water surface too (docs/formats/camera.md): the lowest ground is the sea.
-        Camera = new CameraRig((x, z) => MathF.Max(ground(x, z), Data.World.WorldWater.Height));
         _worldSettings = settings;
         _worldWalkability = walkability ?? new OpenGroundWalkability(ground);
         World = new World(settings, _worldWalkability, systems);
         Events = new WorldSessionEvents(() => World);
-        Epoch = Interlocked.Increment(ref s_epochs);
+        _epoch = Interlocked.Increment(ref s_epochs);
         World.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Fixtures.Doors = _worldWalkability as Simulation.Locks.IDoorGate;
     }
 
-    /// <summary>
-    /// The point the world was loaded around.
-    /// </summary>
-    public Vector3 Focus { get; }
-    /// <summary>
-    /// The loaded region in world X/Z (the detail streams with the camera beyond it).
-    /// </summary>
-    public (double X0, double Z0, double X1, double Z1) Region { get; }
-    /// <summary>
-    /// The real-time control tick (input actions, camera, UI).
-    /// </summary>
-    public FixedStepClock Ticks { get; }
-    /// <summary>
-    /// The game-time simulation tick.
-    /// </summary>
-    public SimulationClock Simulation { get; } = new();
-    /// <summary>
-    /// The game's clock: the hour, the day and the date.
-    /// </summary>
-    public GameClock Clock { get; }
+    /// <inheritdoc/>
+    public override GameClock Clock { get; }
     /// <summary>
     /// The simulated world; it ticks with the simulation clock. Replaced as a whole by <see cref="ReplaceWorld"/> (a loaded save); read it again
     /// after a frame, do not keep it.
@@ -91,45 +68,23 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// ahead (<see cref="BeginTickAhead"/>) or wait to fall due, the pair from before them: the picture moves on only when the clock reaches the last
     /// of them.
     /// </summary>
-    public WorldSnapshot CurrentSnapshot => _held ? _heldCurrent! : World.Snapshot;
+    public override WorldSnapshot CurrentSnapshot => _held ? _heldCurrent! : World.Snapshot;
     /// <summary>
     /// The snapshot before <see cref="CurrentSnapshot"/> (held while ticks run ahead).
     /// </summary>
-    public WorldSnapshot PreviousSnapshot => _held ? _heldPrevious! : World.PreviousSnapshot;
+    public override WorldSnapshot PreviousSnapshot => _held ? _heldPrevious! : World.PreviousSnapshot;
     /// <summary>
     /// The world tick the shown snapshot is of (<see cref="World.Tick"/> less the ticks run ahead).
     /// </summary>
-    public long ShownTick => _held ? _heldTick : World.Tick;
+    public override long ShownTick => _held ? _heldTick : World.Tick;
 
     /// <summary>
     /// Where the frame is between the previous and the current simulation tick (the snapshots' alpha, not the camera's).
     /// </summary>
-    public float SimulationAlpha => Simulation.Alpha;
-    /// <summary>
-    /// The input the host feeds from its window; each control tick consumes it.
-    /// </summary>
-    public InputState Input { get; } = new();
-    /// <summary>
-    /// The key and button bindings of the actions.
-    /// </summary>
-    public InputBindings Bindings { get; }
-    /// <summary>
-    /// The strategy and free cameras, moved by the control ticks.
-    /// </summary>
-    public CameraRig Camera { get; }
-    /// <summary>
-    /// Where the frame is between the previous and the current control tick (camera interpolation).
-    /// </summary>
-    public float Alpha => (float)Ticks.Alpha;
-    /// <summary>
-    /// The speed: 0 while paused by the player, else 1, 2 or 5.
-    /// </summary>
-    public double TimeScale => Simulation.Speed;
+    public override float SimulationAlpha => Simulation.Alpha;
 
-    /// <summary>
-    /// Called for each control tick's actions after the session's own handling (pause, speed, camera); the host's actions (quit, screenshot...).
-    /// </summary>
-    public event Action<ActionState>? Ticked;
+    /// <inheritdoc/>
+    public override SimulationClock Simulation { get; } = new();
 
     /// <summary>
     /// Swaps in a new world made from <paramref name="systems"/> (same settings and walkability) at a tick boundary, for a loaded save. <paramref
@@ -161,7 +116,7 @@ public sealed class WorldSession : ISessionView, IDisposable
         }
         var old = World;
         World = next;
-        Epoch = Interlocked.Increment(ref s_epochs);
+        _epoch = Interlocked.Increment(ref s_epochs);
         old.Terrain.PublishTo(null);
         old.Maps.PublishTo(null);
         next.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);   // the save's patches, already published under the loading screen
@@ -169,7 +124,7 @@ public sealed class WorldSession : ISessionView, IDisposable
         Camera.Bounds = null;
         // Ticks the old world ran ahead go with it, and so does its loading pause.
         (_aheadTicks, _held, _heldPrevious, _heldCurrent) = (0, false, null, null);
-        (Simulation.LoadingHold, ZonesLoading) = (false, false);
+        (Simulation.LoadingHold, _zonesLoading) = (false, false);
         Discard(old);
         // The navmesh door table follows the new world: the old one's locked doors are forgotten, the new one's told.
         if (_worldWalkability is Simulation.Locks.IDoorGate gate)
@@ -192,7 +147,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// <summary>
     /// Called when the session is disposed, for the systems that own threads.
     /// </summary>
-    public void Dispose()
+    public override void Dispose()
     {
         // A tick still ahead finishes first; what it threw no longer matters.
         if (_running)
@@ -210,11 +165,6 @@ public sealed class WorldSession : ISessionView, IDisposable
         Discard(World);
     }
 
-    /// <summary>
-    /// The camera to draw this frame.
-    /// </summary>
-    public CameraState CameraAt() => Camera.At(Alpha);
-
     #endregion
 
     #region Seam
@@ -224,31 +174,39 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// </summary>
     static long s_epochs;
 
+    /// <summary>
+    /// The epoch of the world shown (see <see cref="Epoch"/>).
+    /// </summary>
+    long _epoch;
+
     /// <inheritdoc/>
-    public long Epoch { get; private set; }
+    public override long Epoch => _epoch;
 
     /// <summary>
     /// The world's events for the consumers; follows the world through <see cref="ReplaceWorld"/>.
     /// </summary>
-    public ISessionEvents Events { get; }
+    public override ISessionEvents Events { get; }
 
     /// <inheritdoc/>
-    public long CommandTick => World.Tick;
+    public override long CommandTick => World.Tick;
 
     /// <inheritdoc/>
-    public void Enqueue(SimCommand command) => World.Commands.Enqueue(command);
+    public override void Enqueue(SimCommand command) => World.Commands.Enqueue(command);
 
     /// <inheritdoc/>
-    public void RequestSpeed(double speed) => Simulation.SetSpeed(speed);
+    public override void RequestSpeed(double speed) => Simulation.SetSpeed(speed);
 
     /// <inheritdoc/>
-    public void RequestPause() => Simulation.Pause();
+    public override void RequestPause() => Simulation.Pause();
 
     /// <inheritdoc/>
-    public void RequestTogglePause() => Simulation.TogglePause();
+    public override void RequestTogglePause() => Simulation.TogglePause();
 
     /// <inheritdoc/>
-    public bool MenuPauseRequested
+    public override bool PausesForWindows => true;
+
+    /// <inheritdoc/>
+    public override bool MenuPauseRequested
     {
         get => Simulation.RequestedPause;
         set => Simulation.RequestedPause = value;
@@ -256,45 +214,81 @@ public sealed class WorldSession : ISessionView, IDisposable
 
     #endregion
 
+    #region Host settings and answers
+
+    /// <inheritdoc/>
+    public override IWalkability Walkability => World.Walkability;
+
+    /// <inheritdoc/>
+    public override bool InsideCutRoom(Vector3 at) => World.Sight.InsideCutRoom(at);
+
+    /// <inheritdoc/>
+    public override (IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events) FactionInfo(Func<int, string?> factionName)
+    {
+        var events = World.SystemOf<Simulation.Population.PopulationSystem>()?.UpcomingEvents(World, factionName) ?? [];
+        return (World.ActiveContracts(factionName), events);
+    }
+
+    /// <inheritdoc/>
+    public override bool Luckyren
+    {
+        get => World.Luckyren;
+        set => World.Luckyren = value;
+    }
+
+    /// <inheritdoc/>
+    public override int GroundItemLimit
+    {
+        set => World.GroundItems.Limit = value;
+    }
+
+    /// <inheritdoc/>
+    public override bool InteriorLampsAllDay
+    {
+        set => World.Sight.InteriorLampsAllDay = value;
+    }
+
+    #endregion
+
     #region Seat interest
 
     /// <inheritdoc/>
-    public CharacterId Pointed
+    public override CharacterId Pointed
     {
         get => World.Player.Pointed;
         set => World.Player.Pointed = value;
     }
 
     /// <inheritdoc/>
-    public Vector3? HighlightCentre
+    public override Vector3? HighlightCentre
     {
         get => World.Player.HighlightCentre;
         set => World.Player.HighlightCentre = value;
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<string> ShownMachines
+    public override IReadOnlyList<string> ShownMachines
     {
         get => World.Player.ShownMachines;
         set => World.Player.ShownMachines = value;
     }
 
     /// <inheritdoc/>
-    public bool AllSelectedGrids
+    public override bool AllSelectedGrids
     {
         get => World.Player.AllSelectedGrids;
         set => World.Player.AllSelectedGrids = value;
     }
 
     /// <inheritdoc/>
-    public bool FormationDrag
+    public override bool FormationDrag
     {
         get => World.FormationDrag;
         set => World.FormationDrag = value;
     }
 
     /// <inheritdoc/>
-    public bool SquadFormations
+    public override bool SquadFormations
     {
         get => World.SquadFormations;
         set => World.SquadFormations = value;
@@ -303,54 +297,40 @@ public sealed class WorldSession : ISessionView, IDisposable
     // The next four are held by the session and handed to the world at each tick's start (TakeViewInputs).
 
     /// <inheritdoc/>
-    public Vector3? ViewEye { get; set; }
+    public override Vector3? ViewEye { get; set; }
 
     /// <inheritdoc/>
-    public IReadOnlySet<string>? ShownInteriors { get; set; }
+    public override IReadOnlySet<string>? ShownInteriors { get; set; }
 
     /// <inheritdoc/>
-    public bool StorageLevelsApply { get; set; } = true;
+    public override bool StorageLevelsApply { get; set; } = true;
 
     /// <inheritdoc/>
-    public Func<(float Near, float Gigantic)?>? NearReach { get; set; }
+    public override Func<(float Near, float Gigantic)?>? NearReach { get; set; }
 
     #endregion
 
     #region Frame advance
 
     /// <summary>
-    /// The drawn frame's length in seconds, smoothed over the last ten or so frames (the strategy camera's turn and tilt averaging counts in it).
-    /// </summary>
-    double _frameSeconds;
-
-    /// <summary>
     /// A world tick's wall time (ms), smoothed over the last ten or so ticks, whether run in the frame or ahead (the host's dynamic tick ahead reads
     /// it).
     /// </summary>
-    public double TickMs { get; private set; }
+    public override double TickMs => _tickMs;
+
+    /// <summary>
+    /// The smoothed tick time (see <see cref="TickMs"/>).
+    /// </summary>
+    double _tickMs;
     /// <summary>
     /// Folds a tick's wall time into <see cref="TickMs"/> (a tenth of the change each tick).
     /// </summary>
-    void Measure(double ms) => TickMs = TickMs == 0 ? ms : TickMs + (ms - TickMs) * 0.1;
-
-    /// <summary>
-    /// Runs one frame's worth of real time: the control ticks it holds, then the simulation ticks; returns the control ticks.
-    /// </summary>
-    public int Advance(double realSeconds)
-    {
-        _frameSeconds = _frameSeconds == 0 ? realSeconds : _frameSeconds + (realSeconds - _frameSeconds) * 0.1;
-        Camera.Strategy.DrawnFrameSeconds = (float)_frameSeconds;
-
-        int n = Ticks.Advance(realSeconds);
-        for (int i = 0; i < n; i++) Tick();
-        AdvanceSimulation(realSeconds);
-        return n;
-    }
+    void Measure(double ms) => _tickMs = _tickMs == 0 ? ms : _tickMs + (ms - _tickMs) * 0.1;
 
     /// <summary>
     /// Feeds real time to the simulation clock only and runs the ticks it owes; returns how many ran.
     /// </summary>
-    public int AdvanceSimulation(double realSeconds)
+    public override int AdvanceSimulation(double realSeconds)
     {
         EnsureNotRunning();
         StepLoadingPause();
@@ -385,7 +365,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// Runs <paramref name="ticks"/> simulation ticks now while the clock is paused (the agent control channel's <c>step</c>); only the last two
     /// publish a snapshot. Returns the world's tick afterwards.
     /// </summary>
-    public long Step(int ticks)
+    public override long Step(int ticks)
     {
         EnsureNotRunning();
         if (!Simulation.IsPaused) throw new InvalidOperationException("step needs the simulation paused");
@@ -399,7 +379,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// the snapshot, so the control channel's reply already shows their effect. Returns false (nothing done) while the game runs; its next tick takes
     /// them.
     /// </summary>
-    public bool ApplyPausedCommandsNow()
+    public override bool ApplyPausedCommandsNow()
     {
         EnsureNotRunning();
         if (!Simulation.IsPaused) return false;
@@ -451,11 +431,16 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// The original's loading pause is on (Advanced settings "Pause while loading", its Faithful side; <c>UserConfig.LoadingPause</c>): the game is
     /// held while the zones round the camera load (<see cref="SimulationClock.LoadingHold"/>, docs/game/game-loop.md "Loading pause").
     /// </summary>
-    public bool LoadingPause { get; set; }
+    public override bool LoadingPause { get; set; }
     /// <summary>
     /// With <see cref="LoadingPause"/> on, the camera's load is under way: the HUD shows the original's <c>Loading...</c> panel.
     /// </summary>
-    public bool ZonesLoading { get; private set; }
+    public override bool ZonesLoading => _zonesLoading;
+
+    /// <summary>
+    /// Whether the load is under way (see <see cref="ZonesLoading"/>).
+    /// </summary>
+    bool _zonesLoading;
 
     /// <summary>
     /// The frame's loading pause, before its ticks are counted: off, nothing is held; on, the world holds or lets go
@@ -466,12 +451,12 @@ public sealed class WorldSession : ISessionView, IDisposable
     {
         if (!LoadingPause)
         {
-            (Simulation.LoadingHold, ZonesLoading) = (false, false);
+            (Simulation.LoadingHold, _zonesLoading) = (false, false);
             return;
         }
 
         bool held = Simulation.LoadingHold;
-        (Simulation.LoadingHold, ZonesLoading) = World.StepLoadingPause(held, !held && Simulation.IsPaused);
+        (Simulation.LoadingHold, _zonesLoading) = World.StepLoadingPause(held, !held && Simulation.IsPaused);
     }
 
     #endregion
@@ -515,7 +500,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// <summary>
     /// The wall time (ms) of the last ticks run ahead, 0 once taken (for the profiler).
     /// </summary>
-    public double TakeAheadMs()
+    public override double TakeAheadMs()
     {
         double ms = _aheadMs;
         _aheadMs = 0;
@@ -525,7 +510,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// <summary>
     /// The last ticks run ahead's ms, left for <see cref="TakeAheadMs"/>.
     /// </summary>
-    public double AheadMs => _aheadMs;
+    public override double AheadMs => _aheadMs;
 
     /// <summary>
     /// Starts the next simulation ticks on a thread of their own, ahead of the clock (docs/simulation.md "Tick ahead"), while the host draws the
@@ -533,7 +518,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// frame budget), so at 2x and 5x a frame's ticks overlap the draw too. Nothing may touch <see cref="World"/> in between. Does nothing while
     /// paused or with ticks already ahead.
     /// </summary>
-    public void BeginTickAhead()
+    public override void BeginTickAhead()
     {
         EnsureNotRunning();
         if (_aheadTicks > 0 || Simulation.IsPaused) return;
@@ -556,7 +541,7 @@ public sealed class WorldSession : ISessionView, IDisposable
     /// <summary>
     /// Waits for the ticks <see cref="BeginTickAhead"/> started (rethrowing what they threw); they then wait to fall due.
     /// </summary>
-    public void EndTickAhead()
+    public override void EndTickAhead()
     {
         if (!_running) return;
         _running = false;
@@ -689,37 +674,21 @@ public sealed class WorldSession : ISessionView, IDisposable
 
     #region Control tick
 
+    /// <inheritdoc/>
+    public override bool HasWorld => true;
+
     /// <summary>
-    /// One control tick: the actions from the input (pause, speed), then the camera.
+    /// The pause and speed keys set the session's own clock.
     /// </summary>
-    public ActionState Tick()
+    protected override void TakeClockActions(ActionState actions)
     {
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var actions = Bindings.Resolve(Input.Consume());
         if (actions.Pressed(InputAction.Pause)) Simulation.PauseKey();
         if (actions.Pressed(InputAction.Speed1)) Simulation.SetSpeed(1);
         if (actions.Pressed(InputAction.Speed2)) Simulation.SetSpeed(Simulation.Speeds[1]);
         if (actions.Pressed(InputAction.Speed3)) Simulation.SetSpeed(Simulation.Speeds[2]);
         if (actions.Pressed(InputAction.TimeFaster)) Simulation.Faster();
         if (actions.Pressed(InputAction.TimeSlower)) Simulation.Slower();
-        Camera.Update((float)Ticks.TickSeconds, actions);
-        long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-        Ticked?.Invoke(actions);
-        long t2 = System.Diagnostics.Stopwatch.GetTimestamp();
-        CameraMs += (t1 - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        HandlersMs += (t2 - t1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-        return actions;
     }
-
-    /// <summary>
-    /// The control ticks' wall time since the host last cleared them: the input and camera, and the host's <see cref="Ticked"/> handlers (for the
-    /// play benchmark).
-    /// </summary>
-    public double CameraMs { get; set; }
-    /// <summary>
-    /// The host's <see cref="Ticked"/> handlers' wall time (ms) since the host last cleared it.
-    /// </summary>
-    public double HandlersMs { get; set; }
 
     #endregion
 }

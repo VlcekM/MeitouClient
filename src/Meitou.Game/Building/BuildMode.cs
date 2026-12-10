@@ -373,7 +373,7 @@ sealed class BuildMode(PlayerInterface player)
             FollowChoiceInLists(category: true);
             player.ContextMenuWindow.CloseContextMenu();
             // a player pause: the speed buttons and the pause key resume it
-            if (player.Session.Simulation.Speed != 0)
+            if (player.Session.PausesForWindows && player.Session.Simulation.Speed != 0)
             {
                 player.Session.RequestPause();
                 _buildPausedGame = true;
@@ -2487,10 +2487,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     IReadOnlyList<Simulation.Production.ModJobOffer> JobOffers()
     {
-        IReadOnlyList<Simulation.Production.ModJobOffer>? offers = player.Session.World.Systems
-            .OfType<Simulation.Player.PlayerSystem>()
-            .FirstOrDefault()?.Extensions?.JobOffers;
-        return offers ?? [];
+        return player.ModExtensions?.Invoke()?.JobOffers ?? [];
     }
 
     /// <summary>

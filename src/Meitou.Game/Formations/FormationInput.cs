@@ -125,7 +125,7 @@ sealed class FormationInput(PlayerInterface player)
     /// A place lifted onto the ground where the dragged line runs under it (the line's own height stands on a floor or over a dip).
     /// </summary>
     Vector3 OnGround(Vector3 place) =>
-        place with { Y = MathF.Max(place.Y, player.Session.World.Walkability.GroundHeight(place.X, place.Z, place.Y)) };
+        place with { Y = MathF.Max(place.Y, player.Session.Walkability.GroundHeight(place.X, place.Z, place.Y)) };
 
     /// <summary>
     /// The one move order of an ended drag (docs/game/formations.md "Orders"): every character with its own point (<see cref="MoveOrder.Points"/>),

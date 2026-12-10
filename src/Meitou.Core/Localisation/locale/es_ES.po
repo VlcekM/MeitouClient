@@ -7201,3 +7201,6 @@ msgstr "Eliminar mueble colocado"
 
 msgid "Days"
 msgstr "Días"
+
+msgid "Only the server's host can do this."
+msgstr "Solo el anfitrión del servidor puede hacerlo."

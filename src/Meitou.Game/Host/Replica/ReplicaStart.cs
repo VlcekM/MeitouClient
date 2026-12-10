@@ -1,0 +1,121 @@
+using System.Diagnostics;
+using Meitou.Content;
+using Meitou.Data;
+using Meitou.Data.World;
+using Meitou.Game.Rendering.Frame;
+using Meitou.Modding;
+using Meitou.Simulation;
+using Meitou.Simulation.Replication;
+using Meitou.Simulation.Replication.Protocol;
+
+namespace Meitou.Game.Host.Replica;
+
+/// <summary>
+/// The start of a <c>--connect</c> run (docs/replication.md "Replica session", docs/launch-options.md): reads the game data, connects to the server, waits
+/// for the seat and the first frame, and puts the scene round the seat's characters before the game loads it. The connection is pumped from here on, so
+/// the server does not drop a client that is still loading.
+/// </summary>
+static class ReplicaStart
+{
+    /// <summary>
+    /// How long the server has to seat the client and send its first frame.
+    /// </summary>
+    static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Connects as <c>--player-id</c> (else the user's name) and puts the scene at the seat's characters (<paramref name="world"/>'s place). Returns the
+    /// exit code when the run cannot go on (2: a bad address, 3: refused or no answer), else null with the game data in <paramref name="db"/> and the
+    /// connection in <paramref name="connection"/>.
+    /// </summary>
+    public static int? Connect(GameInstall install, GameOptions game, ModDataPhase dataPhase, WorldOptions world, out GameDatabase? db, out ReplicaConnection? connection)
+    {
+        (db, connection) = (null, null);
+        if (!TryParse(game.Connect!, out string host, out int port))
+        {
+            Console.Error.WriteLine("--connect needs host:port");
+            return 2;
+        }
+
+        db = dataPhase.LoadData();
+        string playerId = game.PlayerId ?? DefaultPlayerId();
+        try
+        {
+            connection = new ReplicaConnection(host, port, playerId, new WorldRecords(db, WorldLevelData.Load(install)));
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or TimeoutException)
+        {
+            Console.Error.WriteLine($"cannot connect to {host}:{port}: {e.Message}");
+            return 3;
+        }
+
+        if (AwaitSeat(connection) is { } exit) return exit;
+
+        PlaceScene(connection, world);
+        Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {host}:{port}, tick {connection.Latest!.Tick}");
+        return null;
+    }
+
+    /// <summary>
+    /// Splits <paramref name="address"/> at its last colon.
+    /// </summary>
+    static bool TryParse(string address, out string host, out int port)
+    {
+        int colon = address.LastIndexOf(':');
+        host = colon > 0 ? address[..colon] : "";
+        port = 0;
+        return colon > 0 && int.TryParse(address[(colon + 1)..], out port) && port is > 0 and < 65536;
+    }
+
+    /// <summary>
+    /// The player id when none is given: the user's name.
+    /// </summary>
+    static string DefaultPlayerId()
+    {
+        string id = "player-" + Environment.UserName;
+        return HubProtocol.IsPlayerId(id) ? id : "player";
+    }
+
+    /// <summary>
+    /// Waits for the seat and the first frame; the exit code when the server refuses or does not answer.
+    /// </summary>
+    static int? AwaitSeat(ReplicaConnection connection)
+    {
+        var watch = Stopwatch.StartNew();
+        while (connection.Latest is null)
+        {
+            if (connection.State == LinkState.Rejected)
+            {
+                Console.Error.WriteLine($"the server refused: {connection.RejectReason}");
+                return 3;
+            }
+
+            if (connection.State == LinkState.Closed || watch.Elapsed > Wait)
+            {
+                Console.Error.WriteLine(connection.State == LinkState.Closed
+                    ? $"the connection closed: {connection.Link.CloseReason}{(connection.Link.LastFailure is { } failure ? "; " + failure : "")}"
+                    : "the server sent nothing");
+                return 3;
+            }
+
+            Thread.Sleep(10);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Puts the scene (its focus, so the world's data loads) at the leader of the seat's active squad (else its first character, else any player's);
+    /// the camera starts there.
+    /// </summary>
+    static void PlaceScene(ReplicaConnection connection, WorldOptions world)
+    {
+        var snapshot = connection.Latest!.Current;
+        var squad = snapshot.PlayerSquads.FirstOrDefault(s => s.Id == snapshot.ActiveSquad) ?? snapshot.PlayerSquads.FirstOrDefault();
+        var wanted = squad is null ? [] : squad.Members.Prepend(squad.Leader).ToList();
+        var lead = wanted.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).FirstOrDefault(c => c is not null)
+            ?? snapshot.Characters.FirstOrDefault(c => c.IsPlayer);
+        if (lead is null) return;
+
+        (world.X, world.Z, world.Town, world.Zone) = (lead.Position.X, lead.Position.Z, null, null);
+    }
+}

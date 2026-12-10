@@ -287,9 +287,9 @@ public sealed partial class DialogueSystem
     /// </summary>
     static bool UnseenIndoors(World world, int slot, int ev) =>
         ev is not (6 or Kidnap.CaptiveSystem.ScreamingTorture or Kidnap.CaptiveSystem.SlaveDelivery)
-        && world.ShownInteriors is { } shown
+        && world.HasInteriorView
         && world.Sight.BuildingOf(slot) is { } building
-        && !shown.Contains(building);
+        && world.InteriorUnseen(building);
 
     /// <summary>
     /// The starter test of <c>FUN_140684990</c> (<b>Verified</b>), for a speaker that runs no conversation of its own (Dialogue <c>+0x190</c>

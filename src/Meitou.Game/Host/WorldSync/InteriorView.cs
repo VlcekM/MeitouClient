@@ -467,8 +467,7 @@ sealed partial class InteriorView(GameHost host)
     {
         _held.Clear();
         _expired.Clear();
-        var world = host.Session.World;
-        double now = host.Session.CommandTick * (double)world.TickSeconds;
+        double now = host.Session.CommandTick * host.Session.Simulation.TickSeconds;
         foreach (var b in _viewed) _keepOpen[b.PlacementId] = (b, now);
         foreach (var (id, open) in _keepOpen)
         {

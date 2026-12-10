@@ -140,11 +140,11 @@ sealed class CadenceZones
         _viewReach.Clear();
         _giantViewReach.Clear();
 
-        if (world.ViewPosition is { } eye) AddView(eye, world);
+        if (world.ViewPosition is { } eye) AddView(eye, world.NearRadius, world.GiganticNearRadius);
 
         if (_server is not null)
             foreach (var seat in world.Players.Seats)
-                if (seat.ViewPosition is { } view) AddView(view, world);
+                if (seat.ViewPosition is { } view) AddView(view, seat.Reach?.Near ?? world.NearRadius, seat.Reach?.Gigantic ?? world.GiganticNearRadius);
 
         _viewReach.Build();
         _giantViewReach.Build();
@@ -153,10 +153,10 @@ sealed class CadenceZones
     /// <summary>
     /// Adds a view to both view grids.
     /// </summary>
-    void AddView(Vector3 view, World world)
+    void AddView(Vector3 view, float near, float gigantic)
     {
-        _viewReach.Add(view, world.NearRadius);
-        _giantViewReach.Add(view, world.GiganticNearRadius);
+        _viewReach.Add(view, near);
+        _giantViewReach.Add(view, gigantic);
     }
 
     /// <summary>

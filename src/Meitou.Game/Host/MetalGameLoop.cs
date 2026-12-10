@@ -845,9 +845,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             try
             {
-                host.PlayerSquad = host.Population.StartPlayer(host.Session.World, start);
-                host.Session.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));
-                var lead = host.Session.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
+                host.PlayerSquad = host.Population.StartPlayer(host.LocalSession.World, start);
+                host.LocalSession.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));
+                var lead = host.LocalSession.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
                 _startTarget = lead;
                 Console.WriteLine($"metal     player squad: {host.PlayerSquad.Members.Count} characters, leader at {lead.X:0}, {lead.Z:0}");
                 // --new-game is a shortcut past the menus: the rolled characters are kept (the menu's New game opens the editor);
@@ -875,7 +875,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (host.StartSave is not null && _overlay is not null) return;   // OpenStartSave seeds the save's runtime buildings before loading zones
 
             var around = host.PlayerSquad is not null
-                ? host.Session.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position
+                ? host.LocalSession.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position
                 : host.Session.Focus;
             var zones = Meitou.Simulation.Population.ZoneActivation.ZonesAround(around, 0);
             var watch = Stopwatch.StartNew();
@@ -2921,7 +2921,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void AdvanceTicks(double dt)
     {
-        host.Session.World.Profile.Enabled = _bench.Active || host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off };
+        if (host.LocalWorld is { } world) world.Profile.Enabled = _bench.Active || host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off };
         long started = Stopwatch.GetTimestamp();
 
         host.CameraSync.UpdateLoadingPause();

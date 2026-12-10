@@ -30,9 +30,23 @@ public enum LinkState
 }
 
 /// <summary>
+/// Called after a frame was applied (<see cref="ReplicaLink.FrameApplied"/>).
+/// </summary>
+/// <param name="Snapshot">The snapshot the frame made.</param>
+/// <param name="Tick">The frame's tick.</param>
+/// <param name="Epoch">The frame's epoch.</param>
+/// <param name="Events">The frame's event segments (see <see cref="WorldEventDecoder.Decode"/>).</param>
+public delegate void FrameHandler(WorldSnapshot snapshot, long tick, int epoch, IReadOnlyList<ReadOnlyMemory<byte>> events);
+
+/// <summary>
+/// Called for an answer to a query (<see cref="ReplicaLink.ReplyReceived"/>).
+/// </summary>
+public delegate void ReplyHandler(uint id, QueryKind kind, WireReader answer);
+
+/// <summary>
 /// The client end of the hub's protocol (docs/replication.md "Transport and fan-out"): says hello, takes the welcome, feeds each frame to a
-/// <see cref="ReplicaAssembler"/> and sends commands, the view and keep-alives. Used from one thread: it does no I/O of its own beyond the
-/// connection's queues (<see cref="Pump"/> takes what arrived).
+/// <see cref="ReplicaAssembler"/> and sends commands, the view and keep-alives. <see cref="Pump"/> (and so the assembler and the events below) is one
+/// thread's; the <c>Send</c> members may be called from any thread. It does no I/O of its own beyond the connection's queues.
 /// </summary>
 public sealed class ReplicaLink : IDisposable
 {
@@ -67,6 +81,11 @@ public sealed class ReplicaLink : IDisposable
     /// Encodes the commands.
     /// </summary>
     readonly CommandWire _wire;
+
+    /// <summary>
+    /// Guards <see cref="_writer"/>: the sends come from the game's thread, a failed frame's resync from the pumping thread.
+    /// </summary>
+    readonly Lock _sendGate = new();
 
     /// <summary>
     /// Frames that failed to apply since one applied.
@@ -133,9 +152,26 @@ public sealed class ReplicaLink : IDisposable
     public string? LastFailure { get; private set; }
 
     /// <summary>
+    /// Raised on the pumping thread after each applied frame, with the snapshot it made, its tick and epoch and the event segments it carried (their
+    /// bytes are valid only during the call: decode them there).
+    /// </summary>
+    public event FrameHandler? FrameApplied;
+
+    /// <summary>
+    /// Raised on the pumping thread for each answer to a <see cref="SendQuery"/>: the request id, the kind and the reader at the answer's fields (valid
+    /// only during the call).
+    /// </summary>
+    public event ReplyHandler? ReplyReceived;
+
+    /// <summary>
     /// The milliseconds the assembler took to apply the frames (the replica's CPU cost).
     /// </summary>
     public double ApplyMs { get; private set; }
+
+    /// <summary>
+    /// Why the connection closed (null while it is open).
+    /// </summary>
+    public string? CloseReason => _connection.CloseReason;
 
     /// <summary>
     /// Message bytes received.
@@ -194,7 +230,10 @@ public sealed class ReplicaLink : IDisposable
                     State = LinkState.Rejected;
                     return false;
                 case ServerMessage.Frame:
-                    return ApplyFrame(message.Span[1..]);
+                    return ApplyFrame(message.Memory[1..]);
+                case ServerMessage.Reply:
+                    Reply();
+                    return false;
                 default:
                     return false;
             }
@@ -203,6 +242,16 @@ public sealed class ReplicaLink : IDisposable
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// An answer to a query: handed to <see cref="ReplyReceived"/> with the reader at its fields.
+    /// </summary>
+    void Reply()
+    {
+        uint id = (uint)_reader.ReadVarUInt();
+        var kind = (QueryKind)_reader.ReadByte();
+        ReplyReceived?.Invoke(id, kind, _reader);
     }
 
     /// <summary>
@@ -219,17 +268,17 @@ public sealed class ReplicaLink : IDisposable
     /// Applies a frame to the replica. One that fails makes the replica anew and asks the server for keyframes; frames are dropped until the restart
     /// comes, and too many failed restarts in a row close the link.
     /// </summary>
-    bool ApplyFrame(ReadOnlySpan<byte> frame)
+    bool ApplyFrame(ReadOnlyMemory<byte> frame)
     {
         if (Assembler is null) return false;
 
-        bool restart = frame.Length > 2 && (frame[2] & (byte)FrameFlags.Reset) != 0;
+        bool restart = frame.Length > 2 && (frame.Span[2] & (byte)FrameFlags.Reset) != 0;
         if (_awaitingReset && !restart) return false;
 
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
-            Assembler.Apply(frame);
+            Assembler.Apply(frame.Span);
         }
         catch (Exception e) when (e is WireException or InvalidOperationException or ArgumentException or KeyNotFoundException)
         {
@@ -240,7 +289,21 @@ public sealed class ReplicaLink : IDisposable
         ApplyMs += System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         (_failedFrames, _awaitingReset) = (0, false);
         FramesApplied++;
+        TellApplied(frame);
         return true;
+    }
+
+    /// <summary>
+    /// Hands the applied frame to <see cref="FrameApplied"/> with its event segments.
+    /// </summary>
+    void TellApplied(ReadOnlyMemory<byte> frame)
+    {
+        if (FrameApplied is not { } handler) return;
+
+        var segments = new List<FrameSegment>();
+        var (epoch, tick, _) = ReplicationFrame.Read(frame, segments);
+        var events = segments.Where(s => s.Kind == SegmentKind.Events).Select(s => s.Payload).ToList();
+        handler(Assembler!.Current!, tick, epoch, events);
     }
 
     /// <summary>
@@ -265,9 +328,12 @@ public sealed class ReplicaLink : IDisposable
     /// </summary>
     public bool SendCommand(SimCommand command)
     {
-        _writer.Reset();
-        HubProtocol.WriteCommand(_writer, _wire, command);
-        return _connection.TrySend(_writer.Written);
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteCommand(_writer, _wire, command);
+            return _connection.TrySend(_writer.Written);
+        }
     }
 
     /// <summary>
@@ -275,10 +341,45 @@ public sealed class ReplicaLink : IDisposable
     /// </summary>
     public bool SendInterest(Vector3 view)
     {
-        _writer.Reset();
-        HubProtocol.WriteInterest(_writer, view);
-        return _connection.TrySend(_writer.Written);
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteInterest(_writer, view);
+            return _connection.TrySend(_writer.Written);
+        }
     }
+
+    /// <summary>
+    /// Tells the server what the player looks at and wants (the view, the pointer, the open windows, the near radii, the event streams).
+    /// </summary>
+    public bool SendSeatInterest(SeatInterestMessage message)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteSeatInterest(_writer, message);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Asks the server a question; the answer comes to <see cref="ReplyReceived"/> with the id this returns (0: the message was not queued).
+    /// </summary>
+    public uint SendQuery(QueryKind kind)
+    {
+        uint id = (uint)Interlocked.Increment(ref _queryIds);
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteQuery(_writer, id, kind);
+            return _connection.TrySend(_writer.Written) ? id : 0;
+        }
+    }
+
+    /// <summary>
+    /// The last query id handed out.
+    /// </summary>
+    int _queryIds;
 
     /// <summary>
     /// Tells the server the connection is alive (a client that sends commands or its view often needs not).
@@ -295,9 +396,12 @@ public sealed class ReplicaLink : IDisposable
     /// </summary>
     bool SendBare(ClientMessage kind)
     {
-        _writer.Reset();
-        HubProtocol.WriteBare(_writer, kind);
-        return _connection.TrySend(_writer.Written);
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteBare(_writer, kind);
+            return _connection.TrySend(_writer.Written);
+        }
     }
 
     #endregion

@@ -34,6 +34,11 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Queues a message built elsewhere (a query's answer) on <paramref name="client"/>'s connection.
+    /// </summary>
+    public void Send(HubClient client, ReadOnlySpan<byte> message) => client.Connection.TrySend(message);
+
+    /// <summary>
     /// Gives the writer's buffer back.
     /// </summary>
     public void Dispose() => _writer.Dispose();

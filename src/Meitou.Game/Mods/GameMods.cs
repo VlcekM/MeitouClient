@@ -383,7 +383,7 @@ sealed class GameMods(GameHost host)
     /// </summary>
     ModHostOptions Options(IReadOnlyList<Content.ModInfo> enabled, Data.GameDatabase db, PopulationData data,
         IReadOnlyList<Content.ModInfo>? disabled = null) =>
-        new(enabled, db, data, () => host.Session?.World, SavedSettings, RunningVersion(), disabled) { Session = () => host.Session };
+        new(enabled, db, data, () => (host.Session as WorldSession)?.World, SavedSettings, RunningVersion(), disabled) { Session = () => host.Session };
 
     /// <summary>
     /// The player's saved settings of a mod by its id, or null.
@@ -434,7 +434,6 @@ sealed class GameMods(GameHost host)
         bool wantsCode = Mods is { WantsCombatHits: true };
         bool wantsLua = Lua is { HasRunningMods: true };
         if (!wantsCode && !wantsLua) return;
-        var world = host.Session.World;
         var events = host.Session.Events;
         if (_hitsFor != host.Session.Epoch)
         {
@@ -446,7 +445,7 @@ sealed class GameMods(GameHost host)
         _frameHits.Clear();
         while (events.TryTakeCombatHit(out var hit)) _frameHits.Add(hit);
         if (wantsCode) Mods!.DeliverCombatHits(_frameHits);
-        if (wantsLua) Lua!.RecordCombatHits(world, _frameHits);
+        if (wantsLua && host.Session is WorldSession local) Lua!.RecordCombatHits(local.World, _frameHits);
     }
 
     /// <summary>
@@ -644,7 +643,7 @@ sealed class GameMods(GameHost host)
         if (Mods is { WantsFrames: true } mods)
         {
             mods.Navigation.Nav ??= () => host.Nav;
-            host.Session.World.NavShapes = mods.Navigation;
+            if (host.Session is WorldSession local) local.World.NavShapes = mods.Navigation;
             (_frame ??= new ModFrame(host)).Advance();
             mods.DeliverFrame(_frame);
         }
