@@ -30,9 +30,16 @@ public static class Personality
     {
         if (cold.Personality > 0) return cold.Personality;
 
-        cold.Personality = Roll(db, cold.RecordId, factionId, Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.Dialogue, 0x9E75));
+        cold.Personality = Peek(world, db, id, cold, factionId);
         return cold.Personality;
     }
+
+    /// <summary>
+    /// The tag <see cref="Of"/> would give now, without keeping a roll on <paramref name="cold"/>: what a save writes, so saving leaves the later roll
+    /// (with the faction the character has then) to the game.
+    /// </summary>
+    public static int Peek(World world, GameDatabase db, CharacterId id, CharacterCold cold, string? factionId) =>
+        cold.Personality > 0 ? cold.Personality : Roll(db, cold.RecordId, factionId, Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.Dialogue, 0x9E75));
 
     /// <summary>
     /// The roll for a CHARACTER record of a faction (see the type).

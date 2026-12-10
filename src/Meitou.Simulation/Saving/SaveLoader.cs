@@ -463,13 +463,16 @@ public static class SaveLoader
 
         foreach (var h in selected)
         {
-            if (!h.IsNull && handles.Character(h) is { } c && bySource.TryGetValue(c, out var id) && !world.Player.Selection.Contains(id))
-                world.Player.Selection.Add(id);
+            // The select gate refuses the dead (FUN_1407f7f20, docs/game/ui-input.md).
+            if (h.IsNull || handles.Character(h) is not { } c || !bySource.TryGetValue(c, out var id)) continue;
+            if (world.Characters.Cold(id.Slot) is not { DiedTick: < 0, Medical: not { Dead: true } }) continue;
+
+            if (!world.Player.Selection.Contains(id)) world.Player.Selection.Add(id);
         }
 
         // The squad bar shows the selected character's squad, else the first in order with members.
         if (world.Player.Selection.Count > 0 && world.Characters.Cold(world.Player.Selection[0].Slot) is { } first
-            && world.Squads.Find(first.SquadId) is { PlatoonId: < 0 } shown
+            && world.Squads.Find(first.SquadId) is { PlatoonId: < 0, Dead: false } shown
             && shown.Faction == playerIndex)
         {
             world.Player.Squad = shown.Id;
@@ -663,6 +666,10 @@ public static class SaveLoader
             context.Spawned[(sc.Handle.C, sc.Handle.I)] = id;
             loaded.Characters.Add(id);
             loaded.SpawnedSlots.Add((platoon.Name, sc.Handle.I));
+
+            // One saved before its first corpse update (decay 0) starts its clock now, as the original's does on its first update, so no alive test
+            // takes it for a living player character meanwhile.
+            if (corpse && world.Characters.Cold(id.Slot) is { DiedTick: < 0 } fresh) fresh.DiedTick = world.Tick;
             if (corpse) continue;
 
             if (firstAlive.IsNone) firstAlive = id;

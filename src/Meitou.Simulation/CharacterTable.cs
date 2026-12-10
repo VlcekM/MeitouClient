@@ -645,8 +645,8 @@ public sealed class CharacterCold
     public long DeadTicks(long tick) => DiedTick < 0 ? -1 : tick - DiedTick + DiedEarlierTicks;
 
     /// <summary>
-    /// Holds a corpse's age at <paramref name="tick"/> to at most <paramref name="ticks"/> (a carried or held corpse, <see cref="BodySystem.SlowWorld"/>);
-    /// nothing for the living or a younger corpse.
+    /// Holds a corpse's age at <paramref name="tick"/> to at most <paramref name="ticks"/> (a carried or held corpse,
+    /// <see cref="BodySystem.SlowWorld"/>); nothing for the living or a younger corpse.
     /// </summary>
     public void KeepDeadAtMost(long tick, long ticks)
     {

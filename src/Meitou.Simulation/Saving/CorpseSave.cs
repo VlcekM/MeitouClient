@@ -35,14 +35,14 @@ public static class CorpseSave
     }
 
     /// <summary>
-    /// Writes a corpse's death time at <paramref name="tick"/> and <paramref name="clock"/>; the living keep the record's value (the original writes its
-    /// field as it is, 0 for one that never died).
+    /// Writes a corpse's death time at <paramref name="tick"/> and <paramref name="clock"/>; the living keep the record's value (the original writes
+    /// its field as it is, 0 for one that never died).
     /// </summary>
     public static void Write(FcsRecord state, CharacterCold cold, SaveClock clock, long tick, float tickSeconds)
     {
         long dead = cold.DeadTicks(tick);
         if (dead < 0) return;
 
-        state.Floats[DecayKey] = (float)(BountySave.HoursOf(clock) - dead * tickSeconds / World.SecondsPerGameHour);
+        state.Floats[DecayKey] = (float)(BountySave.HoursOf(clock) - dead * (double)tickSeconds / World.SecondsPerGameHour);
     }
 }

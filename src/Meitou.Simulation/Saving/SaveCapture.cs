@@ -1147,10 +1147,10 @@ public static partial class SaveCapture
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold is { SlaveState: 1, SlaveMaster: >= 0 }) s_memoryPass?.Slaves.Add((cold.SlaveMaster, cold));
 
-        // The personality tag, rolled now when nothing has asked for it yet (the original rolls it at birth, FUN_14062b210), so a load keeps it; the
-        // same roll the dialogue would make, as it follows from the id. A stored character's waits for its next id.
-        if (!id.IsNone) Dialogue.Personality.Of(world, data.Db, id, cold, data.FactionId(cold.Faction));
-        DialogueSave.Write(g, cold);
+        // The personality tag, rolled for the record when nothing has asked for it yet (the original rolls it at birth, FUN_14062b210) but not kept,
+        // so the save changes no later roll. A stored character's (no id) keeps the record's.
+        int? personality = id.IsNone ? null : Dialogue.Personality.Peek(world, data.Db, id, cold, data.FactionId(cold.Faction));
+        DialogueSave.Write(g, cold, personality);
         CorpseSave.Write(g, cold, clock, world.Tick, world.TickSeconds);
         if (orders) Orders.Write(g, cold);
         // An NPC's job list too, while it has one (the original's records hold NPCs' 57 and 187, docs/game/ai-tasks.md "Perma-jobs").
