@@ -190,6 +190,23 @@ public interface ILuaWorldBridge
     /// Where the mods' <c>settings</c> values live; null without a game host (<c>settings.get</c> then gives the defaults and sets are refused).
     /// </summary>
     ILuaSettingsStore? Settings => null;
+
+    /// <summary>
+    /// Whether character A regards character B as an enemy (the original's <c>Character::isEnemy</c>, slot 125, with the disguise flag set); false
+    /// when either is gone or without a world.
+    /// </summary>
+    bool RegardsEnemy(int aSlot, int aGeneration, int bSlot, int bGeneration) => false;
+
+    /// <summary>
+    /// Whether faction A regards faction B as an enemy (the original's <c>FactionRelations::isEnemy</c>: another faction, relation -30 or less);
+    /// false for an unknown faction or without relations.
+    /// </summary>
+    bool FactionEnemy(int a, int b) => false;
+
+    /// <summary>
+    /// The player's faction (its index in the faction list); -1 before a world is loaded or without one.
+    /// </summary>
+    int PlayerFaction => -1;
 }
 
 /// <summary>
@@ -207,6 +224,16 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     /// The FCS database <see cref="LookupGameData"/> searches; null in headless tests.
     /// </summary>
     readonly GameDatabase? _database;
+
+    /// <summary>
+    /// The faction relations <see cref="FactionEnemy"/> reads; null in headless tests.
+    /// </summary>
+    readonly FactionRelations? _relations;
+
+    /// <summary>
+    /// The world of the last <see cref="StepWorld"/>, which Lua's callbacks run right after on the same thread; <see cref="RegardsEnemy"/> asks it.
+    /// </summary>
+    World? _world;
 
     /// <summary>
     /// The scanner that turns a world into the snapshot and camera Lua reads.
@@ -264,6 +291,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     public SimulationLuaBridge(GameDatabase? database = null, FactionRelations? relations = null)
     {
         _database = database;
+        _relations = relations;
         _scanner = new LuaWorldScanner(relations);
     }
 
@@ -311,6 +339,16 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     public bool IsKeyDown(string keyName) => _keyDown is { } query && query(keyName);
 
     /// <inheritdoc />
+    public bool RegardsEnemy(int aSlot, int aGeneration, int bSlot, int bGeneration) =>
+        _world is { } world && world.RegardsEnemy(new CharacterId(aSlot, aGeneration), new CharacterId(bSlot, bGeneration));
+
+    /// <inheritdoc />
+    public bool FactionEnemy(int a, int b) => _relations is { } relations && Simulation.Bodies.CharacterFacts.FactionEnemy(relations, a, b);
+
+    /// <inheritdoc />
+    public int PlayerFaction => _world is { Player.Exists: true } world ? world.Player.Faction : -1;
+
+    /// <inheritdoc />
     public LuaGameDataRecord? LookupGameData(string name, int? kind)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
@@ -334,6 +372,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     /// </summary>
     public void StepWorld(World world)
     {
+        _world = world;
         _hours = world.GameHours;
         _cats = world.Player.Exists ? world.Player.Money : null;
 

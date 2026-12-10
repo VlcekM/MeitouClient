@@ -538,6 +538,8 @@ static class DebugCheats
         var centre = table.Next[lead].Position;
         float r2 = player.GuardRadius * player.GuardRadius;
         var combat = world.SystemOf<Combat.CombatSystem>();
+        var aggro = world.SystemOf<Aggro.AggroSystem>();
+        var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
         var victims = new List<CharacterId>();
         for (int s = 0; s < table.HighWater; s++)
         {
@@ -555,7 +557,7 @@ static class DebugCheats
             bool fightsPlayer = cold.InCombat && combat?.StateOf(table.IdOf(s)) is { TargetSlot: >= 0 and var fought } fight
                 && fought < table.HighWater && table.Next[fought].Alive && table.Next[fought].Generation == fight.TargetGeneration
                 && table.Cold(fought) is { IsPlayer: true };
-            if (!CharacterFacts.HostileToPlayer(data.Relations, player.Faction, cold.Faction, fightsPlayer)) continue;
+            if (!CharacterFacts.HostileToPlayer(world, memory, data.Relations, aggro?.SensesOf(s), s, cold, fightsPlayer)) continue;
             victims.Add(table.IdOf(s));
         }
 

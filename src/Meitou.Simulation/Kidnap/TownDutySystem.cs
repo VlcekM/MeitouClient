@@ -2107,17 +2107,16 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
 
     /// <summary>
     /// The shoo's event (<c>FUN_140335e00</c>, <b>Verified</b>): 17 EV_INTRUDER_FOUND when the shooer regards the stranger as an enemy (slot 125 with
-    /// its disguise flag set, <see cref="Crime.ArrestSystem.Enemy"/>), or when the shooer's house is locked up (<see cref="LockSystem.IsHouseLocked"/>,
+    /// its disguise flag set,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>),
+    /// or when the shooer's house is locked up (<see cref="LockSystem.IsHouseLocked"/>,
     /// the squad's <c>homelok</c>) and it does not regard the stranger as friendly (slot 126 with the disguise flag,
     /// <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, int, int, bool)"/>); else 9.
     /// </summary>
     int ShooEventFor(World world, int g, CharacterCold gc, int t, CharacterCold tc, Meitou.Data.World.TownBuilding home)
     {
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        bool enemy = Arrests is { } arrest
-            ? arrest.Enemy(world, g, gc, t, tc)
-            : CharacterFacts.RegardsEnemy(world, talk?.Memory, data.Relations, g, gc, t, tc);
-        if (enemy) return IntruderFound;
+        if (CharacterFacts.RegardsEnemy(world, talk?.Memory, data.Relations, g, gc, t, tc, disguise: true)) return IntruderFound;
 
         _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
         bool locked = _locks?.IsHouseLocked(world, home.Key) == true;

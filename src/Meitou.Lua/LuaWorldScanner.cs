@@ -40,6 +40,12 @@ internal sealed class LuaWorldScanner
     readonly FactionRelations? _relations;
 
     /// <summary>
+    /// The last published snapshot's interface Hostile (<see cref="CharacterSnapshot.HostileToPlayer"/>) by slot, with the generation it was for;
+    /// refilled by each scan.
+    /// </summary>
+    readonly Dictionary<int, (int Generation, bool Hostile)> _hostile = [];
+
+    /// <summary>
     /// Creates a scanner reading ally and enemy status from <paramref name="relations"/>.
     /// </summary>
     public LuaWorldScanner(FactionRelations? relations)
@@ -53,6 +59,7 @@ internal sealed class LuaWorldScanner
     public LuaWorldSnapshot CaptureScan(World world)
     {
         int playerFaction = world.Player.Exists ? world.Player.Faction : -1;
+        IndexHostile(world.Snapshot);
         List<LuaCharSnap> chars = [];
         Dictionary<(int Slot, int Gen), IReadOnlyList<LuaItemSnap>> invs = [];
 
@@ -61,6 +68,17 @@ internal sealed class LuaWorldScanner
         List<LuaBuildingSnap> blds = CaptureBuildings(world, playerFaction);
 
         return new LuaWorldSnapshot(chars, doors, blds, invs);
+    }
+
+    /// <summary>
+    /// Fills <see cref="_hostile"/> from <paramref name="snapshot"/>.
+    /// </summary>
+    void IndexHostile(WorldSnapshot snapshot)
+    {
+        _hostile.Clear();
+
+        var list = snapshot.Characters;
+        for (int k = 0; k < list.Count; k++) _hostile[list[k].Id.Slot] = (list[k].Id.Generation, list[k].HostileToPlayer);
     }
 
     /// <summary>
@@ -121,7 +139,10 @@ internal sealed class LuaWorldScanner
         double blood = BloodOf(cold.Medical);
         List<LuaBodyPartSnap>? parts = PartSnaps(cold.Medical);
         double tough = ToughnessOf(cold.Stats);
-        (int rel, bool isAlly, bool isEnemy) = RelationOf(cold, playerFaction);
+        (int rel, bool isAlly) = RelationOf(cold, playerFaction);
+
+        // PlayerInterface::isEnemy (FUN_14079cbe0): the published interface Hostile.
+        bool isEnemy = _hostile.TryGetValue(id.Slot, out var h) && h.Generation == id.Generation && h.Hostile;
 
         return new LuaCharSnap(
             id.Slot, id.Generation,
@@ -185,17 +206,16 @@ internal sealed class LuaWorldScanner
     }
 
     /// <summary>
-    /// The character's relation to the player and whether it counts as an ally or an enemy: from the faction relations when they and both
-    /// factions are known, else the player's side (ally), or in combat (enemy).
+    /// The character's relation to the player and whether it counts as an ally: from the faction relations when they and both factions are known,
+    /// else the player's side (ally, 100), in combat (-50) or 0.
     /// </summary>
-    (int Relation, bool IsAlly, bool IsEnemy) RelationOf(CharacterCold cold, int playerFaction)
+    (int Relation, bool IsAlly) RelationOf(CharacterCold cold, int playerFaction)
     {
         bool isAlly = cold.IsPlayer || (playerFaction >= 0 && cold.Faction == playerFaction);
-        bool isEnemy = !isAlly && cold.InCombat;
 
         if (_relations is null || playerFaction < 0 || cold.Faction < 0)
         {
-            return (isAlly ? 100 : (isEnemy ? -50 : 0), isAlly, isEnemy);
+            return (isAlly ? 100 : (cold.InCombat ? -50 : 0), isAlly);
         }
 
         int rel = 0;
@@ -204,10 +224,9 @@ internal sealed class LuaWorldScanner
         {
             rel = (int)MathF.Round(r);
             if (!isAlly && r >= FactionRelations.AllyThreshold) isAlly = true;
-            if (!isAlly && r <= FactionRelations.HostileThreshold) isEnemy = true;
         }
 
-        return (rel, isAlly, isEnemy);
+        return (rel, isAlly);
     }
 
     /// <summary>

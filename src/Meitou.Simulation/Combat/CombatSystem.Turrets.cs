@@ -552,11 +552,12 @@ public sealed partial class CombatSystem
         }
 
         /// <summary>
-        /// The first pass's test without senses: one fighting the gunner, else the faction relations (another faction without them).
+        /// The first pass's test without senses: one fighting the gunner, else the gunner's slot 125 with the disguise flag set
+        /// (<c>FUN_1404374d0</c>; another faction without a relation table).
         /// </summary>
         bool FactionEnemy(FactionRelations? relations, int o, CharacterCold oc) =>
             read[o].TargetSlot == g && read[o].TargetGeneration == generation
-            || CharacterFacts.RegardsEnemy(relations, gc.Faction, oc.Faction);
+            || CharacterFacts.RegardsEnemy(world, fights.Memory, relations, g, gc, o, oc, disguise: true);
 
         /// <summary>
         /// Shoot first (the squad AI option): with no enemy in its sights a player gunner also takes dangerous neutrals (entries tagged NEUTRAL),
@@ -602,7 +603,7 @@ public sealed partial class CombatSystem
                 bool attacksFriend = their >= 0 && their < prev.Length && prev[their].Alive
                     && table.Cold(their) is { } victim && victim.Faction == gc.Faction;
                 if (!hostile && !attacksFriend || !senses.Holds(table, o, SenseTag.Neutral, out float seen)) continue;
-                if (!senses.Threatens(world, gc, oc, o)) continue;
+                if (!senses.Threatens(world, g, gc, oc, o)) continue;
 
                 float s = Filtered(o, Score(o, TurretFormulas.FullRange, current) * seen, current);
                 if (s > bestScore) (best, bestScore) = (o, s);
@@ -650,14 +651,14 @@ public sealed partial class CombatSystem
         public bool HidesIndoors(World world, int g, int o) => fights.IndoorTargetsNeedSight && look is not null && HiddenIndoors(world, g, o, block);
 
         /// <summary>
-        /// <see cref="AggroSystem.Threatens"/> of the gunner <paramref name="gc"/> on <paramref name="oc"/> in <paramref name="o"/>; without senses,
-        /// true.
+        /// <see cref="AggroSystem.Threatens"/> of the gunner <paramref name="g"/> (<paramref name="gc"/>) on <paramref name="oc"/> in
+        /// <paramref name="o"/>; without senses, true.
         /// </summary>
-        public bool Threatens(World world, CharacterCold gc, CharacterCold oc, int o)
+        public bool Threatens(World world, int g, CharacterCold gc, CharacterCold oc, int o)
         {
             if (look is null) return true;
 
-            return look.Threatens(world, fights, gc, oc, o, world.Characters.Previous[o].Generation);
+            return look.Threatens(world, fights, g, gc, oc, o, world.Characters.Previous[o].Generation);
         }
     }
 

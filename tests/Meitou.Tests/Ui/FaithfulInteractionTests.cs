@@ -245,7 +245,7 @@ public class FaithfulInteractionTests(ITestOutputHelper output)
     {
         using var session = new WorldSession(Vector3.Zero, (-100, -100, 100, 100), (_, _) => 0, systems: [new PlayerSystem()]);
         var own = session.World.Characters.Spawn(new() { Position = new(-3, 0, 0) }, new() { Name = "Player", IsPlayer = true }, 0);
-        var other = session.World.Characters.Spawn(new() { Position = new(3, 0, 0) }, new() { Name = "Stranger" }, 0);
+        var other = session.World.Characters.Spawn(new() { Position = new(3, 0, 0) }, new() { Name = "Stranger", Faction = 1 }, 0);
         session.World.Player.Faction = 0;
         session.World.Player.Selection.Add(own);
         session.World.RunTick();

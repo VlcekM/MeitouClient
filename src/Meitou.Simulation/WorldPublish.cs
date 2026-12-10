@@ -697,7 +697,8 @@ public sealed partial class World
         s.Attacking = combat?.Playing(id, Tick) is { IsAttack: true };
         s.CombatMode = cold is not null && combat is not null && CharacterFacts.InCombatMode(combat, table, id, cold, true, true);
         s.FightsPlayer = fightsPlayer;
-        s.HostileToPlayer = cold is not null && CharacterFacts.HostileToPlayer(population?.Relations, Player.Faction, cold.Faction, fightsPlayer);
+        s.HostileToPlayer = cold is not null
+            && CharacterFacts.HostileToPlayer(this, f.Talk?.Memory, population?.Relations, f.Aggro?.SensesOf(i), i, cold, fightsPlayer);
         s.Shackled = cold?.Inventory is { } worn && WearsLocked(worn);
         s.PortraitSerial = cold?.PortraitSerial ?? 0;
         s.LastingId = cold?.LastingId ?? LastingId.None;

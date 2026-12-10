@@ -289,7 +289,7 @@ public sealed partial class CombatSystem : IProjectileSource
         // The character's enemy test (Character slot 125) while the shooter lives: the squads' temporary enemies, else the faction relations; a
         // shooter gone, its faction's relations, and without a table (hand-built worlds) another faction.
         bool shooterHere = table.Previous[shooter].Generation == shooterGeneration && table.Cold(shooter) is not null;
-        if (shooterHere) return CharacterFacts.RegardsEnemy(world, Memory, Relations, shooter, table.Cold(shooter)!, other, oc);
+        if (shooterHere) return CharacterFacts.RegardsEnemy(world, Memory, Relations, shooter, table.Cold(shooter)!, other, oc, disguise: true);
 
         return CharacterFacts.RegardsEnemy(Relations, faction, oc.Faction);
     }

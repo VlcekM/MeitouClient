@@ -1307,15 +1307,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// Goal 169's chained and enemy test (<c>FUN_1405a0710</c>, <b>Verified</b>: 1.0 when the body is chained, <c>+0x320</c>, or the carrier does not
-    /// regard it as an enemy, vfunc <c>0x3e8</c> <c>FUN_14079c950</c>, its faction part: another faction it is hostile to; <see cref="PutDownGoals"/>):
-    /// so only an unchained enemy stays on the shoulder.
+    /// regard it as an enemy, its slot 125 with the disguise flag set; <see cref="PutDownGoals"/>): so only an unchained enemy stays on the shoulder.
     /// </summary>
-    internal bool WakesIntoPutDown(CharacterCold carrier, CharacterCold body)
+    internal bool WakesIntoPutDown(World world, int c, CharacterCold carrier, int b, CharacterCold body)
     {
-        bool chained = Locks.LockSystem.WornShackles(body) is not null;
-        bool enemy = carrier.Faction != body.Faction && Relations is { } r && r.Contains(carrier.Faction) && r.Contains(body.Faction)
-            && r.IsHostile(carrier.Faction, body.Faction);
-        return chained || !enemy;
+        if (Locks.LockSystem.WornShackles(body) is not null) return true;
+
+        var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+        return Relations is null || !CharacterFacts.RegardsEnemy(world, memory, Relations, c, carrier, b, body, disguise: true);
     }
 
     /// <summary>

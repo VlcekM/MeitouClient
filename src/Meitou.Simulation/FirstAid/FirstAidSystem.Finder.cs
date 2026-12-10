@@ -171,7 +171,8 @@ public sealed partial class FirstAidSystem
     }
 
     /// <summary>
-    /// "A regards B as an enemy" (slot 125, <c>isEnemy</c> <c>FUN_14079c950</c>, <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold)"/>).
+    /// "A regards B as an enemy" (slot 125, <c>isEnemy</c> <c>FUN_14079c950</c> with its disguise flag set, as both finders pass it,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>).
     /// Without the relation table (no aggro part) only the squad memory makes an enemy here.
     /// </summary>
     bool EnemyOf(World world, int a, int b)
@@ -180,7 +181,7 @@ public sealed partial class FirstAidSystem
         var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
         return Relations is null
             ? ac.Faction != bc.Faction && CharacterFacts.SquadMemoryEnemy(world, memory, a, ac, b, bc) == true
-            : CharacterFacts.RegardsEnemy(world, memory, Relations, a, ac, b, bc);
+            : CharacterFacts.RegardsEnemy(world, memory, Relations, a, ac, b, bc, disguise: true);
     }
 
     /// <summary>

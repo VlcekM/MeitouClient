@@ -127,7 +127,8 @@ internal sealed class WardenGoals(LockSystem locks)
         {
             if (f.Kind != FixtureKind.Cage || f.Owner != jc.Faction || town >= 0 && f.Site != town || FixtureRegistry.IsFree(table, f)) continue;
             if (!Data.World.WorldLayout.WithinOneZone(at.X, at.Z, f.Position.X, f.Position.Z) || f.Occupant == table.IdOf(jailer)) continue;
-            if (!table.TryResolveNext(f.Occupant, out int p) || Served(world, p) != f || FreedByMate(world, jailer, jc, f.Occupant)) continue;
+            if (!table.TryResolveNext(f.Occupant, out int p) || Served(world, jailer, jc, p) != f) continue;
+            if (FreedByMate(world, jailer, jc, f.Occupant)) continue;
 
             return PlanTarget.OfCharacter(f.Occupant, f.Position);
         }
@@ -136,13 +137,13 @@ internal sealed class WardenGoals(LockSystem locks)
     }
 
     /// <summary>
-    /// The cage of the prisoner in <paramref name="s"/> when it is held, awake, its sentence served and not an enemy of the cage's faction (vfunc
-    /// <c>0x3e8</c>, isEnemy, <b>Verified</b>); null otherwise.
+    /// The cage of the prisoner in <paramref name="s"/> when it is held, awake, its sentence served and not regarded as an enemy by
+    /// <paramref name="jailer"/> (<paramref name="jc"/>; slot 125 with the disguise flag set, <c>FUN_1408cf3c0</c>, <b>Verified</b>); null otherwise.
     /// </summary>
-    Fixture? Served(World world, int s) =>
+    Fixture? Served(World world, int jailer, CharacterCold jc, int s) =>
         world.Characters.Cold(s) is { IsImprisoned: true, InWhat: { } where } c && c.Medical is not { Incapacitated: true }
             && FixtureRegistry.SentenceServed(c, world.GameHours) && world.Fixtures.Find(where) is { } cage
-            && (_locks.Crimes is not { } crimes || !CharacterFacts.RegardsEnemy(crimes.Relations, cage.Owner, c.Faction))
+            && !JailerHates(world, jailer, jc, s, c)
             ? cage
             : null;
 
@@ -346,7 +347,7 @@ internal sealed class WardenGoals(LockSystem locks)
         var id = ask.Id;
         int faction = table.Cold(ask.Slot)!.Faction;
         if (ask.Type == TaskType.PoliceFreePrisonersWhenDone)
-            return ReleaseRound(world, id, faction, target.Character ?? CharacterId.None);
+            return ReleaseRound(world, ask.Slot, id, faction, target.Character ?? CharacterId.None);
         if (target.Fixture is not { } fixture || world.Fixtures.Find(fixture) is not { } f) return null;
 
         return ask.Type switch
@@ -369,11 +370,20 @@ internal sealed class WardenGoals(LockSystem locks)
     }
 
     /// <summary>
+    /// Whether the jailer regards the prisoner as an enemy (<see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int,
+    /// CharacterCold, int, CharacterCold, bool)"/>); never in a world with no crime system, which has no relations to ask.
+    /// </summary>
+    bool JailerHates(World world, int jailer, CharacterCold jc, int s, CharacterCold c) =>
+        _locks.Crimes is { } crimes
+        && CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, crimes.Relations, jailer, jc, s, c, disguise: true);
+
+    /// <summary>
     /// A release round on the prisoner's cage while it is still held there and due (<see cref="Served"/>).
     /// </summary>
-    Round? ReleaseRound(World world, CharacterId worker, int faction, CharacterId prisoner)
+    Round? ReleaseRound(World world, int jailer, CharacterId worker, int faction, CharacterId prisoner)
     {
-        if (!world.Characters.TryResolveNext(prisoner, out int p) || Served(world, p) is not { } cage) return null;
+        var table = world.Characters;
+        if (!table.TryResolveNext(prisoner, out int p) || Served(world, jailer, table.Cold(jailer)!, p) is not { } cage) return null;
 
         return new Round
         {

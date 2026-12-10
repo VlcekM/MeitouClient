@@ -454,12 +454,15 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// Whether a witness of faction <paramref name="wf"/> takes the carrying of a kidnapped <paramref name="body"/> for a kidnapping
-    /// (<c>FUN_1408549f0</c>, <b>Verified</b>; carry-loot.md 4.6): never an enemy of the body's faction; one that is friendly to it always; any
-    /// other only while the carrier stands in a town, the body's faction is real and the body has no bounty with the witness's faction.
+    /// (<c>FUN_1408549f0</c>, <b>Verified</b>; carry-loot.md 4.6): never one that regards the body as an enemy (its slot 125 with the disguise flag
+    /// set); one that is friendly to it always; any other only while the carrier stands in a town, the body's faction is real and the body has no
+    /// bounty with the witness's faction.
     /// </summary>
-    bool MindsKidnapping(int wf, CharacterCold carrier, CharacterCold body)
+    bool MindsKidnapping(World world, int w, CharacterCold wc, CharacterCold carrier, int b, CharacterCold body)
     {
-        if (AggroSystem.IsEnemy(Relations, wf, body.Faction)) return false;
+        int wf = wc.Faction;
+        var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+        if (Bodies.CharacterFacts.RegardsEnemy(world, memory, Relations, w, wc, b, body, disguise: true)) return false;
         if (Friendly(wf, body.Faction)) return true;
 
         return !carrier.StatusTown.IsNone && !Factions.NotReal(body.Faction) && !(body.Bounties?.AmountFor(wf) > 0);
@@ -481,7 +484,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         if (Bodies.CharacterFacts.Kidnapped(body))
         {
-            if (MindsKidnapping(wc.Faction, c, body)) SeenKidnapping(world, culprit, c, body);
+            if (MindsKidnapping(world, w, wc, c, bodySlot, body)) SeenKidnapping(world, culprit, c, body);
             return;
         }
 
@@ -520,11 +523,13 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// of the culprit's faction, not carried, not imprisoned (nor is the culprit), with no pending crime of its own; nothing when its faction is hostile to the victim's, when the
     /// victim's is lawless, when it books bounties and the victim's is a bandit faction, or when it regards the culprit as friendly and the victim is
     /// of another faction. Theft and Looting need it to care about the victim (same faction or allied); Looting also that it does not regard the
-    /// culprit as friendly; Kidnapping a victim and that care; an Assault a victim that it does not regard as an enemy; a Murder nothing more. One
+    /// culprit as friendly; Kidnapping a victim and that care; an Assault a victim that it does not regard as an enemy, a Treason none or such a
+    /// victim; a Murder nothing more. One
     /// that regards the culprit as friendly costs it <see cref="BetrayalDelta"/>. A witness then sets the timer to 20 (not for a culprit that is
     /// down) and, police-like of a faction that books bounties, books the crime. With <paramref name="carrying"/>, a witness that minds
     /// the carried body first sets a pending Kidnapping or Terrorism (timer 20) on the carrier (<see cref="MindCarried"/>, the carrying check that runs before the crime check); with <paramref name="premises"/> (the culprit
-    /// inside premises while the sight pass does not run: <b>engine</b> fallback), a witness that does not regard it as an enemy and
+    /// inside premises while the sight pass does not run: <b>engine</b> fallback), a witness that does not regard it as an enemy (slot 125, as the
+    /// sight pass asks) and
     /// <see cref="Trespasses"/> sets a pending Trespassing against its own faction. A culprit is seen by the sight test with the sight ray
     /// (<see cref="SightRay.Sees"/>), a sneaking one only through a full spot meter (<see cref="Spotted"/>). A witness that is the crime's victim keeps
     /// the culprit on its threats list for the sweep's period <paramref name="every"/>, until the next sweep renews it.
@@ -539,6 +544,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         var culpritId = table.IdOf(culprit);
         int bodySlot = -1;
         CharacterCold? body = carrying && table.TryResolveNext(c.Carrying, out bodySlot) ? table.Cold(bodySlot) : null;
+        var memory = premises ? world.SystemOf<Dialogue.DialogueSystem>()?.Memory : null;
         for (int w = 0; w < table.HighWater; w++)
         {
             if (w == culprit || !next[w].Alive || MayWitness(table, w, c) is not { } wc) continue;
@@ -551,7 +557,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             }
             else if (SightRay.Sees(world, w, culprit, next[w].Position, at, range) <= 0) continue;
             if (body is not null && !Friendly(wf, c.Faction)) MindCarried(world, culprit, c, w, wc, body, bodySlot);
-            if (premises && !AggroSystem.IsEnemy(Relations, wf, c.Faction) && Trespasses(world, w, culprit))
+            if (premises && !Bodies.CharacterFacts.RegardsEnemy(world, memory, Relations, w, wc, culprit, c, disguise: true)
+                && Trespasses(world, w, culprit))
                 SetPending(world, culprit, CrimeCode.Trespassing, wf, table.IdOf(w), MinTimer);
             if (c.Pending is { } p) React(world, w, wc, culprit, c, p, world.Tick + every);
         }
@@ -594,7 +601,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         var culpritId = table.IdOf(culprit);
         int wf = wc.Faction;
         bool friendly = RegardsFriendly(world, w, culprit);
-        if (!Reacts(world, wc, c, p, friendly)) return;
+        if (!Reacts(world, w, wc, c, p, friendly)) return;
         if (SlaveBurglary(world, w, wf, culprit, c, p.Code)) return;
 
         if (friendly && Betrays(p.Code)) Betrayed(world, wc, culpritId, c.Faction, p.Code);
@@ -1093,9 +1100,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     };
 
     /// <summary>
-    /// The witness function's tests for one witness and one pending crime (see <see cref="Witnesses"/>).
+    /// The witness function's tests for one witness <paramref name="ws"/> (<paramref name="w"/>) and one pending crime (see
+    /// <see cref="Witnesses"/>); an assault's or a treason's victim the witness regards as an enemy is no one's business (<see cref="HatesVictim"/>;
+    /// <c>FUN_140854d10</c>, <b>Verified</b> by decompile: case 5 needs a victim, then falls through into case 6's test).
     /// </summary>
-    bool Reacts(World world, CharacterCold w, CharacterCold culprit, PendingCrime p, bool friendlySuspect)
+    bool Reacts(World world, int ws, CharacterCold w, CharacterCold culprit, PendingCrime p, bool friendlySuspect)
     {
         int wf = w.Faction, vf = p.VictimFaction;
         if (!Relations.Contains(vf) || Relations.IsHostile(wf, vf) || Factions.Lawless(vf)) return false;
@@ -1109,10 +1118,19 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             CrimeCode.Theft or CrimeCode.Fencing => cares,
             CrimeCode.Looting => cares && !friendlySuspect,
             CrimeCode.Kidnapping => victim is not null && cares,
-            CrimeCode.Assault => victim is not null && !AggroSystem.IsEnemy(Relations, wf, victim.Faction),
+            CrimeCode.Assault => victim is not null && !HatesVictim(world, ws, w, v, victim),
+            CrimeCode.Treason => !HatesVictim(world, ws, w, v, victim),
             _ => true,
         };
     }
+
+    /// <summary>
+    /// The witness <paramref name="ws"/> (<paramref name="w"/>) regards the victim in <paramref name="v"/> as an enemy: its slot 125 with the
+    /// disguise flag set; never without a victim.
+    /// </summary>
+    bool HatesVictim(World world, int ws, CharacterCold w, int v, CharacterCold? victim) =>
+        victim is not null
+        && Bodies.CharacterFacts.RegardsEnemy(world, world.SystemOf<Dialogue.DialogueSystem>()?.Memory, Relations, ws, w, v, victim, disguise: true);
 
     /// <summary>
     /// A slave (state 1) caught lockpicking (<see cref="CrimeCode.Burglary"/>) by a witness whose faction is allied with the slave's owner, or when

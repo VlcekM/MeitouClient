@@ -111,7 +111,8 @@ public sealed partial class ArrestSystem : IOrderOwner
     /// The prisoners <paramref name="speaker"/>'s bail list offers (<c>DA_CHOOSE_PRISONER_BAIL</c>'s <c>CharacterTrading_PrisonerBailout</c>,
     /// economy.md 11.5, <b>Observed</b>): the living occupants of cages in the buildings of the speaker's home town (its resident squad's town,
     /// <see cref="FixtureRegistry.TownOfFixture"/>; no radius: Rebirth's police station stands about 1300 from the town centre, #1966) that are of the
-    /// player's faction or not hostile to the speaker's, with their bail (<see cref="BailFor"/>). Empty when the speaker has no town.
+    /// player's faction or do not regard the speaker as an enemy (the prisoner's slot 125 with the disguise flag clear, <c>FUN_140680560</c>'s
+    /// action 43, <b>Verified</b> by decompile), with their bail (<see cref="BailFor"/>). Empty when the speaker has no town.
     /// </summary>
     public List<(CharacterId Prisoner, string Name, int Price)> BailOffers(World world, CharacterId speaker)
     {
@@ -123,6 +124,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             return offers;
         }
         var town = CampaignTown.OfSite(squad.Town);
+        var memory = Talk?.Memory;
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Next[i].Alive || table.Cold(i) is not { IsImprisoned: true, Medical.Dead: false, InWhat: { } where } pc
@@ -131,11 +133,8 @@ public sealed partial class ArrestSystem : IOrderOwner
                 continue;
             }
             if (world.Fixtures.TownOfFixture(world, cage) != town) continue;
-            if (pc.Faction != world.Player.Faction && Crimes.Relations.Contains(pc.Faction) && Crimes.Relations.Contains(sc.Faction)
-                && Crimes.Relations.IsHostile(pc.Faction, sc.Faction))
-            {
+            if (pc.Faction != world.Player.Faction && CharacterFacts.RegardsEnemy(world, memory, Crimes.Relations, i, pc, s, sc, disguise: false))
                 continue;
-            }
             if (BailFor(world, pc) is { } price) offers.Add((table.IdOf(i), pc.Name, price));
         }
         return offers;
@@ -600,49 +599,12 @@ public sealed partial class ArrestSystem : IOrderOwner
     }
 
     /// <summary>
-    /// Whether the guard regards the target as an enemy (<c>isEnemy</c>, <c>FUN_14079c950</c>, <b>Verified</b>, docs/game/combat.md "Enemy test"):
-    /// never one of its own faction; the squads' memory decides first (<see cref="CharacterFacts.SquadMemoryEnemy"/>: a target the guard's squad
-    /// tagged TEMP_ENEMY, as DA 29's fight does, is an enemy whatever the factions), else the faction part (<see cref="FactionEnemy"/>).
+    /// Whether the guard regards the target as an enemy: the guard's slot 125 with its disguise flag set, as goal 204's finder and the perceived
+    /// bounty ask it (<c>FUN_14099bfc0</c>, <c>FUN_140853fd0</c>, <b>Verified</b>; <see cref="CharacterFacts.RegardsEnemy(World,
+    /// Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>).
     /// </summary>
-    internal bool Enemy(World world, int g, CharacterCold guard, int t, CharacterCold target)
-    {
-        if (guard.Faction == target.Faction) return false;
-        if (CharacterFacts.SquadMemoryEnemy(world, Talk?.Memory, g, guard, t, target) is { } memory) return memory;
-
-        return FactionEnemy(world, guard, target);
-    }
-
-    /// <summary>
-    /// The faction part of <c>FUN_14079c950</c> with its disguise flag set, as both arrest callers pass it (<b>Verified</b>, decompile; docs/game/
-    /// perception.md "Slot 125"): a working disguise stands in for the target's faction and skips the slave test; else a slave target (state 1)
-    /// needs the guard hostile to its owner's faction, which is never the guard's own; a slave guard spares its master's faction; a freed guard
-    /// regards nobody as an enemy, and a freed target only a guard of a faction that is not real or has a default relation below -30; then the
-    /// guard's faction is hostile to the one the target passes for (relation -30 or less, <c>FUN_1406b25d0</c>, no coexistence test).
-    /// </summary>
-    bool FactionEnemy(World world, CharacterCold guard, CharacterCold target)
-    {
-        var relations = Crimes.Relations;
-        if (!relations.Contains(guard.Faction)) return false;
-
-        bool disguised = WorkingDisguise(target);
-        if (!disguised && target.SlaveState == 1 && !HostileTo(guard.Faction, target.SlaveOwner)) return false;
-        if (guard is { SlaveState: 1, SlaveMaster: >= 0 } && world.Squads.Find(guard.SlaveMaster)?.Faction == target.Faction) return false;
-        if (guard.Freed || target.Freed && !FreedStillHostile(guard.Faction)) return false;
-
-        return HostileTo(guard.Faction, disguised ? target.DisguiseFaction : target.Faction);
-    }
-
-    /// <summary>
-    /// Whether <paramref name="mine"/> is hostile to <paramref name="theirs"/>, a known faction (relation -30 or less; never its own).
-    /// </summary>
-    bool HostileTo(int mine, int theirs) => Crimes.Relations.Contains(theirs) && Crimes.Relations.IsHostile(mine, theirs);
-
-    /// <summary>
-    /// Whether a guard of <paramref name="faction"/> still regards a freed target as an enemy: its faction is not real or its default relation is
-    /// below <see cref="AggroSystem.FreedHostility"/>.
-    /// </summary>
-    bool FreedStillHostile(int faction) =>
-        Crimes.Relations.Factions[faction] is { } own && (own.NotReal || own.DefaultRelation < AggroSystem.FreedHostility);
+    internal bool Enemy(World world, int g, CharacterCold guard, int t, CharacterCold target) =>
+        CharacterFacts.RegardsEnemy(world, Talk?.Memory, Crimes.Relations, g, guard, t, target, disguise: true);
 
     /// <summary>
     /// Adds the cagings to the world hash, only while there are any.

@@ -1080,7 +1080,10 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (OccupantSlot(world, f) is not (>= 0 and var s)) return false;
 
         var occupant = table.IdOf(s);
-        if (data.Relations.Contains(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, table.Cold(s)!.Faction)) return false;
+        var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+        bool enemy = table.TryResolveNext(asker, out int a)
+            && CharacterFacts.RegardsEnemy(world, memory, data.Relations, a, cold, s, table.Cold(s)!, disguise: true);
+        if (enemy) return false;
         if (Hates(world, cold, occupant)) return false;
 
         return goals.Working(cold.SquadId, asker, GoalTarget.Of(occupant)) == 0;

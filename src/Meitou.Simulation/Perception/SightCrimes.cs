@@ -87,7 +87,7 @@ static class SightCrimes
     /// Slot 125 (<c>isEnemy</c>, <c>FUN_14079c950</c>, <see cref="Bodies.CharacterFacts.RegardsEnemy(World, SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold)"/>).
     /// </summary>
     static bool RegardsEnemy(World world, DialogueSystem talk, PopulationData data, int w, int t, CharacterCold lc, CharacterCold tc) =>
-        Bodies.CharacterFacts.RegardsEnemy(world, talk.Memory, data.Relations, w, lc, t, tc);
+        Bodies.CharacterFacts.RegardsEnemy(world, talk.Memory, data.Relations, w, lc, t, tc, disguise: true);
 
     /// <summary>
     /// The slave events, for a looker that is no animal, of a faction that is not the player's and not <c>anti slavery</c> (faction <c>+8</c>), at

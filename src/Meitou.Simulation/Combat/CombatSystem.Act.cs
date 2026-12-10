@@ -1442,9 +1442,13 @@ public sealed partial class CombatSystem
         /// </summary>
         public World World;
         /// <summary>
-        /// The fighter's slot, its faction and its target's slot.
+        /// The fighter's slot and its target's slot.
         /// </summary>
-        public int Me, Faction, Target;
+        public int Me, Target;
+        /// <summary>
+        /// The fighter.
+        /// </summary>
+        public CharacterCold Cold;
         /// <summary>
         /// The fighter's position.
         /// </summary>
@@ -1458,8 +1462,10 @@ public sealed partial class CombatSystem
     /// <summary>
     /// The centre distance to the nearest body round fighter <paramref name="i"/> that is not an enemy
     /// (<c>FlockingTools::getDistanceToClosestCharacter</c> over the flocking list, <b>Observed</b>, docs/game/combat.md "Attack slots and
-    /// circling"): standing characters within <see cref="FlockHeight"/> in height, an enemy being one of a hostile faction, its target, or one
-    /// fighting it (engine reading of <c>isEnemy</c>); 99 when none is near. A carried body is not counted (engine choice). Any thread after
+    /// circling"): standing characters within <see cref="FlockHeight"/> in height, an enemy being one the fighter regards as an enemy (the
+    /// flocking entry's flag, its slot 125 with the disguise flag set, <c>FUN_14085a070</c>, <b>Verified</b> by decompile;
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>),
+    /// its target, or one fighting it (engine reading); 99 when none is near. A carried body is not counted (engine choice). Any thread after
     /// Schedule.
     /// </summary>
     float NearestFriend(World world, int i, in CombatSlot s, CharacterCold cold)
@@ -1470,7 +1476,7 @@ public sealed partial class CombatSystem
             Self = this,
             World = world,
             Me = i,
-            Faction = cold.Faction,
+            Cold = cold,
             Target = s.TargetSlot,
             At = prev[i].Position,
             Nearest = 99,
@@ -1485,7 +1491,7 @@ public sealed partial class CombatSystem
             if (table.Cold(c) is not { } oc || CombatSteering.OutOfFlock(p, oc)) return;
             ref readonly var o = ref q.Self._read[c];
             if (o.TargetSlot == q.Me && o.TargetGeneration == table.Previous[q.Me].Generation) return;
-            if (CharacterFacts.RegardsEnemy(q.Self.Relations, q.Faction, oc.Faction)) return;
+            if (CharacterFacts.RegardsEnemy(q.World, q.Self.Memory, q.Self.Relations, q.Me, q.Cold, c, oc, disguise: true)) return;
             float d = Vector3.Distance(p.Position, q.At);
             if (d < q.Nearest) q.Nearest = d;
         });

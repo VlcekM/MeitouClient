@@ -6,6 +6,7 @@ using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Perception;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Bodies;
 
@@ -124,6 +125,47 @@ public static class CharacterFacts
         fightsPlayer || relations is null || player < 0 || !relations.Contains(faction) || relations.IsHostile(player, faction);
 
     /// <summary>
+    /// The one place the interface's Hostile is answered (<c>FUN_14079cbe0</c>, <b>Verified</b> by decompile, docs/game/ui-input.md "Quick right
+    /// click on a character"; the published <c>CharacterSnapshot.HostileToPlayer</c>): never the player's faction; else the faction part
+    /// (<see cref="HostileToPlayer(FactionRelations?, int, int, bool)"/>), or the character in <paramref name="i"/> senses one of the player's
+    /// characters, not tagged ally, neutral or knocked out, that it regards as an enemy (<see cref="RegardsEnemy(World, SquadMemory?,
+    /// FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>, disguise flag set). Never test the faction part alone for "hostile to
+    /// the player". Cost: the faction part, then one walk of the character's sense list asking only its entries of the player's faction.
+    /// </summary>
+    public static bool HostileToPlayer(
+        World world, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold, bool fightsPlayer)
+    {
+        int player = world.Player.Faction;
+        if (cold.Faction == player) return false;
+        if (HostileToPlayer(relations, player, cold.Faction, fightsPlayer)) return true;
+
+        return SensesPlayerEnemy(world, memory, relations, senses, i, cold);
+    }
+
+    /// <summary>
+    /// The senses step of <see cref="HostileToPlayer(World, SquadMemory?, FactionRelations?, SenseBlock?, int, CharacterCold, bool)"/>.
+    /// </summary>
+    static bool SensesPlayerEnemy(World world, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold)
+    {
+        int player = world.Player.Faction;
+        if (player < 0 || senses is null) return false;
+
+        var table = world.Characters;
+        var prev = table.Previous;
+        foreach (var e in senses.EntryList)
+        {
+            if ((e.Tags & (SenseTag.Ally | SenseTag.Neutral | SenseTag.Ko)) != 0) continue;
+
+            int t = e.Target;
+            if ((uint)t >= (uint)table.HighWater || prev[t].Generation != e.Generation) continue;
+            if (table.Cold(t) is not { } tc || tc.Faction != player) continue;
+            if (RegardsEnemy(world, memory, relations, i, cold, t, tc, disguise: true)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The "getting up" byte (<c>Character</c> <c>+0x278</c>): set while the character rises from a knock-down
     /// (<see cref="CharacterCold.GettingUpUntil"/>).
     /// </summary>
@@ -159,22 +201,105 @@ public static class CharacterFacts
     internal static bool RegardsFriendly(DialogueSystem dialogue, World world, int a, int b) => dialogue.RegardsFriendly(world, a, b);
 
     /// <summary>
-    /// Slot 125, "A regards B as an enemy" (<c>FUN_14079c950</c>), faction part: hostile and not coexisting in either direction
-    /// (<see cref="AggroSystem.IsEnemy"/>), another faction when the world has no relation table.
+    /// For a question with no character on the asking side (a shot whose shooter is gone, a cage's faction): whether faction <paramref name="mine"/>
+    /// takes <paramref name="theirs"/> for an enemy, hostile and not coexisting in either direction (<see cref="AggroSystem.IsEnemy"/>, engine
+    /// choice), another faction when the world has no relation table. With a character on the asking side, ask
+    /// <see cref="RegardsEnemy(World, SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/> instead.
     /// </summary>
     public static bool RegardsEnemy(FactionRelations? relations, int mine, int theirs) =>
         relations is not null ? AggroSystem.IsEnemy(relations, mine, theirs) : mine != theirs;
 
     /// <summary>
-    /// Slot 125, "A regards B as an enemy" (<c>FUN_14079c950</c>, <b>Verified</b>, docs/game/combat.md "Enemy test"): never one of its own faction;
-    /// the squad memory part (<see cref="SquadMemoryEnemy"/>) when it decides, else the faction part.
+    /// The one way to ask whether character A regards character B as an enemy, the original's Character slot 125 (<c>FUN_14079c950</c>,
+    /// <b>Verified</b>, docs/game/perception.md "Slot 125" and docs/game/combat.md "Enemy test"); never write a part of it out by hand. In order:
+    /// never one of A's own faction; across squads the squad memory decides when it can (<see cref="SquadMemoryEnemy"/>); then the faction part
+    /// (<see cref="FactionPartEnemy"/>). <paramref name="disguise"/> is the original's third argument: almost every caller passes it set, so a
+    /// working uniform stands in for B's faction. A world with no relation table takes any other faction for an enemy. Cost: a few field reads
+    /// and, for a slave or a squad occupying a town, one squad or population lookup; no allocation.
     /// </summary>
-    public static bool RegardsEnemy(World world, SquadMemory? memory, FactionRelations? relations, int a, CharacterCold ac, int b, CharacterCold bc)
+    public static bool RegardsEnemy(
+        World world, SquadMemory? memory, FactionRelations? relations, int a, CharacterCold ac, int b, CharacterCold bc, bool disguise)
     {
         if (ac.Faction == bc.Faction) return false;
+        if (SquadMemoryEnemy(world, memory, a, ac, b, bc) is { } tagged) return tagged;
+        if (relations is null) return true;
 
-        return SquadMemoryEnemy(world, memory, a, ac, b, bc) ?? RegardsEnemy(relations, ac.Faction, bc.Faction);
+        return FactionPartEnemy(world, memory, relations, ac, b, bc, disguise);
     }
+
+    /// <summary>
+    /// <see cref="RegardsEnemy(World, SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/> with the disguise counted,
+    /// as the original's callers almost all ask it (kept for built mods).
+    /// </summary>
+    public static bool RegardsEnemy(
+        World world, SquadMemory? memory, FactionRelations? relations, int a, CharacterCold ac, int b, CharacterCold bc) =>
+        RegardsEnemy(world, memory, relations, a, ac, b, bc, disguise: true);
+
+    /// <summary>
+    /// Slot 125 after its squad memory test (<c>FUN_14079c950</c>, <b>Verified</b>): with <paramref name="disguise"/> and a working disguise
+    /// (<see cref="Crime.ArrestSystem.SeenFaction"/>) the uniform's faction stands in for B's and the slave test is skipped; else a slave B (state
+    /// 1) is an enemy only when A's faction is hostile to its owner's, which is never A's own. A slave A whose master squad resolves spares its
+    /// master's faction. B of the faction whose town A's squad occupies is an enemy (<see cref="OccupiedTownFaction"/>). An obedient player slave
+    /// spares whom its master regards as friendly (<c>FUN_1408569a0</c>). A freed A takes nobody for an enemy, and a freed B only an A of a faction
+    /// that is not real or whose default relation is below <see cref="AggroSystem.FreedHostility"/>. Then A's faction is hostile to the faction B
+    /// passes for (relation -30 or less, <c>FUN_1406b25d0</c>); the original reads no coexistence here (the attack finders drop coexisting
+    /// factions afterwards).
+    /// </summary>
+    static bool FactionPartEnemy(
+        World world, SquadMemory? memory, FactionRelations relations, CharacterCold ac, int b, CharacterCold bc, bool disguise)
+    {
+        if (!relations.Contains(ac.Faction)) return false;
+
+        int seen = bc.Faction;
+        if (disguise && Crime.ArrestSystem.WorkingDisguise(bc)) seen = bc.DisguiseFaction;
+        else if (bc.SlaveState == 1 && !(bc.SlaveOwner != ac.Faction && FactionEnemy(relations, ac.Faction, bc.SlaveOwner))) return false;
+
+        var master = ac is { SlaveState: 1, SlaveMaster: >= 0 } ? world.Squads.Find(ac.SlaveMaster) : null;
+        if (master is not null && master.Faction == bc.Faction) return false;
+        if (OccupiedTownFaction(world, ac) is >= 0 and var occupied && occupied == bc.Faction) return true;
+        if (master is not null && ac.IsPlayer && Kidnap.ObedientSlave.HasJob(ac)
+            && AggroSystem.MasterRegardsFriendly(world, relations, memory, master, world.Characters.IdOf(b), bc))
+        {
+            return false;
+        }
+
+        if (ac.Freed || bc.Freed && !(relations.Factions[ac.Faction] is { } own && (own.NotReal || own.DefaultRelation < AggroSystem.FreedHostility)))
+            return false;
+
+        return FactionEnemy(relations, ac.Faction, seen);
+    }
+
+    /// <summary>
+    /// The original's faction enemy test, <c>FactionRelations::isEnemy</c> (<c>FUN_1406b26d0</c>, and <c>FUN_1406b25d0</c>, which decompiles the
+    /// same, as slot 125's last step; <b>Verified</b>): <paramref name="theirs"/> is a known faction other than <paramref name="mine"/> and the
+    /// relation from <paramref name="mine"/> to it is -30 or less; no coexistence. The lookerless systems' engine reading, with coexistence both
+    /// ways, is <see cref="RegardsEnemy(FactionRelations?, int, int)"/>.
+    /// </summary>
+    public static bool FactionEnemy(FactionRelations relations, int mine, int theirs) =>
+        relations.Contains(mine) && relations.Contains(theirs) && relations.IsHostile(mine, theirs);
+
+    /// <summary>
+    /// The faction of the town <paramref name="cold"/>'s squad occupies (<c>FUN_1407956a0</c> then <c>FUN_140621390</c>, <b>Verified</b>: the
+    /// Ownerships' occupied town <c>+0x80</c> when set, not its home and not of its own faction), -1 for none. Meitou's occupied town is the
+    /// running occupation's destination (<see cref="OccupiedTown"/>).
+    /// </summary>
+    public static int OccupiedTownFaction(World world, CharacterCold cold)
+    {
+        if (cold.Ai?.Squad is not { } squad || OccupiedTown(squad) is not { IsNone: false } town) return -1;
+        if (town.Nest == 0 && town.PlayerTown <= 0 && town.Site == squad.Town) return -1;
+        if (world.SystemOf<Population.PopulationSystem>()?.Data is not { } data) return -1;
+
+        int owner = town.Owner(world, data);
+        return owner == squad.Faction ? -1 : owner;
+    }
+
+    /// <summary>
+    /// The one way to read the town a squad's occupation holds (the original's Ownerships <c>+0x80</c>, which the occupation's start declares): its
+    /// destination while its running package is an occupation (<see cref="PackageClass.OccupyTown"/>); <see cref="CampaignTown.None"/> otherwise.
+    /// Never test <c>CurrentClass == OccupyTown</c> and read <c>Destination</c> by hand.
+    /// </summary>
+    public static CampaignTown OccupiedTown(Squad squad) =>
+        squad.Ai is { CurrentClass: PackageClass.OccupyTown } board ? board.Destination : CampaignTown.None;
 
     /// <summary>
     /// The squad memory part of slot 125 (<c>FUN_14079c950</c> through <c>FUN_140678960</c> and <c>FUN_140678830</c>, <b>Verified</b>), for
