@@ -3358,6 +3358,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         var savedClock = host.Scene.Clock;
         var savedWeather = host.Gpu.Weather;
         var savedSkyWeather = _sky.Weather;
+        var savedSkyTint = _sky.SkyColourMultiplierInput;
+        float? savedCloudDensity = _sky.CloudDensityInput;
+        var savedFogInput = _sky.FogInput;
         float? savedCloudCoverage = _sky.CloudCoverage;
         var savedCloudWind = _sky.CloudWind;
         var savedPlanetTurn = _sky.PlanetTurn;
@@ -3398,6 +3401,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             {
                 host.Scene.Clock = savedClock;
                 _sky.Weather = savedSkyWeather;
+                _sky.SkyColourMultiplierInput = savedSkyTint;
+                _sky.CloudDensityInput = savedCloudDensity;
+                _sky.FogInput = savedFogInput;
                 _sky.CloudCoverage = savedCloudCoverage;
                 _sky.CloudWind = savedCloudWind;
                 _sky.PlanetTurn = savedPlanetTurn;
@@ -3439,6 +3445,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             / MathF.Max(host.Scene.Clock.SunDirection(host.TitleScreen.TitleHour).Y, 1e-3f), 0, 1);
         fill = fill * fill * (3 - 2 * fill);
         _sky.Weather = Meitou.Data.World.SkyWeather.Default;
+        _sky.SkyColourMultiplierInput = null;
+        _sky.CloudDensityInput = null;
+        _sky.FogInput = null;
         _sky.CloudCoverage = 0.38f;
         _sky.CloudWind = TitleComposition.CloudWind(host.Camera);
         _sky.PlanetTurn = TitleComposition.MoonTurn(host.Camera);
