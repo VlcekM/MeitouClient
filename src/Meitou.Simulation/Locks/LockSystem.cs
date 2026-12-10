@@ -348,8 +348,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     /// </summary>
     static void PickFloater(World world, int s, bool success)
     {
-        var text = Loc.Tr(success ? "Pick success!" : "Pick failed");
-        world.Floaters?.Enqueue(Floater.Pick(world.Characters.IdOf(s), world.Characters.Next[s].Position, text, success));
+        world.Floaters?.Enqueue(Floater.Pick(world.Characters.IdOf(s), world.Characters.Next[s].Position, success));
     }
 
     /// <summary>

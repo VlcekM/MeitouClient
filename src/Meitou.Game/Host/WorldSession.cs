@@ -54,6 +54,7 @@ public sealed class WorldSession : ISessionView, IDisposable
         _worldSettings = settings;
         _worldWalkability = walkability ?? new OpenGroundWalkability(ground);
         World = new World(settings, _worldWalkability, systems);
+        Events = new WorldSessionEvents(() => World);
         Epoch = Interlocked.Increment(ref s_epochs);
         World.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
@@ -142,7 +143,7 @@ public sealed class WorldSession : ISessionView, IDisposable
         EnsureNotRunning();
         var list = systems.ToList();
         var next = new World(_worldSettings, _worldWalkability, list);
-        next.Floaters = World.Floaters;   // the host keeps drawing the floaters across the swap
+        next.Floaters = World.Floaters;   // the events keep their floater queue across the swap (setup raises some before it is plugged again)
         (next.NearRadius, next.GiganticNearRadius) = (World.NearRadius, World.GiganticNearRadius);   // the host's (NearReach)
         next.FormationDrag = World.FormationDrag;
         next.SquadFormations = World.SquadFormations;
@@ -225,6 +226,11 @@ public sealed class WorldSession : ISessionView, IDisposable
 
     /// <inheritdoc/>
     public long Epoch { get; private set; }
+
+    /// <summary>
+    /// The world's events for the consumers; follows the world through <see cref="ReplaceWorld"/>.
+    /// </summary>
+    public ISessionEvents Events { get; }
 
     /// <inheritdoc/>
     public long CommandTick => World.Tick;

@@ -372,8 +372,7 @@ public sealed partial class CarrySystem
         else if (!target.Medical!.Incapacitated) Missed(world, i, t, attackerId, targetId);
 
         // The floater over the attacker, shown to anyone (Verified): "*Thunk*" or "Failed!" + " (No XP)".
-        world.Floaters?.Enqueue(Floater.Strike(attackerId, table.Next[i].Position,
-            success ? Loc.Tr("*Thunk*") : Loc.Tr("Failed!") + (noXp ? Loc.Tr(" (No XP)") : ""), success));
+        world.Floaters?.Enqueue(Floater.Strike(attackerId, table.Next[i].Position, success, noXp));
         _knockouts.Add(new StealthKoEntry(world.Tick, attackerId, targetId, chance, success, noXp));
     }
 

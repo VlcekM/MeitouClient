@@ -282,6 +282,10 @@ sealed partial class GameHost(
     /// </summary>
     internal AgentWorld AgentWorld = null!;
     /// <summary>
+    /// The agent control channel's world-event counter.
+    /// </summary>
+    internal AgentEvents AgentEvents = null!;
+    /// <summary>
     /// The agent control channel's graphics commands.
     /// </summary>
     internal AgentGraphics AgentGraphics = null!;
@@ -362,6 +366,7 @@ sealed partial class GameHost(
         AgentTowns = new(this);
         AgentSeats = new(this);
         AgentWorld = new(this);
+        AgentEvents = new(this);
         AgentGraphics = new(this);
         AgentInterior = new(this);
         AgentSpawns = new(this);

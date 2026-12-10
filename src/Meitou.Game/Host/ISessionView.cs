@@ -44,6 +44,12 @@ public interface ISessionView : ISeatInterest
     long CommandTick { get; }
 
     /// <summary>
+    /// The world's drain-once events for the host's consumers (sounds, blood, sparks, floaters, hits, notices), in place of the queues a host plugged
+    /// into the world (docs/replication.md "World events").
+    /// </summary>
+    ISessionEvents Events { get; }
+
+    /// <summary>
     /// The one command sink: queues a command for the simulation's next tick (a replica sends it to the server, which stamps its seat).
     /// </summary>
     void Enqueue(SimCommand command);

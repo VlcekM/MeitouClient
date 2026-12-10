@@ -121,6 +121,7 @@ characters ignored seat 1's.
 | `kill` | `kill [--id <c:slot.gen>] \| kill --radius <m> [<x> <z>] [--animals]` |
 | `spawn-trace` | `spawn-trace on\|off\|clear\|summary\|dump <tsv path>` (every squad the population makes: source, template, leader record, position, terrain height, water depth, walkability, distance to the nearest player character) |
 | `birds` | `birds [near <m>]` (per bird kind: alive, near the camera, the spawn rule's cell sum, listing cells, distance, flock size) |
+| `world-events` | `world-events [on\|off\|reset]` (takes the session's world events itself and prints how many of each stream it took; only where nothing else plays them, `--no-gpu`) |
 | `weather-sim` | `weather-sim <none|dust|acid|off>` (the weather the simulation reads everywhere; the sky keeps its own) |
 | `flies` | `flies` (each dead character: flies, effect shown, the weather there) |
 | `ko` | `ko [seconds] [--id <c:slot.gen>]` |

@@ -865,7 +865,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         c.Text = shown + cost;
         string name = world.ShownName(speaker, ShownPlace.Dialogue);
         c.Log.Add($"{name}: {c.Text}");
-        world.Said(name, c.Text, false);
+        world.Said(name, c.Text, false, speaker, c.Player);
         world.DialogueLines.Line(world, "say", $"{EventLog.Who(world, speaker)} to {EventLog.Who(world, c.Player)}: \"{text}\" "
             + $"(line {DialogueLog.Node(line)}{DialogueLog.Effects(line)})");
         RunEffects(world, c, line, speaker);
@@ -935,7 +935,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         {
             string name = world.ShownName(c.Player, ShownPlace.Dialogue);
             c.Log.Add($"{name}: {chosen ?? text}");
-            world.Said(name.Length > 0 ? name : "Player", chosen ?? text, true);
+            world.Said(name.Length > 0 ? name : "Player", chosen ?? text, true, c.Player, c.Player);
             world.DialogueLines.Line(world, "reply", $"{EventLog.Who(world, c.Player)} to {EventLog.Who(world, c.Npc)}: \"{text}\" "
                 + $"(line {DialogueLog.Node(reply)}{DialogueLog.Effects(reply)})");
             MarkUsed(world, c, reply, []);

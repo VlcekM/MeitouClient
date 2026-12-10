@@ -2041,7 +2041,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     static void HarvestFailed(World world, int worker)
     {
         var at = world.Characters.Next[worker].Position;
-        world.Floaters?.Enqueue(Floater.HarvestFailed(world.Characters.IdOf(worker), at, Loc.Tr("Failed")));
+        world.Floaters?.Enqueue(Floater.HarvestFailed(world.Characters.IdOf(worker), at));
     }
 
     /// <summary>

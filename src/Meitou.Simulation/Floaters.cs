@@ -76,6 +76,70 @@ public readonly record struct Floater(FloaterKind Kind, CharacterId Target, Vect
     public bool TargetTempAlly { get; init; }
 
     /// <summary>
+    /// The argument of a phrase floater's text (<see cref="FloaterKind.Text"/>: the item eaten), so a replica formats <see cref="Part"/> itself
+    /// in its own language (<see cref="Phrase"/>) instead of taking the server's; null for the kinds that have none.
+    /// </summary>
+    public string? TextArg { get; init; }
+
+    /// <summary>
+    /// A failed stealth knock-out gave no experience (<see cref="FloaterKind.StealthMiss"/> adds " (No XP)").
+    /// </summary>
+    public bool NoXp { get; init; }
+
+    /// <summary>
+    /// The text of the floater kinds that say a fixed phrase (the one place that translates them, so the simulation and a replica agree): the
+    /// eating line, the stealth knock-out's result, a pick roll's result and a failed harvest. Null for the kinds whose <see cref="Part"/> is data
+    /// (a part name, a machine's label, a number).
+    /// </summary>
+    public static string? Phrase(FloaterKind kind, string? arg = null, bool noXp = false) => kind switch
+    {
+        FloaterKind.Text => Loc.Tr("Ate {1}", arg ?? ""),
+        FloaterKind.StealthHit => Loc.Tr("*Thunk*"),
+        FloaterKind.StealthMiss => Loc.Tr("Failed!") + (noXp ? Loc.Tr(" (No XP)") : ""),
+        FloaterKind.PickSuccess => Loc.Tr("Pick success!"),
+        FloaterKind.PickFailed => Loc.Tr("Pick failed"),
+        FloaterKind.HarvestFailed => Loc.Tr("Failed"),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether <paramref name="kind"/> says a fixed phrase (<see cref="Phrase"/>).
+    /// </summary>
+    public static bool IsPhrase(FloaterKind kind) =>
+        kind is FloaterKind.Text or FloaterKind.StealthHit or FloaterKind.StealthMiss or FloaterKind.PickSuccess or FloaterKind.PickFailed
+            or FloaterKind.HarvestFailed;
+
+    /// <summary>
+    /// The text floater "Ate {1}" over a character that ate <paramref name="itemName"/> (<see cref="FloaterKind.Text"/>).
+    /// </summary>
+    public static Floater Ate(CharacterId eater, Vector3 position, string itemName) =>
+        new(FloaterKind.Text, eater, position, false, false, Phrase(FloaterKind.Text, itemName)!, default, default) { TextArg = itemName };
+
+    /// <summary>
+    /// A stealth knock-out's result over the attacker with its phrase (<see cref="FloaterKind.StealthHit"/>, <see cref="FloaterKind.StealthMiss"/>).
+    /// </summary>
+    public static Floater Strike(CharacterId attacker, Vector3 position, bool hit, bool noXp)
+    {
+        var kind = hit ? FloaterKind.StealthHit : FloaterKind.StealthMiss;
+        return new(kind, attacker, position, false, false, Phrase(kind, null, noXp)!, default, default) { NoXp = noXp };
+    }
+
+    /// <summary>
+    /// A lock pick roll's result over the picker with its phrase (<see cref="FloaterKind.PickSuccess"/>, <see cref="FloaterKind.PickFailed"/>).
+    /// </summary>
+    public static Floater Pick(CharacterId picker, Vector3 position, bool success)
+    {
+        var kind = success ? FloaterKind.PickSuccess : FloaterKind.PickFailed;
+        return new(kind, picker, position, false, false, Phrase(kind)!, default, default);
+    }
+
+    /// <summary>
+    /// A harvest that gave nothing, over the operator, with its phrase (<see cref="FloaterKind.HarvestFailed"/>).
+    /// </summary>
+    public static Floater HarvestFailed(CharacterId farmer, Vector3 position) =>
+        new(FloaterKind.HarvestFailed, farmer, position, false, false, Phrase(FloaterKind.HarvestFailed)!, default, default);
+
+    /// <summary>
     /// A blow's damage floater over the target.
     /// </summary>
     public static Floater Hit(CharacterId target, Vector3 position, bool targetIsPlayer, bool sourceIsPlayer, string part, in HitDamage damage,

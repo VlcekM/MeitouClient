@@ -450,8 +450,7 @@ Categories: T tick, C command enqueue, S already in the snapshot, N needs a new 
   (keyed on the `World`; the epoch replaces it).
 - **Q (request/response)**: `VerbFactsOf` (`ContextMenuWindow`), `ActiveContracts` and `Population.UpcomingEvents` (`PlayerInterfaceServices`),
   `PreparePopulation` (`SceneTransitions`).
-- **Events stream**: `CharacterAudio` (`World.Sounds`, keeps the `World` it plugs into), `BloodDecals` (`BloodMarks`, `BlockSparks`),
-  `GameMods.UpdateModHits` (`CombatHitFeed`), `DamageFloaters` (`Floaters`), `Decapitation`, `BloodDecals.Weapons`.
+- **Events stream**: read through `ISessionView.Events` ("World events" below).
 - **W (a command or a server rule)**: `SettingsLink`, `GameSaves.ApplyGameplay`, `GameBoot` and `WorldSwitch` pushes into `World.Systems`,
   `Population` and `PopData.BodyOptions`; `WeatherFeed` (`World.Weather`), `GroundItemSync` (`GroundItems.Limit`), `BloodDecals` (`Luckyren`),
   `WorldFrameRunner` (`Sight.InteriorLampsAllDay`), `SceneTransitions.SettleNewWorld` and `WorldSession.SimulationTick` (`GameHours`, `Daytime`,
@@ -470,3 +469,87 @@ Categories: T tick, C command enqueue, S already in the snapshot, N needs a new 
   `WorldFrameRunner`, `SimProfileWindow`, `WorldNews`, `NavStreamer` (`Nav.Favour(World)`, `Settings.Server`, `PhysicsSpeed`), `NewGameLaunch`,
   `CharacterEditorHost`, `BuildingSync._navPreparedFor` (`AdoptPreparedNav`), `FeedbackCapture`, `ModEffectPlayer` and `GameMods` plugs into the
   world, scenarios, DevTools (`host.Session.World` in about 80 lines).
+
+## World events
+
+**Engine.** What a single player's host drains from the world each frame (`World.Sounds`, `BloodMarks`, `BlockSparks`, `Floaters`, `CombatHitFeed`, the faction
+messages, `TakeSaid`, the stealth knock-outs, the mod fault notices) cannot ride the snapshot (only a frame's last two ticks publish). On a server they become one
+ordered, lossless stream of immutable `WorldEvent`s, each stamped with its tick, placed and addressed; a replica feeds the same consumers from it. Code:
+`src/Meitou.Simulation/Replication/` (`WorldEvents`, `WorldEventCollector`, `WorldEventLog`, `WorldEventSend`, `EventViewer`, `WorldEventEncoder`,
+`WorldEventDecoder`) and `src/Meitou.Game/Host/` (`ISessionEvents`, `WorldSessionEvents`, `Replica/ReplicaSessionEvents`).
+
+| Kind (wire key) | From | Audience | Place | Stream |
+|---|---|---|---|---|
+| `Sound` (1) | `World.Sounds`: combat, jobs, mods' `PostSound` | the interface kinds (shackles on/off, bounty paid, dismantle done, released from prison) the subject's human faction (public when it has none); the mods' interface sound public; the rest public | none for the interface kinds and `PostedInterface`; else the sound's point, or the subject's place for a mod's sound on a character | `Sounds` |
+| `SoundStop` (2) | a mod's `SoundHandle.Stop` | public | none | `Sounds` |
+| `Blood` (3) | `World.BloodMarks` | public | the mark's | `Blood` |
+| `BlockSpark` (4) | `World.BlockSparks` (a character id) | public | the character's place at the tick's end | `Sparks` |
+| `Floater` (5) | `World.Floaters` | public | the floater's | `Floaters` |
+| `CombatHit` (6) | `World.CombatHitFeed` | public | the victim's | `Hits` |
+| `Message` (7) | every human faction's `Messages` | that faction | none | `Notices` |
+| `Said` (8) | `World.TakeSaid` | a conversation's line the player character's faction (`SaidLine.Viewer`); an ambient one public | the speaker's place for an ambient line | `Notices` |
+| `Knockout` (9) | the player characters' stealth knock-out tries | the attacker's faction | none | `Notices` |
+| `ModFault` (10) | `World.TryTakeModFaultNotice` | public | none | `Notices` |
+
+Keys are append-only. An event without a place goes to every client it is addressed to; one with a place only to the clients that have its zone in view.
+
+### Collecting (server)
+
+`new WorldEventCollector(world)` makes the world's `EventCollector` (null in a single player's world, where nothing changes). It plugs its own queues into the world for
+`Wanted | LocalWanted` (the hub sets `Wanted` to the or of its clients' streams; a stream nobody wants records nothing, as a queue left null does) and always takes the
+notices. `World.RunTick` calls `EventCollector?.EndTick` after the table's end: the queues are emptied into one immutable list stamped **`world.Tick + 1`**, the tick of
+the first snapshot that shows the outcome, with each event placed and addressed at that moment (a spark or a mod's sound on a character takes the character's place; one whose
+character is gone is dropped). What is posted between ticks (a mod's sound, a message of a paused game) is swept by `Seal()` and stamped with the tick the world shows. `Log`
+keeps the newest 1024 tick lists, numbered and never reused. **Nothing else may drain those queues of a world that has a collector**: `WorldSessionEvents` reads the log instead.
+
+A mod's posted sound gets a playback number: the collector binds a stopper to its `SoundHandle` (as the host's audio does), so a later `Stop` becomes a `SoundStop` event; a sound
+already stopped is dropped (it would play nothing). A loose sound file travels as the id `IModSoundAssets.IdOf` gives it (`Meitou.Modding.ModSoundAssets`: `mod id/path under the
+mod's folder`); without an id it is dropped, and a replica without that mod drops it on `PathOf`. A path never crosses the wire.
+
+### Sends and segments
+
+`WorldEventCollector.Seal()` (serial, after the publish a send is made from) returns a `WorldEventSend`: every event since the previous `Seal`, tick lists in order, immutable.
+`WorldEventSend.Segment(EventViewer)` makes one client's bytes (empty: add no segment): the events its `Wanted` streams include, addressed to its faction or seat (or public) and,
+when placed, in its `Zones` (`EventViewer.Around(zone, faction, seat, wanted)`: the 3x3 of the replica's view; `null` zones: everywhere). Each event is encoded once (cached, any
+thread); a segment is the admitted events' bytes put together after a header, so the cost per client is a filter and a copy. The hub's `Events` segment kind carries these bytes as
+they are; the client passes them to `WorldEventDecoder.Decode(segment)`. Reliable ordered transport means a client's events are lossless and in order as long as the hub sends every
+segment (none is skipped for a client).
+
+Segment: `count` (varint), `send tick` (zigzag varint), then per event `kind` (byte), `send tick - event tick` (zigzag varint), a place bit and, if set, the position (`WritePosition`:
+17 mm), then the payload; the audience is not written. Payloads: sounds carry the kind, 11 flag bits, the ids, the item, the armour or turret sound for the kinds that use it, the posted
+event (a bank event's name, a loose file's id and volume) and the playback number; blood a kind, id, direction and amount as halves (about 3 decimal digits), a 24-bit colour, the race
+of an explosion and the attacker of a weapon's splash; floaters below; hits and everything else as the types' own members (`CombatHit` through the generic codec).
+
+**Floaters.** The words of a fixed phrase (`Ate {1}` with its item, `*Thunk*`, `Failed!` with ` (No XP)`, `Pick success!`, `Pick failed`, a harvest's `Failed`) never travel: the wire has the kind,
+`Floater.TextArg` and `Floater.NoXp`, and `Floater.Phrase` (the one place that translates them, which the simulation's producers call too, so a single player's text is unchanged) makes
+them again in the receiver's language; a floater whose words are not the stock phrase (a mod's `Floater.Text`, or a factory given a text) is sent with its words. A damage floater carries its part name and the seven damage numbers as floats (the floater shows them cut to whole numbers), a machine label its
+text, a price and a building's damage their number. Item and part names are the server's data text. The tints that depend on who looks (`TargetIsPlayer`, `SourceIsPlayer`,
+`TargetTempEnemy`, `TargetTempAlly`) are the simulation's, which computes them for the first seat. Messages, dialogue lines and notices are the server's text.
+
+**Verified** by a probe over the same server world: the segments decode to the events sent (the viewer's 3x3: nothing lost, in order, ticks and kinds equal); a viewer six zones away, of
+another faction and without `Blood`, gets no placed event, no faction message or dialogue line and no blood, but the interface sound and the stop; every floater kind, the knock-out
+and fault notices, shackle, fed-body and turret sounds and an explosion round-trip, and the bytes of a phrase floater hold none of its words; a `ReplicaSessionEvents` behind the shown
+tick releases nothing, releases up to it when it moves, and the rest at the end; a `WorldSession` over a server world with and without a collector takes the same 91 sounds, 18 floaters,
+1,072 blood marks, the message and the mod sound's handle in 240 ticks of a brawl.
+
+**Observed** (the fixture save loaded into a server world with a collector wanting every stream, 16 nearby NPCs gathered and set on each other in pairs and the squad on one of
+them, 600 ticks, a send every 3 ticks, the viewer's 3x3 around the squad leader): 7,460 events, all sent and all decoded equal to what was sent (position within 0.02, blood
+halves within 0.01), 9.3 KB/s, of which blood 8.4 KB/s (7,002 marks of 24 bytes: pool, smear and drip marks are made every tick for every bleeding character), floaters 90
+(50.6 bytes), hits 90 (83 bytes, only when a mod wants them), sounds 251 (17.4), sparks 24 (13), stops 8 bytes. 40 fighters gathered: 11.3 KB/s.
+
+### Game side
+
+`ISessionView.Events` (`ISessionEvents`) is what the consumers read instead of the world's queues: `Want(stream, bool)` (a consumer says it wants a stream, as plugging a queue did),
+`Clear`, and per-stream `TryTakeSound`, `TryTakeBloodMark`, `TryTakeBlockSpark`, `TryTakeFloater`, `TryTakeCombatHit`, `TakeMessages`, `TakeSaid`, `TakeKnockouts`
+(`KnockoutNotice` with the attacker's record, name and lasting id, so no world is needed to name it) and `TryTakeModFaultNotice`. Consumers: `CharacterAudio` (sounds),
+`BloodDecals` (blood and sparks), `DamageFloaters`, `GameMods` (hit feed and fault notices), `WorldNews.Pump` (messages, dialogue lines, knock-outs).
+
+- `WorldSessionEvents` (the local session): plugs queues into the session's world for the wanted streams and the consumers empty them in the frame as before (same timing, the new-world
+  behaviour of each consumer kept: sounds and sparks cleared, floaters carried across `ReplaceWorld`, a new hit feed that skips a frame); the notices come from the world as before. When the world has a
+  collector (a listen server) it reads the collector's log for seat 0's faction instead, through a `ReplicaSessionEvents`, and tells the collector what it wants (`LocalWanted`).
+- `ReplicaSessionEvents(Func<long> shownTick)` (a replica's): `Feed(decoded events)` from any thread, per-stream queues, and an event is released only when `shownTick()` has reached its tick, so a
+  sound lines up with the interpolated motion drawn. A mod's sound gets a new `SoundHandle` when released; a `SoundStop` stops it. `Wanted` and `WantedChanged` are what the replica session sends the
+  server as its interest. `Clear(Sounds)` forgets the handles.
+- `world-events [on|off|reset]` (control channel) takes the streams itself and prints the counts (`docs/agent-playtest.md`): **Verified** on the fixture save loaded with `--no-gpu`, four hostile
+  bandits spawned beside the squad: 1,346 blood marks, 76 sounds, 13 floaters, 13 hits and 3 parries taken in about 20 s, and the game's messages still printed by `WorldNews.Pump`. Under `--no-gpu` there is no audio or decal
+  consumer, so `CharacterAudio`, `BloodDecals` and `DamageFloaters` are checked by the build and by what the command and the probe take through the same sink.

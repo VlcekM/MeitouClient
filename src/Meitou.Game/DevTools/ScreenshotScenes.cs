@@ -90,7 +90,7 @@ sealed class ScreenshotScenes(GameHost host)
                 host.Session.Tick();
                 host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
                 host.NavStreamer.UpdateNav(wait: true);
-                foreach (string message in host.Session.World.TakeMessages())
+                foreach (string message in host.Session.Events.TakeMessages())
                 {
                     Console.WriteLine($"message   {message}");
                     silent |= message.EndsWith("has nothing to say.", StringComparison.Ordinal);

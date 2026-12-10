@@ -134,7 +134,19 @@ public sealed record WorldSettings
 /// <summary>
 /// A line of the DIALOGUE log (<see cref="World.Said"/>): who said it, the text, and whether the player's side said it.
 /// </summary>
-public readonly record struct SaidLine(string Owner, string Text, bool Player);
+public readonly record struct SaidLine(string Owner, string Text, bool Player)
+{
+    /// <summary>
+    /// The character that said it, when the line was posted with one (the server places the line by it); none otherwise.
+    /// </summary>
+    public CharacterId Speaker { get; init; } = CharacterId.None;
+
+    /// <summary>
+    /// The player's character whose conversation it is: only that character's faction gets the line on a server; none for an ambient line, which
+    /// goes to everyone near <see cref="Speaker"/>.
+    /// </summary>
+    public CharacterId Viewer { get; init; } = CharacterId.None;
+}
 
 /// <summary>
 /// The simulated world: the character table, the systems and the tick (docs/simulation.md, "Threading"). It is headless and
@@ -993,6 +1005,13 @@ public sealed partial class World : IDisposable
     public bool TryTakeModFaultNotice(out string notice) => ModFaults.TryTakeNotice(out notice);
 
     /// <summary>
+    /// A server's collector of the events the host would drain from the queues (<see cref="Sounds"/>, <see cref="BloodMarks"/>, the messages...),
+    /// which it stamps with their tick for the replicas (docs/replication.md "World events"); null (the default) in a single player's world, which
+    /// it leaves unchanged. Not saved or hashed.
+    /// </summary>
+    public Replication.WorldEventCollector? EventCollector { get; set; }
+
+    /// <summary>
     /// The number of ticks run; during a tick, the number of the tick being run.
     /// </summary>
     public long Tick { get; private set; }
@@ -1381,6 +1400,7 @@ public sealed partial class World : IDisposable
         table.EndTick();
         StateObservers.Loaded?.TellPending(this);
         Events.EndTick(this);
+        EventCollector?.EndTick(this);
         ActionLog?.Observe(this);
         prof?.Part("end tick");   // F12: the squads, the prune, the table's end and the logs, apart from the snapshot
         Tick++;
@@ -1744,13 +1764,19 @@ public sealed partial class World : IDisposable
     /// <paramref name="owner"/> (<paramref name="player"/>: a player character, or the player's reply); serial phases only. Display only: not saved
     /// or hashed; the newest 200 are kept until the host takes them.
     /// </summary>
-    public void Said(string owner, string text, bool player)
+    public void Said(string owner, string text, bool player) => Said(owner, text, player, CharacterId.None, CharacterId.None);
+
+    /// <summary>
+    /// <see cref="Said(string, string, bool)"/> with the character that said it and, for a conversation's line, the player's character it is with
+    /// (<see cref="SaidLine.Speaker"/>, <see cref="SaidLine.Viewer"/>), by which a server places the line and picks who gets it.
+    /// </summary>
+    public void Said(string owner, string text, bool player, CharacterId speaker, CharacterId viewer)
     {
         if (text.Length == 0) return;
 
         lock (_said)
         {
-            _said.Add(new(owner, text.ReplaceLineEndings(" "), player));
+            _said.Add(new(owner, text.ReplaceLineEndings(" "), player) { Speaker = speaker, Viewer = viewer });
             if (_said.Count > 200) _said.RemoveAt(0);
         }
     }

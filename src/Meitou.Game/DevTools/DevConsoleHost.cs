@@ -462,6 +462,9 @@ sealed class DevConsoleHost(GameHost host)
             + "--radius kills every living character within <m> metres (max 2000) of X Z, or of the selected (else first) squad member, "
             + "in one command; never the player's squad or faction, animals only with --animals", ConsoleKill);
 
+        Add("world-events", "world-events [on|off|reset]", "takes the session's world events (sounds, blood, sparks, floaters, hits) itself and prints how many it "
+            + "took since it was turned on; turn it on only where nothing else plays them (--no-gpu)", (args, con) => host.AgentEvents.Run(args, con));
+
         Add("weather-sim", "weather-sim <none|dust|acid|off>", "what the simulation reads as the weather everywhere (affect type only; the sky keeps "
             + "its own weather); off = the schedule's", ConsoleWeatherSim);
 

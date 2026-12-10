@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Game;
 using Meitou.Game.DevTools;
@@ -9,6 +8,7 @@ using Meitou.Game.Rendering.Sky;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Replication;
 
 namespace Meitou.Modding;
 
@@ -41,13 +41,9 @@ sealed class GameMods(GameHost host)
     /// </summary>
     bool _warmupAfterMods;
     /// <summary>
-    /// The epoch of the world whose combat hit feed is <see cref="_hitFeed"/>; a new world gets a new queue.
+    /// The epoch of the world whose combat hits are taken from the session's events; a new world starts its feed afresh.
     /// </summary>
     long _hitsFor;
-    /// <summary>
-    /// The queue the current world publishes its combat hits to.
-    /// </summary>
-    ConcurrentQueue<CombatHit> _hitFeed = new();
     /// <summary>
     /// This frame's hits handed to the mods' feeds, kept to avoid allocating.
     /// </summary>
@@ -439,15 +435,16 @@ sealed class GameMods(GameHost host)
         bool wantsLua = Lua is { HasRunningMods: true };
         if (!wantsCode && !wantsLua) return;
         var world = host.Session.World;
+        var events = host.Session.Events;
         if (_hitsFor != host.Session.Epoch)
         {
             _hitsFor = host.Session.Epoch;
-            _hitFeed = new();
-            world.CombatHitFeed = _hitFeed;
+            events.Clear(EventStreams.Hits);
+            events.Want(EventStreams.Hits, true);
             return;
         }
         _frameHits.Clear();
-        while (_hitFeed.TryDequeue(out var hit)) _frameHits.Add(hit);
+        while (events.TryTakeCombatHit(out var hit)) _frameHits.Add(hit);
         if (wantsCode) Mods!.DeliverCombatHits(_frameHits);
         if (wantsLua) Lua!.RecordCombatHits(world, _frameHits);
     }
@@ -567,9 +564,9 @@ sealed class GameMods(GameHost host)
         if (Mods is null) return;
 
         while (Content.CodeModFaults.TryTakeNotice(out var outdated)) Notice(outdated);
-        if (host.Session?.World is not { } world) return;
+        if (host.Session is not { } session) return;
 
-        while (world.TryTakeModFaultNotice(out var notice)) Notice(notice);
+        while (session.Events.TryTakeModFaultNotice(out var notice)) Notice(notice);
     }
 
     /// <summary>

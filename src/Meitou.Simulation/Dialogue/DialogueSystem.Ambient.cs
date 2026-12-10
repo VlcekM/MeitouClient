@@ -638,7 +638,7 @@ public sealed partial class DialogueSystem
         {
             string bubble = shown + cost;
             if (!WindowLine(b)) ShowBubble(world, c, speaker, bubble, seconds);
-            world.Said(world.ShownName(speaker, ShownPlace.Dialogue), bubble, world.Characters.Cold(n) is { IsPlayer: true });
+            world.Said(world.ShownName(speaker, ShownPlace.Dialogue), bubble, world.Characters.Cold(n) is { IsPlayer: true }, speaker, c.Player);
         }
         LogBubble(world, c, line, speaker, text);
 
@@ -888,7 +888,7 @@ public sealed partial class DialogueSystem
         if (!table.TryResolveNext(who, out int slot)) return seconds;
 
         if (!options.Facing.IsNone) FaceOnce(world, slot, options.Facing);
-        if (options.Logged) world.Said(world.ShownName(who, ShownPlace.Dialogue), text, table.Cold(slot) is { IsPlayer: true });
+        if (options.Logged) world.Said(world.ShownName(who, ShownPlace.Dialogue), text, table.Cold(slot) is { IsPlayer: true }, who, CharacterId.None);
         return seconds;
     }
 

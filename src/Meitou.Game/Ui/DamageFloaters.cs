@@ -3,6 +3,7 @@ using Meitou.Data.Ui;
 using Meitou.Game.Effects;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Simulation;
+using Meitou.Simulation.Replication;
 
 namespace Meitou.Game.Ui;
 
@@ -60,19 +61,20 @@ sealed class DamageFloaters(PlayerInterface player)
     long _lastDraw;
 
     /// <summary>
-    /// Takes the world's new floaters (none when off, out of range or without text), keeps the newest 24 still rising, and moves each to its
+    /// Takes the session's new floaters (none when off, out of range or without text), keeps the newest 24 still rising, and moves each to its
     /// character.
     /// </summary>
     internal void DrawFloaters(DebugOverlay o)
     {
-        var queue = player.Session.World.Floaters ??= new();
+        var events = player.Session.Events;
+        events.Want(EventStreams.Floaters, true);
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         float seconds = _lastDraw == 0 ? 0 : (float)((now - _lastDraw) / (double)System.Diagnostics.Stopwatch.Frequency);
         _lastDraw = now;
         float risen = seconds * (float)player.Session.Simulation.Speed * FloaterRiseSpeed;
         foreach (var l in Floaters) l.Rise += risen;
 
-        while (queue.TryDequeue(out var f))
+        while (events.TryTakeFloater(out var f))
         {
             if (player.Floaters == FloaterMode.Off && f.Kind is FloaterKind.Damage or FloaterKind.Building) continue;
             if (OutOfRange(f)) continue;
