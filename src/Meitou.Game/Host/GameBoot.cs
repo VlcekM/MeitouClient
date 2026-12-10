@@ -196,6 +196,12 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     TerrainHeightmap OpenTerrainGround() => TerrainHeightmap.OpenBase(TerrainHeightmap.PathOf(host.Install));
 
     /// <summary>
+    /// The simulation threads when the user config sets none: a server's (<see cref="ServerScaling.ThreadsFor"/>), else half the cores, 1 to 8.
+    /// </summary>
+    static int SimulationThreads(ServerScaling? server) =>
+        server?.ThreadsFor(Environment.ProcessorCount) ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+
+    /// <summary>
     /// Makes the world session on the ground <paramref name="heightAt"/> (both loops): its clock from the game constants (read from the data
     /// when the population did not), its simulation settings and systems.
     /// </summary>
@@ -205,14 +211,15 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         constants ??= host.Scene.Database is { } clockDb ? GameConstants.FromDatabase(clockDb) : null;
         var clock = GameClockFor(constants, host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay);
 
+        var server = host.GameOptions.Server ? ServerScaling.Default : null;
         var settings = new WorldSettings
         {
             Seed = host.GameOptions.Seed,
-            Threads = Math.Max(1, host.Config.SimThreads ?? Math.Clamp(Environment.ProcessorCount / 2, 1, 8)),
+            Threads = Math.Max(1, host.Config.SimThreads ?? SimulationThreads(server)),
             Sunrise = (float)clock.Sunrise,
             Sunset = (float)clock.Sunset,
             FarTickPeriod = FarTickPeriod,
-            Server = host.GameOptions.Server ? ServerScaling.Default : null,
+            Server = server,
         };
         host.Duel.WorldSettings = settings;
 

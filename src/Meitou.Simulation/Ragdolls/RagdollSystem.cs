@@ -179,7 +179,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// Meitou (<b>engine choice</b>): a collapsed limb of a character still up dangles only within this of the camera
     /// (<see cref="World.ViewPosition"/>; about where the human body's first reduced mesh level starts), and one already dangling until 10 % farther;
     /// beyond, the limb follows the animation and the physics need not step for it. The original dangles them at any distance (docs/game/ragdolls.md
-    /// "Sleep and limits").
+    /// "Sleep and limits"). A dedicated server measures from the characters of the human factions (<see cref="LimbAnchors"/>).
     /// </summary>
     public const float LimbReach = 300;
     /// <summary>
@@ -610,6 +610,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     Prepared[] _prepared = [];
 
     /// <summary>
+    /// A dedicated server's stand-in for the camera of the limb cull (<see cref="BeyondLimbReach"/>).
+    /// </summary>
+    readonly LimbAnchors _limbAnchors = new();
+
+    /// <summary>
     /// <c>Character::isRagdoll</c> (<c>FUN_1407d1440</c>): carried or whole-body ragdolled, the WHOLE or CARRY_MODE parts of <see cref="Wanted"/>;
     /// the simulation's rule, whether or not the host has the rig to show it (the original needs a visual or death to ragdoll).
     /// </summary>
@@ -834,15 +839,25 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // The look's ragdoll file asked only of a character that wants one (two cache lookups per standing character every tick were most of this
         // loop in a big battle).
         var wanted = cold.Appearance is null ? RagdollPart.None : Wanted(cold);
-        if (wanted != RagdollPart.None && (wanted & ~RagdollPart.Limbs) == 0 && world.ViewPosition is { } eye)
-        {
-            float reach = r is { Mask: not RagdollPart.None } ? LimbReach * 1.1f : LimbReach;
-            if (Vector3.DistanceSquared(next[i].Position, eye) > reach * reach) wanted = RagdollPart.None;
-        }
+        bool limbsOnly = wanted != RagdollPart.None && (wanted & ~RagdollPart.Limbs) == 0;
+        if (limbsOnly && BeyondLimbReach(world, next[i].Position, r)) wanted = RagdollPart.None;
 
         if (wanted != RagdollPart.None && !HasRagdoll(cold)) wanted = RagdollPart.None;
 
         return wanted;
+    }
+
+    /// <summary>
+    /// Whether a limb at <paramref name="at"/> is too far to dangle (<see cref="LimbReach"/>, 10 % more for one already dangling): from the
+    /// camera (<see cref="World.ViewPosition"/>; never without one), on a dedicated server (<see cref="WorldSettings.Server"/>) from the nearest
+    /// character of a human faction, as it has no camera of its own to see from.
+    /// </summary>
+    bool BeyondLimbReach(World world, Vector3 at, Ragdoll? r)
+    {
+        float reach = r is { Mask: not RagdollPart.None } ? LimbReach * 1.1f : LimbReach;
+        if (world.Settings.Server is not null) return !_limbAnchors.Within(world, at, reach);
+
+        return world.ViewPosition is { } eye && Vector3.DistanceSquared(at, eye) > reach * reach;
     }
 
     /// <summary>

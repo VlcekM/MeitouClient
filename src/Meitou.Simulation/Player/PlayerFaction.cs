@@ -17,9 +17,22 @@ public sealed class PlayerFaction
     #region Faction and options
 
     /// <summary>
+    /// The faction's position in the world's faction list (<see cref="Index"/>).
+    /// </summary>
+    int _index = -1;
+
+    /// <summary>
     /// The faction, a position in the world's faction list (-1 before a game starts).
     /// </summary>
-    public int Index { get; set; } = -1;
+    public int Index
+    {
+        get => _index;
+        set
+        {
+            _index = value;
+            Roster?.Reindex();
+        }
+    }
 
     /// <summary>
     /// Whether a game has started (the player has a faction).

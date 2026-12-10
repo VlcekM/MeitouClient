@@ -6,6 +6,11 @@ namespace Meitou.Simulation;
 /// </summary>
 public sealed record ServerScaling
 {
+    /// <summary>
+    /// The settings a <c>--server</c> run takes.
+    /// </summary>
+    public static ServerScaling Default { get; } = new();
+
     #region Far cadence tiers
 
     /// <summary>
@@ -27,10 +32,7 @@ public sealed record ServerScaling
 
     #endregion
 
-    /// <summary>
-    /// The settings a <c>--server</c> run takes.
-    /// </summary>
-    public static ServerScaling Default { get; } = new();
+    #region Path requests
 
     /// <summary>
     /// The path threads that take any request (engine choice: half the cores, 4 to 12, never more than the cores; a quarter of them again, at
@@ -43,4 +45,31 @@ public sealed record ServerScaling
     /// (engine choice: a squad of 30 repathing twice a second asks for 2 a tick, so only a flood of orders reaches it).
     /// </summary>
     public int PathRequestsPerSeatPerTick { get; init; } = 16;
+
+    #endregion
+
+    #region Simulation threads
+
+    /// <summary>
+    /// The most simulation threads <see cref="ThreadsFor"/> picks by itself: the pool and the partitions take more, nothing past this was measured.
+    /// </summary>
+    public const int MaxAutoThreads = 16;
+
+    /// <summary>
+    /// How many cores the server leaves to everything but the simulation (the network, the saves, the navmesh builds, the OS).
+    /// </summary>
+    public const int ReservedCores = 2;
+
+    /// <summary>
+    /// The simulation threads, or null (the default) to take all cores but <see cref="ReservedCores"/>, at most <see cref="MaxAutoThreads"/>.
+    /// </summary>
+    public int? Threads { get; init; }
+
+    /// <summary>
+    /// The simulation threads of a server on <paramref name="cores"/> cores (<see cref="Threads"/>, else all but <see cref="ReservedCores"/>),
+    /// at least 1.
+    /// </summary>
+    public int ThreadsFor(int cores) => Math.Max(1, Threads ?? Math.Min(cores - ReservedCores, MaxAutoThreads));
+
+    #endregion
 }

@@ -20,6 +20,18 @@ public sealed class PlayerRoster
     readonly List<PlayerFaction> _factions;
 
     /// <summary>
+    /// The human factions by their <see cref="PlayerFaction.Index"/>, the first added where two share one: what <see cref="Of"/> reads once a roster
+    /// is past <see cref="ScanLimit"/> factions (a scan of hundreds of clans on every town and character test costs a server milliseconds a tick).
+    /// Rebuilt by <see cref="Reindex"/> when a faction is added or moves, both in serial phases, so the parallel phases only read it.
+    /// </summary>
+    Dictionary<int, PlayerFaction>? _byIndex;
+
+    /// <summary>
+    /// The most factions <see cref="Of"/> still finds by a scan (cheaper than a lookup for a single player's game or a few clans).
+    /// </summary>
+    const int ScanLimit = 8;
+
+    /// <summary>
     /// The roster of <paramref name="first"/>'s seat and faction.
     /// </summary>
     internal PlayerRoster(PlayerState first)
@@ -84,12 +96,37 @@ public sealed class PlayerRoster
     public PlayerFaction? Of(int faction)
     {
         if (faction < 0) return null;
+        if (_byIndex is not null) return _byIndex.GetValueOrDefault(faction);
 
         foreach (var played in _factions)
         {
             if (played.Index == faction) return played;
         }
         return null;
+    }
+
+    /// <summary>
+    /// How many times a faction was added or moved (<see cref="Reindex"/>): a cache of who the human factions are checks it.
+    /// </summary>
+    internal int Version { get; private set; }
+
+    /// <summary>
+    /// Remakes the lookup of <see cref="Of"/> after a faction was added or its <see cref="PlayerFaction.Index"/> changed; none while the roster is
+    /// small.
+    /// </summary>
+    internal void Reindex()
+    {
+        Version++;
+        if (_factions.Count <= ScanLimit)
+        {
+            _byIndex = null;
+            return;
+        }
+
+        var byIndex = new Dictionary<int, PlayerFaction>(_factions.Count);
+        foreach (var played in _factions) byIndex.TryAdd(played.Index, played);
+
+        _byIndex = byIndex;
     }
 
     /// <summary>
@@ -258,6 +295,7 @@ public sealed class PlayerRoster
     {
         var added = new PlayerFaction { Index = faction, Roster = this };
         _factions.Add(added);
+        Reindex();
         return added;
     }
 

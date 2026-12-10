@@ -165,6 +165,9 @@ public sealed partial class AiSystem
     /// </summary>
     static PlacedTown? NearestSite(PopulationData data, Vector2 at, int faction, World? world = null)
     {
+        // A human side's search looks only at the towns it owns (the same towns in the same order as the full scan below).
+        if (world is not null && faction >= 0) return NearestOf(data, at, data.PlacedSitesOwnedBy(world, faction));
+
         PlacedTown? best = null;
         float bestD = float.MaxValue;
         var sites = data.Sites;
@@ -174,18 +177,44 @@ public sealed partial class AiSystem
             if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
             if (faction >= 0 && (site.Index >= data.SiteFactions.Count || !OwnedBy(data, world, data.SiteFactions[site.Index], faction))) continue;
 
-            float d = Vector2.DistanceSquared(at, Flat(site.Position));
-            if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius), d);
+            Nearer(site, at, ref best, ref bestD);
         }
 
         return best;
     }
 
     /// <summary>
+    /// The nearest town but a nest marker among the <see cref="PopulationData.Sites"/> at <paramref name="positions"/> (ascending; the first of
+    /// two equally near wins).
+    /// </summary>
+    static PlacedTown? NearestOf(PopulationData data, Vector2 at, int[] positions)
+    {
+        PlacedTown? best = null;
+        float bestD = float.MaxValue;
+        foreach (int i in positions)
+        {
+            var site = data.Sites[i];
+            if (site.Town.Type is TownType.NestMarker or TownType.Null) continue;
+
+            Nearer(site, at, ref best, ref bestD);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Takes <paramref name="site"/> as the nearest to <paramref name="at"/> when it is strictly nearer than <paramref name="best"/>.
+    /// </summary>
+    static void Nearer(TownSite site, Vector2 at, ref PlacedTown? best, ref float bestD)
+    {
+        float d = Vector2.DistanceSquared(at, Flat(site.Position));
+        if (d < bestD) (best, bestD) = (new PlacedTown(CampaignTown.OfSite(site.Index), Flat(site.Position), site.Town.Radius), d);
+    }
+
+    /// <summary>
     /// Whether a town's <paramref name="owner"/> is <paramref name="faction"/>, or (with a <paramref name="world"/>) a faction a human plays.
     /// </summary>
-    static bool OwnedBy(PopulationData data, World? world, int owner, int faction) =>
-        owner == faction || world is not null && data.IsPlayerFaction(world, owner);
+    static bool OwnedBy(PopulationData data, World? world, int owner, int faction) => data.OwnedBy(world, owner, faction);
 
     /// <summary>
     /// The nest standing nearest <paramref name="at"/> (<see cref="PopulationSystem.PlacedNests"/>); null when none stands, or without a

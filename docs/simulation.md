@@ -157,6 +157,35 @@ Ms a tick, tiers on against `MidTicks = FarTicks = 1`, back to back (every run):
 12.7, 31.9, 16.2, 27.0, 13.1: within the noise, no gain measured at this size. A view on the fixture start (300 ticks, ~210 characters) turned 74 near, 22 middle, 72 far
 into 116, 14, 38: a seat's view is honoured. The default far period of 8 is twice the longest step the single player's cadence makes (4); the bench ran it without a fault.
 
+**Cores, status towns, ragdoll limbs** (engine choice). *Threads*: `ServerScaling.Threads` (default none) is the simulation thread count; without it a
+server takes all cores but `ReservedCores` (2), at most `MaxAutoThreads` (16), at least 1 (`ThreadsFor`); a single player's game keeps half the cores, 1 to 8. The user
+config's `simThreads` still wins. The worker pool, the partitions (`Threads x PartitionsPerThread` buffers, at least `MinPartitionSize` slots each) and the
+ragdoll dispatcher take any count, and the result never depends on it. **Observed** (shared 12-core machine at load 11-21, 100 players, 3,000 added bare
+characters, 200 ticks, Debug): 6 threads 27.8 and 57.2 ms a tick, 10 threads 46.2 and 59.8 ms, too noisy to rank them; the 16 cap is a ceiling, not a measurement.
+*Status towns*: the largest cost of a loaded server's slow world was `ArrestSystem.UpdateStatusTowns` (every 15 ticks, every character): `StatusTownAt` asks of
+each town whether a human plays its faction, and `PlayerRoster.Of` scanned all factions, so a clan per player made it players x towns x characters. Two exact
+speed-ups, for every world: `Of` reads a dictionary by faction index once a roster passes 8 factions (`PlayerRoster.Reindex`, remade when a faction is added or
+moves; the first of two equal indexes wins, as the scan did), and the nearest town of the player's side looks only at the towns a human faction owns
+(`PopulationData.PlacedSitesOwnedBy`, remade when a town's faction or the roster changes; the same towns in the same order, ties to the lowest index).
+**Verified**: the probe's state hash every 100 ticks is the same before and after at 20 players (600 ticks) and at 100 players with 3,000 added characters (300
+ticks), and the single-player and clan probes' hashes, part hashes and re-saved files are unchanged. **Observed** (fixture save, 20 players on 6 threads, 600
+ticks, Debug, two runs each, before / after): average 17.9 and 17.0 -> 9.9 and 10.0 ms a tick, worst 88.6 and 63.9 -> 32.6 and 32.9; the slow world 3.9 and
+3.7 -> 2.0 and 2.0 ms, Arrest's 1.2 and 1.0 -> 0.17, the schedule phase 4.5 and 4.1 -> 0.75 (`Of` is asked all through the AI). With 100 players and about 300
+characters: the schedule 29.8 -> 5.8 ms, `UpdateStatusTowns` 3.9 -> 0.8. With 20,000 added bare characters (Release, one run each): the slow world 40.0 -> 19.6
+ms, Arrest's 24.5 -> 6.6.
+*Slot sweeps*: the per-slot sweeps of the slow world stay full scans of `0..HighWater`. Each tests state on the character's cold record that many places write (a
+task, a request flag, a fleeing or picking-lock flag), so an active set would have to see every writer, and one it misses changes a result. **Observed** (Release,
+20,000 added bare characters, ms a tick): town duty 3.6-4.2 (its look 3.3: a mind test, then 11 pick-table removals per slot, or the finders and a `TownAt` over all
+towns for a character with a mind), Lock 1.1-1.5, Carry 1.1-1.3, Population 1.0-1.1, Production 0.9-1.0, first aid 0.6-0.8, Flee 0.7, Aggro 0.6-0.7, Body 0.6-0.7,
+Combat 0.4-0.6, Captive 0.4-0.5.
+*Ragdoll limbs*: a server has no camera, so `RagdollSystem.LimbReach` (300, 330 once dangling) is measured from the nearest living character of a human faction
+(`LimbAnchors`, a grid of those positions made once a tick, on the first limb that asks; `PlayerRoster.IsHumanSide`) instead of `World.ViewPosition`, which a
+server ignores here. A crippled limb of a character not near one follows the animation and has no Bepu body, as in play far from the camera; with no human
+character in the world none dangles. The server keeps every whole-body and carried ragdoll (the root's position, water and carriers are unchanged) and the limb
+bodies near a player; only far limbs, a pose only a client draws, are dropped. **Observed** (ragdoll probe on open ground with the install's rigs: 47 non-player characters with a crippled arm, 44 within 300 of the player squad, 120 ticks,
+Debug; the ragdoll system's look, setup, step and poses a tick): without the cull 47 limb ragdolls moving, 3.3 ms (4.5 with the squad moved 650 away); on a server
+with the squad beside them 44 moving, 3.1 ms; with the squad moved 650 away 0 moving, 0.6 ms.
+
 ## Threading
 
 Tick order: Inputs → Schedule → Think → Move → Act → ordered Apply → SlowWorld → Publish.
@@ -177,6 +206,7 @@ only in serial phases after consumers finish; generation IDs prevent stale slot 
 Combat has separate double buffers swapped at the end of its SlowWorld, not at global publish. Its checks round a target (who swings at
 it, who yields, attack slots, joining, fighters at it) walk `AttackerIndex`, the per-target attacker lists rebuilt in Pursuit's and Combat's
 Schedule, filtered to the grid cells a search would cover, in the grid's order. Ragdoll physics steps on `Threads` workers (Bepu deterministic mode).
+`Threads` is half the cores (1 to 8) in play and all but 2 (at most 16) on a `--server` ([server scaling](#server-scaling)).
 SlowWorld systems run serially in system order; inside one, a pass over independent items may fan out on the workers (`World.ParallelFor`) when
 each item only reads shared state and writes its own entry, and everything order-dependent (budgets, registries, events, RNG keys, physics
 bodies) stays in a serial pass in the original order. So far: the roaming stand-ins ([population](#population)) and the ragdoll
@@ -1325,6 +1355,8 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   when its last contact on a dynamic body is removed with one on a kinematic body, which big battles hit at the default 64). Bodies and joints come from the race's ragdoll `.phs`
   (`RagdollDefinition`, scaled by the animal size); revolute → hinge + twist limit, spherical →
   ball socket + swing + twist limits, fixed → weld. Joined pairs do not collide.
+- **Limb reach**: a crippled limb of a standing character dangles only within `LimbReach` of the camera; a `--server` has none and measures from the
+  characters of the human factions ([server scaling](#server-scaling)).
 - **Parts**: `Whole` when incapacitated, `CarryMode` when carried, a human's downed limbs by their
   LOCATIONAL_DAMAGE `collapse part` (not robotic ones). Bodies outside the mask are kinematic, driven
   by velocity to the animated pose. Animation holds its layers while the whole body is a ragdoll.

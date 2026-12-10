@@ -486,6 +486,38 @@ public sealed class PopulationData
     public bool IsPlayerFaction(World world, int faction) => faction == PlayerFactionOf(world) || world.Players.Of(faction) is not null;
 
     /// <summary>
+    /// Whether a town's <paramref name="owner"/> is <paramref name="faction"/>, or (with a <paramref name="world"/>) a faction a human plays.
+    /// </summary>
+    public bool OwnedBy(World? world, int owner, int faction) => owner == faction || world is not null && IsPlayerFaction(world, owner);
+
+    /// <summary>
+    /// The positions in <see cref="Sites"/>, ascending, of the towns <see cref="OwnedBy"/> <paramref name="faction"/> or a human faction: the few a
+    /// nearest-town search of the player's side need look at, not every town for every character (a server's hundreds of clans made that scan the
+    /// slow world's largest cost). Remade when a town's faction or a human faction's index moves. The parallel phases may ask, and so may two worlds
+    /// sharing the data: each answer is the list its own call made or found current, never another's.
+    /// </summary>
+    internal int[] PlacedSitesOwnedBy(World world, int faction)
+    {
+        var roster = world.Players;
+        var made = _ownedSites;
+        if (made is not null && made.Roster == roster && made.RosterVersion == roster.Version && made.SiteVersion == _siteFactionsVersion
+            && made.Faction == faction)
+            return made.Positions;
+
+        var positions = new List<int>();
+        for (int i = 0; i < Sites.Count; i++)
+        {
+            int index = Sites[i].Index;
+            if (index < _siteFactions.Length && OwnedBy(world, _siteFactions[index], faction)) positions.Add(i);
+        }
+
+        var owned = new OwnedSites(roster, roster.Version, _siteFactionsVersion, faction, [.. positions]);
+        _ownedSites = owned;
+
+        return owned.Positions;
+    }
+
+    /// <summary>
     /// The live relation table of the game (who is hostile to whom: roaming squads avoid hostile towns, <see cref="AggroSystem"/> starts fights by
     /// it); it starts as the data's (section 3.2), a loaded save replaces its values, and the player's deeds change it
     /// (<see cref="Combat.CombatSystem"/>). Worlds built on the same data share it.
@@ -503,6 +535,21 @@ public sealed class PopulationData
     int[] _siteFactions = [];
 
     /// <summary>
+    /// How many times a site's faction was set (<see cref="SetReplacement"/>): what <see cref="_ownedSites"/> is checked against.
+    /// </summary>
+    int _siteFactionsVersion;
+
+    /// <summary>
+    /// The last answer of <see cref="PlacedSitesOwnedBy"/>.
+    /// </summary>
+    OwnedSites? _ownedSites;
+
+    /// <summary>
+    /// The positions in <see cref="Sites"/> of the towns one side owns, made for one roster, faction and state of the site factions and the roster.
+    /// </summary>
+    sealed record OwnedSites(PlayerRoster Roster, int RosterVersion, int SiteVersion, int Faction, int[] Positions);
+
+    /// <summary>
     /// The faction (a position in <see cref="Factions"/>) whose town site <paramref name="site"/> is (<see cref="SiteFactions"/>); -1 for none
     /// and for a site out of range.
     /// </summary>
@@ -517,6 +564,7 @@ public sealed class PopulationData
         var s = Sites[site];
         s.Replace(replacement);
         if (site < _siteFactions.Length) _siteFactions[site] = s.Town.Faction is { } fid ? FactionIndex(fid) : -1;
+        _siteFactionsVersion++;
     }
 
     /// <summary>
