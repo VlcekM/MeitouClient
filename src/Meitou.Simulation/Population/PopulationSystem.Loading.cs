@@ -105,6 +105,12 @@ public sealed partial class PopulationSystem
     bool WantedAtLoad(World world, Platoon p) => Wanted(world, p) || DownAtLoad(world, p) is not null;
 
     /// <summary>
+    /// Whether the population makes <paramref name="p"/> when it can: behind the loading screen what loading makes (<see cref="WantedAtLoad"/>), in
+    /// play what the tick's activation makes (<see cref="Wanted"/>).
+    /// </summary>
+    bool MakesNow(World world, Platoon p) => BehindLoadingScreen(world) ? WantedAtLoad(world, p) : Wanted(world, p);
+
+    /// <summary>
     /// A squad brought in for a nearby wounded member waits for that member's navigation zone, not its distant leader's.
     /// </summary>
     bool ReadyAtLoad(World world, Platoon p)
