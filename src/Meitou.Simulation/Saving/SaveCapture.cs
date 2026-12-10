@@ -1882,7 +1882,8 @@ public static partial class SaveCapture
                     if (roamer is null || roamer.Saved is not null && roamer.Stored is null) continue;   // a save's platoon (WriteSavedNpcs)
                 }
 
-                if (!Written(squad.Town, roamer, squad.Faction)) continue;
+                int town = HomeOf(squad, roamer);
+                if (!Written(town, roamer, squad.Faction)) continue;
 
                 // The dead stay in the platoon's list as the original writes it (FUN_1404ff410, docs/game/character-stats.md "Corpses").
                 var every = squad.Members.Where(m => table.IsAlive(m) && table.Cold(m.Slot) is { IsPlayer: false } c && OwnRecord(c)).ToList();
@@ -1905,6 +1906,13 @@ public static partial class SaveCapture
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
             }
         }
+
+        /// <summary>
+        /// The town a squad in the world is written under: its own, else (a homeless squad a campaign drafted, <c>PopulationSystem.DraftedPlatoon</c>)
+        /// the home its platoon was given; -1 for a squad of no town otherwise.
+        /// </summary>
+        static int HomeOf(Squad squad, Platoon? roamer) =>
+            squad.Town >= 0 || roamer is not { Saved: null, Wild: false, SlaveCreated: false, Origin: >= 0 } ? squad.Town : roamer.Origin;
 
         /// <summary>
         /// Whether a squad in the world with no one left alive is declared dead: its platoon's flag, else (a town's squad of no platoon) unless its
@@ -1943,7 +1951,7 @@ public static partial class SaveCapture
         SavePlatoon WriteWorldSquad(Squad squad, Platoon? roamer, List<FreshMember> members, SavePlatoon? into, bool declared)
         {
             var written = WritePlatoon(
-                squad.Town, squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
+                HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
                 members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: MemoryOf(_world)?.Snapshot(squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,

@@ -1457,30 +1457,37 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         var stored = new StoredSquad { Name = squad.Name, HomeBuilding = squad.HomeBuilding, Shop = squad.Shop,
             NextHomeFillTick = squad.NextHomeFillTick, Package = squad.Ai?.Current?.Id, Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi };
-        var platoon = new Platoon
-        {
-            Id = world.Platoons.NextId(),
-            Origin = site,
-            TemplateId = squad.TemplateId,
-            Faction = squad.Faction,
-            Key = 0,
-            Size = Math.Max(squad.SpawnSize, squad.Members.Count),
-            Position = at,
-            Money = squad.Money,
-            Package = stored.Package,
-            Stored = stored,
-            IntactFlag = squad.Ai?.Intact ?? true,
-            CanRegenerate = !squad.SlaveCreated,
-            SlaveCreated = squad.SlaveCreated,
-            State = PlatoonState.Loaded,
-            SquadId = squad.Id,
-            BaseTown = TownIdOf(_data.Sites[site]),
-        };
+        var platoon = LoadedPlatoon(world, squad, site, at, stored.Package, stored);
         squad.PlatoonId = platoon.Id;
         squad.Pinned = true;
         world.Platoons.Add(platoon);
         return true;
     }
+
+    /// <summary>
+    /// The one way to give a loaded squad that has none a platoon of its own (a town squad kept in the world as its town leaves, a homeless squad a
+    /// campaign drafts): homed at <paramref name="site"/>, at <paramref name="at"/>, running <paramref name="package"/>, with the squad's money, size
+    /// and intact flag; key 0, as it is never rolled anew. The caller links the squad and adds the platoon.
+    /// </summary>
+    Platoon LoadedPlatoon(World world, Squad squad, int site, Vector2 at, string? package, StoredSquad? stored) => new()
+    {
+        Id = world.Platoons.NextId(),
+        Origin = site,
+        TemplateId = squad.TemplateId,
+        Faction = squad.Faction,
+        Key = 0,
+        Size = Math.Max(squad.SpawnSize, squad.Members.Count),
+        Position = at,
+        Money = squad.Money,
+        Package = package,
+        Stored = stored,
+        IntactFlag = squad.Ai?.Intact ?? true,
+        CanRegenerate = !squad.SlaveCreated,
+        SlaveCreated = squad.SlaveCreated,
+        State = PlatoonState.Loaded,
+        SquadId = squad.Id,
+        BaseTown = TownIdOf(_data.Sites[site]),
+    };
 
     /// <summary>
     /// A wild site leaves the world: its squads are removed (the population makes them again).

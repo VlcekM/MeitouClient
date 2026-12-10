@@ -750,8 +750,8 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   queued something, so worlds without a campaign hash as before.
 - **Squads**: required men = int(`num forces` × `raidSizeMult`); the `special leader`'s platoon (or the template it leads, made near the
   faction's town), then the faction's homeless squads of the loaded sectors (`DraftHomeless`: intact, someone alive, of a `squads to use` template when the list
-  is set; each leaves its sector as a loaded platoon homed at the campaign's home town, engine stand-in, and goes back to its sector as it was when
-  the start is cancelled), then for the 4 own towns nearest the target their free roaming platoons (intact), then new unloaded stand-ins from
+  is set, squad id order; only once the start goes does each leave its sector, as a loaded platoon homed at the campaign's home town, engine
+  stand-in, and written so in a save; released while loaded, it is a homeless squad of the loaded sector it stands in again), then for the 4 own towns nearest the target their free roaming platoons (intact), then new unloaded stand-ins from
   `squads to use` within 700. Engine choices: a save's homeless platoons and a town's own squads (residents, bar squads) are not drafted. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
   Meitou (`KeepRoamers`) with its people, Faithful under the normal despawn.
 - **Phases** off screen as the original (0.8 × radius arrival, 4 / 12 / 1 h, the 20 % rule, 3 h removal); the leader travels to the target
