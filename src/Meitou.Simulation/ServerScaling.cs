@@ -6,6 +6,27 @@ namespace Meitou.Simulation;
 /// </summary>
 public sealed record ServerScaling
 {
+    #region Far cadence tiers
+
+    /// <summary>
+    /// Within this distance of a human player's led character a character is at least middle tier for the far cadence (the near tier is
+    /// <see cref="World.PlayerNearRadius"/> of one, or <see cref="World.NearRadius"/> of a seat's view); so is one inside a loaded town's radius.
+    /// </summary>
+    public float MidRadius { get; init; } = 4000;
+
+    /// <summary>
+    /// A middle tier character steps once in this many ticks (3: 10 Hz at the 30 Hz tick). 1 or less with <see cref="FarTicks"/> 1 or less turns the
+    /// tiers off: everyone steps every tick. At most 255.
+    /// </summary>
+    public int MidTicks { get; init; } = 3;
+
+    /// <summary>
+    /// A far tier character steps once in this many ticks (8: 3.75 Hz at the 30 Hz tick). At most 255.
+    /// </summary>
+    public int FarTicks { get; init; } = 8;
+
+    #endregion
+
     /// <summary>
     /// The settings a <c>--server</c> run takes.
     /// </summary>

@@ -97,7 +97,7 @@ Each tick, after the grid (serial, from the last tick's positions), every charac
 the character renderer's draw distance plus its reach margin of 2000 at each tick's start (`WorldSession.NearReach`), so every drawn character steps every
 tick: the NPC View Range of the install's `settings.cfg`, 3250 without one, then wherever its slider is moved; in a `--no-gpu` run, without a renderer, the reach it would have at that View Range. A
 gigantic race, drawn 7 times further, has its own radius, `World.GiganticNearRadius`, the draw distance times 7 plus the margin), a player character the player leads, or
-within `World.PlayerNearRadius` (1500) of one. A player squad the player does not lead (`Squad.Independent`) or a code mod put to sleep (`Squad.Dormant`)
+within `World.PlayerNearRadius` (1500) of one (the "within" tests are one lookup in a grid of the discs, `ProximityGrid`: cells as wide as the largest radius, a point checks its cell and the eight round it, so it answers exactly what a scan of every led character would, and a point with no disc near is turned away by one lookup). A player squad the player does not lead (`Squad.Independent`) or a code mod put to sleep (`Squad.Dormant`)
 counts as NPCs do; a sleeping one also gets no far step, so away from the camera and the led characters it stands still, and it asks for no zones round it. A far character steps once in `FarTickPeriod` ticks, on its slot's turn (`(Tick + slot) % period`), and its step covers the
 ticks since its last (`World.StepTicks`, at most the period), so one that crosses the boundary loses no time. `World.Steps(slot)` is honoured by the parallel
 per-character loops (AI think, movement think and move, combat body step, act and approach, first aid, body, animation), the ragdoll setup loop (a moving ragdoll steps
@@ -110,7 +110,7 @@ spread sweeps (AI think, aggro look, first aid, crime, captive, town duty, kidna
 cadence skipped the last publish's snapshot object again (`WorldPublish.Fresh`: a buffer fills only an object no other buffer of the ring shows, as the render
 thread may be reading it; a paused or loading publish fills everyone). Contract: `NearRadius` must cover the renderer's reach, else a drawn character moves at
 7.5 Hz. Known edge: a near fighter against a far one has an
-opponent that reacts up to the period late. **Observed** (headless flight probe, ~1,150 loaded, 470-590 skipped a tick): the publish 0.8-1.0 -> 0.6-0.7 ms a
+opponent that reacts up to the period late (not on a server: [Server scaling](#server-scaling) keeps both near). **Observed** (headless flight probe, ~1,150 loaded, 470-590 skipped a tick): the publish 0.8-1.0 -> 0.6-0.7 ms a
 tick; the spread sweeps unchanged (their cost is per tick: town duty's scan of every slot, first aid's treated list); the ragdoll system is 0.6-2.9 ms of the
 slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its setup 50-70 us a moving whole body). Numbers: [bench](bench.md) "character flights".
 
@@ -141,6 +141,21 @@ new queue answered all 60 (median 128 / 207 ms, p95 366 / 369 ms), with 3+1 thre
 characters ordered 800 away (the short lane itself flooded): short median 151 / 149 ms, p95 197 / 194 ms on FIFO, 112 / 110 and 153 / 154 on the new queue.
 The short orders were not starved on FIFO either (the short lane and its own thread already existed), so the gain there is small: the queue's effect is on the
 long and medium requests of the other seats.
+
+**Far cadence tiers** (`ServerScaling.MidRadius`, `MidTicks`, `FarTicks`; **Engine**, not in the original): with `Settings.Server` set the cadence runs without a
+`World.ViewPosition` and has three tiers instead of near and far (`WorldSettings.FarTickPeriod` is not read). **Near**, every tick: a led character of any human
+faction, anyone within `World.PlayerNearRadius` of one, anyone within `World.NearRadius` (`GiganticNearRadius` for a gigantic race) of a view, and anyone in a
+fight or fought (`CharacterCold.InCombat`, or a target in the combat system's state from the last tick, so a fighter and its opponent both step at full rate; a manned turret's gunner and its target count too).
+A view is `World.ViewPosition` and each seat's `PlayerSeat.ViewPosition` (set by the network layer, any thread; an input like `ViewPosition`: not hashed, not saved).
+**Middle**, once in `MidTicks` ticks (default 3, 10 Hz at the 30 Hz tick): within `MidRadius` (4000) of a led character, or inside the radius (`TownData.Radius`) of
+a loaded town (`SiteStatus.Loaded`). **Far**, once in `FarTicks` ticks (default 8, 3.75 Hz): everyone else. Tiers use the same machinery as the single player's
+cadence (`World.StepTicks`, `World.Turn`, the slot's turn `(Tick + slot) % period`), so every system that honours the far cadence honours the tiers; a step
+covers the ticks since the last, at most the longer period, so a character promoted from far to middle or near loses no time. A sleeping squad's member gets no turn as before.
+Periods of 1 or less in both turn the tiers off; the settings are at most 255 ticks. The zones are gathered once a tick (serial) from the last tick's state in
+`CadenceZones`. **Observed** (probe bench, 20 clan seats each in its own town, 6 threads, 600 ticks after 32, ~175 characters, shared machine): on average 77 near, 28 middle, 75 far.
+Ms a tick, tiers on against `MidTicks = FarTicks = 1`, back to back (every run): off 13.8, 13.1, 24.2, 23.0, 14.1, 14.7, 14.5 against on 12.7, 14.8, 22.7, 13.0, 12.6,
+12.7, 31.9, 16.2, 27.0, 13.1: within the noise, no gain measured at this size. A view on the fixture start (300 ticks, ~210 characters) turned 74 near, 22 middle, 72 far
+into 116, 14, 38: a seat's view is honoured. The default far period of 8 is twice the longest step the single player's cadence makes (4); the bench ran it without a fault.
 
 ## Threading
 

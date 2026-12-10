@@ -122,6 +122,7 @@ public sealed record WorldSettings
     /// The far cadence (docs/simulation.md "Far cadence", engine choice): a character far from the camera and from every player character steps once
     /// in this many ticks, its step covering the ticks since its last. 1 (the default, and headless worlds without a
     /// <see cref="World.ViewPosition"/>): everyone steps every tick.
+    /// Not read in a dedicated server's world, whose tiers are <see cref="ServerScaling"/>'s.
     /// </summary>
     public int FarTickPeriod { get; init; } = 1;
     /// <summary>
@@ -176,9 +177,13 @@ public sealed partial class World : IDisposable
     /// </summary>
     long[] _lastStep = [];
     /// <summary>
-    /// Where the player's characters are, for <see cref="NearPlayer"/>.
+    /// Who is near whom, for the cadence (<see cref="RefreshCadence"/>).
     /// </summary>
-    readonly List<System.Numerics.Vector3> _playerSpots = [];
+    readonly Cadence.CadenceZones _zones = new();
+    /// <summary>
+    /// The characters stepping each tick (near), every few ticks (middle) and every many (far) at the last <see cref="RefreshCadence"/>.
+    /// </summary>
+    readonly int[] _tierCounts = new int[3];
 
     /// <summary>
     /// Per system, built once when it is added: which parallel phases it implements and the delegates that run them (no closure per tick).
@@ -1116,6 +1121,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public const float PlayerNearRadius = 1500;
     /// <summary>
+    /// How many characters are near (step every tick), middle (every <see cref="ServerScaling.MidTicks"/> ticks) and far at the last tick's
+    /// cadence, in that order (all zero while it is off; the play bench's tier columns).
+    /// </summary>
+    public ReadOnlySpan<int> TierCounts => _tierCounts;
+    /// <summary>
     /// The characters skipped this tick by the far cadence (the play bench's <c>far</c> column).
     /// </summary>
     public int FarSkipped { get; private set; }
@@ -1125,7 +1135,8 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool Steps(int slot) => StepTicks(slot) != 0;
     /// <summary>
-    /// The ticks a stepping slot's step covers this tick (1 for a near character; up to <see cref="WorldSettings.FarTickPeriod"/> for a far one), 0
+    /// The ticks a stepping slot's step covers this tick (1 for a near character; up to <see cref="WorldSettings.FarTickPeriod"/> for a far one, a
+    /// server's <see cref="ServerScaling.MidTicks"/> or <see cref="ServerScaling.FarTicks"/> for a middle or far one), 0
     /// when skipped. A slot the tick has not seen yet (outside a tick) steps.
     /// </summary>
     public int StepTicks(int slot) => slot < _stepTicks.Length ? _stepTicks[slot] : 1;
@@ -1716,38 +1727,49 @@ public sealed partial class World : IDisposable
     /// The far cadence (docs/simulation.md "Far cadence"): a character near the camera (<see cref="NearRadius"/> of <see cref="ViewPosition"/>), a
     /// player character or anyone within <see cref="PlayerNearRadius"/> of one steps every tick; the rest step once in
     /// <see cref="WorldSettings.FarTickPeriod"/> ticks, spread by slot, each step covering the ticks since the last (so a character crossing the
-    /// boundary loses no time). Serial, from the last tick's positions.
+    /// boundary loses no time). A dedicated server's world has the three tiers of <see cref="ServerScaling"/> instead. Serial, from the last tick's
+    /// positions.
     /// </summary>
     void RefreshCadence()
     {
-        var table = Characters;
-        int n = table.HighWater, period = Settings.FarTickPeriod;
+        int n = Characters.HighWater;
+        GrowCadence(n);
 
-        if (_stepTicks.Length < n)
-        {
-            int size = Math.Max(n, _stepTicks.Length * 2);
-            int was = _stepTicks.Length;
-            Array.Resize(ref _stepTicks, size);
-            Array.Resize(ref _lastStep, size);
-            _stepTicks.AsSpan(was).Fill(1);
-        }
-
-        if (period <= 1 || ViewPosition is not { } eye)
+        if (!_zones.Active(this))
         {
             if (FarSkipped > 0) _stepTicks.AsSpan(0, n).Fill(1);
 
             FarSkipped = 0;
+            _tierCounts.AsSpan().Clear();
             return;
         }
 
-        // Only the characters the player leads keep themselves and their neighbours at full rate; a squad the player does not lead or a code mod
-        // put to sleep is stepped as NPCs are (Squad.Independent, Squad.Dormant).
-        var prev = table.Previous;
-        _playerSpots.Clear();
-        for (int i = 0; i < n; i++)
-            if (prev[i].Alive && table.Cold(i) is { IsPlayer: true } led && Led(led)) _playerSpots.Add(prev[i].Position);
+        _zones.Gather(this);
+        _tierCounts.AsSpan().Clear();
+        FarSkipped = StepCadence(n);
+    }
 
-        float near2 = NearRadius * NearRadius, giant2 = GiganticNearRadius * GiganticNearRadius;
+    /// <summary>
+    /// Makes the cadence's per-slot arrays hold <paramref name="n"/> slots; a new slot steps.
+    /// </summary>
+    void GrowCadence(int n)
+    {
+        if (_stepTicks.Length >= n) return;
+
+        int size = Math.Max(n, _stepTicks.Length * 2);
+        int was = _stepTicks.Length;
+        Array.Resize(ref _stepTicks, size);
+        Array.Resize(ref _lastStep, size);
+        _stepTicks.AsSpan(was).Fill(1);
+    }
+
+    /// <summary>
+    /// Sets each slot's step for this tick from its period (<see cref="Cadence.CadenceZones.PeriodOf"/>); returns how many are skipped.
+    /// </summary>
+    int StepCadence(int n)
+    {
+        var table = Characters;
+        var prev = table.Previous;
         int skipped = 0;
 
         for (int i = 0; i < n; i++)
@@ -1759,44 +1781,35 @@ public sealed partial class World : IDisposable
                 continue;
             }
 
-            // A sleeping squad's member gets no far tick: it stands still away from the camera and the led characters.
-            var at = prev[i].Position;
             var cold = table.Cold(i);
-            bool farTick = (Tick + i) % period == 0 && !(cold is { IsPlayer: true } && Squads.IsDormant(cold.SquadId));
-            bool led = cold is { IsPlayer: true } && Led(cold);
-            bool near = farTick || System.Numerics.Vector3.DistanceSquared(at, eye) <= (cold?.Race is { Gigantic: true } ? giant2 : near2) || led
-                || NearPlayer(at);
+            var tier = _zones.TierOf(i, prev[i].Position, cold, this);
+            _tierCounts[(int)tier]++;
 
-            if (!near)
+            if (!TakesTurn(i, _zones.PeriodOf(tier), cold))
             {
                 _stepTicks[i] = 0;
                 skipped++;
                 continue;
             }
 
-            _stepTicks[i] = (byte)Math.Clamp(Tick - _lastStep[i], 1, period);
+            _stepTicks[i] = (byte)Math.Clamp(Tick - _lastStep[i], 1, _zones.LongestPeriod);
             _lastStep[i] = Tick;
         }
 
-        FarSkipped = skipped;
+        return skipped;
     }
+
+    /// <summary>
+    /// Whether the slot steps this tick at <paramref name="period"/>: every tick when near, else on its slot's turn. A sleeping squad's member gets
+    /// no turn: it stands still away from the camera and the led characters.
+    /// </summary>
+    bool TakesTurn(int slot, int period, CharacterCold? cold) =>
+        period <= 1 || (Tick + slot) % period == 0 && !(cold is { IsPlayer: true } && Squads.IsDormant(cold.SquadId));
 
     /// <summary>
     /// Whether a player character is one the player leads for the cadence: not in a squad the player does not lead or one put to sleep.
     /// </summary>
-    bool Led(CharacterCold cold) => Squads.Find(cold.SquadId) is not ({ Independent: true } or { Dormant: true });
-
-    /// <summary>
-    /// Whether <paramref name="at"/> is within <see cref="PlayerNearRadius"/> of a player character the player leads.
-    /// </summary>
-    bool NearPlayer(System.Numerics.Vector3 at)
-    {
-        const float r2 = PlayerNearRadius * PlayerNearRadius;
-        foreach (var p in _playerSpots)
-            if (System.Numerics.Vector3.DistanceSquared(at, p) <= r2) return true;
-
-        return false;
-    }
+    internal bool Led(CharacterCold cold) => Squads.Find(cold.SquadId) is not ({ Independent: true } or { Dormant: true });
 
     /// <summary>
     /// Splits the slots into partitions: as many as the buffers allow, each of at least <see cref="WorldSettings.MinPartitionSize"/>.

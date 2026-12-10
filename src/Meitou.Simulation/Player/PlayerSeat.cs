@@ -57,6 +57,11 @@ public sealed class PlayerSeat
     IReadOnlyList<string> _shownMachines = [];
 
     /// <summary>
+    /// <see cref="ViewPosition"/>, replaced whole, read and written atomically.
+    /// </summary>
+    SeatView? _view;
+
+    /// <summary>
     /// The selected characters, in the order they were selected.
     /// </summary>
     public List<CharacterId> Selection { get; } = [];
@@ -83,6 +88,22 @@ public sealed class PlayerSeat
     /// (<see cref="SquadManagement"/>).
     /// </summary>
     public int Squad { get; set; } = -1;
+
+    /// <summary>
+    /// Where the seat's player looks (null: nowhere known, as with no camera): on a dedicated server, within <see cref="World.NearRadius"/> of it
+    /// characters step every tick (docs/simulation.md "Server scaling"). Set by the server's network layer, not by a command (any thread). An input like
+    /// <see cref="World.ViewPosition"/>: not hashed and not saved.
+    /// </summary>
+    public System.Numerics.Vector3? ViewPosition
+    {
+        get => Volatile.Read(ref _view)?.At;
+        set => Volatile.Write(ref _view, value is { } at ? new SeatView(at) : null);
+    }
+
+    /// <summary>
+    /// A view position as one object, so a reader never sees half of a new one.
+    /// </summary>
+    sealed record SeatView(System.Numerics.Vector3 At);
 
     /// <summary>
     /// The character of another faction the HUD shows (<see cref="InspectCommand"/>), or <see cref="CharacterId.None"/>. Display only: not hashed and
