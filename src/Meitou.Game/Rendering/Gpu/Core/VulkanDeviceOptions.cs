@@ -73,6 +73,11 @@ public sealed class VulkanDeviceOptions
     public string? PipelineCachePath { get; set; }
 
     /// <summary>
+    /// The folder of the pipeline fault guard's files (<see cref="PipelineFaultGuard"/>); null guards nothing (the tests' devices).
+    /// </summary>
+    public string? PipelineFaultFolder { get; set; }
+
+    /// <summary>
     /// Creates the window surface from the instance (null = headless, no swapchain extension). The device owns the surface afterwards
     /// (<see cref="VulkanDevice.Surface"/>) and destroys it on dispose. The windowing library's required instance extensions go in
     /// <see cref="InstanceExtensions"/>.

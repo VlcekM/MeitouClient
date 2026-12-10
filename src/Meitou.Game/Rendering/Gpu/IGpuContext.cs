@@ -297,6 +297,13 @@ public interface IGpuContext
     bool IsIntegrated { get; }
 
     /// <summary>
+    /// Guards the pipelines of the program named <paramref name="program"/> against a driver fault and returns how making them went in earlier
+    /// runs on this device and driver (Vulkan's <see cref="PipelineFaultGuard"/>, #2142); elsewhere nothing is guarded and every program counts
+    /// as made.
+    /// </summary>
+    PipelineRecord GuardPipelines(string program) => PipelineRecord.Made;
+
+    /// <summary>
     /// The upscaler's texture LOD bias: added to the mip level of every mipmapped fetch.
     /// </summary>
     float LodBias { get; set; }

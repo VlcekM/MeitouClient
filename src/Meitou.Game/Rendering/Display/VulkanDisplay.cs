@@ -88,6 +88,7 @@ public sealed unsafe class VulkanDisplay : IDisposable
             SyncValidation = sync,
             GpuValidation = gpu,
             PipelineCachePath = PipelineCacheFile(),
+            PipelineFaultFolder = PipelineFaultFolder(),
             TriangleMeasurements = TriangleMeasurements,
             RayTracing = RayTracing,
             Gpu = Gpu,
@@ -393,6 +394,16 @@ public sealed unsafe class VulkanDisplay : IDisposable
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// <see cref="Data.World.LoadCaches.Root"/>, where the pipeline fault guard keeps its files (#2142), also with <c>--no-load-cache</c>; null when
+    /// it is not a full path.
+    /// </summary>
+    static string? PipelineFaultFolder()
+    {
+        var dir = Data.World.LoadCaches.Root;
+        return Path.IsPathRooted(dir) ? dir : null;
     }
 
     #endregion

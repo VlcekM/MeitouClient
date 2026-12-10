@@ -82,6 +82,26 @@ public sealed unsafe class SkyRenderer : IDisposable
     SkyProg? _skyHighClouds;
 
     /// <summary>
+    /// The cut-down copies of the physical sky whose pipelines are made before its first one on a new device or driver (#2142).
+    /// </summary>
+    readonly SkyPipelineProbes _probes;
+
+    /// <summary>
+    /// The driver faulted making the physical sky's pipeline (or a probe's) in an earlier run on this device and driver: the simple sky is drawn.
+    /// </summary>
+    readonly bool _physicalFaulted;
+
+    /// <summary>
+    /// The driver faulted making the high clouds' sky pipeline in an earlier run: the physical sky is drawn without them.
+    /// </summary>
+    readonly bool _highCloudsFaulted;
+
+    /// <summary>
+    /// The probes are made before the physical sky's first pipeline: it was never made on this device and driver.
+    /// </summary>
+    bool _probesDue;
+
+    /// <summary>
     /// The sky's textures and the game's lighting textures.
     /// </summary>
     readonly SkyTextures _textures;
@@ -411,17 +431,24 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// SkyX's skydome per pixel (HDR) without the optional high clouds: the scattered light, its night glow and starfield, the clouds and planets;
     /// no sun disc (the game's sun is the Mie lobe).
     /// </summary>
-    static readonly string SkyFragment = BuildSkyFragment(highClouds: false);
+    static readonly string SkyFragment = BuildSkyFragment(highClouds: false, SkyParts.All);
 
     /// <summary>
     /// SkyX's skydome per pixel (HDR) with <see cref="HighClouds"/> included.
     /// </summary>
-    static readonly string SkyHighCloudsFragment = BuildSkyFragment(highClouds: true);
+    static readonly string SkyHighCloudsFragment = BuildSkyFragment(highClouds: true, SkyParts.All);
 
     /// <summary>
-    /// Builds the physical sky's fragment GLSL, optionally including <see cref="HighClouds.Functions"/>.
+    /// The physical sky's fragment GLSL with only <paramref name="parts"/> of it (the probes of <see cref="SkyPipelineProbes"/>; the sky has all).
     /// </summary>
-    static string BuildSkyFragment(bool highClouds) => "#version 330 core\n" + DepthConvention.Glsl + AtmosphereShaders.Functions + StarShader + $$"""
+    internal static string PartialSkyFragment(SkyParts parts) => BuildSkyFragment(highClouds: false, parts);
+
+    /// <summary>
+    /// Builds the physical sky's fragment GLSL with <paramref name="parts"/>, optionally including <see cref="HighClouds.Functions"/>: a part
+    /// left out is a <c>SKY_NO_</c> define that drops its code.
+    /// </summary>
+    static string BuildSkyFragment(bool highClouds, SkyParts parts) => "#version 330 core\n" + PartDefines(parts) + DepthConvention.Glsl
+        + AtmosphereShaders.Functions + (parts.HasFlag(SkyParts.Stars) ? StarShader : "") + $$"""
 
         in vec2 vNdc;
         out vec4 fragColour;
@@ -439,6 +466,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         uniform sampler2D uStars, uPlanet0, uPlanet1, uClouds, uCloudsNormal, uCloudsTile, uCloudsSmooth, uCloudsTileSmooth;   // the last two: the Meitou clouds' smoothed copies (MeitouClouds.SmoothRed)
         uniform sampler2D uVolumeImage;
         uniform vec4 uHas;             // stars, planet 0, cloud textures (all three), planet 1 present
+        #ifndef SKY_NO_PLANETS
         // moon.hlsl: planet01.mesh's texture lit by the real sun direction, plus the skydome's Rayleigh colour towards it (no Mie, no night glow), opaque.
         // The sphere is hit analytically; its object normal (the mesh turns about y) gives the mesh's UV sphere coordinate. rgba: colour and coverage.
         vec4 planet(vec3 dir, vec4 body, float cs, float sn, sampler2D tex)
@@ -465,13 +493,14 @@ public sealed unsafe class SkyRenderer : IDisposable
             // uSkyExtra.x: a presentation-only fill from the viewer's side (PlanetFill), so the face away from the sun shows too; 0 in play.
             return vec4(albedo * (clamp(dot(n, uAtmoSun.xyz), 0.0, 1.0) + uSkyExtra.x * clamp(-dot(n, dir), 0.0, 1.0)) + scatter, cover);
         }
+        #endif
         // The cloud layer's density and tile: the game's textures, or with the Meitou clouds their smoothed copies (MeitouClouds.SmoothRed: the BC1 blocks' steps
         // showed as grain and contour bands once the clouds were lit). The condition is on a uniform, so the derivatives stay defined.
         float cloudsRed(vec2 uv) { if (uCloudMeitou.x > 0.5) return texture(uCloudsSmooth, uv).r; return texture(uClouds, uv).r; }
         float cloudsTileRed(vec2 uv) { if (uCloudMeitou.x > 0.5) return texture(uCloudsTileSmooth, uv).r; return texture(uCloudsTile, uv).r; }
         vec3 cloudsNormal(vec2 uv) { return texture(uCloudsNormal, uv).rgb; }
         float cloudsSmooth(vec2 uv) { return texture(uCloudsSmooth, uv).r; }
-        {{CloudLayerShaders.Dome}}
+        {{(parts.HasFlag(SkyParts.CloudLayer) ? CloudLayerShaders.Dome : "")}}
         {{(highClouds ? HighClouds.Functions : "")}}
         void main()
         {
@@ -489,6 +518,7 @@ public sealed unsafe class SkyRenderer : IDisposable
             // The Meitou stars (uStarsMeitou.x: 1) replace that texture with the procedural sky of the celestial sphere (docs/formats/sky.md "Meitou night sky"): the
             // direction turned into celestial coordinates, its cube face position and the map from face units to pixels (all with derivatives, so outside the
             // non-uniform branches; these conditions are on uniforms), then the point stars, dimmed and reddened by the air.
+            #ifndef SKY_NO_STARS
             vec3 stars = vec3(0.0);
             bool computeStars = uStarsMeitou.x > 0.5;
             int starFaceIndex = 0;
@@ -525,9 +555,11 @@ public sealed unsafe class SkyRenderer : IDisposable
                 }
                 col += night * aboveHorizon * stars * (0.35 + clamp(-uAtmoSun.y * 0.45, 0.0, 1.0)) * 2.0;
             }
+            #endif
             // Meitou night air (docs/formats/sky.md "Night air"): a planet is far beyond the air, so it is seen through it: its light is hidden by the veil (more towards the
             // horizon) and the air's own glow shows over it, the same colour the sky beside it has (atmoSky), so the dark side of a planet is not a black hole in the glow
             // and its foot fades into the horizon haze as far land does. Both are exactly 0 in Faithful and by day (uAtmoNight.a = 0).
+            #ifndef SKY_NO_PLANETS
             vec3 airDir = vec3(dir.x, max(dir.y, 0.0), dir.z);
             float veil = atmoNightVeil(airDir);
             vec3 air = atmoNightAir(normalize(airDir)) * uAtmoTint;
@@ -543,10 +575,12 @@ public sealed unsafe class SkyRenderer : IDisposable
                 vec4 p = planet(dir, uPlanetBody1, uPlanetSpin.z, uPlanetSpin.w, uPlanet1);
                 col = mix(col, p.rgb * (1.0 - veil) + air, p.a);
             }
+            #endif
             // The Meitou high clouds (HighClouds), under the cloud layer below.
             {{(highClouds ? "col = highClouds(dir, col, skyBehind, uCloudKey.rgb, uCloudKeyDir.xyz, uCloudAmbient.rgb);" : "")}}
             // Clouds: SkyX's cloud layer on the dome (SkyX_Clouds.hlsl, docs/formats/clouds.md), after the sky, the stars and the planets;
             // alpha-blended over them in HDR. The dome direction below the horizon is evaluated at a hair above it (alpha is then the horizon value).
+            #ifndef SKY_NO_CLOUD_VOLUME
             if (uCloudMeitou.x > 1.5)
             {
                 vec4 cloud = texture(uVolumeImage, vNdc * 0.5 + 0.5);
@@ -555,17 +589,36 @@ public sealed unsafe class SkyRenderer : IDisposable
                 // a finite volume misses shallow rays, which otherwise exposes a crisp seam at hazed mountains (AtmosphereShaders atmoCloudHorizon).
                 col = atmoCloudHorizon(col, dir, uSkyExtra.y);
             }
-            else if (uHas.z > 0.5 && uSkyExtra.y > 0.0)
+            #endif
+            #if !defined(SKY_NO_CLOUD_VOLUME) && !defined(SKY_NO_CLOUD_LAYER)
+            else
+            #endif
+            #ifndef SKY_NO_CLOUD_LAYER
+            if (uHas.z > 0.5 && uSkyExtra.y > 0.0)
             {
                 // The layer (CloudLayerShaders, the source the puddles' reflection shares).
                 vec4 layer = skyCloudLayer(dir, skyBehind);
                 col = mix(col, layer.rgb, layer.a);
             }
+            #endif
             // The game's fog pass over the sky (AtmosphereShaders atmoSkyFog).
             col = atmoSkyFog(col);
             fragColour = vec4(col, 1.0);
         }
         """;
+
+    /// <summary>
+    /// The <c>SKY_NO_</c> defines of the parts left out of <paramref name="parts"/>.
+    /// </summary>
+    static string PartDefines(SkyParts parts)
+    {
+        var defines = new System.Text.StringBuilder();
+        if (!parts.HasFlag(SkyParts.Stars)) defines.Append("#define SKY_NO_STARS\n");
+        if (!parts.HasFlag(SkyParts.Planets)) defines.Append("#define SKY_NO_PLANETS\n");
+        if (!parts.HasFlag(SkyParts.CloudLayer)) defines.Append("#define SKY_NO_CLOUD_LAYER\n");
+        if (!parts.HasFlag(SkyParts.CloudVolume)) defines.Append("#define SKY_NO_CLOUD_VOLUME\n");
+        return defines.ToString();
+    }
 
     /// <summary>
     /// A float as a GLSL literal (invariant culture, always with a decimal point).
@@ -595,6 +648,11 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// The game's sky and light (default) or the old simple colour model.
     /// </summary>
     public bool Physical { get; set; } = true;
+
+    /// <summary>
+    /// The physical sky is drawn: <see cref="Physical"/>, unless the driver faulted making its pipeline before (the simple sky then).
+    /// </summary>
+    bool PhysicalDrawn => Physical && !_physicalFaulted;
 
     /// <summary>
     /// Haze: Kenshi's own (default, docs/formats/sky.md "Haze") or the physical integral over SkyX's air.
@@ -1005,6 +1063,8 @@ public sealed unsafe class SkyRenderer : IDisposable
         Clouds = new SkyClouds(gpu);
         _simple = new SkyProg(gpu, Vertex, SimpleFragment, "sky simple");
         _sky = new SkyProg(gpu, Vertex, SkyFragment, "sky");
+        _probes = new SkyPipelineProbes(gpu, Vertex);
+        (_physicalFaulted, _highCloudsFaulted, _probesDue) = GuardPipelines(gpu, _probes);
         _skyTimer = new PassTimer(gpu);
         // MEITOU_FORCE_INTEGRATED=1 (VulkanDevice.IsIntegrated) shows the integrated GPU's star layers on any card.
         if (gpu.IsIntegrated) StarLayers = StarField.IntegratedLayers;
@@ -1012,6 +1072,22 @@ public sealed unsafe class SkyRenderer : IDisposable
         Active = this;
         PublishGlobals();
         ShadowsOffGlobals.Publish(gpu);
+    }
+
+    /// <summary>
+    /// Guards the physical sky's pipelines and its probes' against a driver fault (<see cref="IGpuContext.GuardPipelines"/>, #2142): whether making
+    /// the sky's (or a probe's) or the high clouds' faulted in an earlier run on this device and driver, and whether the probes are due.
+    /// </summary>
+    static (bool Physical, bool HighClouds, bool ProbesDue) GuardPipelines(IGpuContext gpu, SkyPipelineProbes probes)
+    {
+        var sky = gpu.GuardPipelines("sky");
+        bool physical = probes.AnyFaulted() | sky == PipelineRecord.Faulted;
+        bool highClouds = gpu.GuardPipelines("sky high clouds") == PipelineRecord.Faulted;
+        const string simpleSky = "sky       the simple sky: the driver faulted making the physical sky's pipeline in an earlier run "
+            + "on this device and driver";
+        if (physical) Console.WriteLine(simpleSky);
+
+        return (physical, highClouds, sky == PipelineRecord.Unknown && !physical);
     }
 
     /// <summary>
@@ -1345,9 +1421,9 @@ public sealed unsafe class SkyRenderer : IDisposable
         if (!Matrix4x4.Invert(viewProjection, out var inverse)) return;
         Poll();   // a timestamp pair is readable only for a few frames after its own (the arena's ring), so collect them as they come
         _skyTimer.Begin();
-        var program = !Physical || !_state.Valid
+        var program = !PhysicalDrawn || !_state.Valid
             ? _simple
-            : HighClouds.Enabled
+            : HighClouds.Enabled && !_highCloudsFaulted
                 ? (_skyHighClouds ??= new SkyProg(Gpu, Vertex, SkyHighCloudsFragment, "sky high clouds"))
                 : _sky;
         Prepare(program, inverse, colours);
@@ -1385,10 +1461,20 @@ public sealed unsafe class SkyRenderer : IDisposable
         cmd.SetRaster(drawState.Cull, drawState.Front);
         cmd.SetDepth(drawState.DepthTest, drawState.DepthWrite, drawState.Compare);
         cmd.SetDepthBias(drawState.BiasEnable, drawState.BiasConstant, drawState.BiasSlope);
+        if (program != _simple && _probesDue) RunProbes(drawState, targets.Formats);
         cmd.BindPipeline(program.Segment.Get(drawState, targets.Formats, null));
         program.P.Flush(cmd);
         cmd.Draw(3);
         Gpu.EndGuest(cmd);
+    }
+
+    /// <summary>
+    /// Makes the probes' pipelines for the physical sky's state and targets, once.
+    /// </summary>
+    void RunProbes(DrawState state, AttachmentFormats formats)
+    {
+        _probesDue = false;
+        _probes.Run(state, formats);
     }
 
     /// <summary>
@@ -1429,7 +1515,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// <summary>
     /// Whether the volume is drawn this frame: the Meitou clouds on the game's sky with a state, and clouds to show (or the warm-up).
     /// </summary>
-    bool VolumeEnabled => LitClouds && Physical && _state.Valid && (CloudDensity > 0 || Clouds.Warm);
+    bool VolumeEnabled => LitClouds && PhysicalDrawn && _state.Valid && (CloudDensity > 0 || Clouds.Warm);
 
     /// <summary>
     /// Whether the land is shaded by the volume's shadow map this frame (else by the flat layer's, or not at all).
@@ -1442,7 +1528,7 @@ public sealed unsafe class SkyRenderer : IDisposable
     /// as the sky pass's <c>uHas.z</c> and <c>uSkyExtra.y</c>), 0 none.
     /// </summary>
     float DomeClouds =>
-        !Physical || !_state.Valid ? 0
+        !PhysicalDrawn || !_state.Valid ? 0
         : LitClouds && !Clouds.VolumeImage.IsNull ? 2
         : _textures.HasCloudLayer && CloudDensity > 0 ? 1
         : 0;
@@ -1485,7 +1571,7 @@ public sealed unsafe class SkyRenderer : IDisposable
         Clouds.BeginView(reflection);
         // Made with the first frame that could show it (under the loading cover), not when the weather first brings clouds: its noise atlas and three
         // programs held that frame ~30 ms (docs/bench.md "Play benchmark").
-        if (LitClouds && Physical && _state.Valid) Clouds.EnsureVolume();
+        if (LitClouds && PhysicalDrawn && _state.Valid) Clouds.EnsureVolume();
         if (!VolumeEnabled)
         {
             Clouds.Invalidate();

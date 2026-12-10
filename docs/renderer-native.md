@@ -35,7 +35,12 @@ textures stay local, and resizable BAR is not used for uploads. **Observed** in 
 13 character textures, versus 889 MB and zero before.
 PipelineLibrary caches explicit descriptions and records late creation (LatePipelines). Before it makes one it writes a `pipeline` line to
 log.txt (name, program, model, target formats, samples, vertex inputs, topology, blend and raster state; `compute` for a compute one): a driver
-that faults in the call ends the game with nothing thrown, so the last line names the pipeline (#2142). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
+that faults in the call ends the game with nothing thrown, so the last line names the pipeline (#2142). A renderer with a fallback guards its
+program (`IGpuContext.GuardPipelines`, `PipelineFaultGuard`): while one of its pipelines is made, `pipeline-making.txt` in the data folder names
+the device, driver and program; the next start that finds it logs it, records the program as faulted for that device and driver in
+`pipeline-faults.txt` (a made one is recorded as made, once) and the renderer does without it. Deleting `pipeline-faults.txt` tries again; a
+new driver version starts clean. Only the game's device guards (tests' devices do not); Metal guards nothing (every program counts as
+made). `Prepare` has no caller: the loading warm-up draws what makes them, with the reflection (water in view or not) and cloud passes forced on and the portraits requested though the interface is hidden; parts a view may not draw (the terrain resolve's, the see-through items', the build menu's icons) make theirs at the first frame ([bench](bench.md) "Play benchmark").
 CommandList records bindings/draw/dispatch/transfer/dynamic rendering, preserving host pass order.
 
 Lost device: submissions, fence waits, acquire and present go through `VulkanDevice.Check`, which writes `DeviceFault`'s report to the log once
