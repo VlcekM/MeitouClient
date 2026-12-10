@@ -68,13 +68,12 @@ side is untested on a Mac, the `-p:MeitouMetal=true` build passes).
   it by its end (0.6 D), its transmittance exactly `1 - ramp`; the weather's is the game's ease reaching `fogColour.a` at `1 / fogDensity` (the fog is a veil of that
   cover, the haze alone the rest). Rayleigh air (sea-level extinction 5.5e-7, 1.29e-6, 3.15e-6 per unit, scale height 84000 units) rides along. Per ray, four
   Gauss-Legendre nodes a piece (at most three pieces), closed-form ends.
-- **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`), its own glow (g 0.98); `rays` (8, reach 500, g 0.98) add its
-  sunlight on top as a look. Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
+- **Near dust.** From the eye to the ramp's start a thin dust with the haze's density there times 2 (`near`), its own glow (g 0.88). Unshadowed `volRays` (g 0.98, reach 500) is omitted so the sun never shines through occluding ridges or clouds (shadowed sun shafts are drawn by `LightShaftShaders`). Sun glow: Henyey-Greenstein g 0.92 through the column's own shadow (scale height 5000), the sun's irradiance `pi * 2 * sunColour * w`
   times the disc's share above the horizon.
 - **Colour.** The sky light is solved per direction so the medium has the game's fog colour K (`hazeTarget` at D along the ray, the horizon ray below the horizon,
   mixed with `horizonClouds`) at D, the glow capped to fit under K with one factor; the weather branch is solved so the mix is K eased into the weather colour. So the far
-  colour is the game's and only the shape and the glow differ.
-- **Not ported.** The traced sun-share (shafts), the storm's clumps, the lamps' shafts, the sky pixels (SkyX's dome already draws the air; the near dust's glow over the sky is not drawn),
+  colour is the game's and only the shape and the glow differ. `atmoSkyVolume` blends the sky into the same horizon medium without unshadowed rays.
+- **Not ported.** The traced sun-share (`volRays`, handled by `LightShaftShaders` instead), the storm's clumps, the lamps' shafts,
   the water-plane distance rules. The haze strength (`uAtmoAltitude.y`, Meitou 0.93, KN 1) scales the ramp as before.
 - **Cost (Observed).** 2560 x 1440, `--fps-limit 0`, Howler Maze at 9:35, Meitou High-like settings, `gpu-times 400`, alternated off/on five times each after the GPU clocks settled:
   7.39 / 7.35 / 7.36 / 7.40 / 7.32 / 7.28 / 7.35 / 7.39 / 7.39 / 7.29 ms total; no cost above the noise (about 0.1 ms).

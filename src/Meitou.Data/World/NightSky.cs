@@ -117,11 +117,11 @@ public sealed record SkyPlanet(string Material, string Texture, Vector3 Directio
 public static class Planetshine
 {
     /// <summary>
-    /// Below <see cref="FullBelow"/> the planet reaches full night strength; above <see cref="NoneAbove"/> it adds nothing; smoothstep between,
-    /// so the sun-to-planet handoff happens smoothly in deep twilight while the light is dim (<c>sunY ≈ −0.08..−0.093</c>), and full moon shadows
-    /// come in once the sun is past −8°.
+    /// Below <see cref="FullBelow"/> the planet reaches full night strength; above <see cref="NoneAbove"/> it adds nothing; smoothstep between.
+    /// <see cref="NoneAbove"/> sits below where <see cref="KenshiLighting.Daylight"/> reaches zero (<c>−0.0926</c>), so sunset/sunrise light fades
+    /// out along the sun's own direction before moonlight fades in along the planet's, with no fast-spinning shadows during twilight.
     /// </summary>
-    public const float FullBelow = -0.15f, NoneAbove = -0.045f;
+    public const float FullBelow = -0.17f, NoneAbove = -0.095f;
 
     /// <summary>
     /// The mean albedo (grey) assumed when the planet's texture is missing: Unknown, a plausible rocky world.
@@ -136,15 +136,14 @@ public static class Planetshine
     /// <summary>
     /// Minimum effective phase of the big planet at night: because the planet is fixed at (1, 0.3, −1) while Kenshi's 54° latitude sweeps the sun
     /// through −Z behind it from 01:00 to 05:00, a pure Lambert phase drops to 0.004–0.13 and erases moon shadows for most of the night. Blending
-    /// from this floor keeps the dusk gibbous brightest while preserving visible moon shadows across the whole night.
+    /// from this floor keeps moon shadows visible across the whole night without over-brightening midnight hills against the dark sky.
     /// </summary>
-    public const float MinPhase = 0.50f;
+    public const float MinPhase = 0.28f;
 
     /// <summary>
-    /// Direct moonlight gain over the physical ratio so moonlit ground stands clearly above night ambient despite the planet's low 12° elevation
-    /// (<c>N·L ≈ 0.21</c>).
+    /// Direct moonlight gain over the physical ratio (1 keeps midnight natural while <see cref="MinPhase"/> preserves late-night moon shadows).
     /// </summary>
-    public const float DirectGain = 1.65f;
+    public const float DirectGain = 1.0f;
 
     /// <summary>
     /// The phase angle in radians: at the planet, between the directions to the sun and to the observer. Both are far away, so the sun's direction
