@@ -880,6 +880,9 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var table = world.Characters;
         if (town.IsNone || code == CrimeCode.None || table.Cold(target) is not { } t) return;
+
+        // A nest keeps no alarms: its alarm manager is null (TownBase::getAlarmMgr FUN_140951170) and every caller raises nothing then.
+        if (town.Nest > 0) return;
         if (t.IsPlayer && world.GameHours - _lastAlarmHours >= AlarmPostSeconds / World.SecondsPerGameHour)
         {
             _lastAlarmHours = world.GameHours;

@@ -3281,25 +3281,15 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// The alarm an investigator answers: the nearest in reach of the town it stands in (<see cref="Crime.CrimeSystem.StandingTown(World, int)"/>),
-    /// for goal 210 only its own faction's (<see cref="Crime.CrimeSystem.AlarmFor"/>). The town is worked out only with an alarm in reach.
+    /// for goal 210 only its own faction's (<see cref="Crime.CrimeSystem.AlarmFor"/>). The town is worked out only with an alarm in reach. A guard
+    /// (<c>Task_InvestigateAlarms</c> <c>FUN_140354260</c>) and a sleeper (<c>FUN_1405a0b50</c>) both read their own status town's alarms.
     /// </summary>
     internal Crime.TownAlarm? AlarmOf(World world, int slot, TaskType type)
     {
         var at = world.Characters.Previous[slot].Position;
-        if (Crimes is not { } crimes || !crimes.AnyAlarmNear(at)) return null;
+        if (Crimes is not { } crimes || !crimes.AnyAlarmNear(at) || world.Characters.Cold(slot) is not { } cold) return null;
 
-        return AlarmOf(world, slot, type, Crime.CrimeSystem.StandingTown(world, slot, at));
-    }
-
-    /// <summary>
-    /// The alarm of <paramref name="town"/> a character in <paramref name="slot"/> answers (<see cref="AlarmOf(World, int, TaskType)"/> with the
-    /// town given).
-    /// </summary>
-    Crime.TownAlarm? AlarmOf(World world, int slot, TaskType type, CampaignTown town)
-    {
-        if (Crimes is not { Alarms.Count: > 0 } crimes || world.Characters.Cold(slot) is not { } cold) return null;
-
-        var at = world.Characters.Previous[slot].Position;
+        var town = Crime.CrimeSystem.StandingTown(world, slot, at);
         int faction = type == TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1;
         return crimes.AlarmFor(town, at, faction, Crime.CrimeSystem.FloorOf(world, slot, at), world.Sight.LocationOf(slot), world);
     }
