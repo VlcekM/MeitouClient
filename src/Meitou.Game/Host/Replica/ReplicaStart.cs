@@ -109,13 +109,20 @@ static class ReplicaStart
     /// </summary>
     static void PlaceScene(ReplicaConnection connection, WorldOptions world)
     {
-        var snapshot = connection.Latest!.Current;
-        var squad = snapshot.PlayerSquads.FirstOrDefault(s => s.Id == snapshot.ActiveSquad) ?? snapshot.PlayerSquads.FirstOrDefault();
-        var wanted = squad is null ? [] : squad.Members.Prepend(squad.Leader).ToList();
-        var lead = wanted.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).FirstOrDefault(c => c is not null)
-            ?? snapshot.Characters.FirstOrDefault(c => c.IsPlayer);
-        if (lead is null) return;
+        if (SeatLeader(connection.Latest!.Current) is not { } lead) return;
 
         (world.X, world.Z, world.Town, world.Zone) = (lead.Position.X, lead.Position.Z, null, null);
+    }
+
+    /// <summary>
+    /// The leader of the seat's active squad in <paramref name="snapshot"/> (else the first of its characters in it, else any player's); null when it
+    /// shows no player character. The camera goes there when the seat starts and when the server's world changes.
+    /// </summary>
+    internal static CharacterSnapshot? SeatLeader(WorldSnapshot snapshot)
+    {
+        var squad = snapshot.PlayerSquads.FirstOrDefault(s => s.Id == snapshot.ActiveSquad) ?? snapshot.PlayerSquads.FirstOrDefault();
+        var wanted = squad is null ? [] : squad.Members.Prepend(squad.Leader).ToList();
+        return wanted.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).FirstOrDefault(c => c is not null)
+            ?? snapshot.Characters.FirstOrDefault(c => c.IsPlayer);
     }
 }

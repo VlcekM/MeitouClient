@@ -784,11 +784,12 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// A save loaded from the menus starts paused with <see cref="UserConfig.PauseOnLoad"/> (a player pause: the speed buttons resume it).
+    /// A save loaded from the menus starts paused with <see cref="UserConfig.PauseOnLoad"/> (a player pause: the speed buttons resume it). A server's
+    /// world does not: its clock is the connected players' (<see cref="ServerClockPolicy"/>), and the players' seats are made by ticks.
     /// </summary>
     void PauseAfterLoad()
     {
-        if (host.Config.PauseOnLoad) host.Session.Simulation.Pause();
+        if (host.Config.PauseOnLoad && !host.GameOptions.Server) host.Session.Simulation.Pause();
     }
 
     /// <summary>

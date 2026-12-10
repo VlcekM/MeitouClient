@@ -271,7 +271,8 @@ public sealed class ReplicaRagdolls : IDisposable
         CharacterSnapshot[]? shown = null;
         foreach (var (id, index) in indexes)
         {
-            if (_ragdolls.Publish(_shadows[id].Id) is not { } bones) continue;
+            // A shadow removed in this frame's sync (its character got up) has no bones.
+            if (!_shadows.TryGetValue(id, out var shadow) || _ragdolls.Publish(shadow.Id) is not { } bones) continue;
 
             shown ??= [.. snapshot.Characters];
             var copy = shown[index].Copy();

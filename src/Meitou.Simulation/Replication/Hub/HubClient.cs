@@ -97,9 +97,10 @@ sealed class HubClient(IConnection connection)
     }
 
     /// <summary>
-    /// The clock (<see cref="Stopwatch.GetTimestamp"/>) when the connection was made (joining times out from it).
+    /// The clock (<see cref="Stopwatch.GetTimestamp"/>) when the connection was made, or when it last started joining (a new world sends every client
+    /// back to joining): joining times out from it.
     /// </summary>
-    public long ConnectedAt { get; } = Stopwatch.GetTimestamp();
+    public long JoiningSince { get; set; } = Stopwatch.GetTimestamp();
 
     /// <summary>
     /// The clock when a message last came.

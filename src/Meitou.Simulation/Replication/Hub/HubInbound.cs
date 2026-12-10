@@ -86,6 +86,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             client.FactionIndex = -1;
             client.FallbackView = null;
             client.JoinRequested = false;
+            client.JoiningSince = Stopwatch.GetTimestamp();
             client.ClearBaselines();
             client.NeedsResync = true;
         }

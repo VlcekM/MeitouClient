@@ -1120,7 +1120,7 @@ its place, its money, known factions and relations towards the clan, its first s
 research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
 constructor leaves it null): the seat keeps it (`PlayerSeat.PlayerId`) and the roster binds it to the faction the seat plays on its first join
 (`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
-either mode, founding and starting nothing. Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
+either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
 naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").

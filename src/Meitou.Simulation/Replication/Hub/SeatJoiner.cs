@@ -97,7 +97,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     /// </summary>
     void CheckTimeout(HubClient client)
     {
-        if (Stopwatch.GetElapsedTime(client.ConnectedAt) <= settings.JoinTimeout) return;
+        if (Stopwatch.GetElapsedTime(client.JoiningSince) <= settings.JoinTimeout) return;
 
         replies.Reject(client, client.Phase == ClientPhase.AwaitHello ? "no hello" : "no seat could be made");
     }

@@ -265,6 +265,18 @@ public static class SquadManagement
     }
 
     /// <summary>
+    /// Puts a seat that came to a faction as it stands (a loaded game's clan, a seat joining again) on the faction's active squad, its first member
+    /// the one selected; a seat that already selects somebody keeps its selection.
+    /// </summary>
+    internal static void SelectLeader(World world, PlayerSeat seat)
+    {
+        KeepActive(world, seat);
+        if (seat.Selection.Count > 0 || Own(world, seat.Faction, seat.Squad) is not { Members.Count: > 0 } squad) return;
+
+        seat.Selection.Add(squad.Members[0]);
+    }
+
+    /// <summary>
     /// Keeps the seat's active squad one of its faction's with members: when it is gone, or has none, the first in order with members (the squad
     /// tab refresh, <c>FUN_140416140</c>, <b>Verified</b>); when no squad has members the active one stays, or the first when it is gone.
     /// </summary>

@@ -34,6 +34,12 @@ public sealed class ReplicaSession : ClientSession
     ReplicaFrame _frame;
 
     /// <summary>
+    /// The epoch of the world the camera was last placed in: a frame of another (the server loaded a game or started one) puts it on the seat's
+    /// characters again.
+    /// </summary>
+    long _cameraEpoch;
+
+    /// <summary>
     /// A session that shows the server <paramref name="connection"/> holds, which has applied its first frame; the camera rig works over
     /// <paramref name="ground"/> and the nearby picks ask <paramref name="walkability"/>.
     /// </summary>
@@ -44,6 +50,7 @@ public sealed class ReplicaSession : ClientSession
         _connection = connection;
         _walkability = walkability;
         _frame = connection.Latest ?? throw new InvalidOperationException("the replica has no frame yet");
+        _cameraEpoch = _frame.Epoch;
         _events = new ReplicaSessionEvents(() => ShownTick);
         connection.Events = _events.Feed;
         _events.WantedChanged += _ => _interestDue = true;
@@ -129,6 +136,8 @@ public sealed class ReplicaSession : ClientSession
         if (_connection.Latest is { } latest && !ReferenceEquals(latest, _frame))
         {
             _frame = WithRagdolls(latest);
+            if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
+
             TakeClock(latest.Current.Clock);
             _ground.Take(latest.Current, latest.Epoch);
             _derived?.Derive(latest.Current, latest.Epoch);
@@ -139,6 +148,19 @@ public sealed class ReplicaSession : ClientSession
         _alpha = (float)Math.Clamp(sinceArrival / Math.Max(_frame.Interval, 0.005), 0, 1);
         SendInterest();
         return moved;
+    }
+
+    /// <summary>
+    /// The server's world changed: the camera goes to the leader of the seat's active squad, keeping its heading, pitch and distance (as a load of
+    /// the host's does).
+    /// </summary>
+    void FollowNewWorld(ReplicaFrame latest)
+    {
+        _cameraEpoch = latest.Epoch;
+        if (ReplicaStart.SeatLeader(latest.Current) is not { } lead) return;
+
+        var view = Camera.Current;
+        Camera.Place(new Vector2(lead.Position.X, lead.Position.Z), view.Yaw, view.Pitch, view.Distance, lead.Position.Y);
     }
 
     /// <summary>
