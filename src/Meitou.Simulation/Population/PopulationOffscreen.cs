@@ -47,12 +47,11 @@ public sealed partial class PopulationSystem
     readonly Dictionary<string, RaceData?> _recoverRaces = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Settles the meetings of hostile stand-ins (serial phase): every unloaded platoon that is not a town's own nor the player's nor about to be
-    /// made in the loaded zones (<see cref="WantedAtLoad"/>), met by an enemy
-    /// within <see cref="FightRadius"/>, fights the first one met in id order that the code mods' rules do not skip
-    /// (<see cref="IOffscreenFightRule"/>). The winner is the one the rules name, else drawn by the square of the strengths (A wins with S_A² / (S_A²
-    /// + S_B²)); the loser is wiped out (despawned; a save leaves it out), and the winner loses its weakest members in the share (S_loser /
-    /// S_winner)² / 2.
+    /// Settles the meetings of hostile stand-ins (serial phase): every unloaded platoon that is not a town's own nor the player's nor about to be made in
+    /// the loaded zones (<see cref="MakesNow"/>), met by an enemy within <see cref="FightRadius"/>, fights the first one met in id order that the code
+    /// mods' rules do not skip (<see cref="IOffscreenFightRule"/>). The winner is the one the rules name, else drawn by the square of the strengths (A
+    /// wins with S_A² / (S_A² + S_B²)); the loser is wiped out (despawned; a save leaves it out), and the winner loses its weakest members in the share
+    /// (S_loser / S_winner)² / 2.
     /// </summary>
     void Fights(World world)
     {
@@ -88,7 +87,7 @@ public sealed partial class PopulationSystem
 
             // One the population is about to make is in the world, not off screen: a load's first tick runs before the loading step makes the
             // saved squads round the player, so a knocked-out squad lying there (strength 0) lost to any enemy saved beside it (#2292).
-            if (WantedAtLoad(world, p)) continue;
+            if (MakesNow(world, p)) continue;
 
             _fighters.Add(p);
             var cell = ((int)MathF.Floor(p.Position.X / FightRadius), (int)MathF.Floor(p.Position.Y / FightRadius));

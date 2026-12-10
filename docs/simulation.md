@@ -624,8 +624,9 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
   (`PopulationSystem.LeftDown` in the [split at unload](game/factions-squads-towns.md#1-object-model)), so a guard carried off and put down
   stays (#1085) and rejoins his squad once up and near it. Faithful (the original): he goes with his squad once no member is on screen.
 - **Fights far away** (`OffscreenFights`). Meitou: every 2 s, an unloaded travelling or wild stand-in (not a town's own, not the player's,
-  not a captive's: `Platoon.Captive`, not a declared-dead one: `Platoon.Dead`, whose carried corpse must still load, #1813, not one in the
-  loaded zones waiting to be made: `WantedAtLoad`, as at a load the first tick runs before the loading step makes the saved squads, #2292) met by an enemy
+  not a captive's: `Platoon.Captive`, not a declared-dead one: `Platoon.Dead`, whose carried corpse must still load, #1813, not one the
+  population is about to make in the loaded zones: `MakesNow`, as a load's first tick runs before the loading step makes the saved squads
+  round the player, **Observed**: a knocked-out squad saved beside an enemy one was wiped at the load, #2292) met by an enemy
   (`AggroSystem.IsEnemy` either way) within 300 fights the first such in id order that no code mod's rule skips
   ([modding](modding.md) "Off-screen fight rules"; a rule may also name the winner); strength per member able to fight is 10 + the
   mean of melee attack, melee defence and toughness (25 for a squad never made); A wins with S_A² / (S_A² + S_B²); the loser is despawned and the
