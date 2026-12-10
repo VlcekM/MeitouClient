@@ -554,7 +554,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   leaves it without a swing; a throwing filter is asked in one tick, the duel as without it, the fault hashed.
 - **Trade prices:** a registered system implementing `ITradePriceFilter` (`Meitou.Simulation.Trading`) is asked
   `Price(World, in TradeDeal, long price)` for every price the game asks: the trade window's stack and unit prices and the coins it takes,
-  and an NPC shopper's purchase from a building's stock. The deal names the tick, the item record, the units, whether the customer sells,
+  and an NPC shopper's purchase from a building's shop counter. The deal names the tick, the item record, the units, whether the customer sells,
   the customer (the player's character in the window, or the NPC shopper) and the shop's squad (-1 none); the filter returns the price to
   ask, so a mod gives a town's own faction a discount or marks prices up. Filters run in system order (mods in load order), each seeing the
   price the earlier ones left. A buy-back (undoing a trade of the open window) keeps its coins and is not asked. A filter must be a pure
@@ -562,7 +562,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   price and disabled for that world, and the fault enters the state hash. Without a filter nothing is built. Engine API, not in the original.
   `TradeDeal.Item` is the priced item itself (the window's stack, the shopper's unit; its `ModTag`, quality, level and maker), read only.
 - **Sales:** a registered system implementing `ITradeObserver` (`Meitou.Simulation.Trading`) receives `Traded(World, in TradeSale)` once for
-  every completed item deal, after the money and the goods moved: an NPC shopper's purchase of one unit from a building's stock or a shop counter
+  every completed item deal, after the money and the goods moved: an NPC shopper's purchase of one unit from a town building's shop counter or one
   the player built (`TradeSaleKind.Shopping`), and the trade window's buys and sells (`WindowBuy`, `WindowSell`), a click or an item dragged
   across. The sale names the tick, the kind, the item record, the units, the price paid, the buyer and the seller (`TradeParty`: the character,
   none for a container's stock; its squad, -1 none; its faction, -1 none; a shop counter's seller is the player's faction), the site sold from
@@ -2215,7 +2215,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `vendors refresh time` hours while a member lives: those goods are made from nothing, as an NPC trader's, and a restock replaces the stock,
     so goods the player sold to the shop are gone after it. Without a template the stock is the mod's: add items to `Squad.Shop.Stock`
     (`Inventory.Add`, items from `context.Population.Items.Create`) in a serial phase, one tick after the command.
-  - NPC shoppers do not buy there (they buy only from shop buildings' containers; the player's shop counters are that route).
+  - NPC shoppers do not buy there (they buy only from shop counters in town buildings; the player's shop counters are that route).
   - A second `on` for a squad that has a shop only notes the owner and gives back a purse that was ended; end the shop first to change the
     template. Off, a load without the owner mod running (with a notice) or the player removing the emptied squad ends the shop: its goods go to
     the members, and what does not fit onto the ground (nothing is lost); the purse stays.

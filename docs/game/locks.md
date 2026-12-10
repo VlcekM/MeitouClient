@@ -654,7 +654,7 @@ Meitou: `CaptiveSystem.StepRacks` (every tick, `CaptiveSystem.Rack.cs`), `Medica
 
 Interior items with `has inventory` (grid as for a [storage](buildings-production.md), 18 x 18 by default) are container fixtures with their own grid, locked or not (`has lock`).
 A resident squad with `vendors` has its home's stock containers filled by the building filler, trader or not, and those holding something locked (the others unlocked) ([building shops](economy.md#building-shops-observed-decompile));
-re-locking a picked one is that filler's alone (**Observed**, decompile): each restock (`FUN_1404ff5e0`, every `vendors refresh time` hours, waiting while a player character is in or on the
+re-locking a picked one is that filler's alone (**Observed**, decompile): each fill, and each trader's restock (`FUN_1404ff5e0`, every `vendors refresh time` hours, waiting while a player character is in or on the
 home or within 10 game seconds of leaving: [restock](economy.md#building-shops-observed-decompile)) unlocks every stock container (`FUN_14095b210`) and locks
 those the spread left holding something (`FUN_1409565e0`), so one a restock leaves empty stays unlocked. The other functions that lock through the lock getter (vfunc `0x400`) are the town's
 [artifact](economy.md#artifacts) distribution (`FUN_140931a90`, at the town's setup), the initial door state (`FUN_140553210`), Task_LockDoor (`FUN_140337670`, the home's doors for

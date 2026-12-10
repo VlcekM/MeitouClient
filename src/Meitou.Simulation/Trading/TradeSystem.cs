@@ -944,9 +944,8 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     {
         if (squad.HomeFilled) return;
 
-        squad.HomeFilled = true;
         var terms = new Trader(squad.Town, squad.Faction, template.BuyMult, template.BuysStolen, template.BuysIllegal);
-        StockHome(world, home, template, terms, (ulong)squad.Id, keepFilled: false);
+        squad.HomeFilled = StockHome(world, home, template, terms, (ulong)squad.Id, keepFilled: false);
     }
 
     /// <summary>
@@ -975,25 +974,27 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <c>+0x88</c> not null (set only from a parent), its parent <c>+0x238</c> set (a turret mounted on a building) or its door flag <c>+0x1a0</c>
     /// (<c>DoorStuff</c>, made only for a parent building's door). A level-data home is none of these; a turret post is. Every home fill is a first
     /// fill, with the specials. <paramref name="keepFilled"/>: a home holding anything but unique items is left as it is (engine choice for
-    /// <see cref="StockEmptyHome"/>, which runs when a town is built); else the containers used are cleared but their unique items (<see cref="PlaceFill"/>).
+    /// <see cref="StockEmptyHome"/>, which runs when a town is built); else the containers used are cleared but their unique items
+    /// (<see cref="PlaceFill"/>). False, nothing done, while a stock container of the home is not registered yet (the fill is tried again).
     /// </summary>
-    void StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled)
+    bool StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled)
     {
-        if (home.Turret is not null) return;
+        if (home.Turret is not null) return true;
 
-        var boxes = StockBoxes(world, home);
-        if (boxes.Count == 0) return;
-        if (keepFilled && boxes.Any(b => b.Grid.Items.Any(i => !i.Unique))) return;
-        if (Shop.ForBuilding(home, terms) is not { } merged) return;
+        var boxes = StockBoxes(world, home, out bool all);
+        if (!all) return false;
+        if (boxes.Count == 0 || keepFilled && boxes.Any(b => b.Grid.Items.Any(i => !i.Unique))) return true;
+        if (Shop.ForBuilding(home, terms) is not { } merged) return true;
 
         var usable = OpenBoxes(world, boxes, template, terms.Faction);
-        if (usable.Count == 0) return;
+        if (usable.Count == 0) return true;
 
         merged.Fills = (int)world.Tick;
         var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: true);
         ReportFill(world, fill, -1);
         PlaceFill(world, usable, fill, terms, key, merged.Fills);
         LockFilled(usable);
+        return true;
     }
 
     /// <summary>
@@ -1028,14 +1029,21 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// The home's stock containers (<see cref="Meitou.Data.World.TownFixture.HoldsShopStock"/>) with their records' storage rules.
+    /// The home's stock containers (<see cref="Meitou.Data.World.TownFixture.HoldsShopStock"/>) with their records' storage rules;
+    /// <paramref name="all"/> false when some are not registered.
     /// </summary>
-    List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home)
+    List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home, out bool all)
     {
         var boxes = new List<StockBox>();
+        all = true;
 
         foreach (var f in home.Fixtures)
-            if (f.HoldsShopStock && world.Fixtures.Find(f.Id) is { Contents: not null } box) boxes.Add(BoxOf(box));
+        {
+            if (!f.HoldsShopStock) continue;
+
+            if (world.Fixtures.Find(f.Id) is { Contents: not null } box) boxes.Add(BoxOf(box));
+            else all = false;
+        }
 
         return boxes;
     }

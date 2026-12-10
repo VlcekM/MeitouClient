@@ -165,7 +165,7 @@ Goal 118/119 shoppers: the sale is `FUN_14074a630`, called by [`FUN_1409a14b0`](
 - After a unit is bought for more than 0 (kept or not), with the GUI global `DAT_142133ae0` set, the price floats over the shopper and `Sell_Item` posts on it (**Verified**, `FUN_1409a14b0`; the sound in Meitou:
   [audio](../audio.md#characters-footsteps-combat-voices); the floater's look: [ui-screens](ui-screens.md#8-damage-floaters)); the flag is the one the hide-interface action flips, so
   neither happens with the interface hidden. Meitou: `Floater.Price` and `SoundKind.NpcBought`. Not modelled: the speech text on failure (slot 56 `FUN_1405c9950`). Engine choices: unique items are never sold; a house's
-  goods (`FillHome`) are sellers too.
+  shop counters filled by `FillHome` are sellers too.
 
 ### Building shops (**Observed**, decompile)
 
