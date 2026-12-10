@@ -63,7 +63,7 @@ public sealed partial class AiSystem
     /// <summary>
     /// The danger score the sleeping desire reads (AI slot 28, <c>FUN_1405a0b50</c>, <b>Verified</b>): 2 with an enemy sensed (<c>numEnemies</c>) or a
     /// threat on its threats list (AI <c>+0x80</c>, the list's count: someone of another faction whose fight targets it), 1.5 with an alarm of the
-    /// town the character stands in near it (<see cref="AlarmOf"/>, stand-in for the alarm finder <c>FUN_14092a810</c>, <b>Observed</b>), 1 with a stranger in
+    /// character's town near it (<see cref="AlarmOf"/>, stand-in for the alarm finder <c>FUN_14092a810</c>, <b>Observed</b>), 1 with a stranger in
     /// its home building that it heard at its last look (<c>FUN_1408557f0</c>: the entry's heard flag <c>+0x39</c>, <b>Verified</b>; one only seen, or
     /// known from before, does not get a sleeper up), else 0; but for a player-faction character (<see cref="DecisionSystem.Decides"/>) the protect
     /// allies desire on itself (AI slot 14, <c>FUN_140599b90</c>, <see cref="ProtectGoalDesire"/>).
@@ -71,7 +71,9 @@ public sealed partial class AiSystem
     internal float SleepDanger(World world, Blackboard board, int slot, CharacterCold me)
     {
         if (_aggro?.SensesOf(slot) is { } senses && (senses.Enemies > 0 || senses.Threats.Count > 0)) return 2;
-        if (AlarmOf(world, slot, TaskType.InvestigateAlarms) is not null) return 1.5f;
+        // Engine: the squad's town, as before alarms went to the town the raiser stands in; which town the original's finder gets here is Unknown.
+        var town = board.Town >= 0 ? Population.CampaignTown.OfSite(board.Town) : Population.CampaignTown.None;
+        if (AlarmOf(world, slot, TaskType.InvestigateAlarms, town) is not null) return 1.5f;
         if (board.OwnHome is { } home && world.Sight.BuildingOf(slot) == home.Key && StrangerKnown(world, slot, heard: true)) return 1;
         if (!DecisionSystem.Decides(me) || me.Ai?.Squad is not { } squad) return 0;
 

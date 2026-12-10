@@ -286,7 +286,7 @@ public sealed class BountyLedger
 public sealed class TownAlarm
 {
     /// <summary>
-    /// The town the alarm was raised in: the one its raiser stands in (<see cref="CrimeSystem.StandingTown"/>), a player's outpost too.
+    /// The town the alarm was raised in: the one its raiser stands in (<see cref="CrimeSystem.StandingTown(World, int)"/>), a player's outpost too.
     /// </summary>
     public required CampaignTown Town { get; init; }
     /// <summary>

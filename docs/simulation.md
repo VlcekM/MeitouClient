@@ -1280,8 +1280,9 @@ living in the building watches (Meitou may house more than one), the window clos
 a building is a pending Theft with thievery XP 20, no roll; against the building's faction with its resident leader as the victim, or with the Fixes option "Pick-up thefts from the owner" (on by default)
 against the item's owner (`StolePickUp`, [economy](game/economy.md#fencing-stealing-and-smuggling)).
 Every witness says its witness line once per pending crime, whoever the culprit (`PendingCrime.Told`; the original on every reacting run): an NPC
-culprit draws every witness's line, not only the police's (a civilian's DA 33 alarm, a mercenary's chase), and the victim's guards who see the crime after the first witness still say theirs, the Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the
-probe on the report's save).
+culprit draws every witness's line, not only the police's (a civilian's DA 33 alarm, a mercenary's chase; a Trespassing's event 17 once, a
+police witness's first line even while it fights), and the victim's guards who see the crime after the first witness still say theirs, the
+Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the probe on the report's save).
 
 ## Cages, beds and locks
 

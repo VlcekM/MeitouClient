@@ -632,11 +632,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             }
         }
         // The original fires the event on every reacting run, whoever the culprit (docs/game/dialogue.md "Witnesses"). Meitou fires it once per
-        // witness and crime, so every witness of any kind gets its line (civilians' "Guards!" and flight, bar mercenaries' chase), and the
-        // victim's guards that see the crime after the first witness still say their attack lines (#1251); at an NPC culprit also again on every
-        // sweep from a police-like witness not yet fighting, as the guards' lines want a culprit within talking range that does not run (engine
-        // choice: lines' repetition limits are not kept). Not a Trespassing: its event-17 line ("intruder law", DA 6 chase forever) needs no
-        // range, and repeating it only restarts the chase (#519).
+        // witness and crime, so every witness of any kind gets its line, not only the police, and the victim's guards that see the crime after
+        // the first witness still say their attack lines (#1251); the once includes an NPC's Trespassing and a fighting witness, as the original
+        // fires those too. At an NPC culprit also again on every sweep from a police-like witness not yet fighting, as the guards' lines want a
+        // culprit within talking range that does not run (engine choice: lines' repetition limits are not kept). Not a Trespassing: its event-17
+        // line ("intruder law", DA 6 chase forever) needs no range, and repeating it only restarts the chase (#519).
         if (FiresWitnessEvent(world, wc, witness, c, p))
             world.Defer(new Dialogue.DialogueEvent(witness, table.IdOf(culprit), WitnessEvent(world, wc, p)) { Tick = world.Tick + 1 });
 
@@ -825,11 +825,11 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         code is not (CrimeCode.Burglary or CrimeCode.Looting or CrimeCode.Trespassing or CrimeCode.CropTheft or CrimeCode.UniformTheft);
 
     /// <summary>
-    /// DA 33 CRIME_ALARM said by <paramref name="speaker"/> at <paramref name="target"/> (<c>FUN_140680560</c>, <b>Observed</b>): the speaker
-    /// notices the target (the forced sense with its alarm flag, <c>FUN_140858f40</c>, <b>Verified</b>: the sense entry is marked seen and alert
-    /// 5 s; no attack order and no squad tag, so a Holy Nation civilian crying out at a skeleton starts no fight, #648), the target's crime timer
-    /// is set to 30 and it is recently wanted (<c>FUN_140851f40</c>); then, in the town the speaker stands in (<see cref="StandingTown"/>) when
-    /// its faction is not hostile to the town's: with no crime pending, a target inside the speaker's own home that is not public gets a pending
+    /// DA 33 CRIME_ALARM said by <paramref name="speaker"/> at <paramref name="target"/> (<c>FUN_140680560</c>, <b>Observed</b>): the speaker notices
+    /// the target (the forced sense with its alarm flag, <c>FUN_140858f40</c>, <b>Verified</b>: the sense entry is marked seen and alert 5 s; no
+    /// attack order and no squad tag, so a Holy Nation civilian crying out at a skeleton starts no fight, #648), the target's crime timer is set to
+    /// 30 and it is recently wanted (<c>FUN_140851f40</c>); then, in the town the speaker stands in (<see cref="StandingTown(World, int)"/>) when its
+    /// faction is not hostile to the town's: with no crime pending, a target inside the speaker's own home that is not public gets a pending
     /// Trespassing, and the town's alarm is raised at the target for its pending crime (<see cref="TownAlarm"/>).
     /// </summary>
     public void Alarm(World world, int speaker, int target)
@@ -841,7 +841,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (t.Pending is { } p) p.Timer = AlarmTimer;
         t.RecentlyWanted = RecentlyWantedSeconds;
 
-        var town = StandingTown(world, speaker, table.Next[speaker].Position);
+        var town = StandingTown(world, speaker);
         if (town.IsNone || HostileToTown(world, s.Faction, town)) return;
         var squad = s.SquadId >= 0 ? world.Squads.Find(s.SquadId) : null;
         if (t.Pending is null && squad is not null && HomeKey(squad) is { } home && !world.Fixtures.IsPublic(home) && world.Sight.BuildingOf(target) == home
@@ -857,6 +857,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     {
         var towns = TownData(world);
         if (towns is null) return false;
+
         int owner = town.Owner(world, towns);
         return Relations.Contains(faction) && Relations.Contains(owner) && Relations.IsHostile(faction, owner);
     }
@@ -910,6 +911,18 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     public IReadOnlyList<TownAlarm> Alarms => _alarms;
 
     /// <summary>
+    /// Whether any town's alarm lies within <see cref="AlarmReach"/> of <paramref name="at"/>: the cheap test before working out a character's
+    /// town for <see cref="AlarmFor(CampaignTown, Vector3, int, int, int, World?)"/>.
+    /// </summary>
+    internal bool AnyAlarmNear(Vector3 at)
+    {
+        foreach (var a in _alarms)
+            if (Vector3.DistanceSquared(a.Position, at) < AlarmReach * AlarmReach) return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// How far an investigator answers an alarm (<c>FUN_14092a810</c>'s 375, <b>Verified</b> literal): at that range for an alarm raised outdoors, at
     /// half of it for one raised in a building, whatever the crime.
     /// </summary>
@@ -942,13 +955,13 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         AlarmFor(town >= 0 ? CampaignTown.OfSite(town) : CampaignTown.None, at, faction, floor, place, world);
 
     /// <summary>
-    /// The alarm an investigator standing in <paramref name="town"/> (<see cref="StandingTown"/>) at <paramref name="at"/> on <paramref name="floor"/> answers (<c>FUN_14092a810</c>,
-    /// <b>Verified</b>): the nearest within <see cref="AlarmReach"/>, half of it when the alarm was raised in a building
-    /// (<see cref="TownAlarm.Place"/>), whatever the crime; with <paramref name="faction"/> (goal 210, allies only) only its faction's. An alarm in a
-    /// building is skipped when its floor is more than one from the investigator's. An alarm inside a closed building (no open entrance,
-    /// <see cref="Locks.FixtureRegistry.HasOpenDoor"/>) is skipped for an investigator in the same place and halves the reach a second time otherwise
-    /// (needs <paramref name="place"/> and <paramref name="world"/>). Engine: its skip of any other floor in some buildings (building byte
-    /// <c>+0xc2</c>, meaning <b>Unknown</b>), are not modelled. Null when none.
+    /// The alarm an investigator standing in <paramref name="town"/> (<see cref="StandingTown(World, int)"/>) at <paramref name="at"/> on <paramref
+    /// name="floor"/> answers (<c>FUN_14092a810</c>, <b>Verified</b>): the nearest within <see cref="AlarmReach"/>, half of it when the alarm was
+    /// raised in a building (<see cref="TownAlarm.Place"/>), whatever the crime; with <paramref name="faction"/> (goal 210, allies only) only its
+    /// faction's. An alarm in a building is skipped when its floor is more than one from the investigator's. An alarm inside a closed building (no
+    /// open entrance, <see cref="Locks.FixtureRegistry.HasOpenDoor"/>) is skipped for an investigator in the same place and halves the reach a second
+    /// time otherwise (needs <paramref name="place"/> and <paramref name="world"/>). Engine: its skip of any other floor in some buildings (building
+    /// byte <c>+0xc2</c>, meaning <b>Unknown</b>), are not modelled. Null when none.
     /// </summary>
     public TownAlarm? AlarmFor(CampaignTown town, Vector3 at, int faction = -1, int floor = 0, int place = -1, World? world = null)
     {
@@ -994,7 +1007,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             {
                 continue;
             }
-            var alarm = AlarmFor(StandingTown(world, i, next[i].Position), next[i].Position,
+            var alarm = AlarmFor(StandingTown(world, i), next[i].Position,
                 goal.Task.Type == Data.Gameplay.Ai.TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1, FloorOf(world, i, next[i].Position),
                 world.Sight.LocationOf(i), world);
             if (alarm is null) continue;
@@ -1214,24 +1227,30 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             VictimFaction = pending?.VictimFaction ?? -1,
             VictimHolder = pending?.VictimHolder,
             EndReason = reason,
-            EndTown = reason == CrimeEndReason.None ? CampaignTown.None : town ?? StandingTown(world, culprit, world.Characters.Next[culprit].Position),
+            EndTown = reason == CrimeEndReason.None ? CampaignTown.None : town ?? StandingTown(world, culprit),
         };
         if (Settings.RecordLog) _log.Add(crime);
         world.CrimeObservers.Observe(world, crime);
     }
 
     /// <summary>
-    /// The one way the crime rules read the town a character stands in at <paramref name="at"/>: its status town (the original's status
-    /// <c>+0x88</c>, <see cref="AiSystem.StatusTownAt"/> from its held <see cref="CharacterCold.StatusTown"/>), a player's outpost and a nest too;
-    /// never its squad's home town. A crime's ending town, the town an alarm is raised in and the town whose alarms an investigator answers.
-    /// Without town data the held one. Pure: safe in parallel phases.
+    /// The town a character stands in at <paramref name="at"/> for the crime rules: its status town (the original's status <c>+0x88</c>,
+    /// <see cref="AiSystem.StatusTownAt"/> from its held <see cref="CharacterCold.StatusTown"/>), a player's outpost and a nest too; never its
+    /// squad's home town. A crime's ending town, the town an alarm is raised in and the town whose alarms an investigator answers. Without town
+    /// data the held one. Pure: safe in parallel phases. Cost: a scan of the towns, so callers on a frequent path test for a reason first.
     /// </summary>
     internal static CampaignTown StandingTown(World world, int slot, Vector3 at)
     {
         if (world.Characters.Cold(slot) is not { } cold) return CampaignTown.None;
+
         var towns = TownData(world);
         return towns is null ? cold.StatusTown : AiSystem.StatusTownAt(towns, world, at, cold.StatusTown);
     }
+
+    /// <summary>
+    /// <see cref="StandingTown(World, int, Vector3)"/> at the character's current position.
+    /// </summary>
+    internal static CampaignTown StandingTown(World world, int slot) => StandingTown(world, slot, world.Characters.Next[slot].Position);
 
     /// <summary>
     /// The town data the crime rules read towns from: the arrest system's, else the population's; null in worlds without towns.
