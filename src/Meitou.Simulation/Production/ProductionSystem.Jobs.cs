@@ -427,7 +427,8 @@ public sealed partial class ProductionSystem
             if (on == TaskType.SitAround && cold.OperateSite is { } seat && Site(world, seat) is { } kept && Gap(kept.Position, at) <= SeatRange)
                 return (TaskType.SitAround, seat);
 
-            if (NearestSite(world, cold, at, SeatRange, IsSeat, (s, m) => Free(world, cold, s, m)) is { } free) return (TaskType.SitAround, free);
+            if (NearestSite(world, cold, at, SeatRange, world.Machines.Seats, IsSeat, (s, m) => Free(world, cold, s, m)) is { } free)
+                return (TaskType.SitAround, free);
         }
 
         return null;
@@ -501,7 +502,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// BF_CHAIR and BF_THRONE (17, 24; docs/game/ai-tasks.md "Town goals").
     /// </summary>
-    static bool IsSeat(Machine m) => m.Data.Function is TownBuildings.ChairFunction or ThroneFunction;
+    static bool IsSeat(Machine m) => m.Data.IsSeat;
 
     /// <summary>
     /// BF_THRONE.
@@ -611,11 +612,20 @@ public sealed partial class ProductionSystem
     /// the lower site id). <paramref name="kind"/> is a test of the machine alone that <paramref name="ok"/> implies, asked first so the other
     /// machines' sites are not looked up.
     /// </summary>
-    string? NearestSite(World world, CharacterCold by, Vector3 at, float range, Func<Machine, bool> kind, Func<BuildSite, Machine, bool> ok)
+    string? NearestSite(World world, CharacterCold by, Vector3 at, float range, Func<Machine, bool> kind, Func<BuildSite, Machine, bool> ok) =>
+        NearestSite(world, by, at, range, world.Machines.All, kind, ok);
+
+    /// <summary>
+    /// <see cref="NearestSite(World, CharacterCold, Vector3, float, Func{Machine, bool}, Func{BuildSite, Machine, bool})"/> over
+    /// <paramref name="machines"/>, a list of the registry's machines in its order that holds every machine <paramref name="kind"/> passes (the
+    /// seats' list for a chair: the registry holds hundreds of machines, a few dozen of them seats).
+    /// </summary>
+    string? NearestSite(World world, CharacterCold by, Vector3 at, float range, IReadOnlyList<Machine> machines, Func<Machine, bool> kind,
+        Func<BuildSite, Machine, bool> ok)
     {
         string? best = null;
         float bestGap = float.MaxValue;
-        var all = world.Machines.All;
+        var all = machines;
         for (int k = 0; k < all.Count; k++)
         {
             var m = all[k];
@@ -747,6 +757,26 @@ public sealed partial class ProductionSystem
     public const float JobRangeSq = 4.246733e7f;
 
     /// <summary>
+    /// Finds the characters that operate a machine (<see cref="OperatorsOfLook"/>) on the workers: the count walks every character's record, 250 us
+    /// at 12,000 characters.
+    /// </summary>
+    readonly SlotFinder _operating = new();
+
+    /// <summary>
+    /// <see cref="OperatorsOf"/> for the job list's check (<see cref="Blocked"/>, asked in the serial decision look and starts only: the workers
+    /// count, so it must not be asked from a parallel phase): the same count, the test read-only on each character.
+    /// </summary>
+    int OperatorsOfLook(World world, string site)
+    {
+        var dummy = DummyAt(world, site);
+
+        return _operating.Find(world, Operating).Count;
+
+        bool Operating(CharacterTable table, int i) =>
+            table.Next[i].Alive && table.Cold(i) is { } cold && Operates(in table.Next[i], cold, site, dummy);
+    }
+
+    /// <summary>
     /// A job of the list that may run now: Meitou runs its type, the jobs switch is on (or the type ignores it), the character is not getting up, its
     /// target is within <see cref="JobRangeSq"/>, and it is not blocked.
     /// </summary>
@@ -816,16 +846,16 @@ public sealed partial class ProductionSystem
             case TaskType.OperateMachinery:
                 if (IsSeat(m)) return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators);
                 if (!m.Data.Operable) return true;
-                if (OperatorsOf(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators || !HasWorkingArm(cold)) return true;
+                if (OperatorsOfLook(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators || !HasWorkingArm(cold)) return true;
                 return !HasWork(world, site, m, cold);
             case TaskType.ManATurretPlayerJob:
                 // Turret guard (234, the job a Shift order to man a turret becomes): the building is a turret no one else mans.
                 if (m.Data.Function != ObjectRanges.TurretFunction || !HasWorkingArm(cold)) return true;
-                return OperatorsOf(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators;
+                return OperatorsOfLook(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators;
             case TaskType.UseTrainingDummy:
                 // Training (97): a dummy with a place free for a character with an arm that works (the row's state 38; the rest of its conditions,
                 // 73, is Unknown). It goes on at the cap, as the original's has no end.
-                if (!m.Data.IsTraining || OperatorsOf(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators) return true;
+                if (!m.Data.IsTraining || OperatorsOfLook(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators) return true;
                 return !HasWorkingArm(cold);
             case TaskType.OperateAutomaticMachinery:
                 // The job pass skips 152 at desire x finder 0 or less (its list A is empty, and it has an effect): the trip under way goes on.

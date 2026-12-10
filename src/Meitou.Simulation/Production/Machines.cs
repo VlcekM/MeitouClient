@@ -669,6 +669,11 @@ public sealed class MachineRegistry
     /// </summary>
     readonly List<Machine> _all = [];
     /// <summary>
+    /// The seats among the machines (<see cref="MachineData.IsSeat"/>), in the order they were made: the chair search walks these, not every
+    /// machine. Made again at each change of the set.
+    /// </summary>
+    readonly List<Machine> _seats = [];
+    /// <summary>
     /// The machines by site id.
     /// </summary>
     readonly Dictionary<string, Machine> _bySite = new(StringComparer.Ordinal);
@@ -685,6 +690,10 @@ public sealed class MachineRegistry
     /// The machines in the order they were made.
     /// </summary>
     public IReadOnlyList<Machine> All => _all;
+    /// <summary>
+    /// The machines that are seats (<see cref="MachineData.IsSeat"/>), in the order they were made.
+    /// </summary>
+    public IReadOnlyList<Machine> Seats => _seats;
     /// <summary>
     /// The machine of site <paramref name="site"/>; null when it has none.
     /// </summary>
@@ -741,6 +750,7 @@ public sealed class MachineRegistry
     {
         _all.Add(machine);
         _bySite[machine.Site] = machine;
+        if (machine.Data.IsSeat) _seats.Add(machine);
         RecountPriorities();
         Touch();
     }
@@ -755,6 +765,7 @@ public sealed class MachineRegistry
         if (at < 0) _all.Add(machine);
         else _all[at] = machine;
         _bySite[machine.Site] = machine;
+        CollectSeats();
         RecountPriorities();
         Touch();
     }
@@ -766,6 +777,7 @@ public sealed class MachineRegistry
     {
         if (!_bySite.Remove(site, out var m)) return false;
         _all.Remove(m);
+        CollectSeats();
         RecountPriorities();
         Touch();
         return true;
@@ -777,9 +789,22 @@ public sealed class MachineRegistry
     internal void Clear()
     {
         _all.Clear();
+        _seats.Clear();
         _bySite.Clear();
         AnyStoragePriority = false;
         Touch();
+    }
+
+    /// <summary>
+    /// Lists the seats again from the machines, in their order; serial phases only.
+    /// </summary>
+    void CollectSeats()
+    {
+        _seats.Clear();
+        foreach (var m in _all)
+        {
+            if (m.Data.IsSeat) _seats.Add(m);
+        }
     }
 
     /// <summary>

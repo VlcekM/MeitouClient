@@ -363,8 +363,26 @@ characters, one run): 43 (35) -> 27 (20); 20 seats without the crowd (2,300 char
 factor of 2.3-2.5 at 12,000 characters, short of the 4 aimed at. **Remains** in the slow world at 12,000 characters (median ms): TownDuty 2.4, Arrest 1.8, FirstAid 1.0,
 Production 1.0, Lock 0.8, Captive 0.6, Player 0.6 and Population 0.9. Production, Lock and Captive grow with the machines and fixtures, not the characters; the rest is the
 per-character goal look (`TownGoals.Look`, `ArrestGoals.Consider`), which reads a character's neighbours and writes its goal, so partitioning it needs its candidate sets
-kept incrementally. The p99 is the package cadence (`AiSystem`, 28-34 ms every 30th tick), not touched here; `DecisionSystem.Look`, serial in the schedule phase, costs ~8.5 ms
-at 12,000 characters.
+kept incrementally. The p99 is the package cadence (`AiSystem`, 28-34 ms every 30th tick), not touched here; `DecisionSystem.Look`, serial in the schedule phase, is the next paragraph's.
+
+**Serial decision look** (`DecisionSystem.Look`, `MachineRegistry.Seats`, `ProductionSystem.OperatorsOfLook`, the medic finder's `Unplaced`; every change **exactly**
+behaviour-equivalent and always on: no `ServerScaling` setting; the probe's single-player and clan digests and the bench's state hashes every 100 ticks at 20 seats
+are unchanged). **Observed** (instrumented run, 20 seats with `CROWD=10000`, 12,300 characters, 6 threads, Release, loaded machine; ms a tick): the look visits ~11,500 slots,
+9,300 of them concern a source, and makes ~790 rows (a human's think turn once in 15 ticks and ~170 asked at once: a replan bit, a job, an order); it costs 6.5: the gate
+(`Concerns`, `Asked`, `Turn` over the slots, ~110 ns a slot) 1.3, the order pops and second list 0.1, the sources' `CanRun` 5.1. Of the sources, the implicit
+jobs cost 2.5 (the chair search of `ImplicitPick` tested every one of the ~500 machines of the registry for each row, 2.1; ~23 are seats) and the job list 2.6 (12 robotics
+medics a tick 1.4: each tests ~450 candidates of the grid and scanned the whole table for the characters the grid cannot place; the operator count of a machine, 250 us, walks every
+character). **Fixed:** the chair search walks `MachineRegistry.Seats` (the registry's seats in its order, made again at each change of the set), the medic finder lists the slots the grid cannot
+place with a `SlotFinder`, and a job's operator count (`Blocked`, asked in the serial look and starts only) is counted on the workers. **Observed** (the same machine quiet, back to back, two runs
+each, base 384db4aa1 against this change; ms a tick): the `decision look` part of the profile (mean over the measured ticks) at 12,300 characters 4.04 / 4.11 -> 3.17 / 3.12, at 2,300 characters
+0.72 / 0.79 -> 0.80 / 0.78; the schedule phase (median, p99) at 12,300 characters 7.88 / 7.97, 10.7 / 11.3 -> 7.37 / 7.34, 10.9 / 9.2, at 2,300 characters 1.76 / 1.76, 3.8 / 4.4 -> 1.88 / 1.89,
+3.1 / 3.1; the tick (median, p99), within the noise, at 12,300 characters 163.0 / 162.3, 199 / 194 -> 165.0 / 162.2, 192 / 189, at 2,300 characters 18.2 / 16.2, 53 / 46 -> 17.7 / 16.0, 46 / 44.
+**Left serial:** the ask is not split onto the workers, because the sources are not thread-safe. The job contributors keep a pick in a field (`JobSource`, `ImplicitJobs`,
+`CarryJobs`, `MedicJobs`; each start asks again first, so the look's value is never used), the patient finder fills one shared candidate list, `ProductionSystem.Site` makes its seat, dummy and rock
+sites on the first look, and code mods' job contributors, desire filters and bed filters run inside the call. The writes of a character's look (a front order's pops, a stumble's end, a second
+list's ends) change what a later character's source reads (who operates a machine, a patient's task), so a split would also need the asks to wait for each such character. The gate stays serial:
+it reads other characters (`FollowDefence.Due` reads the followed one) and runs between the writes of the characters before it. **Remains** at 12,300 characters (~3.1 ms): the gate 1.3 and the medic
+finders 1.2 (a loop over ~450 candidates, one record fetch each).
 
 ## Threading
 
@@ -396,7 +414,8 @@ animated pose of a ragdoll keeping its mask), whose builds, budgets, pins and ti
 does not know yet; the sides meet them serially in character and slot order); the first-aid needs of every character (`FirstAidSystem.BeginSweep`,
 256 slots a job, then the needy listed in slot order); and the flag sweeps that look at one test of every character and work the few that pass
 (`SlotFinder`: from 4,096 slots the test runs in blocks of 512 on the workers, and the caller works the slots found serially in slot order; the
-test only reads, and the work is the old loop's body, so the result is the scan's).
+test only reads, and the work is the old loop's body, so the result is the scan's); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
+a machine a list job tests (`OperatorsOfLook`, not for a parallel phase: the pool is not reentrant). The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.
 Commands apply by tick and queue order. Simplification: the original drains a character's command deque from its head each frame; the head is accepted or refused by `FUN_1405d0db0` and a refusal blocks everything behind it and is retried every frame (`FUN_1405d2c30`:15-41, **Verified**), while Meitou's `CommandQueue.TakeDue` removes every due command and a consumer that does not apply one drops it. In-tick orders use serial `World.Defer`; deferred orders
@@ -697,7 +716,7 @@ phases, no source ever called from the think:
   concerns (a player character, a player-faction mind, an order or a job list) and that is due (its think turn, `ThinkEveryTicks` anchored at tick + slot, for a player
   character only while `TurnAsks`; its replan bit, used up here; its mind's; an order that held it; a front not tried, ended or leaving now) gets a `ChooserRow`: the order
   pops (`PlayerOrders.Prepare`), then each source's `CanRun` and a goal source's score. A character of the player's faction (`DecisionSystem.Decides`: `IsPlayer` or a
-  player-faction mind) is asked every source, any other the order step and the job passes.
+  player-faction mind) is asked every source, any other the order step and the job passes. Serial because the sources keep scratch and caches ([server scaling](#server-scaling)).
 - **Think** (parallel, `AiSystem.Think`, or `DecisionSystem.ThinkWithoutMind` for a row with no mind): the ladder over the row; writes only its own row and mind.
 - **Starts** (`DecisionSystem.Run`, serial, slot order, the slow world right after the last of retaliation, aggro and flight): the order step asked again (an order given or
   ended since the look still wins), the sources the ladder went past passed, the pick asked again next to its `Start`. A start's own asks are dropped; a character downed since its

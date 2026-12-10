@@ -41,6 +41,11 @@ public sealed partial class FirstAidSystem
     /// A scratch list of the grid's patient candidates.
     /// </summary>
     readonly List<int> _patientCandidates = [];
+    /// <summary>
+    /// Finds the slots the grid's snapshot cannot place (<see cref="Unplaced"/>) on the workers: the full table's scan costs 100 us at 12,000
+    /// characters, and a medic's finder runs it for each look.
+    /// </summary>
+    readonly SlotFinder _unplaced = new();
 
     // What one automatic sweep (SlowWorld) works out once instead of for every medic: nothing it reads changes while the sweep runs (a treatment only
     // sets a task).
@@ -523,12 +528,7 @@ public sealed partial class FirstAidSystem
 
             // What the snapshot cannot place: a character spawned, removed or moved farther than the margin allows since it was taken (spawns,
             // teleports into a cage or an interior) is added by its slot; every other one moved less than PatientGridJump, inside the margin.
-            for (int s = 0; s < previous.Length; s++)
-            {
-                if (previous[s].Alive != next[s].Alive
-                        || (previous[s].Position - next[s].Position).LengthSquared() > PatientGridJump * PatientGridJump)
-                    _patientCandidates.Add(s);
-            }
+            _patientCandidates.AddRange(_unplaced.Find(world, Unplaced));
 
             _patientCandidates.Sort();
             for (int k = _patientCandidates.Count - 1; k > 0; k--)
@@ -542,6 +542,14 @@ public sealed partial class FirstAidSystem
 
         return candidates;
     }
+
+    /// <summary>
+    /// Whether the grid's snapshot cannot place slot <paramref name="s"/>: it was spawned, removed or moved farther than <see cref="PatientGridJump"/>
+    /// since the snapshot was taken. A pure read of the table's two states, so it may run on any thread.
+    /// </summary>
+    static bool Unplaced(CharacterTable table, int s) =>
+        table.Previous[s].Alive != table.Next[s].Alive
+        || (table.Previous[s].Position - table.Next[s].Position).LengthSquared() > PatientGridJump * PatientGridJump;
 
     /// <summary>
     /// Whether a character is out of every pass: the medic itself, dead or gone, without a race; or one the medic found no path to lately
