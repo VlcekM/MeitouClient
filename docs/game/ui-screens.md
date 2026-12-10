@@ -842,7 +842,10 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   building is lives in the SQUAD_TEMPLATE named by the state's `squad template`: `building name` ("The Dancing Skeleton") and, for a
   trader, its `vendors` VENDOR_LISTs ("medical and travel supplies"). The owner's screenshot shows "The Dancing Skeleton" in the name
   bar with `Type:` the record. Housing sets `name` (**Verified**) and `squad template` (**Observed**, [town residents](factions-squads-towns.md#town-residents)). Meitou names the building from
-  a loaded save's state, else the level state as the boot housed it: `building name` when set, else `name`, else the record, in both UI modes. VENDOR_LIST names are editor
+  a loaded save's state, else the level state as the boot housed it: `building name` when set, else `name`, else the record, in both UI modes.
+  A level `name` equal to the record's untranslated name names the building by its record, shown in the player's language: in the original
+  set to Simplified Chinese, the Hub's Storm House, Small Shack and Market Stall C (level states named `Storm House`, `Small Shack`,
+  `Market Stall C`) show 风暴屋, 小棚屋 and 市场摊位 C, the translation file's names for those records (**Observed**, Wanderer start). VENDOR_LIST names are editor
   labels, not display text (**Observed**, base data: `weapon vendor UC big city` is the only vendor list of template `weapon vendor UC big`, whose `layout interior`
   "Weapon Shop" names the Heng shop it houses).
   Meitou (`BuildingSelection`): the header word (Normal, Broken, or a site's construction state); the condition rows as above, the bar

@@ -779,12 +779,16 @@ sealed class BuildingSync(GameHost host)
         string StateText(string key) => building?.Naming is { } naming && key is ResidentRuins.NameKey or ResidentRuins.SquadTemplateKey
             ? key == ResidentRuins.NameKey ? naming.Name : naming.SquadTemplate
             : saved is not null && saved.Strings.TryGetValue(key, out var text) ? text : state?.GetString(key) ?? "";
-        string recordName = db.Find(placement.BuildingId)?.Name ?? placement.BuildingId;
+        var record = db.Find(placement.BuildingId);
+        string recordName = record?.Name ?? placement.BuildingId;
 
-        // The squad template that runs it names a special building ("The Dancing Skeleton").
+        // The squad template that runs it names a special building ("The Dancing Skeleton"). A level state naming the building by its record's
+        // English name (level data is never translated) names it by its record, which the original shows in the player's language
+        // (docs/game/ui-screens.md, name bar).
         var squad = StateText(ResidentRuins.SquadTemplateKey) is { Length: > 0 } squadId ? db.Find(squadId) : null;
         string name = squad?.GetString("building name") is { Length: > 0 } squadName ? squadName
-            : StateText(ResidentRuins.NameKey) is { Length: > 0 } own ? own : recordName;
+            : StateText(ResidentRuins.NameKey) is { Length: > 0 } own && own != record?.BaseName ? own
+            : recordName;
         string? type = name != recordName ? recordName : null;
         if (!ShownText.Any) return (name, type);
 
