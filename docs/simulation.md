@@ -749,10 +749,12 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   are keyed off the world seed, faction and roll hour, so a run repeats. The state hash includes the managers only once one has started or
   queued something, so worlds without a campaign hash as before.
 - **Squads**: required men = int(`num forces` × `raidSizeMult`); the `special leader`'s platoon (or the template it leads, made near the
-  faction's town), then the faction's homeless squads of the loaded sectors (`DraftHomeless`: intact, someone alive, of a `squads to use` template when the list
-  is set, squad id order; only once the start goes does each leave its sector, as a loaded platoon homed at the campaign's home town, engine
-  stand-in, and written so in a save; released while loaded, it is a homeless squad of the loaded sector it stands in again), then for the 4 own towns nearest the target their free roaming platoons (intact), then new unloaded stand-ins from
-  `squads to use` within 700. Engine choices: a save's homeless platoons and a town's own squads (residents, bar squads) are not drafted. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
+  faction's town), then the free platoons of the original's two passes ([campaigns](game/factions-squads-towns.md#campaigns), Start): the loaded sectors' homeless
+  squads with no home town, then for the 4 own towns nearest the target their free roaming platoons and the homeless squads homed there, then new
+  unloaded stand-ins from `squads to use` within 700. A drafted homeless squad leaves its sector only once the start goes, as a loaded platoon of
+  its home town (a home-less one: the campaign's home, engine stand-in), written so in a save; released while loaded, it is a homeless squad of the
+  loaded sector it stands in again. A cancelled start frees its platoons, the new ones included. Not drafted: a town's own squads (residents, bar
+  squads) and a save's homeless platoons. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
   Meitou (`KeepRoamers`) with its people, Faithful under the normal despawn.
 - **Phases** off screen as the original (0.8 × radius arrival, 4 / 12 / 1 h, the 20 % rule, 3 h removal); the leader travels to the target
   and the others to it at the `travel speed unloaded` speeds (serial, outside the parallel movers). With `OffscreenFights` (Meitou) campaign

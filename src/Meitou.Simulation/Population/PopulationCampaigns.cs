@@ -877,9 +877,9 @@ public sealed partial class PopulationSystem : IStateHashed
     #region Start and squads
 
     /// <summary>
-    /// The homeless squads <see cref="DraftHomeless"/> found, by squad id (reused).
+    /// The free homeless squads <see cref="FindHomeless"/> found, by squad id, with their homes (reused).
     /// </summary>
-    readonly List<int> _draftBuffer = [];
+    readonly List<(int Squad, int Home)> _draftBuffer = [];
 
     /// <summary>
     /// The platoons the start being gathered made for homeless squads, not yet linked or registered (<see cref="EnlistDrafted"/>). Cleared by each
@@ -927,14 +927,13 @@ public sealed partial class PopulationSystem : IStateHashed
             Required = (int)(c.NumForces * _settings.RaidSizeMult),
         };
         int player = PlayerFactionOf(world);
-        var made = new List<Platoon>();
-        Gather(world, m, c, inst, made);
+        Gather(world, m, c, inst);
         if (inst.Men <= inst.Required)
         {
             if (inst.Enemy == player && player >= 0)
                 world.Post(Loc.Tr("Assault to {1} canceled due to faction weakness", Shown(c)));
             _drafting.Clear();
-            Disband(world, inst, made);
+            Disband(world, inst);
             Log($"{_data.Factions[m.Faction].Name}: {c.Name} against {NameOf(world, target)} canceled ({inst.Men} of {inst.Required} men)");
             return StartResult.Weak;
         }
@@ -973,15 +972,15 @@ public sealed partial class PopulationSystem : IStateHashed
 
     /// <summary>
     /// The squads (<c>uses_leader</c>), until the men exceed the need: the <c>special leader</c>'s platoon (<see cref="GatherLeader"/>); the faction's
-    /// free homeless squads (<see cref="DraftHomeless"/>); then for each of the 4 own towns nearest the target its free roaming platoons, then new
-    /// squads from <c>squads to use</c> by weight within 700 of the town (of the leader once there is one), up to 100 per town. Engine choices: a
-    /// town's own squads (residents, bar squads) and a save's homeless platoons are not drafted.
+    /// free home-less squads (<see cref="DraftHomeless"/>); then for each of the 4 own towns nearest the target its free roaming platoons and the
+    /// homeless squads homed there, then new squads from <c>squads to use</c> by weight within 700 of the town (of the leader once there is one), up
+    /// to 100 per town.
     /// </summary>
-    void Gather(World world, WarManager m, CampaignData c, CampaignInstance inst, List<Platoon> made)
+    void Gather(World world, WarManager m, CampaignData c, CampaignInstance inst)
     {
         _drafting.Clear();
         var targetAt = CentreOf(world, inst.Target);
-        GatherLeader(world, m, c, inst, made, targetAt);
+        GatherLeader(world, m, c, inst, targetAt);
         if (inst.Men > inst.Required) return;
 
         var towns = _data.Sites.Where(s => _data.SiteFactions[s.Index] == m.Faction)
@@ -989,7 +988,8 @@ public sealed partial class PopulationSystem : IStateHashed
             .ThenBy(s => s.Index)
             .Take(4)
             .ToList();
-        DraftHomeless(world, m.Faction, c, inst, HomelessHome(inst, towns));
+        FindHomeless(world, m.Faction, c);
+        DraftHomeless(world, inst, -1, HomelessHome(inst, towns));
         if (inst.Men > inst.Required) return;
 
         var weights = new List<(string Id, float Weight)>();
@@ -1007,10 +1007,12 @@ public sealed partial class PopulationSystem : IStateHashed
                 if (inst.Men > inst.Required) return;
             }
 
+            DraftHomeless(world, inst, town.Index, town.Index);
+            if (inst.Men > inst.Required) return;
             if (total <= 0) continue;
 
             for (int n = 0; n < 100 && inst.Men <= inst.Required; n++)
-                DraftNewSquad(world, m, c, inst, town.Index, weights, total, made);
+                DraftNewSquad(world, m, c, inst, town.Index, weights, total);
 
             if (inst.Men > inst.Required) return;
         }
@@ -1020,7 +1022,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// The <c>special leader</c>'s platoon, joined whatever it is doing; or the first template naming one leader, made near the faction's town
     /// nearest the target.
     /// </summary>
-    void GatherLeader(World world, WarManager m, CampaignData c, CampaignInstance inst, List<Platoon> made, Vector2 targetAt)
+    void GatherLeader(World world, WarManager m, CampaignData c, CampaignInstance inst, Vector2 targetAt)
     {
         foreach (var leader in c.SpecialLeaders)
         {
@@ -1034,7 +1036,7 @@ public sealed partial class PopulationSystem : IStateHashed
             if (world.Uniques.IsClaimed(leader) || LeaderTemplate(leader) is not { } template) continue;
 
             var town = NearestOwnTown(m.Faction, targetAt);
-            if (town.IsNone || NewSquad(world, inst, template, town.Site, CentreOf(world, town), made) is not { } spawned) continue;
+            if (town.IsNone || NewSquad(world, inst, template, town.Site, CentreOf(world, town)) is not { } spawned) continue;
 
             Join(world, inst, spawned, leads: true);
             return;
@@ -1042,7 +1044,7 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// The town a drafted homeless squad is homed at (engine stand-in, <see cref="DraftedPlatoon"/>): the campaign's home, else the faction's town
+    /// The town a drafted home-less squad is homed at (engine stand-in, <see cref="DraftedPlatoon"/>): the campaign's home, else the faction's town
     /// nearest the target; -1 with neither.
     /// </summary>
     static int HomelessHome(CampaignInstance inst, List<TownSite> towns)
@@ -1053,32 +1055,50 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// The faction's free homeless squads, taken before any town's (docs/game/factions-squads-towns.md "Campaigns", Start step 2): every squad of
-    /// a loaded area sector that passes <see cref="FreeHomeless"/>, in squad id order, each given a platoon (<see cref="DraftedPlatoon"/>) and
-    /// joined, until the men exceed the need. The platoons wait in <see cref="_drafting"/> and the squads stay in their sectors until the start goes
-    /// (<see cref="EnlistDrafted"/>), so a start too weak to go leaves them as they were, as the original's draft only joins an existing platoon.
-    /// A homeless squad out of the world is not drafted: the original despawns its unloaded homeless platoons on the orphan timer.
+    /// Lists the faction's free homeless squads of the loaded area sectors (<see cref="FreeHomeless"/>) in <see cref="_draftBuffer"/>, in squad id
+    /// order, each with its home (<see cref="HomeOf"/>): a town's site, -1 for none, -2 for a nest.
     /// </summary>
-    void DraftHomeless(World world, int faction, CampaignData c, CampaignInstance inst, int home)
+    void FindHomeless(World world, int faction, CampaignData c)
     {
-        if (home < 0 || _wildSites is not { } sites) return;
-
         _draftBuffer.Clear();
+        if (_wildSites is not { } sites) return;
+
         for (int i = 0; i < sites.Count; i++)
         {
             if (sites[i].Kind != WildKind.Sector || _wildStates[i].Status != SiteStatus.Loaded) continue;
 
             foreach (int id in _wildStates[i].Squads)
-                if (world.Squads.Find(id) is { } squad && FreeHomeless(world, squad, faction, c)) _draftBuffer.Add(id);
+            {
+                if (world.Squads.Find(id) is not { } squad || !FreeHomeless(world, squad, faction, c)) continue;
+
+                var at = PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z));
+                var home = HomeOf(squad, sites[i].Zone, at, out int site);
+                _draftBuffer.Add((id, home is null ? -1 : site >= 0 ? site : -2));
+            }
         }
 
         _draftBuffer.Sort();
-        foreach (int id in _draftBuffer)
+    }
+
+    /// <summary>
+    /// Drafts the listed homeless squads whose home is <paramref name="home"/> (<see cref="FindHomeless"/>; docs/game/factions-squads-towns.md
+    /// "Campaigns", Start): -1, the home-less ones, before any town's (step 2); a town's site, with that town's platoons (step 3). Each is given a
+    /// platoon homed at <paramref name="origin"/> (<see cref="DraftedPlatoon"/>) and joined, until the men exceed the need. The platoons wait in
+    /// <see cref="_drafting"/> and the squads stay in their sectors until the start goes (<see cref="EnlistDrafted"/>), so a start too weak to go
+    /// leaves them as they were. A homeless squad out of the world is not drafted: the original despawns its unloaded homeless platoons on the
+    /// orphan timer.
+    /// </summary>
+    void DraftHomeless(World world, CampaignInstance inst, int home, int origin)
+    {
+        if (origin < 0) return;
+
+        foreach (var (id, squadHome) in _draftBuffer)
         {
-            var p = DraftedPlatoon(world, world.Squads.Find(id)!, home);
+            if (squadHome != home || inst.Men > inst.Required) continue;
+
+            var p = DraftedPlatoon(world, world.Squads.Find(id)!, origin);
             _drafting.Add(p);
             Join(world, inst, p, leads: false);
-            if (inst.Men > inst.Required) return;
         }
     }
 
@@ -1093,8 +1113,8 @@ public sealed partial class PopulationSystem : IStateHashed
         && squad.Members.Any(m => Living(world, m)) && SquadIntact(world, squad);
 
     /// <summary>
-    /// A loaded platoon for a drafted homeless squad (<see cref="LoadedPlatoon"/>), not yet linked or registered: homed at <paramref name="home"/>
-    /// (engine stand-in: the original's homeless platoon has no home; ours needs one should it leave the world, and is written with it,
+    /// A loaded platoon for a drafted homeless squad (<see cref="LoadedPlatoon"/>), not yet linked or registered: homed at <paramref name="home"/>,
+    /// its home town, or for a home-less one the campaign's (engine stand-in: ours needs a home should it leave the world, and is written with it,
     /// <see cref="Saving.SaveCapture"/>), its package the one it runs.
     /// </summary>
     Platoon DraftedPlatoon(World world, Squad squad, int home)
@@ -1154,7 +1174,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// spawned round the leader once there is one, else round the town, then joined as a follower.
     /// </summary>
     void DraftNewSquad(World world, WarManager m, CampaignData c, CampaignInstance inst, int town, List<(string Id, float Weight)> weights,
-        float total, List<Platoon> made)
+        float total)
     {
         int next = world.Platoons.NextId();
         float pick = Rng.Float(Rng.Hash(world.Seed, (ulong)m.Faction << 32 | (uint)next, RngPurpose.Campaign, SeedSalts.CampaignTemplate)) * total;
@@ -1170,7 +1190,7 @@ public sealed partial class PopulationSystem : IStateHashed
 
         var around = LeaderPlatoon(world, inst) is { } lead ? lead.Position : SiteCentre(town);
         var squadTemplate = SquadTemplate.From(_data.Db.Find(chosen)!);
-        if (NewSquad(world, inst, squadTemplate, town, around, made, next) is { } p) Join(world, inst, p, leads: false);
+        if (NewSquad(world, inst, squadTemplate, town, around, next) is { } p) Join(world, inst, p, leads: false);
     }
 
     /// <summary>
@@ -1188,11 +1208,13 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// A platoon a campaign may take: not in one, of the faction, a roaming one (not a town's own nor wild), intact (<see cref="Intact"/>: not
-    /// declared dead), of a <c>squads to use</c> template when the list is set. No idle test (the original has none).
+    /// A platoon a campaign may take (<c>FUN_1409c5040</c>, <b>Verified</b>): not in one, of the faction, a roaming one (not a town's own nor wild),
+    /// not split off (its <c>separated</c> hand empty), intact (<see cref="Intact"/>: not declared dead), of a <c>squads to use</c> template when the
+    /// list is set. No idle test (the original has none).
     /// </summary>
     bool Free(World world, Platoon p, int faction, CampaignData? c) =>
         p.Campaign is null && !p.Pinned && !p.Wild && p.Origin >= 0 && p.Faction == faction
+        && p.SeparatedFrom < 0 && p.SeparatedFromSquad < 0
         && p.State != PlatoonState.Activating && !p.Regenerate
         && (c is null || c.SquadsToUse.Count == 0 || c.SquadsToUse.Any(e => e.Id == p.TemplateId))
         && Intact(world, p);
@@ -1238,7 +1260,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// A new campaign squad: an unloaded platoon of the template at a walkable point within 700 of <paramref name="around"/>, homed at the town
     /// (null when it plans no one).
     /// </summary>
-    Platoon? NewSquad(World world, CampaignInstance inst, SquadTemplate template, int town, Vector2 around, List<Platoon> made, int id = -1)
+    Platoon? NewSquad(World world, CampaignInstance inst, SquadTemplate template, int town, Vector2 around, int id = -1)
     {
         if (id < 0) id = world.Platoons.NextId();
         ulong key = Rng.Mix(SeedSalts.CampaignSquad ^ (ulong)id << 8 ^ (ulong)inst.Faction << 40);
@@ -1272,7 +1294,6 @@ public sealed partial class PopulationSystem : IStateHashed
             Target = town,
         };
         world.Platoons.Add(p);
-        made.Add(p);
         return p;
     }
 
@@ -1305,13 +1326,11 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// A cancelled start: its new squads go, the drafted ones are free again.
+    /// A cancelled start ends as any campaign does (<c>FactionWarMgr::endCampaign</c> <c>FUN_1409d2660</c>, <b>Verified</b>): every platoon it
+    /// gathered is free again, the new squads it made included (they are not destroyed).
     /// </summary>
-    void Disband(World world, CampaignInstance inst, List<Platoon> made)
+    void Disband(World world, CampaignInstance inst)
     {
-        foreach (var p in made)
-            if (world.Platoons.Find(p.Id) is not null) Despawn(world, p);
-
         foreach (int id in inst.Platoons)
             if (world.Platoons.Find(id) is { } p) Release(world, p);
     }

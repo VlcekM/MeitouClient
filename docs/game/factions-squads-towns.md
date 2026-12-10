@@ -1049,16 +1049,28 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
 **Start** (`FUN_1409c9830`): home missing or disabled → the nearest own town to the target. Required men = int(`num forces` ×
 `raidSizeMult`) (**Verified** by disassembly). Gathering stops once men > required (each platoon adds its living members):
 1. the `special leader`'s platoon, taken as leader without any eligibility test (**Verified**, `FUN_1409c5040` / join `FUN_1409c4720`: it only returns when the platoon is already in this campaign; the free-platoon passes below do test); if not spawned, the squad template naming it `leader`, made 700 outward through the first gate or wall with an interior of its gate set (Town vfunc 0x290 with 700, `TownExit`'s rule) of the first of the faction's 4 own towns nearest the campaign's start (`FUN_140943880`), or by the sector spawn helper `FUN_1408f50d0` when the faction has no town (**Verified**);
-2. the faction's free, intact homeless platoons (of a `squads to use` template when the list is set); there is no idle test (**Observed**,
-   `FUN_1409c9830`'s draft passes);
-3. for each of the 4 own towns nearest the target: such platoons homed there, then new squads drawn from `squads to use` by val0, made 700
+2. the faction's loaded platoons with no home town (its active list, Faction `+0x208`; a save's homeless platoon among them), in that list's
+   order, with no distance limit;
+3. for each of the 4 own towns nearest the target: the free entries of the war manager's `forces` map homed there or nowhere, then new squads drawn from `squads to use` by val0, made 700
    outward through the first gate or wall with an interior of the town's gate set (the town's position without one), or at the leader platoon's position once the campaign has a
    leader, the spot without a leader snapped by the sector spawn helper `FUN_1408f50d0` (`FUN_1409c4150`, **Verified**); up to 100 tries per town; none when the
    list is empty. No rally point or phase: the travel packages start at once and the followers converge on the leader (`GatherAndMove`'s update `FUN_1409d66d0`).
-   Meitou (`DraftNewSquad`, `NewSquad`): a walkable point within 700 of the town's centre, or of the leader platoon (engine stand-in). Meitou drafts
-   step 2 from the loaded sectors' homeless squads and step 3 from a town's roaming platoons only; which of a town's own squads the original's
-   step 3 takes (its residents and bar squads made since the load, by squad type) is **Unknown** here and not built
-   ([simulation](../simulation.md#population)).
+
+The free-platoon tests (`FactionWarMgr::getAllTheForces` `FUN_1409c5040`, **Verified**): intact (`isIntact` `FUN_1407ac7b0`), not split off
+(`separated` hand empty), and the template in `squads to use` when that list is not empty (no squad-type or other test, and none when it is
+empty); no idle test; step 2 does not check the platoon is free of another campaign. `forces` holds every platoon of the faction made this
+session (the constructor writes squad type 2 before `setFaction` adds it, and a later change to type 1 leaves it there; `FUN_1409c44b0`), so
+residents and bar squads made since the load included, plus a save's platoons saved with `sqt` 2; `FactionWarMgr::save` (`FUN_1409c6890`)
+writes only entries in a campaign and `load` (`FUN_1409c9dc0`) restores only those (**Verified**). The homeless maker (`FUN_1408f8060`) gives
+most homeless squads a home town, so they are drafted in step 3. The join (`FUN_1409c4720`) refuses nothing: it writes the campaign into the
+platoon's `forces` entry, makes it leader when there is none, and adds its characters to the men. The end (`endCampaign` `FUN_1409d2660`,
+**Verified**) sets every entry of the campaign free again and changes no platoon's home town, squad type or persistence; a start too weak to go
+ends the same way, so the new squads it made stay.
+
+Meitou: step 2 takes the loaded sectors' homeless squads with no home town (`HomeOf`; homed at the campaign's home, engine stand-in) and step 3
+the town's free roaming platoons, then its loaded homeless squads (squad id order for both); each joins only once the start goes
+(`EnlistDrafted`), and released while loaded is a homeless squad of its sector again. Not drafted: a town's own squads and a save's homeless
+platoons. `DraftNewSquad`, `NewSquad`: a walkable point within 700 of the town's centre, or of the leader platoon (engine stand-in).
 
 Too few: "Assault to {1} canceled due to faction weakness" (when the target is the player's), nothing else. Success: "{1} on the way to
 {2}" (not hostile) or "Warning: {1} moving towards {2}", last start = now, and each `trigger player ally` campaign (needs a `faction
