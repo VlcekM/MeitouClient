@@ -8204,3 +8204,6 @@ msgstr "树状视图"
 
 msgid "Thumbnails"
 msgstr "缩略图"
+
+msgid "Tech levels"
+msgstr "科技等级"

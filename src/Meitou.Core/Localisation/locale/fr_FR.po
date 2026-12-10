@@ -7386,3 +7386,6 @@ msgstr "Vue en arbre"
 
 msgid "Thumbnails"
 msgstr "Miniatures"
+
+msgid "Tech levels"
+msgstr "Niveaux technologiques"

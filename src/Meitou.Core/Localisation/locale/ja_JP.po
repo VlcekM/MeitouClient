@@ -7383,3 +7383,6 @@ msgstr "ツリー表示"
 
 msgid "Thumbnails"
 msgstr "サムネイル"
+
+msgid "Tech levels"
+msgstr "技術レベル"

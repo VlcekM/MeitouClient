@@ -89,6 +89,11 @@ internal sealed class OverviewTechTreeTab
     bool _showThumbnails;
 
     /// <summary>
+    /// True when showing the <c>Lx</c> tech-level badge on tree node cards (default off).
+    /// </summary>
+    bool _showTechLevels;
+
+    /// <summary>
     /// Horizontal scroll offset (px) for the top category pill rail in tree view.
     /// </summary>
     float _catScroll;
@@ -232,9 +237,13 @@ internal sealed class OverviewTechTreeTab
         float leftEnd = thumbBtnR.X - 10f * s;
         if (!_listView)
         {
+            var lvlBtnR = new UiRect(thumbBtnR.X - gap - iconBtnW, r.Y, iconBtnW, r.Height);
+            if (DrawViewModeButton(canvas, KitMotion.Id(0x7800u, 6), lvlBtnR, mode: 3, selected: _showTechLevels, Loc.Tr("Tech levels"), s))
+                _showTechLevels = !_showTechLevels;
+
             float zoomBtnW = 28f * s;
             float fitW = 46f * s;
-            var zoomInR = new UiRect(thumbBtnR.X - gap * 2f - zoomBtnW, r.Y, zoomBtnW, r.Height);
+            var zoomInR = new UiRect(lvlBtnR.X - gap * 2f - zoomBtnW, r.Y, zoomBtnW, r.Height);
             var zoomOutR = new UiRect(zoomInR.X - gap - zoomBtnW, r.Y, zoomBtnW, r.Height);
             var fitR = new UiRect(zoomOutR.X - gap - fitW, r.Y, fitW, r.Height);
 
@@ -353,7 +362,8 @@ internal sealed class OverviewTechTreeTab
     }
 
     /// <summary>
-    /// Draws a compact forged icon toggle button: <c>mode 0</c> = tree graph, <c>mode 1</c> = classic list, <c>mode 2</c> = thumbnails.
+    /// Draws a compact forged icon toggle button: <c>mode 0</c> = tree graph, <c>mode 1</c> = classic list, <c>mode 2</c> = thumbnails,
+    /// <c>mode 3</c> = tech-level (<c>L#</c>) badge.
     /// </summary>
     static bool DrawViewModeButton(KitCanvas canvas, ulong id, UiRect r, int mode, bool selected, string tooltip, float s)
     {
@@ -396,7 +406,7 @@ internal sealed class OverviewTechTreeTab
                 canvas.Renderer.Rect(new UiRect(barX, y - barH * 0.5f, barW, barH), col, 0.7f * s);
             }
         }
-        else
+        else if (mode == 2)
         {
             // Thumbnail picture-frame icon: framed rectangle with small sun dot and mountain peak.
             float fw = 12.4f * s, fh = 10.0f * s;
@@ -409,6 +419,11 @@ internal sealed class OverviewTechTreeTab
                 new Vector2(frameR.X + 6.4f * s, frameR.Y + 4.4f * s),
                 new Vector2(frameR.X + 10.6f * s, baseY),
                 col);
+        }
+        else
+        {
+            // Tech-level badge glyph ("L#").
+            canvas.DrawCenteredText("L#", drawR, 10.5f * s, col, 0.2f * s);
         }
 
         return clicked;
@@ -729,17 +744,24 @@ internal sealed class OverviewTechTreeTab
                 isAvailable, isLocked, effScale);
         }
 
-        // Bottom row: Level + Repeat + Status / Time (locked nodes stay grayed out without stamping "Locked")
+        // Bottom row: optional tech level + repeat count + Status / Time (locked nodes stay grayed out without stamping "Locked")
         float metaY = r.Y + r.Height - padY - canvas.Renderer.LineHeight(metaPx) - (node.Progress > 0.005f ? 3f * effScale : 0f);
-        string leftMeta = node.MaxRepeats > 1
-            ? string.Format(CultureInfo.InvariantCulture, "L{0} ({1}/{2})", node.Level, node.TimesDone, node.MaxRepeats)
-            : string.Format(CultureInfo.InvariantCulture, "L{0}", node.Level);
-        var metaCol = isAvailable
-            ? canvas.Tokens.Secondary with { W = 0.72f }
-            : isLocked
-                ? canvas.Tokens.GreyedBright with { W = 0.85f }
-                : canvas.Tokens.Main with { W = 0.65f };
-        canvas.Renderer.DrawText(leftMeta, textLeft, metaY, metaPx, metaCol);
+        string leftMeta = _showTechLevels
+            ? node.MaxRepeats > 1
+                ? string.Format(CultureInfo.InvariantCulture, "L{0} ({1}/{2})", node.Level, node.TimesDone, node.MaxRepeats)
+                : string.Format(CultureInfo.InvariantCulture, "L{0}", node.Level)
+            : node.MaxRepeats > 1
+                ? string.Format(CultureInfo.InvariantCulture, "({0}/{1})", node.TimesDone, node.MaxRepeats)
+                : "";
+        if (leftMeta.Length > 0)
+        {
+            var metaCol = isAvailable
+                ? canvas.Tokens.Secondary with { W = 0.72f }
+                : isLocked
+                    ? canvas.Tokens.GreyedBright with { W = 0.85f }
+                    : canvas.Tokens.Main with { W = 0.65f };
+            canvas.Renderer.DrawText(leftMeta, textLeft, metaY, metaPx, metaCol);
+        }
 
         string rightMeta = FormatNodeStatus(node, queueRank, research.Rate);
         if (rightMeta.Length > 0)

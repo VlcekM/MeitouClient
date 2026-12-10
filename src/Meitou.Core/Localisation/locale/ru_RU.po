@@ -7389,3 +7389,6 @@ msgstr "Дерево"
 
 msgid "Thumbnails"
 msgstr "Миниатюры"
+
+msgid "Tech levels"
+msgstr "Уровни технологий"

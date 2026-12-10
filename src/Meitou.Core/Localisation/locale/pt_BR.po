@@ -7810,3 +7810,6 @@ msgstr "Visualização em árvore"
 
 msgid "Thumbnails"
 msgstr "Miniaturas"
+
+msgid "Tech levels"
+msgstr "Níveis tecnológicos"

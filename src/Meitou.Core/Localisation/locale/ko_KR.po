@@ -7383,3 +7383,6 @@ msgstr "트리 보기"
 
 msgid "Thumbnails"
 msgstr "썸네일"
+
+msgid "Tech levels"
+msgstr "기술 레벨"

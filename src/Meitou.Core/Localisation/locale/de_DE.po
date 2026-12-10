@@ -7386,3 +7386,6 @@ msgstr "Baumansicht"
 
 msgid "Thumbnails"
 msgstr "Vorschaubilder"
+
+msgid "Tech levels"
+msgstr "Technologiestufen"
