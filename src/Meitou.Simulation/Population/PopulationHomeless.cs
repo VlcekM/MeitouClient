@@ -413,7 +413,6 @@ public sealed partial class PopulationSystem
     Vector2? GroupSpot(World world, int group, ulong key, ulong roll)
     {
         var biomes = _data.Biomes!;
-        var view = ViewZone();
         var towns = TownZones(_data);
         var uncounted = UncountedPlatoons(world);
         var active = _active
@@ -422,7 +421,7 @@ public sealed partial class PopulationSystem
             .ThenBy(zone => zone.Y);
         foreach (var zone in active)
         {
-            if (zone == view || towns.Contains(zone) || uncounted.GetValueOrDefault(zone) >= 2) continue;
+            if (InView(zone) || towns.Contains(zone) || uncounted.GetValueOrDefault(zone) >= 2) continue;
             if (PatrolSpot(world, zone.X, zone.Y, key) is { } spot) return spot;
         }
 
@@ -466,6 +465,12 @@ public sealed partial class PopulationSystem
     /// </summary>
     ZoneCoordinate? ViewZone() =>
         (_focus ?? (this._players.Count > 0 ? this._players[0] : null)) is { } eye ? WorldLayout.ZoneOf(eye.X, eye.Z) : null;
+
+    /// <summary>
+    /// Whether <paramref name="zone"/> is the sector in view (<see cref="ViewZone"/>); a server's world has one for each camera that counts
+    /// (<see cref="SeatCameras"/>).
+    /// </summary>
+    bool InView(ZoneCoordinate zone) => _world?.Settings.Server is not null ? _cameras.InView(zone) : ViewZone() == zone;
 
     /// <summary>
     /// A town's patrol waypoint (<c>Town::getPositionOutsideTownGates(200)</c>): the first of its gate set (<c>is gateway</c>), in list order, that
@@ -708,7 +713,6 @@ public sealed partial class PopulationSystem
         Dictionary<ZoneCoordinate, int> intactIn, HashSet<ZoneCoordinate> towns)
     {
         // The sector under the camera focus is never drawn.
-        var view = ViewZone();
         var weights = new float[sectors.Count];
         for (int k = 0; k < sectors.Count; k++)
         {
@@ -721,7 +725,7 @@ public sealed partial class PopulationSystem
 
             // A sector whose intact squads are at its share is drawn and passed over in the original; it never makes one. A town's sector and the one
             // in view never enter the pick.
-            weights[k] = intactIn.GetValueOrDefault(site.Zone) < share && !towns.Contains(site.Zone) && site.Zone != view ? w : 0;
+            weights[k] = intactIn.GetValueOrDefault(site.Zone) < share && !towns.Contains(site.Zone) && !InView(site.Zone) ? w : 0;
         }
 
         return weights;

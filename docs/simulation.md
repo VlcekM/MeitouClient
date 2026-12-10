@@ -98,6 +98,8 @@ the character renderer's draw distance plus its reach margin of 2000 at each tic
 tick: the NPC View Range of the install's `settings.cfg`, 3250 without one, then wherever its slider is moved; in a `--no-gpu` run, without a renderer, the reach it would have at that View Range. A
 gigantic race, drawn 7 times further, has its own radius, `World.GiganticNearRadius`, the draw distance times 7 plus the margin), a player character the player leads, or
 within `World.PlayerNearRadius` (1500) of one (the "within" tests are one lookup in a grid of the discs, `ProximityGrid`: cells as wide as the largest radius, a point checks its cell and the eight round it, so it answers exactly what a scan of every led character would, and a point with no disc near is turned away by one lookup). A player squad the player does not lead (`Squad.Independent`) or a code mod put to sleep (`Squad.Dormant`)
+
+within `World.PlayerNearRadius` (1500) of one. A player squad the player does not lead (`Squad.Independent`) or put to sleep (`Squad.Dormant`: a code mod's, or on a server a faction no seat plays, [server scaling](#server-scaling))
 counts as NPCs do; a sleeping one also gets no far step, so away from the camera and the led characters it stands still, and it asks for no zones round it. A far character steps once in `FarTickPeriod` ticks, on its slot's turn (`(Tick + slot) % period`), and its step covers the
 ticks since its last (`World.StepTicks`, at most the period), so one that crosses the boundary loses no time. `World.Steps(slot)` is honoured by the parallel
 per-character loops (AI think, movement think and move, combat body step, act and approach, first aid, body, animation), the ragdoll setup loop (a moving ragdoll steps
@@ -185,6 +187,33 @@ character in the world none dangles. The server keeps every whole-body and carri
 bodies near a player; only far limbs, a pose only a client draws, are dropped. **Observed** (ragdoll probe on open ground with the install's rigs: 47 non-player characters with a crippled arm, 44 within 300 of the player squad, 120 ticks,
 Debug; the ragdoll system's look, setup, step and poses a tick): without the cull 47 limb ragdolls moving, 3.3 ms (4.5 with the squad moved 650 away); on a server
 with the squad beside them 44 moving, 3.1 ms; with the squad moved 650 away 0 moving, 0.6 ms.
+
+**Anchors, caps and sleepers** (**Engine**; `ZoneAnchors`, `SeatCameras`, `OfflineSleepers`; settings on `ServerScaling`). *Anchors:* the population already asks for the box
+(`ZoneActivation.Box`) round every character of every human faction (`CharacterCold.IsPlayer`), clans included and whether or not seat 0 has characters, so
+towns, wild sites, roamers and the navmesh load round each of them with no camera; a server's look asks once for each distinct area (`ZoneAnchors`), a
+platoon of a sleeping faction asks for none, and a squad that sleeps (`Squad.Dormant`) asks for none. A `FocusCommand` carries its seat, and a server keeps each seat's last focus
+(`SeatCameras`; `PopulationSystem.Focus` and the seat-0-only readers are seat 0's alone). A seat's camera counts only within `CameraLeash` (default 2250, the original's own
+pull-in reach, `FUN_1406ae990`) of a character of that seat's own faction: it then asks for the 3 x 3 block round its centre zone (a centre per seat, recentred as the
+original's, `ZoneActivation.Recentres`) and the sector under it is neither refilled nor given a nest top-up within 35 units of it (`InView`, `FocusBlocksNest`: every counting
+camera, where a single player's world has one); beyond the leash it loads and spawns nothing. Still seat 0's alone: build-mode level recalculation, campaign announcements, discovery's
+focus viewer, the dialogue's camera range and research costs (`ProductionSystem`). `--server` switches the loading pause off (one camera's load must not hold the world).
+*Host:* `NavStreamer` loads the navmesh for `PopulationSystem.ActiveZones` and the building collision follows the requested zones (`HoldZones`), so the zones of every anchor load with no
+second set; a load of a save with `--server` also waits for the navmesh round every human faction's characters (the player's and the clans'), not the first one's.
+*Caps:* a human faction holds at most `SoloCharacterCap` (12) characters, or `ClanCharacterCap` (40) when several seats play it (`SquadManagement.HeadCap`), in place of CONSTANTS
+`max faction size`, at: the recruit dialogue (`DialogueSystem.Recruit`, `IsRecruitable`, `ExtraSquadAtTheCap`), buying animals (`CharacterTrading.BuyAnimals`) and a code mod's
+`SpawnIntoPlayerSquad` / `JoinPlayerSquad` (`PlayerSquadFull`, now the squad's own faction's count, and the join goes to the squad's own faction). Not capped: the debug menu's recruit,
+a mod's spawn with `IgnoreCaps`, the start squads of `StartClan` and the characters `FoundClanCommand` moves between factions. *Sleepers:* a human faction no seat plays (a loaded
+clan nobody has taken up again; no path removes a seat, so there is no other) is put to sleep after `OfflineSleepSeconds` (300 game seconds; 0 turns it off): each squad
+of it becomes `Dormant` with `DormantOwner` `meitou:server-sleep`, so its zones are not asked for and, once nobody else's box covers them, its characters are not stepped; a `SeatJoinCommand` that seats the faction wakes it at once,
+and a squad a mod put to sleep stays that mod's. A load wakes them (`DropUnownedDormant`: no mod runs under that name) and the time starts again.
+**Observed** (headless probe on a mid-game save, 20 clan seats each moved to a different town, 6 threads, 600 ticks, `FarTickPeriod` 4; the machine was loaded, so ms per tick
+only compare within a pair): 23 towns and 59 zones loaded and about 2,300 characters alive with no camera but seat 0's, the same before and after the merged boxes (the
+character count is the same: the population already followed every human faction; only a bench that stamps the seat on its teleports, as `DebugTeleport` of another seat's characters
+needs, shows it); 10 of 20 seats' cameras inside the leash and 10 beyond it: 124 zones, 28 towns and about 2,900 characters, against
+59, 23 and 2,372 before (the last focus sent won); a seatless clan with 5 s of sleep: its squad `Dormant` and its zone and town released (62 to 59 zones, 24 to 23 towns) once no awake
+human stood in them. Headless `--server --load` of the same save with `seat-join --clan`: the clan, about 80 km from the host, had its zones' navmesh loaded (307 faces round it)
+and the town's NPCs around it in `world`. ms per tick, 20 seats, 6 threads, before / after: 318 and 175 / 197 and 213 (no cameras), 306 and 273 / 181 and 203 (cameras: 22 % more
+characters).
 
 ## Threading
 
@@ -608,7 +637,7 @@ FirstAid, NPC looting, Captive (`SweepEveryTicks` 30, the goals' look), the town
 ## Population
 
 `PopulationSystem`, `SquadFactory`, `CharacterAssembly`, `GeneratedAppearances`: activate the loaded zones
-(the camera's 3 x 3 block and the box round the player's characters, [corpses](game/character-stats.md#corpses)), gate spawning on navmesh readiness, create residents/bar/roaming/wild/nest squads,
+(the camera's 3 x 3 block and the box round the player's characters, [corpses](game/character-stats.md#corpses); a server's world has a camera for each seat and keeps the characters' boxes merged by area: [server scaling](#server-scaling)), gate spawning on navmesh readiness, create residents/bar/roaming/wild/nest squads,
 and assemble race appearance, gear, stats and bodies. Counts, roles, offsets, caps, spawn weights
 and world-state gating follow [population research](game/factions-squads-towns.md).
 Missing references become `SquadPlan.Problems`; world states are answered live (`WorldStates`, see Campaigns under the off-screen tier). Residents are housed by the original's building rules with housemates and

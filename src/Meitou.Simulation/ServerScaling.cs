@@ -72,4 +72,37 @@ public sealed record ServerScaling
     public int ThreadsFor(int cores) => Math.Max(1, Threads ?? Math.Min(cores - ReservedCores, MaxAutoThreads));
 
     #endregion
+
+    #region Anchors, caps and sleepers
+
+    /// <summary>
+    /// How far (XZ) a seat's camera may be from the nearest character of that seat's own faction and still count: within it the camera's 3 x 3 block
+    /// of zones is loaded and its sector is not refilled; beyond it the camera loads and spawns nothing. 2250 is the original's own reach
+    /// (<c>FUN_1406ae990</c> pulls the camera back to 2250 of the nearest player character).
+    /// </summary>
+    public float CameraLeash { get; init; } = 2250;
+
+    /// <summary>
+    /// The most characters a human faction played by one seat (or by none) holds; recruiting, hiring and joining past it are refused. It replaces the
+    /// game's <c>max faction size</c> on a server.
+    /// </summary>
+    public int SoloCharacterCap { get; init; } = 12;
+
+    /// <summary>
+    /// The most characters a human faction played by several seats (a clan) holds, as <see cref="SoloCharacterCap"/>.
+    /// </summary>
+    public int ClanCharacterCap { get; init; } = 40;
+
+    /// <summary>
+    /// How long, in game seconds, a human faction no seat plays goes before its squads are put to sleep (<see cref="Factions.Squad.Dormant"/>); 0 or
+    /// less turns it off.
+    /// </summary>
+    public float OfflineSleepSeconds { get; init; } = 300;
+
+    /// <summary>
+    /// The character cap of a human faction played by <paramref name="seats"/> seats: the clan's with more than one, else the solo cap.
+    /// </summary>
+    public int CharacterCap(int seats) => seats > 1 ? ClanCharacterCap : SoloCharacterCap;
+
+    #endregion
 }

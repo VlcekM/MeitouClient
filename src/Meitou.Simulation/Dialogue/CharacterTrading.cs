@@ -418,7 +418,8 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     void BuyAnimals(World world, CharacterTrade t, int seller, List<(int Slot, CharacterCold Cold, long Price)> chosen, long total)
     {
         var table = world.Characters;
-        int free = data.Bodies.MaxFactionSize - SquadManagement.CappedHeads(world, CustomerFaction(world, t));
+        var customerFaction = CustomerFaction(world, t);
+        int free = SquadManagement.HeadCap(world, customerFaction, data.Bodies.MaxFactionSize) - SquadManagement.CappedHeads(world, customerFaction);
         if (chosen.Count > free)
         {
             _characterTrade = t;   // the original returns before closing

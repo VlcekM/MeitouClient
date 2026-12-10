@@ -43,6 +43,7 @@ static class SessionCommands
         if (players.FactionOfPlayer(join.PlayerId) is { } bound)
         {
             players.AddSeat(bound, join.PlayerId);
+            population.WakeSleepers(world, bound);
             return;
         }
 
@@ -60,6 +61,7 @@ static class SessionCommands
         if (Unseated(world, data, join.ClanId) is { } existing)
         {
             players.AddSeat(existing, join.PlayerId);   // a loaded clan: seats are not saved, so its player takes it up again as it stands
+            population.WakeSleepers(world, existing);
             return;
         }
 

@@ -508,7 +508,10 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
                         world.Fixtures.Touch(fixture);
                     }
                     break;
-                case FocusCommand look: _focus = look.Position; break;
+                case FocusCommand look:
+                    // A server's world has many cameras; research costs follow the host's (seat 0's) alone.
+                    if (look.Seat == 0 || world.Settings.Server is null) _focus = look.Position;
+                    break;
                 case QueueResearch queue when world.Players.SeatOf(queue)?.Faction is { } faction: Queue(world, faction, queue.Research); break;
                 case CancelResearch cancel when world.Players.SeatOf(cancel)?.Faction is { } faction:
                     CancelQueuedResearch(world, faction, cancel.Research);

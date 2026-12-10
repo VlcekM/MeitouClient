@@ -87,6 +87,23 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     readonly HashSet<ZoneCoordinate> _boxZones = [];
 
     /// <summary>
+    /// Where the human factions' characters stand and the areas of their boxes (a server's world only, <see cref="WorldSettings.Server"/>).
+    /// </summary>
+    readonly ZoneAnchors _anchors = new();
+    /// <summary>
+    /// The seats' cameras and which of them count (a server's world only).
+    /// </summary>
+    readonly SeatCameras _cameras = new();
+    /// <summary>
+    /// The squads of the human factions no seat plays, put to sleep after a while (a server's world only).
+    /// </summary>
+    readonly OfflineSleepers _sleepers = new();
+    /// <summary>
+    /// The zones of the other seats' camera blocks (a scratch set, a server's world only).
+    /// </summary>
+    readonly HashSet<ZoneCoordinate> _seatBlockZones = [];
+
+    /// <summary>
     /// The original's loaded zones (ZoneLoad): each zone with the tick until which its latest request keeps it loaded (RefreshLoaded).
     /// </summary>
     readonly Dictionary<ZoneCoordinate, long> _loadedUntil = [];
@@ -307,7 +324,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 r => (byte)SquadTemplate.ForceSpeedOf(r));
         foreach (var c in commands)
         {
-            if (c is FocusCommand f) _focus = f.Position;
+            if (c is FocusCommand f) NoteFocus(world, f);
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
             else if (c is SeatJoinCommand or PlayerModeCommand or TreatyCommand) SessionCommands.Apply(world, this, _data, c);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
@@ -403,6 +420,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
         RefreshStates(world);
+        if (world.Settings.Server is { } server) _sleepers.Step(world, server);
         RefreshZones(world);
         StepOverrides(world);
         StepRoaming(world);
@@ -411,6 +429,24 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         StepWarManager(world);
         world.ItemSlots.Step(world, _data);
         _itemUnload.Step(world, _data, _active);
+    }
+
+    /// <summary>
+    /// Wakes the squads the server put to sleep for <paramref name="faction"/>, which a seat plays again (<see cref="OfflineSleepers"/>).
+    /// </summary>
+    internal void WakeSleepers(World world, PlayerFaction faction)
+    {
+        if (world.Settings.Server is not null) _sleepers.Wake(world, faction);
+    }
+
+    /// <summary>
+    /// Takes a camera's focus in. A single player's world has one camera. A server's keeps each seat's own (<see cref="SeatCameras"/>), and
+    /// <see cref="Focus"/> is seat 0's alone, so a seat's camera never moves what only the host's does (build levels, announcements, dialogue range).
+    /// </summary>
+    void NoteFocus(World world, FocusCommand focus)
+    {
+        if (world.Settings.Server is null || focus.Seat == 0) _focus = focus.Position;
+        if (world.Settings.Server is not null) _cameras.Note(focus.Seat, focus.Position);
     }
 
     /// <summary>
@@ -679,37 +715,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// one more zone when Fast zone hopping is on; kept <see cref="ZoneActivation.BoxLingerSeconds"/> after). A zone stays loaded until the latest of
     /// its requests has run out.
     /// </summary>
-    void RefreshLoaded(World world, Vector3 camera)
+    void RefreshLoaded(World world, Vector3? camera)
     {
-        bool move = Recentres(camera);
-        if (move) _loadCentre = WorldLayout.ZoneOf(camera.X, camera.Z);
-        CameraLoading |= move;
         long now = world.Tick;
-        long until = now + (long)Math.Ceiling(ZoneActivation.LoadedLingerSeconds * LingerSpeed(world) / world.TickSeconds);
-        var centre = _loadCentre!.Value;
-        for (int x = centre.X - 1; x <= centre.X + 1; x++)
-        {
-            for (int y = centre.Y - 1; y <= centre.Y + 1; y++)
-                Ask(new ZoneCoordinate(x, y), until);
-        }
+        if (camera is { } eye) AskCameraBlock(world, eye, now);
 
-        long boxUntil = now + (long)Math.Ceiling(ZoneActivation.BoxLingerSeconds * LingerSpeed(world) / world.TickSeconds);
-        int ring = _settings.FastZoneHopping ? 1 : 0;
-        _boxZones.Clear();
-        foreach (var p in _players) ZoneActivation.AddZonesAround(p, ring, _boxZones);
-
-        // A platoon of the player's faction asks for the box round its place as a player character does, unloaded (FUN_1407ebf30) or loaded
-        // (FUN_1404ffad0, both call FUN_140a0f640), so it is made and stays active.
-        if (world.Platoons.Count > 0 && _data.PlayerFactionOf(world) >= 0)
-        {
-            foreach (var p in world.Platoons.All)
-            {
-                if (_data.IsPlayerFaction(world, p.Faction))
-                    ZoneActivation.AddZonesAround(new Vector3(p.Position.X, 0, p.Position.Y), ring, _boxZones);
-            }
-        }
-
-        foreach (var zone in _boxZones) Ask(zone, boxUntil);
+        AskSeatBlocks(world, now);
+        AskPlayerBoxes(world, now);
         AskTownZones();
         List<ZoneCoordinate>? gone = null;
         foreach (var (zone, t) in _loadedUntil) if (t < now) (gone ??= []).Add(zone);
@@ -726,13 +738,88 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
+    /// The ticks a zone request of <paramref name="seconds"/> real seconds lasts (<see cref="LingerSpeed"/>).
+    /// </summary>
+    static long LingerTicks(World world, float seconds) => (long)Math.Ceiling(seconds * LingerSpeed(world) / world.TickSeconds);
+
+    /// <summary>
+    /// Asks for the 3 x 3 block round the camera's centre zone, which moves to the camera's zone once it strays (<see cref="Recentres"/>).
+    /// </summary>
+    void AskCameraBlock(World world, Vector3 camera, long now)
+    {
+        bool move = Recentres(camera);
+        if (move) _loadCentre = WorldLayout.ZoneOf(camera.X, camera.Z);
+        CameraLoading |= move;
+        long until = now + LingerTicks(world, ZoneActivation.LoadedLingerSeconds);
+        var centre = _loadCentre!.Value;
+        for (int x = centre.X - 1; x <= centre.X + 1; x++)
+        {
+            for (int y = centre.Y - 1; y <= centre.Y + 1; y++)
+                Ask(new ZoneCoordinate(x, y), until);
+        }
+    }
+
+    /// <summary>
+    /// A server's world: asks for the block round each other seat's camera that counts (<see cref="SeatCameras"/>), as the host's own is asked for.
+    /// </summary>
+    void AskSeatBlocks(World world, long now)
+    {
+        if (world.Settings.Server is null) return;
+
+        _seatBlockZones.Clear();
+        _cameras.AddBlocks(0, _seatBlockZones);
+        long until = now + LingerTicks(world, ZoneActivation.LoadedLingerSeconds);
+        foreach (var zone in _seatBlockZones) Ask(zone, until);
+    }
+
+    /// <summary>
+    /// Asks for the box round each player character (a ring of one more zone with Fast zone hopping) and each platoon of the player's faction. A
+    /// server's world asks once for each area, however many characters stand in it (<see cref="ZoneAnchors"/>), and not for a sleeping faction's
+    /// platoons (<see cref="OfflineSleepers"/>).
+    /// </summary>
+    void AskPlayerBoxes(World world, long now)
+    {
+        long boxUntil = now + LingerTicks(world, ZoneActivation.BoxLingerSeconds);
+        int ring = _settings.FastZoneHopping ? 1 : 0;
+        bool server = world.Settings.Server is not null;
+        _boxZones.Clear();
+        if (server) _anchors.BeginAsk();
+        foreach (var p in _players) AddBox(p, ring, server);
+
+        // A platoon of the player's faction asks for the box round its place as a player character does, unloaded (FUN_1407ebf30) or loaded
+        // (FUN_1404ffad0, both call FUN_140a0f640), so it is made and stays active.
+        if (world.Platoons.Count > 0 && _data.PlayerFactionOf(world) >= 0)
+        {
+            foreach (var p in world.Platoons.All)
+            {
+                if (!_data.IsPlayerFaction(world, p.Faction) || server && Sleeps(world, p)) continue;
+
+                AddBox(new Vector3(p.Position.X, 0, p.Position.Y), ring, server);
+            }
+        }
+
+        foreach (var zone in _boxZones) Ask(zone, boxUntil);
+    }
+
+    /// <summary>
+    /// Adds the zones of the box round <paramref name="at"/> to <see cref="_boxZones"/>, once per area when <paramref name="merged"/>.
+    /// </summary>
+    void AddBox(Vector3 at, int ring, bool merged)
+    {
+        if (merged) _anchors.AskAround(at, ring, _boxZones);
+        else ZoneActivation.AddZonesAround(at, ring, _boxZones);
+    }
+
+    /// <summary>
+    /// Whether a platoon of a human faction is one that sleeps: its faction put to sleep, or its squad a mod's sleeper.
+    /// </summary>
+    bool Sleeps(World world, Platoon platoon) => _sleepers.IsAsleep(platoon.Faction) || world.Squads.IsDormant(platoon.SquadId);
+
+    /// <summary>
     /// Whether the camera focus at <paramref name="camera"/> moves the loaded block: none yet, or more than
     /// <see cref="ZoneActivation.RecentreDistance"/> from the centre zone's middle on either axis (<c>FUN_140a0f820</c>, <b>Verified</b>).
     /// </summary>
-    bool Recentres(Vector3 camera) =>
-        _loadCentre is not { } c
-            || MathF.Abs(camera.X - ZoneActivation.CentreOf(c).X) > ZoneActivation.RecentreDistance
-            || MathF.Abs(camera.Z - ZoneActivation.CentreOf(c).Y) > ZoneActivation.RecentreDistance;
+    bool Recentres(Vector3 camera) => ZoneActivation.Recentres(_loadCentre, camera);
 
     /// <summary>
     /// The requested zones that are also ready (<see cref="Accepted"/>): the zones the original flags loaded (<c>FUN_140a0f820</c>:66-96 sets the
@@ -804,19 +891,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // The player's characters ask for the box round them (the player's faction, docs/game/character-stats.md "Corpses"); the camera focus centres
         // the block, and alone it does without a player.
         _players.Clear();
-        if (world.Player.Exists)
-        {
-            // A squad a code mod put to sleep asks for no zones (Squad.Dormant).
-            var prev = world.Characters.Previous;
-            for (int i = 0; i < prev.Length; i++)
-            {
-                if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true } cold && !world.Squads.IsDormant(cold.SquadId))
-                    _players.Add(prev[i].Position);
-            }
-        }
+        _anchors.Clear();
+        if (world.Player.Exists) GatherPlayers(world);
 
-        if (_players.Count == 0 && _focus is null) return;
-        PublishZones(world, _focus ?? _players[0]);
+        var camera = CameraToLoad(world);
+        if (_players.Count == 0 && camera is null) return;
+
+        PublishZones(world, camera);
         long grace = (long)Math.Ceiling(_settings.UnloadGraceSeconds / world.TickSeconds);
         long townGrace = (long)Math.Ceiling(_settings.TownUnloadGraceSeconds / world.TickSeconds);
         foreach (var site in _data.Sites)
@@ -845,10 +926,40 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// The zones asked for round <paramref name="camera"/> and the player's characters (<see cref="RefreshLoaded"/>), published as
+    /// Lists the player's characters (<see cref="_players"/>, and by faction in <see cref="_anchors"/>): those of every human faction, but not a squad
+    /// a code mod or the server put to sleep (<see cref="Squad.Dormant"/>), which asks for no zones.
+    /// </summary>
+    void GatherPlayers(World world)
+    {
+        var prev = world.Characters.Previous;
+        bool server = world.Settings.Server is not null;
+        for (int i = 0; i < prev.Length; i++)
+        {
+            if (!prev[i].Alive || world.Characters.Cold(i) is not { IsPlayer: true } cold || world.Squads.IsDormant(cold.SquadId)) continue;
+
+            _players.Add(prev[i].Position);
+            if (server && world.Players.OfCharacter(cold) is { } faction) _anchors.Add(faction.Index, prev[i].Position);
+        }
+    }
+
+    /// <summary>
+    /// The camera whose 3 x 3 block is asked for at this look (null: none). A single player's world: the camera focus, else the first player
+    /// character. A server's: the host's own (seat 0's) when it counts, which is within the leash of its faction's characters
+    /// (<see cref="ServerScaling.CameraLeash"/>); the other seats' blocks are asked for apart (<see cref="AskSeatBlocks"/>).
+    /// </summary>
+    Vector3? CameraToLoad(World world)
+    {
+        if (world.Settings.Server is not { } server) return _focus ?? (_players.Count > 0 ? _players[0] : null);
+
+        _cameras.Look(world, _anchors, server.CameraLeash);
+        return _focus is { } focus && _cameras.Counts(0) ? focus : null;
+    }
+
+    /// <summary>
+    /// The zones asked for round <paramref name="camera"/> (none: no block) and the player's characters (<see cref="RefreshLoaded"/>), published as
     /// <see cref="ActiveZones"/> (the requested ones) and <see cref="World.ActiveZones"/> (the ready ones).
     /// </summary>
-    void PublishZones(World world, Vector3 camera)
+    void PublishZones(World world, Vector3? camera)
     {
         RefreshLoaded(world, camera);
         (_active, _spareActive) = (_spareActive, _active);

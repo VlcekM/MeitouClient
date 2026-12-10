@@ -192,6 +192,14 @@ public static class SquadManagement
     }
 
     /// <summary>
+    /// The most characters the human faction <paramref name="faction"/> may hold (what <see cref="CappedHeads(World, PlayerFaction)"/> is held under):
+    /// CONSTANTS <c>max faction size</c> (<paramref name="maxFactionSize"/>), or on a server (<see cref="WorldSettings.Server"/>) the faction's own cap,
+    /// which replaces it (<see cref="ServerScaling.CharacterCap"/>: a clan's with several seats, else a solo seat's).
+    /// </summary>
+    public static int HeadCap(World world, PlayerFaction faction, int maxFactionSize) =>
+        world.Settings.Server is { } server ? server.CharacterCap(world.Players.SeatsOf(faction)) : maxFactionSize;
+
+    /// <summary>
     /// A new, empty squad of the player's faction at <paramref name="at"/>, of the SQUAD_TEMPLATE "blank squad" (the original's <c>FUN_1407f4420</c>
     /// with no template; <paramref name="templateId"/>: that template), last in the order and named like the original's platoons, the faction's name
     /// and a number (<c>Nameless_1</c>).

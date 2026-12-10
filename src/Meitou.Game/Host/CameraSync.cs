@@ -109,10 +109,11 @@ sealed class CameraSync(GameHost host)
 
     /// <summary>
     /// Switches the loading pause for the frame (<see cref="WorldSession.LoadingPause"/>): on with its setting, except on the title and in the play
-    /// benchmark, which have no original counterpart to hold.
+    /// benchmark, which have no original counterpart to hold, and on a <c>--server</c>, whose world one camera's load must not hold.
     /// </summary>
     internal void UpdateLoadingPause() =>
-        host.Session.LoadingPause = host.Config.LoadingPause && !host.TitleScreen.TitleVisible && host.GameOptions.PlayBench is null;
+        host.Session.LoadingPause = host.Config.LoadingPause && !host.TitleScreen.TitleVisible && host.GameOptions.PlayBench is null
+            && !host.GameOptions.Server;
 
     /// <summary>
     /// Switches the camera leash for the frame: on with its setting, except while <paramref name="held"/> (a flight or the cinematic camera has

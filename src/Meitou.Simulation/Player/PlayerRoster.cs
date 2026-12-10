@@ -63,6 +63,20 @@ public sealed class PlayerRoster
     public IReadOnlyList<PlayerFaction> Factions => _factions;
 
     /// <summary>
+    /// How many seats play <paramref name="faction"/> (0 for a loaded clan no one has taken up again).
+    /// </summary>
+    public int SeatsOf(PlayerFaction faction)
+    {
+        int seats = 0;
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction) seats++;
+        }
+
+        return seats;
+    }
+
+    /// <summary>
     /// The seat numbered <paramref name="id"/>, or null when there is none.
     /// </summary>
     public PlayerSeat? Seat(int id) => id >= 0 && id < _seats.Count ? _seats[id] : null;

@@ -30,7 +30,7 @@ public sealed partial class DialogueSystem
             return true;
         }
         var faction = world.Players.OfOrFirst(tc);
-        if (SquadManagement.CappedHeads(world, faction) >= _data.Bodies.MaxFactionSize)
+        if (SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, _data.Bodies.MaxFactionSize))
         {
             world.Post(faction, "It looks like your squad is a little full.");
             c.Ended = true;
@@ -74,7 +74,7 @@ public sealed partial class DialogueSystem
     static void ExtraSquadAtTheCap(World world, PopulationData data, PlayerFaction faction, Squad active)
     {
         var limits = data.Bodies;
-        if (SquadManagement.CappedHeads(world, faction) >= limits.MaxFactionSize || active.Members.Count + 1 <= limits.MaxSquadSize
+        if (SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, limits.MaxFactionSize) || active.Members.Count + 1 <= limits.MaxSquadSize
             || SquadManagement.LedSquads(world, faction).Count < limits.MaxSquads)
         {
             return;

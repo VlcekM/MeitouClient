@@ -801,7 +801,20 @@ sealed class GameSaves(GameHost host)
         var terrain = SaveTerrainPatches.Read(save.TerrainPatches) ?? TerrainPatches.Empty;
         var maps = SaveMapPatches.Read(save.MapPatches) ?? GroundMaps.Empty;
         var seed = SaveNavSeed.Extract(save, data, host.Scene.Objects?.Levels);
-        return ApplyPreparedNavmesh(seed.Buildings, seed.Towns, terrain, maps, target, out rollback);
+        var aroundTarget = ApplyPreparedNavmesh(seed.Buildings, seed.Towns, terrain, maps, target, out rollback);
+
+        // A server's world starts with every human faction's characters standing in their zones, not only the first player's.
+        return host.GameOptions.Server ? Task.WhenAll(aroundTarget, NavmeshAround(HumanPositions(save))) : aroundTarget;
+    }
+
+    /// <summary>
+    /// Where the characters of every human faction of <paramref name="save"/> stand: the player faction's and the clans' (docs/formats/save.md "Clans").
+    /// </summary>
+    static IEnumerable<Vector3> HumanPositions(SaveGame save)
+    {
+        var clans = save.Clans?.Platoons.SelectMany(platoon => platoon.Characters) ?? [];
+        var players = save.PlayerFaction is { } player ? save.Characters.Where(c => c.Platoon.FactionId == player.Id) : [];
+        return players.Concat(clans).Select(c => c.Position);
     }
 
     /// <summary>
@@ -938,13 +951,21 @@ sealed class GameSaves(GameHost host)
     /// The navmesh of the zones round <paramref name="at"/> (the ones already loaded cost nothing): done when they are, or after 15 s (loading goes
     /// on without them).
     /// </summary>
-    internal Task NavmeshAround(Vector3 at)
+    internal Task NavmeshAround(Vector3 at) => NavmeshAround([at]);
+
+    /// <summary>
+    /// <see cref="NavmeshAround(Vector3)"/> for the zones round each of <paramref name="places"/>, each zone once.
+    /// </summary>
+    internal Task NavmeshAround(IEnumerable<Vector3> places)
     {
         if (host.Nav is null) return Task.CompletedTask;
         host.NavStreamer.FinishNavUnload();
         long now = Stopwatch.GetTimestamp();
         var pending = new List<Task>();
-        foreach (var z in ZoneActivation.ZonesAround(at, 0))
+        var zones = new HashSet<ZoneCoordinate>();
+        foreach (var at in places) ZoneActivation.AddZonesAround(at, 0, zones);
+
+        foreach (var z in zones)
         {
             if (!host.NavStreamer.NavZones.ContainsKey(z)) pending.Add(host.Nav.LoadZone(z));
             host.NavStreamer.NavZones[z] = now;

@@ -1672,7 +1672,7 @@ public sealed partial class PopulationSystem
             return false;
         if (PlayerSquadFull(world, squad)) return false;
 
-        Dialogue.DialogueSystem.Join(world, _data, slot, squad);
+        Dialogue.DialogueSystem.Join(world, _data, slot, squad, world.Players.Of(squad.Faction)?.Index ?? world.Player.Faction);
         return true;
     }
 
@@ -1698,7 +1698,8 @@ public sealed partial class PopulationSystem
         var limits = _data.Bodies;
         if (squad.Members.Count >= limits.MaxSquadSize) return true;
 
-        return !squad.Uncounted && SquadManagement.CappedHeads(world) >= limits.MaxFactionSize;
+        var faction = world.Players.Of(squad.Faction) ?? world.Players.Factions[0];
+        return !squad.Uncounted && SquadManagement.CappedHeads(world, faction) >= SquadManagement.HeadCap(world, faction, limits.MaxFactionSize);
     }
 
     /// <summary>
