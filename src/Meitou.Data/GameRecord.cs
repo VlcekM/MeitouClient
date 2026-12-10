@@ -77,6 +77,17 @@ public sealed class GameRecord
     }
 
     /// <summary>
+    /// Renames the record from a data file: the new name is the data's, so a translation an earlier file was given no longer applies to
+    /// <see cref="BaseName"/> (a mod loading after the core translation that renames a record names it in every language until its own
+    /// translation renames it).
+    /// </summary>
+    internal void Rename(string name)
+    {
+        _baseName = null;
+        Name = name;
+    }
+
+    /// <summary>
     /// The file that defined the record.
     /// </summary>
     public string DefinedBy { get; }

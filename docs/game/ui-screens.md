@@ -842,7 +842,16 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   building is lives in the SQUAD_TEMPLATE named by the state's `squad template`: `building name` ("The Dancing Skeleton") and, for a
   trader, its `vendors` VENDOR_LISTs ("medical and travel supplies"). The owner's screenshot shows "The Dancing Skeleton" in the name
   bar with `Type:` the record. Housing sets `name` (**Verified**) and `squad template` (**Observed**, [town residents](factions-squads-towns.md#town-residents)). Meitou names the building from
-  a loaded save's state, else the level state as the boot housed it: `building name` when set, else `name`, else the record, in both UI modes. VENDOR_LIST names are editor
+  a loaded save's state, else the level state as the boot housed it: `building name` when set, else `name`, else the record, in both UI modes.
+  A level state's own `name` never names a building the player's faction does not own: it keeps its record's name, in the player's language,
+  until housing names it. The state reader `FUN_140552b70` copies `name` as it stands, untranslated, and skips it while the state source's
+  byte `+0x10` is set and the building's faction (vfunc 0x58) lacks the player flag `+0x250` (**Verified**, decompile; that the byte is set
+  for level data is **Observed**, below). In the original set to Simplified Chinese, a Wanderer start
+  in the Hub shows the Storm House, Small Shack, Market Stall C and five street torches by their records' translated names (风暴屋, 小棚屋,
+  市场摊位 C, ...), and its autosave names every building state of the Hub's zone by its record's or its residents' `building name`
+  translation, none by the level file's English names, though the level names six torches `Holy Street Torch Broken` (**Observed**).
+  Meitou: `ResidentRuins.NameByRecords` at boot; a saved name that is its record's untranslated one (a save written in English, or one
+  holding the level file's names) shows the record's name. VENDOR_LIST names are editor
   labels, not display text (**Observed**, base data: `weapon vendor UC big city` is the only vendor list of template `weapon vendor UC big`, whose `layout interior`
   "Weapon Shop" names the Heng shop it houses).
   Meitou (`BuildingSelection`): the header word (Normal, Broken, or a site's construction state); the condition rows as above, the bar
