@@ -20,6 +20,7 @@ public abstract record SimCommand
     /// The seat that gave the command (<see cref="Player.PlayerRoster.Seats"/>): 0 for the host's own and the world's (docs/simulation.md "Players").
     /// The machine that receives a command from another stamps it with the seat of the connection it came over, never from the payload.
     /// </summary>
+    [Replication.WireIgnore]
     public int Seat { get; init; }
 }
 

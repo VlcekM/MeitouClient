@@ -515,6 +515,7 @@ public sealed class CharacterSnapshot
     /// The list <see cref="Animations"/> is published into when the animation system runs the character: owned by this snapshot, refilled on each
     /// publish.
     /// </summary>
+    [Replication.WireIgnore]
     internal readonly List<AnimationLayer> Layers = [];
     /// <summary>
     /// The facing the body is drawn at (<see cref="CharacterAnimation.DrawYaw"/>: it follows <see cref="Yaw"/> at a limited rate); NaN when the
@@ -1214,6 +1215,7 @@ public sealed record WorldSnapshot(
     /// What the mods' systems published with this tick (<see cref="ISnapshotSource"/>, in the systems' order; empty without one).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Host)]
+    [Replication.WireIgnore]
     public IReadOnlyList<object> Extras { get; init; } = [];
     /// <summary>
     /// The first of <see cref="Extras"/> of type <typeparamref name="T"/>, or null.

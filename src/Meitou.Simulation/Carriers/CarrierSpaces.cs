@@ -40,6 +40,7 @@ public sealed record CarrierFloor(CarrierId Carrier, Vector3 Position, Quaternio
     /// <summary>
     /// How far from the carrier's origin the floor reaches (units, on its plane).
     /// </summary>
+    [Replication.WireIgnore]
     public float Radius => field > 0 ? field : field = Areas.Count == 0 ? 0 : Areas.Max(a => MathF.Max(a.Min.Length(), a.Max.Length()));
 
     /// <summary>

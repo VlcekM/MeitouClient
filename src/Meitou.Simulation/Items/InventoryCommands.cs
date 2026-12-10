@@ -36,6 +36,11 @@ public sealed record InventoryItemToken(int Index, string Record, string Section
     }
 
     /// <summary>
+    /// <see cref="Tags"/> as given, null when the token was made without them (the wire codec writes which).
+    /// </summary>
+    internal string? TagsOrNull => _tags;
+
+    /// <summary>
     /// The token of an item a window shows.
     /// </summary>
     public static InventoryItemToken Of(InventoryItemView item) =>

@@ -1,6 +1,6 @@
 # Replication
 
-Wave 4's design notes for zone-chunked replication; each section is written by the part that owns it.
+**Engine** (not in the original): how a server and replica clients exchange the world. Code: `src/Meitou.Simulation/Replication/` (no Game reference).
 
 ## Snapshot members
 
@@ -251,3 +251,142 @@ request are seat 0's only.
 | `CraftStations` | Faction | crafting machines of the faction and its allies |  |
 | `Crafts` | Faction | bench options unlocked by the faction's research |  |
 | `Smiths` | Public | each crafting bench's smith |  |
+
+## Wire format
+
+`WireWriter` writes into a buffer rented from `ArrayPool` (grown by renting again; no allocation per call, **Observed**: 0 bytes allocated by 100,000
+writes of a `CharacterSnapshot`); `WireReader` reads a byte array and is reset for each packet. Both are plain sealed classes (compiled delegates cannot take
+ref structs). One stream mixes whole bytes and bits: bits fill a byte from its low end, and a whole-byte write (or asking the writer's `Length`) pads the byte
+the bits are in; the reader drops the padding the same way.
+
+| Value | Written as |
+|---|---|
+| bool | 1 bit |
+| byte, sbyte | 1 byte |
+| short, int, long (and ushort, uint, ulong, char) | LEB128 varint, 7 bits a byte, 1 to 10 bytes; signed ones zigzag (0, -1, 1, -2 as 0, 1, 2, 3), so small numbers of either sign are 1 byte |
+| fixed ints | 2, 4 or 8 bytes little-endian (`WriteFixed32` and the like; used for lengths patched afterwards: `ReserveFixed32`, `PatchFixed32`) |
+| float, double, half | 4, 8, 2 bytes, the bits as they are (NaN kept) |
+| Vector2/3/4, Quaternion, Matrix4x4 | their floats (8, 12, 16, 16, 64 bytes) |
+| enum | its number as a varint of its underlying type |
+| `CharacterId` | slot + 1 as a varint (none is 0), then the generation zigzag: none 2 bytes, slot 1500 gen 2 is 3 (**Observed**) |
+| string | `WriteString`: UTF-8 byte count + 1 as a varint (0: null), the bytes. `WriteInterned`: see below |
+| collection | the count as a varint, then the elements; a dictionary's element is its key then its value |
+| absent value | a presence bit (`Nullable<T>`, a class that may be null); a string says null in its own code |
+
+**Quantised values** (`WireQuantisation`, a value is clamped to its range, NaN is the minimum, and rounded to one of 2^bits - 1 steps, so an in-range value is at
+most half a step off). The measured errors are over 2 million random values (**Observed**):
+
+| Value | Bits | Step | Max error |
+|---|---|---|---|
+| `WriteQuantised(v, min, max, bits)` | 1 to 32 | (max - min) / (2^bits - 1) | half a step (a float over -3..7 in 12 bits: 0.00122) |
+| world position X and Z (`WritePosition`; the world is 294912 wide, `WorldLayout`) | 24 each | 0.0176 | 0.0088, plus the rounding of the float it is read into (half its spacing: 0.0078 at the world's far edge; measured 0.0156 in all) |
+| world position Y (-1024 to 11264) | 20 | 0.0117 | 0.0059 |
+| a position | 68 bits = 8.5 bytes (12 as floats) | | |
+| yaw (`WriteYaw`, radians, any turn; read back in [-π, π)) | 12 by default | 0.088° | 0.044° (8 bits: 0.70°, 10: 0.176°) |
+| rotation (`WriteRotation`, smallest-three: 2 bits for the dropped largest component, 3 components over ±1/√2) | 10 each by default, 8 to 16 | | 32 bits; at most 0.25° of angle (measured 0.244°) |
+
+Quantisation is opt-in per member (`[WireQuantised(min, max, bits)]`, `[WirePosition]`, `[WireYaw(bits)]`, `[WireRotation(bits)]`, also on a collection of them for each
+element); a member without one is written whole. No view type has one yet (each is a tier of its own measurement).
+
+**Strings.** `WriteInterned` keeps a table of the strings written since the last `Reset` or `ClearStrings`: a new string costs what `WriteString` does (code =
+(bytes + 1) × 2, even) and enters the table when it has at least 2 UTF-8 bytes (at most 65,536 entries); a repeat is a back-reference (code = index × 2 + 1), 1
+byte up to index 63 (**Observed**: a 9-character id costs 10 bytes the first time and 1 after). The table belongs to one buffer: a chunk that is read on its own
+starts with an empty table on both sides (`ClearStrings`). `WireStringPool` makes strings read twice one object across packets (bounded: 65,536 strings of at most
+256 bytes; one pool for each reader). The generic codec writes every string interned.
+
+**Hostile input.** Every read checks what is left; a count is checked against the bits left (`ReadCount(minBitsPerElement)`, so a lying count never allocates more than the
+bytes are worth, and a collection whose elements write nothing cannot be built); a varint over 10 bytes, a string longer than the rest, a back-reference to an entry
+the table does not have and nesting deeper than 64 records throw `WireException`. A `WireReader` with `Strict` set (what `CommandWire.TryDecode` does) also refuses a null
+where the type says there is none (a string, or a member a presence bit says is absent) and an enum value the enum does not have (a flags enum: bits it does not have).
+**Observed**: no prefix of any command's bytes decodes (5,149 prefixes of the 191 samples), and 300,000 random and mutated inputs gave 0 escaped exceptions and
+about 800 bytes of allocation each.
+
+### Generic record codec
+
+`WireCodecs.For<T>()` gives the `WireCodec<T>` (`Write`, `Read`) of any type, built once by reflection into expression trees compiled to delegates and kept (thread-safe,
+built under a lock, published only when the whole build worked). A type it cannot handle throws `WireException` when the codec is built, naming the member
+(`Outer.Items[].F: a delegate (Func`1) cannot be written.`), never when a value is sent.
+
+Members of a record, class or struct (`RecordShape`):
+- The constructor with the most parameters that are all members (same name ignoring case, same type; the record copy constructor does not count) is called, the other
+  members that have a setter of any kind (`init`, `internal set`, `private set`) or are non-readonly public fields are set after, and a get-only array or collection
+  (`List<T>`, `Dictionary`, `OrderedDictionary`, `HashSet`, or `ICollection`/`IList`/`ISet`/`IDictionary`) is filled in place. Public properties with a public getter and
+  public fields only; wire order is the constructor's parameters, then the settable members (base class first, then by name), then the filled ones: reflection order is not a contract.
+- Computed properties (no setter, no backing field) are skipped. The build **fails** for state the codec cannot reach: a get-only automatic property no constructor
+  parameter sets, a non-public field no member stands for (a member whose name is the field's without the underscore stands for it), `object`, an interface or abstract
+  type without registered derived types, a delegate, a ref struct. `[WireIgnore]` on a member or field says the receiver derives it.
+- Layout of a record: first its flags, one bit for each `bool` member and for each member that may be absent (a nullable value, or a reference other than a string:
+  its presence), in member order; then the other members in order, an absent one nothing. A struct is a record without the null check.
+- Supported types: the primitives above, enums, `string`, vectors, `CharacterId` and every id struct (as records), `Nullable<T>`, arrays, `IReadOnlyList`, `IReadOnlyCollection`,
+  `IEnumerable`, `IList`, `ICollection` (read as arrays), `List<T>`, `IReadOnlySet`, `ISet`, `HashSet<T>`, `IReadOnlyDictionary`, `IDictionary`, `Dictionary` (read as such), BCL collection
+  classes with a parameterless constructor (read by adding), value tuples (a record of their items), nested records, positional records, and a registered abstract
+  type (`RegisterPolymorphic(base, [(key, derived)])`: the derived type's key as a varint, then its record). Elements of a collection that may be null (by the C# nullability
+  annotations) get a presence bit; a null in a member the type says is never null is written as it is (a strict reader refuses it).
+- Hand-written codecs (`WireCodecs.Register<T>`): `FcsRecord` (lazy tables and caches), `GameRecord` (written as its string id; the reader finds it through
+  `WireReader.Records`, an `IWireRecords` over the replica's own game data, and throws for an id it does not have), `BonePose`, `ModifierTarget`, `InventoryItemToken` (a token made without `Tags` is told from
+  one made with them, which `MarksOf` checks differently) and `TerrainPatch` and `MapPatch` (validated immutable grids, read through their constructor).
+- `WireSchema` describes every named codec as a line (its members in wire order) and hashes them; `CommandWire.SchemaHash` is that of every command, for the handshake.
+
+**Snapshot view types.** The types `WorldSnapshot` reaches (142 classes, records and structs with their Data types) all have a generic codec, and each round-trips with every
+member set to a distinct value and again with collections empty, nullables absent and strings empty, compared member by member by reflection independent of the codec's
+member list (**Observed**; includes `WorldSnapshot` and `CharacterSnapshot`). What it took: `[WireIgnore]` on `WorldSnapshot.Extras` (the mods' objects are not
+replicated), on `CharacterSnapshot.Layers` (the buffer `Animations` points into) and on `CarrierFloor.Radius` (a cache); `ModifierTarget` got two internal accessors for its
+codec. No view holds a `GameRecord` made by `GameRecord.Synthetic` (only the Game's mod-mesh drawing makes them): one that is not in the reader's game data cannot be read. The one difference
+from the source is `BuildingPlacement`'s lazy key, which is made again on the reader's side.
+**Observed** generic cost of `CharacterSnapshot` with its default members and two animations: 161 bytes, about 4 µs to write and 5 µs to read; with every member filled
+(appearance, health, inventory) 4,120 bytes; 300 character ids 859 bytes. The hand-written hot-path codec of `CharacterSnapshot` replaces it where that matters.
+
+## Commands
+
+`CommandWire` is the one entry point: `Encode(writer, command)` writes the key (a varint) and the command's record (its `Tick` included, its `Seat` never: `SimCommand.Seat`
+is `[WireIgnore]`); `TryDecode(reader, seat, out command, out error)` reads one back with `Seat` set to the seat of the connection it came over, made strict, and returns false with
+the reason for anything that is not a command (no exception escapes). A key of 0 is a mod's command: a length and the bytes `ModCommands.Encode` makes, read by `ModCommands.TryDecode`
+with the same seat rule. Every built-in codec, and the codecs the hand-written ones use, is built when `CommandWire` first loads (a type that cannot be built fails there, naming the member), so none is built on an I/O thread. A command goes through `CommandWire`, not `WireCodecs.For<SimCommand>()` (the base is not registered).
+
+**Keys** (`CommandTable`, written out so a key never moves): 191 built-in command types; keys are append-only. The hot commands are 1 to 8 (`MoveOrder`, `AttackOrder`,
+`SelectCommand`, `StopCommand`, `FocusCommand`, `FollowOrder`, `InspectCommand`, `DialogueChoice`); the other commands a seat sends are 9 to 117 (1 byte), the rest 128 to 201
+(2 bytes). New seat commands take 118 to 127, then 202 on.
+
+**Who may send what** (`CommandAccess`; a remote seat is only taken for `Seat`; every type is encodable whatever its access):
+
+| Access | Types | Why not from a remote seat |
+|---|---|---|
+| `Seat` (117) | orders, selection, inspection, squads, inventory, trade, dialogue, building, production, the character editor | sent from a player's interface |
+| `Host` (5) | `SeatJoinCommand`, `PlayerModeCommand`, `TreatyCommand`, `FoundClanCommand`, `FinishCreation` | the host's session commands: `SessionCommands` refuses another seat's; clans have no id or count limits; creation is the new game's |
+| `Debug` (39) | every `Debug*` command (also the ones that are `HeldCommand` or plain `SimCommand`) | cheats; their handlers check no seat |
+| `Server` (13) | `DialogueEvent`, `OpenTradeNow`, `ChangeAi`, `StartContract`, `EndContract`, `VisitTown`, `SetSquadPackages`, `RepathCommand`, the five `Script*` | deferred by the simulation's own systems; no interface sends them; their handlers check no seat |
+| `Mod` (14) | `SetSquad*` (autonomy, conduct, home, work, uncounted, options, purse, dormant, shop), `SquadFormationSlots`, the four map and terrain patch commands | the code-mod API, sent from the world's own process |
+| `Tool` (1) | `SandboxMovement` | the sandbox's fixed speed |
+| `World` (2) | `CameraViewCommand`, `BuildModeClosed` | they write the world's one camera and build-mode flag; a server derives them from its seats (`FocusCommand` is the seat's view) |
+
+`GateRegionsCommand` carries the host's live navmesh object, and the Lua assembly's `LuaUiCommand`s (`LuaKeyDown`, `LuaHudClick`; outside this assembly, so declared by their base type's
+name) hand keys and clicks to scripts that run in the world's own process: neither is encodable (`CommandTable.LocalOnly`, with why). `CommandWire.Undeclared(assemblies)` lists the
+concrete command types that are in none of the table, a mod's registered types and `LocalOnly`; a server logs it at startup. **Observed**: empty for the simulation, the Lua and the
+Game assemblies.
+
+**The gate** (`CommandGate.Admit(world, command, out admitted)`, between ticks or in the inputs phase, after `TryDecode`):
+1. The seat must be 1 or more and at the world (seat 0 is the host's and orders anybody: a connection never holds it) - else `NoSeat`.
+2. The type must be a `Seat` command, or a mod's whose own check (`ModCommands.Allows`) passes - else `NotAllowed`.
+3. The guards (`CommandGuards`), which scope what the handlers act on by whatever is named - else `Refused`. A character the seat does not own (`PlayerSeat.MayOrder`) is dropped from a
+   list, and refuses the command when the list names some and none is the seat's or the command names one. This is for the commands whose handlers do not scope by the seat (found by reading each
+   handler): `AttackOrder` (also reset: `Source`, `Row`, `Job`, `Cause`, `Resumes`, the engine's own fields), `StopCommand`, `StandUpCommand`, `InPlayEditorOpened`, `ShowInventoryCommand`,
+   `ProspectOrder`, `DismissCommand`, `TakeOffShacklesOrder`, `ReadMapItem`, `ArrangeInventory`, `RotateItem`, `QuickMoveItem` (and its `Into`), `PutInMachine`, `TakeFromMachine`, `LiftItem`, `MoveJob`,
+   `RemoveJob`, `EditCharacter` (also `AnyCharacter` cleared). A site the seat's faction does not own (`world.Buildings`) refuses `CancelSite`, `PauseSite`, `QueueCraft`,
+   `CancelCraft`, `MoveCraft`, `RepeatCrafts`, `SetMachinePower`, and `ArrangeMachine` unless its site is the seat's open container. Positions and rotations must be finite and within 1,000,000 (`MoveOrder` and its points, `FocusCommand`, `NewSquadCommand`,
+   `MoveBuilding`, each plan of `PlaceBuildings`); `PlaceBuildings` has at most 64 plans, `ShowContainers` 16 sites, `MoveCraft.Expected` is not null.
+4. **Tick clamp**: the command's tick is clamped to the world's current tick and `MaxTicksAhead` = 10 ticks (a third of a second at 30 ticks a second) after it. A tick at or before the world's is
+   due at the next tick (`CommandQueue.TakeDue` takes every command at or before it), and in the paused interface step at once (it takes those at or before the world's tick: clamping up
+   to the next tick would hold a paused world's commands back), so the world's tick is the earliest that changes nothing about when it applies and records it truthfully.
+
+Remaining trust, as the handlers stand (the gate does not cover it): `EditCharacter.Paid` is taken as sent (a surgeon's dialogue takes the money before the editor opens, and the server has no record of it);
+`Kind = Recruit` remakes a character of the seat's with no cost; a site that `ProductionSystem.Site` finds somewhere other than `world.Buildings` (a seat, a natural resource, a town's dummy or work site) is
+refused by the site-keyed production commands;
+`PlaceBuildings.Parent` and `MoveBuilding.Parent` are not checked against the world; `InspectCommand` and `ShowContainers` can name anything (they show, they do not change).
+
+**Observed** on the fixture save with a second seat on the player's faction: an attack naming one own and one foreign character is admitted with only the own one and its engine fields reset, one by a foreign
+character, a quick move into a foreign character and a craft at no owned site are refused, and Stop, Select, Buy, an edit of an own character, a craft, an arrange and a pause at an own site, an arrange of the seat's open
+container, and an encoded `MoveOrder` run through `TryDecode` and `Admit` into a world that ran 3 ticks on it are admitted.
+
+**Sizes** (**Observed**, a tick near 123,000, character ids with slots 120 to 141, a world position): `MoveOrder` with 8 characters 39 bytes (queued or not: 1 flag byte); `AttackOrder` 8 attackers 33,
+1 attacker 14; `SelectCommand` 8 characters 27, 1 character 8; `StopCommand` 8 characters 27; `FocusCommand` 16. The tick is 3 bytes at that height. Of the 382 round trips (every built-in command
+in two fillings) none lost a member.
