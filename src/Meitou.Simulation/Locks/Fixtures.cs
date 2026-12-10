@@ -248,9 +248,14 @@ public sealed class LockState
     public bool OwnerBroken { get; set; }
 
     /// <summary>
+    /// The lock or its owner is broken (<c>FUN_140297d60</c>): the one test of a broken lock; a broken lock is open whatever its flag.
+    /// </summary>
+    public bool IsBroken => Broken || OwnerBroken;
+
+    /// <summary>
     /// Locked flag set, neither it nor its owner broken and level at least 1: a broken or level-0 lock is open whatever its flag.
     /// </summary>
-    public bool EffectivelyLocked => Locked && !Broken && !OwnerBroken && Level >= 1;
+    public bool EffectivelyLocked => Locked && !IsBroken && Level >= 1;
 
     /// <summary>
     /// A lock with the same level, hardness, locked and broken flags, for a copied item (<see cref="Items.ItemInstance.Copy"/>); picking starts

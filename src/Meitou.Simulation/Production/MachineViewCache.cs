@@ -266,6 +266,21 @@ sealed class MachineViewCache
         Flag(item.Unique);
         Ref(item.Uniform);
         Number(item.Contents?.Items.Count ?? -1);
+        RecordLock(item.Lock);
+    }
+
+    /// <summary>
+    /// What <see cref="ItemLockView.Of"/> reads of an item's lock (its section is recorded with the item).
+    /// </summary>
+    void RecordLock(Locks.LockState? l)
+    {
+        Flag(l is not null);
+        if (l is null) return;
+
+        Flag(l.EffectivelyLocked);
+        Flag(l.IsBroken);
+        Number(l.Level);
+        Real(l.Hardness);
     }
 
     /// <summary>

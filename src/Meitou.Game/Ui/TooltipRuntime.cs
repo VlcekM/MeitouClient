@@ -961,6 +961,12 @@ sealed class TooltipRuntime(PlayerInterface player)
         public string Uniform { get; init; } = "";
 
         /// <summary>
+        /// The item's own lock (shackles; <see cref="InventoryItemView.Lock"/>): its tooltip's State and Strength rows and its description's
+        /// sentence. Null for an item without one.
+        /// </summary>
+        public Simulation.Items.ItemLockView? Lock { get; init; }
+
+        /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
         /// </summary>
         public static ItemTip NameOnly(string record, string material, string name, int quantity) =>
@@ -981,6 +987,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 StolenOwner = v.StolenOwner,
                 Uniform = v.Uniform,
                 Tags = v.Tags,
+                Lock = v.Lock,
             };
 
         /// <summary>
@@ -994,6 +1001,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 BagItems = v.BagItems,
                 StolenOwner = v.StolenOwner,
                 Uniform = v.Uniform,
+                Lock = v.Lock,
             };
     }
 
@@ -1209,14 +1217,15 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (research is not null) lines.AddRange(UnlockRows(research));
 
         AddAveragePriceRows(lines, t, type);
-        if (armour is not null) AddArmourTail(lines, t, record, armour);
+        if (t.Lock is { } itemLock) AddLockRows(lines, record, itemLock);
+        else if (armour is not null) AddArmourTail(lines, t, record, armour);
         AddChargeRows(lines, t, type, function);
         AddMapNoteRows(lines, t);
         AddModRows(lines, t);
 
         // The record's description closes every other item's tooltip, with no blank row before it (the second tooltip function, FUN_14079f4d0 and its
         // overrides).
-        if (armour is null && record?.GetShownString("description") is { Length: > 0 } text)
+        if (armour is null && t.Lock is null && record?.GetShownString("description") is { Length: > 0 } text)
             lines.Add(new(text, "", TooltipTone.Ink, Paragraph: true));
         if (type == Data.Fcs.FcsRecordType.Weapon) lines.AddRange(WeaponTail(t, model));
         AddRecordModsRow(lines, record);
@@ -1463,6 +1472,50 @@ sealed class TooltipRuntime(PlayerInterface player)
             lines.Add(new(t.Level >= 70 ? Loc.Tr("High quality armour crafted by the renowned smith {1} of {2}.", crafter, faction)
                 : Loc.Tr("Crafted by the smith {1} of {2}.", crafter, faction), "", TooltipTone.Title, Paragraph: true));
         }
+    }
+
+    /// <summary>
+    /// Shackles' closing rows, in place of an armour piece's tail (LockedArmour's first tooltip function, <c>FUN_1407a4ec0</c>, after the armour's
+    /// rows; its second adds nothing; docs/game/ui-screens.md "Item tooltip"): State, Strength while the lock is not broken, and the record's
+    /// description with the lock's sentence after it.
+    /// </summary>
+    static void AddLockRows(List<TooltipLine> lines, GameRecord? record, Simulation.Items.ItemLockView l)
+    {
+        lines.Add(new(Loc.Tr("State:"), LockState(l), TooltipTone.Main, l.Locked ? TooltipTone.Bad : TooltipTone.Good));
+        if (!l.Broken) lines.Add(new(Loc.Tr("Strength:"), Loc.Tr("lvl {1,num}", l.Strength), TooltipTone.Main, TooltipTone.Main));
+
+        // The description and the sentence are one paragraph, joined by ". " whatever the description ends with, as the original joins them.
+        string description = record?.GetShownString("description") ?? "";
+        lines.Add(new(description + ". " + LockSentence(l), "", TooltipTone.Ink, Paragraph: true));
+    }
+
+    /// <summary>
+    /// The State row's value: Broken, "Locked:" with the lock's level after it in the Main colour, or Unlocked.
+    /// </summary>
+    static string LockState(Simulation.Items.ItemLockView l)
+    {
+        if (l.Broken) return Loc.Tr("Broken");
+        if (!l.Locked) return Loc.Tr("Unlocked");
+
+        return Loc.Tr("Locked:") + " " + PlayerInterface.Tag(PlayerInterface.MainColour) + Loc.Tr("lvl {1,num}", l.Level);
+    }
+
+    /// <summary>
+    /// The sentence after the description, in its own colour tag: broken or unlocked (Good, free to take off), locked while worn, or locked
+    /// shackles not worn, which warn that they cannot come off once locked on (Bad).
+    /// </summary>
+    static string LockSentence(Simulation.Items.ItemLockView l)
+    {
+        string good = PlayerInterface.Tag(PlayerInterface.GoodColour), bad = PlayerInterface.Tag(PlayerInterface.BadColour);
+        if (l.Broken) return good + Loc.Tr("This item is broken and can be freely removed at any time.");
+        if (!l.Locked) return good + Loc.Tr("This item is unlocked and can be freely removed at any time.");
+        if (l.Worn)
+        {
+            return bad
+                + Loc.Tr("This item is locked in place and cannot be removed. You can try to pick the lock, find a saw, or use brute strength.");
+        }
+
+        return bad + Loc.Tr("Warning: Once this item is locked in place it cannot be removed!");
     }
 
     /// <summary>
