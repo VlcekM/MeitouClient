@@ -910,13 +910,15 @@ static partial class WorldFrame
     static void RecordBlood(ref FrameState f)
     {
         var gpu = f.Gpu;
+        float aspect = f.RenderWidth / (float)Math.Max(f.RenderHeight, 1);
         if (gpu.Decals is { } decals && gpu.DecalStore is { } decalStore)
         {
+            var frustum = WorldCamera.FrustumPlanes(f.Camera.View * f.Camera.Projection(aspect, f.Camera.ClipNear, f.Camera.ViewDistance));
             decals.UnderPressure = gpu.Guard?.Pressure == true;
-            decals.Record(decalStore, f.Eye);
+            decals.Record(decalStore, f.Eye, f.Camera.Target, frustum, gpu.Terrain.Bounds);
         }
 
-        gpu.Terrain.RecordMaterialCache(f.Eye, f.Camera.Target, f.Camera.FieldOfView, f.RenderWidth / (float)Math.Max(f.RenderHeight, 1), f.RenderHeight);
+        gpu.Terrain.RecordMaterialCache(f.Eye, f.Camera.Target, f.Camera.FieldOfView, aspect, f.RenderHeight);
         gpu.Terrain.Decals = gpu.DecalStore is null ? null : gpu.Decals;
         RecordTrails(gpu, f.Camera.Target);
     }

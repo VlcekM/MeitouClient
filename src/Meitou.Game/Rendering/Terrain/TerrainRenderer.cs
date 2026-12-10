@@ -353,6 +353,11 @@ public sealed unsafe class TerrainRenderer : IDisposable
     readonly TerrainHeightBounds _bounds;
 
     /// <summary>
+    /// The terrain's conservative height bounds pyramid (for culling decal cells against the camera frustum).
+    /// </summary>
+    internal TerrainHeightBounds Bounds => _bounds;
+
+    /// <summary>
     /// The drawn fine window.
     /// </summary>
     HeightWindow _fine;
