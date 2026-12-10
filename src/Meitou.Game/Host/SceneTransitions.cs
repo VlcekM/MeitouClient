@@ -384,12 +384,30 @@ sealed class SceneTransitions(GameHost host)
         host.Session.World.Daytime = host.Session.Clock.IsDaytime;
         host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
         host.Session.World.StorageLevelsApply = host.Session.StorageLevelsApply;
-        host.Session.World.RunTick();
+        RunCoveredTick();
         host.Characters.IndexedFor = null;
         host.Characters.PreviousById.Clear();
         host.Player.Reset();
         host.Player.Frontend.CloseFrontend();
         host.NotifyWorldSettled();
+    }
+
+    /// <summary>
+    /// The new world's first tick, run while the loading screen still covers it: a town whose navigation is already ready (a second load in a
+    /// session) loads in this tick and keeps its TOWN, as one loaded behind the screen later does (<see cref="World.LoadingScreen"/>).
+    /// </summary>
+    void RunCoveredTick()
+    {
+        var world = host.Session.World;
+        world.LoadingScreen = true;
+        try
+        {
+            world.RunTick();
+        }
+        finally
+        {
+            world.LoadingScreen = false;
+        }
     }
 
     /// <summary>

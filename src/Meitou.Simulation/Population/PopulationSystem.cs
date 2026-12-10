@@ -947,9 +947,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Whether towns are being loaded behind the loading screen (they keep their TOWN: no override is checked then).
+    /// Whether towns are being loaded behind the loading screen (they keep their TOWN: no override is checked then): the population's own loading
+    /// step (<see cref="PrepareLoading"/>) or a tick the host's loading screen covers (<see cref="World.LoadingScreen"/>, a new world's first tick,
+    /// where a town whose navigation is ready already loads).
     /// </summary>
-    bool _loadingScreen;
+    bool BehindLoadingScreen(World world) => _preparingLoad || world.LoadingScreen;
 
     /// <summary>
     /// The original's <c>ZoneManager::checkForRepopulateTown</c> at a town's load (docs/game/factions-squads-towns.md "Town overrides"): not behind
@@ -963,7 +965,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     bool Replace(World world, TownSite site)
     {
         var state = _states[site.Index];
-        bool gated = _loadingScreen || PlayersTown(world, site);
+        bool gated = BehindLoadingScreen(world) || PlayersTown(world, site);
         if (state.Repopulate && (!gated || state.SwitchedAway || OffscreenOverrides))
         {
             ResetZone(world, site);
@@ -1257,7 +1259,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     bool Switchable(World world, int site, bool byMod = false)
     {
-        if ((uint)site >= (uint)_data.Sites.Count || _loadingScreen || _states[site].Status != SiteStatus.Unloaded) return false;
+        if ((uint)site >= (uint)_data.Sites.Count || BehindLoadingScreen(world) || _states[site].Status != SiteStatus.Unloaded) return false;
         if (_active.Contains(_data.Sites[site].Zone)) return false;
 
         return byMod || (!Held(site) && !PlayersTown(world, _data.Sites[site]));
@@ -1277,7 +1279,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void StepOverrides(World world)
     {
-        if (!OffscreenOverrides || _loadingScreen) return;
+        if (!OffscreenOverrides || BehindLoadingScreen(world)) return;
 
         _overrides.Answers(States, _data.Sites);
         foreach (var site in _data.Sites)
