@@ -703,8 +703,9 @@ Implemented (`PopulationRoaming.cs`):
   town with pools (the save's from the first look, a new one once made) and the save's nests from load (a rolled nest from its first load), loaded or not. Growth is not state-hashed (as the population's other site state).
   - **Towns**: one made from its data counts its resident squads (those with a home; bar squads not, engine choice after the census) into `pop`
     and `popd` and is `started`; a started town never makes residents again, even with every squad dead (it holds what is left). Town roaming
-    pools stay as loaded (0 in every base save) and `RoamingShare` still caps roaming squads (see the census conflict in
-    [off-screen world](game/factions-squads-towns.md#off-screen-world)).
+    pools stay as loaded (0 in every base save). A town makes no roaming squads over time, as the original (only nests call the pool spawner,
+    [off-screen world](game/factions-squads-towns.md#off-screen-world)); `PopulationSettings.RoamingShare` above 0 (engine extension, 0 by
+    default) lets every loaded town draw from its `roaming squads` up to that share of its faction's `roaming population`.
   - **Regeneration**: on a town's load, each squad of its resident pool (`sqt` 1: residents and bar squads; platoon id order; of any faction on the town's side of player and non-player) that lost ≥ 60 % of its template's expected size
     (lost: that size less its count, a save's platoon's `char count` with its dead), while the losses fit `pop` less the count of all its pools' members and the losses
     marked so far, comes back made afresh from its template at its place and home, into
@@ -748,8 +749,10 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   are keyed off the world seed, faction and roll hour, so a run repeats. The state hash includes the managers only once one has started or
   queued something, so worlds without a campaign hash as before.
 - **Squads**: required men = int(`num forces` × `raidSizeMult`); the `special leader`'s platoon (or the template it leads, made near the
-  faction's town), then for the 4 own towns nearest the target their free roaming platoons, then new unloaded stand-ins from `squads to use`
-  within 700. Engine choice: homeless and a town's own platoons are not drafted. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
+  faction's town), then the faction's homeless squads of the loaded sectors (`DraftHomeless`: intact, someone alive, of a `squads to use` template when the list
+  is set; each leaves its sector as a loaded platoon homed at the campaign's home town, engine stand-in, and goes back to its sector as it was when
+  the start is cancelled), then for the 4 own towns nearest the target their free roaming platoons (intact), then new unloaded stand-ins from
+  `squads to use` within 700. Engine choices: a save's homeless platoons and a town's own squads (residents, bar squads) are not drafted. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
   Meitou (`KeepRoamers`) with its people, Faithful under the normal despawn.
 - **Phases** off screen as the original (0.8 × radius arrival, 4 / 12 / 1 h, the 20 % rule, 3 h removal); the leader travels to the target
   and the others to it at the `travel speed unloaded` speeds (serial, outside the parallel movers). With `OffscreenFights` (Meitou) campaign

@@ -43,7 +43,7 @@ public class ModHookTests
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
         var settings = new PopulationSettings
         {
-            CheckEveryTicks = 15, UnloadGraceSeconds = 600, RoamUnloadGraceSeconds = 5, KeepRoamers = keepRoamers,
+            CheckEveryTicks = 15, UnloadGraceSeconds = 600, RoamUnloadGraceSeconds = 5, KeepRoamers = keepRoamers, RoamingShare = 0.7f,
         };
         var population = new PopulationSystem(SyntheticTown.Data(db), settings);
         var world = new SimWorld(new WorldSettings { Seed = 3, Threads = 1, PublishSnapshots = false }, walk,

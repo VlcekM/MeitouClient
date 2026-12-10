@@ -15,7 +15,7 @@ public class RoamingTests
         var db = SyntheticTown.Database(roaming: true);
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
         var population = new PopulationSystem(SyntheticTown.Data(db),
-                new PopulationSettings { CheckEveryTicks = 15, UnloadGraceSeconds = 600, RoamUnloadGraceSeconds = 5 });
+                new PopulationSettings { CheckEveryTicks = 15, UnloadGraceSeconds = 600, RoamUnloadGraceSeconds = 5, RoamingShare = 0.7f });
         var world = new SimWorld(new WorldSettings { Seed = seed, Threads = threads, PublishSnapshots = false }, walk,
             [population, new MovementSystem(new PathService(walk, true))]);
         world.Commands.Enqueue(new FocusCommand(SyntheticTown.Centre) { Tick = 0 });

@@ -80,7 +80,8 @@ public class GoldenHashTests(ITestOutputHelper output)
     static Meitou.Simulation.World TownParts(int threads)
     {
         var db = SyntheticTown.Database(roaming: true, anatomy: true, items: true);
-        return SyntheticTown.World(21, threads, db: db, bodies: true, bodyTimeScale: 2000, feed: new Meitou.Simulation.Items.FeedSettings(),
+        return SyntheticTown.World(21, threads, settings: new Meitou.Simulation.Population.PopulationSettings { RoamingShare = 0.7f }, db: db,
+                bodies: true, bodyTimeScale: 2000, feed: new Meitou.Simulation.Items.FeedSettings(),
                 minPartition: 4);
     }
 

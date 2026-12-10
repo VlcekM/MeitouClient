@@ -13,10 +13,11 @@ namespace Meitou.Simulation.Population;
 /// <summary>
 /// Roaming squads (docs/game/factions-squads-towns.md 6.4, 6.3; ai.md "Unloaded squads"; game-loop.md "Factions and squads").
 /// <list type="bullet">
-/// <item><b>Pool</b> (6.4, Observed): a TOWN's <c>roaming squads</c> (template, v0 = weight) feed the town's second pool; its budget is the faction's
-/// <c>roaming population</c> (default 50). A loaded town below its cap draws one squad per look, each entry weighted by <c>max(0, v0 - squads of that
-/// template the town already has)</c> (6.2's town branch with k = 1). The cap is <see cref="PopulationSettings.RoamingShare"/> of the budget (0.7 is
-/// the nests' rule; for towns <b>Unknown</b>); a town not loaded makes none.</item>
+/// <item><b>Pool</b>: the original's towns never make roaming squads over time (only nests call the pool spawner,
+/// docs/game/factions-squads-towns.md "Off-screen world"), so by default no town does here; the roaming platoons are a save's, a campaign's and a code
+/// mod's. With <see cref="PopulationSettings.RoamingShare"/> above 0 (engine extension) a TOWN's <c>roaming squads</c> (template, v0 = weight) feed
+/// its second pool, its budget that share of the faction's <c>roaming population</c>: a loaded town below it draws one squad per look, each entry
+/// weighted by <c>max(0, v0 - squads of that template the town already has)</c> (6.2's town branch with k = 1); a town not loaded makes none.</item>
 /// <item><b>Travel</b> (engine choice on the Observed destination chooser <c>FUN_14092c5e0</c>: the nearest 4 towns by distance, hostile ones
 /// skipped, one at random): out to a town, a wait, then home to the origin, a wait, then out again. Settlements only (outposts, towns,
 /// villages, military).</item>
@@ -1411,10 +1412,13 @@ public sealed partial class PopulationSystem
     #region The pools
 
     /// <summary>
-    /// Every loaded town with roaming squads below its cap makes one (6.4, the town branch of 6.2's choice).
+    /// Every loaded town with roaming squads below its cap makes one (the town branch of 6.2's choice); none while
+    /// <see cref="PopulationSettings.RoamingShare"/> is 0, the original's (towns never spawn over time).
     /// </summary>
     void FillPools(World world)
     {
+        if (_settings.RoamingShare <= 0) return;
+
         bool playersListed = false;   // the player's characters, scanned once per look and only when a town gets as far as placing a squad
         foreach (var site in _data.Sites)
         {
