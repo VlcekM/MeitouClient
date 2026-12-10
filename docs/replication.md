@@ -583,7 +583,7 @@ mod's folder`); without an id it is dropped, and a replica without that mod drop
 when placed, in its `Zones` (`EventViewer.Around(zone, faction, seat, wanted)`: the 3x3 of the replica's view; `null` zones: everywhere). Each event is encoded once (cached, any
 thread); a segment is the admitted events' bytes put together after a header, so the cost per client is a filter and a copy. The hub's `Events` segment kind carries these bytes as
 they are; the client passes them to `WorldEventDecoder.Decode(segment)`. Reliable ordered transport means a client's events are lossless and in order as long as the hub sends every
-segment (none is skipped for a client).
+segment; a frame dropped for back-pressure drops its events (they are display only).
 
 Segment: `count` (varint), `send tick` (zigzag varint), then per event `kind` (byte), `send tick - event tick` (zigzag varint), a place bit and, if set, the position (`WritePosition`:
 17 mm), then the payload; the audience is not written. Payloads: sounds carry the kind, 11 flag bits, the ids, the item, the armour or turret sound for the kinds that use it, the posted
@@ -630,36 +630,65 @@ halves within 0.01), 9.3 KB/s, of which blood 8.4 KB/s (7,002 marks of 24 bytes:
 stream gets its keyframe and the hub tracks which streams a client has a baseline of.
 
 **Streams.** A send holds, each as a delta from the send before (empty bytes when nothing changed) and a keyframe written when first asked for:
-a **zone** stream per zone with public characters (key `ZoneKeys.KeyOf`: X in the high 16 bits, Y in the low 16); the **global** stream; a **faction** overlay per faction a
+a **zone** stream per zone with public characters or spatial elements (key `ZoneKeys.KeyOf`: X in the high 16 bits, Y in the low 16); the **global** stream; a **faction** overlay per faction a
 seat plays; a **seat** overlay per seat (`Encode(world, previous)` makes them for every seat but the host's, `Encode(world, previous, seats, newEpoch)` for the ones asked). A
-zone that had characters in the send before and none now stays in `Zones` for one send, its delta saying they left. The send owns its bytes: it holds no snapshot object of
+zone that had content in the send before and none now stays in `Zones` for one send, its delta saying it emptied. The send owns its bytes: it holds no snapshot object of
 the publish but as an identity token (below), and not the send before. `Epoch` is 1 for the first send and counts up when the send continues no send of the same world at an
 earlier tick (or `newEpoch`): a client drops everything.
 
-**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 1, a flags byte, the epoch and the tick (varints),
-then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe), the key (a zone key, a faction index, a seat id or 0; varint), the
-length (varint) and the payload. The assembler applies the global segments first (the tables the others name things by), then faction, seat, zones, zone leaves.
+**Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 2, a flags byte, the epoch and the tick (varints),
+then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe, bit 6 for a packed payload), the key (a zone key, a faction index, a seat
+id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`): a payload of 512 bytes or more that Brotli (quality 3, 4 MiB window) takes under 90 % of its
+length is sent as the unpacked length (varint, at most 8 MiB) and the Brotli stream, with bit 6 set; `ReplicationFrame.Read` unpacks it, so the assembler sees the payload as the
+encoders wrote it. A stream packs its keyframe and its delta once, by the first fan-out thread that asks (`ZoneStream.PackedKeyframe`, `StreamState.PackedKeyframe`, the `...Packed`
+methods of `ReplicationSend`), and every client gets the same bytes. The assembler applies the global segments first (the tables the others name things by), then faction, seat, zones, zone leaves.
 
 **Characters** (`CharSet`, `CharSetCodec`). A character is its units (`CharacterUnit`, at most 64 in a table): each a member or a few members, written as whole bytes with a
 string table of its own, so any unit's bytes splice next to any other's. The public table has 50: position (68 bits), yaw (12 bits), draw yaw (a bit and 12 bits), animations (a
-count; each layer a clip id, its time in 16 bits over 0-256 s, its weight in 10 bits over 0-2), 28 flag bits (every public boolean and an NPC's `IsTrader`), name, record id (a
+count; each layer a clip id, its time in 16 bits over 0-256 s, its weight in 10 bits over 0-2), 29 flag bits (every public boolean and an NPC's `IsTrader`), name, record id (a
 string table id), the appearance, and one unit for each other public member by its type's generic codec (a reference that may be null behind a presence bit); a human
 character's `Activity` is a unit too. These two non-public values are the ones `CharacterSnapshot.CloneNeutral` keeps, so the public chunk must carry them. The appearance
-(about 3 KB by the generic codec, **Observed**) is encoded once per appearance object and its bytes are shared by every send that holds it. A zone's delta is the characters that
+(about 2.8 KB by the generic codec, all 2,182 of the fixture's distinct, **Observed**) is encoded once per appearance object and its bytes are shared by every send that holds it; it is
+most of a keyframe, which is why keyframes are packed. A zone's delta is the characters that
 left (slot gap and generation), then the records: slot gap with an enter bit, generation, the mask of the units that follow and their bytes. An entering character's mask lists the
 units that differ from a default `CharacterSnapshot`, a changed character's the units whose bytes differ from the send before, so a quiet crowd is empty and a moving character
 costs its changed units. A character that changes zone leaves the old zone's chunk and enters the new one's. A keyframe is the zone with every character entering.
 
 **Overlays** (`StreamState`, `StreamEncoders`). A payload is a flag byte (1: a keyframe), the mask of the members that follow (varint) and their bytes (a member equal to the send
-before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views`, the relation
-row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the characters it singles out (units `IsTrader` and `InPlayerBuilding`) and the sneakers it may see (public
-records). The **seat** overlay: the 20 seat members of `SeatPart.Views` but the machines, the seat's changes to the machines list (the places that are not the neutral entries, by
-reference, and the machines past its end: the open container's), `KoAttacker`, and the characters it singles out as 23 absolute units (the faction's flags, the seat's flags and
-the other 21 seat members; the composed character takes all of them from it, as `ComposeFor` takes `SeatPart.Characters`). **Global**: the 29 public world members, the tables'
-new entries (strings and animation clips, appended in id order by any encoder thread; a keyframe has them all and a reader starts its tables again) and the neutral machines list
-(`PublicMachines`) as an `ElementList` (each machine's bytes kept; a machine that is the same object as in the send before is not encoded again, a delta names the places that
-changed). The members are compared by their encoded bytes; a member that is the same object as in the send before, or whose revision did not move (`NestBuildings`, `NestMeshes`,
-`Ruins`, `EmptiedHouses`, `GroundItems`), is not encoded again (`MemberEncoder.TrustReferences` turns the shortcuts off). The machines' version gates the machines list the same way.
+before's is left out; a keyframe has them all), then the stream's character sets and lists. The **faction** overlay: the 14 faction members of `FactionPart.Views` (a list or a
+dictionary of them, such as the crafts, is an element list: only the changed elements travel), the relation row (`HostileToAll` and `HostileRow`, what `SnapshotDerive` reads), the
+characters it singles out (units `IsTrader` and `InPlayerBuilding`), the sneakers it may see (public records) and the machines of its own and its allies' sites
+(`FactionPart.Machines`, an element list; `ProductionSystem.OwnerOfSite`, `IsFriendlyOwner`). The **seat** overlay: the 20 seat members of `SeatPart.Views` but the machines, the seat's
+changes to the machines list (the machines whose view differs from the neutral one, whole and named by site, then the extra machines past the neutral ones, the open container's),
+`KoAttacker`, and the characters it singles out as 23 absolute units (the faction's flags, the seat's flags and the other 21 seat members; the composed character takes all of them
+from it, as `ComposeFor` takes `SeatPart.Characters`).
+
+**Element lists** (`ElementList`, `ElementShape`). A collection member (a list, a set or a dictionary; a dictionary's element is a key and a value) of any stream is sent element by
+element: each element's bytes are kept from the send before when it is the same object (or its bytes are equal, for a value), so a list that did not change costs nothing to encode or
+send. A delta is the list's length (varint), the number of places that follow and, for each place, its index, a source (varint: 0, the element's bytes follow; n, the bytes of place n - 1 of
+the list before: an element that moved) and the element; a keyframe is the same with every place. A reader holds the elements it has and applies a delta to them (`ElementList.Apply`:
+the length may not exceed the held count plus the places). A list that shrank sends the new length and no places. **Observed** (the fixture, 20 seats, 100 sends): the global stream's
+delta is 163 bytes a send, the machines' 42 bytes, and a farm view 134 bytes.
+
+**Spatial members** (`SpatialMembers`, `SpatialLists`, `ZoneItems`). The public lists of elements that stand somewhere (`GroundItems`, `Containers`, `Seats`, `Beds`, `Dummies`, `Cages`,
+`DoorPicks`, `Doors`, `Ruins`, `EmptiedHouses`, `NestBuildings`, `NestMeshes`, `CarrierFloors`, `Projectiles`, `LevelBuildings`, and the neutral `Machines`) travel in the zone chunk of
+the zone each element stands in (its position's zone; a door with no position and a level building the zone its key names; a machine the zone of its building), so a client holds what
+is in the zones it sees. An element whose zone cannot be told (a key that names none, a machine of no site) is in the chunk of zone (0, 0): **Observed** none of the fixture's 27,000 elements is. A zone payload is the characters' section, a mask over the spatial members (a bit for each by `SpatialMember.Ordinal`) and for each set bit the member's element
+list (a keyframe has every non-empty member); a zone that had elements and has none sends an empty list once. A member whose object or revision gate (`WorldMembers.Gates`: the machines'
+version, the ruins', the ground items') did not move keeps the lists of the send before without being split again. The replica composes each member from the held zones in zone-key order, so
+its order within the list is not the server's (equality is compared as a multiset, filtered by the view: `ReplicaEqualityTests`); the machines are the exception, kept in the server's order by
+the **global** stream's list of machine sites (`IReadOnlyList<string>`, an element list) and composed as the union of the zones' machines and the faction's friendly ones, the seat's replaced
+ones and its extras. **Global**: the public world members that are not spatial (`SpatialMembers.Global`), the tables' new entries (strings and animation clips, appended in id order by any encoder
+thread; a keyframe has them all and a reader starts its tables again) and the machine sites. The members are compared by their encoded bytes; a member that is the same object as in the send
+before, or whose revision did not move (`NestBuildings`, `NestMeshes`, `Ruins`, `EmptiedHouses`, `GroundItems`, `Machines`), is not encoded again (`MemberEncoder.TrustReferences` turns the
+shortcuts off). A character object is trusted unchanged when it is the same object in two sends at most `TrustedPublishGap` (2) publishes apart (the snapshot ring refills an object after
+three publishes, `World.PublishSerial` counts them); sends further apart compare bytes.
+
+**Level-local records.** A zone, level or interior database holds records defined by the level itself (the placements of ruins and emptied houses, level building states), which exist in no
+base or mod database a replica loads (`GameRecord.IsLocal`, `GameDatabase.LocalRecords`). A `GameRecord` on the wire is the string id behind a bit; a local one is sent whole instead (the
+bit, the file that defines it, its modified-by name and its `FcsRecord` through the record codec) and a replica makes it with `GameRecord.Local`, so a replica resolves every record it is sent
+(`FarmData` goes as its id and is found through `IWireRecords.FindFarm`). **Verified**: the replica of the fixture world resolves every `Ruins` element (such as the level placement `14-Newwworld-INGAME-S23`), and the probe's comparison of every send with
+`FullFor` shows 0 mismatches with the real record database and no stand-in records.
 
 **Stealth masking** (`StealthMasks`, **Engine**). A sneaking character (public `Stealth` set: a human character with the Sneak order) is in no zone chunk. It is a full public record in
 the faction overlay of each faction that may see it: the sneaker's side (its own faction and the human factions allied to it by treaty: `AggroSystem` keeps no spot meter
@@ -675,12 +704,21 @@ character out, else the faction's, else `CloneNeutral`, then `SnapshotDerive`). 
 unchanged character keeps its composed object, and a world member that was not sent keeps its decoded object. A zone's position comes from the segment's key, never from the
 quantised position. A frame that is not valid throws `WireException` and leaves the assembler half-updated: drop the connection and start again with keyframes.
 
-**Sizes and cost** (**Observed**: the fixture save run 150 ticks with 20 players, 2,320 characters, 55 zones, 21 factions and seats, six worker threads, on a loaded machine).
-`Encode` costs 7.1 ms per send averaged over every zone, overlay and the global stream (worst 85 ms, a collection pause), allocating 412 KB. A keyframe is 2,744 B per character
-(141 KB per zone: the appearance is about 3 KB of it) and a delta 27.5 B per character per send (1,158 B per zone; a still crowd is empty). Per send the zone deltas are 62 KB for
-all zones, the global stream 45 KB and the overlays of all factions and seats 30 KB; a client with a 3x3 view receives 58 KB per frame, most of it the global stream (a delta
-re-sends a changed list of crafts, doors or containers whole) and its first frame about 1.5 MB. Each send is compared with `ReplicationParts.FullFor` through a replica in
-the probe: no differences, with a sneaker on the other side.
+**Sizes and cost** (**Observed**: the fixture save run 80 ticks with 20 players, 2,190 characters, 21 factions and seats, six worker threads, on a machine with a load of 17;
+the probe's ENCODE mode, frames as built without packing). `Encode` costs 3.3 ms per send (best of two runs) over 358 zones (a zone is one with a character or a spatial element), every overlay
+and the global stream, allocating 505 KB. A keyframe is 3,945 bytes per character in 23.6 KB zones (the appearance is 2.8 KB of it), 8.4 MB for the whole world; packed (`SegmentPacking`) it is
+1.43 MB at Brotli quality 3 (quality 1: 1.63 MB in 23 ms; quality 5: 1.22 MB in 113 ms). A delta is 42 bytes per character per send; per send the zone deltas are 90 KB for all zones (with the
+spatial lists), the global stream 166 bytes and the overlays of all factions and seats 3.3 KB. A client with a 3x3 view is sent 10.9 KB per frame averaged over the run, its first frame 539 KB raw
+(about 120 KB packed). With 10,000 more characters in the seats' squads (12,200 characters): encode 114 ms per send, zone deltas 593 KB, overlays 749 KB, a client's frame 757 KB; the characters'
+own units dominate there.
+
+**Under the hub** (**Observed**: `--server --listen` on the fixture save, `--no-gpu --low-end`, bots `--connect --bots n` in another process on the same machine with a load of 17, 100 s runs,
+the figures after 30 s; bytes as sent, packed): 20 bots 21.9 KB/s a client (438 KB/s in all), the hub's encode 3.5 ms a send on the tick thread, a client's first frame at most 48 KB; 100 bots
+31 KB/s a client in the first run and 41 KB/s in the second (3.1 and 4.1 MB/s in all; the second run had 8 MB of events in 100 s from characters fighting, the first none), the largest first frame
+126 KB, encode 26-55 ms a send on the tick thread, the world tick 12-29 ms. Events: with the bots asking for sounds, blood, sparks, floaters and notices, the 100 bots of the second run decoded
+328,000 events with 0 frames failed (the 20-bot runs and the first 100-bot run saw none). The tick thread runs the whole encode: the faction and seat parts (`FactionOf`, `SeatOf`, 0.11 and
+0.15 ms each at 20 players in the probe) read the live world, the character units read the snapshot ring (an object is valid until two more publishes), and the zone and overlay streams are
+written in parallel on the world's worker threads but joined before the encode returns. The keyframes' and deltas' packing and the frames' building run on the fan-out threads.
 
 **Tests** (**Verified**: each fails when the code it guards is broken). `SnapshotCodecTests` reads the zones, overlays and global stream through a keyframe and through deltas for
 two seats across 90 ticks, and `ReplicaEqualityTests` compares each seat's replica with `FullFor` member by member (with the quantisation's tolerances) across a zone change and a
@@ -701,7 +739,7 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
 64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
-`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`). A hello of another version or schema, or with no
+`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`). The protocol is version 2 (frame version 2, packed segments). A hello of another version or schema, or with no
 valid id, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
@@ -720,10 +758,17 @@ and clears its `ViewPosition` unless another connection holds the seat. A factio
 **Send** (`HubSender`, `FanOut`). The host calls `ReplicationHub.Frame(world)` once per loop frame after the world's ticks, on the thread that ticks the world. When the published tick is
 `ServerScaling.SendTicks` (default 2: 15 Hz at the 30 Hz tick; `--send-ticks`) or more past the last send, the hub encodes (`ReplicationSend.Encode(world, previous, seats)`, serial, on the tick thread; the
 overlays are asked for the seats in play only) and hands the fan-out to a worker; a send that falls due while the last fan-out still runs is skipped (the next encode is against the last send made).
+The collector's streams are set here too: `HubSender` sets `WorldEventCollector.Wanted` to the or of the active clients' `WantedStreams` (their seat interest messages; none with no client), and after a send's encode
+`Seal()`s the collector's events (on the tick thread, once per send made, not for a resend) and hands them to the fan-out; `ReplicationHub.Frame` makes the world's collector when it has none
+(a load makes a new world) and sets its `Assets` from `ReplicationHub.SoundAssets` (the game gives it `Meitou.Modding.ModSoundAssets` over the loaded code mods).
 A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the send's segments and queues it:
 - **Global**: its keyframe the first frame, its delta (when not empty) after. **Faction** and **seat** overlays: a keyframe when the client holds none of that faction or seat, else the delta when not empty.
-- **Zones**: the zones in the 3 x 3 block round the seat's `ViewPosition` (its first character until it sends one) that the send lists: a keyframe for a zone the client does not hold, a delta (when not
+- **Zones**: the zones in the 3 x 3 block round the seat's `ViewPosition` (its first character until it sends one) and the 3 x 3 block round each zone one of its faction's squad members stands in
+  (`ReplicationSend.OwnZones`, made at the encode from the faction's `PlayerSquads`; a squad sent elsewhere stays in the replica's snapshot) that the send lists: a keyframe for a zone the client does not hold, a delta (when not
   empty) for one it does, and a `ZoneLeave` for one it holds that left the block or that the send no longer lists. Zone keys are `ZoneKeys` (X in the high 16 bits, Y in the low 16, signed).
+- **Events**: when the client's `WantedStreams` is not empty, an `Events` segment (key 0) of `WorldEventSend.Segment(EventViewer)` when it is not empty
+  (the zones it sees, as below). A frame dropped for back-pressure drops its events with it (a display-only loss).
+- **Packing**: keyframes and deltas go through `SegmentPacking` (see "Frame"); the events are not packed.
 - **Back-pressure**: a client whose connection holds more than `MaxQueuedBytes` (256 KiB) gets no frame, and its next frame restarts every stream (a frame skipped breaks the chain of deltas): every
   held zone still wanted is sent whole again, the global part and the overlays too, the others leave, the frame carries `Reset`. The restart waits until the queue has drained to a quarter of the
   limit. A `TrySend` that refuses has the same effect, as has a `Resync` message. While the world's tick has not moved (paused), a client that needs a restart gets the last send's keyframes (a paused world's own republish is sent as a new epoch, see "Replica session"); one seated
@@ -734,8 +779,9 @@ again its replica applied every frame (0 failed) and followed the server's tick;
 player got seat 2; a command of its own faction went through the gate and a `DebugSpawn` was refused.
 
 **Stats** (`HubStats`): encode, fan-out wall and work (frame building summed over the threads), and pump times on the tick thread; sends, skipped sends, frames, dropped frames; commands taken and
-refused; for each client its seat, KB/s the socket took, queued bytes and restarts. The game logs one line every 10 s with the world's tick time.
+refused; the event bytes queued and the largest frame queued since the last line (a client's first frame); for each client its seat, KB/s the socket took, queued bytes and restarts. The game logs
+one line every 10 s with the world's tick time.
 
 **Bots** (`BotClient`, `BotSwarm`; `--connect <host:port> --bots <n>`): n links in one process, no world; each decodes frames with `ReplicaAssembler`, looks at its first character (an interest message
-when it moved over 400 units), and every few seconds (`--bot-order`, default 6) selects its characters and orders them to a random place 80 to 500 units from the first. Player ids are `bot-0000`
+when it moved over 400 units), asks for the sounds, blood, sparks, floaters and notices streams (a seat interest message) once seated and counts the events it decodes (`EventsSeen`), and every few seconds (`--bot-order`, default 6) selects its characters and orders them to a random place 80 to 500 units from the first. Player ids are `bot-0000`
 and on, so a restarted run takes the same seats again. A bot needs the game data (the records frames name), so the install and its mods load.

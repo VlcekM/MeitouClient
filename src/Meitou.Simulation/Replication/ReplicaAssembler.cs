@@ -50,9 +50,24 @@ public sealed class ReplicaAssembler
     readonly ReplicaCharacters _characters = new();
 
     /// <summary>
-    /// The neutral machines list.
+    /// The spatial members' elements of each zone held, by zone key.
     /// </summary>
-    IReadOnlyList<MachineSnapshot> _neutralMachines = [];
+    readonly Dictionary<int, ZoneItems> _zoneItems = [];
+
+    /// <summary>
+    /// Whether the spatial members must be put together again.
+    /// </summary>
+    bool _spatialChanged = true;
+
+    /// <summary>
+    /// The sites of the machines in the server's order (strings).
+    /// </summary>
+    IReadOnlyList<object> _machineSites = [];
+
+    /// <summary>
+    /// The machines of the faction's overlay (neutral views).
+    /// </summary>
+    IReadOnlyList<object> _factionMachines = [];
 
     /// <summary>
     /// The seat's changes to the machines list.
@@ -125,7 +140,10 @@ public sealed class ReplicaAssembler
         _tables = new WireTables();
         Array.Clear(_values);
         _characters.Clear();
-        _neutralMachines = [];
+        _zoneItems.Clear();
+        _spatialChanged = true;
+        _machineSites = [];
+        _factionMachines = [];
         _machineChanges = null;
         _machinesChanged = true;
     }
@@ -165,6 +183,7 @@ public sealed class ReplicaAssembler
                 break;
             case SegmentKind.ZoneLeave:
                 _characters.Zones.Remove(segment.Key);
+                _spatialChanged |= _zoneItems.Remove(segment.Key);
                 break;
         }
     }
@@ -174,10 +193,10 @@ public sealed class ReplicaAssembler
     /// </summary>
     void ApplyGlobal()
     {
-        var machines = StreamEncoders.ReadGlobal(_reader, _tables, _values, _neutralMachines);
-        if (ReferenceEquals(machines, _neutralMachines)) return;
+        var sites = StreamEncoders.ReadGlobal(_reader, _tables, _values, _machineSites);
+        if (ReferenceEquals(sites, _machineSites)) return;
 
-        _neutralMachines = machines;
+        _machineSites = sites;
         _machinesChanged = true;
     }
 
@@ -196,6 +215,10 @@ public sealed class ReplicaAssembler
 
         CharSetCodec.Apply(_reader, OverlayUnits.Faction, _tables, _characters.FactionHolders);
         CharSetCodec.Apply(_reader, PublicUnits.Table, _tables, _characters.Revealed);
+
+        var machines = StreamEncoders.ReadFactionMachines(_reader, _factionMachines);
+        _machinesChanged |= !ReferenceEquals(machines, _factionMachines);
+        _factionMachines = machines;
     }
 
     /// <summary>
@@ -221,6 +244,10 @@ public sealed class ReplicaAssembler
         if (segment.Keyframe || !_characters.Zones.TryGetValue(segment.Key, out var zone)) _characters.Zones[segment.Key] = zone = [];
 
         CharSetCodec.Apply(_reader, PublicUnits.Table, _tables, zone);
+
+        if (segment.Keyframe || !_zoneItems.TryGetValue(segment.Key, out var items)) _zoneItems[segment.Key] = items = new ZoneItems();
+
+        _spatialChanged |= items.Read(_reader);
     }
 
     #endregion
@@ -228,16 +255,30 @@ public sealed class ReplicaAssembler
     #region Composing
 
     /// <summary>
-    /// The machines list: the neutral one with the seat's changes put in.
+    /// The machines list: the machines of the zones held and of the faction's buildings in the order of the server's list, the seat's shown ones in
+    /// place of theirs, then the ones past the server's list (the open container's).
     /// </summary>
     IReadOnlyList<MachineSnapshot> ComposeMachines()
     {
-        if (_machineChanges is not { } changes || changes.Replaced.Count == 0 && changes.Extra.Count == 0) return _neutralMachines;
+        var held = new Dictionary<string, MachineSnapshot>();
+        int ordinal = SpatialMembers.Named(nameof(WorldSnapshot.Machines)).Ordinal;
 
-        var machines = new List<MachineSnapshot>(_neutralMachines);
-        foreach (var (index, machine) in changes.Replaced) machines[index] = machine;
+        foreach (var items in _zoneItems.Values)
+        {
+            foreach (var machine in items.Held[ordinal] ?? []) held[((MachineSnapshot)machine).Site] = (MachineSnapshot)machine;
+        }
 
-        machines.AddRange(changes.Extra);
+        foreach (var machine in _factionMachines) held[((MachineSnapshot)machine).Site] = (MachineSnapshot)machine;
+        foreach (var machine in _machineChanges?.Replaced ?? []) held[machine.Site] = machine;
+
+        var machines = new List<MachineSnapshot>(held.Count);
+        foreach (string site in _machineSites)
+        {
+            if (held.Remove(site, out var machine)) machines.Add(machine);
+        }
+
+        machines.AddRange(held.Values);
+        machines.AddRange(_machineChanges?.Extra ?? []);
         return machines;
     }
 
@@ -246,10 +287,31 @@ public sealed class ReplicaAssembler
     /// </summary>
     WorldSnapshot Compose(long tick)
     {
+        if (_spatialChanged) ComposeSpatial();
         if (_machinesChanged || _values[WorldMembers.Machines.Index] is null) _values[WorldMembers.Machines.Index] = ComposeMachines();
 
         _machinesChanged = false;
+
         return WorldMembers.Build(_values, tick, _characters.Compose());
+    }
+
+    /// <summary>
+    /// Puts each spatial member together from the zones held, in zone key order (a member's order is the zones', not the server's list's).
+    /// </summary>
+    void ComposeSpatial()
+    {
+        _spatialChanged = false;
+        var zones = _zoneItems.Keys.Order().ToList();
+
+        _machinesChanged = true;
+
+        foreach (var spatial in SpatialMembers.All.Where(static s => s.Member != WorldMembers.Machines))
+        {
+            var elements = new List<object>();
+            foreach (int zone in zones) elements.AddRange(_zoneItems[zone].Held[spatial.Ordinal] ?? []);
+
+            _values[spatial.Member.Index] = spatial.Member.Shape!.Assemble([.. elements]);
+        }
     }
 
     #endregion

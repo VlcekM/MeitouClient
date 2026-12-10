@@ -49,6 +49,11 @@ internal sealed class WorldMember
     public required object? Default { get; init; }
 
     /// <summary>
+    /// How the member is sent element by element when it is a collection (null: it is sent whole).
+    /// </summary>
+    public ElementShape? Shape { get; init; }
+
+    /// <summary>
     /// The member whose value says when this one changes (a revision), or null: the member is compared whenever its object is not the one before.
     /// </summary>
     public WorldMember? Gate { get; set; }
@@ -116,6 +121,7 @@ internal static class WorldMembers
         [nameof(WorldSnapshot.Ruins)] = nameof(WorldSnapshot.RuinsRevision),
         [nameof(WorldSnapshot.EmptiedHouses)] = nameof(WorldSnapshot.EmptiedHousesRevision),
         [nameof(WorldSnapshot.GroundItems)] = nameof(WorldSnapshot.GroundItemsRevision),
+        [nameof(WorldSnapshot.Machines)] = nameof(WorldSnapshot.MachinesVersion),
     };
 
     /// <summary>
@@ -172,6 +178,7 @@ internal static class WorldMembers
             Write = (w, value) => WriteValue(w, codec, reference, value),
             Read = r => ReadValue(r, codec, reference),
             Default = property.GetValue(WorldSnapshot.Empty),
+            Shape = ElementShape.Of(typeof(T)),
         };
     }
 

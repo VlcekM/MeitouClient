@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Items;
 
@@ -24,6 +25,7 @@ internal static class HandWrittenCodecs
     {
         WireCodecs.Register<FcsRecord>(WriteFcsRecord, ReadFcsRecord, FcsRecordMinBits);
         WireCodecs.Register<GameRecord>(WriteGameRecord, ReadGameRecord);
+        WireCodecs.Register<FarmData>(WriteFarmData, ReadFarmData);
         WireCodecs.Register<BonePose>(WriteBonePose, ReadBonePose, 8 + 32);
         WireCodecs.Register<ModifierTarget>(WriteModifierTarget, ReadModifierTarget, 8 + 8 + 8);
         WireCodecs.Register<InventoryItemToken>(WriteToken, ReadToken, 7 * 8);
@@ -48,19 +50,69 @@ internal static class HandWrittenCodecs
     #region GameRecord
 
     /// <summary>
-    /// Writes a game data record as its string id: the machine that reads it has the same game data.
+    /// Writes a game data record: a bit for whether it is local (<see cref="GameRecord.IsLocal"/>, a record of a level file's own database, which the
+    /// machine that reads has no copy of by string id), then a local record whole (who defined it and its fields) and any other as its string id,
+    /// which the machine that reads finds in its own game data.
     /// </summary>
-    static void WriteGameRecord(WireWriter w, GameRecord record) => w.WriteInterned(record.StringId);
+    static void WriteGameRecord(WireWriter w, GameRecord record)
+    {
+        w.WriteBit(record.IsLocal);
+
+        if (!record.IsLocal)
+        {
+            w.WriteInterned(record.StringId);
+            return;
+        }
+
+        w.WriteInterned(record.DefinedBy);
+        w.WriteVarUInt((ulong)record.ModifiedBy.Count);
+        foreach (string file in record.ModifiedBy) w.WriteInterned(file);
+
+        WireCodecs.For<FcsRecord>().Write(w, record.ToFcsRecord());
+    }
 
     /// <summary>
-    /// Reads a record by its string id from the reader's <see cref="WireReader.Records"/>; throws when there is none or it has no such record.
+    /// Reads a record <see cref="WriteGameRecord"/> wrote: a local one is made from its fields, any other found by its string id in the reader's
+    /// <see cref="WireReader.Records"/>; throws when there is none or it has no such record.
     /// </summary>
     static GameRecord ReadGameRecord(WireReader r)
     {
+        if (r.ReadBit()) return ReadLocalRecord(r);
+
         string id = r.ReadInterned() ?? throw new WireException("A game record has no id.");
         if (r.Records is null) throw new WireException("A game record (" + id + ") was read by a reader that has no game data.");
 
         return r.Records.Find(id) ?? throw new WireException("The game data has no record " + id + ".");
+    }
+
+    /// <summary>
+    /// Writes a farm's crop data as the id of its FARM_DATA record: the machine that reads makes it from its own game data.
+    /// </summary>
+    static void WriteFarmData(WireWriter w, FarmData farm) => w.WriteInterned(farm.Id);
+
+    /// <summary>
+    /// Reads a crop <see cref="WriteFarmData"/> wrote from the reader's <see cref="WireReader.Records"/>; throws when there is none or it has no such crop.
+    /// </summary>
+    static FarmData ReadFarmData(WireReader r)
+    {
+        string id = r.ReadInterned() ?? throw new WireException("A farm crop has no id.");
+        if (r.Records is null) throw new WireException("A farm crop (" + id + ") was read by a reader that has no game data.");
+
+        return r.Records.FindFarm(id) ?? throw new WireException("The game data has no farm crop " + id + ".");
+    }
+
+    /// <summary>
+    /// Reads a local record: who defined it and which files changed it, then its fields.
+    /// </summary>
+    static GameRecord ReadLocalRecord(WireReader r)
+    {
+        string definedBy = r.ReadInterned() ?? "";
+        var changedBy = new string[r.ReadCount(8)];
+        for (int i = 0; i < changedBy.Length; i++) changedBy[i] = r.ReadInterned() ?? "";
+
+        var record = GameRecord.Local(WireCodecs.For<FcsRecord>().Read(r), definedBy);
+        record.ModifiedBy.AddRange(changedBy);
+        return record;
     }
 
     #endregion

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Data.World;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -29,9 +30,9 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         public List<int> Leaving { get; } = [];
 
         /// <summary>
-        /// The keys of the zones round the view of the client being served.
+        /// The keys of the zones the client being served sees: round its view and round its own characters.
         /// </summary>
-        public List<int> Wanted { get; } = [];
+        public HashSet<int> Wanted { get; } = [];
 
         /// <summary>
         /// The milliseconds spent building frames.
@@ -46,9 +47,10 @@ sealed class FanOut(HubSettings settings, HubStats stats)
 
     /// <summary>
     /// Sends <paramref name="send"/> to <paramref name="clients"/> (those that need a resync only, when <paramref name="onlyResync"/>), on up to
-    /// <see cref="HubSettings.FanOutThreads"/> threads; returns when every client has its frame queued or has been marked for a resync.
+    /// <see cref="HubSettings.FanOutThreads"/> threads, each with its segment of <paramref name="events"/> (null: none); returns when every client has
+    /// its frame queued or has been marked for a resync.
     /// </summary>
-    public void Run(ReplicationSend send, IReadOnlyList<HubClient> clients, bool onlyResync)
+    public void Run(ReplicationSend send, IReadOnlyList<HubClient> clients, bool onlyResync, WorldEventSend? events = null)
     {
         long start = Stopwatch.GetTimestamp();
         var zones = send.Zones as IReadOnlySet<int> ?? send.Zones.ToHashSet();
@@ -57,7 +59,7 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         var gate = new object();
         var options = new ParallelOptions { MaxDegreeOfParallelism = settings.FanOutThreads };
 
-        Parallel.ForEach(targets, options, () => new Worker(), (client, _, worker) => Serve(client, send, zones, worker), worker =>
+        Parallel.ForEach(targets, options, () => new Worker(), (client, _, worker) => Serve(client, send, zones, events, worker), worker =>
         {
             lock (gate) workMs += worker.WorkMs;
             worker.Dispose();
@@ -74,10 +76,10 @@ sealed class FanOut(HubSettings settings, HubStats stats)
     /// <summary>
     /// <see cref="SendTo"/> with the time it took added to the worker's.
     /// </summary>
-    Worker Serve(HubClient client, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
+    Worker Serve(HubClient client, ReplicationSend send, IReadOnlySet<int> zones, WorldEventSend? events, Worker worker)
     {
         long start = Stopwatch.GetTimestamp();
-        SendTo(client, send, zones, worker);
+        SendTo(client, send, zones, events, worker);
         worker.WorkMs += HubStats.MsSince(start);
         return worker;
     }
@@ -86,7 +88,7 @@ sealed class FanOut(HubSettings settings, HubStats stats)
     /// Builds and queues <paramref name="client"/>'s frame of <paramref name="send"/>; a client whose connection is backed up gets none and a resync
     /// instead.
     /// </summary>
-    void SendTo(HubClient client, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
+    void SendTo(HubClient client, ReplicationSend send, IReadOnlySet<int> zones, WorldEventSend? events, Worker worker)
     {
         var seat = client.Seat;
         var connection = client.Connection;
@@ -108,8 +110,9 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         WriteFaction(client, send, frame);
         WriteSeat(client, seat.Id, send, frame);
         WriteZones(client, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
+        WriteEvents(client, seat.Id, worker.Wanted, events, frame);
 
-        if (connection.TrySend(frame.Message)) stats.CountFrameSent();
+        if (connection.TrySend(frame.Message)) stats.CountFrameSent(frame.Message.Length);
         else
         {
             client.NeedsResync = true;
@@ -149,13 +152,12 @@ sealed class FanOut(HubSettings settings, HubStats stats)
     {
         if (!client.HasGlobal)
         {
-            frame.Segment(SegmentKind.Global, 0, true, send.GlobalKeyframe());
+            frame.Segment(SegmentKind.Global, 0, true, send.GlobalKeyframePacked());
             client.HasGlobal = true;
             return;
         }
 
-        var delta = send.Global();
-        if (!delta.IsEmpty) frame.Segment(SegmentKind.Global, 0, false, delta);
+        if (!send.Global().IsEmpty) frame.Segment(SegmentKind.Global, 0, false, send.GlobalPacked());
     }
 
     /// <summary>
@@ -168,8 +170,8 @@ sealed class FanOut(HubSettings settings, HubStats stats)
 
         bool keyframe = client.BaselineFaction != faction;
         client.BaselineFaction = faction;
-        var bytes = keyframe ? send.FactionKeyframe(faction) : send.Faction(faction);
-        if (keyframe || !bytes.IsEmpty) frame.Segment(SegmentKind.Faction, faction, keyframe, bytes);
+        var bytes = keyframe ? send.FactionKeyframePacked(faction) : send.FactionPacked(faction);
+        if (keyframe || !bytes.Bytes.IsEmpty) frame.Segment(SegmentKind.Faction, faction, keyframe, bytes);
     }
 
     /// <summary>
@@ -179,18 +181,36 @@ sealed class FanOut(HubSettings settings, HubStats stats)
     {
         bool keyframe = client.BaselineSeat != seat;
         client.BaselineSeat = seat;
-        var bytes = keyframe ? send.SeatKeyframe(seat) : send.Seat(seat);
-        if (keyframe || !bytes.IsEmpty) frame.Segment(SegmentKind.Seat, seat, keyframe, bytes);
+        var bytes = keyframe ? send.SeatKeyframePacked(seat) : send.SeatPacked(seat);
+        if (keyframe || !bytes.Bytes.IsEmpty) frame.Segment(SegmentKind.Seat, seat, keyframe, bytes);
     }
 
     /// <summary>
-    /// The zones round <paramref name="view"/> that have content: a leave for each the client held and no longer takes in, then a keyframe for each it
-    /// does not hold (or holds no baseline of, after a restart) and a delta (when not empty) for each it does.
+    /// The events the client wants that happened since the send before, in the zones it sees (<paramref name="seen"/>) or addressed to it (none when
+    /// it wants no stream).
+    /// </summary>
+    void WriteEvents(HubClient client, int seat, IReadOnlySet<int> seen, WorldEventSend? events, FrameBuilder frame)
+    {
+        if (events is null || client.WantedStreams == EventStreams.None) return;
+
+        var viewer = new EventViewer(client.FactionIndex, seat, client.WantedStreams, seen.Select(ZoneKeys.ZoneOf).ToHashSet());
+        var segment = events.Segment(viewer);
+        if (segment.IsEmpty) return;
+
+        frame.Segment(SegmentKind.Events, 0, false, segment);
+        stats.CountEventBytes(segment.Length);
+    }
+
+    /// <summary>
+    /// The zones round <paramref name="view"/> and round the client's own characters that have content: a leave for each the client held and no longer
+    /// takes in, then a keyframe for each it does not hold (or holds no baseline of, after a restart) and a delta (when not empty) for each it does.
     /// </summary>
     static void WriteZones(HubClient client, System.Numerics.Vector3? view, ReplicationSend send, IReadOnlySet<int> zones, Worker worker)
     {
         worker.Wanted.Clear();
-        if (view is { } at) worker.Wanted.AddRange(ZoneKeys.Around(ZoneKeys.KeyAt(at.X, at.Z)));
+        if (view is { } at) worker.Wanted.UnionWith(ZoneKeys.Around(ZoneKeys.KeyAt(at.X, at.Z)));
+
+        worker.Wanted.UnionWith(send.OwnZones(client.FactionIndex));
 
         WriteLeaves(client, zones, worker);
         bool restarted = client.ZonesStale;
@@ -198,8 +218,8 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         {
             if (!zones.Contains(key)) continue;
 
-            if (client.Zones.Add(key) || restarted) worker.Frame.Segment(SegmentKind.Zone, key, true, send.ZoneKeyframe(key));
-            else if (send.ZoneDelta(key) is { IsEmpty: false } delta) worker.Frame.Segment(SegmentKind.Zone, key, false, delta);
+            if (client.Zones.Add(key) || restarted) worker.Frame.Segment(SegmentKind.Zone, key, true, send.ZoneKeyframePacked(key));
+            else if (!send.ZoneDelta(key).IsEmpty) worker.Frame.Segment(SegmentKind.Zone, key, false, send.ZoneDeltaPacked(key));
         }
 
         client.ZonesStale = false;

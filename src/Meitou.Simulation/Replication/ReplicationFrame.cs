@@ -31,7 +31,7 @@ public enum SegmentKind : byte
     ZoneLeave = 5,
 
     /// <summary>
-    /// Reserved for the events of a send.
+    /// The events of a send a client's streams wanted (<see cref="WorldEventSend.Segment"/>); the bytes <see cref="WorldEventDecoder"/> reads.
     /// </summary>
     Events = 6,
 }
@@ -47,7 +47,8 @@ public readonly record struct FrameSegment(SegmentKind Kind, int Key, bool Keyfr
 
 /// <summary>
 /// The wire frame (docs/replication.md "Zone chunks and overlays"): a header, then segments. The header is the magic byte, the version, a flags byte, the
-/// epoch and the tick (varints); a segment is a kind byte (the keyframe flag in its top bit), its key (varint), its length (varint) and its bytes.
+/// epoch and the tick (varints); a segment is a kind byte (the keyframe flag in its top bit, the packed flag in the next), its key (varint), its length (varint)
+/// and its bytes (a packed payload is unpacked on reading).
 /// </summary>
 public static class ReplicationFrame
 {
@@ -59,12 +60,17 @@ public static class ReplicationFrame
     /// <summary>
     /// The format's version.
     /// </summary>
-    public const byte Version = 1;
+    public const byte Version = 2;
 
     /// <summary>
     /// The bit of a segment's kind byte that says it is a keyframe.
     /// </summary>
     const byte KeyframeBit = 0x80;
+
+    /// <summary>
+    /// The bit of a segment's kind byte that says its payload is packed (<see cref="SegmentPacking"/>).
+    /// </summary>
+    const byte PackedBit = 0x40;
 
     /// <summary>
     /// Writes the header of a frame.
@@ -81,16 +87,21 @@ public static class ReplicationFrame
     /// <summary>
     /// Writes one segment.
     /// </summary>
-    public static void WriteSegment(WireWriter w, FrameSegment segment)
+    public static void WriteSegment(WireWriter w, FrameSegment segment) => WriteSegment(w, segment, false);
+
+    /// <summary>
+    /// Writes one segment whose payload is <paramref name="packed"/> (<see cref="SegmentPacking.Pack"/>) or not.
+    /// </summary>
+    public static void WriteSegment(WireWriter w, FrameSegment segment, bool packed)
     {
-        w.WriteByte((byte)((byte)segment.Kind | (segment.Keyframe ? KeyframeBit : 0)));
+        w.WriteByte((byte)((byte)segment.Kind | (segment.Keyframe ? KeyframeBit : 0) | (packed ? PackedBit : 0)));
         w.WriteVarUInt((uint)segment.Key);
         w.WriteVarUInt((ulong)segment.Payload.Length);
         w.WriteBytes(segment.Payload.Span);
     }
 
     /// <summary>
-    /// Reads the header and the segments of <paramref name="frame"/>: each segment's payload is a slice of <paramref name="frame"/>. Throws
+    /// Reads the header and the segments of <paramref name="frame"/>: each segment's payload is a slice of <paramref name="frame"/>, or its unpacked copy for a packed one. Throws
     /// <see cref="WireException"/> for bytes that are not a frame.
     /// </summary>
     public static (int Epoch, long Tick, byte Flags) Read(ReadOnlyMemory<byte> frame, List<FrameSegment> segments)
@@ -111,7 +122,10 @@ public static class ReplicationFrame
             int length = checked((int)ReadVar(span, ref at));
             if (length > span.Length - at) throw new WireException("A segment is longer than the frame.");
 
-            segments.Add(new FrameSegment((SegmentKind)(kind & ~KeyframeBit), key, (kind & KeyframeBit) != 0, frame.Slice(at, length)));
+            var payload = frame.Slice(at, length);
+            if ((kind & PackedBit) != 0) payload = SegmentPacking.Unpack(payload.Span);
+
+            segments.Add(new FrameSegment((SegmentKind)(kind & ~(KeyframeBit | PackedBit)), key, (kind & KeyframeBit) != 0, payload));
             at += length;
         }
 

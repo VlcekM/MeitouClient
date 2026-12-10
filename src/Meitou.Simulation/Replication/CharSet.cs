@@ -45,10 +45,17 @@ internal sealed class CharSet
     public CharacterSnapshot[] Sources { get; }
 
     /// <summary>
+    /// Whether the set was made from the set of the publish just before, so a snapshot object in both is the same character unchanged
+    /// (<see cref="Sources"/>); a set made without one cannot tell that, as the ring refills snapshot objects.
+    /// </summary>
+    public bool Continues { get; }
+
+    /// <summary>
     /// A set made by <see cref="CharSetEncoder"/>.
     /// </summary>
-    public CharSet(UnitTable table, CharacterId[] ids, int[] starts, byte[] data, byte[]?[]? shared, CharacterSnapshot[] sources)
+    public CharSet(UnitTable table, CharacterId[] ids, int[] starts, byte[] data, byte[]?[]? shared, CharacterSnapshot[] sources, bool continues = false)
     {
+        Continues = continues;
         Sources = sources;
         Table = table;
         Ids = ids;
@@ -153,7 +160,7 @@ internal static class CharSetEncoder
         }
 
         starts[^1] = data.Length;
-        return new CharSet(table, ids, starts, data.ToArray(), shared, sources);
+        return new CharSet(table, ids, starts, data.ToArray(), shared, sources, continues: unchanged is not null);
     }
 
     /// <summary>

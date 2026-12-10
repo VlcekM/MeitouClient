@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication.Hub;
 using Meitou.Simulation.Replication.Transport;
@@ -27,18 +28,20 @@ sealed class ServerHubHost : IDisposable
     long _loggedAt = Stopwatch.GetTimestamp();
 
     /// <summary>
-    /// A host for a hub accepting on <paramref name="port"/>, with the roster put in <paramref name="mode"/> before the first client joins.
+    /// A host for a hub accepting on <paramref name="port"/>, with the roster put in <paramref name="mode"/> before the first client joins and the
+    /// loose sound files of <paramref name="mods"/> named on the wire.
     /// </summary>
-    ServerHubHost(int port, Simulation.Player.PlayerMode? mode)
+    ServerHubHost(int port, Simulation.Player.PlayerMode? mode, Func<IReadOnlyList<LoadedMod>> mods)
     {
-        _hub = new ReplicationHub(new TcpServerListener(port), new HubSettings { Mode = mode });
+        _hub = new ReplicationHub(new TcpServerListener(port), new HubSettings { Mode = mode }) { SoundAssets = new ModSoundAssets(mods) };
         Console.WriteLine($"hub       listening on {_hub.Endpoint}");
     }
 
     /// <summary>
     /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>.
     /// </summary>
-    public static ServerHubHost? Start(GameOptions options) => options.Listen is { } port ? new ServerHubHost(port, options.PlayerMode) : null;
+    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods) =>
+        options.Listen is { } port ? new ServerHubHost(port, options.PlayerMode, mods) : null;
 
     /// <summary>
     /// What the hub measures.

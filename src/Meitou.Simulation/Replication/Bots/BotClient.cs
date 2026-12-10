@@ -70,6 +70,27 @@ public sealed class BotClient : IDisposable
     Vector3? _lastView;
 
     /// <summary>
+    /// The streams a bot asks for: what a rendered client plays and draws.
+    /// </summary>
+    const EventStreams WantedStreams = EventStreams.Sounds | EventStreams.Blood | EventStreams.Sparks | EventStreams.Floaters | EventStreams.Notices;
+
+    /// <summary>
+    /// The seat interest that asks for <see cref="WantedStreams"/> and says nothing else (the view goes by the interest messages).
+    /// </summary>
+    static readonly SeatInterestMessage WantedInterest =
+        new(null, CharacterId.None, null, [], false, null, 0, 0, false, false, WantedStreams);
+
+    /// <summary>
+    /// Reads the event segments (a bot has no mods, so no loose sound files).
+    /// </summary>
+    readonly WorldEventDecoder _decoder = new();
+
+    /// <summary>
+    /// Whether the streams were asked for.
+    /// </summary>
+    bool _askedForEvents;
+
+    /// <summary>
     /// A bot on <paramref name="connection"/> for the player <paramref name="playerId"/>; <paramref name="seed"/> makes its choices,
     /// <paramref name="orderEvery"/> is the mean seconds between its orders.
     /// </summary>
@@ -79,6 +100,7 @@ public sealed class BotClient : IDisposable
         _random = new Random(seed);
         _orderEvery = orderEvery;
         _nextOrder = orderEvery * _random.NextDouble();
+        _link.FrameApplied += CountEvents;
     }
 
     /// <summary>
@@ -90,6 +112,11 @@ public sealed class BotClient : IDisposable
     /// Orders sent.
     /// </summary>
     public int Orders { get; private set; }
+
+    /// <summary>
+    /// World events received.
+    /// </summary>
+    public long EventsSeen { get; private set; }
 
     /// <summary>
     /// Leaves the server.
@@ -108,6 +135,7 @@ public sealed class BotClient : IDisposable
         _link.Pump();
         if (_link.State != LinkState.Seated || _link.Assembler?.Current is not { } snapshot) return;
 
+        if (!_askedForEvents) _askedForEvents = _link.SendSeatInterest(WantedInterest);
         var mine = OwnCharacters(snapshot);
         if (mine.Count > 0 && now >= _nextInterest) SendInterest(now, mine);
         if (mine.Count > 0 && now >= _nextOrder) Order(now, mine);
@@ -125,6 +153,14 @@ public sealed class BotClient : IDisposable
     {
         var members = snapshot.PlayerSquads.SelectMany(squad => squad.Members).ToHashSet();
         return snapshot.Characters.Where(c => members.Contains(c.Id)).ToList();
+    }
+
+    /// <summary>
+    /// Counts the events of a frame's segments.
+    /// </summary>
+    void CountEvents(WorldSnapshot snapshot, long tick, int epoch, IReadOnlyList<ReadOnlyMemory<byte>> events)
+    {
+        foreach (var segment in events) EventsSeen += _decoder.Decode(segment).Count;
     }
 
     #endregion

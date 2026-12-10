@@ -138,7 +138,8 @@ public class SnapshotCodecTests
         var faction = parts.FactionOf(seat.Faction);
         var part = parts.SeatOf(seat);
 
-        AssertMembers(WorldMembers.Public, parts.Snapshot, decoder, where + " global");
+        AssertMembers(SpatialMembers.Global, parts.Snapshot, decoder, where + " global");
+        AssertSpatial(parts, decoder, where + " zones");
         AssertMembers(WorldMembers.Faction, faction.Views, decoder, where + " faction");
         AssertMembers(WorldMembers.Seat, part.Views, decoder, where + " seat");
         Assert.Equal(faction.HostileRow, decoder.Hostile!.Value.Row);
@@ -147,6 +148,21 @@ public class SnapshotCodecTests
         AssertHolders(faction.Characters, decoder.FactionCharacters, OverlayUnits.Faction, where + " faction characters");
         AssertHolders(part.Characters, decoder.SeatCharacters, OverlayUnits.Seat, where + " seat characters");
         AssertSneaker(scene, seat, decoder, tick, where);
+    }
+
+    /// <summary>
+    /// The elements of each spatial member the zones hold, all zones together, are the server's (in some order: a zone chunk holds its own).
+    /// </summary>
+    static void AssertSpatial(ReplicationParts parts, StreamDecoder decoder, string where)
+    {
+        foreach (var spatial in SpatialMembers.All)
+        {
+            var server = spatial.Source(parts);
+            var held = decoder.Items.Values.SelectMany(i => i.Held[spatial.Ordinal] ?? []).ToList();
+            var expected = spatial.Member.Shape!.Split(server).Select(SnapshotCompare.Dump).Order(StringComparer.Ordinal);
+
+            Assert.True(expected.SequenceEqual(held.Select(SnapshotCompare.Dump).Order(StringComparer.Ordinal)), $"{where}: member {spatial.Member.Name} differs");
+        }
     }
 
     /// <summary>

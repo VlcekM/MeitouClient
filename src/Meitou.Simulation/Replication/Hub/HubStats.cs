@@ -124,9 +124,29 @@ public sealed class HubStats
     long _commandsRefused;
 
     /// <summary>
+    /// Event bytes queued.
+    /// </summary>
+    long _eventBytes;
+
+    /// <summary>
+    /// The largest frame queued since it was last taken.
+    /// </summary>
+    long _largestFrame;
+
+    /// <summary>
     /// The time <see cref="ReplicationSend.Encode"/> took on the tick thread.
     /// </summary>
     public Timing Encode { get; } = new();
+
+    /// <summary>
+    /// The bytes of events segments queued to clients (all clients, since the hub started).
+    /// </summary>
+    public long EventBytes => Interlocked.Read(ref _eventBytes);
+
+    /// <summary>
+    /// The bytes of the largest frame queued since the last log line (a client's first frame is the largest).
+    /// </summary>
+    public long TakeLargestFrame() => Interlocked.Exchange(ref _largestFrame, 0);
 
     /// <summary>
     /// The wall time of a send's fan-out, from its start to its last client.
@@ -199,9 +219,21 @@ public sealed class HubStats
     internal void CountSkippedBusy() => Interlocked.Increment(ref _skippedBusy);
 
     /// <summary>
-    /// Counts a frame queued.
+    /// Counts a frame of <paramref name="bytes"/> queued.
     /// </summary>
-    internal void CountFrameSent() => Interlocked.Increment(ref _framesSent);
+    internal void CountFrameSent(int bytes)
+    {
+        Interlocked.Increment(ref _framesSent);
+        long seen;
+        while (bytes > (seen = Interlocked.Read(ref _largestFrame)) && Interlocked.CompareExchange(ref _largestFrame, bytes, seen) != seen)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Counts the bytes of an events segment queued.
+    /// </summary>
+    internal void CountEventBytes(int bytes) => Interlocked.Add(ref _eventBytes, bytes);
 
     /// <summary>
     /// Counts a frame dropped.
@@ -228,7 +260,8 @@ public sealed class HubStats
             $"hub  {Clients} clients, {BytesPerSecond / 1024:0.0} KB/s total, {perClient / 1024:0.0} KB/s a client (worst {worst / 1024:0.0}); "
             + $"encode {Encode.Mean:0.00} ms (max {Encode.TakeMax():0.0}), fan-out wall {FanOutWall.Mean:0.00} (max {FanOutWall.TakeMax():0.0}) "
             + $"work {FanOutWork.Mean:0.00} ms, pump {Pump.Mean:0.00} (max {Pump.TakeMax():0.0}); {Sends} sends, {SkippedBusy} skipped, "
-            + $"{FramesSent} frames, {FramesDropped} dropped, commands {CommandsAccepted} taken {CommandsRefused} refused");
+            + $"{FramesSent} frames, {FramesDropped} dropped, commands {CommandsAccepted} taken {CommandsRefused} refused, "
+            + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB");
     }
 
     /// <summary>

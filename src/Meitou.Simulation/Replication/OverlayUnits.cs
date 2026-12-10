@@ -41,6 +41,9 @@ internal static class OverlayUnits
         new("CarriesShackles", static c => c.CarriesShackles, static (c, v) => c.CarriesShackles = v),
         new("HasMedkit", static c => c.HasMedkit, static (c, v) => c.HasMedkit = v),
         new("HasSplintKit", static c => c.HasSplintKit, static (c, v) => c.HasSplintKit = v),
+        new("CanTalk", static c => c.CanTalk, static (c, v) => c.CanTalk = v),
+        new("CanTalkAsCustomer", static c => c.CanTalkAsCustomer, static (c, v) => c.CanTalkAsCustomer = v),
+        new("RegardsLeadFriendly", static c => c.RegardsLeadFriendly, static (c, v) => c.RegardsLeadFriendly = v),
     ]);
 
     /// <summary>

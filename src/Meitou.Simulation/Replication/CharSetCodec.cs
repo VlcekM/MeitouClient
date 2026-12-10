@@ -135,7 +135,7 @@ internal static class CharSetCodec
     static bool WriteChange(WireWriter w, CharSet previous, int p, CharSet current, int c, ref int lastSlot,
         Span<int> beforeStarts, Span<int> beforeLengths, Span<int> afterStarts, Span<int> afterLengths)
     {
-        if (ReferenceEquals(previous.Sources[p], current.Sources[c]) && previous.Ids[p] == current.Ids[c]) return false;
+        if (current.Continues && ReferenceEquals(previous.Sources[p], current.Sources[c]) && previous.Ids[p] == current.Ids[c]) return false;
 
         previous.Locate(p, beforeStarts, beforeLengths);
         current.Locate(c, afterStarts, afterLengths);

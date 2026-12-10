@@ -15,6 +15,18 @@ public sealed class ReplicationSend
     #region State
 
     /// <summary>
+    /// The payload of a stream this send does not hold.
+    /// </summary>
+    static readonly PackedSegment Unpacked = new(default, false);
+
+    /// <summary>
+    /// How many publishes apart two sends may be for a character object seen in both to be taken as unchanged: the snapshot buffers of the ring are
+    /// filled in turn (at least three of them, docs/simulation.md "Snapshots"), so an object comes back refilled only after that many publishes. A
+    /// snapshot object the publish gives again is not refilled (docs/simulation.md "Far cadence").
+    /// </summary>
+    const int TrustedPublishGap = 2;
+
+    /// <summary>
     /// The tick of the publish.
     /// </summary>
     public long Tick { get; }
@@ -40,6 +52,16 @@ public sealed class ReplicationSend
     readonly StreamState _global;
 
     /// <summary>
+    /// The spatial members split by zone (the zone streams hold their lists; this is what the next send's split is made against).
+    /// </summary>
+    readonly SpatialLists _spatial;
+
+    /// <summary>
+    /// The count of publishes the world had made at this send's (<see cref="World.PublishSerial"/>).
+    /// </summary>
+    readonly long _publishSerial;
+
+    /// <summary>
     /// The table sizes after this send (the next send writes the definitions from there).
     /// </summary>
     readonly (int Strings, int Clips) _counts;
@@ -48,6 +70,11 @@ public sealed class ReplicationSend
     /// The faction streams, by faction index.
     /// </summary>
     readonly Dictionary<int, StreamState> _factions;
+
+    /// <summary>
+    /// The keys of the zones round each faction's characters, by faction index.
+    /// </summary>
+    readonly Dictionary<int, int[]> _ownZones;
 
     /// <summary>
     /// The seat streams, by seat id.
@@ -63,10 +90,12 @@ public sealed class ReplicationSend
     /// A send of the pieces <see cref="Encode(World, ReplicationSend?, IReadOnlyCollection{int}?, bool)"/> made.
     /// </summary>
     ReplicationSend(long tick, int epoch, WeakReference<World> world, WireTables tables, Dictionary<int, ZoneStream> zones, StreamState global,
-        (int, int) counts, Dictionary<int, StreamState> factions, Dictionary<int, StreamState> seats)
+        (int, int) counts, Dictionary<int, StreamState> factions, Dictionary<int, StreamState> seats, SpatialLists spatial, long publishSerial, Dictionary<int, int[]> ownZones)
     {
-        (Tick, Epoch, _world, _tables, _zones, _global, _counts, _factions, _seats) = (tick, epoch, world, tables, zones, global, counts, factions, seats);
-        Zones = [.. zones.Where(static z => z.Value.Set.Count > 0 || z.Value.Delta.Length > 0).Select(static z => z.Key)];
+        (Tick, Epoch, _world, _tables) = (tick, epoch, world, tables);
+        (_zones, _global, _counts, _factions, _seats) = (zones, global, counts, factions, seats);
+        (_spatial, _publishSerial, _ownZones) = (spatial, publishSerial, ownZones);
+        Zones = [.. zones.Where(static z => z.Value.HasContent || z.Value.Delta.Length > 0).Select(static z => z.Key)];
     }
 
     #endregion
@@ -90,6 +119,16 @@ public sealed class ReplicationSend
     public ReadOnlyMemory<byte> ZoneKeyframe(int zone) => _zones.TryGetValue(zone, out var stream) ? stream.Keyframe : default;
 
     /// <summary>
+    /// <see cref="ZoneKeyframe"/> as it goes on the wire (<see cref="SegmentPacking"/>).
+    /// </summary>
+    public PackedSegment ZoneKeyframePacked(int zone) => _zones.TryGetValue(zone, out var stream) ? stream.PackedKeyframe : Unpacked;
+
+    /// <summary>
+    /// <see cref="ZoneDelta"/> as it goes on the wire.
+    /// </summary>
+    public PackedSegment ZoneDeltaPacked(int zone) => _zones.TryGetValue(zone, out var stream) ? stream.PackedDelta : Unpacked;
+
+    /// <summary>
     /// What changed in a zone since the send before (empty when nothing did, and for a zone this send does not hold).
     /// </summary>
     public ReadOnlyMemory<byte> ZoneDelta(int zone) => _zones.TryGetValue(zone, out var stream) ? stream.Delta : default;
@@ -105,6 +144,16 @@ public sealed class ReplicationSend
     public ReadOnlyMemory<byte> GlobalKeyframe() => _global.Keyframe;
 
     /// <summary>
+    /// <see cref="Global"/> as it goes on the wire.
+    /// </summary>
+    public PackedSegment GlobalPacked() => _global.PackedDelta;
+
+    /// <summary>
+    /// <see cref="GlobalKeyframe"/> as it goes on the wire.
+    /// </summary>
+    public PackedSegment GlobalKeyframePacked() => _global.PackedKeyframe;
+
+    /// <summary>
     /// The overlay of a faction: its views, the characters it singles out and the sneakers it may see, as a change since the send before (a keyframe,
     /// flagged in its first byte, when the faction was not in that send). Empty when nothing changed and for a faction this send does not hold.
     /// </summary>
@@ -116,6 +165,16 @@ public sealed class ReplicationSend
     public ReadOnlyMemory<byte> FactionKeyframe(int faction) => _factions.TryGetValue(faction, out var state) ? state.Keyframe : default;
 
     /// <summary>
+    /// <see cref="Faction"/> as it goes on the wire.
+    /// </summary>
+    public PackedSegment FactionPacked(int faction) => _factions.TryGetValue(faction, out var state) ? state.PackedDelta : Unpacked;
+
+    /// <summary>
+    /// <see cref="FactionKeyframe"/> as it goes on the wire.
+    /// </summary>
+    public PackedSegment FactionKeyframePacked(int faction) => _factions.TryGetValue(faction, out var state) ? state.PackedKeyframe : Unpacked;
+
+    /// <summary>
     /// The overlay of a seat (<see cref="Faction"/>'s rules).
     /// </summary>
     public ReadOnlyMemory<byte> Seat(int seat) => _seats.TryGetValue(seat, out var state) ? state.Delta : default;
@@ -124,6 +183,22 @@ public sealed class ReplicationSend
     /// The overlay of a seat whole.
     /// </summary>
     public ReadOnlyMemory<byte> SeatKeyframe(int seat) => _seats.TryGetValue(seat, out var state) ? state.Keyframe : default;
+
+    /// <summary>
+    /// <see cref="Seat"/> as it goes on the wire.
+    /// </summary>
+    public PackedSegment SeatPacked(int seat) => _seats.TryGetValue(seat, out var state) ? state.PackedDelta : Unpacked;
+
+    /// <summary>
+    /// <see cref="SeatKeyframe"/> as it goes on the wire.
+    /// </summary>
+    public PackedSegment SeatKeyframePacked(int seat) => _seats.TryGetValue(seat, out var state) ? state.PackedKeyframe : Unpacked;
+
+    /// <summary>
+    /// The keys of the zones round the characters of a faction (the 3 x 3 block of each zone they stand in); none for a faction this send holds no
+    /// overlay of. A client's frame holds these zones as well as those round its camera.
+    /// </summary>
+    public IReadOnlyList<int> OwnZones(int faction) => _ownZones.TryGetValue(faction, out var keys) ? keys : [];
 
     /// <summary>
     /// The factions this send holds overlays of.
@@ -157,7 +232,8 @@ public sealed class ReplicationSend
         var tables = before?._tables ?? new WireTables();
         var masks = StealthMasks.Find(parts);
 
-        var zones = EncodeZones(world, parts, masks, tables, before);
+        var spatial = SpatialLists.Encode(parts, before?._spatial);
+        var zones = EncodeZones(world, parts, masks, spatial, tables, before);
         var (factions, seatStates) = EncodeOverlays(world, parts, masks, tables, before, seats);
 
         // The tables are final once every stream that names an entry is encoded, and the global stream carries their new entries.
@@ -165,7 +241,8 @@ public sealed class ReplicationSend
         var global = StreamEncoders.Global(parts, tables, before?._global, before?._counts ?? (WireTables.SeedStrings, 0), counts);
 
         int epoch = previous is null ? 1 : previous.Epoch + (continues ? 0 : 1);
-        return new ReplicationSend(parts.Tick, epoch, new WeakReference<World>(world), tables, zones, global, counts, factions, seatStates);
+        return new ReplicationSend(parts.Tick, epoch, new WeakReference<World>(world), tables, zones, global, counts, factions, seatStates, spatial,
+            parts.PublishSerial, ZonesAroundFactions(world, parts, seats));
     }
 
     /// <summary>
@@ -175,27 +252,36 @@ public sealed class ReplicationSend
         previous is not null && previous._world.TryGetTarget(out var was) && ReferenceEquals(was, world) && previous.Tick < tick;
 
     /// <summary>
-    /// The zone streams: every zone with a public character now or in the send before, encoded in parallel.
+    /// The zone streams: every zone with a public character or a spatial element now or in the send before, encoded in parallel.
     /// </summary>
-    static Dictionary<int, ZoneStream> EncodeZones(World world, ReplicationParts parts, StealthMasks masks, WireTables tables, ReplicationSend? before)
+    static Dictionary<int, ZoneStream> EncodeZones(World world, ReplicationParts parts, StealthMasks masks, SpatialLists spatial, WireTables tables,
+        ReplicationSend? before)
     {
         var current = ZoneLists(parts, masks);
         var keys = current.Keys.ToHashSet();
-        if (before is not null) keys.UnionWith(before._zones.Where(static z => z.Value.Set.Count > 0).Select(static z => z.Key));
+        keys.UnionWith(spatial.ByZone.Keys);
+        if (before is not null) keys.UnionWith(before._zones.Where(static z => z.Value.HasContent).Select(static z => z.Key));
 
-        // A snapshot object the publish gives again is not refilled (docs/simulation.md "Far cadence"); only one publish apart does that hold.
-        bool consecutive = before is not null && before.Tick + 1 == parts.Tick && MemberEncoder.TrustReferences;
+        bool consecutive = IsConsecutive(before, parts);
         var order = keys.ToArray();
         var streams = new ZoneStream[order.Length];
 
         world.ParallelFor(order.Length, i =>
         {
-            var previousSet = before is not null && before._zones.TryGetValue(order[i], out var held) ? held.Set : null;
-            streams[i] = ZoneStream.Encode(current.GetValueOrDefault(order[i]) ?? [], previousSet, tables, consecutive);
+            var previous = before is not null && before._zones.TryGetValue(order[i], out var held) ? held : null;
+            var characters = current.GetValueOrDefault(order[i]) ?? [];
+            streams[i] = ZoneStream.Encode(characters, spatial.ByZone.GetValueOrDefault(order[i]), previous, tables, consecutive);
         });
 
         return Enumerable.Range(0, order.Length).ToDictionary(i => order[i], i => streams[i]);
     }
+
+    /// <summary>
+    /// Whether the publish of <paramref name="parts"/> is close enough after <paramref name="before"/>'s for the objects they share to be unchanged.
+    /// </summary>
+    static bool IsConsecutive(ReplicationSend? before, ReplicationParts parts) =>
+        before is not null && MemberEncoder.TrustReferences && before._publishSerial < parts.PublishSerial
+            && parts.PublishSerial - before._publishSerial <= TrustedPublishGap;
 
     /// <summary>
     /// The public characters of each zone by zone key, in slot order, without the masked ones.
@@ -219,7 +305,7 @@ public sealed class ReplicationSend
     static (Dictionary<int, StreamState>, Dictionary<int, StreamState>) EncodeOverlays(World world, ReplicationParts parts, StealthMasks masks,
         WireTables tables, ReplicationSend? before, IReadOnlyCollection<int>? wanted)
     {
-        var seats = world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
+        var seats = SeatsOf(world, wanted);
         var factionParts = seats.Select(static s => s.Faction).DistinctBy(static f => f.Index).ToDictionary(static f => f.Index, parts.FactionOf);
         var seatParts = seats.ToDictionary(static s => s.Id, parts.SeatOf);
         var revealed = factionParts.Keys.ToDictionary(static f => f, f => Revealed(masks, f));
@@ -249,6 +335,37 @@ public sealed class ReplicationSend
     }
 
     /// <summary>
+    /// The seats an overlay is made for: <paramref name="wanted"/> (null: every seat but the host's).
+    /// </summary>
+    static List<PlayerSeat> SeatsOf(World world, IReadOnlyCollection<int>? wanted) =>
+        world.Players.Seats.Where(s => wanted is null ? s.Id != 0 : wanted.Contains(s.Id)).ToList();
+
+    /// <summary>
+    /// For each faction the seats play, the keys of the zones round its characters (the 3 x 3 block of each zone one of its squads' members stands in):
+    /// what a client of the faction is sent besides the zones round its camera.
+    /// </summary>
+    static Dictionary<int, int[]> ZonesAroundFactions(World world, ReplicationParts parts, IReadOnlyCollection<int>? wanted)
+    {
+        var own = new Dictionary<int, int[]>();
+
+        foreach (var faction in SeatsOf(world, wanted).Select(static s => s.Faction).DistinctBy(static f => f.Index))
+        {
+            var centres = new HashSet<int>();
+            foreach (var squad in parts.FactionOf(faction).Views.PlayerSquads)
+            {
+                foreach (var member in squad.Members)
+                {
+                    if (parts.Character(member.Slot) is { } c) centres.Add(ZoneKeys.KeyAt(c.Position.X, c.Position.Z));
+                }
+            }
+
+            own[faction.Index] = [.. centres.SelectMany(ZoneKeys.Around).Distinct()];
+        }
+
+        return own;
+    }
+
+    /// <summary>
     /// The sneakers a faction may see as public records: its side's whole, the ones only spotted without what is the sneaker's side's to know.
     /// </summary>
     static List<CharacterSnapshot> Revealed(StealthMasks masks, int faction)
@@ -261,44 +378,4 @@ public sealed class ReplicationSend
     }
 
     #endregion
-}
-
-/// <summary>
-/// One zone's stream in a send: its characters' encoded units, the change from the send before and the keyframe.
-/// </summary>
-internal sealed class ZoneStream
-{
-    /// <summary>
-    /// The encoded characters.
-    /// </summary>
-    public CharSet Set { get; }
-
-    /// <summary>
-    /// The change from the send before (the whole set as entering characters when the zone was not in it); empty when nothing changed.
-    /// </summary>
-    public byte[] Delta { get; }
-
-    /// <summary>
-    /// The keyframe, written when first asked for.
-    /// </summary>
-    byte[]? _keyframe;
-
-    /// <summary>
-    /// A stream of <paramref name="set"/> after <paramref name="delta"/>.
-    /// </summary>
-    ZoneStream(CharSet set, byte[] delta) => (Set, Delta) = (set, delta);
-
-    /// <summary>
-    /// The whole zone as entering characters, written once and kept (any thread).
-    /// </summary>
-    public byte[] Keyframe => _keyframe ??= CharSetCodec.WriteKeyframe(Set);
-
-    /// <summary>
-    /// Encodes the zone's characters and the change from <paramref name="previous"/>.
-    /// </summary>
-    public static ZoneStream Encode(IReadOnlyList<CharacterSnapshot> characters, CharSet? previous, WireTables tables, bool consecutive)
-    {
-        var set = CharSetEncoder.Encode(PublicUnits.Table, tables, characters, consecutive ? previous : null);
-        return new ZoneStream(set, CharSetCodec.WriteDelta(previous, set));
-    }
 }

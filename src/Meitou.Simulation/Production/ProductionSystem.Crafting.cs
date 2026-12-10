@@ -548,6 +548,17 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
+    /// The faction that owns the building the machine at <paramref name="site"/> belongs to (-1: none or unknown).
+    /// </summary>
+    internal int OwnerOfSite(World world, string site) => Site(world, site)?.Owner ?? -1;
+
+    /// <summary>
+    /// Whether a building of faction <paramref name="owner"/> is <paramref name="faction"/>'s or an ally's (<see cref="PlayerOrAlly"/>): the buildings
+    /// whose machines the faction's windows list.
+    /// </summary>
+    internal bool IsFriendlyOwner(World world, PlayerFaction faction, int owner) => PlayerOrAlly(world, faction, owner);
+
+    /// <summary>
     /// Every option of a crafting machine's bench with its recipe, whether it can be queued now and whether the ITEMS list shows it
     /// (<see cref="ListedModels"/>; <see cref="CraftOptionsCache"/> keeps them), in the ITEMS list's order (<c>FUN_1402bbd20</c>, <b>Verified</b>,
     /// decompile and disassembly of <c>FUN_1402ca390</c>): the kinds' blocks (<see cref="CraftBench.ListBlock"/>), the other kinds' records in their

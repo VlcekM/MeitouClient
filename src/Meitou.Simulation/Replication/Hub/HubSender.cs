@@ -69,7 +69,13 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     public void Publish(World world, IReadOnlyList<HubClient> clients, int sendTicks)
     {
         var active = clients.Where(c => c.Phase == ClientPhase.Active).ToArray();
-        if (active.Length == 0) return;
+        CollectWanted(world, active);
+        if (active.Length == 0)
+        {
+            // With nobody to send to, what the collector holds is not kept for the first client that joins.
+            world.EventCollector?.Seal();
+            return;
+        }
 
         long tick = world.Snapshot.Tick;
         if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, active, tick);
@@ -98,6 +104,18 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     }
 
     /// <summary>
+    /// Tells the world's event collector which streams the clients want together (none while no client is active): a stream nobody wants is not
+    /// collected.
+    /// </summary>
+    static void CollectWanted(World world, HubClient[] active)
+    {
+        if (world.EventCollector is not { } collector) return;
+
+        var wanted = active.Aggregate(EventStreams.None, static (all, client) => all | client.WantedStreams);
+        if (collector.Wanted != wanted) collector.Wanted = wanted;
+    }
+
+    /// <summary>
     /// The world has not moved since the last send: its keyframes go to the clients that need them (a client that just joined, or fell back).
     /// </summary>
     void Resend(HubClient[] active)
@@ -105,7 +123,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
         if (_previous is not { } send || !_running.IsCompleted) return;
 
         var waiting = active.Where(c => c.NeedsResync && Holds(send, c)).ToArray();
-        if (waiting.Length > 0) _running = Task.Run(() => FanOutSafely(send, waiting, onlyResync: true));
+        if (waiting.Length > 0) _running = Task.Run(() => FanOutSafely(send, waiting, onlyResync: true, events: null));
     }
 
     /// <summary>
@@ -135,7 +153,10 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
         stats.Encode.Add(HubStats.MsSince(start));
         stats.CountSend();
         (_previous, _previousTick, _previousSnapshot) = (send, tick, world.Snapshot);
-        _running = Task.Run(() => FanOutSafely(send, active, onlyResync: false));
+
+        // The events since the last send are sealed on the tick thread, after the publish they go with.
+        var events = world.EventCollector?.Seal();
+        _running = Task.Run(() => FanOutSafely(send, active, onlyResync: false, events));
     }
 
     /// <summary>
@@ -160,11 +181,11 @@ sealed class HubSender(HubStats stats, FanOut fanOut)
     /// <summary>
     /// Runs the fan-out; a failure is logged and every client restarts from keyframes (it may have been half done).
     /// </summary>
-    void FanOutSafely(ReplicationSend send, HubClient[] clients, bool onlyResync)
+    void FanOutSafely(ReplicationSend send, HubClient[] clients, bool onlyResync, WorldEventSend? events)
     {
         try
         {
-            fanOut.Run(send, clients, onlyResync);
+            fanOut.Run(send, clients, onlyResync, events);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

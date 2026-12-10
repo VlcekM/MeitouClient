@@ -30,9 +30,15 @@ sealed class FrameBuilder : IDisposable
         ReplicationFrame.WriteSegment(_writer, new FrameSegment(kind, key, isKeyframe, payload));
 
     /// <summary>
+    /// Appends a segment of <paramref name="payload"/>, packed or not.
+    /// </summary>
+    public void Segment(SegmentKind kind, int key, bool isKeyframe, PackedSegment payload) =>
+        ReplicationFrame.WriteSegment(_writer, new FrameSegment(kind, key, isKeyframe, payload.Bytes), payload.IsPacked);
+
+    /// <summary>
     /// Appends a segment that drops a zone.
     /// </summary>
-    public void ZoneLeave(int zone) => Segment(SegmentKind.ZoneLeave, zone, false, default);
+    public void ZoneLeave(int zone) => Segment(SegmentKind.ZoneLeave, zone, false, ReadOnlyMemory<byte>.Empty);
 
     /// <summary>
     /// The message so far; valid until the next <see cref="Begin"/>.

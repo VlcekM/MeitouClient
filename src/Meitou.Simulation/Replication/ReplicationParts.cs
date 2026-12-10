@@ -41,6 +41,21 @@ public sealed class ReplicationParts
     IReadOnlyList<MachineSnapshot>? _publicMachines;
 
     /// <summary>
+    /// The sites of <see cref="PublicMachines"/>, in its order, made on first use (<see cref="MachineSites"/>).
+    /// </summary>
+    IReadOnlyList<string>? _machineSites;
+
+    /// <summary>
+    /// The zone key of each machine's site, made on first use (<see cref="MachineZone"/>).
+    /// </summary>
+    Dictionary<string, int>? _machineZones;
+
+    /// <summary>
+    /// The owner faction of each machine of <see cref="PublicMachines"/>, in its order, made on first use.
+    /// </summary>
+    int[]? _machineOwners;
+
+    /// <summary>
     /// The snapshot of the publish. Read only its <see cref="SnapshotBucket.Public"/> members and its characters' public ones: the others hold the
     /// first player's values (<see cref="World.Player"/>), which <see cref="FactionOf"/> and <see cref="SeatOf"/> give for any viewer.
     /// </summary>
@@ -54,6 +69,7 @@ public sealed class ReplicationParts
         _world = world;
         Snapshot = snapshot;
         _facts = facts;
+        PublishSerial = world.PublishSerial;
         _bySlot = new CharacterSnapshot?[world.Characters.Previous.Length];
 
         foreach (var c in snapshot.Characters)
@@ -66,6 +82,11 @@ public sealed class ReplicationParts
     /// The tick of the publish.
     /// </summary>
     public long Tick => Snapshot.Tick;
+
+    /// <summary>
+    /// The count of publishes the world had made when this one was (<see cref="World.PublishSerial"/>).
+    /// </summary>
+    public long PublishSerial { get; }
 
     /// <summary>
     /// The world the parts are of.
@@ -103,6 +124,21 @@ public sealed class ReplicationParts
     /// <see cref="SeatPart.ShownMachines"/> replace in their places.
     /// </summary>
     public IReadOnlyList<MachineSnapshot> PublicMachines => _publicMachines ??= _world.NeutralMachines();
+
+    /// <summary>
+    /// The sites of <see cref="PublicMachines"/> in its order: what a replica orders the machines it holds by.
+    /// </summary>
+    public IReadOnlyList<string> MachineSites => _machineSites ??= [.. PublicMachines.Select(static m => m.Site)];
+
+    /// <summary>
+    /// The key of the zone the machine at <paramref name="site"/> stands in (0 for a site that is no machine of the publish).
+    /// </summary>
+    public int MachineZone(string site)
+    {
+        _machineZones ??= _world.Machines.All.ToDictionary(static m => m.Site, static m => ZoneKeys.KeyAt(m.Position.X, m.Position.Z));
+
+        return _machineZones.GetValueOrDefault(site);
+    }
 
     /// <summary>
     /// The characters grouped by <see cref="ZoneOf"/>.
@@ -149,7 +185,7 @@ public sealed class ReplicationParts
         if (_factions.TryGetValue(faction.Index, out var part)) return part;
 
         var views = _world.FactionViewsOf(faction);
-        part = new FactionPart(faction, views, SingledOutByFaction(faction), _facts.Population?.Relations);
+        part = new FactionPart(faction, views, SingledOutByFaction(faction), _facts.Population?.Relations, FriendlyMachines(faction));
         return _factions[faction.Index] = part;
     }
 
@@ -172,6 +208,27 @@ public sealed class ReplicationParts
 
         singled.Sort(static (a, b) => a.Id.Slot.CompareTo(b.Id.Slot));
         return singled;
+    }
+
+    /// <summary>
+    /// The machines of the buildings of <paramref name="faction"/> and its allies (<see cref="ProductionSystem.IsFriendlyOwner"/>), neutral views, in
+    /// the order of <see cref="PublicMachines"/>: what the faction's windows list wherever the machines stand.
+    /// </summary>
+    List<MachineSnapshot> FriendlyMachines(PlayerFaction faction)
+    {
+        var friendly = new List<MachineSnapshot>();
+        if (_world.SystemOf<ProductionSystem>() is not { } production) return friendly;
+
+        var owners = _machineOwners ??= [.. PublicMachines.Select(m => production.OwnerOfSite(_world, m.Site))];
+        var known = new Dictionary<int, bool>();
+
+        for (int i = 0; i < owners.Length; i++)
+        {
+            if (!known.TryGetValue(owners[i], out bool yes)) known[owners[i]] = yes = production.IsFriendlyOwner(_world, faction, owners[i]);
+            if (yes) friendly.Add(PublicMachines[i]);
+        }
+
+        return friendly;
     }
 
     /// <summary>

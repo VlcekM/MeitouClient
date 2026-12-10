@@ -151,6 +151,7 @@ internal static class PublicUnits
         new("Conscious", static c => c.Conscious, static (c, v) => c.Conscious = v),
         new("Standing", static c => c.Standing, static (c, v) => c.Standing = v),
         new("Animal", static c => c.Animal, static (c, v) => c.Animal = v),
+        new("WantsToTalk", static c => c.WantsToTalk, static (c, v) => c.WantsToTalk = v),
         new("CanOpenInventory", static c => c.CanOpenInventory, static (c, v) => c.CanOpenInventory = v),
         new("ModOpensInventory", static c => c.ModOpensInventory, static (c, v) => c.ModOpensInventory = v),
     ];

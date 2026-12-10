@@ -84,6 +84,11 @@ public sealed class ReplicationHub : IDisposable
     public HubStats Stats { get; }
 
     /// <summary>
+    /// What a loose sound file of a mod is called on the wire (set before the first frame; null: such sounds are not sent).
+    /// </summary>
+    public IModSoundAssets? SoundAssets { get; set; }
+
+    /// <summary>
     /// Where clients connect.
     /// </summary>
     public string Endpoint => _listener.Endpoint;
@@ -116,6 +121,7 @@ public sealed class ReplicationHub : IDisposable
         long start = Stopwatch.GetTimestamp();
         if (!ReferenceEquals(world, _world)) NewWorld(world);
 
+        EnsureCollector(world);
         _inbound.Accept(_listener, _clients);
         _inbound.Receive(world, _clients);
         _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
@@ -137,6 +143,15 @@ public sealed class ReplicationHub : IDisposable
         _joiner.NewWorld();
         HubInbound.Reseat(_clients);
         _world = world;
+    }
+
+    /// <summary>
+    /// The world's event collector (a load makes a world without one), with the assets the hub names a mod's sound files by.
+    /// </summary>
+    void EnsureCollector(World world)
+    {
+        var collector = world.EventCollector ?? new WorldEventCollector(world);
+        collector.Assets = SoundAssets;
     }
 
     #endregion

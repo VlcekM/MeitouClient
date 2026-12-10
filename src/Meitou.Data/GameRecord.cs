@@ -32,7 +32,58 @@ public sealed class GameRecord
     {
         ArgumentNullException.ThrowIfNull(stringId);
         ArgumentNullException.ThrowIfNull(name);
-        return new GameRecord(stringId, type, name, "");
+        return new GameRecord(stringId, type, name, "") { IsLocal = true };
+    }
+
+    /// <summary>
+    /// Whether no other copy of the game data has this record under its string id: a record of a level file's own database (a placement's state,
+    /// <see cref="GameDatabase.LocalRecords"/>) or a synthetic one. A replica session sends such a record whole (<see cref="ToFcsRecord"/>,
+    /// <see cref="Local"/>) where it sends any other as its string id.
+    /// </summary>
+    public bool IsLocal { get; internal init; }
+
+    /// <summary>
+    /// A local record (<see cref="IsLocal"/>) made from the fields <see cref="ToFcsRecord"/> gave on another machine, defined by
+    /// <paramref name="definedBy"/>.
+    /// </summary>
+    public static GameRecord Local(FcsRecord fields, string definedBy)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var record = new GameRecord(fields.StringId, fields.RecordType, fields.Name, definedBy) { IsLocal = true };
+        GameDatabase.CopyFields(fields, record);
+        return record;
+    }
+
+    /// <summary>
+    /// The record's identity and fields as an <see cref="FcsRecord"/> (the carrier <see cref="Local"/> reads back).
+    /// </summary>
+    public FcsRecord ToFcsRecord()
+    {
+        var fields = new FcsRecord { RecordType = Type, Name = BaseName, StringId = StringId };
+        foreach (var (key, value) in BoolTable) fields.Bools[key] = value;
+        foreach (var (key, value) in FloatTable) fields.Floats[key] = value;
+        foreach (var (key, value) in IntTable) fields.Ints[key] = value;
+        foreach (var (key, value) in Vector3Table) fields.Vector3S[key] = value;
+        foreach (var (key, value) in Vector4Table) fields.Vector4S[key] = value;
+        foreach (var (key, value) in StringTable) fields.Strings[key] = value;
+        foreach (var (key, value) in FilenameTable) fields.Filenames[key] = value;
+
+        foreach (var (list, targets) in _references)
+            fields.References[list] = [.. targets.Select(t => new FcsReference(t.Key, t.Value.Value0, t.Value.Value1, t.Value.Value2))];
+
+        foreach (var instance in _instances.Values) fields.Instances.Add(InstanceFields(instance));
+
+        return fields;
+    }
+
+    /// <summary>
+    /// An instance as the fields of a file's instance.
+    /// </summary>
+    static FcsInstance InstanceFields(GameInstance instance)
+    {
+        var fields = new FcsInstance { Id = instance.Id, Target = instance.Target, Position = instance.Position, Rotation = instance.Rotation };
+        fields.States.AddRange(instance.States);
+        return fields;
     }
 
     /// <summary>

@@ -11,48 +11,45 @@ internal static class StreamEncoders
     #region Global
 
     /// <summary>
-    /// The global stream: the public members, the neutral machines list (when <see cref="WorldSnapshot.MachinesVersion"/> moved), and the tables the
-    /// other streams name strings and clips by. <paramref name="previous"/> is the stream's state in the send before and <paramref name="counts"/> the
-    /// table sizes then.
+    /// The global stream: the public members that are not spatial, the machines' sites in the order of the neutral list, and the tables the other
+    /// streams name strings and clips by. <paramref name="previous"/> is the stream's state in the send before and <paramref name="counts"/> the table
+    /// sizes then.
     /// </summary>
     public static StreamState Global(ReplicationParts parts, WireTables tables, StreamState? previous, (int Strings, int Clips) previousCounts,
         (int Strings, int Clips) counts)
     {
-        var snapshot = parts.Snapshot;
-        var (bytes, values, gates) = MemberEncoder.Encode(WorldMembers.Public, snapshot, previous, []);
-        var machines = Machines(parts, previous);
+        var members = MemberEncoder.Encode(SpatialMembers.Global, parts.Snapshot, previous, []);
+        var order = ElementList.Encode(SiteShape, parts.MachineSites, previous?.Lists[0]);
 
         void Preamble(WireWriter w, bool keyframe) =>
             tables.WriteDefinitions(w, keyframe, keyframe ? WireTables.SeedStrings : previousCounts.Strings, keyframe ? 0 : previousCounts.Clips,
                 counts.Strings, counts.Clips);
 
         bool grew = previous is not null && (counts.Strings > previousCounts.Strings || counts.Clips > previousCounts.Clips);
-        return new StreamState(bytes, values, gates, [], [machines], Preamble, grew, previous);
+        return new StreamState(members, [], [order], Preamble, grew, previous);
     }
 
     /// <summary>
-    /// The neutral machines list as elements: the previous send's list while the machines' version did not move.
+    /// How the machines' sites are taken apart into elements.
     /// </summary>
-    static ElementList Machines(ReplicationParts parts, StreamState? previous)
-    {
-        int slot = WorldMembers.Public.ToList().FindIndex(static m => m.Name == nameof(WorldSnapshot.MachinesVersion));
-        var before = previous?.Lists[0];
-
-        if (MemberEncoder.TrustReferences && before is not null && Equals(previous!.Values[slot], parts.Snapshot.MachinesVersion)) return before;
-
-        return ElementList.Encode(parts.PublicMachines, WireCodecs.For<MachineSnapshot>(), before);
-    }
+    static readonly ElementShape SiteShape = ElementShape.Of(typeof(IReadOnlyList<string>))!;
 
     /// <summary>
-    /// Reads the global stream's members and tables into <paramref name="values"/> (by <see cref="WorldMember.Index"/>) and returns the neutral machines
-    /// list with the stream's changes put in <paramref name="held"/> (the list before).
+    /// How a list of machines is taken apart into elements.
     /// </summary>
-    public static IReadOnlyList<MachineSnapshot> ReadGlobal(WireReader r, WireTables tables, object?[] values, IReadOnlyList<MachineSnapshot>? held)
+    public static readonly ElementShape MachineShape = ElementShape.Of(typeof(IReadOnlyList<MachineSnapshot>))!;
+
+    /// <summary>
+    /// Reads the global stream's members and tables into <paramref name="values"/> (by <see cref="WorldMember.Index"/>) and returns the machines' sites
+    /// in order (strings) with the stream's changes put in <paramref name="held"/> (the list before).
+    /// </summary>
+    public static IReadOnlyList<object> ReadGlobal(WireReader r, WireTables tables, object?[] values, IReadOnlyList<object>? held)
     {
         r.ReadByte();
         tables.ReadDefinitions(r);
-        ReadMembers(r, WorldMembers.Public, values, extras: 0, static (_, _) => null);
-        return ElementList.Apply(r, WireCodecs.For<MachineSnapshot>(), held);
+        ReadMembers(r, SpatialMembers.Global, values, extras: 0, static (_, _) => null);
+
+        return ElementList.Apply(r, SiteShape, held);
     }
 
     #endregion
@@ -64,7 +61,7 @@ internal static class StreamEncoders
     /// </summary>
     public static StreamState Faction(FactionPart part, WireTables tables, IReadOnlyList<CharacterSnapshot> revealed, StreamState? previous)
     {
-        var (bytes, values, gates) = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part)]);
+        var members = MemberEncoder.Encode(WorldMembers.Faction, part.Views, previous, [HostileBytes(part)]);
 
         CharSet[] sets =
         [
@@ -72,8 +69,14 @@ internal static class StreamEncoders
             CharSetEncoder.Encode(PublicUnits.Table, tables, revealed),
         ];
 
-        return new StreamState(bytes, values, gates, sets, [], null, false, previous);
+        var machines = ElementList.Encode(MachineShape, part.Machines, previous?.Lists[0]);
+        return new StreamState(members, sets, [machines], null, false, previous);
     }
+
+    /// <summary>
+    /// Reads the machines of a faction stream (after its character sets) and returns them with the stream's changes put in <paramref name="held"/>.
+    /// </summary>
+    public static IReadOnlyList<object> ReadFactionMachines(WireReader r, IReadOnlyList<object>? held) => ElementList.Apply(r, MachineShape, held);
 
     /// <summary>
     /// The relation row <see cref="SnapshotDerive"/> reads: whether every faction is hostile, and for each faction place whether it is.
@@ -119,14 +122,15 @@ internal static class StreamEncoders
     /// </summary>
     public static StreamState Seat(SeatPart part, ReplicationParts parts, WireTables tables, StreamState? previous)
     {
-        var (bytes, values, gates) = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous, [MachineChanges(part, parts), KoBytes(part)]);
+        var members = MemberEncoder.Encode(WorldMembers.Seat, part.Views, previous, [MachineChanges(part, parts), KoBytes(part)]);
 
         CharSet[] sets = [CharSetEncoder.Encode(OverlayUnits.Seat, tables, part.Characters)];
-        return new StreamState(bytes, values, gates, sets, [], null, false, previous);
+        return new StreamState(members, sets, [], null, false, previous);
     }
 
     /// <summary>
-    /// The seat's machines list against the neutral one: the entries that are not the neutral ones (by place) and the machines past its end.
+    /// The seat's machines list against the neutral one: the entries that are not the neutral ones (by place) and the machines past its end, each
+    /// written whole (a replica puts them in place by their sites).
     /// </summary>
     static byte[] MachineChanges(SeatPart part, ReplicationParts parts)
     {
@@ -139,12 +143,7 @@ internal static class StreamEncoders
         var changed = Enumerable.Range(0, shared).Where(i => !ReferenceEquals(seat[i], neutral[i])).ToList();
 
         w.WriteVarUInt((ulong)changed.Count);
-
-        foreach (int i in changed)
-        {
-            w.WriteVarUInt((ulong)i);
-            codec.Write(w, seat[i]);
-        }
+        foreach (int i in changed) codec.Write(w, seat[i]);
 
         w.WriteVarUInt((ulong)(seat.Count - shared));
         for (int i = shared; i < seat.Count; i++) codec.Write(w, seat[i]);
@@ -192,8 +191,8 @@ internal static class StreamEncoders
     {
         var codec = WireCodecs.For<MachineSnapshot>();
         int changed = r.ReadCount(8);
-        var replaced = new List<(int Index, MachineSnapshot Machine)>(changed);
-        for (int i = 0; i < changed; i++) replaced.Add(((int)r.ReadVarUInt(), codec.Read(r)));
+        var replaced = new List<MachineSnapshot>(changed);
+        for (int i = 0; i < changed; i++) replaced.Add(codec.Read(r));
 
         int tail = r.ReadCount(8);
         var extra = new List<MachineSnapshot>(tail);
@@ -220,7 +219,7 @@ internal static class StreamEncoders
 
             r.ClearStrings();
 
-            if (i < members.Count) values[members[i].Index] = ReadMember(r, members[i]);
+            if (i < members.Count) ReadMember(r, members[i], values);
             else readExtra(r, i - members.Count);
 
             r.AlignToByte();
@@ -228,13 +227,14 @@ internal static class StreamEncoders
     }
 
     /// <summary>
-    /// Reads one member, naming it in the exception of bytes that are not one.
+    /// Reads one member into <paramref name="values"/>, naming it in the exception of bytes that are not one. A collection member's elements are
+    /// applied to the elements of the collection held.
     /// </summary>
-    static object? ReadMember(WireReader r, WorldMember member)
+    static void ReadMember(WireReader r, WorldMember member, object?[] values)
     {
         try
         {
-            return member.Read(r);
+            values[member.Index] = member.Shape is { } shape ? ReadCollection(r, shape, values[member.Index]) : member.Read(r);
         }
         catch (WireException ex)
         {
@@ -242,12 +242,25 @@ internal static class StreamEncoders
         }
     }
 
+    /// <summary>
+    /// Applies a collection member's elements to <paramref name="held"/> (null: none held) and gives the collection back: the held one when nothing
+    /// changed.
+    /// </summary>
+    static object ReadCollection(WireReader r, ElementShape shape, object? held)
+    {
+        var items = held is null ? null : shape.Split(held);
+        var applied = ElementList.Apply(r, shape, items);
+
+        return ReferenceEquals(applied, items) ? held! : shape.Assemble([.. applied]);
+    }
+
     #endregion
 }
 
 /// <summary>
-/// A seat's machines list against the neutral one: the machines that replace the neutral ones at a place, and the machines after its end.
+/// A seat's machines list against the neutral one: the machines that replace the neutral ones of the same site (their storage shown), and the machines
+/// after its end.
 /// </summary>
-/// <param name="Replaced">The places and the machines that stand there.</param>
+/// <param name="Replaced">The machines that replace the neutral ones of their sites.</param>
 /// <param name="Extra">The machines past the neutral list (the open container's).</param>
-internal sealed record MachineChanges(IReadOnlyList<(int Index, MachineSnapshot Machine)> Replaced, IReadOnlyList<MachineSnapshot> Extra);
+internal sealed record MachineChanges(IReadOnlyList<MachineSnapshot> Replaced, IReadOnlyList<MachineSnapshot> Extra);

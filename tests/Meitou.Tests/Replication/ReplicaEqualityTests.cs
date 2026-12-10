@@ -71,7 +71,42 @@ public class ReplicaEqualityTests
             Assert.True(different is null, $"{where}: {server.Id} differs in {different}");
         }
 
-        Assert.Empty(SnapshotCompare.WorldDifferences(full, current));
+        var spatial = SpatialMembers.All.Select(static s => s.Member.Name).ToArray();
+        Assert.Empty(SnapshotCompare.WorldDifferences(full, current, spatial));
+        Assert.Empty(SpatialDifferences(scene.World.PublishedParts, client, view, full, current));
+    }
+
+    /// <summary>
+    /// The names of the spatial members whose elements the replica holds differently from what the seat's view has of the server's: the elements in the
+    /// zones of the view, and of the machines also the ones of the faction's and its allies' buildings and the seat's shown ones. A zone chunk holds its
+    /// own elements, so the order is the zones' and the lists are compared as sets of what the elements say.
+    /// </summary>
+    static List<string> SpatialDifferences(ReplicationParts parts, FakeClient client, HashSet<int> view, WorldSnapshot full, WorldSnapshot replica)
+    {
+        var friendly = parts.FactionOf(client.Seat.Faction).Machines.Select(static m => m.Site).ToHashSet();
+        var shown = parts.SeatOf(client.Seat).ShownMachines.ToHashSet();
+        var neutral = parts.MachineSites.ToHashSet();
+        var different = new List<string>();
+
+        foreach (var spatial in SpatialMembers.All)
+        {
+            bool Held(object e) => view.Contains(spatial.ZoneOf(parts, e)) || (spatial.Member == WorldMembers.Machines && IsMachineWanted(e, friendly, shown, neutral));
+
+            var expected = spatial.Member.Shape!.Split(spatial.Member.Get(full)).Where(Held).Select(SnapshotCompare.Dump).Order(StringComparer.Ordinal);
+            var held = spatial.Member.Shape.Split(spatial.Member.Get(replica)).Select(SnapshotCompare.Dump).Order(StringComparer.Ordinal);
+            if (!expected.SequenceEqual(held)) different.Add(spatial.Member.Name);
+        }
+
+        return different;
+    }
+
+    /// <summary>
+    /// Whether a machine is one the replica holds wherever it stands: a friendly building's, a shown one, or one past the server's list.
+    /// </summary>
+    static bool IsMachineWanted(object machine, HashSet<string> friendly, HashSet<string> shown, HashSet<string> neutral)
+    {
+        string site = ((Meitou.Simulation.Production.MachineSnapshot)machine).Site;
+        return friendly.Contains(site) || shown.Contains(site) || !neutral.Contains(site);
     }
 
     /// <summary>

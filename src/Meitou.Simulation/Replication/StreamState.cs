@@ -14,6 +14,11 @@ internal sealed class StreamState
     public byte[][] Members { get; }
 
     /// <summary>
+    /// The elements of each collection member (null for the others, whose bytes are in <see cref="Members"/>).
+    /// </summary>
+    public ElementList?[] Collections { get; }
+
+    /// <summary>
     /// The value each member had (the object, for the next send to see it is the same one).
     /// </summary>
     public object?[] Values { get; }
@@ -49,16 +54,27 @@ internal sealed class StreamState
     byte[]? _keyframe;
 
     /// <summary>
+    /// <see cref="PackedKeyframe"/> once made.
+    /// </summary>
+    PackedSegment? _packedKeyframe;
+
+    /// <summary>
+    /// <see cref="PackedDelta"/> once made.
+    /// </summary>
+    PackedSegment? _packedDelta;
+
+    /// <summary>
     /// A state of the given members and sets; <paramref name="preambleChanged"/> says whether what the preamble writes grew since
     /// <paramref name="previous"/>, which makes the delta.
     /// </summary>
-    public StreamState(byte[][] members, object?[] values, object?[] gateValues, CharSet[] sets, ElementList[] lists,
-        Action<WireWriter, bool>? preamble, bool preambleChanged, StreamState? previous)
+    public StreamState(EncodedMembers members, CharSet[] sets, ElementList[] lists, Action<WireWriter, bool>? preamble, bool preambleChanged,
+        StreamState? previous)
     {
         Lists = lists;
-        Members = members;
-        Values = values;
-        GateValues = gateValues;
+        Members = members.Bytes;
+        Collections = members.Collections;
+        Values = members.Values;
+        GateValues = members.Gates;
         Sets = sets;
         Preamble = preamble;
         Delta = previous is null ? Keyframe : MakeDelta(previous, preambleChanged);
@@ -67,7 +83,17 @@ internal sealed class StreamState
     /// <summary>
     /// The state whole (written once, kept).
     /// </summary>
-    public byte[] Keyframe => _keyframe ??= Write(keyframe: true, MembersMask(null), []);
+    public byte[] Keyframe => _keyframe ??= Write(keyframe: true, MembersMask(null), [], []);
+
+    /// <summary>
+    /// <see cref="Keyframe"/> as it goes on the wire, packed once and kept (any thread).
+    /// </summary>
+    public PackedSegment PackedKeyframe => _packedKeyframe ??= SegmentPacking.Pack(Keyframe);
+
+    /// <summary>
+    /// <see cref="Delta"/> as it goes on the wire, packed once and kept (any thread).
+    /// </summary>
+    public PackedSegment PackedDelta => _packedDelta ??= SegmentPacking.Pack(Delta);
 
     /// <summary>
     /// The mask of the members that differ from <paramref name="previous"/> (every member for none).
@@ -78,11 +104,17 @@ internal sealed class StreamState
 
         for (int i = 0; i < Members.Length; i++)
         {
-            if (previous is null || !ReferenceEquals(Members[i], previous.Members[i])) mask |= 1UL << i;
+            if (previous is null || !SameMember(previous, i)) mask |= 1UL << i;
         }
 
         return mask;
     }
+
+    /// <summary>
+    /// Whether member <paramref name="i"/> is what <paramref name="previous"/> held: the same bytes, or the same elements.
+    /// </summary>
+    bool SameMember(StreamState previous, int i) =>
+        Collections[i] is null ? ReferenceEquals(Members[i], previous.Members[i]) : ReferenceEquals(Collections[i], previous.Collections[i]);
 
     /// <summary>
     /// The payload of what changed since <paramref name="previous"/>, empty if nothing did.
@@ -91,6 +123,7 @@ internal sealed class StreamState
     {
         ulong mask = MembersMask(previous);
         var setDeltas = new byte[Sets.Length + Lists.Length][];
+        var collectionDeltas = CollectionDeltas(previous, mask);
         bool changed = mask != 0 || preambleChanged;
 
         for (int i = 0; i < Sets.Length; i++)
@@ -105,13 +138,31 @@ internal sealed class StreamState
             changed |= setDeltas[Sets.Length + i].Length > 0;
         }
 
-        return changed ? Write(keyframe: false, mask, setDeltas) : [];
+        return changed ? Write(keyframe: false, mask, setDeltas, collectionDeltas) : [];
+    }
+
+    /// <summary>
+    /// What each collection member of <paramref name="mask"/> changed since <paramref name="previous"/> (null for the other members).
+    /// </summary>
+    byte[]?[] CollectionDeltas(StreamState previous, ulong mask)
+    {
+        var deltas = new byte[]?[Members.Length];
+
+        for (int i = 0; i < deltas.Length; i++)
+        {
+            if ((mask & (1UL << i)) == 0 || Collections[i] is not { } elements) continue;
+
+            deltas[i] = previous.Collections[i] is { } before ? elements.WriteDelta(before) : elements.WriteKeyframe();
+            if (deltas[i]!.Length == 0) deltas[i] = elements.WriteUnchanged();
+        }
+
+        return deltas;
     }
 
     /// <summary>
     /// Writes a payload.
     /// </summary>
-    byte[] Write(bool keyframe, ulong mask, byte[][] setDeltas)
+    byte[] Write(bool keyframe, ulong mask, byte[][] setDeltas, byte[]?[] collectionDeltas)
     {
         using var w = new WireWriter(1024);
         w.WriteByte(keyframe ? (byte)1 : (byte)0);
@@ -120,7 +171,7 @@ internal sealed class StreamState
 
         for (int i = 0; i < Members.Length; i++)
         {
-            if ((mask & (1UL << i)) != 0) w.WriteBytes(Members[i]);
+            if ((mask & (1UL << i)) != 0) w.WriteBytes(MemberBytes(i, keyframe, collectionDeltas));
         }
 
         for (int i = 0; i < Sets.Length; i++)
@@ -136,5 +187,16 @@ internal sealed class StreamState
         }
 
         return w.ToArray();
+    }
+
+    /// <summary>
+    /// The bytes member <paramref name="i"/> goes into a payload as: its own, or for a collection its elements (all of them in a keyframe, else what
+    /// changed).
+    /// </summary>
+    byte[] MemberBytes(int i, bool keyframe, byte[]?[] collectionDeltas)
+    {
+        if (Collections[i] is not { } elements) return Members[i];
+
+        return keyframe ? elements.WriteKeyframe() : collectionDeltas[i]!;
     }
 }

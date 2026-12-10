@@ -52,9 +52,19 @@ sealed class StreamDecoder
     public CharacterId KnockOut { get; private set; } = CharacterId.None;
 
     /// <summary>
-    /// The neutral machines list.
+    /// The machines' sites in the server's order.
     /// </summary>
-    public IReadOnlyList<MachineSnapshot> Machines { get; private set; } = [];
+    public IReadOnlyList<object> MachineSites { get; private set; } = [];
+
+    /// <summary>
+    /// The machines of the faction overlay.
+    /// </summary>
+    public IReadOnlyList<object> FactionMachines { get; private set; } = [];
+
+    /// <summary>
+    /// The spatial members' elements of each zone.
+    /// </summary>
+    public Dictionary<int, ZoneItems> Items { get; } = [];
 
     /// <summary>
     /// The seat's changes to the machines list.
@@ -72,7 +82,7 @@ sealed class StreamDecoder
     public void Global(ReadOnlyMemory<byte> payload)
     {
         _reader.Reset(payload);
-        Machines = StreamEncoders.ReadGlobal(_reader, Tables, Values, Machines);
+        MachineSites = StreamEncoders.ReadGlobal(_reader, Tables, Values, MachineSites);
     }
 
     /// <summary>
@@ -90,6 +100,7 @@ sealed class StreamDecoder
         Hostile = StreamEncoders.ReadFaction(_reader, Values) ?? Hostile;
         CharSetCodec.Apply(_reader, OverlayUnits.Faction, Tables, FactionCharacters);
         CharSetCodec.Apply(_reader, PublicUnits.Table, Tables, Revealed);
+        FactionMachines = StreamEncoders.ReadFactionMachines(_reader, FactionMachines);
     }
 
     /// <summary>
@@ -115,5 +126,9 @@ sealed class StreamDecoder
 
         _reader.Reset(payload);
         CharSetCodec.Apply(_reader, PublicUnits.Table, Tables, characters);
+
+        if (keyframe || !Items.TryGetValue(zone, out var items)) Items[zone] = items = new ZoneItems();
+
+        items.Read(_reader);
     }
 }

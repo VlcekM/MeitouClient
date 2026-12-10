@@ -233,6 +233,7 @@ public sealed partial class World
         PreviousSnapshot = Snapshot;
         Snapshot = views ? SnapshotOf(list, in facts, in viewerFacts) : MotionOf(list);
         (_publishedFacts, _publishedParts) = (facts, null);
+        PublishSerial++;
         prof?.Part("publish views");
     }
 
@@ -1083,6 +1084,12 @@ public sealed partial class World
     #endregion
 
     #region Replication
+
+    /// <summary>
+    /// How many publishes the world has made (a counter that only goes up): the snapshot buffers of the ring are refilled every few of them, so a
+    /// replication send trusts that a character object it saw again is unchanged only for publishes close together (<see cref="Replication.ReplicationSend"/>).
+    /// </summary>
+    public long PublishSerial { get; private set; }
 
     /// <summary>
     /// What the last publish found that every viewer's fills share (<see cref="PublishedParts"/> fills the viewers' characters from it).

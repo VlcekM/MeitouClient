@@ -1,5 +1,6 @@
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Replication;
 
@@ -30,6 +31,12 @@ public sealed class FactionPart
     public IReadOnlyList<CharacterSnapshot> Characters { get; }
 
     /// <summary>
+    /// The machines of the buildings of the faction and its allies, wherever they stand (neutral views, in the order of
+    /// <see cref="ReplicationParts.PublicMachines"/>): a replica holds them besides the machines of the zones it holds.
+    /// </summary>
+    public IReadOnlyList<MachineSnapshot> Machines { get; }
+
+    /// <summary>
     /// Whether every faction is hostile to this one: the world has no relation table or the faction has no place in it.
     /// </summary>
     public bool HostileToAll { get; }
@@ -44,8 +51,10 @@ public sealed class FactionPart
     /// <summary>
     /// The faction part of <paramref name="faction"/>.
     /// </summary>
-    internal FactionPart(PlayerFaction faction, WorldSnapshot views, IReadOnlyList<CharacterSnapshot> characters, FactionRelations? relations)
+    internal FactionPart(PlayerFaction faction, WorldSnapshot views, IReadOnlyList<CharacterSnapshot> characters, FactionRelations? relations,
+        IReadOnlyList<MachineSnapshot> machines)
     {
+        Machines = machines;
         Faction = faction;
         Views = views;
         Characters = characters;
