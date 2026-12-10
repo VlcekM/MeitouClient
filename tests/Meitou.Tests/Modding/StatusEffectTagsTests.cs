@@ -1,13 +1,30 @@
+using System.Numerics;
+using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
+using Meitou.Tests.Simulation;
+using SimWorld = Meitou.Simulation.World;
 
 namespace Meitou.Tests.Modding;
 
 /// <summary>
-/// Status effects' tags (docs/modding-status-effects.md): checked at registration and kept for other mods to find.
+/// Status effects' tags and HUD priority (docs/modding-status-effects.md): tags are checked at registration and kept, and the HUD's list puts the
+/// highest priority first, registration order breaking ties.
 /// </summary>
 public class StatusEffectTagsTests
 {
     #region Fixtures
+
+    /// <summary>
+    /// A world with no systems and one character with stats.
+    /// </summary>
+    static (SimWorld World, CharacterId Character) Bare()
+    {
+        var walk = new OpenGroundWalkability(SyntheticTown.Ground);
+        var world = new SimWorld(new WorldSettings { Seed = 3, Threads = 1, PublishSnapshots = false }, walk, []);
+        var cold = new CharacterCold { Name = "Drinker", Stats = new CharacterStats() };
+        var who = world.Characters.Spawn(new CharacterHot { Position = new Vector3(1000, 150, 1000) }, cold, world.Tick);
+        return (world, who);
+    }
 
     /// <summary>
     /// <paramref name="effect"/> registered once for the whole test run (the registry is shared), or the copy registered before.
@@ -70,6 +87,32 @@ public class StatusEffectTagsTests
         Assert.Contains(withdrawal, derived);
         Assert.DoesNotContain(poison, derived);
         Assert.Equal(["derived"], StatusEffects.Find("test.tags.withdrawal")!.Tags);
+    }
+
+    #endregion
+
+    #region Priority
+
+    /// <summary>
+    /// The HUD's list puts the highest priority first and keeps registration order between equal priorities, so the State line names the effect
+    /// its mod marked most important, not the first mod loaded. Catches a sort that ignores priority or reorders equal ones.
+    /// </summary>
+    [Fact]
+    public void The_hud_names_the_highest_priority_effect_first()
+    {
+        var early = Register(new StatusEffect("test.prio.early", "Early"));
+        var urgent = Register(new StatusEffect("test.prio.urgent", "Urgent") { Priority = 5 });
+        var late = Register(new StatusEffect("test.prio.late", "Late"));
+        var (w, who) = Bare();
+        using var world = w;
+
+        Assert.True(late.Apply(w, who, 4));
+        Assert.True(early.Apply(w, who, 4));
+        Assert.True(urgent.Apply(w, who, 4));
+
+        var shown = StatusEffects.Shown(w.Characters.Cold(who.Slot)!.Stats!, w.TickSeconds).Select(v => v.Effect.Id).ToList();
+
+        Assert.Equal(["test.prio.urgent", "test.prio.early", "test.prio.late"], shown);
     }
 
     #endregion

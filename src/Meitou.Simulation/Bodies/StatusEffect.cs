@@ -179,6 +179,11 @@ public sealed record StatusEffect(string Id, string Name)
     public ImmutableArray<string> Tags { get; init; } = [];
 
     /// <summary>
+    /// Which effect the HUD's State line names when a character has several: the highest first, then registration order (default 0).
+    /// </summary>
+    public int Priority { get; init; }
+
+    /// <summary>
     /// The key of its amounts in <see cref="CharacterStats.Modifiers"/> and of its <see cref="Terms"/> in the character's modifier set:
     /// <see cref="StatusEffects.ModifierPrefix"/> and the id.
     /// </summary>

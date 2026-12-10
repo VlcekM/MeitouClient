@@ -254,7 +254,8 @@ public static class StatusEffects
     }
 
     /// <summary>
-    /// <paramref name="stats"/>' registered effects for the HUD, in registration order; empty when none.
+    /// <paramref name="stats"/>' registered effects for the HUD, the highest <see cref="StatusEffect.Priority"/> first, then in registration order;
+    /// empty when none.
     /// </summary>
     public static IReadOnlyList<StatusEffectView> Shown(CharacterStats stats, float tickSeconds)
     {
@@ -270,7 +271,10 @@ public static class StatusEffects
             shown.Add(new StatusEffectView(effect, hours, a.Stacks));
         }
 
-        return shown.Count == 0 ? [] : shown.AsReadOnly();
+        if (shown.Count == 0) return [];
+
+        // A stable order: equal priorities keep registration order, so the line reads the same on every machine.
+        return shown.OrderByDescending(v => v.Effect.Priority).ToList().AsReadOnly();
     }
 
     #endregion
