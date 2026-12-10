@@ -393,8 +393,9 @@ sealed class SceneTransitions(GameHost host)
     }
 
     /// <summary>
-    /// The new world's first tick, run while the loading screen still covers it: a town whose navigation is already ready (a second load in a
-    /// session) loads in this tick and keeps its TOWN, as one loaded behind the screen later does (<see cref="World.LoadingScreen"/>).
+    /// The new world's first tick, run while the loading screen still covers it: a town whose navigation is already ready (often on a second
+    /// load in a session, its navigation cached) loads in this tick and keeps its TOWN, as one loaded behind the screen later does
+    /// (<see cref="World.LoadingScreen"/>).
     /// </summary>
     void RunCoveredTick()
     {

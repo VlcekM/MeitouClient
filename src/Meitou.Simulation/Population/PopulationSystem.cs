@@ -1254,12 +1254,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
     /// <summary>
     /// Whether a town may change version away from its zone's load: known, its residents not in the world (not loading, not loaded, not waiting
-    /// to unload), its zone not active (a load a zone gate put off is retried there) and not behind the loading screen; for the override checks
-    /// also not held and not of the player's faction (a mod's own choice, <paramref name="byMod"/>, may switch those).
+    /// to unload), its zone not active (a load a zone gate put off is retried there); for the override checks also not held and not of the
+    /// player's faction (a mod's own choice, <paramref name="byMod"/>, may switch those). The loading screen does not refuse a code mod's call: it
+    /// gates a town's check at its own load, and the off-screen look skips its whole pass then (<see cref="StepOverrides"/>).
     /// </summary>
     bool Switchable(World world, int site, bool byMod = false)
     {
-        if ((uint)site >= (uint)_data.Sites.Count || BehindLoadingScreen(world) || _states[site].Status != SiteStatus.Unloaded) return false;
+        if ((uint)site >= (uint)_data.Sites.Count || _states[site].Status != SiteStatus.Unloaded) return false;
         if (_active.Contains(_data.Sites[site].Zone)) return false;
 
         return byMod || (!Held(site) && !PlayersTown(world, _data.Sites[site]));
