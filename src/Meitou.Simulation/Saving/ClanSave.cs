@@ -30,20 +30,58 @@ static class ClanSave
     }
 
     /// <summary>
-    /// Makes the save's clans from the world (none, as <see cref="SaveGame.Clans"/> null, while the world has no clan and shares one faction) and
-    /// files the clans' platoons, written like the player's, out of <c>quick.save</c> into them. Last in a capture.
+    /// What the sidecar takes from the world when a capture begins: its clans, bindings, treaties and the clans the player has met (null as
+    /// <see cref="Model"/>: the world has no clan and shares one faction), with the ids <see cref="Finish"/> needs for the rows that depend on the
+    /// save.
     /// </summary>
-    internal static void Capture(SaveGame game, World world, PopulationData data, ClanCaptureExtras extras)
+    internal sealed class Frozen
+    {
+        /// <summary>
+        /// The clans' faction ids, for the memory rows.
+        /// </summary>
+        public required HashSet<string> ClanIds { get; init; }
+
+        /// <summary>
+        /// The sidecar's world part; null when the save has no clans.
+        /// </summary>
+        public required SaveClans? Model { get; init; }
+
+        /// <summary>
+        /// The faction id of each roster faction, by its ordinal (what a platoon's memory names a human faction by).
+        /// </summary>
+        public required string[] RosterIds { get; init; }
+    }
+
+    /// <summary>
+    /// Reads the world's part of the clans' sidecar. First in a capture's last part, on the tick thread.
+    /// </summary>
+    internal static Frozen Freeze(World world, PopulationData data)
     {
         bool any = data.Relations.ClanCount > 0 || world.Players.Mode != PlayerMode.SharedCoop || world.Players.Bindings.Count > 0;
-        game.Clans = any ? Model(game, world, data, extras) : null;
-        game.ShelveClanPlatoons(ClanIds(data));
+        return new Frozen
+        {
+            ClanIds = ClanIds(data),
+            Model = any ? Model(world, data) : null,
+            RosterIds = [.. world.Players.Factions.Select(f => f.Index >= 0 ? data.FactionRecord(f.Index).Id : "")],
+        };
+    }
+
+    /// <summary>
+    /// Makes the save's clans from what the world held (none, as <see cref="SaveGame.Clans"/> null, while the world has no clan and shares one
+    /// faction) and files the clans' platoons, written like the player's, out of <c>quick.save</c> into them. Last in a capture; reads no world.
+    /// </summary>
+    internal static void Finish(SaveGame game, Frozen frozen, ClanCaptureExtras extras)
+    {
+        if (frozen.Model is { } clans) AddSaveRows(game, clans, frozen, extras);
+
+        game.Clans = frozen.Model;
+        game.ShelveClanPlatoons(frozen.ClanIds);
     }
 
     /// <summary>
     /// The clans in the order they were founded, the treaties by id pair and the player faction's met clans.
     /// </summary>
-    static SaveClans Model(SaveGame game, World world, PopulationData data, ClanCaptureExtras extras)
+    static SaveClans Model(World world, PopulationData data)
     {
         var relations = data.Relations;
         var clans = new SaveClans { Mode = (int)world.Players.Mode };
@@ -55,16 +93,22 @@ static class ClanSave
         foreach (var (playerId, faction) in world.Players.Bindings)
             clans.Bindings.Add(new SaveBinding(playerId, data.FactionRecord(faction.Index).Id));
 
-        clans.SlaveOwners.AddRange(extras.SlaveOwners);
-        clans.SlaveOwners.AddRange(KeptSlaveRows(game, extras));
-        clans.Memory.AddRange(MemoryRows(game, world, data, extras));
-
         foreach (var ((a, b), treaty) in relations.Treaties.OrderBy(t => t.Key))
             clans.Treaties.Add(new SaveTreaty(relations.Record(a).Id, relations.Record(b).Id, treaty));
 
         var metByPlayer = world.Players.Factions[0].KnownFactions.Where(relations.IsClan).Order();
         clans.PlayerKnown.AddRange(metByPlayer.Select(f => relations.Record(f).Id));
         return clans;
+    }
+
+    /// <summary>
+    /// The sidecar's rows that come from what the capture wrote: the slaves clans own and what the squads remember of the clans.
+    /// </summary>
+    static void AddSaveRows(SaveGame game, SaveClans clans, Frozen frozen, ClanCaptureExtras extras)
+    {
+        clans.SlaveOwners.AddRange(extras.SlaveOwners);
+        clans.SlaveOwners.AddRange(KeptSlaveRows(game, extras));
+        clans.Memory.AddRange(MemoryRows(game, frozen, extras));
     }
 
     /// <summary>
@@ -83,15 +127,14 @@ static class ClanSave
     /// The clans' memory rows: those this capture wrote (what the platoons written remember of each clan), and the ones the loaded save held for a
     /// platoon this capture did not write (never made in the world, so its clan memory stands) that is still in the save.
     /// </summary>
-    static IEnumerable<SaveClanMemory> MemoryRows(SaveGame game, World world, PopulationData data, ClanCaptureExtras extras)
+    static IEnumerable<SaveClanMemory> MemoryRows(SaveGame game, Frozen frozen, ClanCaptureExtras extras)
     {
         var rows = new List<SaveClanMemory>();
         foreach (var (platoon, others) in extras.Memory)
         {
             foreach (var other in others)
             {
-                if (other.Faction < world.Players.Factions.Count)
-                    rows.Add(MemoryRowOf(platoon, data.FactionRecord(world.Players.Factions[other.Faction].Index).Id, other));
+                if (other.Faction < frozen.RosterIds.Length) rows.Add(MemoryRowOf(platoon, frozen.RosterIds[other.Faction], other));
             }
         }
 

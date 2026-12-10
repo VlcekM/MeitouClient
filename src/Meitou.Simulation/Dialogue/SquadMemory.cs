@@ -454,4 +454,15 @@ public sealed class SquadMemoryData
     /// The entry and flag the squad keeps for each human faction after the first.
     /// </summary>
     public List<FactionItem> Others { get; } = [];
+
+    /// <summary>
+    /// A copy that shares nothing with this one (the items are values).
+    /// </summary>
+    public SquadMemoryData Copy()
+    {
+        var copy = new SquadMemoryData { Player = Player, TempAlly = TempAlly };
+        copy.Entries.AddRange(Entries);
+        copy.Others.AddRange(Others);
+        return copy;
+    }
 }

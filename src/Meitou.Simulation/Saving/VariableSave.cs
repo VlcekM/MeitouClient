@@ -2,6 +2,7 @@ using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
+using Meitou.Simulation.Factions;
 
 namespace Meitou.Simulation.Saving;
 
@@ -22,7 +23,12 @@ public static class VariableSave
     /// Copies every VARIABLE record of <paramref name="db"/> into <c>quick.save</c>, each under the file's next number, with its fields and the
     /// world's value.
     /// </summary>
-    public static void Write(SaveGame game, World world, GameDatabase db)
+    public static void Write(SaveGame game, World world, GameDatabase db) => Write(game, world.Variables.Snapshot(), db);
+
+    /// <summary>
+    /// The same with the values taken from <paramref name="values"/> (a capture's last part, run on a worker, reads those it froze).
+    /// </summary>
+    public static void Write(SaveGame game, VariableValues values, GameDatabase db)
     {
         int n = SaveBuilder.NextNumber(game.Quick);
         var variables = db.OfType((FcsRecordType)VariableData.RecordType)
@@ -31,7 +37,7 @@ public static class VariableSave
         {
             var record = new FcsRecord { Type = VariableData.RecordType, Id = n, Name = variable.Name, StringId = variable.StringId };
             CopyFields(variable, record);
-            if (record.Ints.ContainsKey("value")) record.Ints["value"] = world.Variables.Value(db, variable.StringId);
+            if (record.Ints.ContainsKey("value")) record.Ints["value"] = values.Value(db, variable.StringId);
             game.Quick.Records.Add(record);
             game.Quick.Data.NextId = n;
             n++;

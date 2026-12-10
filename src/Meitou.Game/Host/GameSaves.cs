@@ -228,11 +228,11 @@ sealed class GameSaves(GameHost host)
             return;
         }
         var watch = Stopwatch.StartNew();
-        SaveGame game;
+        PendingCapture pending;
         bool ahead = PreparedBase is { IsCompletedSuccessfully: true } && ReferenceEquals(_preparedFor, LoadedSave);
         try
         {
-            game = CaptureSave(world, ahead);
+            pending = CaptureSave(world, ahead);
         }
         catch (Exception e)
         {
@@ -253,7 +253,7 @@ sealed class GameSaves(GameHost host)
             screenshotTask = _pendingScreenshot.Task;
         }
 
-        SaveWrite = Task.Run(() => WriteSave(game, folder, captureMs, ahead, feedback, screenshotTask));
+        SaveWrite = Task.Run(() => WriteSave(pending, folder, captureMs, ahead, feedback, screenshotTask));
     }
 
     /// <summary>
@@ -336,15 +336,19 @@ sealed class GameSaves(GameHost host)
     }
 
     /// <summary>
-    /// Captures the live world and the host state on the frame thread, leaving file finalization to the worker.
+    /// Captures the live world and the host state on the frame thread, leaving file finalization to the worker. A server's capture is only begun
+    /// here: what its last part reads of the world is frozen, and the worker finishes it (<see cref="PendingCapture"/>), so the tick thread
+    /// pauses for the first part alone; any other capture is finished here, as it always was.
     /// </summary>
-    SaveGame CaptureSave(World world, bool ahead)
+    PendingCapture CaptureSave(World world, bool ahead)
     {
         var clock = host.Session.Clock;
         var prepared = ahead ? PreparedBase!.Result : null;
         PreparedBase = null;   // used, or stale
-        var game = SaveCapture.CaptureState(world, host.PopData!, new SaveClock((int)clock.Day, clock.Hour, clock.Minute),
+        var pending = SaveCapture.BeginState(world, host.PopData!, new SaveClock((int)clock.Day, clock.Hour, clock.Minute),
             LoadedSave, CaptureOptions(), prepared);
+        var game = pending.Game;
+        if (world.Settings.Server is null) pending.Finish();
 
         Difficulty.Write(game.Camera);
         WriteWeather(game, (int)clock.Day, clock.HourOfDay);
@@ -353,17 +357,18 @@ sealed class GameSaves(GameHost host)
         host.Player.BiomeBanner.WriteBiome(game.Camera);
         host.Modding.CaptureModData(world, game);
         host.LevelEditorHost.WriteLevelEdits(game);
-        return game;
+        return pending;
     }
 
     /// <summary>
     /// Finalizes the captured records, attaches the preview screenshot when ready, writes the save and queues its result for the frame thread.
     /// </summary>
-    void WriteSave(SaveGame game, string folder, double captureMs, bool ahead, bool feedback, Task<byte[]?>? screenshotTask)
+    void WriteSave(PendingCapture pending, string folder, double captureMs, bool ahead, bool feedback, Task<byte[]?>? screenshotTask)
     {
         try
         {
             var written = Stopwatch.StartNew();
+            var game = pending.IsFinished ? pending.Game : pending.Finish();
             game.UpdateDerived();
             if (screenshotTask is not null && screenshotTask.Wait(1500) && screenshotTask.Result is { Length: > 0 } png)
                 game.Screenshot = png;

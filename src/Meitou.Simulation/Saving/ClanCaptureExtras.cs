@@ -7,7 +7,7 @@ namespace Meitou.Simulation.Saving;
 
 /// <summary>
 /// What a capture learns about the clans while it writes the original's files, which cannot hold it (docs/formats/save.md "Clans"): the slaves a
-/// clan owns and what squads remember of the clans, by platoon record. <see cref="ClanSave.Capture"/> turns it into the sidecar's rows.
+/// clan owns and what squads remember of the clans, by platoon record. <see cref="ClanSave.Finish"/> turns it into the sidecar's rows.
 /// </summary>
 sealed class ClanCaptureExtras
 {

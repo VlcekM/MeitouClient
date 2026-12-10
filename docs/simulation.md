@@ -225,8 +225,21 @@ its candidates times the platoons of the save. It reads the platoons' names once
 `SaveBuilder.NextNumber` (a scan of the file's records, called for every record added to `quick.save`) parses each record's id once (`FcsRecord.NumberMemo`), `BuildingSave` and the wild
 writer call it instead of their own copies, and the state records of a character and the platoon record are sized when made, so filling them does not resize their key tables
 (allocation down 20 %). After: ~2,200 characters 326-490 ms and 134 MiB; about 12,200 characters 860-2,000 ms and 403 MiB (two runs of five rounds; the second ran with the machine
-about twice as slow, as its base copy shows). **Verified**: the single player and clan probes' state hashes, part hashes and re-saved files are unchanged. A server's pause is still
-the capture: about a second at 12,200 characters.
+about twice as slow, as its base copy shows). **Verified**: the single player and clan probes' state hashes, part hashes and re-saved files are unchanged.
+
+A server's capture is split (`SaveCapture.BeginState`, `PendingCapture.Finish`; stages are counted from the end of the write order, because record numbers and
+handle serials follow it, so only a tail can move). Stage 1, the tail, is converted: the squads' memories, carry links, slaves' owners, order and job targets,
+items' owners, the variables and the clans' sidecar are built by `Finish` on the write worker, from values `BeginState` froze (the clan model, the variables' map,
+the clan-owned slave rows, the slave-list flags, copies of the squads' memories). **Observed** (same bench, steady rounds 5-7 of one run; the tick thread's pause
+before / after, ms): about 2,200 characters 236-242 / 231-236 (the tail is 5.5-6 ms, the freeze 0.5-1.5), about 12,200 characters 743-775 / 718-745 (tail 25-30, freeze
+1-2.5). Where the pause goes (same rounds): about 2,200 characters buildings 44, NPC platoons 155, player and clan squads 6, wild 2, wars 0.5 (up to 20 and 40 at
+load); about 12,200 characters buildings 50-70, NPC platoons 165-170, player and clan squads 470-505, wild 4-14, wars 9-20. Stage 2 (wars, wild) and the stages before it
+are not converted: the wild squads, NPC platoons and player squads write characters from live `CharacterCold` state (stats, medical state, inventory, bounties, jobs,
+orders, held and carry state), the world's sight map and fixtures, and none of those types has a copy; a copy is 16-18 ms for the shallow `CharacterCold` alone
+at 12,200 characters. **Verified** (probe `EQ`, a check of the probe, not a repo test): the files written (SHA of each, 650 files at 2,200 characters, 1,900 at
+12,200, 109 for the single-player fixture) are identical between a synchronous capture at tick T and a capture frozen at T whose `Finish` ran after 40 more ticks
+and after the probe changed the relations, money, variables, slave marks, names, memories and founded a clan (strict), and with `Finish` running on a worker while
+the world ticked (live); the control, a synchronous capture after the same changes, differs (21 clans against 20, other money).
 
 
 **Navmesh on a server** (`NavStreamer`, `NavPrebaker`, `NavPrebakeZones`, `ZoneKeptSolver`, `NavTileReuse`; `ServerScaling.NavPrebake`, `NavPrebakeTownRadius`,
@@ -3095,11 +3108,16 @@ Code map:
 - **Capture.** `SaveCapture.PrepareBase` clones the loaded `SaveGame` on a worker (else builds a fresh one with `SaveBuilder`). The frame overlays
   live state and host fields. Characters from the loaded save keep their records and unmodelled keys. The write worker updates slot lists, record
   counters and other derived fields. Synchronous callers use `SaveCapture.Capture`, which updates those fields before returning.
-- **Threads and cost.** The world waits for `SaveCapture.CaptureState` (frame thread, between ticks): `PrepareBase` is made ahead on a worker, and
+- **Threads and cost.** The world waits for the capture (frame thread, between ticks): `PrepareBase` is made ahead on a worker, and
   `UpdateDerived` and the file write run on the write worker, so a save's pause is the capture alone. The capture reads the live tables of every system it
   saves, so it stays on that thread: a mod's `CaptureModData` is called on it by contract, the weather, decals and level edits it adds are frame-thread
-  stores, and the character writers hold live `CharacterCold`, `StoredMember` and `SavedMember` objects until `WriteMemories` (`ColdHandles` is keyed by
-  their identity). Numbers: [Server scaling](#server-scaling), "Save capture".
+  stores, and the character writers hold live `CharacterCold`, `StoredMember` and `SavedMember` objects until the held-back writes (`ColdHandles` is
+  keyed by their identity). `SaveCapture.CaptureState` is `BeginState` then `PendingCapture.Finish`. `BeginState` writes everything up to the last
+  character and freezes what the rest reads of the world; `Finish` reads nothing of it (the squads' memories, carry links, slaves' owners, order and
+  job targets, items' owners, the variables, the clans' sidecar), so a world with `WorldSettings.Server` set (`GameSaves.CaptureSave`) runs it on the
+  write worker while the world ticks on; any other world finishes it at once, as before. Record numbers and handle serials follow write order, so
+  only a tail of the capture can move; the stages before it read characters' stats, medical state, inventories and orders live and stay on the
+  tick thread. Numbers: [Server scaling](#server-scaling), "Save capture".
 - **Host hooks.** `GameSaves.CaptureOptions` supplies the strategy camera view. `GameSaves.SwapInSave` restores the camera and weather after
   `SaveLoader.Load`.
 - **Load.** `SaveLoader.Load` makes characters before the first tick. The character table copies its previous state over the next one at

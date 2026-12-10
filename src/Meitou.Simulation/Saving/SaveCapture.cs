@@ -107,7 +107,7 @@ public static partial class SaveCapture
 
     /// <summary>
     /// A copy of the loaded save with its clans' platoons among the others, where the capture finds them as it finds the player's
-    /// (<see cref="ClanSave.Capture"/> files them out again).
+    /// (<see cref="ClanSave.Finish"/> files them out again).
     /// </summary>
     static SaveGame CloneWithClanPlatoons(SaveGame source)
     {
@@ -132,6 +132,14 @@ public static partial class SaveCapture
     /// <paramref name="prepared"/> is a <see cref="PrepareBase"/> made with the same <paramref name="loaded"/>, or null to make the base here.
     /// </summary>
     public static SaveGame CaptureState(World world, PopulationData data, SaveClock clock, LoadedSave? loaded, SaveCaptureOptions? options,
+        SaveBuilder? prepared) => BeginState(world, data, clock, loaded, options, prepared).Finish();
+
+    /// <summary>
+    /// The first part of <see cref="CaptureState"/>: everything that reads the world is done here, on the tick thread at a tick boundary, except
+    /// what <see cref="PendingCapture"/> froze for its <see cref="PendingCapture.Finish"/>, which a worker may run while the world ticks on
+    /// (docs/simulation.md "Saves"). The arguments are those of <see cref="CaptureState"/>.
+    /// </summary>
+    public static PendingCapture BeginState(World world, PopulationData data, SaveClock clock, LoadedSave? loaded, SaveCaptureOptions? options,
         SaveBuilder? prepared)
     {
         ArgumentNullException.ThrowIfNull(world);
@@ -149,15 +157,15 @@ public static partial class SaveCapture
         VariableSave.Strip(game);
         try
         {
-            s_memoryPass = new MemoryPass();
-            SavedKit.OwnerNotes = s_memoryPass.Owners;
+            var pass = s_memoryPass = new MemoryPass();
+            SavedKit.OwnerNotes = pass.Owners;
             SavedKit.Factions = data.Factions;
 
             WriteCamera(game, world, data, clock, options);
             var factionsPopulation = world.Systems.OfType<PopulationSystem>().FirstOrDefault();
             WriteFactionsAndTowns(builder, world, data, loaded, factionsPopulation);
             var (outposts, buildings, campItems) = WriteBuildings(builder, world, data, options);
-            s_memoryPass.TownHands = TownHands(game, data, outposts);
+            pass.TownHands = TownHands(game, data, outposts);
             var races = new Dictionary<string, RaceData?>(StringComparer.Ordinal);
             var written = WritePlayerSquads(builder, world, data, loaded, options, clock, buildings, races);
             WriteSelection(game, world, written);
@@ -176,18 +184,13 @@ public static partial class SaveCapture
             WriteWild(builder, world, data, options, clock, buildings, races, campItems);
             WriteNestTowns(factionsPopulation);
 
-            options.HandlesWritten?.Invoke(s_memoryPass?.Handles ?? []);
-            game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
+            options.HandlesWritten?.Invoke(pass.Handles);
+            game.LastingIds = world.LastingIds.Write(game, pass.ColdHandles);
             game.TerrainPatches = world.Terrain.Write();
             game.MapPatches = world.Maps.Write();
-            var clanExtras = WriteMemories(game, data, ClanSave.ClanIds(data));
 
-            // Last, as the variables keep their data string ids, whose numbers no later record may count from.
-            VariableSave.Write(game, world, data.Db);
-
-            // After every writer has run: the clans' platoons leave the original's files.
-            ClanSave.Capture(game, world, data, clanExtras);
-            return game;
+            // Last: what the rest of the capture reads of the world is frozen here, so a worker may finish it while the world ticks on.
+            return new PendingCapture(game, world, data, pass);
         }
         finally
         {
@@ -365,7 +368,7 @@ public static partial class SaveCapture
     /// What a capture collects for the squads' memories: the handle every character written got, and the platoon records to put each squad's memory
     /// on once all are written.
     /// </summary>
-    sealed class MemoryPass
+    internal sealed class MemoryPass
     {
         /// <summary>
         /// The handle each character written got.
@@ -499,74 +502,7 @@ public static partial class SaveCapture
     /// Puts a squad's memory (null: none, which clears the record's) on a platoon record once the capture has written every
     /// character (<see cref="MemorySave"/>).
     /// </summary>
-    static void NoteMemory(FcsRecord record, SquadMemoryData? data) => s_memoryPass?.Targets.Add((record, data));
-
-    /// <summary>
-    /// Writes what the capture held back once every character has a handle: the squads' memories, the carry links, the slaves' owners, the orders'
-    /// targets and the items' owners.
-    /// </summary>
-    static ClanCaptureExtras WriteMemories(SaveGame game, PopulationData population, IReadOnlySet<string> clanIds)
-    {
-        var extras = new ClanCaptureExtras();
-        if (s_memoryPass is not { } pass) return extras;
-
-        s_memoryPass = null;
-        var sides = new ClanSides(game, clanIds);
-        foreach (var (record, data) in pass.Targets)
-        {
-            MemorySave.Write(record, data, id => pass.Handles.TryGetValue(id, out var hand) ? sides.Visible(record, hand) : null);
-            extras.NoteMemory(record, data);
-        }
-
-        extras.NoteWritten(pass.ColdHandles.Values);
-        extras.NoteSlaves(pass.ClanSlaves, pass.ColdHandles, pass.Handles, population);
-
-        // The carry links (FUN_1406280a0 writes the partner's handle under `carrying`, the null one when it is not saved).
-        foreach (var (state, partner) in pass.Carries)
-            WriteCarryPartner(state, pass.Handles.TryGetValue(partner, out var hand) ? sides.Visible(state, hand) ?? Hand.Null : Hand.Null);
-        foreach (var (state, partner) in pass.KeptCarries)
-            WriteCarryPartner(state, pass.ColdHandles.TryGetValue(partner, out var kept) ? sides.Visible(state, kept) ?? Hand.Null : Hand.Null);
-        WritePendingCarries(game, pass, sides);
-
-        // The slaves' owners (FUN_1406280a0 writes the owner handle, character +0x328, under `slaver`); one not saved leaves the keys as written.
-        foreach (var (state, owner) in pass.Slavers)
-        {
-            if (pass.Handles.TryGetValue(owner, out var slaver)) (sides.Visible(state, slaver) ?? Hand.Null).Write(state, SlaveSave.SlaverKey);
-        }
-
-        WriteSlaveLists(game, pass, sides);
-
-        // The queued orders name their target character the same way (`tjobT<i>`); one not saved leaves the null handle.
-        foreach (var (record, prefix, who) in pass.OrderTargets)
-            (pass.Handles.TryGetValue(who, out var hand2) ? sides.Visible(record, hand2) ?? Hand.Null : Hand.Null).Write(record, prefix);
-        foreach (var (record, prefix, who) in pass.JobTargets)
-        {
-            if (pass.Handles.TryGetValue(who, out var hand3)) (sides.Visible(record, hand3) ?? Hand.Null).Write(record, prefix);
-        }
-
-        // Stolen items name the robbed character (`ownedby`); one not saved leaves the null handle the item was written with.
-        SavedKit.OwnerNotes = null;
-        SavedKit.Factions = null;
-        foreach (var (item, mark) in pass.Owners)
-        {
-            if (item.Written is not { } record || OwnerHandle(pass, mark) is not { } owner) continue;
-
-            if (sides.Visible(record, owner) is { } own) own.Write(record, "ownedby");
-        }
-
-        return extras;
-    }
-
-    /// <summary>
-    /// The handle of the character a stolen mark names: by its state when the mark has it (a stored member has no id), else by its id; null when
-    /// that character was not written.
-    /// </summary>
-    static Hand? OwnerHandle(MemoryPass pass, StolenMark mark)
-    {
-        if (mark.Robbed is { } robbed) return pass.ColdHandles.TryGetValue(robbed, out var kept) ? kept : null;
-
-        return pass.Handles.TryGetValue(mark.Owner, out var hand) ? hand : null;
-    }
+    static void NoteMemory(FcsRecord record, SquadMemoryData? data) => s_memoryPass?.Targets.Add((record, data?.Copy()));
 
     /// <summary>
     /// Marks a platoon record for its slave list (<see cref="SlaveListSave"/>): the slaves that obey <paramref name="squad"/> (-1: none known, the
@@ -575,67 +511,6 @@ public static partial class SaveCapture
     static void NoteSlaves(FcsRecord record, int squad)
     {
         if (squad >= 0) s_memoryPass?.SlaveLists.Add((record, squad));
-    }
-
-    /// <summary>
-    /// Each marked platoon's slave list: the slaves written that obey its squad, and the entries it was read with that name a character the save
-    /// still holds whose master this capture does not know: one it did not write (in a platoon never made), or a slave still waiting for the master
-    /// its loaded list names (<see cref="SavedPopulation.ListedSlaves"/>).
-    /// </summary>
-    static void WriteSlaveLists(SaveGame game, MemoryPass pass, ClanSides sides)
-    {
-        if (pass.SlaveLists.Count == 0) return;
-
-        var written = new Dictionary<(int C, int I), CharacterCold>();
-        foreach (var (cold, hand) in pass.ColdHandles) written[(hand.C, hand.I)] = cold;
-        var inSave = game.Characters.Select(sc => (sc.Handle.C, sc.Handle.I)).ToHashSet();
-        var byMaster = pass.Slaves.ToLookup(s => s.Master, s => s.Slave);
-        foreach (var (record, squad) in pass.SlaveLists)
-        {
-            var kept = SlaveListSave.Read(record).Where(h => inSave.Contains((h.C, h.I)) && !Settled(written, h) && sides.SameSide(record, h));
-            var obeying = byMaster[squad]
-                .Select(c => pass.ColdHandles.GetValueOrDefault(c, Hand.Null))
-                .Where(h => !h.IsNull && sides.SameSide(record, h));
-            SlaveListSave.Write(record, kept.Concat(obeying));
-        }
-    }
-
-    /// <summary>
-    /// Whether the capture wrote the character a read slave-list entry names and knows whether it belongs on a list: free or escaped, or a slave with
-    /// a master (whose own list takes it).
-    /// </summary>
-    static bool Settled(Dictionary<(int C, int I), CharacterCold> written, Hand entry) =>
-        written.TryGetValue((entry.C, entry.I), out var cold) && !(cold.SlaveState == 1 && cold.SlaveMaster < 0);
-
-    /// <summary>
-    /// The saved carry links not yet relinked: each keeps its partner's handle while that character is in the save, else is cleared.
-    /// </summary>
-    static void WritePendingCarries(SaveGame game, MemoryPass pass, ClanSides sides)
-    {
-        if (pass.PendingCarries.Count == 0) return;
-
-        var present = new HashSet<(int C, int Cs, int I, int S)>();
-        foreach (var platoon in game.Platoons)
-        {
-            foreach (var character in platoon.Characters)
-                present.Add((character.Handle.C, character.Handle.Cs, character.Handle.I, character.Handle.S));
-        }
-
-        foreach (var (state, partner) in pass.PendingCarries)
-        {
-            bool held = present.Contains((partner.C, partner.Cs, partner.I, partner.S));
-            WriteCarryPartner(state, held ? sides.Visible(state, partner) ?? Hand.Null : Hand.Null);
-        }
-    }
-
-    /// <summary>
-    /// Writes a character's <c>carrying</c> partner handle, clearing its <c>carrying</c> bool when the partner was not written to the save so no
-    /// record is left claiming to carry a null handle.
-    /// </summary>
-    static void WriteCarryPartner(FcsRecord state, Hand hand)
-    {
-        if (hand.IsNull) state.Bools["carrying"] = false;
-        hand.Write(state, "carrying");
     }
 
     #endregion
@@ -958,7 +833,7 @@ public static partial class SaveCapture
     /// The player's squads in order, then any other squad holding characters of a loaded platoon, each as its platoon (the loaded one, else a new
     /// one) with its characters; the loaded characters and squads gone since are removed. Each clan's squads follow the same way
     /// (<see cref="WriteSide"/>). Returns the player's characters written by id; a clan's are written into platoons that
-    /// <see cref="ClanSave.Capture"/> files out of the original's files.
+    /// <see cref="ClanSave.Finish"/> files out of the original's files.
     /// </summary>
     static Dictionary<CharacterId, SaveCharacter> WritePlayerSquads(
         SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
