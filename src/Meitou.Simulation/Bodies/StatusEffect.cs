@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Meitou.Data.Gameplay.Bodies;
 
 namespace Meitou.Simulation.Bodies;
@@ -170,6 +171,17 @@ public sealed record StatusEffect(string Id, string Name)
     /// is registered, as <see cref="Modifiers"/>.
     /// </summary>
     public IReadOnlyList<StatusEffectTerm> Terms { get; init; } = [];
+
+    /// <summary>
+    /// Words other mods find the effect by (docs/modding-status-effects.md "Tags"): each 1 to 32 lower-case letters, digits, '_', '.' or '-', none
+    /// twice. The game does nothing with them; a cure or a reaction in another mod picks effects by tag instead of by a list of ids.
+    /// </summary>
+    public ImmutableArray<string> Tags { get; init; } = [];
+
+    /// <summary>
+    /// Which effect the HUD's State line names when a character has several: the highest first, then registration order (default 0).
+    /// </summary>
+    public int Priority { get; init; }
 
     /// <summary>
     /// The key of its amounts in <see cref="CharacterStats.Modifiers"/> and of its <see cref="Terms"/> in the character's modifier set:

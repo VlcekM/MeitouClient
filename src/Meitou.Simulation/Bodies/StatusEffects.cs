@@ -54,7 +54,8 @@ public static class StatusEffects
     /// <summary>
     /// Why <paramref name="effect"/> cannot be added after <paramref name="pending"/> more of the registering mod: a bad id or name, an id another
     /// effect has (case-insensitive), stacks below 1, an unknown tone or stacking, a null list or description, or a modifier on a stat without a
-    /// stored value, on a storage another of its modifiers names, or whose amount times the most stacks is not finite; null when it can.
+    /// stored value, on a storage another of its modifiers names, or whose amount times the most stacks is not finite, or a bad or repeated tag;
+    /// null when it can.
     /// </summary>
     public static string? Refusal(StatusEffect effect, IEnumerable<StatusEffect> pending)
     {
@@ -65,10 +66,10 @@ public static class StatusEffects
             return $"Status effect id '{effect.Id}' is taken.";
         if (effect.MaxStacks < 1) return "A status effect has at least 1 stack.";
         if (!Enum.IsDefined(effect.Stacking) || !Enum.IsDefined(effect.Tone)) return $"Status effect '{effect.Id}' has an unknown stacking or tone.";
-        if (effect.Modifiers is null || effect.Terms is null || effect.Description is null)
+        if (effect.Modifiers is null || effect.Terms is null || effect.Tags.IsDefault || effect.Description is null)
             return $"Status effect '{effect.Id}' has a null list or description.";
 
-        return ModifierRefusal(effect) ?? TermRefusal(effect);
+        return ModifierRefusal(effect) ?? TermRefusal(effect) ?? TagRefusal(effect);
     }
 
     /// <summary>
@@ -164,6 +165,28 @@ public static class StatusEffects
     }
 
     /// <summary>
+    /// Why <paramref name="effect"/>'s tags are refused: one that is not 1 to 32 lower-case letters, digits, '_', '.' or '-', or one given twice;
+    /// null when none is.
+    /// </summary>
+    static string? TagRefusal(StatusEffect effect)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string tag in effect.Tags)
+        {
+            if (!IsTag(tag)) return $"Status effect '{effect.Id}': tag '{tag}' must be 1 to 32 lower-case letters, digits, '_', '.' or '-'.";
+            if (!seen.Add(tag)) return $"Status effect '{effect.Id}': tag '{tag}' is given twice.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tag"/> is 1 to 32 lower-case ASCII letters, digits, '_', '.' or '-'.
+    /// </summary>
+    static bool IsTag(string? tag) =>
+        tag is { Length: > 0 and <= 32 } && tag.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '_' or '.' or '-');
+
+    /// <summary>
     /// The refusal of two modifiers on one stored value: the same stat twice, or two stats that share one (Medic, HiveMedic and Vet).
     /// </summary>
     static string SharedStorage(string id, StatsEnumerated first, StatsEnumerated second) => first == second
@@ -231,7 +254,8 @@ public static class StatusEffects
     }
 
     /// <summary>
-    /// <paramref name="stats"/>' registered effects for the HUD, in registration order; empty when none.
+    /// <paramref name="stats"/>' registered effects for the HUD, the highest <see cref="StatusEffect.Priority"/> first, then in registration order;
+    /// empty when none.
     /// </summary>
     public static IReadOnlyList<StatusEffectView> Shown(CharacterStats stats, float tickSeconds)
     {
@@ -247,7 +271,10 @@ public static class StatusEffects
             shown.Add(new StatusEffectView(effect, hours, a.Stacks));
         }
 
-        return shown.Count == 0 ? [] : shown.AsReadOnly();
+        if (shown.Count == 0) return [];
+
+        // A stable order: equal priorities keep registration order, so the line reads the same on every machine.
+        return shown.OrderByDescending(v => v.Effect.Priority).ToList().AsReadOnly();
     }
 
     #endregion
