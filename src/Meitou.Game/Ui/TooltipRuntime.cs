@@ -413,14 +413,15 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
-    /// One unpickable, wrapping tooltip text named "prefix-part-row"; nothing for an empty text. <paramref name="colour"/> overrides the tone's.
+    /// One unpickable, wrapping tooltip text named "prefix-part-row"; nothing for an empty text. <paramref name="colour"/> overrides the tone's; on
+    /// the plate its inline tags take the plate's colours (<see cref="OnPlate"/>).
     /// </summary>
     static void AddTipText(List<UiControl> controls, string prefix, string part, int i, UiRect at, string text, string align, TooltipTone tone,
         bool meitou, string? colour = null)
     {
         if (text.Length == 0) return;
 
-        controls.Add(new($"{prefix}-{part}-{i}", "TextBox", at, text, "", "", true,
+        controls.Add(new($"{prefix}-{part}-{i}", "TextBox", at, meitou ? OnPlate(text) : text, "", "", true,
             new Dictionary<string, string>
             {
                 ["FontName"] = TooltipFont,
@@ -459,15 +460,49 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// A tone's colour on the Meitou plate (the kit's).
     /// </summary>
-    static string PlateColour(TooltipTone tone) => tone switch
+    static string PlateColour(TooltipTone tone) => TipHex(PlateRgb(tone));
+
+    /// <summary>
+    /// A tone's <c>rrggbb</c> on the Meitou plate: the one table of the plate's tooltip colours, for the rows' tones and their inline tags alike.
+    /// </summary>
+    static string PlateRgb(TooltipTone tone) => tone switch
     {
-        TooltipTone.Title => TipHex("d9ceb8"),
-        TooltipTone.Bad or TooltipTone.BadBright => TipHex("bf4834"),
-        TooltipTone.Good => TipHex("a8b774"),
-        TooltipTone.Grey or TooltipTone.GreyBright => TipHex("777777"),
-        TooltipTone.Cyan => TipHex("c4a062"),
-        _ => TipHex("afa68b"),
+        TooltipTone.Title => "d9ceb8",
+        TooltipTone.Bad or TooltipTone.BadBright => "bf4834",
+        TooltipTone.Good => "a8b774",
+        TooltipTone.Grey or TooltipTone.GreyBright => "777777",
+        TooltipTone.Cyan => "c4a062",
+        _ => "afa68b",
     };
+
+    /// <summary>
+    /// <paramref name="text"/> with each inline tag of a tooltip tone (<see cref="UiTooltips.ToneOf"/>, the original's parchment colours) in that
+    /// tone's plate colour, as a row's own tone is; any other tag and <c>##</c> stay as written (<see cref="MyGuiTextTags"/>).
+    /// </summary>
+    static string OnPlate(string text)
+    {
+        if (!text.Contains('#')) return text;
+
+        var result = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            result.Append(text[i]);
+            if (text[i] != '#') continue;
+            if (i + 1 < text.Length && text[i + 1] == '#')
+            {
+                result.Append('#');
+                i++;
+                continue;
+            }
+
+            var tone = i + 7 <= text.Length ? UiTooltips.ToneOf(text.Substring(i, 7)) : TooltipTone.Default;
+            if (tone == TooltipTone.Default) continue;
+            result.Append(PlateRgb(tone));
+            i += 6;
+        }
+
+        return result.ToString();
+    }
 
     /// <summary>
     /// A tone's colour on the original's parchment.
@@ -1509,7 +1544,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         string good = PlayerInterface.Tag(PlayerInterface.GoodColour), bad = PlayerInterface.Tag(PlayerInterface.BadColour);
         if (l.Broken) return good + Loc.Tr("This item is broken and can be freely removed at any time.");
         if (!l.Locked) return good + Loc.Tr("This item is unlocked and can be freely removed at any time.");
-        if (l.Worn)
+        if (l.LockedOn)
         {
             return bad
                 + Loc.Tr("This item is locked in place and cannot be removed. You can try to pick the lock, find a saw, or use brute strength.");
