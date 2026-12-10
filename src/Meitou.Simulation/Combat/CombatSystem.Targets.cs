@@ -417,6 +417,7 @@ public sealed partial class CombatSystem
 
         // The current target is whoever the order named, of any faction.
         if (c != q.Current && (tc.Faction == q.Cold.Faction || q.Cold.SquadId >= 0 && tc.SquadId == q.Cold.SquadId)) return;
+        if (c != q.Current && TargetScore.SparesAlly(Relations, q.Cold, tc)) return;
         if (TargetScore.SparesSlave(q.Cold, tc)) return;
         if (LeaveAlone.Spares(world, new LeaveAlone.Kit(Relations, Memory, this), i, q.Cold, c, tc)) return;
         if (!world.CombatEngageFilters.Allows(world, i, c, EngageKind.Choice, q.Picked && c == q.Current, false)) return;

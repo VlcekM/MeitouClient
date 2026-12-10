@@ -386,7 +386,11 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   A pick of a goal's finder that these lists do not hold is the fight's target for its first second only; the [no-choice end](#leaving-a-fight) then ends the
   fight and the goal starts it again.
 - **Target score** (`AI::chooseBestAttackTarget` `FUN_14059e300`). Skips ragdolls (`Character::isRagdoll`), candidates the leave-alone test
-  `FUN_1408569a0` passes, allies by faction (`FUN_1406b2630`, unless the candidate is a slave), impossible-path candidates and an obedient slave of the
+  `FUN_1408569a0` passes, allies by faction (`FUN_1406b2630`: the same faction or a relation of at least 50, `DAT_141683170`; unless the
+  candidate is a slave, state 1; **Verified**, decompile, and in the running game: Hub Ninja Guards whose faction held a player character's at 100
+  took 210 and 38, never 34, while he attacked their barman, though their senses held him as an aggressive enemy in their town; Meitou
+  `TargetScore.SparesAlly` in the look and its finders, the attacker of a protectee, the fight's own choice, its current target excepted as for its
+  own faction, and the assault finder), impossible-path candidates and an obedient slave of the
   chooser's faction (slave state 1, chained with that faction its owner, `FUN_14032e2a0`, and holding job 187; **Verified**, the test gates the
   candidate's whole score; Meitou `TargetScore.SparesSlave` in the fight, look and assault choosers). Leave alone: for
   an NPC chooser, a candidate it does not remember as an attacker and whose faction is not an enemy, when the candidate has diplomatic status

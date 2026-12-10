@@ -60,11 +60,7 @@ public sealed partial class AiSystem
                 && !(fight.TargetSlot == slot && fight.TargetGeneration == prev[slot].Generation))
                 continue;
 
-            // Allies by faction are left out of the choice, a slave never is.
-            if (c.SlaveState != 1 && (c.Faction == me.Faction
-                || Relations.Contains(c.Faction) && Relations.Contains(me.Faction) && Relations.IsAlly(me.Faction, c.Faction)))
-                continue;
-
+            if (TargetScore.SparesAlly(Relations, me, c)) continue;
             if (PursuitSystem.PathImpossible(me, m, world.Tick) || TargetScore.SparesSlave(me, c)) continue;
             if (LeaveAlone.Spares(world, new LeaveAlone.Kit(Relations, Memory, _combat), slot, me, m.Slot, c)) continue;
 
