@@ -430,7 +430,7 @@ public sealed class GameDatabase
         if (source.IsRenamed)
         {
             if (translation) record.Translate(source.Name);
-            else record.Name = source.Name;
+            else record.Rename(source.Name);
         }
         record.ModifiedBy.Add(fileName);
         return record;
