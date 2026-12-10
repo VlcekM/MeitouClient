@@ -71,6 +71,16 @@ sealed class GameOptions
     /// </summary>
     public bool Server;
     /// <summary>
+    /// <c>--nav-prebake</c>: with <c>--server</c>, the zones whose navmesh is built or loaded at boot (<see cref="Simulation.ServerScaling.NavPrebake"/>);
+    /// null: the server settings' default.
+    /// </summary>
+    public Simulation.Navigation.NavPrebakeSet? NavPrebake;
+    /// <summary>
+    /// <c>--nav-prebake-radius</c>: with <c>--nav-prebake towns</c>, how many land zones round the towns' zones are pre-baked too
+    /// (<see cref="Simulation.ServerScaling.NavPrebakeTownRadius"/>); null: the server settings' default.
+    /// </summary>
+    public int? NavPrebakeRadius;
+    /// <summary>
     /// <c>--ui-showcase</c>: with <c>--screenshot</c>, pictures of the HUD, inventory, stats, map, menus, a trade and a conversation.
     /// </summary>
     public bool UiShowcase;
@@ -279,6 +289,8 @@ sealed class GameOptions
           --mods-cfg <file>          read the enabled mods from this file instead of data/mods.cfg (also MEITOU_MODS_CFG); the launcher still writes the real one
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
+          --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
+          --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode
           --ui-panel <name>          with --screenshot: open one HUD/panel for the picture (hud, hud-expanded, inventory, stats, overview, menu, title, ...)
@@ -421,6 +433,32 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The server settings of a <c>--server</c> run with its options applied; null without <c>--server</c>.
+    /// </summary>
+    public Simulation.ServerScaling? ServerSettings()
+    {
+        if (!Server) return null;
+
+        var defaults = Simulation.ServerScaling.Default;
+        return defaults with
+        {
+            NavPrebake = NavPrebake ?? defaults.NavPrebake,
+            NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
+        };
+    }
+
+    /// <summary>
+    /// The set of <c>--nav-prebake</c> <paramref name="value"/>.
+    /// </summary>
+    static Simulation.Navigation.NavPrebakeSet ParseNavPrebake(string value) => value switch
+    {
+        "none" => Simulation.Navigation.NavPrebakeSet.None,
+        "towns" => Simulation.Navigation.NavPrebakeSet.Towns,
+        "all" => Simulation.Navigation.NavPrebakeSet.All,
+        _ => throw new ArgumentException("--nav-prebake must be none, towns or all"),
+    };
+
+    /// <summary>
     /// The value after option <paramref name="a"/> (at <paramref name="i"/>), which steps past it; an error when the command line ends.
     /// </summary>
     static string NextValue(string[] args, ref int i, string a) => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{a} needs a value");
@@ -510,6 +548,12 @@ sealed class GameOptions
                 break;
             case "--server":
                 g.Server = true;
+                break;
+            case "--nav-prebake":
+                g.NavPrebake = ParseNavPrebake(Next());
+                break;
+            case "--nav-prebake-radius":
+                g.NavPrebakeRadius = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));
                 break;
             default:
                 return false;

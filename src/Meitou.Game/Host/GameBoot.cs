@@ -211,7 +211,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         constants ??= host.Scene.Database is { } clockDb ? GameConstants.FromDatabase(clockDb) : null;
         var clock = GameClockFor(constants, host.WorldOptions.Hour, host.WorldOptions.Day ?? GameClock.DefaultStartDay);
 
-        var server = host.GameOptions.Server ? ServerScaling.Default : null;
+        var server = host.GameOptions.ServerSettings();
         var settings = new WorldSettings
         {
             Seed = host.GameOptions.Seed,

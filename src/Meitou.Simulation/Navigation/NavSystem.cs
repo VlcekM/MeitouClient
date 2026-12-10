@@ -89,6 +89,16 @@ public sealed class NavSystem : IDisposable
     public NavmeshWalkability Walkability { get; }
 
     /// <summary>
+    /// How many zones keep their tiles for the next rebuild (<see cref="NavMeshService.TileReuseZones"/>; 0: none, the default): a server turns it on
+    /// so that a change to the buildings builds only the tiles it reaches.
+    /// </summary>
+    public int TileReuseZones
+    {
+        get => _service.TileReuseZones;
+        set => _service.TileReuseZones = value;
+    }
+
+    /// <summary>
     /// A loading screen covers the game: zone builds take every core (<see cref="NavMeshService.Covered"/>).
     /// </summary>
     public bool Covered
@@ -150,6 +160,23 @@ public sealed class NavSystem : IDisposable
     /// Drops several zones' meshes with one republish of the world (callable off the main thread).
     /// </summary>
     public void UnloadZones(IReadOnlyCollection<ZoneCoordinate> zones) => _service.Unload(zones);
+
+    /// <summary>
+    /// The zones a server builds or loads ahead of need (<see cref="NavPrebakeZones"/>): reads the whole heightmap, so call it off the simulation
+    /// thread. Empty for <see cref="NavPrebakeSet.None"/>.
+    /// </summary>
+    public IReadOnlyList<ZoneCoordinate> PrebakeZones(NavPrebakeSet set, int townRadius)
+    {
+        if (set == NavPrebakeSet.None) return [];
+
+        var layer = new TerrainEditLayer();
+        layer.Publish(Runtime.Terrain.Current);
+        using var map = TerrainHeightmap.Open(TerrainHeightmap.PathOf(_install), layer);
+        var land = NavPrebakeZones.LandZones(map);
+        var townZones = _levels.Towns().Select(t => WorldLayout.ZoneOf(t.Position.X, t.Position.Z))
+            .Concat(_levels.TownZones().Values.SelectMany(zones => zones));
+        return NavPrebakeZones.Select(set, land, townZones, townRadius);
+    }
 
     /// <summary>
     /// Builds a zone again if its mesh is loaded or currently queued/building (a zone that is neither is built with the current buildings when it is

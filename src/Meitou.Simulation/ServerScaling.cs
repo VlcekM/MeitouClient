@@ -1,3 +1,5 @@
+using Meitou.Simulation.Navigation;
+
 namespace Meitou.Simulation;
 
 /// <summary>
@@ -29,6 +31,29 @@ public sealed record ServerScaling
     /// A far tier character steps once in this many ticks (8: 3.75 Hz at the 30 Hz tick). At most 255.
     /// </summary>
     public int FarTicks { get; init; } = 8;
+
+    #endregion
+
+    #region Navmesh
+
+    /// <summary>
+    /// The zones whose navmesh the server builds or loads in the background from boot, behind the zones the players need (<c>--nav-prebake</c>;
+    /// <see cref="NavPrebakeSet"/>). A zone's mesh is never dropped on a server, whatever this is.
+    /// </summary>
+    public NavPrebakeSet NavPrebake { get; init; } = NavPrebakeSet.Towns;
+
+    /// <summary>
+    /// With <see cref="NavPrebakeSet.Towns"/> (and for the order of <see cref="NavPrebakeSet.All"/>): how many land zones round a town's zones are
+    /// pre-baked too (0: the towns' own zones, 388 in the base game; 1: the 3 x 3 block round each, 1,926).
+    /// </summary>
+    public int NavPrebakeTownRadius { get; init; } = 0;
+
+    /// <summary>
+    /// How many zones keep their tiles' meshes after a rebuild, so that the next change to the buildings round one builds only the tiles it reaches
+    /// (<see cref="Navigation.NavSystem.TileReuseZones"/>; 0: every rebuild builds every tile). A kept zone costs about 12 MB
+    /// (a zone of 7,600 polygons; its own mesh 6 to 8), so only the zones that change are kept, the most recent ones.
+    /// </summary>
+    public int NavTileReuseZones { get; init; } = 64;
 
     #endregion
 

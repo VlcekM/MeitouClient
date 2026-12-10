@@ -229,6 +229,39 @@ about twice as slow, as its base copy shows). **Verified**: the single player an
 the capture: about a second at 12,200 characters.
 
 
+**Navmesh on a server** (`NavStreamer`, `NavPrebaker`, `NavPrebakeZones`, `ZoneKeptSolver`, `NavTileReuse`; `ServerScaling.NavPrebake`, `NavPrebakeTownRadius`,
+`NavTileReuseZones`; `--nav-prebake`, `--nav-prebake-radius`; **Engine**, not in the original): a single player's game keeps a left zone's mesh `NavCacheSeconds`
+(120), at most `NavCacheZones` (60) zones, and drops the rest in one republish of the whole mesh. With `Settings.Server` set a zone loaded is never dropped
+(`NavStreamer.DropStaleZones`), whatever zones are wanted: the streamer still loads those the population has active and the long routes lead into, and
+nothing here reads the camera. **Pre-bake**: from the first frame `NavPrebaker` asks the builder for the zones of `NavPrebake` three at a time, each from the
+cache file or built: `None`; `Towns` (default), the zones of each town (`WorldLevelData.TownZones` and the town's own zone) and, with `NavPrebakeTownRadius`
+(default 0), the land zones that many rings round them; `All`, those first, then every zone with land. The builder takes a zone a player's characters need
+before them (`NavBuildQueue`), so a pre-bake delays one by at most the three in flight; nothing is waited for at boot. A zone is land when any heightmap
+sample of it is at or above the water surface (`NavPrebakeZones.LandZones`; engine choice). **Observed** (2026-12-10, Ryzen 5600X, install's data): 2,982 land
+zones (the install has navtiles for 3,995, `seeds.def` seeds for 563), 388 town zones, 1,926 with radius 1, 2,772 with radius 2. **Observed** (headless
+`--server --new-game`, Release, `--nav-prebake towns`, 388 zones): from an empty cache 598 s (383 built, 1.5 s a zone) and 6.5 GB resident; again from the cache 21 s
+(54 ms a zone) and 4.6 GB resident, against 1.9 GB with `--nav-prebake none`: 7.1 MB a zone (7.8 MB heap a zone in a probe loading 60 and 210 cached zones;
+a mesh alone 6.0 MB for 3,700 polygons, a cache file 5.5-6.3 MB; a cold build leaves ~1.9 GB more in the gatherer's caches and unreclaimed garbage). So 1,926 zones
+are ~14-15 GB and all land ~21-23 GB; `Towns` with radius 0 is the default and `All` needs a machine with that memory. What a pre-bake covers is never built
+on the hot path. **Gate codes** (`NavStreamer.UpdateGateRegions`) flood every loaded mesh, **Observed** 100 ms
+with 60 zones loaded and 450 ms with 210 on a pool thread; on a server a labelling starts at most every 10 s (`ServerRelabelSeconds`), not after every batch of zones
+gone live or change. **Republish** (`NavMeshService`): a publish holds `_publishLock`, which `KeepAt` (path threads) waits for. It works out the kept sets of the cluster of zones the
+change reaches (`ZoneKeptSolver`, see "Navmesh"; before the branch point of this work, of every loaded zone), republishes only the zones whose kept set changed,
+`KeepAt` tries its point on a fork of the solver, and `NavWorld.With` keeps link tables per zone slot and makes only the zone's and its neighbours' (before: every
+link copied). The published world is the same one: **Observed** (210 cached zones, then 30 calls of `KeepAt` and unloading every other zone, base and new code):
+identical zone slots, polygon counts, kept counts and link lists; `KeepAt`'s accepting path did not run. **Observed** (same machine, Release, cached zones, back to
+back twice): a cached rebuild with 210 zones loaded 260-300 ms before, 25-140 ms after; loading 210 zones 30.5-33.4 s before, 13.0-14.4 s after. The cluster is
+large on the game's own meshes: replacing or removing a zone re-solved 103-112 of 220 loaded zones on average (40 operations of each kind), 256 ms an operation against
+971 ms for a full resolve (Debug probe, loaded machine), so the cost still grows with the zones loaded, at about a quarter of the rate.
+**Incremental rebuild** (`NavTileReuse`, `NavTileKey`,
+`NavTileStates`, `NavSystem.TileReuseZones`, default `NavTileReuseZones` 64): a zone that was rebuilt keeps its tiles' meshes and height samples (~12 MB for a zone of
+7,600 polygons); its next build hashes each tile's inputs (triangles with areas, the carvers, painters, solids and mesh solids touching it, the zone's ground and the build
+settings), builds only the tiles whose key changed and runs the stitch, heights, doors and pruning as any build does. **Observed**: the mesh is byte-identical to a
+build from scratch in 5 steps (a building added twice, removed twice, nothing changed) in a zone with 21 interiors, 60-64 of 64 tiles taken, 0.31-0.63 s against
+1.05-1.5 s on an idle machine (tiles 0.74-0.98 s of the scratch build; the stitch ~70 ms and the interiors ~200 ms are built every time); through `NavSystem` 0.17-0.44 s
+against 0.58-0.90 s in a zone without interiors. The zone's first change builds every tile (the state is kept after a rebuild, not by a first build or a cache load);
+the gather and the interiors are always built whole.
+
 ## Threading
 
 Tick order: Inputs → Schedule → Think → Move → Act → ordered Apply → SlowWorld → Publish.
@@ -1152,6 +1185,16 @@ records, adjacency lists and compact span builder. DotRecast builds the contours
 29-30 GB -> 0.3), gen0 collections 658-679 -> 269-272, gen0+gen1 pauses 2.2 -> 1.6-1.7 s, frames and segment times within the runs' spread.
 Zone cache files from cold runs of both versions are byte-identical, except zones 28,29 and 49,14, which come out in one of two versions from
 run to run with either version.
+
+A change to the player's buildings (`NavSystem.AddRuntimeBuilding`, `UpdateRuntimeBuildings`, `RemoveRuntimeBuilding`; the host calls them when a site
+is complete, moves or goes) rebuilds the zones the building reaches (`NavRuntimeBuildings.ZonesReached`: its own and the neighbours within `Reach` of it, one for a
+building in the middle of a zone), and only those loaded (`NavMeshService.Rebuild`; the others are built with the buildings when first asked for). The worker takes
+the zone's cache file when its building hash is the one in it, else gathers the whole zone and builds all its tiles and interiors; the new mesh replaces the old one
+in one publish (`NavWorld.With`: the zone's border links and its neighbours' are made again, the other zones' link tables are shared). The kept sets
+(`ZoneKeptSolver`) are worked out again only for what the change reaches: the zone, its neighbours, and each zone that grew past its own pruning from one of them
+(`_fedBy`); the result is the one `ZoneKeptClosure.Resolve` gives for all loaded zones (**Observed**: equal after each of 370-380 random adds, removals,
+replacements and standing points on 210-220 zones of the base game's cached meshes, their own kept sets thinned at random or not; the server's gains are in
+[Server scaling](#server-scaling)).
 
 ## Animation
 

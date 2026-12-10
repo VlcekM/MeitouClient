@@ -74,6 +74,11 @@ internal sealed class NavMeshService : IDisposable
     /// </summary>
     readonly ConcurrentDictionary<ZoneCoordinate, TaskCompletionSource<NavZoneReady>> _pending = new();
     /// <summary>
+    /// What the builds of the zones rebuilt lately kept of their tiles, so the next build of one builds only the tiles that changed
+    /// (<see cref="TileReuseZones"/>).
+    /// </summary>
+    readonly NavTileStates _tileStates = new();
+    /// <summary>
     /// The worker thread that loads and builds the queued zones (<see cref="Work"/>), at normal priority (not below: see NavBuildScheduler).
     /// </summary>
     readonly Thread _worker;
@@ -91,6 +96,11 @@ internal sealed class NavMeshService : IDisposable
     /// The kept sets the loaded world was published with, and the points whose regions KeepAt keeps.
     /// </summary>
     readonly Dictionary<ZoneCoordinate, bool[]> _live = [];
+    /// <summary>
+    /// The kept sets of the loaded zones, worked out again for the zones a change reaches (<see cref="ZoneKeptSolver"/>). Under
+    /// <see cref="_publishLock"/>.
+    /// </summary>
+    ZoneKeptSolver _solver;
     /// <summary>
     /// The points by zone whose regions <see cref="KeepAt"/> was asked to keep, resolved again with every publish.
     /// </summary>
@@ -120,6 +130,7 @@ internal sealed class NavMeshService : IDisposable
         Walkability = walkability;
         Settings = settings ?? new NavBuildSettings();
         Cache = cache ?? new NavMeshCache();
+        _solver = new ZoneKeptSolver(Settings);
         _collisions = new CollisionCache(install);
         _worker = new Thread(Work) { Name = "NavMeshBuilder", IsBackground = true, Priority = ThreadPriority.Normal };
         _worker.Start();
@@ -153,6 +164,16 @@ internal sealed class NavMeshService : IDisposable
 
             return Settings with { Threads = Math.Max(1, Environment.ProcessorCount / 4) };
         }
+    }
+
+    /// <summary>
+    /// How many zones keep their tiles for the next rebuild (0: none, every rebuild builds every tile). A zone's tiles are kept once it is rebuilt
+    /// (a change to the buildings round it), not when it is first built.
+    /// </summary>
+    public int TileReuseZones
+    {
+        get => _tileStates.Capacity;
+        set => _tileStates.Capacity = value;
     }
 
     /// <summary>
@@ -240,11 +261,14 @@ internal sealed class NavMeshService : IDisposable
             var test = (bool[])kept.Clone();
             if (!SeedPruner.ExtendAcross(mesh, test, [at], Settings)) return false;
 
-            var trial = ZoneKeptClosure.Resolve(_full, Settings, WithStanding(zone, at));
-            if (!ZoneKeptClosure.ReachesUnloadedBorder(_full, _live, trial)) return false;
+            var standing = WithStanding(zone, at);
+            var trial = _solver.Fork();
+            var changed = trial.Update(_full, standing, [zone]);
+            if (!ZoneKeptClosure.ReachesUnloadedBorder(_full, _live, trial.Keep, changed)) return false;
 
             (_standing.TryGetValue(zone, out var points) ? points : _standing[zone] = []).Add(at);
-            Walkability.SetWorld(Publish(Walkability.World, trial));
+            _solver = trial;
+            Walkability.SetWorld(Publish(Walkability.World, changed));
             return true;
         }
     }
@@ -261,18 +285,15 @@ internal sealed class NavMeshService : IDisposable
     }
 
     /// <summary>
-    /// Resolves the loaded zones' kept sets (<see cref="ZoneKeptClosure.Resolve"/>) and publishes them. Under <see cref="_publishLock"/>.
+    /// Returns <paramref name="world"/> with every zone of <paramref name="changed"/> whose kept set (<see cref="_solver"/>) differs from the one
+    /// it was published with, or which it lacks, published again (<see cref="NavWorld.With"/> relinks its borders). Under <see cref="_publishLock"/>.
     /// </summary>
-    NavWorld Publish(NavWorld world) => Publish(world, ZoneKeptClosure.Resolve(_full, Settings, _standing));
-
-    /// <summary>
-    /// Returns <paramref name="world"/> with every zone whose kept set in <paramref name="resolved"/> changed, or which it lacks, published again
-    /// (<see cref="NavWorld.With"/> relinks its borders). Under <see cref="_publishLock"/>.
-    /// </summary>
-    NavWorld Publish(NavWorld world, Dictionary<ZoneCoordinate, bool[]> resolved)
+    NavWorld Publish(NavWorld world, HashSet<ZoneCoordinate> changed)
     {
-        foreach (var (zone, keep) in resolved)
+        // In the order the zones were loaded: the order of the relinks sets the order of the links of a polygon at a zone corner.
+        foreach (var zone in _full.Keys.Where(changed.Contains))
         {
+            var keep = _solver.Keep[zone];
             if (_live.TryGetValue(zone, out var before) && before.AsSpan().SequenceEqual(keep) && world.Find(zone) is not null)
                 continue;
 
@@ -307,11 +328,14 @@ internal sealed class NavMeshService : IDisposable
                 _live.Remove(zone);
                 _standing.Remove(zone);
                 _fresh.TryRemove(zone, out _);
+                _tileStates.Remove(zone);
                 if (_pending.TryRemove(zone, out var tcs)) cancelled.Add(tcs);
             }
 
             // Its neighbours' border regions toward it are kept again (a zone never published changed nothing).
-            Walkability.SetWorld(published && _full.Count > 0 ? Publish(world) : world);
+            if (published) world = Publish(world, _solver.Update(_full, _standing, zones));
+
+            Walkability.SetWorld(world);
         }
 
         foreach (var tcs in cancelled)
@@ -347,9 +371,7 @@ internal sealed class NavMeshService : IDisposable
                 {
                     var geometry = gatherer.Gather(zone, buildingHash: hash);
 
-                    // Pruned by the zone's own seeds only, so the cached mesh does not depend on which neighbours were loaded (ZoneKeptClosure
-                    // joins them).
-                    mesh = NavMeshPipeline.BuildZone(gatherer, geometry, BuildSettings, out _);
+                    mesh = BuildMesh(gatherer, geometry, zone);
                     origin = NavMeshOrigin.Built;
                     try
                     {
@@ -373,7 +395,7 @@ internal sealed class NavMeshService : IDisposable
                     _live.Remove(zone);
 
                     // Neighbours whose kept regions changed with this zone (grown from its border, or no longer kept toward it) are published again.
-                    var world = Publish(Walkability.World);
+                    var world = Publish(Walkability.World, _solver.Update(_full, _standing, [zone]));
                     polygons = world.Find(zone)!.PolygonCount;
                     Walkability.SetWorld(world);
                 }
@@ -393,6 +415,23 @@ internal sealed class NavMeshService : IDisposable
                     started.TrySetException(e);
             }
         }
+    }
+
+    /// <summary>
+    /// The zone's mesh from its geometry, pruned by the zone's own seeds only, so the cached mesh does not depend on which neighbours were loaded
+    /// (<see cref="ZoneKeptClosure"/> joins them). A zone that was rebuilt takes the tiles whose inputs did not change from its last build
+    /// (<see cref="NavTileReuse"/>) and keeps its tiles for the next.
+    /// </summary>
+    ZoneNavMesh BuildMesh(ZoneGeometryGatherer gatherer, ZoneGeometry geometry, ZoneCoordinate zone)
+    {
+        if (_tileStates.Capacity == 0 || !_rebuilds.ContainsKey(zone))
+            return NavMeshPipeline.BuildZone(gatherer, geometry, BuildSettings, out _);
+
+        var reuse = new NavTileReuse { Previous = _tileStates.Get(zone) };
+        var mesh = NavMeshPipeline.BuildZone(gatherer, geometry, BuildSettings, out _, reuse);
+        if (reuse.Result is { } state) _tileStates.Put(zone, state);
+
+        return mesh;
     }
 
     /// <summary>

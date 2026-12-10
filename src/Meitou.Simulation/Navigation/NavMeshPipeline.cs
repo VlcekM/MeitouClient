@@ -20,6 +20,14 @@ internal static class NavMeshPipeline
         => BuildZone(gatherer, geometry, settings, out times, out _, interiors, log);
 
     /// <summary>
+    /// <see cref="BuildZone(ZoneGeometryGatherer, ZoneGeometry, NavBuildSettings, out NavBuildTimes, bool, Action{string})"/> whose exterior tiles
+    /// are taken from <paramref name="reuse"/> where their inputs did not change (<see cref="NavTileReuse"/>).
+    /// </summary>
+    public static ZoneNavMesh BuildZone(
+        ZoneGeometryGatherer gatherer, ZoneGeometry geometry, NavBuildSettings settings, out NavBuildTimes times, NavTileReuse reuse)
+        => BuildZone(gatherer, geometry, settings, out times, out _, true, null, reuse);
+
+    /// <summary>
     /// As above, also returning the separately built interior meshes with their building keys (for the debug images and the join sweep).
     /// <paramref name="log"/> receives the debug listing of the interiors and door joins.
     /// </summary>
@@ -30,10 +38,11 @@ internal static class NavMeshPipeline
         out NavBuildTimes times,
         out IReadOnlyList<InteriorMesh> interiorMeshes,
         bool interiors = true,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        NavTileReuse? reuse = null)
     {
         interiorMeshes = [];
-        var exterior = ZoneNavMeshBuilder.Build(geometry, settings, out times);
+        var exterior = ZoneNavMeshBuilder.Build(geometry, settings, out times, reuse);
         exterior.Surfaces = new NavSurfaces(NavSurfaces.From(geometry, geometry.ZoneMin, geometry.ZoneMax));
         exterior.Terrain ??= geometry.Ground;
         exterior.PortalWidths = NavPortalMeasure.Measure(exterior, geometry, settings);

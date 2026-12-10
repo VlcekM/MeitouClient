@@ -58,6 +58,16 @@ sealed class NavStreamer(GameHost host)
     internal readonly Dictionary<ZoneCoordinate, long> NavZones = [];
 
     /// <summary>
+    /// The server's navmesh pre-bake (<see cref="NavPrebaker"/>).
+    /// </summary>
+    readonly NavPrebaker _prebaker = new();
+
+    /// <summary>
+    /// Whether the pre-bake was started for this server.
+    /// </summary>
+    bool _prebakeStarted;
+
+    /// <summary>
     /// Records a zone whose navmesh just went live (called from the nav thread).
     /// </summary>
     internal void NoteZoneReady(ZoneCoordinate zone)
@@ -104,6 +114,7 @@ sealed class NavStreamer(GameHost host)
         host.Nav.Favour(host.Session.World);
         host.Nav.Walkability.GameSpeed = host.Session.World.PhysicsSpeed;
         var pending = LoadWantedZones(host.Nav, host.Population, now);
+        ServerNavStep(host.Nav);
         DropStaleZones(host.Nav, now);
         if (wait) Task.WaitAll([.. pending]);
 
@@ -129,11 +140,13 @@ sealed class NavStreamer(GameHost host)
 
     /// <summary>
     /// Drops the zones unwanted for <see cref="NavCacheSeconds"/>, and the oldest left ones past <see cref="NavCacheZones"/>, once no other batch
-    /// is being dropped. A zone wanted this frame is never dropped, however many are wanted (#1646: Fast zone hopping with squads in several places
+    /// is being dropped; none on a server (<see cref="Server"/>: a zone loaded stays, as the cache's limits are for one player's game). A zone wanted this frame is never dropped, however many are wanted (#1646: Fast zone hopping with squads in several places
     /// asks for more than the cache holds, and dropping wanted zones left them unloaded, their characters dormant).
     /// </summary>
     void DropStaleZones(NavSystem nav, long now)
     {
+        if (Server is not null) return;   // a server's zones stay loaded: pinned, whatever set is wanted
+
         var stale = NavZones.Where(e => Stopwatch.GetElapsedTime(e.Value, now).TotalSeconds > NavCacheSeconds).Select(e => e.Key).ToList();
         var cached = NavZones.Where(e => e.Value != now && !stale.Contains(e.Key)).OrderBy(e => e.Value).ToList();
         int overCache = cached.Count - NavCacheZones;
@@ -145,6 +158,30 @@ sealed class NavStreamer(GameHost host)
             NavZones.Remove(z);
         _navUnloading = [.. stale];
         _navUnload = Task.Run(() => nav.UnloadZones(stale));
+    }
+
+    /// <summary>
+    /// The server's settings (<see cref="ServerScaling"/>); null in a single player's game, whose navmesh cache limits above apply.
+    /// </summary>
+    ServerScaling? Server => host.Session.World.Settings.Server;
+
+    /// <summary>
+    /// On a server: the first time, has the builder keep rebuilt zones' tiles (<see cref="ServerScaling.NavTileReuseZones"/>) and starts the
+    /// pre-bake; then keeps the pre-bake going. Its zones are not entered in <see cref="NavZones"/>: a wanted one is asked for again by
+    /// <see cref="LoadWantedZones"/> (harmless: the builder has one task a zone) and so is waited for like any other.
+    /// </summary>
+    void ServerNavStep(NavSystem nav)
+    {
+        if (Server is not { } server) return;
+
+        if (!_prebakeStarted)
+        {
+            _prebakeStarted = true;
+            nav.TileReuseZones = server.NavTileReuseZones;
+            _prebaker.Start(nav, server);
+        }
+
+        _prebaker.Step(nav);
     }
 
     /// <summary>
@@ -189,6 +226,17 @@ sealed class NavStreamer(GameHost host)
     Task<NavGateRegions>? _gateLabelling;
 
     /// <summary>
+    /// On a server, the seconds between the starts of two gate labellings at least (engine choice): a labelling floods every loaded mesh, about
+    /// 2 ms a loaded zone on a pool thread, and the whole continent is loaded there (docs/simulation.md "Server scaling").
+    /// </summary>
+    const double ServerRelabelSeconds = 10;
+
+    /// <summary>
+    /// When the last gate labelling started (a <see cref="Stopwatch"/> timestamp).
+    /// </summary>
+    long _lastLabelling;
+
+    /// <summary>
     /// The last gate codes made; null before the first.
     /// </summary>
     NavGateRegions? _gateRegions;
@@ -219,9 +267,10 @@ sealed class NavStreamer(GameHost host)
             _gateLabelling = null;
         }
 
-        if (_relabelGates && _gateLabelling is null)
+        if (_relabelGates && _gateLabelling is null && RelabelDue())
         {
             _relabelGates = false;
+            _lastLabelling = Stopwatch.GetTimestamp();
             _gateLabelling = Task.Run(navSystem.LabelGates);
         }
 
@@ -231,6 +280,11 @@ sealed class NavStreamer(GameHost host)
             host.Session.World.Commands.Enqueue(new GateRegionsCommand(regions) { Tick = host.Session.World.Tick });
         }
     }
+
+    /// <summary>
+    /// Whether a gate labelling may start now: always in a single player's game, on a server <see cref="ServerRelabelSeconds"/> after the last.
+    /// </summary>
+    bool RelabelDue() => Server is null || Stopwatch.GetElapsedTime(_lastLabelling).TotalSeconds >= ServerRelabelSeconds;
 
     #endregion
 }
