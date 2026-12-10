@@ -125,8 +125,8 @@ The Slaves starts at 170. Changing between organic races in the creator keeps hu
 dt/T*rate; fed stomach converts buffer into hunger, capped3. Rate includes race, rest/KO/dead
 bed factor0.33, active encumbrance factor and situation terms. Zero hunger-rate races do not
 starve; robot flag alone does not imply zero rate. Eating: [Eating](#eating); NPCs' free food:
-[Free food](#free-food). Starvation KO threshold uses toughness10..85 and doubles with food
-(`MedicalState.StarvationKoThreshold`, published as `HudView.StarvationKoPoint`); actual transition timing is not fully decoded.
+[Free food](#free-food). Starvation knock-out: [Starvation knock-outs](#starvation-knock-outs) (the threshold is
+`MedicalState.StarvationKoThreshold`, published as `HudView.StarvationKoPoint`).
 
 The medical update gets dt twice in the original (every frame, plus again for each character with a budgeted visit: about x(1 + visits / frames), x2 while the budget covers everyone); Meitou ticks exact game time ([engine choices](../simulation.md#engine-choices-against-the-originals-frame-loop)).
 
@@ -583,6 +583,24 @@ the word read "Starving" in 63 of 120 frames and "Hungry" in 57, alternating fra
 (`World.HungerFloorFix`, on by default, [optional-fixes](../optional-fixes.md#slave-hunger-flickers-at-the-floor-756-1931)), positive hunger drain
 stops at the free-food floor instead of dipping below it on every other tick.
 
+### Starvation knock-outs
+
+**Observed** (decompile of `reassessCollapseMode` `FUN_140649320`, `isHungerKO` `FUN_140644320`, read by a PC session on 1.0.68; not
+tested in game). The periodic medical update (`FUN_14064da70`, a few characters a frame) rebuilds the knock-out state each visit; one source is
+`isHungerKO`:
+- Hunger below 0.1: true on every visit, so the character stays down until fed (and dies below 0).
+- Hunger from 0.1 up to the starvation point (`FUN_140657620`, (100 - lerp(10, 85, T) x f) / 100, T = toughness x stats multiplier / 100
+  unclamped, f 2 with food in the stomach, else 1): true only once the limiter has run out (game hours since the stamp `+0x150` x 60 above the
+  length `+0x158`, game minutes), which re-arms it: stamp = now, length uniform 1 to 40 game minutes. Neither field is saved (zeroed on
+  construction), so the first test after a load passes. Pulses fire while the character lies down too.
+- While true the character is knocked out, and a KO timer (`+0xa0`) under 1 is set to lerp(60, 10, T) x uniform(0.25, 2) seconds of medical
+  time (15 to 120 s at toughness 0, 2.5 to 20 s at 100), written directly, not through `startKnockoutTimer`.
+- Every caller of `isHungerKO` can re-arm the limiter, the status panel (`getMedicalGUIData` `FUN_14088a8f0`, twice) and `applyDamage` among
+  them. Meitou does not copy that side effect.
+
+Meitou (`MedicalState.StarvationKo`, `HungerKo`, `StarvationKoSeconds`): tested on every medical tick (the original's periodic cadence is not
+modelled); the limiter is a countdown in game minutes, not saved; waking (`TickUnconscious`, `Recover`) also needs hunger at or above 0.1.
+
 ### Eating
 
 **Verified** (decompile of `FUN_1405d29c0`, `FUN_1405d0780`, `FUN_140748d70`, `FUN_1405c7f70`, `FUN_1405c9d90`,
@@ -813,7 +831,8 @@ drops and the part stays drawn. **Observed** (2026-11-17, scratch run of a Green
 - `isProbablyDying` (`FUN_140884a70`): some part with the vital byte (`+0x32`) has flesh + bandaged pool (`+0x40` + `+0x48`) below 0.
 - `canGetUpWakeUp` (`FUN_140596460`): KO byte `+0x161` and dead byte `+0x164` clear and `isHungerKO` (`FUN_140644320`) false. `isHungerKO` is
   true below hunger 0.1 (`DAT_14167fad0`), or below the starvation point once its refractory timer (`+0x150`, `+0x158`) has run, which it
-  then re-arms (a side effect). Meitou: `MedicalState.CanGetUpWakeUp` reads the first branch; the second is its starvation knock-out.
+  then re-arms (a side effect). `canGetUpWakeUp` itself has no caller but its own stub (**Observed**). Meitou: `MedicalState.CanGetUpWakeUp`
+  reads the first branch; the second is its [starvation knock-out](#starvation-knock-outs).
 - `isReallyHungry` (`FUN_1404120e0`): hunger (`+0x60`) below 1.25 (`DAT_14168ba14`).
 - `canIkick` (`FUN_140883fa0`): crippled byte `+0x160` clear and both leg parts (`+0x80`, `+0x88`) at flesh - stun + rig (`+0x40` - `+0x44` +
   `+0x4c`) of at least 0. `isCrippled` (`FUN_14051c790`) returns `+0x160`; `isInBloodlossTrauma` (`FUN_1408836e0`) returns `+0x163`.
