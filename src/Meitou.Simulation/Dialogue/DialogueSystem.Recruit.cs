@@ -40,7 +40,7 @@ public sealed partial class DialogueSystem
         if (withEditor)
         {
             c.Ended = true;
-            _request = new DialogueRequest(++_requestId, DialogueRequestKind.RecruitEditor, me, me);
+            if (c.Seat == 0) _request = new DialogueRequest(++_requestId, DialogueRequestKind.RecruitEditor, me, me);
         }
         return true;
     }

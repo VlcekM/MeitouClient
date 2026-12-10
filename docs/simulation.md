@@ -867,9 +867,17 @@ roster (`OfCharacter`, `IsPlayed`, `SideOwns`, `OfOrFirst`): money paid or earne
 faction of the conversation's player-side character), bounties, bail and thefts (never between two human factions), buildings, doors, beds, cages,
 machines and turrets (their owner's faction), assault campaigns (rolled per human faction). Seat state is the command's seat's: held item, open
 container and loot windows (one per seat), inspection, the active squad, speed-group keys (seat 0 the old counter, others `Id << 24 | counter`).
-A character or owner of no human faction answers as the first faction, as a single player's game always did. Still for seat 0 only: the open
-trade and the dialogue window (another seat's trade and dialogue window commands are refused), `SquadMemory`'s one player entry per squad, research, `world.Post`
-messages and the snapshot (`WorldPublish`). **Verified** by `SeatStateTests`.
+A character or owner of no human faction answers as the first faction, as a single player's game always did. Still for seat 0 only: the character
+trading window (slaves, animals), the bail list and the character editor requests that end a conversation, `SquadMemory`'s one player entry per squad,
+research, `world.Post` messages and the snapshot (`WorldPublish`, which shows seat 0's trade and conversation). **Verified** by `SeatStateTests`.
+Trade and dialogue windows (**Engine**): each seat has its own trade session (`TradeWindow`: customer, trader, buy-back receipts) and its own conversation
+window (`DialogueSystem`'s open conversations, by seat), and its trade, talk, choice and close commands act on the giving seat's. The seat travels from the
+command through the order it gives (`OrderEntry.Seat`) to the window its talker's arrival opens, never from the character's faction (in coop two seats play
+one faction). A seat other than the host's gives a Talk or Trade order only to its faction's characters, and trades only for them. A trade pays from and
+into the human faction of its customer (`PlayerFaction.Money`). Busy rules: a shop (the trader's squad's) that one seat trades with is busy for the other
+seats, whose open is refused until it closes, so its stock is in one session only; an NPC in one seat's conversation window is busy for the others, whose
+conversation does not open and whose talker waits at it until it ends. Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0
+is hashed as before (other seats' open conversations after it). **Verified** by `SeatSessionTests`.
 
 ### Order toggles
 

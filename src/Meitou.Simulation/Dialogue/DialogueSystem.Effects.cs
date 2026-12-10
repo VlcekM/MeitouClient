@@ -171,13 +171,16 @@ public sealed partial class DialogueSystem
                 // The window opens whatever the speaker's squad stocks (FUN_1409524f0 tests no stock); a squad with none trades from an empty one
                 // (TradeSystem.StockFor). It opens where the conversation stands, with no order (FUN_140791830 only queues the window).
                 c.Ended = true;
-                if (mc is { SquadId: >= 0 }) world.Defer(new Trading.OpenTradeNow(target, me) { Tick = world.Tick + 1 });
+                if (mc is { SquadId: >= 0 })
+                    world.Defer(new Trading.OpenTradeNow(target, me) { Tick = world.Tick + 1, Seat = SeatOf(world, c, target) });
+
                 return true;
-            case DialogueActions.CharacterEditor:
+            case DialogueActions.CharacterEditor when c.Seat == 0:
                 c.Ended = true;
                 _request = new DialogueRequest(++_requestId, DialogueRequestKind.CharacterEditor, target, me);
                 return true;
-            case DialogueActions.ChooseSlavesSelling or DialogueActions.ChooseSlavesBuying or DialogueActions.ChooseAnimalsBuying when target != me:
+            case DialogueActions.ChooseSlavesSelling or DialogueActions.ChooseSlavesBuying or DialogueActions.ChooseAnimalsBuying
+                when target != me && c.Seat == 0:
                 // The character trading window opens as the conversation closes (OpenCharacterTrade), a speech bubble's at once; val0 is the
                 // price override.
                 _characterTrading.OpenAfter(effect.Action switch
@@ -186,7 +189,7 @@ public sealed partial class DialogueSystem
                     DialogueActions.ChooseSlavesBuying => CharacterTradeKind.SlaveBuying,
                     _ => CharacterTradeKind.AnimalBuying,
                 }, me, target, effect.Value);
-                if (!ReferenceEquals(_open, c))
+                if (!IsOpen(c))
                 {
                     _characterTrading.OpenCharacterTrade(world);
                     return false;
@@ -194,7 +197,7 @@ public sealed partial class DialogueSystem
 
                 c.Ended = true;
                 return true;
-            case ChoosePrisonerBail when Arrests is not null:
+            case ChoosePrisonerBail when Arrests is not null && c.Seat == 0:
                 c.Ended = true;
                 _bailAfter = (me, target);   // the bail list opens as the conversation closes (OpenBail)
                 return true;
@@ -511,7 +514,7 @@ public sealed partial class DialogueSystem
         if (world.Squads.Find(mc.SquadId) is not { Leader: { IsNone: false } leader }) return;
 
         string who = $"{EventLog.Who(world, leader)} to {EventLog.Who(world, target)}";
-        if (_open?.Npc == leader)
+        if (OpenWithNpc(leader) is not null)
         {
             world.DialogueLines.Line(world, "walkup", $"{who}: DA 2 ignored, already talking");
             return;

@@ -478,7 +478,7 @@ sealed class HeldItems(PopulationData? data)
         var into = place.Into;
         CharacterId customer = CharacterId.None;
         if ((buy || sell) && trade?.OpenStock(world, seat, out customer) is null) return null;
-        if ((buy || sell) && !PassTrade(world, trade!, buy ? into : held.From, ref customer)) return null;
+        if ((buy || sell) && !PassTrade(world, seat, trade!, buy ? into : held.From, ref customer)) return null;
         if (buy && into != ItemOwner.Of(customer) || sell && held.From != ItemOwner.Of(customer)
                 || Resolve(world, seat, held, place) is not { } target)
             return null;
@@ -560,12 +560,12 @@ sealed class HeldItems(PopulationData? data)
     /// A player's character window trades when in reach of the trader, one other than the customer's taking the trade over; false (after "Out of
     /// trading range.") when it is too far.
     /// </summary>
-    static bool PassTrade(World world, Trading.TradeSystem trade, ItemOwner window, ref CharacterId customer)
+    static bool PassTrade(World world, PlayerSeat seat, Trading.TradeSystem trade, ItemOwner window, ref CharacterId customer)
     {
         if (window.Holder != ItemHolder.Character) return true;
         if (!world.Characters.TryResolveNext(window.Character, out int w) || world.Characters.Cold(w) is not { IsPlayer: true })
             return true;
-        if (!trade.TradeWith(world, window.Character)) return false;
+        if (!trade.TradeWith(world, seat, window.Character)) return false;
         customer = window.Character;
         return true;
     }
@@ -648,8 +648,8 @@ sealed class HeldItems(PopulationData? data)
             world.Post(Trading.TradeSystem.BagNotEmpty);
             return 0;
         }
-        if (p.Sell && p.Trade!.CaughtSelling(world, item)) return 0;
-        int k = p.Trade!.AffordHeld(world, item, units, p.Sell);
+        if (p.Sell && p.Trade!.CaughtSelling(world, p.Seat, item)) return 0;
+        int k = p.Trade!.AffordHeld(world, p.Seat, item, units, p.Sell);
         if (all && k is > 0 && k < units)
         {
             world.Post(p.Sell ? "The shopkeeper can't afford that." : "You can't afford that.");
@@ -680,7 +680,7 @@ sealed class HeldItems(PopulationData? data)
             return;
         }
         // Units of the same trade and direction keep their coins in the joined stack.
-        var (kept, coming) = (other.Buyback, buy || sell ? p.Trade!.PayHeld(world, item, n, sell) : item.Buyback?.Take(n));
+        var (kept, coming) = (other.Buyback, buy || sell ? p.Trade!.PayHeld(world, seat, item, n, sell) : item.Buyback?.Take(n));
         InventoryCommands.Merge(other, item, n);
         if (kept is not null && coming is not null && kept.Joins(coming)) other.Buyback = kept.Append(coming);
         // The merged stack lies at the drop's cell.
@@ -707,7 +707,7 @@ sealed class HeldItems(PopulationData? data)
             Refuse(in p);
             return;
         }
-        if (buy || sell) item.Buyback = p.Trade!.PayHeld(world, item, item.Quantity, sell);
+        if (buy || sell) item.Buyback = p.Trade!.PayHeld(world, seat, item, item.Quantity, sell);
         target.Grid.Items.Remove(other);
         if (InventoryCommands.LimbSlotOf(target.Section) is >= 0 and var fitted)
             target.Owner?.Medical?.RemoveReplacement(fitted);
@@ -782,7 +782,7 @@ sealed class HeldItems(PopulationData? data)
             Refuse(in p);
             return;
         }
-        var receipt = buy || sell ? p.Trade!.PayHeld(world, item, n, sell) : null;
+        var receipt = buy || sell ? p.Trade!.PayHeld(world, seat, item, n, sell) : null;
         var unit = Part(item, n);
         if (buy || sell) unit.Buyback = receipt;
         Put(target, unit, p.X, p.Y);

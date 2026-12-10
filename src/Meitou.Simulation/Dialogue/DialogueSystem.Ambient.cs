@@ -160,7 +160,7 @@ public sealed partial class DialogueSystem
     /// <c>Dialogue::conversationHasEnded</c> as the announcement reads it: <paramref name="npc"/> has no line on show, no bubble chain of its own or
     /// to speak in, and is not the open conversation's NPC. Any phase.
     /// </summary>
-    internal bool SaysNothing(CharacterId npc) => !BubbleOf(npc) && _open?.Npc != npc;
+    internal bool SaysNothing(CharacterId npc) => !BubbleOf(npc) && OpenWithNpc(npc) is null;
 
     /// <summary>
     /// Whether <paramref name="npc"/> is saying an ANNOUNCEMENT bubble conversation of its own.
@@ -200,7 +200,7 @@ public sealed partial class DialogueSystem
         if (!world.Characters.TryResolveNext(npc, out int n)) return false;
         if (force)
         {
-            if (!CanSpeak(world.Characters, n) || _open is { } o && (o.Npc == npc || o.Player == npc)) return false;
+            if (!CanSpeak(world.Characters, n) || InOpenTalk(npc)) return false;
             DropBubbles(npc);
         }
         else if (!Awake(world.Characters, n) || BubbleOf(npc)) return false;
@@ -309,13 +309,13 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// Whether <paramref name="who"/> does not lead the open player conversation.
     /// </summary>
-    bool NotInOpenTalk(CharacterId who) => _open?.Npc != who;
+    bool NotInOpenTalk(CharacterId who) => OpenWithNpc(who) is null;
 
     /// <summary>
     /// Whether the character's dialogue state is free (<c>FUN_140671c60</c>): it says no line, has none on show and is not the NPC of the open
     /// player conversation.
     /// </summary>
-    internal bool Free(CharacterId who) =>!BubbleOf(who) && _open?.Npc != who;
+    internal bool Free(CharacterId who) => !BubbleOf(who) && OpenWithNpc(who) is null;
 
     /// <summary>
     /// A crime event of the sight pass (<c>FUN_140685730</c> -> <c>FUN_140685660</c>, <b>Verified</b>: events 45, 36, 40, 17 and 9) or a lost limb's
@@ -360,7 +360,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     Conversation? OwnConversation(CharacterId who)
     {
-        if (_open is { } o && o.Npc == who) return o;
+        if (OpenWithNpc(who) is { } open) return open;
 
         return _bubbles.Find(b => b.C.Npc == who || b.Chained && b.Speaker == who)?.C;
     }
@@ -385,7 +385,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     int RunningEvent(CharacterId who)
     {
-        if (_open is { } o && o.Npc == who) return o.Event;
+        if (OpenWithNpc(who) is { } open) return open.Event;
         foreach (var b in _bubbles)
             if (b.C.Npc == who || b.Speaker == who) return b.C.Event;
 
@@ -398,7 +398,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     void EndTalkOf(World world, CharacterId who)
     {
-        if (_open is { } o && o.Npc == who) End(world);
+        if (OpenWithNpc(who) is { } open) End(world, open);
         foreach (var c in _bubbles.Where(b => b.C.Npc == who || b.Speaker == who).Select(b => b.C).Distinct().ToArray())
         {
             EndBubbles(world, c);
@@ -438,7 +438,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     bool RootLive(World world, Conversation c, DialogueNode node) =>
         SquadOf(world, c.Npc).Any(m =>
-            _open is { } o && o != c && o.Npc == m && o.Root == node || _bubbles.Any(b => b.C != c && b.C.Npc == m && b.C.Root == node));
+            _opens.Values.Any(o => o != c && o.Npc == m && o.Root == node) || _bubbles.Any(b => b.C != c && b.C.Npc == m && b.C.Root == node));
 
     /// <summary>
     /// Whether <paramref name="who"/> is the NPC of a bubble conversation or of the open player conversation (a follower keeps following while it
@@ -449,7 +449,7 @@ public sealed partial class DialogueSystem
         foreach (var b in _bubbles)
             if (b.C.Npc == who) return true;
 
-        return _open?.Npc == who;
+        return OpenWithNpc(who) is not null;
     }
 
     /// <summary>
@@ -461,7 +461,7 @@ public sealed partial class DialogueSystem
         foreach (var b in _bubbles)
             if (b.C.Npc == who || !b.Held && b.C.Player == who) return true;
 
-        return _open?.Npc == who || _open?.Player == who;
+        return InOpenTalk(who);
     }
 
     /// <summary>
@@ -473,7 +473,7 @@ public sealed partial class DialogueSystem
     /// Whether <paramref name="who"/> is saying a line of another conversation, or is in the open player conversation.
     /// </summary>
     bool Busy(CharacterId who, Conversation c) =>
-        _open is { } o && (o.Npc == who || o.Player == who) || _bubbles.Any(b => b.C != c && (b.Speaker == who || b.C.Npc == who));
+        InOpenTalk(who) || _bubbles.Any(b => b.C != c && (b.Speaker == who || b.C.Npc == who));
 
     /// <summary>
     /// Drops the per-event cooldowns that have run out (<see cref="CoolingDown"/> drops one when it is next asked; this keeps the table to the
@@ -902,7 +902,7 @@ public sealed partial class DialogueSystem
         if (cold.Medical?.Dead == true) return SpeechDropout.Dead;
         if (cold.Medical?.Incapacitated == true) return SpeechDropout.Unconscious;
 
-        bool talks = _open is { } o && (o.Npc == who || o.Player == who) || _bubbles.Any(b => b.Speaker == who || b.C.Npc == who);
+        bool talks = InOpenTalk(who) || _bubbles.Any(b => b.Speaker == who || b.C.Npc == who);
         return talks ? SpeechDropout.InConversation : SpeechDropout.None;
     }
 

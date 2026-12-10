@@ -224,11 +224,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     readonly DialogueOrders _orders;
 
     /// <summary>
-    /// The open player conversation; null: none.
+    /// The open player conversations, by the seat whose window shows them (<see cref="Conversation.Seat"/>); a seat has at most one, and an NPC is
+    /// in the window of one seat at a time (<see cref="Start"/>).
     /// </summary>
-    Conversation? _open;
+    readonly SortedDictionary<int, Conversation> _opens = [];
     /// <summary>
-    /// The view of <see cref="_open"/> published with the snapshot.
+    /// The view of seat 0's open conversation published with the snapshot.
     /// </summary>
     ConversationView? _view;
     /// <summary>
@@ -350,6 +351,10 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         /// </summary>
         public required int Event;
         /// <summary>
+        /// The seat whose window shows the conversation (<see cref="PlayerSeat.Id"/>); 0 for a bubble, which has no window.
+        /// </summary>
+        public int Seat { get; init; }
+        /// <summary>
         /// The Talk menu's dry run of the pick: conditions post no messages.
         /// </summary>
         public bool DryRun { get; init; }
@@ -393,11 +398,15 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// Whether <paramref name="command"/> acts on the dialogue window (a talk, a choice, an end, the character trade window). The window is one for the
-    /// world, seat 0's, so another seat's such commands are refused (docs/simulation.md "Players").
+    /// Whether <paramref name="command"/> acts on a seat's own conversation window (a talk, a choice, an end): the window of the seat that gave it.
     /// </summary>
-    static bool IsWindowCommand(SimCommand command) =>
-        command is TalkOrder or DialogueChoice or EndConversation or ConfirmCharacterTrade or CloseCharacterTrade;
+    static bool IsSeatWindowCommand(SimCommand command) => command is TalkOrder or DialogueChoice or EndConversation;
+
+    /// <summary>
+    /// Whether <paramref name="command"/> acts on the character trade window, which is one for the world, seat 0's: another seat's such commands are
+    /// refused (docs/simulation.md "Players").
+    /// </summary>
+    static bool IsCharacterTradeCommand(SimCommand command) => command is ConfirmCharacterTrade or CloseCharacterTrade;
 
     /// <summary>
     /// Takes the Talk orders, the choices and ends of the open conversation, the character trade window, arrivals and dialogue events; then says
@@ -407,20 +416,12 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         foreach (var command in commands)
         {
-            if (command.Seat != 0 && IsWindowCommand(command)) continue;
+            if (command.Seat != 0 && IsCharacterTradeCommand(command)) continue;
 
             switch (command)
             {
-                case TalkOrder t:
-                    End(world);
-                    GiveTalk(world, t);
-                    break;
-                case DialogueChoice c when _open is not null:
-                    Choose(world, _open, c.Index);
-                    if (_open.Ended) End(world);
-                    break;
-                case EndConversation:
-                    End(world);
+                case TalkOrder or DialogueChoice or EndConversation:
+                    if (world.Players.SeatOf(command) is { } seat) ApplyToWindow(world, seat, command);
                     break;
                 case ConfirmCharacterTrade confirm:
                     _characterTrading.ConfirmTrade(world, confirm.Selected);
@@ -446,6 +447,28 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         // Bubbles a choice started (a crowd trigger) are said at once, also while the conversation window pauses the game.
         if (_bubbles.Count > 0) StepBubbles(world);
         RefreshView(world);
+    }
+
+    /// <summary>
+    /// A talk, a choice or an end on the window of <paramref name="seat"/>, the seat that gave it: a choice or an end acts on that seat's open
+    /// conversation only, and a talk ends it before the new one is given.
+    /// </summary>
+    void ApplyToWindow(World world, PlayerSeat seat, SimCommand command)
+    {
+        switch (command)
+        {
+            case TalkOrder t:
+                End(world, seat.Id);
+                GiveTalk(world, seat, t);
+                break;
+            case DialogueChoice choice when OpenOf(seat.Id) is { } open:
+                Choose(world, open, choice.Index);
+                if (OpenOf(seat.Id) is { Ended: true } ended) End(world, ended);
+                break;
+            case EndConversation:
+                End(world, seat.Id);
+                break;
+        }
     }
 
     /// <summary>
@@ -478,9 +501,10 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// unless <see cref="OrderCommand.Queued"/>); the order check (<c>FUN_1405d1940</c>, before the giver's clear) refuses a dumb talker, and a
     /// hostile NPC without a pending interrupt, prison hold, diplomat status or state-1 slavery is attacked instead.
     /// </summary>
-    void GiveTalk(World world, TalkOrder order)
+    void GiveTalk(World world, PlayerSeat seat, TalkOrder order)
     {
         var table = world.Characters;
+        if (seat.Id != 0 && !seat.MayOrder(table, order.Talker)) return;
         if (!table.TryResolveNext(order.Talker, out int p) || table.Cold(p) is not { IsPlayer: true } pc
             || !table.TryResolveNext(order.Target, out int n) || table.Cold(n) is not { IsPlayer: false } nc)
         {
@@ -501,7 +525,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             world.Defer(new Combat.AttackOrder([order.Talker], order.Target) { Tick = world.Tick + 1, Cause = "talking to a hostile character" });
             return;
         }
-        PlayerOrders.Give(world, p, new OrderEntry(Data.Gameplay.Ai.TaskType.PlayerTalkTo, _orders) { Target = order.Target }, order.Queued);
+        var entry = new OrderEntry(Data.Gameplay.Ai.TaskType.PlayerTalkTo, _orders) { Target = order.Target, Seat = seat.Id };
+        PlayerOrders.Give(world, p, entry, order.Queued);
     }
 
     /// <summary>
@@ -573,9 +598,37 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         (AsleepEvents >> (ev & 31) & 1) == 0 && Carrying.CarrySystem.Asleep(table, slot);
 
     /// <summary>
-    /// A player conversation is open.
+    /// The open conversation in <paramref name="seat"/>'s window, or null.
     /// </summary>
-    internal bool InConversation => _open is not null;
+    Conversation? OpenOf(int seat) => _opens.GetValueOrDefault(seat);
+
+    /// <summary>
+    /// The open conversation whose NPC is <paramref name="who"/>, in any seat's window, or null.
+    /// </summary>
+    Conversation? OpenWithNpc(CharacterId who) => _opens.Values.FirstOrDefault(o => o.Npc == who);
+
+    /// <summary>
+    /// Whether <paramref name="who"/> is either side of an open player conversation, in any seat's window.
+    /// </summary>
+    bool InOpenTalk(CharacterId who) => _opens.Values.Any(o => o.Npc == who || o.Player == who);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a seat's open conversation (not a bubble, nor one already ended).
+    /// </summary>
+    bool IsOpen(Conversation c) => _opens.TryGetValue(c.Seat, out var open) && open == c;
+
+    /// <summary>
+    /// Whether a conversation of <paramref name="seat"/> with <paramref name="npc"/> cannot open now: the seat's window is taken, or the NPC is in the
+    /// window of another seat (it is busy for the others until that conversation ends).
+    /// </summary>
+    internal bool WindowBusy(int seat, CharacterId npc) => _opens.ContainsKey(seat) || OpenWithNpc(npc) is not null;
+
+    /// <summary>
+    /// The seat whose window a conversation of <paramref name="c"/> with <paramref name="player"/> is in: its own for an open one, else the first seat
+    /// of the player character's faction.
+    /// </summary>
+    int SeatOf(World world, Conversation c, CharacterId player) =>
+        IsOpen(c) ? c.Seat : world.Players.SeatOrFirst(Cold(world, player)).Id;
 
     /// <summary>
     /// The farthest the talking player character may be from the camera for a player conversation to start (<c>FUN_140684320</c>, constant 9216).
@@ -600,8 +653,10 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// <summary>
     /// Fires <paramref name="ev"/> at <paramref name="npc"/> with <paramref name="player"/> as its target and opens the conversation
     /// (docs/game/dialogue.md "Player conversation"); <paramref name="playerStarted"/>: a player character's talk order opens it.
+    /// <paramref name="seat"/> is the seat whose window shows it (-1: the first seat of the player character's faction); an NPC that is in the
+    /// window of another seat does not open one.
     /// </summary>
-    internal void Start(World world, CharacterId npc, CharacterId player, int ev, bool quiet = false, bool playerStarted = false)
+    internal void Start(World world, CharacterId npc, CharacterId player, int ev, bool quiet = false, bool playerStarted = false, int seat = -1)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(npc, out int n) || table.Cold(n) is not { } nc) return;
@@ -627,7 +682,14 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             return;
         }
 
-        var c = new Conversation { Npc = npc, Player = player, Event = ev, PlayerStarted = playerStarted };
+        int owner = seat >= 0 ? seat : world.Players.SeatOrFirst(Cold(world, player)).Id;
+        if (OpenWithNpc(npc) is { } busy && busy.Seat != owner)
+        {
+            world.DialogueLines.Line(world, "talk", $"{pair}: not opened, it talks to seat {busy.Seat}");
+            return;
+        }
+
+        var c = new Conversation { Npc = npc, Player = player, Event = ev, PlayerStarted = playerStarted, Seat = owner };
         var interrupt = _interrupts.Remove(npc, out var pending) && _dialogue.Node(pending) is { IsRoot: true } root ? root : null;
         IReadOnlyList<DialogueNode> roots = interrupt is not null ? [interrupt] : SetOf(world, n).For(ev);
         string from = pending is null ? $"{roots.Count} root(s) of the event" : $"pending interrupt {pending}";
@@ -643,7 +705,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         DropBubbles(npc);   // the conversation takes over the NPC's dialogue state: a chain it was saying does not go on after (#707)
         _starters.Started(npc, player);
         world.DialogueLines.Line(world, "talk", $"{pair}: conversation opens with {DialogueLog.Node(p.Root ?? p.Line)} (from {from})");
-        _open = c;
+        _opens[owner] = c;
         FaceOnce(world, n, player);
         c.Root = p.Root;
 
@@ -656,7 +718,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
         // The start ends by writing the talker back (FUN_140684320, Verified): a search while the line's replies were checked moved the target for
         // those checks only; the window, the replies and Trade stay with the talker. A search in a line reached by a reply keeps its move.
-        if (c.Ended) End(world);
+        if (c.Ended) End(world, c);
         else c.Player = player;
     }
 
@@ -889,19 +951,27 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     }
 
     /// <summary>
-    /// Ends the open conversation (<c>FUN_140674830</c>): the event counter and its time, the speaker squad's memory of the partner; nobody's AI is
-    /// reset.
+    /// Ends the conversation open in <paramref name="seat"/>'s window, if any (<see cref="End(World, Conversation)"/>).
     /// </summary>
-    void End(World world)
+    void End(World world, int seat)
     {
-        if (_open is not { } c) return;
-        _open = null;
+        if (OpenOf(seat) is { } open) End(world, open);
+    }
+
+    /// <summary>
+    /// Ends the open conversation <paramref name="c"/> (<c>FUN_140674830</c>): the event counter and its time, the speaker squad's memory of the
+    /// partner; nobody's AI is reset. The windows an ending conversation goes on to open (bail list, character trading) are seat 0's only.
+    /// </summary>
+    void End(World world, Conversation c)
+    {
+        if (!IsOpen(c)) return;
+        _opens.Remove(c.Seat);
         _starters.Ended(c.Npc);
         world.DialogueLines.Line(world, "talk", $"{EventLog.Who(world, c.Npc)} with {EventLog.Who(world, c.Player)}: conversation ends");
-        _view = null;
+        if (c.Seat == 0) _view = null;
 
         // the bail list closing: the conversation was counted already
-        if (_bailList is not null)
+        if (c.Seat == 0 && _bailList is not null)
         {
             _bailList = null;
             return;
@@ -913,6 +983,9 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (c.Event == DialogueEvents.PlayerTalkToMe && world.Characters.TryResolveNext(c.Npc, out int n)
             && world.Characters.Cold(n) is { SquadId: >= 0 } nc)
             Memory.Remember(world, nc.SquadId, c.Player, MemoryTag.None);
+
+        if (c.Seat != 0) return;
+
         OpenBail(world);
         _characterTrading.OpenCharacterTrade(world);
     }
@@ -969,18 +1042,26 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     string NameOf(World world, CharacterId id) => world.Characters.TryResolveNext(id, out int s) && world.Characters.Cold(s) is { } c ? c.Name : "";
 
     /// <summary>
-    /// Rebuilds the published view of the open conversation and the character trade window.
+    /// Rebuilds the published view of seat 0's open conversation and the character trade window.
     /// </summary>
     internal void RefreshView(World world)
     {
         _characterTrading.RefreshCharacterTrade(world);
-        if (_open is not { } c)
-        {
-            _view = null;
-            return;
-        }
+        _view = OpenOf(0) is { } c ? ViewOf(world, c) : null;
+    }
+
+    /// <summary>
+    /// The view of the open conversation in <paramref name="seat"/>'s window, as the window shows it; null with none. Only seat 0's is published.
+    /// </summary>
+    internal ConversationView? ViewOf(World world, int seat) => OpenOf(seat) is { } c ? ViewOf(world, c) : null;
+
+    /// <summary>
+    /// The view of the open conversation <paramref name="c"/>.
+    /// </summary>
+    ConversationView ViewOf(World world, Conversation c)
+    {
         var speaker = world.ShownName(c.Speaker.IsNone ? c.Npc : c.Speaker, ShownPlace.Dialogue);
-        _view = new ConversationView(c.Npc, c.Player, c.Speaker, speaker, world.ShownName(c.Player, ShownPlace.Dialogue), c.Text,
+        return new ConversationView(c.Npc, c.Player, c.Speaker, speaker, world.ShownName(c.Player, ShownPlace.Dialogue), c.Text,
             [.. c.Choices.Select(Shown)], [.. c.Log], PlayerSide(world, c).Money) { PlayerStarted = c.PlayerStarted };
     }
 
@@ -1029,7 +1110,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (_lastUse.Count == 0 && _permanent.Count == 0 && _counters.Count == 0 && Memory.IsEmpty && _interrupts.Count == 0 && _bubbles.Count == 0
             && _delivered.Count == 0
             && _eventCooldown.Count == 0 && _npcApproaches.Count == 0 && _down.Count == 0 && _starters.Count == 0
-            && _followers.Count == 0 && _stalkers.Count == 0 && _open is null && _talks.Count == 0)
+            && _followers.Count == 0 && _stalkers.Count == 0 && _opens.Count == 0 && _talks.Count == 0)
         {
             return;
         }
@@ -1084,12 +1165,25 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         foreach (var id in _down) hasher.Add(id);
         _starters.Hash(ref hasher);
         _talks.Hash(ref hasher);
-        if (_open is { } c)
+
+        // Seat 0's open conversation as a single player's game always hashed it; the other seats' follow, each with its seat.
+        if (OpenOf(0) is { } first) HashOpen(ref hasher, first);
+
+        foreach (var other in _opens.Values.Where(o => o.Seat != 0))
         {
-            hasher.Add(c.Npc);
-            hasher.Add(c.Player);
-            hasher.Add(c.Line is { } l ? Rng.StableHash(l.StringId) : 0UL);
-            hasher.Add(c.Choices.Count);
+            hasher.Add(other.Seat);
+            HashOpen(ref hasher, other);
         }
+    }
+
+    /// <summary>
+    /// Adds an open conversation: its NPC and player character, the line on show and the number of choices.
+    /// </summary>
+    static void HashOpen(ref StateHasher hasher, Conversation c)
+    {
+        hasher.Add(c.Npc);
+        hasher.Add(c.Player);
+        hasher.Add(c.Line is { } l ? Rng.StableHash(l.StringId) : 0UL);
+        hasher.Add(c.Choices.Count);
     }
 }
