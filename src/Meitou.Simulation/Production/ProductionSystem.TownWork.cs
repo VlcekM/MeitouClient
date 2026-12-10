@@ -156,10 +156,14 @@ public sealed partial class ProductionSystem
     /// The machine site of the standing town building or layout object <paramref name="key"/> when it is made and the player's faction owns it (the
     /// window its selection opens, <see cref="WorldSnapshot.InspectedOwnMachine"/>); null for any other. Read only.
     /// </summary>
-    public string? OwnTownMachineOf(World world, string? key)
+    public string? OwnTownMachineOf(World world, string? key) => OwnTownMachineOf(world, key, world.Player.Faction);
+
+    /// <summary>
+    /// <see cref="OwnTownMachineOf(World, string?)"/> for the faction <paramref name="faction"/> (a faction list place; negative: none).
+    /// </summary>
+    public string? OwnTownMachineOf(World world, string? key, int faction)
     {
-        if (key is null || TownWorkSite(TownWorkPrefix + key) is not { } site || site.Owner != world.Player.Faction || world.Player.Faction < 0)
-            return null;
+        if (key is null || TownWorkSite(TownWorkPrefix + key) is not { } site || site.Owner != faction || faction < 0) return null;
         if (TownBuildingOf(key) is { } found && world.Fixtures.IsDestroyed(found.Building)) return null;
 
         return world.Machines.Find(site.Id) is null ? null : site.Id;

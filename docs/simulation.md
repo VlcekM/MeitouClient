@@ -59,6 +59,14 @@ Smith and craft views (**engine choice**): `SmithViewCache` keeps a bench's `Cra
 penalty and queued options are unchanged, and the map while every bench's is. `CraftOptionsCache` keeps one option list per bench record (shared by
 its benches) until research replaces `UnlockedCrafts`, and the site map until the crafting machines (compared by reference, in order) change.
 
+Viewer (**engine choice**): the publish builds the snapshot for a viewer, a `PlayerState` over any seat (`PlayerRoster.ViewOf(seat)`; `World.Player` for the
+host's own publish), and every read of the player in it, in the systems' publish helpers too, reads that viewer. A character is filled public members first, then
+its faction's and its seat's; a world snapshot is the public views with the faction's and the seat's put on top (`WorldSnapshot.WithViewer`). What a server hands
+each seat is [replication](replication.md#snapshot-members) (`World.PublishedParts`); the single player's snapshot has the same values as before the split
+(**Verified** by digesting every member of the first player's snapshot every 50 ticks of a headless run from a mid-game save, before and after, with and without
+a founded clan: equal). The per-faction caches of the production views (research, craft options, craft stations, owned towns, the owned buildings) hold one entry
+per human faction. A server's world keeps the machines' view cache for views with no storage shown and builds each seat's shown storages beside it.
+
 Item grids (**engine choice**, `World.GridShown`): of the selection, the first by slot (the inventory window's default), the lead and the selected
 loot or container opener get a `CharacterSnapshot.ItemGrid`. The open loot's body, the trade's held customer and characters with pinned windows
 (`ShowInventoryCommand`) also get grids. A newly shown character has its grid in the same publish, paused too.

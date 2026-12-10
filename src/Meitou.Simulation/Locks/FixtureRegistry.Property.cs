@@ -78,13 +78,9 @@ public sealed partial class FixtureRegistry
     /// </summary>
     readonly Dictionary<string, Property> _properties = new(StringComparer.Ordinal);
     /// <summary>
-    /// The cache of <see cref="OwnedProperties"/> (null: made again).
+    /// The cache of <see cref="OwnedProperties"/>, by faction (cleared: made again).
     /// </summary>
-    IReadOnlySet<string>? _ownedProperties;
-    /// <summary>
-    /// The faction <see cref="_ownedProperties"/> was made for.
-    /// </summary>
-    int _ownedFaction = -1;
+    readonly Dictionary<int, IReadOnlySet<string>> _ownedProperties = [];
 
     /// <summary>
     /// Registers a town building as a property when it is a house (function 19, or no function and an interior), or any building taken over
@@ -97,7 +93,7 @@ public sealed partial class FixtureRegistry
         if (!takenOver && !IsHouse(data, record)) return;
 
         _properties[building.Key] = new(data, site, building, owner) { Purchased = purchased, TakenOver = takenOver };
-        _ownedProperties = null;
+        _ownedProperties.Clear();
         RegisterTownConstruction(world, _properties[building.Key]);
     }
 
@@ -199,13 +195,10 @@ public sealed partial class FixtureRegistry
     /// </summary>
     public IReadOnlySet<string> OwnedProperties(int faction)
     {
-        if (_ownedProperties is null || _ownedFaction != faction)
-        {
-            _ownedFaction = faction;
-            _ownedProperties = _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
-        }
+        if (_ownedProperties.TryGetValue(faction, out var cached)) return cached;
 
-        return _ownedProperties;
+        var owned = _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        return _ownedProperties[faction] = owned;
     }
 
     /// <summary>
@@ -455,7 +448,7 @@ public sealed partial class FixtureRegistry
         string key = p.Building.Key;
         p.Owner = faction;
         bool ruin = IsDestroyed(p.Building);
-        _ownedProperties = null;
+        _ownedProperties.Clear();
         foreach (var f in OfBuilding(key)) f.Owner = p.Owner;
 
         // Every door is opened (FUN_1407ad6c0 calls FUN_140297040, from closed; Verified); the sleepers leave their beds with the interior's emptying

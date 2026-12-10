@@ -128,7 +128,6 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         _xp = new XpService(constants, options);
         _resources = new ResourceField(db, biomes, nodes);
         this._nodes = nodes;
-        _craftOptions = new CraftOptionsCache(BuildCraftOptions);
         _smiths = new SmithViewCache(db);
         _seatBeds = new SeatBeds(db);
         UnloadedProduction = Settings.UnloadedProduction;
@@ -1361,7 +1360,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             if (_benchLevels[faction.Ordinal] <= research.BenchLevel) continue;
 
             research.BenchLevel = _benchLevels[faction.Ordinal];
-            if (faction.Ordinal == 0) _publishedResearch = null;
+            ResearchViewOf(faction).Published = null;
         }
     }
 
@@ -2107,45 +2106,16 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     List<ResearchData>? _allResearch;
 
     /// <summary>
-    /// The research view last published (null: build it again).
+    /// What each human faction's research view was last built from (<see cref="ResearchView(World, PlayerFaction)"/>), by
+    /// <see cref="PlayerFaction.Ordinal"/>.
     /// </summary>
-    ResearchSnapshot? _publishedResearch;
-
-    /// <summary>
-    /// The research state's version <see cref="_publishedResearch"/> was built at.
-    /// </summary>
-    long _researchVersion = -1;
-
-    /// <summary>
-    /// The shown text revision (<see cref="ShownText.Revision"/>) the research view was built at: its names are rebuilt when a mod's text changes.
-    /// </summary>
-    int _shownRevision;
-
-    /// <summary>
-    /// The machines' version and work count <see cref="_publishedResearch"/> was built at.
-    /// </summary>
-    (long Version, long Worked) _machinesVersion = (-1, -1);
+    readonly List<ResearchViewState> _researchViews = [];
 
     /// <summary>
     /// Where the camera looks (the last <see cref="FocusCommand"/>; null: not told, as in headless runs): research costs are counted round it.
     /// Derived from the commands, not saved or hashed.
     /// </summary>
     Vector3? _focus;
-
-    /// <summary>
-    /// The focus zone <see cref="_publishedResearch"/> was built for.
-    /// </summary>
-    Meitou.Data.World.ZoneCoordinate? _researchZone;
-
-    /// <summary>
-    /// The research lists' sizes and queue reorders <see cref="_publishedResearch"/> was built with (<see cref="ResearchView"/>).
-    /// </summary>
-    (int, int, int, int, long) _researchLists;
-
-    /// <summary>
-    /// The tick <see cref="_publishedResearch"/> was built at.
-    /// </summary>
-    long _researchBuilt;
 
     /// <summary>
     /// How often the research view is built again while nothing changed, in ticks.
@@ -2287,7 +2257,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         if (item.Seconds > data.Hours(_constants, Settings.ResearchOption, times) * (MachineData.DaySeconds / 24))
         {
             research.Complete(_db, item.Id);
-            _publishedResearch = null;
+            ResearchViewOf(owner).Published = null;
             world.Post(owner, Loc.Tr("Research complete: {1}", ShownResearchName(data, times)));
         }
 
@@ -2320,7 +2290,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         }
 
         faction.Research.Complete(_db, id);
-        _publishedResearch = null;
+        ResearchViewOf(faction).Published = null;
         world.Post(faction, Loc.Tr("Research complete: {1}", ShownText.Record(data.Id, data.Name)));
         return true;
     }
@@ -2580,49 +2550,65 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     }
 
     /// <summary>
-    /// The research state for the host (rebuilt when it or the machines changed).
+    /// The first player's research state for the host (<see cref="ResearchView(World, PlayerFaction)"/> of seat 0's faction).
     /// </summary>
-    public ResearchSnapshot ResearchView(World world)
+    public ResearchSnapshot ResearchView(World world) => ResearchView(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <paramref name="faction"/>'s research state for the host (rebuilt when it or the machines changed): the view each human faction's players
+    /// are shown.
+    /// </summary>
+    public ResearchSnapshot ResearchView(World world, PlayerFaction faction)
     {
+        var state = ResearchViewOf(faction);
         var zone = FocusZone();
         var machines = (world.Machines.Version, world.Machines.Worked);
-        var research = world.Research;
+        var research = faction.Research;
         var lists = (research.Completed.Count, research.Queue.Count, research.Paid.Count, research.BenchLevel, research.Reorders);
-        if (CurrentResearchView(world, zone, machines, lists) is { } current) return current;
+        if (CurrentResearchView(world, state, research, zone, machines, lists) is { } current) return current;
 
-        _researchLists = lists;
-        _researchBuilt = world.Tick;
-        _researchZone = zone;
-        _researchVersion = world.Research.Version;
-        _machinesVersion = machines;
-        _shownRevision = ShownText.Revision;
-        return _publishedResearch = BuildResearchView(world);
+        state.Lists = lists;
+        state.Built = world.Tick;
+        state.Zone = zone;
+        state.Version = research.Version;
+        state.Machines = machines;
+        state.ShownRevision = ShownText.Revision;
+        return state.Published = BuildResearchView(world, faction);
+    }
+
+    /// <summary>
+    /// The state of <paramref name="faction"/>'s research view cache.
+    /// </summary>
+    ResearchViewState ResearchViewOf(PlayerFaction faction)
+    {
+        while (_researchViews.Count <= faction.Ordinal) _researchViews.Add(new ResearchViewState());
+
+        return _researchViews[faction.Ordinal];
     }
 
     /// <summary>
     /// The research view last published when it is still good for <paramref name="world"/>, else null: nothing changed in the research state, the
     /// machines, the focus zone <paramref name="zone"/> or the shown text, or only what moves often did within a second.
     /// </summary>
-    ResearchSnapshot? CurrentResearchView(World world, Meitou.Data.World.ZoneCoordinate? zone, (long Version, long Worked) machines,
-        (int, int, int, int, long) lists)
+    ResearchSnapshot? CurrentResearchView(World world, ResearchViewState state, ResearchState research, Meitou.Data.World.ZoneCoordinate? zone,
+        (long Version, long Worked) machines, (int, int, int, int, long) lists)
     {
-        if (_publishedResearch is null || _shownRevision != ShownText.Revision) return null;
-        if (_researchVersion == world.Research.Version && _machinesVersion == machines && _researchZone == zone) return _publishedResearch;
+        if (state.Published is null || state.ShownRevision != ShownText.Revision) return null;
+        if (state.Version == research.Version && state.Machines == machines && state.Zone == zone) return state.Published;
 
         // Progress, bench stock and the focus zone (each zone crossed in a flight) move often: those refresh at most once a second; finishing,
         // queueing, reordering or paying at once. While paused the tick stands still: a change then shows at once (stock put into a bench, #1722).
-        ulong since = (ulong)(world.Tick - _researchBuilt);
+        ulong since = (ulong)(world.Tick - state.Built);
         bool recent = since is > 0 and < ResearchRefreshTicks;
-        return _researchLists == lists && recent ? _publishedResearch : null;
+        return state.Lists == lists && recent ? state.Published : null;
     }
 
     /// <summary>
     /// Builds the research view from <paramref name="world"/>'s research state: the queue, the researches on offer and the sets a blueprint reads.
     /// </summary>
-    ResearchSnapshot BuildResearchView(World world)
+    ResearchSnapshot BuildResearchView(World world, PlayerFaction faction)
     {
         var all = _allResearch ??= ResearchData.LoadAll(_db);
-        var faction = world.Players.Factions[0];
         var state = faction.Research;
         var queue = state.Queue.Select(q => QueueEntry(state, q.Id, q.Seconds)).ToArray();
         var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(world, faction, r)).ToArray();

@@ -253,6 +253,12 @@ public interface ITradeSource
     /// The open trade as the window shows it; null: none.
     /// </summary>
     TradeView? PublishTrade();
+
+    /// <summary>
+    /// The trade open in <paramref name="seat"/>'s window as the window shows it; null: none. A source with one window (the default) shows it to
+    /// seat 0 only.
+    /// </summary>
+    TradeView? PublishTrade(World world, PlayerSeat seat) => seat.Id == 0 ? PublishTrade() : null;
 }
 
 /// <summary>
@@ -675,6 +681,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <inheritdoc/>
     public TradeView? PublishTrade() => _windows.Count > 0 ? _windows[0].View : null;
+
+    /// <inheritdoc/>
+    public TradeView? PublishTrade(World world, PlayerSeat seat)
+    {
+        if (seat.Id == 0) return PublishTrade();
+        if (seat.Id >= _windows.Count || _windows[seat.Id] is not { Open: true } w) return null;
+
+        return Resolve(world, w, out int ci, out int ti, out var shop) ? Publish(world, w, ci, ti, shop!) : null;
+    }
 
     /// <summary>
     /// Ends the open trade for <paramref name="seat"/> (<see cref="World.CloseInventories(PlayerSeat)"/>): its own session only.
@@ -1285,9 +1300,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// a cage, not asleep and not fighting (a trade would not open, <see cref="CanOpen"/>), in a squad whose shop is open to the player
     /// (<see cref="FactionShopOpen"/>). Every such member offers it.
     /// </summary>
-    public static bool KeepsFactionShop(World world, int slot) =>
+    public static bool KeepsFactionShop(World world, int slot) => KeepsFactionShop(world, slot, world.Players.Seats[0].Faction);
+
+    /// <summary>
+    /// <see cref="KeepsFactionShop(World, int)"/> for the shops open to <paramref name="played"/> (a seat's faction).
+    /// </summary>
+    public static bool KeepsFactionShop(World world, int slot, PlayerFaction played) =>
         world.Characters.Cold(slot) is { IsPlayer: true, IsImprisoned: false, InCombat: false, SquadId: >= 0, Medical: not { Dead: true } } cold
-        && !Carrying.CarrySystem.Asleep(world.Characters, slot) && world.Squads.Find(cold.SquadId) is { } squad && FactionShopOpen(world, squad);
+        && !Carrying.CarrySystem.Asleep(world.Characters, slot) && world.Squads.Find(cold.SquadId) is { } squad && FactionShopOpen(squad, played);
 
     /// <summary>
     /// Gives a squad of the player's faction a shop or ends it (<see cref="SetSquadShop"/>), noting the mod that set it; another mod's shop is left

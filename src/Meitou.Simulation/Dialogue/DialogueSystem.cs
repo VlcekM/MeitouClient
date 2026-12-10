@@ -128,6 +128,21 @@ public interface IDialogueSource
     /// The lines on show over characters' heads (speech bubbles).
     /// </summary>
     IReadOnlyList<SpeechBubble> PublishSpeech() => [];
+
+    /// <summary>
+    /// The conversation open in <paramref name="seat"/>'s window; a source with one window (the default) shows it to seat 0 only.
+    /// </summary>
+    ConversationView? PublishConversation(World world, PlayerSeat seat) => seat.Id == 0 ? PublishConversation() : null;
+
+    /// <summary>
+    /// The last request to the host for <paramref name="seat"/> (seat 0's only by default).
+    /// </summary>
+    DialogueRequest? PublishRequest(PlayerSeat seat) => seat.Id == 0 ? PublishRequest() : null;
+
+    /// <summary>
+    /// The character trading window open for <paramref name="seat"/> (seat 0's only by default).
+    /// </summary>
+    CharacterTradeView? PublishCharacterTrade(PlayerSeat seat) => seat.Id == 0 ? PublishCharacterTrade() : null;
 }
 
 /// <summary>
@@ -1078,6 +1093,8 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <inheritdoc/>
     public ConversationView? PublishConversation() => _view;
+    /// <inheritdoc/>
+    public ConversationView? PublishConversation(World world, PlayerSeat seat) => seat.Id == 0 ? _view : ViewOf(world, seat.Id);
     /// <inheritdoc/>
     public DialogueRequest? PublishRequest() => _request;
     /// <inheritdoc/>

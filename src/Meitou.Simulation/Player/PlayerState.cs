@@ -30,6 +30,15 @@ public sealed class PlayerState
         Seat = new PlayerSeat(0, new PlayerFaction());
     }
 
+    /// <summary>
+    /// A view of an existing <paramref name="seat"/> and its faction (<see cref="PlayerRoster.ViewOf"/>): what the publish reads for the seat it
+    /// publishes for.
+    /// </summary>
+    internal PlayerState(PlayerSeat seat)
+    {
+        Seat = seat;
+    }
+
     #endregion
 
     #region Faction and options

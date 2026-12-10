@@ -632,9 +632,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
     /// <summary>
     /// The panel data of a town bed: its name, town, cost and healing bonus; null for none or a player-built bed (a machine site keeps the
-    /// machine's panel).
+    /// machine's panel). <paramref name="viewerFaction"/> is the faction whose panel it is (its ownership and rent).
     /// </summary>
-    internal BuildingDetail? DetailOf(World world, string? instance)
+    internal BuildingDetail? DetailOf(World world, string? instance, int viewerFaction)
     {
         // Town beds only: a bed the player built is a machine site (Site -1) and keeps the machine's panel.
         if (instance is null || world.Fixtures.Find(instance) is not { Kind: FixtureKind.Bed, Site: >= 0 } bed
@@ -643,9 +643,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
         string? town = bed.Site >= 0 && bed.Site < data.Sites.Count ? data.Sites[bed.Site].Town.ShownName() : null;
         float healing = Data.Gameplay.Construction.MachineData.From(data.Db, record)?.OutputValue ?? 1;
-        return new BuildingDetail(instance, [], bed.Owner == world.Player.Faction)
+        return new BuildingDetail(instance, [], bed.Owner == viewerFaction)
         {
-            Bed = new(record.ShownName(), town, Cost(world, bed, world.Player.Faction), healing),
+            Bed = new(record.ShownName(), town, Cost(world, bed, viewerFaction), healing),
         };
     }
 

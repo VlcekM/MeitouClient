@@ -1,0 +1,60 @@
+using Meitou.Simulation.Player;
+
+namespace Meitou.Simulation.Replication;
+
+/// <summary>
+/// What one publish holds that depends on one seat (<see cref="SnapshotBucket.Seat"/>, docs/replication.md "Snapshot members"): the seat's windows,
+/// sessions, held item and selection's panels, and only the characters its selection, inspection, pointer and open windows single out.
+/// </summary>
+public sealed class SeatPart
+{
+    /// <summary>
+    /// The seat.
+    /// </summary>
+    public PlayerSeat Seat { get; }
+
+    /// <summary>
+    /// A snapshot that carries the seat's world members (<see cref="WorldSnapshot.OpenLoot"/>, <see cref="WorldSnapshot.Held"/>,
+    /// <see cref="WorldSnapshot.Machines"/> and the other <see cref="SnapshotBucket.Seat"/> ones); its other members hold neutral values and are not
+    /// the seat's to send. Its <see cref="WorldSnapshot.Machines"/> is the whole list as the seat sees it: <see cref="ShownMachines"/> in place of
+    /// the neutral entries, the open container's machine last.
+    /// </summary>
+    public WorldSnapshot Views { get; }
+
+    /// <summary>
+    /// The characters the seat singles out: its selection, the inspected and pointed ones, the open loot's body, the windows pinned to a character
+    /// and the trade's held customer. Each is a copy of its public snapshot with the faction and seat members filled as the seat sees them; read
+    /// only the <see cref="SnapshotBucket.Seat"/> members from it. Every other character has the neutral seat members.
+    /// </summary>
+    public IReadOnlyList<CharacterSnapshot> Characters { get; }
+
+    /// <summary>
+    /// The sites of the machines whose storage the seat's windows show; their <see cref="WorldSnapshot.Machines"/> entries differ from the
+    /// neutral ones.
+    /// </summary>
+    public IReadOnlyList<string> ShownMachines { get; }
+
+    /// <summary>
+    /// The selection's first member that could knock someone out from behind, or <see cref="CharacterId.None"/>: the replica derives
+    /// <see cref="CharacterSnapshot.CanStealthKo"/> against it (<see cref="SnapshotDerive.CanStealthKo"/>).
+    /// </summary>
+    public CharacterId KoAttacker { get; }
+
+    /// <summary>
+    /// What the publish read of the seat for this part, kept for the full snapshots made from it.
+    /// </summary>
+    internal World.ViewerFacts Facts { get; init; }
+
+    /// <summary>
+    /// The seat's part of <paramref name="seat"/>.
+    /// </summary>
+    internal SeatPart(PlayerSeat seat, WorldSnapshot views, IReadOnlyList<CharacterSnapshot> characters, IReadOnlyList<string> shownMachines,
+        CharacterId koAttacker)
+    {
+        Seat = seat;
+        Views = views;
+        Characters = characters;
+        ShownMachines = shownMachines;
+        KoAttacker = koAttacker;
+    }
+}

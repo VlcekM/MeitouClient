@@ -29,6 +29,16 @@ public sealed partial class World
     IReadOnlyList<string>? _publishedShownMachines;
 
     /// <summary>
+    /// The machines' views of the last publish with no storage shown (a server's world only; <see cref="NeutralMachines"/>).
+    /// </summary>
+    IReadOnlyList<Production.MachineSnapshot>? _publicMachines;
+
+    /// <summary>
+    /// What the last publish hands out for replication (<see cref="PublishedParts"/>; null: not made yet for this publish).
+    /// </summary>
+    Replication.ReplicationParts? _publishedParts;
+
+    /// <summary>
     /// What marks the shown storages' items stolen for their owner (made at the first machine views).
     /// </summary>
     Production.StorageHolders? _storageHolders;
@@ -129,13 +139,57 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The machines' views for a publish, the shown machines' storages with their items (<see cref="PlayerState.ShownMachines"/>, remembered for
-    /// the paused publish), their items stolen marked for the storage's owner.
+    /// The machines' views for <paramref name="viewer"/>'s publish: the shown machines' storages with their items
+    /// (<see cref="PlayerState.ShownMachines"/>, remembered for the first player's paused publish), their items stolen marked for the storage's owner.
+    /// A server's world keeps the machines' view cache for the neutral views (<see cref="NeutralMachines"/>) and puts each viewer's shown storages
+    /// on top, as every seat of one publish shows different ones.
     /// </summary>
-    IReadOnlyList<Production.MachineSnapshot> MachineViews()
+    IReadOnlyList<Production.MachineSnapshot> MachineViews(PlayerState viewer)
     {
-        var shown = _publishedShownMachines = Player.ShownMachines;
-        return _production is null ? [] : Machines.Published(_production.Items, shown, _storageHolders ??= new(this));
+        var shown = viewer.ShownMachines;
+        if (viewer == Player) _publishedShownMachines = shown;
+        if (_production is null) return [];
+
+        var holders = _storageHolders ??= new(this);
+        if (Settings.Server is null) return Machines.Published(_production.Items, shown, holders);
+
+        return ShownMachines(_publicMachines = Machines.Published(_production.Items, [], holders), shown);
+    }
+
+    /// <summary>
+    /// The machines' views with no storage shown, the order of <see cref="Production.Machines.All"/> (<see cref="SnapshotBucket.Seat"/>'s neutral
+    /// value of <see cref="WorldSnapshot.Machines"/>): the last publish's on a server, built apart from the view cache otherwise.
+    /// </summary>
+    internal IReadOnlyList<Production.MachineSnapshot> NeutralMachines()
+    {
+        if (_production is null) return [];
+        if (_publicMachines is { } published && Settings.Server is not null) return published;
+
+        var holders = _storageHolders ??= new(this);
+        return [.. Machines.All.Select(m => Production.MachineSnapshot.Of(m, _production.Items, false, holders))];
+    }
+
+    /// <summary>
+    /// <paramref name="neutral"/> with the storages of the machines of the sites <paramref name="shown"/> filled in (built apart from the view
+    /// cache); the same list when none is shown.
+    /// </summary>
+    internal IReadOnlyList<Production.MachineSnapshot> ShownMachines(IReadOnlyList<Production.MachineSnapshot> neutral, IReadOnlyList<string> shown)
+    {
+        if (shown.Count == 0 || _production is null) return neutral;
+
+        var all = Machines.All;
+        var holders = _storageHolders ??= new(this);
+        Production.MachineSnapshot[]? views = null;
+
+        for (int i = 0; i < all.Count && i < neutral.Count; i++)
+        {
+            if (!shown.Contains(all[i].Site)) continue;
+
+            views ??= [.. neutral];
+            views[i] = Production.MachineSnapshot.Of(all[i], _production.Items, true, holders);
+        }
+
+        return views ?? neutral;
     }
 
     /// <summary>

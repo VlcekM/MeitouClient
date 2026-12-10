@@ -3,6 +3,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Simulation.Construction;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Towns;
 
@@ -55,7 +56,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The level towns with a player-owned building the town panel was last given (<see cref="OwnedTownsView"/>).
     /// </summary>
-    readonly OwnedTownViews _ownedTowns = new();
+    readonly List<OwnedTownViews> _ownedTowns = [];
     /// <summary>
     /// The machine the panel of the selected town building with no machine reads, by the building's key (<see cref="LevelMachine"/>); never in the
     /// world. Not saved.
@@ -148,12 +149,19 @@ public sealed partial class ProductionSystem
     /// totals, for the town panel (docs/game/ui-screens.md "Town panel"); negative <see cref="OutpostSnapshot.Number"/> (<c>-(site.Index + 1)</c>,
     /// the grid key). Empty when the player owns no town houses; the same list while unchanged.
     /// </summary>
-    public IReadOnlyList<OutpostSnapshot> OwnedTownsView(World world)
+    public IReadOnlyList<OutpostSnapshot> OwnedTownsView(World world) => OwnedTownsView(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <see cref="OwnedTownsView(World)"/> for the houses <paramref name="faction"/> owns.
+    /// </summary>
+    public IReadOnlyList<OutpostSnapshot> OwnedTownsView(World world, PlayerFaction faction)
     {
-        var owned = world.Fixtures.OwnedProperties(world.Player.Faction);
+        var owned = world.Fixtures.OwnedProperties(faction.Index);
         if (owned.Count == 0 || world.SystemOf<PopulationSystem>()?.Data is not { } data) return [];
 
-        return _ownedTowns.Of(world, data, owned, _townPower, site => UnframedPower(world, site));
+        while (_ownedTowns.Count <= faction.Ordinal) _ownedTowns.Add(new OwnedTownViews());
+
+        return _ownedTowns[faction.Ordinal].Of(world, data, owned, _townPower, site => UnframedPower(world, site));
     }
 
     /// <summary>

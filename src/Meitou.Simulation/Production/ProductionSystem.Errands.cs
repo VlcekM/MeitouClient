@@ -968,21 +968,31 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// Whether a building of <paramref name="owner"/> is the one <paramref name="by"/> works for (<see cref="Player.PlayerRoster.SideOwns"/>); with no
-    /// character, the first player's.
+    /// character, <paramref name="viewer"/>'s faction.
     /// </summary>
-    static bool Ours(World world, CharacterCold? by, int owner) =>
-        by is null ? owner == world.Player.Faction : world.Players.SideOwns(by, owner);
+    static bool Ours(World world, CharacterCold? by, int owner, int viewer) =>
+        by is null ? owner == viewer : world.Players.SideOwns(by, owner);
 
     /// <summary>
     /// A point lies in one of the player's complete buildings with doors (<see cref="EnclosedAt"/>): the context menu's Throw out of home.
     /// </summary>
-    public bool InPlayerBuilding(World world, Vector3 at) => EnclosedAt(world, at, null) is not null;
+    public bool InPlayerBuilding(World world, Vector3 at) => InPlayerBuilding(world, at, world.Player.Faction);
+
+    /// <summary>
+    /// <see cref="InPlayerBuilding(World, Vector3)"/> for the buildings of the faction <paramref name="faction"/> (a faction list place).
+    /// </summary>
+    public bool InPlayerBuilding(World world, Vector3 at, int faction) => EnclosedAt(world, at, null, faction) is not null;
 
     /// <summary>
     /// The complete building with doors whose footprint holds a point (the nearest by origin) that the faction <paramref name="by"/> works for
     /// owns (<see cref="Player.PlayerRoster.SideOwns"/>; null: the first player's, as the local view asks), or null.
     /// </summary>
-    BuildSite? EnclosedAt(World world, Vector3 at, CharacterCold? by)
+    BuildSite? EnclosedAt(World world, Vector3 at, CharacterCold? by) => EnclosedAt(world, at, by, world.Player.Faction);
+
+    /// <summary>
+    /// <see cref="EnclosedAt(World, Vector3, CharacterCold?)"/> with <paramref name="viewer"/> the faction a null <paramref name="by"/> stands for.
+    /// </summary>
+    BuildSite? EnclosedAt(World world, Vector3 at, CharacterCold? by, int viewer)
     {
         BuildSite? best = null;
         float bestGap = float.MaxValue;
@@ -991,14 +1001,36 @@ public sealed partial class ProductionSystem
         {
             var site = sites[i];
             float radius = Settings.Footprint?.Invoke(site.Record) ?? 0;
-            if (!site.Complete || !Ours(world, by, site.Owner) || radius <= 0) continue;
+            if (!site.Complete || !Ours(world, by, site.Owner, viewer) || radius <= 0) continue;
             float gap = Gap(site.Position, at);
-            if (gap > radius || gap >= bestGap || !world.Fixtures.OfBuilding(site.Id).Any(f => f.Kind == FixtureKind.Door)) continue;
+            if (gap > radius || gap >= bestGap || !HasDoor(world, site)) continue;
             (best, bestGap) = (site, gap);
         }
 
         return best;
     }
+
+    /// <summary>
+    /// Adds to <paramref name="owners"/> the owner of every complete building with doors whose footprint holds <paramref name="at"/>, once per such
+    /// building: the factions <see cref="InPlayerBuilding(World, Vector3, int)"/> is true for at that point, found in one pass over the buildings.
+    /// </summary>
+    public void BuildingOwnersAt(World world, Vector3 at, List<int> owners)
+    {
+        var sites = world.Buildings.All;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            var site = sites[i];
+            float radius = Settings.Footprint?.Invoke(site.Record) ?? 0;
+            if (!site.Complete || radius <= 0 || Gap(site.Position, at) > radius || !HasDoor(world, site)) continue;
+
+            owners.Add(site.Owner);
+        }
+    }
+
+    /// <summary>
+    /// Whether the building <paramref name="site"/> has a door fixture.
+    /// </summary>
+    static bool HasDoor(World world, BuildSite site) => world.Fixtures.OfBuilding(site.Id).Any(f => f.Kind == FixtureKind.Door);
 
     /// <summary>
     /// Where an intruder is put down (<c>Task_TakeIntruderOutside</c>, <b>Verified</b>: <c>FUN_140335480</c>): the point outside the building's first

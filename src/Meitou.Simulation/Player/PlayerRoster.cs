@@ -38,10 +38,16 @@ public sealed class PlayerRoster
     readonly List<(string PlayerId, PlayerFaction Faction)> _bindings = [];
 
     /// <summary>
+    /// The <see cref="PlayerState"/> of each seat, by <see cref="PlayerSeat.Id"/> (<see cref="ViewOf"/>); the first is <see cref="World.Player"/>.
+    /// </summary>
+    readonly List<PlayerState> _views;
+
+    /// <summary>
     /// The roster of <paramref name="first"/>'s seat and faction.
     /// </summary>
     internal PlayerRoster(PlayerState first)
     {
+        _views = [first];
         _seats = [first.Seat];
         _factions = [first.Seat.Faction];
         first.Seat.Faction.Roster = this;
@@ -61,6 +67,12 @@ public sealed class PlayerRoster
     /// The human factions, in the order they were added.
     /// </summary>
     public IReadOnlyList<PlayerFaction> Factions => _factions;
+
+    /// <summary>
+    /// The <see cref="PlayerState"/> over <paramref name="seat"/> and its faction, the one object per seat (seat 0's is <see cref="World.Player"/>):
+    /// what a publish for that seat reads instead of the world's player.
+    /// </summary>
+    public PlayerState ViewOf(PlayerSeat seat) => _views[seat.Id];
 
     /// <summary>
     /// How many seats play <paramref name="faction"/> (0 for a loaded clan no one has taken up again).
@@ -350,6 +362,7 @@ public sealed class PlayerRoster
     {
         var added = new PlayerSeat(_seats.Count, faction) { PlayerId = playerId };
         _seats.Add(added);
+        _views.Add(new PlayerState(added));
         if (playerId is not null) Bind(playerId, faction);
 
         return added;

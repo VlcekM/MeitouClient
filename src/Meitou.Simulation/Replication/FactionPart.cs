@@ -1,0 +1,61 @@
+using Meitou.Data.Gameplay;
+using Meitou.Simulation.Player;
+
+namespace Meitou.Simulation.Replication;
+
+/// <summary>
+/// What one publish holds that depends on a human faction only (<see cref="SnapshotBucket.Faction"/>, docs/replication.md "Snapshot members"):
+/// the faction's world views, the characters whose faction members differ from their neutral values, and the relation row the replica derives
+/// <see cref="CharacterSnapshot.HostileToPlayer"/> from. Made once per faction a publish, whatever the number of its seats.
+/// </summary>
+public sealed class FactionPart
+{
+    /// <summary>
+    /// The faction.
+    /// </summary>
+    public PlayerFaction Faction { get; }
+
+    /// <summary>
+    /// A snapshot that carries the faction's world members (<see cref="WorldSnapshot.Towns"/>, <see cref="WorldSnapshot.Research"/> and the other
+    /// <see cref="SnapshotBucket.Faction"/> ones); its other members hold neutral values and are not the faction's to send.
+    /// </summary>
+    public WorldSnapshot Views { get; }
+
+    /// <summary>
+    /// The characters whose <see cref="SnapshotBucket.Faction"/> members differ from their neutral values: a human character of the faction's shop
+    /// (<see cref="CharacterSnapshot.IsTrader"/>) and a sleeper or unconscious NPC in the faction's building
+    /// (<see cref="CharacterSnapshot.InPlayerBuilding"/>). Each is a copy of its public snapshot with the faction members filled; read only those
+    /// members from it.
+    /// </summary>
+    public IReadOnlyList<CharacterSnapshot> Characters { get; }
+
+    /// <summary>
+    /// Whether every faction is hostile to this one: the world has no relation table or the faction has no place in it.
+    /// </summary>
+    public bool HostileToAll { get; }
+
+    /// <summary>
+    /// Per faction list place, whether the faction's relation to it is hostile (<see cref="FactionRelations.IsHostile"/>): the row the replica
+    /// derives <see cref="CharacterSnapshot.HostileToPlayer"/> from (<see cref="HostileTo"/>). A place beyond the row is a faction the table does
+    /// not know, hostile.
+    /// </summary>
+    public IReadOnlyList<bool> HostileRow { get; }
+
+    /// <summary>
+    /// The faction part of <paramref name="faction"/>.
+    /// </summary>
+    internal FactionPart(PlayerFaction faction, WorldSnapshot views, IReadOnlyList<CharacterSnapshot> characters, FactionRelations? relations)
+    {
+        Faction = faction;
+        Views = views;
+        Characters = characters;
+        HostileToAll = relations is null || faction.Index < 0;
+        HostileRow = HostileToAll ? [] : [.. Enumerable.Range(0, relations!.Total).Select(f => relations.IsHostile(faction.Index, f))];
+    }
+
+    /// <summary>
+    /// Whether a character of faction place <paramref name="faction"/> is hostile to this faction's players, apart from fighting them
+    /// (<see cref="CharacterFacts.HostileToPlayer"/> by the row).
+    /// </summary>
+    public bool HostileTo(int faction) => HostileToAll || (uint)faction >= (uint)HostileRow.Count || HostileRow[faction];
+}
