@@ -164,7 +164,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         if (BailFor(world, pc) is not { } price || !table.TryResolveNext(payer, out int s)) return false;
         if (world.Players.OfOrFirst(table.Cold(s)).Money < price)
         {
-            world.Post(Loc.Tr("Not enough money: the bail is c.{1}.", price));
+            world.Post(world.Players.OfOrFirst(table.Cold(s)), Loc.Tr("Not enough money: the bail is c.{1}.", price));
             return false;
         }
         Bail(world, p, pc, cage, price, s);
@@ -185,7 +185,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         }
         if (BailFor(world, pc) is not { } price)
         {
-            world.Post("Nobody here takes bail.");
+            world.Post(seat.Faction, "Nobody here takes bail.");
             return;
         }
         int payer = -1;
@@ -204,12 +204,12 @@ public sealed partial class ArrestSystem : IOrderOwner
         }
         if (payer < 0)
         {
-            world.Post("Nobody is near enough to the jail to pay the bail.");
+            world.Post(seat.Faction, "Nobody is near enough to the jail to pay the bail.");
             return;
         }
         if (seat.Faction.Money < price)
         {
-            world.Post(Loc.Tr("Not enough money: the bail is c.{1}.", price));
+            world.Post(seat.Faction, Loc.Tr("Not enough money: the bail is c.{1}.", price));
             return;
         }
         Bail(world, p, pc, cage, price, payer);
@@ -235,7 +235,8 @@ public sealed partial class ArrestSystem : IOrderOwner
             CrimeSystem.ClearBounty(world, p, pc, ledger, entry, CrimeEndReason.Bailed,
                 cage.Site >= 0 ? CampaignTown.OfSite(cage.Site) : null);
         string payerName = world.ShownName(table.Cold(payer)!, ShownPlace.Notice);
-        world.Post(Loc.Tr("{1} paid a bail of c.{2} for {3}", payerName, price, world.ShownName(pc, ShownPlace.Notice)));
+        world.Post(world.Players.OfOrFirst(table.Cold(payer)),
+            Loc.Tr("{1} paid a bail of c.{2} for {3}", payerName, price, world.ShownName(pc, ShownPlace.Notice)));
         FixtureRegistry.ClearSlave(world, pc);   // bail frees a slave (FUN_1406ae170)
         pc.Freed = true;
         pc.Recognition = 0;
@@ -394,7 +395,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             if (FindCageFor(world, s, c, k) is not { } other)
             {
                 if (world.Players.Includes(c))
-                    world.Post(Loc.Tr("{1}: no free cage nearby", world.ShownName(c, ShownPlace.Notice)));
+                    world.PostAbout(c, Loc.Tr("{1}: no free cage nearby", world.ShownName(c, ShownPlace.Notice)));
                 return false;
             }
             k.Cage = other.Id;
@@ -412,7 +413,7 @@ public sealed partial class ArrestSystem : IOrderOwner
             if (!world.Fixtures.Imprison(world, k.Captive, cage, constants.PrisonTime))
             {
                 if (world.Players.Includes(c))
-                    world.Post(Loc.Tr("{1} could not put the captive in the cage", world.ShownName(c, ShownPlace.Notice)));
+                    world.PostAbout(c, Loc.Tr("{1} could not put the captive in the cage", world.ShownName(c, ShownPlace.Notice)));
                 return false;
             }
             Claim(world, s, k.Captive, cage);
@@ -453,7 +454,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
         claimer.Money += amount;
         entry.Claimed = true;
-        world.Post(Loc.Tr("Received c.{1} reward.", amount));
+        world.Post(claimer, Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, carrier, table.Next[carrier].Position);
         var claimant = table.IdOf(carrier);
         Note(world, ArrestEventKind.Claimed, claimant, captive, owner, amount);
@@ -503,7 +504,7 @@ public sealed partial class ArrestSystem : IOrderOwner
         int amount = bc.Medical is { Dead: true } ? entry.Amount / 2 : entry.Amount;
         world.Players.OfOrFirst(cc).Money += amount;
         entry.Claimed = true;
-        world.Post(Loc.Tr("Received c.{1} reward.", amount));
+        world.Post(world.Players.OfOrFirst(cc), Loc.Tr("Received c.{1} reward.", amount));
         world.EmitSound(SoundKind.BountyPaid, c, table.Next[c].Position);
         Note(world, ArrestEventKind.Claimed, carrier, cc.Carrying, booking, amount);
         world.BountyPaymentObservers.Report(world, carrier, cc.Carrying, sc.Faction, amount);

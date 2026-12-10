@@ -47,6 +47,23 @@ public sealed class SaveClans
     /// </summary>
     public List<SavePlatoon> Platoons { get; } = [];
 
+    /// <summary>
+    /// The player ids bound to a faction (the game data's player faction's id, or a clan's): a player who joins again with a known id is seated on
+    /// that faction as it stands.
+    /// </summary>
+    public List<SaveBinding> Bindings { get; } = [];
+
+    /// <summary>
+    /// The slaves a clan owns: the original's files cannot name the clan or its characters, so each owner is kept here by the slave's handle.
+    /// </summary>
+    public List<SaveClanSlave> SlaveOwners { get; } = [];
+
+    /// <summary>
+    /// What squads keep for a clan (the squad's entry for it and its TEMP_ALLY flag), by platoon record id; the player faction's is on the platoon's
+    /// own record.
+    /// </summary>
+    public List<SaveClanMemory> Memory { get; } = [];
+
     #endregion
 
     #region Files
@@ -167,6 +184,7 @@ public sealed class SaveClans
             foreach (var treaty in Treaties) WriteTreaty(w, treaty);
             w.WriteEndArray();
             WriteIds(w, "playerKnown", PlayerKnown);
+            ClanStateJson.WriteTop(w, this);
             w.WriteEndObject();
         }
 
@@ -192,6 +210,7 @@ public sealed class SaveClans
         w.WriteStartArray("factions");
         foreach (var row in clan.Rows) WriteRow(w, row);
         w.WriteEndArray();
+        ClanStateJson.WriteClan(w, clan);
         w.WriteEndObject();
     }
 
@@ -266,6 +285,7 @@ public sealed class SaveClans
                 if (ReadTreaty(item) is { } treaty) clans.Treaties.Add(treaty);
 
             clans.PlayerKnown.AddRange(Strings(root, "playerKnown"));
+            ClanStateJson.ReadTop(root, clans);
             return clans;
         }
         catch (JsonException)
@@ -297,6 +317,7 @@ public sealed class SaveClans
         foreach (var row in Items(item, "factions"))
             if (ReadRow(row) is { } read) clan.Rows.Add(read);
 
+        ClanStateJson.ReadClan(item, clan);
         return clan;
     }
 
@@ -325,7 +346,7 @@ public sealed class SaveClans
     /// <summary>
     /// The elements of the array property <paramref name="name"/> of an object (none when it has none).
     /// </summary>
-    static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
+    internal static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
         parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array
             ? array.EnumerateArray()
             : [];
@@ -333,13 +354,13 @@ public sealed class SaveClans
     /// <summary>
     /// The non-empty strings of the array property <paramref name="name"/>.
     /// </summary>
-    static IEnumerable<string> Strings(JsonElement parent, string name) =>
+    internal static IEnumerable<string> Strings(JsonElement parent, string name) =>
         Items(parent, name).Where(e => e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 }).Select(e => e.GetString()!);
 
     /// <summary>
     /// The string property <paramref name="name"/> of an object; null when it is not there or not a string.
     /// </summary>
-    static string? Text(JsonElement parent, string name) =>
+    internal static string? Text(JsonElement parent, string name) =>
         parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String
             ? e.GetString()
             : null;
@@ -347,7 +368,7 @@ public sealed class SaveClans
     /// <summary>
     /// The whole number property <paramref name="name"/> of an object that fits an int; null for anything else.
     /// </summary>
-    static int? Int(JsonElement parent, string name) =>
+    internal static int? Int(JsonElement parent, string name) =>
         parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out int v)
             ? v
             : null;
@@ -355,13 +376,13 @@ public sealed class SaveClans
     /// <summary>
     /// The whole number property <paramref name="name"/> of an object that fits a long (0 when it is not there).
     /// </summary>
-    static long Long(JsonElement parent, string name) =>
+    internal static long Long(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long v) ? v : 0;
 
     /// <summary>
     /// The number property <paramref name="name"/> of an object as a float (0 when it is not there).
     /// </summary>
-    static float Float(JsonElement parent, string name) =>
+    internal static float Float(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetSingle(out float v) ? v : 0;
 
     #endregion
@@ -417,6 +438,41 @@ public sealed class SaveClan
     /// The clan's row for each game data faction: their view of it, its war flag, and its global trust and rank with them.
     /// </summary>
     public List<SaveClanRow> Rows { get; } = [];
+
+    /// <summary>
+    /// The clan's research; null: none.
+    /// </summary>
+    public SaveClanResearch? Research { get; set; }
+
+    /// <summary>
+    /// The formation of the clan's squads (<c>SquadFormation</c>); null: the default.
+    /// </summary>
+    public int? Formation { get; set; }
+
+    /// <summary>
+    /// The camps and nests the clan knows.
+    /// </summary>
+    public List<SaveClanCamp> Camps { get; } = [];
+
+    /// <summary>
+    /// The outposts of the clan.
+    /// </summary>
+    public List<SaveClanOutpost> Outposts { get; } = [];
+
+    /// <summary>
+    /// The buildings the clan built.
+    /// </summary>
+    public List<SaveClanSite> Sites { get; } = [];
+
+    /// <summary>
+    /// The level buildings the clan owns.
+    /// </summary>
+    public List<SaveClanProperty> Properties { get; } = [];
+
+    /// <summary>
+    /// The clan's claimed rocks and their machines, as the rock machine keys (<c>RockMachineSave</c>); null: none.
+    /// </summary>
+    public SaveKeys? Rocks { get; set; }
 }
 
 /// <summary>

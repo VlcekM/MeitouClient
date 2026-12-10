@@ -1,4 +1,5 @@
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
 
 namespace Meitou.Simulation.Production;
@@ -49,7 +50,7 @@ public sealed partial class ProductionSystem
     /// unlocked (<c>FUN_1402bbd20</c> -> <c>FUN_1402ca390</c> over <c>FUN_14082f1b0</c>, <b>Verified</b> by disassembly), so a record no research enables
     /// (the Thief Arm and the Stable Arm, #1338) is never made.
     /// </summary>
-    static bool Unlocked(World world, CraftKind kind, string id) => world.Research.UnlockedCrafts.Contains((kind, id));
+    static bool Unlocked(ResearchState research, CraftKind kind, string id) => research.UnlockedCrafts.Contains((kind, id));
 
     /// <summary>
     /// Whether the player can queue an option now: its record (and a weapon's model) unlocked, and its level within the bench's tech level. A
@@ -57,15 +58,20 @@ public sealed partial class ProductionSystem
     /// and MATERIAL_SPECS_WEAPON records its <c>weapon crafts</c> hold (<c>FUN_1402bbd20</c> over <c>FUN_14082f1b0</c>, <b>Verified</b>), so a
     /// model no research enables (Edge Type 2 and 3) is never made to order (#1227).
     /// </summary>
-    public bool CanCraft(World world, CraftBench bench, CraftOption option) =>
-        (option.Kind == CraftKind.Weapon ? Researched(world, option.Item) : Unlocked(world, option.Kind, option.Item))
-            && (option.Model is null || Researched(world, option.Model))
+    public bool CanCraft(World world, CraftBench bench, CraftOption option) => CanCraft(world.Research, bench, option);
+
+    /// <summary>
+    /// <see cref="CanCraft(World, CraftBench, CraftOption)"/> by the research <paramref name="research"/>.
+    /// </summary>
+    public bool CanCraft(ResearchState research, CraftBench bench, CraftOption option) =>
+        (option.Kind == CraftKind.Weapon ? Researched(research, option.Item) : Unlocked(research, option.Kind, option.Item))
+            && (option.Model is null || Researched(research, option.Model))
             && option.Level <= bench.TechLevel;
 
     /// <summary>
     /// Whether a finished research has enabled the weapon type or model <paramref name="id"/>.
     /// </summary>
-    static bool Researched(World world, string id) => world.Research.UnlockedCrafts.Contains((CraftKind.Weapon, id));
+    static bool Researched(ResearchState research, string id) => research.UnlockedCrafts.Contains((CraftKind.Weapon, id));
 
     /// <summary>
     /// Whether some research could enable the option: its record (a weapon's type and model each) is in a research's enable lists. The original's
@@ -81,13 +87,19 @@ public sealed partial class ProductionSystem
     CraftRecipe RecipeOf(Machine m, CraftOption option) => m.Data.Craft!.Recipe(_db, _constants, option, m.Data.Inputs);
 
     /// <summary>
+    /// The research of the human faction that owns the machine's building, the first's for a machine of none: what its crafts are unlocked by.
+    /// </summary>
+    ResearchState BenchOwnerResearch(World world, Machine m) => world.Players.ResearchOf(Site(world, m.Site)?.Owner ?? -1);
+
+    /// <summary>
     /// Queues a craft (its count, up to <see cref="MaxCraftQueue"/>) when the bench offers it and the player can craft it, and binds the sections to
     /// the first job.
     /// </summary>
     void QueueCraft(World world, QueueCraft order)
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state, Data.Craft: { } bench } m) return;
-        if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(world, bench, option)) return;
+        var research = BenchOwnerResearch(world, m);
+        if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(research, bench, option)) return;
         for (int i = 0; i < Math.Max(1, order.Count) && state.Queue.Count < MaxCraftQueue; i++) state.Queue.Add(new CraftJob(RecipeOf(m, option)));
         state.QueueRevision++;
         Bind(world, m, state, state.Queue[0]);
@@ -527,7 +539,7 @@ public sealed partial class ProductionSystem
             .ThenByDescending(o => o.Kind == CraftKind.Weapon ? o.Level : 0)
             .Select(o => OptionView(world, m, bench, o) with
             {
-                Listed = Unlocked(world, o.Kind, o.Item) && (o.Model is null || listed.Contains(o.Model)),
+                Listed = Unlocked(world.Research, o.Kind, o.Item) && (o.Model is null || listed.Contains(o.Model)),
             })];
     }
 
@@ -540,7 +552,7 @@ public sealed partial class ProductionSystem
     HashSet<string> ListedModels(World world, CraftBench bench)
     {
         var unlocked = bench.Options
-            .Where(o => o.Kind == CraftKind.Weapon && o.Model is not null && Researched(world, o.Model))
+            .Where(o => o.Kind == CraftKind.Weapon && o.Model is not null && Researched(world.Research, o.Model))
             .DistinctBy(o => o.Model)
             .ToList();
         var listed = unlocked
@@ -559,7 +571,7 @@ public sealed partial class ProductionSystem
     {
         var recipe = RecipeOf(m, option);
         var inputs = recipe.Inputs.Select(i => (ShownItemName(i.Item), i.PerItem)).ToArray();
-        bool can = CanCraft(world, bench, option);
+        bool can = CanCraft(world.Research, bench, option);
         var view = new CraftOptionView(option.Key, recipe.ShownName(_db), option.Kind, option.Level, recipe.Hours, inputs, can)
         {
             Product = Product(option) is { } made ? InventoryItemView.Of(0, made) : null,

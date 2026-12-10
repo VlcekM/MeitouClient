@@ -1,6 +1,7 @@
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Population;
@@ -88,6 +89,33 @@ public sealed class PlayerFaction
     /// looting"): off, NPCs loot none of the player's downed living characters. Not hashed: it changes only with a load.
     /// </summary>
     public bool BanditsLoot { get; set; } = true;
+
+    #endregion
+
+    #region Research and messages
+
+    /// <summary>
+    /// The faction's research: finished, queued and paid (docs/simulation.md "Players"). Each human faction has its own; a research bench works
+    /// for its owner's, and <see cref="World.Research"/> is the first faction's.
+    /// </summary>
+    public ResearchState Research { get; } = new();
+
+    /// <summary>
+    /// The faction's messages (<see cref="World.Post(PlayerFaction, string)"/>), taken by the host that shows them.
+    /// </summary>
+    internal FactionMessages Messages { get; } = new();
+
+    /// <summary>
+    /// The formation of a clan's squads (<c>SquadFormation</c>); null: not set (random). The game data's factions' formations are
+    /// <see cref="World.FactionFormations"/>', which has no entry for a clan; saved in the clans' sidecar.
+    /// </summary>
+    public int? Formation { get; set; }
+
+    /// <summary>
+    /// The faction's position in <see cref="PlayerRoster.Factions"/> (0 for the first): what the per-faction tables of the simulation are keyed by,
+    /// stable for a game, where <see cref="Index"/> is the world's faction list place.
+    /// </summary>
+    public int Ordinal { get; internal set; }
 
     #endregion
 

@@ -1665,7 +1665,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         Deeds?.Caged(world, g, b);
         Arrests?.Claim(world, g, d.Body, cage);
         if (table.Cold(b) is { IsPlayer: true } body)
-            world.Post($"{world.ShownName(body, ShownPlace.Notice)} has been locked in a cage by {World.ShownName(data.FactionRecord(d.Faction))}");
+            world.PostAbout(body,
+                $"{world.ShownName(body, ShownPlace.Notice)} has been locked in a cage by {World.ShownName(data.FactionRecord(d.Faction))}");
         return End(world, d);
     }
 

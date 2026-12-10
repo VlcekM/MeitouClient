@@ -508,7 +508,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
         if (InLockedCage(world, table.Cold(body)!))
         {
-            world.Post(Loc.Tr("The cage is locked."));
+            world.Post(order, Loc.Tr("The cage is locked."));
             return;
         }
 
@@ -1459,8 +1459,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             string report = left > 0
                 ? $"{looter} took {taken} items from {body}; {left} did not fit"
                 : $"{looter} took {taken} items from {body}";
-            world.Post(report);
-            if (seen) world.Post($"{looter} was seen looting {body}");
+            world.PostAbout(cold, report);
+            if (seen) world.PostAbout(cold, $"{looter} was seen looting {body}");
         }
         End(world, i);
     }
@@ -1600,7 +1600,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (item.LockedOn)
         {
             if (cold.IsPlayer)
-                world.Post("This item is locked in place and cannot be removed. "
+                world.Post(seat.Faction, "This item is locked in place and cannot be removed. "
                     + "You can try to pick the lock, find a saw, or use brute strength.");
             return;
         }
@@ -1628,7 +1628,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stays keeps its mark
         if (moved == 0)
         {
-            if (cold.IsPlayer) world.Post($"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            if (cold.IsPlayer) world.Post(seat.Faction, $"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
             return;
         }
         Crime.GoodsTakenObservers.Report(world, table.IdOf(i), victim.Faction, table.IdOf(t), "", record, moved, caught: false);
@@ -1660,7 +1660,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         }
 
         if (npcOwner) Crimes?.PendPickpocket(world, looter, body, kind);
-        if (receiver.IsPlayer) world.Post($"{world.ShownName(receiver, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+        if (receiver.IsPlayer) world.PostAbout(receiver, $"{world.ShownName(receiver, ShownPlace.Notice)} has no room for {item.ShownName()}.");
         return true;
     }
 
@@ -1712,7 +1712,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             {
                 string looterName = world.ShownName(table.Cold(looter)!, ShownPlace.Notice);
                 string bodyName = world.ShownName(table.Cold(body)!, ShownPlace.Notice);
-                world.Post($"{looterName} was seen looting {bodyName}");
+                world.Post(seat.Faction, $"{looterName} was seen looting {bodyName}");
             }
             _seenLoot[seat.Id] = seat.OpenLoot;
         }
@@ -1738,7 +1738,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         {
             medical.Butcher();
             DeathObservers.Report(world, t, world.Characters.IdOf(i), DeathSite.Butchered);
-            world.Post($"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+            world.Post(seat.Faction, $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
         }
         Seen(world, seat, i, t, 0);
     }
@@ -1766,7 +1766,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         medical.Butcher();
         DeathObservers.Report(world, body, table.IdOf(looter), DeathSite.Butchered);
         if (table.Cold(looter)!.IsPlayer || victim.IsPlayer)
-            world.Post($"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+            world.PostAbout(world.Players.Includes(table.Cold(looter)) ? table.Cold(looter) : victim,
+                $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
     }
 
     /// <summary>

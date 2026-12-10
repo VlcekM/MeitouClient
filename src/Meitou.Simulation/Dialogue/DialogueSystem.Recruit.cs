@@ -32,7 +32,7 @@ public sealed partial class DialogueSystem
         var faction = world.Players.OfOrFirst(tc);
         if (SquadManagement.CappedHeads(world, faction) >= _data.Bodies.MaxFactionSize)
         {
-            world.Post("It looks like your squad is a little full.");
+            world.Post(faction, "It looks like your squad is a little full.");
             c.Ended = true;
             return false;
         }

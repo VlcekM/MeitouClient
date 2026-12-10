@@ -323,7 +323,7 @@ public static class SquadManagement
     {
         if (LedSquads(world, faction).Count >= data.Bodies.MaxSquads)
         {
-            world.Post("Maximum number of squads reached.");
+            world.Post(faction, "Maximum number of squads reached.");
             return;
         }
 
@@ -351,18 +351,18 @@ public static class SquadManagement
 
         if (doomed.Members.Count > 0)
         {
-            world.Post("The squad needs to be empty before it can be removed.");
+            world.Post(faction, "The squad needs to be empty before it can be removed.");
             return;
         }
         if (LedSquads(world, faction).Count == 1)
         {
-            world.Post("You must have at least one squad.");
+            world.Post(faction, "You must have at least one squad.");
             return;
         }
 
         // A shop a code mod gave it leaves its goods on the ground where it was made (it has no members); a purse goes to the faction's money.
         if (Trading.TradeSystem.GiveBack(world, doomed) is > 0 and var dropped)
-            world.Post(Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));
+            world.Post(faction, Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));
         EndPurse(world, doomed);
         world.Squads.Remove(doomed.Id);
         world.SystemOf<PopulationSystem>()?.ForgetSquad(doomed.Id);
@@ -586,7 +586,7 @@ public static class SquadManagement
                 dead.Members.Add(id);
                 cold.SquadId = dead.Id;
                 moved = true;
-                world.Post(DeathMessage(cold, world.ShownName(cold, ShownPlace.Notice)));
+                world.Post(faction, DeathMessage(cold, world.ShownName(cold, ShownPlace.Notice)));
             }
             if (moved) Relead(table, squad);
         }
@@ -786,7 +786,7 @@ public static class SquadManagement
         if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) return;
         if (FactionHeads(world, player) <= 1)
         {
-            world.Post("Cannot dismiss the only remaining character in the faction.");
+            world.Post(player, "Cannot dismiss the only remaining character in the faction.");
             return;
         }
         int faction = data.FactionIndex(DismissFaction);

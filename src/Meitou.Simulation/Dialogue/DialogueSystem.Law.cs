@@ -52,7 +52,7 @@ public sealed partial class DialogueSystem
             c.Choices.Add((null, name + cost, ShownText.Any ? world.ShownName(prisoner, ShownPlace.Dialogue) + cost : null));
         }
         c.Choices.Add((null, LeaveChoice, null));
-        if (offers.Count == 0) world.Post(Loc.Tr("Nobody here to bail out."));
+        if (offers.Count == 0) world.PostAbout(Cold(world, b.Player), Loc.Tr("Nobody here to bail out."));
         _bailList = [.. offers.Select(o => o.Prisoner)];
         _opens[c.Seat] = c;
     }

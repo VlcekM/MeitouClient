@@ -212,7 +212,7 @@ sealed class HeldItems(PopulationData? data)
             return;
         if (item.LockedOn)
         {
-            world.Post(LockedText);
+            world.Post(seat.Faction, LockedText);
             return;
         }
         if (InventoryCommands.LimbSlotOf(item.Section) is >= 0 and var limb)
@@ -280,7 +280,7 @@ sealed class HeldItems(PopulationData? data)
         if (!Matches(item, t) || !ContainerSections.Reached(world, spot, lift.Actor)) return;
         if (ContainerSections.TakeRefusal(world, spot, item!, lift.Actor) is { } refusal)
         {
-            if (refusal.Length > 0) world.Post(refusal);
+            if (refusal.Length > 0) world.Post(seat.Faction, refusal);
             return;
         }
 
@@ -403,7 +403,7 @@ sealed class HeldItems(PopulationData? data)
         }
         if (Refusal(world, held, target) is { } refusal)
         {
-            if (refusal.Length > 0) world.Post(refusal);
+            if (refusal.Length > 0) world.Post(seat.Faction, refusal);
             ReturnHeldItem(world, seat);
             return;
         }
@@ -430,13 +430,13 @@ sealed class HeldItems(PopulationData? data)
         if (under is [var kept] && target.Mod is { } spot && ContainerSections.TakeRefusal(world, spot, kept, held.Actor) is { } keeps)
         {
             // The item under it would come out in a swap: its section's mods keep it in.
-            if (keeps.Length > 0) world.Post(keeps);
+            if (keeps.Length > 0) world.Post(seat.Faction, keeps);
             ReturnHeldItem(world, seat);
             return;
         }
         if (under is [{ LockedOn: true }])
         {
-            world.Post("Item is locked in place.");
+            world.Post(seat.Faction, "Item is locked in place.");
             ReturnHeldItem(world, seat);
             return;
         }
@@ -645,14 +645,14 @@ sealed class HeldItems(PopulationData? data)
         if (!p.Buy && !p.Sell) return units;
         if (item.Contents is { Items.Count: > 0 })
         {
-            world.Post(Trading.TradeSystem.BagNotEmpty);
+            world.Post(p.Seat.Faction, Trading.TradeSystem.BagNotEmpty);
             return 0;
         }
         if (p.Sell && p.Trade!.CaughtSelling(world, p.Seat, item)) return 0;
         int k = p.Trade!.AffordHeld(world, p.Seat, item, units, p.Sell);
         if (all && k is > 0 && k < units)
         {
-            world.Post(p.Sell ? "The shopkeeper can't afford that." : "You can't afford that.");
+            world.Post(p.Seat.Faction, p.Sell ? "The shopkeeper can't afford that." : "You can't afford that.");
             return 0;
         }
         return k;
@@ -837,7 +837,7 @@ sealed class HeldItems(PopulationData? data)
         }
         if (!m.Inputs[k].Takes(item.Record))
         {
-            world.Post("Invalid container type.");
+            world.Post(seat.Faction, "Invalid container type.");
             ReturnHeldItem(world, seat);
             return;
         }
@@ -897,7 +897,7 @@ sealed class HeldItems(PopulationData? data)
         if (!all && item.Quantity == before)
         {
             (item.Death, item.Mark) = (death, mark);
-            world.Post("No room for that item.");
+            world.Post(seat.Faction, "No room for that item.");
             ReturnHeldItem(world, seat);
             return;
         }
@@ -924,7 +924,7 @@ sealed class HeldItems(PopulationData? data)
         float reach = HeldItemTheft.FromPlayerWindow(world, seat, held) ? GiveRange : StealRange;
         if (Vector2.Distance(new(from.X, from.Z), new(at.X, at.Z)) <= reach) return true;
 
-        world.Post("Out of trading range.");
+        world.Post(seat.Faction, "Out of trading range.");
         return false;
     }
 

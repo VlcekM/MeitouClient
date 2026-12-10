@@ -37,7 +37,7 @@ static class ItemMoveReach
         float reach = flagged ? ContainerAccess.TradingRange : Range;
         if (Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= reach) return true;
 
-        world.Post("Out of trading range.");
+        world.Post(world.Players.OfOrFirst(table.Cold(source)), "Out of trading range.");
         return false;
     }
 

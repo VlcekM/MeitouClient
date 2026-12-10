@@ -107,7 +107,7 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// The research upgrade of the machine's building: the player's only (<c>FUN_14082ec70</c>).
     /// </summary>
-    BuildingUpgrade UpgradeOf(World world, Machine m) => world.Research.Upgrade(world, m.Data.Id, Site(world, m.Site)?.Owner ?? -1);
+    BuildingUpgrade UpgradeOf(World world, Machine m) => world.Players.UpgradeOf(m.Data.Id, Site(world, m.Site)?.Owner ?? -1);
 
     /// <summary>
     /// A generator's rated output: the data's plus the research increase.

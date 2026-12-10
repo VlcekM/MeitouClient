@@ -119,7 +119,7 @@ static class ContainerSections
         var (at, box) = (table.Next[slot].Position, spot.Fixture.Position);
         if (Vector2.Distance(new(at.X, at.Z), new(box.X, box.Z)) <= ContainerAccess.TradingRange) return true;
 
-        world.Post("Out of trading range.");
+        world.PostAbout(table.Cold(slot), "Out of trading range.");
         return false;
     }
 

@@ -91,10 +91,11 @@ public sealed partial class ProductionSystem
     int _rebuiltSeen;
 
     /// <summary>
-    /// The research contributions the town and outpost workers made this tick (<see cref="TownOperate"/>), which the player's operators continue
-    /// (<c>FUN_140836b70</c>'s falloff counts every bench worked in the tick; serial).
+    /// The research contributions made this tick to each human faction's research (by <see cref="PlayerFaction.Ordinal"/>): the town and outpost
+    /// workers' first (<see cref="TownOperate"/>), which the players' operators continue (<c>FUN_140836b70</c>'s falloff counts every bench worked in
+    /// the tick; serial). Each faction has its own count, as it has its own research.
     /// </summary>
-    int _townResearch;
+    int[] _researchWork = [];
 
     /// <summary>
     /// What a town machine just made takes from the loaded save: its building's production keys and items (set by the save loader,
@@ -580,7 +581,7 @@ public sealed partial class ProductionSystem
     void TownWorkers(World world, float dt)
     {
         var table = world.Characters;
-        _townResearch = 0;
+        ClearResearchWork(world);
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Next[i].Alive
@@ -615,7 +616,7 @@ public sealed partial class ProductionSystem
     /// One worker's frame at a town machine, rows 87 and 221 alike (<c>Task_OperateMachine</c>'s update reads no row, <c>FUN_14035bc90</c>,
     /// <b>Verified</b>): the building's work step at the worker's skill (<see cref="WorkStep"/>, as the player's operator) and the operating XP. A
     /// research bench's work counts only for a player-owned one (<c>FUN_14029b8d0</c>), so only at an outpost, where it adds to the tick's
-    /// contributions (<see cref="_townResearch"/>); a crafting bench's only for a queued craft (<c>FUN_1402b5a40</c>). A crafting bench does not
+    /// contributions (<see cref="_researchWork"/>); a crafting bench's only for a queued craft (<c>FUN_1402b5a40</c>). A crafting bench does not
     /// refuse its operator: its <c>dontNeedWorkRightNow</c> (slot <c>0x4e8</c>) is a constant 0 (<c>FUN_1402ab3c0</c>). At a training dummy
     /// (function 7) the operating XP is skipped and the work step is the dummy's training (<see cref="TrainingXp"/>).
     /// </summary>
@@ -623,7 +624,7 @@ public sealed partial class ProductionSystem
     {
         // tryOperate (slot 0x4f8, FUN_1400f8030) refuses while the building needs no work (dontNeedWorkRightNow, slot 0x4e8): the player's research
         // bench with no current research, or a growing watered farm.
-        if (m.Data.IsResearch && CanResearch(world, m) && world.Research.Queue.Count == 0 || FarmNeedsNoWork(m)) return;
+        if (m.Data.IsResearch && BenchResearch(world, m) is { Queue.Count: 0 } || FarmNeedsNoWork(m)) return;
 
         if (m.Data.IsTraining)
         {
@@ -634,7 +635,7 @@ public sealed partial class ProductionSystem
         }
 
         m.Operators++;
-        cold.Operating = WorkStep(world, slot, cold, m, dt, ref _townResearch);
+        cold.Operating = WorkStep(world, slot, cold, m, dt, _researchWork);
         if (m.Farm is null || cold.Operating) OperatingXp(world, cold, m.Data.Stat, dt);
     }
 

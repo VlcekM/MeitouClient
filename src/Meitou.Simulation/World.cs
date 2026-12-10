@@ -194,10 +194,6 @@ public sealed partial class World : IDisposable
     /// </summary>
     readonly List<SimCommand> _deferred = [];
     /// <summary>
-    /// The messages posted since the host last took them (<see cref="TakeMessages"/>).
-    /// </summary>
-    readonly List<string> _messages = [];
-    /// <summary>
     /// The dialogue lines said since the host last took them (<see cref="TakeSaid"/>).
     /// </summary>
     readonly List<SaidLine> _said = [];
@@ -972,9 +968,10 @@ public sealed partial class World : IDisposable
     /// </summary>
     public IReadOnlyCollection<Meitou.Data.World.ZoneCoordinate>? LoadedZones { get; set; }
     /// <summary>
-    /// The player's research: finished, queued, paid (docs/simulation.md "Production"); hashed once it changed in play.
+    /// The first human faction's research: finished, queued, paid (docs/simulation.md "Production"); hashed once it changed in play. Each human
+    /// faction has its own (<see cref="PlayerFaction.Research"/>); this is the one a single player's game has.
     /// </summary>
-    public Construction.ResearchState Research { get; } = new();
+    public Construction.ResearchState Research => Players.Factions[0].Research;
     /// <summary>
     /// The machines of the player's complete buildings: recipe slots, storage, farms (docs/simulation.md "Production").
     /// </summary>
@@ -1653,11 +1650,53 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
-    /// Posts a message for the player (a relation crossing a threshold...); serial phases only. The host shows them.
+    /// Posts a message for the first human faction, the player's (a relation crossing a threshold...); serial phases only. The host shows them.
     /// </summary>
-    public void Post(string message)
+    public void Post(string message) => Players.Factions[0].Messages.Post(message);
+
+    /// <summary>
+    /// Posts a message for the human faction <paramref name="faction"/> only; serial phases only.
+    /// </summary>
+    public void Post(PlayerFaction faction, string message) => faction.Messages.Post(message);
+
+    /// <summary>
+    /// Posts a message to every human faction (a world event); serial phases only.
+    /// </summary>
+    public void PostAll(string message)
     {
-        lock (_messages) _messages.Add(message);
+        foreach (var faction in Players.Factions)
+        {
+            faction.Messages.Post(message);
+        }
+    }
+
+    /// <summary>
+    /// Posts a message about the world's faction <paramref name="faction"/> (a position in the faction list): to that faction when a human one plays
+    /// it, else to every human faction (an event of the world); serial phases only.
+    /// </summary>
+    public void PostAbout(int faction, string message)
+    {
+        if (Players.Of(faction) is { } played) played.Messages.Post(message);
+        else PostAll(message);
+    }
+
+    /// <summary>
+    /// Posts a message about the character <paramref name="c"/>: to its human faction (<see cref="PlayerRoster.OfCharacter"/>), else to every human
+    /// faction (an event of the world); serial phases only.
+    /// </summary>
+    public void PostAbout(CharacterCold? c, string message)
+    {
+        if (Players.OfCharacter(c) is { } played) played.Messages.Post(message);
+        else PostAll(message);
+    }
+
+    /// <summary>
+    /// Posts a message to the faction of the seat that gave <paramref name="command"/> (an order refused...): none for a seat not at the world;
+    /// serial phases only.
+    /// </summary>
+    public void Post(SimCommand command, string message)
+    {
+        if (Players.SeatOf(command) is { } seat) seat.Faction.Messages.Post(message);
     }
 
     /// <summary>
@@ -1670,19 +1709,14 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
-    /// Takes the messages posted since the last call (the host, between ticks).
+    /// Takes the messages posted to the first human faction since the last call (the host, between ticks).
     /// </summary>
-    public IReadOnlyList<string> TakeMessages()
-    {
-        lock (_messages)
-        {
-            if (_messages.Count == 0) return [];
+    public IReadOnlyList<string> TakeMessages() => Players.Factions[0].Messages.Take();
 
-            string[] all = [.. _messages];
-            _messages.Clear();
-            return all;
-        }
-    }
+    /// <summary>
+    /// Takes the messages posted to <paramref name="faction"/> since the last call (the host that shows that faction's, between ticks).
+    /// </summary>
+    public IReadOnlyList<string> TakeMessages(PlayerFaction faction) => faction.Messages.Take();
 
     /// <summary>
     /// A dialogue line for the Overview's DIALOGUE log (<c>ManagementScreen::addMessage</c>, docs/game/ui-screens.md "Dialogue log"), said by
@@ -1860,8 +1894,8 @@ public sealed partial class World : IDisposable
         // only once the player has a working building
         ("machines", static (World w, ref StateHasher h) => { if (w.Machines.Count > 0) w.Machines.Hash(ref h); }),
 
-        // only once research changed in play
-        ("research", static (World w, ref StateHasher h) => { if (w.Research.Changed) w.Research.Hash(ref h); }),
+        // only once research changed in play (the first faction's as always, then another faction's after it)
+        ("research", static (World w, ref StateHasher h) => w.Players.HashResearch(ref h)),
 
         // only once a mod asked for a character id or a save held some
         ("lasting ids", static (World w, ref StateHasher h) => { if (w.LastingIds.Any) w.LastingIds.Hash(ref h); }),

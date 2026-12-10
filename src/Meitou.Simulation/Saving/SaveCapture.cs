@@ -180,13 +180,13 @@ public static partial class SaveCapture
             game.LastingIds = world.LastingIds.Write(game, s_memoryPass?.ColdHandles ?? []);
             game.TerrainPatches = world.Terrain.Write();
             game.MapPatches = world.Maps.Write();
-            WriteMemories(game, ClanSave.ClanIds(data));
+            var clanExtras = WriteMemories(game, data, ClanSave.ClanIds(data));
 
             // Last, as the variables keep their data string ids, whose numbers no later record may count from.
             VariableSave.Write(game, world, data.Db);
 
             // After every writer has run: the clans' platoons leave the original's files.
-            ClanSave.Capture(game, world, data);
+            ClanSave.Capture(game, world, data, clanExtras);
             return game;
         }
         finally
@@ -393,6 +393,11 @@ public static partial class SaveCapture
         /// </summary>
         public readonly List<(int Master, CharacterCold Slave)> Slaves = [];
         /// <summary>
+        /// The slaves written whose owner faction is a clan, with the owner character (none: unknown): the original's files cannot name either,
+        /// so the clans' sidecar keeps them (<see cref="ClanCaptureExtras.SlaveOwners"/>).
+        /// </summary>
+        public readonly List<(CharacterCold Slave, CharacterId Owner)> ClanSlaves = [];
+        /// <summary>
         /// The handle each character written got, by its cold state (a stored member has no id).
         /// </summary>
         public readonly Dictionary<CharacterCold, Hand> ColdHandles = new(ReferenceEqualityComparer.Instance);
@@ -500,14 +505,21 @@ public static partial class SaveCapture
     /// Writes what the capture held back once every character has a handle: the squads' memories, the carry links, the slaves' owners, the orders'
     /// targets and the items' owners.
     /// </summary>
-    static void WriteMemories(SaveGame game, IReadOnlySet<string> clanIds)
+    static ClanCaptureExtras WriteMemories(SaveGame game, PopulationData population, IReadOnlySet<string> clanIds)
     {
-        if (s_memoryPass is not { } pass) return;
+        var extras = new ClanCaptureExtras();
+        if (s_memoryPass is not { } pass) return extras;
 
         s_memoryPass = null;
         var sides = new ClanSides(game, clanIds);
         foreach (var (record, data) in pass.Targets)
+        {
             MemorySave.Write(record, data, id => pass.Handles.TryGetValue(id, out var hand) ? sides.Visible(record, hand) : null);
+            extras.NoteMemory(record, data);
+        }
+
+        extras.NoteWritten(pass.ColdHandles.Values);
+        extras.NoteSlaves(pass.ClanSlaves, pass.ColdHandles, pass.Handles, population);
 
         // The carry links (FUN_1406280a0 writes the partner's handle under `carrying`, the null one when it is not saved).
         foreach (var (state, partner) in pass.Carries)
@@ -541,6 +553,8 @@ public static partial class SaveCapture
 
             if (sides.Visible(record, owner) is { } own) own.Write(record, "ownedby");
         }
+
+        return extras;
     }
 
     /// <summary>
@@ -1229,6 +1243,8 @@ public static partial class SaveCapture
         CrimeSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
+        if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))
+            s_memoryPass?.ClanSlaves.Add((cold, Kidnap.ObedientSlave.OwnerOf(world, cold) ?? CharacterId.None));
         if (cold is { SlaveState: 1, SlaveMaster: >= 0 }) s_memoryPass?.Slaves.Add((cold.SlaveMaster, cold));
         DialogueSave.Write(g, cold);
         if (orders) Orders.Write(g, cold);

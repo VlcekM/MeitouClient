@@ -141,17 +141,25 @@ public static class SquadAiKeys
     public static void SetFormation(World world, int faction, int formation, IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
         var list = world.FactionFormations?.ToArray() ?? factions?.Select(f => f.SquadFormation).ToArray();
-        if (list is null || (uint)faction >= (uint)list.Length) return;
-        list[faction] = formation;
-        world.FactionFormations = list;
+        if (list is not null && (uint)faction < (uint)list.Length)
+        {
+            list[faction] = formation;
+            world.FactionFormations = list;
+        }
+        else if (world.Players.Of(faction) is { } clan) clan.Formation = formation;   // a clan has no place in the game data's list
     }
 
     /// <summary>
-    /// The player faction's formation as the AI tab and the save see it: the population's list, else the data's value, else RANDOM.
+    /// The faction's formation as the AI tab, the save and the squads' movement see it: the population's list, else a clan's own
+    /// (<see cref="PlayerFaction.Formation"/>), else the data's value, else RANDOM.
     /// </summary>
-    public static int FormationOf(World world, int faction, IReadOnlyList<Data.Gameplay.FactionData>? factions) =>
-        world.FactionFormations is { } list && (uint)faction < (uint)list.Count ? list[faction]
-        : factions is not null && (uint)faction < (uint)factions.Count ? factions[faction].SquadFormation : (int)SquadFormation.Random;
+    public static int FormationOf(World world, int faction, IReadOnlyList<Data.Gameplay.FactionData>? factions)
+    {
+        if (world.FactionFormations is { } list && (uint)faction < (uint)list.Count) return list[faction];
+        if (world.Players.Of(faction) is { Formation: { } own }) return own;
+
+        return factions is not null && (uint)faction < (uint)factions.Count ? factions[faction].SquadFormation : (int)SquadFormation.Random;
+    }
 }
 
 /// <summary>

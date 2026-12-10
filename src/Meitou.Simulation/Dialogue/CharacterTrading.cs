@@ -422,7 +422,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
         if (chosen.Count > free)
         {
             _characterTrade = t;   // the original returns before closing
-            world.Post(free <= 0 ? Loc.Tr("You cannot hire any more characters")
+            world.Post(CustomerFaction(world, t), free <= 0 ? Loc.Tr("You cannot hire any more characters")
                 : free == 1 ? Loc.Tr("You can only hire {1} more character", free) : Loc.Tr("You can only hire {1} more characters", free));
             return;
         }

@@ -241,7 +241,7 @@ public sealed partial class LockSystem
             given = true;
         }
 
-        if (given && barred && !order.PickLock) world.Post("Hold down the ALT key to pick the lock.");
+        if (given && barred && !order.PickLock) world.Post(order, "Hold down the ALT key to pick the lock.");
     }
 
     /// <summary>

@@ -329,8 +329,8 @@ naming a character of the reloaded save; a hand-made file with a non-object entr
 ### Clans
 
 **Engine**, Meitou only ([players](../simulation.md#players)): `meitou-factions/` at the save folder's root (`SaveFolder.ClansDirectory`, `SaveClans`,
-`SaveGame.Clans`), written with the other files only while the game has a clan or is in the `FreeClans` mode (otherwise the save is byte for byte
-what it was without clans); kept out of `meitou-mods/` (that is per code mod) and copied by a clone. The original's files (`quick.save`, `platoon/`,
+`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction or is in the `FreeClans` mode
+(otherwise the save is byte for byte what it was without clans); kept out of `meitou-mods/` (that is per code mod) and copied by a clone. The original's files (`quick.save`, `platoon/`,
 `zone/`) never name a clan or hold a clan's character. Three parts:
 
 - `factions.json`: UTF-8 JSON `{ "format": 1, "mode", "clans": [...], "treaties": [...], "playerKnown": [...] }`, everything keyed by faction id
@@ -338,10 +338,22 @@ what it was without clans); kept out of `meitou-mods/` (that is per code mod) an
   is numbered in): `id`, `name`, `factionName` (only when renamed), `money`, `squadAi` (the `SquadAi` flags), `banditsLoot`, `known` (ids of the
   factions met, clans too), `towns` (`{ instance, flags }` by placed-town instance id, `TownKnowledge` flags) and `factions`: per game data faction
   `{ id, relation, war, trust, rank }` (that faction's relation towards the clan, the clan's war flag, global trust and rank; coexistence follows from
-  the records). That is what the capture keeps of the player faction (money, name, squad AI, `bl`, towns, factions met); its home is found again at
-  every load and the formation of its squads is not held. A treaty is `{ a, b, treaty }`, ids of two human factions (the player faction's id, or a
+  the records). That is what the capture keeps of the player faction (money, name, squad AI, `bl`, towns, factions met), and the optional keys below;
+  its home is found again at every load. A treaty is `{ a, b, treaty }`, ids of two human factions (the player faction's id, or a
   clan's), `treaty` the `FactionTreaty` number (1 allied, 2 war; neutral ones are not written). `playerKnown` lists the clans
   the player faction has met (its own `known` list in `quick.save` is the original's and names none).
+  Optional keys (a reader that lacks one finds none; the format stays 1), each left out while empty. At the root: `bindings` (`{ player, faction }`:
+  an opaque player id and the id of the faction it plays), `slaveOwners` (`{ slave, clan, slaver }`: a clan-owned slave's handle as five ints, the
+  clan's id and the owner character's handle) and `memory` (`{ platoon, clan, time?, long?, short?, tempAlly? }`: what the squad of the platoon
+  record with that string id remembers of the clan, the keys of `SquadMemory`). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
+  `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags }`: the wild site, its TOWN
+  record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state }`,
+  the buildings the clan built), `properties` (`{ building, state }`, level buildings it owns, by building key) and `rocks`. Every `state` and
+  `rocks` is a key bag (`ints`, `floats`, `bools`, `strings`) holding the keys the original's writer gives the player's record of that kind
+  (`GAMESTATE_TOWN` of an outpost, `GAMESTATE_BUILDING` of a site or house with `owner faction ID` the clan's, `meitou taken over`, the rebuild
+  site's keys and the doors' owners; the `meitou rock<i>` keys of `RockMachineSave`), read back by the same readers: a clan's buildings name their
+  outpost by its instance id (`meitou clan town`, never a number), its rocks the same, and a clan's level building is laid over the saved record of
+  its key, which the original's files keep as the level's. The original's files hold none of them.
 - `squads.save`: an FCS save file of the clans' PLATOON records, numbered from 1, whose `faction stringID` is the clan's id and whose
   `content file` is `platoon/<name>.platoon` under `meitou-factions/`.
 - `platoon/<name>.platoon`: each squad's characters, written by the writer of the player's platoons (same records and keys). Handles come from the
@@ -351,14 +363,22 @@ what it was without clans); kept out of `meitou-mods/` (that is per code mod) an
 A capture writes a clan's platoons among the others and files them out last (`SaveGame.ShelveClanPlatoons`); a capture of a loaded save gets them
 back first (`SaveGame.AdoptClanPlatoons`), so the loaded records are updated, not remade. A handle in one side's records naming a character of the
 other side (carry partner, slave owner, order and job target, memory, stolen item's owner, uniques) is written as for a character that is not
-saved: the null handle, `carrying` cleared.
+saved: the null handle, `carrying` cleared. A clan-owned slave is written with its state in the original's file as every slave (the `meitou slave owner`
+key is left out for it, as for an owner outside the game data); its owner and owner character are the sidecar's `slaveOwners` row, found by the
+slave's handle and applied when the character is made. A squad's memory of a clan (`memory` rows) is read back with the platoon's own keys when its
+squad is made; the rows of NPC squads and slaves whose platoon is not made are kept from save to save.
 Load (`ClanSave`): after the relation table dropped the previous game's clans and before any faction id is resolved, the mode and each clan are
 restored in order through the entry founding uses (`Clans.Add`: the relation table and the roster together), then its options, rows, the
-treaties, the factions met and town knowledge; the clans' squads are made as the player's are, of their clan. A clan whose id a game data faction
+treaties, the factions met, town knowledge, research, camps and formation; the clans' squads are made as the player's are, of their clan, and
+the saved population gets the slave and memory rows (`ClanSave.ReadExtras`). The clans' outposts, buildings and rocks are made once the player's are
+read (`ClanBuildingSave`), their level buildings laid over the building states the fixtures take when their towns register (`Overlay`), through the
+same readers as the player's. What a clan's building holds (machines, items, interiors) is not kept. A clan whose id a game data faction
 now has is left out with a load note, and its squads with it; a faction or town the data lacks skips that row. A missing or unreadable file
 loads as no clans (a note for the latter); nothing is restored when the load does not take the save's relations (an import).
-Seats are not saved: a restored clan is in the roster with no seat.
-**Verified** by `ClanSaveTests` (round trip over the same data, two generations, no sidecar, the original's files). **Observed**: a headless
+Seats are not saved, only the `bindings`: a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
+**Verified** by `ClanSaveTests` (round trip over the same data, two generations, no sidecar, the original's files) and `ClanSaveExtrasTests`
+(bindings, research, formation, camps, outposts, a research bench and a claimed rock, the home found again, a level building bought by a clan, slaves,
+squad memory, no sidecar without clans or bindings, nothing named in the original's files). **Observed**: a headless
 load of a started game with a clan founded from half the player squad and 3000 ticks run, saved and loaded twice, gives the clan with its characters
 and one squad again, and the player's own characters in their own squads (16 of 27 characters; before the sidecar the clan's came back as the
 player's, 27 in 3 squads).

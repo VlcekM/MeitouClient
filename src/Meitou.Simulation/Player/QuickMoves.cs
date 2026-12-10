@@ -32,7 +32,7 @@ sealed class QuickMoves(PopulationData? data)
         if (!Clickable(root, item, quick.Item, out var holder)) return;
         if (item!.LockedOn)
         {
-            world.Post(HeldItems.LockedText);
+            world.Post(quick, HeldItems.LockedText);
             return;
         }
         if (quick.Into != CharacterId.None)
@@ -179,7 +179,7 @@ sealed class QuickMoves(PopulationData? data)
         if (InventoryCommands.MoveInto(holder, item, InventoryCommands.ClickCount(item, quick.All ? 0 : 1), into, quick.IntoBag, out bool wear,
                 taker) == 0)
         {
-            world.Post($"{world.ShownName(taker, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            world.Post(quick, $"{world.ShownName(taker, ShownPlace.Notice)} has no room for {item.ShownName()}.");
             return;
         }
         if (worn) _assembly?.RefreshEquipment(from);

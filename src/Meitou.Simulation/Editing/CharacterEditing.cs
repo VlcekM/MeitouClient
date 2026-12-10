@@ -102,7 +102,7 @@ public static class CharacterEditing
             || table.Cold(slot) is not { Appearance: { } look } cold
             || !(cold.IsPlayer || edit.AnyCharacter))
         {
-            world.Post("That character cannot be edited.");
+            world.Post(seat.Faction, "That character cannot be edited.");
             return;
         }
 
@@ -111,7 +111,7 @@ public static class CharacterEditing
         {
             if (edit.Kind == EditKind.Creation && !seat.Faction.InCreation)
             {
-                world.Post("Characters can only be made at the start of a new game.");
+                world.Post(seat.Faction, "Characters can only be made at the start of a new game.");
                 return;
             }
 
@@ -121,14 +121,14 @@ public static class CharacterEditing
 
         if (look.Animal is not null)
         {
-            world.Post("That character cannot be edited.");
+            world.Post(seat.Faction, "That character cannot be edited.");
             return;
         }
 
         var proposedRace = ProposedRace(data, appearance);
         if (proposedRace is not { Type: FcsRecordType.Race })
         {
-            world.Post("The edited look has no race.");
+            world.Post(seat.Faction, "The edited look has no race.");
             return;
         }
 
@@ -158,7 +158,7 @@ public static class CharacterEditing
         {
             if (!faction.InCreation)
             {
-                world.Post("Characters can only be made at the start of a new game.");
+                world.Post(faction, "Characters can only be made at the start of a new game.");
                 return false;
             }
 
@@ -166,7 +166,7 @@ public static class CharacterEditing
                 .Any(g => g.Races.Any(r => r.StringId == proposedRace.StringId));
             if (!playable && !sameRace)
             {
-                world.Post($"{proposedRace.ShownName()} is not a playable race.");
+                world.Post(faction, $"{proposedRace.ShownName()} is not a playable race.");
                 return false;
             }
 
@@ -177,7 +177,7 @@ public static class CharacterEditing
         {
             if (!sameRace || !sameSex)
             {
-                world.Post("A recruit's race and gender cannot be changed.");
+                world.Post(faction, "A recruit's race and gender cannot be changed.");
                 return false;
             }
 
@@ -187,27 +187,27 @@ public static class CharacterEditing
         if (!table.TryResolveNext(edit.Surgeon, out int surgeon) || !table.IsAlive(edit.Surgeon)
             || System.Numerics.Vector3.Distance(table.Next[surgeon].Position, table.Next[slot].Position) > SurgeonReach)
         {
-            world.Post("The surgeon is not here any more.");
+            world.Post(faction, "The surgeon is not here any more.");
             return false;
         }
 
         int? known = edit.Paid ? 0 : SurgeryCost(world, data.Surgeons, edit.Surgeon, table.Cold(surgeon)!);
         if (known is not { } cost)
         {
-            world.Post("That is not a surgeon.");
+            world.Post(faction, "That is not a surgeon.");
             return false;
         }
 
         // The dialogue's gate is DC_PLAYERMONEY > cost (strict), then DA_TAKE_MONEY takes it.
         if (cost > 0 && faction.Money <= cost)
         {
-            world.Post($"Surgery costs c.{cost}: not enough money.");
+            world.Post(faction, $"Surgery costs c.{cost}: not enough money.");
             return false;
         }
 
         if (!sameRace || !sameSex)
         {
-            world.Post("A surgeon cannot change race or gender.");
+            world.Post(faction, "A surgeon cannot change race or gender.");
             return false;
         }
 
@@ -252,7 +252,7 @@ public static class CharacterEditing
         }
         else
         {
-            world.Post("The edited look could not be made.");
+            world.PostAbout(cold, "The edited look could not be made.");
         }
     }
 

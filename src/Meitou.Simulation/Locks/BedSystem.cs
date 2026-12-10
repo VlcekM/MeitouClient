@@ -431,7 +431,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                 if (c.IsPlayer)
                 {
                     string sleeperName = world.ShownName(c, ShownPlace.Notice);
-                    world.Post(carrying ? $"{sleeperName}: no free bed nearby" : $"{sleeperName}: the bed is taken");
+                    world.PostAbout(c, carrying ? $"{sleeperName}: no free bed nearby" : $"{sleeperName}: the bed is taken");
                 }
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
@@ -462,7 +462,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             {
                 world.Fixtures.MarkUnreachable(world, bed, c.Faction);
                 FixtureRegistry.MarkBadNode(world, bed, n.Position);
-                if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)} cannot get to the bed");
+                if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)} cannot get to the bed");
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
             }
@@ -515,7 +515,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         if (world.Machines.Find(bed.Building) is not { Data.IsConsumer: true, HasPower: false } && !Unpowered(world, bed)) return true;
 
-        if (user.IsPlayer) world.Post(Loc.Tr("This bed needs power to operate."));
+        if (user.IsPlayer) world.PostAbout(user, Loc.Tr("This bed needs power to operate."));
         return false;
     }
 
@@ -529,7 +529,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!table.TryResolveNext(body, out int b) || table.Cold(b) is not { } bc) return false;
         if (!FixtureRegistry.IsFree(table, bed))
         {
-            if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
+            if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
             return false;
         }
 
@@ -540,7 +540,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!Pay(world, s, bed, cost)) return Refused(world, c, bed);
         Carry!.LetGo(world, s);
         if (world.Fixtures.EnterBed(world, body, bed)) world.Fixtures.NoteHeld(world, body, HeldCause.LaidIn, table.IdOf(s));
-        else if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
+        else if (c.IsPlayer)
+            world.PostAbout(c,
+                $"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
 
         return false;
     }
@@ -667,13 +669,13 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         var purse = world.Players.OfCharacter(payer)!;
         if (purse.Money < cost)
         {
-            world.Post(Loc.Tr("Can't afford c.{1} for bed rental.", cost));
+            world.Post(purse, Loc.Tr("Can't afford c.{1} for bed rental.", cost));
             return false;
         }
 
         purse.Money -= cost;
         _paid[bed.Id] = world.GameHours;
-        world.Post(Loc.Tr("Paid c.{1} for bed rental.", cost));
+        world.Post(purse, Loc.Tr("Paid c.{1} for bed rental.", cost));
         return true;
     }
 

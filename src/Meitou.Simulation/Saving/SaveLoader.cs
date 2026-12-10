@@ -128,7 +128,7 @@ public static class SaveLoader
         if (context.Memory is { } memory)
         {
             foreach (var lp in loaded.PlayerPlatoons.Concat(loaded.ClanPlatoons))
-                memory.Restore(lp.Squad.Id, MemorySave.Read(lp.Platoon.Record, context.CharacterOf));
+                memory.Restore(lp.Squad.Id, context.ReadMemory(lp.Platoon.Record));
         }
 
         RestoreSelection(world, camera, handles, bySource, playerIndex);
@@ -254,7 +254,7 @@ public static class SaveLoader
     {
         // Building locks and doors are taken from the zones when their town registers; held characters name their bed or cage by building instance.
         var buildingStates = HeldSave.BuildingStates(save);
-        world.Fixtures.Saved = buildingStates;
+        world.Fixtures.Saved = save.Clans is { } clans ? ClanBuildingSave.Overlay(world, data, buildingStates, clans) : buildingStates;
         world.Fixtures.SavedPlayer = save.PlayerFaction?.Id;
         world.Fixtures.SavedSpots = HeldSave.BuildingSpots(save);
         world.Fixtures.SavedPieces = new SavedPieces(save);
@@ -296,6 +296,9 @@ public static class SaveLoader
             TownMachineSave.Read(camera.Record, world, townProduction);
             RockMachineSave.Read(camera.Record, world, townProduction);
         }
+
+        // The clans' outposts, buildings and rocks, which the original's files cannot hold (docs/formats/save.md "Clans").
+        if (save.Clans is { } clans) ClanBuildingSave.Restore(world, clans, data);
 
         // The loose items of the zone files (docs/simulation.md "Ground items"); a non-imported saved zone is not loaded fresh (no nest items).
         world.SavedZones.UnionWith(save.Zones.Where(HasSavedBuildingState).Select(entry => entry.Key));
@@ -378,6 +381,7 @@ public static class SaveLoader
         foreach (var town in save.Towns)
             if (!town.IsNest && town.Instance.Length > 0) context.TownStates.TryAdd(town.Instance, town.Record);
         ReadSlaveLists(save, context);
+        ClanSave.ReadExtras(world, save, data, context);
 
         return context;
     }
@@ -587,14 +591,25 @@ public static class SaveLoader
             // A camp Meitou saved: its wild site and TOWN record; the position comes when the nest loads.
             else if (town.IsNest && town.Instance.StartsWith(SaveCapture.CampInstancePrefix, StringComparison.Ordinal)
                 && town.Instance[SaveCapture.CampInstancePrefix.Length..].Split(':', 2) is [var index, var townId]
-                && int.TryParse(index, System.Globalization.CultureInfo.InvariantCulture, out int wild) && data.Db.Find(townId) is { } record)
+                && int.TryParse(index, System.Globalization.CultureInfo.InvariantCulture, out int wild)
+                && SavedCamp(data, wild, townId, flags) is { } camp)
             {
-                var nest = TownData.From(record);
-                int faction = nest.Faction is { } id ? data.FactionIndex(id) : -1;
-                player.KnowCamp(new CampView(wild, townId, nest.Name, nest.Faction ?? "", faction >= 0
-                    && data.FactionRecord(faction).NotReal, null, flags), flags);
+                player.KnowCamp(camp, flags);
             }
         }
+    }
+
+    /// <summary>
+    /// The camp of wild site <paramref name="wild"/> made from the TOWN record <paramref name="townId"/> as a save knows it, with no place until its
+    /// nest loads; null when the data has no such record.
+    /// </summary>
+    internal static CampView? SavedCamp(PopulationData data, int wild, string townId, TownKnowledge flags)
+    {
+        if (data.Db.Find(townId) is not { } record) return null;
+
+        var nest = TownData.From(record);
+        int faction = nest.Faction is { } id ? data.FactionIndex(id) : -1;
+        return new CampView(wild, townId, nest.Name, nest.Faction ?? "", faction >= 0 && data.FactionRecord(faction).NotReal, null, flags);
     }
 
     /// <summary>

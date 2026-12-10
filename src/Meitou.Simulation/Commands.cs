@@ -157,7 +157,15 @@ public sealed class CommandQueue
 /// name; null: the Wanderer start), as a new game starts the player; a clan already in the game that no seat plays (a loaded one) is seated as it
 /// stands.
 /// </summary>
-public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand;
+public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand
+{
+    /// <summary>
+    /// An opaque id of the joining player (<see cref="PlayerSeat.PlayerId"/>); null: none. A player id the roster already binds to a faction
+    /// (<see cref="PlayerRoster.Bindings"/>, kept in a save) is seated on that faction as it stands, in either mode, without founding or starting
+    /// anything; the first join of an id binds it to the faction it is seated on.
+    /// </summary>
+    public string? PlayerId { get; init; }
+}
 
 /// <summary>
 /// The host sets how the seats share the world (<see cref="PlayerRoster.Mode"/>; <b>Engine</b>).

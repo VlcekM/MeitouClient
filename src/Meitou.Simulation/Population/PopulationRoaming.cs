@@ -1378,7 +1378,8 @@ public sealed partial class PopulationSystem
                 continue;
 
             table.Next[slot].Position = place;
-            world.Post(Loc.Tr("Character {1} of {2} tried to spawn inside walls!", world.ShownName(c, ShownPlace.Notice), world.ShownName(squad)));
+            world.PostAbout(c,
+                Loc.Tr("Character {1} of {2} tried to spawn inside walls!", world.ShownName(c, ShownPlace.Notice), world.ShownName(squad)));
         }
     }
 

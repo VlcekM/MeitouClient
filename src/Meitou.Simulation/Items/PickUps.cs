@@ -142,7 +142,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
         if (world.Players.SeatOf(order) is not { } seat || world.GroundItems.Find(order.Item) is not { } item) return;
         var table = world.Characters;
         bool walkOnly = !order.Alt && item.OwnedBy >= 0 && item.OwnedBy != seat.Faction.Index;
-        if (walkOnly) world.Post("Hold down the ALT key to steal items");
+        if (walkOnly) world.Post(order, "Hold down the ALT key to steal items");
         int best = -1;
         float bestDistance = float.MaxValue;
         foreach (var id in world.Ordered(order, order.Characters))
@@ -275,7 +275,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
 
                 // The notice is for the player's own characters (engine choice): an NPC or animal whose goal keeps trying an item it has no
                 // room for (ground food, a weapon while unarmed) would post it at every try (#683).
-                if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)}: Not enough room in my inventory");
+                if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)}: Not enough room in my inventory");
             }
         }
     }

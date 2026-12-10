@@ -21,8 +21,10 @@ static class Clans
         var table = world.Characters;
         var movers = world.Ordered(found, found.Characters).Where(id => Movable(table, seat, id)).ToList();
         if (movers.Count == 0) return;   // a clan with nobody comes only of a seat join (SessionCommands)
+        if (Add(world, data, found.Id, found.Name) is not { } clan) return;
 
-        if (Add(world, data, found.Id, found.Name) is { } clan) Join(world, data, clan, found.Name, movers);
+        clan.Research.Set(data.Db, seat.Faction.Research.Completed);   // a clan keeps what its founders' faction had finished
+        Join(world, data, clan, found.Name, movers);
     }
 
     /// <summary>

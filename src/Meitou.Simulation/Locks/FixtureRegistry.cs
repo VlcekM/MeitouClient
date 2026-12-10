@@ -598,9 +598,10 @@ public sealed partial class FixtureRegistry
         int levelOwner = data.LevelOwnerOf(b, townFaction);
         int owner = SavedOwner(data, b) ?? levelOwner;
 
-        // Saved as the player's: bought, and saved again as such; unless a code mod took it over with its contents (TakeOverBuilding).
-        bool players = owner != levelOwner && owner == data.PlayerFaction;
-        bool takenOver = owner == data.PlayerFaction && SavedTakenOver(b.Key);
+        // Saved as a human faction's (the player's, or a clan's from the sidecar): bought, and saved again as such; unless a code mod took it over
+        // with its contents (TakeOverBuilding).
+        bool players = owner != levelOwner && data.Relations.IsHuman(owner);
+        bool takenOver = data.Relations.IsHuman(owner) && SavedTakenOver(b.Key);
         RegisterProperty(world, data, site, b, owner, purchased: players && !takenOver, takenOver);
         var list = FixturesOf(world, data, site, b, owner);
         if (list.Count == 0 && !_properties.ContainsKey(b.Key) && !_seatSpots.Values.Any(s => s.Building == b.Key))
@@ -2353,7 +2354,7 @@ public sealed partial class FixtureRegistry
             c.SlaveOwner = releaserFaction;
 
         if (jailer && c.IsPlayer && c.SlaveState == 0)
-            world.Post(Loc.Tr("{1} has been released from prison.", world.ShownName(c, ShownPlace.Notice)));
+            world.PostAbout(c, Loc.Tr("{1} has been released from prison.", world.ShownName(c, ShownPlace.Notice)));
         return true;
     }
 
@@ -2658,7 +2659,7 @@ public sealed partial class FixtureRegistry
     {
         byte before = c.SlaveState;
         if (c.SlaveState == 0 && state == 1 && world.Players.OfCharacter(c) is not null)
-            world.Post(Loc.Tr("{1} has been enslaved", world.ShownName(c, ShownPlace.Notice)));
+            world.PostAbout(c, Loc.Tr("{1} has been enslaved", world.ShownName(c, ShownPlace.Notice)));
 
         if (state == 2) c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;
         if (state > 1 && before != state) c.SlaveSince = world.GameHours;

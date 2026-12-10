@@ -85,9 +85,44 @@ public static class ResearchSave
     /// </summary>
     public static void Load(FcsRecord? record, ResearchState research, GameDatabase db)
     {
+        var queued = new List<(string Id, float Seconds)>();
+        int n = record is not null && record.Floats.TryGetValue("num currents", out float c) ? (int)c : 0;
+        for (int k = 0; record is not null && k < n && record.Strings.TryGetValue(K("current", k), out var raw); k++)
+            queued.Add((raw, record.Floats.GetValueOrDefault(K("current prog", k))));
+
+        Load(new ResearchLists(Read(record), queued, List(record, "paid")), research, db);
+    }
+
+    /// <summary>
+    /// A research state as the lists a save holds: the finished ids, the queue with its seconds and the paid ids, each in the original's ids (a
+    /// repeated research's repetition j under <c>&lt;id&gt;.&lt;j+1&gt;</c>).
+    /// </summary>
+    public readonly record struct ResearchLists(List<string> Finished, List<(string Id, float Seconds)> Queue, List<string> Paid)
+    {
+        /// <summary>
+        /// Whether the research holds nothing to save.
+        /// </summary>
+        public bool IsEmpty => Finished.Count == 0 && Queue.Count == 0 && Paid.Count == 0;
+    }
+
+    /// <summary>
+    /// The lists <paramref name="research"/> saves as (<see cref="Write(FcsRecord?, ResearchState, GameDatabase?)"/> writes them into a record).
+    /// </summary>
+    public static ResearchLists ListsOf(ResearchState research, GameDatabase? db)
+    {
+        var queue = research.Queue.Select(item => (CopyId(item.Id, research.Times(item.Id)), item.Seconds)).ToList();
+        return new ResearchLists(FinishedIds(research), queue, PaidIds(research, db));
+    }
+
+    /// <summary>
+    /// Puts <paramref name="saved"/> into the research, mapping original-game repetition copy ids (<c>&lt;id&gt;.&lt;j+1&gt;</c>) back to their
+    /// base RESEARCH id (while still accepting Meitou's older repeated base ids).
+    /// </summary>
+    public static void Load(ResearchLists saved, ResearchState research, GameDatabase db)
+    {
         var finished = new List<string>();
         var finishedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var raw in Read(record))
+        foreach (var raw in saved.Finished)
         {
             string id = BaseId(db, raw);
             int cap = db.Find(id) is { Type: FcsRecordType.Research } r ? Math.Max(1, r.GetInt("repeats")) : 1;
@@ -98,13 +133,9 @@ public static class ResearchSave
             finished.Add(id);
         }
 
-        var queued = new List<(string Id, float Seconds)>();
-        int n = record is not null && record.Floats.TryGetValue("num currents", out float c) ? (int)c : 0;
-        for (int k = 0; record is not null && k < n && record.Strings.TryGetValue(K("current", k), out var raw); k++)
-            queued.Add((BaseId(db, raw), record.Floats.GetValueOrDefault(K("current prog", k))));
-
+        var queued = saved.Queue.Select(q => (Id: BaseId(db, q.Id), q.Seconds)).ToList();
         var paid = new List<string>();
-        foreach (var raw in List(record, "paid"))
+        foreach (var raw in saved.Paid)
         {
             TryParseCopy(db, raw, out string id, out int repetition);
             if (IsRepeatable(db, id))

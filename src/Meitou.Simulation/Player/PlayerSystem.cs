@@ -105,7 +105,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         // FUN_1402e7950: any other faction already named so. (The data's names; the faction's own old name is free again.)
         if (NameTaken(world, faction, name))
         {
-            world.Post("This faction name already exists");
+            world.Post(seat.Faction, "This faction name already exists");
             return;
         }
         faction.FactionName = name == data?.FactionRecord(faction.Index).Name ? null : name;
@@ -303,7 +303,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                     && !Items.InventoryCommands.Arrange(world, carried, Items.ItemOwner.Of(arrange.Character), Items.InventoryArrangeReason.Button,
                         arrange.Bag))
                 {
-                    world.Post("Cannot arrange inventory: the items do not fit.");
+                    world.Post(seat.Faction, "Cannot arrange inventory: the items do not fit.");
                 }
                 break;
         }
@@ -429,7 +429,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
     {
         long cats = (long)(data?.Items.Info(item.Record)?.Value ?? 0) * units;
         faction.Money += cats;
-        world.Post($"{cats} cats added.");
+        world.Post(faction, $"{cats} cats added.");
     }
 
     /// <summary>
@@ -467,13 +467,13 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         var sites = Items.MapItems.Reveals(data, record, faction.Towns, world.Seed);
         if (sites.Count == 0)
         {
-            world.Post("You already know all these locations, no new information can be learned.");
+            world.Post(faction, "You already know all these locations, no new information can be learned.");
             return;
         }
         foreach (int site in sites) faction.Know(site, TownKnowledge.Discovered | TownKnowledge.Recent);
         inventory.RemoveOne(item);
         ItemUseObservers.Report(world, ItemUseKind.Map, item.Record, table.IdOf(owner), null, 1, true);
-        world.Post($"{sites.Count} location(s) added to the map.");
+        world.Post(faction, $"{sites.Count} location(s) added to the map.");
     }
 
     #endregion

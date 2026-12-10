@@ -47,8 +47,8 @@ public sealed partial class DialogueSystem
 
         if (dc.Condition >= SimulationExtensions.FirstModCode) return ModCondition(world, me, s is null ? CharacterId.None : subjectId, dc);
 
-        // the research manager's tech level (*(*(game + 0x38) + 8), FUN_140676950), whatever the subject
-        if (dc.Condition == 12) return Num3(dc, world.Research.TechLevel);
+        // the research manager's tech level (*(*(game + 0x38) + 8), FUN_140676950), whatever the subject: that of the conversation's player's faction
+        if (dc.Condition == 12) return Num3(dc, world.Players.ResearchOf(Cold(world, c.Player)).TechLevel);
         if (s is null) return FactionLevelCondition(world, c, dc, mc);
         if (dc.Condition == 10) return Num3(dc, _data.Relations.Rank(mc.Faction));   // the speaker's faction's rank, whatever `who` says
         int meF = mc.Faction, sF = s.Faction;

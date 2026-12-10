@@ -328,7 +328,7 @@ sealed class TownPlaceIndex(PopulationData data)
     /// asks: a constant 0 but for a research bench (<c>FUN_1402995e0</c>: true for the player's bench while no research is current).
     /// </summary>
     static bool NeedsWork(World world, Construction.BuildSite site, int function) =>
-        function != TownBuildings.ResearchFunction || !world.Players.IsPlayed(site.Owner) || world.Research.Queue.Count > 0;
+        function != TownBuildings.ResearchFunction || !world.Players.IsPlayed(site.Owner) || world.Players.ResearchOf(site.Owner).Queue.Count > 0;
 
     /// <summary>
     /// The stand-in of a player-built workplace (<see cref="_standIns"/>): its place, facing and function, known by its site id.

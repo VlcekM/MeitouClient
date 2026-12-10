@@ -32,27 +32,41 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// Adds the seat <paramref name="join"/> asks for, as the roster's mode has it: on the player faction, or on a clan founded and started for it.
+    /// Adds the seat <paramref name="join"/> asks for: on the faction its player id is bound to, as that stands; else as the roster's mode has it,
+    /// on the player faction or on a clan founded and started for it.
     /// </summary>
     static void Join(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
         var players = world.Players;
-        if (players.Mode == PlayerMode.SharedCoop)
+        if (join.PlayerId is { } playerId && players.IsSeated(playerId)) return;
+
+        if (players.FactionOfPlayer(join.PlayerId) is { } bound)
         {
-            players.AddSeat(players.Factions[0]);
+            players.AddSeat(bound, join.PlayerId);
             return;
         }
 
+        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId);
+        else JoinClan(world, population, data, join);
+    }
+
+    /// <summary>
+    /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
+    /// loaded game's, as it stands), else on a clan founded and started for it.
+    /// </summary>
+    static void JoinClan(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
+    {
+        var players = world.Players;
         if (Unseated(world, data, join.ClanId) is { } existing)
         {
-            players.AddSeat(existing);   // a loaded clan: seats are not saved, so its player takes it up again as it stands
+            players.AddSeat(existing, join.PlayerId);   // a loaded clan: seats are not saved, so its player takes it up again as it stands
             return;
         }
 
         if (StartOf(data, join.StartId) is not { } start) return;
         if (Clans.Add(world, data, join.ClanId, join.ClanName) is not { } clan) return;
 
-        var seat = players.AddSeat(clan);
+        var seat = players.AddSeat(clan, join.PlayerId);
         population.StartClan(world, start, clan, seat);
     }
 

@@ -876,7 +876,7 @@ public sealed partial class ProductionSystem
         // Power is state 93 (the town's supply), not the granted share: a machine nobody works draws nothing and reads full power, so the share
         // started the job and ended it as the operator arrived, over and over (#546).
         if (!Powered(world, site, m) || m.Health * m.ProductionMult <= 0) return false;
-        if (m.Data.IsResearch) return world.Research.Queue.Count > 0;
+        if (m.Data.IsResearch) return world.Players.ResearchOf(site.Owner).Queue.Count > 0;
         if (m.Farm is { } f)
         {
             if (f.Death >= m.Data.Farm!.DeathThreshold) return f.Harvested < f.Plants.Length;

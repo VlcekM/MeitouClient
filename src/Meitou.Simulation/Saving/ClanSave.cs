@@ -1,5 +1,6 @@
 using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -32,24 +33,31 @@ static class ClanSave
     /// Makes the save's clans from the world (none, as <see cref="SaveGame.Clans"/> null, while the world has no clan and shares one faction) and
     /// files the clans' platoons, written like the player's, out of <c>quick.save</c> into them. Last in a capture.
     /// </summary>
-    internal static void Capture(SaveGame game, World world, PopulationData data)
+    internal static void Capture(SaveGame game, World world, PopulationData data, ClanCaptureExtras extras)
     {
-        bool any = data.Relations.ClanCount > 0 || world.Players.Mode != PlayerMode.SharedCoop;
-        game.Clans = any ? Model(world, data) : null;
+        bool any = data.Relations.ClanCount > 0 || world.Players.Mode != PlayerMode.SharedCoop || world.Players.Bindings.Count > 0;
+        game.Clans = any ? Model(game, world, data, extras) : null;
         game.ShelveClanPlatoons(ClanIds(data));
     }
 
     /// <summary>
     /// The clans in the order they were founded, the treaties by id pair and the player faction's met clans.
     /// </summary>
-    static SaveClans Model(World world, PopulationData data)
+    static SaveClans Model(SaveGame game, World world, PopulationData data, ClanCaptureExtras extras)
     {
         var relations = data.Relations;
         var clans = new SaveClans { Mode = (int)world.Players.Mode };
         for (int clan = relations.Count; clan < relations.Total; clan++)
         {
-            if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data));
+            if (world.Players.Of(clan) is { } faction) clans.Clans.Add(ClanOf(faction, data, world));
         }
+
+        foreach (var (playerId, faction) in world.Players.Bindings)
+            clans.Bindings.Add(new SaveBinding(playerId, data.FactionRecord(faction.Index).Id));
+
+        clans.SlaveOwners.AddRange(extras.SlaveOwners);
+        clans.SlaveOwners.AddRange(KeptSlaveRows(game, extras));
+        clans.Memory.AddRange(MemoryRows(game, world, data, extras));
 
         foreach (var ((a, b), treaty) in relations.Treaties.OrderBy(t => t.Key))
             clans.Treaties.Add(new SaveTreaty(relations.Record(a).Id, relations.Record(b).Id, treaty));
@@ -60,10 +68,51 @@ static class ClanSave
     }
 
     /// <summary>
-    /// One clan: what the capture keeps of the player faction (its money, rename, squad AI options, "Bandits loot the player" option, the factions
-    /// met and the town knowledge; its home is found again at every load) and its row for each game data faction.
+    /// The slave rows the loaded save held for a slave this capture did not write (its platoon never made in the world, so the slave's owner stands)
+    /// that is still in the save.
     /// </summary>
-    static SaveClan ClanOf(PlayerFaction faction, PopulationData data)
+    static IEnumerable<SaveClanSlave> KeptSlaveRows(SaveGame game, ClanCaptureExtras extras)
+    {
+        if (game.Clans is not { SlaveOwners.Count: > 0 } loaded) return [];
+
+        var present = game.Platoons.SelectMany(p => p.Characters).Select(c => (c.Handle.C, c.Handle.I)).ToHashSet();
+        return loaded.SlaveOwners.Where(r => !extras.WrittenCharacters.Contains((r.Slave.C, r.Slave.I)) && present.Contains((r.Slave.C, r.Slave.I)));
+    }
+
+    /// <summary>
+    /// The clans' memory rows: those this capture wrote (what the platoons written remember of each clan), and the ones the loaded save held for a
+    /// platoon this capture did not write (never made in the world, so its clan memory stands) that is still in the save.
+    /// </summary>
+    static IEnumerable<SaveClanMemory> MemoryRows(SaveGame game, World world, PopulationData data, ClanCaptureExtras extras)
+    {
+        var rows = new List<SaveClanMemory>();
+        foreach (var (platoon, others) in extras.Memory)
+        {
+            foreach (var other in others)
+            {
+                if (other.Faction < world.Players.Factions.Count)
+                    rows.Add(MemoryRowOf(platoon, data.FactionRecord(world.Players.Factions[other.Faction].Index).Id, other));
+            }
+        }
+
+        var present = game.Platoons.Select(p => p.Record.StringId).ToHashSet(StringComparer.Ordinal);
+        rows.AddRange((game.Clans?.Memory ?? []).Where(r => !extras.NotedPlatoons.Contains(r.Platoon) && present.Contains(r.Platoon)));
+        return rows;
+    }
+
+    /// <summary>
+    /// One memory row: what the platoon's squad keeps for the clan <paramref name="clan"/>.
+    /// </summary>
+    static SaveClanMemory MemoryRowOf(string platoon, string clan, SquadMemoryData.FactionItem other) =>
+        other.Entry is { } e
+            ? new SaveClanMemory(platoon, clan, true, e.Time, e.Long, e.Short, other.TempAlly)
+            : new SaveClanMemory(platoon, clan, false, 0, 0, 0, other.TempAlly);
+
+    /// <summary>
+    /// One clan: what the capture keeps of the player faction (its money, rename, squad AI options, "Bandits loot the player" option, the factions
+    /// met and the town knowledge; its home is found again at every load) and its row for each game data faction, its research, formation and camps.
+    /// </summary>
+    static SaveClan ClanOf(PlayerFaction faction, PopulationData data, World world)
     {
         var relations = data.Relations;
         var record = relations.Record(faction.Index);
@@ -77,6 +126,10 @@ static class ClanSave
             BanditsLoot = faction.BanditsLoot,
         };
 
+        clan.Formation = faction.Formation;
+        clan.Research = ResearchOf(faction, data);
+        clan.Camps.AddRange(faction.Camps.Select(c => new SaveClanCamp(c.Site, c.TownId, (int)c.Known)));
+        ClanBuildingSave.Capture(world, data, faction, clan);
         clan.Known.AddRange(faction.KnownFactions.Order().Where(f => relations.FactionOf(f) is not null).Select(f => relations.Record(f).Id));
         for (int site = 0; site < faction.Towns.Length && site < data.Sites.Count; site++)
         {
@@ -90,6 +143,21 @@ static class ClanSave
         }
 
         return clan;
+    }
+
+    /// <summary>
+    /// The clan's research as the sidecar holds it (null for one that holds nothing).
+    /// </summary>
+    static SaveClanResearch? ResearchOf(PlayerFaction faction, PopulationData data)
+    {
+        var lists = ResearchSave.ListsOf(faction.Research, data.Db);
+        if (lists.IsEmpty) return null;
+
+        var saved = new SaveClanResearch();
+        saved.Finished.AddRange(lists.Finished);
+        saved.Queue.AddRange(lists.Queue);
+        saved.Paid.AddRange(lists.Paid);
+        return saved;
     }
 
     /// <summary>
@@ -131,6 +199,7 @@ static class ClanSave
         {
             RestoreOptions(clan, faction);
             RestoreRows(clan, faction.Index, data);
+            RestoreResearch(clan, faction, data);
         }
 
         foreach (var treaty in saved.Treaties)
@@ -140,8 +209,40 @@ static class ClanSave
         {
             faction.KnownFactions = new HashSet<int>(clan.Known.Select(relations.IndexOf).Where(f => f >= 0));
             RestoreTowns(clan, faction, data);
+            RestoreCamps(clan, faction, data);
         }
     }
+
+    /// <summary>
+    /// Hands the saved population what the sidecar holds of the clans that the original's records cannot: the clan-owned slaves and what squads
+    /// remember of the clans. A row naming a clan this world does not have is skipped.
+    /// </summary>
+    internal static void ReadExtras(World world, SaveGame save, PopulationData data, SavedPopulation context)
+    {
+        if (save.Clans is not { } saved) return;
+
+        foreach (var slave in saved.SlaveOwners)
+        {
+            if (!slave.Slave.IsNull && FactionOf(world, data, slave.Clan) is { } faction)
+                context.ClanSlaves[(slave.Slave.C, slave.Slave.I)] = (faction.Index, slave.Slaver);
+        }
+
+        foreach (var row in saved.Memory)
+        {
+            if (FactionOf(world, data, row.Clan) is not { } faction) continue;
+
+            SquadMemoryData.Item? entry = row.HasEntry ? new SquadMemoryData.Item(CharacterId.None, row.Time, row.Long, row.Short) : null;
+            if (!context.ClanMemory.TryGetValue(row.Platoon, out var rows)) context.ClanMemory[row.Platoon] = rows = [];
+            rows.Add(new SquadMemoryData.FactionItem(faction.Ordinal, entry, row.TempAlly));
+        }
+    }
+
+    /// <summary>
+    /// The faction of a saved clan that this load restored (null: it was left out, as a clan whose id a game data faction has, or the load takes
+    /// none of the save's clans).
+    /// </summary>
+    internal static PlayerFaction? FactionOf(World world, PopulationData data, string clanId) =>
+        data.FactionIndex(clanId) is var index && data.Relations.IsClan(index) ? world.Players.Of(index) : null;
 
     /// <summary>
     /// The clan's money, rename, squad AI options and "Bandits loot the player" option.
@@ -152,6 +253,30 @@ static class ClanSave
         faction.Money = clan.Money;
         faction.SquadAi = (SquadAi)clan.SquadAi;
         faction.BanditsLoot = clan.BanditsLoot;
+        faction.Formation = clan.Formation;
+    }
+
+    /// <summary>
+    /// The clan's research; an id the game data lacks is dropped, as the player's.
+    /// </summary>
+    static void RestoreResearch(SaveClan clan, PlayerFaction faction, PopulationData data)
+    {
+        if (clan.Research is not { } saved) return;
+
+        ResearchSave.Load(new ResearchSave.ResearchLists(saved.Finished, saved.Queue, saved.Paid), faction.Research, data.Db);
+    }
+
+    /// <summary>
+    /// The camps and nests the clan knows, as its towns are; one whose TOWN record the data lacks is skipped. A camp's place is found again once its
+    /// nest loads.
+    /// </summary>
+    static void RestoreCamps(SaveClan clan, PlayerFaction faction, PopulationData data)
+    {
+        foreach (var camp in clan.Camps)
+        {
+            var flags = (TownKnowledge)camp.Flags;
+            if (SaveLoader.SavedCamp(data, camp.Site, camp.Town, flags) is { } view) faction.KnowCamp(view, flags);
+        }
     }
 
     /// <summary>
@@ -186,17 +311,21 @@ static class ClanSave
 
     /// <summary>
     /// Adds the clans the player faction (the game data's) had met to its met list, which the load read from the original's own file (it knows no
-    /// clan). After the player's state is loaded.
+    /// clan), and binds the saved player ids to their factions. After the player's state is loaded.
     /// </summary>
     internal static void LoadState(World world, SaveGame save, PopulationData data, SaveLoadOptions options)
     {
-        if (save.Clans is not { PlayerKnown.Count: > 0 } saved || !options.ApplyRelations || options.ResetRelations) return;
+        if (save.Clans is not { } saved || !options.ApplyRelations || options.ResetRelations) return;
 
         var player = world.Players.Factions[0];
         var known = new HashSet<int>(player.KnownFactions);
         foreach (int clan in saved.PlayerKnown.Select(data.Relations.IndexOf).Where(data.Relations.IsClan)) known.Add(clan);
 
         player.KnownFactions = known;
+        foreach (var (playerId, factionId) in saved.Bindings)
+        {
+            if (world.Players.Of(data.FactionIndex(factionId)) is { } faction) world.Players.Bind(playerId, faction);
+        }
     }
 
     #endregion

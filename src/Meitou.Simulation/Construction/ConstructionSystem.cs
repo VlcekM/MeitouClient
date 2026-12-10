@@ -227,12 +227,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Research allows a plan: its record is unlocked, or it is a wall subsection of an unlocked BUILDING (a wall line lays those pieces; no research
-    /// enables them, docs/game/buildings-production.md "Walls").
+    /// <paramref name="research"/> allows a plan: its record is unlocked, or it is a wall subsection of an unlocked BUILDING (a wall line lays
+    /// those pieces; no research enables them, docs/game/buildings-production.md "Walls").
     /// </summary>
-    bool Unlocked(World world, string record)
+    bool Unlocked(ResearchState research, string record)
     {
-        if (world.Research.IsUnlocked(record)) return true;
+        if (research.IsUnlocked(record)) return true;
         if (_sectionOf is null)
         {
             _sectionOf = new(StringComparer.Ordinal);
@@ -243,7 +243,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             }
         }
 
-        return _sectionOf.TryGetValue(record, out var masters) && masters.Exists(world.Research.IsUnlocked);
+        return _sectionOf.TryGetValue(record, out var masters) && masters.Exists(research.IsUnlocked);
     }
 
     /// <summary>
@@ -394,7 +394,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 break;
             case CancelSite cancel:
                 if (Root(reg, reg.Find(cancel.Site)) is not { Complete: false, LevelPlacement: null } cancelled) break;
-                if (cancelled.Deliverable > 0) world.Post("Dismantle it to get the materials back.");
+                if (cancelled.Deliverable > 0) world.Post(command, "Dismantle it to get the materials back.");
                 else Remove(world, cancelled);
                 break;
             case UpgradeSite up:
@@ -675,10 +675,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// <summary>
     /// A site's upgrade target with build data (Building slot 77, <see cref="BuildingUpgrades.UnlockedUpgradeOf"/>), whoever owns it.
     /// </summary>
-    string? UpgradeTarget(World world, BuildSite site) =>
-        BuildingUpgrades.UnlockedUpgradeOf(_db, site.Record, IsWallBuilding(site), world.Research.IsUnlocked) is { } target && Data(target) is not null
+    string? UpgradeTarget(World world, BuildSite site)
+    {
+        var research = world.Players.ResearchOf(site.Owner);
+        return BuildingUpgrades.UnlockedUpgradeOf(_db, site.Record, IsWallBuilding(site), research.IsUnlocked) is { } target && Data(target) is not null
             ? target
             : null;
+    }
 
     /// <summary>
     /// Whether the site is a WallBuilding: its record links together and is no wall gate (a gate is a GatewayBuilding and upgrades alone).
@@ -799,16 +802,16 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     BuildSite? Place(World world, PlannedBuilding plan, int faction)
     {
         var data = Data(plan.Record);
-        if (data is null || !Unlocked(world, plan.Record))
+        if (data is null || !Unlocked(world.Players.ResearchOf(faction), plan.Record))
         {
-            world.Post(PlacementRules.Message(PlacementFailure.NotAvailable));
+            world.PostAbout(faction, PlacementRules.Message(PlacementFailure.NotAvailable));
             return null;
         }
 
         var fail = Blocked(world, data, plan, faction);
         if (fail != PlacementFailure.None)
         {
-            world.Post(PlacementRules.Message(fail));
+            world.PostAbout(faction, PlacementRules.Message(fail));
             return null;
         }
 
@@ -1894,7 +1897,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.Machines.Find(site.Id) is { } machine) machine.PowerOn = true;
 
         if (world.Players.IsPlayed(site.Owner))
-            world.Post(Loc.Tr("Building '{1}' construction complete.", world.ShownName("place", site.Record, site.Name)));
+            world.PostAbout(site.Owner, Loc.Tr("Building '{1}' construction complete.", world.ShownName("place", site.Record, site.Name)));
     }
 
     /// <summary>
@@ -2554,7 +2557,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var children = reg.All.Where(o => o.Container == site.Id).ToList();
         if (children.Any(o => Data(o.Record) is not ({ IsInteriorFurniture: true } or { IsNode: true })))
         {
-            world.Post(MountedRefusal);
+            world.PostAbout(site.Owner, MountedRefusal);
             return;
         }
 

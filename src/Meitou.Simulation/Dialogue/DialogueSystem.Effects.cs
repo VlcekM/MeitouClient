@@ -83,7 +83,7 @@ public sealed partial class DialogueSystem
             if (f < 0 || amount == 0 || !player.Exists) continue;
             ChangeRelation(world, f, player.Index, amount, new(RelationCauseType.Dialogue, speaker));
             string name = World.ShownName(_data.FactionRecord(f));
-            world.Post(amount > 0
+            world.Post(player, amount > 0
                 ? Loc.Tr("Relations with {1} improved by {2}", name, amount)
                 : Loc.Tr("Relations with {1} decreased by {2}", name, -amount));
         }
@@ -278,7 +278,7 @@ public sealed partial class DialogueSystem
             case DialogueActions.TakeMoney when tc is not null:
                 long before = Balance();
                 Pay(world, tc, -effect.Value);
-                world.Post(effect.Value > 100000
+                world.PostAbout(tc, effect.Value > 100000
                     ? Loc.Tr("Paid c.{1}k", effect.Value / 1000) : Loc.Tr("Paid c.{1}", effect.Value.ToString("N0", CultureInfo.InvariantCulture)));
                 return effect.Value > 0 && before - Balance() == effect.Value;
             case DialogueActions.GiveMoney when tc is not null:
@@ -472,7 +472,7 @@ public sealed partial class DialogueSystem
             if (_data.Items.Create(id, count is >= 2 and <= 49 ? count : 1) is not { } item) continue;
             string name = item.ShownName();
             if (tc.Inventory?.Add(item) != true && Position(world, target) is { } at) world.GroundItems.Drop(item, at, 0);
-            world.Post($"{Loc.Tr("Received")} {name}");
+            world.PostAbout(tc, $"{Loc.Tr("Received")} {name}");
         }
     }
 

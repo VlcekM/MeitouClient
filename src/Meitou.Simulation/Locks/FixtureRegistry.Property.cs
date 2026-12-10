@@ -334,7 +334,7 @@ public sealed partial class FixtureRegistry
         if (SalePrice(order.Building, buyer.Index) is not { } price || price != order.Price) return;
         if (buyer.Money < price)
         {
-            world.Post(Loc.Tr("You can't afford that."));
+            world.Post(buyer, Loc.Tr("You can't afford that."));
             return;
         }
 
@@ -692,8 +692,32 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void WriteProperty(string building, FcsRecord state)
     {
-        if (!_properties.TryGetValue(building, out var p) || p.Data.Relations.IsClan(p.Owner)) return;   // a clan's property is not saved
+        // A clan's property is not in the original's files: it is kept in the clans' sidecar (ClanProperties).
+        if (!_properties.TryGetValue(building, out var p) || p.Data.Relations.IsClan(p.Owner)) return;
 
+        WritePropertyKeys(building, p, state);
+    }
+
+    /// <summary>
+    /// The level buildings clan <paramref name="clan"/> owns (bought or taken over, or rebuilding), each with the keys <see cref="WriteProperty"/>
+    /// writes for the player's, in building key order: what the clans' sidecar keeps of them (docs/formats/save.md "Clans").
+    /// </summary>
+    internal IEnumerable<(string Building, SaveKeys State)> ClanProperties(int clan)
+    {
+        var owned = _properties.Where(p => p.Value.Owner == clan && (p.Value.Taken || p.Value.Construction is not null));
+        foreach (var (key, p) in owned.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            var keys = new FcsRecord();
+            WritePropertyKeys(key, p, keys);
+            yield return (key, SaveKeys.Of(keys));
+        }
+    }
+
+    /// <summary>
+    /// Writes a property's keys (<see cref="WriteProperty"/>) into <paramref name="state"/>.
+    /// </summary>
+    void WritePropertyKeys(string building, Property p, FcsRecord state)
+    {
         // The record is patched, not rewritten: a key a loaded save had goes when it no longer applies.
         if (p.TakenOver) state.Bools[TakenOverKey] = true;
         else state.Bools.Remove(TakenOverKey);

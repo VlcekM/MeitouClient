@@ -513,7 +513,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         // The order check (FUN_1405d1940, order 12): a character whose record says dumb refuses to talk to people.
         if (_data.Db.Find(pc.RecordId)?.GetBool("dumb") == true)
         {
-            world.Post(Loc.Tr("{1} can't talk to people", world.ShownName(pc, ShownPlace.Notice)));
+            world.Post(order, Loc.Tr("{1} can't talk to people", world.ShownName(pc, ShownPlace.Notice)));
             return;
         }
         if (!Talkable(table, n) || SleepsThrough(table, n, DialogueEvents.PlayerTalkToMe)) return;
@@ -697,7 +697,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
         if (picked is not { } p)
         {
             world.DialogueLines.Line(world, "talk", $"{pair}: nothing to say (from {from})");
-            if (!quiet) world.Post($"{world.ShownName(nc, ShownPlace.Notice)} has nothing to say.");
+            if (!quiet) world.PostAbout(Cold(world, player), $"{world.ShownName(nc, ShownPlace.Notice)} has nothing to say.");
             return;
         }
 

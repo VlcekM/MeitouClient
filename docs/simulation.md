@@ -902,10 +902,13 @@ population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCo
 `SeatJoinCommand(clanId, clanName, startId)`, which adds the next seat: in `SharedCoop` on the player faction; in `FreeClans` on a clan founded for it
 and started from the game start (`PopulationSystem.StartClan`, the Wanderer start by default) as a new game starts the player: the start's squads at
 its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the character editor, the world's
-research or a relation reset. Two clans of one start draw different looks. Seats are not saved: after a load a join naming a clan no seat plays
-seats it as it stands (its squads, money and treaties from the save), and one naming a clan a seat plays is refused (**Observed** in a live
-save and load through the control channel). **Verified** by `SeatJoinTests`; **Observed** through the control
-channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
+research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
+constructor leaves it null): the seat keeps it (`PlayerSeat.PlayerId`) and the roster binds it to the faction the seat plays on its first join
+(`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
+either mode, founding and starting nothing. Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
+naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
+([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
+and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
 Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
 (nothing is founded when none can leave).
@@ -917,12 +920,13 @@ Clans in a save (**Engine**, [format](formats/save.md#clans)): the `meitou-facti
 their treaties and their squads. A capture writes a clan's squads and characters with the platoon writer the player's use (same handles, same
 unmodelled keys carried on), then files them out of `quick.save` and `platoon/` (`SaveGame.ShelveClanPlatoons`); the player side never takes a clan's
 character (`IsPlayer` is true for it too), so a founder leaves its old platoon slot. A handle in one side's file naming a character of the other is
-written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. Clan-owned buildings,
-outposts, properties and claimed rocks are not saved yet: they are neither written as the player's nor as ownerless (the loaded save's or the level's
-record stays). The load restores the mode and the clans right after the relation table drops its own (before any faction id is resolved), through
-`Clans.Add` as founding does, then their state, their squads and the player faction's met clans. Seats have no saved identity: a loaded clan has a
-faction in the roster and no seat. Not saved for a clan: its home (found again, as the player's), the formation of its squads (`FactionFormations` is
-the game data's), its camps (only seat 0 learns camps). **Verified** by `ClanSaveTests`.
+written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. The sidecar also keeps a
+clan's research, formation, camps, outposts, buildings, level buildings and claimed rocks, the slaves it owns, what squads remember of it and the
+player ids bound to factions, none of which the original's files can name. The load restores the mode and the clans right after the relation table
+drops its own (before any faction id is resolved), through `Clans.Add` as founding does, then their state, their squads and the player faction's met
+clans; a clan's loaded faction is in the roster with no seat until a join with its bound id seats it. A clan's home is not saved: `PlayerHome` finds
+it again for every human faction from the buildings the load made, as for the player (**Verified** by `ClanSaveExtrasTests`). Not saved: what a
+clan's building holds (machine stock, items, interior contents). **Verified** by `ClanSaveTests` and `ClanSaveExtrasTests`.
 Human factions against each other (**Engine**, inert with one human faction): two human factions are on one side when the same or allied by treaty.
 A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does), and player characters keep
 spot meters on sneakers only while two human factions on different sides play (`AggroSystem`, worked out once per tick). Attack on sight, turret
@@ -946,6 +950,17 @@ into the human faction of its customer (`PlayerFaction.Money`). Busy rules: a sh
 seats, whose open is refused until it closes, so its stock is in one session only; an NPC in one seat's conversation window is busy for the others, whose
 conversation does not open and whose talker waits at it until it ends. Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0
 is hashed as before (other seats' open conversations after it). **Verified** by `SeatSessionTests`.
+
+A character or owner of no human faction answers as the first faction, as a single player's game always did. Per human faction (`PlayerFaction`):
+research (`Research`, resolved by `PlayerRoster.ResearchOf` from a faction, a character or a building owner: a research command acts for the giving
+seat's faction, a bench researches for its owner's, buildings are unlocked by their placer's, and `World.Research` is the first faction's view), the
+squads' memory (`SquadMemory` keeps one player entry and TEMP_ALLY flag per squad and faction ordinal; the first's are the original's keys, the others'
+are Meitou's), the clan's formation (`PlayerFaction.Formation`; the first faction's is `FactionFormations`) and the messages (`World.Post(string)` is
+the first faction's, `Post(faction, text)` and `PostAbout(character or faction, text)` go to the faction concerned and `PostAll` to every human
+faction; `TakeMessages()` is the first faction's, the one the UI shows). The state hash covers the first faction's research as before and appends
+each other faction's by ordinal only once it changed. Still for seat 0 only: the open trade and the dialogue window (another seat's trade and
+dialogue window commands are refused), the UI's messages and the snapshot (`WorldPublish`). **Verified** by `SeatStateTests` and `FactionStateTests`
+(research commands, squad memory and messages stay with their faction).
 
 ### Order toggles
 

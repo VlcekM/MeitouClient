@@ -69,12 +69,12 @@ public static class ContainerAccess
         {
             if (own)
             {
-                world.Post($"{world.ShownName(walker, ShownPlace.Notice)}: It's locked.");
+                world.Post(seat.Faction, $"{world.ShownName(walker, ShownPlace.Notice)}: It's locked.");
                 return;
             }
 
             // Without Alt: the hint and a walk to it.
-            if (!order.Alt) world.Post("Hold down the ALT key to pick the lock.");
+            if (!order.Alt) world.Post(seat.Faction, "Hold down the ALT key to pick the lock.");
             PlayerOrders.Give(world, best, ContainerOrder(world, seat, owner, row, fixture, walkOnly: !order.Alt), order.Queued);
             return;
         }
@@ -82,7 +82,7 @@ public static class ContainerAccess
         {
             // Another faction's BF_SHOP container (9) without Alt: the original's hint and a move (FUN_1407fc6e0); with Alt (the menu's Loot) the
             // walker steals from it. Its other containers, a shop's stock ones too, open without Alt (#784).
-            world.Post("Hold down the ALT key to steal items");
+            world.Post(seat.Faction, "Hold down the ALT key to steal items");
             PlayerOrders.Give(world, best, ContainerOrder(world, seat, owner, row, fixture, walkOnly: true), order.Queued);
             return;
         }
@@ -359,7 +359,7 @@ public static class ContainerAccess
             return f;
         if (Vector2.Distance(Flat(table.Next[slot].Position), Flat(f.Position)) > TradingRange)
         {
-            world.Post("Out of trading range.");
+            world.PostAbout(c, "Out of trading range.");
             return f;
         }
         cold = c;

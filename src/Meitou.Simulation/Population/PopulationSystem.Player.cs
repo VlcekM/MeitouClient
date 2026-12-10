@@ -110,8 +110,8 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Starts the clan <paramref name="clan"/>, played by <paramref name="seat"/>, from <paramref name="start"/> as <see cref="StartPlayer"/> starts
     /// the player (docs/simulation.md "Players", <b>Engine</b>): its squads at the start's place, its money, known factions and the start's
-    /// relations towards it, its first squad active on the seat and that squad's first member selected. What is the world's (the relation table's
-    /// reset, the research, the replacements) is left as the game has it, and the clan skips the character editor. Returns the first squad.
+    /// relations towards it, the start's research, its first squad active on the seat and that squad's first member selected. What is the world's
+    /// (the relation table's reset, the replacements) is left as the game has it, and the clan skips the character editor. Returns the first squad.
     /// </summary>
     public Squad StartClan(World world, NewGameStart start, PlayerFaction clan, PlayerSeat seat)
     {
@@ -127,6 +127,7 @@ public sealed partial class PopulationSystem
         NameStartSquads(world, squads, town, clan.Index);
 
         SetStartFaction(start, clan);
+        clan.Research.Set(_data.Db, Meitou.Data.Gameplay.Construction.ResearchGate.StartResearch(_data.Db, start));
         SelectStartSquad(seat, squads[0]);
         setup.Complete();
         return squads[0];

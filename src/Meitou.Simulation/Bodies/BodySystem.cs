@@ -116,7 +116,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
                     return ((BedKind)f.GetInt("function"), bed.GetFloat("output rate", 1) * f.GetFloat("production mult", 1));
             return (BedKind.Bed, bed.GetFloat("output rate", 1));
         });
-        factor *= world.Research.Upgrade(world, fixture.RecordId, fixture.Owner).ProductionMult;
+        factor *= world.Players.UpgradeOf(fixture.RecordId, fixture.Owner).ProductionMult;
         if (kind == BedKind.RepairBed) factor *= RepairShare(world, fixture);
         return (kind, factor);
     }

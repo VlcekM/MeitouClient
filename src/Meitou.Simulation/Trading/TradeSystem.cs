@@ -615,7 +615,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!window.IsNone) return TradeWith(world, w, window);
         if (FollowSelection(world, w)) return TradeWith(world, w, w.Customer);
 
-        world.Post("Out of trading range.");
+        world.Post(w.Seat.Faction, "Out of trading range.");
         return false;
     }
 
@@ -641,7 +641,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return true;
         }
 
-        world.Post("Out of trading range.");
+        world.Post(w.Seat.Faction, "Out of trading range.");
         return false;
     }
 
@@ -1369,7 +1369,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         }
 
         int dropped = GiveBack(world, squad);
-        if (dropped > 0) world.Post(Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));
+        if (dropped > 0) world.PostAbout(squad.Faction, Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));
     }
 
     /// <summary>
@@ -1658,7 +1658,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         int n = Affordable(world, w, Market(world), item, Math.Clamp(units, 0, item.Quantity), sell, shop!.Terms,
             sell ? world.Characters.Cold(c)!.Faction : squad.Faction,
             sell ? squad.Money : PurseOf(world, w, world.Characters.Cold(c)).Money);
-        if (n == 0) world.Post(sell ? "The shopkeeper can't afford that." : "You can't afford that.");
+        if (n == 0) world.Post(w.Seat.Faction, sell ? "The shopkeeper can't afford that." : "You can't afford that.");
 
         return n;
     }
@@ -1680,7 +1680,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return Smuggling(world, w, c, item, shop!.Terms);
         }
 
-        world.Post("Got caught selling stolen item.");
+        world.Post(w.Seat.Faction, "Got caught selling stolen item.");
         world.CloseInventories(w.Seat);   // result 9 closes every inventory window (FUN_140715560)
 
         if (Crimes is { } crimes
@@ -1710,7 +1710,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     {
         if (terms.BuysIllegal || !IsIllegal(world, Market(world), terms, item.Record)) return false;
 
-        world.Post("Attempted smuggling!");
+        world.Post(w.Seat.Faction, "Attempted smuggling!");
         world.CloseInventories(w.Seat);   // result 0xf closes every inventory window (FUN_140713d20, FUN_140715560)
         if (!terms.BuysStolen)
             world.Defer(new Dialogue.DialogueEvent(w.Trader, world.Characters.IdOf(seller), 8) { Tick = world.Tick + 1 });
@@ -1792,7 +1792,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (item.Contents is { Items.Count: > 0 })
         {
-            world.Post(BagNotEmpty);
+            world.Post(w.Seat.Faction, BagNotEmpty);
             return;
         }
 
@@ -1802,7 +1802,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (units == 0)
         {
-            world.Post("You can't afford that.");
+            world.Post(w.Seat.Faction, "You can't afford that.");
             return;
         }
 
@@ -1815,7 +1815,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (placed == 0)
         {
-            world.Post("No room for that item.");
+            world.Post(w.Seat.Faction, "No room for that item.");
             return;
         }
 
@@ -1901,13 +1901,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (item.LockedOn)
         {
-            world.Post("This item is locked in place and cannot be removed.");
+            world.Post(w.Seat.Faction, "This item is locked in place and cannot be removed.");
             return;
         }
 
         if (item.Contents is { Items.Count: > 0 })
         {
-            world.Post(BagNotEmpty);
+            world.Post(w.Seat.Faction, BagNotEmpty);
             return;
         }
 
@@ -1916,13 +1916,13 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (units == 0)
         {
-            world.Post("The shopkeeper can't afford that.");
+            world.Post(w.Seat.Faction, "The shopkeeper can't afford that.");
             return;
         }
 
         if (item.IsStolenFor(cold.Faction, _data) && Fences(item, squad, shop.Terms) && Caught(world, c, t, item, squad, shop.Terms))
         {
-            world.Post("Got caught selling stolen item.");
+            world.Post(w.Seat.Faction, "Got caught selling stolen item.");
             world.CloseInventories(w.Seat);   // result 9 closes every inventory window (FUN_140715560)
 
             if (Crimes is { } crimes
@@ -1949,7 +1949,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (placed == 0)
         {
-            world.Post("No room for that item.");
+            world.Post(w.Seat.Faction, "No room for that item.");
             return;
         }
 

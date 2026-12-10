@@ -701,7 +701,7 @@ public static class PlayerOrders
         bool says = world.Players.Includes(cold) && !Factions.SquadRegistry.IsAnimal(cold);
         if (check.Why is not { } why || !says) return;
 
-        if (check.Posted) world.Post(why);
+        if (check.Posted) world.PostAbout(world.Characters.Cold(slot), why);
         else
             world.Bark(world.Characters.IdOf(slot), why);
     }

@@ -27,6 +27,11 @@ public sealed class PlayerSeat
     public PlayerFaction Faction { get; internal set; }
 
     /// <summary>
+    /// The opaque id of the player the seat was given to (<see cref="SeatJoinCommand.PlayerId"/>); null for seat 0 and for a join that gave none.
+    /// </summary>
+    public string? PlayerId { get; internal set; }
+
+    /// <summary>
     /// A seat of <paramref name="faction"/> numbered <paramref name="id"/>.
     /// </summary>
     internal PlayerSeat(int id, PlayerFaction faction)

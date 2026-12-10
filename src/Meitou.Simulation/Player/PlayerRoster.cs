@@ -1,3 +1,4 @@
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 
@@ -30,6 +31,11 @@ public sealed class PlayerRoster
     /// The most factions <see cref="Of"/> still finds by a scan (cheaper than a lookup for a single player's game or a few clans).
     /// </summary>
     const int ScanLimit = 8;
+
+    /// <summary>
+    /// The player ids bound to a faction (<see cref="Bind"/>), in the order bound.
+    /// </summary>
+    readonly List<(string PlayerId, PlayerFaction Faction)> _bindings = [];
 
     /// <summary>
     /// The roster of <paramref name="first"/>'s seat and faction.
@@ -174,6 +180,24 @@ public sealed class PlayerRoster
     internal PlayerFaction OfOrFirst(int faction) => Of(faction) ?? _factions[0];
 
     /// <summary>
+    /// The research of the human faction at <paramref name="faction"/>, or the first's for any other (an owner the single player's game answered
+    /// for with its one research).
+    /// </summary>
+    internal ResearchState ResearchOf(int faction) => OfOrFirst(faction).Research;
+
+    /// <summary>
+    /// The research improvements of <paramref name="building"/> owned by <paramref name="owner"/>: only a human faction's buildings have any, by
+    /// that faction's own research (<b>Verified</b>, <c>FUN_14082ec70</c>); the default for any other owner.
+    /// </summary>
+    internal BuildingUpgrade UpgradeOf(string building, int owner) =>
+        Of(owner) is { } faction ? faction.Research.Upgrade(building) : BuildingUpgrade.None;
+
+    /// <summary>
+    /// The research of the human faction <paramref name="c"/> is of, or the first's for a character of none.
+    /// </summary>
+    internal ResearchState ResearchOf(CharacterCold? c) => OfOrFirst(c).Research;
+
+    /// <summary>
     /// Whether a human faction plays <paramref name="faction"/> (none for -1).
     /// </summary>
     internal bool IsHuman(int faction) => Of(faction) is not null;
@@ -293,7 +317,7 @@ public sealed class PlayerRoster
     /// </summary>
     internal PlayerFaction AddFaction(int faction)
     {
-        var added = new PlayerFaction { Index = faction, Roster = this };
+        var added = new PlayerFaction { Index = faction, Roster = this, Ordinal = _factions.Count };
         _factions.Add(added);
         Reindex();
         return added;
@@ -302,11 +326,62 @@ public sealed class PlayerRoster
     /// <summary>
     /// Adds a seat playing <paramref name="faction"/>, numbered after the last.
     /// </summary>
-    internal PlayerSeat AddSeat(PlayerFaction faction)
+    internal PlayerSeat AddSeat(PlayerFaction faction) => AddSeat(faction, null);
+
+    /// <summary>
+    /// Adds a seat playing <paramref name="faction"/> for the player <paramref name="playerId"/> (null: none), numbered after the last. A player id
+    /// not bound yet is bound to the faction (<see cref="Bind"/>).
+    /// </summary>
+    internal PlayerSeat AddSeat(PlayerFaction faction, string? playerId)
     {
-        var added = new PlayerSeat(_seats.Count, faction);
+        var added = new PlayerSeat(_seats.Count, faction) { PlayerId = playerId };
         _seats.Add(added);
+        if (playerId is not null) Bind(playerId, faction);
+
         return added;
+    }
+
+    /// <summary>
+    /// The player ids bound to a faction and the faction each is bound to, in the order bound. A player id keeps its faction across saves
+    /// (docs/formats/save.md "Clans"), so the player is seated on it again when they join again.
+    /// </summary>
+    public IReadOnlyList<(string PlayerId, PlayerFaction Faction)> Bindings => _bindings;
+
+    /// <summary>
+    /// The faction <paramref name="playerId"/> is bound to, or null for an id not bound (or none).
+    /// </summary>
+    public PlayerFaction? FactionOfPlayer(string? playerId)
+    {
+        if (playerId is null) return null;
+
+        foreach (var (id, faction) in _bindings)
+        {
+            if (id == playerId) return faction;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Binds <paramref name="playerId"/> to <paramref name="faction"/> unless it is bound already; true when it was bound now.
+    /// </summary>
+    internal bool Bind(string playerId, PlayerFaction faction)
+    {
+        if (FactionOfPlayer(playerId) is not null) return false;
+
+        _bindings.Add((playerId, faction));
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a seat is held by the player <paramref name="playerId"/>.
+    /// </summary>
+    internal bool IsSeated(string playerId)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.PlayerId == playerId) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -317,6 +392,23 @@ public sealed class PlayerRoster
         foreach (var seat in _seats)
         {
             seat.Prune(table, squads);
+        }
+    }
+
+    /// <summary>
+    /// Adds the research of the factions that changed it in play: the first's as a single player's game hashes it, then each other faction's
+    /// after its ordinal.
+    /// </summary>
+    internal void HashResearch(ref StateHasher h)
+    {
+        if (_factions[0].Research.Changed) _factions[0].Research.Hash(ref h);
+
+        for (int i = 1; i < _factions.Count; i++)
+        {
+            if (!_factions[i].Research.Changed) continue;
+
+            h.Add(i);
+            _factions[i].Research.Hash(ref h);
         }
     }
 
@@ -342,6 +434,12 @@ public sealed class PlayerRoster
             h.Add(_factions.IndexOf(seat.Faction));
             seat.HashSquad(ref h);
             seat.HashHands(ref h);
+        }
+
+        foreach (var (playerId, faction) in _bindings)
+        {
+            h.Add(Rng.StableHash(playerId));
+            h.Add(_factions.IndexOf(faction));
         }
     }
 }
