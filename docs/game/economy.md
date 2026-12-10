@@ -623,7 +623,7 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
 - **Raising** (`FUN_1409335e0(town, code, position, culprit, faction, raiser)`): nothing for code 0. Called only by DA 33 CRIME_ALARM (the
   target's pending crime code and victim faction, at the target) and a failed kidnap ([carry-loot](carry-loot.md#kidnapping): code 15, the
   victim's faction, at the kidnapper). The town is the one the speaker (for a kidnap the victim) stands in, a player's outpost too, not its
-  squad's home town (**Observed**: a 1.0.68 decompile reading, 2026-12, that did not record which argument each caller passes; Meitou reads it
+  squad's home town (**Observed**: a 1.0.68 decompile reading, 2026-12; Meitou reads it
   as the status town, [carry-loot](carry-loot.md#the-status-town), `CrimeSystem.StandingTown`). The town keeps its alarms per code; one of the same code and faction is moved (position, building,
   floor), else a new one is made; only the new one sets `+0x24` = 8.0 (the merge path leaves it alone), a life in game seconds that the town update counts down (`FUN_14092bfe0`, `Town::periodicUpdate` dt), the alarm being
   deleted below 0 whether answered or not (**Verified**). So an alarm dies 8 game s after it was created, however often it is raised again; the next raise then makes a new one. "Alarm raised" when the culprit is the player's, at most every 30 s, queued with system message 9, which closes every inventory window (`FUN_1406e5740`, **Verified**: the literal 9 in the same 30 s branch, KenshiLib 1ce4a16 `SYS_CLOSE_ALL_INVENTORIES`; [closing a trade](#trading-range)).
@@ -638,7 +638,7 @@ money, mark the entry claimed (it never pays twice) and show "Received c.{1} rew
   (`Character::attackTarget`). **Verified** (decompile; `FUN_140354260`): the whole sense list is walked with no early exit and no can-attack test (the goal system decides who is offered the task), on every update while it walks; each qualifying entry is tagged and added to the threats list (Meitou `CrimeSystem.LookForSuspects`: all of them, the sight scan standing in for the sense list; the investigator's chooser then fights through 32 or an attack-on-sight goal, [squad memory](dialogue.md#squad-memory)).
 
 Meitou (`CrimeSystem.TownAlarm` / `AlarmFor` / `Investigate`, `AiBehaviour.Investigate`): as above (reach by `TownAlarm.Place`, the culprit's `SightMap.LocationOf`, on top of a building too, and the more-than-one-floor skip by `Floor`); alarms are not saved; the `+0xc2` floor skip
-is not modelled; a sleeper's alarm danger still reads its squad's town (`AiSystem.SleepDanger`; which town the original passes there is **Unknown**); "sensed" is the witnesses' sight test.
+is not modelled; a sleeper's alarm danger still reads its squad's town (`AiSystem.SleepDanger`); "sensed" is the witnesses' sight test.
 
 ### 11.7 Arrest
 
