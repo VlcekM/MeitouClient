@@ -947,9 +947,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// Whether towns are being loaded behind the loading screen (they keep their TOWN: no override is checked then).
+    /// Whether towns are being loaded behind the loading screen (they keep their TOWN: no override is checked then): the population's own loading
+    /// step (<see cref="PrepareLoading"/>) or a tick the host's loading screen covers (<see cref="World.LoadingScreen"/>, a new world's first tick,
+    /// where a town whose navigation is ready already loads).
     /// </summary>
-    bool _loadingScreen;
+    bool BehindLoadingScreen(World world) => _preparingLoad || world.LoadingScreen;
 
     /// <summary>
     /// The original's <c>ZoneManager::checkForRepopulateTown</c> at a town's load (docs/game/factions-squads-towns.md "Town overrides"): not behind
@@ -963,7 +965,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     bool Replace(World world, TownSite site)
     {
         var state = _states[site.Index];
-        bool gated = _loadingScreen || PlayersTown(world, site);
+        bool gated = BehindLoadingScreen(world) || PlayersTown(world, site);
         if (state.Repopulate && (!gated || state.SwitchedAway || OffscreenOverrides))
         {
             ResetZone(world, site);
@@ -1252,12 +1254,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
     /// <summary>
     /// Whether a town may change version away from its zone's load: known, its residents not in the world (not loading, not loaded, not waiting
-    /// to unload), its zone not active (a load a zone gate put off is retried there) and not behind the loading screen; for the override checks
-    /// also not held and not of the player's faction (a mod's own choice, <paramref name="byMod"/>, may switch those).
+    /// to unload), its zone not active (a load a zone gate put off is retried there); for the override checks also not held and not of the
+    /// player's faction (a mod's own choice, <paramref name="byMod"/>, may switch those). The loading screen does not refuse a code mod's call: it
+    /// gates a town's check at its own load, and the off-screen look skips its whole pass then (<see cref="StepOverrides"/>).
     /// </summary>
     bool Switchable(World world, int site, bool byMod = false)
     {
-        if ((uint)site >= (uint)_data.Sites.Count || _loadingScreen || _states[site].Status != SiteStatus.Unloaded) return false;
+        if ((uint)site >= (uint)_data.Sites.Count || _states[site].Status != SiteStatus.Unloaded) return false;
         if (_active.Contains(_data.Sites[site].Zone)) return false;
 
         return byMod || (!Held(site) && !PlayersTown(world, _data.Sites[site]));
@@ -1277,7 +1280,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void StepOverrides(World world)
     {
-        if (!OffscreenOverrides || _loadingScreen) return;
+        if (!OffscreenOverrides || BehindLoadingScreen(world)) return;
 
         _overrides.Answers(States, _data.Sites);
         foreach (var site in _data.Sites)

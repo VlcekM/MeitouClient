@@ -1064,6 +1064,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float PhysicsSpeed { get; set; } = 1;
     /// <summary>
+    /// Whether the host's loading screen covers this tick (a new world's first tick, before the screen lifts): towns loaded now keep their TOWN, as
+    /// the original checks no override while its ZoneManager +8 byte is set (docs/game/factions-squads-towns.md "Town overrides"). False for a
+    /// world without a host. An input like <see cref="GameHours"/>: not hashed, not saved.
+    /// </summary>
+    public bool LoadingScreen { get; set; }
+    /// <summary>
     /// Meitou (<b>engine choice</b>, docs/simulation.md "Speed steps"): how many ticks make one tick of real time at the host's speed: 1 at 1x (and
     /// headless), 2 at 2x, 5 at 5x. The periodic looks (<see cref="Every"/>) and the body step stretch by it, so they cost per real second what they
     /// do at 1x.
