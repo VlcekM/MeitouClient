@@ -38,9 +38,9 @@ sealed partial class BloodDecals(GameHost host)
     /// </summary>
     internal TerrainDecalStore? DecalStore;
     /// <summary>
-    /// The world the store was emptied and hooked for (<see cref="BloodForNewWorld"/>); another starts afresh.
+    /// The epoch of the world the store was emptied and hooked for (<see cref="BloodForNewWorld"/>); another starts afresh.
     /// </summary>
-    World? _bloodFor;
+    long _bloodFor;
     /// <summary>
     /// The world tick the decals were last aged to.
     /// </summary>
@@ -128,7 +128,7 @@ sealed partial class BloodDecals(GameHost host)
             host.Debris.UpdateFalls(world);   // and the severed limbs falling
             return;
         }
-        if (!ReferenceEquals(_bloodFor, world)) BloodForNewWorld(null);
+        if (_bloodFor != host.Session.Epoch) BloodForNewWorld(null);
         world.BloodMarks = _bloodQueue;
         float tick = world.TickSeconds;
         while (_bloodQueue.TryDequeue(out var m))
@@ -165,8 +165,8 @@ sealed partial class BloodDecals(GameHost host)
         }
 
         RetryPendingWeapons();
-        long ticks = world.Tick - _bloodTick;
-        _bloodTick = world.Tick;
+        long ticks = host.Session.CommandTick - _bloodTick;
+        _bloodTick = host.Session.CommandTick;
         if (ticks > 0 && DecalStore is { } aging && host.Gpu.Decals is { } decals)
         {
             aging.Age(ticks * tick, decals.Drawn);
@@ -214,9 +214,9 @@ sealed partial class BloodDecals(GameHost host)
         if (host.Gpu is not null) host.Gpu.DebrisPieces.Clear();
         _bloodQueue.Clear();
         _footprints.Clear();
-        _bloodFor = world;
+        _bloodFor = host.Session.Epoch;
         _pendingWeapons = [];
-        _bloodTick = world.Tick;
+        _bloodTick = host.Session.CommandTick;
         _debrisClock = host.Session.ShownTick + host.Session.SimulationAlpha;
         if (DecalStore is not { } store) return;
         store.Clear();

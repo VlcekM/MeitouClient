@@ -90,7 +90,7 @@ public sealed partial class ModFrame
     /// <summary>
     /// The tick the next command is due at.
     /// </summary>
-    public long Tick => _host.Session.World.Tick;
+    public long Tick => _host.Session.CommandTick;
 
     /// <summary>
     /// The selected characters, the first the lead.
@@ -105,7 +105,7 @@ public sealed partial class ModFrame
     /// <summary>
     /// The character under the pointer as the last pick found it; null for none.
     /// </summary>
-    public CharacterId? Hovered => _host.Session.World.Player.Pointed is { IsNone: false } id ? id : null;
+    public CharacterId? Hovered => _host.Session.Pointed is { IsNone: false } id ? id : null;
 
     /// <summary>
     /// The pointer in screen pixels.

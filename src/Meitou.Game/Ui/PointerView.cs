@@ -173,7 +173,7 @@ sealed class PointerView(PlayerInterface player)
         (string Name, CharacterId? Target) chosen = ChoosePointer();
         chosen.Target ??= player.Picking.PickWhere(player.Mouse, _ => true);
 
-        player.Session.World.Player.Pointed = chosen.Target ?? CharacterId.None;
+        player.Session.Pointed = chosen.Target ?? CharacterId.None;
         _pointerView = player.ViewProjection;
         _pointerStamp = Stopwatch.GetTimestamp();
         var hovered = chosen.Target is null ? player.BuildingSelection.PickBuildingAt(player.Mouse) : null;

@@ -429,7 +429,7 @@ internal sealed class CommandDock
             bool isOn = (orders & order) != 0;
             if (canvas.StanceToggle(KitMotion.Id(0x340u, i), stanceR, Loc.Tr(label), isOn, disabled: !hasSelected,
                 tooltip: HudHotkeyTips.For(canvas, stanceR, player, Loc.Tr(tipKey), action)))
-                player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.World.Tick });
+                player.Say(new OrdersCommand(player.SelectedIds(), order) { Tick = player.Session.CommandTick });
             y += rowH + gap;
         }
 
@@ -457,9 +457,9 @@ internal sealed class CommandDock
         var rightR = new UiRect(runR.X + runR.Width - 3f * s - arrowW, ay, arrowW, arrowW);
 
         if (canvas.ForgedButton(KitMotion.Id(0x348u, 0), leftR, "<", disabled: !hasSelected, fontSize: 10f, uppercase: false, tooltip: runTip))
-            player.Say(new RunSpeedCommand(player.SelectedIds(), -1) { Tick = player.Session.World.Tick });
+            player.Say(new RunSpeedCommand(player.SelectedIds(), -1) { Tick = player.Session.CommandTick });
         if (canvas.ForgedButton(KitMotion.Id(0x348u, 1), rightR, ">", disabled: !hasSelected, fontSize: 10f, uppercase: false, tooltip: runTip))
-            player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.World.Tick });
+            player.Say(new RunSpeedCommand(player.SelectedIds(), 1) { Tick = player.Session.CommandTick });
 
         var midR = new UiRect(leftR.X + leftR.Width + 2f * s, runR.Y, rightR.X - (leftR.X + leftR.Width) - 4f * s, runR.Height);
         if (hasSelected) CycleRunSpeedOnLabel(canvas, player, midR, runTip);
@@ -475,7 +475,7 @@ internal sealed class CommandDock
         if (!clicked && !rightClicked) return;
 
         player.InterfaceSounds.Sound("General_Click");
-        player.Say(new RunSpeedCommand(player.SelectedIds(), clicked ? 1 : -1) { Tick = player.Session.World.Tick });
+        player.Say(new RunSpeedCommand(player.SelectedIds(), clicked ? 1 : -1) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -572,18 +572,18 @@ internal sealed class CommandDock
                 {
                     var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
                     if (canvas.ForgedButton(KitMotion.Id(0x370u, i), upR, "^", fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Raise priority")))
-                        player.Say(new MoveJob(own!.Id, i, i - 1) { Tick = player.Session.World.Tick });
+                        player.Say(new MoveJob(own!.Id, i, i - 1) { Tick = player.Session.CommandTick });
                 }
 
                 var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
                 if (canvas.ForgedButton(KitMotion.Id(0x380u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Remove job")))
-                    player.Say(new RemoveJob(own!.Id, i) { Tick = player.Session.World.Tick });
+                    player.Say(new RemoveJob(own!.Id, i) { Tick = player.Session.CommandTick });
             }
 
             if (_dragJobIndex >= 0 && !canvas.Input.LeftDown)
             {
                 if (dropTarget >= 0 && dropTarget != _dragJobIndex && own is not null)
-                    player.Say(new MoveJob(own.Id, _dragJobIndex, dropTarget) { Tick = player.Session.World.Tick });
+                    player.Say(new MoveJob(own.Id, _dragJobIndex, dropTarget) { Tick = player.Session.CommandTick });
                 _dragJobIndex = -1;
             }
 
@@ -615,7 +615,7 @@ internal sealed class CommandDock
             selected: own?.Body?.RescueJob == true, disabled: !hasSelected, fontSize: 11f,
             tooltip: HudHotkeyTips.For(canvas, rescueR, player, Loc.Tr("Rescue"), InputAction.Rescue)))
         {
-            player.Say(new RescueJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
+            player.Say(new RescueJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.CommandTick });
         }
 
         var medicR = new UiRect(r.X + padX + actW + actGap, actY, actW, actH);
@@ -623,7 +623,7 @@ internal sealed class CommandDock
             selected: own?.Body?.MedicJob == true, disabled: !hasSelected, fontSize: 11f,
             tooltip: HudHotkeyTips.For(canvas, medicR, player, Loc.Tr("Medic"), InputAction.Medic)))
         {
-            player.Say(new MedicJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.World.Tick });
+            player.Say(new MedicJobCommand(player.SelectedIds(), canvas.Input.ShiftHeld) { Tick = player.Session.CommandTick });
         }
 
         var prospectR = new UiRect(r.X + padX + (actW + actGap) * 2f, actY, actW, actH);

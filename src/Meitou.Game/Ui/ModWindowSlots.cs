@@ -48,9 +48,9 @@ sealed class ModWindowSlots(PlayerInterface player)
     readonly Dictionary<string, List<Drawn>> _drawn = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The containers last told to the simulation (<see cref="ShowContainers"/>), and the world they were told to.
+    /// The containers last told to the simulation (<see cref="ShowContainers"/>), and the epoch of the world they were told to.
     /// </summary>
-    (string[] Sites, object? World) _sent = ([], null);
+    (string[] Sites, long Epoch) _sent = ([], 0);
 
     /// <summary>
     /// The lifted-cell code of the item at <paramref name="index"/> in a mod container (<see cref="InventoryWindows.Lifted"/>): below the
@@ -108,11 +108,11 @@ sealed class ModWindowSlots(PlayerInterface player)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
         ];
-        var world = player.Session.World;
-        if (ReferenceEquals(world, _sent.World) && sites.AsSpan().SequenceEqual(_sent.Sites)) return;
+        long epoch = player.Session.Epoch;
+        if (epoch == _sent.Epoch && sites.AsSpan().SequenceEqual(_sent.Sites)) return;
 
-        _sent = (sites, world);
-        player.Say(new ShowContainers(sites) { Tick = world.Tick });
+        _sent = (sites, epoch);
+        player.Say(new ShowContainers(sites) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

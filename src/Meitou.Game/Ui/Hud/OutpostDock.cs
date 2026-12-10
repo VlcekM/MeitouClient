@@ -83,7 +83,7 @@ internal sealed class OutpostDock
         float nameW = MathF.Max(40f * s, w - toggleSz - tierW - 14f * s);
         var nameR = new UiRect(x, y, nameW, toggleSz);
         if (canvas.EditableLabel(KitMotion.Id(0x402u), nameR, town.Name, own, fontSize: 13.5f) is { Length: > 0 } renamed)
-            player.Say(new RenameTown(town.Number, renamed) { Tick = player.Session.World.Tick });
+            player.Say(new RenameTown(town.Number, renamed) { Tick = player.Session.CommandTick });
 
         canvas.Renderer.DrawText(tier, x + nameW + 6f * s, y + (toggleSz - canvas.Renderer.LineHeight(11f * s)) * 0.5f,
             11f * s, canvas.Tokens.BrassLight, 0.5f * s, uppercase: true);
@@ -103,7 +103,7 @@ internal sealed class OutpostDock
             12f * s, own ? canvas.Tokens.Main : canvas.Tokens.GreyedBright);
         var tickR = new UiRect(x + w - tickW, y, tickW, tickH);
         if (own && canvas.TickBox(KitMotion.Id(0x403u), tickR, town.Public))
-            player.Say(new SetTownPublic(town.Number, !town.Public) { Tick = player.Session.World.Tick });
+            player.Say(new SetTownPublic(town.Number, !town.Public) { Tick = player.Session.CommandTick });
         else if (!own)
             canvas.TickBox(KitMotion.Id(0x404u), tickR, town.Public);
         y += checkRowH + 7f * s;

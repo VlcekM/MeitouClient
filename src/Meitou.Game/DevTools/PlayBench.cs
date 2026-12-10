@@ -333,7 +333,7 @@ sealed class PlayBench(GameHost host)
         if (profiler is not null) profiler.Tag = _benchFrames.Count;
         host.Session.World.Profile.Clear();
         (host.Session.CameraMs, host.Session.HandlersMs) = (0, 0);
-        _benchTickAt = host.Session.World.Tick;
+        _benchTickAt = host.Session.CommandTick;
         return true;
     }
 
@@ -356,7 +356,7 @@ sealed class PlayBench(GameHost host)
         if (_benchCurrent is not { } f) return;
         f.UpdateMs = ms;
         (f.CameraMs, f.HandlersMs) = (host.Session.CameraMs, host.Session.HandlersMs);
-        f.Ticks = (int)(host.Session.World.Tick - _benchTickAt);
+        f.Ticks = (int)(host.Session.CommandTick - _benchTickAt);
         var profile = host.Session.World.Profile;
         Array.Copy(profile.PhaseMs, f.Steps, f.Steps.Length);
         var systems = host.Session.World.Systems;

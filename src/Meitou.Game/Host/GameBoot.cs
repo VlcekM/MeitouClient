@@ -521,7 +521,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
             // --new-game is a shortcut past the menus: the start's characters stay as rolled (the menu's New game opens the character editor); a
             // still keeps the creation open for the showcase's editor pictures.
             if (interactive)
-                host.Session.World.Commands.Enqueue(new FinishCreation { Tick = host.Session.World.Tick });
+                host.Session.Enqueue(new FinishCreation { Tick = host.Session.CommandTick });
         }
 
         if (host.Sandbox.IsSandbox) target = host.Sandbox.SandboxSpawn();

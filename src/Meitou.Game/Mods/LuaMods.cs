@@ -245,9 +245,9 @@ sealed class LuaMods
     /// </summary>
     void Send(LuaUiCommand command)
     {
-        if (_frameHost?.Session?.World is not { } world) return;
+        if (_frameHost?.Session is not { } session) return;
 
-        world.Commands.Enqueue(command with { Tick = world.Tick });
+        session.Enqueue(command with { Tick = session.CommandTick });
     }
 
     /// <summary>

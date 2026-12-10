@@ -9,9 +9,9 @@ namespace Meitou.Game.DevTools.Agents;
 sealed class AgentKillCounter(PlayerInterface player)
 {
     /// <summary>
-    /// The world the ids are of; another one starts them again.
+    /// The epoch of the world the ids are of; another one starts them again.
     /// </summary>
-    object? _killsWorld;
+    long _killsWorld;
 
     /// <summary>
     /// The hostile characters seen alive, and those seen dead.
@@ -24,9 +24,9 @@ sealed class AgentKillCounter(PlayerInterface player)
     /// </summary>
     public int ControlKills()
     {
-        if (!ReferenceEquals(_killsWorld, player.Session.World))
+        if (_killsWorld != player.Session.Epoch)
         {
-            _killsWorld = player.Session.World;
+            _killsWorld = player.Session.Epoch;
             _hostileSeen.Clear();
             _hostileDead.Clear();
         }

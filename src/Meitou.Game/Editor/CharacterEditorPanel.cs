@@ -173,7 +173,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         if (listed.Count == 0) return false;
 
         // Opened in play (the original's mode 1), the editor grows back the listed humans' shaven hair (FUN_1405f4dd0).
-        if (kind != EditKind.Creation) player.Say(new InPlayEditorOpened(listed) { Tick = player.Session.World.Tick });
+        if (kind != EditKind.Creation) player.Say(new InPlayEditorOpened(listed) { Tick = player.Session.CommandTick });
         Editor = new EditorSession(kind, listed, animals, surgeon, paid) { AnyCharacter = anyCharacter };
         Previews.Clear();
         player.FaithfulScreens.Open("editor");
@@ -559,7 +559,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 "There are other characters whose appearance haven't been changed. Are you sure you want to continue?", () => ConfirmEditor(true));
             return;
         }
-        long tick = player.Session.World.Tick;
+        long tick = player.Session.CommandTick;
         foreach (var (id, draft) in s.Drafts)
             if (s.Kind == EditKind.Surgery || draft.Version > 0 || draft.Name != s.StartNames[id])
                 player.Say(EditOf(s, id, CharacterDraft.Copy(draft.Record), draft.Name, tick));
@@ -568,7 +568,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             if (name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
         if (s.Kind == EditKind.Creation) player.Say(new FinishCreation { Tick = tick });
         CloseEditor();
-        player.Session.Simulation.SetSpeed(1);   // CONFIRM unpauses and sets the speed to Normal for every kind of editor (FUN_1405e9f40)
+        player.Session.RequestSpeed(1);   // CONFIRM unpauses and sets the speed to Normal for every kind of editor (FUN_1405e9f40)
     }
 
     /// <summary>

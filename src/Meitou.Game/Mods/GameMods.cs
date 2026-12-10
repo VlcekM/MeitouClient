@@ -41,9 +41,9 @@ sealed class GameMods(GameHost host)
     /// </summary>
     bool _warmupAfterMods;
     /// <summary>
-    /// The world whose combat hit feed is <see cref="_hitFeed"/>; a new world gets a new queue.
+    /// The epoch of the world whose combat hit feed is <see cref="_hitFeed"/>; a new world gets a new queue.
     /// </summary>
-    World? _hitsFor;
+    long _hitsFor;
     /// <summary>
     /// The queue the current world publishes its combat hits to.
     /// </summary>
@@ -53,17 +53,17 @@ sealed class GameMods(GameHost host)
     /// </summary>
     readonly List<CombatHit> _frameHits = [];
     /// <summary>
-    /// The world the mods' effects were queued for; a new world drops them.
+    /// The epoch of the world the mods' effects were queued for; a new world drops them.
     /// </summary>
-    World? _effectsFor;
+    long _effectsFor;
     /// <summary>
     /// Plays the mods' effects; made with the first one.
     /// </summary>
     ModEffectPlayer? _effectPlayer;
     /// <summary>
-    /// The world the mods' glows were set for and its game second at the last frame; a new world drops them.
+    /// The epoch of the world the mods' glows were set for and its game second at the last frame; a new world drops them.
     /// </summary>
-    (World? World, double Seconds) _glowsFor;
+    (long Epoch, double Seconds) _glowsFor;
     /// <summary>
     /// This frame's glows, kept to avoid allocating.
     /// </summary>
@@ -73,17 +73,17 @@ sealed class GameMods(GameHost host)
     /// </summary>
     readonly ProjectileWatch _bolts = new();
     /// <summary>
-    /// The world and snapshot tick <see cref="_bolts"/> last looked at.
+    /// The epoch of the world and the snapshot tick <see cref="_bolts"/> last looked at.
     /// </summary>
-    (World? World, long Tick) _boltsAt = (null, long.MinValue);
+    (long Epoch, long Tick) _boltsAt = (0, long.MinValue);
     /// <summary>
     /// This frame's bolt changes, kept to avoid allocating.
     /// </summary>
     readonly List<ProjectileEvent> _frameBolts = [];
     /// <summary>
-    /// The world the mods' trails were kept for; a new world drops them.
+    /// The epoch of the world the mods' trails were kept for; a new world drops them.
     /// </summary>
-    World? _trailsFor;
+    long _trailsFor;
 
     /// <summary>
     /// The enabled mods' names and folders, in load order, read once (<see cref="EnabledModFolders"/>).
@@ -387,7 +387,7 @@ sealed class GameMods(GameHost host)
     /// </summary>
     ModHostOptions Options(IReadOnlyList<Content.ModInfo> enabled, Data.GameDatabase db, PopulationData data,
         IReadOnlyList<Content.ModInfo>? disabled = null) =>
-        new(enabled, db, data, () => host.Session?.World, SavedSettings, RunningVersion(), disabled);
+        new(enabled, db, data, () => host.Session?.World, SavedSettings, RunningVersion(), disabled) { Session = () => host.Session };
 
     /// <summary>
     /// The player's saved settings of a mod by its id, or null.
@@ -439,9 +439,9 @@ sealed class GameMods(GameHost host)
         bool wantsLua = Lua is { HasRunningMods: true };
         if (!wantsCode && !wantsLua) return;
         var world = host.Session.World;
-        if (!ReferenceEquals(_hitsFor, world))
+        if (_hitsFor != host.Session.Epoch)
         {
-            _hitsFor = world;
+            _hitsFor = host.Session.Epoch;
             _hitFeed = new();
             world.CombatHitFeed = _hitFeed;
             return;
@@ -460,11 +460,10 @@ sealed class GameMods(GameHost host)
     {
         if (Mods is not { WantsProjectiles: true } || host.Session?.CurrentSnapshot is not { } snapshot) return;
 
-        var world = host.Session.World;
-        if (!ReferenceEquals(_boltsAt.World, world))
+        if (_boltsAt.Epoch != host.Session.Epoch)
         {
             _bolts.Reset(snapshot.Projectiles);
-            _boltsAt = (world, snapshot.Tick);
+            _boltsAt = (host.Session.Epoch, snapshot.Tick);
             return;
         }
         if (snapshot.Tick == _boltsAt.Tick) return;
@@ -488,10 +487,10 @@ sealed class GameMods(GameHost host)
         effects.Resolve ??= _effectPlayer.Resolve;
         effects.Exists ??= _effectPlayer.Exists;
         effects.Locate ??= _effectPlayer.Place;
-        var world = host.Session?.World;
-        if (!ReferenceEquals(_effectsFor, world))
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_effectsFor != epoch)
         {
-            _effectsFor = world;
+            _effectsFor = epoch;
             effects.Clear();
         }
         if (!effects.Idle) _effectPlayer.Advance(effects);
@@ -506,10 +505,10 @@ sealed class GameMods(GameHost host)
         if (Mods is null) return;
 
         var trails = Mods.Trails;
-        var world = host.Session?.World;
-        if (!ReferenceEquals(_trailsFor, world))
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_trailsFor != epoch)
         {
-            _trailsFor = world;
+            _trailsFor = epoch;
             trails.Clear();
         }
         if (host.Gpu?.Particles is not { } particles) return;
@@ -527,11 +526,11 @@ sealed class GameMods(GameHost host)
         if (Mods is null) return;
 
         var glows = Mods.Glows;
-        var world = host.Session?.World;
+        long epoch = host.Session?.Epoch ?? 0;
         double now = host.Session?.Clock.GameSeconds ?? 0;
-        if (!ReferenceEquals(_glowsFor.World, world))
+        if (_glowsFor.Epoch != epoch)
         {
-            _glowsFor = (world, now);
+            _glowsFor = (epoch, now);
             glows.Clear();
         }
         glows.Advance((float)Math.Clamp(now - _glowsFor.Seconds, 0, 1));
@@ -793,8 +792,8 @@ sealed class GameMods(GameHost host)
         var input = host.Session.Input;
         bool Held(Game.Host.Input.Key left, Game.Host.Input.Key right) => input.IsHeld(left) || input.IsHeld(right);
 
-        return new Game.Host.Input.ModKeyContext(host.Session.CurrentSnapshot, host.Player.SelectedIds(), host.Session.World.Tick,
-            host.Session.World.Commands.Enqueue)
+        return new Game.Host.Input.ModKeyContext(host.Session.CurrentSnapshot, host.Player.SelectedIds(), host.Session.CommandTick,
+            host.Session.Enqueue)
         {
             Frame = _frame ??= new ModFrame(host),
             Ctrl = Held(Game.Host.Input.Key.LeftControl, Game.Host.Input.Key.RightControl),
@@ -821,8 +820,8 @@ sealed class GameMods(GameHost host)
     {
         var snapshot = host.Session.CurrentSnapshot;
         var selected = snapshot.Characters.Where(c => c.Selected).Select(c => c.Id).ToArray();
-        var world = host.Session.World;
-        var context = new ConsoleCommandContext(words, selected, host.Session.Camera.Current.Target, snapshot, world.Tick, world.Commands.Enqueue);
+        var context = new ConsoleCommandContext(words, selected, host.Session.Camera.Current.Target, snapshot, host.Session.CommandTick,
+            host.Session.Enqueue);
         try
         {
             if (command.Run(context) is { Length: > 0 } text) console.Print(text);
@@ -864,7 +863,7 @@ sealed class GameMods(GameHost host)
     internal string ModDebugApply(int row, string field, CharacterId[] selected, Vector3 here, long tick)
     {
         var command = ModDebugRows[row];
-        var context = new DebugCommandContext(field, selected, here, tick, host.Session.World.Commands.Enqueue);
+        var context = new DebugCommandContext(field, selected, here, tick, host.Session.Enqueue);
         try
         {
             return command.Run(context) ?? "";

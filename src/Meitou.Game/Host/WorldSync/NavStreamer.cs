@@ -208,7 +208,7 @@ sealed class NavStreamer(GameHost host)
 
         _lastRepath = now;
         _relabelGates = true;
-        host.Session.World.Commands.Enqueue(new RepathCommand { Tick = host.Session.World.Tick, Zones = zones });
+        host.Session.Enqueue(new RepathCommand { Tick = host.Session.CommandTick, Zones = zones });
     }
 
     #endregion
@@ -242,9 +242,9 @@ sealed class NavStreamer(GameHost host)
     NavGateRegions? _gateRegions;
 
     /// <summary>
-    /// The world <see cref="_gateRegions"/> was last handed to: a new world is handed them again.
+    /// The epoch of the world <see cref="_gateRegions"/> was last handed to: a new world is handed them again.
     /// </summary>
-    object? _gateRegionsFor;
+    long _gateRegionsFor;
 
     /// <summary>
     /// Keeps the simulation's gate codes (docs/game/pathfinding.md "Gate codes") up to date: labels the loaded meshes on the pool after they changed,
@@ -257,7 +257,7 @@ sealed class NavStreamer(GameHost host)
             if (done.Status == TaskStatus.RanToCompletion)
             {
                 _gateRegions = done.Result;
-                _gateRegionsFor = null;
+                _gateRegionsFor = 0;
             }
             else
             {
@@ -274,10 +274,10 @@ sealed class NavStreamer(GameHost host)
             _gateLabelling = Task.Run(navSystem.LabelGates);
         }
 
-        if (_gateRegions is { } regions && !ReferenceEquals(_gateRegionsFor, host.Session.World))
+        if (_gateRegions is { } regions && _gateRegionsFor != host.Session.Epoch)
         {
-            _gateRegionsFor = host.Session.World;
-            host.Session.World.Commands.Enqueue(new GateRegionsCommand(regions) { Tick = host.Session.World.Tick });
+            _gateRegionsFor = host.Session.Epoch;
+            host.Session.Enqueue(new GateRegionsCommand(regions) { Tick = host.Session.CommandTick });
         }
     }
 

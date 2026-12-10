@@ -17,7 +17,7 @@ namespace Meitou.Game.Host;
 /// simulation ticks the speed they left allows (docs/simulation.md "Time model").</item>
 /// </list>
 /// </summary>
-public sealed class WorldSession : IDisposable
+public sealed class WorldSession : ISessionView, IDisposable
 {
     #region Session
 
@@ -54,6 +54,7 @@ public sealed class WorldSession : IDisposable
         _worldSettings = settings;
         _worldWalkability = walkability ?? new OpenGroundWalkability(ground);
         World = new World(settings, _worldWalkability, systems);
+        Epoch = Interlocked.Increment(ref s_epochs);
         World.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Maps.PublishTo(Data.World.TerrainEditLayer.Shared);
         World.Fixtures.Doors = _worldWalkability as Simulation.Locks.IDoorGate;
@@ -116,26 +117,6 @@ public sealed class WorldSession : IDisposable
     /// </summary>
     public CameraRig Camera { get; }
     /// <summary>
-    /// The eye the simulation takes as the camera's (<see cref="World.ViewPosition"/>) instead of the rig's, while the host holds the view elsewhere
-    /// (a character flight, a cinema take); null: the rig's.
-    /// </summary>
-    public Vector3? ViewEye { get; set; }
-    /// <summary>
-    /// The buildings whose interior the player sees, by key, which the simulation takes at each tick's start (<see cref="World.ShownInteriors"/>);
-    /// the interior view sets it each frame it changes, never altering a set it handed over. Null: no view (no gate).
-    /// </summary>
-    public IReadOnlySet<string>? ShownInteriors { get; set; }
-    /// <summary>
-    /// Whether the storages' own put and take levels count (<see cref="World.StorageLevelsApply"/>, taken at each tick's start): the host sets it
-    /// from the UI mode each frame.
-    /// </summary>
-    public bool StorageLevelsApply { get; set; } = true;
-    /// <summary>
-    /// The near radii of the far cadence (<see cref="World.NearRadius"/> and <see cref="World.GiganticNearRadius"/>, taken at each tick's start): the
-    /// host's character renderer's reach, so they follow the NPC View Range as it changes. Null, or a null answer: the world keeps its own.
-    /// </summary>
-    public Func<(float Near, float Gigantic)?>? NearReach { get; set; }
-    /// <summary>
     /// Where the frame is between the previous and the current control tick (camera interpolation).
     /// </summary>
     public float Alpha => (float)Ticks.Alpha;
@@ -179,6 +160,7 @@ public sealed class WorldSession : IDisposable
         }
         var old = World;
         World = next;
+        Epoch = Interlocked.Increment(ref s_epochs);
         old.Terrain.PublishTo(null);
         old.Maps.PublishTo(null);
         next.Terrain.PublishTo(Data.World.TerrainEditLayer.Shared);   // the save's patches, already published under the loading screen
@@ -231,6 +213,93 @@ public sealed class WorldSession : IDisposable
     /// The camera to draw this frame.
     /// </summary>
     public CameraState CameraAt() => Camera.At(Alpha);
+
+    #endregion
+
+    #region Seam
+
+    /// <summary>
+    /// The epochs handed out in the process: every world of every session takes the next, so none repeats.
+    /// </summary>
+    static long s_epochs;
+
+    /// <inheritdoc/>
+    public long Epoch { get; private set; }
+
+    /// <inheritdoc/>
+    public long CommandTick => World.Tick;
+
+    /// <inheritdoc/>
+    public void Enqueue(SimCommand command) => World.Commands.Enqueue(command);
+
+    /// <inheritdoc/>
+    public void RequestSpeed(double speed) => Simulation.SetSpeed(speed);
+
+    /// <inheritdoc/>
+    public void RequestPause() => Simulation.Pause();
+
+    /// <inheritdoc/>
+    public void RequestTogglePause() => Simulation.TogglePause();
+
+    /// <inheritdoc/>
+    public bool MenuPauseRequested
+    {
+        get => Simulation.RequestedPause;
+        set => Simulation.RequestedPause = value;
+    }
+
+    #endregion
+
+    #region Seat interest
+
+    /// <inheritdoc/>
+    public CharacterId Pointed
+    {
+        get => World.Player.Pointed;
+        set => World.Player.Pointed = value;
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> ShownMachines
+    {
+        get => World.Player.ShownMachines;
+        set => World.Player.ShownMachines = value;
+    }
+
+    /// <inheritdoc/>
+    public bool AllSelectedGrids
+    {
+        get => World.Player.AllSelectedGrids;
+        set => World.Player.AllSelectedGrids = value;
+    }
+
+    /// <inheritdoc/>
+    public bool FormationDrag
+    {
+        get => World.FormationDrag;
+        set => World.FormationDrag = value;
+    }
+
+    /// <inheritdoc/>
+    public bool SquadFormations
+    {
+        get => World.SquadFormations;
+        set => World.SquadFormations = value;
+    }
+
+    // The next four are held by the session and handed to the world at each tick's start (TakeViewInputs).
+
+    /// <inheritdoc/>
+    public Vector3? ViewEye { get; set; }
+
+    /// <inheritdoc/>
+    public IReadOnlySet<string>? ShownInteriors { get; set; }
+
+    /// <inheritdoc/>
+    public bool StorageLevelsApply { get; set; } = true;
+
+    /// <inheritdoc/>
+    public Func<(float Near, float Gigantic)?>? NearReach { get; set; }
 
     #endregion
 

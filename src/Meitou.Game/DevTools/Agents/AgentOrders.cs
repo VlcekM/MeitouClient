@@ -567,10 +567,10 @@ sealed class AgentOrders(PlayerInterface player)
                 return false;
             }
         }
-        (_controlSelectIssued, _controlSelectTick) = (ids, player.Session.World.Tick);
+        (_controlSelectIssued, _controlSelectTick) = (ids, player.Session.CommandTick);
         // the game's own empty select changes nothing
         if (ids.Count == 0 && !additive)
-            player.Say(new SelectCommand([], false) { Clear = true, Tick = player.Session.World.Tick });
+            player.Say(new SelectCommand([], false) { Clear = true, Tick = player.Session.CommandTick });
         else player.Select(ids, additive);
         message = ids.Count == 0 ? "selection cleared" : $"select issued for {ids.Count}";
         return true;
@@ -596,7 +596,7 @@ sealed class AgentOrders(PlayerInterface player)
         }
 
         var target = new Vector3(x, TargetHeight(x, z, top), z);
-        player.Session.World.Commands.Enqueue(new MoveOrder([id], target) { Tick = player.Session.World.Tick, Queued = queued });
+        player.Session.Enqueue(new MoveOrder([id], target) { Tick = player.Session.CommandTick, Queued = queued });
         message = $"move issued to {CharacterKey(id)} at {x:0.#} {z:0.#}{(queued ? " (queued)" : "")}";
         return true;
     }
@@ -652,7 +652,7 @@ sealed class AgentOrders(PlayerInterface player)
     internal IReadOnlyList<CharacterId> ControlOrderers()
     {
         // the world has not run a tick since the select: its selection is still the old one
-        if (_controlSelectTick == player.Session.World.Tick) return _controlSelectIssued;
+        if (_controlSelectTick == player.Session.CommandTick) return _controlSelectIssued;
         return player.Session.World.Player.Selection.ToArray();
     }
 
@@ -712,7 +712,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        player.Say(new AttackOrder(who, target) { Tick = player.Session.World.Tick, Picked = true, Defensive = t.FightsPlayer });
+        player.Say(new AttackOrder(who, target) { Tick = player.Session.CommandTick, Picked = true, Defensive = t.FightsPlayer });
         message = $"attack issued: {who.Count} on {t.Name} {CharacterKey(target)}{(t.HostileToPlayer ? "" : " (not hostile to the player)")}";
         return true;
     }
@@ -836,7 +836,7 @@ sealed class AgentOrders(PlayerInterface player)
     /// <summary>
     /// Stops the selection.
     /// </summary>
-    public bool ControlStop(out string message) => ControlOrder(w => new StopCommand(w) { Tick = player.Session.World.Tick }, "stop", out message);
+    public bool ControlStop(out string message) => ControlOrder(w => new StopCommand(w) { Tick = player.Session.CommandTick }, "stop", out message);
 
     /// <summary>
     /// The selection follows (or with <paramref name="guard"/> guards) <paramref name="target"/>; refused for an unknown, dead or selected target.
@@ -861,7 +861,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        return ControlOrder(w => new FollowOrder(w, target) { Guard = guard, Tick = player.Session.World.Tick },
+        return ControlOrder(w => new FollowOrder(w, target) { Guard = guard, Tick = player.Session.CommandTick },
             $"{(guard ? "bodyguard" : "follow")} {t.Name} {CharacterKey(target)}", out message);
     }
 
@@ -877,7 +877,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        return ControlOrder(w => new OrdersCommand(w, found.Order, on) { Tick = player.Session.World.Tick },
+        return ControlOrder(w => new OrdersCommand(w, found.Order, on) { Tick = player.Session.CommandTick },
             $"stance {found.Name} {(on is null ? "toggle" : on.Value ? "on" : "off")}", out message);
     }
 
@@ -926,7 +926,7 @@ sealed class AgentOrders(PlayerInterface player)
             }
         }
         int itemId = pick.Value.Id;
-        if (!ControlOrder(w => new PickUpItemOrder(w, itemId) { Tick = player.Session.World.Tick },
+        if (!ControlOrder(w => new PickUpItemOrder(w, itemId) { Tick = player.Session.CommandTick },
             $"pickup {pick.Value.Name} #{itemId}", out message))
             return false;
         return true;
@@ -955,7 +955,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        return ControlOrder(w => new Simulation.Carrying.LootOrder(w, target) { Tick = player.Session.World.Tick },
+        return ControlOrder(w => new Simulation.Carrying.LootOrder(w, target) { Tick = player.Session.CommandTick },
             $"loot {t.Name} {CharacterKey(target)}", out message);
     }
 
@@ -977,7 +977,7 @@ sealed class AgentOrders(PlayerInterface player)
         }
 
         string note = t.Body is { NeedsAid: false, NeedsOrganicAid: false } ? " (note: the patient reports nothing to bandage)" : "";
-        if (!ControlOrder(w => new Simulation.FirstAid.TreatOrder(w, patient) { Tick = player.Session.World.Tick },
+        if (!ControlOrder(w => new Simulation.FirstAid.TreatOrder(w, patient) { Tick = player.Session.CommandTick },
             $"firstaid {t.Name} {CharacterKey(patient)}", out message))
             return false;
         message += note + " (needs a first aid kit in the medic's inventory)";
@@ -1130,7 +1130,7 @@ sealed class AgentOrders(PlayerInterface player)
                 + $"give them to the builder, or pass --anyway to place the site and supply it from a store";
             return false;
         }
-        player.Say(new PlaceBuildings([new PlannedBuilding(data.Id, position, rotation)]) { Tick = player.Session.World.Tick });
+        player.Say(new PlaceBuildings([new PlannedBuilding(data.Id, position, rotation)]) { Tick = player.Session.CommandTick });
         message = $"placed {data.Name} ({data.Id}) at {position.X:0.#} {position.Y:0.#} {position.Z:0.#} yaw {yawDegrees:0.#}; {who.Count} selected "
             + $"character(s) sent to build "
             + $"it{(who.Count == 0 ? " (nobody is selected: select builders and then 'work <site id>': observe.buildings.own lists the site)" : "")}"
@@ -1248,7 +1248,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        return ControlOrder(w => new OperateOrder(w, id) { Tick = player.Session.World.Tick }, $"operate {machine.Record} {site}", out message);
+        return ControlOrder(w => new OperateOrder(w, id) { Tick = player.Session.CommandTick }, $"operate {machine.Record} {site}", out message);
     }
 
     /// <summary>
@@ -1343,7 +1343,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        player.Say(new QueueResearch(o.Id) { Tick = player.Session.World.Tick });
+        player.Say(new QueueResearch(o.Id) { Tick = player.Session.CommandTick });
         message = $"research queued: {o.Name} ({o.Id}){(o.Paid || o.Affordable ? "" : "; its cost is not held by the benches, so it may not start")}";
         return true;
     }
@@ -1391,7 +1391,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        player.Say(new QueueCraft(id, hits[0].Key, count) { Tick = player.Session.World.Tick });
+        player.Say(new QueueCraft(id, hits[0].Key, count) { Tick = player.Session.CommandTick });
         message = $"craft queued: {count} x {hits[0].Name} at {site} (a smith must work the bench: operate {site})";
         return true;
     }
@@ -1975,7 +1975,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        return ControlOrder(w => new BuildOrder(w, id) { Tick = player.Session.World.Tick },
+        return ControlOrder(w => new BuildOrder(w, id) { Tick = player.Session.CommandTick },
             $"{(found.Complete ? "repair" : "build")} {player.Build.SiteName(found)} b:{id}", out message);
     }
 
@@ -1999,7 +1999,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        player.Say(new ProspectOrder(who[0]) { Tick = player.Session.World.Tick });
+        player.Say(new ProspectOrder(who[0]) { Tick = player.Session.CommandTick });
         message = $"prospect issued to {CharacterKey(who[0])}; takes about a game second, then observe.resources holds the result (step 60)";
         return true;
     }
@@ -2082,7 +2082,7 @@ sealed class AgentOrders(PlayerInterface player)
         }
 
         var item = hits[0];
-        player.Say(new QuickMoveItem(who[0], InventoryItemToken.Of(item), false, false) { Tick = player.Session.World.Tick });
+        player.Say(new QuickMoveItem(who[0], InventoryItemToken.Of(item), false, false) { Tick = player.Session.CommandTick });
         message = $"equip (right click) {item.Name} [{item.Section}] "
             + $"of {CharacterKey(who[0])}{(hits.Count > 1 ? $"; {hits.Count - 1} more items match" : "")}";
         return true;
@@ -2118,7 +2118,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        player.Say(new QuickMoveItem(who[0], InventoryItemToken.Of(item), false, false) { Tick = player.Session.World.Tick });
+        player.Say(new QuickMoveItem(who[0], InventoryItemToken.Of(item), false, false) { Tick = player.Session.CommandTick });
         message = $"unequip (right click) {item.Name} [{item.Section}] of {CharacterKey(who[0])}";
         return true;
     }
@@ -2140,14 +2140,14 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        return ControlOrder(w => new Simulation.Carrying.PickUpOrder(w, target) { Tick = player.Session.World.Tick },
+        return ControlOrder(w => new Simulation.Carrying.PickUpOrder(w, target) { Tick = player.Session.CommandTick },
             $"carry {t.Name} {CharacterKey(target)}", out message);
     }
 
     /// <summary>
     /// Puts down what the selection carries.
     /// </summary>
-    public bool ControlPutDown(out string message) => ControlOrder(w => new Simulation.Carrying.PutDownOrder(w) { Tick = player.Session.World.Tick },
+    public bool ControlPutDown(out string message) => ControlOrder(w => new Simulation.Carrying.PutDownOrder(w) { Tick = player.Session.CommandTick },
         "putdown", out message);
 
     // ---- trade
@@ -2176,7 +2176,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        player.Say(new OpenTrade(who[0], trader) { Tick = player.Session.World.Tick });
+        player.Say(new OpenTrade(who[0], trader) { Tick = player.Session.CommandTick });
         message = $"trade open issued: {CharacterKey(who[0])} walks to {t.Name}; step, then 'trade' shows the stock and prices";
         return true;
     }
@@ -2192,7 +2192,7 @@ sealed class AgentOrders(PlayerInterface player)
             return false;
         }
 
-        player.Say(new CloseTrade { Tick = player.Session.World.Tick });
+        player.Say(new CloseTrade { Tick = player.Session.CommandTick });
         message = "trade closed";
         return true;
     }
@@ -2275,8 +2275,8 @@ sealed class AgentOrders(PlayerInterface player)
         }
 
         if (buy)
-            player.Say(new BuyItem(item.Token, n) { Tick = player.Session.World.Tick, Equip = false, Into = t.Customer });
-        else player.Say(new SellItem(item.Token, n) { Tick = player.Session.World.Tick, From = t.Customer });
+            player.Say(new BuyItem(item.Token, n) { Tick = player.Session.CommandTick, Equip = false, Into = t.Customer });
+        else player.Say(new SellItem(item.Token, n) { Tick = player.Session.CommandTick, From = t.Customer });
         message = $"{(buy ? "buy" : "sell")} {n} x {item.Name} for about {cost} issued";
         return true;
     }

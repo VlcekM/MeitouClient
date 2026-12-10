@@ -23,9 +23,9 @@ sealed class BuildingSync(GameHost host)
     #region Site overlays
 
     /// <summary>
-    /// The world the shown sites belong to: a new one (a loaded save, a new game) drops them all first (<see cref="ForgetBuildings"/>).
+    /// The epoch of the world the shown sites belong to: a new one (a loaded save, a new game) drops them all first (<see cref="ForgetBuildings"/>).
     /// </summary>
-    World? _buildingsWorld;
+    long _buildingsWorld;
     /// <summary>
     /// A world whose navmesh runtime overlay was already seeded before its swap (<see cref="AdoptPreparedNav"/>), so <see cref="ForgetBuildings"/>
     /// keeps <c>Nav.Runtime</c> intact instead of tearing down and rebuilding it.
@@ -81,13 +81,13 @@ sealed class BuildingSync(GameHost host)
         // staging the runtime overlay already belongs to the incoming world.
         if (host.Transitions.ActiveSceneLoad is not null) return;
 
-        if (!ReferenceEquals(_buildingsWorld, host.Session.World))
+        if (_buildingsWorld != host.Session.Epoch)
         {
             // A new world (a loaded save, a new game): the old world's sites go, the new one's first snapshot carries all of its own.
             bool keepNav = ReferenceEquals(_navPreparedFor, host.Session.World);
             _navPreparedFor = null;
             ForgetBuildings(keepNav);
-            _buildingsWorld = host.Session.World;
+            _buildingsWorld = host.Session.Epoch;
             // The old world's level edits leave the level data, the loaded save's own (if any) are put back.
             host.LevelEditorHost.LevelEditsFollowWorld();
             if (host.LevelEditorHost.PendingLevelEdits is { Count: > 0 } edits) host.LevelEditorHost.ReplayLevelEdits(edits);
@@ -950,9 +950,9 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     readonly HashSet<string> _turretPoseMissing = new(StringComparer.Ordinal);
     /// <summary>
-    /// The world the turret poses belong to: a new one drops them.
+    /// The epoch of the world the turret poses belong to: a new one drops them.
     /// </summary>
-    World? _turretPosesWorld;
+    long _turretPosesWorld;
 
     /// <summary>
     /// Once a frame, with the buildings.
@@ -960,9 +960,9 @@ sealed class BuildingSync(GameHost host)
     internal void UpdateTurretPoses(WorldSnapshot snapshot)
     {
         if (host.Gpu?.Objects is not { } objects || host.Scene.Database is not { } db) return;
-        if (!ReferenceEquals(_turretPosesWorld, host.Session.World))
+        if (_turretPosesWorld != host.Session.Epoch)
         {
-            _turretPosesWorld = host.Session.World;
+            _turretPosesWorld = host.Session.Epoch;
             _turretPoses.Clear();
             _turretPoseMissing.Clear();
             objects.Joints.Turrets = null;

@@ -497,7 +497,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
             player.Say(new MoveBuilding(site.Id, DragPosition, DragRotation, floor, parent, site.Outside)
             {
-                Tick = player.Session.World.Tick,
+                Tick = player.Session.CommandTick,
             });
             player.InterfaceSounds.Sound("Building_Place", "Building_Place", parent is null ? "Outdoors" : "Indoors");
         }
@@ -695,7 +695,7 @@ internal sealed class BuildGizmo(PlayerInterface player)
             var nextRot = Quaternion.Normalize(turn * site.Rotation);
             player.Say(new MoveBuilding(site.Id, site.Position, nextRot, site.Floor, site.Parent, site.Outside)
             {
-                Tick = player.Session.World.Tick,
+                Tick = player.Session.CommandTick,
             });
         }
     }
@@ -736,9 +736,9 @@ internal sealed class BuildGizmo(PlayerInterface player)
 
         bool nothingDelivered = !site.Complete && site.Materials.All(m => m.Delivered <= 0f);
         if (nothingDelivered)
-            player.Say(new CancelSite(site.Id) { Tick = player.Session.World.Tick });
+            player.Say(new CancelSite(site.Id) { Tick = player.Session.CommandTick });
         else
-            player.Say(new ConfirmDismantle(site.Id) { Tick = player.Session.World.Tick });
+            player.Say(new ConfirmDismantle(site.Id) { Tick = player.Session.CommandTick });
 
         if (SelectedSiteId == site.Id)
         {

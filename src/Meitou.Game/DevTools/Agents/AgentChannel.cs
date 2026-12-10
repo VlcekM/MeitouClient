@@ -151,9 +151,9 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     void WantSelectionGrids()
     {
-        if (host.Session?.World is not { } world) return;
+        if (host.Session is not { } session) return;
 
-        world.Player.AllSelectedGrids = ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
+        session.AllSelectedGrids = ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
     }
 
     /// <summary>

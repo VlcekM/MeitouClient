@@ -64,7 +64,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == "loot" && e.Widget == "OpenBagButton") player.TradeWindows.LootBagOpen = !player.TradeWindows.LootBagOpen;
         else if (e.Screen == "loot" && e.Widget == "LimbsButton") player.InventoryWindows.ToggleLimbs(player.TradeWindows.LootBody());
         else if (e.Screen == "trader" && e.Widget == "ArrangeButton")
-            player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.CommandTick });
         else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "bag")
         {
             if (e.Widget == "OpenBagButton") player.InventoryWindows.ToggleBag(player.InventoryWindows.WindowCharacter(e.Screen));
@@ -72,7 +72,7 @@ sealed class ScreenRouter(PlayerInterface player)
             else if (e.Widget == "ArrangeButton" && player.InventoryWindows.WindowCharacter(e.Screen) is { } lead)
             {
                 bool bag = InventoryWindows.ScreenKind(e.Screen) == "bag";
-                player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.World.Tick });
+                player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.CommandTick });
             }
         }
     }

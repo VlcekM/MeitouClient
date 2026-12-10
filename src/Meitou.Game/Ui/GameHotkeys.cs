@@ -109,19 +109,19 @@ sealed class GameHotkeys(PlayerInterface player)
         else if (Bound(InputAction.PreviousCharacter, key)) StepCharacter(-1);
         else if (free) return;   // the orders below are not given from the free camera (its R is up)
         else if (Bound(InputAction.StopMovement, key))
-            player.Say(new StopCommand(player.SelectedIds()) { Tick = player.Session.World.Tick });
+            player.Say(new StopCommand(player.SelectedIds()) { Tick = player.Session.CommandTick });
         else if (OrderHotkey(key) is { } order) player.ExecuteUiAction("order." + order, "");
         else if (Bound(InputAction.CycleRunSpeed, key)) player.ExecuteUiAction("runspeed.1", "");   // the right speed arrow (FUN_140722630)
         // Medic and Rescue: one search each, with Shift the job (58, with 57 for a squad with a robot / 148) added to the lists, as their buttons.
         else if (Bound(InputAction.Medic, key))
-            player.Say(new Simulation.FirstAid.MedicJobCommand(player.SelectedIds(), shift) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.FirstAid.MedicJobCommand(player.SelectedIds(), shift) { Tick = player.Session.CommandTick });
         else if (Bound(InputAction.Rescue, key))
-            player.Say(new Simulation.Carrying.RescueJobCommand(player.SelectedIds(), shift) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Carrying.RescueJobCommand(player.SelectedIds(), shift) { Tick = player.Session.CommandTick });
         else if (Bound(InputAction.Prospect, key)) player.ExecuteUiAction("prospect", "");
         else if (Bound(InputAction.Rest, key))
-            player.Say(new Simulation.FirstAid.RestOrder(player.SelectedIds()) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.FirstAid.RestOrder(player.SelectedIds()) { Tick = player.Session.CommandTick });
         else if (Bound(InputAction.PutDown, key))
-            player.Say(new Simulation.Carrying.PutDownOrder(player.SelectedIds()) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Carrying.PutDownOrder(player.SelectedIds()) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

@@ -798,9 +798,9 @@ sealed class AgentWorld(GameHost host)
             else con.Print(message);
         }
         else if (sub == "turret" && args.Count == 2)
-            Say(con, new Simulation.Production.UseTurretOrder([], args[1]) { Tick = host.Session.World.Tick }, "turret issued");
+            Say(con, new Simulation.Production.UseTurretOrder([], args[1]) { Tick = host.Session.CommandTick }, "turret issued");
         else if (sub == "open" && args.Count == 2)
-            Say(con, new Simulation.Items.OpenContainerOrder([], args[1]) { Tick = host.Session.World.Tick }, "open issued");
+            Say(con, new Simulation.Items.OpenContainerOrder([], args[1]) { Tick = host.Session.CommandTick }, "open issued");
         else
         {
             con.Error("usage: order move <x> <z> [--queue] [--top] [--wait <s> [--stuck <s>]] | order attack <id> | order open <container> | order "
@@ -813,7 +813,7 @@ sealed class AgentWorld(GameHost host)
     /// </summary>
     void Say(DevConsole con, Simulation.SimCommand command, string text)
     {
-        host.Session.World.Commands.Enqueue(command);
+        host.Session.Enqueue(command);
         con.Print(text);
     }
 
@@ -1744,8 +1744,8 @@ sealed class AgentWorld(GameHost host)
         }
 
         if (float.IsNaN(y)) y = host.ActiveGround(x, z);
-        host.Session.World.Commands.Enqueue(new DebugPlaceItem(item.Id, Math.Clamp((int)q, 1, 1000), new Vector3(x, y, z),
-            yaw * MathF.PI / 180f) { Tick = host.Session.World.Tick, Exact = exact });
+        host.Session.Enqueue(new DebugPlaceItem(item.Id, Math.Clamp((int)q, 1, 1000), new Vector3(x, y, z),
+            yaw * MathF.PI / 180f) { Tick = host.Session.CommandTick, Exact = exact });
         con.Print($"placed {item.Name} ({item.Id}) at {x:F1} {y:F1} {z:F1}");
     }
 
@@ -1774,7 +1774,7 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
-        host.Session.World.Commands.Enqueue(new DebugPutItem(args[0], item.Id, Math.Clamp(qty, 1, 1000)) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugPutItem(args[0], item.Id, Math.Clamp(qty, 1, 1000)) { Tick = host.Session.CommandTick });
         con.Print($"queued {qty} x {item.Name} into {args[0]}");
     }
 

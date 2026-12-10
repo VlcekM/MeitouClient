@@ -31,9 +31,9 @@ sealed class TurretAudio(GameHost host)
     TurretSounds? _turretSounds;
 
     /// <summary>
-    /// The world the turrets' objects follow.
+    /// The epoch of the world the turrets' objects follow (0: none).
     /// </summary>
-    World? _turretSoundsWorld;
+    long _turretSoundsWorld;
 
     /// <summary>
     /// Each turret's mount and its gun's range, by the turret's key (null: its records are missing).
@@ -54,15 +54,15 @@ sealed class TurretAudio(GameHost host)
         {
             _turretAudioFor = sound;
             _turretSounds = new TurretSounds(sound.Player);
-            _turretSoundsWorld = null;
+            _turretSoundsWorld = 0;
         }
 
         var sounds = _turretSounds!;
-        if (!ReferenceEquals(_turretSoundsWorld, host.Session.World))
+        if (_turretSoundsWorld != host.Session.Epoch)
         {
             sounds.Clear();
             _turretMounts.Clear();
-            _turretSoundsWorld = host.Session.World;
+            _turretSoundsWorld = host.Session.Epoch;
         }
 
         if (host.Scene.Database is not { } db) return;
@@ -89,7 +89,7 @@ sealed class TurretAudio(GameHost host)
     {
         _turretSounds?.Clear();
         _turretMounts.Clear();
-        _turretSoundsWorld = null;
+        _turretSoundsWorld = 0;
     }
 
     /// <summary>

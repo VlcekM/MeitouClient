@@ -85,9 +85,9 @@ sealed class GroundSplashes(GameHost host)
     readonly Dictionary<long, Splasher> _splashers = [];
 
     /// <summary>
-    /// The world the splashers were made in; a new world clears them.
+    /// The epoch of the world the splashers were made in; a new world clears them.
     /// </summary>
-    World? _splashesFor;
+    long _splashesFor;
 
     /// <summary>
     /// The count of frames the splashes were updated in, which tells a cursor or splasher seen this frame from a stale one.
@@ -137,9 +137,9 @@ sealed class GroundSplashes(GameHost host)
             return;
 
         if (_definitionGround is null) LoadGroundEvents(db, library, particles);
-        if (!ReferenceEquals(_splashesFor, host.Session.World))
+        if (_splashesFor != host.Session.Epoch)
         {
-            _splashesFor = host.Session.World;
+            _splashesFor = host.Session.Epoch;
             _splashers.Clear();
         }
 

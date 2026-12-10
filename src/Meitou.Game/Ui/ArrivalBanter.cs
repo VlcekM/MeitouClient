@@ -35,7 +35,7 @@ sealed class ArrivalBanter(PlayerInterface player)
     {
         _arrivalGroup = group;
         _arrivalAt = Stopwatch.GetTimestamp();
-        player.Say(new Simulation.Dialogue.AreaArrival(group, ++_arrivalSerial) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Dialogue.AreaArrival(group, ++_arrivalSerial) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

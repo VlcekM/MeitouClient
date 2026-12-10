@@ -501,7 +501,7 @@ sealed class DebugMenu(GameHost host)
                 host.Session.World.Post("Teleport on map: " + _mapTeleportNote);
                 return;
             }
-            host.Session.World.Commands.Enqueue(new DebugTeleport([first.Id], at) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new DebugTeleport([first.Id], at) { Tick = host.Session.CommandTick });
             lead = $" (nothing selected: the lead, {first.Name})";
             _debugStatus = _mapTeleportNote = $"teleported 1 to {at.X:0}, {at.Z:0}{lead}";
             host.Session.World.Post("Teleport on map: " + _mapTeleportNote);
@@ -566,10 +566,10 @@ sealed class DebugMenu(GameHost host)
     // ---- Explode on click ----
 
     /// <summary>
-    /// The "Explode on click" switch (F10 Combat row, console <c>explode-click</c>): the world it was switched on in and the explode flags used for
-    /// each click.
+    /// The "Explode on click" switch (F10 Combat row, console <c>explode-click</c>): the epoch of the world it was switched on in and the explode flags
+    /// used for each click.
     /// </summary>
-    World? _explodeClickWorld;
+    long _explodeClickWorld;
 
     /// <summary>
     /// The explode flags each click uses.
@@ -585,7 +585,7 @@ sealed class DebugMenu(GameHost host)
     /// <summary>
     /// Explode on click is on in the running world.
     /// </summary>
-    internal bool ExplodeClickOn => _explodeClickWorld is not null && ReferenceEquals(_explodeClickWorld, host.Session.World);
+    internal bool ExplodeClickOn => _explodeClickWorld != 0 && _explodeClickWorld == host.Session.Epoch;
 
     /// <summary>
     /// <paramref name="field"/> is empty (toggle) or <c>[on|off] [&lt;level 1-5&gt;] [--level &lt;1-5|name&gt;] [--radius &lt;m&gt;] [--force
@@ -626,13 +626,13 @@ sealed class DebugMenu(GameHost host)
         bool turnOn = on ?? (kept.Count > 0 || !ExplodeClickOn);
         if (turnOn)
         {
-            _explodeClickWorld = host.Session.World;
+            _explodeClickWorld = host.Session.Epoch;
             if (kept.Count > 0 || !ExplodeClickOn) _explodeClickArgs = string.Join(' ', kept);
             host.Player.Picking.WorldClick = ExplodeClickPress;
             return $"explode-click on{(_explodeClickArgs.Length > 0 ? " (" + _explodeClickArgs + ")" : "")}: a left click on the ground explodes it "
                 + $"(game unpaused only); explode-click off ends it";
         }
-        _explodeClickWorld = null;
+        _explodeClickWorld = 0;
         host.Player.Picking.WorldClick = null;
         return "explode-click off";
     }
@@ -647,7 +647,7 @@ sealed class DebugMenu(GameHost host)
         if (DebugMenuOpen || host.DevConsoleHost.ConsoleOpen) return false;   // clicks on the F10 menu and the console are theirs
         if (ground is not { } at) return true;
         _debugStatus = DebugExplodeApply(host.Session.World, string.Create(CultureInfo.InvariantCulture, $"{at.X} {at.Z} {_explodeClickArgs}"),
-            host.Session.World.Tick, click: true);
+            host.Session.CommandTick, click: true);
         return true;
     }
 
@@ -1407,7 +1407,7 @@ sealed class DebugMenu(GameHost host)
         DebugFailed = false;
         var targets = DebugTargets(host);
         if (targets.Length == 0) return DebugFail("select or inspect a character first");
-        host.Session.World.Commands.Enqueue(new DebugMaxSkills(targets) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugMaxSkills(targets) { Tick = host.Session.CommandTick });
         return $"every stat 100 for {targets.Length}";
     }
 
@@ -1457,8 +1457,8 @@ sealed class DebugMenu(GameHost host)
         quantity = Math.Clamp(quantity, 1, 1000);
         quality = Math.Clamp(quality, 0, 100);
         if (DebugRecord(name, character: false) is not { } item) return DebugFail($"no item record matches '{name}'");
-        host.Session.World.Commands.Enqueue(new DebugGiveItem(selected[0], item.Id, quantity,
-            quality) { Tick = host.Session.World.Tick, Equip = equip, Exact = exact });
+        host.Session.Enqueue(new DebugGiveItem(selected[0], item.Id, quantity,
+            quality) { Tick = host.Session.CommandTick, Equip = equip, Exact = exact });
         if (host.Scene.Database is { } db && db.Find(item.Id)?.Type == FcsRecordType.Weapon && DebugGiveItem.Grade(db, quality) is { } grade)
             return $"gave {quantity} x {grade.Name} {item.Name} (level {grade.Level})";
         return $"gave {quantity} x {item.Name}{(DebugHasQuality(item.Id) ? $" (quality {quality})" : "")}";

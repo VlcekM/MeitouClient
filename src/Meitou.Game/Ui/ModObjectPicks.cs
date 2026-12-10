@@ -97,8 +97,7 @@ sealed class ModObjectPicks(PlayerInterface player)
     {
         if (player.Ray(pixel) is not { } ray) return null;
 
-        var world = player.Session.World;
         return new UiPickContext(pixel, ray.Origin, ray.Direction, purpose, player.SelectedIds(), shift, player.Session.CurrentSnapshot,
-            t => player.Obscured(ray, t), world.Tick, player.Say);
+            t => player.Obscured(ray, t), player.Session.CommandTick, player.Say);
     }
 }

@@ -175,9 +175,9 @@ sealed class Birds(GameHost host)
     /// </summary>
     long _buildingsRevision = -1;
     /// <summary>
-    /// The world the attractors were read for; a new one starts over.
+    /// The epoch of the world the attractors were read for; a new one starts over.
     /// </summary>
-    object? _attractorsFor;
+    long _attractorsFor;
     /// <summary>
     /// The level's attractor sources being read off the main thread; null once taken or without world objects.
     /// </summary>
@@ -235,9 +235,9 @@ sealed class Birds(GameHost host)
     /// </summary>
     bool ResetForNewWorld()
     {
-        if (ReferenceEquals(_attractorsFor, host.Session.World)) return false;
+        if (_attractorsFor == host.Session.Epoch) return false;
 
-        _attractorsFor = host.Session.World;
+        _attractorsFor = host.Session.Epoch;
         _levelAttractors.Clear();
         _levelSources = host.Scene.Objects is { } objects ? Task.Run(objects.BirdAttractorSources) : null;
         _buildingsRevision = -1;

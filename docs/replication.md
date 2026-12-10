@@ -390,3 +390,83 @@ container, and an encoded `MoveOrder` run through `TryDecode` and `Admit` into a
 **Sizes** (**Observed**, a tick near 123,000, character ids with slots 120 to 141, a world position): `MoveOrder` with 8 characters 39 bytes (queued or not: 1 flag byte); `AttackOrder` 8 attackers 33,
 1 attacker 14; `SelectCommand` 8 characters 27, 1 character 8; `StopCommand` 8 characters 27; `FocusCommand` 16. The tick is 3 bytes at that height. Of the 382 round trips (every built-in command
 in two fillings) none lost a member.
+
+## Client session seam
+
+The game side reaches the simulation through `ISessionView` (`src/Meitou.Game/Host/ISessionView.cs`) and `ISeatInterest`
+(`ISeatInterest.cs`). `WorldSession` implements both over its own `World`, with the timing it always had; a replica session (packets, no `World`)
+implements the same two. **Verified**: the build (also `-p:MeitouMetal=true`), the quick test suite, empty probe diffs (default and clan), and a
+headless run (`--no-gpu`) of a mid-game save driving select, a move order, a pointer right click, the inventory button and the speed buttons.
+
+| member | meaning | `WorldSession` |
+|---|---|---|
+| `CurrentSnapshot`, `PreviousSnapshot`, `ShownTick`, `SimulationAlpha` | the shown pair, its tick, the frame's place between them | the held pair while ticks run ahead, else the world's |
+| `Epoch` | identifies the simulation shown: another value after a new game or a load, never repeated in the process, never 0 | `Interlocked.Increment` of a static counter in the constructor and in `ReplaceWorld` |
+| `CommandTick` | the tick a command is stamped with and a once-per-tick throttle compares against | `World.Tick` (live: ahead of `ShownTick` while ticks run ahead) |
+| `Enqueue(SimCommand)` | the one command sink | `World.Commands.Enqueue` |
+| `Simulation`, `Clock` | the clock view: `SimulationClock` (speed, pause, loading hold, steps) and `GameClock` (day, hour); read only | the session's own instances |
+| `RequestSpeed`, `RequestPause`, `RequestTogglePause`, `MenuPauseRequested` | pause and speed requests | `Simulation.SetSpeed`, `Pause`, `TogglePause`, `RequestedPause` |
+| `ISeatInterest`: `Pointed`, `ShownMachines`, `AllSelectedGrids`, `FormationDrag`, `SquadFormations` | the seat's inputs written by the UI | straight into `World.Player` / `World` |
+| `ISeatInterest`: `ViewEye`, `ShownInteriors`, `StorageLevelsApply`, `NearReach` | the inputs the host sets | held by the session, handed to the world at each tick's start (`TakeViewInputs`) |
+
+Call-site rules: a command is stamped `Tick = Session.CommandTick` and sent with `Session.Enqueue` (`PlayerInterface.Say` is the UI's sink); a
+cache of per-world state keeps `Session.Epoch` (a `long`, 0 = none), never the `World`; the UI changes the clocks only through the `Request`
+members and the seat's inputs only through `ISeatInterest`. `ModContext.Tick` and `Enqueue` use `ModHostOptions.Session` when it answers and
+`ModHostOptions.World` otherwise (the headless server has no session). `Camera`, `Input`, `Bindings`, `Ticks`, `Focus`, `Region` and
+`ZonesLoading` of `WorldSession` are client-only and not on the interface.
+
+`PlayerInterface.Session` and `GameHost.Session` are typed `WorldSession`; the direct `World` uses below are what typing them as the interface would
+break. Find them with `grep -rnE "Session\??\.World" src/Meitou.Game src/Meitou.Lua` plus the `var world = Session.World` aliases (marking
+`WorldSession.World` `[Obsolete]` lists all).
+
+### On the seam
+
+- `Tick = Session.World.Tick` stamps and per-tick throttles (315 sites) and `Session.World.Commands.Enqueue` (52 sites), DevTools and scenarios
+  included; `PlayerInterface`, `FormationInput`, `ModObjectPicks`, `ModWindowSlots`, the `GameMods` console, key and debug contexts, the Lua key and
+  click sender (`LuaMods`), `ModContext`, the debug windows' commands and the battle and duel frames take tick and sink from the session.
+- Identity caches on `Epoch`: `TurretAudio`, `WorldAudio`, `GroundSplashes`, `GroundTrails`, `Birds`, `BuildingSync` (shown sites, turret poses),
+  `NavStreamer` (gate regions), `LevelEditorHost`, `InterfaceSounds`, `BiomeBanner`, `ProspectingPanel`, `ModWindowSlots`, `BloodDecals`,
+  `ModEffectPlayer`, `InteriorView.Surface`, `GameMods` (hit feed, bolts, effects, trails, glows), `SceneTransitions` (the world a load started
+  from), `BattleScenario`, `AgentKillCounter`, `DebugMenu` (explode on click).
+- Interest writes: `PointerView` (`Pointed`), `ProductionWindows.ShareShownMachines`, `PlayerInterface.FormationDrag` / `SquadFormations`,
+  `AgentChannel` (`AllSelectedGrids`); `ModFrame.Hovered` reads `Pointed`. `ViewEye`, `ShownInteriors`, `StorageLevelsApply`, `NearReach` were
+  already `WorldSession` properties set by the host. The menu auto-pause, the speed buttons, build mode's pause and the character editor's
+  confirm use the `Request` members. Clock reads (`Session.Simulation`, `Session.Clock`) were already seam members.
+- The interest inputs have no command yet: a replica sends them to the server as one seat-interest message; until then their only
+  implementation is the local write.
+
+### Remaining direct `World` uses, by census category
+
+Categories: T tick, C command enqueue, S already in the snapshot, N needs a new snapshot member, G static or client-local data, W direct write that needs a command, H host only, Q request/response.
+
+- **N (needs a snapshot member)**: the seat's faction (`Player.Faction`: ~30 ownership checks in `ContextMenuWindow`, `FurnitureUse`, `BuildMode`,
+  `BuildGizmo`, `BuildingSelection`, `TownPanel`, `OutpostDock`, `GroundItemPicks`, `TooltipRuntime`, `FactionWindow`, `PlayerInterfaceServices`,
+  `BuildingSync`, `InteriorView`, `TownRangeRing`, `TutorialPanel`), `Player.Money` (`PlayerInterface.Ui`, `CommandDock`), `Player.Exists`
+  (`SettingsMenu`, `TutorialPanel`, `FrontendScreens`; `FeedbackCapture` is H), `Player.InstantMove` (`PlayerInterface.Move`/`Steer`,
+  `FormationInput`), `Player.CreationRaces` (`CharacterEditorPanel`), `Players.Of(...).FactionName` and `Players.Of(owner)` (`PlayerInterfaceServices`,
+  `BuildingSync`), `Seed` (`PlayerInterfaceServices`), `WantsToTalk` (`PlayerInterface.TalkPointer`) and `CanTalk` (`ContextMenuWindow`; Q at click
+  time as the fallback), `ArrivalForget` (`ArrivalBanter`), `Prospected` (`ProspectingPanel`), `SquadAiKeys.FormationOf` (`SquadAiTab`),
+  `PermaJobs.IgnoresSwitch(world, ...)` (`CommandDock`, `OrdersPanel`), `Fixtures.Saved*` (`BuildingSync`), `ModFrame.WorldNumber`
+  (keyed on the `World`; the epoch replaces it).
+- **Q (request/response)**: `VerbFactsOf` (`ContextMenuWindow`), `ActiveContracts` and `Population.UpcomingEvents` (`PlayerInterfaceServices`),
+  `PreparePopulation` (`SceneTransitions`).
+- **Events stream**: `CharacterAudio` (`World.Sounds`, keeps the `World` it plugs into), `BloodDecals` (`BloodMarks`, `BlockSparks`),
+  `GameMods.UpdateModHits` (`CombatHitFeed`), `DamageFloaters` (`Floaters`), `Decapitation`, `BloodDecals.Weapons`.
+- **W (a command or a server rule)**: `SettingsLink`, `GameSaves.ApplyGameplay`, `GameBoot` and `WorldSwitch` pushes into `World.Systems`,
+  `Population` and `PopData.BodyOptions`; `WeatherFeed` (`World.Weather`), `GroundItemSync` (`GroundItems.Limit`), `BloodDecals` (`Luckyren`),
+  `WorldFrameRunner` (`Sight.InteriorLampsAllDay`), `SceneTransitions.SettleNewWorld` and `WorldSession.SimulationTick` (`GameHours`, `Daytime`,
+  `PhysicsSpeed`); direct clock writes: `PhotoMode`, `SettingsLink` (`SetFastSpeeds`), `GameSaves` (pause on load, `SetTime`), the mod clock API
+  (`IModUiHost.Clock` is a `SimulationClock`; `ModInterface.SetSpeed/Pause/HoldPause`) and the control tick's pause and speed keys
+  (`WorldSession.Tick`); Lua `world.Floaters.Enqueue` (`LuaActionApplier`, server side).
+- **T**: `TickSeconds` reads (`Decapitation`, `GroundSplashes`, `BloodFootprints`, `BloodDecals`, `InteriorView`, `BattleScenario`: constant per
+  session), `RunTick` (`SceneTransitions`, `CharacterEditorHost`, `DuelScenario`), `ModContext.PostSound*`, `Terrain`, `Maps` (through
+  `ModHostOptions.World`), and in DevTools `AgentOrders`, `AgentCombatWatch`, `DebugMenu` (its apply helpers take a `World`), `ScreenshotScenes`.
+- **C**: server-side Lua (`LuaActionApplier`, `LuaWorldBridge.ApplyQueuedActions`, `LuaTickSystem` dispatch), the scenarios' world setup
+  (`DuelScenario`, `SandboxScenario`, `BattleScenario.BattleSetup`), `TitleBattle` and `TitleAmbush` (a private world), `DebugMenu`'s apply helpers.
+- **G / G\* (client-side data fed by the world today)**: `World.Walkability` (`Decapitation`, `FormationInput`, `PhotoPoses`; a replica needs its own
+  from `snapshot.Buildings` and the terrain), `Sight.InsideCutRoom` (`GroundTrails`, `GameBoot`), `Systems` reads of mod registries (`BuildMode`
+  offers, `OrdersPanel.ModJobName`).
+- **H (host only)**: `GameSaves`, `SceneTransitions`, `GameBoot`, `MetalGameLoop`, `GameLoop`, `HeadlessGameLoop` (`Profile.Enabled`),
+  `WorldFrameRunner`, `SimProfileWindow`, `WorldNews`, `NavStreamer` (`Nav.Favour(World)`, `Settings.Server`, `PhysicsSpeed`), `NewGameLaunch`,
+  `CharacterEditorHost`, `BuildingSync._navPreparedFor` (`AdoptPreparedNav`), `FeedbackCapture`, `ModEffectPlayer` and `GameMods` plugs into the
+  world, scenarios, DevTools (`host.Session.World` in about 80 lines).

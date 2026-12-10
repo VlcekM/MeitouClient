@@ -853,7 +853,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 // --new-game is a shortcut past the menus: the rolled characters are kept (the menu's New game opens the editor);
                 // a still keeps creation open for the showcase's editor pictures.
                 if (host.WorldOptions.Screenshot is null)
-                    host.Session.World.Commands.Enqueue(new Meitou.Simulation.Editing.FinishCreation { Tick = host.Session.World.Tick });
+                    host.Session.Enqueue(new Meitou.Simulation.Editing.FinishCreation { Tick = host.Session.CommandTick });
             }
             catch (InvalidOperationException e)
             {

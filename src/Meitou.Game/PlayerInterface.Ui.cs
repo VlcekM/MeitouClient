@@ -315,7 +315,7 @@ sealed partial class PlayerInterface
     {
         if (!_uiHost.HasSquadAiOptions) return [];
 
-        return _uiHost.SquadAiOptions(new UiSquadAiContext(snapshot, () => Session.World.Tick, Say));
+        return _uiHost.SquadAiOptions(new UiSquadAiContext(snapshot, () => Session.CommandTick, Say));
     }
 
     /// <summary>
@@ -328,7 +328,7 @@ sealed partial class PlayerInterface
     /// the panel is laid out from.
     /// </summary>
     internal IReadOnlyList<UiBuildingAction> ModBuildingActions(UiSelectedBuilding building, WorldSnapshot snapshot) =>
-        _uiHost.BuildingActions(new UiBuildingContext(building, snapshot, () => Session.World.Tick, Say));
+        _uiHost.BuildingActions(new UiBuildingContext(building, snapshot, () => Session.CommandTick, Say));
 
     /// <summary>
     /// The name shown for an item of <paramref name="record"/> named <paramref name="name"/> (<see cref="UiHost.ItemName"/>): the extensions'
@@ -420,7 +420,7 @@ sealed partial class PlayerInterface
     /// snapshot the panel is laid out from.
     /// </summary>
     internal IReadOnlyList<UiBuildingRow> ModBuildingRows(UiSelectedBuilding building, WorldSnapshot snapshot) =>
-        _uiHost.BuildingRows(new UiBuildingContext(building, snapshot, () => Session.World.Tick, Say));
+        _uiHost.BuildingRows(new UiBuildingContext(building, snapshot, () => Session.CommandTick, Say));
 
     /// <summary>
     /// The lines the interface extensions add to an item's tooltip (<see cref="UiHost.ItemTooltipLines"/>); none without an extension that adds any.
@@ -435,7 +435,7 @@ sealed partial class PlayerInterface
             Owner = t.Owner,
             Index = t.Owner is null ? -1 : t.Index,
             First = first,
-            World = (() => Session.World.Tick, Say),
+            World = (() => Session.CommandTick, Say),
         };
         return _uiHost.ItemTooltipLines(item);
     }
@@ -450,7 +450,7 @@ sealed partial class PlayerInterface
     /// player's faction owns it and the snapshot the panel is laid out from.
     /// </summary>
     internal IReadOnlyList<UiTownLine> ModTownLines(Simulation.Production.OutpostSnapshot town, bool owned, WorldSnapshot snapshot) =>
-        _uiHost.TownLines(new UiTownContext(town, owned, snapshot, () => Session.World.Tick, Say));
+        _uiHost.TownLines(new UiTownContext(town, owned, snapshot, () => Session.CommandTick, Say));
 
     /// <summary>
     /// Whether any UI extension adds lines to the character panel.
@@ -508,7 +508,7 @@ sealed partial class PlayerInterface
     /// What a character panel's mod source gets for <paramref name="character"/>: the snapshot on screen, the tick and the command queue.
     /// </summary>
     UiCharacterContext CharacterContext(CharacterSnapshot character) =>
-        new(character, Session.CurrentSnapshot, () => Session.World.Tick, Say);
+        new(character, Session.CurrentSnapshot, () => Session.CommandTick, Say);
 
     /// <summary>
     /// Adds the UI extensions' controls for <paramref name="screen"/> (a faithful screen's id or <see cref="UiScreens.Hud"/>) to its arranged
@@ -537,7 +537,7 @@ sealed partial class PlayerInterface
         var character = ScreenCharacter(screen, kind, snapshot);
         string? building = ProductionWindows.IsMachineScreen(screen) ? Production.SiteOf(screen) : null;
         Func<UiControl, UiScreenItem?>? itemOf = IsItemWindow(kind) && character is { ItemGrid: not null } ? c => CellItem(character, c) : null;
-        return new(screen, kind, character, building, itemOf, snapshot, () => Session.World.Tick, Say)
+        return new(screen, kind, character, building, itemOf, snapshot, () => Session.CommandTick, Say)
         {
             PortraitOf = kind == UiScreens.Hud ? PortraitBar.MemberOfCell : null,
             Map = kind == "overview" ? WorldMap.ModView : null,
@@ -587,7 +587,7 @@ sealed partial class PlayerInterface
     /// The replies the UI extensions add to <paramref name="talk"/> (<see cref="UiHost.DialogueReplies"/>).
     /// </summary>
     internal IReadOnlyList<UiDialogueReply> ModDialogueReplies(Simulation.Dialogue.ConversationView talk) =>
-        _uiHost.DialogueReplies(new UiDialogueContext(talk, Session.CurrentSnapshot, () => Session.World.Tick, Say));
+        _uiHost.DialogueReplies(new UiDialogueContext(talk, Session.CurrentSnapshot, () => Session.CommandTick, Say));
 
     /// <summary>
     /// Future code-mod loader entry point; disposal removes the extension's owned registrations.
@@ -643,7 +643,7 @@ sealed partial class PlayerInterface
         ContextMenuWindow.RowsTarget = target;
         if (!_uiHost.HasTargetMenuVerbs || SelectedIds() is not { Count: > 0 } selected) return [];
 
-        var context = new UiMenuTargetContext(target, selected, Mouse, () => SlowModifier, () => Session.World.Tick, Say);
+        var context = new UiMenuTargetContext(target, selected, Mouse, () => SlowModifier, () => Session.CommandTick, Say);
         return [.. _uiHost.MenuVerbs(context).Select(ModRow)];
     }
 
@@ -683,7 +683,7 @@ sealed partial class PlayerInterface
         if (!_uiHost.HasKeyInput || FaithfulScreens.HasKeyboardFocus || TitleOpen) return false;
 
         bool alt = Session.Input.IsHeld(Key.LeftAlt) || Session.Input.IsHeld(Key.RightAlt);
-        var input = new UiKeyInput(UiKeyInputKind.Down, key, [.. FaithfulScreens.OpenIds], Session.CurrentSnapshot, () => Session.World.Tick, Say)
+        var input = new UiKeyInput(UiKeyInputKind.Down, key, [.. FaithfulScreens.OpenIds], Session.CurrentSnapshot, () => Session.CommandTick, Say)
         {
             Ctrl = ctrl,
             Shift = shift,
@@ -1504,9 +1504,9 @@ sealed partial class PlayerInterface
             (_lastMemberClick, _lastMemberClickAt) = (doubleClick ? -1 : index, now);
             SelectMember(index, InventoryWindows.PressShift, doubleClick);
         }
-        else if (action == "stop") Say(new StopCommand(SelectedIds()) { Tick = Session.World.Tick });
-        else if (action == "medic") Say(new Simulation.FirstAid.MedicJobCommand(SelectedIds(), SlowModifier) { Tick = Session.World.Tick });
-        else if (action == "rescue") Say(new Simulation.Carrying.RescueJobCommand(SelectedIds(), SlowModifier) { Tick = Session.World.Tick });
+        else if (action == "stop") Say(new StopCommand(SelectedIds()) { Tick = Session.CommandTick });
+        else if (action == "medic") Say(new Simulation.FirstAid.MedicJobCommand(SelectedIds(), SlowModifier) { Tick = Session.CommandTick });
+        else if (action == "rescue") Say(new Simulation.Carrying.RescueJobCommand(SelectedIds(), SlowModifier) { Tick = Session.CommandTick });
         else if (action == "prospect") Prospecting.ProspectAction();
         else if (action == BuildingModButtons.Action) BuildingSelection.ModButtons.Press(argument);
         else if (action == BuildingModButtons.BarAction) BuildingSelection.ModButtons.PressBar(argument);
@@ -1517,11 +1517,11 @@ sealed partial class PlayerInterface
         else if (action == "tutorial") TutorialWindow.TutorialAction(argument);
         else if (action == "job-remove") OrdersPanel.RemoveJob(argument);
         else if (action.StartsWith("order.", StringComparison.Ordinal) && Enum.TryParse(action[6..], out CharacterOrders order))
-            Say(new OrdersCommand(SelectedIds(), order) { Tick = Session.World.Tick });
+            Say(new OrdersCommand(SelectedIds(), order) { Tick = Session.CommandTick });
         else if (action.StartsWith("runspeed.", StringComparison.Ordinal))
         {
             int step = int.Parse(action[9..], CultureInfo.InvariantCulture);
-            Say(new RunSpeedCommand(SelectedIds(), step) { Tick = Session.World.Tick });
+            Say(new RunSpeedCommand(SelectedIds(), step) { Tick = Session.CommandTick });
         }
     }
 
@@ -1788,7 +1788,7 @@ sealed partial class PlayerInterface
     /// <summary>
     /// Pauses the world while the settings panel or a modal screen is open.
     /// </summary>
-    internal void UpdateMenuPause() => Session.Simulation.RequestedPause = SettingsOpen || FaithfulScreens.HasModal;
+    internal void UpdateMenuPause() => Session.MenuPauseRequested = SettingsOpen || FaithfulScreens.HasModal;
 
     /// <summary>
     /// A key to the interface: the camera grid, Esc, an edit box, the open screens, then the window hotkeys; false when it did not take it.
@@ -1957,7 +1957,7 @@ sealed partial class PlayerInterface
         // change_squad (Tab by default): the squad bar shows the next squad with members (docs/game/ui-input.md section 6).
         if (GameHotkeys.Bound(InputAction.ChangeSquad, key) && !TitleOpen && !CharacterEditor.EditorOpen)
         {
-            Say(new ActiveSquadCommand(-1) { Tick = Session.World.Tick });
+            Say(new ActiveSquadCommand(-1) { Tick = Session.CommandTick });
             return true;
         }
         if (ReservedKeys.Contains(key)) return false;
@@ -2115,7 +2115,7 @@ sealed partial class PlayerInterface
     /// </summary>
     void PressButton(int index)
     {
-        Session.Simulation.SetSpeed(ButtonSpeed(index));   // the pause button (0) never resumes; only the pause key does
+        Session.RequestSpeed(ButtonSpeed(index));   // the pause button (0) never resumes; only the pause key does
     }
 
     /// <summary>

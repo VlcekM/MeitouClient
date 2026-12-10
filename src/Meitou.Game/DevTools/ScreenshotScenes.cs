@@ -33,12 +33,12 @@ sealed class ScreenshotScenes(GameHost host)
             return false;
         }
 
-        host.Session.World.Commands.Enqueue(new Simulation.Trading.OpenTrade(leader.Id, trader.Id) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new Simulation.Trading.OpenTrade(leader.Id, trader.Id) { Tick = host.Session.CommandTick });
         for (int i = 0; i < 4000 && host.Session.CurrentSnapshot.Trade is null; i++)
         {
             // A long walk outlasts the approach time: ask again now and then.
             if (i > 0 && i % 400 == 0)
-                host.Session.World.Commands.Enqueue(new Simulation.Trading.OpenTrade(leader.Id, trader.Id) { Tick = host.Session.World.Tick });
+                host.Session.Enqueue(new Simulation.Trading.OpenTrade(leader.Id, trader.Id) { Tick = host.Session.CommandTick });
             host.Session.Tick();
             host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
             host.NavStreamer.UpdateNav(wait: true);
@@ -61,7 +61,7 @@ sealed class ScreenshotScenes(GameHost host)
     /// </summary>
     internal bool ShowcaseTalk()
     {
-        host.Session.World.Commands.Enqueue(new Simulation.Trading.CloseTrade { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new Simulation.Trading.CloseTrade { Tick = host.Session.CommandTick });
         host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
         var characters = host.Session.CurrentSnapshot.Characters;
         if (host.PlayerSquad is null || characters.FirstOrDefault(c => c.Id == host.PlayerSquad.Leader) is not { } leader)
@@ -84,8 +84,8 @@ sealed class ScreenshotScenes(GameHost host)
             {
                 if (i % 400 == 0)
                 {
-                    host.Session.World.Commands.Enqueue(new Simulation.Dialogue.TalkOrder(leader.Id,
-                        candidate.Id) { Tick = host.Session.World.Tick });
+                    host.Session.Enqueue(new Simulation.Dialogue.TalkOrder(leader.Id,
+                        candidate.Id) { Tick = host.Session.CommandTick });
                 }
                 host.Session.Tick();
                 host.Session.AdvanceSimulation(host.Session.Ticks.TickSeconds);
@@ -147,8 +147,8 @@ sealed class ScreenshotScenes(GameHost host)
             host.Player.Select([host.PlayerSquad.Leader], additive: false);
         if (host.PlayerSquad is not null && host.GameOptions.MoveTo is { } to)
         {
-            host.Session.World.Commands.Enqueue(new SelectCommand(host.PlayerSquad.Members.ToList()) { Tick = host.Session.World.Tick });
-            host.Session.World.Commands.Enqueue(new MoveOrder([], new Vector3(to.X, 0, to.Z)) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new SelectCommand(host.PlayerSquad.Members.ToList()) { Tick = host.Session.CommandTick });
+            host.Session.Enqueue(new MoveOrder([], new Vector3(to.X, 0, to.Z)) { Tick = host.Session.CommandTick });
         }
         for (int i = 0; i < Math.Max(host.GameOptions.Ticks, host.GameOptions.UiShowcase ? 1 : 0); i++)
         {
@@ -599,7 +599,7 @@ sealed class ScreenshotScenes(GameHost host)
             string output = Path.Combine(Path.GetDirectoryName(host.WorldOptions.Screenshot!) ?? "",
                 $"{Path.GetFileNameWithoutExtension(host.WorldOptions.Screenshot!)}-{scene}-{f:00}.png");
             FramebufferCapture.SavePng(display.Context, target, output, w, h);
-            Console.WriteLine($"scene     frame {f} tick {host.Session.World.Tick}: {SceneState()}");
+            Console.WriteLine($"scene     frame {f} tick {host.Session.CommandTick}: {SceneState()}");
             Console.WriteLine($"saved     {Path.GetFullPath(output)}");
         }
     }

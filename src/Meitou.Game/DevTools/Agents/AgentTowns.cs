@@ -122,7 +122,7 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        world.Commands.Enqueue(new ConfirmDismantle(site.Id) { Tick = world.Tick });
+        host.Session.Enqueue(new ConfirmDismantle(site.Id) { Tick = host.Session.CommandTick });
         con.Print($"dismantle of {site.Id} ({site.Record}, outpost {site.Town}) queued; it runs on the next tick");
     }
 

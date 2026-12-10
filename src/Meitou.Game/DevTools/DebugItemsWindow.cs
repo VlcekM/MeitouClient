@@ -766,7 +766,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
         var actor = player.InventoryWindows.InventoryOwner()?.Id ?? CharacterId.None;
         var hold = new DebugHoldItem(actor, cell.Entry.Id, quantity, cell.Quality?.Quality ?? 0)
         {
-            Tick = player.Session.World.Tick,
+            Tick = player.Session.CommandTick,
             Exact = cell.Quality?.Exact,
         };
         var view = HeldItemView.Of(new HeldItem { Item = item, From = ItemOwner.Nowhere, Section = "" }) with { Quantity = quantity };
@@ -823,11 +823,10 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// </summary>
     void Give(StockCell cell, CharacterId to, int quantity)
     {
-        var world = player.Session.World;
         for (int i = 0; i < quantity; i++)
         {
-            var give = new DebugGiveItem(to, cell.Entry.Id, 1, cell.Quality?.Quality ?? 0) { Tick = world.Tick, Exact = cell.Quality?.Exact };
-            world.Commands.Enqueue(give);
+            var give = new DebugGiveItem(to, cell.Entry.Id, 1, cell.Quality?.Quality ?? 0) { Tick = player.Session.CommandTick, Exact = cell.Quality?.Exact };
+            player.Session.Enqueue(give);
         }
 
         ApplyWhilePaused();
@@ -838,14 +837,13 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// </summary>
     void PlaceOnGround(StockCell cell, Vector3 at, int quantity)
     {
-        var world = player.Session.World;
         for (int i = 0; i < quantity; i++)
         {
             float turn = i * MathF.Tau / quantity;
             var spot = i == 0 ? at : at + new Vector3(MathF.Cos(turn), 0, MathF.Sin(turn)) * 0.6f;
-            world.Commands.Enqueue(new DebugPlaceItem(cell.Entry.Id, 1, spot, 0)
+            player.Session.Enqueue(new DebugPlaceItem(cell.Entry.Id, 1, spot, 0)
             {
-                Tick = world.Tick,
+                Tick = player.Session.CommandTick,
                 Quality = cell.Quality?.Quality,
                 Exact = cell.Quality?.Exact,
             });

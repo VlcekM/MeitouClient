@@ -25,6 +25,10 @@ public sealed class ModContext
     /// </summary>
     readonly Func<World?> _world;
     /// <summary>
+    /// The running session, if the host has one; it takes the tick and the command queue before <see cref="_world"/> does.
+    /// </summary>
+    readonly Func<Game.Host.ISessionView?>? _session;
+    /// <summary>
     /// The mod's saved setting values (key to text), applied by <see cref="AddSettings"/>; null when none were saved.
     /// </summary>
     readonly IReadOnlyDictionary<string, string>? _savedSettings;
@@ -37,11 +41,12 @@ public sealed class ModContext
     /// Made by the host for one mod before its <see cref="IMod.Initialize"/>; its random purpose comes from the manifest id.
     /// </summary>
     internal ModContext(LoadedMod mod, ModRegistry registry, GameDatabase data, PopulationData population, Func<World?> world,
-        IReadOnlyDictionary<string, string>? savedSettings = null)
+        IReadOnlyDictionary<string, string>? savedSettings = null, Func<Game.Host.ISessionView?>? session = null)
     {
         Mod = mod;
         this._registry = registry;
         this._world = world;
+        this._session = session;
         this._savedSettings = savedSettings;
         Data = data;
         Population = population;
@@ -136,7 +141,7 @@ public sealed class ModContext
     /// <summary>
     /// The running world's tick, for a command's <see cref="SimCommand.Tick"/>; 0 before the first world.
     /// </summary>
-    public long Tick => _world()?.Tick ?? 0;
+    public long Tick => _session?.Invoke()?.CommandTick ?? _world()?.Tick ?? 0;
 
     /// <summary>
     /// Queues a command for the running world (any thread); its <see cref="SimCommand.Tick"/> says when it applies. Dropped (and logged) before the
@@ -145,7 +150,8 @@ public sealed class ModContext
     public void Enqueue(SimCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (_world() is { } w) w.Commands.Enqueue(command);
+        if (_session?.Invoke() is { } session) session.Enqueue(command);
+        else if (_world() is { } w) w.Commands.Enqueue(command);
         else Log($"no world yet: dropped {command.GetType().Name}");
     }
 

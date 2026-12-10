@@ -185,7 +185,7 @@ sealed class SquadAiTab(PlayerInterface player)
         if (e.Widget == FormationCombo && e.Action == "select")
         {
             if (int.TryParse(e.Text, CultureInfo.InvariantCulture, out int formation) && Enum.IsDefined((SquadFormation)formation))
-                player.Say(new SquadFormationCommand((SquadFormation)formation) { Tick = player.Session.World.Tick });
+                player.Say(new SquadFormationCommand((SquadFormation)formation) { Tick = player.Session.CommandTick });
 
             return;
         }
@@ -205,6 +205,6 @@ sealed class SquadAiTab(PlayerInterface player)
         }
 
         var option = AiOptionRows[i].Option;
-        player.Say(new SquadAiCommand(option, (player.Session.CurrentSnapshot.SquadAi & option) == 0) { Tick = player.Session.World.Tick });
+        player.Say(new SquadAiCommand(option, (player.Session.CurrentSnapshot.SquadAi & option) == 0) { Tick = player.Session.CommandTick });
     }
 }

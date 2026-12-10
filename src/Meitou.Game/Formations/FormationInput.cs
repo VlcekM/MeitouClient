@@ -96,7 +96,6 @@ sealed class FormationInput(PlayerInterface player)
     /// </summary>
     void Act(FormationStep step)
     {
-        var world = player.Session.World;
         switch (step.Kind)
         {
             case FormationStepKind.Preview:
@@ -110,9 +109,9 @@ sealed class FormationInput(PlayerInterface player)
             case FormationStepKind.Formation:
                 _markers.Show([.. step.Places.Select(p => OnGround(p.Place))], step.Facing, step.Radii, step.Facings);
                 _markers.Fade();
-                player.Say(Order(step, world.Tick));
+                player.Say(Order(step, player.Session.CommandTick));
                 foreach (var (squad, gap) in Spacing(step, SquadOf(player.Session.CurrentSnapshot)))
-                    player.Say(new SquadShapeCommand(squad, Gap: gap) { Tick = world.Tick });
+                    player.Say(new SquadShapeCommand(squad, Gap: gap) { Tick = player.Session.CommandTick });
                 break;
         }
     }

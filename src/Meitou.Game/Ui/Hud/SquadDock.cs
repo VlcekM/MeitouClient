@@ -365,7 +365,7 @@ internal sealed class SquadDock
             drawTabBadge?.Invoke(sq, tabR);
 
             if (clicked && !isActive)
-                player.Say(new ActiveSquadCommand(sq.Id) { Tick = player.Session.World.Tick });
+                player.Say(new ActiveSquadCommand(sq.Id) { Tick = player.Session.CommandTick });
         }
 
         canvas.Renderer.PopClip();
@@ -410,7 +410,7 @@ internal sealed class SquadDock
         if (delta != 0)
         {
             int next = (idx + delta + squads.Count) % squads.Count;
-            player.Say(new ActiveSquadCommand(squads[next].Id) { Tick = player.Session.World.Tick });
+            player.Say(new ActiveSquadCommand(squads[next].Id) { Tick = player.Session.CommandTick });
         }
     }
 

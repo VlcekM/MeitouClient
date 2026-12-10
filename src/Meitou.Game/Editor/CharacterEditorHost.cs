@@ -62,7 +62,7 @@ sealed class CharacterEditorHost(GameHost host)
         PendingCreation = null;
         _creationWarmOwed = true;
         if (!host.Player.CharacterEditor.OpenEditor(EditKind.Creation, squad))
-            host.Session.World.Commands.Enqueue(new FinishCreation { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new FinishCreation { Tick = host.Session.CommandTick });
     }
 
     /// <summary>

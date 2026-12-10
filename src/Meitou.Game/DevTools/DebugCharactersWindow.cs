@@ -568,12 +568,11 @@ sealed class DebugCharactersWindow(PlayerInterface player)
 
         var stats = _sections[section].Stats;
         int value = Math.Min(int.Parse(digits, CultureInfo.InvariantCulture), stats.Max(s => s.Max));
-        var world = player.Session.World;
         var game = stats.Where(s => s.ModSkill is null).Select(s => s.Stat).ToArray();
         var skills = stats.Where(s => s.ModSkill is not null).Select(s => s.ModSkill!).ToArray();
-        if (game.Length > 0) world.Commands.Enqueue(new DebugSetStats([_character], game, value) { Tick = world.Tick });
+        if (game.Length > 0) player.Session.Enqueue(new DebugSetStats([_character], game, value) { Tick = player.Session.CommandTick });
         if (skills.Length > 0)
-            world.Commands.Enqueue(new DebugSetModSkills([_character], skills, value) { Tick = world.Tick });
+            player.Session.Enqueue(new DebugSetModSkills([_character], skills, value) { Tick = player.Session.CommandTick });
 
         _sliding.Clear();
         ApplyWhilePaused();
@@ -649,10 +648,9 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     {
         if (_character.IsNone) return;
 
-        var world = player.Session.World;
-        world.Commands.Enqueue(stat.ModSkill is { } skill
-            ? new DebugSetModSkills([_character], [skill], value) { Tick = world.Tick }
-            : new DebugSetStats([_character], [stat.Stat], value) { Tick = world.Tick });
+        player.Session.Enqueue(stat.ModSkill is { } skill
+            ? new DebugSetModSkills([_character], [skill], value) { Tick = player.Session.CommandTick }
+            : new DebugSetStats([_character], [stat.Stat], value) { Tick = player.Session.CommandTick });
         ApplyWhilePaused();
     }
 
@@ -663,10 +661,9 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     {
         if (_character.IsNone) return;
 
-        var world = player.Session.World;
-        world.Commands.Enqueue(new DebugSetStats([_character], stats, MaxedOut) { Tick = world.Tick });
+        player.Session.Enqueue(new DebugSetStats([_character], stats, MaxedOut) { Tick = player.Session.CommandTick });
         if (includeModSkills && ModSkills.All.Count > 0)
-            world.Commands.Enqueue(new DebugSetModSkills([_character], [.. ModSkills.All.Select(s => s.Id)], MaxedOut) { Tick = world.Tick });
+            player.Session.Enqueue(new DebugSetModSkills([_character], [.. ModSkills.All.Select(s => s.Id)], MaxedOut) { Tick = player.Session.CommandTick });
 
         _sliding.Clear();
         ApplyWhilePaused();
@@ -696,8 +693,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
         var skills = new Dictionary<string, float>(StringComparer.Ordinal);
         for (int i = 0; i < ModSkills.All.Count && i < copied.ModSkills.Length; i++) skills[ModSkills.All[i].Id] = copied.ModSkills[i];
 
-        var world = player.Session.World;
-        world.Commands.Enqueue(new DebugSetStatValues([_character], stats, skills) { Tick = world.Tick });
+        player.Session.Enqueue(new DebugSetStatValues([_character], stats, skills) { Tick = player.Session.CommandTick });
         _sliding.Clear();
         ApplyWhilePaused();
     }

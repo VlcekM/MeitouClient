@@ -77,7 +77,7 @@ sealed class DialogueWindow(PlayerInterface player)
         }
         else if (!player.FaithfulScreens.IsOpen("dialogue") && !ConversationEndSent)
         {
-            player.Say(new EndConversation { Tick = player.Session.World.Tick });
+            player.Say(new EndConversation { Tick = player.Session.CommandTick });
             ConversationEndSent = true;
             player.UpdateMenuPause();
         }
@@ -184,7 +184,7 @@ sealed class DialogueWindow(PlayerInterface player)
     {
         if (index < talk.Choices.Count)
         {
-            player.Say(new DialogueChoice(index) { Tick = player.Session.World.Tick });
+            player.Say(new DialogueChoice(index) { Tick = player.Session.CommandTick });
             return;
         }
 

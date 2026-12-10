@@ -61,7 +61,14 @@ public sealed class LoadedMod
 public sealed record ModHostOptions(
     IReadOnlyList<ModInfo> Enabled, GameDatabase Data, PopulationData Population, Func<World?> World,
     Func<string, IReadOnlyDictionary<string, string>?>? SavedSettings = null, CodeModVersion? GameVersion = null,
-    IReadOnlyList<ModInfo>? Disabled = null);
+    IReadOnlyList<ModInfo>? Disabled = null)
+{
+    /// <summary>
+    /// The running session, if the host has one: when it answers, <see cref="ModContext.Tick"/> and <see cref="ModContext.Enqueue"/> go through it
+    /// (a replica has no world); a host without a session (the headless server) leaves it null and they use <see cref="World"/>.
+    /// </summary>
+    public Func<Game.Host.ISessionView?>? Session { get; init; }
+}
 
 /// <summary>
 /// The code mods of a session (docs/modding.md): loads the enabled ones at startup, runs their <see cref="IMod.Initialize"/> once, and holds what
@@ -923,7 +930,8 @@ public sealed class ModHost
     /// </summary>
     void Initialize(LoadedMod mod, ModHostOptions options)
     {
-        var context = new ModContext(mod, _registry, options.Data, options.Population, options.World, options.SavedSettings?.Invoke(mod.Manifest.Id));
+        var context = new ModContext(mod, _registry, options.Data, options.Population, options.World, options.SavedSettings?.Invoke(mod.Manifest.Id),
+            options.Session);
         Game.Rendering.Sky.LightingHooks.Switch(context.Id, true);
         try
         {

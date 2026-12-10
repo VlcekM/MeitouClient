@@ -119,7 +119,7 @@ sealed class SharkFlyby
         {
             _centre = new Vector2(site.Position.X, site.Position.Z);
             var squad = _host.Session.CurrentSnapshot.PlayerSquads.SelectMany(s => s.Members).ToList();
-            _host.Session.World.Commands.Enqueue(new DebugTeleport(squad, site.Position) { Tick = _host.Session.World.Tick });
+            _host.Session.Enqueue(new DebugTeleport(squad, site.Position) { Tick = _host.Session.CommandTick });
             Console.WriteLine($"bench     {site.Town.Name} at {_centre.X:0}, {_centre.Y:0}");
         }
 

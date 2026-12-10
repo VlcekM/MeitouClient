@@ -118,7 +118,7 @@ sealed class Debris(GameHost host)
     /// </summary>
     internal void UpdateDebris(World world, float dt)
     {
-        Pieces.RemoveAll(p => world.Tick - p.Born >= BodySystem.CorpseTicksOf(world));
+        Pieces.RemoveAll(p => host.Session.CommandTick - p.Born >= BodySystem.CorpseTicksOf(world));
         host.Gpu.DebrisPieces.Clear();
         AddBolts();
         AddTracers(world);
@@ -197,7 +197,7 @@ sealed class Debris(GameHost host)
                 Scale = scale,
                 Extent = extent,
                 Floor = floor,
-                Born = world.Tick,
+                Born = host.Session.CommandTick,
                 Colour = bleeds ? 0xFF000000 | BloodDecals.Abgr(m.Colour) : 0,
                 Recolour = BloodDecals.BloodRecolour(m.Colour),
                 Flesh = flesh,

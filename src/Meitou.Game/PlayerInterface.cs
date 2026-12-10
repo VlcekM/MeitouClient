@@ -415,7 +415,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         set
         {
             field = value;
-            Session.World.FormationDrag = value;
+            Session.FormationDrag = value;
             if (!value) Formations.Cancel();
         }
     }
@@ -430,7 +430,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         set
         {
             field = value;
-            Session.World.SquadFormations = value;
+            Session.SquadFormations = value;
         }
     }
 
@@ -1083,7 +1083,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     internal void Say(SimCommand command)
     {
         InterfaceSounds.SoundForCommand(command);
-        Session.World.Commands.Enqueue(command);
+        Session.Enqueue(command);
     }
 
     /// <summary>
@@ -1094,7 +1094,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     public void Select(IReadOnlyList<CharacterId> ids, bool additive, bool toggle = false)
     {
         if (ids.Count > 0) BuildingSelection.SetBuilding(null);   // selecting a character ends the building's selection
-        Say(new SelectCommand(ids, additive, toggle && additive) { Tick = Session.World.Tick });
+        Say(new SelectCommand(ids, additive, toggle && additive) { Tick = Session.CommandTick });
     }
 
     /// <summary>
@@ -1106,11 +1106,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         var world = Session.World;
         if (world.Player.InstantMove)
         {
-            Say(new DebugTeleport([], target) { Tick = world.Tick });
+            Say(new DebugTeleport([], target) { Tick = Session.CommandTick });
             return;
         }
 
-        Say(new MoveOrder([], target) { Tick = world.Tick, Queued = queued });
+        Say(new MoveOrder([], target) { Tick = Session.CommandTick, Queued = queued });
     }
 
     /// <summary>
@@ -1235,11 +1235,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         // the item's, never the body lying beside it.
         var downed = (alt || ctrl) && GroundItemPicks.LabelAt(p) is null ? Picking.PickDowned(p) : null;
         if (alt && downed is { } loot && SelectedIds() is { Count: > 0 })
-            Say(new Simulation.Carrying.LootOrder([], loot) { Tick = Session.World.Tick });
+            Say(new Simulation.Carrying.LootOrder([], loot) { Tick = Session.CommandTick });
         else if (ctrl && downed is { } body && Selected().Where(c => c.Carrying == body).Select(c => c.Id).ToArray() is { Length: > 0 } carriers)
-            Say(new Simulation.Carrying.PutDownOrder(carriers) { Tick = Session.World.Tick });
+            Say(new Simulation.Carrying.PutDownOrder(carriers) { Tick = Session.CommandTick });
         else if (ctrl && downed is { } lift && SelectedIds() is { Count: > 0 })
-            Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.World.Tick });
+            Say(new Simulation.Carrying.PickUpOrder([], lift) { Tick = Session.CommandTick });
         else
             PickedRightDown(p, shift, alt);
         return true;
@@ -1280,7 +1280,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
             {
                 Move(hit, shift);
                 MoveMarker.PlaceMarker(hit);
-                (Steering, _steerTarget, _steerTick) = (!shift, hit, Session.World.Tick);
+                (Steering, _steerTarget, _steerTick) = (!shift, hit, Session.CommandTick);
             }
 
             if (!GroundMenuPress(p, hit, MoveThere)) MoveThere();
@@ -1324,7 +1324,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == hit.Id) is not { IsPlayer: true, Prison: not null }) return null;
 
         var occupant = hit.Id;
-        return () => Say(new Simulation.Locks.CageClickOrder([], occupant, alt) { Tick = Session.World.Tick, Clicked = true });
+        return () => Say(new Simulation.Locks.CageClickOrder([], occupant, alt) { Tick = Session.CommandTick, Clicked = true });
     }
 
     /// <summary>
@@ -1363,7 +1363,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         // +0x268: no human among the selection) the click gives only the attack on a standing hostile.
         var doer = NearestTo(c, characters, o => selection.Contains(o.Id) && !o.Down && !o.Animal)?.Id ?? default;
         var world = Session.World;
-        long tick = world.Tick;
+        long tick = Session.CommandTick;
         bool give = selection.Count > 0 && characters.Any(o => selection.Contains(o.Id) && !o.Animal);
         bool animalsOnly = selection.Count > 0 && !give;
         Action? Do(Action a) => give ? a : null;
@@ -1427,7 +1427,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     {
         var id = c.Id;
         var world = Session.World;
-        long tick = world.Tick;
+        long tick = Session.CommandTick;
         Action? One(Action a) => doer.IsNone ? null : a;
 
         if (c.Down) return animalsOnly ? null : ("search", id, loot);
@@ -1614,7 +1614,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     internal void Inspect(CharacterId target)
     {
         if (!target.IsNone) BuildingSelection.SetBuilding(null);
-        Say(new InspectCommand(target) { Tick = Session.World.Tick });
+        Say(new InspectCommand(target) { Tick = Session.CommandTick });
     }
 
     /// <summary>
@@ -1637,10 +1637,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         if (!Steering || Session.World.Player.InstantMove || OverHud(Mouse)) return;   // a teleport happens on the press, not every frame
         if (Ray(Mouse) is not { } ray || Picking.MoveHit(ray.Origin, ray.Direction) is not { } hit) return;
         MoveMarker.PlaceMarker(hit);   // the marker follows the cursor every frame; the order only once a tick
-        if (!final && Session.World.Tick == _steerTick) return;
-        if (final && Session.World.Tick == _steerTick && hit == _steerTarget) return;
+        if (!final && Session.CommandTick == _steerTick) return;
+        if (final && Session.CommandTick == _steerTick && hit == _steerTarget) return;
         Move(hit, queued: false);
-        (_steerTarget, _steerTick) = (hit, Session.World.Tick);
+        (_steerTarget, _steerTick) = (hit, Session.CommandTick);
     }
 
     /// <summary>

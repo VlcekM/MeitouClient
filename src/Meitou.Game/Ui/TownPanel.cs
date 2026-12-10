@@ -171,7 +171,7 @@ sealed class TownPanel(PlayerInterface player)
             && town.Owner == player.Session.World.Player.Faction)
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.Say(new SetTownPublic(town.Number, !town.Public) { Tick = player.Session.World.Tick });
+            player.Say(new SetTownPublic(town.Number, !town.Public) { Tick = player.Session.CommandTick });
         }
     }
 
@@ -184,6 +184,6 @@ sealed class TownPanel(PlayerInterface player)
         if (player.FaithfulScreens.Focus is { Screen: TownScreen, Widget: TownNameBox }) return;
 
         _townDraft = null;
-        player.Say(new RenameTown(draft.Town, draft.Name) { Tick = player.Session.World.Tick });
+        player.Say(new RenameTown(draft.Town, draft.Name) { Tick = player.Session.CommandTick });
     }
 }

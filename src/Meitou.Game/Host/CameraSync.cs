@@ -81,8 +81,8 @@ sealed class CameraSync(GameHost host)
     {
         if (host.Battle.IsBattle || host.Duel.IsDuel) return;
         var (fieldOfView, aspect) = host.Camera.CullCone(ViewAspect);
-        host.Session.World.Commands.Enqueue(new CameraViewCommand(host.Camera.Eye, host.Camera.Forward, fieldOfView, aspect,
-            NpcRange) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new CameraViewCommand(host.Camera.Eye, host.Camera.Forward, fieldOfView, aspect,
+            NpcRange) { Tick = host.Session.CommandTick });
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ sealed class CameraSync(GameHost host)
             return;
         var target = at ?? current.Target;   // the cinema's camera while it holds the view
         if (_sentFocus && Vector3.DistanceSquared(target, _lastFocus) < 50 * 50) return;
-        host.Session.World.Commands.Enqueue(new FocusCommand(target) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new FocusCommand(target) { Tick = host.Session.CommandTick });
         _lastFocus = target;
         _sentFocus = true;
     }

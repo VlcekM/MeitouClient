@@ -16,9 +16,9 @@ sealed class ProspectingPanel(PlayerInterface player)
     #region State
 
     /// <summary>
-    /// The world the last report belongs to (a new one only takes the baseline).
+    /// The epoch of the world the last report belongs to (a new one only takes the baseline).
     /// </summary>
-    object? _prospectWorld;
+    long _prospectWorld;
 
     /// <summary>
     /// The serial of the last report seen.
@@ -72,7 +72,7 @@ sealed class ProspectingPanel(PlayerInterface player)
 
         if (nearest is null || nearest.Task == CharacterTask.Prospect) return;
 
-        player.Say(new ProspectOrder(nearest.Id) { Tick = player.Session.World.Tick });
+        player.Say(new ProspectOrder(nearest.Id) { Tick = player.Session.CommandTick });
         player.InterfaceSounds.Sound("Prospect_Click");
     }
 
@@ -83,9 +83,9 @@ sealed class ProspectingPanel(PlayerInterface player)
     internal void PollProspect()
     {
         var world = player.Session.World;
-        if (!ReferenceEquals(_prospectWorld, world))
+        if (_prospectWorld != player.Session.Epoch)
         {
-            _prospectWorld = world;
+            _prospectWorld = player.Session.Epoch;
             _prospectSerial = world.Prospected?.Serial ?? 0;
             _prospectReport = null;
             _prospectMapDrawn = -1;

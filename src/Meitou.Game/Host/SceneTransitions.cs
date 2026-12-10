@@ -87,9 +87,9 @@ sealed class SceneTransitions(GameHost host)
         public readonly Stopwatch Clock = Stopwatch.StartNew();
 
         /// <summary>
-        /// The world running when the load started: a stage that fails after another was swapped in left that one half-made.
+        /// The epoch of the world running when the load started: a stage that fails after another was swapped in left that one half-made.
         /// </summary>
-        public required World From;
+        public required long From;
 
         /// <summary>
         /// The load is the main menu's (<see cref="NewGameLaunch.LeaveForMainMenu"/>).
@@ -179,7 +179,7 @@ sealed class SceneTransitions(GameHost host)
         if (ActiveSceneLoad is not null) return;
 
         host.DebugMenu.DebugMenuOpen = false;
-        ActiveSceneLoad = new() { From = host.Session.World };
+        ActiveSceneLoad = new() { From = host.Session.Epoch };
         // The sky arrival is a picture: a run without one (--no-gpu) loads at once.
         bool flies = host.Gpu is not null && (mainMenuTransition ? host.Player.MeitouMainMenu && host.Config.MainMenuTransitions
             : host.Player.UiMode == UiMode.Meitou && host.Config.InGameTransitions);
@@ -237,8 +237,8 @@ sealed class SceneTransitions(GameHost host)
 
             // A world swapped in before the failure (its first tick threw, #1198) stopped mid-phase: the main menu's world replaces it.
             // Otherwise restore any navmesh/terrain state pre-seeded for the failed load so the running world stays intact.
-            if (host.Session.World != load.From && !load.ToMainMenu) host.NewGame.LeaveForMainMenu();
-            else if (host.Session.World == load.From) load.Rollback?.Invoke();
+            if (host.Session.Epoch != load.From && !load.ToMainMenu) host.NewGame.LeaveForMainMenu();
+            else if (host.Session.Epoch == load.From) load.Rollback?.Invoke();
         }
     }
 

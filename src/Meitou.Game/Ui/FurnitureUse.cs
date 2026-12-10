@@ -108,13 +108,13 @@ sealed class FurnitureUse(PlayerInterface player)
     /// The selection sleeps in <paramref name="bed"/>.
     /// </summary>
     void SleepIn(BedSpot bed, bool clicked = false) =>
-        player.Say(new UseBedOrder([], bed.Id) { Tick = player.Session.World.Tick, Clicked = clicked });
+        player.Say(new UseBedOrder([], bed.Id) { Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// <paramref name="carriers"/> lay the ones they carry in <paramref name="bed"/>.
     /// </summary>
     void PutIn(BedSpot bed, CharacterId[] carriers, bool clicked = false) =>
-        player.Say(new PutInBedOrder(carriers, bed.Id) { Tick = player.Session.World.Tick, Clicked = clicked });
+        player.Say(new PutInBedOrder(carriers, bed.Id) { Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// The right button let go: a press on a bed released before the menu opened.
@@ -239,7 +239,7 @@ sealed class FurnitureUse(PlayerInterface player)
     void OwnCageVerbs(List<(string, Action)> verbs, CageSpot cage, bool occupied, bool clicked)
     {
         bool locking = !cage.Locked;
-        verbs.Add((locking ? "Lock" : "Unlock", () => player.Say(new DoorLockOrder([], cage.Id, locking) { Tick = player.Session.World.Tick })));
+        verbs.Add((locking ? "Lock" : "Unlock", () => player.Say(new DoorLockOrder([], cage.Id, locking) { Tick = player.Session.CommandTick })));
 
         if (occupied)
         {
@@ -253,7 +253,7 @@ sealed class FurnitureUse(PlayerInterface player)
             verbs.Add(("Put in",
                 () => player.Say(new Simulation.Crime.PutInCageOrder(carriers)
                 {
-                    Cage = cage.Id, Tick = player.Session.World.Tick, Clicked = clicked,
+                    Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked,
                 })));
         }
     }
@@ -269,11 +269,11 @@ sealed class FurnitureUse(PlayerInterface player)
                 () => player.Say(new PickLockOrder(selection, cage.Occupant)
                 {
                     Cage = occupied ? null : cage.Id,
-                    Tick = player.Session.World.Tick,
+                    Tick = player.Session.CommandTick,
                     Clicked = clicked,
                 })));
-            verbs.Add(("Use Tools", () => player.Say(new ForceLockOrder([], cage.Id, LockForce.Tools) { Tick = player.Session.World.Tick })));
-            verbs.Add(("Use Strength", () => player.Say(new ForceLockOrder([], cage.Id, LockForce.Strength) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Use Tools", () => player.Say(new ForceLockOrder([], cage.Id, LockForce.Tools) { Tick = player.Session.CommandTick })));
+            verbs.Add(("Use Strength", () => player.Say(new ForceLockOrder([], cage.Id, LockForce.Strength) { Tick = player.Session.CommandTick })));
             return;
         }
 
@@ -289,12 +289,12 @@ sealed class FurnitureUse(PlayerInterface player)
             verbs.Add(("Put in",
                 () => player.Say(new Simulation.Crime.PutInCageOrder(carriers)
                 {
-                    Cage = cage.Id, Tick = player.Session.World.Tick, Clicked = clicked,
+                    Cage = cage.Id, Tick = player.Session.CommandTick, Clicked = clicked,
                 })));
         }
         else if (Carriers().Length == 0)
         {
-            verbs.Add(("Get in", () => player.Say(new GetInCageOrder([], cage.Id) { Tick = player.Session.World.Tick, Clicked = clicked })));
+            verbs.Add(("Get in", () => player.Say(new GetInCageOrder([], cage.Id) { Tick = player.Session.CommandTick, Clicked = clicked })));
         }
     }
 
@@ -305,7 +305,7 @@ sealed class FurnitureUse(PlayerInterface player)
     {
         var prisoner = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == cage.Occupant);
         if (prisoner is null || prisoner.Conscious)
-            verbs.Add(("Set Free", () => player.Say(new SetFreeOrder([], cage.Occupant) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Set Free", () => player.Say(new SetFreeOrder([], cage.Occupant) { Tick = player.Session.CommandTick })));
     }
 
     /// <summary>
@@ -529,7 +529,7 @@ sealed class FurnitureUse(PlayerInterface player)
     /// </summary>
     internal void RepairDoor(DoorPick door)
     {
-        long tick = player.Session.World.Tick;
+        long tick = player.Session.CommandTick;
         player.Say(new Simulation.Construction.BuildOrder([], door.Id) { Tick = tick });
         if (!player.SlowModifier) return;
 
@@ -566,7 +566,7 @@ sealed class FurnitureUse(PlayerInterface player)
         void Quick()
         {
             if (DoorBroken(pick.Door)) RepairDoor(pick.Door);
-            else player.Say(new DoorOrder([], pick.Door.Id, alt) { Tick = player.Session.World.Tick, Clicked = true, Queued = true });
+            else player.Say(new DoorOrder([], pick.Door.Id, alt) { Tick = player.Session.CommandTick, Clicked = true, Queued = true });
         }
 
         ContextMenuWindow.ContextMenu? DoorMenu(Vector2 at) =>
@@ -642,8 +642,8 @@ sealed class FurnitureUse(PlayerInterface player)
     /// The selection trains on <paramref name="dummy"/> (with Shift as the training job).
     /// </summary>
     void Train(TrainingSpot dummy, bool clicked = false) => player.Say(player.SlowModifier
-        ? new AddJob(player.SelectedIds(), TaskType.UseTrainingDummy, dummy.Id) { Tick = player.Session.World.Tick }
-        : new OperateOrder(player.SelectedIds(), dummy.Id) { Tick = player.Session.World.Tick, Clicked = clicked });
+        ? new AddJob(player.SelectedIds(), TaskType.UseTrainingDummy, dummy.Id) { Tick = player.Session.CommandTick }
+        : new OperateOrder(player.SelectedIds(), dummy.Id) { Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// The right button let go: a press on a dummy released before the menu opened.
@@ -728,8 +728,8 @@ sealed class FurnitureUse(PlayerInterface player)
     /// The selection mans the town turret <paramref name="site"/> (with Shift as the Turret guard job).
     /// </summary>
     void ManTurret(string site, bool clicked = false) => player.Say(player.SlowModifier
-        ? new AddJob(player.SelectedIds(), TaskType.UseTurret, site) { Tick = player.Session.World.Tick }
-        : new UseTurretOrder(player.SelectedIds(), site) { Tick = player.Session.World.Tick, Clicked = clicked });
+        ? new AddJob(player.SelectedIds(), TaskType.UseTurret, site) { Tick = player.Session.CommandTick }
+        : new UseTurretOrder(player.SelectedIds(), site) { Tick = player.Session.CommandTick, Clicked = clicked });
 
     #endregion
 
@@ -808,8 +808,8 @@ sealed class FurnitureUse(PlayerInterface player)
     /// The selection uses <paramref name="seat"/> (with Shift as the operating job).
     /// </summary>
     void SitOn(SeatSpot seat, bool clicked = false) => player.Say(player.SlowModifier
-        ? (SimCommand)new AddJob(player.SelectedIds(), TaskType.OperateMachinery, seat.Id) { Tick = player.Session.World.Tick }
-        : new OperateOrder(player.SelectedIds(), seat.Id) { Tick = player.Session.World.Tick, Clicked = clicked });
+        ? (SimCommand)new AddJob(player.SelectedIds(), TaskType.OperateMachinery, seat.Id) { Tick = player.Session.CommandTick }
+        : new OperateOrder(player.SelectedIds(), seat.Id) { Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// The right button let go: a press on a seat released before the menu opened gives the quick order.
@@ -907,8 +907,8 @@ sealed class FurnitureUse(PlayerInterface player)
     {
         string site = ProductionSystem.NaturalId(rock.Record, rock.Position);
         if (asJob)
-            player.Say(new AddJob(selection, TaskType.OperateMachinery, site) { Tick = player.Session.World.Tick });
-        else player.Say(new OperateOrder(selection, site) { Tick = player.Session.World.Tick, Clicked = clicked });
+            player.Say(new AddJob(selection, TaskType.OperateMachinery, site) { Tick = player.Session.CommandTick });
+        else player.Say(new OperateOrder(selection, site) { Tick = player.Session.CommandTick, Clicked = clicked });
     }
 
     /// <summary>

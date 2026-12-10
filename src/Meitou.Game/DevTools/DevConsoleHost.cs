@@ -48,7 +48,7 @@ sealed class DevConsoleHost(GameHost host)
         _pendingVersionSay = null;
         if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == pending.Speaker) is not { } speaker || speaker.Body is { Dead: true })
             return;
-        host.Session.World.Commands.Enqueue(new DebugSay(pending.Speaker, pending.Text) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugSay(pending.Speaker, pending.Text) { Tick = host.Session.CommandTick });
     }
 
     /// <summary>
@@ -317,7 +317,7 @@ sealed class DevConsoleHost(GameHost host)
     /// <summary>
     /// Queues a simulation command stamped with the current tick.
     /// </summary>
-    void Send(Func<long, SimCommand> command) => host.Session.World.Commands.Enqueue(command(host.Session.World.Tick));
+    void Send(Func<long, SimCommand> command) => host.Session.Enqueue(command(host.Session.CommandTick));
 
     /// <summary>
     /// The argument count is within min..max; else prints the command's usage and returns false.
@@ -978,7 +978,7 @@ sealed class DevConsoleHost(GameHost host)
 
             var w = host.Session.World.Weather?.At(c.Position.X, c.Position.Z);
             var died = host.Session.World.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
-            con.Print($"{c.Id} at {c.Position.X:0},{c.Position.Z:0} died={died} now={host.Session.World.Tick} flies={c.HasFlies} "
+            con.Print($"{c.Id} at {c.Position.X:0},{c.Position.Z:0} died={died} now={host.Session.CommandTick} flies={c.HasFlies} "
                 + $"shown={host.CorpseFlies.IsShown(c.Id)} weather={(w is { } h ? $"{h.Affect}/{h.Strength:0.##}" : "none")}");
         }
 

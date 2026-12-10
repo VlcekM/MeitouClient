@@ -266,7 +266,7 @@ sealed class AgentSeats(GameHost host)
     /// <summary>
     /// The world's current tick, the one a command given now applies at.
     /// </summary>
-    long Tick => host.Session.World.Tick;
+    long Tick => host.Session.CommandTick;
 
     /// <summary>
     /// The treaty between the factions of record ids <paramref name="a"/> and <paramref name="b"/>.
@@ -308,7 +308,7 @@ sealed class AgentSeats(GameHost host)
     void Give(DevConsole con, SimCommand command, Func<(bool Ok, string Text)> outcome)
     {
         var session = host.Session;
-        session.World.Commands.Enqueue(command);
+        session.Enqueue(command);
         if (session.Simulation.IsPaused)
         {
             session.Step(1);
@@ -330,7 +330,7 @@ sealed class AgentSeats(GameHost host)
         for (int i = _pending.Count - 1; i >= 0; i--)
         {
             var (id, tick, outcome, deadline) = _pending[i];
-            if (host.Session.World.Tick > tick)
+            if (host.Session.CommandTick > tick)
             {
                 _pending.RemoveAt(i);
                 var (ok, text) = outcome();

@@ -285,8 +285,7 @@ sealed class DebugRelationsEditor(GameHost host)
 
         int subject = _subjects[_subjectCursor];
         int other = _others[_otherCursor];
-        var world = host.Session.World;
-        world.Commands.Enqueue(new DebugSetRelation(subject, other < 0 ? null : other, value) { Tick = world.Tick });
+        host.Session.Enqueue(new DebugSetRelation(subject, other < 0 ? null : other, value) { Tick = host.Session.CommandTick });
         _fields[_otherCursor] = "";
         string whom = other < 0 ? "every faction" : relations.Factions[other].Name;
         _status = $"{relations.Factions[subject].Name} and {whom}: {Format(value)}";

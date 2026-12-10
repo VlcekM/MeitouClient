@@ -264,7 +264,7 @@ sealed class FactionWindow(PlayerInterface player)
             return;
         }
 
-        player.Say(new RenameFactionCommand(draft) { Tick = player.Session.World.Tick });
+        player.Say(new RenameFactionCommand(draft) { Tick = player.Session.CommandTick });
     }
 
     #endregion

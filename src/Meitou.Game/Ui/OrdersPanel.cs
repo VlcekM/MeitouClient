@@ -481,7 +481,7 @@ sealed class OrdersPanel(PlayerInterface player)
         if (JobRowAt(player.ArrangeUi(), p) is not { } to || to == from) return;
         if ((player.Selected().FirstOrDefault() ?? player.Lead()) is not { IsPlayer: true } lead) return;
 
-        player.Say(new Simulation.Production.MoveJob(lead.Id, from, to) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Production.MoveJob(lead.Id, from, to) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -493,7 +493,7 @@ sealed class OrdersPanel(PlayerInterface player)
         if (!job.StartsWith("job:", StringComparison.Ordinal)) return;
         if (!int.TryParse(job.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
 
-        player.Say(new Simulation.Production.RemoveJob(lead.Id, index) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Production.RemoveJob(lead.Id, index) { Tick = player.Session.CommandTick });
     }
 
     #endregion

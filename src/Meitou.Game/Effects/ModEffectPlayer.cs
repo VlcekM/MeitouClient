@@ -20,9 +20,9 @@ sealed class ModEffectPlayer(GameHost host) : IModEffectSink, IEffectFrameSource
     /// </summary>
     readonly Dictionary<string, BuildingSnapshot> _buildings = new(StringComparer.Ordinal);
     /// <summary>
-    /// The world and the revisions of its buildings and nest buildings that <see cref="_buildings"/> was gathered at.
+    /// The epoch of the world and the revisions of its buildings and nest buildings that <see cref="_buildings"/> was gathered at.
     /// </summary>
-    (World? World, long Built, long Nests) _buildingsAt = (null, -1, -1);
+    (long Epoch, long Built, long Nests) _buildingsAt = (0, -1, -1);
 
     /// <summary>
     /// Once a frame: ages, moves and starts the mods' effects by the particles' frame clock (<see cref="ParticleRenderer.LastStep"/>), so pause
@@ -121,15 +121,15 @@ sealed class ModEffectPlayer(GameHost host) : IModEffectSink, IEffectFrameSource
     {
         if (host.Session?.CurrentSnapshot is not { } snapshot) return null;
 
-        var at = (World: host.Session.World, Built: snapshot.BuildingsRevision, Nests: snapshot.NestBuildingsRevision);
-        if (!ReferenceEquals(at.World, _buildingsAt.World) || at.Built != _buildingsAt.Built || at.Nests != _buildingsAt.Nests) Gather(snapshot, at);
+        var at = (Epoch: host.Session.Epoch, Built: snapshot.BuildingsRevision, Nests: snapshot.NestBuildingsRevision);
+        if (at.Epoch != _buildingsAt.Epoch || at.Built != _buildingsAt.Built || at.Nests != _buildingsAt.Nests) Gather(snapshot, at);
         return _buildings.TryGetValue(id, out var b) ? new EffectFrame(b.Position, b.Rotation, 1) : null;
     }
 
     /// <summary>
     /// Gathers the snapshot's buildings by id, as of <paramref name="at"/>.
     /// </summary>
-    void Gather(WorldSnapshot snapshot, (World World, long Built, long Nests) at)
+    void Gather(WorldSnapshot snapshot, (long Epoch, long Built, long Nests) at)
     {
         _buildings.Clear();
         foreach (var b in snapshot.Buildings.Concat(snapshot.NestBuildings)) _buildings[b.Id] = b;
