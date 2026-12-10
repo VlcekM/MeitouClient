@@ -152,7 +152,7 @@ A view is `World.ViewPosition` and each seat's `PlayerSeat.ViewPosition` (set by
 **Middle**, once in `MidTicks` ticks (default 3, 10 Hz at the 30 Hz tick): within `MidRadius` (4000) of a led character, or inside the radius (`TownData.Radius`) of
 a loaded town (`SiteStatus.Loaded`). **Far**, once in `FarTicks` ticks (default 8, 3.75 Hz): everyone else. Tiers use the same machinery as the single player's
 cadence (`World.StepTicks`, `World.Turn`, the slot's turn `(Tick + slot) % period`), so every system that honours the far cadence honours the tiers; a step
-covers the ticks since the last, at most the longer period, so a character promoted from far to middle or near loses no time. A sleeping squad's member gets no turn as before.
+covers the ticks since the last, at most the far period plus the middle one less a tick (a far character promoted to middle just before its far turn waits for its next middle turn), so a character promoted from far to middle or near loses no time. A sleeping squad's member gets no turn as before.
 Periods of 1 or less in both turn the tiers off; the settings are at most 255 ticks. The zones are gathered once a tick (serial) from the last tick's state in
 `CadenceZones`. **Observed** (probe bench, 20 clan seats each in its own town, 6 threads, 600 ticks after 32, ~175 characters, shared machine): on average 77 near, 28 middle, 75 far.
 Ms a tick, tiers on against `MidTicks = FarTicks = 1`, back to back (every run): off 13.8, 13.1, 24.2, 23.0, 14.1, 14.7, 14.5 against on 12.7, 14.8, 22.7, 13.0, 12.6,

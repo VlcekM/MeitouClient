@@ -1847,7 +1847,7 @@ public sealed partial class World : IDisposable
                 continue;
             }
 
-            _stepTicks[i] = (byte)Math.Clamp(Tick - _lastStep[i], 1, _zones.LongestPeriod);
+            _stepTicks[i] = (byte)Math.Clamp(Tick - _lastStep[i], 1, _zones.LongestStep);
             _lastStep[i] = Tick;
         }
 

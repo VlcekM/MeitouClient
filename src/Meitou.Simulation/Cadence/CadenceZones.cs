@@ -14,12 +14,18 @@ sealed class CadenceZones
     #region Periods
 
     /// <summary>
-    /// The longest period a character can step at: a step covers at most this many ticks.
+    /// The longest period a character can step at.
     /// </summary>
     public int LongestPeriod { get; private set; } = 1;
 
     /// <summary>
-    /// Whether the cadence runs, and sets <see cref="LongestPeriod"/>. A single player's world needs a camera and a
+    /// The most ticks one step can cover: the longest period, or on a server the far period plus the middle one less a tick, since a far character
+    /// promoted to middle just before its far turn waits for its next middle turn.
+    /// </summary>
+    public int LongestStep { get; private set; } = 1;
+
+    /// <summary>
+    /// Whether the cadence runs, and sets <see cref="LongestPeriod"/> and <see cref="LongestStep"/>. A single player's world needs a camera and a
     /// <see cref="WorldSettings.FarTickPeriod"/> above 1; a server's world needs neither, only a tier slower than every tick.
     /// </summary>
     public bool Active(World world)
@@ -27,10 +33,12 @@ sealed class CadenceZones
         if (world.Settings.Server is { } server)
         {
             LongestPeriod = Math.Max(MidPeriod(server), FarPeriod(server));
+            LongestStep = Math.Min(FarPeriod(server) + MidPeriod(server) - 1, byte.MaxValue);
             return LongestPeriod > 1;
         }
 
         LongestPeriod = Math.Max(world.Settings.FarTickPeriod, 1);
+        LongestStep = LongestPeriod;
         return LongestPeriod > 1 && world.ViewPosition is not null;
     }
 

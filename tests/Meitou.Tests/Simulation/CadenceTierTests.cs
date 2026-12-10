@@ -259,8 +259,8 @@ public class CadenceTierTests
     /// <summary>
     /// A far character moved to a faster tier loses no ticks: after <paramref name="wait"/> ticks of far steps it is promoted to near by a seat's
     /// view, or to middle by a led character that comes within 4000 of it, and its first faster step covers every tick since its last (an
-    /// accumulated time handed over, not dropped), the ticks covered always adding up to the ticks run. The middle rows promote within five ticks of
-    /// the last step, so the next middle turn (at most three ticks on) falls within the longest period, 8, which a step's covered ticks are clamped to.
+    /// accumulated time handed over, not dropped), the ticks covered always adding up to the ticks run. The middle rows at 6 and 7 ticks promote
+    /// just before the far turn, so the first middle step covers more than the far period.
     /// </summary>
     [Theory]
     [InlineData(1, true)]
@@ -270,6 +270,8 @@ public class CadenceTierTests
     [InlineData(1, false)]
     [InlineData(4, false)]
     [InlineData(5, false)]
+    [InlineData(6, false)]
+    [InlineData(7, false)]
     [InlineData(9, false)]
     public void A_character_promoted_from_far_to_a_faster_tier_loses_no_ticks(int wait, bool byView)
     {
