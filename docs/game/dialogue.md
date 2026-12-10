@@ -525,7 +525,7 @@ The flag: `FUN_14067e220` sets it when a line for 3, 4, 17, 27, 34, 36, 40, 66 o
 and `FUN_140859680` returns before every reaction past the animal one, the TEMP_ENEMY tag included, while it is clear). The package loader
 `FUN_14067fab0` is the only caller that adds those events, and no clear was found outside the Dialogue constructor (**Observed**, a scan of direct
 writes), so a character seems to keep it after a package swap. Meitou: `Perception.SightSystem` (its own system, run while the dialogue's event
-lines are on) on the turns of `BodySystem.UpdateTurn` over the senses of `AggroSystem`, the in-view flag `MedicalTimeBudget.Flagged`,
+lines are on) on the turns of `BodySystem.UpdateTurn` over the senses of `AggroSystem`, the in-view flag `MedicalClock.InView`,
 `DialogueSystem.HasSightLines` (the character's dialogue set for its current role has a root for one of those events, also read by the bandit fight
 tag); the crime events in `SightCrimes`, cut in by `DialogueSystem.CutIn`. Without a sight pass (no dialogue system, or its event lines off) the
 arrest and crime systems keep engine fallbacks: the escapee's arrest, slave catching's escape tag and event 36, the witnesses' trespass. A fired

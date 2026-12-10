@@ -578,8 +578,8 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   stamp, [lie low](carry-loot.md#escaped-slaves-lie-low); constants `DAT_1416adc00` 12.0 and `DAT_1416efde0` 96.0 **Verified** by reading the 1.0.68 `kenshi_x64.exe`, sha256 `a596ab4e407c…`);
   then the bounty rows and the text. Meitou: `TooltipRuntime.LieLowRows`, `FixtureRegistry.SlaveHoursLeft`. The free-person text ("You are a free person.", "You are no slave.",
   "The faction that owns you.") belongs to the player's disguise tooltip.
-- Status entry (section 0x10 of the same builder, **Observed** by decompile), first match: the leader of its campaign (`Character::isLeadingAWarCampaign` `FUN_1409c4b10`: its platoon's leader and the campaign's
-  leader) "War Leader" ("This is the Commander in charge of an entire army.") when `CampaignData::_isHostile` (+0x12, KenshiLib 1ce4a16), else "Leader" ("This is the leader of this group.");
+- Status entry (section 0x10 of the same builder, **Observed** by decompile), first match: the leader of its campaign (`Character::isLeadingAWarCampaign` `FUN_1409c4b10`, [game-loop](game-loop.md#the-character-update-budget):
+  its platoon's effective leader and the campaign's, so the stand-in for a downed leader; `MissionFormation.CampaignLedBy`) "War Leader" ("This is the Commander in charge of an entire army.") when `CampaignData::_isHostile` (+0x12, KenshiLib 1ce4a16), else "Leader" ("This is the leader of this group.");
   kidnapped (Character slot 0x350) "Kidnapped" ("This character has been kidnapped, law enforcers will try to help"); `isDiplomaticStatus` `FUN_140796240` "Diplomatic Status" ("This is a special
   person with diplomatic importance. Anyone who attacks this guy will be in serious trouble with his faction."; `isDiplomaticStatus(factorInBiome)`, **Verified** by disassembly: the
   character's NPC type (state broadcast `+0x1a0` -> `+0xdc`, KenshiLib `NPCType`) is 5 OT_DIPLOMAT (the CHARACTER `NPC class`), and with the flag also

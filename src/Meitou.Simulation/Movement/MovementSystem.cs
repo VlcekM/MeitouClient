@@ -2053,8 +2053,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
             if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
 
             // A far character's step covers the ticks since its last (the far cadence, World.StepTicks); one off screen moves on twice the time.
-            float dt = world.StepSeconds(i) * OffViewTimeFactor(world, prev[i].Position);
-            MoveCharacter(world, i, dt, in prev[i], ref next[i], table.Cold(i)!);
+            var cold = table.Cold(i)!;
+            float dt = world.StepSeconds(i) * OffViewTimeFactor(world, i, cold, prev[i].Position);
+            MoveCharacter(world, i, dt, in prev[i], ref next[i], cold);
         }
     }
 
@@ -3248,9 +3249,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     }
 
     /// <summary>
-    /// The factor on a character's step time: <see cref="OffViewTime"/> out of view.
+    /// The factor on a character's step time: <see cref="OffViewTime"/> out of view (<see cref="MedicalClock.InView"/>, so never for one immune to
+    /// off-screen mode: the player's characters, NPCs fighting one of them, a campaign leader); 1 in a world never told a camera.
     /// </summary>
-    internal static float OffViewTimeFactor(World world, Vector3 at) => world.View is { } view && !MedicalClock.OnScreen(view, at) ? OffViewTime : 1;
+    internal static float OffViewTimeFactor(World world, int slot, CharacterCold cold, Vector3 at) =>
+        world.View is not null && !MedicalClock.InView(world, slot, cold, at) ? OffViewTime : 1;
 
     /// <summary>
     /// The solid radius of a body: <see cref="BodyShare"/> of its footprint (a human's when it has no race data).

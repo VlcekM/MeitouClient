@@ -899,15 +899,14 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The status line of the bounty panel (<c>FUN_1405d4260</c>, <b>Observed</b>, docs/game/ui-screens.md section 4), first match: the leader of a
-    /// campaign's leader platoon (<c>Character::isLeadingAWarCampaign</c>): War Leader for a hostile campaign (<c>CampaignData::_isHostile</c>), else
+    /// The status line of the bounty panel (<c>FUN_1405d4260</c>, <b>Observed</b>, docs/game/ui-screens.md section 4), first match: a campaign's
+    /// leader (<c>Character::isLeadingAWarCampaign</c>, <see cref="Ai.MissionFormation.CampaignLedBy"/>): War Leader for a hostile campaign (<c>CampaignData::_isHostile</c>), else
     /// Leader; kidnapped; Diplomatic Status for an NPC class Diplomat (<c>Character::isDiplomaticStatus</c> without its biome test, <b>Verified</b>
     /// by disassembly); for a free character a pending crime, then the escaped-prisoner flag.
     /// </summary>
     StatusView? StatusOf(CharacterId id, CharacterCold c, Vector3 at, PopulationData? data)
     {
-        if (c.SquadId >= 0 && Squads.Find(c.SquadId) is { PlatoonId: >= 0 } squad && squad.Leader == id
-            && Platoons.Find(squad.PlatoonId) is { Campaign: { } inst } platoon && inst.Leader == platoon.Id)
+        if (Ai.MissionFormation.CampaignLedBy(this, id.Slot) is { } inst)
         {
             return new(SystemOf<PopulationSystem>()?.CampaignOf(inst.CampaignId)?.IsHostile == true
                 ? StatusKind.WarLeader

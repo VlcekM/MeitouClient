@@ -88,12 +88,13 @@ public sealed class MedicalTimeBudget
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
-            bool flag = Flagged(world, cold, table.Previous[i].Position);
+            // the update flag (+0xe4) holds exactly when the in-view flag (+0x1a9) does: both set for the immune, both from the view tests otherwise
+            bool flag = MedicalClock.InView(world, i, cold, table.Previous[i].Position);
             bool turn = flag ? flaggedRound.Take(position, listed) : unflaggedRound.Take(position, listed);
             _turns[i] = turn;
             if (flag) flagged++;
             if (turn && cold.Medical is { Dead: false }) cold.MedicalBudgetSeconds += world.TickSeconds;
-            if (turn) TopSpeedDelay.MedicalTurn(world, cold, table.Previous[i].Position);
+            if (turn) TopSpeedDelay.MedicalTurn(cold, flag);
             if (periodicRound.Take(position, listed)) PeriodicTurn(cold);
             position++;
         }
@@ -111,18 +112,6 @@ public sealed class MedicalTimeBudget
         TopSpeedDelay.PeriodicTurn(cold);
         cold.PeriodicDue = true;
     }
-
-    /// <summary>
-    /// The update flag (<c>Character +0xe4</c>, <c>FUN_1405c9f60</c>, <b>Verified</b> for the two main terms): set for the player's faction
-    /// (<c>FUN_1405c79c0</c>); for an NPC while it is on screen, the range and frustum test of <see cref="MedicalClock.OnScreen"/> against the camera
-    /// the host passed (<see cref="World.View"/>), else within <see cref="NpcRange"/> of <see cref="World.ViewPosition"/>. Without a camera (headless
-    /// worlds, tests) only the player's characters have it. The original's other terms (an NPC engaged with the player, building and town
-    /// refinements) are not modelled. The NPC term is also the character's in-view flag (<c>+0x1a9</c>, written by the same function: on screen, or
-    /// player's faction), which the sight pass reads.
-    /// </summary>
-    internal static bool Flagged(World world, CharacterCold cold, Vector3 position) =>
-        cold.IsPlayer || (world.View is { } view ? MedicalClock.OnScreen(view, position)
-            : world.ViewPosition is { } eye && Vector3.DistanceSquared(position, eye) <= NpcRange * NpcRange);
 
     /// <summary>
     /// One budget's pass over the list: it continues after last frame's last turn, and the list's head takes what the tail leaves (the original's

@@ -105,11 +105,24 @@ with many unflagged characters in the list, 1/P with P = ⌈m/k⌉ (+1 when k di
 characters near the head get more (m = 5: three every frame, two every other). An unflagged one gets about 6/b of b. The medical time uses it
 ([character-stats](character-stats.md#time)).
 
-The flag (KenshiLib `isVisibleUpdateMode`; **Verified** decompile of the visibility pass `FUN_1405c9f60`): set with `+0xe5` whenever `FUN_1405c79c0` holds: the
-character's faction is the player's (Faction `+0x250` `isPlayer`), Character `+0x250` (`_isEngagedWithAPlayer`) is set, or a zone test of `FUN_1409c4b10`.
-Otherwise set when the character is in view (`+0x1a9`: within `npc range`, `DAT_1421334c8`, of the camera's node `FUN_1407f2a20`, and passing the
-visible-area and frustum tests) and its platoon tests pass. A turn also runs the character's sight pass on one sensed character
-([dialogue](dialogue.md#ambient-conversations)). Meitou: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
+The flag (KenshiLib `isVisibleUpdateMode`; **Verified** decompile of the visibility pass `FUN_1405c9f60`): each pass first sets the in-view flag
+`+0x1a9` and clears `+0xe4`. A character immune to off-screen mode (`isImmuneToOffscreenMode`, `FUN_1405c79c0`) gets `+0xe4` and `+0xe5` set
+and keeps `+0x1a9`; so does a player character while the global `0x142133970` is set. Only the range and camera tests, run for the others, clear
+`+0x1a9`: out of view beyond `npc range` (`DAT_1421334c8`) of the camera's point (skipped for a race with `RaceData::gigantic`, race `+0x78`)
+unless `CameraClass::isVisible` passes at its feet or a raised point, or on its predicted next position, or its distance to the frustum's edge
+planes is under its largest possible move. The pass has no platoon test. Immune (`FUN_1405c79c0`):
+- the character's faction is the player's (Faction `+0x250` `isPlayer`);
+- Character `+0x250` (`_isEngagedWithAPlayer`) is set: written 1 by the combat AI's update (`CombatClassAI::update`, `FUN_14060d6a0`) while
+  its current target (`CombatClass +0x290`) is of the player's faction, and 0 by each periodic update (`FUN_1405ccd90`); being attacked does not
+  set it, and nothing else writes it;
+- inside a loaded zone (`ZoneMap::isLoadedMT`, within its bounds less unloaded edges), it leads a war campaign
+  (`Character::isLeadingAWarCampaign`, `FUN_1409c4b10`): its squad's effective leader (`Character::getSquadLeader`, `FUN_140793210`, the search
+  of `FUN_140792b90`) is itself, it is not destroyed, and its platoon's current campaign (`FactionWarMgr::getCurrentCampaign`) names it as
+  leader (slot `+0x28`, `FUN_140285820`: the lead platoon's effective leader), so a stand-in for a downed leader counts and the leader does not.
+
+A turn also runs the character's sight pass on one sensed character ([dialogue](dialogue.md#ambient-conversations)). Meitou: one in-view test,
+`MedicalClock.InView` (the immunity is `MedicalClock.Immune`, the campaign test `MissionFormation.LeadsCampaign`; a character's zone is loaded
+while it is not dormant; the bounds refinement, the gigantic race and the camera tests beyond the frustum are not modelled), for both flags: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
 
 ### Update time off screen
 
@@ -124,7 +137,8 @@ visible-area and frustum tests) and its platoon tests pass. A turn also runs the
   - The game clock ran 33 game seconds a real second, as above.
   - Ground speed in clock time: walkers 0.9 instead of 0.45, joggers about 3.4 instead of 1.65.
 - The other consumers of `+0xc4` (`FUN_14050d920`, `FUN_1405b4770`, `FUN_14043aee0`, `FUN_140685090`, the sensing `FUN_140853de0`) are not read.
-- Meitou: `MovementSystem.Move` steps a character out of view (`MedicalClock.OnScreen` against `World.View`) on twice the tick time; with no camera
+- Meitou: `MovementSystem.Move` steps a character out of view (`MedicalClock.InView`, so never one immune to off-screen mode) on twice the tick
+  time; with no camera
   (headless worlds, tests) on the tick time. `AnimationSystem.Act` takes the same factor (`FUN_1405b4770` is a consumer), so the legs keep the body's pace (#1535); the other consumers keep the tick time (**gap**). `World.View` is the drawn camera as the frame leaves it
   (`CameraSync.SendView`, after the follow camera's target on the character and the eye's ground clearance). **Observed** (#1384, Black Desert City
   bridge, live client): the rig's camera, its pivot on the terrain about 220 below the deck, left the player's character outside its frustum while

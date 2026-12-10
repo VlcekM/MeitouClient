@@ -234,7 +234,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// <summary>
     /// The sight pass's gates (<c>FUN_140859680</c>, <c>FUN_1408529c0</c>, <b>Verified</b>): an animal looker needs a line for event 3; a target in no
     /// squad (no platoon, slot 72) is passed over; a looker in a bed or cage (<c>+0x2f8</c>), down (slot 6) or a slave (state 1) reacts to nobody;
-    /// and a looker out of view reacts only to a target in view or of the player's side (<c>+0x1a9</c>, <see cref="MedicalTimeBudget.Flagged"/>;
+    /// and a looker out of view reacts only to a target in view or of the player's side (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>;
     /// <c>FUN_140856bc0</c>, <see cref="Player.PlayerState.Includes"/>).
     /// </summary>
     static bool Gates(World world, DialogueSystem talk, int slot, CharacterCold lc, int t, CharacterCold tc)
@@ -244,8 +244,8 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (lc.InSomething != Locks.HeldState.None || CharacterFacts.Down(lc) || lc.SlaveState == 1) return false;
 
         var table = world.Characters;
-        return MedicalTimeBudget.Flagged(world, lc, table.Next[slot].Position) || world.Player.Includes(tc)
-            || MedicalTimeBudget.Flagged(world, tc, table.Next[t].Position);
+        return MedicalClock.InView(world, slot, lc, table.Next[slot].Position) || world.Player.Includes(tc)
+            || MedicalClock.InView(world, t, tc, table.Next[t].Position);
     }
 
     /// <summary>

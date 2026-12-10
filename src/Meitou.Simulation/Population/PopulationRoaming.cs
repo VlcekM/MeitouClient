@@ -769,7 +769,7 @@ public sealed partial class PopulationSystem
         p.Pinned || Kept(world, p) ? MemberInView(world, squad) : ThinOutOfZone(world, p, squad);
 
     /// <summary>
-    /// Whether a member of the squad, dead or alive, is on screen (the original's <c>Character+0x1a9</c>, <see cref="Bodies.MedicalClock.OnScreen"/>):
+    /// Whether a member of the squad, dead or alive, is in view (the original's <c>Character+0x1a9</c>, <see cref="InView"/>):
     /// a kept platoon stays active while one is (<c>FUN_14079c600</c>, <b>Verified</b>; tested again each frame), so a knocked-out guard put down
     /// in view does not vanish with its squad. A world never told a camera has none on screen.
     /// </summary>
@@ -780,16 +780,22 @@ public sealed partial class PopulationSystem
         var table = world.Characters;
         foreach (var m in squad.Members)
         {
-            if (table.TryResolveNext(m, out int slot) && InView(world, table.Next[slot].Position)) return true;
+            if (table.TryResolveNext(m, out int slot) && InView(world, slot)) return true;
         }
 
         return false;
     }
 
     /// <summary>
-    /// Whether a point's body is on screen (<see cref="Bodies.MedicalClock.OnScreen"/>); never in a world never told a camera.
+    /// Whether the character in <paramref name="slot"/> is in view (<see cref="Bodies.MedicalClock.InView"/>, at its position this tick); never in a
+    /// world never told a camera.
     /// </summary>
-    static bool InView(World world, Vector3 at) => world.View is { } view && Bodies.MedicalClock.OnScreen(view, at);
+    static bool InView(World world, int slot)
+    {
+        if (world.View is null || world.Characters.Cold(slot) is not { } cold) return false;
+
+        return Bodies.MedicalClock.InView(world, slot, cold, world.Characters.Next[slot].Position);
+    }
 
     /// <summary>
     /// Debug (the save probe's <c>cycle</c> mode): takes a loaded platoon's squad out of the world now, as its unload timer running out does. False
@@ -1049,7 +1055,7 @@ public sealed partial class PopulationSystem
         if (table.TryResolveNext(anchor, out int anchorSlot))
         {
             anchorAt = table.Next[anchorSlot].Position;
-            leaderOut = !InView(world, anchorAt) && OutOfZone(anchorAt);
+            leaderOut = !InView(world, anchorSlot) && OutOfZone(anchorAt);
         }
 
         foreach (var m in squad.Members)
@@ -1057,7 +1063,7 @@ public sealed partial class PopulationSystem
             if (!Living(world, m) || !table.TryResolveNext(m, out int slot)) continue;   // a corpse is no part of the platoon's staying
             var at = table.Next[slot].Position;
             bool near = leaderOut && Vector3.DistanceSquared(at, anchorAt) < LeaderOutOfZoneRadiusSq;
-            if (!InView(world, at) && (OutOfZone(at) || near)) _thinGo.Add(m);
+            if (!InView(world, slot) && (OutOfZone(at) || near)) _thinGo.Add(m);
             else _thinStay.Add(m);
         }
 

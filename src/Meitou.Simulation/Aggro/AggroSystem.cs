@@ -1679,7 +1679,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             seen = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth) > 0;
 
             // can-see ends with the sight ray for a pair with one side the player's, a sneaking target or one on screen (FUN_140857b10)
-            if (seen && s.Cold is { } me && SightRay.Applies(s.World, me, c, other.Position))
+            if (seen && s.Cold is { } me && SightRay.Applies(s.World, me, slot, c, other.Position))
                 seen = SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position);
         }
 
@@ -1727,7 +1727,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             else b.AlliesDown++;
         }
 
-        if (s.Effects is { } fx && s.Squad >= 0 && s.Memory is not null && HookRuns(ref s, slot, other.Position))
+        if (s.Effects is { } fx && s.Squad >= 0 && s.Memory is not null && HookRuns(ref s, slot, c, other.Position))
             SenseHooks(ref s, fx, e, slot, c, other.Position);
     }
 
@@ -1787,18 +1787,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         && s.Towns is { } towns && !AiSystem.TownAt(towns, s.World, at).IsNone;
 
     /// <summary>
-    /// Whether the package sensing hooks run for a sensed character (<c>FUN_140859680</c>, <b>Verified</b>): when the listener or the target is on
-    /// screen (<c>+0x1a9</c>, <see cref="MedicalClock.OnScreen"/>) or the target is of the player's side (<c>FUN_140856bc0</c>). A world that was
+    /// Whether the package sensing hooks run for a sensed character (<c>FUN_140859680</c>, <b>Verified</b>): when the listener or the target is in
+    /// view (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>) or the target is of the player's side (<c>FUN_140856bc0</c>). A world that was
     /// never told a camera has nothing to test and runs them (engine choice).
     /// </summary>
-    static bool HookRuns(ref Scan s, int target, Vector3 targetAt)
+    static bool HookRuns(ref Scan s, int target, CharacterCold tc, Vector3 targetAt)
     {
-        if (s.World.View is not { } view) return true;
+        if (s.World.View is null) return true;
 
-        var prev = s.Table.Previous;
-        return s.World.Player.Includes(s.Table.Cold(target))
-            || MedicalClock.OnScreen(view, prev[s.Self].Position)
-            || MedicalClock.OnScreen(view, targetAt);
+        return s.World.Player.Includes(tc)
+            || s.Cold is { } me && MedicalClock.InView(s.World, s.Self, me, s.Table.Previous[s.Self].Position)
+            || MedicalClock.InView(s.World, target, tc, targetAt);
     }
 
     /// <summary>

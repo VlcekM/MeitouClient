@@ -239,8 +239,8 @@ member with `+0x1a9` never is). An out-of-zone member is destroyed (`FUN_140799a
 in a loaded or requested zone) is out of zone, so is every in-zone member not in view within 600 of it (squared 360000, `DAT_141714bd4`; 3D distance; reason "leader wandered out of zone").
 The platoon stays active while any member is left, and the test repeats every frame; with none left it is destroyed as above. Before that, a platoon with 2 or more members whose members include one carried (`+0x3d4`), imprisoned
 (`+0x2f8` = 2) or flagged `+0x320` runs the split pass `FUN_14079c1c0` (see below). Meitou (`PopulationSystem.ThinOutOfZone`, Faithful
-unload of a non-kept roaming squad, after its grace): the same per-member rule on living members, with the effective leader as anchor and the in-view exemption (`MedicalClock.OnScreen` against the host's camera, none headless), except the split;
-a kept or pinned platoon whose timer ran out stays active while any member, dead or alive, is on screen (`PopulationSystem.StaysActive`, `MemberInView`);
+unload of a non-kept roaming squad, after its grace): the same per-member rule on living members, with the effective leader as anchor and the in-view exemption (`MedicalClock.InView` against the host's camera, none headless), except the split;
+a kept or pinned platoon whose timer ran out stays active while any member, dead or alive, is in view (`PopulationSystem.StaysActive`, `MemberInView`);
 when no living member would stay the squad is despawned whole as before.
 
 ### Captive squad split
@@ -1199,8 +1199,8 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   `FUN_14028fb10` only for kind 1) is clear, so the hand is looked up as a town (`FUN_140792980`, the towns' list) and none is found; with its finished
   test false its 215 is never dropped. Where a hand no longer resolves, campaign slot 21 (`FUN_1409d5990`) gives the point: without a current lead
   the asker's own position, for the lead the campaign target's point (`FUN_1409b65d0`), else its trail point (its own position on an empty trail)
-  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`; the campaign leader is `MissionFormation.LeaderOf`, also 215's finished test
-  `TaskFinished.LeadsCampaign`, #1702): the lead platoon's members walk to the target town's own point (a nest's centre),
+  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`; the campaign leader is `MissionFormation.LeaderOf`, and 215's finished test
+  `MissionFormation.LeadsCampaign`, #1702, is `Character::isLeadingAWarCampaign`): the lead platoon's members walk to the target town's own point (a nest's centre),
   the others to the lead platoon's position (`Platoon.Position`, one look old), the fallback as above (`PopulationSystem.TrailAim`); a member's pace
   inside 100 is capped by `CharacterCold.PaceCap` = the campaign leader's last velocity, × 0.9 under 70, only while 215 runs (reading the speed value as
   the velocity is an engine reading). Off screen the leader travels to the target and the followers to their trail points (`MoveCampaigns`; the
