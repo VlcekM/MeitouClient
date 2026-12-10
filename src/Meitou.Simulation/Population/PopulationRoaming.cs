@@ -918,7 +918,7 @@ public sealed partial class PopulationSystem
     /// Whether a point is out of the loaded zones (<c>FUN_1407c06f0</c>, <b>Verified</b>): its zone is not active, or it lies outside that zone's box
     /// trimmed by <see cref="ZoneActivation.ActivationTrim"/> (the box of <see cref="Dwelt"/>).
     /// </summary>
-    bool OutOfZone(Vector3 at)
+    internal bool OutOfZone(Vector3 at)
     {
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
         if (!_active.Contains(zone)) return true;

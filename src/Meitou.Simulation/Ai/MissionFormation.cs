@@ -147,18 +147,21 @@ static class MissionFormation
     /// in the decompile): the campaign of its platoon (the war manager's record of the platoon) has the character as its leader (slot 5
     /// <c>FUN_140285820</c>, <see cref="LeaderOf"/>), so the one standing in for a leader who is down counts and the leader does not. The original
     /// also asks that the character be its own squad's effective leader (<c>Character::getSquadLeader</c>, <c>FUN_140793210</c>, the same search
-    /// as <c>FUN_140792b90</c>), which holds whenever the campaign's test does. Read by 215's finished test (<c>FUN_140349de0</c>, #1702), the
-    /// bounty panel's status line and the off-screen exemption (<see cref="MedicalClock.Immune"/>).
+    /// as <c>FUN_140792b90</c>), which holds whenever the campaign's test does. 215's finished test (<c>FUN_140349de0</c>, #1702) asks the same
+    /// campaign-leader question inline and shares it, so the stand-in ends its 215 while its 129 still waits for the stored leader to be up (state
+    /// 101). Also read by the bounty panel's status line and the off-screen exemption (<see cref="MedicalClock.Immune"/>).
     /// </summary>
     internal static bool LeadsCampaign(World world, int slot) => CampaignLedBy(world, slot) is not null;
 
     /// <summary>
-    /// The campaign the character in <paramref name="slot"/> leads (<see cref="LeadsCampaign"/>; null: none).
+    /// The campaign the character in <paramref name="slot"/> leads (<see cref="LeadsCampaign"/>; null: none). Only a member of the lead platoon can
+    /// be its leader, so the others stop before the leader's search.
     /// </summary>
     internal static CampaignInstance? CampaignLedBy(World world, int slot)
     {
-        if (world.Characters.Cold(slot)?.Ai?.Squad is not { PlatoonId: >= 0 } squad) return null;
-        if (world.Platoons.Find(squad.PlatoonId) is not { Campaign: { } campaign }) return null;
+        if (world.Characters.Cold(slot) is not { } cold) return null;
+        if ((cold.Ai?.Squad ?? world.Squads.Find(cold.SquadId)) is not { PlatoonId: >= 0 } squad) return null;
+        if (world.Platoons.Find(squad.PlatoonId) is not { Campaign: { } campaign } || campaign.Leader != squad.PlatoonId) return null;
 
         return LeaderOf(world, campaign) == slot ? campaign : null;
     }

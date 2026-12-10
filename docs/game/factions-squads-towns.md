@@ -1200,7 +1200,7 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   test false its 215 is never dropped. Where a hand no longer resolves, campaign slot 21 (`FUN_1409d5990`) gives the point: without a current lead
   the asker's own position, for the lead the campaign target's point (`FUN_1409b65d0`), else its trail point (its own position on an empty trail)
   (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`; the campaign leader is `MissionFormation.LeaderOf`, and 215's finished test
-  `MissionFormation.LeadsCampaign`, #1702, is `Character::isLeadingAWarCampaign`): the lead platoon's members walk to the target town's own point (a nest's centre),
+  `MissionFormation.LeadsCampaign`, #1702, which asks inline the question of `Character::isLeadingAWarCampaign`): the lead platoon's members walk to the target town's own point (a nest's centre),
   the others to the lead platoon's position (`Platoon.Position`, one look old), the fallback as above (`PopulationSystem.TrailAim`); a member's pace
   inside 100 is capped by `CharacterCold.PaceCap` = the campaign leader's last velocity, × 0.9 under 70, only while 215 runs (reading the speed value as
   the velocity is an engine reading). Off screen the leader travels to the target and the followers to their trail points (`MoveCampaigns`; the

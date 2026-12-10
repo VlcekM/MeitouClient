@@ -132,14 +132,9 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
     static bool SensesEnemy(World world, int slot, CharacterCold c) => CharacterFacts.Senses(world, slot) is { Enemies: > 0 };
 
     /// <summary>
-    /// The candidate's "on screen" test: inside the camera's view (<see cref="MedicalClock.OnScreen"/>), else within
-    /// <see cref="MedicalTimeBudget.NpcRange"/> of <see cref="World.ViewPosition"/>; a world with no camera at all (headless) passes everyone. Without
-    /// it a member travelling alone far from its squad banters with a mate out of sight and seems to talk to itself (#430).
+    /// The candidate's "on screen" test: the camera part of the view test (<see cref="MedicalClock.CameraSees"/>, without the immunity, which every
+    /// player character has); a world with no camera at all (headless) passes everyone. Without it a member travelling alone far from its squad
+    /// banters with a mate out of sight and seems to talk to itself (#430).
     /// </summary>
-    static bool OnScreen(World world, Vector3 at)
-    {
-        if (world.View is { } view) return MedicalClock.OnScreen(view, at);
-        if (world.ViewPosition is not { } eye) return true;
-        return Vector3.DistanceSquared(at, eye) <= MedicalTimeBudget.NpcRange * MedicalTimeBudget.NpcRange;
-    }
+    static bool OnScreen(World world, Vector3 at) => MedicalClock.CameraSees(world, at) ?? true;
 }

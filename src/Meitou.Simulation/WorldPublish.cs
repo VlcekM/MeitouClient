@@ -900,9 +900,9 @@ public sealed partial class World
 
     /// <summary>
     /// The status line of the bounty panel (<c>FUN_1405d4260</c>, <b>Observed</b>, docs/game/ui-screens.md section 4), first match: a campaign's
-    /// leader (<c>Character::isLeadingAWarCampaign</c>, <see cref="Ai.MissionFormation.CampaignLedBy"/>): War Leader for a hostile campaign (<c>CampaignData::_isHostile</c>), else
-    /// Leader; kidnapped; Diplomatic Status for an NPC class Diplomat (<c>Character::isDiplomaticStatus</c> without its biome test, <b>Verified</b>
-    /// by disassembly); for a free character a pending crime, then the escaped-prisoner flag.
+    /// leader (<c>Character::isLeadingAWarCampaign</c>, <see cref="Ai.MissionFormation.CampaignLedBy"/>): War Leader for a hostile campaign
+    /// (<c>CampaignData::_isHostile</c>), else Leader; kidnapped; Diplomatic Status for an NPC class Diplomat (<c>Character::isDiplomaticStatus</c>
+    /// without its biome test, <b>Verified</b> by disassembly); for a free character a pending crime, then the escaped-prisoner flag.
     /// </summary>
     StatusView? StatusOf(CharacterId id, CharacterCold c, Vector3 at, PopulationData? data)
     {

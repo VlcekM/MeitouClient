@@ -1,4 +1,3 @@
-using System.Numerics;
 
 namespace Meitou.Simulation.Bodies;
 
@@ -23,7 +22,7 @@ public static class TopSpeedDelay
     /// <summary>
     /// A medical turn (<c>threadedUpdate4</c>): a character in view (<paramref name="inView"/>, <see cref="MedicalClock.InView"/>) recomputes S.
     /// </summary>
-    public static void MedicalTurn(CharacterCold cold, bool inView)
+    internal static void MedicalTurn(CharacterCold cold, bool inView)
     {
         if (inView) Recompute(cold);
     }

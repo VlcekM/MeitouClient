@@ -1,4 +1,3 @@
-using System.Numerics;
 
 namespace Meitou.Simulation.Bodies;
 
@@ -54,6 +53,11 @@ public sealed class MedicalTimeBudget
     /// Per slot: whether it had a turn this frame (<see cref="HadTurn"/>).
     /// </summary>
     bool[] _turns = [];
+    /// <summary>
+    /// Per slot: the in-view flag as this frame's pass found it, with the generation it was found for (<see cref="InViewThisFrame"/>; Seen false:
+    /// not looked at).
+    /// </summary>
+    (bool Seen, int Generation, bool InView)[] _inView = [];
 
     /// <summary>
     /// The flagged characters' turns this frame: a quarter of last frame's flagged count, at least <see cref="FlaggedTurnsMin"/> while that quarter
@@ -71,6 +75,13 @@ public sealed class MedicalTimeBudget
     public bool HadTurn(int slot) => (uint)slot < (uint)_turns.Length && _turns[slot];
 
     /// <summary>
+    /// The in-view flag of the character in <paramref name="slot"/> (of <paramref name="generation"/>) as this frame's pass set it, once a frame as
+    /// in the original, so the movement and the animation step on the same time; null when the pass did not look at it (made since).
+    /// </summary>
+    internal bool? InViewThisFrame(int slot, int generation) =>
+        (uint)slot < (uint)_inView.Length && _inView[slot] is { Seen: true } seen && seen.Generation == generation ? seen.InView : null;
+
+    /// <summary>
     /// One frame of the budgets over the occupied slots: who gets a medical turn gets a tick of extra medical time; the job runs the medical turns
     /// before the periodic ones (<c>FUN_140787940</c>'s list order).
     /// </summary>
@@ -85,11 +96,15 @@ public sealed class MedicalTimeBudget
         int position = 0;
         if (_turns.Length < table.HighWater) _turns = new bool[Math.Max(table.HighWater, 2 * _turns.Length)];
         Array.Clear(_turns);
+        if (_inView.Length < table.HighWater) _inView = new (bool, int, bool)[Math.Max(table.HighWater, 2 * _inView.Length)];
+        Array.Clear(_inView);
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
+
             // the update flag (+0xe4) holds exactly when the in-view flag (+0x1a9) does: both set for the immune, both from the view tests otherwise
             bool flag = MedicalClock.InView(world, i, cold, table.Previous[i].Position);
+            _inView[i] = (true, table.Previous[i].Generation, flag);
             bool turn = flag ? flaggedRound.Take(position, listed) : unflaggedRound.Take(position, listed);
             _turns[i] = turn;
             if (flag) flagged++;

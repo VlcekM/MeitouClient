@@ -107,7 +107,8 @@ characters near the head get more (m = 5: three every frame, two every other). A
 
 The flag (KenshiLib `isVisibleUpdateMode`; **Verified** decompile of the visibility pass `FUN_1405c9f60`): each pass first sets the in-view flag
 `+0x1a9` and clears `+0xe4`. A character immune to off-screen mode (`isImmuneToOffscreenMode`, `FUN_1405c79c0`) gets `+0xe4` and `+0xe5` set
-and keeps `+0x1a9`; so does a player character while the global `0x142133970` is set. Only the range and camera tests, run for the others, clear
+and keeps `+0x1a9`; so does a player character while the global `0x142133970` is set. For the others `+0xe4` is set when it stays in view.
+Only the range and camera tests, run for those, clear
 `+0x1a9`: out of view beyond `npc range` (`DAT_1421334c8`) of the camera's point (skipped for a race with `RaceData::gigantic`, race `+0x78`)
 unless `CameraClass::isVisible` passes at its feet or a raised point, or on its predicted next position, or its distance to the frustum's edge
 planes is under its largest possible move. The pass has no platoon test. Immune (`FUN_1405c79c0`):

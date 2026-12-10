@@ -186,6 +186,12 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public bool UpdateTurn(int slot) => _medicalBudget.HadTurn(slot);
 
     /// <summary>
+    /// The in-view flag of the character in <paramref name="slot"/> (of <paramref name="generation"/>) as this frame's update pass set it
+    /// (<see cref="MedicalTimeBudget.InViewThisFrame"/>; null: not looked at).
+    /// </summary>
+    internal bool? InViewThisFrame(int slot, int generation) => _medicalBudget.InViewThisFrame(slot, generation);
+
+    /// <summary>
     /// The update budgets' turns of this tick (<see cref="MedicalTimeBudget"/>); then who may not get up this tick: a knocked-out person (not an
     /// animal, not in a bed or a cage) whose knockout ends, or who plays dead, when <see cref="SafeToGetUp"/> fails, and who is kept down until it
     /// has looked (<see cref="Unasked"/>). Serial, from the last tick's state.
