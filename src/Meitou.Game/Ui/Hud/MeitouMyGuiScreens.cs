@@ -5,8 +5,8 @@ using Meitou.Game.Ui.Kit;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Native Meitou UI renderer for the remaining MyGUI-driven windows (<c>tutorials</c>, <c>editor</c>, <c>file</c>, <c>feedback</c>,
-/// <c>character-trade</c>, <c>leveleditor</c>) and HUD overlays (left-edge tutorial hint strip and top-right <c>FEEDBACK</c> button).
+/// Native Meitou UI renderer for the remaining MyGUI-driven windows (<c>tutorials</c>, <c>feedback</c>, <c>character-trade</c>,
+/// <c>leveleditor</c>) and HUD overlays (left-edge tutorial hint strip and top-right <c>FEEDBACK</c> button).
 /// Renders directly from the arranged controls so every slider, morph, list, text edit, dropdown, and shortcut stays 100% intact while using
 /// unified Meitou rust plates, folded worn-parchment headers, weathered dark iron wells, forged buttons, and Kenshi tickboxes.
 /// </summary>
@@ -32,7 +32,7 @@ internal sealed class MeitouMyGuiScreens
     /// <summary>
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
-    public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "file" or "feedback" or "leveleditor"
+    public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
         || screenId == TradeWindows.CharacterTradeScreen;
 
     /// <summary>
@@ -715,8 +715,7 @@ internal sealed class MeitouMyGuiScreens
     /// </summary>
     static bool IsPrimaryAction(string screenId, UiControl c) =>
         (screenId == "editor" && c.Name.Contains("confirm", StringComparison.OrdinalIgnoreCase))
-        || (screenId == "feedback" && c.Name.Contains("send", StringComparison.OrdinalIgnoreCase))
-        || (screenId == "file" && (c.Name.Contains("accept", StringComparison.OrdinalIgnoreCase) || c.Name.Contains("ok", StringComparison.OrdinalIgnoreCase)));
+        || (screenId == "feedback" && c.Name.Contains("send", StringComparison.OrdinalIgnoreCase));
 
     #endregion
 }

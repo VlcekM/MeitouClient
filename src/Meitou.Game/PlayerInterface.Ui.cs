@@ -1143,7 +1143,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.WindowScale = InterfaceScale;
         FaithfulScreens.SkipScreen = NativeMeitouHud
             ? static id => id is "stats" or "build" or "overview" or "prospect" or "menu" or "new-game" or "load" or "import" or "save"
-                or "dialogue" or "message" or "editor"
+                or "dialogue" or "message" or "editor" or "file"
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;

@@ -126,6 +126,11 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouCharacterEditor _characterEditor = new();
 
     /// <summary>
+    /// Native Meitou Import Character file browser dialog (<c>"file"</c>).
+    /// </summary>
+    readonly MeitouImportCharacterDialog _importCharacterDialog = new();
+
+    /// <summary>
     /// Native Meitou right-click Context Menu (<c>context-*</c>) with staggered pop-in animation and sounds.
     /// </summary>
     readonly MeitouContextMenu _contextMenu = new();
@@ -561,7 +566,7 @@ internal sealed class HudComposer : IDisposable
             && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
                 || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
                 || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
-                || messageOpen);
+                || player.FaithfulScreens.IsOpen("file") || messageOpen);
         _frontendDialogActive = hasDialog;
 
         var cfg = Config;
@@ -575,6 +580,7 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = messageOpen;
 
         bool drewEditor = _characterEditor.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
+        bool drewImportChar = _importCharacterDialog.Draw(_canvas, player, width, height, baseScale);
         bool drewMyGuiModal = _myGuiScreens.DrawScreens(_canvas, player, modalPass: true, baseScale);
         bool drewDialogue = _dialogueWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
         bool drewPause = _pauseMenu.Draw(_canvas, player, width, height, baseScale);
@@ -586,7 +592,7 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = prevBlocked;
         if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
 
-        if (drewEditor || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewContext || drewMessage)
+        if (drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewContext || drewMessage)
             _renderer.Flush(target);
     }
 
@@ -665,6 +671,10 @@ internal sealed class HudComposer : IDisposable
 
                 return _input.OnKey(key, ctrl, shift);
             }
+
+            if (player.FaithfulScreens.IsOpen("file")
+                && _importCharacterDialog.HandleKey(player, _input, key))
+                return true;
 
             if (player.FaithfulScreens.IsOpen("dialogue"))
                 return _input.OnKey(key, ctrl, shift);
