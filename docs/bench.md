@@ -51,7 +51,7 @@ the window copy; GPU `submit` measures that copy and the command tail, not the C
 Offscreen frames have no present wait. Render-thread benchmark totals exclude `driver-wait`.
 In the game the head is split too: `host` (the host's frame work before the world draw), `blood` (the host's blood marks and pools, then
 the terrain decal layers redrawn), so `upd-terrain` and `gi` hold only their own work.
-`sim` (game only) is the simulation ticks run on the render thread before the frame's clock starts (`FrameProfiler.Outside`); it counts in the total. The tick run ahead during the world draw ([simulation](simulation.md#tick-ahead)) is not in it: its wall time is the `tick ahead` row.
+`sim` (game only) is the simulation ticks run on the render thread before the frame's clock starts (`FrameProfiler.Outside`); it counts in the total. The tick run ahead during the world draw ([simulation](simulation.md#tick-ahead)) adds only the render thread's wait for it; its wall time is the `tick ahead` row.
 It opens (not plotted) to the world ticks per frame and the mean tick's ms, the tick phases (`World.Profile`, `TickProfile`; on while F12 shows; a
 parallel phase is wall time up to its barrier), `outside ticks` (control ticks, host orders; a click opens its `camera`, the control ticks' input and camera, and `handlers`, the host's handlers of them), the ten costliest systems (all their spans: serial calls, parallel phases, effect applies), then the
 parts systems mark inside their own time (`TickProfile.Part`; Ragdoll's `rag look` (parallel), `rag setup`, `rag step` (the physics), `rag back`, `rag sweep`) and, per parallel

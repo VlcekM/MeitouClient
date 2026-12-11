@@ -3174,7 +3174,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         }
         finally
         {
-            if (host.FrameRunner.TickAhead) host.Session.EndTickAhead();
+            if (host.FrameRunner.TickAhead) host.FrameRunner.JoinTickAhead();
             host.Gpu.Weather = savedWeather;
             (host.Gpu.Particles, host.Gpu.ParticleDensity, host.Gpu.WeatherParticles) = (savedParticles, savedDensity, savedWeatherParticles);
             if (titleLook)
