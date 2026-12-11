@@ -114,8 +114,14 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         long tick = world.Snapshot.Tick;
         if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, active, tick);
         else if (tick == _previousTick) Resend(active);
-        else if (_previousTick is not { } last || tick < last || tick - last >= sendTicks) Send(world, active, tick);
+        else if (_previousTick is not { } last || tick < last || tick - last >= sendTicks || Stopped(world)) Send(world, active, tick);
     }
+
+    /// <summary>
+    /// Whether the world's clock stands (paused, or held while zones load): its tick will not move on, so a tick the send interval skipped is sent
+    /// now, else the clients would keep the snapshot from before the pause (the pause, its votes and the last moves unseen).
+    /// </summary>
+    static bool Stopped(World world) => world.ClockMode is { } mode && (mode.Speed == 0 || mode.LoadingHold);
 
     /// <summary>
     /// Whether the world, whose tick has not moved, published again since the last send (a paused world does when the pause, the selection, the

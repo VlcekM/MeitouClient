@@ -363,6 +363,11 @@ public sealed class ReplicaSession : ClientSession
     PlayerSeat.ClockRequest? _asked;
 
     /// <summary>
+    /// This player took its vote back (<see cref="Withdraw"/>) and has asked nothing since, whatever an older snapshot still shows of it.
+    /// </summary>
+    bool _withdrawn;
+
+    /// <summary>
     /// The server's speed and pause as the snapshot says, kept in the clock the interface reads.
     /// </summary>
     public override SimulationClock Simulation { get; }
@@ -441,6 +446,7 @@ public sealed class ReplicaSession : ClientSession
     public override void RequestSpeed(double speed)
     {
         if (speed == 0) Ask(paused: true, OwnSpeed);
+        else if (OwnVote() is { Paused: false } vote && vote.Speed == speed) Withdraw();
         else Ask(paused: false, speed);
     }
 
@@ -457,10 +463,12 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <summary>
-    /// This player's vote on the clock: what it last asked in this session, else what the snapshot shows of its seat; null when it never asked.
+    /// This player's vote on the clock: what it last asked in this session, else what the snapshot shows of its seat; null when it never asked or took
+    /// its vote back.
     /// </summary>
     PlayerSeat.ClockRequest? OwnVote()
     {
+        if (_withdrawn) return null;
         if (_asked is not null) return _asked;
 
         int seat = CurrentSnapshot.Viewer.SeatId;
@@ -482,8 +490,17 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Ask(bool paused, double speed)
     {
-        _asked = new(paused, speed);
+        (_asked, _withdrawn) = (new(paused, speed), false);
         Enqueue(new SetTimeScale(paused, speed) { Tick = CommandTick });
+    }
+
+    /// <summary>
+    /// Takes this player's vote back (its own speed pressed again): it asks the clock for nothing, and the other players' votes set it.
+    /// </summary>
+    void Withdraw()
+    {
+        (_asked, _withdrawn) = (null, true);
+        Enqueue(new SetTimeScale(false, Simulation.LastNonZeroSpeed) { Withdraw = true, Tick = CommandTick });
     }
 
     /// <inheritdoc/>

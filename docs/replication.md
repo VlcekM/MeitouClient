@@ -554,8 +554,10 @@ data load as for any game, but there is no `World`: no systems, population, save
   fixed at 1x. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, player id, paused,
   speed): the speed buttons of both HUDs count the players asking for each and name them in the tooltip, and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
-  toggles its own hold and keeps its speed, a speed button drops its hold. A paused world publishes again at the same tick when its interface changes
-  (selection, windows, clock, the votes); `HubSender` sends that as a new epoch of keyframes, at most every 200 ms (**Verified**: pause and resume from the replica
+  toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
+  the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, clock, the votes); `HubSender`
+  sends that as a new epoch of keyframes, at most every 200 ms, and sends a stopped clock's tick even when the send interval would skip it (else the clients
+  keep the snapshot from before the pause) (**Verified**: pause and resume from the replica
   reach the snapshot).
 - **Requests**: the faction window's contracts and events (`Query` / `Reply` messages, `QueryKind.FactionInfo`; answered by `HubQueries`, asked at most
   once a second).

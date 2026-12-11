@@ -174,7 +174,13 @@ public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = n
 /// the world runs at the slowest speed any present seat asks and pauses while any holds a pause; in <see cref="PlayerMode.FreeClans"/> the clock is
 /// fixed at 1x and the request is refused. Sent by a replica client; a single player's session sets its own clock directly.
 /// </summary>
-public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand;
+public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
+{
+    /// <summary>
+    /// The seat takes back what it asked (its speed button pressed again): it asks for nothing, and the others' requests set the clock.
+    /// </summary>
+    public bool Withdraw { get; init; }
+}
 
 /// <summary>
 /// The host sets how the seats share the world (<see cref="PlayerRoster.Mode"/>; <b>Engine</b>).
