@@ -86,7 +86,7 @@ internal sealed class OverviewSquadsTab
 
         DrawTopToolbar(canvas, player, squads, snapshot.CappedHeads, maxFactionSize, trimmedQuery, matchCount, topR, s);
 
-        bool draggingPortrait = _portraitDrag is { } pd && Vector2.Distance(pd.Start, canvas.Input.Pointer) >= PlayerInterface.DragThreshold;
+        bool draggingPortrait = HeldPortrait(canvas.Input.Pointer) is not null;
         bool draggingSquad = _squadDrag is { } sd && Vector2.Distance(sd.Start, canvas.Input.Pointer) >= PlayerInterface.DragThreshold;
 
         var dismissR = new UiRect(footR.X + footR.Width - 260f * s, footR.Y, 260f * s, footR.Height);
@@ -99,8 +99,8 @@ internal sealed class OverviewSquadsTab
 
         HandleDrops(canvas, player, squads, dropSquad, dropMemberIndex, overDismiss, draggingPortrait, draggingSquad);
 
-        // Floating dragged portrait preview above everything
-        if (draggingPortrait && byId.TryGetValue(_portraitDrag!.Value.Character, out var held))
+        // Floating dragged portrait preview above everything; a drop in this frame's HandleDrops has already ended the drag
+        if (HeldPortrait(canvas.Input.Pointer) is { } heldId && byId.TryGetValue(heldId, out var held))
         {
             float tileW = 62f * s, tileH = 74f * s;
             var dragR = new UiRect(canvas.Input.Pointer.X - tileW * 0.5f, canvas.Input.Pointer.Y - tileH * 0.5f, tileW, tileH);
@@ -108,6 +108,27 @@ internal sealed class OverviewSquadsTab
                 dragR, s, isDraggingGhost: true);
         }
     }
+
+    /// <summary>
+    /// The character whose portrait is held past the drag threshold at <paramref name="pointer"/>, or null when none is: no press, a press not
+    /// yet moved far enough, or a drag already ended (dropped, dismissed or cancelled) earlier in the frame.
+    /// </summary>
+    internal CharacterId? HeldPortrait(Vector2 pointer)
+    {
+        if (_portraitDrag is not { } pd) return null;
+
+        return Vector2.Distance(pd.Start, pointer) >= PlayerInterface.DragThreshold ? pd.Character : null;
+    }
+
+    /// <summary>
+    /// Presses <paramref name="id"/>'s portrait at <paramref name="start"/>; it becomes a drag once the pointer moves past the threshold.
+    /// </summary>
+    internal void StartPortraitDrag(CharacterId id, Vector2 start) => _portraitDrag = (id, start);
+
+    /// <summary>
+    /// Ends the portrait press or drag without committing it.
+    /// </summary>
+    internal void CancelPortraitDrag() => _portraitDrag = null;
 
     #endregion
 
@@ -414,7 +435,7 @@ internal sealed class OverviewSquadsTab
         for (int k = 0; k < members.Count; k++)
         {
             var id = members[k];
-            if (draggingPortrait && _portraitDrag!.Value.Character == id) continue;
+            if (draggingPortrait && _portraitDrag?.Character == id) continue;
 
             int col = k % cols, row = k / cols;
             var tileR = new UiRect(gridX + col * (tileW + tileGap), gridY + row * (tileH + tileGap), tileW, tileH);
@@ -428,13 +449,13 @@ internal sealed class OverviewSquadsTab
                 var (_, pressed, _, dbl, _) = canvas.Input.Interact(KitMotion.Id(0x7580u, squadIndex * 64 + k), hitR, tooltip: tip, silent: true);
                 if (dbl)
                 {
-                    _portraitDrag = null;
+                    CancelPortraitDrag();
                     player.Select([id], false);
                     player.FocusMember(id, false);
                 }
                 else if (pressed && _portraitDrag is null && _squadDrag is null)
                 {
-                    _portraitDrag = (id, ptr);
+                    StartPortraitDrag(id, ptr);
                 }
             }
 
