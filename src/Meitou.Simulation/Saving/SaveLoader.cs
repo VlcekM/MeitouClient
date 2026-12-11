@@ -467,9 +467,8 @@ public static class SaveLoader
 
         foreach (var h in selected)
         {
-            // The select gate refuses the dead (FUN_1407f7f20, docs/game/ui-input.md).
             if (h.IsNull || handles.Character(h) is not { } c || !bySource.TryGetValue(c, out var id)) continue;
-            if (world.Characters.Cold(id.Slot) is not { DiedTick: < 0, Medical: not { Dead: true } }) continue;
+            if (!PlayerState.SelectGateAdmits(world.Characters, id)) continue;
 
             if (!world.Player.Selection.Contains(id)) world.Player.Selection.Add(id);
         }

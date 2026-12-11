@@ -88,14 +88,15 @@ public sealed partial class PopulationSystem
     bool TownBound(World world, Platoon p) => p.Pinned && p.Origin >= 0 && PlatoonContracts.ContractOf(world, p) is null;
 
     /// <summary>
-    /// The activation dwell (<c>FUN_1407ebf30</c>): with its zone ready, a platoon outside the zone's box (<see cref="ZoneActivation.TrimmedBox"/>,
-    /// trim 170) waits 2 s again, inside it counts <paramref name="dt"/> down; true once below 0. A zone not ready changes nothing.
+    /// The activation dwell (<c>FUN_1407ebf30</c>): with its zone ready, a platoon outside the zone's box
+    /// (<see cref="ZoneActivation.TrimmedBox(ZoneCoordinate, IReadOnlySet{ZoneCoordinate}, float)"/>, trim 170) waits 2 s again, inside it counts
+    /// <paramref name="dt"/> down; true once below 0. A zone not ready changes nothing.
     /// </summary>
     bool Dwelt(World world, Platoon p, float dt)
     {
         if (!Ready(world, p)) return false;
         var zone = WorldLayout.ZoneOf(p.Position.X, p.Position.Y);   // the zone at the platoon's own position, as the original
-        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active.Contains, ZoneActivation.ActivationTrim);
+        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active, ZoneActivation.ActivationTrim);
         if (p.Position.X < minX || p.Position.X > maxX || p.Position.Y < minZ || p.Position.Y > maxZ) p.DwellLeft = 2;
         else p.DwellLeft -= dt;
         return p.DwellLeft < 0;
@@ -438,7 +439,7 @@ public sealed partial class PopulationSystem
         if (!zone.IsInsideGrid) return true;
         if (!_active.Contains(zone)) return false;
 
-        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active.Contains, StandInStopTrim);
+        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active, StandInStopTrim);
         return at.X >= minX && at.X <= maxX && at.Y >= minZ && at.Y <= maxZ;
     }
 
@@ -922,7 +923,7 @@ public sealed partial class PopulationSystem
     {
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
         if (!_active.Contains(zone)) return true;
-        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active.Contains, ZoneActivation.ActivationTrim);
+        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active, ZoneActivation.ActivationTrim);
         return at.X < minX || at.Z < minZ || at.X > maxX || at.Z > maxZ;
     }
 

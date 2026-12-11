@@ -123,7 +123,8 @@ planes is under its largest possible move. The pass has no platoon test. Immune 
 
 A turn also runs the character's sight pass on one sensed character ([dialogue](dialogue.md#ambient-conversations)). Meitou: one in-view test,
 `MedicalClock.InView` (the immunity is `MedicalClock.Immune`, the campaign test `MissionFormation.LeadsCampaign`; a character's zone is loaded
-while it is not dormant; the bounds refinement, the gigantic race and the camera tests beyond the frustum are not modelled), for both flags: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
+while it is not dormant and, for the immunity, inside the zone's box trimmed on its unloaded sides, `PopulationSystem.OutOfZone`; the gigantic race
+and the camera tests beyond the frustum are not modelled), for both flags: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
 
 ### Update time off screen
 

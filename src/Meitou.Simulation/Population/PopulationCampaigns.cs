@@ -1108,7 +1108,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     bool FreeHomeless(World world, Squad squad, int faction, CampaignData c) =>
         squad.Faction == faction && squad.PlatoonId < 0 && !squad.Wild && !squad.SlaveCreated
-        && (c.SquadsToUse.Count == 0 || c.SquadsToUse.Any(e => e.Id == squad.TemplateId))
+        && UsesTemplate(c, squad.TemplateId)
         && squad.Members.Any(m => Living(world, m)) && SquadIntact(world, squad);
 
     /// <summary>
@@ -1215,8 +1215,22 @@ public sealed partial class PopulationSystem : IStateHashed
         p.Campaign is null && !p.Pinned && !p.Wild && p.Origin >= 0 && p.Faction == faction
         && !SplitOff(p)
         && p.State != PlatoonState.Activating && !p.Regenerate
-        && (c is null || c.SquadsToUse.Count == 0 || c.SquadsToUse.Any(e => e.Id == p.TemplateId))
+        && UsesTemplate(c, p.TemplateId)
         && Intact(world, p);
+
+    /// <summary>
+    /// Whether a campaign takes squads of <paramref name="template"/>: any when its <c>squads to use</c> list is empty (or there is no campaign),
+    /// else only the listed ones. The one template test for drafting a squad or a platoon.
+    /// </summary>
+    static bool UsesTemplate(CampaignData? c, string template)
+    {
+        if (c is null || c.SquadsToUse.Count == 0) return true;
+
+        foreach (var e in c.SquadsToUse)
+            if (e.Id == template) return true;
+
+        return false;
+    }
 
     /// <summary>
     /// The platoon holding a unique character: in the world (its handle), else stored or saved in a platoon; null when none holds it.

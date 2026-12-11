@@ -244,8 +244,9 @@ public sealed partial class CombatSystem
     #region Per-tick act
 
     /// <summary>
-    /// Each character's fight as its body step left it (<see cref="BeforeAct"/>): what <see cref="Act"/> reads of another character's fight, which
-    /// that one's own Act may end meanwhile (<see cref="EndFight(CharacterTable, int, ref CombatSlot)"/>). Derived each tick, not hashed.
+    /// Each character's fight as its body step left it, or as it stands when it takes no step this tick (<see cref="BeforeAct"/>): what
+    /// <see cref="Act"/> reads of another character's fight, which that one's own Act may end meanwhile
+    /// (<see cref="EndFight(CharacterTable, int, ref CombatSlot)"/>). False for an empty slot. Derived each tick, not hashed.
     /// </summary>
     bool[] _inFight = [];
 
@@ -264,10 +265,15 @@ public sealed partial class CombatSystem
         List<MedicalEvent>? events = null;
         for (int i = part.Start; i < part.End; i++)
         {
-            // the far cadence: a skipped fighter's tick timers run on, it acts on them at its step
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
+            if (!prev[i].Alive)
+            {
+                _inFight[i] = false;
+                continue;
+            }
+
+            // the far cadence: a skipped fighter's tick timers run on, it acts on them at its step; its fight is read as it stands
             var cold = table.Cold(i)!;
-            Body(world, i, cold, ref _write[i], now, dt, ref events);
+            if (!prev[i].Dormant && world.Steps(i)) Body(world, i, cold, ref _write[i], now, dt, ref events);
             _inFight[i] = cold.InCombat;
         }
     }

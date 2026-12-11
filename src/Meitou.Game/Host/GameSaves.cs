@@ -9,6 +9,7 @@ using Meitou.Game.Title;
 using Meitou.Game.Tutorials;
 using Meitou.Simulation;
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Saving;
 
@@ -682,10 +683,10 @@ sealed class GameSaves(GameHost host)
                 loaded = SaveLoader.Load(world, read.Result, data, loadOptions ?? DefaultLoadOptions(data));
                 host.Modding.RestoreModData(world, read.Result);
                 host.Modding.DropUnownedAutonomy(world);
-                if (world.Squads.Find(world.Player.Squad) is { Members.Count: > 0 } squad)
+                if (world.Squads.Find(world.Player.Squad) is { } squad && FirstSelectable(world, squad) is { IsNone: false } first)
                 {
                     world.Player.Selection.Clear();
-                    world.Player.Selection.Add(squad.Members[0]);
+                    world.Player.Selection.Add(first);
                 }
             });
         }
@@ -760,6 +761,18 @@ sealed class GameSaves(GameHost host)
             + $"{loaded.TownBoundPlatoons} town and {loaded.WildPlatoons} wild platoon(s) kept as saved, "
             + $"day {loaded.Clock.Day} {loaded.Clock.Hour:00}:{loaded.Clock.Minute:00}, made in {watch.ElapsedMilliseconds} ms";
         return navmesh;
+    }
+
+    /// <summary>
+    /// The first member of <paramref name="squad"/> the select gate admits (<see cref="PlayerState.SelectGateAdmits"/>), or none: a save's dead
+    /// lie in their squad as corpses.
+    /// </summary>
+    static CharacterId FirstSelectable(World world, Squad squad)
+    {
+        foreach (var m in squad.Members)
+            if (PlayerState.SelectGateAdmits(world.Characters, m)) return m;
+
+        return CharacterId.None;
     }
 
     /// <summary>
