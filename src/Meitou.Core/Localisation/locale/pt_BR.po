@@ -8385,3 +8385,30 @@ msgstr "Pausado por {1}"
 
 msgid "Asked for by {1}"
 msgstr "Pedido por {1}"
+
+msgid "Host game"
+msgstr "Hospedar jogo"
+
+msgid "Join game"
+msgstr "Entrar em jogo"
+
+msgid "Co-op"
+msgstr "Cooperativo"
+
+msgid "Clans"
+msgstr "Clãs"
+
+msgid "Host"
+msgstr "Hospedar"
+
+msgid "Join"
+msgstr "Entrar"
+
+msgid "No servers joined yet."
+msgstr "Você ainda não entrou em nenhum servidor."
+
+msgid "Joined {1}"
+msgstr "Entrou em {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "Jogadores que a digitarem no menu F10 podem usar as trapaças. Como anfitrião, você é administrador."

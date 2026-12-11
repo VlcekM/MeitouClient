@@ -1166,12 +1166,12 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// True while a native Meitou frontend modal dialog (<c>menu</c>, <c>new-game</c>, <c>load</c>, <c>import</c>, <c>save</c>, <c>dialogue</c>,
-    /// or <c>message</c>) is open.
+    /// <c>message</c> or the Multiplayer window) is open.
     /// </summary>
     internal bool NativeFrontendDialogActive => NativeMeitouHud
         && (FaithfulScreens.IsOpen("menu") || FaithfulScreens.IsOpen("new-game") || FaithfulScreens.IsOpen("load")
             || FaithfulScreens.IsOpen("import") || FaithfulScreens.IsOpen("save") || FaithfulScreens.IsOpen("dialogue")
-            || FaithfulScreens.IsOpen("message"));
+            || FaithfulScreens.IsOpen("message") || MultiplayerDialog.IsOpen);
 
     /// <summary>
     /// What a base was arranged from: when it changes, the base is arranged again.
@@ -1288,7 +1288,7 @@ sealed partial class PlayerInterface
         FaithfulScreens.WindowScale = InterfaceScale;
         FaithfulScreens.SkipScreen = NativeMeitouHud
             ? static id => id is "stats" or "build" or "overview" or "prospect" or "menu" or "new-game" or "load" or "import" or "save"
-                or "dialogue" or "message" or "editor" or "file"
+                or "dialogue" or "message" or "editor" or "file" or Multiplayer.MultiplayerLayouts.DialogScreen
             : null;
         _modalControlsStart = -1;
         _messageControlsStart = -1;

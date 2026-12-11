@@ -7958,3 +7958,30 @@ msgstr "일시 정지: {1}"
 
 msgid "Asked for by {1}"
 msgstr "요청: {1}"
+
+msgid "Host game"
+msgstr "게임 호스트"
+
+msgid "Join game"
+msgstr "게임 참가"
+
+msgid "Co-op"
+msgstr "협동"
+
+msgid "Clans"
+msgstr "클랜"
+
+msgid "Host"
+msgstr "호스트"
+
+msgid "Join"
+msgstr "참가"
+
+msgid "No servers joined yet."
+msgstr "아직 참가한 서버가 없습니다."
+
+msgid "Joined {1}"
+msgstr "참가 {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "F10 메뉴에서 입력한 플레이어는 치트를 사용할 수 있습니다. 호스트인 당신은 관리자입니다."

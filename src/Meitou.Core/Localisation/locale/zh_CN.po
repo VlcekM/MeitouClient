@@ -8779,3 +8779,30 @@ msgstr "暂停者：{1}"
 
 msgid "Asked for by {1}"
 msgstr "选择者：{1}"
+
+msgid "Host game"
+msgstr "主持游戏"
+
+msgid "Join game"
+msgstr "加入游戏"
+
+msgid "Co-op"
+msgstr "合作"
+
+msgid "Clans"
+msgstr "氏族"
+
+msgid "Host"
+msgstr "主持"
+
+msgid "Join"
+msgstr "加入"
+
+msgid "No servers joined yet."
+msgstr "尚未加入过服务器。"
+
+msgid "Joined {1}"
+msgstr "加入于 {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "在 F10 菜单中输入该密码的玩家可以使用作弊。作为主机，你是管理员。"

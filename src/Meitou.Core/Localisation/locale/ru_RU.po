@@ -7964,3 +7964,30 @@ msgstr "Пауза: {1}"
 
 msgid "Asked for by {1}"
 msgstr "Просят: {1}"
+
+msgid "Host game"
+msgstr "Создать игру"
+
+msgid "Join game"
+msgstr "Присоединиться к игре"
+
+msgid "Co-op"
+msgstr "Кооператив"
+
+msgid "Clans"
+msgstr "Кланы"
+
+msgid "Host"
+msgstr "Создать"
+
+msgid "Join"
+msgstr "Войти"
+
+msgid "No servers joined yet."
+msgstr "Вы ещё не подключались к серверам."
+
+msgid "Joined {1}"
+msgstr "Подключение: {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "Игроки, введя его в меню F10, могут пользоваться читами. Как хост, вы администратор."

@@ -7961,3 +7961,30 @@ msgstr "Pausiert von {1}"
 
 msgid "Asked for by {1}"
 msgstr "Gewünscht von {1}"
+
+msgid "Host game"
+msgstr "Spiel hosten"
+
+msgid "Join game"
+msgstr "Spiel beitreten"
+
+msgid "Co-op"
+msgstr "Koop"
+
+msgid "Clans"
+msgstr "Clans"
+
+msgid "Host"
+msgstr "Hosten"
+
+msgid "Join"
+msgstr "Beitreten"
+
+msgid "No servers joined yet."
+msgstr "Noch keinem Server beigetreten."
+
+msgid "Joined {1}"
+msgstr "Beigetreten {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "Spieler, die es im F10-Menü eingeben, dürfen die Cheats benutzen. Als Host bist du Admin."

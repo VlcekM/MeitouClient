@@ -7958,3 +7958,30 @@ msgstr "一時停止中: {1}"
 
 msgid "Asked for by {1}"
 msgstr "希望者: {1}"
+
+msgid "Host game"
+msgstr "ゲームをホスト"
+
+msgid "Join game"
+msgstr "ゲームに参加"
+
+msgid "Co-op"
+msgstr "協力"
+
+msgid "Clans"
+msgstr "クラン"
+
+msgid "Host"
+msgstr "ホスト"
+
+msgid "Join"
+msgstr "参加"
+
+msgid "No servers joined yet."
+msgstr "まだ参加したサーバーはありません。"
+
+msgid "Joined {1}"
+msgstr "参加日時 {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "F10メニューで入力したプレイヤーはチートを使えます。ホストのあなたは管理者です。"

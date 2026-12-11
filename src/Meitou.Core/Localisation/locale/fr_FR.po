@@ -7961,3 +7961,30 @@ msgstr "Mis en pause par {1}"
 
 msgid "Asked for by {1}"
 msgstr "Demandé par {1}"
+
+msgid "Host game"
+msgstr "Héberger une partie"
+
+msgid "Join game"
+msgstr "Rejoindre une partie"
+
+msgid "Co-op"
+msgstr "Coop"
+
+msgid "Clans"
+msgstr "Clans"
+
+msgid "Host"
+msgstr "Héberger"
+
+msgid "Join"
+msgstr "Rejoindre"
+
+msgid "No servers joined yet."
+msgstr "Aucun serveur rejoint pour l'instant."
+
+msgid "Joined {1}"
+msgstr "Rejoint le {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "Les joueurs qui le saisissent dans le menu F10 peuvent utiliser les triches. En tant qu'hôte, vous êtes administrateur."

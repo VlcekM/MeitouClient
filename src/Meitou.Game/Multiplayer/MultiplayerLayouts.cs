@@ -5,7 +5,8 @@ namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The layouts of the Multiplayer window and the Host menu, written in the original's own widgets (the skins of its windows, as the feedback form's
-/// is), so both UI modes show them and the control channel's <c>ui-tree</c> lists them; and the two buttons added to the title and the game menu.
+/// is), so the control channel's <c>ui-tree</c> lists them: the Host menu shows in both UI modes, the window in the Faithful one (the Meitou UI draws
+/// it as <see cref="MeitouMultiplayerWindow"/>); and the two buttons added to the title and the game menu.
 /// </summary>
 static class MultiplayerLayouts
 {
@@ -98,14 +99,14 @@ static class MultiplayerLayouts
         Label("lbSaves", 0.04, 0.165, 0.92, 0.04), List("HostSaves", 0.04, 0.205, 0.92, 0.27),
         Label("lbStart", 0.04, 0.495, 0.2, 0.05), Button("StartPrev", 0.26, 0.495, 0.08, 0.05), Label("StartName", 0.35, 0.495, 0.3, 0.05, "Center"),
         Button("StartNext", 0.66, 0.495, 0.08, 0.05),
-        Label("lbPort", 0.04, 0.56, 0.2, 0.05), Edit("PortEdit", 0.26, 0.558, 0.16, 0.052, 5),
+        Label("lbPort", 0.04, 0.56, 0.2, 0.05), Edit(MultiplayerDialog.PortBox, 0.26, 0.558, 0.16, 0.052, 5),
         Label("lbMode", 0.46, 0.56, 0.2, 0.05, "Right VCenter"), Button("ModeCoop", 0.68, 0.557, 0.13, 0.055), Button("ModeClans", 0.83, 0.557, 0.13, 0.055),
         Label("lbTransport", 0.04, 0.62, 0.2, 0.05), Button("TransportButton", 0.26, 0.617, 0.16, 0.055),
-        Label("lbAdminPassword", 0.44, 0.62, 0.22, 0.05, "Right VCenter"), Edit("AdminPasswordEdit", 0.68, 0.618, 0.28, 0.052, 128, "Password", "true"),
-        Label("lbAddress", 0.04, 0.165, 0.92, 0.04), Edit("AddressEdit", 0.04, 0.205, 0.92, 0.06, 512),
+        Label("lbAdminPassword", 0.44, 0.62, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.AdminPasswordBox, 0.68, 0.618, 0.28, 0.052, 128, "Password", "true"),
+        Label("lbAddress", 0.04, 0.165, 0.92, 0.04), Edit(MultiplayerDialog.AddressBox, 0.04, 0.205, 0.92, 0.06, 512),
         Label("lbAddressHint", 0.04, 0.27, 0.92, 0.05),
         Label("lbRecent", 0.04, 0.33, 0.92, 0.04), List("RecentList", 0.04, 0.37, 0.92, 0.27),
-        Label("lbName", 0.04, 0.685, 0.2, 0.05), Edit("NameEdit", 0.26, 0.683, 0.5, 0.052, 64),
+        Label("lbName", 0.04, 0.685, 0.2, 0.05), Edit(MultiplayerDialog.NameBox, 0.26, 0.683, 0.5, 0.052, 64),
         Label("StatusText", 0.04, 0.745, 0.92, 0.1),
         Button("ActionButton", 0.5, 0.875, 0.24, 0.09), Button("CancelButton", 0.76, 0.875, 0.2, 0.09))));
 
