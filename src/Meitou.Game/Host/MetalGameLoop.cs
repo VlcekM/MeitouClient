@@ -2909,6 +2909,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is not null)
         {
             host.News.Pump();
+            host.FeedbackCapture.HandleFeedback();
             host.Saves.HandleSaves(dt);
             host.NewGame.HandleNewGame();
             host.NewGame.HandleMainMenu();

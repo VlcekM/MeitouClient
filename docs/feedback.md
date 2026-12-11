@@ -50,7 +50,7 @@ shows folder names; on by default), the action and dialogue logs (log_actions.tx
 on by default), and the player's Discord name (64 chars, ticked by default). The ticks and the name are kept in meitou.user.json
 (`feedback`) and saved on each send. The screenshot is the frame after the press, drawn without the game menu and what it opens, the form, the settings
 panel, debug overlays and pointer; PNG (rows filtered), scaled to at most 2560 × 1440 and then by 0.75 until under 4.5 MB: GitHub's image proxy refuses images over 5 MB (**Verified** on a feedback issue: a 7.7 MB screenshot showed "Content length exceeded"; that 1440p frame is 5.6 MB filtered, 3.3 MB at 1080p), so the service links a picture over 5,000,000 bytes (from older games) instead of embedding it. The save is made only when Send is pressed (only
-in a game), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs ticked go as the
+in a game, not on a multiplayer client, whose world is the server's; the rest of the report sends from a client as from a game), into a temporary folder, zipped and deleted after; over 95 MB zipped it is refused before anything is sent. The logs ticked go as the
 service's one log attachment, gzipped: a single file as it is, several one after another, each after a `======== <file> ========` line
 (each is kept under 10 MiB, `GameLog`). The logs are written with the player's home folder (`Environment.SpecialFolder.UserProfile`)
 shown with its last part, the user name, as `<username>` (`C:\Users\<username>`, either slash, any case; `UserName`), since players share the

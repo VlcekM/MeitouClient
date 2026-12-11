@@ -52,12 +52,11 @@ sealed class GameSaves(GameHost host)
 
     /// <summary>
     /// Once per frame, between ticks: the notices of the write worker, the requests of the keys, the autosave, a finished read. <paramref
-    /// name="realDt"/>: the frame's real seconds.
+    /// name="realDt"/>: the frame's real seconds. The feedback form's send is stepped by the loops themselves, a replica's too.
     /// </summary>
     internal void HandleSaves(double realDt)
     {
         TakeSaveNotices();
-        host.FeedbackCapture.HandleFeedback();
         PrintSavedLog();
         PlayTime.Advance(realDt);
         Autosave(realDt);
