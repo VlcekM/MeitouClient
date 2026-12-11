@@ -17,9 +17,10 @@ internal sealed class HudBanners
     public UiRect LastBounds { get; private set; }
 
     /// <summary>
-    /// Draws all active top banners anchored at <paramref name="placement"/>.
+    /// Draws all active top banners anchored at <paramref name="placement"/>, shifting below <paramref name="pausedBounds"/> when they overlap.
     /// </summary>
-    public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH, float baseScale)
+    public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH, float baseScale,
+        UiRect pausedBounds = default)
     {
         if (!placement.Visible) return;
 
@@ -32,8 +33,13 @@ internal sealed class HudBanners
         float centerX = anchor.X + anchor.Width * 0.5f;
         float cursorY = anchor.Y;
 
-        // Leave room for the vanilla PausedPanel when paused so Loading/Biome/Message notices sit cleanly below it
-        if (player.Session.Simulation.IsPaused) cursorY += 108f * s;
+        // Shift notices below the Paused banner only when it is drawn and overlaps this banner stack.
+        if (pausedBounds.Width > 0f && pausedBounds.Height > 0f
+            && pausedBounds.X < anchor.X + anchor.Width && pausedBounds.X + pausedBounds.Width > anchor.X
+            && pausedBounds.Y < cursorY + anchor.Height && pausedBounds.Y + pausedBounds.Height > cursorY)
+        {
+            cursorY = pausedBounds.Y + pausedBounds.Height + 12f * s;
+        }
 
         // 1. Loading... zone hold plate
         if (player.Session.ZonesLoading)

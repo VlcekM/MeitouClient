@@ -198,7 +198,8 @@ internal sealed class ModHudHost
         || dockId.Equals(HudLayoutConfig.SquadId, StringComparison.OrdinalIgnoreCase)
         || dockId.Equals(HudLayoutConfig.RightCommandId, StringComparison.OrdinalIgnoreCase)
         || dockId.Equals(HudLayoutConfig.OutpostId, StringComparison.OrdinalIgnoreCase)
-        || dockId.Equals(HudLayoutConfig.BannersId, StringComparison.OrdinalIgnoreCase);
+        || dockId.Equals(HudLayoutConfig.BannersId, StringComparison.OrdinalIgnoreCase)
+        || dockId.Equals(HudLayoutConfig.PausedBannerId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Wraps a mod-supplied <see cref="MeitouDockOption"/> so throwing callbacks disable only that option.

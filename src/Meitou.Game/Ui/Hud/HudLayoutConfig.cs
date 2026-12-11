@@ -173,6 +173,11 @@ public sealed class HudLayoutConfig
     public const string BannersId = "banners";
 
     /// <summary>
+    /// Gameplay <c>PAUSED</c> banner dock ID.
+    /// </summary>
+    public const string PausedBannerId = "paused-banner";
+
+    /// <summary>
     /// Build Mode bottom-left selector plate dock ID.
     /// </summary>
     public const string BuildSelectorId = "build-selector";
@@ -269,6 +274,7 @@ public sealed class HudLayoutConfig
             Docks[RightCommandId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -12f, OffsetY = -12f, Scale = 0.88f };
             Docks[OutpostId] = new() { Anchor = HudAnchor.RightBottom, OffsetX = -12f, OffsetY = -246f, Scale = 0.90f };
             Docks[BannersId] = new() { Anchor = HudAnchor.TopCenter, OffsetX = 0f, OffsetY = 14f, Scale = 0.92f };
+            Docks[PausedBannerId] = new() { Anchor = HudAnchor.TopCenter, OffsetX = 0f, OffsetY = 8f, Scale = 0.92f };
             Docks[BuildSelectorId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 12f, OffsetY = -12f, Scale = 0.90f };
             Docks[BuildDetailsId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 498f, OffsetY = -12f, Scale = 0.90f };
             Docks[BuildActionsId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -12f, OffsetY = -12f, Scale = 0.90f };
@@ -282,6 +288,7 @@ public sealed class HudLayoutConfig
             Docks[RightCommandId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -240f, OffsetY = -16f, Scale = 1f };
             Docks[OutpostId] = new() { Anchor = HudAnchor.RightBottom, OffsetX = -240f, OffsetY = -274f, Scale = 1f };
             Docks[BannersId] = new() { Anchor = HudAnchor.TopCenter, OffsetX = 0f, OffsetY = 20f, Scale = 1f };
+            Docks[PausedBannerId] = new() { Anchor = HudAnchor.TopCenter, OffsetX = 0f, OffsetY = 8f, Scale = 1f };
             Docks[BuildSelectorId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 240f, OffsetY = -14f, Scale = 1f };
             Docks[BuildDetailsId] = new() { Anchor = HudAnchor.BottomLeft, OffsetX = 780f, OffsetY = -14f, Scale = 1f };
             Docks[BuildActionsId] = new() { Anchor = HudAnchor.BottomRight, OffsetX = -240f, OffsetY = -14f, Scale = 1f };
@@ -294,6 +301,7 @@ public sealed class HudLayoutConfig
         Docks[RightCommandId] = DefaultPlacementFor(RightCommandId);
         Docks[OutpostId] = DefaultPlacementFor(OutpostId);
         Docks[BannersId] = DefaultPlacementFor(BannersId);
+        Docks[PausedBannerId] = DefaultPlacementFor(PausedBannerId);
         Docks[BuildSelectorId] = DefaultPlacementFor(BuildSelectorId);
         Docks[BuildDetailsId] = DefaultPlacementFor(BuildDetailsId);
         Docks[BuildActionsId] = DefaultPlacementFor(BuildActionsId);
@@ -309,6 +317,7 @@ public sealed class HudLayoutConfig
         RightCommandId => new() { Anchor = HudAnchor.BottomRight, OffsetX = -16f, OffsetY = -16f, Scale = 1f },
         OutpostId => new() { Anchor = HudAnchor.RightBottom, OffsetX = -16f, OffsetY = -274f, Scale = 1f },
         BannersId => new() { Anchor = HudAnchor.TopCenter, OffsetX = 0f, OffsetY = 20f, Scale = 1f },
+        PausedBannerId => new() { Anchor = HudAnchor.TopCenter, OffsetX = 0f, OffsetY = 8f, Scale = 1f },
         BuildSelectorId => new() { Anchor = HudAnchor.BottomLeft, OffsetX = 14f, OffsetY = -14f, Scale = 1f },
         BuildDetailsId => new() { Anchor = HudAnchor.BottomLeft, OffsetX = 554f, OffsetY = -14f, Scale = 1f },
         BuildActionsId => new() { Anchor = HudAnchor.BottomRight, OffsetX = -14f, OffsetY = -14f, Scale = 1f },

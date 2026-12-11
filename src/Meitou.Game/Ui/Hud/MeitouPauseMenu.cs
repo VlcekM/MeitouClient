@@ -40,45 +40,63 @@ internal sealed class MeitouPauseMenu
     /// </summary>
     float _openProgress;
 
+    /// <summary>
+    /// Live screen-space bounding rectangle of the gameplay <c>PAUSED</c> banner.
+    /// </summary>
+    public UiRect LastBannerBounds { get; private set; }
+
     #endregion
 
     #region Top Gameplay Paused Banner
 
     /// <summary>
-    /// Draws the Meitou-themed top-center <c>PAUSED</c> rust plate with Kenshi's big western stamp font when the simulation is paused and no
-    /// full-screen menu/dialog covers it; returns <see langword="true"/> when drawn.
+    /// Draws the Meitou-themed gameplay <c>PAUSED</c> rust plate with Kenshi's big western stamp font at <paramref name="placement"/>
+    /// when the simulation is paused and no full-screen menu/dialog covers it (or always as a preview when <paramref name="editPreview"/> is true);
+    /// returns <see langword="true"/> when drawn.
     /// </summary>
-    public static bool DrawPausedBanner(KitCanvas canvas, PlayerInterface player, float viewportW, float baseScale)
+    public bool DrawPausedBanner(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement,
+        float viewportW, float viewportH, float baseScale, bool editPreview = false)
     {
-        bool paused = player.Session.Simulation.Speed == 0 || player.Session.Simulation.LoadingHold;
-        bool hidden = !paused
-            || !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.HideHudForSettings
-            || player.FaithfulScreens.IsOpen("menu")
-            || player.FaithfulScreens.IsOpen("overview")
-            || player.FaithfulScreens.IsOpen("stats")
-            || player.FaithfulScreens.IsOpen("prospect")
-            || player.NativeFrontendDialogActive;
-        if (hidden) return false;
+        var bannerR = placement.ResolveRect(viewportW, viewportH, TopBannerWidth, TopBannerHeight, baseScale);
+        if (!placement.Visible)
+        {
+            LastBannerBounds = editPreview ? bannerR : default;
+            return false;
+        }
+
+        if (!editPreview)
+        {
+            bool paused = player.Session.Simulation.Speed == 0 || player.Session.Simulation.LoadingHold;
+            bool hidden = !paused
+                || !player.UiVisible
+                || player.TitleOpen
+                || player.CharacterEditor.EditorOpen
+                || player.DialogueWindow.ConversationShown
+                || player.HideHudForSettings
+                || player.FaithfulScreens.IsOpen("menu")
+                || player.FaithfulScreens.IsOpen("overview")
+                || player.FaithfulScreens.IsOpen("stats")
+                || player.FaithfulScreens.IsOpen("prospect")
+                || player.NativeFrontendDialogActive;
+            if (hidden)
+            {
+                LastBannerBounds = default;
+                return false;
+            }
+        }
+
+        LastBannerBounds = bannerR;
 
         float prevScale = canvas.Scale;
-        canvas.Scale = baseScale;
-
-        float w = TopBannerWidth * baseScale;
-        float h = TopBannerHeight * baseScale;
-        float x = MathF.Round((viewportW - w) * 0.5f);
-        float y = MathF.Round(8f * baseScale);
-        var bannerR = new UiRect(x, y, w, h);
+        float s = baseScale * placement.Scale;
+        canvas.Scale = s;
 
         canvas.Plate(bannerR, 6f, tileOffset: new Vector2(-60f, -20f));
-        var innerRimR = new UiRect(bannerR.X + 3f * baseScale, bannerR.Y + 3f * baseScale,
-            bannerR.Width - 6f * baseScale, bannerR.Height - 6f * baseScale);
-        canvas.Renderer.Rect(innerRimR, Vector4.Zero, 4f * baseScale, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
+        var innerRimR = new UiRect(bannerR.X + 3f * s, bannerR.Y + 3f * s,
+            bannerR.Width - 6f * s, bannerR.Height - 6f * s);
+        canvas.Renderer.Rect(innerRimR, Vector4.Zero, 4f * s, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
 
-        canvas.Renderer.DrawBannerText(Loc.Tr("PAUSED"), bannerR, 52f * baseScale, canvas.Tokens.PaperLight, letterSpacing: 2.5f * baseScale);
+        canvas.Renderer.DrawBannerText(Loc.Tr("PAUSED"), bannerR, 52f * s, canvas.Tokens.PaperLight, letterSpacing: 2.5f * s);
 
         canvas.Scale = prevScale;
         return true;

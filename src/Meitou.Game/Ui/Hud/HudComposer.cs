@@ -158,6 +158,7 @@ internal sealed class HudComposer : IDisposable
     readonly List<MeitouDockOption> _commandOptions = new(4);
     readonly List<MeitouDockOption> _outpostOptions = new(4);
     readonly List<MeitouDockOption> _bannersOptions = new(4);
+    readonly List<MeitouDockOption> _pausedBannerOptions = new(4);
 
     /// <summary>
     /// Overlay-layer hovered tooltip carried to the next frame for floating mod panels.
@@ -441,8 +442,10 @@ internal sealed class HudComposer : IDisposable
             runSpeedLabels, r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
 
         _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
-        _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
-        MeitouPauseMenu.DrawPausedBanner(_canvas, player, width, baseScale);
+        bool pausedDrawn = _pauseMenu.DrawPausedBanner(_canvas, player, layout.GetOrCreate(HudLayoutConfig.PausedBannerId),
+            width, height, baseScale, editPreview: EditOverlay.Active);
+        _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
+            pausedDrawn ? _pauseMenu.LastBannerBounds : default);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
@@ -521,6 +524,8 @@ internal sealed class HudComposer : IDisposable
                     layout.GetOrCreate(HudLayoutConfig.OutpostId), _outpostOptions));
                 _editableDocks.Add(new(HudLayoutConfig.BannersId, Loc.Tr("Banners"), _banners.LastBounds,
                     layout.GetOrCreate(HudLayoutConfig.BannersId), _bannersOptions));
+                _editableDocks.Add(new(HudLayoutConfig.PausedBannerId, Loc.Tr("Paused"), _pauseMenu.LastBannerBounds,
+                    layout.GetOrCreate(HudLayoutConfig.PausedBannerId), _pausedBannerOptions));
                 for (int i = 0; i < ModHost.Docks.Count; i++)
                 {
                     var md = ModHost.Docks[i];
@@ -729,6 +734,7 @@ internal sealed class HudComposer : IDisposable
         _commandOptions.Clear();
         _outpostOptions.Clear();
         _bannersOptions.Clear();
+        _pausedBannerOptions.Clear();
 
         if (Config is { } cfg)
         {
@@ -883,6 +889,7 @@ internal sealed class HudComposer : IDisposable
         ModHost.AppendExtraDockOptions(HudLayoutConfig.RightCommandId, _commandOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.OutpostId, _outpostOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.BannersId, _bannersOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.PausedBannerId, _pausedBannerOptions);
     }
 
     #endregion
