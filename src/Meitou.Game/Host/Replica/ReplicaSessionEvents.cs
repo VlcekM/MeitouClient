@@ -72,14 +72,15 @@ public sealed class ReplicaSessionEvents(Func<long> shownTick) : ISessionEvents
     public bool Comparing { get; set; }
 
     /// <summary>
-    /// The streams the server is told to send: what the consumers want, except that a session that derives its effects asks for the sounds without the
-    /// derived kinds and for the blood's bursts alone, and for no sparks (<see cref="EventStreams.Derived"/>).
+    /// The streams the server is told to send: what the consumers want and always the notices (the faction's messages, dialogue lines, knock-outs and
+    /// fault notices, which <see cref="Feed"/> takes whether a consumer asked or not), except that a session that derives its effects asks for the
+    /// sounds without the derived kinds and for the blood's bursts alone, and for no sparks (<see cref="EventStreams.Derived"/>).
     /// </summary>
     public EventStreams ServerWanted
     {
         get
         {
-            var wanted = Wanted;
+            var wanted = Wanted | EventStreams.Notices;
             if (!Derives || Comparing) return wanted;
 
             var bursts = (wanted & EventStreams.Blood) != 0 ? EventStreams.Bursts : EventStreams.None;

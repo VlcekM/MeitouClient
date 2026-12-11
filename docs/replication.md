@@ -689,7 +689,9 @@ halves within 0.01), 9.3 KB/s, of which blood 8.4 KB/s (7,002 marks of 24 bytes:
   collector (a listen server) it reads the collector's log for seat 0's faction instead, through a `ReplicaSessionEvents`, and tells the collector what it wants (`LocalWanted`).
 - `ReplicaSessionEvents(Func<long> shownTick)` (a replica's): `Feed(decoded events)` from any thread, per-stream queues, and an event is released only when `shownTick()` has reached its tick, so a
   sound lines up with the interpolated motion drawn. A mod's sound gets a new `SoundHandle` when released; a `SoundStop` stops it. `Wanted` and `WantedChanged` are what the replica session sends the
-  server as its interest. `Clear(Sounds)` forgets the handles.
+  server as its interest (`ServerWanted`), always with `Notices`: the queues take the notices whether a consumer asked or not, and the server sends a client only the
+  streams it names, so without it no faction message, dialogue line or knock-out notice reached a replica (**Verified** 2026-12-11: on a coop server a `--connect --no-gpu` client
+  logged the admin's `Research unlocked` message, which it did not before). `Clear(Sounds)` forgets the handles.
 - `world-events [on|off|reset]` (control channel) takes the streams itself and prints the counts (`docs/agent-playtest.md`): **Verified** on the fixture save loaded with `--no-gpu`, four hostile
   bandits spawned beside the squad: 1,346 blood marks, 76 sounds, 13 floaters, 13 hits and 3 parries taken in about 20 s, and the game's messages still printed by `WorldNews.Pump`. Under `--no-gpu` there is no audio or decal
   consumer, so `CharacterAudio`, `BloodDecals` and `DamageFloaters` are checked by the build and by what the command and the probe take through the same sink.
