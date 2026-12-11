@@ -301,6 +301,7 @@ internal sealed class HudComposer : IDisposable
 
         var cfg = Config;
         string? prevBarStyle = cfg?.HudBarStyle;
+        string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
         bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
         string? prevSquadBg = cfg?.HudSquadBackground;
@@ -325,6 +326,7 @@ internal sealed class HudComposer : IDisposable
                 if (cfg is not null)
                 {
                     if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
+                    if (prevBarColours is not null) cfg.HudBarColours = prevBarColours;
                     cfg.HudKatanaDecor = prevKatana;
                     cfg.HudStatHairlines = prevStatHairlines;
                     if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
@@ -429,6 +431,7 @@ internal sealed class HudComposer : IDisposable
         string? themeId = cfg?.UiTheme;
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
+        bool colourBars = string.Equals(cfg?.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
         bool statHairlines = cfg?.HudStatHairlines ?? true;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
@@ -474,7 +477,7 @@ internal sealed class HudComposer : IDisposable
         Action<UiRect>? modPills = ModHost.HasUtilityPills ? r => ModHost.DrawUtilityPills(_modCanvas, ctx, r) : null;
 
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
-            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash);
+            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash, colourBars);
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
@@ -957,6 +960,15 @@ internal sealed class HudComposer : IDisposable
                 rib => cfg.HudBarStyle = rib ? "cage" : "clean",
                 onLabel: Loc.Tr("Rib cage"),
                 offLabel: Loc.Tr("Clean bars")));
+
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "bar-colours",
+                Loc.Tr("Bar colours: Paper"),
+                Loc.Tr("The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."),
+                () => string.Equals(cfg.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase),
+                colour => cfg.HudBarColours = colour ? "colour" : "paper",
+                onLabel: Loc.Tr("Bar colours: Colour"),
+                offLabel: Loc.Tr("Bar colours: Paper")));
 
             _inspectorOptions.Add(MeitouDockOption.Toggle(
                 "katana-decor",

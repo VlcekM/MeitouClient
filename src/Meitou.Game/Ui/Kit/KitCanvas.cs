@@ -448,67 +448,135 @@ internal sealed class KitCanvas
 
     /// <summary>
     /// Draws a multi-layer Kenshi medical/limb bar (Clean Bars or Rib Cage trough) with right-anchored stun/wear cap,
-    /// smoothed damage trail, rate chevrons, and auto dark/light label contrast.
+    /// smoothed damage trail, rate chevrons, and auto dark/light label contrast. With <paramref name="colour"/> the layers are flat token fills
+    /// (the inspector's <c>Bar colours: Colour</c>) instead of the game's paper bar textures; <paramref name="hungerRow"/> draws the row's middle
+    /// layer, the Hunger below its penalty line, in <see cref="UiTokens.BarColourHunger"/> there.
     /// </summary>
-    public void MedicalBar(ulong id, UiRect trackR, UiRect valueR, in MedicalBarSpec spec, bool cleanStyle, bool drawText = true)
+    public void MedicalBar(ulong id, UiRect trackR, UiRect valueR, in MedicalBarSpec spec, bool cleanStyle, bool drawText = true,
+        bool colour = false, bool hungerRow = false)
     {
-        var atlas = Renderer.Atlas;
         float rad = cleanStyle ? Tokens.RadiusBar * Scale : 0f;
         Renderer.Rect(trackR, UiTokens.Rgba(14, 11, 10, 0.85f), rad, cleanStyle ? Tokens.MetalEdge : null, cleanStyle ? 1f : 0f);
 
         var (life, trail) = Motion.BarWithTrail(id, spec.LifeFrac);
-        float innerX = trackR.X + (cleanStyle ? 1f : 0f);
-        float innerY = trackR.Y + (cleanStyle ? 1f : 0f);
-        float innerW = MathF.Max(0f, trackR.Width - (cleanStyle ? 2f : 0f));
-        float innerH = MathF.Max(0f, trackR.Height - (cleanStyle ? 2f : 0f));
+        float inset = cleanStyle ? 1f : 0f;
+        float innerW = MathF.Max(0f, trackR.Width - inset * 2f);
+        float innerH = MathF.Max(0f, trackR.Height - inset * 2f);
+        var innerR = new UiRect(trackR.X + inset, trackR.Y + inset, innerW, innerH);
 
-        // 1. Cut / hurt base layer
-        if (spec.HurtFrac > 0.002f)
-            DrawBarLayer(innerX, innerY, innerW, innerH, spec.HurtFrac, spec.IsCrushed ? atlas.BarCrushed : atlas.BarHurt, Tokens.BarHurt);
+        // The Rib Cage track reaches 1px above its hole, under the cage, so the Colour fills' top edge sits 1px lower there.
+        float edgeInset = cleanStyle ? 0f : 1f;
+        if (colour) DrawColourBarLayers(innerR, spec, life, trail, hungerRow, edgeInset);
+        else DrawPaperBarLayers(innerR, spec, life, trail);
 
-        // 2. Damage trail flash (brief bright crimson-amber flash when HP just dropped)
-        if (trail > life + 0.005f)
-            Renderer.Rect(new UiRect(innerX + innerW * life, innerY, innerW * (trail - life), innerH), Tokens.BadBright with { W = 0.68f });
+        DrawWearCap(innerR, spec.WearCapFrac, colour);
 
-        // 3. Stunned / bandaged / splint layers
-        if (spec.StunFrac > 0.002f)
-            DrawBarLayer(innerX, innerY, innerW, innerH, spec.StunFrac, atlas.BarStunned, Tokens.BarStunned);
-        if (spec.HealedFrac > 0.002f)
-            DrawBarLayer(innerX, innerY, innerW, innerH, spec.HealedFrac, atlas.BarHealed, Tokens.BarHealed);
-        if (spec.SplintFrac > 0.002f)
-            DrawBarLayer(innerX, innerY, innerW, innerH, spec.SplintFrac, atlas.BarSplint, Tokens.BarHealed);
-
-        // 4. Primary life or robotic fill
-        if (life > 0.002f)
-            DrawBarLayer(innerX, innerY, innerW, innerH, life, spec.IsRobot ? atlas.BarRobot : atlas.BarLife,
-                spec.IsRobot ? Tokens.BarRobot : Tokens.BarLife);
-
-        // 5. Right-anchored wear / stun cap
-        if (spec.WearCapFrac > 0.002f)
-        {
-            float capW = innerW * Math.Clamp(spec.WearCapFrac, 0f, 1f);
-            var capR = new UiRect(innerX + innerW - capW, innerY, capW, innerH);
-            if (atlas.HasAtlas && atlas.BarStunned.Valid)
-                Renderer.Sprite(atlas.BarStunned, capR, new Vector4(1f, 1f, 1f, 0.92f));
-            else
-                Renderer.Rect(capR, Tokens.BarStunned with { W = 0.92f });
-            Renderer.Rect(new UiRect(capR.X, innerY, 1f, innerH), UiTokens.Rgba(10, 8, 7, 0.85f));
-        }
-
-        if (drawText) MedicalBarText(trackR, valueR, spec, life, cleanStyle);
+        if (drawText) MedicalBarText(trackR, valueR, spec, life, cleanStyle, colour);
     }
 
     /// <summary>
-    /// Draws the label, rate chevron, and tabular value for a medical bar (called after the rib-cage overlay in Rib Cage mode).
-    /// Splits label ink at the bright-fill edge (life, bandaged, or splint) so dark ink sits on bright fill and light ink sits on dark track.
+    /// The paper look's layers, bottom up: cut/hurt (or crushed), the damage trail flash, stunned, bandaged, splint, then the life or robotic fill,
+    /// each the game's bar texture (its token colour while the atlas lacks it).
     /// </summary>
-    public void MedicalBarText(UiRect trackR, UiRect valueR, in MedicalBarSpec spec, float life, bool cleanStyle)
+    void DrawPaperBarLayers(UiRect innerR, in MedicalBarSpec spec, float life, float trail)
+    {
+        var atlas = Renderer.Atlas;
+        if (spec.HurtFrac > 0.002f)
+            DrawBarLayer(innerR, spec.HurtFrac, spec.IsCrushed ? atlas.BarCrushed : atlas.BarHurt, Tokens.BarHurt);
+
+        DrawDamageTrail(innerR, life, trail);
+
+        if (spec.StunFrac > 0.002f) DrawBarLayer(innerR, spec.StunFrac, atlas.BarStunned, Tokens.BarStunned);
+        if (spec.HealedFrac > 0.002f) DrawBarLayer(innerR, spec.HealedFrac, atlas.BarHealed, Tokens.BarHealed);
+        if (spec.SplintFrac > 0.002f) DrawBarLayer(innerR, spec.SplintFrac, atlas.BarSplint, Tokens.BarHealed);
+
+        if (life > 0.002f)
+            DrawBarLayer(innerR, life, spec.IsRobot ? atlas.BarRobot : atlas.BarLife, spec.IsRobot ? Tokens.BarRobot : Tokens.BarLife);
+    }
+
+    /// <summary>
+    /// The Colour look's layers in the paper look's order: hurt flat <see cref="UiTokens.BarHurt"/> (crushed keeps the game's crushed texture, so it
+    /// still reads apart from a cut), stunned, bandaged and splint their flat paper tokens (the Hunger row's middle layer
+    /// <see cref="UiTokens.BarColourHunger"/>), and the life fill green, or blue for a robotic part, with a lighter top edge
+    /// <paramref name="edgeInset"/> below the bar's top.
+    /// </summary>
+    void DrawColourBarLayers(UiRect innerR, in MedicalBarSpec spec, float life, float trail, bool hungerRow, float edgeInset)
+    {
+        if (spec.HurtFrac > 0.002f && spec.IsCrushed) DrawBarLayer(innerR, spec.HurtFrac, Renderer.Atlas.BarCrushed, Tokens.BarHurt);
+        else if (spec.HurtFrac > 0.002f) Renderer.Rect(FillRect(innerR, spec.HurtFrac), Tokens.BarHurt);
+
+        DrawDamageTrail(innerR, life, trail);
+
+        if (spec.StunFrac > 0.002f) Renderer.Rect(FillRect(innerR, spec.StunFrac), Tokens.BarStunned);
+        if (spec.HealedFrac > 0.002f)
+            DrawFlatFill(innerR, spec.HealedFrac, hungerRow ? Tokens.BarColourHunger : Tokens.BarHealed, edgeInset);
+        if (spec.SplintFrac > 0.002f) Renderer.Rect(FillRect(innerR, spec.SplintFrac), Tokens.BarHealed);
+
+        if (life > 0.002f) DrawFlatFill(innerR, life, spec.IsRobot ? Tokens.BarColourRobot : Tokens.BarColourLife, edgeInset);
+    }
+
+    /// <summary>
+    /// A brief bright crimson-amber flash over the part of the bar the life just lost.
+    /// </summary>
+    void DrawDamageTrail(UiRect innerR, float life, float trail)
+    {
+        if (trail <= life + 0.005f) return;
+
+        var flashR = new UiRect(innerR.X + innerR.Width * life, innerR.Y, innerR.Width * (trail - life), innerR.Height);
+        Renderer.Rect(flashR, Tokens.BadBright with { W = 0.68f });
+    }
+
+    /// <summary>
+    /// Draws the right-anchored wear / stun cap and its dark seam: the stunned texture, or its flat token in the Colour look.
+    /// </summary>
+    void DrawWearCap(UiRect innerR, float wearCapFrac, bool colour)
+    {
+        if (wearCapFrac <= 0.002f) return;
+
+        float capW = innerR.Width * Math.Clamp(wearCapFrac, 0f, 1f);
+        var capR = new UiRect(innerR.X + innerR.Width - capW, innerR.Y, capW, innerR.Height);
+        var atlas = Renderer.Atlas;
+        if (!colour && atlas.HasAtlas && atlas.BarStunned.Valid)
+            Renderer.Sprite(atlas.BarStunned, capR, new Vector4(1f, 1f, 1f, 0.92f));
+        else
+            Renderer.Rect(capR, Tokens.BarStunned with { W = 0.92f });
+
+        Renderer.Rect(new UiRect(capR.X, innerR.Y, 1f, innerR.Height), UiTokens.Rgba(10, 8, 7, 0.85f));
+    }
+
+    /// <summary>
+    /// Draws a flat fill of <paramref name="fill"/> over <paramref name="frac"/> of the bar with a slightly lighter edge <paramref name="edgeInset"/>
+    /// below its top.
+    /// </summary>
+    void DrawFlatFill(UiRect innerR, float frac, Vector4 fill, float edgeInset)
+    {
+        var fillR = FillRect(innerR, frac);
+        Renderer.Rect(fillR, fill);
+
+        float edgeH = MathF.Min(MathF.Max(0f, fillR.Height - edgeInset), MathF.Max(1f, MathF.Round(Scale)));
+        var edge = Vector4.Lerp(fill, Vector4.One, 0.28f) with { W = fill.W };
+        Renderer.Rect(new UiRect(fillR.X, fillR.Y + edgeInset, fillR.Width, edgeH), edge);
+    }
+
+    /// <summary>
+    /// The left <paramref name="frac"/> (clamped to <c>0..1</c>) of a bar's inner rectangle.
+    /// </summary>
+    static UiRect FillRect(UiRect innerR, float frac) =>
+        new(innerR.X, innerR.Y, innerR.Width * Math.Clamp(frac, 0f, 1f), innerR.Height);
+
+    /// <summary>
+    /// Draws the label, rate chevron, and tabular value for a medical bar (called after the rib-cage overlay in Rib Cage mode).
+    /// Splits label ink at the bright-fill edge (life, bandaged, or splint) so dark ink sits on bright fill and light ink sits on dark track;
+    /// in the Colour look (<paramref name="colour"/>) the ink on the fill is whichever of the dark and light inks contrasts more with its green.
+    /// </summary>
+    public void MedicalBarText(UiRect trackR, UiRect valueR, in MedicalBarSpec spec, float life, bool cleanStyle, bool colour = false)
     {
         float innerX = trackR.X + (cleanStyle ? 1f : 0f);
         float innerW = MathF.Max(0f, trackR.Width - (cleanStyle ? 2f : 0f));
 
         float brightFrac = spec.IsRobot ? 0f : Math.Clamp(MathF.Max(life, MathF.Max(spec.HealedFrac, spec.SplintFrac)), 0f, 1f);
         float brightEndX = innerX + innerW * brightFrac;
+        var fillInk = colour ? PaperInk.Contrasting(Tokens.BarColourLife, Tokens.Secondary, Tokens.PaperLight) : Tokens.Secondary;
 
         float fontPx = 12.5f * Scale;
         string displayLabel = cleanStyle && !string.IsNullOrEmpty(spec.RateText)
@@ -531,12 +599,12 @@ internal sealed class KitCanvas
         }
         else if (brightEndX >= tx + textW)
         {
-            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.Secondary);
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, fillInk);
         }
         else
         {
             Renderer.PushClip(new UiRect(trackR.X, trackR.Y, MathF.Max(0f, brightEndX - trackR.X), trackR.Height));
-            Renderer.DrawText(displayLabel, tx, ty, fontPx, Tokens.Secondary);
+            Renderer.DrawText(displayLabel, tx, ty, fontPx, fillInk);
             Renderer.PopClip();
 
             Renderer.PushClip(new UiRect(brightEndX, trackR.Y, MathF.Max(0f, trackR.X + trackR.Width - brightEndX), trackR.Height));
@@ -549,7 +617,7 @@ internal sealed class KitCanvas
             float rateW = Renderer.MeasureText(spec.RateText, 11f * Scale);
             float rx = innerX + innerW - rateW - 4f * Scale;
             float ry = MathF.Round(trackR.Y + (trackR.Height - Renderer.LineHeight(11f * Scale)) * 0.5f - 0.5f * Scale);
-            var rateCol = !spec.IsRobot && rx < brightEndX ? Tokens.Secondary : Tokens.PaperLight;
+            var rateCol = !spec.IsRobot && rx < brightEndX ? fillInk : Tokens.PaperLight;
             Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, rateCol);
         }
 
@@ -844,12 +912,12 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws one medical bar fill layer cropped to <paramref name="frac"/> of <paramref name="innerW"/>.
+    /// Draws one medical bar fill layer cropped to <paramref name="frac"/> of <paramref name="innerR"/>'s width.
     /// </summary>
-    void DrawBarLayer(float x, float y, float innerW, float innerH, float frac, MeitouAtlas.AtlasRegion region, Vector4 fallback)
+    void DrawBarLayer(UiRect innerR, float frac, MeitouAtlas.AtlasRegion region, Vector4 fallback)
     {
         float f = Math.Clamp(frac, 0f, 1f);
-        var fillR = new UiRect(x, y, innerW * f, innerH);
+        var fillR = FillRect(innerR, f);
         if (Renderer.Atlas.HasAtlas && region.Valid)
         {
             var b = region.BoundsUv;

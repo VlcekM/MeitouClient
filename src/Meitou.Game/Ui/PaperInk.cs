@@ -63,6 +63,16 @@ static class PaperInk
     }
 
     /// <summary>
+    /// Whichever of <paramref name="dark"/> and <paramref name="light"/> ink contrasts more with <paramref name="background"/> (a flat fill such as
+    /// a medical bar's colour).
+    /// </summary>
+    internal static Vector4 Contrasting(Vector4 background, Vector4 dark, Vector4 light)
+    {
+        float under = Luminance(background);
+        return MathF.Abs(Luminance(dark) - under) >= MathF.Abs(Luminance(light) - under) ? dark : light;
+    }
+
+    /// <summary>
     /// The Rec. 709 luminance of an sRGB-encoded colour, without decoding it.
     /// </summary>
     static float Luminance(Vector4 c) => 0.2126f * c.X + 0.7152f * c.Y + 0.0722f * c.Z;

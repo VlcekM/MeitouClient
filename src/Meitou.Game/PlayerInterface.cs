@@ -733,6 +733,10 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
         /// </summary>
         public bool Crushed { get; init; }
         /// <summary>
+        /// The Hunger row: its yellow layer is the hunger below the penalty line, not a bandage (the Meitou inspector's Colour bars draw it amber).
+        /// </summary>
+        public bool Hunger { get; init; }
+        /// <summary>
         /// A key / value tooltip in place of <see cref="Tooltip"/> (the Hunger row's).
         /// </summary>
         public IReadOnlyList<(string Key, string Value)>? TooltipRows { get; init; }

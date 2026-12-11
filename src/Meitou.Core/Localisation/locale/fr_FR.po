@@ -7487,3 +7487,12 @@ msgstr "{1} h {2} min"
 
 msgid "{1}x"
 msgstr "{1}x"
+
+msgid "Bar colours: Paper"
+msgstr "Couleurs des barres : Papier"
+
+msgid "Bar colours: Colour"
+msgstr "Couleurs des barres : Couleur"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "Les barres de santé de l'inspecteur de gauche : les barres papier du jeu, ou des couleurs unies (chair verte, membres robotiques bleus, faim ambre)."

@@ -345,6 +345,13 @@ sealed class UserConfig
     public string HudBarStyle { get; set; } = "cage";
 
     /// <summary>
+    /// Medical bar colours in the native Meitou HUD's inspector: <c>paper</c> (the game's paper bar textures, default) or <c>colour</c> (flat
+    /// green, blue and amber fills).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudBarColours { get; set; } = "paper";
+
+    /// <summary>
     /// Rust grain blend opacity on Meitou HUD plates (<c>0.25..0.90</c>, default <c>0.65</c>).
     /// </summary>
     [BenchmarkNeutral]

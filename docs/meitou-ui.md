@@ -54,6 +54,11 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     for confirmation, [house purchase](simulation.md#town-house-purchases)). **Observed** (headless run on a new game's save in Stack: a
     Small Shack for c.1,500, the confirmation, the purchase). Its stat rows show each stat's trained level and change to the effective value as
     the stats window does (`MeitouStatsWindow.ReadStat`, `HudStatLine.Stat`); the Faithful panel keeps the original's value and gear change.
+    Edit-mode options: `Rib cage` / `Clean bars`, `Bar colours: Paper` (default, the game's paper bar textures) / `Colour` (`HudBarColours`;
+    in both bar styles, character rows only: a dark track with flat fills with a lighter top edge, `bar-colour-life` green for flesh and Blood,
+    `bar-colour-robot` blue for robotic limbs, the Hunger row's middle layer, its hunger below the penalty line, `bar-colour-hunger` amber; the
+    other layers their flat bar tokens, crushed its texture, label ink picked against the green), `Katana`, `XP hairlines`. The header's name (15) and faction (12,
+    muted) and a status that is not bad take the paper ink; a bad status `bad`.
   - Command (`CommandDock`): its edit-mode option `Run speed: ...` (`runSpeedLabels`) cycles how the run speed control shows Walk, Jog, Run or Group: Icon and text (default), Icon only (the name where the atlas lacks the icon) or Text only; icons are `MeitouAtlas.RunSpeedIcons` (`Kenshi_CharacterSpeedSet`), while the classic bar keeps the game's icon (`OrdersPanel`, `SpeedPanel`).
     Besides the arrows, a left click on the `Floor N` readout steps the viewed floor up and a right click down (no lower than 0, as the down
     arrow); a left click on the run speed label steps the selection's mode forward, a right click back. Meitou's; the classic bar keeps the arrows only.

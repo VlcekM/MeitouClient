@@ -26,6 +26,10 @@ Any data mod may drop `ui-theme.json` in its root folder (or register a theme vi
 }
 ```
 
+Other `colors` keys: `plateTintTop`, `plateTintBottom`, `plateRimSoft`, `wellFill`, `wellBorder`, `title`, `bad`, `badBright`, `good`, `brass`,
+`brassLight`, and the inspector's Colour bars `barColourLife` (flesh, Blood), `barColourRobot` (robotic limbs, Oil) and `barColourHunger`
+(Hunger below the penalty line).
+
 ## HUD Seams & Anchors
 
 - `AddHudDock(id, MeitouDockOptions, draw)`: registers a floating HUD card (`<modId>:<id>`), automatically enrolled in HUD Edit Mode (movable with 4-corner/edge snap, scalable `75%..150%`, show/hide, optional `Resizable = true` with `MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`, persisted in `meitou.user.json` and `MH1:` share codes).

@@ -7484,3 +7484,12 @@ msgstr "{1}시간 {2}분"
 
 msgid "{1}x"
 msgstr "{1}배속"
+
+msgid "Bar colours: Paper"
+msgstr "바 색상: 종이"
+
+msgid "Bar colours: Colour"
+msgstr "바 색상: 컬러"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "왼쪽 인스펙터의 체력 바: 게임의 종이 바 또는 단색(생체는 초록, 로봇 팔다리는 파랑, 배고픔은 호박색)."
