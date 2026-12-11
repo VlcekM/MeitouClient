@@ -164,6 +164,7 @@ public sealed partial class MainWindow : Window
         ShowModDetails();
         AnimateModDetails();
         ShowModsSummary();
+        ShowReleaseTabs();
         ConfigureOptions(config);
         ShowBuiltTexts();
         InstallPathBox.Text = LauncherConfig.InstallDirectory;
@@ -2217,30 +2218,108 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Shows the game releases (nightlies when offered or installed), keeping the selection.
+    /// Shows the game releases of the chosen tab (nightlies when offered or installed), keeping the selection while it is listed.
     /// </summary>
     void ShowReleases()
     {
         var installed = Releases.Installed();
         var selected = (ReleaseListBox.SelectedItem as ReleaseRow)?.Release.Tag;
-        var rows = _allReleases
-            .Where(r => r.Kind == ReleaseKind.Game && (_config.IncludePrereleases || !r.Prerelease || installed.Contains(r.Version)))
-            .Select(r => new ReleaseRow(r, installed.Contains(r.Version), r.Version == PlayVersion))
-            .ToList();
+        var rows = ReleaseRows(installed);
 
-        // A build made from source and copied into versions/ is not on GitHub: it is listed first, so it can be selected.
-        var local = Releases.LocalReleases(_allReleases).Select(r => new ReleaseRow(r, true, r.Version == PlayVersion)).ToList();
-        rows.InsertRange(0, local);
         ReleaseListBox.ItemsSource = rows;
         ReleaseListBox.SelectedItem = rows.FirstOrDefault(r => r.Release.Tag == selected);
         NotesEmpty.IsVisible = ReleaseListBox.SelectedItem is null;
         ReleasesEmpty.IsVisible = rows.Count == 0;
-        ReleasesEmpty.Text = Tr(_allReleases.Any(r => r.Kind == ReleaseKind.Game)
-            ? "Only nightly builds so far: tick Nightly builds beside Play to list them."
-            : "No releases listed yet. Check for releases below.");
-        VersionCount.Text = Tr("{1} releases · {2} installed", rows.Count - local.Count, installed.Count);
+        ReleasesEmpty.Text = ReleasesEmptyText();
+        VersionCount.Text = Tr("{1} releases · {2} installed", rows.Count(r => !r.Release.IsLocal), installed.Count);
         ShowVersionButtons();
         ShowFooter();
+    }
+
+    /// <summary>
+    /// The Versions list's rows for the chosen tab, from the game releases listed (nightlies when offered or installed). On All a local build
+    /// comes first, and the newest nightly and the newest full release are tagged.
+    /// </summary>
+    List<ReleaseRow> ReleaseRows(List<string> installed)
+    {
+        var tab = _config.VersionsTab;
+        HashSet<Release> latest = tab == ReleaseTab.All ? LatestTagged() : [];
+        var rows = _allReleases
+            .Where(r => r.Kind == ReleaseKind.Game && (_config.IncludePrereleases || !r.Prerelease || installed.Contains(r.Version)))
+            .Where(r => InTab(r, tab))
+            .Select(r => new ReleaseRow(r, installed.Contains(r.Version), r.Version == PlayVersion, latest.Contains(r)))
+            .ToList();
+
+        // A build made from source and copied into versions/ is not on GitHub, nor a nightly or a full release: it is listed first on All,
+        // so it can be selected.
+        if (tab == ReleaseTab.All)
+            rows.InsertRange(0, Releases.LocalReleases(_allReleases).Select(r => new ReleaseRow(r, true, r.Version == PlayVersion, false)));
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tab"/> lists <paramref name="release"/>: Nightly the pre-releases, Stable the full releases, All both.
+    /// </summary>
+    static bool InTab(Release release, ReleaseTab tab) => tab switch
+    {
+        ReleaseTab.Nightly => release.Prerelease,
+        ReleaseTab.Stable => !release.Prerelease,
+        _ => true,
+    };
+
+    /// <summary>
+    /// The newest game nightly and the newest full game release with a build for this platform (the list is newest first), whether listed
+    /// or not: an older installed nightly listed while nightlies are not offered is not the latest.
+    /// </summary>
+    HashSet<Release> LatestTagged()
+    {
+        var builds = _allReleases.Where(r => r.Kind == ReleaseKind.Game && r.Asset is not null).ToList();
+        HashSet<Release> latest = [];
+        if (builds.FirstOrDefault(r => r.Prerelease) is { } nightly) latest.Add(nightly);
+        if (builds.FirstOrDefault(r => !r.Prerelease) is { } stable) latest.Add(stable);
+
+        return latest;
+    }
+
+    /// <summary>
+    /// What the empty Versions list says: no releases yet, none of the tab's kind yet, or that nightlies are listed once offered.
+    /// </summary>
+    string ReleasesEmptyText()
+    {
+        if (!_allReleases.Any(r => r.Kind == ReleaseKind.Game)) return Tr("No releases listed yet. Check for releases below.");
+
+        return _config.VersionsTab switch
+        {
+            ReleaseTab.Stable => Tr("No stable release yet."),
+            ReleaseTab.Nightly when _config.IncludePrereleases => Tr("No nightly build yet."),
+            ReleaseTab.Nightly => Tr("Tick Nightly builds beside Play to list the nightly builds."),
+            _ => Tr("Only nightly builds so far: tick Nightly builds beside Play to list them."),
+        };
+    }
+
+    /// <summary>
+    /// A Versions tab chosen: the list shows its releases; the choice is kept in <c>launcher.json</c>.
+    /// </summary>
+    void ReleaseTab_Click(object? sender, RoutedEventArgs e)
+    {
+        _config.VersionsTab = sender == ReleaseTabNightly ? ReleaseTab.Nightly
+            : sender == ReleaseTabStable ? ReleaseTab.Stable
+            : ReleaseTab.All;
+        _config.Save();
+        ShowReleaseTabs();
+        ShowReleases();
+    }
+
+    /// <summary>
+    /// Checks the Versions tab the list shows, and only it (clicking the checked one would uncheck it).
+    /// </summary>
+    void ShowReleaseTabs()
+    {
+        var tab = _config.VersionsTab;
+        ReleaseTabNightly.IsChecked = tab == ReleaseTab.Nightly;
+        ReleaseTabStable.IsChecked = tab == ReleaseTab.Stable;
+        ReleaseTabAll.IsChecked = tab == ReleaseTab.All;
     }
 
     /// <summary>

@@ -119,6 +119,20 @@ public sealed class LauncherConfig
     public bool IncludePrereleases { get; set; }
 
     /// <summary>
+    /// The Versions page's chosen tab: all releases, the nightlies or the full releases; an unknown stored value is All.
+    /// </summary>
+    public ReleaseTab VersionsTab
+    {
+        get => _versionsTab;
+        set => _versionsTab = Enum.IsDefined(value) ? value : ReleaseTab.All;
+    }
+
+    /// <summary>
+    /// The stored <see cref="VersionsTab"/>.
+    /// </summary>
+    ReleaseTab _versionsTab;
+
+    /// <summary>
     /// macOS only: <c>auto</c> (Vulkan when its loader exists, else Metal), <c>metal</c> or <c>vulkan</c>. Other platforms always use Vulkan.
     /// </summary>
     public string Renderer

@@ -299,8 +299,29 @@ msgstr "每日构建"
 msgid "Installed"
 msgstr "已安装"
 
-msgid "Installed · Play"
-msgstr "已安装 · 游玩"
+msgid "Installed - Play"
+msgstr "已安装 - 游玩"
+
+msgid "Nightly"
+msgstr "每日构建"
+
+msgid "Stable"
+msgstr "稳定版"
+
+msgid "Latest nightly"
+msgstr "最新每日构建"
+
+msgid "Latest stable"
+msgstr "最新稳定版"
+
+msgid "No stable release yet."
+msgstr "还没有稳定版。"
+
+msgid "No nightly build yet."
+msgstr "还没有每日构建。"
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "在开始游戏旁勾选每日构建即可列出每日构建。"
 
 msgid "Cancel"
 msgstr "取消"

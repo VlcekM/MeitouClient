@@ -1665,8 +1665,29 @@ msgstr "{1} をインストール"
 msgid "Installed"
 msgstr "インストール済み"
 
-msgid "Installed · Play"
-msgstr "インストール済み · プレイ"
+msgid "Installed - Play"
+msgstr "インストール済み - プレイ"
+
+msgid "Nightly"
+msgstr "ナイトリー"
+
+msgid "Stable"
+msgstr "安定版"
+
+msgid "Latest nightly"
+msgstr "最新のナイトリー"
+
+msgid "Latest stable"
+msgstr "最新の安定版"
+
+msgid "No stable release yet."
+msgstr "安定版のリリースはまだありません。"
+
+msgid "No nightly build yet."
+msgstr "ナイトリービルドはまだありません。"
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "「プレイ」の横の「ナイトリービルド」にチェックすると、ナイトリービルドが一覧に表示されます。"
 
 msgid "Installing"
 msgstr "インストール中"

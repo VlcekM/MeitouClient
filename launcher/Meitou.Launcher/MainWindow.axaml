@@ -395,6 +395,12 @@
               <TextBlock Text="Versions" />
             </DockPanel>
           </Border>
+          <!-- Tabs: which releases the list shows (ReleaseTab, VersionsTab in launcher.json) -->
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
+            <ToggleButton x:Name="ReleaseTabAll" Classes="tab" Content="All" Click="ReleaseTab_Click" />
+            <ToggleButton x:Name="ReleaseTabNightly" Classes="tab" Content="Nightly" Click="ReleaseTab_Click" />
+            <ToggleButton x:Name="ReleaseTabStable" Classes="tab" Content="Stable" Click="ReleaseTab_Click" />
+          </StackPanel>
           <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0">
             <ProgressBar x:Name="DownloadProgress" Minimum="0" Maximum="1" IsVisible="False" />
             <DockPanel>

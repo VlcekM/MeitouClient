@@ -1665,8 +1665,29 @@ msgstr "Installa {1}"
 msgid "Installed"
 msgstr "Installata"
 
-msgid "Installed · Play"
-msgstr "Installata · Gioca"
+msgid "Installed - Play"
+msgstr "Installata - Gioca"
+
+msgid "Nightly"
+msgstr "Nightly"
+
+msgid "Stable"
+msgstr "Stabili"
+
+msgid "Latest nightly"
+msgstr "Ultima nightly"
+
+msgid "Latest stable"
+msgstr "Ultima stabile"
+
+msgid "No stable release yet."
+msgstr "Ancora nessuna versione stabile."
+
+msgid "No nightly build yet."
+msgstr "Ancora nessuna build nightly."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "Spunta Build nightly accanto a Gioca per elencare le build nightly."
 
 msgid "Installing"
 msgstr "Installazione"

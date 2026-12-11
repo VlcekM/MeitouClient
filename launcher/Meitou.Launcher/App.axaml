@@ -374,6 +374,18 @@
       <Setter Property="BoxShadow" Value="inset 3 0 0 0 #c4a062, inset 0 2 4 0 #E6000000" />
     </Style>
 
+    <!-- Tabs over a list (the Versions page's All, Nightly, Stable): quiet plate toggles; the chosen one is sunken, with bright text and a
+         brass rim -->
+    <Style Selector="ToggleButton.tab">
+      <Setter Property="Foreground" Value="{StaticResource Quiet}" />
+      <Setter Property="MinWidth" Value="84" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="14,4" />
+    </Style>
+    <Style Selector="ToggleButton.tab:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Brass}" />
+    </Style>
+
     <!-- The one paper action (Play) -->
     <Style Selector="Button.paper">
       <Setter Property="Background" Value="{StaticResource PaperButton}" />

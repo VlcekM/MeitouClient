@@ -294,8 +294,29 @@ msgstr "diária"
 msgid "Installed"
 msgstr "Instalada"
 
-msgid "Installed · Play"
-msgstr "Instalada · Em uso"
+msgid "Installed - Play"
+msgstr "Instalada - Em uso"
+
+msgid "Nightly"
+msgstr "Diárias"
+
+msgid "Stable"
+msgstr "Estáveis"
+
+msgid "Latest nightly"
+msgstr "Diária mais recente"
+
+msgid "Latest stable"
+msgstr "Estável mais recente"
+
+msgid "No stable release yet."
+msgstr "Ainda não há versão estável."
+
+msgid "No nightly build yet."
+msgstr "Ainda não há versão diária."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "Marque Versões diárias ao lado de Jogar para listar as versões diárias."
 
 msgid "Cancel"
 msgstr "Cancelar"

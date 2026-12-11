@@ -1665,8 +1665,29 @@ msgstr "Установить {1}"
 msgid "Installed"
 msgstr "Установлено"
 
-msgid "Installed · Play"
-msgstr "Установлено · Играть"
+msgid "Installed - Play"
+msgstr "Установлено - Играть"
+
+msgid "Nightly"
+msgstr "Ночные"
+
+msgid "Stable"
+msgstr "Стабильные"
+
+msgid "Latest nightly"
+msgstr "Последняя ночная"
+
+msgid "Latest stable"
+msgstr "Последняя стабильная"
+
+msgid "No stable release yet."
+msgstr "Стабильных выпусков пока нет."
+
+msgid "No nightly build yet."
+msgstr "Ночных сборок пока нет."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "Отметьте «Ночные сборки» рядом с «Играть», чтобы увидеть ночные сборки."
 
 msgid "Installing"
 msgstr "Установка"
