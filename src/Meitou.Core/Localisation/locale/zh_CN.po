@@ -8302,3 +8302,6 @@ msgstr "游玩时长"
 
 msgid "{1} h {2} m"
 msgstr "{1} 小时 {2} 分"
+
+msgid "{1}x"
+msgstr "{1}倍速"

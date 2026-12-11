@@ -7481,3 +7481,6 @@ msgstr "プレイ時間"
 
 msgid "{1} h {2} m"
 msgstr "{1}時間{2}分"
+
+msgid "{1}x"
+msgstr "{1}倍速"

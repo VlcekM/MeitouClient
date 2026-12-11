@@ -54,7 +54,8 @@ internal sealed class CommandDock
     ];
 
     /// <summary>
-    /// Simulation speed buttons with their localized tooltip keys and rebindable hotkeys.
+    /// Simulation speed buttons with their localized tooltip keys and rebindable hotkeys; the fallback label is used for Pause only, the speed
+    /// buttons show their live speed.
     /// </summary>
     static readonly (string Fallback, string Tip, InputAction Action)[] SpeedButtons =
     [
@@ -65,9 +66,29 @@ internal sealed class CommandDock
     ];
 
     /// <summary>
+    /// Logical width of the Floor stepper at the strip's left.
+    /// </summary>
+    const float FloorPillWidth = 104f;
+
+    /// <summary>
+    /// Logical width of the Speed plate beside the Floor stepper.
+    /// </summary>
+    const float SpeedPlateWidth = 136f;
+
+    /// <summary>
+    /// Logical gap between the utility strip's plates.
+    /// </summary>
+    const float StripGap = 6f;
+
+    /// <summary>
     /// Currently dragged job index (-1 when not dragging).
     /// </summary>
     int _dragJobIndex = -1;
+
+    /// <summary>
+    /// The tag naming a speed button's speed, drawn over the speed plate after the cached slice.
+    /// </summary>
+    readonly SpeedButtonTag _speedTag = new();
 
     /// <summary>
     /// Live screen-space bounding rectangle of the command dock.
@@ -102,30 +123,20 @@ internal sealed class CommandDock
         LastBounds = bounds;
         canvas.Input.RegisterHitArea(bounds);
 
+        // Every frame, the replayed ones too, so a speed changed by a key also raises the tag.
+        var sim = player.Session.Simulation;
+        _speedTag.Track(sim.Speed, sim.StepOf(sim.Speed) + 1, canvas.Motion.Time);
+
         var ptr = canvas.Input.Pointer;
         bool canCache = cacheAllowed && _dragJobIndex < 0 && !player.HasModJobButtons && drawModPills is null && drawModNav is null
             && drawModStances is null && drawModActions is null && !bounds.Contains(ptr.X, ptr.Y);
         bool recording = false;
         if (canCache)
         {
-            var sim = player.Session.Simulation;
-            int openFlags = (player.FaithfulScreens.IsOpen("inventory") ? 1 : 0)
-                | (player.FaithfulScreens.IsOpen("stats") ? 2 : 0)
-                | (player.FaithfulScreens.IsOpen("overview") ? 4 : 0)
-                | (player.FaithfulScreens.IsOpen("prospect") ? 8 : 0)
-                | (player.Build.Active ? 16 : 0)
-                | (sim.IsPaused ? 32 : 0);
-            int h1 = HashCode.Combine(
-                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
-                player.Lead()?.Id ?? CharacterId.None,
-                player.Selected().Count,
-                sim.Speed,
-                player.Floor?.Get() ?? 0,
-                openFlags,
-                runSpeedLabels);
-            ulong hash = (uint)HashCode.Combine(h1, bounds, s, themeHash, canvas.Input.ScrollOffset(KitMotion.Id(0x350u)));
+            ulong hash = DockStateHash(canvas, player, bounds, s, runSpeedLabels, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
+                DrawSpeedTag(canvas, player, bounds, s);
                 canvas.Scale = prevScale;
                 return;
             }
@@ -133,16 +144,41 @@ internal sealed class CommandDock
             recording = true;
         }
 
-        float stripH = 38f * s;
-        float gap = 6f * s;
-        var stripR = new UiRect(bounds.X, bounds.Y, bounds.Width, stripH);
-        var bodyR = new UiRect(bounds.X, bounds.Y + stripH + gap, bounds.Width, 204f * s);
+        var stripR = StripRect(bounds, s);
+        var bodyR = new UiRect(bounds.X, stripR.Y + stripR.Height + StripGap * s, bounds.Width, 204f * s);
 
-        DrawUtilityStrip(canvas, player, stripR, s, drawModPills);
+        DrawUtilityStrip(canvas, player, _speedTag, stripR, s, drawModPills);
         DrawCommandBody(canvas, player, bodyR, s, runSpeedLabels, drawModNav, drawModStances, drawModActions);
 
         if (recording) canvas.Renderer.EndDock();
+
+        // After the cached slice, so the slice never holds the tag.
+        DrawSpeedTag(canvas, player, bounds, s);
         canvas.Scale = prevScale;
+    }
+
+    /// <summary>
+    /// The state the dock's cached slice is drawn from: while it matches the slice's, the slice is replayed instead of drawing the dock.
+    /// </summary>
+    static ulong DockStateHash(KitCanvas canvas, PlayerInterface player, UiRect bounds, float s, RunSpeedLabelMode runSpeedLabels,
+        ulong themeHash)
+    {
+        var sim = player.Session.Simulation;
+        int openFlags = (player.FaithfulScreens.IsOpen("inventory") ? 1 : 0)
+            | (player.FaithfulScreens.IsOpen("stats") ? 2 : 0)
+            | (player.FaithfulScreens.IsOpen("overview") ? 4 : 0)
+            | (player.FaithfulScreens.IsOpen("prospect") ? 8 : 0)
+            | (player.Build.Active ? 16 : 0)
+            | (sim.IsPaused ? 32 : 0);
+        int h1 = HashCode.Combine(
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
+            player.Lead()?.Id ?? CharacterId.None,
+            player.Selected().Count,
+            sim.Speed,
+            player.Floor?.Get() ?? 0,
+            openFlags,
+            runSpeedLabels);
+        return (uint)HashCode.Combine(h1, bounds, s, themeHash, canvas.Input.ScrollOffset(KitMotion.Id(0x350u)));
     }
 
     #endregion
@@ -152,22 +188,19 @@ internal sealed class CommandDock
     /// <summary>
     /// Draws the 38px top utility strip: Floor stepper, 4-button Speed plate, Cats &amp; Clock parchment card, and Build button.
     /// </summary>
-    static void DrawUtilityStrip(KitCanvas canvas, PlayerInterface player, UiRect r, float s, Action<UiRect>? drawModPills)
+    static void DrawUtilityStrip(KitCanvas canvas, PlayerInterface player, SpeedButtonTag speedTag, UiRect r, float s,
+        Action<UiRect>? drawModPills)
     {
-        float gap = 6f * s;
-        float x = r.X;
+        float gap = StripGap * s;
 
         // 1. Floor stepper (104px)
-        float floorW = 104f * s;
-        var floorR = new UiRect(x, r.Y, floorW, r.Height);
+        var floorR = new UiRect(r.X, r.Y, FloorPillWidth * s, r.Height);
         DrawFloorPill(canvas, player, floorR, s);
-        x += floorW + gap;
 
         // 2. Speed plate (136px)
-        float speedW = 136f * s;
-        var speedR = new UiRect(x, r.Y, speedW, r.Height);
-        DrawSpeedPlate(canvas, player, speedR, s);
-        x += speedW + gap;
+        var speedR = SpeedPlateRect(r, s);
+        DrawSpeedPlate(canvas, player, speedTag, speedR, s);
+        float x = speedR.X + speedR.Width + gap;
 
         // 4. Build button (50px, right-aligned)
         float buildW = 50f * s;
@@ -256,28 +289,24 @@ internal sealed class CommandDock
     }
 
     /// <summary>
-    /// Draws the 4-button simulation speed plate (<c>Pause</c>, <c>1x</c>, <c>2x</c>, <c>5x</c>).
+    /// Draws the 4-button simulation speed plate (<c>Pause</c>, <c>1x</c>, <c>2x</c>, <c>5x</c>); a hovered play-speed button gets
+    /// <paramref name="speedTag"/>.
     /// </summary>
-    static void DrawSpeedPlate(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    static void DrawSpeedPlate(KitCanvas canvas, PlayerInterface player, SpeedButtonTag speedTag, UiRect r, float s)
     {
         canvas.Plate(r);
         var sim = player.Session.Simulation;
         int activeIdx = sim.IsPaused ? 0 : Math.Clamp(sim.StepOf(sim.Speed) + 1, 1, 3);
-        double[] speeds = [0.0, sim.Speeds.Count > 0 ? sim.Speeds[0] : 1.0, sim.Speeds.Count > 1 ? sim.Speeds[1] : 2.0, sim.Speeds.Count > 2 ? sim.Speeds[2] : 5.0];
-
-        float btnW = 30f * s, btnH = 32f * s;
-        float padX = 4f * s;
-        float gap = (r.Width - padX * 2f - btnW * 4f) / 3f;
-        float by = r.Y + (r.Height - btnH) * 0.5f;
         var atlas = canvas.Renderer.Atlas;
 
         for (int i = 0; i < 4; i++)
         {
-            var btnR = new UiRect(r.X + padX + i * (btnW + gap), by, btnW, btnH);
+            var btnR = SpeedButtonRect(r, i, s);
             bool active = i == activeIdx;
             var (fallback, tipKey, action) = SpeedButtons[i];
             string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
             var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
+            if (hov) speedTag.Hover(i);
             int state = active ? 2 : hov ? 1 : 0;
 
             if (atlas.HasAtlas && atlas.SpeedButtons[i, state].Valid)
@@ -286,16 +315,58 @@ internal sealed class CommandDock
             }
             else
             {
-                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, fallback, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
+                string label = i == 0 ? fallback : SpeedText(player.ButtonSpeed(i));
+                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, label, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
             }
 
             if (click)
             {
                 if (i == 0) sim.TogglePause();
-                else sim.SetSpeed(speeds[i]);
+                else sim.SetSpeed(player.ButtonSpeed(i));
             }
         }
     }
+
+    /// <summary>
+    /// Draws <see cref="_speedTag"/> over the speed button it names, if it names one now.
+    /// </summary>
+    void DrawSpeedTag(KitCanvas canvas, PlayerInterface player, UiRect bounds, float s)
+    {
+        int button = _speedTag.Shown(canvas.Motion.Time, out float opacity);
+        if (button <= 0) return;
+
+        var buttonR = SpeedButtonRect(SpeedPlateRect(StripRect(bounds, s), s), button, s);
+        string text = SpeedText(player.ButtonSpeed(button));
+        SpeedButtonTag.Draw(canvas, buttonR, text, opacity, s);
+    }
+
+    /// <summary>
+    /// The 38px utility strip at the top of the dock in <paramref name="bounds"/>.
+    /// </summary>
+    static UiRect StripRect(UiRect bounds, float s) => new(bounds.X, bounds.Y, bounds.Width, 38f * s);
+
+    /// <summary>
+    /// The Speed plate in the utility strip <paramref name="stripR"/>, right of the Floor stepper.
+    /// </summary>
+    static UiRect SpeedPlateRect(UiRect stripR, float s) =>
+        new(stripR.X + (FloorPillWidth + StripGap) * s, stripR.Y, SpeedPlateWidth * s, stripR.Height);
+
+    /// <summary>
+    /// Speed button <paramref name="button"/> (0 pause, 1-3 the play speeds) in the Speed plate <paramref name="plateR"/>.
+    /// </summary>
+    static UiRect SpeedButtonRect(UiRect plateR, int button, float s)
+    {
+        float btnW = 30f * s, btnH = 32f * s;
+        float padX = 4f * s;
+        float gap = (plateR.Width - padX * 2f - btnW * 4f) / 3f;
+        float by = plateR.Y + (plateR.Height - btnH) * 0.5f;
+        return new UiRect(plateR.X + padX + button * (btnW + gap), by, btnW, btnH);
+    }
+
+    /// <summary>
+    /// A speed as the tag shows it, compact and culture-free: <c>1x</c>, <c>2.5x</c>.
+    /// </summary>
+    static string SpeedText(double speed) => Loc.Tr("{1}x", speed.ToString("0.##", CultureInfo.InvariantCulture));
 
     /// <summary>
     /// Draws the worn parchment <c>Cats &amp; Clock</c> card (<c>c.58,807</c> left, <c>DAY N</c> and <c>HH:MM</c> right).

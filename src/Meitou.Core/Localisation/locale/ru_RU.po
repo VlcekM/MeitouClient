@@ -7487,3 +7487,6 @@ msgstr "Время в игре"
 
 msgid "{1} h {2} m"
 msgstr "{1} ч {2} мин"
+
+msgid "{1}x"
+msgstr "{1}x"

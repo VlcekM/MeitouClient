@@ -2326,7 +2326,7 @@ sealed partial class PlayerInterface
     /// <summary>
     /// The speed of speed button <paramref name="index"/>: 0 for the pause, else the clock's speed at that step.
     /// </summary>
-    double ButtonSpeed(int index) => index == 0 ? 0 : Session.Simulation.Speeds[index - 1];
+    internal double ButtonSpeed(int index) => index == 0 ? 0 : Session.Simulation.Speeds[index - 1];
 
     /// <summary>
     /// The lit speed button's action: the button whose speed is the clock's (none for a console speed off the steps); the pause button while the

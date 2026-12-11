@@ -7484,3 +7484,6 @@ msgstr "Tempo di gioco"
 
 msgid "{1} h {2} m"
 msgstr "{1} h {2} min"
+
+msgid "{1}x"
+msgstr "{1}x"
