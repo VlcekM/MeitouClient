@@ -34,15 +34,17 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     readonly Dictionary<string, (int Failures, long LockedUntil)> _failures = [];
 
     /// <summary>
-    /// A login: the connection becomes an admin's when <paramref name="password"/> is the server's; the client is told how it ended and the server's
-    /// log says who logged in or failed (never the password).
+    /// A login: the connection becomes an admin's when <paramref name="password"/> is the server's; the client is told how it ended. The server's log
+    /// says who logged in or gave a wrong password (never the password); the refusals without a check (no password set, locked out) are not logged,
+    /// so a client repeating them cannot flood it.
     /// </summary>
     public void Authenticate(HubClient client, string? password)
     {
         var answer = Check(client, password);
         if (answer == AdminAnswer.Granted) client.IsAdmin = true;
 
-        Console.WriteLine($"hub       admin login by {client.PlayerId ?? "?"} from {client.Connection.Remote}: {answer}");
+        if (answer is AdminAnswer.Granted or AdminAnswer.Wrong)
+            Console.WriteLine($"hub       admin login by {client.PlayerId ?? "?"} from {client.Connection.Remote}: {answer}");
         replies.AdminGrant(client, answer);
     }
 

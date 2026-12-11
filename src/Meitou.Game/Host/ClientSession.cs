@@ -293,6 +293,12 @@ public abstract class ClientSession : ISessionView, IDisposable
     /// <inheritdoc/>
     public abstract long CommandTick { get; }
 
+    /// <summary>
+    /// Whether this session's debug commands (the cheats) reach a world: always for a world of its own; on a server's client only once the server
+    /// made the connection an admin's (docs/replication.md "Host and join").
+    /// </summary>
+    public virtual bool MayCheat => true;
+
     /// <inheritdoc/>
     public abstract ISessionEvents Events { get; }
 

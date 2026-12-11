@@ -47,6 +47,12 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The viewer's own identity and standing as the shown snapshot has it: its faction, money, whether a game has started, the debug switches.
     /// </summary>
     internal Simulation.Player.SeatView Viewer => Session.CurrentSnapshot.Viewer;
+
+    /// <summary>
+    /// Whether a right click teleports instead of walking: the faction's debug "Move instantly" is on and this session may cheat (in coop a seat that is
+    /// not an admin's shares the switch with one that is, and walks).
+    /// </summary>
+    internal bool InstantMove => Viewer.InstantMove && Session.MayCheat;
     /// <summary>
     /// How the viewer's faction stands to <paramref name="faction"/> (a place in the faction list) in the shown snapshot: the relation, ally,
     /// hostile. Nothing (0, neither) for a faction its row lacks, as <c>FactionRelations.Get</c> answers one the table does not know.
@@ -1131,7 +1137,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public void Move(Vector3 target, bool queued)
     {
-        if (Viewer.InstantMove)
+        if (InstantMove)
         {
             Say(new DebugTeleport([], target) { Tick = Session.CommandTick });
             return;
@@ -1659,7 +1665,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         WorldMap.UpdateMap();
         if (!final) Build.UpdateBuild();
         if (!final) Formations.Update();
-        if (!Steering || Viewer.InstantMove || OverHud(Mouse)) return;   // a teleport happens on the press, not every frame
+        if (!Steering || InstantMove || OverHud(Mouse)) return;   // a teleport happens on the press, not every frame
         if (Ray(Mouse) is not { } ray || Picking.MoveHit(ray.Origin, ray.Direction) is not { } hit) return;
         MoveMarker.PlaceMarker(hit);   // the marker follows the cursor every frame; the order only once a tick
         if (!final && Session.CommandTick == _steerTick) return;

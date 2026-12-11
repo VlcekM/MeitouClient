@@ -392,7 +392,10 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     bool MaySend(SimCommand command) => CommandWire.EntryOf(command.GetType()) is not { } entry
         || entry.Access == CommandAccess.Seat
-        || entry.Access == CommandAccess.Debug && _connection.IsAdmin;
+        || entry.Access == CommandAccess.Debug && MayCheat;
+
+    /// <inheritdoc/>
+    public override bool MayCheat => _connection.IsAdmin;
 
     /// <summary>
     /// Shows the effect of <paramref name="command"/> at once: the server is pinged right after it, whose answer says which snapshot can show it.

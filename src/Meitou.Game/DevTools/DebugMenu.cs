@@ -1068,6 +1068,12 @@ sealed class DebugMenu(GameHost host)
     internal bool DebugFailed;
 
     /// <summary>
+    /// The failure of a cheat asked on a server's client that is not an admin (the console's; the menu shows the login instead), whose commands the
+    /// session would not send.
+    /// </summary>
+    string NotAdmin() => DebugFail("the server has not made this connection an admin's: F10 logs in");
+
+    /// <summary>
     /// Marks the action as failed (<see cref="DebugFailed"/>) and returns <paramref name="message"/>.
     /// </summary>
     string DebugFail(string message)
@@ -1220,6 +1226,8 @@ sealed class DebugMenu(GameHost host)
     internal string DebugApply(DebugRow row, string field, (string? Id, string Name) part = default, Vector3? at = null)
     {
         DebugFailed = false;
+        if (!host.Session.MayCheat) return NotAdmin();
+
         var session = host.Session;
         long tick = session.CommandTick;
         var selected = host.Player.AgentOrders.ControlOrderers().ToArray();
@@ -1317,7 +1325,7 @@ sealed class DebugMenu(GameHost host)
 
     /// <summary>
     /// The Recruit row: queues the recruitment of the selected or inspected character, or says why it can't join. With the world in hand the refusal is
-    /// known at once; a server answers in the message log.
+    /// known at once; a server posts it to the seat's faction.
     /// </summary>
     private string DebugRecruitApply(long tick)
     {
@@ -1327,7 +1335,7 @@ sealed class DebugMenu(GameHost host)
         if (host.LocalWorld is not { } world)
         {
             host.Session.Enqueue(new DebugRecruit(recruitTarget) { Tick = tick });
-            return "recruit sent: the server answers in the message log";
+            return "recruit sent: the server posts the answer to your faction";
         }
 
         if (host.PopData is not { } data) return DebugFail("no game data");
@@ -1445,6 +1453,8 @@ sealed class DebugMenu(GameHost host)
     internal string DebugGigachadmodeApply(string field)
     {
         DebugFailed = false;
+        if (!host.Session.MayCheat) return NotAdmin();
+
         var view = host.Player.Viewer;
         bool on = Toggled(field, view.StatsTo1000 && view.AutoHeal);
         host.Session.Enqueue(new DebugGigachadmode(on) { Tick = host.Session.CommandTick });
@@ -1470,6 +1480,8 @@ sealed class DebugMenu(GameHost host)
     internal string DebugMaxAll()
     {
         DebugFailed = false;
+        if (!host.Session.MayCheat) return NotAdmin();
+
         var targets = DebugTargets(host);
         if (targets.Length == 0) return DebugFail("select or inspect a character first");
         host.Session.Enqueue(new DebugMaxSkills(targets) { Tick = host.Session.CommandTick });
@@ -1517,6 +1529,8 @@ sealed class DebugMenu(GameHost host)
     internal string DebugGive(string name, int quantity, int quality, bool equip = false, DebugWeaponGrade? exact = null)
     {
         DebugFailed = false;
+        if (!host.Session.MayCheat) return NotAdmin();
+
         var selected = host.Player.AgentOrders.ControlOrderers().ToArray();
         if (selected.Length == 0) return DebugFail("select a character first");
         quantity = Math.Clamp(quantity, 1, 1000);

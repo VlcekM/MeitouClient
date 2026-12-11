@@ -37,6 +37,13 @@ public sealed record ReplicaFrame(WorldSnapshot Previous, WorldSnapshot Current,
 public sealed record HostReply(HostRequestKind Kind, HostResult Result, int Serial);
 
 /// <summary>
+/// How an admin login ended, as the server answered it.
+/// </summary>
+/// <param name="Answer">How it ended.</param>
+/// <param name="Serial">Which answer this is (1 for the first of the connection), so the login shows each once.</param>
+public sealed record AdminReply(AdminAnswer Answer, int Serial);
+
+/// <summary>
 /// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
 /// seat's replica (<see cref="ReplicaAssembler"/>) and decodes its events, and the sends the game's thread makes. The game's thread reads
 /// <see cref="Latest"/> once a frame.
@@ -404,9 +411,9 @@ public sealed class ReplicaConnection : IDisposable
     void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
 
     /// <summary>
-    /// How the last admin login ended, numbered (null before one was answered).
+    /// How the last admin login ended (null before one was answered).
     /// </summary>
-    public (AdminAnswer Answer, int Serial)? LastAdminAnswer { get; private set; }
+    public AdminReply? LastAdminAnswer { get; private set; }
 
     /// <summary>
     /// The admin logins answered so far.
@@ -421,7 +428,7 @@ public sealed class ReplicaConnection : IDisposable
     /// <summary>
     /// An admin login was answered (receive thread).
     /// </summary>
-    void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = (answer, Interlocked.Increment(ref _adminAnswers));
+    void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = new(answer, Interlocked.Increment(ref _adminAnswers));
 
     #endregion
 }

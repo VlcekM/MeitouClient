@@ -1189,13 +1189,16 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   admin's too. The flag is the connection's. The password crosses the transport as typed, as the host token does.
 - **Cheats on a server** (`DebugMenu`, `ReplicaSession.Enqueue`): an admin's client sends the debug menu's `Debug` commands with its seat; a non-admin's are not sent. The menu
   reads its switches from the seat's view (`SeatView`), and leaves out what needs the world in hand: the Characters window, Force hits and the body part list (Damage cuts as a blow
-  does), the bounties' faction list (Clear bounties clears all), Faction relations, the mods' rows and the tools; Recruit opens no editor and its answer is in the message log, as are
-  the others' results. A paused server applies them once it runs again (they are not interface commands). The cheats act for the giving seat's faction (docs/simulation.md
+  does), the bounties' faction list (Clear bounties clears all), Faction relations, the mods' rows and the tools; Recruit opens no editor, and its answer, as the others' results, is
+  posted to the seat's faction. A seat that is not an admin's walks on a right click while its faction's Move instantly is on (`ClientSession.MayCheat`), and its console cheats
+  fail with the reason. A paused server applies them once it runs again (they are not interface commands). The cheats act for the giving seat's faction (docs/simulation.md
   "Players"), so an admin in a clan cheats for that clan.
   **Verified** (2026-12-11, `--server --no-gpu --listen --player-mode clans --new-game` with `MEITOU_ADMIN_PASSWORD` set, one `--connect --no-gpu` client driven through
   `debug-menu`): F10 showed the login; a wrong password was answered "Wrong password.", the right one opened the cheats without the Characters window, and the server logged both
   with the client's address; Money +777 raised the client's clan from 1000 to 1777 and left the host's faction at 1000; Gigachad mode raised the clan's character's skills to 1000
-  and left the host's at 1. `AdminLoginTests` (a wrong password, none set, the lockout reaching a new connection, the address) and `SeatStateTests` (the gate refuses a seat's
+  and left the host's at 1. In coop, with a second client that was not an admin: the admin's Auto heal read back on, then off; with the admin's Move instantly on, the admin's move
+  teleported and the other client's walked; the other client's console `give` failed with the reason, the admin's arrived. Single player (paused): a switch toggled on, off and on, Money
+  and the console's heal, give, guard and maxstats worked as before. `AdminLoginTests` (a wrong password, none set, the lockout reaching a new connection, the address) and `SeatStateTests` (the gate refuses a seat's
   debug command unless admin; money and stats land on the seat's faction).
 - **`--stop-with-host`** (`HostWatchdog`, needs `--listen` and a token): the server ends when the host's connection has been gone 8 seconds, or when no host came within 3 minutes
   of listening.
