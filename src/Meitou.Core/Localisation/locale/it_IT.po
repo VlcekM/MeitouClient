@@ -7988,3 +7988,21 @@ msgstr "Unito il {1}"
 
 msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
 msgstr "I giocatori che la digitano nel menu F10 possono usare i trucchi. Come host sei amministratore."
+
+msgid "Kick"
+msgstr "Espelli"
+
+msgid "Quick save"
+msgstr "Salvataggio rapido"
+
+msgid "No saves yet."
+msgstr "Ancora nessun salvataggio."
+
+msgid "Each player can found a clan of their own; the clock stays at 1x."
+msgstr "Ogni giocatore può fondare un proprio clan; l'orologio resta a 1x."
+
+msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
+msgstr "Tutti giocano un'unica fazione; il gioco va alla velocità più lenta scelta da qualcuno."
+
+msgid "Kick {1}? They cannot rejoin for 10 minutes."
+msgstr "Espellere {1}? Non potrà rientrare per 10 minuti."

@@ -7985,3 +7985,21 @@ msgstr "参加日時 {1}"
 
 msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
 msgstr "F10メニューで入力したプレイヤーはチートを使えます。ホストのあなたは管理者です。"
+
+msgid "Kick"
+msgstr "キック"
+
+msgid "Quick save"
+msgstr "クイックセーブ"
+
+msgid "No saves yet."
+msgstr "まだセーブはありません。"
+
+msgid "Each player can found a clan of their own; the clock stays at 1x."
+msgstr "各プレイヤーが自分のクランを結成できます。時間は1倍のままです。"
+
+msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
+msgstr "全員が一つの勢力を操作します。ゲームは誰かが選んだ最も遅い速度で進みます。"
+
+msgid "Kick {1}? They cannot rejoin for 10 minutes."
+msgstr "{1}をキックしますか？10分間は再参加できません。"

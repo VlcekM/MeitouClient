@@ -7991,3 +7991,21 @@ msgstr "Подключение: {1}"
 
 msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
 msgstr "Игроки, введя его в меню F10, могут пользоваться читами. Как хост, вы администратор."
+
+msgid "Kick"
+msgstr "Выгнать"
+
+msgid "Quick save"
+msgstr "Быстрое сохранение"
+
+msgid "No saves yet."
+msgstr "Сохранений пока нет."
+
+msgid "Each player can found a clan of their own; the clock stays at 1x."
+msgstr "Каждый игрок может основать свой клан; время идёт со скоростью 1x."
+
+msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
+msgstr "Все играют за одну фракцию; игра идёт с самой медленной выбранной скоростью."
+
+msgid "Kick {1}? They cannot rejoin for 10 minutes."
+msgstr "Выгнать {1}? Игрок не сможет вернуться 10 минут."

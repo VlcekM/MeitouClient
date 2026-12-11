@@ -1214,7 +1214,7 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   debug command unless admin; money and stats land on the seat's faction).
 - **`--stop-with-host`** (`HostWatchdog`, needs `--listen` and a token): the server ends when the host's connection has been gone 8 seconds, or when no host came within 3 minutes
   of listening.
-- **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only): the players (seat, name, faction, ping, `away` for a seat with no connection), Kick,
+- **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only; the Meitou UI draws it as `MeitouHostMenuWindow`): the players (seat, name, faction, ping, `away` for a seat with no connection), Kick,
   the mode, the server's saves with Save (a name or the quicksave) and Load. Each button is a `HostRequest` (`Save`, `Load`, `SetMode`, `Kick` and a text) answered by a
   `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`, `NoSuchPlayer`); the lists are `Query` kinds `HostPlayers` and `HostSaves`, answered to the host only. A save
   name is a save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). A save or load is queued for the server's next loop frame, as F5 and F9 are;
