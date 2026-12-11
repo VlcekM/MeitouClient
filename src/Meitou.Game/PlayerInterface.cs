@@ -49,6 +49,21 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Simulation.Player.SeatView Viewer => Session.CurrentSnapshot.Viewer;
 
     /// <summary>
+    /// Whether <paramref name="c"/> is one of the viewer's own characters, as <see cref="Simulation.Player.PlayerFaction.Includes"/> rules it: a player
+    /// character of the viewer's faction, or of a faction no player plays while the viewer plays the first (the host's). Another clan's characters are
+    /// player characters too, but not the viewer's.
+    /// </summary>
+    internal bool IsViewers(Simulation.CharacterSnapshot c)
+    {
+        if (!c.IsPlayer) return false;
+        if (c.Faction == Viewer.Faction) return true;
+
+        var players = Session.CurrentSnapshot.Players;
+        bool viewerFirst = !players.Any(p => p.Seat == 0 && p.Faction != Viewer.Faction);
+        return viewerFirst && players.All(p => p.Faction != c.Faction);
+    }
+
+    /// <summary>
     /// Whether a right click teleports instead of walking: the faction's debug "Move instantly" is on and this session may cheat (in coop a seat that is
     /// not an admin's shares the switch with one that is, and walks).
     /// </summary>

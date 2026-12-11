@@ -126,7 +126,8 @@ sealed class StealthView(PlayerInterface player)
     public Func<CharacterId, Vector3?>? DrawnHead { get; set; }
 
     /// <summary>
-    /// The name tag over each of the player's characters within the original's range: the <c>Kenshi_CharacterNamePanel</c> layout (<b>Verified</b>),
+    /// The name tag over each of the viewer's characters (<see cref="PlayerInterface.IsViewers"/>: in multiplayer not another clan's) within the
+    /// original's range: the <c>Kenshi_CharacterNamePanel</c> layout (<b>Verified</b>),
     /// 0.1057 x 0.0296 of the screen, the name centred in <c>Kenshi_StandardFont_Large</c> with a shadow in the middle 0.655, and while the character
     /// sneaks the <c>Stealth</c> icon on the left in the state's tag colour. The name is white and in square brackets when the character is selected,
     /// grey and bare otherwise (<c>NameTagSelected</c> / <c>NameTagUnselected</c>, the brackets from a screenshot of the original; <b>Observed</b>);
@@ -142,7 +143,7 @@ sealed class StealthView(PlayerInterface player)
         int n = 0;
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
-            if (!c.IsPlayer || c.Name.Length == 0 || player.CharacterEditor.EditorOpen) continue;
+            if (!player.IsViewers(c) || c.Name.Length == 0 || player.CharacterEditor.EditorOpen) continue;
             if (c.Body is { Dead: true }) continue;
 
             // FUN_1406e8100: a carried character's position is its carrier's feet (FUN_1405ce680) and its tag is lifted by one text-box height
@@ -278,7 +279,7 @@ sealed class StealthView(PlayerInterface player)
         {
             var c = all[i];
             if (c.Bar is not { } bar || c.CarriedBy != CharacterId.None) continue;
-            if (!c.IsPlayer && !IsDrawn(c.Id)) continue;
+            if (!player.IsViewers(c) && !IsDrawn(c.Id)) continue;
 
             var feet = player.Where(c);
             if (Vector3.DistanceSquared(player.Eye, feet) >= NameTagRangeSquared) continue;
