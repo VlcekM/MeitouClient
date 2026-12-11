@@ -1,4 +1,4 @@
-using Meitou.Game.Host;
+using Meitou.Steam;
 
 namespace Meitou.Tests.Game;
 
@@ -25,14 +25,14 @@ public sealed class SteamApiLibraryTests : IDisposable
         string sdk = Path.Combine(_root, "sdk");
         string work = Path.Combine(_root, "work");
 
-        Assert.Equal(bundled, SteamApiLibrary.FindLinux(app, sdk, work, out _));
+        Assert.Equal(bundled, SteamLibrary.LocateLinux(app, sdk, work, out _));
 
         File.Delete(bundled);
-        Assert.Equal(configured, SteamApiLibrary.FindLinux(app, sdk, work, out _));
-        Assert.Equal(configured, SteamApiLibrary.FindLinux(app, configured, work, out _));
+        Assert.Equal(configured, SteamLibrary.LocateLinux(app, sdk, work, out _));
+        Assert.Equal(configured, SteamLibrary.LocateLinux(app, configured, work, out _));
 
         File.Delete(configured);
-        Assert.Equal(local, SteamApiLibrary.FindLinux(app, sdk, work, out _));
+        Assert.Equal(local, SteamLibrary.LocateLinux(app, sdk, work, out _));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class SteamApiLibraryTests : IDisposable
     {
         string app = Directory.CreateDirectory(Path.Combine(_root, "app")).FullName;
 
-        Assert.Null(SteamApiLibrary.FindLinux(app, null, _root, out string? skipped));
+        Assert.Null(SteamLibrary.LocateLinux(app, null, _root, out string? skipped));
         Assert.Contains("libsteam_api.so", skipped);
         Assert.Contains("MEITOU_STEAM_API_PATH", skipped);
     }

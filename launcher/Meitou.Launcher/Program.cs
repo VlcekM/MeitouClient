@@ -15,9 +15,9 @@ static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        if (args is [WorkshopSyncChild.Argument])
+        if (args is ["--macos-workshop-sync"] or [WorkshopSyncChild.Argument] or [WorkshopSyncChild.Argument, _])
         {
-            WorkshopSyncChild.Run();
+            WorkshopSyncChild.Run(args.Length == 2 ? args[1] : null);
             return;
         }
 

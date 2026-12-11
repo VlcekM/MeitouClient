@@ -431,24 +431,25 @@ interpolated string, which no translation could match.
   order meeting the enabled mods' code and `.mod` header dependencies, applied only when accepted and saved only by Save or Play; a
   contradiction moves nothing and is shown ([dependencies](modding-dependencies.md#launcher)).
 
-## Workshop sync (macOS)
+## Workshop sync
 
-Kenshi has no Mac build, so the macOS Steam client never installs it, but it still downloads the Kenshi Workshop items of an account that owns
-the game. The mods page's **Sync workshop** button (`WorkshopSync`, `SteamUgc`, `MacSteam` in `Meitou.Core/Steam`) asks that client to download
-or update the subscribed items and waits until they are installed; unsubscribing stays in Steam (client or web) or **Remove mod**
-([Removing mods](#removing-mods)).
+On Windows, Linux and macOS, **Sync workshop** on the Mods page (`WorkshopSync`, `SteamUgc`, `SteamLibrary`, `MacSteam` in
+`Meitou.Core/Steam`) asks the running Steam client to download or update subscribed Kenshi Workshop items and waits for them to install. The
+launcher reloads the mod list on completion. Unsubscribing stays in Steam (client or web) or **Remove mod** ([Removing mods](#removing-mods)).
 
-- The button is shown only on macOS and only when the client's own `libsteam_api.dylib` exists
-  (`~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Frameworks/Steam Helper.app/Contents/MacOS/`, hardcoded). Without it
-  nothing is done. Meitou ships no Steam binary.
-- Steam is not started: when its process (`steam_osx`) is absent, the status asks the user to start it and sign in first.
-- The sync runs in a **child process**: the launcher's own executable started with `--macos-workshop-sync` (`WorkshopSyncChild`, no window), which
+- The button requires an available Steamworks library. On Windows it uses `steam_api64.dll` from the selected Steam installation of Kenshi.
+  Linux also needs the selected Steam installation and uses the game's [native library search](#linux-steam-api-library), relative to the
+  launcher. On macOS it uses `libsteam_api.dylib` from
+  `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/Frameworks/Steam Helper.app/Contents/MacOS/`.
+  Kenshi has no native Mac build, but Steam can download its Workshop items for an account that owns the game.
+- If Steam is closed, the status asks the player to start it and sign in.
+- The sync runs in a **child process**: the launcher's own executable started with `--workshop-sync` (`WorkshopSyncChild`, no window), which
   prints `meitou-sync:`-prefixed `progress`, `result` or `problem` lines that `WorkshopSyncRunner` reads. Steam counts the account as playing Kenshi
   until the process that initialised Steamworks exits, not until `SteamAPI_Shutdown`; in the launcher's own process the client then waited on
   "Kenshi" when quitting (**Observed**: `gameprocess_log.txt` tracked the launcher's PID from the sync until Steam itself quit, while the spike's
   short-lived processes were untracked at exit).
-- The child sets `SteamAppId`/`SteamGameId` (233860) in the real process environment (`setenv`; .NET's own copy is not seen by native code),
-  calls `SteamAPI_InitFlat`, then every 0.5 s (`WorkshopSyncWatch`) runs the callbacks, reads `GetSubscribedItems` and each item's
+- The child sets `SteamAppId`/`SteamGameId` (233860) in the process environment, then calls `SteamAPI_InitFlat` or the older Windows
+  `SteamAPI_Init`. Every 0.5 s `WorkshopSyncWatch` runs the callbacks, reads `GetSubscribedItems` and each item's
   `GetItemState` (current = Installed without NeedsUpdate, Downloading or DownloadPending), calls `DownloadItem` for an item that is not current,
   and prints `installed of total` when either changes. It ends once every item is current and neither the subscriptions nor a state has
   changed for 5 s (an engine choice); then `SteamAPI_Shutdown` and it exits. The mod list is read again at the end. A process that has just
@@ -476,10 +477,10 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
 ## Workshop subscribe
 
 **Subscribe** in the endorsed-port question has the running Steam client subscribe the account to the ports and download them
-(`WorkshopSubscribe`, `SteamUgc`, `SteamLibrary` in `Meitou.Core/Steam`), as the button on their workshop pages does.
+(`WorkshopSubscribe`, `SteamUgc`, `SteamLibrary`, `MacSteam` in `Meitou.Core/Steam`), as the button on their workshop pages does.
 
 - The Steam API library is one the user already has (`SteamLibrary.Locate`): the Kenshi install's `steam_api64.dll` on Windows, the Steam
-  client's `libsteam_api.dylib` on macOS ([Workshop sync](#workshop-sync-macos)). Without one (a Kenshi without Steam, no Kenshi folder
+  client's `libsteam_api.dylib` on macOS ([Workshop sync](#workshop-sync)). Without one (a Kenshi without Steam, no Kenshi folder
   set, Linux: the install's library is a Windows DLL) the question has no Subscribe button, only the workshop pages.
 - Kenshi's library is an older generation than the client's: no `SteamAPI_InitFlat` (so `SteamAPI_Init`, which gives no reason) and no
   versioned accessors, so `ISteamUGC` and `ISteamUtils` come from the `SteamClient` export's `ISteamClient` by version string,
@@ -512,7 +513,7 @@ the names, what happens to workshop and local mods; Cancel / Remove) comes first
 
 - A workshop mod is unsubscribed through Steam: the [Workshop subscribe](#workshop-subscribe) child started with `--workshop-unsubscribe`
   calls `UnsubscribeItem` for each item still subscribed, waits up to 20 s for the answer and exits at once, so Steam can delete the folder
-  (it does not while a process runs as Kenshi, [Workshop sync](#workshop-sync-macos)). The item counts as unsubscribed when the result is
+  (it does not while a process runs as Kenshi, [Workshop sync](#workshop-sync)). The item counts as unsubscribed when the result is
   OK or its state lost Subscribed. Its id goes into `WorkshopUnsubscribed`, so the row is gone at once; the list forgets the id when it is
   read again and the folder is gone, so subscribing again later shows the mod. **Verified**: Kenshi's `steam_api64.dll` (Steam install)
   exports `SteamAPI_ISteamUGC_UnsubscribeItem`.

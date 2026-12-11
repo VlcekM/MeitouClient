@@ -125,16 +125,15 @@ public sealed class GameInstall
     /// has no Mac build, so it is a copy) uses the macOS Steam client's own folder, where the client downloads the account's items
     /// (<see cref="Steam.MacSteam.WorkshopContentDirectory"/>). Null when the folder does not exist.
     /// </summary>
-    public string? WorkshopDirectory
-    {
-        get
-        {
-            var dir = SteamAppsDirectory is { } steamapps
-                ? Path.Combine(steamapps, "workshop", "content", "233860")
-                : Steam.MacSteam.WorkshopContentDirectory;
-            return dir is not null && Directory.Exists(dir) ? dir : null;
-        }
-    }
+    public string? WorkshopDirectory =>
+        WorkshopDirectoryPath is { } dir && Directory.Exists(dir) ? dir : null;
+
+    /// <summary>
+    /// Where Steam keeps the Workshop items, including before the first download creates the directory.
+    /// </summary>
+    internal string? WorkshopDirectoryPath => SteamAppsDirectory is { } steamapps
+        ? Path.Combine(steamapps, "workshop", "content", "233860")
+        : Steam.MacSteam.WorkshopContentDirectory;
 
     /// <summary>
     /// The Steam library's <c>steamapps</c> folder when the install sits in its <c>common</c> folder, else null.

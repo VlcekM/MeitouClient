@@ -23,10 +23,15 @@ sealed class WorkshopSyncRunner
     /// Starts the child and follows it; <paramref name="report"/> gets the installed and total item counts as the child prints them. A stop ends
     /// with the last counts seen and <see cref="WorkshopSyncResult.Stopped"/> set.
     /// </summary>
-    public async Task<WorkshopSyncResult> RunAsync(Action<int, int> report)
+    public async Task<WorkshopSyncResult> RunAsync(string? installRoot, Action<int, int> report)
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath ?? "") { RedirectStandardOutput = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Environment.ProcessPath ?? "")
+        {
+            RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
+        };
         start.ArgumentList.Add(WorkshopSyncChild.Argument);
+        if (installRoot is not null) start.ArgumentList.Add(installRoot);
+
         try
         {
             using var child = Process.Start(start);
