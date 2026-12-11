@@ -7,7 +7,8 @@ using Meitou.Simulation.Player;
 namespace Meitou.Game.Ui;
 
 /// <summary>
-/// The clan section of the Faction tab's information panel (docs/simulation.md "Players", <b>Engine</b>, Meitou only), shown while the session has
+/// The clan section of the Faction tab's information panel (docs/simulation.md "Players", <b>Engine</b>, Meitou only), in both UI modes (the Meitou
+/// UI draws its <see cref="Lines"/> itself and hands its presses to <see cref="Press"/>), shown while the session has
 /// more than one seat: the faction the viewer plays and its players, a name box and button to found a clan of the selected characters, the
 /// invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the other players to invite and Leave for a faction
 /// shared with others. It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>), so it
@@ -63,7 +64,7 @@ sealed class ClanSection(PlayerInterface player)
     internal float AddContent(List<UiControl> controls, UiControl info, float scale)
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (snapshot.Players.Count < 2)
+        if (!Shown(snapshot))
         {
             PutNameBox(info.Bounds, null);
             return 0;
@@ -78,9 +79,15 @@ sealed class ClanSection(PlayerInterface player)
     }
 
     /// <summary>
-    /// The section's lines; <paramref name="boxLine"/> is the one the name box stands on, -1 for none.
+    /// Whether the section shows: the session has more than one player.
     /// </summary>
-    List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, out int boxLine)
+    internal static bool Shown(WorldSnapshot snapshot) => snapshot.Players.Count >= 2;
+
+    /// <summary>
+    /// The section's lines; <paramref name="boxLine"/> is the one the name box stands on, -1 for none. A line with an action is a button pressed
+    /// through <see cref="Press"/>.
+    /// </summary>
+    internal List<PlayerInterface.HudLine> Lines(WorldSnapshot snapshot, out int boxLine)
     {
         var viewer = snapshot.Viewer;
         var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
@@ -225,20 +232,31 @@ sealed class ClanSection(PlayerInterface player)
     #region Presses
 
     /// <summary>
-    /// A press of one of the section's buttons: sends the command it stands for.
+    /// A press of one of the section's buttons in the overview layout: sends the command it stands for; founding empties the name box.
     /// </summary>
     internal void Action(MyGuiEvent e)
     {
         if (!e.Action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return;
 
-        string[] parts = e.Action[ActionPrefix.Length..].Split(':');
+        if (Press(e.Action, player.FaithfulScreens.GetText("overview", NameBox))) player.FaithfulScreens.SetText("overview", NameBox, "");
+    }
+
+    /// <summary>
+    /// A press of the line whose action is <paramref name="action"/>: sends the command it stands for, a clan founded under
+    /// <paramref name="clanName"/> (empty: the server names it). True when it founded a clan, so the caller empties its name box.
+    /// </summary>
+    internal bool Press(string action, string clanName)
+    {
+        if (!action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return false;
+
+        string[] parts = action[ActionPrefix.Length..].Split(':');
         int seat = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : -1;
         long tick = player.Session.CommandTick;
         switch (parts[0])
         {
             case "found":
-                Found(tick);
-                break;
+                player.Say(new ClanFoundCommand(clanName, Selected()) { Tick = tick });
+                return true;
             case "leave":
                 player.Say(new ClanLeaveCommand(Selected()) { Tick = tick });
                 break;
@@ -255,15 +273,8 @@ sealed class ClanSection(PlayerInterface player)
                 _bring = !_bring;
                 break;
         }
-    }
 
-    /// <summary>
-    /// Founds the clan named in the box (empty: the server names it) of the selected characters, and empties the box.
-    /// </summary>
-    void Found(long tick)
-    {
-        player.Say(new ClanFoundCommand(player.FaithfulScreens.GetText("overview", NameBox), Selected()) { Tick = tick });
-        player.FaithfulScreens.SetText("overview", NameBox, "");
+        return false;
     }
 
     /// <summary>
