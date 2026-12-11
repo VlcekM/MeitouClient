@@ -651,10 +651,40 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     public const float CameraReach = 9216;
 
     /// <summary>
-    /// Whether the talker is more than <see cref="CameraReach"/> from the camera focus (no focus known: never; headless runs and tests have none).
+    /// Whether the talker is more than <see cref="CameraReach"/> from the focus of the camera of <paramref name="seat"/>, the seat whose window the
+    /// conversation would open in (no focus known: never; headless runs and tests have none). On a server each seat has its own camera, so a joiner's
+    /// talk far from the host's camera opens.
     /// </summary>
-    bool TooFarFromCamera(CharacterTable table, CharacterId talker) =>
-        _population?.Focus is { } focus && table.TryResolveNext(talker, out int p) && Vector3.Distance(table.Next[p].Position, focus) > CameraReach;
+    bool TooFarFromCamera(CharacterTable table, int seat, CharacterId talker) =>
+        _population?.FocusOf(seat) is { } focus
+        && table.TryResolveNext(talker, out int p)
+        && Vector3.Distance(table.Next[p].Position, focus) > CameraReach;
+
+    /// <summary>
+    /// The seat a conversation with <paramref name="talker"/> opens in when no seat gave the talk (an NPC's walk-up): of the seats that play the
+    /// talker's faction and are not away, the one whose camera is nearest the talker (on a server each seat has its own, so a walk-up to a joiner's
+    /// character opens in the joiner's window); else the faction's first seat, or seat 0 for a talker of no seat's faction.
+    /// </summary>
+    int NearestCameraSeat(World world, CharacterId talker)
+    {
+        if (world.Players.SeatFor(Cold(world, talker)) is not { } first) return 0;
+        if (_population is null || !world.Characters.TryResolveNext(talker, out int p)) return first.Id;
+
+        var at = world.Characters.Next[p].Position;
+        var nearest = first;
+        float nearestDistance = float.MaxValue;
+        foreach (var candidate in world.Players.Seats)
+        {
+            if (candidate.Faction != first.Faction || candidate.Away || _population.FocusOf(candidate.Id) is not { } focus) continue;
+
+            float distance = Vector3.Distance(at, focus);
+            if (distance >= nearestDistance) continue;
+
+            (nearest, nearestDistance) = (candidate, distance);
+        }
+
+        return nearest.Id;
+    }
 
     /// <summary>
     /// Event 1 without a pending interrupt is refused when its target, the talker, is in a campaign of its faction (<c>FUN_140684990</c> asks
@@ -668,15 +698,16 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// <summary>
     /// Fires <paramref name="ev"/> at <paramref name="npc"/> with <paramref name="player"/> as its target and opens the conversation
     /// (docs/game/dialogue.md "Player conversation"); <paramref name="playerStarted"/>: a player character's talk order opens it.
-    /// <paramref name="seat"/> is the seat whose window shows it (-1: the first seat of the player character's faction); an NPC that is in the
-    /// window of another seat does not open one.
+    /// <paramref name="seat"/> is the seat whose window shows it (-1: <see cref="NearestCameraSeat"/>); an NPC that is in the window of another seat
+    /// does not open one.
     /// </summary>
     internal void Start(World world, CharacterId npc, CharacterId player, int ev, bool quiet = false, bool playerStarted = false, int seat = -1)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(npc, out int n) || table.Cold(n) is not { } nc) return;
         string pair = $"{EventLog.Who(world, npc)} with {EventLog.Who(world, player)}, {DialogueLog.Event(ev)}";
-        if (ev == DialogueEvents.PlayerTalkToMe && TooFarFromCamera(table, player))
+        int owner = seat >= 0 ? seat : NearestCameraSeat(world, player);
+        if (ev == DialogueEvents.PlayerTalkToMe && TooFarFromCamera(table, owner, player))
         {
             world.DialogueLines.Line(world, "talk", $"{pair}: not opened, the talker is too far from the camera");
             return;
@@ -697,7 +728,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             return;
         }
 
-        int owner = seat >= 0 ? seat : world.Players.SeatOrFirst(Cold(world, player)).Id;
         if (OpenWithNpc(npc) is { } busy && busy.Seat != owner)
         {
             world.DialogueLines.Line(world, "talk", $"{pair}: not opened, it talks to seat {busy.Seat}");

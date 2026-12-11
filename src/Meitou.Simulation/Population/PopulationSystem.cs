@@ -304,6 +304,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public Vector3? Focus => _focus;
     /// <summary>
+    /// The focus of seat <paramref name="seat"/>'s camera (null: none yet): <see cref="Focus"/> for seat 0, the seat's own camera on a server for
+    /// another seat (<see cref="SeatCameras"/>).
+    /// </summary>
+    public Vector3? FocusOf(int seat) => seat == 0 ? _focus : _cameras.FocusOf(seat);
+    /// <summary>
     /// The camera's load is under way, as the original shows its <c>Loading...</c> panel: from a move of the loaded block
     /// (<see cref="Recentres"/>) until every requested zone is loaded (docs/game/game-loop.md "Loading pause").
     /// </summary>
@@ -443,7 +448,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
     /// <summary>
     /// Takes a camera's focus in. A single player's world has one camera. A server's keeps each seat's own (<see cref="SeatCameras"/>), and
-    /// <see cref="Focus"/> is seat 0's alone, so a seat's camera never moves what only the host's does (build levels, announcements, dialogue range).
+    /// <see cref="Focus"/> is seat 0's alone, so a seat's camera never moves what only the host's does (build levels, announcements); a seat's talks are
+    /// measured against its own camera (<see cref="FocusOf"/>).
     /// </summary>
     void NoteFocus(World world, FocusCommand focus)
     {

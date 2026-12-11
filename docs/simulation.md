@@ -208,7 +208,7 @@ platoon of a sleeping faction asks for none, and a squad that sleeps (`Squad.Dor
 pull-in reach, `FUN_1406ae990`) of a character of that seat's own faction: it then asks for the 3 x 3 block round its centre zone (a centre per seat, recentred as the
 original's, `ZoneActivation.Recentres`) and the sector under it is neither refilled nor given a nest top-up within 35 units of it (`InView`, `FocusBlocksNest`: every counting
 camera, where a single player's world has one); beyond the leash it loads and spawns nothing. Still seat 0's alone: build-mode level recalculation, campaign announcements, discovery's
-focus viewer, the dialogue's camera range and research costs (`ProductionSystem`). `--server` switches the loading pause off (one camera's load must not hold the world).
+focus viewer and research costs (`ProductionSystem`). The dialogue's camera range is the conversation's seat's own camera (`PopulationSystem.FocusOf`). `--server` switches the loading pause off (one camera's load must not hold the world).
 *Host:* `NavStreamer` loads the navmesh for `PopulationSystem.ActiveZones` and the building collision follows the requested zones (`HoldZones`), so the zones of every anchor load with no
 second set; a load of a save with `--server` also waits for the navmesh round every human faction's characters (the player's and the clans'), not the first one's.
 *Caps:* a human faction holds at most `SoloCharacterCap` (12) characters, or `ClanCharacterCap` (40) when several seats play it (`SquadManagement.HeadCap`), in place of CONSTANTS

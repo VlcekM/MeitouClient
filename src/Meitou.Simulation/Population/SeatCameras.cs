@@ -62,6 +62,11 @@ sealed class SeatCameras
     }
 
     /// <summary>
+    /// Where <paramref name="seat"/>'s camera looked last (null: it has sent no focus).
+    /// </summary>
+    public Vector3? FocusOf(int seat) => _cameras.TryGetValue(seat, out var camera) ? camera.Focus : null;
+
+    /// <summary>
     /// Works out which cameras count: those within <paramref name="leash"/> of a character of their seat's faction (<paramref name="anchors"/>).
     /// </summary>
     public void Look(World world, ZoneAnchors anchors, float leash)
