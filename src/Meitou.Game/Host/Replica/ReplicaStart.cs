@@ -27,6 +27,11 @@ static class ReplicaStart
     static readonly TimeSpan Wait = TimeSpan.FromSeconds(60);
 
     /// <summary>
+    /// Why the last <see cref="Connect"/> failed (null: it did not); what the title shows when the game is started from the Multiplayer window.
+    /// </summary>
+    public static string? Failure { get; private set; }
+
+    /// <summary>
     /// Connects as <c>--player-id</c> (else the user's name) and puts the scene at the seat's characters (<paramref name="world"/>'s place). Returns the
     /// exit code when the run cannot go on (2: a bad address, 3: refused or no answer), else null with the game data in <paramref name="db"/> and the
     /// connection in <paramref name="connection"/>.
@@ -36,17 +41,14 @@ static class ReplicaStart
         (db, connection) = (null, null);
         TransportAddress address = default;
         if (!SteamTransports.Wanted(game) && !TransportAddress.TryParse(game.Connect!, game.EffectiveTransport, out address))
-        {
-            Console.Error.WriteLine("--connect needs host:port, udp://host:port or tcp://host:port");
-            return 2;
-        }
+            return Fail("--connect needs host:port, udp://host:port or tcp://host:port", 2);
 
         db = dataPhase.LoadData();
         string playerId = game.PlayerId ?? DefaultPlayerId();
         var records = new WorldRecords(db, WorldLevelData.Load(install));
         var mods = ModParityLocal.Of(install, db);
         connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectSocket(game, address, playerId, records);
-        if (connection is null) return 3;
+        if (connection is null) return Fail(Failure ?? "cannot connect", 3);
 
         if (AwaitSeat(connection) is { } exit)
         {
@@ -65,6 +67,16 @@ static class ReplicaStart
     }
 
     /// <summary>
+    /// Records and prints why the connection failed; the exit code to end with.
+    /// </summary>
+    static int Fail(string reason, int exitCode)
+    {
+        Failure = reason;
+        Console.Error.WriteLine(reason);
+        return exitCode;
+    }
+
+    /// <summary>
     /// Connects over UDP or TCP; null, with the reason printed, when the server cannot be reached.
     /// </summary>
     static ReplicaConnection? ConnectSocket(GameOptions game, TransportAddress address, string playerId, IWireRecords records)
@@ -72,11 +84,12 @@ static class ReplicaStart
         try
         {
             var link = Impaired(Transports.ConnectAsync(address).GetAwaiter().GetResult(), game);
-            return new ReplicaConnection(link, address.ToString(), playerId, records);
+            return new ReplicaConnection(link, address.ToString(), playerId, records, null, Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable));
         }
         catch (Exception e) when (Transports.IsConnectFailure(e))
         {
-            Console.Error.WriteLine($"cannot connect to {address}: {e.Message}");
+            Failure = $"cannot connect to {address}: {e.Message}";
+            Console.Error.WriteLine(Failure);
             return null;
         }
     }
@@ -88,11 +101,13 @@ static class ReplicaStart
     {
         if (SteamTransports.Connect(game.Connect!, out string? problem) is not { } link)
         {
-            Console.Error.WriteLine($"cannot connect over Steam to {game.Connect}: {problem}");
+            Failure = $"cannot connect over Steam to {game.Connect}: {problem}";
+            Console.Error.WriteLine(Failure);
             return null;
         }
 
-        return new ReplicaConnection(Impaired(link, game), $"steam:{game.Connect}", playerId, records);
+        return new ReplicaConnection(Impaired(link, game), $"steam:{game.Connect}", playerId, records, null,
+            Environment.GetEnvironmentVariable(ServerHubHost.HostTokenVariable));
     }
 
     /// <summary>
@@ -151,19 +166,8 @@ static class ReplicaStart
         var watch = Stopwatch.StartNew();
         while (connection.Latest is null)
         {
-            if (connection.State == LinkState.Rejected)
-            {
-                Console.Error.WriteLine($"the server refused: {connection.RejectReason}");
-                return 3;
-            }
-
-            if (connection.State == LinkState.Closed || watch.Elapsed > Wait)
-            {
-                Console.Error.WriteLine(connection.State == LinkState.Closed
-                    ? $"the connection closed: {connection.Link.CloseReason}{(connection.Link.LastFailure is { } failure ? "; " + failure : "")}"
-                    : "the server sent nothing");
-                return 3;
-            }
+            if (connection.Ended) return Fail(connection.EndReason, 3);
+            if (watch.Elapsed > Wait) return Fail("the server sent nothing", 3);
 
             Thread.Sleep(10);
         }

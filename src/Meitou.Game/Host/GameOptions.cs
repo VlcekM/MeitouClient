@@ -106,6 +106,15 @@ sealed class GameOptions
     /// </summary>
     public Simulation.Player.PlayerMode? PlayerMode;
     /// <summary>
+    /// <c>--stop-with-host</c>: with <c>--listen</c> and a host token (<c>MEITOU_HOST_TOKEN</c>), the server ends when its host's connection has been gone
+    /// a few seconds, and when no host came in three minutes (the game's Host menu starts its server this way).
+    /// </summary>
+    public bool StopWithHost;
+    /// <summary>
+    /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
+    /// </summary>
+    public string? TitleNotice;
+    /// <summary>
     /// <c>--connect</c>: the address of a replication hub to connect to: <c>host:port</c> (over <see cref="EffectiveTransport"/>), <c>udp://host:port</c> or <c>tcp://host:port</c>.
     /// </summary>
     public string? Connect;
@@ -357,6 +366,8 @@ sealed class GameOptions
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
+          --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
+          --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
           --no-steam-online          do not connect to the Steam client for multiplayer (lobbies, Rich Presence, Join Game, --transport steam)
@@ -520,6 +531,7 @@ sealed class GameOptions
         if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
         if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
+        if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
         CheckTransport(g);
@@ -555,7 +567,7 @@ sealed class GameOptions
     /// </summary>
     static bool ParseJoinOption(GameOptions g, string a, string[] args, ref int index)
     {
-        bool link = a.StartsWith("meitou://", StringComparison.OrdinalIgnoreCase);
+        bool link = JoinParser.IsLink(a);
         if (!link && a is not (JoinParser.ConnectSwitch or JoinParser.ConnectLobbySwitch)) return false;
 
         int count = link ? 1 : 2;
@@ -587,6 +599,12 @@ sealed class GameOptions
                 break;
             case "--player-mode":
                 g.PlayerMode = ParsePlayerMode(Next());
+                break;
+            case "--stop-with-host":
+                g.StopWithHost = true;
+                break;
+            case "--title-notice":
+                g.TitleNotice = Next();
                 break;
             case "--connect":
                 if (g.Join is not null) throw new ArgumentException("give one join: +connect, +connect_lobby, a meitou:// link or --connect");

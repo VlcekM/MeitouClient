@@ -29,6 +29,7 @@ sealed class PlayerInterfaceServices(GameHost host)
     {
         host.Modding.ConnectModUi(ui);
         ConnectSaves(ui);
+        ConnectMultiplayer(ui);
         ConnectInfoPanel(ui);
         ui.InventoryWindows.SplitStacks = host.Config.SplitStacks;
 
@@ -91,6 +92,17 @@ sealed class PlayerInterfaceServices(GameHost host)
         ui.Frontend.DeleteSaveFolder = DeleteSaveFolder;
         ui.Frontend.RenameSaveFolder = RenameSaveFolder;
         ui.Frontend.MoveSaveToFolder = MoveSaveToFolder;
+    }
+
+    /// <summary>
+    /// The Multiplayer window's remembered choices (kept in the config), the connection the host menu uses, and a notice the title shows.
+    /// </summary>
+    void ConnectMultiplayer(PlayerInterface ui)
+    {
+        ui.MultiplayerDialog.Settings = host.Config.Multiplayer ??= new();
+        ui.MultiplayerDialog.SaveSettings = host.Config.Save;
+        ui.HostMenu.Connection = host.Replica;
+        ui.Frontend.StartNotice = host.GameOptions.TitleNotice;
     }
 
     /// <summary>

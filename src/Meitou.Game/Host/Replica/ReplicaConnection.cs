@@ -29,6 +29,14 @@ public sealed record ReplicaFrame(WorldSnapshot Previous, WorldSnapshot Current,
 }
 
 /// <summary>
+/// How a host request ended, as the server answered it.
+/// </summary>
+/// <param name="Kind">The request.</param>
+/// <param name="Result">How it ended.</param>
+/// <param name="Serial">Which answer this is (1 for the first of the connection), so a reader notices a new one of the same kind.</param>
+public sealed record HostReply(HostRequestKind Kind, HostResult Result, int Serial);
+
+/// <summary>
 /// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
 /// seat's replica (<see cref="ReplicaAssembler"/>) and decodes its events, and the sends the game's thread makes. The game's thread reads
 /// <see cref="Latest"/> once a frame.
@@ -95,11 +103,30 @@ public sealed class ReplicaConnection : IDisposable
     /// <paramref name="playerId"/>, and starts receiving.
     /// </summary>
     public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets = null)
+        : this(connection, remote, playerId, records, assets, null)
     {
-        _link = new ReplicaLink(connection, playerId, records);
+    }
+
+    /// <summary>
+    /// Connects to <paramref name="address"/> as player <paramref name="playerId"/> and, with a <paramref name="hostToken"/>, proves itself the host's
+    /// (<see cref="IsHost"/>); starts receiving. Throws when the server cannot be reached.
+    /// </summary>
+    public ReplicaConnection(TransportAddress address, string playerId, IWireRecords records, IModSoundAssets? assets, string? hostToken)
+        : this(Transports.ConnectAsync(address).GetAwaiter().GetResult(), address.ToString(), playerId, records, assets, hostToken)
+    {
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> and, with a
+    /// <paramref name="hostToken"/>, proves itself the host's; starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets, string? hostToken)
+    {
+        _link = new ReplicaLink(connection, playerId, records, null, hostToken);
         _decoder = new WorldEventDecoder(assets);
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;
+        _link.HostAnswered += OnHostAnswered;
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -121,6 +148,18 @@ public sealed class ReplicaConnection : IDisposable
     public string? RejectReason => _link.RejectReason;
 
     /// <summary>
+    /// Whether the link has ended: the server closed it or refused this client (a kick), or the network lost it.
+    /// </summary>
+    public bool Ended => State is LinkState.Closed or LinkState.Rejected;
+
+    /// <summary>
+    /// Why the link ended, as the log and the title say it (meaningful once <see cref="Ended"/>).
+    /// </summary>
+    public string EndReason => State == LinkState.Rejected
+        ? $"the server refused: {RejectReason}"
+        : $"the connection closed: {Link.CloseReason}{(Link.LastFailure is { } failure ? "; " + failure : "")}";
+
+    /// <summary>
     /// The server's mod manifest (<c>ModParityManifest.Encode</c>'s bytes) when it refused the hello for this client's mods; null otherwise.
     /// </summary>
     public byte[]? ServerManifest => _link.ServerManifest;
@@ -129,6 +168,11 @@ public sealed class ReplicaConnection : IDisposable
     /// What the welcome said (null before it).
     /// </summary>
     public Welcome? Welcome => _link.Welcome;
+
+    /// <summary>
+    /// Whether the server took this connection for the host's (the host token matched): the host menu and the host-only commands are for it.
+    /// </summary>
+    public bool IsHost => _link.IsHost;
 
     /// <summary>
     /// The link's counters, for the log.
@@ -304,12 +348,54 @@ public sealed class ReplicaConnection : IDisposable
     public void AskFactionInfo() => _link.SendQuery(QueryKind.FactionInfo);
 
     /// <summary>
+    /// The host's last players list (null before one came; only the host's connection is answered).
+    /// </summary>
+    public IReadOnlyList<HostPlayer>? HostPlayers { get; private set; }
+
+    /// <summary>
+    /// The host's last saves list (null before one came).
+    /// </summary>
+    public IReadOnlyList<HostSave>? HostSaves { get; private set; }
+
+    /// <summary>
+    /// How the last host request ended (null before one was answered).
+    /// </summary>
+    public HostReply? LastHostReply { get; private set; }
+
+    /// <summary>
+    /// The host replies so far, which numbers each (<see cref="HostReply.Serial"/>).
+    /// </summary>
+    int _hostReplies;
+
+    /// <summary>
+    /// Asks the host's players list; the answer lands in <see cref="HostPlayers"/>.
+    /// </summary>
+    public void AskHostPlayers() => _link.SendQuery(QueryKind.HostPlayers);
+
+    /// <summary>
+    /// Asks the host's saves list; the answer lands in <see cref="HostSaves"/>.
+    /// </summary>
+    public void AskHostSaves() => _link.SendQuery(QueryKind.HostSaves);
+
+    /// <summary>
+    /// Asks the server to carry out a host request (refused unless <see cref="IsHost"/>); the answer lands in <see cref="LastHostReply"/>.
+    /// </summary>
+    public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
+
+    /// <summary>
     /// An answer arrived (receive thread).
     /// </summary>
     void OnReply(uint id, QueryKind kind, WireReader answer)
     {
         if (kind == QueryKind.FactionInfo) FactionInfo = QueryAnswers.ReadFactionInfo(answer);
+        else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
+        else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
     }
+
+    /// <summary>
+    /// A host request was answered (receive thread).
+    /// </summary>
+    void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
 
     #endregion
 }

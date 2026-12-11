@@ -7405,3 +7405,123 @@ msgstr " {1} に参加します。"
 
 msgid "That join link is not valid, so no game was started."
 msgstr "その参加リンクは無効なため、ゲームは起動しませんでした。"
+
+msgid "{1} (host)"
+msgstr "{1}（ホスト）"
+
+msgid "{1} ms"
+msgstr "{1} ms"
+
+msgid "Address"
+msgstr "アドレス"
+
+msgid "An address (host:port), an invite link or a +connect text."
+msgstr "アドレス（ホスト:ポート）、招待リンク、または +connect の文字列。"
+
+msgid "away"
+msgstr "離席中"
+
+msgid "Connection"
+msgstr "接続"
+
+msgid "Could not join the game: {1}"
+msgstr "ゲームに参加できませんでした: {1}"
+
+msgid "The connection to the server ended: {1}"
+msgstr "サーバーとの接続が終了しました: {1}"
+
+msgid "Game to host"
+msgstr "ホストするゲーム"
+
+msgid "Host menu"
+msgstr "ホストメニュー"
+
+msgid "Joined"
+msgstr "参加日時"
+
+msgid "Loading the save: the players join the loaded world."
+msgstr "セーブを読み込み中です。プレイヤーは読み込まれたワールドに参加します。"
+
+msgid "Mode"
+msgstr "モード"
+
+msgid "Multiplayer"
+msgstr "マルチプレイヤー"
+
+msgid "MULTIPLAYER"
+msgstr "マルチプレイヤー"
+
+msgid "Ping"
+msgstr "Ping"
+
+msgid "Player"
+msgstr "プレイヤー"
+
+msgid "Port"
+msgstr "ポート"
+
+msgid "Recent servers"
+msgstr "最近のサーバー"
+
+msgid "Save name"
+msgstr "セーブ名"
+
+msgid "Saves"
+msgstr "セーブデータ"
+
+msgid "Saving the game."
+msgstr "ゲームをセーブしています。"
+
+msgid "Server address"
+msgstr "サーバーのアドレス"
+
+msgid "Starting the game..."
+msgstr "ゲームを起動しています..."
+
+msgid "Starting the server: loading the world ({1} s)..."
+msgstr "サーバーを起動中: ワールドを読み込んでいます（{1} 秒）..."
+
+msgid "That is not an address. Use host:port, an invite link or a +connect text."
+msgstr "アドレスではありません。ホスト:ポート、招待リンク、または +connect の文字列を使ってください。"
+
+msgid "That name cannot be used."
+msgstr "その名前は使用できません。"
+
+msgid "That player is not connected."
+msgstr "そのプレイヤーは接続していません。"
+
+msgid "The game could not be started again."
+msgstr "ゲームを再起動できませんでした。"
+
+msgid "The name has 1 to 64 characters and no control characters."
+msgstr "名前は1〜64文字で、制御文字は使えません。"
+
+msgid "The players' mode is set."
+msgstr "プレイヤーのモードを設定しました。"
+
+msgid "The player was kicked."
+msgstr "プレイヤーをキックしました。"
+
+msgid "The port is a number from 1 to 65535."
+msgstr "ポートは1〜65535の数値です。"
+
+msgid "There is no such save."
+msgstr "そのセーブデータはありません。"
+
+msgid "The request could not be sent."
+msgstr "リクエストを送信できませんでした。"
+
+msgid "The server did not start listening in time."
+msgstr "サーバーが時間内に接続の待ち受けを開始しませんでした。"
+
+msgid "The server is busy saving or loading."
+msgstr "サーバーはセーブまたはロード中です。"
+
+msgid "The server stopped with exit code {1}; server.log says why."
+msgstr "サーバーが終了コード {1} で停止しました。理由は server.log を参照してください。"
+
+msgid "Your name"
+msgstr "あなたの名前"
+
+msgid "Load this save for every player? Unsaved progress will be lost."
+msgstr "このセーブをすべてのプレイヤーに読み込みますか？ セーブしていない進行状況は失われます。"

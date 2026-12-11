@@ -7,7 +7,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// Answers a client's queries (docs/replication.md "Replica session"): what the interface asks of the live world that no snapshot member carries.
 /// Runs on the tick thread, between ticks, so it reads the world as the host's own interface does.
 /// </summary>
-sealed class HubQueries(HubReplies replies)
+sealed class HubQueries(HubReplies replies, HubHost host)
 {
     /// <summary>
     /// Builds each answer.
@@ -17,7 +17,7 @@ sealed class HubQueries(HubReplies replies)
     /// <summary>
     /// Answers query <paramref name="id"/> of <paramref name="kind"/> from <paramref name="client"/>; a kind this server does not know is not answered.
     /// </summary>
-    public void Answer(World world, HubClient client, uint id, QueryKind kind)
+    public void Answer(World world, HubClient client, IReadOnlyList<HubClient> clients, uint id, QueryKind kind)
     {
         if (client.Seat is not { } seat) return;
 
@@ -29,7 +29,8 @@ sealed class HubQueries(HubReplies replies)
                 WriteFactionInfo(world, seat);
                 break;
             default:
-                return;
+                if (!host.Answer(world, client, clients, kind, _writer)) return;
+                break;
         }
 
         replies.Send(client, _writer.Written);

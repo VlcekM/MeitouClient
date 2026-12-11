@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Meitou.Game.Host.Steamworks;
 using Meitou.Data.Parity;
+using Meitou.Game.Multiplayer;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication.Hub;
@@ -14,6 +15,16 @@ namespace Meitou.Game.Host;
 /// </summary>
 sealed class ServerHubHost : IDisposable
 {
+    /// <summary>
+    /// The environment variable holding the host token (not a command line argument, which log.txt records).
+    /// </summary>
+    public const string HostTokenVariable = "MEITOU_HOST_TOKEN";
+
+    /// <summary>
+    /// The start of the line logged once the hub accepts connections (the Host dialog's <c>HostLauncher</c> waits for it in the server's log).
+    /// </summary>
+    public const string ListeningLine = "hub       listening on";
+
     /// <summary>
     /// The seconds between the log lines.
     /// </summary>
@@ -30,6 +41,11 @@ sealed class ServerHubHost : IDisposable
     readonly SteamHosting? _hosting;
 
     /// <summary>
+    /// Ends the server with its host (<c>--stop-with-host</c>); null without it.
+    /// </summary>
+    readonly HostWatchdog? _watchdog;
+
+    /// <summary>
     /// The clock at the last log line.
     /// </summary>
     long _loggedAt = Stopwatch.GetTimestamp();
@@ -38,12 +54,13 @@ sealed class ServerHubHost : IDisposable
     /// A host for a hub accepting on <paramref name="port"/> over the transport of <paramref name="options"/>, with the roster put in its player mode before
     /// the first client joins and the loose sound files of <paramref name="mods"/> named on the wire.
     /// </summary>
-    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModParityManifest parity)
+    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModParityManifest parity, IHubHostActions hostActions)
     {
         var listener = OpenListener(options, port);
-        var settings = new HubSettings { Mode = options.PlayerMode, ModParity = parity };
-        _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods) };
-        Console.WriteLine($"hub       listening on {_hub.Endpoint}");
+        var settings = new HubSettings { Mode = options.PlayerMode, ModParity = parity, HostToken = Environment.GetEnvironmentVariable(HostTokenVariable) };
+        _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
+        if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
+        Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{(settings.HostToken is { Length: > 0 } ? ", host token set" : "")}");
         if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port);
     }
 
@@ -60,10 +77,16 @@ sealed class ServerHubHost : IDisposable
 
     /// <summary>
     /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>. <paramref name="parity"/> makes the server's mod manifest (docs/replication.md
-    /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it.
+    /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it. <paramref name="hostActions"/> carry out the host's saves and
+    /// loads.
     /// </summary>
-    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, Func<ModParityManifest> parity) =>
-        options.Listen is { } port ? new ServerHubHost(options, port, mods, parity()) : null;
+    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, Func<ModParityManifest> parity, IHubHostActions hostActions) =>
+        options.Listen is { } port ? new ServerHubHost(options, port, mods, parity(), hostActions) : null;
+
+    /// <summary>
+    /// Whether the server's host is gone (<c>--stop-with-host</c>) and the run is to end.
+    /// </summary>
+    public bool StopRequested => _watchdog?.Expired == true;
 
     /// <summary>
     /// What the hub measures.
@@ -77,6 +100,7 @@ sealed class ServerHubHost : IDisposable
     public void Frame(World world, double tickMs)
     {
         _hub.Frame(world);
+        _watchdog?.Observe(_hub.HostConnected);
         if (Stopwatch.GetElapsedTime(_loggedAt) < LogEvery) return;
 
         _loggedAt = Stopwatch.GetTimestamp();

@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// (read with the connection's seat, through <see cref="CommandGate"/>, enqueued), interest messages (set the seat's view), and the drop of
 /// connections that closed, stalled or went quiet.
 /// </summary>
-sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies)
+sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host)
 {
     #region Connections
 
@@ -28,7 +28,12 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// <summary>
     /// Answers the clients' queries.
     /// </summary>
-    readonly HubQueries _queries = new(replies);
+    readonly HubQueries _queries = new(replies, host);
+
+    /// <summary>
+    /// The clients of the pump in progress (for the host's requests and queries).
+    /// </summary>
+    IReadOnlyList<HubClient> _clients = [];
 
     /// <summary>
     /// Takes the connections that were made since the last pump; one beyond <see cref="HubSettings.MaxClients"/> is refused and closed.
@@ -129,6 +134,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     public void Receive(World world, IReadOnlyList<HubClient> clients)
     {
+        _clients = clients;
         foreach (var client in clients)
         {
             for (int i = 0; i < settings.MaxMessagesPerPump && client.Connection.TryReceive(out var message); i++)
@@ -188,6 +194,15 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Resync:
                 client.NeedsResync = true;
                 break;
+            case ClientMessage.ProbeEcho:
+                host.ProbeEcho(client, (uint)_reader.ReadVarUInt());
+                break;
+            case ClientMessage.HostAuth:
+                HostAuth(client);
+                break;
+            case ClientMessage.HostRequest:
+                HostRequest(world, client);
+                break;
             case ClientMessage.Bye:
                 client.Connection.Close("left");
                 break;
@@ -215,11 +230,32 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         else if (schema != CommandWire.SchemaHash) replies.Reject(client, "the client's commands are not the server's (another game version)");
         else if (!HubProtocol.IsPlayerId(playerId)) replies.Reject(client, "no valid player id");
         else if (settings.ModParity is { } parity && modsHash != parity.Hash) replies.RejectMods(client, parity);
+        else if (host.IsKicked(playerId!)) replies.Reject(client, "kicked by the host");
         else
         {
             client.PlayerId = playerId;
             client.Phase = ClientPhase.Joining;
         }
+    }
+
+    /// <summary>
+    /// The host proof (after the hello): the connection becomes the host's when the token is the server's.
+    /// </summary>
+    void HostAuth(HubClient client)
+    {
+        string? token = _reader.ReadString();
+        if (client.Phase == ClientPhase.AwaitHello) client.BadMessages++;
+        else host.Authenticate(client, token);
+    }
+
+    /// <summary>
+    /// A host request: carried out for the host's connection, refused for any other.
+    /// </summary>
+    void HostRequest(World world, HubClient client)
+    {
+        var kind = (HostRequestKind)_reader.ReadByte();
+        string text = _reader.ReadString() ?? "";
+        host.Request(world, client, _clients, kind, text);
     }
 
     /// <summary>
@@ -284,7 +320,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     {
         uint id = (uint)_reader.ReadVarUInt();
         var kind = (QueryKind)_reader.ReadByte();
-        _queries.Answer(world, client, id, kind);
+        _queries.Answer(world, client, _clients, id, kind);
     }
 
     /// <summary>

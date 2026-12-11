@@ -1468,7 +1468,7 @@ sealed class GameLoop(GameHost host)
         _window?.DoEvents();
         if (_window?.IsClosing == true) return false;
         ApplyModeOnFocus();
-        if (host.DevConsoleHost.ControlQuit)
+        if (host.RunStopping())
         {
             _quit = true;
             return false;

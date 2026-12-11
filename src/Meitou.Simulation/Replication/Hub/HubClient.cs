@@ -117,6 +117,17 @@ sealed class HubClient(IConnection connection)
     /// </summary>
     public int BadMessages { get; set; }
 
+    /// <summary>
+    /// Whether the connection proved itself the host's with the host token (tick thread). On the connection, not the seat: a load numbers the seats
+    /// again.
+    /// </summary>
+    public bool IsHost { get; set; }
+
+    /// <summary>
+    /// The round trip to the client in milliseconds (the hub's ping, smoothed); -1 until the client answers one.
+    /// </summary>
+    public int PingMs { get; set; } = -1;
+
     #endregion
 
     #region Baselines

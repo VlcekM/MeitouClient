@@ -66,6 +66,11 @@ public static class JoinParser
     }
 
     /// <summary>
+    /// Whether <paramref name="arg"/> is in the invite links' scheme (<c>meitou://</c>, any case), well formed or not.
+    /// </summary>
+    public static bool IsLink(string arg) => arg.StartsWith("meitou://", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Finds the join on a command line: <c>+connect &lt;value&gt;</c>, <c>+connect_lobby &lt;id&gt;</c> or an invite link as an argument. Says
     /// <paramref name="problem"/> when a join is malformed or there are two; the arguments without the join are <paramref name="rest"/>. No join: null
     /// target, no problem, all the arguments in <paramref name="rest"/>.
@@ -78,7 +83,7 @@ public static class JoinParser
         for (int i = 0; i < args.Count && problem is null; i++)
         {
             string arg = args[i];
-            bool isLink = arg.StartsWith("meitou://", StringComparison.OrdinalIgnoreCase);
+            bool isLink = IsLink(arg);
             bool isSwitch = arg is ConnectSwitch or ConnectLobbySwitch;
             if (!isLink && !isSwitch)
             {

@@ -824,9 +824,10 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
 64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
-"Replica session"), `Query` (a question with a kind), `Ping` (a token; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
+"Replica session"), `Query` (a question with a kind), `Ping` (a token; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, and from kind 32 the host's: `ProbeEcho`, `HostAuth`, `HostRequest` ("Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"). The protocol is version 4 (version 3's frames; `Ping`, `Pong` and `ModManifest` added). A hello of
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), and from kind 32 `Probe`, `HostGrant`, `HostResult` ("Host and join"). The protocol is version 5
+(version 3's frames; `Ping`, `Pong`, `ModManifest` and the host's messages added). A hello of
 another version or schema, or with no valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
 keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
@@ -1068,8 +1069,7 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
 - **Handshake**: the hello's last field is the client's `Hash`: `ReplicaLink` takes `ModParity.Hash` when it is made, so a process that connects (client, bot, a lobby join) must
   have made its manifest first (`ModParityLocal.Of`, which needs the loaded game data); there is no constructor argument. A `--listen` server sets `HubSettings.ModParity`; a
   hello without a hash or with another is answered with a `ModManifest` message (the server's manifest) and a `Reject`, before the seat is made (a refused client costs no seat
-  or clan). An equal hash takes the unchanged path. The protocol stays version 3: an older client never sends the field and reads the `Reject` alone. A hub made without
-  `ModParity` (tests) checks nothing.
+  or clan). An equal hash takes the unchanged path. A hub made without `ModParity` (tests) checks nothing.
 - **Client** (`ModParityRefusal`): the manifest is read with limits (at most 4 MiB, 2048 files, 8192 files in a list, 1 KiB a text) and a mod name that is a path, starts with
   `#`, `/`, `;` or `.` or holds a control character is refused, since names end up in a `mods.cfg` line. `ModParityDiff.Compare` names what differs: **missing** (the server
   loads it, the client does not), **extra**, **changed** (with which parts: mod file, level data, collision files, `script <path>`, `code <path>`), **load order**, the game's
@@ -1160,3 +1160,43 @@ A character's first step is not echoed: it is drawn 125-340 ms after the order, 
 of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 563 / 539 stood and 90 / 87 / 77 jumped (the retaken frame above); after 1 / 6 / 18 stood and 1 / 9 / 17 jumped, with the picture held back 77 / 68-137 / 118-190 ms behind the newest frame
 (one send interval is 66 ms; the frames' jitter 11-24 / 58-65 / 87-132 ms).
 
+## Host and join
+
+**Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/` (the window, the launcher, the host menu), `Replication/Hub/HubHost.cs`, `Replication/Protocol/HostAnswers.cs`.
+
+- **Window** (`MultiplayerDialog`, title → Multiplayer): a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, and the
+  transport, UDP by default or TCP) and a Join page (an address box and the ten servers joined last), and the player's name on both, which is the id the server seats by. The
+  choices are kept in `meitou.user.json` (`Multiplayer`). A game plays one world, so both pages end this run and start the game again (`GameRelaunch`: this run's options without
+  the ones that choose a world, a script or a join). A game started from the window that cannot connect starts the title again with the reason in a message box
+  (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
+- **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
+  a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). A lobby starts the game with `+connect lobby:<id>`, anything
+  else with `--connect`.
+- **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp` for TCP,
+  `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
+  `MEITOU_HOST_TOKEN` and its log in `server.log` next to the executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a
+  server that exits first fails with its exit code), then starts this game again with `--connect 127.0.0.1:<port>` (`tcp://` for TCP), the name and the same token. Steam's
+  transport is not offered: the host's game cannot connect to its own server over Steam. Server and host client load the same install, `mods.cfg` and settings, so their mod
+  hashes are equal ("Mod parity").
+- **Host token**: a client whose environment has `MEITOU_HOST_TOKEN` sends `HostAuth` (the token) right after its hello; the hub marks the connection as the host's when it
+  equals the server's own `MEITOU_HOST_TOKEN` (compared in constant time) and answers `HostGrant`. A server without a token has no host. The flag is the connection's, not the
+  seat's. A dedicated server gets a host by setting the same token on the server and on one client.
+- **`--stop-with-host`** (`HostWatchdog`, needs `--listen` and a token): the server ends when the host's connection has been gone 8 seconds, or when no host came within 3 minutes
+  of listening.
+- **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only): the players (seat, name, faction, ping, `away` for a seat with no connection), Kick,
+  the mode, the server's saves with Save (a name or the quicksave) and Load. Each button is a `HostRequest` (`Save`, `Load`, `SetMode`, `Kick` and a text) answered by a
+  `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`, `NoSuchPlayer`); the lists are `Query` kinds `HostPlayers` and `HostSaves`, answered to the host only. A save
+  name is a save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). A save or load is queued for the server's next loop frame, as F5 and F9 are;
+  a load keeps the clients ("Joining"). `SetMode` is the host's seat-0 mode command. A kicked id is disconnected and its hellos are rejected (`kicked by the host`) for 10
+  minutes; the host cannot kick itself.
+- **Ping**: every 2 seconds the hub sends each seated client a `Probe` (a nonce); the echo's round trip, averaged with the previous reading, is the player's ping in the host's list.
+- **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` and ends the run (`GameHost.RunStopping`,
+  every loop); a game the Multiplayer window started opens the title with "The connection to the server ended: <reason>", any other exits with 3.
+
+**Verified** (2026-12-11, `--no-gpu --low-end --texture-quality 4` as systemd user units on a separate data folder holding a copy of the fixture mid-game save, vanilla, over
+loopback; driven through the control channel): Host on the title's Multiplayer window with the save started the server (`hub       listening on udp:27015, host token set`), the
+game restarted as a client and took seat 1, server and client with the same mod hash; the game menu showed **Host menu**; its list showed the host (`(host)`, about 30 ms) and a second
+`--connect` client; Clans set the server's mode to `FreeClans` (the server's `seats`); Quick save wrote the server's `quicksave`, which the list then showed; Kick made the second client
+log `the server refused: kicked by the host` and exit with 3, and the same id was refused again; quitting the host stopped the server (`--stop-with-host`). A dedicated server with
+`MEITOU_HOST_TOKEN` set by hand and a client with the same token: the client got the host menu; a kicked client started with `MEITOU_RETURN_TO_TITLE=1` opened the title with the
+notice.

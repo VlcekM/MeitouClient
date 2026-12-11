@@ -193,6 +193,23 @@ sealed class FrontendScreens(PlayerInterface player)
         RefreshSlots();
         player.UpdateMenuPause();
         ShowLoadErrors();
+        ShowStartNotice();
+    }
+
+    /// <summary>
+    /// The text the game was started with to show on the title (<c>--title-notice</c>, a connection that failed), shown once in a message box.
+    /// </summary>
+    internal string? StartNotice { get; set; }
+
+    /// <summary>
+    /// Shows <see cref="StartNotice"/> once.
+    /// </summary>
+    void ShowStartNotice()
+    {
+        if (StartNotice is not { } notice) return;
+
+        StartNotice = null;
+        player.MessageBox("MULTIPLAYER", notice);
     }
 
     /// <summary>
@@ -554,6 +571,11 @@ sealed class FrontendScreens(PlayerInterface player)
 
                 break;
             case "OptionsButton": player.RaiseScreenAction(e); break;
+            case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
+            case Multiplayer.MultiplayerLayouts.MenuButton:
+                player.FaithfulScreens.Close("menu");
+                player.HostMenu.Open();
+                break;
             case "CreditsButton":
                 ShowCredits = true;
                 _creditsStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -750,6 +772,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         foreach (string id in new[] { "new-game", "load", "import" }) player.FaithfulScreens.Close(id);
 
+        player.MultiplayerDialog.Dismiss();
         player.AdvancedOptions.AdvancedOpen = false;
         ShowCredits = false;
     }
@@ -821,10 +844,11 @@ sealed class FrontendScreens(PlayerInterface player)
             if (player.Viewer.Exists) Enable(b, "SaveGameButton");
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
 
+            BindHostMenuButton(b);
             return;
         }
 
-        Enable(b, "ExitButton", "CreditsButton");
+        Enable(b, "ExitButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
         if (player.MeitouMainMenu)
         {
             // Import game is merged into the reworked Meitou Load Game dialog.
@@ -849,6 +873,17 @@ sealed class FrontendScreens(PlayerInterface player)
         if (ShowCredits) BindCredits(b);
 
         b.Text["VersionText"] = player.UiMode == UiMode.Meitou ? "Meitou" : "Meitou - Faithful UI";
+    }
+
+    /// <summary>
+    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server.
+    /// </summary>
+    void BindHostMenuButton(UiBindings b)
+    {
+        string button = Multiplayer.MultiplayerLayouts.MenuButton;
+        b.Text[button] = UpperCaption("Host menu");
+        if (player.HostMenu.IsHost) Enable(b, button);
+        else b.Hidden.Add(button);
     }
 
     /// <summary>

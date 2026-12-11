@@ -1237,6 +1237,11 @@ sealed class UserConfig
     [BenchmarkNeutral]
     public FeedbackSettings? Feedback { get; set; }
     /// <summary>
+    /// What the Multiplayer window remembers: the name, port, mode and save of the Host page and the servers joined; null until it first opens.
+    /// </summary>
+    [BenchmarkNeutral]
+    public Multiplayer.MultiplayerSettings? Multiplayer { get; set; }
+    /// <summary>
     /// The Tab panel's graphics sliders, by label.
     /// </summary>
     public Dictionary<string, float> Graphics { get; set; } = [];

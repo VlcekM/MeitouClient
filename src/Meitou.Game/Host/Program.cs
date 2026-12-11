@@ -366,7 +366,8 @@ static class Program
             return startExit;
         if (LoadStartSave(game, world, out var save) is { } loadExit) return loadExit;
         Replica.ReplicaConnection? replica = null;
-        if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit) return connectExit;
+        if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit)
+            return Multiplayer.GameRelaunch.ReturnToTitle(connectExit, Replica.ReplicaStart.Failure);
 
         // Interactive: the host reads the world behind its loading screen (docs/engine.md "Loading"); a picture reads it first.
         if (world.Screenshot is null)
@@ -376,14 +377,24 @@ static class Program
                 StartSave = save, Splash = splash, DataPhase = dataPhase, Replica = replica,
                 LoadScene = () => WorldFrame.Load(install, world, db, dataPhase.LoadData),
             };
-            return sceneHost.Run();
+            return RunGame(sceneHost);
         }
         using var scene = WorldFrame.Load(install, world, db, dataPhase.LoadData);
         if (scene is null) return 1;
-        return new GameHost(install, scene, new AssetLocator(install), world, game, config, start)
+        return RunGame(new GameHost(install, scene, new AssetLocator(install), world, game, config, start)
         {
             StartSave = save, DataPhase = dataPhase, Replica = replica,
-        }.Run();
+        });
+    }
+
+    /// <summary>
+    /// Runs the game; its exit code, or, when a replica's server connection ended it, the title with the reason (<see cref="GameHost.ReplicaEndReason"/>,
+    /// exit code 3 where the title is not started).
+    /// </summary>
+    static int RunGame(GameHost host)
+    {
+        int exitCode = host.Run();
+        return host.ReplicaEndReason is { } reason ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(3, reason) : exitCode;
     }
 
     /// <summary>

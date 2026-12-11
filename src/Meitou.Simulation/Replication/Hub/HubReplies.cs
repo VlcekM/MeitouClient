@@ -56,6 +56,36 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Sends <paramref name="client"/> a probe to echo (the hub's measure of the round trip to each player).
+    /// </summary>
+    public void Probe(HubClient client, uint nonce)
+    {
+        _writer.Reset();
+        HubProtocol.WriteProbe(_writer, nonce);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
+    /// Tells <paramref name="client"/> whether its host proof was taken.
+    /// </summary>
+    public void HostGrant(HubClient client, bool granted)
+    {
+        _writer.Reset();
+        HubProtocol.WriteHostGrant(_writer, granted);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
+    /// Tells <paramref name="client"/> how its host request ended.
+    /// </summary>
+    public void HostAnswered(HubClient client, HostRequestKind kind, HostResult result)
+    {
+        _writer.Reset();
+        HubProtocol.WriteHostResult(_writer, kind, result);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Queues a message built elsewhere (a query's answer) on <paramref name="client"/>'s connection.
     /// </summary>
     public void Send(HubClient client, ReadOnlySpan<byte> message) => client.Connection.TrySend(message);

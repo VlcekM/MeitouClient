@@ -75,6 +75,11 @@ sealed partial class GameHost(
     internal Host.Replica.ReplicaConnection? Replica { get; init; }
 
     /// <summary>
+    /// Why the replica's link ended during the run, which ends the run (<see cref="RunStopping"/>); null while it holds and in a game with no replica.
+    /// </summary>
+    internal string? ReplicaEndReason { get; private set; }
+
+    /// <summary>
     /// Reads the world in the interactive run, on a worker behind the loading screen (the host owns the scene then); null: the scene was given.
     /// </summary>
     public Func<WorldScene?>? LoadScene { get; init; }
@@ -668,6 +673,24 @@ sealed partial class GameHost(
     /// Runs the game: the features, then the Metal loop, a screenshot run or the game loop; the world, the navmesh, the ragdolls and an owned scene
     /// are disposed after. Returns the exit code.
     /// </summary>
+    /// <summary>
+    /// Whether the loop ends this frame: the control channel's quit, or the replica's link gone (a kick, the server stopped, the network lost), whose
+    /// reason is logged and kept in <see cref="ReplicaEndReason"/> once.
+    /// </summary>
+    internal bool RunStopping()
+    {
+        if (DevConsoleHost.ControlQuit) return true;
+        if (Replica is not { Ended: true } replica) return false;
+
+        if (ReplicaEndReason is null)
+        {
+            ReplicaEndReason = replica.EndReason;
+            Console.WriteLine($"replica   {ReplicaEndReason}");
+        }
+
+        return true;
+    }
+
     public int Run()
     {
         CreateFeatures();

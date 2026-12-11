@@ -37,6 +37,8 @@ sealed class ScreenRouter(PlayerInterface player)
         if (e.Screen == "editor") player.CharacterEditor.EditorAction(e);
         else if (e.Screen == "file") player.CharacterEditor.Files.FileDialogAction(e);
         else if (e.Screen == FeedbackPanel.FeedbackScreen) player.FeedbackPanel.FeedbackFormAction(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.DialogScreen) player.MultiplayerDialog.Action(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.HostScreen) player.HostMenu.Action(e);
         else if (e.Screen == DebugCharactersLayout.Screen) player.CharactersWindow.Action(e);
         else if (e.Screen == DebugItemsLayout.Screen) player.ItemsWindow.Action(e);
         else if (player.ModWindows.Action(e)) { }
@@ -104,6 +106,18 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == FeedbackPanel.FeedbackScreen)
         {
             player.FeedbackPanel.BindFeedbackScreen(b);
+            return b;
+        }
+
+        if (id == Multiplayer.MultiplayerLayouts.DialogScreen)
+        {
+            player.MultiplayerDialog.Bind(b);
+            return b;
+        }
+
+        if (id == Multiplayer.MultiplayerLayouts.HostScreen)
+        {
+            player.HostMenu.Bind(b);
             return b;
         }
 

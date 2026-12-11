@@ -7832,3 +7832,123 @@ msgstr " Entrando em {1}."
 
 msgid "That join link is not valid, so no game was started."
 msgstr "Esse link de entrada não é válido, então nenhum jogo foi iniciado."
+
+msgid "{1} (host)"
+msgstr "{1} (anfitrião)"
+
+msgid "{1} ms"
+msgstr "{1} ms"
+
+msgid "Address"
+msgstr "Endereço"
+
+msgid "An address (host:port), an invite link or a +connect text."
+msgstr "Um endereço (host:porta), um link de convite ou um texto +connect."
+
+msgid "away"
+msgstr "ausente"
+
+msgid "Connection"
+msgstr "Conexão"
+
+msgid "Could not join the game: {1}"
+msgstr "Não foi possível entrar no jogo: {1}"
+
+msgid "The connection to the server ended: {1}"
+msgstr "A conexão com o servidor terminou: {1}"
+
+msgid "Game to host"
+msgstr "Jogo a hospedar"
+
+msgid "Host menu"
+msgstr "Menu do anfitrião"
+
+msgid "Joined"
+msgstr "Entrou"
+
+msgid "Loading the save: the players join the loaded world."
+msgstr "Carregando o jogo salvo: os jogadores entram no mundo carregado."
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Multiplayer"
+msgstr "Multijogador"
+
+msgid "MULTIPLAYER"
+msgstr "MULTIJOGADOR"
+
+msgid "Ping"
+msgstr "Ping"
+
+msgid "Player"
+msgstr "Jogador"
+
+msgid "Port"
+msgstr "Porta"
+
+msgid "Recent servers"
+msgstr "Servidores recentes"
+
+msgid "Save name"
+msgstr "Nome do jogo salvo"
+
+msgid "Saves"
+msgstr "Jogos salvos"
+
+msgid "Saving the game."
+msgstr "Salvando o jogo."
+
+msgid "Server address"
+msgstr "Endereço do servidor"
+
+msgid "Starting the game..."
+msgstr "Iniciando o jogo..."
+
+msgid "Starting the server: loading the world ({1} s)..."
+msgstr "Iniciando o servidor: carregando o mundo ({1} s)..."
+
+msgid "That is not an address. Use host:port, an invite link or a +connect text."
+msgstr "Isso não é um endereço. Use host:porta, um link de convite ou um texto +connect."
+
+msgid "That name cannot be used."
+msgstr "Esse nome não pode ser usado."
+
+msgid "That player is not connected."
+msgstr "Esse jogador não está conectado."
+
+msgid "The game could not be started again."
+msgstr "Não foi possível iniciar o jogo novamente."
+
+msgid "The name has 1 to 64 characters and no control characters."
+msgstr "O nome tem de 1 a 64 caracteres e nenhum caractere de controle."
+
+msgid "The players' mode is set."
+msgstr "O modo dos jogadores foi definido."
+
+msgid "The player was kicked."
+msgstr "O jogador foi expulso."
+
+msgid "The port is a number from 1 to 65535."
+msgstr "A porta é um número de 1 a 65535."
+
+msgid "There is no such save."
+msgstr "Esse jogo salvo não existe."
+
+msgid "The request could not be sent."
+msgstr "Não foi possível enviar o pedido."
+
+msgid "The server did not start listening in time."
+msgstr "O servidor não começou a escutar a tempo."
+
+msgid "The server is busy saving or loading."
+msgstr "O servidor está ocupado salvando ou carregando."
+
+msgid "The server stopped with exit code {1}; server.log says why."
+msgstr "O servidor parou com o código de saída {1}; server.log explica o motivo."
+
+msgid "Your name"
+msgstr "Seu nome"
+
+msgid "Load this save for every player? Unsaved progress will be lost."
+msgstr "Carregar este jogo salvo para todos os jogadores? O progresso não salvo será perdido."

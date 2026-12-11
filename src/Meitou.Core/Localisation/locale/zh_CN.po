@@ -8226,3 +8226,123 @@ msgstr " 正在加入 {1}。"
 
 msgid "That join link is not valid, so no game was started."
 msgstr "该加入链接无效，因此没有启动游戏。"
+
+msgid "{1} (host)"
+msgstr "{1}（主机）"
+
+msgid "{1} ms"
+msgstr "{1} 毫秒"
+
+msgid "Address"
+msgstr "地址"
+
+msgid "An address (host:port), an invite link or a +connect text."
+msgstr "地址（主机:端口）、邀请链接或 +connect 文本。"
+
+msgid "away"
+msgstr "离开"
+
+msgid "Connection"
+msgstr "连接"
+
+msgid "Could not join the game: {1}"
+msgstr "无法加入游戏：{1}"
+
+msgid "The connection to the server ended: {1}"
+msgstr "与服务器的连接已结束：{1}"
+
+msgid "Game to host"
+msgstr "要主持的游戏"
+
+msgid "Host menu"
+msgstr "主机菜单"
+
+msgid "Joined"
+msgstr "加入时间"
+
+msgid "Loading the save: the players join the loaded world."
+msgstr "正在读取存档：玩家将加入读取后的世界。"
+
+msgid "Mode"
+msgstr "模式"
+
+msgid "Multiplayer"
+msgstr "多人游戏"
+
+msgid "MULTIPLAYER"
+msgstr "多人游戏"
+
+msgid "Ping"
+msgstr "延迟"
+
+msgid "Player"
+msgstr "玩家"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Recent servers"
+msgstr "最近的服务器"
+
+msgid "Save name"
+msgstr "存档名称"
+
+msgid "Saves"
+msgstr "存档"
+
+msgid "Saving the game."
+msgstr "正在保存游戏。"
+
+msgid "Server address"
+msgstr "服务器地址"
+
+msgid "Starting the game..."
+msgstr "正在启动游戏……"
+
+msgid "Starting the server: loading the world ({1} s)..."
+msgstr "正在启动服务器：正在载入世界（{1} 秒）……"
+
+msgid "That is not an address. Use host:port, an invite link or a +connect text."
+msgstr "这不是有效地址。请使用 主机:端口、邀请链接或 +connect 文本。"
+
+msgid "That name cannot be used."
+msgstr "无法使用该名称。"
+
+msgid "That player is not connected."
+msgstr "该玩家未连接。"
+
+msgid "The game could not be started again."
+msgstr "无法重新启动游戏。"
+
+msgid "The name has 1 to 64 characters and no control characters."
+msgstr "名称为 1 到 64 个字符，不能包含控制字符。"
+
+msgid "The players' mode is set."
+msgstr "已设置玩家模式。"
+
+msgid "The player was kicked."
+msgstr "已踢出该玩家。"
+
+msgid "The port is a number from 1 to 65535."
+msgstr "端口是 1 到 65535 之间的数字。"
+
+msgid "There is no such save."
+msgstr "没有这个存档。"
+
+msgid "The request could not be sent."
+msgstr "无法发送请求。"
+
+msgid "The server did not start listening in time."
+msgstr "服务器未能及时开始监听。"
+
+msgid "The server is busy saving or loading."
+msgstr "服务器正忙于保存或读取。"
+
+msgid "The server stopped with exit code {1}; server.log says why."
+msgstr "服务器已停止，退出代码为 {1}；原因见 server.log。"
+
+msgid "Your name"
+msgstr "你的名称"
+
+msgid "Load this save for every player? Unsaved progress will be lost."
+msgstr "为所有玩家读取此存档？未保存的进度将会丢失。"

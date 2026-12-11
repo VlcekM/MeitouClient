@@ -45,6 +45,11 @@ public sealed class ReplicationHub : IDisposable
     readonly HubInbound _inbound;
 
     /// <summary>
+    /// The host's authority and the pings.
+    /// </summary>
+    readonly HubHost _host;
+
+    /// <summary>
     /// How clients get seats.
     /// </summary>
     readonly SeatJoiner _joiner;
@@ -73,7 +78,8 @@ public sealed class ReplicationHub : IDisposable
         _listener = listener;
         _settings = settings ?? new HubSettings();
         Stats = new HubStats();
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies);
+        _host = new HubHost(_settings, _replies);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host);
         _joiner = new SeatJoiner(_settings, _replies);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
@@ -82,6 +88,20 @@ public sealed class ReplicationHub : IDisposable
     /// What the hub measures.
     /// </summary>
     public HubStats Stats { get; }
+
+    /// <summary>
+    /// What the host's save and load requests go through (set by the game before the first client; null: they are refused as busy).
+    /// </summary>
+    public IHubHostActions? HostActions
+    {
+        get => _host.Actions;
+        set => _host.Actions = value;
+    }
+
+    /// <summary>
+    /// Whether the host's connection (the one that proved the host token) is open.
+    /// </summary>
+    public bool HostConnected => _clients.Any(c => c.IsHost && c.Connection.IsOpen);
 
     /// <summary>
     /// What a loose sound file of a mod is called on the wire (set before the first frame; null: such sounds are not sent).
@@ -128,6 +148,7 @@ public sealed class ReplicationHub : IDisposable
         _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
         _inbound.Refresh(world, _clients);
         _inbound.Cull(_clients);
+        _host.SendProbes(_clients);
         Stats.Pump.Add(HubStats.MsSince(start));
 
         _sender.Publish(world, _clients, Math.Max(1, server.SendTicks));

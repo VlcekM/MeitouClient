@@ -64,4 +64,10 @@ public sealed record HubSettings
     /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
     /// </summary>
     public ModParityManifest? ModParity { get; init; }
+
+    /// <summary>
+    /// The host token: the connection that proves it with <see cref="Protocol.ClientMessage.HostAuth"/> is the host's (saves, loads, the mode, kicks).
+    /// Null or empty: the server has no host and refuses every host request.
+    /// </summary>
+    public string? HostToken { get; init; }
 }

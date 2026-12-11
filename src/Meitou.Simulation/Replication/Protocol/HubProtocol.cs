@@ -52,6 +52,86 @@ public enum ClientMessage : byte
     /// and tells it which snapshots can show a command it sent before (docs/replication.md "Responsiveness").
     /// </summary>
     Ping = 9,
+
+    /// <summary>
+    /// The answer to a <see cref="ServerMessage.Probe"/>: the nonce it carried. A client only answers; the hub measures the round trip to each player
+    /// (the host's list shows it), apart from the client's own <see cref="Ping"/>.
+    /// </summary>
+    ProbeEcho = 32,
+
+    /// <summary>
+    /// The host's proof: the session's host token (a string), sent right after the hello. The hub marks the connection as the host's when it equals the
+    /// server's token and answers with a <see cref="ServerMessage.HostGrant"/>.
+    /// </summary>
+    HostAuth = 33,
+
+    /// <summary>
+    /// A request only the host's connection may make (<see cref="HostRequestKind"/>): its kind and a text. The hub answers with a
+    /// <see cref="ServerMessage.HostResult"/>; a connection that is not the host's is refused.
+    /// </summary>
+    HostRequest = 34,
+}
+
+/// <summary>
+/// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>). Keys are append-only.
+/// </summary>
+public enum HostRequestKind : byte
+{
+    /// <summary>
+    /// Saves the world: the text is the save's name, or empty for the quicksave.
+    /// </summary>
+    Save = 1,
+
+    /// <summary>
+    /// Loads a save: the text is the save's name, or empty for the quicksave. The clients stay and are seated again.
+    /// </summary>
+    Load = 2,
+
+    /// <summary>
+    /// Sets the players' mode: the text is <c>coop</c> or <c>clans</c>.
+    /// </summary>
+    SetMode = 3,
+
+    /// <summary>
+    /// Disconnects the player whose id is the text, and refuses that id for a while.
+    /// </summary>
+    Kick = 4,
+}
+
+/// <summary>
+/// How a <see cref="ClientMessage.HostRequest"/> ended (<see cref="ServerMessage.HostResult"/>). Keys are append-only.
+/// </summary>
+public enum HostResult : byte
+{
+    /// <summary>
+    /// Done (a save or load is queued for the next loop frame).
+    /// </summary>
+    Ok = 0,
+
+    /// <summary>
+    /// The connection is not the host's.
+    /// </summary>
+    NotHost = 1,
+
+    /// <summary>
+    /// The save name or the text is not usable (empty where one is needed, a path, an unknown mode).
+    /// </summary>
+    BadText = 2,
+
+    /// <summary>
+    /// No save of that name.
+    /// </summary>
+    NoSuchSave = 3,
+
+    /// <summary>
+    /// The server is saving or loading already, or has no game to save.
+    /// </summary>
+    Busy = 4,
+
+    /// <summary>
+    /// No such player is connected.
+    /// </summary>
+    NoSuchPlayer = 5,
 }
 
 /// <summary>
@@ -63,6 +143,16 @@ public enum QueryKind : byte
     /// The Faction tab's contracts and upcoming events for the seat's faction (no fields; the answer is two lists of <see cref="FactionInfoLine"/>).
     /// </summary>
     FactionInfo = 1,
+
+    /// <summary>
+    /// The host's list of the players (no fields; see <see cref="HostAnswers.WritePlayers"/>); answered to the host's connection only.
+    /// </summary>
+    HostPlayers = 32,
+
+    /// <summary>
+    /// The host's list of the saves the server can load (no fields; see <see cref="HostAnswers.WriteSaves"/>); answered to the host's connection only.
+    /// </summary>
+    HostSaves = 33,
 }
 
 /// <summary>
@@ -100,6 +190,22 @@ public enum ServerMessage : byte
     /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
     /// </summary>
     ModManifest = 16,
+
+    /// <summary>
+    /// A nonce the client answers with <see cref="ClientMessage.ProbeEcho"/>: how the hub measures each player's ping. A client that does not know it
+    /// ignores it.
+    /// </summary>
+    Probe = 32,
+
+    /// <summary>
+    /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
+    /// </summary>
+    HostGrant = 33,
+
+    /// <summary>
+    /// The answer to a <see cref="ClientMessage.HostRequest"/>: the request's kind and a <see cref="HostResult"/>.
+    /// </summary>
+    HostResult = 34,
 }
 
 /// <summary>
@@ -118,10 +224,10 @@ public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTi
 public static class HubProtocol
 {
     /// <summary>
-    /// The protocol's version; a hello of another is refused. Version 4: <see cref="ReplicationFrame"/> version 3's frames; the ping,
-    /// pong and mod manifest messages.
+    /// The protocol's version; a hello of another is refused. Version 5: <see cref="ReplicationFrame"/> version 3's frames; the ping,
+    /// pong and mod manifest messages; the host's messages (probe, host proof, host requests and queries, kinds 32 and up).
     /// </summary>
-    public const int Version = 4;
+    public const int Version = 5;
 
     /// <summary>
     /// The longest player id a hello may carry (UTF-8 bytes).
@@ -238,6 +344,62 @@ public static class HubProtocol
         writer.WriteByte((byte)ServerMessage.Reply);
         writer.WriteVarUInt(id);
         writer.WriteByte((byte)kind);
+    }
+
+    /// <summary>
+    /// Writes a host token proof.
+    /// </summary>
+    public static void WriteHostAuth(WireWriter writer, string token)
+    {
+        writer.WriteByte((byte)ClientMessage.HostAuth);
+        writer.WriteString(token);
+    }
+
+    /// <summary>
+    /// Writes a host request of <paramref name="kind"/> with <paramref name="text"/>.
+    /// </summary>
+    public static void WriteHostRequest(WireWriter writer, HostRequestKind kind, string text)
+    {
+        writer.WriteByte((byte)ClientMessage.HostRequest);
+        writer.WriteByte((byte)kind);
+        writer.WriteString(text);
+    }
+
+    /// <summary>
+    /// Writes the echo of a probe.
+    /// </summary>
+    public static void WriteProbeEcho(WireWriter writer, uint nonce)
+    {
+        writer.WriteByte((byte)ClientMessage.ProbeEcho);
+        writer.WriteVarUInt(nonce);
+    }
+
+    /// <summary>
+    /// Writes a probe for the client to echo.
+    /// </summary>
+    public static void WriteProbe(WireWriter writer, uint nonce)
+    {
+        writer.WriteByte((byte)ServerMessage.Probe);
+        writer.WriteVarUInt(nonce);
+    }
+
+    /// <summary>
+    /// Writes the answer to a host proof.
+    /// </summary>
+    public static void WriteHostGrant(WireWriter writer, bool granted)
+    {
+        writer.WriteByte((byte)ServerMessage.HostGrant);
+        writer.WriteByte(granted ? (byte)1 : (byte)0);
+    }
+
+    /// <summary>
+    /// Writes the answer to a host request.
+    /// </summary>
+    public static void WriteHostResult(WireWriter writer, HostRequestKind kind, HostResult result)
+    {
+        writer.WriteByte((byte)ServerMessage.HostResult);
+        writer.WriteByte((byte)kind);
+        writer.WriteByte((byte)result);
     }
 
     /// <summary>

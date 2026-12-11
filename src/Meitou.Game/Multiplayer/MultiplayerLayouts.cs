@@ -1,0 +1,178 @@
+using System.Globalization;
+using Meitou.Data.Ui;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// The layouts of the Multiplayer window and the Host menu, written in the original's own widgets (the skins of its windows, as the feedback form's
+/// is), so both UI modes show them and the control channel's <c>ui-tree</c> lists them; and the two buttons added to the title and the game menu.
+/// </summary>
+static class MultiplayerLayouts
+{
+    #region Widgets
+
+    /// <summary>
+    /// The multiplayer window's screen id.
+    /// </summary>
+    public const string DialogScreen = "multiplayer";
+
+    /// <summary>
+    /// The host menu's screen id.
+    /// </summary>
+    public const string HostScreen = "host";
+
+    /// <summary>
+    /// The title's button that opens the Multiplayer window.
+    /// </summary>
+    public const string TitleButton = "MultiplayerButton";
+
+    /// <summary>
+    /// The game menu's button that opens the host menu.
+    /// </summary>
+    public const string MenuButton = "HostMenuButton";
+
+    /// <summary>
+    /// A number as layout text.
+    /// </summary>
+    static string F(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A widget element of <paramref name="type"/> and <paramref name="skin"/> at (<paramref name="x"/>, <paramref name="y"/>, <paramref name="w"/>,
+    /// <paramref name="h"/>) of its window, with <c>Property</c> children from <paramref name="properties"/> (key, value pairs).
+    /// </summary>
+    static string Widget(string type, string skin, string name, double x, double y, double w, double h, params string[] properties)
+    {
+        var props = new System.Text.StringBuilder();
+        for (int i = 0; i + 1 < properties.Length; i += 2) props.Append($"""<Property key="{properties[i]}" value="{properties[i + 1]}"/>""");
+
+        return $"""<Widget type="{type}" skin="{skin}" position_real="{F(x)} {F(y)} {F(w)} {F(h)}" name="{name}">{props}</Widget>""";
+    }
+
+    /// <summary>
+    /// A label: left aligned standard text.
+    /// </summary>
+    static string Label(string name, double x, double y, double w, double h, string align = "Left VCenter") =>
+        Widget("TextBox", "Kenshi_TextboxStandardText", name, x, y, w, h, "TextAlign", align, "WordWrap", "true");
+
+    /// <summary>
+    /// A button of the game's own skin.
+    /// </summary>
+    static string Button(string name, double x, double y, double w, double h) => Widget("Button", "Kenshi_Button1", name, x, y, w, h);
+
+    /// <summary>
+    /// A one-line edit box of the game's own skin.
+    /// </summary>
+    static string Edit(string name, double x, double y, double w, double h, int maxLength) =>
+        Widget("EditBox", "Kenshi_EditBox", name, x, y, w, h, "MaxTextLength", maxLength.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// A list of rows with columns (the save window's).
+    /// </summary>
+    static string List(string name, double x, double y, double w, double h) => Widget("MultiListBox", "Kenshi_MultiListBox", name, x, y, w, h);
+
+    /// <summary>
+    /// A window of the load window's panel skin, <paramref name="w"/> by <paramref name="h"/> of the screen and centred, with a painted title.
+    /// </summary>
+    static string Window(double w, double h, string children) => $"""
+        <MyGUI type="Layout">
+          <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="{F((1 - w) / 2)} {F((1 - h) / 2)} {F(w)} {F(h)}" layer="Window" name="Root">
+            <Property key="Depth" value="1"/>
+            <Widget type="TextBox" skin="Kenshi_TextboxPaintedText" position_real="0.01 0.012 0.98 0.06" align="HStretch Top" name="lbTitle">
+              <Property key="TextAlign" value="Center"/>
+              <Property key="FontName" value="Kenshi_PaintedTextFont_Large"/>
+            </Widget>
+            {children}
+          </Widget>
+        </MyGUI>
+        """;
+
+    #endregion
+
+    #region Windows
+
+    /// <summary>
+    /// The Multiplayer window: two pages (Host and Join) of one panel, their widgets at the same places and hidden by the page.
+    /// </summary>
+    public static MyGuiLayout Dialog() => MyGuiReader.ParseLayout(Window(0.44, 0.72, string.Concat(
+        Button("HostTabButton", 0.04, 0.085, 0.44, 0.06), Button("JoinTabButton", 0.52, 0.085, 0.44, 0.06),
+        Label("lbSaves", 0.04, 0.165, 0.92, 0.04), List("HostSaves", 0.04, 0.205, 0.92, 0.27),
+        Label("lbStart", 0.04, 0.495, 0.2, 0.05), Button("StartPrev", 0.26, 0.495, 0.08, 0.05), Label("StartName", 0.35, 0.495, 0.3, 0.05, "Center"),
+        Button("StartNext", 0.66, 0.495, 0.08, 0.05),
+        Label("lbPort", 0.04, 0.56, 0.2, 0.05), Edit("PortEdit", 0.26, 0.558, 0.16, 0.052, 5),
+        Label("lbMode", 0.46, 0.56, 0.2, 0.05, "Right VCenter"), Button("ModeCoop", 0.68, 0.557, 0.13, 0.055), Button("ModeClans", 0.83, 0.557, 0.13, 0.055),
+        Label("lbTransport", 0.04, 0.62, 0.2, 0.05), Button("TransportButton", 0.26, 0.617, 0.16, 0.055),
+        Label("lbAddress", 0.04, 0.165, 0.92, 0.04), Edit("AddressEdit", 0.04, 0.205, 0.92, 0.06, 512),
+        Label("lbAddressHint", 0.04, 0.27, 0.92, 0.05),
+        Label("lbRecent", 0.04, 0.33, 0.92, 0.04), List("RecentList", 0.04, 0.37, 0.92, 0.27),
+        Label("lbName", 0.04, 0.685, 0.2, 0.05), Edit("NameEdit", 0.26, 0.683, 0.5, 0.052, 64),
+        Label("StatusText", 0.04, 0.745, 0.92, 0.1),
+        Button("ActionButton", 0.5, 0.875, 0.24, 0.09), Button("CancelButton", 0.76, 0.875, 0.2, 0.09))));
+
+    /// <summary>
+    /// The host menu: the players, the mode, the saves, and Save, Quick save, Load and Close.
+    /// </summary>
+    public static MyGuiLayout HostMenu() => MyGuiReader.ParseLayout(Window(0.42, 0.84, string.Concat(
+        Label("lbPlayers", 0.04, 0.08, 0.92, 0.035), List("PlayersList", 0.04, 0.115, 0.92, 0.2),
+        Button("KickButton", 0.04, 0.325, 0.26, 0.055), Label("KickText", 0.33, 0.325, 0.63, 0.055),
+        Label("lbMode", 0.04, 0.4, 0.22, 0.055), Button("ModeCoop", 0.27, 0.4, 0.22, 0.055), Button("ModeClans", 0.51, 0.4, 0.22, 0.055),
+        Label("lbSaves", 0.04, 0.47, 0.92, 0.035), List("SavesList", 0.04, 0.505, 0.92, 0.2),
+        Label("lbSaveName", 0.04, 0.72, 0.22, 0.055), Edit("SaveNameEdit", 0.27, 0.72, 0.69, 0.055, 80),
+        Button("SaveButton", 0.04, 0.795, 0.2, 0.06), Button("QuickSaveButton", 0.26, 0.795, 0.26, 0.06), Button("LoadButton", 0.54, 0.795, 0.2, 0.06),
+        Button("CancelButton", 0.76, 0.795, 0.2, 0.06),
+        Label("StatusText", 0.04, 0.87, 0.92, 0.11))));
+
+    #endregion
+
+    #region Added buttons
+
+    /// <summary>
+    /// The title layout with <see cref="TitleButton"/> after Import game (a copy of it), the column of buttons spaced again for one more. The Meitou
+    /// title places its own buttons and does not show Import game.
+    /// </summary>
+    public static MyGuiLayout WithTitleButton(MyGuiLayout title)
+    {
+        var root = title.Roots[0];
+        var background = root.Children[0];
+        var import = background.Children.First(w => w.Name == "ImportGameButton");
+        var added = import with { Name = TitleButton, Properties = new Dictionary<string, string>(import.Properties) { ["Caption"] = "MULTIPLAYER" } };
+        var order = new[] { "ContinueButton", "NewGameButton", "LoadGameButton", "ImportGameButton", TitleButton, "OptionsButton", "CreditsButton", "ExitButton" };
+        var buttons = background.Children.Append(added).Where(w => order.Contains(w.Name)).ToDictionary(w => w.Name);
+        const double top = 0.1, bottom = 0.9;
+        double height = buttons["ExitButton"].Position.Height, pitch = (bottom - top - height) / (order.Length - 1);
+        var spaced = order.Select((name, i) => buttons[name] with { Position = buttons[name].Position with { Y = (float)(top + i * pitch) } }).ToList();
+        var others = background.Children.Where(w => !order.Contains(w.Name));
+        var widened = background with { Children = [.. spaced, .. others] };
+        return title with { Roots = [root with { Children = [widened, .. root.Children.Skip(1)] }, .. title.Roots.Skip(1)] };
+    }
+
+    /// <summary>
+    /// The game menu layout with <see cref="MenuButton"/> after Load game: the panel is taller by a button and the buttons are spaced again.
+    /// </summary>
+    public static MyGuiLayout WithMenuButton(MyGuiLayout menu)
+    {
+        var root = menu.Roots[0];
+        var panel = root.Children.First(w => w.Name == "MainMenuPopupPanel");
+        var load = panel.Children.First(w => w.Name == "LoadGameButton");
+        var host = load with { Name = MenuButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "HOST MENU" } };
+        var ordered = panel.Children.TakeWhile(w => w.Name != "OptionsButton").Append(host).Concat(panel.Children.SkipWhile(w => w.Name != "OptionsButton")).ToList();
+
+        // One more button in the same panel: the panel grows by a seventh and the buttons share the height, the last (Resume) set apart as before.
+        const double growth = 7.0 / 6.0, unit = 0.1, gap = 0.0235, apart = 0.06, margin = 0.043;
+        double y = margin;
+        var spaced = new List<MyGuiWidget>();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            y += i == ordered.Count - 1 ? apart : 0;
+            var at = ordered[i].Position;
+            spaced.Add(ordered[i] with { Position = new(at.X, (float)y, at.Width, (float)unit) });
+            y += unit + gap;
+        }
+
+        var outer = panel.Position;
+        double height = outer.Height * growth;
+        var resized = panel with { Position = new(outer.X, (float)(outer.Y - (height - outer.Height) / 2), outer.Width, (float)height), Children = spaced };
+        return menu with { Roots = [root with { Children = [.. root.Children.Select(w => w.Name == panel.Name ? resized : w)] }, .. menu.Roots.Skip(1)] };
+    }
+
+    #endregion
+}

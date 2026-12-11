@@ -88,7 +88,7 @@ sealed class HeadlessGameLoop(GameHost host)
         ConnectInterface();
         host.AgentChannel.InitControl();
         ConnectPlayBench();
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], ServerParity);
+        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], ServerParity, new Multiplayer.ServerHostActions(host));
         if (_hub is not null) _clockPolicy = new ServerClockPolicy();
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
@@ -209,7 +209,7 @@ sealed class HeadlessGameLoop(GameHost host)
         Rendering.Frame.FrameTick.Advance();
         SteamSession.Current?.Frame();
         host.PlayBench.BenchLap(PlayBench.BenchTail);
-        if (host.DevConsoleHost.ControlQuit) return false;
+        if (host.RunStopping()) return false;
 
         double now = _clock.Elapsed.TotalSeconds, dt = now - _last;
         _last = now;
@@ -263,6 +263,11 @@ sealed class HeadlessGameLoop(GameHost host)
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
+        if (_hub?.StopRequested == true && !_quit)
+        {
+            Console.WriteLine("hub       the host has gone: the server stops (--stop-with-host)");
+            _quit = true;
+        }
 
         host.Duel.DuelHoldClock();
         double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

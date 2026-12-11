@@ -102,6 +102,15 @@ public sealed class ReplicaLink : IDisposable
     /// (<see cref="Data.Parity.ModParity.Hash"/>; none before the process made it, which a server that checks mods refuses).
     /// </summary>
     public ReplicaLink(IConnection connection, string playerId, IWireRecords records, CommandWire? wire = null)
+        : this(connection, playerId, records, wire, null)
+    {
+    }
+
+    /// <summary>
+    /// A link over <paramref name="connection"/> that says hello for <paramref name="playerId"/> at once and, with a <paramref name="hostToken"/>,
+    /// proves itself the host's right behind it (<see cref="IsHost"/> says whether the server took it).
+    /// </summary>
+    public ReplicaLink(IConnection connection, string playerId, IWireRecords records, CommandWire? wire, string? hostToken)
     {
         _connection = connection;
         _records = records;
@@ -109,6 +118,11 @@ public sealed class ReplicaLink : IDisposable
         PlayerId = playerId;
         _writer.Reset();
         HubProtocol.WriteHello(_writer, playerId, Data.Parity.ModParity.Hash);
+        _connection.TrySend(_writer.Written);
+        if (hostToken is not { Length: > 0 }) return;
+
+        _writer.Reset();
+        HubProtocol.WriteHostAuth(_writer, hostToken);
         _connection.TrySend(_writer.Written);
     }
 
@@ -131,6 +145,21 @@ public sealed class ReplicaLink : IDisposable
     /// The seat's replica (null before the welcome).
     /// </summary>
     public ReplicaAssembler? Assembler { get; private set; }
+
+    /// <summary>
+    /// Whether the server took the host token: this connection is the host's (<see cref="HostRequestKind"/>s are carried out for it).
+    /// </summary>
+    public bool IsHost => Volatile.Read(ref _isHost);
+
+    /// <summary>
+    /// <see cref="IsHost"/>'s value.
+    /// </summary>
+    bool _isHost;
+
+    /// <summary>
+    /// Raised on the pumping thread when the server answered a host request: its kind and how it ended.
+    /// </summary>
+    public event Action<HostRequestKind, HostResult>? HostAnswered;
 
     /// <summary>
     /// The server's reason, when it refused the hello.
@@ -246,6 +275,15 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.Pong:
                     Pings.Answered((uint)_reader.ReadVarUInt(), (long)_reader.ReadVarUInt());
+                    return false;
+                case ServerMessage.Probe:
+                    SendProbeEcho((uint)_reader.ReadVarUInt());
+                    return false;
+                case ServerMessage.HostGrant:
+                    Volatile.Write(ref _isHost, _reader.ReadByte() != 0);
+                    return false;
+                case ServerMessage.HostResult:
+                    HostAnswered?.Invoke((HostRequestKind)_reader.ReadByte(), (HostResult)_reader.ReadByte());
                     return false;
                 default:
                     return false;
@@ -386,6 +424,32 @@ public sealed class ReplicaLink : IDisposable
             _writer.Reset();
             HubProtocol.WriteQuery(_writer, id, kind);
             return _connection.TrySend(_writer.Written) ? id : 0;
+        }
+    }
+
+    /// <summary>
+    /// Asks the server to carry out a host request (the server refuses it unless <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
+    /// </summary>
+    public bool SendHostRequest(HostRequestKind kind, string text)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteHostRequest(_writer, kind, text);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Echoes the server's probe with its nonce.
+    /// </summary>
+    void SendProbeEcho(uint nonce)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteProbeEcho(_writer, nonce);
+            _connection.TrySend(_writer.Written);
         }
     }
 

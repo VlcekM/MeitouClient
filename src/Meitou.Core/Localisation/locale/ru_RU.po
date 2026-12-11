@@ -7411,3 +7411,123 @@ msgstr " Подключение к {1}."
 
 msgid "That join link is not valid, so no game was started."
 msgstr "Эта ссылка для входа недействительна, поэтому игра не была запущена."
+
+msgid "{1} (host)"
+msgstr "{1} (хозяин)"
+
+msgid "{1} ms"
+msgstr "{1} мс"
+
+msgid "Address"
+msgstr "Адрес"
+
+msgid "An address (host:port), an invite link or a +connect text."
+msgstr "Адрес (хост:порт), ссылка-приглашение или строка +connect."
+
+msgid "away"
+msgstr "отсутствует"
+
+msgid "Connection"
+msgstr "Соединение"
+
+msgid "Could not join the game: {1}"
+msgstr "Не удалось присоединиться к игре: {1}"
+
+msgid "The connection to the server ended: {1}"
+msgstr "Соединение с сервером прервано: {1}"
+
+msgid "Game to host"
+msgstr "Игра для проведения"
+
+msgid "Host menu"
+msgstr "Меню хозяина"
+
+msgid "Joined"
+msgstr "Заходил"
+
+msgid "Loading the save: the players join the loaded world."
+msgstr "Загрузка сохранения: игроки присоединятся к загруженному миру."
+
+msgid "Mode"
+msgstr "Режим"
+
+msgid "Multiplayer"
+msgstr "Сетевая игра"
+
+msgid "MULTIPLAYER"
+msgstr "СЕТЕВАЯ ИГРА"
+
+msgid "Ping"
+msgstr "Пинг"
+
+msgid "Player"
+msgstr "Игрок"
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "Recent servers"
+msgstr "Недавние серверы"
+
+msgid "Save name"
+msgstr "Имя сохранения"
+
+msgid "Saves"
+msgstr "Сохранения"
+
+msgid "Saving the game."
+msgstr "Игра сохраняется."
+
+msgid "Server address"
+msgstr "Адрес сервера"
+
+msgid "Starting the game..."
+msgstr "Запуск игры..."
+
+msgid "Starting the server: loading the world ({1} s)..."
+msgstr "Запуск сервера: загрузка мира ({1} с)..."
+
+msgid "That is not an address. Use host:port, an invite link or a +connect text."
+msgstr "Это не адрес. Используйте хост:порт, ссылку-приглашение или строку +connect."
+
+msgid "That name cannot be used."
+msgstr "Это имя использовать нельзя."
+
+msgid "That player is not connected."
+msgstr "Этот игрок не подключён."
+
+msgid "The game could not be started again."
+msgstr "Не удалось перезапустить игру."
+
+msgid "The name has 1 to 64 characters and no control characters."
+msgstr "Имя должно содержать от 1 до 64 символов, без управляющих символов."
+
+msgid "The players' mode is set."
+msgstr "Режим игроков установлен."
+
+msgid "The player was kicked."
+msgstr "Игрок исключён."
+
+msgid "The port is a number from 1 to 65535."
+msgstr "Порт — число от 1 до 65535."
+
+msgid "There is no such save."
+msgstr "Такого сохранения нет."
+
+msgid "The request could not be sent."
+msgstr "Не удалось отправить запрос."
+
+msgid "The server did not start listening in time."
+msgstr "Сервер не начал принимать подключения вовремя."
+
+msgid "The server is busy saving or loading."
+msgstr "Сервер занят сохранением или загрузкой."
+
+msgid "The server stopped with exit code {1}; server.log says why."
+msgstr "Сервер остановился с кодом выхода {1}; причина указана в server.log."
+
+msgid "Your name"
+msgstr "Ваше имя"
+
+msgid "Load this save for every player? Unsaved progress will be lost."
+msgstr "Загрузить это сохранение для всех игроков? Несохранённый прогресс будет потерян."

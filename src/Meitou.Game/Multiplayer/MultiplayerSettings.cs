@@ -1,0 +1,71 @@
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// A server the player joined, remembered for the Join page's list.
+/// </summary>
+/// <param name="Address">The address as it connects (<c>host:port</c>).</param>
+/// <param name="UsedUtc">When it was last joined (UTC).</param>
+public sealed record RecentServer(string Address, DateTime UsedUtc);
+
+/// <summary>
+/// What the Multiplayer window remembers (meitou.user.json, <see cref="Host.UserConfig.Multiplayer"/>): the choices of the Host and Join pages and the
+/// servers joined last, so the next game starts from them.
+/// </summary>
+public sealed class MultiplayerSettings
+{
+    /// <summary>
+    /// The port a server listens on when none is chosen.
+    /// </summary>
+    public const int DefaultPort = 27015;
+
+    /// <summary>
+    /// How many recent servers are kept.
+    /// </summary>
+    public const int MaxRecent = 10;
+
+    /// <summary>
+    /// The player's name, which is the id the server knows the player by (the same name takes the same seat again); empty: <c>player-</c> and the
+    /// user's name.
+    /// </summary>
+    public string PlayerName { get; set; } = "";
+
+    /// <summary>
+    /// The port the Host page listens on.
+    /// </summary>
+    public int Port { get; set; } = DefaultPort;
+
+    /// <summary>
+    /// How the players share the world: <c>coop</c> or <c>clans</c> (the server's <c>--player-mode</c>).
+    /// </summary>
+    public string Mode { get; set; } = "coop";
+
+    /// <summary>
+    /// The transport the host's server listens on (<see cref="HostTransports"/>).
+    /// </summary>
+    public string Transport { get; set; } = HostTransports.Udp;
+
+    /// <summary>
+    /// The save the Host page had selected (its folder name); empty: a new game.
+    /// </summary>
+    public string Save { get; set; } = "";
+
+    /// <summary>
+    /// The address typed on the Join page last.
+    /// </summary>
+    public string Address { get; set; } = "";
+
+    /// <summary>
+    /// The servers joined, the newest first (at most <see cref="MaxRecent"/>).
+    /// </summary>
+    public List<RecentServer> Recent { get; set; } = [];
+
+    /// <summary>
+    /// Puts <paramref name="address"/> first in <see cref="Recent"/> (an older entry of it goes), keeping <see cref="MaxRecent"/>.
+    /// </summary>
+    public void Remember(string address)
+    {
+        Recent.RemoveAll(r => string.Equals(r.Address, address, StringComparison.OrdinalIgnoreCase));
+        Recent.Insert(0, new RecentServer(address, DateTime.UtcNow));
+        if (Recent.Count > MaxRecent) Recent.RemoveRange(MaxRecent, Recent.Count - MaxRecent);
+    }
+}

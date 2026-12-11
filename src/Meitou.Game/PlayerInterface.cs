@@ -239,6 +239,16 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// Meitou's feedback button, always at the top right in both UI modes, and the form it opens.
     /// </summary>
     internal FeedbackPanel FeedbackPanel => field ??= new(this);
+
+    /// <summary>
+    /// The title's Multiplayer window (Host game, Join game).
+    /// </summary>
+    internal Multiplayer.MultiplayerDialog MultiplayerDialog => field ??= new(this);
+
+    /// <summary>
+    /// The host's menu in play, for the connection that proved the host token.
+    /// </summary>
+    internal Multiplayer.HostMenuWindow HostMenu => field ??= new(this);
     /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>

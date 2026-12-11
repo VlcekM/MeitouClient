@@ -36,6 +36,12 @@ static partial class GameConsole
     static TextWriter? s_log;
 
     /// <summary>
+    /// The environment variable naming the log file this run writes instead of log.txt (a file name next to the executable): a hosted server runs beside
+    /// the game that started it, which holds log.txt.
+    /// </summary>
+    public const string LogNameVariable = "MEITOU_LOG_NAME";
+
+    /// <summary>
     /// Joins the console of the terminal that started the game, if any. Call before anything is written.
     /// </summary>
     public static void AttachToParent()
@@ -63,7 +69,7 @@ static partial class GameConsole
     public static void StartLog()
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => ExplainBlocked(e.ExceptionObject as Exception);
-        if (GameLog.Open() is not { } file) return;
+        if (GameLog.Open(LogName()) is not { } file) return;
         TextWriter shared = TextWriter.Synchronized(file);   // one lock for output and error
         if (Environment.GetEnvironmentVariable("MEITOU_LOG_TIMES") is { Length: > 0 })
             shared = TextWriter.Synchronized(new StampWriter(shared));
@@ -85,6 +91,12 @@ static partial class GameConsole
         Rebind();
         log.Dispose();
     }
+
+    /// <summary>
+    /// The log file's name: <see cref="LogNameVariable"/>'s when it is a plain file name, else log.txt.
+    /// </summary>
+    static string LogName() =>
+        Environment.GetEnvironmentVariable(LogNameVariable) is { Length: > 0 } name && name == Path.GetFileName(name) ? name : "log.txt";
 
     /// <summary>
     /// When Windows refused one of our files, says so in a message box before the game closes: our binaries are not code-signed, and Smart App
