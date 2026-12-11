@@ -405,7 +405,7 @@ internal sealed class MeitouCharacterEditor
         float rowH = 21f * s;
         float contentH = lines.Count * rowH;
         ulong scrollId = KitMotion.Id(0x7E30u);
-        float scroll = canvas.Input.Scroll(scrollId, listR, MathF.Max(0f, contentH - listR.Height));
+        float scroll = canvas.Input.Scroll(scrollId, listR, contentH, barPadY: 2f * s, barHitW: 12f * s);
         float textW = contentH > listR.Height + 1f ? listR.Width - 10f * s : listR.Width;
         float px = 12f * s;
 
@@ -447,7 +447,7 @@ internal sealed class MeitouCharacterEditor
         var wrapped = canvas.Renderer.WrapText(desc, MathF.Max(40f, bodyR.Width - 12f * s), px);
         float contentH = wrapped.Count * lh + 4f * s;
         ulong scrollId = KitMotion.Id(0x7E31u);
-        float scroll = canvas.Input.Scroll(scrollId, bodyR, MathF.Max(0f, contentH - bodyR.Height));
+        float scroll = canvas.Input.Scroll(scrollId, bodyR, contentH, barPadY: 2f * s, barHitW: 12f * s);
 
         canvas.Renderer.PushClip(bodyR);
         for (int i = 0; i < wrapped.Count; i++)
@@ -519,7 +519,7 @@ internal sealed class MeitouCharacterEditor
         float innerPad = 8f * s;
         float contentH = innerPad * 2f + controls.Count * (rowH + rowGap);
         ulong scrollId = KitMotion.Id(0x7E50u, (int)session.Tab);
-        float scroll = canvas.Input.Scroll(scrollId, wellR, MathF.Max(0f, contentH - wellR.Height));
+        float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, barPadY: 4f * s, barHitW: 14f * s);
         float rowW = wellR.Width - innerPad * 2f - (contentH > wellR.Height + 1f ? 10f * s : 0f);
 
         canvas.Renderer.PushClip(new UiRect(wellR.X + 2f, wellR.Y + 2f, wellR.Width - 4f, wellR.Height - 4f));
@@ -791,7 +791,7 @@ internal sealed class MeitouCharacterEditor
         var wellR = new UiRect(curX, curY, innerW, desiredWellH);
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
         ulong scrollId = KitMotion.Id(0x7EA3u);
-        float scroll = canvas.Input.Scroll(scrollId, wellR, MathF.Max(0f, gridContentH - wellR.Height));
+        float scroll = canvas.Input.Scroll(scrollId, wellR, gridContentH, barPadY: 4f * s, barHitW: 14f * s);
         float wellPad = 4f * s;
         float usableW = wellR.Width - wellPad * 2f - (gridContentH > wellR.Height + 1f ? 9f * s : 0f);
         float cellW = (usableW - cellGap * (cols - 1)) / cols;
