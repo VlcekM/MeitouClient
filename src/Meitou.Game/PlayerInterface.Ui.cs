@@ -837,6 +837,7 @@ sealed partial class PlayerInterface
         var lead = Lead();
         BindStatusTexts(b, lead);
         BindShortcutButtons(b);
+        BindSpeedVoteTips(b);
         // The orders, jobs and squad tab stay the player's while another faction's character is inspected.
         var own = Selected().FirstOrDefault() ?? lead;
         OrdersPanel.BindOrders(b, own);
@@ -1261,6 +1262,7 @@ sealed partial class PlayerInterface
             PortraitBar.AddSquadPortraits(controls, squadPanel.Bounds);
         if (faithfulHud) SquadTabAlerts.AddTabImages(controls);
         if (faithfulHud) HudPanels.AddHudText(controls);
+        if (faithfulHud) AddSpeedVoteCounts(controls);
         if (faithfulHud) OrdersPanel.AddJobScrollBar(controls);
         if (faithfulHud) OrdersPanel.AddJobRowParts(controls);
         if (faithfulHud) OrdersPanel.ModButtons.AddContent(controls);
@@ -2328,6 +2330,62 @@ sealed partial class PlayerInterface
     /// The speed buttons: pause, then the clock's three speeds.
     /// </summary>
     internal const int SpeedButtons = 4;
+
+    /// <summary>
+    /// The ink of a speed button's vote count: the layout's own caption colour of <c>lbPaused</c>, light on the count's dark chip.
+    /// </summary>
+    const string SpeedVoteInk = "0.871345 0.845139 0.810198";
+
+    /// <summary>
+    /// The dark chip under a speed button's vote count.
+    /// </summary>
+    static readonly Vector4 SpeedVoteChip = new(0.08f, 0.06f, 0.05f, 0.9f);
+
+    /// <summary>
+    /// In a shared game, the speed buttons' tooltips name the players who ask for each (<see cref="Ui.Hud.ClockVotes"/>).
+    /// </summary>
+    void BindSpeedVoteTips(UiBindings b)
+    {
+        var clock = Session.CurrentSnapshot.Clock;
+        for (int i = 0; i < SpeedButtons; i++)
+        {
+            var voters = Ui.Hud.ClockVotes.NamesAt(clock, i);
+            if (voters.Count > 0) b.Properties[$"TimeSpeedButton{i + 1}"] = UiTooltips.TextProperties(Ui.Hud.ClockVotes.AskedBy(voters), "fixed");
+        }
+    }
+
+    /// <summary>
+    /// In a shared game, how many players ask for each speed button (<see cref="Ui.Hud.ClockVotes"/>), on a small chip in the button's top right
+    /// corner, as the Meitou HUD's speed plate counts them.
+    /// </summary>
+    void AddSpeedVoteCounts(List<UiControl> controls)
+    {
+        var clock = Session.CurrentSnapshot.Clock;
+        if (clock.Votes.Count == 0) return;
+
+        for (int i = 0; i < SpeedButtons; i++)
+        {
+            int count = Ui.Hud.ClockVotes.NamesAt(clock, i).Count;
+            if (count > 0 && FindControl(controls, $"TimeSpeedButton{i + 1}") is { } button) AddSpeedVoteCount(controls, button, count);
+        }
+    }
+
+    /// <summary>
+    /// The chip with <paramref name="count"/> over <paramref name="button"/>'s top right corner; it takes no clicks.
+    /// </summary>
+    static void AddSpeedVoteCount(List<UiControl> controls, UiControl button, int count)
+    {
+        var at = button.Bounds;
+        float size = MathF.Round(at.Height * 0.45f);
+        var chip = new UiRect(at.X + at.Width - size, at.Y, size, size);
+        string pixels = Math.Max(8, (int)MathF.Round(size * 0.8f)).ToString(CultureInfo.InvariantCulture);
+        var text = new Dictionary<string, string> { ["FontPixels"] = pixels, ["TextAlign"] = "Center", ["TextColour"] = SpeedVoteInk };
+
+        controls.Add(new(button.Name + "-votes-chip", "Widget", chip, "", "", "", true, new Dictionary<string, string>(), SpeedVoteChip,
+            Pickable: false, Clip: button.Clip));
+        controls.Add(new(button.Name + "-votes", "TextBox", chip, count.ToString(CultureInfo.InvariantCulture), "", "", true, text, Vector4.Zero,
+            Pickable: false, Clip: button.Clip));
+    }
 
     /// <summary>
     /// A speed button: the clock's speed at that step (the pause button sets 0).
