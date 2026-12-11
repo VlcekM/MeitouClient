@@ -29,6 +29,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 - A tooltip on the plate draws each tone in the plate's colour of it (`TooltipRuntime.PlateRgb`: Bad `bf4834`, Title `d9ceb8`, Grey `777777`,
   Cyan `c4a062`, Good `a8b774`, the rest `afa68b`), the rows' own tones and the inline tags of the original's tooltip colours alike; other
   inline colours are drawn as written.
+- `MeitouUiRenderer` rounds every rect's edges (rects, plates, wells, 9-slices, sprites; not shadows, lines or rotated icons) to whole framebuffer
+  pixels, a non-empty side at least 1px: at a fractional HUD scale an unsnapped edge draws part-transparent and abutting pieces show a seam.
 - One paper (primary) action per screen; everything else is a plate.
 - No window frames. Plates float over the world; behind a stack that must read over the scene, a
   vignette: `radial-gradient(ellipse 620px 470px at 4% 100%, rgba(8,6,5,.93) 25%, rgba(8,6,5,.6) 55%, transparent 80%)`.
