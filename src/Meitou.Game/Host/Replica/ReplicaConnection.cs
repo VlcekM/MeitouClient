@@ -24,7 +24,7 @@ public sealed record ReplicaFrame(WorldSnapshot Previous, WorldSnapshot Current,
 }
 
 /// <summary>
-/// A replica's connection to a server (docs/replication.md "Replica session"): the TCP link, the receive thread that applies each frame to the
+/// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
 /// seat's replica (<see cref="ReplicaAssembler"/>) and decodes its events, and the sends the game's thread makes. The game's thread reads
 /// <see cref="Latest"/> once a frame.
 /// </summary>
@@ -63,11 +63,20 @@ public sealed class ReplicaConnection : IDisposable
     volatile bool _stopping;
 
     /// <summary>
-    /// Connects to <paramref name="host"/>:<paramref name="port"/> as player <paramref name="playerId"/> and starts receiving. Throws when the server
-    /// cannot be reached.
+    /// Connects to <paramref name="address"/> as player <paramref name="playerId"/> and starts receiving. Throws when the server cannot be reached
+    /// (<see cref="Transports.IsConnectFailure"/>).
+    /// </summary>
+    public ReplicaConnection(TransportAddress address, string playerId, IWireRecords records, IModSoundAssets? assets = null)
+        : this(Transports.ConnectAsync(address).GetAwaiter().GetResult(), address.ToString(), playerId, records, assets)
+    {
+    }
+
+    /// <summary>
+    /// Connects to <paramref name="host"/>:<paramref name="port"/> over the default transport (UDP) as player <paramref name="playerId"/> and starts
+    /// receiving; kept for callers that give a host and a port.
     /// </summary>
     public ReplicaConnection(string host, int port, string playerId, IWireRecords records, IModSoundAssets? assets = null)
-        : this(TcpConnection.ConnectAsync(host, port).GetAwaiter().GetResult(), $"{host}:{port}", playerId, records, assets)
+        : this(new TransportAddress(TransportKind.Udp, host, port), playerId, records, assets)
     {
     }
 

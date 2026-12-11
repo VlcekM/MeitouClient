@@ -10,6 +10,7 @@ using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
 using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Game.Host.Replica;
 
@@ -33,11 +34,10 @@ static class ReplicaStart
     public static int? Connect(GameInstall install, GameOptions game, ModDataPhase dataPhase, WorldOptions world, out GameDatabase? db, out ReplicaConnection? connection)
     {
         (db, connection) = (null, null);
-        string host = "";
-        int port = 0;
-        if (!SteamTransports.Wanted(game) && !TryParse(game.Connect!, out host, out port))
+        TransportAddress address = default;
+        if (!SteamTransports.Wanted(game) && !TransportAddress.TryParse(game.Connect!, game.EffectiveTransport, out address))
         {
-            Console.Error.WriteLine("--connect needs host:port");
+            Console.Error.WriteLine("--connect needs host:port, udp://host:port or tcp://host:port");
             return 2;
         }
 
@@ -45,7 +45,7 @@ static class ReplicaStart
         string playerId = game.PlayerId ?? DefaultPlayerId();
         var records = new WorldRecords(db, WorldLevelData.Load(install));
         var mods = ModParityLocal.Of(install, db);
-        connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectTcp(host, port, playerId, records);
+        connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectSocket(address, playerId, records);
         if (connection is null) return 3;
 
         if (AwaitSeat(connection) is { } exit)
@@ -60,22 +60,22 @@ static class ReplicaStart
 
         PlaceScene(connection, world);
         Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {connection.Remote}, tick {connection.Latest!.Tick}");
-        ShareJoin(game, host, port);
+        ShareJoin(game, address);
         return null;
     }
 
     /// <summary>
-    /// Connects over TCP; null, with the reason printed, when the server cannot be reached.
+    /// Connects over UDP or TCP; null, with the reason printed, when the server cannot be reached.
     /// </summary>
-    static ReplicaConnection? ConnectTcp(string host, int port, string playerId, IWireRecords records)
+    static ReplicaConnection? ConnectSocket(TransportAddress address, string playerId, IWireRecords records)
     {
         try
         {
-            return new ReplicaConnection(host, port, playerId, records);
+            return new ReplicaConnection(address, playerId, records);
         }
-        catch (Exception e) when (e is System.Net.Sockets.SocketException or TimeoutException)
+        catch (Exception e) when (Transports.IsConnectFailure(e))
         {
-            Console.Error.WriteLine($"cannot connect to {host}:{port}: {e.Message}");
+            Console.Error.WriteLine($"cannot connect to {address}: {e.Message}");
             return null;
         }
     }
@@ -102,11 +102,11 @@ static class ReplicaStart
 
     /// <summary>
     /// Shows the friends what this player joined (Rich Presence <c>connect</c>, so their Join Game follows): the lobby or address that was given, else the
-    /// TCP address. A direct Steam id has no lobby to show.
+    /// address. A direct Steam id has no lobby to show.
     /// </summary>
-    static void ShareJoin(GameOptions game, string host, int port)
+    static void ShareJoin(GameOptions game, TransportAddress address)
     {
-        var target = game.Join ?? (SteamTransports.Wanted(game) || IsLocal(host) ? null : JoinTarget.ForAddress(host, port));
+        var target = game.Join ?? (SteamTransports.Wanted(game) || IsLocal(address.Host) ? null : JoinTarget.ForAddress(address.Host, address.Port));
         if (target is { } join) SteamSession.Current?.Share(join);
     }
 
@@ -124,18 +124,6 @@ static class ReplicaStart
         game.BootsToTitle = world.Screenshot is null;
         game.Connect = null;
         return null;
-    }
-
-    /// <summary>
-    /// Splits <paramref name="address"/> at its last colon.
-    /// </summary>
-    static bool TryParse(string address, out string host, out int port)
-    {
-        int colon = address.LastIndexOf(':');
-        host = colon > 0 ? address[..colon] : "";
-        port = 0;
-        host = host.Trim('[', ']');
-        return colon > 0 && int.TryParse(address[(colon + 1)..], out port) && port is > 0 and < 65536;
     }
 
     /// <summary>

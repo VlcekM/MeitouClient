@@ -48,11 +48,12 @@ sealed class ServerHubHost : IDisposable
     }
 
     /// <summary>
-    /// The listener of <c>--transport</c>: TCP on <paramref name="port"/>, or the Steam peer-to-peer one on that virtual port. Throws when Steam refuses.
+    /// The listener of <c>--transport</c>: UDP (the default) or TCP on <paramref name="port"/>, or the Steam peer-to-peer one on that virtual port. Throws when
+    /// Steam refuses.
     /// </summary>
     static IListener OpenListener(GameOptions options, int port)
     {
-        if (!SteamTransports.Wanted(options)) return new TcpServerListener(port);
+        if (!SteamTransports.Wanted(options)) return Transports.Listen(options.EffectiveTransport, port);
 
         return SteamTransports.Listen(port, out string? problem) ?? throw new InvalidOperationException($"--transport steam cannot listen: {problem}");
     }

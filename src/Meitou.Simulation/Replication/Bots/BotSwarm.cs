@@ -118,7 +118,8 @@ public sealed class BotSwarm : IDisposable
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"bots {seated} seated, {rejected} refused, {closed} closed of {links.Count}; {frames} frames ({frames / Math.Max(seconds, 1):0.0}/s), "
             + $"{kb / Math.Max(seconds, 1) / Math.Max(links.Count, 1):0.0} KB/s a bot, {applyMs / Math.Max(frames, 1):0.000} ms a frame to apply, "
-            + $"{links.Sum(l => l.FramesFailed)} failed, {_bots.Sum(b => b.Orders)} orders, {_bots.Sum(b => b.EventsSeen)} events");
+            + $"{links.Sum(l => l.FramesFailed)} failed, {_bots.Sum(b => b.Orders)} orders, {_bots.Sum(b => b.EventsSeen)} events, "
+            + $"worst frame gap {_bots.Select(b => b.TakeWorstFrameGapMs()).DefaultIfEmpty(0).Max():0} ms");
     }
 
     #endregion

@@ -2,6 +2,7 @@ using System.Globalization;
 using Meitou.Game.DevTools;
 using Meitou.Game.Scenarios;
 using Meitou.Join;
+using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Game.Host;
 
@@ -87,9 +88,15 @@ sealed class GameOptions
     /// </summary>
     public bool? RagdollProxy;
     /// <summary>
-    /// <c>--listen</c>: with <c>--server</c>, the TCP port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
+    /// <c>--listen</c>: with <c>--server</c>, the port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
     /// </summary>
     public int? Listen;
+    /// <summary>
+    /// The kind of socket link a hub listens on and a client connects over (docs/launch-options.md <c>--transport</c>): TCP for <c>tcp</c>, else UDP (the
+    /// default; <c>steam</c> has links of its own). A <c>--connect</c> address with a scheme names its own.
+    /// </summary>
+    public TransportKind EffectiveTransport =>
+        Transport == "tcp" ? TransportKind.Tcp : TransportKind.Udp;
     /// <summary>
     /// <c>--send-ticks</c>: with <c>--listen</c>, the ticks between the hub's sends (<see cref="Simulation.ServerScaling.SendTicks"/>); null: the default.
     /// </summary>
@@ -99,11 +106,11 @@ sealed class GameOptions
     /// </summary>
     public Simulation.Player.PlayerMode? PlayerMode;
     /// <summary>
-    /// <c>--connect</c>: the <c>host:port</c> of a replication hub to connect to.
+    /// <c>--connect</c>: the address of a replication hub to connect to: <c>host:port</c> (over <see cref="EffectiveTransport"/>), <c>udp://host:port</c> or <c>tcp://host:port</c>.
     /// </summary>
     public string? Connect;
     /// <summary>
-    /// <c>--transport</c>: the links the hub and the replica use, <c>tcp</c> (null: the default) or <c>steam</c> (peer-to-peer over Steam Datagram Relay,
+    /// <c>--transport</c>: the links the hub and the replica use, <c>udp</c> (null: the default), <c>tcp</c> or <c>steam</c> (peer-to-peer over Steam Datagram Relay,
     /// docs/replication.md "## Steam"); the value is kept as written and checked by <see cref="CheckTransport"/>.
     /// </summary>
     public string? Transport;
@@ -342,11 +349,11 @@ sealed class GameOptions
           --mods-cfg <file>          read the enabled mods from this file instead of data/mods.cfg (also MEITOU_MODS_CFG); the launcher still writes the real one
           --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
-          --listen <port>            with --server --no-gpu: accept replica clients on this TCP port (docs/replication.md "Transport and fan-out")
+          --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
-          --connect <host:port>      play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
-          --transport <tcp|steam>    the links of --listen and --connect: tcp (default) or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
+          --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
+          --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
           --no-steam-online          do not connect to the Steam client for multiplayer (lobbies, Rich Presence, Join Game, --transport steam)
           +connect <target>          join a game: lobby:<id> (a Steam lobby) or ip:<host:port>; also +connect_lobby <id> and a meitou://join/... link
           --player-id <id>           with --connect: the id the server knows you by (the same id gets the same seat again; default: your user name)
@@ -513,12 +520,13 @@ sealed class GameOptions
     }
 
     /// <summary>
-    /// The transports <c>--transport</c> names; <c>tcp</c> is the default.
+    /// The transports <c>--transport</c> names; <c>udp</c> is the default.
     /// </summary>
-    static readonly string[] TransportNames = ["tcp", Steamworks.SteamTransports.Name];
+    static readonly string[] TransportNames = ["udp", "tcp", Steamworks.SteamTransports.Name];
 
     /// <summary>
-    /// <c>--transport</c>: a known name, with <c>--listen</c> or <c>--connect</c> to use it on, and not with the bots (which connect over TCP).
+    /// <c>--transport</c>: a known name, with <c>--listen</c> or <c>--connect</c> to use it on, not contradicting the scheme of a <c>--connect</c> address, and not
+    /// <c>steam</c> with the bots (which connect over a socket).
     /// </summary>
     static void CheckTransport(GameOptions g)
     {
@@ -526,7 +534,8 @@ sealed class GameOptions
 
         if (!TransportNames.Contains(g.Transport)) throw new ArgumentException($"--transport must be {string.Join(" or ", TransportNames)}");
         if (g.Listen is null && g.Connect is null) throw new ArgumentException("--transport needs --listen <port> or --connect <address>");
-        if (g.Transport != "tcp" && g.Bots > 0) throw new ArgumentException("--bots connect over tcp: drop --transport");
+        if (g.Transport == Steamworks.SteamTransports.Name && g.Bots > 0) throw new ArgumentException("--bots connect over udp or tcp: drop --transport steam");
+        if (g.Connect is { } address && TransportConflicts(g.Transport, address)) throw new ArgumentException($"--transport {g.Transport} contradicts the scheme of --connect {address}");
     }
 
     /// <summary>
@@ -596,6 +605,13 @@ sealed class GameOptions
         index = i;
         return true;
     }
+
+    /// <summary>
+    /// Whether the <c>--connect</c> <paramref name="address"/> has a scheme other than the socket transport <paramref name="transport"/> (<c>udp</c> or
+    /// <c>tcp</c>; <c>steam</c> has none to contradict).
+    /// </summary>
+    static bool TransportConflicts(string transport, string address) =>
+        TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
 
     /// <summary>
     /// The mode of <c>--player-mode</c> <paramref name="value"/>.

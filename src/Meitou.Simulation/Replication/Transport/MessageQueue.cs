@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Threading.Channels;
 
 namespace Meitou.Simulation.Replication.Transport;
@@ -18,24 +17,19 @@ public sealed class MessageQueue(int maxBytes)
     readonly Channel<PooledMessage> _channel = Channel.CreateUnbounded<PooledMessage>(new() { SingleReader = false });
 
     /// <summary>
-    /// The bytes of the messages in the queue.
+    /// The bytes of the messages in the queue, and how long they have waited.
     /// </summary>
-    long _bytes;
-
-    /// <summary>
-    /// The stopwatch timestamp at which the queue last became non-empty or the reader last took a message.
-    /// </summary>
-    long _progress = Stopwatch.GetTimestamp();
+    readonly ByteBudget _budget = new(maxBytes);
 
     /// <summary>
     /// The bytes held now.
     /// </summary>
-    public int Bytes => (int)Volatile.Read(ref _bytes);
+    public int Bytes => _budget.Bytes;
 
     /// <summary>
     /// How long the queue has been non-empty without the reader taking a message; zero while it is empty.
     /// </summary>
-    public TimeSpan StalledFor => Bytes == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(Volatile.Read(ref _progress));
+    public TimeSpan StalledFor => _budget.StalledFor;
 
     /// <summary>
     /// Appends a copy of <paramref name="message"/>; false (nothing queued) when the queue is full or completed. An empty queue takes any size, so a
@@ -43,7 +37,7 @@ public sealed class MessageQueue(int maxBytes)
     /// </summary>
     public bool TryWrite(ReadOnlySpan<byte> message)
     {
-        if (!Fits(message.Length)) return false;
+        if (!_budget.Fits(message.Length)) return false;
 
         var copy = PooledMessage.Copy(message);
         if (TryAdopt(copy)) return true;
@@ -57,30 +51,17 @@ public sealed class MessageQueue(int maxBytes)
     /// </summary>
     public bool TryAdopt(PooledMessage message)
     {
-        if (!Fits(message.Length)) return false;
-
-        if (Bytes == 0) Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
-
-        Interlocked.Add(ref _bytes, message.Length);
+        if (!_budget.TryAdd(message.Length)) return false;
         if (_channel.Writer.TryWrite(message)) return true;
 
-        Interlocked.Add(ref _bytes, -message.Length);
+        _budget.Release(message.Length);
         return false;
     }
 
     /// <summary>
     /// Notes that the reader got something done (a socket write finished), so the queue is not stalled.
     /// </summary>
-    public void MarkProgress() => Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
-
-    /// <summary>
-    /// Whether a message of <paramref name="length"/> bytes is within the bound (an empty queue takes any).
-    /// </summary>
-    bool Fits(int length)
-    {
-        int held = Bytes;
-        return held == 0 || (long)held + length <= maxBytes;
-    }
+    public void MarkProgress() => _budget.MarkProgress();
 
     /// <summary>
     /// Takes the oldest message; false when there is none. The caller disposes it.
@@ -89,8 +70,7 @@ public sealed class MessageQueue(int maxBytes)
     {
         if (!_channel.Reader.TryRead(out message)) return false;
 
-        Interlocked.Add(ref _bytes, -message.Length);
-        Volatile.Write(ref _progress, Stopwatch.GetTimestamp());
+        _budget.Release(message.Length);
         return true;
     }
 

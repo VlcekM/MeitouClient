@@ -8,7 +8,7 @@ using Meitou.Simulation.Replication.Transport;
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// <c>--connect &lt;host:port&gt; --bots &lt;n&gt;</c> (docs/replication.md "Transport and fan-out", "Bots"): the process runs n bot clients against a hub
+/// <c>--connect &lt;address&gt; --bots &lt;n&gt;</c> (docs/replication.md "Transport and fan-out", "Bots"): the process runs n bot clients against a hub
 /// and no world, window or sound. They need the game data (the records a frame names), so the install and its mods are loaded.
 /// </summary>
 static class BotMode
@@ -24,9 +24,9 @@ static class BotMode
     /// </summary>
     public static int Run(GameInstall install, GameOptions options)
     {
-        if (!TryParse(options.Connect!, out string host, out int port))
+        if (!TransportAddress.TryParse(options.Connect!, options.EffectiveTransport, out var address))
         {
-            Console.Error.WriteLine("--connect needs host:port");
+            Console.Error.WriteLine("--connect needs host:port, udp://host:port or tcp://host:port");
             return 2;
         }
 
@@ -34,7 +34,7 @@ static class BotMode
         var db = new Modding.ModDataPhase(install).LoadData();
         Replica.ModParityLocal.Of(install, db);
         using var swarm = new BotSwarm(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
-        if (!Connect(swarm, options, host, port, new DatabaseRecords(db))) return 3;
+        if (!Connect(swarm, options, address, new DatabaseRecords(db))) return 3;
 
         using var cancel = new CancellationTokenSource();
         using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Stop(context, cancel));
@@ -45,37 +45,26 @@ static class BotMode
     }
 
     /// <summary>
-    /// Splits <paramref name="address"/> at its last colon.
-    /// </summary>
-    static bool TryParse(string address, out string host, out int port)
-    {
-        int colon = address.LastIndexOf(':');
-        host = colon > 0 ? address[..colon] : "";
-        port = 0;
-        return colon > 0 && int.TryParse(address[(colon + 1)..], out port) && port is > 0 and < 65536;
-    }
-
-    /// <summary>
     /// Connects <c>--bots</c> bots, one every <see cref="ConnectGap"/>; false when none connected.
     /// </summary>
-    static bool Connect(BotSwarm swarm, GameOptions options, string host, int port, IWireRecords records)
+    static bool Connect(BotSwarm swarm, GameOptions options, TransportAddress address, IWireRecords records)
     {
         for (int i = 0; i < options.Bots; i++)
         {
             try
             {
-                var connection = TcpConnection.ConnectAsync(host, port).GetAwaiter().GetResult();
+                var connection = Transports.ConnectAsync(address).GetAwaiter().GetResult();
                 swarm.Add(connection, $"bot-{i:D4}", records, options.BotOrderSeconds);
             }
-            catch (Exception e) when (e is System.Net.Sockets.SocketException or TimeoutException)
+            catch (Exception e) when (Transports.IsConnectFailure(e))
             {
-                Console.Error.WriteLine($"bot {i}: cannot connect to {host}:{port}: {e.Message}");
+                Console.Error.WriteLine($"bot {i}: cannot connect to {address}: {e.Message}");
             }
 
             Thread.Sleep(TimeSpan.FromSeconds(ConnectGap));
         }
 
-        Console.WriteLine($"bots      {swarm.Bots.Count} of {options.Bots} connected to {host}:{port}");
+        Console.WriteLine($"bots      {swarm.Bots.Count} of {options.Bots} connected to {address}");
         return swarm.Bots.Count > 0;
     }
 

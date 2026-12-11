@@ -530,7 +530,7 @@ needs a command, H host only, Q request/response. After the retype every use bel
 data load as for any game, but there is no `World`: no systems, population, saves or title screen. The seat is `--player-id <id>` (default
 `player-<user name>`; the same id takes the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
 
-- **`ReplicaConnection`**: TCP client over `ReplicaLink` (the hub's protocol; receive thread `Meitou.Replica`, keep-alive every 5 s). It applies frames
+- **`ReplicaConnection`**: client over `ReplicaLink` (UDP or TCP, `--transport`, "UDP transport") (the hub's protocol; receive thread `Meitou.Replica`, keep-alive every 5 s). It applies frames
   with `ReplicaAssembler` and publishes the newest pair `ReplicaFrame` (previous, current, epoch, arrival time, smoothed interval) whole; the process
   epoch changes only with a new world (a new wire epoch at the same tick is a paused world published again). `ReplicaStart` connects before the scene
   loads (waits up to 60 s, names a reject reason) and places the camera on the leader of the seat's active squad; `ReplicaSession` does so again, keeping the heading, pitch and distance, when a frame of another epoch comes (the server loaded a game or
@@ -816,8 +816,8 @@ replica's composition fails the second.
 
 **Transport** (`IConnection`, `IListener`): a link carries whole messages (at most 8 MiB), reliable and in order, and never blocks a caller: `TrySend` copies the message into a queue
 bounded by bytes (`false` when the link is closed or the queue is full), `TryReceive` takes the oldest. `QueuedBytes` and `StalledFor` (how long queued bytes have waited with none taken)
-tell a backed-up peer. An empty queue takes any single message, so one larger than the bound can pass. Two implementations: `LoopbackConnection` (in process, two bounded queues, no threads)
-and `TcpConnection` / `TcpServerListener` (BCL sockets, Nagle off, IPv4 and IPv6; each message is a 4-byte little-endian length and its bytes; a reader task and a writer task per link; the writer
+tell a backed-up peer. An empty queue takes any single message, so one larger than the bound can pass. Three implementations: `LoopbackConnection` (in process, two bounded queues, no threads),
+`UdpConnection` / `UdpServerListener` ("UDP transport") and `TcpConnection` / `TcpServerListener` (BCL sockets, Nagle off, IPv4 and IPv6; each message is a 4-byte little-endian length and its bytes; a reader task and a writer task per link; the writer
 joins the queued messages into one socket write; a reader whose inbound queue is over `MaxInboundBytes` stops reading, so TCP's own flow control slows the sender; a closing link writes what it
 holds within `CloseGrace`, then drops the socket). **Verified** (an ad hoc run over loopback TCP): a peer that never reads gets 44 of 200 64 KiB messages queued (the 1 MiB bound), the rest
 refused, `StalledFor` grows, and once it reads the queue drains with the byte counts matching; a peer that closes is seen as closed; the loopback queue refuses past its bound.
@@ -892,6 +892,61 @@ one line every 10 s with the world's tick time.
 **Bots** (`BotClient`, `BotSwarm`; `--connect <host:port> --bots <n>`): n links in one process, no world; each decodes frames with `ReplicaAssembler`, looks at its first character (an interest message
 when it moved over 400 units), asks for the sounds, blood, sparks, floaters and notices streams (a seat interest message) once seated and counts the events it decodes (`EventsSeen`), and every few seconds (`--bot-order`, default 6) selects its characters and orders them to a random place 80 to 500 units from the first. Player ids are `bot-0000`
 and on, so a restarted run takes the same seats again. A bot needs the game data (the records frames name), so the install and its mods load.
+
+## UDP transport
+
+**Engine** (LiteNetLib 2.1.5, MIT, [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)). Code: `Replication/Transport` (`UdpConnection`, `UdpServerListener`, `UdpHost`, `UdpOptions`, `ByteBudget`, `Transports`). The default
+link of `--listen` and `--connect`; `--transport tcp` keeps the TCP one ([launch options](launch-options.md)). A server listens on one kind; `Transports.Listen` and `Transports.ConnectAsync` map a
+`TransportKind` (`Udp`, `Tcp`) to the links, and `TransportAddress.TryParse` reads `host:port` (the `--transport` kind), `udp://host:port` and `tcp://host:port`.
+
+**Channel.** Every message (hello, frames, commands, interest, queries, replies, keep-alives) is one send on channel 0, `DeliveryMethod.ReliableOrdered`, so the delta scheme of "Zone chunks and overlays" gets what
+it assumes: no message lost, none repeated, in the order sent. The library cuts a message larger than the path's MTU into fragments and joins them (up to 8 MiB: `MaxFragmentsCount` is set from the smallest
+MTU); small messages sent together share a datagram. A message that arrives on another channel or method is ignored. The reliable window is 64 datagrams (a constant of the library), so a link carries at
+most about 64 x MTU per round trip plus `UpdateInterval` (**Observed**: 7.5 MB/s on loopback); a client's steady 20 KB/s is far under it.
+
+**Bounds.** `TrySend` hands the message to the library at once and counts its bytes in a `ByteBudget`; the library's delivery event (the peer acknowledged the message) releases them. `QueuedBytes` is so what was sent and not yet
+acknowledged, bounded by `MaxOutboundBytes` (1 MiB; an empty budget takes any single message); the hub's back-pressure (`MaxQueuedBytes`, drop to resync) reads it as it reads TCP's queue. A client that stops
+acknowledging for `DisconnectTimeout` (10 s) is disconnected before its queue reaches `MaxQueuedBytes` at a steady 20 KB/s (the TCP link waits for the hub's `StallTimeout`, 20 s). `StalledFor` is the time since the last
+acknowledgement while bytes are held, `BytesSent` the acknowledged bytes. UDP has no flow control to slow the peer, so a connection whose received messages wait over `MaxInboundBytes` (16 MiB) or that gets one over 8 MiB
+closes. `ByteBudget` is also the count of `MessageQueue` (the TCP and loopback queues).
+
+**Lifecycle.** A request carries the key `Meitou.Replication` (another program is refused) and is refused over `MaxConnections` (256). `UdpConnection.ConnectAsync` tries for `ConnectTimeout` (5 s) and throws
+`TimeoutException` (no answer), `IOException` (refused) or `SocketException` (unknown name); `Transports.IsConnectFailure` names these. The library pings every `PingInterval` (1 s) and drops a peer silent for
+`DisconnectTimeout` (10 s): `CloseReason` "timed out" (the hub's own `IdleTimeout`, 60 s, counts messages, and the replica's keep-alive every 5 s feeds it). `Close(reason)` stops sends, waits up to `CloseGrace` (2 s)
+for what is queued to be acknowledged (a `Reject` reaches its client), then disconnects with the reason (64 characters at most), which the other end's `CloseReason` is. A client's manager runs 0.7 s past
+the end of its link, so a lost disconnect datagram is repeated. MTU: a link starts at 1024 bytes and probes up to 1432 (`MtuDiscovery`). Each manager has the library's receive thread and logic thread
+(`UpdateInterval` 10 ms); events are raised on them, and the handlers only use thread-safe state. A listener is one manager on one port for IPv4 and IPv6. Datagrams not acknowledged within
+`ResendRttMultiplier` (1.0, the library's own 2.1) round trips after 25 ms are sent again.
+
+**Reconnect.** The hub does not know the link: a hello with a player id that holds a seat takes the seat and closes the other connection on it, as for TCP. A client that vanished without a disconnect
+datagram (killed, cable pulled) is dropped by the timeout after 10 s, its seat stays `Away`, and a reconnect, from a new port, takes the seat.
+
+**Verified.** `UdpTransportTests` (two endpoints on 127.0.0.1, ephemeral port): a hello, 40 commands, frames of 60 B to 600 KB (1431, 1432, 1433 and 5000 B among them, across the MTU) arrive whole and in order both ways; a
+client that sends a message and closes is seen closed by the server with its reason after the message; a server that closes is seen closed by the client with its reason; through a `ReplicationHub` on a UDP
+listener over the synthetic server world, a client that dropped and said hello again as the same id gets the seat it had and another id gets another. Breaking the code made it fail: a received message cut short,
+the close without waiting for acknowledgement, the close reason left out. **Verified** (ad hoc test over a hub on a UDP listener with mod parity on): a hello with a wrong mods hash is answered with the server's `ModManifest` (about 40 KB, many datagrams) and then the `Reject`, both read by the client in
+that order before the link closes. **Verified** (ad hoc, two processes over loopback): a sender of 64 KiB messages to a client process stopped for 6 s (`SIGSTOP`) is
+refused at 1 MiB queued while `StalledFor` grows to 5.1 s, and after `SIGCONT` it drains and carries on (the receiver's count of messages resumes). **Verified** (server and 20 bots in a network namespace,
+`netem rate 3000kbit` on the loopback device, below the 420 KB/s the clients take, for 45 s): the hub's queue limit dropped 8487 sends and restarted the streams (`dropped` in its log line), all 20 clients stayed connected with 0
+failed frames, and the hub's rate returned to 380 to 450 KB/s after the cap was lifted. A harder cap (2400 kbit, a 100000 packet queue) delayed acknowledgements past `DisconnectTimeout` and the hub timed the clients out.
+
+**Observed** (2026-12-11, Release build, `--server --no-gpu --low-end --texture-quality 4 --listen --player-mode clans` on the mid-game fixture save and `--connect --bots 20` on the same machine, other games running
+on it, so figures vary by about 15%): per client the hub counts 19 to 23 KB/s over either link; the bots apply 288 frames/s over UDP and 256 over TCP (of 300) with none failed; the worst gap between two frames of a bot, a
+median over 5 s windows of the worst of 20, is 136 ms over UDP and 167 ms over TCP (the frame interval is 66 ms and a bot looks every 33 ms). The library's two threads took 0.4% and 0.4% of a core for 20 clients on the server and 2.7% for the 20 managers of the bot process (30 s; TCP's socket work runs on the thread pool with the
+encode, so it cannot be told apart, and the whole server process varied between 101% and 184% of a core from run to run with other games on the machine). The server's
+manager counted 424 KB/s sent in 390 datagrams/s (1.1 KB each) and 4.3 KB/s received in 345 datagrams/s (acknowledgements): the datagrams' own overhead is within the spread of the hub's message figure. With
+`tc netem` on the loopback device inside an unprivileged user and network namespace (`unshare -rn`; the same server and bots, delay each way), the same figure of the gap is:
+
+| netem | UDP | TCP |
+| --- | --- | --- |
+| none | 136 ms | 167 ms |
+| delay 20 ms, jitter 3 ms | 133 ms | 168 ms |
+| delay 50 ms, jitter 5 ms, loss 1% | 262 ms | 332 ms |
+| delay 50 ms, jitter 5 ms, loss 5% | 792 ms | 532 ms |
+
+Every run kept 256 to 297 frames/s with no failed frame, no closed link and no dropped send. A lost datagram holds back the ordered stream until it is sent again; with the library's own 2.1 round trips the
+1% and 5% rows were 767 and 1326 ms (1.3: 529 and 1064 ms; 1.0 in two runs: 262 to 427 and 792 to 827 ms), hence the default of 1.0. A killed bot process (`kill -9`, no disconnect datagram): the hub's next log line, 19 s later, showed 0 clients (the 10 s timeout plus the log's 10 s step), and the 20 bots started again took the
+20 seats they had.
 
 ## Ragdolls on a replica
 

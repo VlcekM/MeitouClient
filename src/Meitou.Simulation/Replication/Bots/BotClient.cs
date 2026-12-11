@@ -91,6 +91,16 @@ public sealed class BotClient : IDisposable
     bool _askedForEvents;
 
     /// <summary>
+    /// The stopwatch timestamp the last frame was applied at (0 before the first).
+    /// </summary>
+    long _lastFrameAt;
+
+    /// <summary>
+    /// The longest stopwatch time between two applied frames since <see cref="TakeWorstFrameGapMs"/> last ran.
+    /// </summary>
+    long _worstGap;
+
+    /// <summary>
     /// A bot on <paramref name="connection"/> for the player <paramref name="playerId"/>; <paramref name="seed"/> makes its choices,
     /// <paramref name="orderEvery"/> is the mean seconds between its orders.
     /// </summary>
@@ -117,6 +127,11 @@ public sealed class BotClient : IDisposable
     /// World events received.
     /// </summary>
     public long EventsSeen { get; private set; }
+
+    /// <summary>
+    /// The longest time in milliseconds between two applied frames since the last call (a stall on the link shows here), and starts the next period.
+    /// </summary>
+    public double TakeWorstFrameGapMs() => Stopwatch.GetElapsedTime(0, Interlocked.Exchange(ref _worstGap, 0)).TotalMilliseconds;
 
     /// <summary>
     /// Leaves the server.
@@ -156,10 +171,22 @@ public sealed class BotClient : IDisposable
     }
 
     /// <summary>
+    /// Notes the time since the last applied frame when it is the longest of the period.
+    /// </summary>
+    void NoteFrameGap()
+    {
+        long now = Stopwatch.GetTimestamp();
+        long gap = _lastFrameAt == 0 ? 0 : now - _lastFrameAt;
+        _lastFrameAt = now;
+        if (gap > Volatile.Read(ref _worstGap)) Volatile.Write(ref _worstGap, gap);
+    }
+
+    /// <summary>
     /// Counts the events of a frame's segments.
     /// </summary>
     void CountEvents(WorldSnapshot snapshot, long tick, int epoch, IReadOnlyList<ReadOnlyMemory<byte>> events)
     {
+        NoteFrameGap();
         foreach (var segment in events) EventsSeen += _decoder.Decode(segment).Count;
     }
 
