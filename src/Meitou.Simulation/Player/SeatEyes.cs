@@ -44,13 +44,15 @@ sealed class SeatEyes
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> is within a seat's near radius of its view: where that seat's client draws characters.
+    /// Whether <paramref name="at"/> is within a seat's near radius of its view (its gigantic one for a <paramref name="gigantic"/> race): where that
+    /// seat's client draws such a character.
     /// </summary>
-    internal bool Sees(Vector3 at)
+    internal bool Sees(Vector3 at, bool gigantic)
     {
         foreach (var view in _views)
         {
-            if (Vector3.DistanceSquared(at, view.At) <= view.Near * view.Near) return true;
+            float reach = gigantic ? view.Gigantic : view.Near;
+            if (Vector3.DistanceSquared(at, view.At) <= reach * reach) return true;
         }
 
         return false;

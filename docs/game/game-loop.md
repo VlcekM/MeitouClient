@@ -123,8 +123,9 @@ planes is under its largest possible move. The pass has no platoon test. Immune 
 
 A turn also runs the character's sight pass on one sensed character ([dialogue](dialogue.md#ambient-conversations)). Meitou: one in-view test,
 `MedicalClock.InView` (the immunity is `MedicalClock.Immune`, the campaign test `MissionFormation.LeadsCampaign`; a character's zone is loaded
-while it is not dormant and, for the immunity, inside the zone's box trimmed on its unloaded sides, `PopulationSystem.OutOfZone`; the gigantic race
-and the camera tests beyond the frustum are not modelled), for both flags: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
+while it is not dormant and, for the immunity, inside the zone's box trimmed on its unloaded sides, `PopulationSystem.OutOfZone`; a gigantic race
+skips the range test and is in view in the frustum up to the drawn camera's far plane, `CameraViewCommand.FarClip`; the camera tests beyond the frustum are
+not modelled), for both flags: `MedicalTimeBudget`, [character-stats](character-stats.md#time).
 
 ### Update time off screen
 
@@ -146,7 +147,7 @@ and the camera tests beyond the frustum are not modelled), for both flags: `Medi
   bridge, live client): the rig's camera, its pivot on the terrain about 220 below the deck, left the player's character outside its frustum while
   it was drawn mid-screen, so it ran at twice its speed.
 - Meitou on a server (**Engine**): a place within a remote seat's near radius of its view (`PlayerSeat.ViewPosition` and `Reach`, read once a tick:
-  `SeatEyes`, the far cadence's views) is in view too (`MedicalClock.CameraSees`): the seats' clients send the world no camera, and `World.View` is
+  `SeatEyes`, the far cadence's views; a gigantic race within the seat's gigantic radius) is in view too (`MedicalClock.CameraSees`): the seats' clients send the world no camera, and `World.View` is
   the server's own (`--no-gpu` sends it every frame), which no player looks through. **Observed** (multiplayer playtest, 2026-12-11): some NPCs
   walked at about twice their speed on the joiners' screens.
 

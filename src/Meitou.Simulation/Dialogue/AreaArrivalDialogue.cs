@@ -74,7 +74,7 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
             if (!DialogueSystem.Awake(table, s) || !c.CarriedBy.IsNone || c.InSomething != Locks.HeldState.None
                 || SquadRegistry.IsAnimal(c) || c.InCombat) continue;
             if (SensesEnemy(world, s, c)) return false;
-            if (data.TownAt(table.Next[s].Position) >= 0 || !OnScreen(world, table.Next[s].Position)) continue;
+            if (data.TownAt(table.Next[s].Position) >= 0 || !OnScreen(world, table.Next[s].Position, c)) continue;
             candidates.Add(id);
         }
 
@@ -136,5 +136,5 @@ sealed class AreaArrivalDialogue(DialogueSystem system, PopulationData data, Dia
     /// player character has); a world with no camera at all (headless) passes everyone. Without it a member travelling alone far from its squad
     /// banters with a mate out of sight and seems to talk to itself (#430).
     /// </summary>
-    static bool OnScreen(World world, Vector3 at) => MedicalClock.CameraSees(world, at) ?? true;
+    static bool OnScreen(World world, Vector3 at, CharacterCold c) => MedicalClock.CameraSees(world, at, c.Race is { Gigantic: true }) ?? true;
 }

@@ -82,7 +82,7 @@ sealed class CameraSync(GameHost host)
         if (host.Battle.IsBattle || host.Duel.IsDuel) return;
         var (fieldOfView, aspect) = host.Camera.CullCone(ViewAspect);
         host.Session.Enqueue(new CameraViewCommand(host.Camera.Eye, host.Camera.Forward, fieldOfView, aspect,
-            NpcRange) { Tick = host.Session.CommandTick });
+            NpcRange) { Tick = host.Session.CommandTick, FarClip = host.Camera.ViewDistance });
     }
 
     /// <summary>
