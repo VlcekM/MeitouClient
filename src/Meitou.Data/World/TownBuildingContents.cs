@@ -140,16 +140,16 @@ sealed class TownBuildingContents
             var (at, rotation) = BuildingLayouts.Place(resolved.Position, b.Rotation, item);
             var function = item.Building.GetBool("is node") || IsBed(db, item.Building, beds) ? null : FunctionOf(db, item.Building, functions);
             string id = $"{b.Key}/{index}";
-            bool picked = LaySpot(db, item, id, at, rotation, beds, function, ref seats);
-
             int floor = Math.Clamp(item.Floor, bottom, top);
+            bool picked = LaySpot(db, item, id, at, rotation, floor, beds, function, ref seats);
+
             LayoutBuildings.Add(new TownLayoutBuilding(id, item.Building.StringId, Outdoors: false, at, rotation)
                 { Floor = floor, InteriorOnly = !item.Outside });
             int kind = function?.GetInt("function") ?? -1;
             if (kind == CorpseDisposalFunction) Disposals.Add(new TownDisposal(id, item.Building.StringId, at));
 
             if (kind is TableFunction or CorpseDisposalFunction or RefineryFunction) Tables.Add(at);
-            else picked |= AddFixture(db, functions, item, id, at, rotation);
+            else picked |= AddFixture(db, functions, item, id, at, rotation, floor);
 
             if (!picked) Pieces.Add(new TownPiece(id, item.Building.StringId, at, rotation, floor, item.Outside));
             index++;
@@ -162,8 +162,8 @@ sealed class TownBuildingContents
     /// One layout object as a bed or node spot, a chair, or other furniture (<see cref="Furniture"/>); returns whether it stays out of
     /// <see cref="Pieces"/>: a bed or a seat, which have picks of their own, or a node, which has no shape to click; not a dummy or workstation.
     /// </summary>
-    bool LaySpot(GameDatabase db, LayoutItem item, string id, Vector3 at, Quaternion rotation, Dictionary<string, bool> beds, GameRecord? function,
-        ref List<(int Spot, int Flags)>? seats)
+    bool LaySpot(GameDatabase db, LayoutItem item, string id, Vector3 at, Quaternion rotation, int floor, Dictionary<string, bool> beds,
+        GameRecord? function, ref List<(int Spot, int Flags)>? seats)
     {
         bool node = item.Building.GetBool("is node");
         HomeSpotKind? kind = node ? NodeKind(item.Building) : IsBed(db, item.Building, beds) ? HomeSpotKind.Bed : null;
@@ -177,6 +177,7 @@ sealed class TownBuildingContents
                 Record = k == HomeSpotKind.Bed ? item.Building.StringId : null,
                 Marker = k == HomeSpotKind.Bed ? WorldObjectLayout.PositionMarker(db, item.Building, at, rotation) : null,
                 Rotation = k == HomeSpotKind.Bed ? rotation : null,
+                Floor = floor,
             });
             return true;
         }
@@ -232,7 +233,8 @@ sealed class TownBuildingContents
     /// A cage, a lockable object or a container with an inventory of the interior layout (<see cref="TownFixture"/>); nothing for anything else.
     /// Returns whether a pick of its own selects it: a cage or a container, not a lock alone.
     /// </summary>
-    bool AddFixture(GameDatabase db, Dictionary<string, GameRecord?> functions, LayoutItem item, string id, Vector3 at, Quaternion rotation)
+    bool AddFixture(GameDatabase db, Dictionary<string, GameRecord?> functions, LayoutItem item, string id, Vector3 at, Quaternion rotation,
+        int floor)
     {
         var itemFn = FunctionOf(db, item.Building, functions)?.GetInt("function");
         if (itemFn != CageFunction && !item.Building.GetBool("has lock") && !item.Building.GetBool("has inventory")) return false;
@@ -242,6 +244,7 @@ sealed class TownBuildingContents
             Function = itemFn ?? -1,
             StorageWidth = storageWidth,
             StorageHeight = storageHeight,
+            Floor = floor,
         });
         return itemFn == CageFunction || item.Building.GetBool("has inventory");
     }

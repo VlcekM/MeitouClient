@@ -442,13 +442,11 @@ public sealed class SightMap
         var at = prev[s].Position;
         if (c?.InWhat is { } held && world.Fixtures.Find(held) is { } fixture)
         {
+            // In a bed or cage: in its building, on its floor (docs/formats/collision.md "Floor number").
             _place[s] = _roomOf.GetValueOrDefault(fixture.Building, -1);
             _onTop[s] = false;
-            if (_place[s] != was)
-            {
-                _floorOf[s] = UnsetFloor;
-                _probed[s] = default;
-            }
+            _floorOf[s] = FloorOfFixture(fixture);
+            if (_place[s] != was) _probed[s] = default;
         }
         else if (RoomAt(at) is var r and >= 0)
         {
@@ -855,6 +853,14 @@ public sealed class SightMap
     /// with no slot): its floor there, on top of the building too; 0 outdoors.
     /// </summary>
     public int FloorAt(Vector3 at) => RoomAt(at) is var room and >= 0 ? _rooms[room].Volume.FloorAt(at) : 0;
+
+    /// <summary>
+    /// The floor of a bed's, cage's or other fixture's object in its building (its <c>getFloor</c>): the floor it stores there
+    /// (<see cref="Locks.Fixture.Floor"/>), else the one at its position (<see cref="FloorAt(string, Vector3)"/>). The one way to ask a fixture's
+    /// floor; never work it out from its position by hand.
+    /// </summary>
+    public int FloorOfFixture(Locks.Fixture fixture) =>
+        fixture.Floor is { } stored && stored.Building == fixture.Building ? stored.Floor : FloorAt(fixture.Building, fixture.Position);
 
     /// <summary>
     /// The floor of <paramref name="building"/> at <paramref name="at"/> (an object's <c>getFloor</c>); 0 for a building the map does not hold.

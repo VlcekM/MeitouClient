@@ -449,7 +449,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var rot = move.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
         site.Relocate(move.Position, rot, move.Floor, move.Parent, move.Outside);
         if (world.Machines.Find(site.Id) is { } machine) machine.MoveTo(move.Position);
-        world.Fixtures.RelocateBuilding(site.Id, move.Position, rot);
+        world.Fixtures.RelocateBuilding(site);
         world.Buildings.Changed();
     }
 

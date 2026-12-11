@@ -147,7 +147,7 @@ sealed partial class InteriorView(GameHost host)
     /// Every frame: each non-destroyed building that holds a player character (its indoor hull contains the character) is put in the interior view at
     /// the viewed floor; one left within the last 10 s of game time stays in it with every floor shown; every other building shows its outside. Game:
     /// the player interface's per-frame interior driver over the player's characters. Then the characters in those buildings above their shown floor
-    /// are marked to be left out of the draw list.
+    /// are marked to be left out of the draw list (<see cref="CharacterAboveViewed"/>).
     /// </summary>
     internal void UpdateInteriorView()
     {
@@ -182,7 +182,7 @@ sealed partial class InteriorView(GameHost host)
         host.Session.Camera.BasementFloors ??= CameraBasementFloor;
         host.Session.Camera.Features ??= CameraFeature;
         foreach (var c in characters)
-            if (FloorAboveViewed(host.Characters.TrackedPosition(c), null)) HiddenIndoors.Add(c.Id);
+            if (CharacterAboveViewed(c)) HiddenIndoors.Add(c.Id);
         if (host.ActiveObjects is { } drawn) HideInArriving(drawn, characters);
         host.GroundItemSync.UpdateGroundVisibility();
     }
@@ -383,6 +383,31 @@ sealed partial class InteriorView(GameHost host)
     internal bool AboveViewedFloor(System.Numerics.Vector3 at) => FloorAboveViewed(at, null);
 
     /// <summary>
+    /// Whether a character is above the shown floor of a building in the view: one held in a bed or cage that stores its floor is on that floor
+    /// and hidden with it (the original gives it that building's floor, docs/formats/collision.md "Floor number"; a sleeper's body can lie past
+    /// the edge of its bed's floor, over a lower one, #2305), any other by the floor under it (<see cref="AboveViewedFloor"/>).
+    /// </summary>
+    bool CharacterAboveViewed(CharacterSnapshot c)
+    {
+        var at = host.Characters.TrackedPosition(c);
+        if (c.HeldFloor is not { } held) return AboveViewedFloor(at);
+
+        return HeldAboveViewed(held) || Carriers.Hides(at);
+    }
+
+    /// <summary>
+    /// Whether a bed's or cage's stored floor is above the floor its building shows, as the renderer hides the object itself (a layout object by
+    /// its layout floor, a player's piece by its site's, <c>WorldObjectRenderer.AboveParentFloor</c>); false while that building is not in the view
+    /// or shows every floor.
+    /// </summary>
+    bool HeldAboveViewed(Simulation.Locks.FixtureFloor held)
+    {
+        foreach (var (key, shown) in InteriorFloors)
+            if (Rendering.Objects.InteriorIndex.IsKeyOf(key, held.Building)) return shown < FloorSurfaces.AllFloors && held.Floor > shown;
+        return false;
+    }
+
+    /// <summary>
     /// <see cref="AboveViewedFloor"/> for an object on <paramref name="floor"/> when it is known (a player building placed in another stores it, as
     /// the game tests it), else on the floor of where it stands.
     /// </summary>
@@ -501,7 +526,7 @@ sealed partial class InteriorView(GameHost host)
     /// <summary>
     /// While the camera follows a character: a new follow sets the viewed floor to the character's floor, and so does a change of that floor later; a
     /// PageUp / PageDown in between stays until then (game: FUN_1407f5400 and the per-frame FUN_140801630). Outside a building a character is on
-    /// floor 0.
+    /// floor 0; in a bed or cage that stores its floor, on that one (as <see cref="CharacterAboveViewed"/>).
     /// </summary>
     void FollowFloor(Rendering.Objects.IObjectSpace objects)
     {
@@ -512,7 +537,9 @@ sealed partial class InteriorView(GameHost host)
             return;
         }
         var at = host.Characters.DrawnPosition(c);
-        int floor = objects.InteriorAt(at, InsideMargin) is { } building ? building.FloorAt(at) : 0;
+        int floor = c.HeldFloor is { } held
+            ? held.Floor
+            : objects.InteriorAt(at, InsideMargin) is { } building ? building.FloorAt(at) : 0;
         if (_floorFollow != id || floor != _followedFloor) ViewedFloor = floor;
         (_floorFollow, _followedFloor) = (id, floor);
     }

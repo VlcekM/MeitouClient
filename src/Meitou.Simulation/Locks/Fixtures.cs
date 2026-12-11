@@ -279,6 +279,13 @@ public sealed class LockState
 }
 
 /// <summary>
+/// The floor a fixture's object stands on as the building numbering its floors gives it: an interior layout object's layout floor in its house
+/// (<paramref name="Building"/> the house's key), a player's piece placed in or on a building its site's floor there (<paramref name="Building"/>
+/// the site's parent).
+/// </summary>
+public readonly record struct FixtureFloor(string Building, int Floor);
+
+/// <summary>
 /// A door, lockable container, cage or bed of a placed building, in the world's <see cref="FixtureRegistry"/>. <see cref="Id"/>: the building's
 /// instance id for its own lock (a placed cage or safe), <c>&lt;instance&gt;#&lt;i&gt;</c> for its door i, the
 /// <see cref="Meitou.Data.World.TownFixture.Id"/> for an interior cage or container, and <c>&lt;instance&gt;@bed&lt;k&gt;</c> for its k-th bed
@@ -309,6 +316,12 @@ public sealed class Fixture
     /// the save name.
     /// </summary>
     public required string Building { get; init; }
+    /// <summary>
+    /// The floor its object stands on when the object stores one (<see cref="FixtureFloor"/>), the one the interior view hides it by; null when its
+    /// floor is that of the surface under it (a camp's piece, a player's piece outside any building, a building's own lock or bed). A character in
+    /// a bed or cage is on it (docs/formats/collision.md "Floor number"). Derived from the level data or the site, so not saved or hashed.
+    /// </summary>
+    public FixtureFloor? Floor { get; internal set; }
     /// <summary>
     /// What kind of fixture it is.
     /// </summary>
