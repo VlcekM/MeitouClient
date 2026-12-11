@@ -330,7 +330,7 @@ public sealed class ItemInstance
     public bool Death { get; set; }
     /// <summary>
     /// The original's <c>Item::isUnique</c> (the save's <c>unique</c>), set on a town's artifacts (docs/game/economy.md "Artifacts"): a shop's fills
-    /// and restocks leave it in place. It stacks only with other unique items (engine choice).
+    /// and restocks leave it in place. It joins ordinary units' stacks, the stack keeping its own flag (<see cref="Inventory.SameStack"/>).
     /// </summary>
     public bool Unique { get; set; }
     /// <summary>

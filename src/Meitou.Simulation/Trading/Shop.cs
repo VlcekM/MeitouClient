@@ -323,10 +323,21 @@ public static class ShopFiller
         var ordered = fill.Units
             .OrderByDescending(u => market.UnitPrice(u, false, shop.Terms, shop.Terms.Faction))
             .ThenBy(u => u.Record, StringComparer.Ordinal);
-        foreach (var item in ordered) shop.Stock.Add(item);
+        long value = 0;
+        foreach (var item in ordered) value += Stock(shop, item, market);
 
-        long value = shop.Stock.All().Where(i => !i.Unique).Sum(i => market.StackPrice(i, false, shop.Terms, shop.Terms.Faction));
         return Purse(fill, value);
+    }
+
+    /// <summary>
+    /// Adds a fill's <paramref name="item"/> to <paramref name="shop"/>'s stock and returns the value of the units it took (what it did not take is
+    /// destroyed). Counted as placed, not from the stock afterwards: units may top up a kept unique stack.
+    /// </summary>
+    static long Stock(Shop shop, ItemInstance item, Market market)
+    {
+        var piece = item.WithQuantity(item.Quantity);
+        int placed = shop.Stock.Add(item) ? piece.Quantity : piece.Quantity - item.Quantity;
+        return placed > 0 ? market.StackPrice(piece.WithQuantity(placed), false, shop.Terms, shop.Terms.Faction) : 0;
     }
 
     /// <summary>
