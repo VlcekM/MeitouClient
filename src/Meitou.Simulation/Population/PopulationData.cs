@@ -1059,10 +1059,11 @@ public sealed class PopulationSettings
     public int RoamCheckTicks { get; init; } = 60;
 
     /// <summary>
-    /// Share of a faction's <c>roaming population</c> a town's roaming pool may hold (0.7 is the nests' floor, 6.3; for towns the cap
-    /// is <b>Unknown</b>).
+    /// Share of a faction's <c>roaming population</c> a loaded town's roaming pool may hold, made from its <c>roaming squads</c> over time. 0, the
+    /// original's: only nests call the pool spawner, a town never does (docs/game/factions-squads-towns.md "Off-screen world", Pool growth). A
+    /// positive share is an engine extension that lets every loaded town with such a list draw its squads (0.7 is the nests' floor).
     /// </summary>
-    public float RoamingShare { get; init; } = 0.7f;
+    public float RoamingShare { get; init; }
 
     /// <summary>
     /// The <c>Global population multiplier</c> setting.

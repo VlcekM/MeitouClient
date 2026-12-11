@@ -358,9 +358,9 @@ public sealed class StoredSquad
     /// </summary>
     public Trading.Shop? Shop { get; set; }
     /// <summary>
-    /// The squad's <see cref="Squad.NextHomeFillTick"/>, so an emptied home is not refilled when it comes back.
+    /// The squad's <see cref="Squad.HomeFilled"/>, so a squad that left the world before its home fill still gets it when it comes back.
     /// </summary>
-    public long NextHomeFillTick { get; set; }
+    public bool HomeFilled { get; set; }
     /// <summary>
     /// The AI package it ran (saved as <c>currentPackage</c>; null: none).
     /// </summary>

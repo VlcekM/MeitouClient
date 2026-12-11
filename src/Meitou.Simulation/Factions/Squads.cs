@@ -162,10 +162,10 @@ public sealed class Squad
     /// </summary>
     public Trading.Shop? Shop { get; set; }
     /// <summary>
-    /// When a squad that is no trader but has <c>vendors</c> next fills its home's containers (<see cref="Trading.TradeSystem"/>). Not hashed and not
-    /// saved: the containers are.
+    /// Whether a squad that is no trader but has <c>vendors</c> has filled its home's containers (<see cref="Trading.TradeSystem"/>): once, when the
+    /// squad is made or remade, never on a timer. Not hashed and not saved: a squad a save gives back has it set (<c>SavedPopulation</c>).
     /// </summary>
-    public long NextHomeFillTick { get; set; }
+    public bool HomeFilled { get; set; }
     /// <summary>
     /// The squad moved out of a house the player bought and was given no other (<see cref="Ai.AiSystem.Evict"/>): a save writes its platoon not
     /// persistent, as the original's purchase leaves one (docs/formats/save.md "NPC platoons"). Not saved or hashed: only the save writer reads it.
@@ -174,7 +174,7 @@ public sealed class Squad
     /// <summary>
     /// Whether a player character is in or on the squad's home building, or left it within <see cref="World.InteriorKeepOpenSeconds"/>: the original
     /// holds the building's interior parts (<c>BuildingInterior +0x10</c>) for that time (<c>FUN_1407f7230</c>, <c>FUN_14054a790</c>,
-    /// <c>FUN_14054b690</c>), and no restock fills the home meanwhile (<see cref="Trading.TradeSystem"/>, docs/game/economy.md "Building shops"). Not
+    /// <c>FUN_14054b690</c>), and no building shop restocks meanwhile (<see cref="Trading.TradeSystem"/>, docs/game/economy.md "Building shops"). Not
     /// saved, as the original's parts are not; hashed while set.
     /// </summary>
     public bool HomeInteriorShown { get; set; }

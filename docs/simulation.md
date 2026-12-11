@@ -613,8 +613,9 @@ Eight Faithful/Meitou switches (the fifth, campaign inheritance, under Campaigns
 - **Squads keep their people** (`KeepRoamers`). Meitou: a roaming squad the population made keeps its characters as a `StoredSquad` from the
   first time it leaves, travels on as them and comes back as them (moved along with its stand-in); saves write it as a new platoon (`sqt` 2,
   `persistent` false). Faithful (the original): a platoon that is not a town's own is despawned as it leaves, and a stand-in out of range for
-  60 s is despawned (the orphan timer); a save's despawned platoon leaves the save; loaded towns refill their pools. **Observed** (headless):
-  Meitou brings back the same characters; Faithful replaces them from the pool, and a test save loses 15 of its 15 travelling platoons in six minutes.
+  60 s is despawned (the orphan timer); a save's despawned platoon leaves the save; no town makes roaming squads to replace them (Pools below).
+  **Observed** (headless): Meitou brings back the same characters; Faithful loses them, a test save 15 of its 15 travelling platoons in six
+  minutes (observed while towns still refilled roaming squads from their pools).
   A platoon kept only by this switch, the wild one or a code mod's spawn stays loaded while a member lies knocked out inside the loaded zones
   (not one the unload splits off as a captive), where the original's member-by-member thinning keeps such a member unless he lies out of view
   within 600 of the departed leader ([off-screen world](game/factions-squads-towns.md#off-screen-world)). **Observed** (headless, a reporter's
@@ -703,8 +704,9 @@ Implemented (`PopulationRoaming.cs`):
   town with pools (the save's from the first look, a new one once made) and the save's nests from load (a rolled nest from its first load), loaded or not. Growth is not state-hashed (as the population's other site state).
   - **Towns**: one made from its data counts its resident squads (those with a home; bar squads not, engine choice after the census) into `pop`
     and `popd` and is `started`; a started town never makes residents again, even with every squad dead (it holds what is left). Town roaming
-    pools stay as loaded (0 in every base save) and `RoamingShare` still caps roaming squads (see the census conflict in
-    [off-screen world](game/factions-squads-towns.md#off-screen-world)).
+    pools stay as loaded (0 in every base save). A town makes no roaming squads over time, as the original (only nests call the pool spawner,
+    [off-screen world](game/factions-squads-towns.md#off-screen-world)); `PopulationSettings.RoamingShare` above 0 (engine extension, 0 by
+    default) lets every loaded town draw from its `roaming squads` up to that share of its faction's `roaming population`.
   - **Regeneration**: on a town's load, each squad of its resident pool (`sqt` 1: residents and bar squads; platoon id order; of any faction on the town's side of player and non-player) that lost ≥ 60 % of its template's expected size
     (lost: that size less its count, a save's platoon's `char count` with its dead), while the losses fit `pop` less the count of all its pools' members and the losses
     marked so far, comes back made afresh from its template at its place and home, into
@@ -748,8 +750,12 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
   are keyed off the world seed, faction and roll hour, so a run repeats. The state hash includes the managers only once one has started or
   queued something, so worlds without a campaign hash as before.
 - **Squads**: required men = int(`num forces` × `raidSizeMult`); the `special leader`'s platoon (or the template it leads, made near the
-  faction's town), then for the 4 own towns nearest the target their free roaming platoons, then new unloaded stand-ins from `squads to use`
-  within 700. Engine choice: homeless and a town's own platoons are not drafted. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
+  faction's town), then the free platoons of the original's two passes ([campaigns](game/factions-squads-towns.md#campaigns), Start): the loaded sectors' homeless
+  squads with no home town, then for the 4 own towns nearest the target their free roaming platoons and the homeless squads homed there, then new
+  unloaded stand-ins from `squads to use` within 700. A drafted homeless squad leaves its sector only once the start goes, as a loaded platoon of
+  its home town (a home-less one: the campaign's home, engine stand-in), written so in a save; released while loaded, it is a homeless squad of the
+  loaded sector it stands in again. A cancelled start frees its platoons, the new ones included. Not drafted: a town's own squads (residents, bar
+  squads) and a save's homeless platoons. After the campaign a platoon is a roaming squad again, whose stand-in heads home off screen and whose loaded squad acts out its package:
   Meitou (`KeepRoamers`) with its people, Faithful under the normal despawn.
 - **Phases** off screen as the original (0.8 × radius arrival, 4 / 12 / 1 h, the 20 % rule, 3 h removal); the leader travels to the target
   and the others to it at the `travel speed unloaded` speeds (serial, outside the parallel movers). With `OffscreenFights` (Meitou) campaign
@@ -1263,8 +1269,9 @@ and the building is not open (a shop by its record's designation, or `FixtureReg
 7:00-22:59); police-like in another's
 building when the residents' faction and leader do not regard the culprit as an ally and the residents have locked up, or the building is not
 public and the culprit has a slave state. The witness rules above then fire event 17 and a police-like witness books 100. DA 33 CRIME_ALARM (`CrimeSystem.Alarm`): the speaker attacks the target, the target's crime timer is 30 and it is recently
-wanted; a speaker of a town squad sets Trespassing on a target with nothing pending inside its private home, and raises the town alarm for
-the target's pending crime, which the town's investigators answer ([town alarms](game/economy.md#town-alarms)).
+wanted; in the town the speaker stands in (`CrimeSystem.StandingTown`, its status town, a player's outpost too, not its squad's home town),
+when its faction is not hostile to the town's, it sets Trespassing on a target with nothing pending inside its private home and raises that
+town's alarm for the target's pending crime, which the investigators standing in that town answer ([town alarms](game/economy.md#town-alarms)).
 Stealing (`CrimeSystem.Steal`, [carry-loot](game/carry-loot.md#theft-and-witnesses)): taking from another faction's container (right click: Theft;
 drag: Looting; give to a character: Theft) sets the pending crime, then the steal roll; caught, the item stays. Pickpocketing (`CrimeSystem.Pickpocket`):
 Loot on another faction's sleeper or prisoner opens its inventory (`CarrySystem.CanBePickpocketed`). Every take out of another faction's
@@ -1273,9 +1280,10 @@ too); the take-all (`LootOrder`) keeps the Looting of `CrimeSystem.Loot`. Floors
 living in the building watches (Meitou may house more than one), the window closes when the sleeper wakes. A stolen ground pick-up inside
 a building is a pending Theft with thievery XP 20, no roll; against the building's faction with its resident leader as the victim, or with the Fixes option "Pick-up thefts from the owner" (on by default)
 against the item's owner (`StolePickUp`, [economy](game/economy.md#fencing-stealing-and-smuggling)).
-Every witness says its witness line at a player's culprit once per pending crime (`PendingCrime.Told`; the original on every reacting run), so the
-victim's guards who see the crime after the first witness still say theirs, the Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the
-probe on the report's save).
+Every witness says its witness line once per pending crime, whoever the culprit (`PendingCrime.Told`; the original on every reacting run): an NPC
+culprit draws every witness's line, not only the police's (a civilian's DA 33 alarm, a mercenary's chase; a Trespassing's event 17 once, a
+police witness's first line even while it fights), and the victim's guards who see the crime after the first witness still say theirs, the
+Hub bar's Ninja Guards "Thief!" with DA 6 (#1251, **Observed** with the probe on the report's save).
 
 ## Cages, beds and locks
 
@@ -2446,7 +2454,7 @@ to the next tick. A free hostile target is attacked instead; a caged one (kept i
 - **Squad memory** (`SquadMemory`, `DialogueSystem.Memory`; [facts](game/dialogue.md#squad-memory)): per squad and character a time and long / short tags, the player faction
   sharing one long-term entry; DC 18, 20, 23 and 52-55 and the aggro scan (TEMP ENEMY / ALLY) read it, the effects and event-1 ends write it; it stays with a squad's platoon while the squad is out of the world and is saved on the platoon (`MemorySave`) ([engine choices](game/dialogue.md#meitou-design)).
 - **Speech bubbles**: `WorldSnapshot.Speech` lists the lines on show (`SpeechBubble`: speaker, text, large font); `PlayerInterface.AddSpeech` draws them over the head. Sources and engine choices: [dialogue](game/dialogue.md#meitou-design).
-- **Personality**: the save's `personality` when above 0, else rolled as the original does from the character's (else its faction's) PERSONALITY record, with Meitou's own random draw (`Personality`, [facts](game/dialogue.md#enums)).
+- **Personality**: the save's `personality` when above 0, else rolled as the original does from the character's (else its faction's) PERSONALITY record, with Meitou's own random draw (`Personality`, [facts](game/dialogue.md#enums)); a save writes it, rolled for the save (not kept) when nothing asked yet.
 - **Engine choices**: a childless NPC line shows `[Leave]`; a reply leading to another reply offers it alone; number keys pick choices. A choice whose picked text is empty and that has no cost is not offered (**Verified**, `FUN_140680130` list loop); with none left the original ends the conversation, Meitou keeps `[Leave]` for the first offer.
 - **State**: last use per line, permanent chance rolls, event counters, squad memory, interrupts and the open conversation are hashed, not
   saved (as the original, except the squad memory, which it saves on the platoon; the faction global trust and war flags it saves under `meitou` keys, [save](formats/save.md#faction-trust-war-flags-bed-rent-and-turrets)). Locks are on `CharacterCold.DialogueLocks`, hashed while set, saved as `lok*` (`DialogueSave`).

@@ -545,11 +545,18 @@ public sealed partial class PopulationSystem
     /// </summary>
     static bool RegenerationCandidate(Platoon p)
     {
-        if (!p.CanRegenerate || p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0) return false;
-        if (p.Saved is not { } sp) return true;
+        if (!p.CanRegenerate || SplitOff(p)) return false;
 
-        return sp.Source.Record.Bools.GetValueOrDefault("canref", true) && Meitou.Data.Save.Hand.Read(sp.Source.Record, "separated").IsNull;
+        return p.Saved is not { } sp || sp.Source.Record.Bools.GetValueOrDefault("canref", true);
     }
+
+    /// <summary>
+    /// The one way to ask whether a platoon was split off another (its <c>separated</c> hand set, platoon <c>+0xb8</c>): a split made this session,
+    /// or a save's platoon whose record holds the hand. Never test <see cref="Platoon.SeparatedFrom"/> alone, which a save's platoon does not set.
+    /// </summary>
+    internal static bool SplitOff(Platoon p) =>
+        p.SeparatedFrom >= 0 || p.SeparatedFromSquad >= 0
+        || p.Saved is { } sp && !Meitou.Data.Save.Hand.Read(sp.Source.Record, "separated").IsNull;
 
     /// <summary>
     /// The living members of a save's platoon: not dead in the save nor since, not gone.

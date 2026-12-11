@@ -44,7 +44,28 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Each homeless squad's home sector, its patrol's tether (<see cref="HomeCell"/>; null: none), by squad id.
     /// </summary>
-    readonly Dictionary<int, (int X, int Z)?> _homelessHomes = [];
+    readonly Dictionary<int, HomelessHome> _homelessHomes = [];
+
+    /// <summary>
+    /// A homeless squad's home as first worked out (<see cref="HomeOf"/>).
+    /// </summary>
+    readonly record struct HomelessHome
+    {
+        /// <summary>
+        /// No home.
+        /// </summary>
+        public static HomelessHome None => new() { Site = -1 };
+
+        /// <summary>
+        /// The sector of its home, its patrol's tether (null: none).
+        /// </summary>
+        public (int X, int Z)? Cell { get; init; }
+
+        /// <summary>
+        /// Its home town's site (-1: none, -2: a nest).
+        /// </summary>
+        public int Site { get; init; }
+    }
 
     /// <summary>
     /// The distance from a loaded patrol's point (a sector point or a town's, <see cref="OutsideTown"/>) at which the next is drawn. The original
@@ -333,8 +354,7 @@ public sealed partial class PopulationSystem
         ulong n = 0;
         ulong Roll() => Rng.Hash(world.Seed, key, RngPurpose.Wander, n++);
         var (cx, cz) = WeatherAreas.CellOf(at.X, at.Y);
-        if (!_homelessHomes.TryGetValue(squad.Id, out var home))
-            _homelessHomes[squad.Id] = home = SavedHomeless(world, squad) ? null : HomeCell(squad, zone, at);
+        var home = HomeFor(world, squad, zone, at).Cell;
         Span<(int X, int Z)> near = stackalloc (int, int)[4];
         Span<float> weight = stackalloc float[4];
         bool diagonal = Rng.Float(Roll()) < 0.5f;
@@ -522,53 +542,89 @@ public sealed partial class PopulationSystem
         squad.Town < 0 && squad.PlatoonId >= 0 && world.Platoons.Find(squad.PlatoonId)?.Saved is { Wild: WildKind.Sector };
 
     /// <summary>
-    /// The sector of the home town a patrol is tethered to. A squad with a town of its own (a town's squad, a platoon out of one) has that town's
-    /// (<c>Task_Patrol</c> reads the platoon's home town, docs/game/factions-squads-towns.md "Patrol task", <b>Verified</b>; that this is the
-    /// town the platoon was made out of is Meitou's reading). Else the sector
-    /// of a homeless squad's home town (<c>FUN_1408f8060</c>, then <c>Ownerships::setHomeTown</c>), measured from <paramref name="at"/>:
-    /// the town nearest its sector's centre when it is of the squad's faction; else the faction's nearest town, or its nearest nest when that is 9216
-    /// nearer, none beyond 50000; null when none (no faction, or no town of it). Engine choice: decided at its first patrol rather than as it is
-    /// made, so saved and kept squads get one too.
+    /// A homeless squad's home, worked out once and kept (<see cref="_homelessHomes"/>): none for a save's homeless platoon, else
+    /// <see cref="HomeOf"/> from <paramref name="zone"/> and <paramref name="at"/>. Engine choice: decided when first asked (its first patrol, or a
+    /// campaign's draft) rather than as it is made, so saved and kept squads get one too.
     /// </summary>
-    (int X, int Z)? HomeCell(Squad squad, ZoneCoordinate zone, Vector2 at)
+    HomelessHome HomeFor(World world, Squad squad, ZoneCoordinate zone, Vector2 at)
     {
+        if (_homelessHomes.TryGetValue(squad.Id, out var known)) return known;
+
+        var home = HomelessHome.None;
+        if (!SavedHomeless(world, squad) && HomeOf(squad, zone, at, out int site) is { } place)
+            home = new HomelessHome { Cell = WeatherAreas.CellOf(place.X, place.Y), Site = site >= 0 ? site : -2 };
+
+        _homelessHomes[squad.Id] = home;
+        return home;
+    }
+
+    /// <summary>
+    /// The site of a homeless squad's home town for a campaign's draft (<see cref="HomeFor"/> from its leader's place): -1 for none, -2 for a nest.
+    /// </summary>
+    int HomeSite(World world, Squad squad, ZoneCoordinate zone) =>
+        HomeFor(world, squad, zone, PlatoonPosition(world, squad, new Vector2(squad.Position.X, squad.Position.Z))).Site;
+
+    /// <summary>
+    /// The one way to read a homeless squad's home town; never repeat the rule inline. A squad with a town of its own (a town's squad, a platoon out
+    /// of one) has that town (<c>Task_Patrol</c> reads the platoon's home town, docs/game/factions-squads-towns.md "Patrol task", <b>Verified</b>;
+    /// that this is the town the platoon was made out of is Meitou's reading). Else a homeless squad's (<c>FUN_1408f8060</c>, then
+    /// <c>Ownerships::setHomeTown</c>), measured from <paramref name="at"/>: the town nearest its sector's centre when it is of the squad's faction;
+    /// else the faction's nearest town, or its nearest nest when that is 9216 nearer, none beyond 50000. Returns the home's place, null when none
+    /// (no faction, or no town of it); <paramref name="site"/> is the town's site, -1 for a nest or none.
+    /// </summary>
+    Vector2? HomeOf(Squad squad, ZoneCoordinate zone, Vector2 at, out int site)
+    {
+        site = -1;
         if (squad.Town >= 0 && squad.Town < _data.Sites.Count)
         {
+            site = squad.Town;
             var own = _data.Sites[squad.Town].Position;
-            return WeatherAreas.CellOf(own.X, own.Z);
+            return new Vector2(own.X, own.Z);
         }
 
         if (squad.Faction < 0) return null;
         var (minX, minZ, maxX, maxZ) = WeatherAreas.CellRect(zone.X, zone.Y);
-        Vector2? home = null;
         if (NearestTown(new Vector2((minX + maxX) / 2, (minZ + maxZ) / 2), out _) is { } local && _data.SiteFactions[local.Index] == squad.Faction)
-            home = new Vector2(local.Position.X, local.Position.Z);
-        else
         {
-            float town = float.MaxValue, nest = float.MaxValue;
-            Vector2 townAt = default, nestAt = default;
-            foreach (var s in _data.Sites)
-            {
-                if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null || _data.SiteFactions[s.Index] != squad.Faction)
-                    continue;
-
-                var p = new Vector2(s.Position.X, s.Position.Z);
-                if (Vector2.Distance(at, p) is var d && d < town) (town, townAt) = (d, p);
-            }
-
-            for (int i = 0; i < _wildSites!.Count; i++)
-            {
-                if (_wildSites[i] is not { Kind: WildKind.Nest } w || w.Faction != squad.Faction) continue;
-                var p = _wildCentres[i] ?? w.Spots[0];
-                if (Vector2.Distance(at, p) is var d && d < nest) (nest, nestAt) = (d, p);
-            }
-
-            if (town == float.MaxValue) return null;
-            (home, float far) = nest + 9216 < town ? (nestAt, nest) : (townAt, town);
-            if (far > 50000) return null;
+            site = local.Index;
+            return new Vector2(local.Position.X, local.Position.Z);
         }
 
-        return home is { } h ? WeatherAreas.CellOf(h.X, h.Y) : null;
+        return FactionHome(squad.Faction, at, out site);
+    }
+
+    /// <summary>
+    /// A homeless squad's home when the town nearest its sector is not its faction's (<see cref="HomeOf"/>): the faction's town nearest
+    /// <paramref name="at"/>, or its nearest nest when that is 9216 nearer, none beyond 50000.
+    /// </summary>
+    Vector2? FactionHome(int faction, Vector2 at, out int site)
+    {
+        site = -1;
+        float town = float.MaxValue, nest = float.MaxValue;
+        Vector2 townAt = default, nestAt = default;
+        int townSite = -1;
+        foreach (var s in _data.Sites)
+        {
+            if (s.Town.Type is TownType.NestMarker or TownType.PointOfInterest or TownType.Null || _data.SiteFactions[s.Index] != faction) continue;
+
+            var p = new Vector2(s.Position.X, s.Position.Z);
+            if (Vector2.Distance(at, p) is var d && d < town) (town, townAt, townSite) = (d, p, s.Index);
+        }
+
+        for (int i = 0; i < _wildSites!.Count; i++)
+        {
+            if (_wildSites[i] is not { Kind: WildKind.Nest } w || w.Faction != faction) continue;
+
+            var p = _wildCentres[i] ?? w.Spots[0];
+            if (Vector2.Distance(at, p) is var d && d < nest) (nest, nestAt) = (d, p);
+        }
+
+        if (town == float.MaxValue) return null;
+        if (nest + 9216 < town) return nest > 50000 ? null : nestAt;
+        if (town > 50000) return null;
+
+        site = townSite;
+        return townAt;
     }
 
     /// <summary>

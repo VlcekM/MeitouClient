@@ -186,6 +186,12 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
     public bool UpdateTurn(int slot) => _medicalBudget.HadTurn(slot);
 
     /// <summary>
+    /// The in-view flag of the character in <paramref name="slot"/> (of <paramref name="generation"/>) as this frame's update pass set it
+    /// (<see cref="MedicalTimeBudget.InViewThisFrame"/>; null: not looked at).
+    /// </summary>
+    internal bool? InViewThisFrame(int slot, int generation) => _medicalBudget.InViewThisFrame(slot, generation);
+
+    /// <summary>
     /// The update budgets' turns of this tick (<see cref="MedicalTimeBudget"/>); then who may not get up this tick: a knocked-out person (not an
     /// animal, not in a bed or a cage) whose knockout ends, or who plays dead, when <see cref="SafeToGetUp"/> fails, and who is kept down until it
     /// has looked (<see cref="Unasked"/>). Serial, from the last tick's state.
@@ -883,16 +889,16 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
                 // A corpse that is carried or held in a bed or cage does not decay: its clock is kept at most 6 hours old, so it lies 6 more hours
                 // once let go.
                 if (!cold.CarriedBy.IsNone || cold.InSomething != Locks.HeldState.None)
-                    cold.DiedTick = Math.Max(cold.DiedTick,
-                        world.Tick - (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
+                    cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
 
                 // "corpse unloaded": a corpse in a zone of the map that is not active goes at once, carried or not (FUN_1405ccd90, after the decay
-                // test; Verified).
-                bool unloaded = world.LoadedZones is { } active
-                    && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z)
-                        is { X: >= 0 and < WorldLayout.ZoneCount, Y: >= 0 and < WorldLayout.ZoneCount } zone
-                    && !active.Contains(zone);
-                if (!unloaded && world.Tick - cold.DiedTick <= CorpseTicksOf(world))
+                // test; Verified). Meitou (engine choice): once its zone is no longer asked for, not while the zone is still loading, as loose items
+                // go (GroundItemUnload): Meitou ticks while zones load, where the original runs no tick behind its loading screen, so a save's
+                // corpses (the player's dead, a body carried at the save) went in the first tick after a load.
+                bool unloaded = world.RequestedZones is { } requested
+                    && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z) is { IsInsideGrid: true } zone
+                    && !requested.Contains(zone);
+                if (!unloaded && cold.DeadTicks(world.Tick) <= CorpseTicksOf(world))
                 {
                     Flies(world, i, cold);
                     continue;
@@ -959,7 +965,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         var at = world.Characters.Next[slot].Position;
         bool calm = cold.Race is { IsRobot: false } && world.Weather?.At(at.X, at.Z) is { Affect: Data.World.WeatherAffecting.None };
         if (!calm) cold.HasFlies = false;
-        else if (!cold.HasFlies && (world.Tick - cold.DiedTick) * world.TickSeconds > FliesHours * World.SecondsPerGameHour) cold.HasFlies = true;
+        else if (!cold.HasFlies && cold.DeadTicks(world.Tick) * world.TickSeconds > FliesHours * World.SecondsPerGameHour) cold.HasFlies = true;
     }
 
     /// <summary>

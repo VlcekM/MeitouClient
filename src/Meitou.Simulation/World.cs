@@ -952,10 +952,16 @@ public sealed partial class World : IDisposable
     public IReadOnlyCollection<Meitou.Data.World.ZoneCoordinate>? ActiveZones { get; set; }
     /// <summary>
     /// The zones the original has loaded as of the population's last look (<see cref="PopulationSystem"/>: the camera's block and the player's box;
-    /// docs/game/character-stats.md "Corpses"; null before one): a corpse in a zone not in it is removed at once (<see cref="BodySystem"/>, "corpse
-    /// unloaded"). Not hashed.
+    /// docs/game/character-stats.md "Corpses"; null before one): a character in a zone not in it is inactive (<see cref="CharacterHot.Dormant"/>).
+    /// Not hashed.
     /// </summary>
     public IReadOnlyCollection<Meitou.Data.World.ZoneCoordinate>? LoadedZones { get; set; }
+    /// <summary>
+    /// The zones asked for as of the population's last look, loaded or still loading (<see cref="PopulationSystem.ActiveZones"/>; null before one):
+    /// a corpse in a zone not in it has left the world and is removed (<see cref="BodySystem"/>, "corpse unloaded"). The collection is the
+    /// population's own and swapped by it: read within a tick only. Not hashed.
+    /// </summary>
+    public IReadOnlyCollection<Meitou.Data.World.ZoneCoordinate>? RequestedZones { get; set; }
     /// <summary>
     /// The player's research: finished, queued, paid (docs/simulation.md "Production"); hashed once it changed in play.
     /// </summary>

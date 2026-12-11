@@ -11,8 +11,8 @@ public class HungerTests
     {
         var m = Healthy();
         var events = new List<MedicalEvent>();
-        // 200 game hours
-        float seconds = 200 / MedicalState.GameHoursPerSecond;
+        // 400 game hours: below the starvation point it lies knocked out most of the time, where hunger falls at the bed rate
+        float seconds = 400 / MedicalState.GameHoursPerSecond;
         float step = 0.25f / MedicalState.GameHoursPerSecond;
         Run(m, Context(toughness: 0), seconds, step: step, events);
         Assert.True(m.Dead);

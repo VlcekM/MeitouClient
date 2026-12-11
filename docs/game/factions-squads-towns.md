@@ -239,8 +239,8 @@ member with `+0x1a9` never is). An out-of-zone member is destroyed (`FUN_140799a
 in a loaded or requested zone) is out of zone, so is every in-zone member not in view within 600 of it (squared 360000, `DAT_141714bd4`; 3D distance; reason "leader wandered out of zone").
 The platoon stays active while any member is left, and the test repeats every frame; with none left it is destroyed as above. Before that, a platoon with 2 or more members whose members include one carried (`+0x3d4`), imprisoned
 (`+0x2f8` = 2) or flagged `+0x320` runs the split pass `FUN_14079c1c0` (see below). Meitou (`PopulationSystem.ThinOutOfZone`, Faithful
-unload of a non-kept roaming squad, after its grace): the same per-member rule on living members, with the effective leader as anchor and the in-view exemption (`MedicalClock.OnScreen` against the host's camera, none headless), except the split;
-a kept or pinned platoon whose timer ran out stays active while any member, dead or alive, is on screen (`PopulationSystem.StaysActive`, `MemberInView`);
+unload of a non-kept roaming squad, after its grace): the same per-member rule on living members, with the effective leader as anchor and the in-view exemption (`MedicalClock.InView` against the host's camera, none headless), except the split;
+a kept or pinned platoon whose timer ran out stays active while any member, dead or alive, is in view (`PopulationSystem.StaysActive`, `MemberInView`);
 when no living member would stay the squad is despawned whole as before.
 
 ### Captive squad split
@@ -259,6 +259,9 @@ Town templates that spawn prisoners or slaves directly in cages initialize their
 character whose faction is the player's (+0x250) out of its platoon (vfunc 0x18) into the faction's `__DEAD_SQUAD__` platoon (vfunc 0x10); NPC platoons keep their
 dead. `FUN_1407f4960` makes that platoon the first time through the squad factory `FUN_1407f4420` with no template, sets its record name to `__DEAD_SQUAD__` and keeps its
 handle in the game state (+0x2d0); the CAMERA loader (`FUN_1407f3fb0`) finds it again by that name. It is no squad tab, and import skips it ([save](../formats/save.md)).
+A save writes it whole like any platoon of the faction and a load makes its dead as corpses where they lay (**Verified**, decompile: `Faction::saveState` has no name
+filter, `ActivePlatoon::loadInstance` no dead test); Meitou `SaveLoader.LoadPlayerPlatoon`, no leader. A Meitou save from before the squad of the dead
+holds a dead member in its ordinary squad: the load moves it there unannounced, its death having been posted when it happened.
 For the same characters only, it posts one message, picked by the body as it died (**Verified** by disassembly of `FUN_1407a6200`): blood at or below minus
 its capacity "{1} has died from blood loss.", else hunger at or below 0 "{1} has died from starvation.", else "{1} is dead.". **Observed** (1.0.68): "Alpha is
 dead." showed in the lower-centre message strip above the squad bar, as other world messages do, and the dead character left the squad bar at once.
@@ -1049,12 +1052,29 @@ to now + 6 h and, only if the faction has no active campaign and no pending requ
 **Start** (`FUN_1409c9830`): home missing or disabled → the nearest own town to the target. Required men = int(`num forces` ×
 `raidSizeMult`) (**Verified** by disassembly). Gathering stops once men > required (each platoon adds its living members):
 1. the `special leader`'s platoon, taken as leader without any eligibility test (**Verified**, `FUN_1409c5040` / join `FUN_1409c4720`: it only returns when the platoon is already in this campaign; the free-platoon passes below do test); if not spawned, the squad template naming it `leader`, made 700 outward through the first gate or wall with an interior of its gate set (Town vfunc 0x290 with 700, `TownExit`'s rule) of the first of the faction's 4 own towns nearest the campaign's start (`FUN_140943880`), or by the sector spawn helper `FUN_1408f50d0` when the faction has no town (**Verified**);
-2. the faction's free, idle, intact homeless platoons (of a `squads to use` template when the list is set);
-3. for each of the 4 own towns nearest the target: such platoons homed there, then new squads drawn from `squads to use` by val0, made 700
+2. the faction's loaded platoons with no home town (its active list, Faction `+0x208`; a save's homeless platoon among them), in that list's
+   order, with no distance limit;
+3. for each of the 4 own towns nearest the target: the free entries of the war manager's `forces` map homed there or nowhere, then new squads drawn from `squads to use` by val0, made 700
    outward through the first gate or wall with an interior of the town's gate set (the town's position without one), or at the leader platoon's position once the campaign has a
    leader, the spot without a leader snapped by the sector spawn helper `FUN_1408f50d0` (`FUN_1409c4150`, **Verified**); up to 100 tries per town; none when the
    list is empty. No rally point or phase: the travel packages start at once and the followers converge on the leader (`GatherAndMove`'s update `FUN_1409d66d0`).
-   Meitou (`DraftNewSquad`, `NewSquad`): a walkable point within 700 of the town's centre, or of the leader platoon (engine stand-in).
+
+The free-platoon tests (`FactionWarMgr::getAllTheForces` `FUN_1409c5040`, **Verified**): intact (`isIntact` `FUN_1407ac7b0`), not split off
+(`separated` hand empty), and the template in `squads to use` when that list is not empty (no squad-type or other test, and none when it is
+empty); no idle test; step 2 does not check the platoon is free of another campaign. `forces` holds every platoon of the faction made this
+session (the constructor writes squad type 2 before `setFaction` adds it, and a later change to type 1 leaves it there; `FUN_1409c44b0`), so
+residents and bar squads made since the load included, plus a save's platoons saved with `sqt` 2; `FactionWarMgr::save` (`FUN_1409c6890`)
+writes only entries in a campaign and `load` (`FUN_1409c9dc0`) restores only those (**Verified**). The homeless maker (`FUN_1408f8060`) gives
+most homeless squads a home town, so they are drafted in step 3. The join (`FUN_1409c4720`) refuses nothing: it writes the campaign into the
+platoon's `forces` entry, makes it leader when there is none, and adds its characters to the men. The end (`endCampaign` `FUN_1409d2660`,
+**Verified**) sets every entry of the campaign free again and changes no platoon's home town, squad type or persistence; a start too weak to go
+ends the same way, so the new squads it made stay.
+
+Meitou: step 2 takes the loaded sectors' homeless squads with no home town (`HomeOf`; homed at the campaign's home, engine stand-in) and step 3
+the town's free roaming platoons (platoon id order), then its loaded homeless squads (squad id order; a squad's home is worked out once, at
+its first patrol or draft); each joins only once the start goes
+(`EnlistDrafted`), and released while loaded is a homeless squad of its sector again. Not drafted: a town's own squads and a save's homeless
+platoons. `DraftNewSquad`, `NewSquad`: a walkable point within 700 of the town's centre, or of the leader platoon (engine stand-in).
 
 Too few: "Assault to {1} canceled due to faction weakness" (when the target is the player's), nothing else. Success: "{1} on the way to
 {2}" (not hostile) or "Warning: {1} moving towards {2}", last start = now, and each `trigger player ally` campaign (needs a `faction
@@ -1182,8 +1202,8 @@ occupiers while the campaign is not hostile, or it is not active (slot 70); a re
   `FUN_14028fb10` only for kind 1) is clear, so the hand is looked up as a town (`FUN_140792980`, the towns' list) and none is found; with its finished
   test false its 215 is never dropped. Where a hand no longer resolves, campaign slot 21 (`FUN_1409d5990`) gives the point: without a current lead
   the asker's own position, for the lead the campaign target's point (`FUN_1409b65d0`), else its trail point (its own position on an empty trail)
-  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`; the campaign leader is `MissionFormation.LeaderOf`, also 215's finished test
-  `TaskFinished.LeadsCampaign`, #1702): the lead platoon's members walk to the target town's own point (a nest's centre),
+  (**Verified**). Meitou (`AiSystem.ActFormation`, `MissionFormation`; the campaign leader is `MissionFormation.LeaderOf`, and 215's finished test
+  `MissionFormation.LeadsCampaign`, #1702, which asks inline the question of `Character::isLeadingAWarCampaign`): the lead platoon's members walk to the target town's own point (a nest's centre),
   the others to the lead platoon's position (`Platoon.Position`, one look old), the fallback as above (`PopulationSystem.TrailAim`); a member's pace
   inside 100 is capped by `CharacterCold.PaceCap` = the campaign leader's last velocity, × 0.9 under 70, only while 215 runs (reading the speed value as
   the velocity is an engine reading). Off screen the leader travels to the target and the followers to their trail points (`MoveCampaigns`; the

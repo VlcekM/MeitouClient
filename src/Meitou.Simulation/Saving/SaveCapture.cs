@@ -1146,7 +1146,12 @@ public static partial class SaveCapture
         SlaveSave.Write(g, cold, data);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold is { SlaveState: 1, SlaveMaster: >= 0 }) s_memoryPass?.Slaves.Add((cold.SlaveMaster, cold));
-        DialogueSave.Write(g, cold);
+
+        // The personality tag, rolled for the record when nothing has asked for it yet (the original rolls it at birth, FUN_14062b210) but not kept,
+        // so the save changes no later roll. A stored character's (no id) keeps the record's.
+        int? personality = id.IsNone ? null : Dialogue.Personality.Peek(world, data.Db, id, cold, data.FactionId(cold.Faction));
+        DialogueSave.Write(g, cold, personality);
+        CorpseSave.Write(g, cold, clock, world.Tick, world.TickSeconds);
         if (orders) Orders.Write(g, cold);
         // An NPC's job list too, while it has one (the original's records hold NPCs' 57 and 187, docs/game/ai-tasks.md "Perma-jobs").
         if ((orders || cold.Jobs.Count > 0) && sc.Ai is { } ai)
@@ -1882,7 +1887,8 @@ public static partial class SaveCapture
                     if (roamer is null || roamer.Saved is not null && roamer.Stored is null) continue;   // a save's platoon (WriteSavedNpcs)
                 }
 
-                if (!Written(squad.Town, roamer, squad.Faction)) continue;
+                int town = HomeOf(squad, roamer);
+                if (!Written(town, roamer, squad.Faction)) continue;
 
                 // The dead stay in the platoon's list as the original writes it (FUN_1404ff410, docs/game/character-stats.md "Corpses").
                 var every = squad.Members.Where(m => table.IsAlive(m) && table.Cold(m.Slot) is { IsPlayer: false } c && OwnRecord(c)).ToList();
@@ -1904,6 +1910,17 @@ public static partial class SaveCapture
                 if (roamer is not null) _written[roamer.Id] = sp;
                 if (roamer is { Persistent: true }) sp.Record.Bools["persistent"] = true;   // a split-off prisoner's platoon
             }
+        }
+
+        /// <summary>
+        /// The town a squad in the world is written under: its own, else (a homeless squad a campaign drafted, <c>PopulationSystem.DraftedPlatoon</c>)
+        /// the home its platoon was given; -1 for a squad of no town otherwise (a captive split off one included, written townless, #677).
+        /// </summary>
+        static int HomeOf(Squad squad, Platoon? roamer)
+        {
+            if (squad.Town >= 0 || roamer is not { Saved: null, Wild: false, SlaveCreated: false, Origin: >= 0 }) return squad.Town;
+
+            return PopulationSystem.SplitOff(roamer) ? squad.Town : roamer.Origin;
         }
 
         /// <summary>
@@ -1943,7 +1960,7 @@ public static partial class SaveCapture
         SavePlatoon WriteWorldSquad(Squad squad, Platoon? roamer, List<FreshMember> members, SavePlatoon? into, bool declared)
         {
             var written = WritePlatoon(
-                squad.Town, squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
+                HomeOf(squad, roamer), squad.Faction, squad.TemplateId, squad.Money, roamer is { Pinned: false }, squad.HomeBuilding,
                 squad.Ai?.Current?.Id ?? roamer?.Package,
                 members, squad.Shop, ai: AiSave.Of(squad.Ai) ?? squad.SavedAi, memory: MemoryOf(_world)?.Snapshot(squad.Id),
                 imprisoned: roamer?.Imprisoned ?? false, dead: roamer?.Dead ?? declared, intact: roamer?.IntactFlag ?? squad.Ai?.Intact ?? true,
@@ -2218,7 +2235,7 @@ public static partial class SaveCapture
     static Vector2 LastPlace(World world, List<CharacterId> dead)
     {
         var table = world.Characters;
-        var last = dead.MaxBy(m => table.Cold(m.Slot)?.DiedTick ?? -1);
+        var last = dead.MinBy(m => table.Cold(m.Slot)?.DeadTicks(world.Tick) is >= 0 and var age ? age : long.MaxValue);
         return Flat(table.Previous[last.Slot].Position);
     }
 

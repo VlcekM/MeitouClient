@@ -60,12 +60,12 @@ public static class LookTargets
         var state = table.Previous;
         for (int i = 0; i < state.Length; i++)
         {
-            if (!state[i].Alive || table.Cold(i) is not { Ai: { Behaviour: Ai.AiBehaviour.Investigate, Goal: { } goal, Squad.Ai: { } board } } cold
+            if (!state[i].Alive || table.Cold(i) is not { Ai: { Behaviour: Ai.AiBehaviour.Investigate, Goal: { } goal } } cold
                 || !Ai.AiSystem.Holds(state[i], cold))
             {
                 continue;
             }
-            var alarm = crime.AlarmFor(board.Town, state[i].Position,
+            var alarm = crime.AlarmFor(Crime.CrimeSystem.StandingTown(world, i, state[i].Position), state[i].Position,
                 goal.Task.Type == Data.Gameplay.Ai.TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1,
                 Crime.CrimeSystem.FloorOf(world, i, state[i].Position), world.Sight.PlaceOf(i), world);
             if (alarm is not null && Vector3.DistanceSquared(alarm.Position, state[i].Position)

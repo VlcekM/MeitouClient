@@ -197,6 +197,12 @@ public struct CombatSlot
     /// </summary>
     public int BlockTimerTick, SlotsCleared;
 
+    /// <summary>
+    /// The swing in progress was started without an attack slot (its target's melee fight was off, <c>FUN_140666a30</c>'s first answer), so it
+    /// holds none (<see cref="CombatSystem"/>'s <c>HasSlot</c>).
+    /// </summary>
+    public bool SlotFree;
+
     // The ranged controller (docs/simulation.md "Combat", ranged; the original keeps it at Character +0x2f0). All zero for a character that never
     // used a crossbow.
     /// <summary>
@@ -327,6 +333,7 @@ public struct CombatSlot
             h.Add(JoinedEpoch);
         }   // only once a list was emptied, so worlds without it hash as before
         if (CircleState) h.Add(0x43697263);   // only when set, so worlds without crowded fights hash as before
+        if (SlotFree) h.Add(0x46726565);   // only when set, so worlds without slot-free swings hash as before
         if (RefusedTick >= 0) h.Add(RefusedTick);   // only once refused, so worlds without crowded fights hash as before
         if (Picked) h.Add(true);   // only when set, so worlds without player picks hash as before
         h.Add(PickTick);

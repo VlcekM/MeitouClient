@@ -125,8 +125,8 @@ The Slaves starts at 170. Changing between organic races in the creator keeps hu
 dt/T*rate; fed stomach converts buffer into hunger, capped3. Rate includes race, rest/KO/dead
 bed factor0.33, active encumbrance factor and situation terms. Zero hunger-rate races do not
 starve; robot flag alone does not imply zero rate. Eating: [Eating](#eating); NPCs' free food:
-[Free food](#free-food). Starvation KO threshold uses toughness10..85 and doubles with food
-(`MedicalState.StarvationKoThreshold`, published as `HudView.StarvationKoPoint`); actual transition timing is not fully decoded.
+[Free food](#free-food). Starvation knock-out: [Starvation knock-outs](#starvation-knock-outs) (the threshold is
+`MedicalState.StarvationKoThreshold`, published as `HudView.StarvationKoPoint`).
 
 The medical update gets dt twice in the original (every frame, plus again for each character with a budgeted visit: about x(1 + visits / frames), x2 while the budget covers everyone); Meitou ticks exact game time ([engine choices](../simulation.md#engine-choices-against-the-originals-frame-loop)).
 
@@ -152,9 +152,10 @@ time that differs between the frames with and without a turn; not checked). The 
 is not on it (game clock). Meitou (`MedicalTimeBudget`, run by `BodySystem.Schedule`): one tick stands for one frame of the loop, the occupied slots in slot
 order for its list (the original's is a hash map's order); a turn adds `TickSeconds` to `CharacterCold.MedicalBudgetSeconds`, which the body step
 adds to its own time (`MedicalContext.BudgetSeconds`) for the part, blood and KO-timer rates. The share depends only on the counts and the order, not on how long
-a frame is, so the mapping keeps the factor at any frame rate or speed. Flagged (`FUN_1405c9f60`, **Verified**: the squared distance to the camera against `npc range`, then the view frustum planes; `FUN_1405c79c0`: the player's faction always):
-the player's characters, and NPCs on screen by `MedicalClock.OnScreen` (the host's camera, `CameraViewCommand` -> `World.View`; the sphere round the body is an engine choice), else within `npc range` (3250) of `World.ViewPosition`;
-NPCs never without a camera. Not modelled: an NPC engaged with a player (always flagged in the game), the building and town refinements of the flag.
+a frame is, so the mapping keeps the factor at any frame rate or speed. Flagged: `MedicalClock.InView`, the in-view flag with the original's immunity to off-screen mode (the player's characters, an NPC whose fight
+targets one of them, a campaign leader; [game-loop](game-loop.md#the-character-update-budget)), else on screen by `MedicalClock.OnScreen` (the
+host's camera, `CameraViewCommand` -> `World.View`; the sphere round the body is an engine choice), else within `npc range` (3250) of
+`World.ViewPosition`; without either, only the immune.
 
 ### Part tick (`FUN_14064f5c0`, **Verified** decompile)
 
@@ -582,6 +583,24 @@ the word read "Starving" in 63 of 120 frames and "Hungry" in 57, alternating fra
 (`World.HungerFloorFix`, on by default, [optional-fixes](../optional-fixes.md#slave-hunger-flickers-at-the-floor-756-1931)), positive hunger drain
 stops at the free-food floor instead of dipping below it on every other tick.
 
+### Starvation knock-outs
+
+**Observed** (decompile of `reassessCollapseMode` `FUN_140649320`, `isHungerKO` `FUN_140644320`, read by a PC session on 1.0.68; not
+tested in game). The periodic medical update (`FUN_14064da70`, a few characters a frame) rebuilds the knock-out state each visit; one source is
+`isHungerKO`:
+- Hunger below 0.1: true on every visit, so the character stays down until fed (and dies below 0).
+- Hunger from 0.1 up to the starvation point (`FUN_140657620`, (100 - lerp(10, 85, T) x f) / 100, T = toughness x stats multiplier / 100
+  unclamped, f 2 with food in the stomach, else 1): true only once the limiter has run out (game hours since the stamp `+0x150` x 60 above the
+  length `+0x158`, game minutes), which re-arms it: stamp = now, length uniform 1 to 40 game minutes. Neither field is saved (zeroed on
+  construction), so the first test after a load passes. Pulses fire while the character lies down too.
+- While true the character is knocked out, and a KO timer (`+0xa0`) under 1 is set to lerp(60, 10, T) x uniform(0.25, 2) seconds of medical
+  time (15 to 120 s at toughness 0, 2.5 to 20 s at 100), written directly, not through `startKnockoutTimer`.
+- Every caller of `isHungerKO` can re-arm the limiter, the status panel (`getMedicalGUIData` `FUN_14088a8f0`, twice) and `applyDamage` among
+  them. Meitou does not copy that side effect.
+
+Meitou (`MedicalState.StarvationKo`, `HungerKo`, `StarvationKoSeconds`): tested on every medical tick (the original's periodic cadence is not
+modelled); the limiter is a countdown in game minutes, not saved; waking (`TickUnconscious`, `Recover`) also needs hunger at or above 0.1.
+
 ### Eating
 
 **Verified** (decompile of `FUN_1405d29c0`, `FUN_1405d0780`, `FUN_140748d70`, `FUN_1405c7f70`, `FUN_1405c9d90`,
@@ -695,6 +714,8 @@ kept at least now - 6, so it lies 6 more hours once let go. Flies (**Verified**,
 under a weather that affects characters it loses them (a weather record's `affect type`: dust storm and acid rain do, so a corpse in a storm has none and gets them when it clears). **Verified** (strings in the exe, `FindStrRefs`): the two record ids appear only in this function, which is slot 0xe8 of both the `Character` and the `CharacterHuman` vftables, so every kind of character gets flies (animals included), and nothing else does (no limbs, heads, meat or items). The effect is [`Fly-particle`](../formats/particle-universe.md) at the corpse's node. A corpse whose zone is not loaded is
 destroyed at once ("corpse unloaded"), carried or not: the zone is the 64 x 64 grid cell of the corpse's x/z (`FUN_140a08b20`, `FUN_140a08ae0`: ZoneMap record 0x168 bytes from `+200`
 of the zone manager) and "loaded" is its byte `+0xb1` (`FUN_140a090b0`; `+0xb0` = requested, `FUN_140a090d0`; `FUN_140a09360` = either). A position outside the grid is never removed.
+Meitou (**engine choice**, `World.RequestedZones`): a corpse is unloaded once its zone is no longer requested or loaded, as [loose items](carry-loot.md#ground-items-and-zone-unload) go, not while the zone
+is still loading: Meitou runs ticks while zones load, where the original runs none behind its loading screen, so the corpses a save makes (the player's dead, a body carried at the save) would go in the first tick.
 No other test: nothing in the original ties a corpse to its squad, so a platoon unloading or despawning does not delete its dead.
 
 **Which zones are loaded (Verified**, decompile of the zone manager, `DAT_1421349c0`): `+0xb1` is cleared by the unload `FUN_140a0a4f0` and set to 1 (with `+0xb0` = 0) for every zone of the load list
@@ -711,10 +732,12 @@ A corpse is removed when no request holds its zone: the camera's block 4 s after
 (`FUN_1407ef4b0`) serialises the whole list with `FUN_1404ff410` (`char count` = the list's size, dead included, **Verified**), then destroys the characters (`FUN_1404feed0`); a save writes the same
 (`FUN_140372ef0`), so a save holds the dead with the medical `dead` flag (census: 8 dead of 49 wild characters). The platoon decides its own relevance (`FUN_1404febd0`): it stays active while the zone of its
 position (`FUN_1404fed50`, **Verified**: its effective leader's ([squad leader](factions-squads-towns.md#squad-leader)) while that is not down, else the mean of its members that are not dead, a knocked-out one counting (divided by the number summed, not the member count), else the last place; Meitou `PlatoonPosition`) is loaded or requested, and goes after 4-5 s without. A platoon whose members are all dead is declared dead (Meitou `Platoon.Dead`)
-(`FUN_140797090`, `persistent` off, destroyed at its next unload). The character reader restores the `dead` flag; the death clock is not saved, so a restored corpse lies 12 hours from its first update
-(**Observed**: the make-from-record loop was not read; the writer and the first-update clock are **Verified**). A corpse that decays or is unloaded is destroyed and so leaves its platoon's list.
+(`FUN_140797090`, `persistent` off, destroyed at its next unload). The character reader restores the `dead` flag and the death clock: `Character::serialise` (`FUN_1406280a0`) writes the corpse timer `+0xd0` raw as the
+GAMESTATE_CHARACTER float `decay`, `FUN_140626f50` reads it back, and the dead branch of `FUN_1405ccd90` stamps it with the game time only while it is 0, so a
+restored corpse goes on from its death (one saved 11 hours dead goes about an hour after the load) and a living character writes 0 (**Verified**, decompile;
+the value is the game hour of the death, day x 24 + hour, **Observed**: the study's reading of the clock function `FUN_14066cc00`). A corpse that decays or is unloaded is destroyed and so leaves its platoon's list.
 **Loader (partly traced)**: `FUN_140795b30` (ActivePlatoon vtable `0x1416e2e08` slot 9) reads the platoon file (`platoon/<name>`) into the record, then calls slot 6 `FUN_14036d7e0` to make the characters from it and places them (`FUN_1405ca680`). `FUN_1404ffad0` (slot 4 step) makes characters from a template only when the platoon has none (`FUN_140583a10`, "createRandomSquad"). Platoon relevance: `FUN_1404febd0` keeps it while its zone is loaded or requested and inside the zone bounds trimmed by 170 on unloaded sides (`FUN_140a09770`); timer 4 s while relevant, 5 s with no zone record, counts down by game dt otherwise; an unloaded one activates once its dwell runs out inside a ready zone's trimmed box ([platoons](factions-squads-towns.md), `FUN_1407ebf30`). A member carrying a player-faction character holds it too (`PopulationSystem.SquadCarriesPlayer`). Meitou's squads use the same loaded zones as the corpses (below) and must stand in the zone's trimmed box (`ZoneActivation.InLoadedBox`, `PopulationSystem.Wanted`), then `UnloadGraceSeconds` (the original's 4 s / 5 s countdown is an engine choice); the activation box (trim 170) and the stand-in stop test's box (~178.5, `PopulationSystem.StandIn`) are built (`ZoneActivation.TrimmedBox`).
-Meitou: `SaveCapture` writes the dead members of the squads it writes (a squad with only its dead by the saver's declared-dead test, [save](../formats/save.md#npc-platoons-meitou-mapping)), `SavedPopulation.Spawn` makes a save's dead members as corpses where they lay (the player's `__DEAD_SQUAD__` is still not made). An unloading squad's dead go to `StoredSquad.Dead` (a saved platoon's member keeps its `Dead` mark and medical state) and every body is removed with the squad (`PopulationSystem.RemoveMember`); `SpawnKept` / `SavedPopulation.Spawn` make them again as corpses where they lay, not counted as living members. The corpse timer is the character's `DiedTick`.
+Meitou: `SaveCapture` writes the dead members of the squads it writes (a squad with only its dead by the saver's declared-dead test, [save](../formats/save.md#npc-platoons-meitou-mapping)), `SavedPopulation.Spawn` makes a save's dead members as corpses where they lay, and `SaveLoader.LoadPlayerPlatoon` the player's (its `__DEAD_SQUAD__` too, as the original's `ActivePlatoon::loadInstance` makes every saved character). An unloading squad's dead go to `StoredSquad.Dead` (a saved platoon's member keeps its `Dead` mark and medical state) and every body is removed with the squad (`PopulationSystem.RemoveMember`); `SpawnKept` / `SavedPopulation.Spawn` make them again as corpses where they lay, not counted as living members. The corpse timer is the character's `DiedTick` (age `CharacterCold.DeadTicks`), saved and read as `decay` (`Saving/CorpseSave`).
 Meitou: `BodySystem.SlowWorld` removes by `World.LoadedZones` (`PopulationSystem.RefreshLoaded`: the camera's 3 x 3 block with the 0.9-zone recentre rule and the 4 s linger, plus the box of the
 player's characters with the 6 s linger and the Fast zone hopping ring; null before the population's first look: nothing is removed). `World.ActiveZones` is that same set, which the population's
 squads, loose items and navmesh use (Meitou's choice to use it for all three). Squad exits (`PopulationRoaming.Despawn`, a town or wild site unloading, `Store`) leave the dead lying (`RemoveMember`); before, they deleted them wherever they lay.
@@ -812,7 +835,8 @@ drops and the part stays drawn. **Observed** (2026-11-17, scratch run of a Green
 - `isProbablyDying` (`FUN_140884a70`): some part with the vital byte (`+0x32`) has flesh + bandaged pool (`+0x40` + `+0x48`) below 0.
 - `canGetUpWakeUp` (`FUN_140596460`): KO byte `+0x161` and dead byte `+0x164` clear and `isHungerKO` (`FUN_140644320`) false. `isHungerKO` is
   true below hunger 0.1 (`DAT_14167fad0`), or below the starvation point once its refractory timer (`+0x150`, `+0x158`) has run, which it
-  then re-arms (a side effect). Meitou: `MedicalState.CanGetUpWakeUp` reads the first branch; the second is its starvation knock-out.
+  then re-arms (a side effect). `canGetUpWakeUp` itself has no caller but its own stub (**Observed**). Meitou: `MedicalState.CanGetUpWakeUp`
+  reads the first branch; the second is its [starvation knock-out](#starvation-knock-outs).
 - `isReallyHungry` (`FUN_1404120e0`): hunger (`+0x60`) below 1.25 (`DAT_14168ba14`).
 - `canIkick` (`FUN_140883fa0`): crippled byte `+0x160` clear and both leg parts (`+0x80`, `+0x88`) at flesh - stun + rig (`+0x40` - `+0x44` +
   `+0x4c`) of at least 0. `isCrippled` (`FUN_14051c790`) returns `+0x160`; `isInBloodlossTrauma` (`FUN_1408836e0`) returns `+0x163`.

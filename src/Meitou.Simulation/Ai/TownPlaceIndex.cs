@@ -309,7 +309,7 @@ sealed class TownPlaceIndex(PopulationData data)
             if (!shops.TryGetValue(town.Number, out var of))
                 shops[town.Number] = of = ([], new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance));
             of.Shops.Add(shop);
-            of.Stock[shop] = StockOf(world, shop, null, counters);
+            of.Stock[shop] = StockOf(world, shop, counters);
         }
 
         foreach (var (number, of) in shops) _outpostShops[number] = None with { Shops = of.Shops, Stock = of.Stock };
@@ -373,26 +373,12 @@ sealed class TownPlaceIndex(PopulationData data)
         readonly Dictionary<TownBuilding, bool> _publicFlag = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
-        /// The building shops of the squads living in each building.
-        /// </summary>
-        readonly Dictionary<TownBuilding, List<Trading.Shop>> _stocks = new(ReferenceEqualityComparer.Instance);
-
-        /// <summary>
-        /// Notes the homes of every squad, and the shops selling from them.
+        /// Notes the homes of every squad.
         /// </summary>
         public void NoteHomes()
         {
             foreach (var squad in world.Squads.All)
-            {
-                if (Crime.CrimeSystem.HomeOf(squad) is { } home)
-                {
-                    Note(home, ai.TemplateOf(squad.TemplateId).Template);
-
-                    // Only a building shop sells to shoppers: its stock is in containers, which is all FUN_14054add0 looks at (a trader's carried
-                    // stock is not).
-                    if (squad.Shop is { Building: not null } shop) (_stocks.TryGetValue(home, out var held) ? held : _stocks[home] = []).Add(shop);
-                }
-            }
+                if (Crime.CrimeSystem.HomeOf(squad) is { } home) Note(home, ai.TemplateOf(squad.TemplateId).Template);
         }
 
         /// <summary>
@@ -446,7 +432,7 @@ sealed class TownPlaceIndex(PopulationData data)
             var owned = _counters.Count == 0 ? [] : world.Fixtures.PlayerOwnedIn(data, site, _player);
             var shopList = buildings.Where(b => (IsTownShop(b) || (owned.Contains(b.Key) && PlayerShop(b))) && IsPublic(b)).ToArray();
             var stock = new Dictionary<TownBuilding, ulong>(ReferenceEqualityComparer.Instance);
-            foreach (var b in shopList) stock[b] = index.StockOf(world, b, _stocks.GetValueOrDefault(b), _counters.GetValueOrDefault(b.Key));
+            foreach (var b in shopList) stock[b] = index.StockOf(world, b, _counters.GetValueOrDefault(b.Key));
 
             // The town's furniture to sit around at (chairs, thrones, dummies) and the faction owning each building: its property owner, else its
             // level owner, else the town's.
@@ -516,11 +502,11 @@ sealed class TownPlaceIndex(PopulationData data)
     }
 
     /// <summary>
-    /// The item functions a shop has on sale, as a bit mask (goal 118 looks for a shop selling what it wants, <c>FUN_14054add0</c>): what its stock
-    /// containers hold, what the stock of the squads living in it holds (a building shop's containers are merged into the squad's stock; a
-    /// trader's carried stock is not looked at) and what the shop counters the player built in it hold.
+    /// The item functions a shop has on sale, as a bit mask (goal 118 looks for a shop selling what it wants, <c>FUN_14054add0</c>): what its shop
+    /// counters hold (<see cref="TownFixture.SellsToShoppers"/>; a trader's carried stock and a building shop's trade window are not looked at) and
+    /// what the shop counters the player built in it hold.
     /// </summary>
-    ulong StockOf(World world, TownBuilding building, List<Trading.Shop>? held, List<Items.Inventory>? counters)
+    ulong StockOf(World world, TownBuilding building, List<Items.Inventory>? counters)
     {
         ulong mask = 0;
 
@@ -531,10 +517,7 @@ sealed class TownPlaceIndex(PopulationData data)
         }
 
         foreach (var f in building.Fixtures)
-            if (f.HoldsShopStock && world.Fixtures.Find(f.Id)?.Contents is { } box) Add(box.Items);
-
-        if (held is not null)
-            foreach (var shop in held) Add(shop.Stock.Items);
+            if (f.SellsToShoppers && world.Fixtures.Find(f.Id)?.Contents is { } box) Add(box.Items);
 
         if (counters is not null)
             foreach (var counter in counters) Add(counter.Items);
