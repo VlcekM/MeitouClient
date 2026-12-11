@@ -78,4 +78,31 @@ public static class UiTextLayout
         var offset = MyGuiScale.Coord(text.Offset, scale);
         return offset.AlignTo(control.Bounds, MyGuiScale.Size(skin.Width, scale), MyGuiScale.Size(skin.Height, scale), text.Align);
     }
+
+    /// <summary>
+    /// A line's left edge in <paramref name="area"/> as the <c>TextAlign</c> words <paramref name="align"/> place it: <c>Right</c> at the right
+    /// edge, <c>Center</c> or <c>HCenter</c> centred, else at the left edge. <c>Center</c> is one word of the space-separated list, so
+    /// <c>"Center VCenter"</c> centres as <c>"Center"</c> does.
+    /// </summary>
+    public static float LineLeft(UiRect area, float lineWidth, string align) =>
+        area.X + (HasAlignWord(align, "Right") ? area.Width - lineWidth
+            : HasAlignWord(align, "Center", "HCenter") ? (area.Width - lineWidth) / 2
+            : 0);
+
+    /// <summary>
+    /// Whether the space-separated <c>TextAlign</c> words <paramref name="align"/> hold <paramref name="word"/> or <paramref name="other"/>
+    /// (case-insensitive: layouts and mods spell them both ways).
+    /// </summary>
+    public static bool HasAlignWord(string align, string word, string? other = null)
+    {
+        var text = align.AsSpan();
+        foreach (var range in text.Split(' '))
+        {
+            var part = text[range];
+            if (part.Equals(word, StringComparison.OrdinalIgnoreCase)) return true;
+            if (other is not null && part.Equals(other, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
 }

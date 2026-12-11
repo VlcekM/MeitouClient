@@ -611,11 +611,8 @@ internal sealed class MeitouInventoryWindows
         float textW = canvas.Renderer.MeasureText(fitted, basePx);
         float textH = canvas.Renderer.LineHeight(basePx);
 
-        float x = align.Contains("Right", StringComparison.OrdinalIgnoreCase)
-            ? c.Bounds.X + c.Bounds.Width - pad - textW
-            : align.Contains("HCenter", StringComparison.OrdinalIgnoreCase) || align.Equals("Center", StringComparison.OrdinalIgnoreCase)
-                ? c.Bounds.X + (c.Bounds.Width - textW) * 0.5f
-                : c.Bounds.X + pad;
+        var padded = new UiRect(c.Bounds.X + pad, c.Bounds.Y, c.Bounds.Width - pad * 2f, c.Bounds.Height);
+        float x = UiTextLayout.LineLeft(padded, textW, align);
 
         float y = align.Contains("Bottom", StringComparison.OrdinalIgnoreCase)
             ? c.Bounds.Y + c.Bounds.Height - pad - textH

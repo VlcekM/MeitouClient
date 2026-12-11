@@ -944,7 +944,7 @@ public sealed partial class UiPainter : IDisposable
         float space = Math.Max(0, textArea.Height - font.LineHeight * scale * lineCount);
         return -scrolled + textArea.Y
             + (align.Contains("Bottom", StringComparison.Ordinal) ? space
-                : HasWord(align, "Center", "VCenter") ? HalfSpace(space, original)
+                : UiTextLayout.HasAlignWord(align, "Center", "VCenter") ? HalfSpace(space, original)
                 : 0);
     }
 
@@ -982,7 +982,7 @@ public sealed partial class UiPainter : IDisposable
         if (laid.Lines.Count == 1 && !wrap)
         {
             string line = laid.Lines[0];
-            float origin = LineLeft(textArea, laid.Widths[0], align);
+            float origin = UiTextLayout.LineLeft(textArea, laid.Widths[0], align);
             if (length > 0)
             {
                 float start = origin + font.MeasureText(line[..Math.Min(selection, line.Length)], scale);
@@ -1010,7 +1010,7 @@ public sealed partial class UiPainter : IDisposable
             var (endLine, endCol) = IndexToLineCol(map, Math.Min(selection + length, laid.Text.Length));
             for (int l = startLine; l <= endLine; l++)
             {
-                float origin = LineLeft(textArea, laid.Widths[l], align);
+                float origin = UiTextLayout.LineLeft(textArea, laid.Widths[l], align);
                 int from = l == startLine ? startCol : 0;
                 int to = l == endLine ? endCol : laid.Lines[l].Length;
                 float x0 = origin + font.MeasureText(laid.Lines[l][..from], scale);
@@ -1024,7 +1024,8 @@ public sealed partial class UiPainter : IDisposable
 
         if (blink)
         {
-            float caretX = LineLeft(textArea, laid.Widths[caretLine], align) + font.MeasureText(laid.Lines[caretLine][..caretCol], scale);
+            float caretLeft = UiTextLayout.LineLeft(textArea, laid.Widths[caretLine], align);
+            float caretX = caretLeft + font.MeasureText(laid.Lines[caretLine][..caretCol], scale);
             float caretY = y + caretLine * lineHeight;
             _overlay.Rect(caretX, caretY, caretX + 1, caretY + lineHeight, frame.TextColour);
         }
@@ -1032,14 +1033,6 @@ public sealed partial class UiPainter : IDisposable
         _overlay.Flush(frame.Width, frame.Height, frame.TextClip, frame.Pass);
         return y;
     }
-
-    /// <summary>
-    /// A line's left edge in the text box, aligned by <paramref name="align"/> (left, centre or right).
-    /// </summary>
-    static float LineLeft(UiRect textArea, float textWidth, string align) =>
-        textArea.X + (align.Contains("Right", StringComparison.Ordinal) ? textArea.Width - textWidth
-            : HasWord(align, "Center", "HCenter") ? (textArea.Width - textWidth) / 2
-            : 0);
 
     /// <summary>
     /// The caption's lines, those in the clip drawn (shadowed when asked, in their colour runs).
@@ -1053,7 +1046,7 @@ public sealed partial class UiPainter : IDisposable
         {
             string line = lines[lineIndex];
             float textWidth = laid.Widths[lineIndex];
-            float x = LineLeft(frame.TextArea, textWidth, align);
+            float x = UiTextLayout.LineLeft(frame.TextArea, textWidth, align);
             if (new UiRect(x, y, textWidth, font.LineHeight * scale).Intersect(frame.TextClip).Width > 0)
             {
                 if (c.Properties.GetValueOrDefault("TextShadow") == "true") font.TextScaled(line, x + 1, y + 1, new(0, 0, 0, textColour.W), scale);
@@ -1207,17 +1200,6 @@ public sealed partial class UiPainter : IDisposable
     }
 
     /// <summary>
-    /// Whether the space-separated <paramref name="align"/> holds the word <paramref name="a"/> or <paramref name="b"/>.
-    /// </summary>
-    static bool HasWord(string align, string a, string b)
-    {
-        var text = align.AsSpan();
-        foreach (var range in text.Split(' '))
-            if (text[range] is var word && (word.SequenceEqual(a) || word.SequenceEqual(b))) return true;
-        return false;
-    }
-
-    /// <summary>
     /// A control's <c>Alpha</c> property, clamped to 0..1; 1 when it is missing or not a number.
     /// </summary>
     static float Alpha(IReadOnlyDictionary<string, string> properties) =>
@@ -1291,7 +1273,7 @@ public sealed partial class UiPainter : IDisposable
             ? 0
             : Math.Clamp((int)MathF.Floor((p.Y - edit.TopY) / MathF.Max(1f, edit.LineHeight)), 0, edit.Lines.Count - 1);
         string line = edit.Lines[lineIndex];
-        float x = LineLeft(edit.TextArea, edit.Widths[lineIndex], edit.Align);
+        float x = UiTextLayout.LineLeft(edit.TextArea, edit.Widths[lineIndex], edit.Align);
         int best = 0;
         float distance = MathF.Abs(p.X - x);
         for (int k = 1; k <= line.Length; k++)
