@@ -182,9 +182,29 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     int _recordStartFloat, _recordStartRun, _recordStartOpaque;
 
     /// <summary>
+    /// Text size multiplier applied from the player's <c>Font size</c> setting.
+    /// </summary>
+    float _fontScale = 1f;
+
+    /// <summary>
     /// Runtime <c>Kenshi_UI.png</c> atlas and indexed regions.
     /// </summary>
     public MeitouAtlas Atlas { get; }
+
+    /// <summary>
+    /// Text size multiplier applied to all font rasterisation and measurements (<c>1</c> at the default font size setting).
+    /// </summary>
+    public float FontScale
+    {
+        get => _fontScale;
+        set
+        {
+            float clamped = Math.Clamp(value, 0.70f, 1.60f);
+            if (MathF.Abs(clamped - _fontScale) <= 0.0005f) return;
+            _fontScale = clamped;
+            InvalidateAllDocks();
+        }
+    }
 
     /// <summary>
     /// Fraction (0..1) of the viewport covered by opaque native Meitou HUD plates in the last completed frame.
@@ -773,7 +793,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         if (string.IsNullOrEmpty(text)) return 0f;
         var (font, scale) = ResolveFont(pixelSize);
-        if (font is null) return text.Length * pixelSize * 0.55f;
+        if (font is null) return text.Length * pixelSize * _fontScale * 0.55f;
 
         if (uppercase) text = text.ToUpperInvariant();
         font.CheckFallbacks();
@@ -815,7 +835,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public float LineHeight(float pixelSize)
     {
         var (font, scale) = ResolveFont(pixelSize);
-        if (font is null) return pixelSize * 1.25f;
+        if (font is null) return pixelSize * _fontScale * 1.25f;
         return font.LineHeight * scale;
     }
 
@@ -908,8 +928,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     (UiFont? Font, float Scale) ResolveFont(float pixelSize)
     {
         if (_fontPath is null) return (null, 1f);
-        int key = FontKey(pixelSize);
-        float exactScale = pixelSize is >= 9f and <= 48f ? 1f : pixelSize / Math.Max(key, 1);
+        float scaledPx = pixelSize * _fontScale;
+        int key = FontKey(scaledPx);
+        float exactScale = scaledPx is >= 9f and <= 48f ? 1f : scaledPx / Math.Max(key, 1);
         if (_fonts.TryGetValue(key, out var existing)) return (existing, exactScale);
 
         if (_fonts.Count >= MaxFonts)
@@ -928,7 +949,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
                 }
             }
 
-            if (nearest is not null) return (nearest, pixelSize / Math.Max(bestKey, 1));
+            if (nearest is not null) return (nearest, scaledPx / Math.Max(bestKey, 1));
         }
 
         var font = new UiFont(_gpu, new UiFontOptions(_fontPath, key * 64L, 72, Faithful: false, Snapped: true, Resource: null));
@@ -943,8 +964,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         if (_bannerFontPath is null) return ResolveFont(pixelSize);
 
-        int key = Math.Clamp((int)MathF.Round(pixelSize), 20, 110);
-        float scale = pixelSize / Math.Max(key, 1);
+        float scaledPx = pixelSize * _fontScale;
+        int key = Math.Clamp((int)MathF.Round(scaledPx), 20, 110);
+        float scale = scaledPx / Math.Max(key, 1);
         if (_bannerFonts.TryGetValue(key, out var existing)) return (existing, scale);
 
         if (_bannerFonts.Count >= 6)
@@ -962,7 +984,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
                 }
             }
 
-            if (nearest is not null) return (nearest, pixelSize / Math.Max(bestKey, 1));
+            if (nearest is not null) return (nearest, scaledPx / Math.Max(bestKey, 1));
         }
 
         var font = new UiFont(_gpu, new UiFontOptions(_bannerFontPath, key * 64L, 72, Faithful: false, Snapped: false, Resource: null));

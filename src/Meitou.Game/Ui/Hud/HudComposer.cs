@@ -363,6 +363,7 @@ internal sealed class HudComposer : IDisposable
         _input.ClipboardWrite = player.ClipboardWrite;
 
         _renderer.BeginFrame(width, height);
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
 
         bool hardHidden = !player.UiVisible
             || player.TitleOpen
@@ -466,6 +467,7 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public void DrawOverlayLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls)
     {
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         var ctx = new MeitouHudContext(
             player.Session.CurrentSnapshot,
@@ -566,6 +568,7 @@ internal sealed class HudComposer : IDisposable
         _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
             _renderer.Atlas.PaperInkColour);
 
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         string? tipBefore = _input.HoveredTooltip;
         bool prevBlocked = _input.BlockedByWindow;
@@ -715,6 +718,12 @@ internal sealed class HudComposer : IDisposable
         float auto = MathF.Min(width / 1920f, height / 1080f) * 1.11f;
         return Math.Clamp(auto * Math.Clamp(userScale, 0.7f, 1.6f), 0.65f, 2.25f);
     }
+
+    /// <summary>
+    /// Computes the text size multiplier from the user's <c>Font size</c> setting (<c>1</c> at <see cref="KenshiFontSize.DefaultSetting"/>).
+    /// </summary>
+    static float ComputeFontScale(float fontSize) =>
+        Math.Clamp(1f + (fontSize - KenshiFontSize.DefaultSetting) * 0.035f, 0.70f, 1.60f);
 
     /// <summary>Creates a default v12 <see cref="HudLayoutConfig"/>.</summary>
     static HudLayoutConfig CreateDefaultLayout()

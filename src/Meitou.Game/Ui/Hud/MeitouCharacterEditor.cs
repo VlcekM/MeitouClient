@@ -111,7 +111,8 @@ internal sealed class MeitouCharacterEditor
 
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
-        float s = Math.Clamp(MathF.Min(baseScale, viewportH / 980f), 0.72f, 1.30f);
+        float maxHScale = viewportH / 540f;
+        float s = Math.Clamp(MathF.Min(baseScale, maxHScale), 0.65f, MathF.Max(0.65f, baseScale));
         canvas.Scale = s;
         bool modalAbove = player.FaithfulScreens.IsOpen("message") || player.FaithfulScreens.IsOpen("menu")
             || player.FaithfulScreens.IsOpen("file");
@@ -122,8 +123,8 @@ internal sealed class MeitouCharacterEditor
 
         float margin = OuterMargin * s;
         float panelH = MathF.Max(420f * s, viewportH - margin * 2f);
-        float leftW = MathF.Min(LeftWidth * s, viewportW * 0.28f);
-        float rightW = MathF.Min(RightWidth * s, viewportW * 0.36f);
+        float leftW = MathF.Min(LeftWidth * s, viewportW * 0.30f);
+        float rightW = MathF.Min(RightWidth * s, viewportW * 0.38f);
 
         // Left panel slides in from left edge.
         float leftSlide = -(1f - ease) * 34f * s;
@@ -211,17 +212,23 @@ internal sealed class MeitouCharacterEditor
             y += raceCardH + 8f * s;
 
             // Split remaining vertical space between Race Stats (dark well) and Race Description (dark well).
-            float availH = MathF.Max(140f * s, bottomY - y);
-            float statsH = Math.Clamp(availH * 0.44f, 96f * s, 188f * s);
+            float availH = MathF.Max(0f, bottomY - y);
+            float gapH = 8f * s;
+            float minStatsH = MathF.Min(96f * s, MathF.Max(0f, availH - gapH) * 0.5f);
+            float maxStatsH = MathF.Max(minStatsH, MathF.Min(188f * s, MathF.Max(0f, availH - gapH)));
+            float statsH = Math.Clamp(availH * 0.44f, minStatsH, maxStatsH);
             var statsCardR = new UiRect(x, y, innerW, statsH);
             MeitouPanelHelpers.DrawWarmWell(canvas, statsCardR, 4f);
             DrawRaceStatsCard(canvas, player, panel, session, draft.Race, statsCardR, s);
-            y += statsH + 8f * s;
+            y += statsH + gapH;
 
-            float descH = MathF.Max(70f * s, bottomY - y);
-            var descCardR = new UiRect(x, y, innerW, descH);
-            MeitouPanelHelpers.DrawWarmWell(canvas, descCardR, 4f);
-            DrawRaceDescriptionCard(canvas, draft.Race, descCardR, s);
+            float descH = MathF.Max(0f, bottomY - y);
+            if (descH > 24f * s)
+            {
+                var descCardR = new UiRect(x, y, innerW, descH);
+                MeitouPanelHelpers.DrawWarmWell(canvas, descCardR, 4f);
+                DrawRaceDescriptionCard(canvas, draft.Race, descCardR, s);
+            }
         }
 
         // Bottom Tools row (Clothes, Import, Export) + Confirm.
@@ -230,21 +237,21 @@ internal sealed class MeitouCharacterEditor
         if (isAnimal)
         {
             var clothesR = new UiRect(x, toolsY, innerW, toolsH);
-            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), clothesR, CharacterEditorPanel.EditorCaption("ClothesButton"), selected: session.Clothes, fontSize: 11.5f))
+            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), clothesR, CharacterEditorPanel.EditorCaption("ClothesButton"), selected: session.Clothes, fontSize: 12f))
                 session.Clothes = !session.Clothes;
         }
         else
         {
             float bw = (innerW - gap * 2f) / 3f;
-            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), new UiRect(x, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ClothesButton"), selected: session.Clothes, fontSize: 11.5f))
+            if (canvas.ForgedButton(KitMotion.Id(0x7E10u), new UiRect(x, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ClothesButton"), selected: session.Clothes, fontSize: 12f))
                 session.Clothes = !session.Clothes;
-            if (canvas.ForgedButton(KitMotion.Id(0x7E11u), new UiRect(x + bw + gap, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ImportButton"), fontSize: 11.5f)
+            if (canvas.ForgedButton(KitMotion.Id(0x7E11u), new UiRect(x + bw + gap, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ImportButton"), fontSize: 12f)
                 && panel.EditorData is { } ed)
             {
                 panel.Files.ShowExportFolder(ed.InstallRoot);
                 player.FaithfulScreens.Open("file");
             }
-            if (canvas.ForgedButton(KitMotion.Id(0x7E12u), new UiRect(x + (bw + gap) * 2f, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ExportButton"), fontSize: 11.5f)
+            if (canvas.ForgedButton(KitMotion.Id(0x7E12u), new UiRect(x + (bw + gap) * 2f, toolsY, bw, toolsH), CharacterEditorPanel.EditorCaption("ExportButton"), fontSize: 12f)
                 && draft is not null && panel.EditorData is { } ed2)
             {
                 panel.Files.ExportLook(draft, ed2.InstallRoot);
@@ -280,8 +287,9 @@ internal sealed class MeitouCharacterEditor
             float rowH = 26f * s;
             float btnSz = 26f * s;
             var labelR = new UiRect(cardR.X + p, rowY, 108f * s, rowH);
-            canvas.Renderer.DrawText(Loc.Tr("Squad"), labelR.X, rowY + (rowH - canvas.Renderer.LineHeight(10.5f * s)) * 0.5f,
-                10.5f * s, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
+            float squadPx = 11.5f * s;
+            canvas.Renderer.DrawText(Loc.Tr("Squad"), labelR.X, rowY + (rowH - canvas.Renderer.LineHeight(squadPx)) * 0.5f,
+                squadPx, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
 
             float rightEdge = cardR.X + cardR.Width - p;
             var rightBtn = new UiRect(rightEdge - btnSz, rowY, btnSz, rowH);
@@ -290,7 +298,7 @@ internal sealed class MeitouCharacterEditor
 
             if (canvas.ForgedButton(KitMotion.Id(0x7E03u), leftBtn, "<", fontSize: 12f, uppercase: false))
                 panel.ChangeEditorCharacter(session, "CharLeftArrow");
-            canvas.DrawCenteredText($"{session.Index + 1} / {session.Characters.Count}", countR, 12f * s, canvas.Tokens.PaperLight);
+            canvas.DrawCenteredText($"{session.Index + 1} / {session.Characters.Count}", countR, 12.5f * s, canvas.Tokens.PaperLight);
             if (canvas.ForgedButton(KitMotion.Id(0x7E04u), rightBtn, ">", fontSize: 12f, uppercase: false))
                 panel.ChangeEditorCharacter(session, "CharRightArrow");
         }
@@ -352,13 +360,13 @@ internal sealed class MeitouCharacterEditor
     /// </summary>
     static int DrawCycleRow(KitCanvas canvas, uint idBase, UiRect r, string label, string value, bool editable, float s)
     {
-        float labelPx = 10.5f * s;
-        float valPx = 12.5f * s;
+        float labelPx = 11.5f * s;
+        float valPx = 13f * s;
         canvas.Renderer.DrawText(label, r.X, r.Y + (r.Height - canvas.Renderer.LineHeight(labelPx)) * 0.5f,
             labelPx, canvas.Tokens.BrassLight, 0.7f * s, uppercase: true);
 
-        float valAreaX = r.X + 78f * s;
-        float valAreaW = MathF.Max(40f, r.Width - 78f * s);
+        float valAreaX = r.X + 84f * s;
+        float valAreaW = MathF.Max(40f, r.Width - 84f * s);
 
         if (!editable)
         {
@@ -402,12 +410,12 @@ internal sealed class MeitouCharacterEditor
 
         var listR = new UiRect(cardR.X + p, headR.Y + headR.Height + 4f * s, cardR.Width - p * 2f,
             MathF.Max(24f, cardR.Y + cardR.Height - (headR.Y + headR.Height + 4f * s) - p));
-        float rowH = 21f * s;
+        float px = 12.5f * s;
+        float rowH = MathF.Max(22f * s, canvas.Renderer.LineHeight(px) + 6f * s);
         float contentH = lines.Count * rowH;
         ulong scrollId = KitMotion.Id(0x7E30u);
         float scroll = canvas.Input.Scroll(scrollId, listR, contentH, barPadY: 2f * s, barHitW: 12f * s);
         float textW = contentH > listR.Height + 1f ? listR.Width - 10f * s : listR.Width;
-        float px = 12f * s;
 
         canvas.Renderer.PushClip(listR);
         for (int i = 0; i < lines.Count; i++)
@@ -442,7 +450,7 @@ internal sealed class MeitouCharacterEditor
         var bodyR = new UiRect(cardR.X + p, headR.Y + headR.Height + 4f * s, cardR.Width - p * 2f,
             MathF.Max(24f, cardR.Y + cardR.Height - (headR.Y + headR.Height + 4f * s) - p));
         string desc = race.GetShownString("description");
-        float px = 12f * s;
+        float px = 12.5f * s;
         float lh = canvas.Renderer.LineHeight(px) + 2f * s;
         var wrapped = canvas.Renderer.WrapText(desc, MathF.Max(40f, bodyR.Width - 12f * s), px);
         float contentH = wrapped.Count * lh + 4f * s;
@@ -544,11 +552,11 @@ internal sealed class MeitouCharacterEditor
         float botY = winR.Y + winR.Height - pad - botH;
         float btnGap = 6f * s;
         float bw = (innerW - btnGap * 2f) / 3f;
-        if (canvas.ForgedButton(KitMotion.Id(0x7E48u), new UiRect(x, botY, bw, botH), CharacterEditorPanel.EditorCaption("RandomiseAllButton"), fontSize: 11.5f))
+        if (canvas.ForgedButton(KitMotion.Id(0x7E48u), new UiRect(x, botY, bw, botH), CharacterEditorPanel.EditorCaption("RandomiseAllButton"), fontSize: 12f))
             draft.Randomise(null, session.Seed++);
-        if (canvas.ForgedButton(KitMotion.Id(0x7E49u), new UiRect(x + bw + btnGap, botY, bw, botH), CharacterEditorPanel.EditorCaption("RandomiseButton"), fontSize: 11.5f))
+        if (canvas.ForgedButton(KitMotion.Id(0x7E49u), new UiRect(x + bw + btnGap, botY, bw, botH), CharacterEditorPanel.EditorCaption("RandomiseButton"), fontSize: 12f))
             draft.Randomise(session.Tab, session.Seed++);
-        if (canvas.ForgedButton(KitMotion.Id(0x7E4Au), new UiRect(x + (bw + btnGap) * 2f, botY, bw, botH), CharacterEditorPanel.EditorCaption("ResetButton"), fontSize: 11.5f))
+        if (canvas.ForgedButton(KitMotion.Id(0x7E4Au), new UiRect(x + (bw + btnGap) * 2f, botY, bw, botH), CharacterEditorPanel.EditorCaption("ResetButton"), fontSize: 12f))
             draft.Reset();
     }
 
@@ -558,8 +566,8 @@ internal sealed class MeitouCharacterEditor
     /// </summary>
     void DrawPickerRow(KitCanvas canvas, PlayerInterface player, CharacterDraft draft, EditorControl ctrl, int index, UiRect rowR, float s)
     {
-        float labelW = 128f * s;
-        float px = 12f * s;
+        float labelW = 134f * s;
+        float px = 12.5f * s;
         string lbl = canvas.Renderer.FitText(Loc.Tr(ctrl.Label), labelW - 6f * s, px);
         canvas.Renderer.DrawText(lbl, rowR.X + 2f * s, rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f,
             px, canvas.Tokens.PaperLight);
@@ -583,14 +591,14 @@ internal sealed class MeitouCharacterEditor
         var (nHov, _, nClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x7E60u, index * 4 + 1), nameR, null, focusable: false);
         canvas.Renderer.Rect(nameR, nHov || gridActive ? UiTokens.Rgba(36, 30, 24, 0.94f) : UiTokens.Rgba(15, 13, 11, 0.92f),
             3f * s, gridActive ? canvas.Tokens.BrassLight : nHov ? canvas.Tokens.PaperLight with { W = 0.45f } : canvas.Tokens.MetalEdge, 1f);
-        string fittedVal = canvas.Renderer.FitText(shownName, nameR.Width - 10f * s, 12f * s);
-        canvas.DrawCenteredText(fittedVal, nameR, 12f * s, gridActive || nHov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+        string fittedVal = canvas.Renderer.FitText(shownName, nameR.Width - 10f * s, 12.5f * s);
+        canvas.DrawCenteredText(fittedVal, nameR, 12.5f * s, gridActive || nHov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
 
         if (canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4 + 2), rightBtnR, ">", fontSize: 12f, uppercase: false))
             draft.Step(ctrl, 1);
 
         bool gridClick = canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4 + 3), gridBtnR, TitleMenu.UpperTr("All"),
-            selected: gridActive, fontSize: 10.5f);
+            selected: gridActive, fontSize: 11.5f);
         if (gridClick || nClick)
         {
             if (gridActive)
@@ -618,8 +626,8 @@ internal sealed class MeitouCharacterEditor
         int range = Math.Max(1, ctrl.Max - ctrl.Min);
         float t = Math.Clamp((float)(val - ctrl.Min) / range, 0f, 1f);
 
-        float labelW = 128f * s;
-        float px = 11.5f * s;
+        float labelW = 134f * s;
+        float px = 12.5f * s;
         string lbl = canvas.Renderer.FitText(Loc.Tr(ctrl.Label), labelW - 6f * s, px);
         canvas.Renderer.DrawText(lbl, rowR.X + 2f * s, rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f,
             px, canvas.Tokens.Main);
@@ -698,7 +706,7 @@ internal sealed class MeitouCharacterEditor
 
         // Right recessed value box.
         canvas.Renderer.Rect(valR, UiTokens.Rgba(14, 12, 10, 0.90f), 3f * s, canvas.Tokens.PlateRimSoft, 1f);
-        canvas.DrawCenteredText(val.ToString(CultureInfo.InvariantCulture), valR, 11.5f * s,
+        canvas.DrawCenteredText(val.ToString(CultureInfo.InvariantCulture), valR, 12f * s,
             activeThumb ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
     }
 
@@ -819,7 +827,8 @@ internal sealed class MeitouCharacterEditor
             if (supports3dPreview)
             {
                 float padIn = 3f * s;
-                float nameH = 18f * s;
+                float npx = 10.5f * s;
+                float nameH = MathF.Max(18f * s, canvas.Renderer.LineHeight(npx) + 4f * s);
                 var portR = new UiRect(cellR.X + padIn, cellR.Y + padIn, cellW - padIn * 2f, MathF.Max(24f, cellH - padIn * 2f - nameH));
                 canvas.Renderer.Rect(portR, UiTokens.Rgba(12, 10, 9, 0.94f), 3f * s,
                     active ? canvas.Tokens.Secondary with { W = 0.45f } : canvas.Tokens.PlateRimSoft, 1f);
@@ -833,13 +842,12 @@ internal sealed class MeitouCharacterEditor
                 }
 
                 // Compact #index chip pinned over top-left of portrait frame.
-                var badgeR = new UiRect(portR.X + 2f * s, portR.Y + 2f * s, 22f * s, 12f * s);
+                var badgeR = new UiRect(portR.X + 2f * s, portR.Y + 2f * s, 24f * s, 14f * s);
                 canvas.Renderer.Rect(badgeR, UiTokens.Rgba(12, 10, 9, 0.78f), 2f * s);
-                canvas.DrawCenteredText($"#{optIdx + 1}", badgeR, 8.5f * s, active ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight);
+                canvas.DrawCenteredText($"#{optIdx + 1}", badgeR, 9.5f * s, active ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight);
 
                 // Style name centered below portrait.
                 var nameR = new UiRect(cellR.X + 3f * s, portR.Y + portR.Height + 1f * s, cellR.Width - 6f * s, nameH);
-                float npx = 9.5f * s;
                 string fitted = canvas.Renderer.FitText(optName, nameR.Width, npx);
                 canvas.DrawCenteredText(fitted, nameR, npx, active ? canvas.Tokens.Secondary : hov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
             }
@@ -847,10 +855,10 @@ internal sealed class MeitouCharacterEditor
             {
                 var badgeR = new UiRect(cellR.X + 5f * s, cellR.Y + 4f * s, 26f * s, 14f * s);
                 canvas.Renderer.Rect(badgeR, active ? UiTokens.Rgba(26, 20, 15, 0.20f) : UiTokens.Rgba(10, 8, 7, 0.75f), 2f * s);
-                canvas.DrawCenteredText($"#{optIdx + 1}", badgeR, 9f * s, active ? canvas.Tokens.Secondary : canvas.Tokens.BrassLight);
+                canvas.DrawCenteredText($"#{optIdx + 1}", badgeR, 10f * s, active ? canvas.Tokens.Secondary : canvas.Tokens.BrassLight);
 
                 var nameR = new UiRect(cellR.X + 5f * s, cellR.Y + 19f * s, cellR.Width - 10f * s, cellR.Height - 22f * s);
-                float npx = 11.5f * s;
+                float npx = 12f * s;
                 string fitted = canvas.Renderer.FitText(optName, nameR.Width, npx);
                 canvas.DrawCenteredText(fitted, nameR, npx, active ? canvas.Tokens.Secondary : hov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
             }
