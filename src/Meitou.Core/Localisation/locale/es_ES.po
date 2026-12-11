@@ -7528,3 +7528,30 @@ msgstr "Tu nombre"
 
 msgid "Load this save for every player? Unsaved progress will be lost."
 msgstr "¿Cargar esta partida para todos los jugadores? Se perderá el progreso sin guardar."
+
+msgid "Debug: admin login"
+msgstr "Depuración: inicio de sesión de administrador"
+
+msgid "Admin password"
+msgstr "Contraseña de administrador"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "Escribe la contraseña   Enter iniciar sesión   Esc/{1} cerrar"
+
+msgid "Type the server's admin password."
+msgstr "Escribe la contraseña de administrador del servidor."
+
+msgid "Logging in..."
+msgstr "Iniciando sesión..."
+
+msgid "The connection to the server is down."
+msgstr "La conexión con el servidor está caída."
+
+msgid "Wrong password."
+msgstr "Contraseña incorrecta."
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "Este servidor no tiene contraseña de administrador: nadie puede iniciar sesión."
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "Demasiadas contraseñas incorrectas: inténtalo de nuevo en unos minutos."

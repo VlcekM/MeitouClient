@@ -7525,3 +7525,30 @@ msgstr "あなたの名前"
 
 msgid "Load this save for every player? Unsaved progress will be lost."
 msgstr "このセーブをすべてのプレイヤーに読み込みますか？ セーブしていない進行状況は失われます。"
+
+msgid "Debug: admin login"
+msgstr "デバッグ: 管理者ログイン"
+
+msgid "Admin password"
+msgstr "管理者パスワード"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "パスワードを入力   Enter ログイン   Esc/{1} 閉じる"
+
+msgid "Type the server's admin password."
+msgstr "サーバーの管理者パスワードを入力してください。"
+
+msgid "Logging in..."
+msgstr "ログイン中..."
+
+msgid "The connection to the server is down."
+msgstr "サーバーとの接続が切れています。"
+
+msgid "Wrong password."
+msgstr "パスワードが違います。"
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "このサーバーには管理者パスワードがありません。誰もログインできません。"
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "パスワードの誤りが多すぎます。数分後にもう一度お試しください。"

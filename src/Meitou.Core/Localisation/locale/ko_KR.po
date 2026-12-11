@@ -7525,3 +7525,30 @@ msgstr "내 이름"
 
 msgid "Load this save for every player? Unsaved progress will be lost."
 msgstr "이 저장 파일을 모든 플레이어에게 불러올까요? 저장하지 않은 진행 상황은 사라집니다."
+
+msgid "Debug: admin login"
+msgstr "디버그: 관리자 로그인"
+
+msgid "Admin password"
+msgstr "관리자 비밀번호"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "비밀번호 입력   Enter 로그인   Esc/{1} 닫기"
+
+msgid "Type the server's admin password."
+msgstr "서버의 관리자 비밀번호를 입력하세요."
+
+msgid "Logging in..."
+msgstr "로그인 중..."
+
+msgid "The connection to the server is down."
+msgstr "서버와의 연결이 끊겼습니다."
+
+msgid "Wrong password."
+msgstr "비밀번호가 틀렸습니다."
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "이 서버에는 관리자 비밀번호가 없습니다. 아무도 로그인할 수 없습니다."
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "잘못된 비밀번호가 너무 많습니다. 몇 분 후에 다시 시도하세요."

@@ -84,16 +84,21 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// Why the debug menu's Recruit row cannot recruit the character (null when it can): it is already a player character, has no dialogue line
-    /// that makes it join (DA 3 / 18), or the active squad is full.
+    /// that makes it join (DA 3 / 18), or the host's active squad is full.
     /// </summary>
-    public static string? RecruitRefusal(World world, PopulationData data, CharacterId id)
+    public static string? RecruitRefusal(World world, PopulationData data, CharacterId id) => RecruitRefusal(world, data, id, world.Player.Seat);
+
+    /// <summary>
+    /// <see cref="RecruitRefusal(World, PopulationData, CharacterId)"/> for the active squad of <paramref name="seat"/>.
+    /// </summary>
+    internal static string? RecruitRefusal(World world, PopulationData data, CharacterId id, PlayerSeat seat)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) return "that character cannot be recruited";
         if (cold.IsPlayer) return $"{cold.Name} is already in your squad";
         if (!table.IsAlive(id)) return $"{cold.Name} is dead";
         if (!Recruitable(world, data, slot)) return $"{cold.Name} has no dialogue that makes them join";
-        if (ActiveSquad(world, world.Player.Seat) is not { } squad) return "you have no squad";
+        if (ActiveSquad(world, seat) is not { } squad) return "you have no squad";
         if (squad.Members.Count >= data.Bodies.MaxSquadSize) return "your squad is full";
         return null;
     }

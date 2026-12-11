@@ -416,7 +416,7 @@ with the same seat rule. Every built-in codec, and the codecs the hand-written o
 |---|---|---|
 | `Seat` (122) | orders, selection, inspection, squads, inventory, trade, dialogue, building, production, the character editor | sent from a player's interface |
 | `Host` (5) | `SeatJoinCommand`, `PlayerModeCommand`, `TreatyCommand`, `FoundClanCommand`, `FinishCreation` | the host's session commands: `SessionCommands` refuses another seat's; `FoundClanCommand` names its clan id (no id or count limits), a seat founds its own with `ClanFoundCommand`; creation is the new game's |
-| `Debug` (39) | every `Debug*` command (also the ones that are `HeldCommand` or plain `SimCommand`) | cheats; their handlers check no seat |
+| `Debug` (39) | every `Debug*` command (also the ones that are `HeldCommand` or plain `SimCommand`) | cheats; their handlers check no seat. Taken from an admin's connection ("Host and join"), unguarded |
 | `Server` (13) | `DialogueEvent`, `OpenTradeNow`, `ChangeAi`, `StartContract`, `EndContract`, `VisitTown`, `SetSquadPackages`, `RepathCommand`, the five `Script*` | deferred by the simulation's own systems; no interface sends them; their handlers check no seat |
 | `Mod` (14) | `SetSquad*` (autonomy, conduct, home, work, uncounted, options, purse, dormant, shop), `SquadFormationSlots`, the four map and terrain patch commands | the code-mod API, sent from the world's own process |
 | `Tool` (1) | `SandboxMovement` | the sandbox's fixed speed |
@@ -429,7 +429,8 @@ Game assemblies.
 
 **The gate** (`CommandGate.Admit(world, command, out admitted)`, between ticks or in the inputs phase, after `TryDecode`):
 1. The seat must be 1 or more and at the world (seat 0 is the host's and orders anybody: a connection never holds it) - else `NoSeat`.
-2. The type must be a `Seat` command, or a mod's whose own check (`ModCommands.Allows`) passes - else `NotAllowed`.
+2. The type must be a `Seat` command, a mod's whose own check (`ModCommands.Allows`) passes, or a `Debug` command over an admin's connection (`HubClient.IsAdmin`; it skips step 3) -
+   else `NotAllowed`.
 3. The guards (`CommandGuards`), which scope what the handlers act on by whatever is named - else `Refused`. A character the seat does not own (`PlayerSeat.MayOrder`) is dropped from a
    list, and refuses the command when the list names some and none is the seat's or the command names one. This is for the commands whose handlers do not scope by the seat (found by reading each
    handler): `AttackOrder` (also reset: `Source`, `Row`, `Job`, `Cause`, `Resumes`, the engine's own fields), `StopCommand`, `StandUpCommand`, `InPlayEditorOpened`, `ShowInventoryCommand`,
@@ -520,7 +521,7 @@ needs a command, H host only, Q request/response. After the retype every use bel
   `InteriorLampsAllDay`, `Luckyren`, `Walkability`, `InsideCutRoom` and `FactionInfo` are `ClientSession` members (the replica reads or ignores them);
   `WeatherFeed` restores the scheduler from `snapshot.WeatherRegions` once per world.
 - **T**: `TickSeconds` is `Session.Simulation.TickSeconds`. `RunTick` sites are host-only.
-- **H**: saves, loads, the level editor, the debug menu, scenarios, `NewGameLaunch`, `SimProfileWindow`, `WorldNews` spike logs. On a replica the control
+- **H**: saves, loads, the level editor, the debug menu's world-only rows and tools, scenarios, `NewGameLaunch`, `SimProfileWindow`, `WorldNews` spike logs. On a replica the control
   commands `observe`, `money`, `seats`, `towns`, `doors` and `ground-items` answer from the snapshot; the world-only ones (`building-info`, `spawn*`, `step`,
   ...) answer "this session has no world: it is a replica's".
 
@@ -558,8 +559,8 @@ data load as for any game, but there is no `World`: no systems, population, save
 - **Ground**: `ReplicaGround` puts `snapshot.TerrainPatches` and `MapPatches` in `TerrainEditLayer.Shared`; `NavStreamer.UpdateReplicaNav` streams the
   navmesh zones round the camera and up to 12 own characters for picking, build placement and formation previews; `BuildingSync` builds the
   snapshot's sites and doors; `WeatherFeed` takes the scheduler's regions from the snapshot once per world.
-- **Host only** (refused with the `Loc.Tr` notice "Only the server's host can do this."): saving, loading (`SavesAvailable`), the level editor, the
-  debug menu (F10). The title screen is skipped; world switches and gameplay settings are the server's (their pushes do nothing).
+- **Host only** (refused with the `Loc.Tr` notice "Only the server's host can do this."): saving, loading (`SavesAvailable`), the level editor. The
+  debug menu (F10) is an admin's ("Host and join"). The title screen is skipped; world switches and gameplay settings are the server's (their pushes do nothing).
 
 **Verified** (`--server --no-gpu --listen`, fixture mid-game save in SharedCoop; replica `--connect --no-gpu` and once `--headless`, both driven through
 the control channel, results read back from the server's channel): select and move, attack (a hostile spawned on the server), inventory moves
@@ -824,10 +825,10 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
 64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
-"Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, and from kind 33 the host's: `HostAuth`, `HostRequest` ("Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
+"Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, and `AdminAuth` (35; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), and from kind 33 `HostGrant`, `HostResult` ("Host and join"). The protocol is version 6
-(version 3's frames; `Ping`, `Pong`, `ModManifest` and the host's messages added). A hello of
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 7
+(version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages and the admin login added). A hello of
 another version or schema, or with no valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
 keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
@@ -1181,6 +1182,21 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Host token**: a client whose environment has `MEITOU_HOST_TOKEN` sends `HostAuth` (the token) right after its hello; the hub marks the connection as the host's when it
   equals the server's own `MEITOU_HOST_TOKEN` (compared in constant time) and answers `HostGrant`. A server without a token has no host. The flag is the connection's, not the
   seat's. A dedicated server gets a host by setting the same token on the server and on one client.
+- **Admin** (`HubAdmins`, `DebugAdminLogin`): a server started with `MEITOU_ADMIN_PASSWORD` set has an admin password. On a server's client F10 opens a login instead of the
+  debug menu: the password, typed as stars, goes in `AdminAuth`; the hub makes the connection an admin's when it equals the server's (constant time, as the host token) and answers
+  `AdminGrant` with an `AdminAnswer` (`Granted`, `Wrong`, `NoPassword`, `LockedOut`); the server logs each login's player id, address and answer, never the password. Five wrong
+  passwords from one address (the remote end without its port, so a new connection or player id does not start over) lock it out for 5 minutes. The host's connection is an
+  admin's too. The flag is the connection's. The password crosses the transport as typed, as the host token does.
+- **Cheats on a server** (`DebugMenu`, `ReplicaSession.Enqueue`): an admin's client sends the debug menu's `Debug` commands with its seat; a non-admin's are not sent. The menu
+  reads its switches from the seat's view (`SeatView`), and leaves out what needs the world in hand: the Characters window, Force hits and the body part list (Damage cuts as a blow
+  does), the bounties' faction list (Clear bounties clears all), Faction relations, the mods' rows and the tools; Recruit opens no editor and its answer is in the message log, as are
+  the others' results. A paused server applies them once it runs again (they are not interface commands). The cheats act for the giving seat's faction (docs/simulation.md
+  "Players"), so an admin in a clan cheats for that clan.
+  **Verified** (2026-12-11, `--server --no-gpu --listen --player-mode clans --new-game` with `MEITOU_ADMIN_PASSWORD` set, one `--connect --no-gpu` client driven through
+  `debug-menu`): F10 showed the login; a wrong password was answered "Wrong password.", the right one opened the cheats without the Characters window, and the server logged both
+  with the client's address; Money +777 raised the client's clan from 1000 to 1777 and left the host's faction at 1000; Gigachad mode raised the clan's character's skills to 1000
+  and left the host's at 1. `AdminLoginTests` (a wrong password, none set, the lockout reaching a new connection, the address) and `SeatStateTests` (the gate refuses a seat's
+  debug command unless admin; money and stats land on the seat's faction).
 - **`--stop-with-host`** (`HostWatchdog`, needs `--listen` and a token): the server ends when the host's connection has been gone 8 seconds, or when no host came within 3 minutes
   of listening.
 - **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only): the players (seat, name, faction, ping, `away` for a seat with no connection), Kick,

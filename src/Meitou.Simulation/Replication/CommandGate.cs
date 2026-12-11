@@ -14,7 +14,8 @@ public enum CommandVerdict
     /// </summary>
     NoSeat,
     /// <summary>
-    /// A seat does not send this type (<see cref="CommandAccess"/>), or it is a mod's whose own check refused it.
+    /// A seat does not send this type (<see cref="CommandAccess"/>; a debug command only from an admin's connection), or it is a mod's whose own check
+    /// refused it.
     /// </summary>
     NotAllowed,
     /// <summary>
@@ -25,9 +26,9 @@ public enum CommandVerdict
 
 /// <summary>
 /// The server's gate for a command a remote seat sent (docs/replication.md "Commands"): <see cref="CommandWire.TryDecode"/> stamped it with the
-/// connection's seat; <see cref="Admit"/> decides whether the world takes it. The checks: the seat is a remote one (1 and up, at the world), the
-/// type is one a seat sends (a mod's: its own check), what the command names is the seat's, and its tick is within <see cref="MaxTicksAhead"/> of the
-/// world's. Call it between ticks or in the inputs phase, as <see cref="Network.ModCommands.Allows"/>.
+/// connection's seat; <see cref="Admit(World, SimCommand, bool, out SimCommand)"/> decides whether the world takes it. The checks: the seat is a remote
+/// one (1 and up, at the world), the type is one a seat sends (a mod's: its own check; a debug command: from an admin's connection), what the command
+/// names is the seat's, and its tick is within <see cref="MaxTicksAhead"/> of the world's. Call it between ticks or in the inputs phase, as <see cref="Network.ModCommands.Allows"/>.
 /// </summary>
 public sealed class CommandGate(CommandWire wire)
 {
@@ -43,12 +44,18 @@ public sealed class CommandGate(CommandWire wire)
     /// next tick, and in the paused interface step at once: <see cref="World.ApplyPausedInterfaceCommands"/>) and at most
     /// <see cref="MaxTicksAhead"/> after it, and the fields only the engine sets are reset.
     /// </summary>
-    public CommandVerdict Admit(World world, SimCommand command, out SimCommand admitted)
+    public CommandVerdict Admit(World world, SimCommand command, out SimCommand admitted) => Admit(world, command, false, out admitted);
+
+    /// <summary>
+    /// <see cref="Admit(World, SimCommand, out SimCommand)"/> for a connection that is an admin's when <paramref name="admin"/> is set: its debug
+    /// commands (<see cref="CommandAccess.Debug"/>, the cheats) are taken too, unguarded (they act on whatever they name) and with their tick clamped.
+    /// </summary>
+    public CommandVerdict Admit(World world, SimCommand command, bool admin, out SimCommand admitted)
     {
         admitted = command;
         if (command.Seat < 1 || world.Players.SeatOf(command) is not { } seat) return CommandVerdict.NoSeat;
 
-        var guarded = Allowed(world, seat, command, out var verdict);
+        var guarded = Allowed(world, seat, command, admin, out var verdict);
         if (guarded is null) return verdict;
 
         admitted = Clamped(world, guarded);
@@ -58,11 +65,12 @@ public sealed class CommandGate(CommandWire wire)
     /// <summary>
     /// The command after its type and its guards, or null with the verdict why not.
     /// </summary>
-    SimCommand? Allowed(World world, Player.PlayerSeat seat, SimCommand command, out CommandVerdict verdict)
+    SimCommand? Allowed(World world, Player.PlayerSeat seat, SimCommand command, bool admin, out CommandVerdict verdict)
     {
         verdict = CommandVerdict.NotAllowed;
         if (CommandWire.EntryOf(command.GetType()) is { } entry)
         {
+            if (admin && entry.Access == CommandAccess.Debug) return command;
             if (entry.Access != CommandAccess.Seat) return null;
 
             verdict = CommandVerdict.Refused;

@@ -5,6 +5,7 @@ using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Replication;
 using SimWorld = Meitou.Simulation.World;
 
 namespace Meitou.Tests.Simulation;
@@ -116,5 +117,36 @@ public class SeatStateTests
 
         Assert.Equal(stranger, g.Second.Inspected);
         Assert.True(g.World.Player.Inspected.IsNone);
+    }
+
+    /// <summary>
+    /// A debug command from seat 1 passes the gate only over an admin's connection, and then acts for the seat's own faction: the clan gets the money
+    /// and the stats switch, its members are raised, and the host's faction and members are left as they were.
+    /// </summary>
+    [Fact]
+    public void A_seats_cheat_needs_an_admin_and_acts_for_its_own_faction()
+    {
+        using var g = Start();
+        var world = g.World;
+        var gate = new CommandGate(new CommandWire());
+        var clan = g.Second.Faction;
+        var host = world.Players.Factions[0];
+        long clanMoney = clan.Money, hostMoney = host.Money;
+        var money = new DebugMoney(500) { Tick = world.Tick, Seat = g.Second.Id };
+        var stats = new DebugStats1000(true) { Tick = world.Tick, Seat = g.Second.Id };
+
+        Assert.Equal(CommandVerdict.NotAllowed, gate.Admit(world, money, out _));
+        Assert.Equal(CommandVerdict.Accepted, gate.Admit(world, money, admin: true, out var admittedMoney));
+        Assert.Equal(CommandVerdict.Accepted, gate.Admit(world, stats, admin: true, out var admittedStats));
+
+        g.Say(admittedMoney);
+        g.Say(admittedStats);
+
+        Assert.Equal(clanMoney + 500, clan.Money);
+        Assert.Equal(hostMoney, host.Money);
+        Assert.True(clan.StatsTo1000);
+        Assert.False(host.StatsTo1000);
+        Assert.True(g.Cold(g.Members[2]).Stats!.Boosted);
+        Assert.False(g.Cold(g.Members[0]).Stats!.Boosted);
     }
 }

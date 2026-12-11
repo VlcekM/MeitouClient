@@ -26,8 +26,9 @@ sealed class AgentGraphics(GameHost host)
             + "filters); a label (exact, the saved key \"Meitou: X\", or a unique substring) and a value (on/off/1/0 for a switch, a number for a "
             + "slider) sets one as the window would", ControlGfx);
 
-        add("debug-menu", "debug-menu open|close|key <Up|Down|Left|Right|Enter|Space|Escape|Backspace> [count]", "drive the F10 debug menu as its "
-            + "keys do (a key repeated count times); replies with the highlighted row and its value", ControlDebugMenu);
+        add("debug-menu", "debug-menu open|close|key <Up|Down|Left|Right|Enter|Space|Escape|Backspace> [count]|type <text>", "drive the F10 debug "
+            + "menu as its keys do (a key repeated count times; type: the text into the field that takes it, the admin login's included); replies "
+            + "with the highlighted row and its value", ControlDebugMenu);
     }
 
     /// <summary>
@@ -147,13 +148,18 @@ sealed class AgentGraphics(GameHost host)
     }
 
     /// <summary>
+    /// What the <c>debug-menu</c> command takes.
+    /// </summary>
+    const string DebugMenuUsage = "usage: debug-menu open|close|key <name> [count]|type <text>";
+
+    /// <summary>
     /// The <c>debug-menu</c> command (usage and help at its registration in <see cref="RegisterControlGraphicsCommands"/>).
     /// </summary>
     void ControlDebugMenu(IReadOnlyList<string> args, DevConsole con)
     {
         if (args.Count == 0)
         {
-            con.Error("usage: debug-menu open|close|key <name> [count]");
+            con.Error(DebugMenuUsage);
             return;
         }
 
@@ -181,8 +187,17 @@ sealed class AgentGraphics(GameHost host)
 
                 for (int i = 0; i < count; i++) host.DebugMenu.DebugMenuKey(key);
                 break;
+            case "type" when args.Count >= 2:
+                if (!host.DebugMenu.DebugMenuOpen || !host.DebugMenu.DebugMenuTakesText)
+                {
+                    con.Error("debug-menu: no field takes text (open the menu on a row with one)");
+                    return;
+                }
+
+                foreach (char c in string.Join(' ', args.Skip(1))) host.DebugMenu.DebugMenuText(c);
+                break;
             default:
-                con.Error("usage: debug-menu open|close|key <name> [count]");
+                con.Error(DebugMenuUsage);
                 return;
         }
 
@@ -202,6 +217,7 @@ sealed class AgentGraphics(GameHost host)
             label,
             value,
             status = host.DebugMenu.DebugStatus,
+            login = host.DebugMenu.AdminLoginShown,
         };
         host.AgentChannel.ControlData = JsonSerializer.Serialize(reply);
     }

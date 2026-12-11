@@ -79,7 +79,7 @@ public sealed class ReplicationHub : IDisposable
         _settings = settings ?? new HubSettings();
         Stats = new HubStats();
         _host = new HubHost(_settings, _replies);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, new HubAdmins(_settings, _replies));
         _joiner = new SeatJoiner(_settings, _replies);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }

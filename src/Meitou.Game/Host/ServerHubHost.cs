@@ -21,6 +21,12 @@ sealed class ServerHubHost : IDisposable
     public const string HostTokenVariable = "MEITOU_HOST_TOKEN";
 
     /// <summary>
+    /// The environment variable holding the admin password a player logs in with to use the cheats (not a command line argument, which log.txt
+    /// records).
+    /// </summary>
+    public const string AdminPasswordVariable = "MEITOU_ADMIN_PASSWORD";
+
+    /// <summary>
     /// The start of the line logged once the hub accepts connections (the Host dialog's <c>HostLauncher</c> waits for it in the server's log).
     /// </summary>
     public const string ListeningLine = "hub       listening on";
@@ -57,11 +63,26 @@ sealed class ServerHubHost : IDisposable
     ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModParityManifest parity, IHubHostActions hostActions)
     {
         var listener = OpenListener(options, port);
-        var settings = new HubSettings { Mode = options.PlayerMode, ModParity = parity, HostToken = Environment.GetEnvironmentVariable(HostTokenVariable) };
+        var settings = new HubSettings
+        {
+            Mode = options.PlayerMode,
+            ModParity = parity,
+            HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
+            AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),
+        };
         _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
-        Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{(settings.HostToken is { Length: > 0 } ? ", host token set" : "")}");
+        Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
         if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port);
+    }
+
+    /// <summary>
+    /// What the listening line says of the host token and the admin password: whether each is set, never its value.
+    /// </summary>
+    static string SecretsNote(HubSettings settings)
+    {
+        string note = settings.HostToken is { Length: > 0 } ? ", host token set" : "";
+        return settings.AdminPassword is { Length: > 0 } ? note + ", admin password set" : note;
     }
 
     /// <summary>

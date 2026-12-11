@@ -7528,3 +7528,30 @@ msgstr "Il tuo nome"
 
 msgid "Load this save for every player? Unsaved progress will be lost."
 msgstr "Caricare questo salvataggio per tutti i giocatori? I progressi non salvati andranno persi."
+
+msgid "Debug: admin login"
+msgstr "Debug: accesso amministratore"
+
+msgid "Admin password"
+msgstr "Password amministratore"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "Digita la password   Invio accedi   Esc/{1} chiudi"
+
+msgid "Type the server's admin password."
+msgstr "Digita la password amministratore del server."
+
+msgid "Logging in..."
+msgstr "Accesso in corso..."
+
+msgid "The connection to the server is down."
+msgstr "La connessione al server è interrotta."
+
+msgid "Wrong password."
+msgstr "Password errata."
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "Questo server non ha una password amministratore: nessuno può accedere."
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "Troppe password errate: riprova tra qualche minuto."

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Ui;
+using Meitou.Game.Host;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -813,9 +814,10 @@ sealed class DebugItemsWindow(PlayerInterface player)
 
         if (player.OverHud(p)) return;
 
+        // The world in hand gives the ground's exact height; a server's client has none and takes the camera's target, which rests on the ground.
         var target = player.Session.Camera.Current.Target;
-        var world = player.LocalSession.World;
-        PlaceOnGround(cell, new Vector3(target.X, world.Walkability.GroundHeight(target.X, target.Z, target.Y), target.Z), quantity);
+        float ground = player.Session is WorldSession local ? local.World.Walkability.GroundHeight(target.X, target.Z, target.Y) : target.Y;
+        PlaceOnGround(cell, new Vector3(target.X, ground, target.Z), quantity);
     }
 
     /// <summary>
@@ -857,7 +859,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// </summary>
     void ApplyWhilePaused()
     {
-        if (player.Session.Simulation.IsPaused) player.LocalSession.Step(1);
+        if (player.Session is WorldSession local && local.Simulation.IsPaused) local.Step(1);
     }
 
     #endregion

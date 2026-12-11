@@ -124,6 +124,12 @@ sealed class HubClient(IConnection connection)
     public bool IsHost { get; set; }
 
     /// <summary>
+    /// Whether the connection logged in with the admin password, or is the host's (tick thread): its debug commands (cheats) pass the gate. On the
+    /// connection, not the seat, as <see cref="IsHost"/>.
+    /// </summary>
+    public bool IsAdmin { get; set; }
+
+    /// <summary>
     /// The round trip to the client in milliseconds, as the client measured it with its pings (smoothed); -1 until it reports one.
     /// </summary>
     public int PingMs { get; set; } = -1;

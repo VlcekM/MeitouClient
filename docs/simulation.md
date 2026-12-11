@@ -1163,7 +1163,9 @@ Who "the player" is (**Engine**): `CharacterCold.IsPlayer` means "of a human fac
 **Observed** on four saves at load and 300 ticks on). Faction state and identity are found from the character or thing concerned through the
 roster (`OfCharacter`, `IsPlayed`, `SideOwns`, `OfOrFirst`): money paid or earned, cheats, squad AI options, map knowledge, recruits (they join the
 faction of the conversation's player-side character), bounties, bail and thefts (never between two human factions), buildings, doors, beds, cages,
-machines and turrets (their owner's faction), assault campaigns (rolled per human faction). Seat state is the command's seat's: held item, open
+machines and turrets (their owner's faction), assault campaigns (rolled per human faction). Debug commands (cheats) act for the giving seat's faction: its switches, money, research, recruits, messages, the bounties cleared when no
+character is named, and the faction an explosion spares; the stats, heal and guard upkeep run per faction with the switch on, the guard's lead
+being a character of the faction a seat playing it selected (**Verified** for money and stats by `SeatStateTests`). Seat state is the command's seat's: held item, open
 container and loot windows (one per seat), inspection, the active squad, speed-group keys (seat 0 the old counter, others `Id << 24 | counter`).
 A character or owner of no human faction answers as the first faction, as a single player's game always did. Still for seat 0 only: the character
 trading window (slaves, animals), the bail list and the character editor requests that end a conversation, `SquadMemory`'s one player entry per squad,

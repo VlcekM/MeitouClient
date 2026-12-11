@@ -162,6 +162,21 @@ public sealed class ReplicaLink : IDisposable
     public event Action<HostRequestKind, HostResult>? HostAnswered;
 
     /// <summary>
+    /// Whether this connection may send the debug commands (cheats): it logged in with the admin password, or is the host's.
+    /// </summary>
+    public bool IsAdmin => Volatile.Read(ref _adminGranted) || IsHost;
+
+    /// <summary>
+    /// Whether the server took an admin login of this connection.
+    /// </summary>
+    bool _adminGranted;
+
+    /// <summary>
+    /// Raised on the pumping thread when the server answered an admin login.
+    /// </summary>
+    public event Action<AdminAnswer>? AdminAnswered;
+
+    /// <summary>
     /// The server's reason, when it refused the hello.
     /// </summary>
     public string? RejectReason { get; private set; }
@@ -281,6 +296,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.HostResult:
                     HostAnswered?.Invoke((HostRequestKind)_reader.ReadByte(), (HostResult)_reader.ReadByte());
+                    return false;
+                case ServerMessage.AdminGrant:
+                    AdminGranted((AdminAnswer)_reader.ReadByte());
                     return false;
                 default:
                     return false;
@@ -435,6 +453,29 @@ public sealed class ReplicaLink : IDisposable
             HubProtocol.WriteHostRequest(_writer, kind, text);
             return _connection.TrySend(_writer.Written);
         }
+    }
+
+    /// <summary>
+    /// Logs in with the admin password the player typed (the server answers to <see cref="AdminAnswered"/>; <see cref="IsAdmin"/> once it took it).
+    /// </summary>
+    public bool SendAdminLogin(string password)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteAdminAuth(_writer, password);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// The server answered an admin login (pumping thread).
+    /// </summary>
+    void AdminGranted(AdminAnswer answer)
+    {
+        if (answer == AdminAnswer.Granted) Volatile.Write(ref _adminGranted, true);
+
+        AdminAnswered?.Invoke(answer);
     }
 
     /// <summary>

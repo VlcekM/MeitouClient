@@ -121,7 +121,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `find-item` | `find-item <text> [--type armour\|weapon\|item\|crossbow\|container] [--limit n] [--stats]` |
 | `firstaid` | `firstaid <id>` |
 | `follow` | `follow <id> [--guard]` |
-| `debug-menu` | `debug-menu open\|close\|key <Up\|Down\|Left\|Right\|Enter\|Space\|Escape\|Backspace> [count]` (drives the F10 menu as its keys do; replies with the category, the highlighted row and its value) |
+| `debug-menu` | `debug-menu open\|close\|key <Up\|Down\|Left\|Right\|Enter\|Space\|Escape\|Backspace> [count]\|type <text>` (drives the F10 menu as its keys do; `type` types into the field that takes text, the admin login's on a server's client; replies with the category, the highlighted row, its value, the status and `login` while the admin login shows) |
 | `gfx` | `gfx [label [value]]` (the settings window's graphics switches and sliders, Vulkan and Metal: list, or set one as a click would; `gfx "Time of day" 14`) |
 | `profiler` | `profiler <off\|gpu\|cpu>` (what F12's chart shows; Metal times the GPU stages only while it shows gpu) |
 | `gpu-times`, `cpu-times` | `gpu-times [frames]` (the GPU's mean ms per frame stage over the newest frames, default 60, largest first); `cpu-times` the render thread's |

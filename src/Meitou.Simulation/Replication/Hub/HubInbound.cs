@@ -11,7 +11,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// (read with the connection's seat, through <see cref="CommandGate"/>, enqueued), interest messages (set the seat's view), and the drop of
 /// connections that closed, stalled or went quiet.
 /// </summary>
-sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host)
+sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins)
 {
     #region Connections
 
@@ -200,6 +200,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.HostRequest:
                 HostRequest(world, client);
                 break;
+            case ClientMessage.AdminAuth:
+                AdminAuth(client);
+                break;
             case ClientMessage.Bye:
                 client.Connection.Close("left");
                 break;
@@ -257,6 +260,16 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
+    /// An admin login (after the hello): the connection becomes an admin's when the password is the server's.
+    /// </summary>
+    void AdminAuth(HubClient client)
+    {
+        string? password = _reader.ReadString();
+        if (client.Phase == ClientPhase.AwaitHello) client.BadMessages++;
+        else admins.Authenticate(client, password);
+    }
+
+    /// <summary>
     /// A host request: carried out for the host's connection, refused for any other.
     /// </summary>
     void HostRequest(World world, HubClient client)
@@ -267,7 +280,8 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// A command of a seated client: read with the connection's seat (never the payload's), through the gate, then into the world's queue.
+    /// A command of a seated client: read with the connection's seat (never the payload's), through the gate (which lets an admin's debug commands by),
+    /// then into the world's queue.
     /// </summary>
     void Command(World world, HubClient client)
     {
@@ -280,7 +294,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             return;
         }
 
-        bool taken = _gate.Admit(world, command!, out var admitted) == CommandVerdict.Accepted;
+        bool taken = _gate.Admit(world, command!, client.IsAdmin, out var admitted) == CommandVerdict.Accepted;
         if (taken) world.Commands.Enqueue(admitted);
 
         stats.CountCommand(taken);

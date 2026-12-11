@@ -8346,3 +8346,30 @@ msgstr "你的名称"
 
 msgid "Load this save for every player? Unsaved progress will be lost."
 msgstr "为所有玩家读取此存档？未保存的进度将会丢失。"
+
+msgid "Debug: admin login"
+msgstr "调试：管理员登录"
+
+msgid "Admin password"
+msgstr "管理员密码"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "输入密码   Enter 登录   Esc/{1} 关闭"
+
+msgid "Type the server's admin password."
+msgstr "请输入服务器的管理员密码。"
+
+msgid "Logging in..."
+msgstr "正在登录..."
+
+msgid "The connection to the server is down."
+msgstr "与服务器的连接已断开。"
+
+msgid "Wrong password."
+msgstr "密码错误。"
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "此服务器没有管理员密码：任何人都无法登录。"
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "密码错误次数过多：请几分钟后再试。"

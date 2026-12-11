@@ -66,6 +66,16 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Tells <paramref name="client"/> how its admin login ended.
+    /// </summary>
+    public void AdminGrant(HubClient client, AdminAnswer answer)
+    {
+        _writer.Reset();
+        HubProtocol.WriteAdminGrant(_writer, answer);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Tells <paramref name="client"/> how its host request ended.
     /// </summary>
     public void HostAnswered(HubClient client, HostRequestKind kind, HostResult result)

@@ -7952,3 +7952,30 @@ msgstr "Seu nome"
 
 msgid "Load this save for every player? Unsaved progress will be lost."
 msgstr "Carregar este jogo salvo para todos os jogadores? O progresso não salvo será perdido."
+
+msgid "Debug: admin login"
+msgstr "Depuração: login de administrador"
+
+msgid "Admin password"
+msgstr "Senha de administrador"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "Digite a senha   Enter entrar   Esc/{1} fechar"
+
+msgid "Type the server's admin password."
+msgstr "Digite a senha de administrador do servidor."
+
+msgid "Logging in..."
+msgstr "Entrando..."
+
+msgid "The connection to the server is down."
+msgstr "A conexão com o servidor caiu."
+
+msgid "Wrong password."
+msgstr "Senha incorreta."
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "Este servidor não tem senha de administrador: ninguém pode entrar."
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "Senhas incorretas demais: tente de novo em alguns minutos."

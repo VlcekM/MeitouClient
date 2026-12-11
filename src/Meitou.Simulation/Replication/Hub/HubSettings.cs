@@ -70,4 +70,10 @@ public sealed record HubSettings
     /// Null or empty: the server has no host and refuses every host request.
     /// </summary>
     public string? HostToken { get; init; }
+
+    /// <summary>
+    /// The admin password: a connection that sends it with <see cref="Protocol.ClientMessage.AdminAuth"/> is an admin's and may send the debug
+    /// commands (cheats). Null or empty: nobody logs in as an admin (the host's connection still is one).
+    /// </summary>
+    public string? AdminPassword { get; init; }
 }

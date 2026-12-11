@@ -366,11 +366,12 @@ public sealed class ReplicaSession : ClientSession
     public override GameClock Clock { get; }
 
     /// <summary>
-    /// Sends a command to the server unless a remote seat could not send it (a world-wide one: the server derives those).
+    /// Sends a command to the server unless a remote seat could not send it (a world-wide one: the server derives those; a debug one unless this
+    /// connection is an admin's).
     /// </summary>
     public override void Enqueue(SimCommand command)
     {
-        if (CommandWire.EntryOf(command.GetType()) is { Access: not CommandAccess.Seat })
+        if (!MaySend(command))
         {
             if (_dropped.Add(command.GetType())) Console.WriteLine($"replica   {command.GetType().Name} is not sent: a remote seat cannot give it");
             return;
@@ -385,6 +386,13 @@ public sealed class ReplicaSession : ClientSession
             if (_dropped.Add(command.GetType())) Console.WriteLine($"replica   {command.GetType().Name} is not sent: {e.Message}");
         }
     }
+
+    /// <summary>
+    /// Whether this connection may give <paramref name="command"/>: a seat's command or a mod's, or a debug command over an admin's connection.
+    /// </summary>
+    bool MaySend(SimCommand command) => CommandWire.EntryOf(command.GetType()) is not { } entry
+        || entry.Access == CommandAccess.Seat
+        || entry.Access == CommandAccess.Debug && _connection.IsAdmin;
 
     /// <summary>
     /// Shows the effect of <paramref name="command"/> at once: the server is pinged right after it, whose answer says which snapshot can show it.

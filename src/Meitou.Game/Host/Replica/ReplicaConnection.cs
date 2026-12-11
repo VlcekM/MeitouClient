@@ -127,6 +127,7 @@ public sealed class ReplicaConnection : IDisposable
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;
         _link.HostAnswered += OnHostAnswered;
+        _link.AdminAnswered += OnAdminAnswered;
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -173,6 +174,11 @@ public sealed class ReplicaConnection : IDisposable
     /// Whether the server took this connection for the host's (the host token matched): the host menu and the host-only commands are for it.
     /// </summary>
     public bool IsHost => _link.IsHost;
+
+    /// <summary>
+    /// Whether this connection may send the debug commands (it logged in as an admin, or is the host's): the F10 menu's cheats are for it.
+    /// </summary>
+    public bool IsAdmin => _link.IsAdmin;
 
     /// <summary>
     /// The link's counters, for the log.
@@ -396,6 +402,26 @@ public sealed class ReplicaConnection : IDisposable
     /// A host request was answered (receive thread).
     /// </summary>
     void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
+
+    /// <summary>
+    /// How the last admin login ended, numbered (null before one was answered).
+    /// </summary>
+    public (AdminAnswer Answer, int Serial)? LastAdminAnswer { get; private set; }
+
+    /// <summary>
+    /// The admin logins answered so far.
+    /// </summary>
+    int _adminAnswers;
+
+    /// <summary>
+    /// Logs in with the admin password the player typed; the answer lands in <see cref="LastAdminAnswer"/>.
+    /// </summary>
+    public bool SendAdminLogin(string password) => _link.SendAdminLogin(password);
+
+    /// <summary>
+    /// An admin login was answered (receive thread).
+    /// </summary>
+    void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = (answer, Interlocked.Increment(ref _adminAnswers));
 
     #endregion
 }

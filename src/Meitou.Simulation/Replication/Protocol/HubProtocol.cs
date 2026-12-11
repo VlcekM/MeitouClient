@@ -65,6 +65,38 @@ public enum ClientMessage : byte
     /// <see cref="ServerMessage.HostResult"/>; a connection that is not the host's is refused.
     /// </summary>
     HostRequest = 34,
+
+    /// <summary>
+    /// The admin login: the password a player typed (a string). The hub makes the connection an admin's when it equals the server's admin password and
+    /// answers with a <see cref="ServerMessage.AdminGrant"/>; an admin's connection may send the debug commands (cheats).
+    /// </summary>
+    AdminAuth = 35,
+}
+
+/// <summary>
+/// How a <see cref="ClientMessage.AdminAuth"/> ended (<see cref="ServerMessage.AdminGrant"/>). Keys are append-only.
+/// </summary>
+public enum AdminAnswer : byte
+{
+    /// <summary>
+    /// The password was right: the connection is an admin's.
+    /// </summary>
+    Granted = 0,
+
+    /// <summary>
+    /// The password was wrong.
+    /// </summary>
+    Wrong = 1,
+
+    /// <summary>
+    /// The server has no admin password: nobody logs in.
+    /// </summary>
+    NoPassword = 2,
+
+    /// <summary>
+    /// Too many wrong passwords came from the connection's address: its logins are refused for a while.
+    /// </summary>
+    LockedOut = 3,
 }
 
 /// <summary>
@@ -195,6 +227,11 @@ public enum ServerMessage : byte
     /// The answer to a <see cref="ClientMessage.HostRequest"/>: the request's kind and a <see cref="HostResult"/>.
     /// </summary>
     HostResult = 34,
+
+    /// <summary>
+    /// The answer to a <see cref="ClientMessage.AdminAuth"/>: an <see cref="AdminAnswer"/>.
+    /// </summary>
+    AdminGrant = 35,
 }
 
 /// <summary>
@@ -213,10 +250,11 @@ public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTi
 public static class HubProtocol
 {
     /// <summary>
-    /// The protocol's version; a hello of another is refused. Version 6: <see cref="ReplicationFrame"/> version 3's frames; the ping (with the
-    /// client's round trip), pong and mod manifest messages; the host's messages (host proof, host requests and queries, kinds 33 and up).
+    /// The protocol's version; a hello of another is refused. Version 7: <see cref="ReplicationFrame"/> version 3's frames; the ping (with the
+    /// client's round trip), pong and mod manifest messages; the host's messages (host proof, host requests and queries, kinds 33 and up); the admin
+    /// login (kind 35).
     /// </summary>
-    public const int Version = 6;
+    public const int Version = 7;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -372,6 +410,24 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.HostGrant);
         writer.WriteByte(granted ? (byte)1 : (byte)0);
+    }
+
+    /// <summary>
+    /// Writes an admin login.
+    /// </summary>
+    public static void WriteAdminAuth(WireWriter writer, string password)
+    {
+        writer.WriteByte((byte)ClientMessage.AdminAuth);
+        writer.WriteString(password);
+    }
+
+    /// <summary>
+    /// Writes the answer to an admin login.
+    /// </summary>
+    public static void WriteAdminGrant(WireWriter writer, AdminAnswer answer)
+    {
+        writer.WriteByte((byte)ServerMessage.AdminGrant);
+        writer.WriteByte((byte)answer);
     }
 
     /// <summary>

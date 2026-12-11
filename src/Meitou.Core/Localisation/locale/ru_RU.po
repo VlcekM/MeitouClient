@@ -7531,3 +7531,30 @@ msgstr "Ваше имя"
 
 msgid "Load this save for every player? Unsaved progress will be lost."
 msgstr "Загрузить это сохранение для всех игроков? Несохранённый прогресс будет потерян."
+
+msgid "Debug: admin login"
+msgstr "Отладка: вход администратора"
+
+msgid "Admin password"
+msgstr "Пароль администратора"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "Введите пароль   Enter войти   Esc/{1} закрыть"
+
+msgid "Type the server's admin password."
+msgstr "Введите пароль администратора сервера."
+
+msgid "Logging in..."
+msgstr "Вход..."
+
+msgid "The connection to the server is down."
+msgstr "Соединение с сервером прервано."
+
+msgid "Wrong password."
+msgstr "Неверный пароль."
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "У этого сервера нет пароля администратора: войти никто не может."
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "Слишком много неверных паролей: попробуйте снова через несколько минут."

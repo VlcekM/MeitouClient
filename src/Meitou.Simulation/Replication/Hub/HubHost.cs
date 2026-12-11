@@ -7,8 +7,8 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token, saving, loading,
-/// switching the players' mode and kicking a player. The host flag is on the connection (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the
+/// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token (which also
+/// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode and kicking a player. The host flag is on the connection (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the
 /// seats again.
 /// </summary>
 sealed class HubHost(HubSettings settings, HubReplies replies)
@@ -37,13 +37,15 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
     {
         bool granted = settings.HostToken is { Length: > 0 } expected && token is { Length: > 0 } && Same(expected, token);
         client.IsHost = granted;
+        if (granted) client.IsAdmin = true;   // the host owns the server: its connection may cheat as an admin's
+
         replies.HostGrant(client, granted);
     }
 
     /// <summary>
-    /// Whether the two tokens are the same text, compared in constant time.
+    /// Whether the two secrets (host tokens, admin passwords) are the same text, compared in constant time.
     /// </summary>
-    static bool Same(string expected, string given) =>
+    internal static bool Same(string expected, string given) =>
         CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(given));
 
     /// <summary>

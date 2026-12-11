@@ -17,7 +17,7 @@ public enum CommandAccess
     /// </summary>
     Host,
     /// <summary>
-    /// Cheats and developer tools: damage, spawning, teleporting, instant move, editing the world. Never from a remote seat.
+    /// Cheats and developer tools: damage, spawning, teleporting, instant move, editing the world. From a remote seat only over an admin's connection.
     /// </summary>
     Debug,
     /// <summary>
