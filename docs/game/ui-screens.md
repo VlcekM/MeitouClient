@@ -1881,7 +1881,8 @@ below 2; 17 a PC playing dead; 18 a player production building; 19 a PC slave; 2
 building is for sale; 23 a complete production building; 24 and 30 build mode is placing; 25 a complete crafting building; 26 the management
 screen on tab 3 unless a crafting building is complete (then it drops itself); 27 the same with tab 2 and a research bench; 28 a complete research
 bench; 29 a blueprint on a PC (quirk: any backpack wearer passes); 31 a player building at construction 0; 32 the prospecting window; 33 the
-selected character has a stump. Reset Tutorials: nothing active, all pending, the file deleted; pages are kept. ACTIVATE (Tutorials window) puts
+selected character has a stump. In Meitou multiplayer a PC is one of the viewer's own faction's characters, and the facts the world
+finds (town, items, prison) are counted per human faction. Reset Tutorials: nothing active, all pending, the file deleted; pages are kept. ACTIVATE (Tutorials window) puts
 an item back from page 0 (the recruit and prison items only clear their memory).
 
 **Pages** (**Verified**: the item and page constructors; texts matched to `main.pot`): each page is a `kenshi/TutorialsData.cpp` source line, a

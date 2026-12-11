@@ -1281,9 +1281,9 @@ public sealed record WorldSnapshot(
     [property: SnapshotBucket(SnapshotBucket.Public)] IReadOnlyList<CharacterSnapshot> Characters)
 {
     /// <summary>
-    /// What the tutorial triggers ask of the player's characters (<see cref="Simulation.TutorialFacts"/>).
+    /// What the tutorial triggers ask of the viewer's faction's characters (<see cref="Simulation.TutorialFacts"/>).
     /// </summary>
-    [SnapshotBucket(SnapshotBucket.Public)]
+    [SnapshotBucket(SnapshotBucket.Faction)]
     public TutorialFacts TutorialFacts { get; init; }
     /// <summary>
     /// Crossbow bolts in flight and stuck in the ground (the renderer may draw them; empty when there are none).
@@ -1836,6 +1836,7 @@ public sealed record WorldSnapshot(
             StandingsRevision = faction.StandingsRevision,
             FactionFormation = faction.FactionFormation,
             Prospected = faction.Prospected,
+            TutorialFacts = faction.TutorialFacts,
             Viewer = seat.Viewer,
             ArrivalResult = seat.ArrivalResult,
             PointedVerbs = seat.PointedVerbs,

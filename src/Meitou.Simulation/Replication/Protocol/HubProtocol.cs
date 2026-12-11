@@ -250,11 +250,12 @@ public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTi
 public static class HubProtocol
 {
     /// <summary>
-    /// The protocol's version; a hello of another is refused. Version 8: <see cref="ReplicationFrame"/> version 3's frames; the ping (with the
+    /// The protocol's version; a hello of another is refused. Version 9: <see cref="ReplicationFrame"/> version 3's frames; the ping (with the
     /// client's round trip), pong and mod manifest messages; the host's messages (host proof, host requests and queries, kinds 33 and up); the admin
-    /// login (kind 35); a character's detail carries its trained levels (<see cref="CharacterSnapshot.StoredSkills"/>).
+    /// login (kind 35); a character's detail carries its trained levels (<see cref="CharacterSnapshot.StoredSkills"/>); the tutorial facts are a
+    /// faction's (<see cref="WorldSnapshot.TutorialFacts"/>).
     /// </summary>
-    public const int Version = 8;
+    public const int Version = 9;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

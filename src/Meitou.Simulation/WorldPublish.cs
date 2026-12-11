@@ -430,7 +430,6 @@ public sealed partial class World
 
         return new WorldSnapshot(Tick, list)
         {
-            TutorialFacts = PublishTutorialFacts(population),
             Projectiles = _projectiles?.PublishProjectiles() ?? [],
             Extras = extras,
             ModExtras = ModExtrasOf(extras),
@@ -499,6 +498,7 @@ public sealed partial class World
             StandingsRevision = standingsRevision,
             FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
             Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
+            TutorialFacts = PublishTutorialFacts(faction, population),
         };
     }
 
