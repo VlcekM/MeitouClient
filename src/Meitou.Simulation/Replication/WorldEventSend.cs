@@ -49,18 +49,32 @@ public sealed class WorldEventSend
     /// </summary>
     public ReadOnlyMemory<byte> Segment(EventViewer viewer)
     {
-        var admitted = new List<byte[]>();
-        for (int i = 0; i < _events.Length; i++)
-        {
-            if (viewer.Admits(_events[i])) admitted.Add(EncodedAt(i));
-        }
-        if (admitted.Count == 0) return default;
+        if (_events.Length == 0) return default;
 
         using var writer = new WireWriter();
+        var segment = WriteSegment(viewer, writer, []);
+        return segment.IsEmpty ? default : segment.ToArray();
+    }
+
+    /// <summary>
+    /// Builds the segment in the caller's scratch space. The caller must copy the bytes before reusing or disposing the writer.
+    /// </summary>
+    internal ReadOnlyMemory<byte> WriteSegment(EventViewer viewer, WireWriter writer, List<int> admitted)
+    {
+        admitted.Clear();
+        for (int i = 0; i < _events.Length; i++)
+        {
+            if (viewer.Admits(_events[i])) admitted.Add(i);
+        }
+
+        if (admitted.Count == 0) return default;
+
+        writer.Reset();
         writer.WriteVarUInt((ulong)admitted.Count);
         writer.WriteVarInt(Tick);
-        foreach (var bytes in admitted) writer.WriteBytes(bytes);
-        return writer.ToArray();
+        foreach (int index in admitted) writer.WriteBytes(EncodedAt(index));
+
+        return writer.WrittenMemory;
     }
 
     /// <summary>

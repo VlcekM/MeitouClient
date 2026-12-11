@@ -34,7 +34,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     long _pausedSendAt;
 
     /// <summary>
-    /// The least time between two sends of a paused world's republishes, in milliseconds (each is a whole new epoch of keyframes).
+    /// The least time between two sends of a paused world's republishes, in milliseconds.
     /// </summary>
     const int PausedSendMs = 200;
 
@@ -131,14 +131,12 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         !ReferenceEquals(world.Snapshot, _previousSnapshot) && Stopwatch.GetElapsedTime(_pausedSendAt).TotalMilliseconds >= PausedSendMs;
 
     /// <summary>
-    /// Sends a paused world's republish: the same tick cannot continue the last send's deltas, so it is a new epoch and every client starts from
-    /// keyframes.
+    /// Sends a paused world's new publish against the last send. Each client keeps its own baseline and pacing.
     /// </summary>
     void SendPaused(World world, HubClient[] active, long tick)
     {
         if (!_running.IsCompleted) return;
 
-        Array.ForEach(active, c => c.NeedsResync = true);
         _pausedSendAt = Stopwatch.GetTimestamp();
         Send(world, active, tick);
     }

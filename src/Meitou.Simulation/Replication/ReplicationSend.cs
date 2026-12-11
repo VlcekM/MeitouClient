@@ -315,7 +315,7 @@ public sealed class ReplicationSend
 
     /// <summary>
     /// <see cref="Encode(World, ReplicationSend?)"/> with overlays for <paramref name="seats"/> only (null: every seat but the host's), and a new
-    /// epoch when <paramref name="newEpoch"/> (a load the send cannot tell by itself). A send of another world, or of a later tick, starts a new epoch.
+    /// epoch when <paramref name="newEpoch"/> (a load the send cannot tell by itself). A different world or a rewind starts a new epoch.
     /// The capture and the encode both run on the calling thread (the world's workers share the encode).
     /// </summary>
     public static ReplicationSend Encode(World world, ReplicationSend? previous, IReadOnlyCollection<int>? seats, bool newEpoch) =>
@@ -330,7 +330,7 @@ public sealed class ReplicationSend
     {
         var parts = capture.Parts;
         var worldRef = capture.WorldRef;
-        bool continues = !newEpoch && Continues(previous, worldRef, parts.Tick);
+        bool continues = !newEpoch && Continues(previous, capture);
         var before = continues ? previous : null;
         var tables = before?._tables ?? new WireTables();
 
@@ -348,12 +348,15 @@ public sealed class ReplicationSend
     }
 
     /// <summary>
-    /// Whether a send of the world <paramref name="world"/> at <paramref name="tick"/> goes on from <paramref name="previous"/>: the same world, an
-    /// earlier tick.
+    /// A later tick in the same world continues the stream. While paused, only a newer publish at the same tick can do so.
     /// </summary>
-    static bool Continues(ReplicationSend? previous, WeakReference<World> world, long tick) =>
-        previous is not null && previous._world.TryGetTarget(out var was) && world.TryGetTarget(out var now) && ReferenceEquals(was, now)
-            && previous.Tick < tick;
+    static bool Continues(ReplicationSend? previous, ReplicationCapture capture)
+    {
+        if (previous is null || !previous._world.TryGetTarget(out var was)) return false;
+        if (!capture.WorldRef.TryGetTarget(out var now) || !ReferenceEquals(was, now)) return false;
+
+        return previous.Tick < capture.Tick || (previous.Tick == capture.Tick && previous._publishSerial < capture.PublishSerial);
+    }
 
     /// <summary>
     /// The zone streams: every zone with a public character or a spatial element now or in the send before, encoded in parallel.

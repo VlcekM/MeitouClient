@@ -534,7 +534,7 @@ data load as for any game, but there is no `World`: no systems, population, save
 
 - **`ReplicaConnection`**: client over `ReplicaLink` (UDP or TCP, `--transport`, "UDP transport") (the hub's protocol; receive thread `Meitou.Replica`, keep-alive every 5 s). It applies frames
   with `ReplicaAssembler` and publishes the newest pair `ReplicaFrame` (previous, current, epoch, arrival time, smoothed interval) whole; the process
-  epoch changes only with a new world (a new wire epoch at the same tick is a paused world published again). `ReplicaStart` connects before the scene
+  epoch stays the same through a paused world's interface changes. `ReplicaStart` connects before the scene
   loads (waits up to 60 s, names a reject reason) and places the camera on the leader of the seat's active squad; `ReplicaSession` does so again, keeping the heading, pitch and distance, when a frame of another epoch comes (the server loaded a game or
   started one; `ReplicaRagdolls`, `ReplicaGround`, the derived effects and the other caches keyed on the epoch start over). A `Welcome` after the first replaces the seat and the assembler. Records the frames name come from
   `WorldRecords` (the database, then the level data's zone databases).
@@ -557,9 +557,9 @@ data load as for any game, but there is no `World`: no systems, population, save
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
   the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, clock, the votes); `HubSender`
-  sends that as a new epoch of keyframes, at most every 200 ms, and sends a stopped clock's tick even when the send interval would skip it (else the clients
-  keep the snapshot from before the pause) (**Verified**: pause and resume from the replica
-  reach the snapshot).
+  sends deltas against each client's last send at most every 200 ms. It sends a stopped clock's tick even when the send interval would skip it
+  (**Verified**: pause and resume from the replica reach the snapshot). **Observed** on a mid-game save with four co-op bots (`--bot-order 1`),
+  26 KB across the isolated UDP loopback in 10 s paused, both directions combined (18.2 MB with a keyframe on each republish).
 - **Requests**: the faction window's contracts and events (`Query` / `Reply` messages, `QueryKind.FactionInfo`; answered by `HubQueries`, asked at most
   once a second).
 - **Ground**: `ReplicaGround` puts `snapshot.TerrainPatches` and `MapPatches` in `TerrainEditLayer.Shared`; `NavStreamer.UpdateReplicaNav` streams the
@@ -713,8 +713,10 @@ stream gets its keyframe and the hub tracks which streams a client has a baselin
 a **zone** stream per zone with public characters or spatial elements (key `ZoneKeys.KeyOf`: X in the high 16 bits, Y in the low 16); the **global** stream; a **faction** overlay per faction a
 seat plays; a **seat** overlay per seat (`Encode(world, previous)` makes them for every seat but the host's, `Encode(world, previous, seats, newEpoch)` for the ones asked). A
 zone that had content in the send before and none now stays in `Zones` for one send, its delta saying it emptied. The send owns its bytes: it holds no snapshot object of
-the publish but as an identity token (below), and not the send before (only its number, `Sequence`). `Epoch` is 1 for the first send and counts up when the send continues no send of the same world at an
-earlier tick (or `newEpoch`): a client drops everything. **Deltas from an older send** (`ReplicationSend.ZoneDeltaPacked(zone, held)`, `GlobalPacked(held)`, `FactionPacked(faction, held)`,
+the publish but as an identity token (below), and not the send before (only its number, `Sequence`). `Epoch` starts at 1. In the same world a later tick or a newer `PublishSerial` at
+the same tick continues the epoch unless `newEpoch` is set. Otherwise the epoch advances and the client drops its state.
+
+**Deltas from an older send** (`ReplicationSend.ZoneDeltaPacked(zone, held)`, `GlobalPacked(held)`, `FactionPacked(faction, held)`,
 `SeatPacked(seat, held)`): for a client whose last send `held` is not the one this send was encoded after, each stream's delta is made again from `held`'s state of it (`ZoneStream.DeltaFrom`,
 `StreamState.DeltaFrom`; the global stream's table entries from `held`'s counts), made and packed once per older send and stream and shared by the clients behind by the same sends. Such a
 delta compares the units' bytes (`CharSetCodec.WriteDelta(..., rebased: true)`): the same snapshot object in both is no proof of no change, as the ring refills objects. A stream `held` lacks
@@ -890,8 +892,8 @@ A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the s
   (see "Streams"). A send the client is not sent so breaks nothing ([Pacing](#pacing)).
 - **Restart**: a frame that restarts every stream (the first, after a `Resync` message, a refused `TrySend`, a new faction, a last send of another epoch, or the pacing's last resort) sends every
   held zone still wanted whole again, the global part and the overlays too, the others leave, and carries `Reset`. It waits until the queue has drained to a quarter of `MaxQueuedBytes`. While the
-  world's tick has not moved (paused), the clients that lack the last send get it: as keyframes when they need a restart, as deltas when the pacing held them (a paused world's own republish is
-  sent as a new epoch, see "Replica session"); one seated after that send waits for the next.
+  world's tick has not moved (paused), the clients that lack the last send get it: as keyframes when they need a restart, as deltas when the pacing held them.
+  A client seated after that send waits for the next.
 The send must not touch the world once `Encode` returns: its lazy keyframes are built by the workers while the world ticks on, and `Resend` asks an older send again.
 
 **Capture and encode** (**Engine**; `ReplicationCapture`, `ReplicationSend.Encode(capture, previous, newEpoch, parallelFor)`). What the tick thread does for a send is its capture: the

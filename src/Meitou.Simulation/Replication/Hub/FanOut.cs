@@ -15,10 +15,15 @@ sealed class FanOut(HubSettings settings, HubStats stats)
     #region Run
 
     /// <summary>
-    /// What one worker thread holds: a frame writer, a list for the zones a client leaves, and the time it spent.
+    /// Buffers one worker reuses across clients and the time it spent.
     /// </summary>
     sealed class Worker : IDisposable
     {
+        /// <summary>
+        /// Rented only on sends with events.
+        /// </summary>
+        WireWriter? _eventWriter;
+
         /// <summary>
         /// The frame being built.
         /// </summary>
@@ -35,14 +40,33 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         public HashSet<int> Wanted { get; } = [];
 
         /// <summary>
+        /// The wanted zones as coordinates for the current event viewer.
+        /// </summary>
+        public HashSet<ZoneCoordinate> EventZones { get; } = [];
+
+        /// <summary>
+        /// Indices of the events admitted to one segment.
+        /// </summary>
+        public List<int> Admitted { get; } = [];
+
+        /// <summary>
+        /// The event segment being assembled before the frame copies it.
+        /// </summary>
+        public WireWriter EventWriter => _eventWriter ??= new WireWriter();
+
+        /// <summary>
         /// The milliseconds spent building frames.
         /// </summary>
         public double WorkMs { get; set; }
 
         /// <summary>
-        /// Gives the writer's buffer back.
+        /// Gives the writers' buffers back.
         /// </summary>
-        public void Dispose() => Frame.Dispose();
+        public void Dispose()
+        {
+            Frame.Dispose();
+            _eventWriter?.Dispose();
+        }
     }
 
     /// <summary>
@@ -122,7 +146,7 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         WriteFaction(client, send, frame);
         WriteSeat(client, seat.Id, send, frame);
         WriteZones(client, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
-        WriteEvents(client, seat.Id, worker.Wanted, frame);
+        WriteEvents(client, seat.Id, worker);
 
         Queue(client, send, frame.Message, whole);
     }
@@ -259,20 +283,24 @@ sealed class FanOut(HubSettings settings, HubStats stats)
 
     /// <summary>
     /// The events the client wants of the sends since its last frame (<see cref="HubClient.HeldEvents"/>, this one's last), in the zones it sees
-    /// (<paramref name="seen"/>) or addressed to it: a segment for each send, in order (none when it wants no stream).
+    /// or addressed to it: a segment for each send, in order (none when it wants no stream).
     /// </summary>
-    void WriteEvents(HubClient client, int seat, IReadOnlySet<int> seen, FrameBuilder frame)
+    void WriteEvents(HubClient client, int seat, Worker worker)
     {
-        if (client.HeldEvents.Count == 0 || client.WantedStreams == EventStreams.None) return;
+        if (client.WantedStreams == EventStreams.None) return;
+        if (!client.HeldEvents.Exists(static send => send.Events.Count > 0)) return;
 
-        var viewer = new EventViewer(client.FactionIndex, seat, client.WantedStreams, seen.Select(ZoneKeys.ZoneOf).ToHashSet());
+        worker.EventZones.Clear();
+        foreach (int key in worker.Wanted) worker.EventZones.Add(ZoneKeys.ZoneOf(key));
+
+        var viewer = new EventViewer(client.FactionIndex, seat, client.WantedStreams, worker.EventZones);
 
         foreach (var events in client.HeldEvents)
         {
-            var segment = events.Segment(viewer);
+            var segment = events.WriteSegment(viewer, worker.EventWriter, worker.Admitted);
             if (segment.IsEmpty) continue;
 
-            frame.Segment(SegmentKind.Events, 0, false, segment);
+            worker.Frame.Segment(SegmentKind.Events, 0, false, segment);
             stats.CountEventBytes(segment.Length);
         }
     }

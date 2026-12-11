@@ -50,6 +50,11 @@ internal sealed class ReplicaCharacters
     Dictionary<CharacterId, Made> _made = [];
 
     /// <summary>
+    /// Scratch index for the next composition. Neither index escapes into a published snapshot.
+    /// </summary>
+    Dictionary<CharacterId, Made> _next = [];
+
+    /// <summary>
     /// Drops everything held.
     /// </summary>
     public void Clear()
@@ -60,6 +65,7 @@ internal sealed class ReplicaCharacters
         SeatHolders.Clear();
         DetailHolders.Clear();
         _made.Clear();
+        _next.Clear();
         SetHostile(true, []);
         SetKnockOut(CharacterId.None);
     }
@@ -117,18 +123,19 @@ internal sealed class ReplicaCharacters
     /// </summary>
     public List<CharacterSnapshot> Compose()
     {
-        var publics = PublicCharacters();
-        var made = new Dictionary<CharacterId, Made>(publics.Count);
-        var result = new List<CharacterSnapshot>(publics.Count);
+        var result = PublicCharacters();
+        _next.EnsureCapacity(result.Count);
 
-        foreach (var pub in publics)
+        for (int i = 0; i < result.Count; i++)
         {
-            var entry = Make(pub);
-            made[pub.Id] = entry;
-            result.Add(entry.Result);
+            var entry = Make(result[i]);
+            _next[entry.Public.Id] = entry;
+            result[i] = entry.Result;
         }
 
-        _made = made;
+        (_made, _next) = (_next, _made);
+        _next.Clear();
+
         return result;
     }
 
