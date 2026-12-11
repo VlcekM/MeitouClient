@@ -7300,3 +7300,48 @@ msgstr "この勢力を離れ、選択したキャラクターでクランを設
 
 msgid "Play this faction from now on, with the selected characters if ticked."
 msgstr "今後はこの勢力でプレイします。チェックしていれば選択したキャラクターも連れて行きます。"
+
+msgid "Join links"
+msgstr "参加リンク"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "meitou://join/ リンク（フレンド、Discord、Webページなど）をMeitouで開きます。ゲームを起動して参加します。"
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "meitou://join/ リンクはMeitouで開き、ゲームを起動して参加します。"
+
+msgid "Register"
+msgstr "登録"
+
+msgid "Unregister"
+msgstr "登録解除"
+
+msgid "Join links now open in Meitou."
+msgstr "参加リンクをMeitouで開くようになりました。"
+
+msgid "Join links no longer open in Meitou."
+msgstr "参加リンクをMeitouで開かなくなりました。"
+
+msgid "Could not change the join link handler: {1}"
+msgstr "参加リンクのハンドラーを変更できませんでした: {1}"
+
+msgid "Invite link"
+msgstr "招待リンク"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "現在ホストしているゲームのリンクをコピーします。リンクを開いたフレンドがあなたのゲームに参加します。"
+
+msgid "Copy invite link"
+msgstr "招待リンクをコピー"
+
+msgid "No game is hosting right now."
+msgstr "現在ホストしているゲームはありません。"
+
+msgid "Copied the invite link {1}."
+msgstr "招待リンク {1} をコピーしました。"
+
+msgid " Joining {1}."
+msgstr " {1} に参加します。"
+
+msgid "That join link is not valid, so no game was started."
+msgstr "その参加リンクは無効なため、ゲームは起動しませんでした。"

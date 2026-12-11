@@ -7306,3 +7306,48 @@ msgstr "Покинуть эту фракцию и основать клан из
 
 msgid "Play this faction from now on, with the selected characters if ticked."
 msgstr "Играть за эту фракцию с этого момента, с выбранными персонажами, если отмечено."
+
+msgid "Join links"
+msgstr "Ссылки для входа"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "Открывать ссылки meitou://join/ (от друга, из Discord или с веб-страницы) в Meitou: он запустит игру и подключится."
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "Ссылки meitou://join/ открываются в Meitou, который запускает игру и подключается."
+
+msgid "Register"
+msgstr "Зарегистрировать"
+
+msgid "Unregister"
+msgstr "Отменить регистрацию"
+
+msgid "Join links now open in Meitou."
+msgstr "Ссылки для входа теперь открываются в Meitou."
+
+msgid "Join links no longer open in Meitou."
+msgstr "Ссылки для входа больше не открываются в Meitou."
+
+msgid "Could not change the join link handler: {1}"
+msgstr "Не удалось изменить обработчик ссылок для входа: {1}"
+
+msgid "Invite link"
+msgstr "Ссылка-приглашение"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "Копирует ссылку на игру, которую вы сейчас ведёте. Друзья, открывшие её, присоединятся к вашей игре."
+
+msgid "Copy invite link"
+msgstr "Копировать ссылку-приглашение"
+
+msgid "No game is hosting right now."
+msgstr "Сейчас никакая игра не размещается."
+
+msgid "Copied the invite link {1}."
+msgstr "Ссылка-приглашение {1} скопирована."
+
+msgid " Joining {1}."
+msgstr " Подключение к {1}."
+
+msgid "That join link is not valid, so no game was started."
+msgstr "Эта ссылка для входа недействительна, поэтому игра не была запущена."

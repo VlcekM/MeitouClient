@@ -1462,6 +1462,7 @@ sealed class GameLoop(GameHost host)
     bool Frame()
     {
         Rendering.Frame.FrameTick.Advance();
+        SteamSession.Current?.Frame();
         host.PlayBench.BenchLap(PlayBench.BenchTail);
         _display.BeginLatencyFrame();   // DLSS frame generation's Reflex: before the input is read
         _window?.DoEvents();

@@ -8121,3 +8121,48 @@ msgstr "离开此帮派，并用选中的角色创建氏族。"
 
 msgid "Play this faction from now on, with the selected characters if ticked."
 msgstr "从现在起使用此帮派游玩；勾选后会带上选中的角色。"
+
+msgid "Join links"
+msgstr "加入链接"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "在 Meitou 中打开 meitou://join/ 链接（来自好友、Discord 或网页）：它会启动游戏并加入。"
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "meitou://join/ 链接会在 Meitou 中打开，启动游戏并加入。"
+
+msgid "Register"
+msgstr "注册"
+
+msgid "Unregister"
+msgstr "取消注册"
+
+msgid "Join links now open in Meitou."
+msgstr "加入链接现在会在 Meitou 中打开。"
+
+msgid "Join links no longer open in Meitou."
+msgstr "加入链接不再在 Meitou 中打开。"
+
+msgid "Could not change the join link handler: {1}"
+msgstr "无法更改加入链接处理程序：{1}"
+
+msgid "Invite link"
+msgstr "邀请链接"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "复制你当前正在主持的游戏的链接。打开该链接的好友将加入你的游戏。"
+
+msgid "Copy invite link"
+msgstr "复制邀请链接"
+
+msgid "No game is hosting right now."
+msgstr "当前没有正在主持的游戏。"
+
+msgid "Copied the invite link {1}."
+msgstr "已复制邀请链接 {1}。"
+
+msgid " Joining {1}."
+msgstr " 正在加入 {1}。"
+
+msgid "That join link is not valid, so no game was started."
+msgstr "该加入链接无效，因此没有启动游戏。"

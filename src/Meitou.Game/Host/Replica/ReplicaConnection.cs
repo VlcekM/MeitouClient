@@ -67,13 +67,21 @@ public sealed class ReplicaConnection : IDisposable
     /// cannot be reached.
     /// </summary>
     public ReplicaConnection(string host, int port, string playerId, IWireRecords records, IModSoundAssets? assets = null)
+        : this(TcpConnection.ConnectAsync(host, port).GetAwaiter().GetResult(), $"{host}:{port}", playerId, records, assets)
     {
-        var connection = TcpConnection.ConnectAsync(host, port).GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/>, a link already made to the server at <paramref name="remote"/> (whichever transport made it), as player
+    /// <paramref name="playerId"/>, and starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets = null)
+    {
         _link = new ReplicaLink(connection, playerId, records);
         _decoder = new WorldEventDecoder(assets);
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;
-        Remote = $"{host}:{port}";
+        Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
     }

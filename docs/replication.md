@@ -932,3 +932,59 @@ followed (root error 10.0, the slack, at the end of the pull).
 **Bandwidth and cost saved** (probe, 60 dust bandits knocked down at once, the encoder's sends every second tick over 300 ticks): the bytes of the sends 3,634 -> 2,014 KB, the first
 40 sends 2,134 -> 550 KB, the largest send 89 -> 37 KB, no character with bones in any send (8,914 character-sends carried bones before); the server's ticks with a ragdoll moving
 141 -> 65 and the ragdoll step per active tick 2.9 -> 0.14 ms ([simulation](simulation.md#ragdolls)). `CharacterSnapshot.RagdollInfo` is Public.
+
+## Steam
+
+**Engine** (not in the original). Code: `src/Meitou.Game/Host/Steamworks/` (the connection to the Steam client, the peer-to-peer transport, lobbies, Rich Presence),
+`src/Meitou.Core/Steam/SteamClientFile.cs`, `src/Meitou.Core/Join/` (join targets and their parsers), `launcher/Meitou.Launcher/JoinLinkHandler.cs`.
+
+**Finding the networking API** (`SteamClientFile`, `SteamRuntime`). **Verified** (`strings` on Kenshi 1.0.68's `steam_api64.dll`): it exports lobby, Rich Presence and callback
+functions but nothing of `ISteamNetworkingSockets` (2016). **Verified** (`nm -D` on the Linux client's `steamclient.so`): the Steam client's own library exports no flat `SteamAPI_*`
+functions; it exports `CreateInterface` and the `Steam_*` pipe calls, and holds every interface version (`SteamNetworkingSockets` 002-013, `SteamMatchMaking`, `SteamFriends` 001-018, ...).
+Meitou ships none of it: `SteamRuntime` loads the client library from the user's Steam folder (`GameInstall.SteamFolders`: `steamclient64.dll` on Windows, `linux64/steamclient.so` on
+Linux; `MEITOU_STEAM_CLIENT_PATH` names a file or Steam folder by hand), calls `CreateInterface("SteamClient023")` (022, 021 as fallbacks), makes a pipe and the global user
+(`CreateSteamPipe`, `ConnectToGlobalUser`) as `SteamAPI_Init` does, and asks `ISteamClient::GetISteamGenericInterface` for `SteamNetworkingSockets013`, `SteamNetworkingUtils004`,
+`SteamMatchMaking009`, `SteamFriends018` and `SteamUtils011`. The methods are the pointers in each interface's virtual table, by the slot numbers of the SDK headers (`SteamInterface`,
+beside each call). It starts only when the process is set up as Kenshi on Steam (`SteamAppId` 233860 in the environment or `steam_appid.txt`, which the launcher's "Launch as Kenshi on
+Steam" writes: `SteamAppId.TryUseKenshi`). With no client, no user, no App ID or a client without `SteamNetworkingSockets013`, `SteamSession` logs `Steam online: not used (<reason>)` and
+the game uses TCP. A `--no-gpu` server or replica has no launcher to set the App ID: it needs `SteamAppId=233860` in its environment or `steam_appid.txt` in its working directory. The connection starts only for a multiplayer run (`--listen`, `--connect`, `+connect`, `--transport steam`; `--no-steam-online` stops it), never for a single player's game. **Verified** (Linux, a running Steam client, a signed-in user): all five interfaces come back, the user's Steam id is read with `ISteamNetworkingSockets::GetIdentity`.
+
+**Callbacks.** One thread (`Meitou.Steam`) takes the callbacks of the runtime's own pipe (`Steam_BGetCallback`, `Steam_FreeLastCallback`: what `SteamAPI_RunCallbacks` calls) and the received
+messages every millisecond; handlers subscribe by callback id (`SteamCallbackPump`). It does not use `SteamAPI_RunCallbacks` of Kenshi's library, which belongs to another pipe.
+`SteamSession.Frame` runs on the game's thread each frame in the windowed, Metal and `--no-gpu` loops and only hands the join requests the Steam thread took to the game
+(`JoinRelaunch`). The callbacks' structs are packed to 4 bytes on Linux and macOS and to 8 on Windows (`SteamPacking`): the connection callback is read only for its handle, the rest from
+`GetConnectionInfo`; the lobby results are read at the offsets of the platform (`LobbyCreated_t` 12 or 16 bytes, `LobbyEnter_t` 20 or 24). Shutdown calls `ReleaseUser` before
+`BReleaseSteamPipe`: **Observed** (Linux) without it the client asserts at process exit ("still have sockets open") and uploads a mini dump; with it, none.
+
+**`--transport steam`** (`SteamTransports`, `SteamNetwork`, `SteamP2PConnection`, `SteamP2PListener`; `--no-gpu`, `--headless` and windowed runs; the default is `tcp`). The links are
+`ISteamNetworkingSockets` connections between Steam ids, over Steam Datagram Relay or a direct path: a hub listens with `--listen <virtual port>` (`CreateListenSocketP2P`), a client uses
+`--connect <steamid64>[:<port>]` (`ConnectP2P`, port 0 when left out; it waits 30 s for the host). `IConnection` is kept: reliable ordered whole messages up to 8 MiB, sending never
+blocks (`TrySend` is refused when the bytes sent and unacknowledged, from `GetConnectionRealTimeStatus` every 25 ms, pass 1 MiB, or the library queues no more). The library's messages are at
+most 512 KiB, so a message is cut into chunks of 480 KiB, each led by a byte that says whether more follow (`SteamMessageFraming`); a refusal in the middle of a message closes the link.
+All connections are read through one poll group; each message is given back through the release function in its own struct (offset 184). The connections get a 16 MiB send buffer and a
+2 MiB/s send rate (`SteamNetwork.WriteOptions`). **Verified** (Linux, Steam client, a loopback UDP listen socket and connection made through the same classes by an ad hoc check;
+no relay and no account state): messages of 0, 1, 100, 479 KiB, 480 KiB, 480 KiB + 1, 3 MiB and 8 MiB arrive byte for byte in both directions, 2000 small messages arrive in order, the peer
+sees the close with its reason, the status callback (id 1221) delivers the incoming connection and `AcceptConnection` accepts it. The library's default send rate is 256 KiB/s: a 490 KB message
+took 1.93 s before the rate was set and 0.24 s after (3 MiB 1.5 s, 8 MiB 4.1 s at 2 MiB/s).
+
+**Lobbies and Rich Presence** (`SteamHosting`, `SteamLobbies`, `SteamPresence`, `SteamSession.Share`). A hub that listens over Steam makes a friends-only lobby (`CreateLobby`) with the
+data `meitou_version` (`SteamLobbyData.Version`: the build's tag, else its commit), `meitou_mods_hash` (`SteamLobbyData.ModsHash`, empty until the mod parity manifest fills it in),
+`meitou_host` (its Steam id) and `meitou_vport`, sets the Rich Presence `connect` key to `+connect lobby:<id>`, and writes the invite link to `current-invite.txt` in the data folder
+(`InviteFile`; the launcher's Copy Invite Link reads it). A replica that joined shares its join the same way (the lobby, or `+connect ip:<host>:<port>` for a TCP address that is not this machine). Friends' Join Game
+(`GameRichPresenceJoinRequested_t`, id 337) and accepted invites (`GameLobbyJoinRequested_t`, id 333) become `JoinTarget`s; a running game cannot become a replica, so
+`SteamSession.Frame` starts another Meitou with `+connect <target>` (`JoinRelaunch`; two requests for the same target within 5 s are one click). `--no-steam-online` turns the
+connection to the Steam client off.
+
+**Joining** (`JoinTarget`, `JoinParser`; `GameOptions`). A join is `lobby:<id>` (a Steam lobby id: the public universe and the chat account type) or `ip:<host>:<port>` (a host name
+or address; an IPv6 one in brackets; port 1-65535). The command line takes `+connect <value>`, `+connect_lobby <id>` (what Steam starts a game with for an accepted invite) and a
+`meitou://join/lobby/<id>` or `meitou://join/ip/<host>:<port>` link as an argument; the Rich Presence value is `+connect <value>`. Anything else is refused with a message and exit
+code 2: unknown kinds, non-digit or zero ids, ids that are not lobbies, ports out of range, hosts with characters beyond letters, digits, `.` and `-`, unbracketed IPv6, a second join, a join
+with `--connect`. An address join sets `--connect host:port`; a lobby join enters the lobby (20 s), reads the host's id, port and version (a different version is refused), leaves the
+lobby and connects with `--transport steam` (exit code 3 when it cannot). `--connect`, `--transport` and the join options are in [launch options](launch-options.md).
+
+**Launcher** (`JoinLinkHandler`). Settings → **Join links** registers the launcher as the handler of `meitou://` for the user, on request only: Windows under
+`HKEY_CURRENT_USER\Software\Classes\meitou`; Linux as `wiki.kenshi.meitou.join.desktop` in the user's applications folder with `MimeType=x-scheme-handler/meitou;` and `xdg-mime default`
+(Unregister removes the file and its `mimeapps.list` line). The launcher is started with the link as its argument and starts the game with `+connect` and the target's canonical text
+(`JoinTarget.ConnectValue`), never the link's own text; a malformed link starts nothing. **Verified** (Linux, a script as the handler): after Register, `xdg-open meitou://join/ip/example.org:27015`
+ran the handler with exactly that argument; Unregister left `mimeapps.list` as it was. Settings → **Copy invite link** copies the link in `current-invite.txt`. macOS is not registered: the
+scheme comes from the app bundle's `Info.plist`, which the packaging makes.

@@ -7300,3 +7300,48 @@ msgstr "이 세력을 떠나 선택한 캐릭터로 클랜을 세웁니다."
 
 msgid "Play this faction from now on, with the selected characters if ticked."
 msgstr "지금부터 이 세력으로 플레이합니다. 체크하면 선택한 캐릭터도 데려갑니다."
+
+msgid "Join links"
+msgstr "참가 링크"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "meitou://join/ 링크(친구, Discord, 웹 페이지 등)를 Meitou에서 엽니다. 게임을 시작하고 참가합니다."
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "meitou://join/ 링크는 Meitou에서 열리며, 게임을 시작하고 참가합니다."
+
+msgid "Register"
+msgstr "등록"
+
+msgid "Unregister"
+msgstr "등록 해제"
+
+msgid "Join links now open in Meitou."
+msgstr "이제 참가 링크가 Meitou에서 열립니다."
+
+msgid "Join links no longer open in Meitou."
+msgstr "이제 참가 링크가 Meitou에서 열리지 않습니다."
+
+msgid "Could not change the join link handler: {1}"
+msgstr "참가 링크 처리기를 변경할 수 없습니다: {1}"
+
+msgid "Invite link"
+msgstr "초대 링크"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "지금 호스팅 중인 게임의 링크를 복사합니다. 링크를 연 친구가 내 게임에 참가합니다."
+
+msgid "Copy invite link"
+msgstr "초대 링크 복사"
+
+msgid "No game is hosting right now."
+msgstr "지금 호스팅 중인 게임이 없습니다."
+
+msgid "Copied the invite link {1}."
+msgstr "초대 링크 {1}을(를) 복사했습니다."
+
+msgid " Joining {1}."
+msgstr " {1}에 참가하는 중입니다."
+
+msgid "That join link is not valid, so no game was started."
+msgstr "참가 링크가 올바르지 않아 게임을 시작하지 않았습니다."

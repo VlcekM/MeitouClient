@@ -2695,6 +2695,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool Frame()
     {
         Rendering.Frame.FrameTick.Advance();
+        SteamSession.Current?.Frame();
         RepeatMenuKey();
         if (host.DevConsoleHost.ControlQuit) return false;
         double now = _clock.Elapsed.TotalSeconds, frameStart = now, dt = now - _last;

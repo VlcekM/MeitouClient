@@ -2,7 +2,9 @@ using System.Diagnostics;
 using Meitou.Content;
 using Meitou.Data;
 using Meitou.Data.World;
+using Meitou.Game.Host.Steamworks;
 using Meitou.Game.Rendering.Frame;
+using Meitou.Join;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication;
@@ -30,7 +32,9 @@ static class ReplicaStart
     public static int? Connect(GameInstall install, GameOptions game, ModDataPhase dataPhase, WorldOptions world, out GameDatabase? db, out ReplicaConnection? connection)
     {
         (db, connection) = (null, null);
-        if (!TryParse(game.Connect!, out string host, out int port))
+        string host = "";
+        int port = 0;
+        if (!SteamTransports.Wanted(game) && !TryParse(game.Connect!, out host, out port))
         {
             Console.Error.WriteLine("--connect needs host:port");
             return 2;
@@ -38,21 +42,62 @@ static class ReplicaStart
 
         db = dataPhase.LoadData();
         string playerId = game.PlayerId ?? DefaultPlayerId();
-        try
-        {
-            connection = new ReplicaConnection(host, port, playerId, new WorldRecords(db, WorldLevelData.Load(install)));
-        }
-        catch (Exception e) when (e is System.Net.Sockets.SocketException or TimeoutException)
-        {
-            Console.Error.WriteLine($"cannot connect to {host}:{port}: {e.Message}");
-            return 3;
-        }
+        var records = new WorldRecords(db, WorldLevelData.Load(install));
+        connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectTcp(host, port, playerId, records);
+        if (connection is null) return 3;
 
         if (AwaitSeat(connection) is { } exit) return exit;
 
         PlaceScene(connection, world);
-        Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {host}:{port}, tick {connection.Latest!.Tick}");
+        Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {connection.Remote}, tick {connection.Latest!.Tick}");
+        ShareJoin(game, host, port);
         return null;
+    }
+
+    /// <summary>
+    /// Connects over TCP; null, with the reason printed, when the server cannot be reached.
+    /// </summary>
+    static ReplicaConnection? ConnectTcp(string host, int port, string playerId, IWireRecords records)
+    {
+        try
+        {
+            return new ReplicaConnection(host, port, playerId, records);
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or TimeoutException)
+        {
+            Console.Error.WriteLine($"cannot connect to {host}:{port}: {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Connects to the Steam user <c>--connect</c> names (<c>--transport steam</c>); null, with the reason printed, when it cannot.
+    /// </summary>
+    static ReplicaConnection? ConnectSteam(GameOptions game, string playerId, IWireRecords records)
+    {
+        if (SteamTransports.Connect(game.Connect!, out string? problem) is not { } link)
+        {
+            Console.Error.WriteLine($"cannot connect over Steam to {game.Connect}: {problem}");
+            return null;
+        }
+
+        return new ReplicaConnection(link, $"steam:{game.Connect}", playerId, records);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="host"/> is this machine (a hub run beside the game): friends cannot join that, and the hub's own invite must stay.
+    /// </summary>
+    static bool IsLocal(string host) =>
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || System.Net.IPAddress.TryParse(host, out var address) && System.Net.IPAddress.IsLoopback(address);
+
+    /// <summary>
+    /// Shows the friends what this player joined (Rich Presence <c>connect</c>, so their Join Game follows): the lobby or address that was given, else the
+    /// TCP address. A direct Steam id has no lobby to show.
+    /// </summary>
+    static void ShareJoin(GameOptions game, string host, int port)
+    {
+        var target = game.Join ?? (SteamTransports.Wanted(game) || IsLocal(host) ? null : JoinTarget.ForAddress(host, port));
+        if (target is { } join) SteamSession.Current?.Share(join);
     }
 
     /// <summary>
@@ -63,6 +108,7 @@ static class ReplicaStart
         int colon = address.LastIndexOf(':');
         host = colon > 0 ? address[..colon] : "";
         port = 0;
+        host = host.Trim('[', ']');
         return colon > 0 && int.TryParse(address[(colon + 1)..], out port) && port is > 0 and < 65536;
     }
 

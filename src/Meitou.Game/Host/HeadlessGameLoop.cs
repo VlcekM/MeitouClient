@@ -202,6 +202,7 @@ sealed class HeadlessGameLoop(GameHost host)
     bool Frame()
     {
         Rendering.Frame.FrameTick.Advance();
+        SteamSession.Current?.Frame();
         host.PlayBench.BenchLap(PlayBench.BenchTail);
         if (host.DevConsoleHost.ControlQuit) return false;
 

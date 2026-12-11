@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meitou.Game.DevTools;
 using Meitou.Game.Scenarios;
+using Meitou.Join;
 
 namespace Meitou.Game.Host;
 
@@ -101,6 +102,25 @@ sealed class GameOptions
     /// <c>--connect</c>: the <c>host:port</c> of a replication hub to connect to.
     /// </summary>
     public string? Connect;
+    /// <summary>
+    /// <c>--transport</c>: the links the hub and the replica use, <c>tcp</c> (null: the default) or <c>steam</c> (peer-to-peer over Steam Datagram Relay,
+    /// docs/replication.md "## Steam"); the value is kept as written and checked by <see cref="CheckTransport"/>.
+    /// </summary>
+    public string? Transport;
+    /// <summary>
+    /// The join a <c>+connect</c> argument, <c>+connect_lobby</c> or a <c>meitou://join/</c> link gave (docs/replication.md "## Steam"): an address is already
+    /// in <see cref="Connect"/>; a lobby is read in <see cref="Connect"/> as <c>lobby:&lt;id&gt;</c> until Steam says who hosts it.
+    /// </summary>
+    public JoinTarget? Join;
+    /// <summary>
+    /// Whether the run is a multiplayer one that uses the Steam client's networking: a hub (<c>--listen</c>), a replica (<c>--connect</c>, a join) or the
+    /// Steam transport.
+    /// </summary>
+    public bool WantsSteamNetwork => Listen is not null || Connect is not null || Transport == Steamworks.SteamTransports.Name;
+    /// <summary>
+    /// <c>--no-steam-online</c>: do not connect to the Steam client for multiplayer (lobbies, Rich Presence, join requests, the Steam transport).
+    /// </summary>
+    public bool NoSteamOnline;
     /// <summary>
     /// <c>--player-id</c>: with <c>--connect</c>, the id the server knows the player by (the same id gets the same seat again); null: the user's name.
     /// </summary>
@@ -326,6 +346,9 @@ sealed class GameOptions
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --connect <host:port>      play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
+          --transport <tcp|steam>    the links of --listen and --connect: tcp (default) or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
+          --no-steam-online          do not connect to the Steam client for multiplayer (lobbies, Rich Presence, Join Game, --transport steam)
+          +connect <target>          join a game: lobby:<id> (a Steam lobby) or ip:<host:port>; also +connect_lobby <id> and a meitou://join/... link
           --player-id <id>           with --connect: the id the server knows you by (the same id gets the same seat again; default: your user name)
           --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
           --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
@@ -484,8 +507,47 @@ sealed class GameOptions
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
+        CheckTransport(g);
         if (g.Connect is not null && g.Bots == 0 && (g.Server || g.NewGame || g.Load is not null || g.Continue || g.Sandbox > 0 || g.Duel || g.Battle is not null))
             throw new ArgumentException("--connect plays on the server's world: drop --server, --new-game, --load, --continue, --sandbox, --duel and --battle");
+    }
+
+    /// <summary>
+    /// The transports <c>--transport</c> names; <c>tcp</c> is the default.
+    /// </summary>
+    static readonly string[] TransportNames = ["tcp", Steamworks.SteamTransports.Name];
+
+    /// <summary>
+    /// <c>--transport</c>: a known name, with <c>--listen</c> or <c>--connect</c> to use it on, and not with the bots (which connect over TCP).
+    /// </summary>
+    static void CheckTransport(GameOptions g)
+    {
+        if (g.Transport is null) return;
+
+        if (!TransportNames.Contains(g.Transport)) throw new ArgumentException($"--transport must be {string.Join(" or ", TransportNames)}");
+        if (g.Listen is null && g.Connect is null) throw new ArgumentException("--transport needs --listen <port> or --connect <address>");
+        if (g.Transport != "tcp" && g.Bots > 0) throw new ArgumentException("--bots connect over tcp: drop --transport");
+    }
+
+    /// <summary>
+    /// <c>+connect &lt;target&gt;</c>, <c>+connect_lobby &lt;id&gt;</c> and a <c>meitou://join/</c> argument (the forms Steam's Join Game, the launcher and the
+    /// invite links start the game with): the join is kept, and <see cref="Connect"/> is set to what it names (an address, or the lobby until it is
+    /// resolved). False when <paramref name="a"/> is none of them; an <see cref="ArgumentException"/> for a malformed or doubled one.
+    /// </summary>
+    static bool ParseJoinOption(GameOptions g, string a, string[] args, ref int index)
+    {
+        bool link = a.StartsWith("meitou://", StringComparison.OrdinalIgnoreCase);
+        if (!link && a is not (JoinParser.ConnectSwitch or JoinParser.ConnectLobbySwitch)) return false;
+
+        int count = link ? 1 : 2;
+        var target = JoinParser.FromCommandLine(args.Skip(index).Take(count).ToArray(), out _, out string? problem);
+        if (target is not { } join) throw new ArgumentException(problem ?? $"{a} needs a value");
+        if (g.Join is not null || g.Connect is not null) throw new ArgumentException("give one join: +connect, +connect_lobby, a meitou:// link or --connect");
+
+        g.Join = join;
+        g.Connect = join.IsLobby ? join.ConnectValue : join.HostAndPort;
+        index += count - 1;
+        return true;
     }
 
     /// <summary>
@@ -508,7 +570,14 @@ sealed class GameOptions
                 g.PlayerMode = ParsePlayerMode(Next());
                 break;
             case "--connect":
+                if (g.Join is not null) throw new ArgumentException("give one join: +connect, +connect_lobby, a meitou:// link or --connect");
                 g.Connect = Next();
+                break;
+            case "--transport":
+                g.Transport = Next();
+                break;
+            case "--no-steam-online":
+                g.NoSteamOnline = true;
                 break;
             case "--player-id":
                 g.PlayerId = Next();
@@ -520,7 +589,8 @@ sealed class GameOptions
                 g.BotOrderSeconds = Math.Max(0.5, double.Parse(Next(), CultureInfo.InvariantCulture));
                 break;
             default:
-                return false;
+                if (!ParseJoinOption(g, a, args, ref i)) return false;
+                break;
         }
 
         index = i;

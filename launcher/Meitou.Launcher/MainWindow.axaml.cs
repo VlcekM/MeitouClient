@@ -13,6 +13,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Meitou.Content;
+using Meitou.Join;
 using Meitou.Localisation;
 using Meitou.Steam;
 
@@ -212,6 +213,8 @@ public sealed partial class MainWindow : Window
         SteamBox.IsChecked = config.LaunchAsSteamKenshi;
         AppMenuRow.IsVisible = AppMenuEntry.IsAvailable;
         ShowAppMenu();
+        JoinLinksRow.IsVisible = JoinLinkHandler.IsAvailable;
+        ShowJoinLinks();
         RendererRow.IsVisible = OperatingSystem.IsMacOS();
         RendererMetalItem.IsVisible = MacSupport.MetalAvailable;
         if (!MacSupport.MetalAvailable && config.Renderer == "metal") config.Renderer = "auto";
@@ -247,6 +250,7 @@ public sealed partial class MainWindow : Window
             // Apply after Avalonia has attached control templates; the constructor pass runs before some text presenters exist.
             LauncherText.TranslateTree(this, _originalUiText);
             if (_config.FoldersConfirmed) await OfferDataMoveAsync();
+            if (_config.FoldersConfirmed && ReadJoinLink() is { } join) await StartGame(continueSave: false, join);
             await Task.WhenAll(LoadNewsAsync(), RefreshReleasesAsync(updateLauncher: true));
         };
     }
@@ -737,6 +741,68 @@ public sealed partial class MainWindow : Window
         SetText(AppMenuStatus, added ? "Meitou Launcher is in your desktop's app launcher."
             : "Add Meitou Launcher, with its icon, to your desktop's app launcher.");
         AppMenuButton.Content = Tr(added ? "Remove" : "Add");
+    }
+
+    /// <summary>
+    /// Makes this launcher the handler of <c>meitou://</c> links, or takes that away when it is.
+    /// </summary>
+    void JoinLinks_Click(object? sender, RoutedEventArgs e)
+    {
+        bool registering = !JoinLinkHandler.IsRegistered;
+        try
+        {
+            if (registering) JoinLinkHandler.Register();
+            else JoinLinkHandler.Unregister();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Status(Tr("Could not change the join link handler: {1}", ex.Message));
+            return;
+        }
+
+        Status(Tr(registering ? "Join links now open in Meitou." : "Join links no longer open in Meitou."));
+        ShowJoinLinks();
+    }
+
+    /// <summary>
+    /// The join links row's text and button for whether the launcher is their handler.
+    /// </summary>
+    void ShowJoinLinks()
+    {
+        bool registered = JoinLinkHandler.IsRegistered;
+        SetText(JoinLinksStatus, registered ? "meitou://join/ links open in Meitou, which starts the game and joins."
+            : "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins.");
+        JoinLinksButton.Content = Tr(registered ? "Unregister" : "Register");
+    }
+
+    /// <summary>
+    /// Copies the invite link of the game that is hosting now.
+    /// </summary>
+    async void CopyInvite_Click(object? sender, RoutedEventArgs e)
+    {
+        if (InviteFile.Read() is not { } invite)
+        {
+            Status("No game is hosting right now.");
+            return;
+        }
+
+        if (GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetValueAsync(DataFormat.Text, invite.Link);
+        Status(Tr("Copied the invite link {1}.", invite.Link));
+    }
+
+    /// <summary>
+    /// The join the launcher was started on (<c>meitou://join/...</c> as its argument, from the OS's link handler); null when it was started plainly.
+    /// A link that is not exactly one of the forms is refused and says so. The game is started on the join as the launcher writes it, never on the
+    /// link's text.
+    /// </summary>
+    JoinTarget? ReadJoinLink()
+    {
+        string[] arguments = Environment.GetCommandLineArgs().Skip(1).Where(a => a.StartsWith("meitou:", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (arguments.Length == 0) return null;
+
+        var target = JoinParser.FromCommandLine(arguments, out _, out string? problem);
+        if (target is null) Status("That join link is not valid, so no game was started.");
+        return target;
     }
 
     /// <summary>
@@ -2581,9 +2647,10 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Starts the played version; with continueSave, in the newest save (ContinueSave.cs), not at all when its mods are other ones.
+    /// Starts the played version; with continueSave, in the newest save (ContinueSave.cs), not at all when its mods are other ones; with a join, on
+    /// that game (<c>+connect</c>).
     /// </summary>
-    async Task StartGame(bool continueSave)
+    async Task StartGame(bool continueSave, JoinTarget? join = null)
     {
         if (_install is null)
         {
@@ -2615,11 +2682,12 @@ public sealed partial class MainWindow : Window
         var start = GameStartInfo(exe, _install);
         var steamAppIdFiles = SteamAppIdFiles.SetUp(start, exe, _install, _config.LaunchAsSteamKenshi);
         if (!SetUpRenderer(start, steamAppIdFiles, out string? renderer, out bool metalFallback)) return;
-        AddArguments(start, renderer, save);
+        AddArguments(start, renderer, save, join);
 
         string started = renderer is null ? Tr("Meitou {1} started.", version)
             : Tr("Meitou {1} started with {2}{3}.", version, RendererLabel(renderer), metalFallback ? " (Vulkan loader missing)" : "");
         if (save is not null) started += Tr(" Continuing '{1}'.", save.Name);
+        if (join is { } target) started += Tr(" Joining {1}.", target.ConnectValue);
         Launch(start, exe, version, started, steamAppIdFiles);
     }
 
@@ -2714,9 +2782,9 @@ public sealed partial class MainWindow : Window
             : "The Vulkan loader is not installed: run 'brew install molten-vk vulkan-loader' in a terminal, then Play again.";
 
     /// <summary>
-    /// The launch arguments, then the renderer and the save to load.
+    /// The launch arguments, then the renderer, the save to load and the join.
     /// </summary>
-    void AddArguments(ProcessStartInfo start, string? renderer, SaveModSlot? save)
+    void AddArguments(ProcessStartInfo start, string? renderer, SaveModSlot? save, JoinTarget? join)
     {
         foreach (var arg in SplitArguments(_config.LaunchArguments)) start.ArgumentList.Add(arg);
         if (renderer is not null)
@@ -2729,6 +2797,11 @@ public sealed partial class MainWindow : Window
         {
             start.ArgumentList.Add("--load");
             start.ArgumentList.Add(save.Folder);
+        }
+        if (join is { } target)
+        {
+            start.ArgumentList.Add(JoinParser.ConnectSwitch);
+            start.ArgumentList.Add(target.ConnectValue);
         }
     }
 

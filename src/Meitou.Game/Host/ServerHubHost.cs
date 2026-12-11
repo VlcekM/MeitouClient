@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Game.Host.Steamworks;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication.Hub;
@@ -23,25 +24,42 @@ sealed class ServerHubHost : IDisposable
     readonly ReplicationHub _hub;
 
     /// <summary>
+    /// The lobby and presence of a hub that listens over Steam (null otherwise).
+    /// </summary>
+    readonly SteamHosting? _hosting;
+
+    /// <summary>
     /// The clock at the last log line.
     /// </summary>
     long _loggedAt = Stopwatch.GetTimestamp();
 
     /// <summary>
-    /// A host for a hub accepting on <paramref name="port"/>, with the roster put in <paramref name="mode"/> before the first client joins and the
-    /// loose sound files of <paramref name="mods"/> named on the wire.
+    /// A host for a hub accepting on <paramref name="port"/> over the transport of <paramref name="options"/>, with the roster put in its player mode before
+    /// the first client joins and the loose sound files of <paramref name="mods"/> named on the wire.
     /// </summary>
-    ServerHubHost(int port, Simulation.Player.PlayerMode? mode, Func<IReadOnlyList<LoadedMod>> mods)
+    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods)
     {
-        _hub = new ReplicationHub(new TcpServerListener(port), new HubSettings { Mode = mode }) { SoundAssets = new ModSoundAssets(mods) };
+        var listener = OpenListener(options, port);
+        _hub = new ReplicationHub(listener, new HubSettings { Mode = options.PlayerMode }) { SoundAssets = new ModSoundAssets(mods) };
         Console.WriteLine($"hub       listening on {_hub.Endpoint}");
+        if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port);
+    }
+
+    /// <summary>
+    /// The listener of <c>--transport</c>: TCP on <paramref name="port"/>, or the Steam peer-to-peer one on that virtual port. Throws when Steam refuses.
+    /// </summary>
+    static IListener OpenListener(GameOptions options, int port)
+    {
+        if (!SteamTransports.Wanted(options)) return new TcpServerListener(port);
+
+        return SteamTransports.Listen(port, out string? problem) ?? throw new InvalidOperationException($"--transport steam cannot listen: {problem}");
     }
 
     /// <summary>
     /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>.
     /// </summary>
     public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods) =>
-        options.Listen is { } port ? new ServerHubHost(port, options.PlayerMode, mods) : null;
+        options.Listen is { } port ? new ServerHubHost(options, port, mods) : null;
 
     /// <summary>
     /// What the hub measures.
@@ -64,5 +82,9 @@ sealed class ServerHubHost : IDisposable
     /// <summary>
     /// Closes the connections and stops listening.
     /// </summary>
-    public void Dispose() => _hub.Dispose();
+    public void Dispose()
+    {
+        _hosting?.Dispose();
+        _hub.Dispose();
+    }
 }

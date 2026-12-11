@@ -3,6 +3,7 @@ using Meitou.Content;
 using Meitou.Data.Ogre;
 using Meitou.Game.DevTools;
 using Meitou.Game.DevTools.Benchmark;
+using Meitou.Game.Host.Steamworks;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Terrain;
 using Meitou.Game.Scenarios;
@@ -84,7 +85,8 @@ static class Program
 
         // Steamworks must start before Vulkan creates its device so Steam can hook the renderer for Shift+Tab. Not for pictures or a
         // listing: those must not count as Kenshi play time or get the overlay.
-        using var steam = world.Screenshot is null && !game.ListStarts && !world.Headless ? SteamSession.TryStart(install) : null;
+        using var steam = StartSteam(install, game, world);
+        if (CheckSteamTransport(game) is { } steamExit) return steamExit;
         // A native splash at once, until the game window draws (docs/engine.md "Loading"); not for pictures, a listing or a hidden window.
         bool showSplash = world.Screenshot is null && !game.ListStarts && !world.HiddenWindow && !world.Headless;
         using var splash = showSplash ? SplashWindow.Show(install.DataDirectory) : null;
@@ -95,6 +97,44 @@ static class Program
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);
         return RunGame(install, game, rest, world, config, splash);
+    }
+
+    /// <summary>
+    /// Steamworks for the run (docs/replication.md "## Steam"): Kenshi's own library for a game that draws a window, and the connection to the Steam
+    /// client for a multiplayer run (a hub, a replica, the Steam transport, a lobby join; in any window mode). Not for pictures or a listing. Null when
+    /// none starts.
+    /// </summary>
+    static SteamSession? StartSteam(GameInstall install, GameOptions game, WorldOptions world)
+    {
+        if (world.Screenshot is not null || game.ListStarts) return null;
+
+        bool library = !world.Headless;
+        bool online = !game.NoSteamOnline && game.WantsSteamNetwork;
+        return library || online ? SteamSession.TryStart(install, library, online) : null;
+    }
+
+    /// <summary>
+    /// What a Steam transport or a lobby join needs from Steam (docs/replication.md "## Steam"): a lobby is turned into its host's address, and the Steam
+    /// transport needs the connection to the Steam client. The exit code (3) when it is not there or the lobby cannot be joined, else null.
+    /// </summary>
+    static int? CheckSteamTransport(GameOptions game)
+    {
+        string? problem = null;
+        if (game.Join is { IsLobby: true } lobby)
+        {
+            game.Connect = SteamLobbyJoin.Resolve(lobby.LobbyId, out problem);
+            game.Transport = SteamTransports.Name;
+            if (game.Connect is null)
+            {
+                Console.Error.WriteLine($"cannot join the lobby {lobby.LobbyId}: {problem}");
+                return 3;
+            }
+        }
+
+        if (!SteamTransports.Wanted(game) || SteamSession.Current?.Online is not null) return null;
+
+        Console.Error.WriteLine($"--transport steam needs the Steam client: {SteamSession.Current?.OnlineProblem ?? "Steam did not start (see Steamworks lines above)"}");
+        return 3;
     }
 
     /// <summary>

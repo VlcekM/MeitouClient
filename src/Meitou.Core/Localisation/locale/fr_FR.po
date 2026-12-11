@@ -7303,3 +7303,48 @@ msgstr "Quitter cette faction et fonder un clan avec les personnages sélectionn
 
 msgid "Play this faction from now on, with the selected characters if ticked."
 msgstr "Jouer cette faction à partir de maintenant, avec les personnages sélectionnés si la case est cochée."
+
+msgid "Join links"
+msgstr "Liens pour rejoindre"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "Ouvrir les liens meitou://join/ (d'un ami, de Discord ou d'une page web) dans Meitou : il lance le jeu et rejoint la partie."
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "Les liens meitou://join/ s'ouvrent dans Meitou, qui lance le jeu et rejoint la partie."
+
+msgid "Register"
+msgstr "Enregistrer"
+
+msgid "Unregister"
+msgstr "Supprimer l'enregistrement"
+
+msgid "Join links now open in Meitou."
+msgstr "Les liens pour rejoindre s'ouvrent maintenant dans Meitou."
+
+msgid "Join links no longer open in Meitou."
+msgstr "Les liens pour rejoindre ne s'ouvrent plus dans Meitou."
+
+msgid "Could not change the join link handler: {1}"
+msgstr "Impossible de modifier le gestionnaire des liens pour rejoindre : {1}"
+
+msgid "Invite link"
+msgstr "Lien d'invitation"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "Copie le lien de la partie que vous hébergez actuellement. Les amis qui l'ouvrent rejoignent votre partie."
+
+msgid "Copy invite link"
+msgstr "Copier le lien d'invitation"
+
+msgid "No game is hosting right now."
+msgstr "Aucune partie n'est hébergée actuellement."
+
+msgid "Copied the invite link {1}."
+msgstr "Lien d'invitation {1} copié."
+
+msgid " Joining {1}."
+msgstr " Connexion à {1}."
+
+msgid "That join link is not valid, so no game was started."
+msgstr "Ce lien pour rejoindre n'est pas valide, aucune partie n'a donc été lancée."
