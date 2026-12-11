@@ -267,6 +267,17 @@ public sealed partial class MedicalState
     float WakeBloodFloor => HasFreshStump ? -25 : 0;
 
     /// <summary>
+    /// The blood under which a conscious character is knocked out (<c>CheckBlood</c>): 0, or -25 once <see cref="BloodKo"/> is set.
+    /// </summary>
+    public float BloodKoBelow => BloodKo ? -25 : 0;
+
+    /// <summary>
+    /// The blood under which the character is out now (the medical panel's Blood line): <see cref="BloodKoBelow"/> while conscious, the blood an
+    /// unconscious one needs to wake (<see cref="WakeBloodFloor"/>) while out.
+    /// </summary>
+    public float BloodDownBelow => Unconscious ? WakeBloodFloor : BloodKoBelow;
+
+    /// <summary>
     /// How <see cref="StandUp"/> ended playing dead (staying low or not) for the get-up to take, instead of the sneak order; null when it did not.
     /// </summary>
     public bool? WokenLow { get; set; }
@@ -402,6 +413,12 @@ public sealed partial class MedicalState
     /// <c>FUN_140644320</c>'s first test, <c>DAT_14167fad0</c>, <b>Verified</b> bytes: 0.1).
     /// </summary>
     public const float StarvedBelow = 0.1f;
+
+    /// <summary>
+    /// The hunger under which the stat multiplier's hunger term drops below 1 (<see cref="Bodies.StatMultiplier"/>: lerp(h0, 1, clamp(hunger - 1,
+    /// 0, 1)), <c>FUN_1406457e0</c>, <b>Verified</b>): the stat penalty starts here.
+    /// </summary>
+    public const float StatPenaltyBelow = 2;
 
     /// <summary>
     /// Whether an arm works (the medical object's arm bytes, set every tick by <c>FUN_140649320</c> through <c>FUN_140644450</c>, <b>Observed</b>;

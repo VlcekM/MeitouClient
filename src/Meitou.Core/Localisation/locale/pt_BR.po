@@ -7920,3 +7920,30 @@ msgstr "Cores das barras: Cor"
 
 msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
 msgstr "As barras de saúde do inspetor esquerdo: as barras de papel do jogo ou cores chapadas (carne verde, membros robóticos azuis, fome âmbar)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "Inconsciente abaixo de {1}, morto em {2}."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "Parte vital. Desmaia se atingido abaixo de 0, fica caído de vez abaixo de {1}, morto em {2}."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "Se danificado ou perdido, pode impedir certas ações."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "Se danificada, pode deixar a corrida mais lenta ou impedir de ficar de pé."
+
+msgid "Robot limb."
+msgstr "Membro robótico."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "Não é fatal. Pode ser decepado abaixo de {1}."
+
+msgid "Not fatal."
+msgstr "Não é fatal."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "Penalidade nos atributos abaixo de {1}, desmaia abaixo de {2}, morre de fome em 0."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "Penalidade nos atributos abaixo de {1}, morre de fome em 0."

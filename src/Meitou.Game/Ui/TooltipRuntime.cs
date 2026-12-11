@@ -1788,6 +1788,12 @@ sealed class TooltipRuntime(PlayerInterface player)
     // The medical panel's tooltips (the medical section <c>FUN_14088a8f0</c>, docs/game/ui-screens.md "Tooltips"): one on each row's
     // <c>LifeBarNTooltip</c> widget and one on the health word, as far as Meitou models the states they describe.
     /// <summary>
+    /// The colour tag of the Meitou UI's threshold lines under a medical tooltip (the grey tone); each line carries its own, as the tooltip reads
+    /// the tag per line.
+    /// </summary>
+    const string LimitTag = "#777777";
+
+    /// <summary>
     /// The Blood row: the race's bleed rate multiplier, Bad above 1 and Good below.
     /// </summary>
     internal static string BloodTip(float rate) =>
@@ -1892,9 +1898,9 @@ sealed class TooltipRuntime(PlayerInterface player)
 
     /// <summary>
     /// The Hunger row (0..3; Meitou keeps no stomach store, so the original's recovering texts never show): above 2 well fed, above 1 malnourished,
-    /// else starving, or passed out alone or with squad mates to feed it. Engine choice: the stat penalty and the pass-out threshold the original's
-    /// malnutrition and starving rows print are not modelled, so the malnourished row takes the Hungry health word's sentence and the starving row
-    /// the Starving word's.
+    /// else starving, or passed out alone or with squad mates to feed it. The malnourished row takes the Hungry health word's sentence and the
+    /// starving row the Starving word's, in place of the original's rows that print the stat penalty and the pass-out threshold; the Meitou UI
+    /// shows those thresholds under it (<see cref="HungerLimits"/>).
     /// </summary>
     internal static string HungerTip(float hunger, bool unconscious, int squadSize) =>
         hunger > 2 ? Loc.Tr("You are well fed and currently have no problem.")
@@ -1910,6 +1916,59 @@ sealed class TooltipRuntime(PlayerInterface player)
     internal static string KoPointTip(float koPoint) =>
         Loc.Tr("When an injury to a body part goes below your KO point of {1,num} then you are down for good. "
             + "Your body will enter a coma and won't regain consciousness until all critical body parts have healed above 0.", (int)koPoint);
+
+    /// <summary>
+    /// The Meitou UI's line under the Blood row's tooltip: the blood under which the character is out now (<c>MedicalState.BloodDownBelow</c>) and
+    /// the one under which it dies (-capacity, docs/game/character-stats.md "Blood and KO").
+    /// </summary>
+    internal static string BloodLimits(float downBelow, float capacity) =>
+        LimitTag + Loc.Tr("Unconscious below {1}, dead at {2}.", (int)downBelow, (int)-capacity);
+
+    /// <summary>
+    /// The Meitou UI's lines under a body part's tooltip (docs/game/character-stats.md "Blood and KO", "Cut-off and leg loss"): a vital part's
+    /// thresholds (a blow leaving it under 0 knocks out, under the KO point it keeps the character down, under -M it kills); an arm's or a leg's
+    /// effect, then that it is not fatal and, when a blow can cut it off, below -M. None for a stump or another part.
+    /// </summary>
+    internal static string? PartLimits(HealthPartView part, float? koPoint)
+    {
+        if (part.Limb == Simulation.Bodies.LimbState.Stump) return null;
+
+        int destroyedBelow = (int)-part.Maximum;
+
+        if (part.Vital)
+        {
+            if (koPoint is not { } ko) return null;
+
+            return LimitTag + Loc.Tr("Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}.", (int)ko, destroyedBelow);
+        }
+
+        string? effect = part.Type switch
+        {
+            BodyPartType.Arm => "If damaged or lost, may prevent certain actions.",
+            BodyPartType.Leg => "If damaged, may slow running or prevent standing.",
+            _ => null,
+        };
+        if (effect is null) return null;
+
+        string robot = part.Robotic ? Loc.Tr("Robot limb.") + " " : "";
+        string loss = part.Severable ? Loc.Tr("Not fatal. Can be cut off below {1}.", destroyedBelow) : Loc.Tr("Not fatal.");
+        return LimitTag + robot + Loc.Tr(effect) + "\n" + LimitTag + loss;
+    }
+
+    /// <summary>
+    /// The Meitou UI's line under the Hunger row's tooltip (docs/game/character-stats.md "Hunger and starvation"): the stat penalty from
+    /// <c>MedicalState.StatPenaltyBelow</c>, the starvation knock-out point when it is above 0 (else the character never passes out) and death at
+    /// 0, in the bar's units (x 100).
+    /// </summary>
+    internal static string HungerLimits(float starvationKoPoint)
+    {
+        int penalty = (int)(Simulation.Bodies.MedicalState.StatPenaltyBelow * 100);
+
+        string line = starvationKoPoint > 0
+            ? Loc.Tr("Stat penalty below {1}, passes out below {2}, starves at 0.", penalty, (int)(starvationKoPoint * 100))
+            : Loc.Tr("Stat penalty below {1}, starves at 0.", penalty);
+        return LimitTag + line;
+    }
 
     /// <summary>
     /// The tone of a grade's name (<c>ItemGrade0</c> to <c>ItemGrade4</c> of kenshi_colours.xml; Specialist and Masterwork share the last).

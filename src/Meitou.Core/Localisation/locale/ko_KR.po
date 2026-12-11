@@ -7493,3 +7493,30 @@ msgstr "바 색상: 컬러"
 
 msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
 msgstr "왼쪽 인스펙터의 체력 바: 게임의 종이 바 또는 단색(생체는 초록, 로봇 팔다리는 파랑, 배고픔은 호박색)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "{1} 미만에서 기절, {2}에서 사망."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "급소. 0 미만에서 공격받으면 기절, {1} 미만이면 일어나지 못함, {2}에서 사망."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "손상되거나 잃으면 일부 행동을 할 수 없을 수 있습니다."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "손상되면 달리기가 느려지거나 서 있지 못할 수 있습니다."
+
+msgid "Robot limb."
+msgstr "로봇 팔다리."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "치명적이지 않습니다. {1} 미만에서 절단될 수 있습니다."
+
+msgid "Not fatal."
+msgstr "치명적이지 않습니다."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "{1} 미만에서 능력치 감소, {2} 미만에서 기절, 0에서 굶어 죽음."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "{1} 미만에서 능력치 감소, 0에서 굶어 죽음."

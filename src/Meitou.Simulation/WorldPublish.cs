@@ -599,7 +599,10 @@ public sealed partial class World
         // A character an inventory window shows (the inventory's own, the open loot, a pinned own one) gets its grid and closed sections.
         bool windowed = GridShown(i, in v, in f);
         s.ClosedSlots = cold is null || !(detailed || windowed) ? [] : ClosedSlotsOf(cold);
-        s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy ? HealthPartsOf(health, anatomy) : [];
+        var dismemberment = (SystemOf<BodySystem>()?.Options ?? BodyOptions.Default).Dismemberment;
+        s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy
+            ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null)
+            : [];
         s.ItemGrid = windowed
             && cold!.Inventory is { } grid
             ? InventoryViewOf(cold, grid, population, bodyConstants, id == Player.OpenLoot ? LootStealChance(i) : null) : null;
@@ -967,12 +970,27 @@ public sealed partial class World
     /// one place (chest, stomach) the one without a move-speed effect first, so the chest shows above the stomach (the original's order of those is
     /// per character, docs/game/character-stats.md "Part order"); other ties keep the medical state's order.
     /// </summary>
-    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy) =>
+    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats) =>
         Array.AsReadOnly(health.Parts
             .OrderBy(p => p.Template, BodyPartTemplate.PanelOrder)
-            .Select(p => new HealthPartView(p.Template.StringId, ShownText.Record(p.Template.StringId, p.Template.Name), p.Flesh, p.Stun, p.Bandage,
-                p.Rig, p.MaxHp, p.IsRobotic(anatomy)) { Vital = p.Template.Vital, Type = p.Template.Type, Limb = p.Limb, Wear = p.Wear })
+            .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats))
             .ToArray());
+
+    /// <summary>
+    /// One part's health panel row (<see cref="HealthPartsOf"/>); a non-vital part a blow can cut off is <see cref="HealthPartView.Severable"/>.
+    /// </summary>
+    static HealthPartView PartViewOf(MedicalState health, HealthPart p, RaceData anatomy, Dismemberment dismemberment, bool hasStats)
+    {
+        string name = ShownText.Record(p.Template.StringId, p.Template.Name);
+        return new HealthPartView(p.Template.StringId, name, p.Flesh, p.Stun, p.Bandage, p.Rig, p.MaxHp, p.IsRobotic(anatomy))
+        {
+            Vital = p.Template.Vital,
+            Type = p.Template.Type,
+            Limb = p.Limb,
+            Wear = p.Wear,
+            Severable = !p.IsVital && health.BlowSevers(p, dismemberment, hasStats),
+        };
+    }
 
     /// <summary>
     /// The inventory window's view: Total Weight is the carried weight (<see cref="Bodies.Encumbrance.CarriedWeight"/>, a carried person included
@@ -1201,6 +1219,8 @@ public sealed partial class World
             ExtendedTips = extended is { } x ? HudTips.Extended(cold, med, race, stats, x, constants, stealthMode) : null,
             Skill = SkillLine(id, cold, med, race, stats, hot, combat, mode),
             KoPoint = constants is null ? null : MedicalState.KoPoint(constants, stats.ScaledToughness),
+            BloodDownBelow = med.BloodDownBelow,
+            StarvationKoPoint = constants is null ? null : MedicalState.StarvationKoThreshold(constants, stats.ScaledToughness, med.Fed > 0),
             StatReadouts = HudTips.StatsWindow(cold, med, race, stats, hc, constants, db, rawExtended),
             RaceName = race.Name,
             EffectiveSkills = Array.AsReadOnly(HudTips.EffectiveSkills(cold, med, stats, hc, constants, inBuilding, inside, rawExtended)),

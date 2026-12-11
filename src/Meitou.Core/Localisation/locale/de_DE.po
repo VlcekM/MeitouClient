@@ -7496,3 +7496,30 @@ msgstr "Balkenfarben: Farbe"
 
 msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
 msgstr "Die Lebensbalken des linken Inspektors: die Papierbalken des Spiels oder flache Farben (grünes Fleisch, blaue Robotergliedmaßen, bernsteinfarbener Hunger)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "Bewusstlos unter {1}, tot bei {2}."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "Lebenswichtiges Körperteil. Bewusstlos, wenn unter 0 getroffen, endgültig am Boden unter {1}, tot bei {2}."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "Kann bei Schaden oder Verlust bestimmte Aktionen verhindern."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "Kann bei Schaden das Rennen verlangsamen oder das Stehen verhindern."
+
+msgid "Robot limb."
+msgstr "Robotergliedmaße."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "Nicht tödlich. Kann unter {1} abgetrennt werden."
+
+msgid "Not fatal."
+msgstr "Nicht tödlich."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "Wertabzug unter {1}, Ohnmacht unter {2}, verhungert bei 0."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "Wertabzug unter {1}, verhungert bei 0."

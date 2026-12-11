@@ -8314,3 +8314,30 @@ msgstr "血条颜色：彩色"
 
 msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
 msgstr "左侧检视面板的生命条：游戏原有的纸质条，或纯色（肉体为绿色，机械肢体为蓝色，饥饿为琥珀色）。"
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "低于 {1} 时昏迷，{2} 时死亡。"
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "要害部位。低于 0 时被击中会昏迷，低于 {1} 时将无法起身，{2} 时死亡。"
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "受损或失去时，可能无法进行某些动作。"
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "受损时，可能减慢奔跑或无法站立。"
+
+msgid "Robot limb."
+msgstr "机械肢体。"
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "不致命。低于 {1} 时可能被斩断。"
+
+msgid "Not fatal."
+msgstr "不致命。"
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "低于 {1} 时属性受罚，低于 {2} 时昏倒，0 时饿死。"
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "低于 {1} 时属性受罚，0 时饿死。"

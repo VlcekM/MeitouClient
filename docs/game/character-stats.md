@@ -125,8 +125,8 @@ The Slaves starts at 170. Changing between organic races in the creator keeps hu
 dt/T*rate; fed stomach converts buffer into hunger, capped3. Rate includes race, rest/KO/dead
 bed factor0.33, active encumbrance factor and situation terms. Zero hunger-rate races do not
 starve; robot flag alone does not imply zero rate. Eating: [Eating](#eating); NPCs' free food:
-[Free food](#free-food). Starvation KO threshold uses toughness10..85 and doubles with food;
-actual transition timing is not fully decoded.
+[Free food](#free-food). Starvation KO threshold uses toughness10..85 and doubles with food
+(`MedicalState.StarvationKoThreshold`, published as `HudView.StarvationKoPoint`); actual transition timing is not fully decoded.
 
 The medical update gets dt twice in the original (every frame, plus again for each character with a budgeted visit: about x(1 + visits / frames), x2 while the budget covers everyone); Meitou ticks exact game time ([engine choices](../simulation.md#engine-choices-against-the-originals-frame-loop)).
 
@@ -229,7 +229,8 @@ blood.
 
 **Blood KO** (**Verified** disassembly): the bleeding step `FUN_140646140` knocks out (`FUN_1406447d0`, sets `+0x163`) when blood, after the clamp, is
 below the threshold (0, -25 with `+0x163`) and was not below it before this step's bleeding, unless `FUN_1407d1440` holds for the character; a blow
-(`FUN_14064f300` at `14064f56d`) knocks out whenever blood is below that threshold. Both strict. Meitou: `CheckBlood`.
+(`FUN_14064f300` at `14064f56d`) knocks out whenever blood is below that threshold. Both strict. Meitou: `CheckBlood` with the threshold
+`MedicalState.BloodKoBelow`; `BloodDownBelow` is it while conscious and the wake floor while out (the Meitou UI's Blood line).
 
 **Observed** (decompile; names KenshiLib 1ce4a16). The KO point (`pointOfNoReturn`, `140643ae0`) is read only by
 `getCollapseStage` (`140644450`), the GUI and `AI::myLegsAreMessedUpButCouldBeFixed`. Knock-out:
@@ -261,6 +262,7 @@ below the threshold (0, -25 with `+0x163`) and was not below it before this step
 **Verified** (decompile: `FUN_14064f300` blow, `FUN_14064f5c0` tick, `FUN_14064edc0` sever, `FUN_140644980` leg KO, `FUN_1409b1c10` roll):
 - A destroyed part that is not vital is cut off: a blow needs h-s+rig < -M, a tick h-s < -M (a worsening wound). A vital part kills instead.
 - Blow: Dismemberment >= Rare, a stats object, limb original or crushed. Tick: Frequent only, limb original only. A prosthetic is never cut off.
+  Meitou: the blow's test is `MedicalState.BlowSevers` (also `HealthPartView.Severable`).
 - Sever: the part becomes a stump; blood -= (5 + 25 x U) after the KO below (the roll `FUN_1409b1c80(5, 30)`); toughness XP 300; LOST_LEG / LOST_ARM dialogue
   (0x46 / 0x47 through the cut-in `FUN_140685730`, before the KO below: [dialogue](dialogue.md)). All of it is the sever's own, so every way a limb comes off
   gets it: the blow `FUN_14064f300`, the wound tick `FUN_14064f5c0` and the rack `FUN_14029af90` (the limb item drops), the bite `FUN_140650370` (it does not).
@@ -570,7 +572,7 @@ panel `FUN_14088a8f0`, the hunger term of the stat multiplier `FUN_1406457e0` an
 | Hunger level | State |
 | --- | --- |
 | 2 or above | well fed, no problem |
-| below 2, at or above 1 | stat penalty and up to half movement speed; the panel says "Hungry" when the stomach buffer is empty and "Malnourished" ("fed and slowly recovering") when there is food in it (**Observed**; the panel also needs `worstDamage` of at least 0.7) |
+| below 2, at or above 1 | stat penalty (`MedicalState.StatPenaltyBelow`) and up to half movement speed; the panel says "Hungry" when the stomach buffer is empty and "Malnourished" ("fed and slowly recovering") when there is food in it (**Observed**; the panel also needs `worstDamage` of at least 0.7) |
 | below 1 | "Starving": the character passes out below a toughness-dependent point; dies at 0 |
 
 **Verified** (decompile of `FUN_14088a8f0` and `FUN_14064da70`): the HUD word reads the live hunger with a strict `< 1`, no margin or

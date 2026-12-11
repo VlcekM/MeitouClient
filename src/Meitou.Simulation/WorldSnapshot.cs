@@ -121,6 +121,11 @@ public sealed record HealthPartView(string Id, string Name, float Flesh, float S
     /// The part's wear damage (a skeleton's, taken off <see cref="Maximum"/>): the tooltip's wear line.
     /// </summary>
     public float Wear { get; init; }
+    /// <summary>
+    /// A blow can cut this non-vital part off once its health is below -<see cref="Maximum"/> (<c>MedicalState.BlowSevers</c>): the Meitou UI's
+    /// cut-off line.
+    /// </summary>
+    public bool Severable { get; init; }
 }
 
 /// <summary>
@@ -191,6 +196,16 @@ public sealed record HudView(float Blood, float BloodCapacity, float Bleeding, f
     /// Null without game constants.
     /// </summary>
     public float? KoPoint { get; init; }
+    /// <summary>
+    /// The blood under which the character is out now (<c>MedicalState.BloodDownBelow</c>: 0, or -25 with the blood-loss trauma flag while conscious
+    /// or a fresh stump while out): the Meitou UI's Blood line.
+    /// </summary>
+    public float BloodDownBelow { get; init; }
+    /// <summary>
+    /// The hunger under which starvation knocks the character out (<c>MedicalState.StarvationKoThreshold</c> with its toughness and stomach); null
+    /// without game constants. At or below 0 it never does.
+    /// </summary>
+    public float? StarvationKoPoint { get; init; }
     /// <summary>
     /// The stats window's "Stats Affected" numbers by stat (<see cref="HudTips.StatsWindow"/>); stats without numbers are absent.
     /// </summary>

@@ -7493,3 +7493,30 @@ msgstr "バーの色: カラー"
 
 msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
 msgstr "左インスペクターの体力バー: ゲームの紙のバー、または単色（生身は緑、ロボット義肢は青、空腹は琥珀色）。"
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "{1} 未満で気絶、{2} で死亡。"
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "急所。0 未満で攻撃を受けると気絶、{1} 未満で起き上がれなくなり、{2} で死亡。"
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "損傷または欠損すると、一部の行動ができなくなることがあります。"
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "損傷すると、走る速度が落ちたり立てなくなったりすることがあります。"
+
+msgid "Robot limb."
+msgstr "ロボット肢。"
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "致命的ではありません。{1} 未満で切断されることがあります。"
+
+msgid "Not fatal."
+msgstr "致命的ではありません。"
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "{1} 未満で能力低下、{2} 未満で気絶、0 で餓死。"
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "{1} 未満で能力低下、0 で餓死。"
