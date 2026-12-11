@@ -93,6 +93,12 @@ public sealed record NewGameStart
     public IReadOnlyList<RecordLink> ForceRace { get; init; } = [];
 
     /// <summary>
+    /// Meitou: the gear every character of the start wears in place of what was rolled for the same slot (a <see cref="CustomStart"/>'s); null for
+    /// the data's starts.
+    /// </summary>
+    public StartKit? Kit { get; init; }
+
+    /// <summary>
     /// Reads a NEW_GAME_STARTOFF record.
     /// </summary>
     public static NewGameStart From(GameRecord r)

@@ -90,8 +90,10 @@ Blunt
 Blunt damage
 Blunt weapon class
 Blunt weapon damage:
+Body
 Bodyguard
 Bombardment
+Boots
 Bounty:
 Brightness
 Broken
@@ -317,6 +319,7 @@ Ground Fertility:
 Growing
 Growth Rate
 Gunner is tracking a target, about to take a shot.
+Head
 HOLD POSITION means that the selected character won't run off to fight enemies, even to protect his allies.  He will hold his position and only attack any enemy that comes into close range.  He will still use a crossbow normally, but won't move around obstacles to get a shot.  Use this setting to tactically position fighters, or just to keep non-combatants away from the fighting.
 Hacker class
 Hackers
@@ -409,6 +412,7 @@ Leader
 Left-Click
 Leg injury penalty:
 Leg injury:
+Legs
 Level {1,num}
 Lightweight
 Limb trauma
@@ -625,6 +629,7 @@ Roll
 Rotate:
 Run Speed Penalty:
 Run speed:
+Shirt
 SKIP
 STORAGE
 Sabre class

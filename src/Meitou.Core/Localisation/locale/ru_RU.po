@@ -7407,3 +7407,30 @@ msgstr "Рамки качества предметов"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "Окрашивает рамки предметов с мягким внутренним свечением в зависимости от качества оружия и брони."
+
+msgid "Custom start"
+msgstr "Свой старт"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "Свой отряд, деньги, город и снаряжение"
+
+msgid "Start setup"
+msgstr "Настройка старта"
+
+msgid "World settings"
+msgstr "Настройки мира"
+
+msgid "Start town"
+msgstr "Стартовый город"
+
+msgid "Random friendly town"
+msgstr "Случайный дружественный город"
+
+msgid "As rolled"
+msgstr "Как выпало"
+
+msgid "Search..."
+msgstr "Поиск..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "Каждый персонаж носит выбранное снаряжение вместо выпавшего для этого слота."

@@ -1,0 +1,106 @@
+using Meitou.Data;
+using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Items;
+
+namespace Meitou.Simulation.Population;
+
+/// <summary>
+/// Meitou: puts a custom start's <see cref="StartKit"/> into a start character's rolled <see cref="Loadout"/> before its look and inventory are
+/// built from it, so the chosen gear sits in its slots as rolled gear does. An item the character's race may not wear in its slot (its race lists, a
+/// slot the race closes) is left out and the rolled one kept, as the generator would never roll it.
+/// </summary>
+static class StartKitDressing
+{
+    /// <summary>
+    /// Puts <paramref name="kit"/>'s weapon, clothing and backpack into <paramref name="loadout"/>, each replacing what was rolled for its slot; a
+    /// loadout rolled from a RACE rather than a CHARACTER is left as it is.
+    /// </summary>
+    public static void Dress(GameDatabase db, Loadout loadout, StartKit kit)
+    {
+        if (loadout.Character is not { } character) return;
+
+        int quality = CharacterGenerator.QualityOfGrade(Math.Clamp(kit.Grade, 0, StartKit.MaxGrade));
+        foreach (string id in kit.Clothing)
+            DressClothing(db, loadout, character, id, quality);
+
+        if (kit.Backpack is { } pack) DressBackpack(db, loadout, character, pack, quality);
+        if (kit.Weapon is { } weapon) DressWeapon(db, loadout, weapon, quality);
+    }
+
+    /// <summary>
+    /// The ARMOUR <paramref name="id"/> in place of the rolled clothing of its section.
+    /// </summary>
+    static void DressClothing(GameDatabase db, Loadout loadout, GameRecord character, string id, int quality)
+    {
+        if (db.Find(id) is not { Type: FcsRecordType.Armour } item) return;
+
+        string section = ItemFactory.SectionOf(item);
+        if (!Wears(loadout, character, item, section)) return;
+
+        loadout.Clothing.RemoveAll(c => (c.Section ?? ItemFactory.SectionOf(c.Record)) == section);
+        loadout.Clothing.Add(new LoadoutItem(item)
+        {
+            Quality = quality,
+            Material = FirstMaterial(db, item),
+            Colour = CharacterGenerator.ColourOf(db, character, loadout, item),
+        });
+    }
+
+    /// <summary>
+    /// Whether the character may wear <paramref name="item"/> in <paramref name="section"/>: in a slot its race closes only what a mod's wear rule
+    /// opens it to, elsewhere what <see cref="RaceLimiter"/> allows.
+    /// </summary>
+    static bool Wears(Loadout loadout, GameRecord character, GameRecord item, string section)
+    {
+        var slot = (AttachSlot)item.GetInt("slot", (int)AttachSlot.Body);
+        if (!CharacterGenerator.RaceCloses(loadout.Race, slot)) return RaceLimiter.Allows(item, loadout.Race, character, section);
+
+        var ask = WearAsk.Of(item.StringId, loadout.Race.StringId, section: section) with { CharacterRecord = character.StringId };
+        return RaceLimiter.OpensClosed(ask);
+    }
+
+    /// <summary>
+    /// The CONTAINER <paramref name="id"/> in place of the rolled backpack.
+    /// </summary>
+    static void DressBackpack(GameDatabase db, Loadout loadout, GameRecord character, string id, int quality)
+    {
+        if (db.Find(id) is not { Type: FcsRecordType.Container } pack) return;
+        if (!RaceLimiter.Allows(pack, loadout.Race, character, "backpack_attach")) return;
+
+        loadout.Backpack = new LoadoutItem(pack) { Quality = quality, Colour = CharacterGenerator.ColourOf(db, character, loadout, pack) };
+    }
+
+    /// <summary>
+    /// The WEAPON <paramref name="id"/> in place of the rolled weapons (a rolled crossbow is kept), made by <c>PLAYER_WEAPONS</c> at the model of
+    /// <paramref name="quality"/> (<see cref="DebugGiveItem.Grade"/>): at the hip when it fits there (7 x 1), else on the back below a crossbow.
+    /// </summary>
+    static void DressWeapon(GameDatabase db, Loadout loadout, string id, int quality)
+    {
+        if (db.Find(id) is not { Type: FcsRecordType.Weapon } weapon) return;
+
+        int width = Math.Max(weapon.GetInt("inventory footprint width", 1), 1);
+        int height = Math.Max(weapon.GetInt("inventory footprint height", 1), 1);
+        bool hip = width <= 7 && height <= 1;
+        int backRow = loadout.Crossbow is { } bow ? Math.Clamp(bow.Weapon.GetInt("inventory footprint height", 1), 1, 2) : 0;
+        var grade = DebugGiveItem.Grade(db, quality);
+
+        loadout.Weapons.Clear();
+        loadout.Weapons.Add(new LoadoutWeapon(weapon)
+        {
+            Section = hip ? "hip" : "back",
+            Row = hip ? 0 : backRow,
+            Manufacturer = grade is null ? null : db.Find(CraftBench.PlayerWeapons),
+            Model = grade is { } g ? db.Find(g.Model) : null,
+            Level = grade?.Level ?? 0,
+        });
+    }
+
+    /// <summary>
+    /// The first MATERIAL_SPECS_CLOTHING of the item's <c>material</c> list; null when it lists none.
+    /// </summary>
+    static GameRecord? FirstMaterial(GameDatabase db, GameRecord item) =>
+        item.GetReferences("material").Select(r => db.Find(r.TargetStringId)).FirstOrDefault(r => r is not null);
+}

@@ -7401,3 +7401,30 @@ msgstr "アイテム品質の枠線"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "武器や防具の品質に応じて、アイテムの枠線と内側にほのかな色付けを行います。"
+
+msgid "Custom start"
+msgstr "カスタム開始シナリオ"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "部隊、所持金、町、装備を自分で決める"
+
+msgid "Start setup"
+msgstr "開始設定"
+
+msgid "World settings"
+msgstr "ワールド設定"
+
+msgid "Start town"
+msgstr "開始地点の町"
+
+msgid "Random friendly town"
+msgstr "ランダムな友好的な町"
+
+msgid "As rolled"
+msgstr "ランダムのまま"
+
+msgid "Search..."
+msgstr "検索..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "全キャラクターが、その部位でランダムに決まった装備の代わりに選んだ装備を身に着けます。"

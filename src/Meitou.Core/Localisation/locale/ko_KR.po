@@ -7401,3 +7401,30 @@ msgstr "아이템 품질 테두리"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "무기와 방어구 품질에 따라 아이템 테두리와 안쪽에 은은한 색상을 표시합니다."
+
+msgid "Custom start"
+msgstr "사용자 지정 시작"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "분대, 자금, 마을, 장비를 직접 선택"
+
+msgid "Start setup"
+msgstr "시작 설정"
+
+msgid "World settings"
+msgstr "월드 설정"
+
+msgid "Start town"
+msgstr "시작 마을"
+
+msgid "Random friendly town"
+msgstr "무작위 우호 마을"
+
+msgid "As rolled"
+msgstr "무작위 그대로"
+
+msgid "Search..."
+msgstr "검색..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "모든 캐릭터가 해당 슬롯에 무작위로 정해진 장비 대신 선택한 장비를 착용합니다."

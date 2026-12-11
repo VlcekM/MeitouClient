@@ -34,6 +34,11 @@ sealed class FrontendScreens(PlayerInterface player)
     internal int StartIndex { get => _startIndex; set => _startIndex = value; }
 
     /// <summary>
+    /// The custom start the Meitou new-game dialog last began (<see cref="CustomStart.Id"/>), which the new game's request names; null for none.
+    /// </summary>
+    internal NewGameStart? PendingCustomStart;
+
+    /// <summary>
     /// Lists the save folders (<see cref="ConfigureFrontend"/>).
     /// </summary>
     Func<IReadOnlyList<SaveSlot>> _saveSlots = () => [];

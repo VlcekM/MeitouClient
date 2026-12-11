@@ -7404,3 +7404,30 @@ msgstr "Qualitätsrahmen für Gegenstände"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "Färbt Gegenstandsrahmen mit einem dezenten inneren Schimmer je nach Waffen- und Rüstungsqualität."
+
+msgid "Custom start"
+msgstr "Eigener Spielstart"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "Eigener Trupp, Geld, Stadt und Ausrüstung"
+
+msgid "Start setup"
+msgstr "Start einrichten"
+
+msgid "World settings"
+msgstr "Welteinstellungen"
+
+msgid "Start town"
+msgstr "Startstadt"
+
+msgid "Random friendly town"
+msgstr "Zufällige freundliche Stadt"
+
+msgid "As rolled"
+msgstr "Wie ausgewürfelt"
+
+msgid "Search..."
+msgstr "Suchen..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "Jeder Charakter trägt die gewählte Ausrüstung statt der für diesen Platz ausgewürfelten."

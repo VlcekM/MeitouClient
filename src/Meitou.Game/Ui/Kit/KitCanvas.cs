@@ -301,9 +301,16 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a horizontal stepper pill (<c>◂ label ▸</c>); returns <c>-1</c>, <c>0</c>, or <c>+1</c>.
+    /// Draws a horizontal stepper pill (<c>◂ label ▸</c>) with its label in capitals; returns <c>-1</c>, <c>0</c>, or <c>+1</c>.
     /// </summary>
-    public int StepperPill(ulong id, UiRect r, string label, bool canPrev = true, bool canNext = true, string? tooltip = null)
+    public int StepperPill(ulong id, UiRect r, string label, bool canPrev = true, bool canNext = true, string? tooltip = null) =>
+        StepperPill(id, r, label, canPrev, canNext, tooltip, uppercase: true);
+
+    /// <summary>
+    /// Draws a horizontal stepper pill (<c>◂ label ▸</c>), its label in capitals when <paramref name="uppercase"/>; returns <c>-1</c>, <c>0</c>, or
+    /// <c>+1</c>.
+    /// </summary>
+    public int StepperPill(ulong id, UiRect r, string label, bool canPrev, bool canNext, string? tooltip, bool uppercase)
     {
         Plate(r, Tokens.RadiusCard, dropShadow: true);
         float btnW = MathF.Min(22f * Scale, r.Height - 4f * Scale);
@@ -315,7 +322,7 @@ internal sealed class KitCanvas
         int delta = 0;
         if (ForgedButton(id ^ 0x11UL, prevR, "<", disabled: !canPrev, fontSize: 11f, uppercase: false)) delta = -1;
         PaperCard(midR, 3f, dropShadow: false);
-        DrawCenteredText(label, midR, 11f * Scale, Tokens.Secondary, 0.5f * Scale, uppercase: true);
+        DrawCenteredText(label, midR, 11f * Scale, Tokens.Secondary, 0.5f * Scale, uppercase);
         if (ForgedButton(id ^ 0x22UL, nextR, ">", disabled: !canNext, fontSize: 11f, uppercase: false)) delta = 1;
 
         if (!string.IsNullOrEmpty(tooltip) && Input.Hovers(r)) Input.SetTooltip(r, tooltip);

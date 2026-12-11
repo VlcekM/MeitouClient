@@ -7404,3 +7404,30 @@ msgstr "Bordes de calidad de objetos"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "Colorea los bordes de los objetos con un brillo interior sutil según la calidad del arma o armadura."
+
+msgid "Custom start"
+msgstr "Inicio personalizado"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "Tu propio escuadrón, dinero, ciudad y equipo"
+
+msgid "Start setup"
+msgstr "Configurar inicio"
+
+msgid "World settings"
+msgstr "Ajustes del mundo"
+
+msgid "Start town"
+msgstr "Ciudad inicial"
+
+msgid "Random friendly town"
+msgstr "Ciudad amistosa al azar"
+
+msgid "As rolled"
+msgstr "Según lo generado"
+
+msgid "Search..."
+msgstr "Buscar..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "Cada personaje lleva el equipo elegido en lugar del que le tocó en esa ranura."

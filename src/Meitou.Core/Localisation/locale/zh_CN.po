@@ -8222,3 +8222,30 @@ msgstr "物品品质边框"
 
 msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
 msgstr "根据武器和护甲的品质为物品边框着色并带有柔和内发光。"
+
+msgid "Custom start"
+msgstr "自定义开局"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "自选小队、资金、城镇和装备"
+
+msgid "Start setup"
+msgstr "开局设置"
+
+msgid "World settings"
+msgstr "世界设置"
+
+msgid "Start town"
+msgstr "起始城镇"
+
+msgid "Random friendly town"
+msgstr "随机友好城镇"
+
+msgid "As rolled"
+msgstr "保持随机"
+
+msgid "Search..."
+msgstr "搜索..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "每个角色都会穿戴所选装备，替换该栏位随机生成的物品。"

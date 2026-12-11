@@ -97,6 +97,65 @@ internal static class MeitouDialogWidgets
 
     #endregion
 
+    #region Selectable Lists
+
+    /// <summary>
+    /// Draws a scrolling list of <paramref name="count"/> selectable rows inside the well <paramref name="listR"/>: each row's fill and rim show its
+    /// selection and hover, <paramref name="drawRow"/> draws its content (row index, rectangle, selected). Returns the row clicked and the row
+    /// double-clicked (-1 for none).
+    /// </summary>
+    public static (int Clicked, int DoubleClicked) DrawRowList(KitCanvas canvas, ulong scrollId, uint rowScope, UiRect listR, int count,
+        float rowH, Func<int, bool> isSelected, Action<int, UiRect, bool> drawRow, float s)
+    {
+        float rowGap = 2f * s;
+        float padIn = 5f * s;
+        float contentH = padIn * 2f + count * (rowH + rowGap) - rowGap;
+        float scroll = canvas.Input.Scroll(scrollId, listR, contentH, rowH, barPadY: 4f * s, barHitW: 14f * s);
+        float innerW = listR.Width - padIn * 2f - (contentH > listR.Height + 1f ? 8f * s : 0f);
+
+        int clicked = -1, doubleClicked = -1;
+        canvas.Renderer.PushClip(listR);
+        for (int idx = 0; idx < count; idx++)
+        {
+            float ry = listR.Y + padIn + idx * (rowH + rowGap) - scroll;
+            if (ry + rowH < listR.Y || ry > listR.Y + listR.Height) continue;
+
+            var rowR = new UiRect(listR.X + padIn, ry, innerW, rowH);
+            bool selected = isSelected(idx);
+            var (hovered, _, click, doubleClick, _) = canvas.Input.Interact(KitMotion.Id(rowScope, idx), rowR, null, focusable: true);
+            DrawRowFrame(canvas, rowR, selected, hovered, s);
+            drawRow(idx, rowR, selected);
+
+            if (click) clicked = idx;
+            if (doubleClick) doubleClicked = idx;
+        }
+
+        canvas.Renderer.PopClip();
+        DrawScrollbar(canvas, scrollId, listR, contentH);
+        return (clicked, doubleClicked);
+    }
+
+    /// <summary>
+    /// A list row's fill and rim: brighter when selected, lighter when hovered.
+    /// </summary>
+    static void DrawRowFrame(KitCanvas canvas, UiRect rowR, bool selected, bool hovered, float s)
+    {
+        var t = canvas.Tokens;
+        var fill = selected
+            ? UiTokens.Rgba(64, 50, 38, 0.88f)
+            : hovered
+                ? UiTokens.Rgba(44, 35, 28, 0.65f)
+                : UiTokens.Rgba(20, 16, 13, 0.48f);
+        var rim = selected
+            ? t.BrassLight with { W = 0.65f }
+            : hovered
+                ? t.Main with { W = 0.22f }
+                : t.PlateRimSoft;
+        canvas.Renderer.Rect(rowR, fill, 4f * s, rim, 1f * s);
+    }
+
+    #endregion
+
     #region Text Inputs
 
     /// <summary>

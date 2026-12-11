@@ -404,7 +404,7 @@ public static class CharacterGenerator
     /// <summary>
     /// A new item keeps its record's colour, else takes the wearer's scheme (docs/characters.md "Clothing colours").
     /// </summary>
-    static GameRecord? ColourOf(GameDatabase db, GameRecord character, Loadout loadout, GameRecord item) =>
+    public static GameRecord? ColourOf(GameDatabase db, GameRecord character, Loadout loadout, GameRecord item) =>
         ItemColours.Of(db, item) ?? ItemColours.Scheme(db, character, loadout.Faction);
 
     /// <summary>
@@ -428,9 +428,9 @@ public static class CharacterGenerator
     static void RollClothing(GameDatabase db, GameRecord character, GameRecord race, MsvcRandom rng, Loadout loadout)
     {
         var slots = new List<(AttachSlot Slot, bool Closed)>();
-        AddSlot(slots, AttachSlot.Shirt, race.GetBool("no shirts"));
-        AddSlot(slots, AttachSlot.Hat, race.GetBool("no hats"));
-        if (!BothLegsFitted(loadout)) AddSlot(slots, AttachSlot.Boots, race.GetBool("no shoes"));
+        AddSlot(slots, AttachSlot.Shirt, RaceCloses(race, AttachSlot.Shirt));
+        AddSlot(slots, AttachSlot.Hat, RaceCloses(race, AttachSlot.Hat));
+        if (!BothLegsFitted(loadout)) AddSlot(slots, AttachSlot.Boots, RaceCloses(race, AttachSlot.Boots));
         slots.AddRange([(AttachSlot.Body, false), (AttachSlot.Legs, false), (AttachSlot.Belt, false)]);
 
         foreach (var (slot, closed) in slots)
@@ -439,6 +439,17 @@ public static class CharacterGenerator
         foreach (var (slot, section) in ClothingRolls.All)
             RollClothingSlot(db, character, race, rng, loadout, slot, section, false);
     }
+
+    /// <summary>
+    /// Whether <paramref name="race"/> wears nothing in a clothing slot: RACE <c>no shirts</c>, <c>no hats</c> and <c>no shoes</c> close those three.
+    /// </summary>
+    public static bool RaceCloses(GameRecord race, AttachSlot slot) => slot switch
+    {
+        AttachSlot.Shirt => race.GetBool("no shirts"),
+        AttachSlot.Hat => race.GetBool("no hats"),
+        AttachSlot.Boots => race.GetBool("no shoes"),
+        _ => false,
+    };
 
     /// <summary>
     /// Adds a clothing slot to roll: an open one always, one the race closes (<paramref name="closed"/>) only while a mod's wear rule can allow.

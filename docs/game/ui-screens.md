@@ -170,6 +170,12 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
   then a template of 3 gave one squad of 3 + 2; templates of 5 and 25 gave 5 and 25). The character editor lists every start character.
 - **Research**: the start's `research`, or `5359-gamedata.base` when it lists none.
 - **Clock**: day 1 (set by the reset), 10:00.
+- **Meitou custom start** (`CustomStart`, the Meitou UI's new-game dialog): the Wanderer start with its squad made of its CHARACTER (the Wanderer squad's
+  leader) N times, the chosen cash, and the chosen TOWN as its town list (none: the fallback draw above). Its gear (`StartKit`) goes into each character's
+  rolled loadout before the look and inventory are made, replacing the rolled item of the same section, at the chosen armour grade's quality; the
+  weapon replaces the rolled weapons, made by `PLAYER_WEAPONS` at the model of that quality, at the hip when 7 x 1 or smaller, else on the back. An item
+  the race may not wear there (its race lists, a slot the race closes) keeps the rolled one. **Observed** (headless run, base game: 1 character, c.5,000,
+  Ancient Samurai Helmet and Armour, Large Backpack, Desert Sabre: worn in head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs).
 - **The Slaves**: **Observed** (1.0.68 factory/status decompilation): its template's `malnourished` flag gives
   [170 hunger](character-stats.md#hunger-blood-and-parts). CHARACTER `slave` initially sets state 1 and job 187; with no owner assigned, the
   [status update](carry-loot.md#a-slave-far-from-its-owner-escapes) turns it into state 2 and removes the job. Entering a cage gives it the cage's

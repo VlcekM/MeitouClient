@@ -238,19 +238,29 @@ public sealed partial class PopulationSystem
         var members = new List<BuiltMember>();
         for (int i = 0; i < plans.Count; i++)
         {
-            CharacterAppearance? look = null;
-            if (_data.Appearances is { } source)   // an animal gets its species' shared look (GeneratedAppearances)
-            {
-                ulong salt = SeedSalts.PlayerLook + (ulong)group.Members[i].Serial;
-                look = source.Create(plans[i].RecordId, factionId, (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, salt) & 0x7FFFFFFF));
-            }
-
-            members.Add(new BuiltMember(plans[i], look));
+            ulong salt = SeedSalts.PlayerLook + (ulong)group.Members[i].Serial;
+            int seed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, salt) & 0x7FFFFFFF);
+            members.Add(new BuiltMember(plans[i], StartLook(plans[i].RecordId, factionId, seed, start.Kit)));
         }
 
         var squadPlan = new SquadPlan(group.Template ?? new SquadTemplate { Id = start.Id, Name = start.Name }, plans, [], []);
         var built = new BuiltSquad(squadPlan, at, _data.PlayerFaction, members);
         return SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate);
+    }
+
+    /// <summary>
+    /// A start character's rolled look (an animal gets its species' shared look, GeneratedAppearances), dressed in a custom start's
+    /// <paramref name="kit"/> when it has one (<see cref="StartKitDressing"/>); null without an appearance source.
+    /// </summary>
+    CharacterAppearance? StartLook(string recordId, string factionId, int seed, StartKit? kit)
+    {
+        if (_data.Appearances is not { } source) return null;
+
+        var look = source.Create(recordId, factionId, seed);
+        if (kit is null || look?.Loadout is not { } rolled) return look;
+
+        StartKitDressing.Dress(_data.Db, rolled, kit);
+        return source.Create(recordId, rolled) ?? look;
     }
 
     /// <summary>
