@@ -854,7 +854,8 @@ the only seat. A new world (a load, a new game) keeps every connection and sends
 timeout counts from the connection otherwise, which for a long-lived client has long passed): the player id finds the seat the id is bound to in the loaded save's `meitou-factions` sidecar (the
 bound faction as it stands, its active squad's leader selected: `SquadManagement.SelectLeader`), an id with no binding joins as a new seat as on a first join, a new `Welcome` follows (the seat numbers are
 given again in the order the hellos are taken) and the epoch of the next send starts the replica over. The world a server loads is not paused (`PauseOnLoad` is a single player's setting): the
-seats are made by ticks, and the clock is the players'. **Verified** (2026-12, `--server --listen --player-mode clans` on the fixture mid-game save, replicas `alice`, `bob`, later `carol`, driven through their
+clock is the players'. A paused server seats a joiner too: the paused interface step applies the host's session commands (`SeatJoinCommand`, `PlayerModeCommand`,
+`TreatyCommand`; `PopulationSystem.ApplySessionCommands`, none of the population's other inputs). **Verified** (2026-12, `--server --listen --player-mode clans` on the fixture mid-game save, replicas `alice`, `bob`, later `carol`, driven through their
 channels): alice founds a clan, `quicksave`, `quickload` on the server: every client stays, alice and bob are seated on the factions they were bound to (Foxes and bob's clan, each with its leader selected,
 the replicas' `state` shows them), carol, bound in no save, joins a new clan; a replica restarted after the load gets its seat again; a quicksave with replicas connected disturbs none (0 frames dropped).
 

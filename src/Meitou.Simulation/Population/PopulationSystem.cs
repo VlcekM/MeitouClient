@@ -332,7 +332,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             if (c is FocusCommand f) NoteFocus(world, f);
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
-            else if (c is SeatJoinCommand or PlayerModeCommand or TreatyCommand) SessionCommands.Apply(world, this, _data, c);
+            else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
@@ -444,6 +444,18 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     internal void WakeSleepers(World world, PlayerFaction faction)
     {
         if (world.Settings.Server is not null) _sleepers.Wake(world, faction);
+    }
+
+    /// <summary>
+    /// Applies the host's session commands among <paramref name="commands"/>, in their order, and nothing else of the population's inputs: the paused
+    /// interface step's part (<see cref="World.ApplyPausedInterfaceCommands"/>).
+    /// </summary>
+    internal void ApplySessionCommands(World world, IReadOnlyList<SimCommand> commands)
+    {
+        foreach (var command in commands)
+        {
+            if (SessionCommands.Is(command)) SessionCommands.Apply(world, this, _data, command);
+        }
     }
 
     /// <summary>

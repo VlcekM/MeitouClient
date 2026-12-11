@@ -59,7 +59,8 @@ public sealed partial class World
     /// the terrain and map patches (<see cref="Ground.SetTerrainPatch"/>, <see cref="Ground.SetMapPatch"/>), the script mods' changes
     /// (<see cref="Scripting.ScriptCommand"/>), the Stop order and every order (<see cref="OrderCommand"/>: each goes into
     /// its characters' queues through the one order path, <see cref="PlayerOrders.Give"/>, and sets their tasks; nobody moves or fights until
-    /// the next tick), and the commands marked <see cref="IPausedCommand"/> while a system takes them (<see cref="IPausedCommandHandler"/>).
+    /// the next tick), the commands marked <see cref="IPausedCommand"/> while a system takes them (<see cref="IPausedCommandHandler"/>), and the host's
+    /// session commands (a seat joining, the mode, a treaty), so a paused server seats a player who joins.
     /// </summary>
     public void ApplyPausedInterfaceCommands()
     {
@@ -67,7 +68,7 @@ public sealed partial class World
             throw new InvalidOperationException("interface commands require a tick boundary");
 
         bool modCommands = SystemOf<IPausedCommandHandler>() is not null;
-        var due = Commands.TakeDue(Tick, c => (modCommands && c is IPausedCommand) || IsInterfaceCommand(c));
+        var due = Commands.TakeDue(Tick, c => (modCommands && c is IPausedCommand) || IsInterfaceCommand(c) || Population.SessionCommands.Is(c));
         due = Simulation.Player.OrderGiver.SkipGettingUp(this, due);
         if (due.Count == 0)
         {
@@ -135,6 +136,9 @@ public sealed partial class World
     /// </summary>
     void RunPausedInputs(IReadOnlyList<SimCommand> due)
     {
+        // The population takes only the host's session commands here: the rest of its inputs (towns, roamers, the wild) waits for a tick.
+        foreach (var population in _systems.OfType<Population.PopulationSystem>()) population.ApplySessionCommands(this, due);
+
         // The systems that take these commands: every order's owner, and the others' handlers.
         for (int k = 0; k < _systems.Count; k++)
         {

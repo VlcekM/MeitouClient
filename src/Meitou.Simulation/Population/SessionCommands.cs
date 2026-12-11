@@ -6,10 +6,16 @@ namespace Meitou.Simulation.Population;
 
 /// <summary>
 /// The host's commands that shape a session of several players (docs/simulation.md "Players", <b>Engine</b>): seats joining, the mode, treaties.
-/// Each is the host's (seat 0) alone. Inputs phase.
+/// Each is the host's (seat 0) alone. Inputs phase, and the paused interface step.
 /// </summary>
 static class SessionCommands
 {
+    /// <summary>
+    /// Whether <paramref name="command"/> is a session command. The paused interface step applies them too
+    /// (<see cref="PopulationSystem.ApplySessionCommands"/>), so a paused server still seats a player who joins.
+    /// </summary>
+    internal static bool Is(SimCommand command) => command is SeatJoinCommand or PlayerModeCommand or TreatyCommand;
+
     /// <summary>
     /// Applies <paramref name="command"/> when it is a session command of the host's.
     /// </summary>
