@@ -203,6 +203,12 @@ internal sealed class HudComposer : IDisposable
     public UserConfig? Config { get; set; }
 
     /// <summary>
+    /// The player's theme with their rust and plate opacity (<see cref="UiThemeCatalog.Resolve"/>, cached until any of them changes).
+    /// </summary>
+    public UiTokens ThemeTokens =>
+        Themes.Resolve(Config?.UiTheme, Config?.HudRustOpacity ?? 0.65f, Config?.HudPlateOpacity ?? 1.00f, _renderer.Atlas.PaperInkColour);
+
+    /// <summary>
     /// Active HUD layout configuration (bound to <see cref="Config"/> or default).
     /// </summary>
     public HudLayoutConfig Layout => Config?.HudLayout ?? _defaultLayout;
@@ -426,9 +432,6 @@ internal sealed class HudComposer : IDisposable
         if (hudVis <= 0.001f) return;
 
         var cfg = Config;
-        float rustOp = cfg?.HudRustOpacity ?? 0.65f;
-        float plateOp = cfg?.HudPlateOpacity ?? 1.00f;
-        string? themeId = cfg?.UiTheme;
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
         bool colourBars = string.Equals(cfg?.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase);
@@ -441,7 +444,7 @@ internal sealed class HudComposer : IDisposable
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
-        _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         _canvas.Scale = baseScale;
 
@@ -524,12 +527,7 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
         bool editBuildPreview = EditOverlay.Active && EditOverlay.EditBuildMode;
         float buildVis = editBuildPreview ? 1f : EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
-        if (buildVis > 0.001f || editBuildPreview)
-        {
-            var cfg = Config;
-            _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-                _renderer.Atlas.PaperInkColour);
-        }
+        if (buildVis > 0.001f || editBuildPreview) _canvas.Tokens = ThemeTokens;
 
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
         bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
@@ -611,9 +609,7 @@ internal sealed class HudComposer : IDisposable
                 || player.FaithfulScreens.IsOpen("file") || messageOpen);
         _frontendDialogActive = hasDialog;
 
-        var cfg = Config;
-        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-            _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
 
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
@@ -653,9 +649,7 @@ internal sealed class HudComposer : IDisposable
             player.UiTextures?.PumpDecodedIcons();
             _renderer.BeginFrame(width, height);
         }
-        var cfg = Config;
-        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-            _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         _canvas.Scale = ComputeBaseScale(width, height, player.InterfaceScale);
 

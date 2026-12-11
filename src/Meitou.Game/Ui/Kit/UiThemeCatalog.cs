@@ -175,6 +175,9 @@ public sealed class UiThemeCatalog
             t.BarColourLife = ReadHex(cols, "barColourLife", t.BarColourLife);
             t.BarColourRobot = ReadHex(cols, "barColourRobot", t.BarColourRobot);
             t.BarColourHunger = ReadHex(cols, "barColourHunger", t.BarColourHunger);
+            t.SelectedFill = ReadHex(cols, "selectedFill", t.SelectedFill);
+            t.SelectedRim = ReadHex(cols, "selectedRim", t.SelectedRim);
+            t.SelectedInk = ReadHex(cols, "selectedInk", t.SelectedInk);
         }
 
         if (root.TryGetProperty("radii", out var radii) && radii.ValueKind == JsonValueKind.Object)

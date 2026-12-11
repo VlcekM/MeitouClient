@@ -410,10 +410,7 @@ internal sealed class MeitouInventoryWindows
     static void DrawMiniForgedButton(KitCanvas canvas, UiRect r, string glyph, bool isPin, bool selected, bool hovered, bool danger, float s)
     {
         float rad = 3f * s;
-        float bright = selected ? 0.94f : hovered ? 0.94f : 0.78f;
-        var tint = danger ? new Vector4(bright * 1.05f, bright * 0.82f, bright * 0.80f, 1f) : new Vector4(bright, bright, bright, 1f);
-        var rim = selected ? canvas.Tokens.BrassLight with { W = 0.75f }
-            : hovered ? canvas.Tokens.PaperLight with { W = 0.36f } : canvas.Tokens.Main with { W = 0.20f };
+        var rim = hovered ? canvas.Tokens.PaperLight with { W = 0.36f } : canvas.Tokens.Main with { W = 0.20f };
 
         var atlas = canvas.Renderer.Atlas;
         if (!isPin && glyph == "x" && atlas.HasAtlas && atlas.CloseNormal.Valid)
@@ -423,15 +420,24 @@ internal sealed class MeitouInventoryWindows
             return;
         }
 
-        var skin = selected ? atlas.ButtonPressed : atlas.ButtonRaised;
-        if (atlas.HasAtlas && skin.Valid)
-            canvas.Renderer.NineSlice(skin, r, 5f * s, 5f * s, rad, tint, rim, 1f, selected ? 0f : 0.08f);
+        // A pinned pin takes every choice's selected look; otherwise the raised skin, brighter under the pointer.
+        if (selected)
+        {
+            canvas.SelectedPlate(r, rad);
+        }
         else
-            canvas.Renderer.Rect(r, canvas.Tokens.Plate, rad, rim, 1f);
+        {
+            float bright = hovered ? 0.94f : 0.78f;
+            var tint = danger ? new Vector4(bright * 1.05f, bright * 0.82f, bright * 0.80f, 1f) : new Vector4(bright, bright, bright, 1f);
+            if (atlas.HasAtlas && atlas.ButtonRaised.Valid)
+                canvas.Renderer.NineSlice(atlas.ButtonRaised, r, 5f * s, 5f * s, rad, tint, rim, 1f, 0.08f);
+            else
+                canvas.Renderer.Rect(r, canvas.Tokens.Plate, rad, rim, 1f);
+        }
 
+        var ink = selected ? canvas.Tokens.SelectedInk : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         if (isPin)
         {
-            var ink = selected ? canvas.Tokens.BrassLight : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
             float cx = r.X + r.Width * 0.5f;
             float cy = r.Y + r.Height * 0.5f;
             float headW = MathF.Round(7f * s), headH = MathF.Round(3.5f * s);
@@ -444,7 +450,7 @@ internal sealed class MeitouInventoryWindows
         }
 
         float px = Math.Clamp(r.Height * 0.52f, 10f * s, 12.5f * s);
-        canvas.DrawCenteredText(glyph, r, px, selected || hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+        canvas.DrawCenteredText(glyph, r, px, ink);
     }
 
     /// <summary>

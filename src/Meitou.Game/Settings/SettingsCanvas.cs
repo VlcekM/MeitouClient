@@ -4,6 +4,7 @@ using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Ui;
+using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Settings;
 
@@ -31,6 +32,16 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// Readable label ink for nested child rows inside a feature card.
     /// </summary>
     static readonly Vector4 ChildInk = Vector4.Lerp(MainInk, LightInk, 0.45f);
+
+    /// <summary>
+    /// The faint warm tint filling a feature group's box (its header and its settings).
+    /// </summary>
+    static readonly Vector4 GroupTint = new(36 / 255f, 29 / 255f, 23 / 255f, 0.88f);
+
+    /// <summary>
+    /// The rim around a feature group's box, brighter than a standalone setting's card.
+    /// </summary>
+    static readonly Vector4 GroupRim = MainInk with { W = 0.30f };
 
     /// <summary>
     /// Clear, legible muted ink for one-line setting descriptions.
@@ -108,6 +119,16 @@ sealed class SettingsCanvas(SettingsMenu menu)
     internal bool Meitou => menu.Player.UiMode == UiMode.Meitou;
 
     /// <summary>
+    /// The player's Meitou UI theme (the selected look's colours).
+    /// </summary>
+    UiTokens Tokens => SelectedLook.ThemeOf(menu.Player.HudComposer);
+
+    /// <summary>
+    /// The text ink on a selected choice: the theme's in the Meitou UI mode, the light ink on the game's pushed skin.
+    /// </summary>
+    Vector4 SelectedInk => Meitou ? Tokens.SelectedInk : LightInk;
+
+    /// <summary>
     /// Whether the content column is in its narrow docked layout.
     /// </summary>
     bool Compact => menu.ContentWidth < 680;
@@ -140,6 +161,19 @@ sealed class SettingsCanvas(SettingsMenu menu)
         menu.Controls.Add(new("settings-fill", "Panel", at, "", "", "", true, new Dictionary<string, string>(), colour, Clip: clip, Pickable: false));
 
     /// <summary>
+    /// A rim one pixel wide at the window's scale around <paramref name="at"/>; without its <paramref name="top"/> or <paramref name="bottom"/> edge
+    /// where the box goes on in the row above or below.
+    /// </summary>
+    internal void Frame(UiRect at, Vector4 colour, UiRect? clip = null, bool top = true, bool bottom = true)
+    {
+        float line = MathF.Max(1, MathF.Round(menu.Scale));
+        if (top) Rect(at with { Height = line }, colour, clip);
+        if (bottom) Rect(at with { Y = at.Y + at.Height - line, Height = line }, colour, clip);
+        Rect(at with { Width = line }, colour, clip);
+        Rect(at with { X = at.X + at.Width - line, Width = line }, colour, clip);
+    }
+
+    /// <summary>
     /// Effective pixel size for a logical settings font <paramref name="size"/>.
     /// </summary>
     internal int FontPixels(float size) => (int)MathF.Round(size * menu.Scale);
@@ -168,9 +202,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A surface: a window, paper or button, from the Meitou kit's textures, else the game's skins.
+    /// A surface: a window, paper or button, from the Meitou kit's textures, else the game's skins; a button sunken while
+    /// <paramref name="pressed"/>. A selected choice draws <see cref="SelectedSurface"/> instead.
     /// </summary>
-    internal void Surface(UiRect at, string kind, bool selected = false, bool hover = false, UiRect? clip = null)
+    internal void Surface(UiRect at, string kind, bool pressed = false, bool hover = false, UiRect? clip = null)
     {
         if (Meitou)
         {
@@ -178,7 +213,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             {
                 "window" => "window",
                 "primary" or "paper" => hover ? "paper-hover" : "paper",
-                _ => selected ? "button-selected" : hover ? "button-hover" : "button",
+                _ => pressed ? "button-selected" : hover ? "button-hover" : "button",
             };
             float margin = kind == "window" ? 16 * menu.Scale : 0;
             bool window = kind == "window";
@@ -195,9 +230,21 @@ sealed class SettingsCanvas(SettingsMenu menu)
         else
         {
             menu.Controls.Add(new("settings-surface", "Panel", at, "", "", SurfaceSkin(kind), true,
-                new Dictionary<string, string> { ["State"] = selected ? "pushed" : hover ? "highlighted" : "normal" },
+                new Dictionary<string, string> { ["State"] = pressed ? "pushed" : hover ? "highlighted" : "normal" },
                 kind == "window" ? new(0.12f, 0.11f, 0.09f, 1) : Vector4.Zero, Clip: clip, Pickable: false));
         }
+    }
+
+    /// <summary>
+    /// A selected choice's surface (an Off | On or Faithful | Meitou side, a list's option, a toggled button): in the Meitou UI mode every choice's
+    /// one look (<see cref="SelectedLook"/>), in the Faithful one the game's pushed button skin.
+    /// </summary>
+    internal void SelectedSurface(UiRect at, UiRect? clip = null)
+    {
+        if (Meitou)
+            SelectedLook.AddPanels(menu.Controls, at, Tokens, menu.Scale, clip);
+        else
+            Surface(at, "button", pressed: true, clip: clip);
     }
 
     /// <summary>
@@ -216,15 +263,25 @@ sealed class SettingsCanvas(SettingsMenu menu)
         float hover = menu.Motion.Hover(label, hovered);
         var drawn = at with { Y = at.Y + (hovered && menu.PointerDown ? menu.Scale : 0) };
         bool pressed = hovered && menu.PointerDown;
-        Surface(drawn, primary ? "primary" : "button", selected || pressed, false, clip);
-        if (hover > 0)
+        string kind = primary ? "primary" : "button";
+        if (selected)
         {
-            int first = menu.Controls.Count;
-            Surface(drawn, primary ? "primary" : "button", selected || pressed, true, clip);
-            menu.Motion.Opacity(first, hover);
+            SelectedSurface(drawn, clip);
+        }
+        else
+        {
+            Surface(drawn, kind, pressed, false, clip);
+            if (hover > 0)
+            {
+                int first = menu.Controls.Count;
+                Surface(drawn, kind, pressed, true, clip);
+                menu.Motion.Opacity(first, hover);
+            }
         }
 
-        var ink = primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
+        var ink = primary && Meitou ? PaperInk.On(menu.Player)
+            : selected ? SelectedInk
+            : Vector4.Lerp(MainInk, LightInk, hover);
         var textAt = new UiRect(drawn.X + 8 * menu.Scale, drawn.Y, drawn.Width - (16 + textInset) * menu.Scale, drawn.Height);
         string caption = uppercase ? Loc.Tr(label).ToUpperInvariant() : Loc.Tr(label);
         if (prefix is not null) caption = prefix + caption;
@@ -280,11 +337,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             ? DangerInk with { W = 0.22f + 0.34f * hover }
             : MainInk with { W = 0.14f + 0.24f * hover };
         Rect(at, wash);
-        float line = MathF.Max(1, MathF.Round(menu.Scale));
-        Rect(at with { Height = line }, border);
-        Rect(at with { Y = at.Y + at.Height - line, Height = line }, border);
-        Rect(at with { Width = line }, border);
-        Rect(at with { X = at.X + at.Width - line, Width = line }, border);
+        Frame(at, border);
 
         var ink = Vector4.Lerp(danger ? DangerInk : MainInk, LightInk, hover * 0.90f);
         var textAt = new UiRect(at.X + 12 * menu.Scale, at.Y, at.Width - 20 * menu.Scale, at.Height);
@@ -424,14 +477,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
     void PaperFoldButton(string label, UiRect at, Action action, bool down)
     {
         bool hovered = at.Contains(menu.Pointer.X, menu.Pointer.Y);
-        float line = MathF.Max(1, MathF.Round(menu.Scale));
         var wash = new Vector4(20 / 255f, 8 / 255f, 6 / 255f, hovered ? 0.22f : 0.10f);
         var border = new Vector4(20 / 255f, 8 / 255f, 6 / 255f, hovered ? 0.42f : 0.24f);
         Rect(at, wash);
-        Rect(at with { Height = line }, border);
-        Rect(at with { Y = at.Y + at.Height - line, Height = line }, border);
-        Rect(at with { Width = line }, border);
-        Rect(at with { X = at.X + at.Width - line, Width = line }, border);
+        Frame(at, border);
 
         Arrow(at.X + 10 * menu.Scale, at.Y + at.Height / 2, down, hovered, size: 0.64f);
         var textAt = new UiRect(at.X + 18 * menu.Scale, at.Y, at.Width - 22 * menu.Scale, at.Height);
@@ -510,39 +559,37 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// The dark card surface behind a feature group header, its child rows, or a standalone top-level setting.
+    /// The surface behind a row: a group's box (a feature's header, or a row with settings under it, and those settings), or a standalone
+    /// setting's card.
     /// </summary>
     void DrawFeatureBand(SettingsMenu.Entry entry, float y, float row, bool lastInCard)
     {
-        float line = MathF.Max(1, MathF.Round(menu.Scale));
-        float cw = menu.ContentWidth;
-        var rim = MainInk with { W = 0.16f };
-        if (entry.Depth > 0)
+        if (entry.Depth > 0 || entry.Open is not null || !lastInCard)
         {
-            var band = C(0, y, cw, EntryHeight(entry));
-            Rect(band, new(15 / 255f, 12 / 255f, 10 / 255f, 0.72f), menu.Viewport);
-            Rect(band with { Width = line }, rim, menu.Viewport);
-            Rect(band with { X = band.X + band.Width - line, Width = line }, rim, menu.Viewport);
-            if (lastInCard) Rect(band with { Y = band.Y + band.Height - line, Height = line }, rim, menu.Viewport);
+            DrawGroupBand(entry, y, row, lastInCard);
+            return;
         }
-        else if (entry.Open is not null)
+
+        var card = C(0, y, menu.ContentWidth, EntryHeight(entry));
+        Rect(card, new(20 / 255f, 16 / 255f, 14 / 255f, 0.68f), menu.Viewport);
+        Frame(card, MainInk with { W = 0.12f }, menu.Viewport);
+    }
+
+    /// <summary>
+    /// A group's rows as one box, so its settings stand apart from the page: a faint warm tint inside one rim, opened by the header's top edge,
+    /// closed by the last row's bottom edge, a hairline under the header (a row with no settings shown under it is a box of its own).
+    /// </summary>
+    void DrawGroupBand(SettingsMenu.Entry entry, float y, float row, bool lastInCard)
+    {
+        bool header = entry.Depth == 0;
+        var band = C(0, y, menu.ContentWidth, header ? row : EntryHeight(entry));
+        Rect(band, GroupTint, menu.Viewport);
+        Frame(band, GroupRim, menu.Viewport, top: header, bottom: lastInCard);
+
+        if (header && !lastInCard)
         {
-            var head = C(0, y, cw, row);
-            Rect(head, new(26 / 255f, 21 / 255f, 18 / 255f, 0.90f), menu.Viewport);
-            Rect(head with { Height = line }, rim, menu.Viewport);
-            Rect(head with { Width = line }, rim, menu.Viewport);
-            Rect(head with { X = head.X + head.Width - line, Width = line }, rim, menu.Viewport);
-            Rect(head with { Y = head.Y + head.Height - line, Height = line }, lastInCard ? rim : MainInk with { W = 0.11f }, menu.Viewport);
-        }
-        else
-        {
-            var card = C(0, y, cw, EntryHeight(entry));
-            var softRim = MainInk with { W = 0.12f };
-            Rect(card, new(20 / 255f, 16 / 255f, 14 / 255f, 0.68f), menu.Viewport);
-            Rect(card with { Height = line }, softRim, menu.Viewport);
-            Rect(card with { Y = card.Y + card.Height - line, Height = line }, softRim, menu.Viewport);
-            Rect(card with { Width = line }, softRim, menu.Viewport);
-            Rect(card with { X = card.X + card.Width - line, Width = line }, softRim, menu.Viewport);
+            float line = MathF.Max(1, MathF.Round(menu.Scale));
+            Rect(band with { Y = band.Y + band.Height - line, Height = line }, MainInk with { W = 0.12f }, menu.Viewport);
         }
     }
 
@@ -874,10 +921,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
 
         // Outer metallic rim around the recessed groove.
         var rim = active ? Brass with { W = 0.65f } : new Vector4(122 / 255f, 106 / 255f, 84 / 255f, 0.36f);
-        Rect(track with { Height = line }, rim, clip);
-        Rect(track with { Y = track.Y + track.Height - line, Height = line }, rim, clip);
-        Rect(track with { Width = line }, rim, clip);
-        Rect(track with { X = track.X + track.Width - line, Width = line }, rim, clip);
+        Frame(track, rim, clip);
 
         // Inner top shadow.
         float innerX = track.X + line;
@@ -935,10 +979,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             new(0f, 0f, 0f, 0.38f), clip);
 
         // Outer metallic rim.
-        Rect(thumbR with { Height = line }, rim, clip);
-        Rect(thumbR with { Y = thumbR.Y + thumbR.Height - line, Height = line }, rim, clip);
-        Rect(thumbR with { Width = line }, rim, clip);
-        Rect(thumbR with { X = thumbR.X + thumbR.Width - line, Width = line }, rim, clip);
+        Frame(thumbR, rim, clip);
 
         // Recessed vertical center grip line.
         float gripH = MathF.Max(4f, thumbR.Height - 6f * s);
@@ -976,12 +1017,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
     {
         bool hovered = !entry.Locked && valueAt.Contains(menu.Pointer.X, menu.Pointer.Y) && menu.Viewport.Contains(menu.Pointer.X, menu.Pointer.Y);
         Rect(valueAt, new(0.06f, 0.05f, 0.04f, 0.90f), menu.Viewport);
-        float line = MathF.Max(1, MathF.Round(menu.Scale));
         var rim = hovered ? Brass with { W = 0.72f } : MainInk with { W = 0.20f };
-        Rect(valueAt with { Height = line }, rim, menu.Viewport);
-        Rect(valueAt with { Y = valueAt.Y + valueAt.Height - line, Height = line }, rim, menu.Viewport);
-        Rect(valueAt with { Width = line }, rim, menu.Viewport);
-        Rect(valueAt with { X = valueAt.X + valueAt.Width - line, Width = line }, rim, menu.Viewport);
+        Frame(valueAt, rim, menu.Viewport);
 
         var textAt = valueAt with { X = valueAt.X + 5 * menu.Scale, Width = valueAt.Width - 10 * menu.Scale };
         Text(slider.Display, textAt, 13, entry.Locked ? MutedInk : LightInk, "Right VCenter", menu.Viewport, translate: false);
@@ -1009,15 +1046,14 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A compact Faithful | Meitou switch: one frame with two halves, the chosen half (<paramref name="selected"/>: 0 Faithful, 1 Meitou, -1 neither)
-    /// filled in its colour (the colours of the slider notches); a click on a half calls <paramref name="choose"/>.
+    /// A compact Faithful | Meitou switch: two halves, the chosen one (<paramref name="selected"/>: 0 Faithful, 1 Meitou, -1 neither) in the selected
+    /// look (<see cref="SelectedSurface"/>); a click on a half calls <paramref name="choose"/>.
     /// </summary>
     internal void Segmented(UiRect at, int selected, Action<int> choose, string faithful = "Faithful", string meitou = "Meitou") =>
         Segmented(at, selected, choose, [faithful, meitou]);
 
     /// <summary>
-    /// The same switch with any number of parts (Off | Faithful | Meitou, a technique's choices): the game's sides (Off, Faithful) in the Faithful
-    /// colour, the others in Meitou's.
+    /// The same switch with any number of parts (Off | On, Off | Faithful | Meitou, a technique's choices), the chosen one in the selected look.
     /// </summary>
     internal void Segmented(UiRect at, int selected, Action<int> choose, string[] names) => Segmented(at, selected, choose, names, false);
 
@@ -1066,15 +1102,22 @@ sealed class SettingsCanvas(SettingsMenu menu)
         float hover = menu.Motion.Hover(name, hovered);
         var drawn = part with { Y = part.Y + (pressed ? menu.Scale : 0) };
 
-        Surface(drawn, "button", selected: chosen || pressed, hover: false, clip: menu.Viewport);
-        if (hover > 0 && !chosen)
+        if (chosen)
         {
-            int first = menu.Controls.Count;
-            Surface(drawn, "button", selected: false, hover: true, clip: menu.Viewport);
-            menu.Motion.Opacity(first, hover);
+            SelectedSurface(drawn, menu.Viewport);
+        }
+        else
+        {
+            Surface(drawn, "button", pressed, hover: false, clip: menu.Viewport);
+            if (hover > 0)
+            {
+                int first = menu.Controls.Count;
+                Surface(drawn, "button", pressed: false, hover: true, clip: menu.Viewport);
+                menu.Motion.Opacity(first, hover);
+            }
         }
 
-        var ink = chosen && choose is not null ? LightInk : Vector4.Lerp(MainInk, LightInk, hover);
+        var ink = chosen && choose is not null ? SelectedInk : Vector4.Lerp(MainInk, LightInk, hover);
         Text(name, drawn, 12.5f, ink, "Center", menu.Viewport);
         if (choose is null) return;
         if (part.Intersect(menu.Viewport).Height >= part.Height - 1) menu.Hits.Add(new(part, () => choose(index), Label: name));

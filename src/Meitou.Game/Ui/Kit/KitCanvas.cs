@@ -185,29 +185,47 @@ internal sealed class KitCanvas
         var drawR = new UiRect(r.X, r.Y + sink, r.Width, r.Height);
         float rad = Tokens.RadiusButton * Scale;
 
-        float bright = disabled ? 0.50f : (pressed || selected ? 0.88f : 0.76f + 0.16f * hover);
+        if (selected)
+            SelectedPlate(drawR, rad);
+        else
+            ForgedPlate(drawR, rad, hover, hovered, pressed, danger, disabled);
+
+        var textCol = disabled ? Tokens.GreyedBright with { W = 0.6f }
+            : danger ? Tokens.BadBright
+            : selected ? Tokens.SelectedInk
+            : hovered ? Tokens.PaperLight
+            : Tokens.Main;
+
+        FocusRingIfFocused(id, drawR, rad);
+        return (clicked, hovered, pressed, drawR, textCol);
+    }
+
+    /// <summary>
+    /// Draws the selected look of a choice (<see cref="SelectedLook"/>): the bronze fill inside the gold rim.
+    /// </summary>
+    public void SelectedPlate(UiRect r, float radius) => Renderer.Rect(r, Tokens.SelectedFill, radius, Tokens.SelectedRim, SelectedLook.Rim(Scale));
+
+    /// <summary>
+    /// Draws an unselected forged button plate: the raised skin brightening with <paramref name="hover"/>, the sunken one while pressed.
+    /// </summary>
+    void ForgedPlate(UiRect drawR, float rad, float hover, bool hovered, bool pressed, bool danger, bool disabled)
+    {
+        float bright = disabled ? 0.50f : (pressed ? 0.88f : 0.76f + 0.16f * hover);
         var tint = danger
             ? new Vector4(bright * 1.05f, bright * 0.84f, bright * 0.82f, disabled ? 0.50f : 1f)
             : new Vector4(bright, bright, bright, disabled ? 0.50f : 1f);
-        var rim = selected || pressed
+        var rim = pressed
             ? Tokens.PaperLight with { W = 0.34f }
             : hovered
                 ? Tokens.PaperLight with { W = 0.28f }
                 : Tokens.Main with { W = 0.16f };
 
         var atlas = Renderer.Atlas;
-        var skin = pressed || selected ? atlas.ButtonPressed : atlas.ButtonRaised;
+        var skin = pressed ? atlas.ButtonPressed : atlas.ButtonRaised;
         if (atlas.HasAtlas && skin.Valid)
             Renderer.NineSlice(skin, drawR, 6f * Scale, 6f * Scale, rad, tint, rim, 1f, pressed ? 0f : 0.08f);
         else
             Renderer.Rect(drawR, Tokens.Plate with { W = disabled ? 0.50f : 0.92f }, rad, rim, 1f, 0.08f);
-
-        var textCol = disabled ? Tokens.GreyedBright with { W = 0.6f }
-            : danger ? Tokens.BadBright
-            : (selected || hovered ? Tokens.PaperLight : Tokens.Main);
-
-        FocusRingIfFocused(id, drawR, rad);
-        return (clicked, hovered, pressed, drawR, textCol);
     }
 
     /// <summary>

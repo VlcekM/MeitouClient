@@ -20,15 +20,19 @@ Any data mod may drop `ui-theme.json` in its root folder (or register a theme vi
     "paper": "#7a6d61",
     "paperLight": "#d9ceb8",
     "main": "#afa68b",
-    "secondary": "#140806"
+    "secondary": "#140806",
+    "selectedFill": "#5c3f20",
+    "selectedRim": "#d4a24c",
+    "selectedInk": "#f3e4c0"
   },
   "radii": { "bar": 2, "portrait": 4, "button": 4, "card": 6, "window": 8 }
 }
 ```
 
-Other `colors` keys: `plateTintTop`, `plateTintBottom`, `plateRimSoft`, `wellFill`, `wellBorder`, `title`, `bad`, `badBright`, `good`, `brass`,
-`brassLight`, and the inspector's Colour bars `barColourLife` (flesh, Blood), `barColourRobot` (robotic limbs, Oil) and `barColourHunger`
-(Hunger below the penalty line).
+`colors` keys: `plate`, `plateTintTop`, `plateTintBottom`, `plateRim`, `plateRimSoft`, `wellFill`, `wellBorder`, `paper`, `paperLight`, `main`,
+`secondary`, `title`, `bad`, `badBright`, `good`, `brass`, `brassLight`; the selected look of every choice (HUD, settings window, photo
+mode): `selectedFill`, `selectedRim`, `selectedInk`; the inspector's Colour bars: `barColourLife` (flesh, Blood), `barColourRobot`
+(robotic limbs, Oil) and `barColourHunger` (Hunger below the penalty line).
 
 ## HUD Seams & Anchors
 

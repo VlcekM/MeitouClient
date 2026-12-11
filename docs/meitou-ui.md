@@ -16,7 +16,8 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
 | --- | --- | --- |
 | Plate (windows, tooltips, dialogue, clock) | `rust` under `plate-tint`, 1px `plate-rim` inset, `radius-card`, `plate-drop` | `main` |
 | Paper card (cards, primary action, save card) | `paper-inner` stretched whole, `paper-border` inset, `radius-card` | `secondary`, see below |
-| Button plate (buttons, selected tab) | Button1Skin 9-slice (6) at 70% brightness, clipped to `radius-btn`; raised skin at 85% on hover, pressed skin for selection/press | `main`, `paper-light` on hover |
+| Button plate (buttons) | Button1Skin 9-slice (6) at 70% brightness, clipped to `radius-btn`; raised skin at 85% on hover, pressed skin for a press | `main`, `paper-light` on hover |
+| Selected choice (every selection control: switch sides, segments, list options, toggled buttons, pins) | `selected-fill` inside a 1.5px `selected-rim` (`SelectedLook`, `KitCanvas.SelectedPlate`) | `selected-ink` |
 | Message banner | MessageSkin (caps 82 / 53), square | `secondary` |
 
 - Never stretch the uncropped GenericTextBoxSkin: its 5px alpha rim (insets L5 R5 T5 B4) reads as a
