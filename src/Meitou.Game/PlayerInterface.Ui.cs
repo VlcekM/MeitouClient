@@ -1227,7 +1227,10 @@ sealed partial class PlayerInterface
         var b = faithfulHud ? BindUi() : new UiBindings();
         var controls = faithfulHud ? ArrangeHud(b) : [];
         ILookup<UiOverlayLayer, UiControl>? layers = null;
-        if (hud && _uiHost.HasContributions)
+
+        // Arranged on every HUD frame, mods or not: the arrangement makes the frame the HUD's actions run with (UiHost.Run does nothing
+        // before one), the built-in ones such as a squad bar portrait's click included.
+        if (hud)
         {
             UiRect FaithfulSlot(string name) => FindControl(controls, name)?.Bounds ?? default;
             var slots = new Dictionary<string, UiRect>

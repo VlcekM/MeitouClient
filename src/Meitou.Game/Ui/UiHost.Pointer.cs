@@ -91,9 +91,8 @@ public sealed partial class UiHost
     public bool HasOverlayNodes => _last.Nodes.Count > 0;
 
     /// <summary>
-    /// Whether any extension contributes to a slot (<see cref="UiRegistration.Contribute"/>): the interface lays the contributions out every frame
-    /// while there are any. Not <see cref="HasOverlayNodes"/>: a mod's window hidden in the last arrangement must still be asked again, or it never
-    /// opens.
+    /// Whether any extension contributes to a slot (<see cref="UiRegistration.Contribute"/>). Not <see cref="HasOverlayNodes"/>: a mod's window
+    /// hidden in the last arrangement is still a contribution.
     /// </summary>
     public bool HasContributions => _contributions.Count > 0;
 
