@@ -206,7 +206,7 @@ public sealed partial class ProductionSystem
                 && CharacterFacts.ImmediateThreat(combat, world, slot))
                 return DecisionCheck.No("a melee threat within 40 (146 needs !158)");
 
-            if (!owner.Runnable(world, slot, cold, k)) return DecisionCheck.No("blocked");
+            if (!owner.Runnable(world, slot, cold, k, out var stuck)) return DecisionCheck.Blocked("blocked", stuck);
             if (PermaJobs.Follows(type) && Defends(world, slot, cold, k) is { } foe)
                 return foe.IsNone ? DecisionCheck.No("its plan's 13 has no attacker it can fight") : DecisionCheck.Run;
 
@@ -748,16 +748,24 @@ public sealed partial class ProductionSystem
 
     /// <summary>
     /// A job of the list that may run now: Meitou runs its type, the jobs switch is on (or the type ignores it), the character is not getting up, its
-    /// target is within <see cref="JobRangeSq"/>, and it is not blocked.
+    /// target is within <see cref="JobRangeSq"/>, and it is not blocked. When it may not, <paramref name="stuck"/> is the cause the job queue shows
+    /// (<see cref="JobStuckKind.None"/>: none).
     /// </summary>
-    bool Runnable(World world, int slot, CharacterCold cold, int k)
+    bool Runnable(World world, int slot, CharacterCold cold, int k, out JobStuck stuck)
     {
+        stuck = default;
         var job = cold.Jobs[k];
         if (!TaskStart.Eligible(world, cold, job.Type)) return false;
         if (PermaJobs.Follows(job.Type))
         {
             bool switchedOn = (cold.Orders & CharacterOrders.Jobs) != 0;
-            return (switchedOn || PermaJobs.IgnoresSwitch(world, job.Type)) && FollowedBy(world, slot, cold, k) is not null;
+            if (!switchedOn && !PermaJobs.IgnoresSwitch(world, job.Type)) return false;
+            if (FollowedBy(world, slot, cold, k) is not null) return true;
+
+            // A character only down is followed again once up, and a loaded one not found yet may still be: only one that left the world is gone.
+            var target = cold.Jobs[k].Character;
+            if (!target.IsNone && !world.Characters.TryResolveNext(target, out _)) stuck = Stuck(JobStuckKind.NoOneToFollow);
+            return false;
         }
 
         if (!PermaJobs.Runs(job.Type) || ((cold.Orders & CharacterOrders.Jobs) == 0 && !PermaJobs.IgnoresSwitch(world, job.Type))) return false;
@@ -770,14 +778,38 @@ public sealed partial class ProductionSystem
         // "Builders and dismantle"); a pick out of range fails the job, and so does a character with no working arm (row 2's state 38).
         if (job.Type == TaskType.JobBuilder)
         {
+            if (!ConstructionSystem.HasWorkingArm(cold))
+            {
+                stuck = Stuck(JobStuckKind.NoArm);
+                return false;
+            }
+
             // A pick whose plan fails on state 82 (no room for the material to fetch) fails the job (ConstructionSystem.EngineerPlans).
-            return ConstructionSystem.HasWorkingArm(cold) && Construction?.EngineerWork(world, slot) is { } pick
+            return Construction?.EngineerWork(world, slot) is { } pick
                 && Vector3.DistanceSquared(at, pick.Position) < JobRangeSq && Construction.EngineerPlans(world, slot, pick);
         }
 
-        if (job.Site is { } id && Site(world, id) is { } site && Vector3.DistanceSquared(at, site.Position) >= JobRangeSq) return false;
-        return !Blocked(world, slot, cold, job, at);
+        if (job.Site is { } id && Site(world, id) is { } site && Vector3.DistanceSquared(at, site.Position) >= JobRangeSq)
+        {
+            stuck = Stuck(JobStuckKind.TooFar);
+            return false;
+        }
+
+        if (Blocked(world, slot, cold, job, at) is not { } cause) return true;
+
+        stuck = cause;
+        return false;
     }
+
+    /// <summary>
+    /// A blocked job with no cause to show.
+    /// </summary>
+    static JobStuck Nothing => default;
+
+    /// <summary>
+    /// A blocked job's cause, naming the item <paramref name="item"/> (its shown name; null: none).
+    /// </summary>
+    static JobStuck Stuck(JobStuckKind kind, string? item = null) => new(kind, item);
 
     /// <summary>
     /// The character a Bodyguard (45), Staying close (31) or animal Staying close (289) job follows (the row has no finder: it acts on the job's own
@@ -801,47 +833,95 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// Whether a job cannot run (the original skips such a job: an unmet start condition the planner cannot meet, or the target finder found nothing;
-    /// docs/game/ai-tasks.md "Perma-jobs"). Operating: the building is gone or not an operable machine, its operator places are taken by others, or
-    /// it has no work (<see cref="HasWork"/>). Hauling to: the storage is gone, and the character at <paramref name="at"/> carries nothing it takes,
-    /// fetches no loose item for it (<see cref="FetchesLoose"/>), no loose item it wants lies near (<see cref="LooseFor"/>) and no machine within
-    /// <see cref="InFinderRange"/> has an output it takes. At an automatic machine 152 by <see cref="AutoHaulScore"/>, 124 by
-    /// <see cref="AutoWork"/>.
+    /// Why a job cannot run (the original skips such a job: an unmet start condition the planner cannot meet, or the target finder found nothing;
+    /// docs/game/ai-tasks.md "Perma-jobs"): null when it can, <see cref="JobStuckKind.None"/> when it has nothing to do or no cause to show.
+    /// Operating: <see cref="OperateBlocked"/>. Hauling to: <see cref="HaulBlocked"/>. At an automatic machine 152 by <see cref="AutoHaulScore"/>.
     /// </summary>
-    bool Blocked(World world, int slot, CharacterCold cold, PermaJob job, Vector3 at)
+    JobStuck? Blocked(World world, int slot, CharacterCold cold, PermaJob job, Vector3 at)
     {
-        if (job.Site is not { } id || Site(world, id) is not { Complete: true } site || Ensure(world, site) is not { } m) return true;
+        // A site not found may only lie in a town not loaded, so it has no cause to show.
+        if (job.Site is not { } id || Site(world, id) is not { } site) return Nothing;
+        if (!site.Complete) return Stuck(JobStuckKind.Unbuilt);
+        if (Ensure(world, site) is not { } m) return Nothing;
+
         switch (job.Type)
         {
             case TaskType.OperateMachinery:
-                if (IsSeat(m)) return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators);
-                if (!m.Data.Operable) return true;
-                if (OperatorsOf(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators || !HasWorkingArm(cold)) return true;
-                return !HasWork(world, site, m, cold);
+                return OperateBlocked(world, site, id, m, cold);
             case TaskType.ManATurretPlayerJob:
                 // Turret guard (234, the job a Shift order to man a turret becomes): the building is a turret no one else mans.
-                if (m.Data.Function != ObjectRanges.TurretFunction || !HasWorkingArm(cold)) return true;
-                return OperatorsOf(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators;
+                if (m.Data.Function != ObjectRanges.TurretFunction) return Nothing;
+                if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
+                return Staffed(world, id, m, cold) ? Stuck(JobStuckKind.InUse) : null;
             case TaskType.UseTrainingDummy:
                 // Training (97): a dummy with a place free for a character with an arm that works (the row's state 38; the rest of its conditions,
                 // 73, is Unknown). It goes on at the cap, as the original's has no end.
-                if (!m.Data.IsTraining || OperatorsOf(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators) return true;
-                return !HasWorkingArm(cold);
+                if (!m.Data.IsTraining) return Nothing;
+                if (Staffed(world, id, m, cold)) return Stuck(JobStuckKind.InUse);
+                return HasWorkingArm(cold) ? null : Stuck(JobStuckKind.NoArm);
             case TaskType.OperateAutomaticMachinery:
                 // The job pass skips 152 at desire x finder 0 or less (its list A is empty, and it has an effect): the trip under way goes on.
-                if (!m.Data.IsHauledAutomatic || Held(world, m, m.Output?.Recipe.Item)) return true;
-                if (cold.HaulSite is not null && cold.OperateSite == id) return false;
-                return AutoHaulScore(world, slot, cold, id) <= 0;
+                if (!m.Data.IsHauledAutomatic || Held(world, m, m.Output?.Recipe.Item)) return Nothing;
+                if (cold.HaulSite is not null && cold.OperateSite == id) return null;
+                return AutoHaulScore(world, slot, cold, id) <= 0 ? Nothing : null;
             case TaskType.OperateStorage:
-                // On an automatic machine (152's companion, the original's Task_FillMachine into it, which 94 feeds): its inputs.
-                if (m.Data.IsHauledAutomatic) return !AutoWork(world, site, m, cold);
-                if (!m.Data.IsStorageBuilding || m.Storage is null || cold.Inventory is not { } inv) return true;
-                if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return false;
-                if (FetchesLoose(world, cold, id)) return false;
-                return LooseFor(world, cold, at, m) is null && HaulSource(world, site, m, inv) is null;
+                return HaulBlocked(world, slot, cold, id, site, m, at);
             default:
-                return true;
+                return Nothing;
         }
+    }
+
+    /// <summary>
+    /// Operating machine (87), as <see cref="Blocked"/>: a seat taken (no cause shown), every operator place taken by others, no working arm, or
+    /// no work (<see cref="NoWork"/>).
+    /// </summary>
+    JobStuck? OperateBlocked(World world, BuildSite site, string id, Machine m, CharacterCold cold)
+    {
+        if (IsSeat(m)) return SeatTaken(world, site, id, -1, cold.OperateSite == id ? 1 : 0, m.Data.MaxOperators) ? Nothing : null;
+        if (!m.Data.Operable) return Nothing;
+        if (Staffed(world, id, m, cold)) return Stuck(JobStuckKind.InUse);
+        if (!HasWorkingArm(cold)) return Stuck(JobStuckKind.NoArm);
+
+        return NoWork(world, site, m, cold);
+    }
+
+    /// <summary>
+    /// Whether others take every operator place of machine <paramref name="m"/> at site <paramref name="id"/> (the character itself not counted).
+    /// </summary>
+    static bool Staffed(World world, string id, Machine m, CharacterCold cold) =>
+        OperatorsOf(world, id) - (cold.OperateSite == id ? 1 : 0) >= m.Data.MaxOperators;
+
+    /// <summary>
+    /// Hauling to (124), as <see cref="Blocked"/>. On an automatic machine (152's companion, the original's Task_FillMachine into it, which 94
+    /// feeds): its inputs (<see cref="AutoWork"/>). On a storage: the character at <paramref name="at"/> carries nothing it takes, fetches no loose
+    /// item for it (<see cref="FetchesLoose"/>), no loose item it wants lies near (<see cref="LooseFor"/>) and no machine within
+    /// <see cref="InFinderRange"/> has an output it takes; stuck when an item it carries for the storage finds no room there
+    /// (<see cref="Overflow"/>), else it has nothing to do.
+    /// </summary>
+    JobStuck? HaulBlocked(World world, int slot, CharacterCold cold, string id, BuildSite site, Machine m, Vector3 at)
+    {
+        if (m.Data.IsHauledAutomatic) return AutoWork(world, site, m, cold) ? null : Nothing;
+        if (!m.Data.IsStorageBuilding || m.Storage is null || cold.Inventory is not { } inv) return Nothing;
+        if (inv.All().Any(i => Takes(world, m, i) && !ForBuilding(world, slot, i))) return null;
+        if (FetchesLoose(world, cold, id)) return null;
+        if (LooseFor(world, cold, at, m) is not null || HaulSource(world, site, m, inv) is not null) return null;
+
+        return Overflow(world, slot, m, inv) is { } full ? Stuck(JobStuckKind.StorageFull, ShownItemName(full.Record)) : Nothing;
+    }
+
+    /// <summary>
+    /// A carried item a "Hauling to" job would take to <paramref name="store"/> (<see cref="Takes"/>) but for the room its storage lacks.
+    /// </summary>
+    static ItemInstance? Overflow(World world, int slot, Machine store, Inventory inv)
+    {
+        if (store.Storage is not { } grid) return null;
+
+        foreach (var item in inv.All())
+        {
+            if (Accepted(store, item) && !Fits(grid, item) && HaulWants(world, store, item) && !ForBuilding(world, slot, item)) return item;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -865,60 +945,99 @@ public sealed partial class ProductionSystem
     static bool HasWorkingArm(CharacterCold cold) => cold.Medical is { } m && (m.ArmWorks(left: true) || m.ArmWorks(left: false));
 
     /// <summary>
-    /// A machine an operator can work (the original's start conditions of task 87: output not full, inputs not empty, power; docs/game/ai-tasks.md):
-    /// it has power, and a bench a queued research or craft; a farm a dead crop to clear, a ripe one to harvest or a growing one with an empty input
-    /// to fill; inputs that hold something or that the operator can fill (it carries the item or, with <see cref="ProductionSettings.AutoHaul"/>,
-    /// <see cref="NearestSource"/> finds it); a bench with leftovers in a drawn section, with AutoHaul, room to carry its first listed record
-    /// (<see cref="RidOf"/>); and room in the output or, with AutoHaul, a storage that takes it.
+    /// Why an operator cannot work the machine (null: it can; the original's start conditions of task 87: output not full, inputs not empty,
+    /// power; docs/game/ai-tasks.md): it has power and is not broken, and a bench a queued research or craft; a farm a dead crop to clear, a ripe
+    /// one to harvest or a growing one with an empty input to fill; inputs that hold something or that the operator can fill
+    /// (<see cref="Unsupplied"/>); a bench with leftovers in a drawn section, with AutoHaul, room to carry its first listed record
+    /// (<see cref="LeftoversBlock"/>); and room in the output or, with AutoHaul, a storage that takes it (<see cref="NoRoom"/>).
     /// </summary>
-    bool HasWork(World world, BuildSite site, Machine m, CharacterCold cold)
+    JobStuck? NoWork(World world, BuildSite site, Machine m, CharacterCold cold)
     {
         // Power is state 93 (the town's supply), not the granted share: a machine nobody works draws nothing and reads full power, so the share
         // started the job and ended it as the operator arrived, over and over (#546).
-        if (!Powered(world, site, m) || m.Health * m.ProductionMult <= 0) return false;
-        if (m.Data.IsResearch) return world.Research.Queue.Count > 0;
-        if (m.Farm is { } f)
-        {
-            if (f.Death >= m.Data.Farm!.DeathThreshold) return f.Harvested < f.Plants.Length;
-            if (f.Growth >= 1) return f.Harvested < f.Plants.Length && Room(world, site, m, cold);
-
-            // A growing crop is no work while it holds water: the original's operate row needs a free operator place, false while the farm's
-            // status is 3 (growing), so a farmer goes on to his next job (#913). Its status is 0 once an input runs empty (state 62), and he
-            // fills it.
-            return m.HasEmptyInputs && Supplied(world, site, m, cold);
-        }
+        if (!Powered(world, site, m)) return Stuck(JobStuckKind.NoPower);
+        if (m.Health * m.ProductionMult <= 0) return m.Health <= 0 ? Stuck(JobStuckKind.Broken) : Nothing;
+        if (m.Data.IsResearch) return world.Research.Queue.Count > 0 ? null : Stuck(JobStuckKind.QueueEmpty);
+        if (m.Farm is { } f) return FarmNoWork(world, site, m, f, cold);
 
         // A held output is no work: the operator goes on to the next job (a code mod's production hold). A bench's front craft is held only when
         // every queued item is (FrontUnheld brings a free one forward).
         if (m.Craft is not { } craft)
-            return !Held(world, m, m.Output?.Recipe.Item) && Supplied(world, site, m, cold) && Room(world, site, m, cold);
-        if (craft.Queue.Count == 0 || Held(world, m, craft.Queue[0].Option.Item) || !Supplied(world, site, m, cold)) return false;
+        {
+            if (Held(world, m, m.Output?.Recipe.Item)) return Nothing;
+            return NoSupply(world, site, m, cold) ?? NoRoom(world, site, m, cold);
+        }
+
+        if (craft.Queue.Count == 0) return Stuck(JobStuckKind.QueueEmpty);
+        if (Held(world, m, craft.Queue[0].Option.Item)) return Nothing;
+        if (NoSupply(world, site, m, cold) is { } lacking) return lacking;
 
         // Leftovers in a drawn section (state 169): row 92's desire (FUN_1405a6860) needs room for the bench's first listed record.
-        if (Array.Exists(m.Inputs, i => i.Invalid))
-            return Settings.AutoHaul && cold.Inventory is { } inv && RidOf(m) is [var first, ..] && CanFit(inv, first.Item);
+        if (Array.Exists(m.Inputs, i => i.Invalid)) return LeftoversBlock(m, cold);
 
         // A bench held by its first craft's store works again once its first finished item, the one the take moves (TakeFullBench), can go to a
         // storage (#762).
-        if (!CraftFull(craft)) return true;
+        if (!CraftFull(craft)) return null;
 
-        return Settings.AutoHaul && craft.Done is [var done, ..] && CanTake(cold, done) && StorageFor(world, site, done, cold) is not null;
+        return Unhauled(world, site, cold, craft.Done is [var done, ..] ? done : null);
+    }
+
+    /// <summary>
+    /// <see cref="NoWork"/> of a farm <paramref name="f"/>: a dead crop to clear, a ripe one to harvest with room for it, or a growing one with an
+    /// empty input the operator can fill.
+    /// </summary>
+    JobStuck? FarmNoWork(World world, BuildSite site, Machine m, FarmState f, CharacterCold cold)
+    {
+        bool unharvested = f.Harvested < f.Plants.Length;
+        if (f.Death >= m.Data.Farm!.DeathThreshold) return unharvested ? null : Nothing;
+        if (f.Growth >= 1) return unharvested ? NoRoom(world, site, m, cold) : Nothing;
+
+        // A growing crop is no work while it holds water: the original's operate row needs a free operator place, false while the farm's
+        // status is 3 (growing), so a farmer goes on to his next job (#913). Its status is 0 once an input runs empty (state 62), and he
+        // fills it.
+        if (!m.HasEmptyInputs) return Nothing;
+
+        return NoSupply(world, site, m, cold);
+    }
+
+    /// <summary>
+    /// An empty input the operator cannot fill (<see cref="Unsupplied"/>) as a stuck cause naming its item; null when every input is supplied.
+    /// </summary>
+    JobStuck? NoSupply(World world, BuildSite site, Machine m, CharacterCold cold) =>
+        Unsupplied(world, site, m, cold) is { } missing ? Stuck(JobStuckKind.NoSupply, ShownItemName(missing)) : null;
+
+    /// <summary>
+    /// Leftovers in a drawn section of a bench (state 169): hauled away only with AutoHaul and room to carry the first listed record
+    /// (<see cref="RidOf"/>); null when the operator can.
+    /// </summary>
+    JobStuck? LeftoversBlock(Machine m, CharacterCold cold)
+    {
+        if (!Settings.AutoHaul) return Stuck(JobStuckKind.Leftovers);
+        if (cold.Inventory is not { } inv || RidOf(m) is not [var first, ..]) return Nothing;
+
+        return CanFit(inv, first.Item) ? null : Stuck(JobStuckKind.NoRoomToCarry, ShownItemName(first.Item));
     }
 
     /// <summary>
     /// Every input holds something or the operator can fill it: it carries the item or, with AutoHaul, <see cref="CanFetch"/> holds.
     /// </summary>
-    bool Supplied(World world, BuildSite site, Machine m, CharacterCold cold)
+    bool Supplied(World world, BuildSite site, Machine m, CharacterCold cold) => Unsupplied(world, site, m, cold) is null;
+
+    /// <summary>
+    /// The item of the first input that is empty and that the operator can neither fill from what it carries nor, with AutoHaul, fetch
+    /// (<see cref="CanFetch"/>); null when every input is supplied.
+    /// </summary>
+    string? Unsupplied(World world, BuildSite site, Machine m, CharacterCold cold)
     {
         foreach (var input in m.Inputs)
         {
             if (input.Rate <= 0 || input.Level + input.Count > 0) continue;
             if (cold.Inventory is { } inv && Carried(inv, input.Item).Any()) continue;
             if (Settings.AutoHaul && CanFetch(world, site, m, cold, input.Item)) continue;
-            return false;
+            return input.Item;
         }
 
-        return true;
+        return null;
     }
 
     /// <summary>
@@ -952,15 +1071,28 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The output has room, or with AutoHaul <paramref name="cold"/> can take some of it (<see cref="CanTake"/>) and a storage or machine it uses
-    /// takes it (<see cref="StorageFor"/>).
+    /// Why the output has no room for the operator's work (null: it has room, or the operator can haul it away, <see cref="Unhauled"/>).
     /// </summary>
-    bool Room(World world, BuildSite site, Machine m, CharacterCold cold)
+    JobStuck? NoRoom(World world, BuildSite site, Machine m, CharacterCold cold)
     {
-        if (m.Output is not { } o) return false;
-        if (!o.Full) return true;
+        if (m.Output is not { } o) return Nothing;
+        if (!o.Full) return null;
 
-        return Settings.AutoHaul && _items.Create(o.Recipe.Item, 1) is { } one && CanTake(cold, one) && StorageFor(world, site, one, cold) is not null;
+        return Unhauled(world, site, cold, _items.Create(o.Recipe.Item, 1));
+    }
+
+    /// <summary>
+    /// Why the operator cannot haul a unit <paramref name="one"/> of a full output or bench away (null: it can): only with AutoHaul (else the
+    /// machine is full, state 63), when it can take some (<see cref="CanTake"/>) and a storage or machine it uses takes it
+    /// (<see cref="StorageFor"/>, which does not tell a full storage from none).
+    /// </summary>
+    JobStuck? Unhauled(World world, BuildSite site, CharacterCold cold, ItemInstance? one)
+    {
+        if (!Settings.AutoHaul) return Stuck(JobStuckKind.MachineFull);
+        if (one is null) return Nothing;
+        if (!CanTake(cold, one)) return Stuck(JobStuckKind.NoRoomToCarry, ShownItemName(one.Record));
+
+        return StorageFor(world, site, one, cold) is null ? Stuck(JobStuckKind.NowhereToStore, ShownItemName(one.Record)) : null;
     }
 
     /// <summary>
@@ -977,9 +1109,15 @@ public sealed partial class ProductionSystem
     /// of a record its <c>limit inventory</c> lists (what <see cref="LooseFor"/> picks up), of the type of a storage that takes any of it
     /// (<see cref="MachineData.HaulsAnyOfType"/>), or that a player machine makes or crafts.
     /// </summary>
-    static bool Takes(World world, Machine store, Items.ItemInstance item) =>
-        Stores(store, item) && (store.Data.StorageLimit.Contains(item.Record) || store.Data.HaulsAnyOfType
-            || world.Machines.All.Any(s => !s.Data.IsStorage && !IsTownWork(s.Site) && Makes(s, item.Record)));
+    static bool Takes(World world, Machine store, Items.ItemInstance item) => Stores(store, item) && HaulWants(world, store, item);
+
+    /// <summary>
+    /// Whether a "Hauling to" job brings <paramref name="item"/> to <paramref name="store"/>: its record is in the storage's <c>limit inventory</c>,
+    /// the storage takes any item of its type, or a player machine makes or crafts it.
+    /// </summary>
+    static bool HaulWants(World world, Machine store, Items.ItemInstance item) =>
+        store.Data.StorageLimit.Contains(item.Record) || store.Data.HaulsAnyOfType
+            || world.Machines.All.Any(s => !s.Data.IsStorage && !IsTownWork(s.Site) && Makes(s, item.Record));
 
     /// <summary>
     /// The loose item a "Hauling to" trip picks up for <paramref name="store"/> (<b>Verified</b>, decompile: job 124 needs state 67 at its storage,
@@ -1018,9 +1156,13 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// A loose stack (not the character's own kit) the storage takes and has room for.
     /// </summary>
-    internal static bool Stores(Machine store, Items.ItemInstance item) =>
-        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type)
-            && store.Storage is { } grid && Fits(grid, item);
+    internal static bool Stores(Machine store, Items.ItemInstance item) => Accepted(store, item) && store.Storage is { } grid && Fits(grid, item);
+
+    /// <summary>
+    /// A loose stack (not the character's own kit) the storage takes, room aside.
+    /// </summary>
+    static bool Accepted(Machine store, Items.ItemInstance item) =>
+        item.Section is "main" or "backpack_content" && !item.LockedOn && item.Contents is null && store.Data.Accepts(item.Record, item.Type);
 
     /// <summary>
     /// A loose stack 184 Ditching loot puts in the storage (<see cref="Data.Gameplay.Construction.MachineData.TakesLoot"/>) with room for it.

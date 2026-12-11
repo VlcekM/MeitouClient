@@ -1629,6 +1629,12 @@ public sealed class CharacterCold
     public List<Production.PermaJob> Jobs { get; } = [];
 
     /// <summary>
+    /// The stuck causes of <see cref="Jobs"/> from the job pass's last walk (null: none to show), for the job queue. Serial phases only; display
+    /// only: not saved, not hashed.
+    /// </summary>
+    public Production.JobStuckMarks? StuckJobs { get; set; }
+
+    /// <summary>
     /// The provenance of the task (<see cref="TaskStart.Start"/>; null: none recorded): which job of <see cref="Jobs"/> or implicit job it runs
     /// (<see cref="Production.PermaJobs.ListJob"/>) and the task it goes back to. Serial phases only; not saved. Hashed while the task is a job's,
     /// with the resume task of a treatment, a carry, a site's work or a job list.

@@ -7571,3 +7571,36 @@ msgstr "Impossibile avviare l'annullamento dell'iscrizione: {1}"
 
 msgid "Unsubscribing ended unexpectedly (exit code {1})."
 msgstr "L'annullamento dell'iscrizione è terminato in modo imprevisto (codice di uscita {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "Impossibile completare l'azione: {1}"
+
+msgid "The building is not finished."
+msgstr "L'edificio non è finito."
+
+msgid "It is too far away."
+msgstr "È troppo lontano."
+
+msgid "No working arm."
+msgstr "Nessun braccio funzionante."
+
+msgid "It is broken."
+msgstr "È rotto."
+
+msgid "Out of {1}."
+msgstr "Manca {1}."
+
+msgid "No room to carry {1}."
+msgstr "Non c'è spazio per portare {1}."
+
+msgid "Nowhere to store {1}."
+msgstr "Nessun posto dove riporre {1}."
+
+msgid "{1} storage is full."
+msgstr "Il deposito di {1} è pieno."
+
+msgid "Leftovers block an input."
+msgstr "Degli avanzi bloccano un ingresso."
+
+msgid "There is no one to follow."
+msgstr "Non c'è nessuno da seguire."

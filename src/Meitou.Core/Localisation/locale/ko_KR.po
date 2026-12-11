@@ -7568,3 +7568,36 @@ msgstr "구독 취소를 시작할 수 없습니다: {1}"
 
 msgid "Unsubscribing ended unexpectedly (exit code {1})."
 msgstr "구독 취소가 예기치 않게 끝났습니다(종료 코드 {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "행동을 완료할 수 없습니다: {1}"
+
+msgid "The building is not finished."
+msgstr "건물이 완성되지 않았습니다."
+
+msgid "It is too far away."
+msgstr "너무 멉니다."
+
+msgid "No working arm."
+msgstr "쓸 수 있는 팔이 없습니다."
+
+msgid "It is broken."
+msgstr "고장 났습니다."
+
+msgid "Out of {1}."
+msgstr "{1}이(가) 떨어졌습니다."
+
+msgid "No room to carry {1}."
+msgstr "{1}을(를) 들 공간이 없습니다."
+
+msgid "Nowhere to store {1}."
+msgstr "{1}을(를) 보관할 곳이 없습니다."
+
+msgid "{1} storage is full."
+msgstr "{1} 저장고가 가득 찼습니다."
+
+msgid "Leftovers block an input."
+msgstr "남은 재료가 투입구를 막고 있습니다."
+
+msgid "There is no one to follow."
+msgstr "따라갈 대상이 없습니다."

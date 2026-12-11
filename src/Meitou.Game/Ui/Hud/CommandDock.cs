@@ -651,42 +651,9 @@ internal sealed class CommandDock
             int dropTarget = -1;
             for (int i = 0; i < jobCount; i++)
             {
-                var job = jobs![i];
                 var rowR = new UiRect(innerR.X, cy, innerR.Width, rowH);
                 cy += rowH + rowGap;
-
-                bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(player.Session.World, job.Type);
-                bool active = i == 0 && !muted;
-                var bg = active ? UiTokens.Rgba(42, 35, 30, 0.84f) : UiTokens.Rgba(26, 21, 19, muted ? 0.35f : 0.62f);
-                var border = active ? canvas.Tokens.PaperLight with { W = 0.20f } : (Vector4?)null;
-                canvas.Renderer.Rect(rowR, bg, 3f * s, border, active ? 1f : 0f);
-
-                // Drag-to-reorder detection
-                var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i),
-                    new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height), silent: true);
-                if (pressed && _dragJobIndex < 0) _dragJobIndex = i;
-                if (_dragJobIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) dropTarget = i;
-
-                string label = string.Format(CultureInfo.InvariantCulture, "{0}: {1}", i + 1, player.OrdersPanel.JobRowText(job));
-                float textMaxW = rowR.Width - 46f * s;
-                string fitted = canvas.Renderer.FitText(label, textMaxW, 11.5f * s);
-                var textCol = muted ? canvas.Tokens.GreyedBright with { W = 0.55f } : active ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
-                canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(11.5f * s)) * 0.5f,
-                    11.5f * s, textCol);
-
-                // Quick raise-priority (^) and remove (x) buttons
-                float miniW = 17f * s, miniH = 18f * s;
-                float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
-                if (i > 0)
-                {
-                    var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
-                    if (canvas.ForgedButton(KitMotion.Id(0x370u, i), upR, "^", fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Raise priority")))
-                        player.Say(new MoveJob(own!.Id, i, i - 1) { Tick = player.Session.World.Tick });
-                }
-
-                var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
-                if (canvas.ForgedButton(KitMotion.Id(0x380u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Remove job")))
-                    player.Say(new RemoveJob(own!.Id, i) { Tick = player.Session.World.Tick });
+                if (DrawJobRow(canvas, player, own!, i, rowR, s, jobsEnabled)) dropTarget = i;
             }
 
             if (_dragJobIndex >= 0 && !canvas.Input.LeftDown)
@@ -744,6 +711,82 @@ internal sealed class CommandDock
         }
 
         drawModActions?.Invoke(new UiRect(r.X + padX, actY, w, actH));
+    }
+
+    /// <summary>
+    /// Draws job row <paramref name="i"/> of <paramref name="own"/>'s queue in <paramref name="rowR"/>: every row alike (no mark on the top one),
+    /// a job the switch turns off muted, a stuck one (<see cref="CharacterSnapshot.JobsStuck"/>) in a muted red with a "no" sign and its cause on
+    /// hover; its drag handle and its raise-priority and remove buttons. True when a dragged job is over it.
+    /// </summary>
+    bool DrawJobRow(KitCanvas canvas, PlayerInterface player, CharacterSnapshot own, int i, UiRect rowR, float s, bool jobsEnabled)
+    {
+        var job = own.Jobs[i];
+        bool muted = !jobsEnabled && !PermaJobs.IgnoresSwitch(player.Session.World, job.Type);
+        var stuck = !muted && i < own.JobsStuck.Count ? own.JobsStuck[i] : default;
+        var fill = stuck.Shown ? canvas.Tokens.Bad with { W = 0.55f } : UiTokens.Rgba(26, 21, 19, muted ? 0.35f : 0.62f);
+        canvas.Renderer.Rect(rowR, fill, 3f * s);
+
+        // Drag-to-reorder detection; hovering a stuck job shows its cause.
+        var handleR = new UiRect(rowR.X, rowR.Y, rowR.Width - 40f * s, rowR.Height);
+        var (hovered, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x360u, i), handleR, silent: true);
+        if (pressed && _dragJobIndex < 0) _dragJobIndex = i;
+        if (hovered && stuck.Shown && _dragJobIndex < 0)
+            canvas.Input.SetTooltip(handleR, Loc.Tr("Unable to complete action: {1}", stuck.Text));
+
+        DrawJobLabel(canvas, player, job, i, rowR, s, muted, stuck.Shown);
+        if (stuck.Shown) DrawNoSign(canvas, rowR, s);
+        DrawJobButtons(canvas, player, own.Id, i, rowR, s);
+
+        return _dragJobIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+    }
+
+    /// <summary>
+    /// Draws a job row's numbered label, fitted before the "no" sign of a stuck job and the row's buttons.
+    /// </summary>
+    static void DrawJobLabel(KitCanvas canvas, PlayerInterface player, PermaJob job, int i, UiRect rowR, float s, bool muted, bool stuck)
+    {
+        string label = string.Format(CultureInfo.InvariantCulture, "{0}: {1}", i + 1, player.OrdersPanel.JobRowText(job));
+        float textMaxW = rowR.Width - (stuck ? 64f : 46f) * s;
+        string fitted = canvas.Renderer.FitText(label, textMaxW, 11.5f * s);
+        var textCol = muted ? canvas.Tokens.GreyedBright with { W = 0.55f } : canvas.Tokens.Main;
+        float textY = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(11.5f * s)) * 0.5f;
+        canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, textY, 11.5f * s, textCol);
+    }
+
+    /// <summary>
+    /// Draws the stuck sign, a ring crossed by a diagonal, at a fixed place before the raise-priority button (the top row, which has none, too).
+    /// </summary>
+    static void DrawNoSign(KitCanvas canvas, UiRect rowR, float s)
+    {
+        float size = 12f * s;
+        var signR = new UiRect(rowR.X + rowR.Width - 55f * s, rowR.Y + (rowR.Height - size) * 0.5f, size, size);
+        var colour = canvas.Tokens.BadBright;
+        canvas.Renderer.Rect(signR, Vector4.Zero, size * 0.5f, colour, 1.5f * s);
+
+        // The bar runs from the upper left to the lower right inside the ring.
+        float inset = size * 0.2f;
+        var from = new Vector2(signR.X + inset, signR.Y + inset);
+        var to = new Vector2(signR.X + size - inset, signR.Y + size - inset);
+        canvas.Renderer.Line(from, to, 1.5f * s, colour);
+    }
+
+    /// <summary>
+    /// Draws a job row's quick raise-priority (^, not on the top row) and remove (x) buttons.
+    /// </summary>
+    static void DrawJobButtons(KitCanvas canvas, PlayerInterface player, CharacterId own, int i, UiRect rowR, float s)
+    {
+        float miniW = 17f * s, miniH = 18f * s;
+        float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
+        if (i > 0)
+        {
+            var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
+            if (canvas.ForgedButton(KitMotion.Id(0x370u, i), upR, "^", fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Raise priority")))
+                player.Say(new MoveJob(own, i, i - 1) { Tick = player.Session.World.Tick });
+        }
+
+        var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
+        if (canvas.ForgedButton(KitMotion.Id(0x380u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false, tooltip: Loc.Tr("Remove job")))
+            player.Say(new RemoveJob(own, i) { Tick = player.Session.World.Tick });
     }
 
     #endregion

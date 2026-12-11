@@ -66,6 +66,17 @@ The project site ([site/](../site/), Astro + nginx container) uses a texture-fre
     The speed buttons carry no numbers, since the fast speeds are the player's to set: a small dark tag (`SpeedButtonTag`, e.g. `2x`) names a
     play-speed button's live speed above it while it is hovered, and above the newly chosen one whenever the speed changes (click, key or
     other) for 1.5 s, then fades out over 0.4 s; the pause button has none. It takes no input and is drawn after the dock's cached slice.
+    Job queue: every row is drawn alike (the top one is not marked); a job the jobs switch turns off is muted. A job the character would take
+    up but cannot run is stuck: a muted red row with a "no" sign (ring and diagonal) before its buttons, its cause on hover ("Unable to
+    complete action: ..."). The cause is set where the job pass decides the job cannot run (`ProductionSystem.Runnable` / `Blocked` and their
+    steps; kept by `DecisionSystem`'s full job walk) and published as `CharacterSnapshot.JobsStuck` (`JobStuck`, `JobStuckMarks`): building
+    unfinished, out of job range, fully staffed, no working arm, no power, broken, empty craft or research queue, an input empty that the
+    operator cannot fill, output full (without hauling: state 63's line; with it: no room to carry the item, or no storage takes it), a hauler's
+    item its storage has no room for, bench leftovers nobody hauls, a followed character that left the world. A job with nothing to do (nothing
+    to haul, no patient, a growing farm, a code mod's production hold), a passing state (getting up, a melee threat, a repertoire narrowed for a
+    while, a followed character down) and a site not found (it may lie in an unloaded town) are not marked. Jobs below the one that runs are
+    not asked, so not marked; a reordered list shows no marks until the next look. Meitou's (the original's job pass shows no text,
+    [perma-jobs](game/ai-tasks.md#perma-jobs)); drawn with the shared UI primitives on both backends (Metal untested).
   - Outpost card (`OutpostDock`): shows only while the camera pivot is in a town of the player's faction or one holding a building the
     player owns, as the original's town panel ([Town panel](game/ui-screens.md#town-panel)); a new game has none until a house is bought (**Observed**, the same run: the card appeared with the purchase).
   - Stats window (`MeitouStatsWindow`): 900×692 draggable floating plate rendered natively on `KitCanvas` while `FaithfulScreens.IsOpen("stats")` is true (`MyGuiScreenHost` omits it in Meitou mode), with a 160ms fade-and-glide open animation (100ms close fade). Draggable parchment header (character name + close), 4 top Attribute cards, 4 scrollable Skills column wells with 2px XP hairlines, effective modifier deltas (`+N`/`-N`), inline race XP bonuses (`+N%`/`-N%`, matched to delta size), and a two-pane bottom detail well (232 logical px tall: Next level bar + scrollable Stats Affected on the left; Training + wrapped Description on the right, scrolled together). Works on both Vulkan and Metal (Metal untested).

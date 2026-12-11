@@ -7571,3 +7571,36 @@ msgstr "Das Beenden des Abonnements konnte nicht gestartet werden: {1}"
 
 msgid "Unsubscribing ended unexpectedly (exit code {1})."
 msgstr "Das Beenden des Abonnements endete unerwartet (Exit-Code {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "Aktion nicht ausführbar: {1}"
+
+msgid "The building is not finished."
+msgstr "Das Gebäude ist nicht fertig."
+
+msgid "It is too far away."
+msgstr "Es ist zu weit entfernt."
+
+msgid "No working arm."
+msgstr "Kein funktionierender Arm."
+
+msgid "It is broken."
+msgstr "Es ist kaputt."
+
+msgid "Out of {1}."
+msgstr "Kein Vorrat an {1}."
+
+msgid "No room to carry {1}."
+msgstr "Kein Platz, um {1} zu tragen."
+
+msgid "Nowhere to store {1}."
+msgstr "Kein Lagerplatz für {1}."
+
+msgid "{1} storage is full."
+msgstr "Das Lager für {1} ist voll."
+
+msgid "Leftovers block an input."
+msgstr "Reste blockieren einen Eingang."
+
+msgid "There is no one to follow."
+msgstr "Es gibt niemanden, dem man folgen kann."

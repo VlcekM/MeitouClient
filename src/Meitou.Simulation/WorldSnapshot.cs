@@ -567,6 +567,10 @@ public sealed class CharacterSnapshot
     /// </summary>
     public IReadOnlyList<Production.PermaJob> Jobs { get; internal set; } = [];
     /// <summary>
+    /// Each job's stuck cause, aligned with <see cref="Jobs"/> (<see cref="CharacterCold.StuckJobs"/>); empty when none is shown.
+    /// </summary>
+    public IReadOnlyList<Production.JobStuck> JobsStuck { get; internal set; } = [];
+    /// <summary>
     /// The path being followed from the next waypoint, for selected and inspected characters only (the host's F11 path view draws it).
     /// </summary>
     public IReadOnlyList<Vector3> Path { get; internal set; } = [];

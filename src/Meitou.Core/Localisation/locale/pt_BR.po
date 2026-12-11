@@ -7995,3 +7995,36 @@ msgstr "Não foi possível iniciar o cancelamento da assinatura: {1}"
 
 msgid "Unsubscribing ended unexpectedly (exit code {1})."
 msgstr "O cancelamento da assinatura terminou inesperadamente (código de saída {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "Não é possível concluir a ação: {1}"
+
+msgid "The building is not finished."
+msgstr "O edifício não está pronto."
+
+msgid "It is too far away."
+msgstr "Está longe demais."
+
+msgid "No working arm."
+msgstr "Nenhum braço funciona."
+
+msgid "It is broken."
+msgstr "Está quebrado."
+
+msgid "Out of {1}."
+msgstr "Sem {1}."
+
+msgid "No room to carry {1}."
+msgstr "Sem espaço para carregar {1}."
+
+msgid "Nowhere to store {1}."
+msgstr "Nenhum lugar para guardar {1}."
+
+msgid "{1} storage is full."
+msgstr "O depósito de {1} está cheio."
+
+msgid "Leftovers block an input."
+msgstr "Sobras bloqueiam uma entrada."
+
+msgid "There is no one to follow."
+msgstr "Não há ninguém para seguir."
