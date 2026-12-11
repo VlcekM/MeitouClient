@@ -133,6 +133,11 @@ sealed class GameOptions
     /// </summary>
     public string? PlayerId;
     /// <summary>
+    /// <c>--net-delay</c>, <c>--net-jitter</c>, <c>--net-loss</c>: with <c>--connect</c>, the latency, jitter and loss the replica's link is made to have
+    /// (a test aid, <see cref="Simulation.Replication.Transport.DelayedConnection"/>); null: the link as it is.
+    /// </summary>
+    public Simulation.Replication.Transport.NetImpairment? NetImpairment;
+    /// <summary>
     /// <c>--bots</c>: with <c>--connect</c>, how many headless bot clients to run in this process instead of the game (0: none).
     /// </summary>
     public int Bots;
@@ -357,6 +362,9 @@ sealed class GameOptions
           --no-steam-online          do not connect to the Steam client for multiplayer (lobbies, Rich Presence, Join Game, --transport steam)
           +connect <target>          join a game: lobby:<id> (a Steam lobby) or ip:<host:port>; also +connect_lobby <id> and a meitou://join/... link
           --player-id <id>           with --connect: the id the server knows you by (the same id gets the same seat again; default: your user name)
+          --net-delay <ms>           with --connect: test aid, adds ms to the link's round trip (half each way)
+          --net-jitter <ms>          with --connect: test aid, moves each message's delay by up to ms either way
+          --net-loss <percent>       with --connect: test aid, holds that share of the messages back by a retransmission timeout
           --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
           --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
           --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
@@ -515,6 +523,8 @@ sealed class GameOptions
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
         CheckTransport(g);
+        if (g.NetImpairment is not null && (g.Connect is null || g.Bots > 0))
+            throw new ArgumentException("--net-delay, --net-jitter and --net-loss need --connect <host:port> without --bots");
         if (g.Connect is not null && g.Bots == 0 && (g.Server || g.NewGame || g.Load is not null || g.Continue || g.Sandbox > 0 || g.Duel || g.Battle is not null))
             throw new ArgumentException("--connect plays on the server's world: drop --server, --new-game, --load, --continue, --sandbox, --duel and --battle");
     }
@@ -590,6 +600,15 @@ sealed class GameOptions
                 break;
             case "--player-id":
                 g.PlayerId = Next();
+                break;
+            case "--net-delay":
+                g.NetImpairment = (g.NetImpairment ?? new(0)) with { RoundTripMs = Math.Max(0, double.Parse(Next(), CultureInfo.InvariantCulture)) };
+                break;
+            case "--net-jitter":
+                g.NetImpairment = (g.NetImpairment ?? new(0)) with { JitterMs = Math.Max(0, double.Parse(Next(), CultureInfo.InvariantCulture)) };
+                break;
+            case "--net-loss":
+                g.NetImpairment = (g.NetImpairment ?? new(0)) with { LossPercent = Math.Clamp(double.Parse(Next(), CultureInfo.InvariantCulture), 0, 90) };
                 break;
             case "--bots":
                 g.Bots = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));

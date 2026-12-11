@@ -83,6 +83,34 @@ public abstract class ClientSession : ISessionView, IDisposable
     public event Action<ActionState>? Ticked;
 
     /// <summary>
+    /// The snapshot the server's last frame made, without what the replica shows ahead of it (docs/replication.md "Responsiveness"): the shown snapshot
+    /// itself for a session that runs its world.
+    /// </summary>
+    public virtual WorldSnapshot ServerSnapshot => CurrentSnapshot;
+
+    /// <summary>
+    /// The link's latency as one line for the debug overlay (the round trip and how far the picture is held back); null for a session with no link.
+    /// </summary>
+    public virtual string? NetStatusText => null;
+
+    /// <summary>
+    /// Whether the session shows the player's commands before the server has applied them (a replica's local echo, docs/replication.md
+    /// "Responsiveness"): the interface then draws a placed item where it was put until the world shows it. False for a session whose world applies
+    /// a command in the next tick.
+    /// </summary>
+    public virtual bool Predicts => false;
+
+    /// <summary>
+    /// How long the interface waits for the world to apply a held-item command before it shows the world's held item again, in seconds.
+    /// </summary>
+    public virtual double HeldWaitSeconds => 1;
+
+    /// <summary>
+    /// The smoothed round trip to the server in seconds; null for a session that has none.
+    /// </summary>
+    public virtual double? RoundTripSeconds => null;
+
+    /// <summary>
     /// Whether the session runs a world of its own (a <see cref="WorldSession"/>): the saves, loads, scenes and editors need one.
     /// </summary>
     public virtual bool HasWorld => false;

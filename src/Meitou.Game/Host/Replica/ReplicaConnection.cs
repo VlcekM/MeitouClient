@@ -21,6 +21,11 @@ public sealed record ReplicaFrame(WorldSnapshot Previous, WorldSnapshot Current,
     /// The server tick of <see cref="Current"/>.
     /// </summary>
     public long Tick => Current.Tick;
+
+    /// <summary>
+    /// Which frame of the connection this is: 1 for the first applied, one more for each next (0 for a pair made elsewhere).
+    /// </summary>
+    public long Sequence { get; init; }
 }
 
 /// <summary>
@@ -36,6 +41,11 @@ public sealed class ReplicaConnection : IDisposable
     /// The seconds between the keep-alives (the server drops a client that is silent for a minute).
     /// </summary>
     const double KeepAliveEvery = 5;
+
+    /// <summary>
+    /// The seconds between the pings that measure the round trip (<see cref="Pings"/>).
+    /// </summary>
+    const double PingEvery = 0.5;
 
     /// <summary>
     /// The epochs handed out in the process: another per world a session shows, so a cache keyed on one never meets a repeat.
@@ -171,6 +181,27 @@ public sealed class ReplicaConnection : IDisposable
     public ReplicaFrame? Latest => Volatile.Read(ref _latest);
 
     /// <summary>
+    /// How many of the newest frames <see cref="Recent"/> holds.
+    /// </summary>
+    const int RecentFrames = 12;
+
+    /// <summary>
+    /// The newest frames of the current world, the oldest first, replaced whole by the receive thread: what the picture is chosen from
+    /// (<see cref="ReplicaTimeline"/>). Empty before the first frame.
+    /// </summary>
+    public IReadOnlyList<ReplicaFrame> Recent => Volatile.Read(ref _recent);
+
+    /// <summary>
+    /// The frames <see cref="Recent"/> holds.
+    /// </summary>
+    ReplicaFrame[] _recent = [];
+
+    /// <summary>
+    /// The sequence number of the last frame applied.
+    /// </summary>
+    long _sequence;
+
+    /// <summary>
     /// The bytes of the Events segments received so far.
     /// </summary>
     long _eventBytes;
@@ -190,11 +221,17 @@ public sealed class ReplicaConnection : IDisposable
     /// </summary>
     void Receive()
     {
-        long keepAliveAt = Stopwatch.GetTimestamp();
+        long keepAliveAt = Stopwatch.GetTimestamp(), pingAt = keepAliveAt;
         while (!_stopping)
         {
             int frames = _link.Pump(64);
             if (_link.State is LinkState.Closed or LinkState.Rejected) return;
+
+            if (_link.State == LinkState.Seated && Stopwatch.GetElapsedTime(pingAt).TotalSeconds >= PingEvery)
+            {
+                _link.SendPing();
+                pingAt = Stopwatch.GetTimestamp();
+            }
 
             if (Stopwatch.GetElapsedTime(keepAliveAt).TotalSeconds >= KeepAliveEvery)
             {
@@ -227,7 +264,9 @@ public sealed class ReplicaConnection : IDisposable
         _tick = tick;
 
         var previous = newWorld ? snapshot : _latest!.Current;
-        Volatile.Write(ref _latest, new ReplicaFrame(previous, snapshot, _epoch.Local, now, _interval));
+        var frame = new ReplicaFrame(previous, snapshot, _epoch.Local, now, _interval) { Sequence = ++_sequence };
+        Volatile.Write(ref _recent, newWorld ? [frame] : [.. _recent.TakeLast(RecentFrames - 1), frame]);
+        Volatile.Write(ref _latest, frame);
     }
 
     #endregion
@@ -243,6 +282,16 @@ public sealed class ReplicaConnection : IDisposable
     /// Sends a command (the server stamps it with this seat).
     /// </summary>
     public bool Send(SimCommand command) => _link.SendCommand(command);
+
+    /// <summary>
+    /// The round trip the pings measured (<see cref="PingEvery"/> apart, and one after each command the replica echoes).
+    /// </summary>
+    public ReplicaPings Pings => _link.Pings;
+
+    /// <summary>
+    /// Sends a ping now; its token (0: not queued) names the answer in <see cref="Pings"/>.
+    /// </summary>
+    public uint SendPing() => _link.SendPing();
 
     /// <summary>
     /// Sends the seat's interest message.

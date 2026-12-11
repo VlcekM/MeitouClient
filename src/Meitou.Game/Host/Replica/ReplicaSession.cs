@@ -50,7 +50,7 @@ public sealed class ReplicaSession : ClientSession
         _connection = connection;
         _walkability = walkability;
         _frame = connection.Latest ?? throw new InvalidOperationException("the replica has no frame yet");
-        _cameraEpoch = _frame.Epoch;
+        (_cameraEpoch, _shownSequence, _fedEpoch) = (_frame.Epoch, _frame.Sequence, _frame.Epoch);
         _events = new ReplicaSessionEvents(() => ShownTick);
         connection.Events = _events.Feed;
         _events.WantedChanged += _ => _interestDue = true;
@@ -68,6 +68,18 @@ public sealed class ReplicaSession : ClientSession
     /// The server's address.
     /// </summary>
     public string Remote => _connection.Remote;
+
+    /// <summary>
+    /// How late frames come (seconds), and how far behind the newest frame the picture is held (<see cref="ReplicaTimeline"/>).
+    /// </summary>
+    public (double Jitter, double Delay) Buffering => (_timeline.Jitter, _timeline.Delay);
+
+    /// <inheritdoc/>
+    public override string? NetStatusText => RoundTripSeconds is not { } rtt ? null : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"ping {rtt * 1000:0} ms  buffer {_timeline.Delay * 1000:0} ms");
+
+    /// <inheritdoc/>
+    public override double? RoundTripSeconds => _connection.Pings.Samples > 0 ? _connection.Pings.Rtt : null;
 
     /// <summary>
     /// What the link counts (frames applied and failed, bytes), for the log.
@@ -91,15 +103,53 @@ public sealed class ReplicaSession : ClientSession
     readonly ReplicaGround _ground = new();
 
     /// <summary>
-    /// How far between the previous and the current snapshot the frame is: the time since the newest frame came over the time frames come at.
+    /// How far between the previous and the current snapshot the frame is (<see cref="_timeline"/>'s tick between them).
     /// </summary>
     float _alpha;
 
-    /// <inheritdoc/>
-    public override WorldSnapshot CurrentSnapshot => _frame.Current;
+    /// <summary>
+    /// Which tick of the server's the picture shows (<see cref="ReplicaTimeline"/>).
+    /// </summary>
+    readonly ReplicaTimeline _timeline = new();
+
+    /// <summary>
+    /// The sequence number of the last frame given to <see cref="_timeline"/>, and of the last one taken as the shown frame.
+    /// </summary>
+    long _fedSequence, _shownSequence;
+
+    /// <summary>
+    /// The process epoch of the frames the timeline was last given.
+    /// </summary>
+    long _fedEpoch;
+
+    /// <summary>
+    /// What the player's commands that the server has not shown yet change in the shown frame (<see cref="SeatEcho"/>).
+    /// </summary>
+    readonly SeatEcho _echo = new();
+
+    /// <summary>
+    /// <see cref="_frame"/> with the echo played over it; null when it has to be made again (a new frame, a command, a settled command).
+    /// </summary>
+    ReplicaFrame? _shown;
+
+    /// <summary>
+    /// The frame the interface and the effects read: the server's with the echo.
+    /// </summary>
+    ReplicaFrame Shown => _shown ??= _echo.Apply(_frame);
 
     /// <inheritdoc/>
-    public override WorldSnapshot PreviousSnapshot => _frame.Previous;
+    public override WorldSnapshot CurrentSnapshot => Shown.Current;
+
+    /// <inheritdoc/>
+    public override WorldSnapshot PreviousSnapshot => Shown.Previous;
+
+    /// <summary>
+    /// The snapshot of the newest frame the server sent, without the echo and without the delay the picture is held back by.
+    /// </summary>
+    public override WorldSnapshot ServerSnapshot => _connection.Latest?.Current ?? _frame.Current;
+
+    /// <inheritdoc/>
+    public override bool Predicts => true;
 
     /// <inheritdoc/>
     public override long ShownTick => _frame.Tick;
@@ -127,27 +177,88 @@ public sealed class ReplicaSession : ClientSession
     long _ragdollEpoch;
 
     /// <summary>
-    /// Takes the newest frame the receive thread applied, sets the clocks from it, places the frame between the last two and sends the seat's interest.
-    /// Returns 1 when the picture moved on (a tick of the server's came over), else 0.
+    /// Takes the frames the receive thread applied, shows the tick the timeline says (<see cref="ReplicaTimeline"/>: a little behind the newest) and
+    /// places the picture between the last two frames of it, lets go of the commands the server has shown, and sends the seat's interest. Returns 1
+    /// when the picture moved on to another frame, else 0.
     /// </summary>
     public override int AdvanceSimulation(double realSeconds)
     {
-        int moved = 0;
-        if (_connection.Latest is { } latest && !ReferenceEquals(latest, _frame))
-        {
-            _frame = WithRagdolls(latest);
-            if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
+        var recent = _connection.Recent;
+        FeedTimeline(recent);
+        int moved = recent.Count == 0 ? 0 : ShowFrame(recent);
 
-            TakeClock(latest.Current.Clock);
-            _ground.Take(latest.Current, latest.Epoch);
-            _derived?.Derive(latest.Current, latest.Epoch);
-            moved = 1;
-        }
+        if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
 
-        double sinceArrival = Stopwatch.GetElapsedTime(_frame.ArrivedAt).TotalSeconds;
-        _alpha = (float)Math.Clamp(sinceArrival / Math.Max(_frame.Interval, 0.005), 0, 1);
         SendInterest();
         return moved;
+    }
+
+    /// <summary>
+    /// Gives the timeline the frames it has not seen, in order; a frame of another world starts it again.
+    /// </summary>
+    void FeedTimeline(IReadOnlyList<ReplicaFrame> recent)
+    {
+        foreach (var frame in recent)
+        {
+            if (frame.Sequence <= _fedSequence) continue;
+
+            if (frame.Epoch != _fedEpoch) _timeline.Reset();
+
+            var mode = frame.Current.Clock.Mode;
+            _timeline.Arrived(frame.Tick, frame.ArrivedAt, frame.Current.Clock.IsPaused ? 0 : mode.Speed, _connection.Pings.Rtt);
+            (_fedSequence, _fedEpoch) = (frame.Sequence, frame.Epoch);
+        }
+    }
+
+    /// <summary>
+    /// Picks the frame the picture is interpolating towards now and takes every frame up to it as shown, each once and in order; returns 1 when the
+    /// shown frame changed.
+    /// </summary>
+    int ShowFrame(IReadOnlyList<ReplicaFrame> recent)
+    {
+        int index = ChooseFrame(recent, _timeline.TickAt(Stopwatch.GetTimestamp()), out _alpha);
+        if (recent[index].Sequence <= _shownSequence) return 0;
+
+        foreach (var frame in recent.Where(f => f.Sequence > _shownSequence && f.Sequence <= recent[index].Sequence)) Take(frame);
+
+        _shownSequence = recent[index].Sequence;
+        return 1;
+    }
+
+    /// <summary>
+    /// The index of the frame the picture at server tick <paramref name="tick"/> is interpolating towards (the first at or after it; the newest when the
+    /// tick is past it or the newest repeats the tick before it, as a paused world's changes do), and how far from the one before it to it.
+    /// </summary>
+    static int ChooseFrame(IReadOnlyList<ReplicaFrame> recent, double tick, out float alpha)
+    {
+        int last = recent.Count - 1;
+        alpha = 1;
+        if (last == 0 || recent[last].Tick <= recent[last - 1].Tick) return last;
+
+        for (int i = 1; i <= last; i++)
+        {
+            if (recent[i].Tick < tick) continue;
+
+            double from = recent[i - 1].Tick, to = recent[i].Tick;
+            alpha = (float)Math.Clamp((tick - from) / Math.Max(to - from, 1), 0, 1);
+            return i;
+        }
+
+        return last;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="latest"/> the shown frame: its ragdolls, the clocks, the ground and the derived effects.
+    /// </summary>
+    void Take(ReplicaFrame latest)
+    {
+        _frame = WithRagdolls(latest);
+        _shown = null;
+        if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
+
+        TakeClock(latest.Current.Clock);
+        _ground.Take(latest.Current, latest.Epoch);
+        _derived?.Derive(latest.Current, latest.Epoch);
     }
 
     /// <summary>
@@ -157,6 +268,7 @@ public sealed class ReplicaSession : ClientSession
     void FollowNewWorld(ReplicaFrame latest)
     {
         _cameraEpoch = latest.Epoch;
+        _echo.Clear();
         if (ReplicaStart.SeatLeader(latest.Current) is not { } lead) return;
 
         var view = Camera.Current;
@@ -266,13 +378,31 @@ public sealed class ReplicaSession : ClientSession
 
         try
         {
-            _connection.Send(command);
+            if (_connection.Send(command) && SeatEcho.Echoes(command)) Echo(command);
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException or WireException)
         {
             if (_dropped.Add(command.GetType())) Console.WriteLine($"replica   {command.GetType().Name} is not sent: {e.Message}");
         }
     }
+
+    /// <summary>
+    /// Shows the effect of <paramref name="command"/> at once: the server is pinged right after it, whose answer says which snapshot can show it.
+    /// </summary>
+    void Echo(SimCommand command)
+    {
+        _echo.Add(command, _connection.SendPing());
+        _shown = null;
+    }
+
+    /// <summary>
+    /// How long the interface waits for the server to show a command's effect before it takes the server's picture again: the round trip a few times
+    /// over and a margin, within bounds (seconds).
+    /// </summary>
+    double WaitSeconds => Math.Clamp(3 * (RoundTripSeconds ?? 0) + 0.5, 0.75, 4);
+
+    /// <inheritdoc/>
+    public override double HeldWaitSeconds => Math.Max(1, WaitSeconds);
 
     /// <summary>
     /// Puts the clocks at what the snapshot's view says.

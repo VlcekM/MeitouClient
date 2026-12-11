@@ -536,8 +536,8 @@ data load as for any game, but there is no `World`: no systems, population, save
   loads (waits up to 60 s, names a reject reason) and places the camera on the leader of the seat's active squad; `ReplicaSession` does so again, keeping the heading, pitch and distance, when a frame of another epoch comes (the server loaded a game or
   started one; `ReplicaRagdolls`, `ReplicaGround`, the derived effects and the other caches keyed on the epoch start over). A `Welcome` after the first replaces the seat and the assembler. Records the frames name come from
   `WorldRecords` (the database, then the level data's zone databases).
-- **`ReplicaSession`**: the shown pair is the last two frames; `SimulationAlpha` is the time since the newest frame over the frame interval (the
-  picture is one interval behind the server). `CommandTick` is the server's newest tick. `Enqueue` encodes with `CommandWire` and sends; a command the
+- **`ReplicaSession`**: the shown pair is two consecutive frames of the last twelve and `SimulationAlpha` the place of the shown tick between them (the picture is a send interval and a jitter
+  margin behind the server, [Responsiveness](#responsiveness)). `CommandTick` is the server's newest tick. `Enqueue` encodes with `CommandWire` and sends; a command the
   server would not take from a seat (`CommandTable` access not `Seat`) is dropped and named once in the log. Menu and build-mode pauses never hold a
   shared game. `Events` is a `ReplicaSessionEvents`, fed by the Events segments (`ReplicaLink.FrameApplied` -> `ReplicaConnection` -> `Feed`) and by the events the replica derives
   itself ([Derived effects](#derived-effects-replica)).
@@ -826,6 +826,9 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
 `SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `ModManifest` (kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"). The protocol is version 3 (frame version 3: packed segments, the faction overlay's details set). A hello of another version or schema, or with no
 valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
+64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `Ping` (a token; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
+`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick). The protocol is version 3 (frame version 3: packed segments, the faction overlay's details set). A hello of another version or schema, or with no
+valid id, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
 **Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A hello gives a player id. A remote seat (1 and up; seat 0 is never given) that holds the id is the client's: a reconnect, any
@@ -1097,3 +1100,63 @@ beside the executable), nothing restarted. The same client on the real install (
 **Verified** by `ModParityManifestTests` over synthetic mod folders: the same content under two roots gives equal manifests that survive the wire; one changed `.mod` byte, the load
 order, one Lua script and one code mod DLL each give one difference naming it (the DLL's flagged as code); an enabled mod whose data did not load is still in the manifest; a missing
 code mod without a Workshop item is unobtainable and the plan holds only Workshop ids; the post-download check reports a changed item; a mod name that is a path is refused.
+
+## Responsiveness
+
+**Engine** (not in the original). A replica waits a round trip for everything the server decides: it sends a command, the server applies it in its next tick, the next send (15 Hz) carries the result, and
+the picture shows it a frame later. This layer works on the replica alone: single player, a listen host's own seat and the server are unchanged (the one server-side addition is the answer to a ping).
+Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSession`), `Replication/Protocol/ReplicaPings.cs`, `Replication/Transport/DelayedConnection.cs`.
+
+- **Ping** (`ClientMessage.Ping` 9: a token; `ServerMessage.Pong` 5: the token and the world's tick when the hub read it, after the commands sent before it; additive, `HubProtocol.Version` stays 3). `ReplicaConnection`
+  sends one every 0.5 s and the session one after each echoed command; `ReplicaPings` keeps the smoothed round trip (weight 1/8, spread 1/4) and each ping's answered tick. The round trip is what a command pays,
+  the hub's loop (one frame of a 30 fps server) included.
+- **Local echo of the selection** (`SeatEcho`): `ReplicaSession.Enqueue` keeps each sent `SelectCommand` / `InspectCommand`, and the frame the interface and the effects read (`CurrentSnapshot`) is the server's with the
+  pending commands played over its selection by the rules `PlayerSystem.Select` applies (alone, additive, toggle, the dead and other factions' characters left out; selecting clears the inspected character): copies of
+  the characters whose `Selected`, `FirstSelected` or `Inspected` differ, the others shared, the snapshot itself when nothing differs. All 60-odd readers of `c.Selected` (the squad bar, the dock, the map, the
+  rings, the agent commands) follow without change. A command ends when a snapshot of a tick more than 3 past its ping's answered tick has come (from then on the server's own selection shows, whatever it says: a
+  prediction the server refused is corrected there) or after `clamp(3 x round trip + 0.5, 0.75, 4)` seconds. A character selected ahead of the server has none of the details the server sends a selected
+  character (`Hud`, `ItemGrid`, `Skills`...) until its snapshot comes; the interface reads those as it reads an unselected one's. `ISessionView`'s `ServerSnapshot` (`ClientSession`, the newest frame without the echo) is what
+  `seats` and the `latency` command judge the server by.
+- **Held item**: the lift, the item on the cursor and the hidden source cell were already immediate (`InventoryWindows.Held`, `Lifting`). A placement is now drawn on the cells it was dropped on
+  (`InventoryWindows.Placed`, an item cell named `placed-item`) until the world's held serial answers the command, where before the item was nowhere for the round trip. Only `ClientSession.Predicts` sessions
+  (a replica) do; a sale or purchase is not drawn. The wait for the answer is `ClientSession.HeldWaitSeconds`: 1 s for a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica (it was a fixed second).
+- **Orders**: the click's sound (`InterfaceSounds.SoundForCommand`) and the movement marker (`MoveMarker.PlaceMarker`) are played at the click by the interface, before the command is sent, on every session; nothing was added.
+  A character's first step is the server's: a cosmetic lead (turning it and starting its walk) was not made, as it needs an animation the server has not chosen and a correction when the server's path differs.
+- **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 12 frames (`ReplicaConnection.Recent`) and shows the tick `Delay` behind the newest instead of always the newest pair. The timeline holds an
+  anchor (a server tick and the time the link's fastest frames put it at; a frame sooner than the anchor says moves it at once, a later one by 5 % of its lateness; a pause, a stall or a speed change over 0.5 s
+  sets it again) and reads the tick to show off it, never going back. `Delay` is the send interval plus the margin: the margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
+  fifth a second), above a 20 ms dead band, up to one round trip (at most 0.3 s), rising at once and falling slowly. With no jitter it is the one send interval the picture was behind before. Each frame is taken as the
+  shown one once and in order (ragdolls, ground, derived effects, clocks), including the ones the picture skips; a world's epoch change starts the timeline again; a same-tick republish (a paused world's
+  interface change) is shown at once. `ReplicaSession.Take` makes a frame the shown one only when the picture moves to it: **Observed** before this change, with the replica's ragdolls on, `AdvanceSimulation` took
+  the newest frame again every game frame (the pair it made was never the connection's own object), so `Previous` was the frame just shown, the picture was not interpolated and a character moved in 15 Hz
+  steps (in the walk probe below: 540-560 of 720 frames with no movement, a step of 6 units in the others).
+- **Debug**: Shift+F9's counter shows `ping <ms>  buffer <ms>` (the round trip, `Delay`) on a replica; the control channel's `latency net` replies the round trip, the jitter and the buffer.
+
+### Testing under latency
+
+`--net-delay <ms>`, `--net-jitter <ms>` and `--net-loss <percent>` ([launch options](launch-options.md)) wrap the replica's connection in a `DelayedConnection` (`IConnection` unchanged): each message sent or received is held
+for half the round trip, moved by up to the jitter, and a lost one (the share the loss names) is held a retransmission timeout longer (the larger of 200 ms and 1.5 round trips); release times never go backwards, so the
+link stays reliable and ordered, and a delayed message holds the ones behind it, as TCP does. A test aid: no other part of the game reads these options.
+
+The `latency` control command (`docs/agent-playtest.md`) gives the interface's own commands over and over inside the game, per frame, and replies with the milliseconds from each command until this client
+shows its effect (`shownMs`) and until the newest frame of the server shows it (`confirmedMs`): `select` (the selection between two characters, `Player.Select`), `walk` (a move order of 12 units, shown when the character
+is drawn 0.3 units away: its place between the shown snapshots by the alpha, as the renderer draws it), `place` (a lifted item dropped on a free cell of the lead's main grid by pointer steps through the interface; shown
+when an item is drawn at the cell), `motion` (a character walks and its drawn place is sampled every frame).
+
+**Observed** (the fixture mid-game save in `SharedCoop`, a Release server `--no-gpu --listen` at its default 30 fps loop and a replica `--connect --no-gpu --fps-limit 120`, both systemd units on one loaded machine, the
+`latency` command, 10-14 repetitions each, medians in milliseconds; the round trip the pings measured was 16-20, 120-125 and 220-225 for `--net-delay` 0, 100 and 200). Before = this tree without the echo, the timeline and the
+held-item drawing (the same `DelayedConnection` and probe); after = with them.
+
+| command | `--net-delay` | before: shown | after: shown | after: newest server frame shows it |
+|---|---|---|---|---|
+| select (two characters by turns) | 0 / 100 / 200 | 63 / 195 / 268 | 8 / 9 / 8 | 58 / 191 / 265 |
+| item dropped on a free cell | 0 / 100 / 200 | 77 / 151 / 295 | 8 / 8 / 8 | 83 / 150 / 283 |
+| move order, character drawn 0.3 units away | 0 / 100 / 200 | 132 / 225 / 327 | 125 / 258 / 338 | 101 / 230 / 321 |
+
+The selection and the dropped item are shown in the frame after the click (8 ms is one frame at 120 fps); the server's own frame follows a round trip, up to a send interval (66 ms) and a loop frame later, as before.
+A character's first step is not echoed: it is drawn 125-340 ms after the order, when the server's frame brings it, and 0-33 ms later than before on a link with jitter (the picture's margin).
+
+**Observed** (`latency motion 6`: a character walks 800 units, its drawn place sampled every frame at 120 fps, the mean step 0.83 units; frames that moved it less than a fifth of the mean ("stood") or more than twice it ("jumped")
+of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 563 / 539 stood and 90 / 87 / 77 jumped (the retaken frame above); after 1 / 6 / 18 stood and 1 / 9 / 17 jumped, with the picture held back 77 / 68-137 / 118-190 ms behind the newest frame
+(one send interval is 66 ms; the frames' jitter 11-24 / 58-65 / 87-132 ms).
+

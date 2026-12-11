@@ -1738,6 +1738,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Formations.Cancel();
         WorldMap.MapDrag = null;
         (InventoryWindows.Held, InventoryWindows.LiftPress, InventoryWindows.Lifting, InventoryWindows.HeldSerial) = (null, null, null, 0);
+        InventoryWindows.Placed = null;
         _selectedFor = null;
         _selected = [];
         BuildingSelection.Selected = null;

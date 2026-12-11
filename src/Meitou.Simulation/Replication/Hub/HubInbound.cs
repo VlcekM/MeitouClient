@@ -191,6 +191,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Bye:
                 client.Connection.Close("left");
                 break;
+            case ClientMessage.Ping:
+                replies.Pong(client, (uint)_reader.ReadVarUInt(), world.Tick);
+                break;
             case ClientMessage.KeepAlive:
                 break;
             default:

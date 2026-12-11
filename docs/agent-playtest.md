@@ -145,6 +145,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `weather-sim` | `weather-sim <none|dust|acid|off>` (the weather the simulation reads everywhere; the sky keeps its own) |
 | `flies` | `flies` (each dead character: flies, effect shown, the weather there) |
 | `ko` | `ko [seconds] [--id <c:slot.gen>]` |
+| `latency` | `latency select\|walk\|place [<n>] \| latency motion [<seconds>] \| latency net` (a replica's responsiveness, [replication](replication.md#responsiveness): gives the interface's own command `n` times, a selection between two characters, a move order of 12 units, or a held item dropped on a free cell of the lead's main grid (the lead's inventory opens), and replies with the milliseconds from each command until this client shows its effect and until the server's snapshot does; `motion` walks a character and replies how evenly its drawn place moved, frame by frame; `net` the pings' round trip, the frames' jitter and the picture's delay) |
 | `look` | `look <x> <z> \| look off [--id <c:slot.gen>] \| look talk <c:slot.gen> \| look list` (debug head turning: a forced look point, not hashed; `talk` gives the selected character the Talk order; `list` the published look points) |
 | `layouts` | `layouts <building record id or name> [exterior]` |
 | `loot` | `loot <id>` |

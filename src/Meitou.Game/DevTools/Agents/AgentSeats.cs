@@ -74,11 +74,12 @@ sealed class AgentSeats(GameHost host)
     }
 
     /// <summary>
-    /// <c>seats</c> on a replica, which has no world: the snapshot's own seat, the human factions and the treaties (no mode: the world holds it).
+    /// <c>seats</c> on a replica, which has no world: the snapshot's own seat, the human factions and the treaties (no mode: the world holds it). The
+    /// snapshot is the server's own, without the selection the replica shows ahead of it (docs/replication.md "Responsiveness").
     /// </summary>
     void ControlSeatsOfReplica(DevConsole con)
     {
-        var snap = host.Session.CurrentSnapshot;
+        var snap = host.Session.ServerSnapshot;
         var viewer = snap.Viewer;
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))

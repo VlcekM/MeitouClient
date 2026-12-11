@@ -170,6 +170,7 @@ sealed class AgentChannel(GameHost host)
                 _execQueue.Enqueue(part);
         }
         PumpExec();
+        host.AgentLatency.Frame();
         if (host.GameOptions.ShotAfter is { } shotDelay && !_autoShotTimer && !_autoShotAsked && ExecPending is null && _execQueue.Count == 0
             && _execWaitingFor is null && ControlExitCode == 0 && SetupSettled())
         {

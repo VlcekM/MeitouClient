@@ -46,6 +46,12 @@ public enum ClientMessage : byte
     /// A question (<see cref="QueryKind"/>): a request id, the kind and the question's fields; the answer is a <see cref="ServerMessage.Reply"/>.
     /// </summary>
     Query = 8,
+
+    /// <summary>
+    /// A latency probe: a token the server returns at once with its tick (<see cref="ServerMessage.Pong"/>), which gives the client its round trip
+    /// and tells it which snapshots can show a command it sent before (docs/replication.md "Responsiveness").
+    /// </summary>
+    Ping = 9,
 }
 
 /// <summary>
@@ -83,6 +89,11 @@ public enum ServerMessage : byte
     /// The answer to a <see cref="ClientMessage.Query"/>: its request id, its kind and the answer's fields.
     /// </summary>
     Reply = 4,
+
+    /// <summary>
+    /// The answer to a <see cref="ClientMessage.Ping"/>: its token and the server's tick when it was read, after the commands sent before it.
+    /// </summary>
+    Pong = 5,
 
     /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
@@ -197,6 +208,25 @@ public static class HubProtocol
         writer.WriteByte((byte)ClientMessage.Query);
         writer.WriteVarUInt(id);
         writer.WriteByte((byte)kind);
+    }
+
+    /// <summary>
+    /// Writes a ping carrying <paramref name="token"/>.
+    /// </summary>
+    public static void WritePing(WireWriter writer, uint token)
+    {
+        writer.WriteByte((byte)ClientMessage.Ping);
+        writer.WriteVarUInt(token);
+    }
+
+    /// <summary>
+    /// Writes the answer to the ping <paramref name="token"/>: read when the world was at <paramref name="tick"/>.
+    /// </summary>
+    public static void WritePong(WireWriter writer, uint token, long tick)
+    {
+        writer.WriteByte((byte)ServerMessage.Pong);
+        writer.WriteVarUInt(token);
+        writer.WriteVarUInt((ulong)tick);
     }
 
     /// <summary>

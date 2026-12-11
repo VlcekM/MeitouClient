@@ -279,6 +279,10 @@ sealed partial class GameHost(
     /// </summary>
     internal AgentSeats AgentSeats = null!;
     /// <summary>
+    /// The agent control channel's latency measurement.
+    /// </summary>
+    internal AgentLatency AgentLatency = null!;
+    /// <summary>
     /// The agent control channel's town commands.
     /// </summary>
     internal AgentTowns AgentTowns = null!;
@@ -375,6 +379,7 @@ sealed partial class GameHost(
         AgentTowns = new(this);
         AgentDialogue = new(this);
         AgentSeats = new(this);
+        AgentLatency = new(this);
         AgentWorld = new(this);
         AgentEvents = new(this);
         AgentGraphics = new(this);

@@ -45,7 +45,7 @@ static class ReplicaStart
         string playerId = game.PlayerId ?? DefaultPlayerId();
         var records = new WorldRecords(db, WorldLevelData.Load(install));
         var mods = ModParityLocal.Of(install, db);
-        connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectSocket(address, playerId, records);
+        connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectSocket(game, address, playerId, records);
         if (connection is null) return 3;
 
         if (AwaitSeat(connection) is { } exit)
@@ -67,11 +67,12 @@ static class ReplicaStart
     /// <summary>
     /// Connects over UDP or TCP; null, with the reason printed, when the server cannot be reached.
     /// </summary>
-    static ReplicaConnection? ConnectSocket(TransportAddress address, string playerId, IWireRecords records)
+    static ReplicaConnection? ConnectSocket(GameOptions game, TransportAddress address, string playerId, IWireRecords records)
     {
         try
         {
-            return new ReplicaConnection(address, playerId, records);
+            var link = Impaired(Transports.ConnectAsync(address).GetAwaiter().GetResult(), game);
+            return new ReplicaConnection(link, address.ToString(), playerId, records);
         }
         catch (Exception e) when (Transports.IsConnectFailure(e))
         {
@@ -91,8 +92,15 @@ static class ReplicaStart
             return null;
         }
 
-        return new ReplicaConnection(link, $"steam:{game.Connect}", playerId, records);
+        return new ReplicaConnection(Impaired(link, game), $"steam:{game.Connect}", playerId, records);
     }
+
+    /// <summary>
+    /// <paramref name="link"/>, made to behave as over a worse network when <c>--net-delay</c>, <c>--net-jitter</c> or <c>--net-loss</c> is given (a test aid,
+    /// <see cref="DelayedConnection"/>).
+    /// </summary>
+    static IConnection Impaired(IConnection link, GameOptions game) =>
+        game.NetImpairment is { Active: true } conditions ? new DelayedConnection(link, conditions) : link;
 
     /// <summary>
     /// Whether <paramref name="host"/> is this machine (a hub run beside the game): friends cannot join that, and the hub's own invite must stay.

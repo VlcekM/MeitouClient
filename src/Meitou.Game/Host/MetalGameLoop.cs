@@ -2858,6 +2858,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             _fpsText = string.Create(CultureInfo.InvariantCulture,
                 $"{_fpsFrames / _fpsWindow:0} fps  ({_fpsWindow * 1000 / _fpsFrames:0.0} ms)");
+            if (host.Session.NetStatusText is { } net) _fpsText += "  " + net;
             _fpsWindow = 0;
             _fpsFrames = 0;
         }

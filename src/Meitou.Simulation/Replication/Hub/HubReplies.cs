@@ -46,6 +46,16 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Answers <paramref name="client"/>'s ping <paramref name="token"/> with the world's <paramref name="tick"/>.
+    /// </summary>
+    public void Pong(HubClient client, uint token, long tick)
+    {
+        _writer.Reset();
+        HubProtocol.WritePong(_writer, token, tick);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Queues a message built elsewhere (a query's answer) on <paramref name="client"/>'s connection.
     /// </summary>
     public void Send(HubClient client, ReadOnlySpan<byte> message) => client.Connection.TrySend(message);

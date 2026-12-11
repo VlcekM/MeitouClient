@@ -1536,6 +1536,7 @@ sealed class GameLoop(GameHost host)
         if (_fpsWindow >= 0.1)
         {
             _fpsText = FrameGenerationSetup.FpsCounterText(_fpsWindowFrames, _fpsWindow, _frameGen);
+            if (host.Session.NetStatusText is { } net) _fpsText += "  " + net;
             _fpsWindow = 0;
             _fpsWindowFrames = 0;
         }

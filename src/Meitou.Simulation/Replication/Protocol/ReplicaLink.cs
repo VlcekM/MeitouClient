@@ -244,6 +244,9 @@ public sealed class ReplicaLink : IDisposable
                 case ServerMessage.ModManifest:
                     ServerManifest = HubProtocol.ReadModManifest(_reader);
                     return false;
+                case ServerMessage.Pong:
+                    Pings.Answered((uint)_reader.ReadVarUInt(), (long)_reader.ReadVarUInt());
+                    return false;
                 default:
                     return false;
             }
@@ -390,6 +393,25 @@ public sealed class ReplicaLink : IDisposable
     /// The last query id handed out.
     /// </summary>
     int _queryIds;
+
+    /// <summary>
+    /// The pings sent and the round trip they measured.
+    /// </summary>
+    public ReplicaPings Pings { get; } = new();
+
+    /// <summary>
+    /// Sends a ping and returns its token (<see cref="ReplicaPings.TickOf"/> has the answer's tick once it came); 0 when it was not queued.
+    /// </summary>
+    public uint SendPing()
+    {
+        uint token = Pings.Sent();
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WritePing(_writer, token);
+            return _connection.TrySend(_writer.Written) ? token : 0;
+        }
+    }
 
     /// <summary>
     /// Tells the server the connection is alive (a client that sends commands or its view often needs not).
