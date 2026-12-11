@@ -47,6 +47,11 @@ internal sealed class TalkViews
     TalkViews(TalkFact[] facts, PointedVerbFacts? verbs) => (_facts, Verbs) = (facts, verbs);
 
     /// <summary>
+    /// The characters the facts are about: the shown NPCs.
+    /// </summary>
+    public IEnumerable<CharacterId> Characters => _facts.Select(static f => f.Character);
+
+    /// <summary>
     /// The facts about <paramref name="id"/>; null when it is not one of the shown characters.
     /// </summary>
     public TalkFact? Of(CharacterId id)

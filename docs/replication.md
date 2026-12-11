@@ -749,7 +749,8 @@ effective skills, tips rows, all skills, bounties, health parts) are sent elemen
 length and bytes), a record that changes one carries the count, and the index, length and bytes of the places whose bytes changed, applied to the collection the replica holds (the
 elements are compared by their bytes, `ElementShape` splits and reads them). The **seat** overlay: the 20 seat members of `SeatPart.Views` but the machines, the seat's
 changes to the machines list (the machines whose view differs from the neutral one, whole and named by site, then the extra machines past the neutral ones, the open container's),
-`KoAttacker`, and the characters it singles out as 8 absolute units (the faction's flags, the seat's flags: selection, shackle and kit lines, talk facts, and the shackle level, closed
+`KoAttacker`, and the characters it singles out (its selection, the inspected, pointed and looted ones, those whose inventory it shows, the trade's customer and the NPCs its
+held Highlight key outlines) as 8 absolute units (the faction's flags, the seat's flags: selection, shackle and kit lines, talk facts, and the shackle level, closed
 sections, inventory grid, knock-out and kidnap chances and activity line). The composed character takes all of them from the seat's record, and the details from the faction's
 when the seat's record says `Selected` or `Inspected` (as `ComposeFor` does). A faction's seats thus share one set of detail bytes in each send, packed once and sent to each of them; a seat
 of the faction that does not select a character gets its details in the stream but never composes them (nothing in `FullFor` differs).

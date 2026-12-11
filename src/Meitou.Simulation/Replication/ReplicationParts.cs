@@ -483,6 +483,7 @@ public sealed class ReplicationParts
         var viewer = vf.Viewer;
         var ids = new List<CharacterId>(viewer.Selection) { viewer.Inspected, vf.Pointed, viewer.OpenLoot };
         ids.AddRange(viewer.InventoryShown);
+        ids.AddRange(vf.Talk.Characters);   // with the NPCs the held Highlight key outlines, whose talk facts the outline colours read
         if (vf.Trade is { HoldsCustomer: true } trade) ids.Add(trade.Customer);
 
         var slots = new SortedDictionary<int, CharacterSnapshot>();
