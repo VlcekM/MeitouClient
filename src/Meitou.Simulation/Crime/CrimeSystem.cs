@@ -514,7 +514,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (!RegardsFriendly(world, w, bodySlot)) return false;
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
 
-        var town = AiSystem.StatusTownAt(data, world, world.Characters.Next[w].Position, wc.StatusTown);
+        var town = AiSystem.StatusTownNow(data, world, w, wc);
         return town.IsNone || Friendly(wf, town.Owner(world, data));
     }
 
@@ -958,6 +958,18 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         AlarmFor(town >= 0 ? CampaignTown.OfSite(town) : CampaignTown.None, at, faction, floor, place, world);
 
     /// <summary>
+    /// The alarm investigator <paramref name="slot"/> at <paramref name="at"/> answers under goal <paramref name="type"/>: <see cref="AlarmFor"/> in
+    /// the town it stands in (<see cref="StandingTown(World, int, Vector3)"/>), on its floor and in its building (<see cref="SightMap.LocationOf"/>),
+    /// for goal 210 (allies only) only its own faction's. The one investigator lookup, shared by the serial step, the AI's walk and the look target;
+    /// never assemble its arguments inline.
+    /// </summary>
+    internal TownAlarm? InvestigatedAlarm(World world, int slot, CharacterCold cold, Data.Gameplay.Ai.TaskType type, Vector3 at)
+    {
+        int faction = type == Data.Gameplay.Ai.TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1;
+        return AlarmFor(StandingTown(world, slot, at), at, faction, FloorOf(world, slot, at), world.Sight.LocationOf(slot), world);
+    }
+
+    /// <summary>
     /// The alarm an investigator standing in <paramref name="town"/> (<see cref="StandingTown(World, int)"/>) at <paramref name="at"/> on <paramref
     /// name="floor"/> answers (<c>FUN_14092a810</c>, <b>Verified</b>): the nearest within <see cref="AlarmReach"/>, half of it when the alarm was
     /// raised in a building (<see cref="TownAlarm.Place"/>), whatever the crime; with <paramref name="faction"/> (goal 210, allies only) only its
@@ -1010,9 +1022,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             {
                 continue;
             }
-            var alarm = AlarmFor(StandingTown(world, i), next[i].Position,
-                goal.Task.Type == Data.Gameplay.Ai.TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1, FloorOf(world, i, next[i].Position),
-                world.Sight.LocationOf(i), world);
+            var alarm = InvestigatedAlarm(world, i, cold, goal.Task.Type, next[i].Position);
             if (alarm is null) continue;
             if (Vector3.DistanceSquared(alarm.Position, next[i].Position) <= AlarmLookRange * AlarmLookRange)
             {

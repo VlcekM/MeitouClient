@@ -1730,8 +1730,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var cold = world.Characters.Cold(slot);
         if (cold is null || cold.Faction == PlayerFactionOf(world)) return (Places(town), town, RandomShopping(world, town));
 
-        var status = cold.StatusTown.IsNone
-            ? StatusTownAt(data, world, world.Characters.Previous[slot].Position, CampaignTown.None) : cold.StatusTown;
+        var status = HeldStatusTown(data, world, cold, world.Characters.Previous[slot].Position);
         if (status.PlayerTown > 0) return (_townPlaces.OutpostShops(status.PlayerTown), ShoppingList.KeyOf(status), false);
         if (status.Site >= 0) return (Places(status.Site), status.Site, RandomShopping(world, status.Site));
 
@@ -3280,7 +3279,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The alarm an investigator answers: the nearest in reach of the town it stands in (<see cref="Crime.CrimeSystem.StandingTown(World, int)"/>),
+    /// The alarm an investigator answers (<see cref="Crime.CrimeSystem.InvestigatedAlarm"/>): the nearest in reach of the town it stands in,
     /// for goal 210 only its own faction's (<see cref="Crime.CrimeSystem.AlarmFor"/>). The town is worked out only with an alarm in reach. A guard
     /// (<c>Task_InvestigateAlarms</c> <c>FUN_140354260</c>) and a sleeper (<c>FUN_1405a0b50</c>) both read their own status town's alarms.
     /// </summary>
@@ -3289,9 +3288,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         var at = world.Characters.Previous[slot].Position;
         if (Crimes is not { } crimes || !crimes.AnyAlarmNear(at) || world.Characters.Cold(slot) is not { } cold) return null;
 
-        var town = Crime.CrimeSystem.StandingTown(world, slot, at);
-        int faction = type == TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1;
-        return crimes.AlarmFor(town, at, faction, Crime.CrimeSystem.FloorOf(world, slot, at), world.Sight.LocationOf(slot), world);
+        return crimes.InvestigatedAlarm(world, slot, cold, type, at);
     }
 
     /// <summary>

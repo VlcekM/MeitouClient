@@ -65,9 +65,7 @@ public static class LookTargets
             {
                 continue;
             }
-            var alarm = crime.AlarmFor(Crime.CrimeSystem.StandingTown(world, i, state[i].Position), state[i].Position,
-                goal.Task.Type == Data.Gameplay.Ai.TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1,
-                Crime.CrimeSystem.FloorOf(world, i, state[i].Position), world.Sight.PlaceOf(i), world);
+            var alarm = crime.InvestigatedAlarm(world, i, cold, goal.Task.Type, state[i].Position);
             if (alarm is not null && Vector3.DistanceSquared(alarm.Position, state[i].Position)
                     <= Crime.CrimeSystem.AlarmLookRange * Crime.CrimeSystem.AlarmLookRange)
                 into[i] = alarm.Position;
