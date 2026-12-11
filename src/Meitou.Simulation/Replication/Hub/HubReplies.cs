@@ -34,6 +34,18 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Refuses <paramref name="client"/> because its mods are not the server's: sends the server's <paramref name="manifest"/> and then the reason,
+    /// and closes the connection.
+    /// </summary>
+    public void RejectMods(HubClient client, Data.Parity.ModParityManifest manifest)
+    {
+        _writer.Reset();
+        HubProtocol.WriteModManifest(_writer, manifest.Encode());
+        client.Connection.TrySend(_writer.Written);
+        Reject(client, "the mods are not the server's");
+    }
+
+    /// <summary>
     /// Queues a message built elsewhere (a query's answer) on <paramref name="client"/>'s connection.
     /// </summary>
     public void Send(HubClient client, ReadOnlySpan<byte> message) => client.Connection.TrySend(message);

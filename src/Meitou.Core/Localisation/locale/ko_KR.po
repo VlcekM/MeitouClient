@@ -7,6 +7,66 @@ msgstr ""
 "Language: ko_KR\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Syncing mods"
+msgstr "모드 동기화 중"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "Steam에 워크숍 아이템 {1}개의 다운로드를 요청하는 중입니다. 설치가 끝나면 게임이 다시 시작되어 접속합니다."
+
+msgid "Could not sync: {1}"
+msgstr "동기화하지 못했습니다: {1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "다운로드 후에도 다음 항목이 서버의 사본과 일치하지 않습니다: {1}"
+
+msgid "Mods differ from the server's"
+msgstr "모드가 서버와 다릅니다"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "Steam 워크숍에서 동기화하고 접속"
+
+msgid "Use the server's mods and join"
+msgstr "서버의 모드를 사용하고 접속"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1}은(는) 당신과 다른 모드를 사용합니다. 접속하려면 다음이 일치해야 합니다:"
+
+msgid "And {1} more."
+msgstr "그 외 {1}개."
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Steam 워크숍 아이템은 Steam을 통해서만 받습니다. 다음은 직접 설치하세요: {1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1} (코드 모드: 컴퓨터에서 프로그램을 실행합니다)"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "서버가 다른 버전의 게임을 실행 중입니다({1}, 사용자는 {2})."
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}: 서버는 {2}, 사용자는 {3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "코드 모드가 게임 데이터를 다르게 변경했습니다."
+
+msgid "Missing: {1}"
+msgstr "없음: {1}"
+
+msgid "Not on the server: {1}"
+msgstr "서버에 없음: {1}"
+
+msgid "Out of date: {1}"
+msgstr "오래됨: {1}"
+
+msgid "The load order is different."
+msgstr "로드 순서가 다릅니다."
+
+msgid "Steam's library was not found: {1}"
+msgstr "Steam 라이브러리를 찾을 수 없습니다: {1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "Steam이 아직 아이템을 다운로드하는 중입니다. 잠시 후 다시 시도하세요."
+
 msgid " (Vulkan loader missing)"
 msgstr " (Vulkan 로더 없음)"
 

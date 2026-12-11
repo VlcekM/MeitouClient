@@ -823,9 +823,9 @@ holds within `CloseGrace`, then drops the socket). **Verified** (an ad hoc run o
 refused, `StalledFor` grows, and once it reads the queue drains with the byte counts matching; a peer that closes is seen as closed; the loopback queue refuses past its bound.
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
-64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
-`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`). The protocol is version 3 (frame version 3: packed segments, the faction overlay's details set). A hello of another version or schema, or with no
-valid id, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
+64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
+`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `ModManifest` (kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"). The protocol is version 3 (frame version 3: packed segments, the faction overlay's details set). A hello of another version or schema, or with no
+valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
 **Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A hello gives a player id. A remote seat (1 and up; seat 0 is never given) that holds the id is the client's: a reconnect, any
@@ -988,3 +988,57 @@ lobby and connects with `--transport steam` (exit code 3 when it cannot). `--con
 (`JoinTarget.ConnectValue`), never the link's own text; a malformed link starts nothing. **Verified** (Linux, a script as the handler): after Register, `xdg-open meitou://join/ip/example.org:27015`
 ran the handler with exactly that argument; Unregister left `mimeapps.list` as it was. Settings → **Copy invite link** copies the link in `current-invite.txt`. macOS is not registered: the
 scheme comes from the app bundle's `Info.plist`, which the packaging makes.
+
+## Mod parity
+
+**Engine** (not in the original). A server and its clients must run the same game data, scripts and code mods, or the replica draws and picks what the server did
+not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier, session list), the handshake in `Replication/Protocol/HubProtocol.cs` and
+`Replication/Hub/HubInbound.cs`, the client side in `Meitou.Game/Host/Replica/ModParity*.cs`, `ModSyncRun.cs` and `Host/Relaunch.cs`,
+`Meitou.Core/Steam/WorkshopSubscribeProcess.cs`.
+
+- **Manifest** (`ModParityManifest`): the game's build (`BuildVersion` tag and commit); the settings the replica's own data depends on (`fix-ground`, `on` or `off`;
+  the server's other simulation options are not compared, since a replica computes with none of them, and nor is the name encoding: a name read differently shows as a
+  missing, extra or changed mod); the data files of the load order (the core files, then the mods: `ModParityEntry`), then the enabled mods whose data did not load (their
+  Lua scripts and code run all the same: both are found from `mods.cfg`) and the fingerprints of what code mods changed in the game data (`GameDatabase.CodeEdits`). An entry
+  holds the name, the Workshop item (a `<id>` folder, or the `id` of a local mod's `.info`), whether the mod is a code mod, the SHA-256 of its `.mod` file, a digest and a count
+  of the files under its `leveldata` folder and of its `.xml` collision files elsewhere, each Lua script (`*.lua` anywhere in its folder) by path and digest and,
+  for a code mod, its `meitou.json` and its root-level programs (`.dll`, `.dylib`, `.so`, `.so.<n>`: where `ModLoadContext` looks) by path and digest. Textures, meshes and
+  sounds do not change the simulation and are not read; links are not followed. `Hash` is the SHA-256 (lower-case hex) of the encoding without the Workshop ids, so a Workshop
+  copy and a copy in `mods/` with the same bytes are the same mod. It is built once per process (`ModParity.Ensure`, through `ModParityLocal.Of`) when a server starts listening,
+  a client connects or bots connect, after the game data is loaded (it needs `GameDatabase.Files` and `CodeEdits`); a single-player run never builds it. `ModParity.Hash` (null
+  before) is the value a lobby publishes as `meitou_mods_hash`.
+- **Handshake**: the hello's last field is the client's `Hash`: `ReplicaLink` takes `ModParity.Hash` when it is made, so a process that connects (client, bot, a lobby join) must
+  have made its manifest first (`ModParityLocal.Of`, which needs the loaded game data); there is no constructor argument. A `--listen` server sets `HubSettings.ModParity`; a
+  hello without a hash or with another is answered with a `ModManifest` message (the server's manifest) and a `Reject`, before the seat is made (a refused client costs no seat
+  or clan). An equal hash takes the unchanged path. The protocol stays version 3: an older client never sends the field and reads the `Reject` alone. A hub made without
+  `ModParity` (tests) checks nothing.
+- **Client** (`ModParityRefusal`): the manifest is read with limits (at most 4 MiB, 2048 files, 8192 files in a list, 1 KiB a text) and a mod name that is a path, starts with
+  `#`, `/`, `;` or `.` or holds a control character is refused, since names end up in a `mods.cfg` line. `ModParityDiff.Compare` names what differs: **missing** (the server
+  loads it, the client does not), **extra**, **changed** (with which parts: mod file, level data, collision files, `script <path>`, `code <path>`), **load order**, the game's
+  build, a setting, the code mods' data edits; a code mod, either side's, is flagged. The log gets one `mods` line each and the Workshop items to fetch; under `--no-gpu` the run
+  exits with 3; otherwise the game starts on the title (no server world is shown) and `ModParityPrompt` opens a box listing at most 10 differences, code mods marked as running
+  programs on the computer, and what cannot be fetched.
+- **Sync** (`ModSyncPlan`): the plan holds Workshop item ids and mod names, never a URL, path or bytes: **Downloads** (a missing or changed mod that has a Workshop item; a missing
+  mod already on the disk with the server's files needs none), **Unobtainable** (a mod without a Workshop item, a core file) and whether the load order changes. It can make the
+  manifests equal when nothing is unobtainable and neither the build nor a setting differs; then the box has one button, **Sync from Steam Workshop and join** (downloads) or
+  **Use the server's mods and join**. The sync runs in a process of its own (`WorkshopSubscribeProcess`, the game started with `--workshop-subscribe <library> <id>...`, the Steam
+  API library of `SteamApiLibrary.Find`; Steam's reasons shown), and afterwards `ModSyncVerifier` reads each downloaded mod's folder and compares its digests with the server's
+  entry; a mod that does not match is reported and nothing restarts. Nothing a server sends is ever downloaded or run: a code mod's DLLs run only when Steam delivered the item,
+  its digests are the server's, and the restarted game enables it as any code mod ([modding](modding.md#what-servers-check)).
+- **Re-exec**: `ModSession.WriteModsCfg` writes `<data folder>/mp-session/mods.cfg` (the server's mods in its order, CRLF) and `Relaunch` starts the game again with this run's
+  arguments, its `--mods-cfg`, `--connect` and `--player-id` replaced (`--mods-cfg <that file> --connect <address> --player-id <id>`), once this run has ended and its window is
+  closed: on Linux and macOS `execv` replaces the process (same process id, so a unit that runs the game stays up; nothing of the old memory is kept), on Windows the log is
+  closed, the memory collected and the new process started and waited for. The player's own `data/mods.cfg` is never written. A run already on the session list is not offered the
+  switch again (no loop). The restarted game joins when the manifests now match, else shows the prompt again.
+- **Translations**: the prompt's texts are in every built-in catalog (`Loc.Tr`).
+
+**Verified** (2026-12, `--server --no-gpu --listen` on a copy of the fixture mid-game save, replicas on the control channel, all as systemd user units; a Steam install with 5
+Workshop items and the local mods folder): the same vanilla setup on both sides: manifest of 4 core files in 16 ms (server) and 34 to 95 ms (clients), equal hash, `replica seat 1`; a
+client with `--mods-cfg` naming an installed Workshop mod against a vanilla server: `the server refused: the mods are not the server's`, log `not on the server: <mod>`, exit 3, no seat
+made on the server; a vanilla `--headless --low-end` client against a server running that mod, on an install copy (symlinks) without it: the title with the box "Missing: <mod>" and the
+button "Sync from Steam Workshop and join" (picture through the control channel); its click ended in the box "Could not sync: Steam's library was not found" (no Linux Steam API library
+beside the executable), nothing restarted. The same client on the real install (the mod on disk, not enabled): the button "Use the server's mods and join"; its click wrote
+`mp-session/mods.cfg` (`<mod>.mod`), replaced the process with the game started again with `--mods-cfg` of it (same process id, one process), which built the server's hash and took seat 1.
+**Verified** by `ModParityManifestTests` over synthetic mod folders: the same content under two roots gives equal manifests that survive the wire; one changed `.mod` byte, the load
+order, one Lua script and one code mod DLL each give one difference naming it (the DLL's flagged as code); an enabled mod whose data did not load is still in the manifest; a missing
+code mod without a Workshop item is unobtainable and the plan holds only Workshop ids; the post-download check reports a changed item; a mod name that is a path is refused.

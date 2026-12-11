@@ -34,7 +34,8 @@ static class SteamLobbyData
     /// The hash of the mod set this game loaded, for <see cref="ModsHashKey"/>.
     /// </summary>
     /// <remarks>
-    /// A placeholder: empty until the mod parity manifest (wave 5's parity handshake) supplies its hash here.
+    /// The mod parity manifest's combined hash (<see cref="Data.Parity.ModParity.Hash"/>, docs/replication.md "Mod parity"); empty before the process made it
+    /// (a server and a joining client make it before they connect, a game that hosts from its menu with <c>ModParityLocal.Of</c>).
     /// </remarks>
-    public static string ModsHash() => "";
+    public static string ModsHash() => Data.Parity.ModParity.Hash ?? "";
 }

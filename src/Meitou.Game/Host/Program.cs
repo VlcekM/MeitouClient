@@ -10,6 +10,7 @@ using Meitou.Game.Scenarios;
 using Meitou.Game.Settings;
 using Meitou.Game.Title;
 using Meitou.Modding;
+using Meitou.Steam;
 
 namespace Meitou.Game.Host;
 
@@ -37,10 +38,22 @@ static class Program
     }
 
     /// <summary>
+    /// The entry: the mod sync's child process, else <see cref="Run"/> and, once it ended, the relaunch it asked for (<see cref="Relaunch"/>).
+    /// </summary>
+    static int Main(string[] args)
+    {
+        // The mod sync's child (Meitou.Steam.WorkshopSubscribeProcess): only subscribes to Workshop items, no log, window or game files.
+        if (args is [WorkshopSubscribeProcess.Argument, _, _, ..]) return WorkshopSubscribeProcess.RunChild(args[1..]);
+
+        Relaunch.Remember(args);
+        return Relaunch.RunPending(Run(args));
+    }
+
+    /// <summary>
     /// Runs the game from the command line: the launcher's settings schema and hardware probe first, then the options, the install, the data check
     /// and the other one-shot modes, then the window and the game loop; returns the process's exit code (2 for bad options, 1 without an install).
     /// </summary>
-    static int Main(string[] args)
+    static int Run(string[] args)
     {
         GameConsole.AttachToParent();
         // The launcher's settings description (package-release.ps1): no log, window or game files.

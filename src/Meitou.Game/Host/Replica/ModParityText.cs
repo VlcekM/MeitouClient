@@ -1,0 +1,67 @@
+using Meitou.Data.Parity;
+using Meitou.Localisation;
+
+namespace Meitou.Game.Host.Replica;
+
+/// <summary>
+/// The player's words for a <see cref="ModParityRefusal"/> (docs/replication.md "Mod parity"): the prompt's title, the list of what differs with the code
+/// mods flagged, and the buttons.
+/// </summary>
+static class ModParityText
+{
+    /// <summary>
+    /// The most differences listed in the prompt (the log has them all).
+    /// </summary>
+    const int MaxLines = 10;
+
+    /// <summary>
+    /// The prompt's title.
+    /// </summary>
+    public static string Title => Loc.Tr("Mods differ from the server's").ToUpperInvariant();
+
+    /// <summary>
+    /// The label of the button that fetches the missing Workshop items and joins again.
+    /// </summary>
+    public static string SyncButton => Loc.Tr("Sync from Steam Workshop and join").ToUpperInvariant();
+
+    /// <summary>
+    /// The label of the button that joins again with the server's mods, when none has to be fetched.
+    /// </summary>
+    public static string SwitchButton => Loc.Tr("Use the server's mods and join").ToUpperInvariant();
+
+    /// <summary>
+    /// The prompt's text: what differs, at most <see cref="MaxLines"/> lines, and what cannot be fetched.
+    /// </summary>
+    public static string Body(ModParityRefusal refusal)
+    {
+        var lines = new List<string> { Loc.Tr("{1} runs other mods than you. To join, these must match:", refusal.Address) };
+        lines.AddRange(refusal.Differences.Take(MaxLines).Select(Line));
+        if (refusal.Differences.Count > MaxLines) lines.Add(Loc.Tr("And {1} more.", refusal.Differences.Count - MaxLines));
+
+        if (refusal.Plan.Unobtainable.Count > 0)
+        {
+            string names = string.Join(", ", refusal.Plan.Unobtainable);
+            lines.Add(Loc.Tr("Steam Workshop items are fetched through Steam only. Install these yourself: {1}", names));
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// One difference as a line of the prompt; a code mod says so.
+    /// </summary>
+    static string Line(ModParityDifference difference)
+    {
+        string mod = difference.IsCode ? Loc.Tr("{1} (code mod: it runs programs on your computer)", difference.Subject) : difference.Subject;
+        return difference.Kind switch
+        {
+            ModDifferenceKind.Engine => Loc.Tr("The server runs another version of the game ({1}, you run {2}).", difference.Server, difference.Local),
+            ModDifferenceKind.Config => Loc.Tr("{1}: the server has {2}, you have {3}", difference.Subject, difference.Server, difference.Local),
+            ModDifferenceKind.CodeEdits => Loc.Tr("Code mods changed the game data differently."),
+            ModDifferenceKind.Missing => Loc.Tr("Missing: {1}", mod),
+            ModDifferenceKind.Extra => Loc.Tr("Not on the server: {1}", mod),
+            ModDifferenceKind.Changed => Loc.Tr("Out of date: {1}", mod),
+            _ => Loc.Tr("The load order is different."),
+        };
+    }
+}

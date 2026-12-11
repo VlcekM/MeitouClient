@@ -98,7 +98,8 @@ public sealed class ReplicaLink : IDisposable
     bool _awaitingReset;
 
     /// <summary>
-    /// A link over <paramref name="connection"/> that says hello for <paramref name="playerId"/> at once.
+    /// A link over <paramref name="connection"/> that says hello for <paramref name="playerId"/> at once, with the hash of this process's mod manifest
+    /// (<see cref="Data.Parity.ModParity.Hash"/>; none before the process made it, which a server that checks mods refuses).
     /// </summary>
     public ReplicaLink(IConnection connection, string playerId, IWireRecords records, CommandWire? wire = null)
     {
@@ -107,7 +108,7 @@ public sealed class ReplicaLink : IDisposable
         _wire = wire ?? new CommandWire();
         PlayerId = playerId;
         _writer.Reset();
-        HubProtocol.WriteHello(_writer, playerId);
+        HubProtocol.WriteHello(_writer, playerId, Data.Parity.ModParity.Hash);
         _connection.TrySend(_writer.Written);
     }
 
@@ -135,6 +136,12 @@ public sealed class ReplicaLink : IDisposable
     /// The server's reason, when it refused the hello.
     /// </summary>
     public string? RejectReason { get; private set; }
+
+    /// <summary>
+    /// The server's mod manifest (<c>ModParityManifest.Encode</c>'s bytes), when it refused the hello because the client's mods are not its own; null
+    /// otherwise. It comes before the <see cref="RejectReason"/>.
+    /// </summary>
+    public byte[]? ServerManifest { get; private set; }
 
     /// <summary>
     /// Frames applied.
@@ -233,6 +240,9 @@ public sealed class ReplicaLink : IDisposable
                     return ApplyFrame(message.Memory[1..]);
                 case ServerMessage.Reply:
                     Reply();
+                    return false;
+                case ServerMessage.ModManifest:
+                    ServerManifest = HubProtocol.ReadModManifest(_reader);
                     return false;
                 default:
                     return false;

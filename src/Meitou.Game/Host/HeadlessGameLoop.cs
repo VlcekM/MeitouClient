@@ -88,7 +88,7 @@ sealed class HeadlessGameLoop(GameHost host)
         ConnectInterface();
         host.AgentChannel.InitControl();
         ConnectPlayBench();
-        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? []);
+        _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], ServerParity);
         if (_hub is not null) _clockPolicy = new ServerClockPolicy();
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
@@ -100,6 +100,11 @@ sealed class HeadlessGameLoop(GameHost host)
         ShutDown();
         return host.AgentChannel.ControlExitCode;
     }
+
+    /// <summary>
+    /// The server's mod manifest (docs/replication.md "Mod parity"), made from the game data the world was read with.
+    /// </summary>
+    Data.Parity.ModParityManifest ServerParity() => Replica.ModParityLocal.Of(host.Install, host.PopData?.Db ?? host.Scene.Database!);
 
     /// <summary>
     /// The scene, the weather, the ground and the boot; the exit code when the run ends here (the scene could not be read), else null.

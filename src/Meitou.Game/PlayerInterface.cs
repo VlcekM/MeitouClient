@@ -655,6 +655,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Prospecting.PollProspect();
         TutorialWindow.PollTutorials();
         StealthView.UpdateStealthArrows();
+        Host.Replica.ModParityPrompt.Poll(this);
     }
 
     /// <summary>

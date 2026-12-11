@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Meitou.Content;
 using Meitou.Data;
+using Meitou.Data.Parity;
 using Meitou.Data.World;
 using Meitou.Game.Host.Steamworks;
 using Meitou.Game.Rendering.Frame;
@@ -43,10 +44,19 @@ static class ReplicaStart
         db = dataPhase.LoadData();
         string playerId = game.PlayerId ?? DefaultPlayerId();
         var records = new WorldRecords(db, WorldLevelData.Load(install));
+        var mods = ModParityLocal.Of(install, db);
         connection = SteamTransports.Wanted(game) ? ConnectSteam(game, playerId, records) : ConnectTcp(host, port, playerId, records);
         if (connection is null) return 3;
 
-        if (AwaitSeat(connection) is { } exit) return exit;
+        if (AwaitSeat(connection) is { } exit)
+        {
+            if (connection.ServerManifest is null) return exit;
+
+            var refusal = ModParityRefusal.TryCreate(connection.ServerManifest, mods, game.Connect!, playerId, install);
+            connection.Dispose();
+            connection = null;
+            return refusal is null ? exit : RefusedForMods(refusal, game, world);
+        }
 
         PlaceScene(connection, world);
         Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {connection.Remote}, tick {connection.Latest!.Tick}");
@@ -98,6 +108,22 @@ static class ReplicaStart
     {
         var target = game.Join ?? (SteamTransports.Wanted(game) || IsLocal(host) ? null : JoinTarget.ForAddress(host, port));
         if (target is { } join) SteamSession.Current?.Share(join);
+    }
+
+    /// <summary>
+    /// The server refused the client's mods: logs what differs, then exits 3 without a window (<c>--no-gpu</c>), else lets the game start on its title
+    /// (null) where <see cref="ModParityPrompt"/> offers to fix it, as no server's world is shown.
+    /// </summary>
+    static int? RefusedForMods(ModParityRefusal refusal, GameOptions game, WorldOptions world)
+    {
+        refusal.Log();
+        if (world.NoGpu) return 3;
+
+        ModParityPrompt.Set(refusal);
+        (world.X, world.Z, world.Town, world.Zone) = (Title.TitleComposition.Focus.X, Title.TitleComposition.Focus.Z, null, null);
+        game.BootsToTitle = world.Screenshot is null;
+        game.Connect = null;
+        return null;
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Meitou.Game.Host.Steamworks;
+using Meitou.Data.Parity;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Replication.Hub;
@@ -37,10 +38,11 @@ sealed class ServerHubHost : IDisposable
     /// A host for a hub accepting on <paramref name="port"/> over the transport of <paramref name="options"/>, with the roster put in its player mode before
     /// the first client joins and the loose sound files of <paramref name="mods"/> named on the wire.
     /// </summary>
-    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods)
+    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModParityManifest parity)
     {
         var listener = OpenListener(options, port);
-        _hub = new ReplicationHub(listener, new HubSettings { Mode = options.PlayerMode }) { SoundAssets = new ModSoundAssets(mods) };
+        var settings = new HubSettings { Mode = options.PlayerMode, ModParity = parity };
+        _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods) };
         Console.WriteLine($"hub       listening on {_hub.Endpoint}");
         if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port);
     }
@@ -56,10 +58,11 @@ sealed class ServerHubHost : IDisposable
     }
 
     /// <summary>
-    /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>.
+    /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>. <paramref name="parity"/> makes the server's mod manifest (docs/replication.md
+    /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it.
     /// </summary>
-    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods) =>
-        options.Listen is { } port ? new ServerHubHost(options, port, mods) : null;
+    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, Func<ModParityManifest> parity) =>
+        options.Listen is { } port ? new ServerHubHost(options, port, mods, parity()) : null;
 
     /// <summary>
     /// What the hub measures.

@@ -74,6 +74,19 @@ static partial class GameConsole
     }
 
     /// <summary>
+    /// Closes log.txt, the console writing on as it was before <see cref="StartLog"/>: the game this one starts again (<see cref="Relaunch"/>) opens the
+    /// file for its own log, which Windows allows only once it is closed here.
+    /// </summary>
+    public static void CloseLog()
+    {
+        if (s_log is not { } log) return;
+
+        s_log = null;
+        Rebind();
+        log.Dispose();
+    }
+
+    /// <summary>
     /// When Windows refused one of our files, says so in a message box before the game closes: our binaries are not code-signed, and Smart App
     /// Control blocks unsigned files it has no reputation for. Anything else is left to the log.
     /// </summary>

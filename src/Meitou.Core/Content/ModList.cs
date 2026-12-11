@@ -209,9 +209,15 @@ public static class ModList
         var known = ReadKnown(install);
         var names = list.Select(e => e.Mod.Name).ToList();
         names.AddRange(known.Where(n => !names.Contains(n, StringComparer.Ordinal)).Order(StringComparer.Ordinal));
-        WriteLines(Path.Combine(install.DataDirectory, "mods.cfg"), list.Where(e => e.Enabled).Select(e => e.Mod.Name + ".mod"));
+        WriteModsCfg(Path.Combine(install.DataDirectory, "mods.cfg"), list.Where(e => e.Enabled).Select(e => e.Mod.Name));
         WriteLines(Path.Combine(install.DataDirectory, "__mods.list"), names);
     }
+
+    /// <summary>
+    /// Writes a mods.cfg file at <paramref name="path"/> that enables <paramref name="names"/> (each as <c>&lt;name&gt;.mod</c>) in that order, CRLF in
+    /// the code page names are kept in: the install's own (<see cref="Save"/>) or a session's (<c>--mods-cfg</c>).
+    /// </summary>
+    public static void WriteModsCfg(string path, IEnumerable<string> names) => WriteLines(path, names.Select(name => name + ".mod"));
 
     /// <summary>
     /// Writes <paramref name="lines"/> to <paramref name="path"/>, each ended by CRLF, in the code page names are kept in

@@ -102,6 +102,11 @@ public sealed class ReplicaConnection : IDisposable
     public string? RejectReason => _link.RejectReason;
 
     /// <summary>
+    /// The server's mod manifest (<c>ModParityManifest.Encode</c>'s bytes) when it refused the hello for this client's mods; null otherwise.
+    /// </summary>
+    public byte[]? ServerManifest => _link.ServerManifest;
+
+    /// <summary>
     /// What the welcome said (null before it).
     /// </summary>
     public Welcome? Welcome => _link.Welcome;

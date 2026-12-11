@@ -7,6 +7,66 @@ msgstr ""
 "Language: de_DE\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Syncing mods"
+msgstr "Mods werden synchronisiert"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "Steam wird gebeten, {1} Workshop-Element(e) herunterzuladen. Das Spiel startet neu und tritt bei, sobald sie installiert sind."
+
+msgid "Could not sync: {1}"
+msgstr "Synchronisierung nicht möglich: {1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "Nach dem Download sind dies nicht die Kopien des Servers: {1}"
+
+msgid "Mods differ from the server's"
+msgstr "Mods weichen vom Server ab"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "Über den Steam Workshop synchronisieren und beitreten"
+
+msgid "Use the server's mods and join"
+msgstr "Mods des Servers verwenden und beitreten"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1} verwendet andere Mods als du. Zum Beitreten müssen diese übereinstimmen:"
+
+msgid "And {1} more."
+msgstr "Und {1} weitere."
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Steam-Workshop-Elemente werden nur über Steam geladen. Installiere diese selbst: {1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1} (Code-Mod: führt Programme auf deinem Computer aus)"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "Der Server läuft mit einer anderen Spielversion ({1}, du hast {2})."
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}: Der Server hat {2}, du hast {3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "Code-Mods haben die Spieldaten anders verändert."
+
+msgid "Missing: {1}"
+msgstr "Fehlt: {1}"
+
+msgid "Not on the server: {1}"
+msgstr "Nicht auf dem Server: {1}"
+
+msgid "Out of date: {1}"
+msgstr "Veraltet: {1}"
+
+msgid "The load order is different."
+msgstr "Die Ladereihenfolge ist anders."
+
+msgid "Steam's library was not found: {1}"
+msgstr "Die Steam-Bibliothek wurde nicht gefunden: {1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "Steam lädt die Elemente noch herunter. Versuche es gleich noch einmal."
+
 msgid " (Vulkan loader missing)"
 msgstr " (Vulkan-Loader fehlt)"
 

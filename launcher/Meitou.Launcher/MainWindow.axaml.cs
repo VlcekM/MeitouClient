@@ -1395,14 +1395,14 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Has Steam subscribe the account to <paramref name="ports"/> (<see cref="WorkshopSubscribeRunner"/>), says how it went and lists the
+    /// Has Steam subscribe the account to <paramref name="ports"/> (<see cref="WorkshopSubscribeProcess"/>), says how it went and lists the
     /// mods again; for the ports Steam did not subscribe to, with the reasons, it offers their workshop pages instead.
     /// </summary>
     async Task SubscribeToPorts(string library, IReadOnlyList<EndorsedPort> ports)
     {
         _subscribing = true;
         Status(Tr("Asking Steam to subscribe..."));
-        var result = await WorkshopSubscribeRunner.RunAsync(library, [.. ports.Select(p => p.PortWorkshopId)]);
+        var result = await WorkshopSubscribeProcess.RunAsync(library, [.. ports.Select(p => p.PortWorkshopId)]);
         _subscribing = false;
         KeepSubscribed(result);
 

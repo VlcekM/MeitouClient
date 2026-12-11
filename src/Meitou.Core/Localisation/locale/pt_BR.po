@@ -6,6 +6,66 @@ msgstr ""
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
+msgid "Syncing mods"
+msgstr "Sincronizando mods"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "Pedindo ao Steam que baixe {1} item(ns) da Oficina. O jogo reinicia para entrar assim que estiverem instalados."
+
+msgid "Could not sync: {1}"
+msgstr "Não foi possível sincronizar: {1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "Após o download, estas não são as cópias do servidor: {1}"
+
+msgid "Mods differ from the server's"
+msgstr "Os mods diferem dos do servidor"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "Sincronizar pela Oficina Steam e entrar"
+
+msgid "Use the server's mods and join"
+msgstr "Usar os mods do servidor e entrar"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1} usa mods diferentes dos seus. Para entrar, eles precisam ser iguais:"
+
+msgid "And {1} more."
+msgstr "E mais {1}."
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Itens da Oficina Steam são baixados apenas pelo Steam. Instale estes por conta própria: {1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1} (mod de código: executa programas no seu computador)"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "O servidor usa outra versão do jogo ({1}; você usa {2})."
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}: o servidor tem {2}, você tem {3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "Mods de código alteraram os dados do jogo de forma diferente."
+
+msgid "Missing: {1}"
+msgstr "Faltando: {1}"
+
+msgid "Not on the server: {1}"
+msgstr "Não está no servidor: {1}"
+
+msgid "Out of date: {1}"
+msgstr "Desatualizado: {1}"
+
+msgid "The load order is different."
+msgstr "A ordem de carregamento é diferente."
+
+msgid "Steam's library was not found: {1}"
+msgstr "A biblioteca do Steam não foi encontrada: {1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "O Steam ainda está baixando os itens. Tente novamente em instantes."
+
 msgid "Minimise"
 msgstr "Minimizar"
 

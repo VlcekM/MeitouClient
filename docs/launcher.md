@@ -486,8 +486,8 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
   DLL exports `SteamAPI_Init`, `SteamClient`, `SteamAPI_GetHSteamUser`/`Pipe`, `SteamAPI_ISteamClient_GetISteamUGC`/`Utils`,
   `SteamAPI_ISteamUGC_SubscribeItem`/`GetItemState`/`DownloadItem` and `SteamAPI_ISteamUtils_IsAPICallCompleted`/`GetAPICallResult`.
   A current library's accessors (`SteamAPI_SteamUGC_v0NN`, `SteamAPI_SteamUtils_v0NN`) are found by trying the version numbers.
-- It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeChild`,
-  `WorkshopSubscribeRunner`), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher
+- It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeProcess` in `Meitou.Core/Steam`, shared with
+  the game's mod sync), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher
   ends it after 4 minutes. Steam is not started.
 - Per item: one already subscribed is left; else `SubscribeItem`, then up to 20 s for its call result
   (`RemoteStorageSubscribePublishedFileResult_t`, callback 1313: an `EResult`, then the id; 16 bytes on Windows, 12 elsewhere). The item

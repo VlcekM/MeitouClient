@@ -1,3 +1,4 @@
+using Meitou.Data.Parity;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -57,4 +58,10 @@ public sealed record HubSettings
     /// The mode the roster is put in before the first remote seat joins (null: left as it is). Applied only while the host holds the only seat.
     /// </summary>
     public PlayerMode? Mode { get; init; }
+
+    /// <summary>
+    /// The mods this server runs (docs/replication.md "Mod parity"): a hello whose mod manifest hash is not this one's is refused with the manifest, so
+    /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
+    /// </summary>
+    public ModParityManifest? ModParity { get; init; }
 }

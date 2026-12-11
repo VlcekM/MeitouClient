@@ -83,6 +83,12 @@ public enum ServerMessage : byte
     /// The answer to a <see cref="ClientMessage.Query"/>: its request id, its kind and the answer's fields.
     /// </summary>
     Reply = 4,
+
+    /// <summary>
+    /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
+    /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
+    /// </summary>
+    ModManifest = 16,
 }
 
 /// <summary>
@@ -116,15 +122,28 @@ public static class HubProtocol
     const uint HelloMagic = 0x4248524D;
 
     /// <summary>
-    /// Writes a hello for <paramref name="playerId"/>.
+    /// The longest manifest a client reads from a refusal (bytes).
     /// </summary>
-    public static void WriteHello(WireWriter writer, string playerId)
+    public const int MaxManifestBytes = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// Writes a hello for <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it).
+    /// </summary>
+    public static void WriteHello(WireWriter writer, string playerId) => WriteHello(writer, playerId, null);
+
+    /// <summary>
+    /// Writes a hello for <paramref name="playerId"/>; <paramref name="modsHash"/> is the client's mod manifest hash (<c>ModParityManifest.Hash</c>),
+    /// the hello's last field, left out when null. A server that checks mod parity (<see cref="Hub.HubSettings.ModParity"/>) lets a hello in only
+    /// when it equals its own.
+    /// </summary>
+    public static void WriteHello(WireWriter writer, string playerId, string? modsHash)
     {
         writer.WriteByte((byte)ClientMessage.Hello);
         writer.WriteFixed32(HelloMagic);
         writer.WriteVarUInt(Version);
         writer.WriteString(CommandWire.SchemaHash);
         writer.WriteString(playerId);
+        if (modsHash is not null) writer.WriteString(modsHash);
     }
 
     /// <summary>
@@ -137,6 +156,11 @@ public static class HubProtocol
         int version = (int)reader.ReadVarUInt();
         return (version, reader.ReadString(), reader.ReadString());
     }
+
+    /// <summary>
+    /// Reads what follows a hello's player id (<see cref="ReadHello"/> read up to it): the client's mod manifest hash; null when the hello has none.
+    /// </summary>
+    public static string? ReadHelloModsHash(WireReader reader) => reader.IsAtEnd ? null : reader.ReadString();
 
     /// <summary>
     /// Writes a command message for <paramref name="command"/>.
@@ -216,6 +240,27 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.Reject);
         writer.WriteString(reason);
+    }
+
+    /// <summary>
+    /// Writes the server's mod manifest (<paramref name="manifest"/>, <c>ModParityManifest.Encode</c>'s bytes) for a client it refused.
+    /// </summary>
+    public static void WriteModManifest(WireWriter writer, ReadOnlySpan<byte> manifest)
+    {
+        writer.WriteByte((byte)ServerMessage.ModManifest);
+        writer.WriteVarUInt((uint)manifest.Length);
+        writer.WriteBytes(manifest);
+    }
+
+    /// <summary>
+    /// Reads a mod manifest message (the kind byte already taken): its bytes, for <c>ModParityManifest.TryDecode</c>.
+    /// </summary>
+    public static byte[] ReadModManifest(WireReader reader)
+    {
+        uint length = (uint)reader.ReadVarUInt();
+        if (length > MaxManifestBytes) throw new WireException("The mod manifest is too large.");
+
+        return reader.ReadBytes((int)length).ToArray();
     }
 
     /// <summary>

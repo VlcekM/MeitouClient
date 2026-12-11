@@ -7,6 +7,66 @@ msgstr ""
 "Language: ja_JP\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Syncing mods"
+msgstr "Modを同期中"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "Steamに{1}個のワークショップアイテムのダウンロードを依頼しています。インストールが終わると、ゲームは再起動して参加します。"
+
+msgid "Could not sync: {1}"
+msgstr "同期できませんでした: {1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "ダウンロード後も、これらはサーバーのコピーと一致しません: {1}"
+
+msgid "Mods differ from the server's"
+msgstr "Modがサーバーと異なります"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "Steamワークショップから同期して参加"
+
+msgid "Use the server's mods and join"
+msgstr "サーバーのModを使って参加"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1} はあなたと異なるModで動作しています。参加するには次を一致させてください:"
+
+msgid "And {1} more."
+msgstr "ほか{1}件。"
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Steamワークショップのアイテムは、Steam経由でのみ取得されます。次は自分でインストールしてください: {1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1}(コードMod: お使いのコンピューター上でプログラムを実行します)"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "サーバーは別のバージョンのゲームで動作しています({1}、あなたは{2})。"
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}: サーバーは{2}、あなたは{3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "コードModによるゲームデータの変更が異なります。"
+
+msgid "Missing: {1}"
+msgstr "不足: {1}"
+
+msgid "Not on the server: {1}"
+msgstr "サーバーにありません: {1}"
+
+msgid "Out of date: {1}"
+msgstr "古い: {1}"
+
+msgid "The load order is different."
+msgstr "読み込み順が異なります。"
+
+msgid "Steam's library was not found: {1}"
+msgstr "Steamのライブラリが見つかりません: {1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "Steamはまだアイテムをダウンロード中です。しばらくしてからもう一度お試しください。"
+
 msgid " (Vulkan loader missing)"
 msgstr " （Vulkan ローダーがありません）"
 

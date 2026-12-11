@@ -200,15 +200,18 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// The hello: the protocol and the commands' schema must match, the player id must be one; then the client is joining.
+    /// The hello: the protocol and the commands' schema must match, the player id must be one, and where the hub checks mods the client's manifest
+    /// hash must be the server's; then the client is joining.
     /// </summary>
     void Hello(HubClient client)
     {
         var (version, schema, playerId) = HubProtocol.ReadHello(_reader);
+        string? modsHash = HubProtocol.ReadHelloModsHash(_reader);
         if (client.Phase != ClientPhase.AwaitHello) client.BadMessages++;
         else if (version != HubProtocol.Version) replies.Reject(client, $"protocol {version} is not {HubProtocol.Version}");
         else if (schema != CommandWire.SchemaHash) replies.Reject(client, "the client's commands are not the server's (another game version)");
         else if (!HubProtocol.IsPlayerId(playerId)) replies.Reject(client, "no valid player id");
+        else if (settings.ModParity is { } parity && modsHash != parity.Hash) replies.RejectMods(client, parity);
         else
         {
             client.PlayerId = playerId;

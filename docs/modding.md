@@ -101,6 +101,16 @@ A workshop DLL is arbitrary code running as the user, as with RE_Kenshi. No sand
 is the consent, as in RimWorld: the game loads every enabled code mod's code, with no allow list or question. An older game's
 `trustedCodeMods` in `meitou.user.json` is no longer read.
 
+## What servers check
+
+A `--server --listen` server and its clients must run the same mods: each side hashes its load order into a manifest, and a hello whose hash is not
+the server's is refused with the server's manifest, so the client can show what differs ([replication](replication.md#mod-parity)). What counts, per mod:
+its `.mod` file, the `leveldata` folder, `.xml` collision files, every `*.lua` script and, for a code mod, its `meitou.json` and root-level DLLs
+(`.so`, `.dylib`), each by SHA-256 of the bytes; plus the load order, the game's build, the settings the replica's own data depends on and the
+fingerprints of what the code mods' data phases changed. A code mod is therefore the same code on both sides, not merely the same name. The client
+only ever fetches Workshop items by id through Steam, and a mod's code runs only after its files were checked against the server's digests; a server
+never makes a client download or run a DLL. A mod that wants to differ between server and client must not change the simulation's data or code.
+
 ## Loading
 
 - One non-collectible `AssemblyLoadContext` per mod (`ModLoadContext`), loaded once at startup; no unload or hot reload.

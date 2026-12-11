@@ -30,9 +30,11 @@ static class BotMode
             return 2;
         }
 
-        var records = new DatabaseRecords(GameDatabase.Load(LoadOrder.FromInstall(install)));
+        // Read as the server does (the code mods' data phase included), so the bots' mod manifest is the server's.
+        var db = new Modding.ModDataPhase(install).LoadData();
+        Replica.ModParityLocal.Of(install, db);
         using var swarm = new BotSwarm(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
-        if (!Connect(swarm, options, host, port, records)) return 3;
+        if (!Connect(swarm, options, host, port, new DatabaseRecords(db))) return 3;
 
         using var cancel = new CancellationTokenSource();
         using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Stop(context, cancel));

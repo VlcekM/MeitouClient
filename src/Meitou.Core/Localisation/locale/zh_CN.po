@@ -11,6 +11,66 @@ msgstr ""
 msgid "Frames per second while vertical sync is off."
 msgstr "关闭垂直同步时的每秒帧数。"
 
+msgid "Syncing mods"
+msgstr "正在同步模组"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "正在请求 Steam 下载 {1} 个创意工坊物品。安装完成后游戏将重新启动并加入。"
+
+msgid "Could not sync: {1}"
+msgstr "无法同步：{1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "下载后，以下模组与服务器的副本不一致：{1}"
+
+msgid "Mods differ from the server's"
+msgstr "模组与服务器不一致"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "从 Steam 创意工坊同步并加入"
+
+msgid "Use the server's mods and join"
+msgstr "使用服务器的模组并加入"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1} 使用的模组与你的不同。要加入，以下内容必须一致："
+
+msgid "And {1} more."
+msgstr "另有 {1} 项。"
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Steam 创意工坊物品只通过 Steam 获取。请自行安装这些模组：{1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1}（代码模组：会在你的电脑上运行程序）"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "服务器运行的游戏版本不同（{1}，你的是 {2}）。"
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}：服务器为 {2}，你为 {3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "代码模组对游戏数据的修改不同。"
+
+msgid "Missing: {1}"
+msgstr "缺少：{1}"
+
+msgid "Not on the server: {1}"
+msgstr "服务器上没有：{1}"
+
+msgid "Out of date: {1}"
+msgstr "已过期：{1}"
+
+msgid "The load order is different."
+msgstr "加载顺序不同。"
+
+msgid "Steam's library was not found: {1}"
+msgstr "未找到 Steam 库：{1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "Steam 仍在下载这些物品。请稍后再试。"
+
 msgid "Minimise"
 msgstr "最小化"
 
