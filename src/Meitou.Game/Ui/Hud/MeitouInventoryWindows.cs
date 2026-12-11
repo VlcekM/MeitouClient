@@ -91,6 +91,7 @@ internal sealed class MeitouInventoryWindows
 
         // Track drawn parchment card bounds (such as datapanel summary / money box) so text inside them uses crisp dark ink.
         var paperRects = new List<UiRect>(4);
+        var progressBars = CollectProgressBars(controls);
         var painter = player.UiPainter;
         bool mouseDown = canvas.Input.LeftDown;
 
@@ -98,6 +99,7 @@ internal sealed class MeitouInventoryWindows
         {
             var c = controls[i];
             if (c.Type == "Window" || IsWindowChrome(c)) continue;
+            if (progressBars is not null && IsProgressBarPart(c, progressBars)) continue;
             if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
 
             // Clip to the control's clip rect when set
@@ -137,6 +139,10 @@ internal sealed class MeitouInventoryWindows
             else if (c.Name.EndsWith("-charge", StringComparison.Ordinal))
             {
                 canvas.Renderer.Rect(c.Bounds, canvas.Tokens.Good, 1f);
+            }
+            else if (c.Type == "ProgressBar" && progressBars is not null && progressBars.TryGetValue(c.Name, out float fraction))
+            {
+                canvas.ProgressBar(KitMotion.Id(0x4100u, i), c.Bounds, fraction, smooth: false);
             }
             else if (IsProgressBar(c))
             {
@@ -330,23 +336,95 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
-    /// Draws a progress or life bar widget (used on crafting/production building windows).
+    /// Draws a standalone progress or life bar widget (used on crafting/production building windows).
     /// </summary>
     static void DrawProgressBarControl(KitCanvas canvas, UiControl c, float s)
     {
         var atlas = canvas.Renderer.Atlas;
+        float rad = canvas.Tokens.RadiusBar * s;
+
         if (c.Skin.Contains("Empty", StringComparison.OrdinalIgnoreCase))
         {
-            canvas.Well(c.Bounds, 2f);
+            if (atlas.HasAtlas && atlas.ProgressEmpty.Valid)
+                canvas.Renderer.Sprite(atlas.ProgressEmpty, c.Bounds, Vector4.One, rad, canvas.Tokens.Main with { W = 0.16f }, 1f);
+            else
+                canvas.Well(c.Bounds, 2f);
+        }
+        else if (c.Skin.Equals("Kenshi_ProgressBarSkin", StringComparison.OrdinalIgnoreCase)
+            || c.Skin.Contains("Frame", StringComparison.OrdinalIgnoreCase))
+        {
+            canvas.Renderer.Rect(c.Bounds, Vector4.Zero, rad, canvas.Tokens.Main with { W = 0.20f }, 1f);
+        }
+        else if (c.Skin.Contains("ProgressBar", StringComparison.Ordinal) && atlas.HasAtlas && atlas.ProgressFilled.Valid)
+        {
+            canvas.Renderer.Sprite(atlas.ProgressFilled, c.Bounds, Vector4.One, rad);
         }
         else if (atlas.HasAtlas && atlas.BarLife.Valid)
         {
-            canvas.Renderer.Sprite(atlas.BarLife, c.Bounds, Vector4.One, 1.5f * s);
+            canvas.Renderer.Sprite(atlas.BarLife, c.Bounds, Vector4.One, rad);
         }
         else
         {
-            canvas.Renderer.Rect(c.Bounds, canvas.Tokens.Good, 1.5f * s);
+            canvas.Renderer.Rect(c.Bounds, canvas.Tokens.Good, rad);
         }
+    }
+
+    /// <summary>
+    /// Collects the fill fraction (<c>0..1</c>) of every template-backed MyGUI <c>ProgressBar</c> in <paramref name="controls"/> from its
+    /// <c>TrackPlace</c> and <c>@track</c> controls; returns <see langword="null"/> when none are present.
+    /// </summary>
+    static Dictionary<string, float>? CollectProgressBars(IReadOnlyList<UiControl> controls)
+    {
+        Dictionary<string, float>? bars = null;
+
+        for (int i = 0; i < controls.Count; i++)
+        {
+            var c = controls[i];
+            if (c.Type != "ProgressBar" || string.IsNullOrEmpty(c.Name)) continue;
+
+            UiControl? place = null;
+            UiControl? fill = null;
+            string trackName = c.Name + "@track";
+
+            for (int j = i + 1; j < controls.Count; j++)
+            {
+                var child = controls[j];
+                if (child.Properties.GetValueOrDefault("TemplateOwner") == c.Name
+                    && child.Properties.GetValueOrDefault("TemplatePart") == "TrackPlace")
+                {
+                    place = child;
+                }
+                else if (child.Name == trackName)
+                {
+                    fill = child;
+                }
+            }
+
+            if (place is null) continue;
+
+            float fraction = place.Bounds.Width > 0.5f && fill is not null
+                ? Math.Clamp(fill.Bounds.Width / place.Bounds.Width, 0f, 1f)
+                : 0f;
+            bars ??= new Dictionary<string, float>(StringComparer.Ordinal);
+            bars[c.Name] = fraction;
+        }
+
+        return bars;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is a template child (<c>TrackPlace</c>, frame overlay) or <c>@track</c> fill of a <c>ProgressBar</c>
+    /// already rendered by <see cref="KitCanvas.ProgressBar"/>.
+    /// </summary>
+    static bool IsProgressBarPart(UiControl c, Dictionary<string, float> progressBars)
+    {
+        if (c.Name.EndsWith("@track", StringComparison.Ordinal) && progressBars.ContainsKey(c.Name[..^6]))
+            return true;
+
+        if (c.Type != "TextBox" && c.Properties.TryGetValue("TemplateOwner", out string? owner) && progressBars.ContainsKey(owner))
+            return true;
+
+        return false;
     }
 
     /// <summary>
