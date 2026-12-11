@@ -8012,3 +8012,9 @@ msgstr "Все играют за одну фракцию; игра идёт с �
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "Выгнать {1}? Игрок не сможет вернуться 10 минут."
+
+msgid "{1} joined the game."
+msgstr "{1} присоединился к игре."
+
+msgid "{1} left the game."
+msgstr "{1} покинул игру."

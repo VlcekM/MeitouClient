@@ -79,15 +79,15 @@ static class ClanMembership
             return;
         }
 
-        string shown = typed.Length > 0 ? typed : FreeName(world, data, SeatName(seat));
+        string shown = typed.Length > 0 ? typed : FreeName(world, data, seat.Name);
         if (Clans.Add(world, data, FreeId(world, data, seat), shown) is not { } clan) return;
 
         var from = seat.Faction;
         var squad = Clans.Settle(world, data, from, clan, shown, movers);
         Release(world, seat);
         Move(world, seat, clan, movers, squad);
-        world.Post(clan, Loc.Tr("{1} founded the clan {2}.", SeatName(seat), shown));
-        world.Post(from, Loc.Tr("{1} left to found the clan {2}.", SeatName(seat), shown));
+        world.Post(clan, Loc.Tr("{1} founded the clan {2}.", seat.Name, shown));
+        world.Post(from, Loc.Tr("{1} left to found the clan {2}.", seat.Name, shown));
     }
 
     /// <summary>
@@ -170,14 +170,14 @@ static class ClanMembership
         }
         if (target.Faction == seat.Faction || target.Id == 0)
         {
-            world.Post(invite, Loc.Tr("{1} cannot join your faction.", SeatName(target)));
+            world.Post(invite, Loc.Tr("{1} cannot join your faction.", target.Name));
             return;
         }
 
         long expires = world.Tick + (long)(ClanInvites.LifeSeconds / world.Settings.TickSeconds);
         players.Invites.Add(new ClanInvite(seat.Id, target.Id, seat.Faction.Index, expires));
-        world.Post(seat.Faction, Loc.Tr("Invited {1} to play {2}.", SeatName(target), FactionLabel(data, seat.Faction)));
-        world.Post(target.Faction, Loc.Tr("{1} invited you to play {2}.", SeatName(seat), FactionLabel(data, seat.Faction)));
+        world.Post(seat.Faction, Loc.Tr("Invited {1} to play {2}.", target.Name, FactionLabel(data, seat.Faction)));
+        world.Post(target.Faction, Loc.Tr("{1} invited you to play {2}.", seat.Name, FactionLabel(data, seat.Faction)));
     }
 
     /// <summary>
@@ -206,7 +206,7 @@ static class ClanMembership
         }
 
         Join(world, data, seat, target, accept);
-        world.Post(target, Loc.Tr("{1} joined {2}.", SeatName(seat), FactionLabel(data, target)));
+        world.Post(target, Loc.Tr("{1} joined {2}.", seat.Name, FactionLabel(data, target)));
     }
 
     /// <summary>
@@ -315,11 +315,6 @@ static class ClanMembership
         seat.Selection.AddRange(movers);
         seat.Squad = squad.Id;
     }
-
-    /// <summary>
-    /// How <paramref name="seat"/> is named in a message: its player's id, else its number.
-    /// </summary>
-    static string SeatName(PlayerSeat seat) => seat.PlayerId ?? Loc.Tr("Player {1}", seat.Id);
 
     /// <summary>
     /// The name of <paramref name="faction"/>: its players' rename, else its record's.

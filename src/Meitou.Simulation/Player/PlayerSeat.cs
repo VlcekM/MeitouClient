@@ -32,6 +32,16 @@ public sealed class PlayerSeat
     public string? PlayerId { get; internal set; }
 
     /// <summary>
+    /// How the seat is named to players (<see cref="NameOf"/>).
+    /// </summary>
+    public string Name => NameOf(PlayerId, Id);
+
+    /// <summary>
+    /// How a seat is named to players, in messages, name tags and lists: its player's id, else "Player" and its number.
+    /// </summary>
+    public static string NameOf(string? playerId, int seat) => playerId ?? Loc.Tr("Player {1}", seat);
+
+    /// <summary>
     /// Whether nobody holds the seat: on a server the replication hub sets it while no connection plays the seat (a client left; it is cleared when
     /// one takes the seat again), and a faction whose seats are all away sleeps as one with no seat does (<see cref="PlayerRoster.PresentSeatsOf"/>,
     /// docs/simulation.md "Server scaling"). Set by the network layer, any thread; not hashed and not saved. A seat starts present.

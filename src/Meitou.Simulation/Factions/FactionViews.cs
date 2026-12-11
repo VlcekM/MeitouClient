@@ -20,6 +20,20 @@ public readonly record struct HumanFactionView(int Index, string Id, string? Nam
 public readonly record struct SeatListing(int Seat, int Faction, string? PlayerId, bool Away);
 
 /// <summary>
+/// A present seat of the viewer's faction and the characters it selects (<see cref="WorldSnapshot.SeatSelections"/>).
+/// </summary>
+/// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
+/// <param name="PlayerId">The id of the player the seat was given to (null: the host's seat, or a join that gave none).</param>
+/// <param name="Selected">The characters it selects, in the order selected (<see cref="Player.PlayerSeat.Selection"/>).</param>
+public readonly record struct SeatSelection(int Seat, string? PlayerId, IReadOnlyList<CharacterId> Selected)
+{
+    /// <summary>
+    /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
+    /// </summary>
+    public string Name => Player.PlayerSeat.NameOf(PlayerId, Seat);
+}
+
+/// <summary>
 /// A treaty between two factions (<see cref="WorldSnapshot.Treaties"/>, <see cref="Meitou.Data.Gameplay.FactionRelations.Treaties"/>).
 /// </summary>
 /// <param name="First">The lower faction index of the pair.</param>

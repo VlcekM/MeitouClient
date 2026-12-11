@@ -8009,3 +8009,9 @@ msgstr "Tutti giocano un'unica fazione; il gioco va alla velocità più lenta sc
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "Espellere {1}? Non potrà rientrare per 10 minuti."
+
+msgid "{1} joined the game."
+msgstr "{1} è entrato nella partita."
+
+msgid "{1} left the game."
+msgstr "{1} ha lasciato la partita."

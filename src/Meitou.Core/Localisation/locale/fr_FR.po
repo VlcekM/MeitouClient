@@ -8009,3 +8009,9 @@ msgstr "Tout le monde joue la même faction ; la partie tourne à la vitesse la 
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "Expulser {1} ? Impossible de revenir pendant 10 minutes."
+
+msgid "{1} joined the game."
+msgstr "{1} a rejoint la partie."
+
+msgid "{1} left the game."
+msgstr "{1} a quitté la partie."

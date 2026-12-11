@@ -8827,3 +8827,9 @@ msgstr "所有人共同操控一个派系；游戏以任何人所选的最慢速
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "要踢出 {1} 吗？10 分钟内无法重新加入。"
+
+msgid "{1} joined the game."
+msgstr "{1}加入了游戏。"
+
+msgid "{1} left the game."
+msgstr "{1}离开了游戏。"

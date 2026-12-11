@@ -499,7 +499,30 @@ public sealed partial class World
             FactionFormation = SquadAiKeys.FormationOf(this, faction.Index, population?.Factions),
             Prospected = Prospected is { } report && report.Faction == faction.Index ? report : null,
             TutorialFacts = PublishTutorialFacts(faction, population),
+            SeatSelections = SeatSelectionsOf(faction),
         };
+    }
+
+    /// <summary>
+    /// The present seats playing <paramref name="faction"/> that select characters, each with a copy of its selection (<b>engine</b>, multiplayer:
+    /// the name tags name who selects a character). None in a game of one seat; never a server's seat 0, which no client plays but which keeps the
+    /// loaded save's selection.
+    /// </summary>
+    IReadOnlyList<SeatSelection> SeatSelectionsOf(PlayerFaction faction)
+    {
+        if (Players.Seats.Count < 2) return [];
+
+        List<SeatSelection>? selections = null;
+        foreach (var seat in Players.Seats)
+        {
+            if (seat.Faction != faction || seat.Away || seat.Selection.Count == 0) continue;
+            if (seat.Id == 0 && Settings.Server is not null) continue;
+
+            selections ??= [];
+            selections.Add(new SeatSelection(seat.Id, seat.PlayerId, [.. seat.Selection]));
+        }
+
+        return selections is null ? [] : selections;
     }
 
     /// <summary>

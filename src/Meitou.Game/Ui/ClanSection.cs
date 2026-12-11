@@ -177,13 +177,13 @@ sealed class ClanSection(PlayerInterface player)
     /// <summary>
     /// How a seat is named: its player's id, else its number.
     /// </summary>
-    static string PlayerLabel(SeatListing seat) => seat.PlayerId ?? Loc.Tr("Player {1}", seat.Seat);
+    static string PlayerLabel(SeatListing seat) => PlayerSeat.NameOf(seat.PlayerId, seat.Seat);
 
     /// <summary>
     /// <see cref="PlayerLabel"/> of seat <paramref name="seat"/> in <paramref name="snapshot"/>.
     /// </summary>
     static string SeatLabel(WorldSnapshot snapshot, int seat) =>
-        snapshot.Players.FirstOrDefault(p => p.Seat == seat) is { } found ? PlayerLabel(found) : Loc.Tr("Player {1}", seat);
+        snapshot.Players.FirstOrDefault(p => p.Seat == seat) is { } found ? PlayerLabel(found) : PlayerSeat.NameOf(null, seat);
 
     #endregion
 

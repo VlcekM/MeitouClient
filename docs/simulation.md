@@ -1153,6 +1153,8 @@ found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`)
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Meitou UI's
 Faction tab draws the same lines in `OverviewClanSection`. Name tags and the always-shown task bars are the viewer's characters'
 (`PlayerInterface.IsViewers`, the snapshot's `PlayerFaction.Includes`): another clan's characters get no name tag and their task bar only while drawn, as an NPC's.
+Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.AddSelectors`;
+**Engine**); the tag is lifted by that line, and a carried character's also by its carrier's.
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
 (the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
 the previous game's clans, then restores the saved game's (`ClanSave`, below). The original's files never name a clan (the factions met are written for

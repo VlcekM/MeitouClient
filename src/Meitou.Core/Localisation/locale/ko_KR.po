@@ -8006,3 +8006,9 @@ msgstr "모두가 한 세력을 함께 플레이합니다. 게임은 누군가 �
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "{1}을(를) 추방할까요? 10분 동안 다시 참가할 수 없습니다."
+
+msgid "{1} joined the game."
+msgstr "{1}이(가) 게임에 참가했습니다."
+
+msgid "{1} left the game."
+msgstr "{1}이(가) 게임을 떠났습니다."

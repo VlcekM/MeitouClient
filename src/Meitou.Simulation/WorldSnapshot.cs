@@ -1798,6 +1798,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public Production.ProspectReport? Prospected { get; init; }
+    /// <summary>
+    /// The present seats playing the faction that have characters selected, and whom (<see cref="Factions.SeatSelection"/>): the name tags name the
+    /// players who select a character. Empty in a game of one seat; the same empty list while none does.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public IReadOnlyList<Factions.SeatSelection> SeatSelections { get; init; } = [];
 
     /// <summary>
     /// The verb facts of <paramref name="target"/> when it is the character the viewer points at (<see cref="PointedVerbs"/>); null otherwise.
@@ -1837,6 +1843,7 @@ public sealed record WorldSnapshot(
             FactionFormation = faction.FactionFormation,
             Prospected = faction.Prospected,
             TutorialFacts = faction.TutorialFacts,
+            SeatSelections = faction.SeatSelections,
             Viewer = seat.Viewer,
             ArrivalResult = seat.ArrivalResult,
             PointedVerbs = seat.PointedVerbs,

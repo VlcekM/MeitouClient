@@ -51,7 +51,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// Drops the clients whose connection closed, stalled or has been quiet too long. Their seats stay, away and
     /// looking nowhere (<see cref="LeaveSeat"/>).
     /// </summary>
-    public void Cull(List<HubClient> clients)
+    public void Cull(World world, List<HubClient> clients)
     {
         foreach (var client in clients.ToList())
         {
@@ -63,20 +63,22 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
 
             clients.Remove(client);
             connection.Dispose();
-            LeaveSeat(client, clients);
+            LeaveSeat(world, client, clients);
         }
     }
 
     /// <summary>
     /// The seat of a client that is gone is marked <see cref="Player.PlayerSeat.Away"/> and stops looking anywhere (so the simulation no longer keeps
-    /// what is round its view at full rate and its faction can fall asleep), unless another connection holds the seat now.
+    /// what is round its view at full rate and its faction can fall asleep), unless another connection holds the seat now. The players are told it
+    /// left when they were told it joined.
     /// </summary>
-    static void LeaveSeat(HubClient client, List<HubClient> rest)
+    static void LeaveSeat(World world, HubClient client, List<HubClient> rest)
     {
         if (client.Seat is not { } seat || rest.Any(c => c.Seat == seat)) return;
 
         seat.ViewPosition = null;
         seat.Away = true;
+        if (client.Announced) SeatAnnouncer.Left(world, seat);
     }
 
     /// <summary>

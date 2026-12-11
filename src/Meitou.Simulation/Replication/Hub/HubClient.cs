@@ -113,6 +113,12 @@ sealed class HubClient(IConnection connection)
     public bool JoinRequested { get; set; }
 
     /// <summary>
+    /// Whether the players were told this connection's player joined, or it took a seat another connection held (<see cref="SeatAnnouncer"/>): what
+    /// makes its leaving told. Kept through a load, so a load does not announce everyone again.
+    /// </summary>
+    public bool Announced { get; set; }
+
+    /// <summary>
     /// Messages that could not be read or were out of order.
     /// </summary>
     public int BadMessages { get; set; }

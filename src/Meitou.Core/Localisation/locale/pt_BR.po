@@ -8433,3 +8433,9 @@ msgstr "Todos jogam uma única facção; o jogo roda na velocidade mais lenta es
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "Expulsar {1}? Não poderá voltar por 10 minutos."
+
+msgid "{1} joined the game."
+msgstr "{1} entrou no jogo."
+
+msgid "{1} left the game."
+msgstr "{1} saiu do jogo."

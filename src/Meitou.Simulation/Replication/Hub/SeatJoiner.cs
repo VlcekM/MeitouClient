@@ -77,12 +77,20 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Gives <paramref name="client"/> <paramref name="seat"/>: any other connection holding it is closed, the client is welcomed and its view starts at
-    /// its characters.
+    /// Gives <paramref name="client"/> <paramref name="seat"/>: any other connection holding it is closed, the players are told it joined unless it took
+    /// the seat over or was told before a load (<see cref="SeatAnnouncer"/>), the client is welcomed and its view starts at its characters.
     /// </summary>
     void Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendTicks)
     {
-        foreach (var other in clients.Where(c => c != client && c.Seat == seat)) other.Connection.Close("replaced by a new connection");
+        bool held = false;
+        foreach (var other in clients.Where(c => c != client && c.Seat == seat))
+        {
+            other.Connection.Close("replaced by a new connection");
+            held = true;
+        }
+
+        if (!held && !client.Announced) SeatAnnouncer.Joined(world, seat);
+        client.Announced = true;
 
         seat.Away = false;
         client.Seat = seat;
