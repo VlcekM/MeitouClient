@@ -736,13 +736,15 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
-    /// The hit path of <c>AI::underMeleeAttack</c> (a landed blow, <c>FUN_1404394f0</c>; a bolt, <c>FUN_140999d50</c>): an NPC hit with its fight
-    /// off, not getting up, asks the original's replan (vfunc 3, <see cref="Ai.AiMind.AskReplan"/>): its AI chooses afresh at the next tick, where its
-    /// Self preservation weighs the attacker the hit made a threat (<see cref="AggroSystem.Force"/>). Serial phases.
+    /// The hit path of <c>AI::underMeleeAttack</c> (a landed blow, <c>FUN_1404394f0</c>, testing <c>isInCombatMode(1, 1)</c>) and
+    /// <c>AI::underRangedAttack</c> (a bolt, <c>FUN_140999d50</c>, testing melee <c>+0x130</c> alone so a shooter replans): when
+    /// <paramref name="fightOff"/> holds and the victim is not getting up, an NPC asks the original's replan (vfunc 3,
+    /// <see cref="Ai.AiMind.AskReplan"/>): its AI chooses afresh at the next tick, where its Self preservation weighs the attacker the hit made a
+    /// threat (<see cref="AggroSystem.Force"/>). Serial phases.
     /// </summary>
-    static void HitReplan(CharacterCold dc, long tick)
+    static void HitReplan(CharacterCold dc, long tick, bool fightOff)
     {
-        if (!dc.InCombat && dc.Ai is { } mind && !CharacterFacts.GettingUp(dc, tick)) mind.AskReplan();
+        if (fightOff && dc.Ai is { } mind && !CharacterFacts.GettingUp(dc, tick)) mind.AskReplan();
     }
 
     #endregion

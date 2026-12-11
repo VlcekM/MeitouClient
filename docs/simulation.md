@@ -1035,7 +1035,7 @@ A squad mate's attackers are no candidates. With none, the enemies its senses sa
 among them with its stubbornness; an NPC's chase may give it up sooner (`AggroSystem`, 24 s unsensed). "Intended aggression ≤ 0" is a fight-off candidate not counting the chooser's faction an enemy (engine
 reading); getting up is `CharacterCold.GettingUpUntil`, from waking for the ragdoll blend (only after a whole-body ragdoll) plus `CombatSystem.GetUpClipSeconds` (`standing up 3` to `GetUpEnd` at its play speed; none when carried or in a bed),
 during which it neither walks, works nor fights (Task_GetUp, the act-out of the get-up order 65 / 52, [order queue](#order-queue); it counts as staggered for the work systems).
-Only a fighter blocks or dodges. A landed blow on a shackled defender knocks it out 25% of the time (`PutDownKoSeconds` with 0.002: 3 s). A hit on a
+Only a melee fighter blocks, dodges, rolls a stumble break-out dodge, or contests initiative (while shooting a crossbow the melee fight is off, matching `Task_RangedAttack`). A landed blow on a shackled defender knocks it out 25% of the time (`PutDownKoSeconds` with 0.002: 3 s). A hit on a
 character outside a fight that is getting up does nothing more; on any other (not a gunner) its task ends behind the Stumbling order 147 and starts again
 afterwards (a lock's, site's or machine's progress stays with the object), and a picked stumble clip stops its walking and its work
 (first aid, lockpicking, building, operating) until the stumble ends (`CharacterCold.StaggeredUntil`): at the character's next look, or the clip's end for
