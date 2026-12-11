@@ -298,7 +298,7 @@ public sealed class ReplicationSend
     /// </summary>
     PackedSegment? Rebased(ReplicationSend held, SegmentKind kind, int key, Func<byte[]?> make)
     {
-        PackedSegment? Pack() => make() is { } bytes ? SegmentPacking.Pack(bytes) : null;
+        PackedSegment? Pack() => make() is { } bytes ? SegmentPacking.PackDelta(bytes) : null;
 
         return _rebased.GetOrAdd((held.Sequence, kind, key), _ => new Lazy<PackedSegment?>(Pack)).Value;
     }

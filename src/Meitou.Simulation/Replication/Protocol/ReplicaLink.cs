@@ -355,21 +355,18 @@ public sealed class ReplicaLink : IDisposable
         ApplyMs += System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         (_failedFrames, _awaitingReset) = (0, false);
         FramesApplied++;
-        TellApplied(frame);
+        TellApplied(Assembler);
         return true;
     }
 
     /// <summary>
     /// Hands the applied frame to <see cref="FrameApplied"/> with its event segments.
     /// </summary>
-    void TellApplied(ReadOnlyMemory<byte> frame)
+    void TellApplied(ReplicaAssembler assembler)
     {
         if (FrameApplied is not { } handler) return;
 
-        var segments = new List<FrameSegment>();
-        var (epoch, tick, _) = ReplicationFrame.Read(frame, segments);
-        var events = segments.Where(s => s.Kind == SegmentKind.Events).Select(s => s.Payload).ToList();
-        handler(Assembler!.Current!, tick, epoch, events);
+        handler(assembler.Current!, assembler.Tick, assembler.Epoch, assembler.CopyEventSegments());
     }
 
     /// <summary>

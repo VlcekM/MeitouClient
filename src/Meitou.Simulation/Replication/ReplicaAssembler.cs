@@ -133,6 +133,23 @@ public sealed class ReplicaAssembler
     }
 
     /// <summary>
+    /// Copies the applied frame's event payloads in wire order so they survive reuse of the frame buffer.
+    /// </summary>
+    internal IReadOnlyList<ReadOnlyMemory<byte>> CopyEventSegments()
+    {
+        List<ReadOnlyMemory<byte>>? events = null;
+        foreach (var segment in _segments)
+        {
+            if (segment.Kind != SegmentKind.Events) continue;
+
+            events ??= [];
+            events.Add(segment.Payload.ToArray());
+        }
+
+        return events is null ? [] : events;
+    }
+
+    /// <summary>
     /// The order segments are applied in: the global part first (its tables are what the others name things by).
     /// </summary>
     static readonly SegmentKind[] ApplyOrder = [SegmentKind.Global, SegmentKind.Faction, SegmentKind.Seat, SegmentKind.Zone, SegmentKind.ZoneLeave];

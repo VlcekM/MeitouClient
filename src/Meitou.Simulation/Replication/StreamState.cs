@@ -6,8 +6,13 @@ namespace Meitou.Simulation.Replication;
 /// goes into a frame: a flag byte (1: a keyframe), what the stream starts with (<see cref="Preamble"/>), the mask of the members that follow (varint, a
 /// bit each) and their bytes, then for each character set its leaves and records (<see cref="CharSetCodec"/>).
 /// </summary>
-internal sealed class StreamState
+internal sealed class StreamState : ReplicationStream
 {
+    /// <summary>
+    /// The delta when there is a previous send. The first send uses the keyframe.
+    /// </summary>
+    readonly byte[]? _delta;
+
     /// <summary>
     /// The bytes of each member; a member unchanged since the previous send is the same array.
     /// </summary>
@@ -46,22 +51,7 @@ internal sealed class StreamState
     /// <summary>
     /// The change from the previous send's state (a keyframe when there was none): empty when nothing changed.
     /// </summary>
-    public byte[] Delta { get; }
-
-    /// <summary>
-    /// The keyframe, written when first asked for.
-    /// </summary>
-    byte[]? _keyframe;
-
-    /// <summary>
-    /// <see cref="PackedKeyframe"/> once made.
-    /// </summary>
-    PackedSegment? _packedKeyframe;
-
-    /// <summary>
-    /// <see cref="PackedDelta"/> once made.
-    /// </summary>
-    PackedSegment? _packedDelta;
+    public override byte[] Delta => _delta ?? Keyframe;
 
     /// <summary>
     /// A state of the given members and sets; <paramref name="preambleChanged"/> says whether what the preamble writes grew since
@@ -77,23 +67,14 @@ internal sealed class StreamState
         GateValues = members.Gates;
         Sets = sets;
         Preamble = preamble;
-        Delta = previous is null ? Keyframe : MakeDelta(previous, preamble, preambleChanged, rebased: false);
+
+        if (previous is not null) _delta = MakeDelta(previous, preamble, preambleChanged, rebased: false);
     }
 
     /// <summary>
-    /// The state whole (written once, kept).
+    /// Writes every member and character set.
     /// </summary>
-    public byte[] Keyframe => _keyframe ??= Write(keyframe: true, Preamble, MembersMask(null), [], []);
-
-    /// <summary>
-    /// <see cref="Keyframe"/> as it goes on the wire, packed once and kept (any thread).
-    /// </summary>
-    public PackedSegment PackedKeyframe => _packedKeyframe ??= SegmentPacking.Pack(Keyframe);
-
-    /// <summary>
-    /// <see cref="Delta"/> as it goes on the wire, packed once and kept (any thread).
-    /// </summary>
-    public PackedSegment PackedDelta => _packedDelta ??= SegmentPacking.Pack(Delta);
+    protected override byte[] BuildKeyframe() => Write(keyframe: true, Preamble, MembersMask(null), [], []);
 
     /// <summary>
     /// The change from <paramref name="held"/>, this stream's state in an older send than the one this was made after (a client that was not sent the

@@ -5,7 +5,7 @@ namespace Meitou.Simulation.Replication;
 /// The payload is the characters' section (<see cref="CharSetCodec"/>), then the mask of the spatial members that follow (varint, a bit each by
 /// <see cref="SpatialMember.Ordinal"/>) and each one's elements (<see cref="ElementList"/>: the places that changed, or all of them in a keyframe).
 /// </summary>
-internal sealed class ZoneStream
+internal sealed class ZoneStream : ReplicationStream
 {
     #region State
 
@@ -22,22 +22,7 @@ internal sealed class ZoneStream
     /// <summary>
     /// The change from the send before (the whole zone as entering characters and new elements when the zone was not in it); empty when nothing changed.
     /// </summary>
-    public byte[] Delta { get; }
-
-    /// <summary>
-    /// The keyframe, written when first asked for.
-    /// </summary>
-    byte[]? _keyframe;
-
-    /// <summary>
-    /// <see cref="PackedKeyframe"/> once made.
-    /// </summary>
-    PackedSegment? _packedKeyframe;
-
-    /// <summary>
-    /// <see cref="PackedDelta"/> once made.
-    /// </summary>
-    PackedSegment? _packedDelta;
+    public override byte[] Delta { get; }
 
     /// <summary>
     /// A stream of <paramref name="set"/> and <paramref name="lists"/> after <paramref name="delta"/>.
@@ -48,21 +33,6 @@ internal sealed class ZoneStream
     /// Whether the zone holds a character or an element.
     /// </summary>
     public bool HasContent => Set.Count > 0 || Lists.Any(static l => l is { IsEmpty: false });
-
-    /// <summary>
-    /// The whole zone as entering characters and new elements, written once and kept (any thread).
-    /// </summary>
-    public byte[] Keyframe => _keyframe ??= WriteKeyframe(Set, Lists);
-
-    /// <summary>
-    /// <see cref="Keyframe"/> as it goes on the wire, packed once and kept (any thread).
-    /// </summary>
-    public PackedSegment PackedKeyframe => _packedKeyframe ??= SegmentPacking.Pack(Keyframe);
-
-    /// <summary>
-    /// <see cref="Delta"/> as it goes on the wire, packed once and kept (any thread).
-    /// </summary>
-    public PackedSegment PackedDelta => _packedDelta ??= SegmentPacking.Pack(Delta);
 
     #endregion
 
@@ -110,20 +80,20 @@ internal sealed class ZoneStream
     /// <summary>
     /// The keyframe's bytes.
     /// </summary>
-    static byte[] WriteKeyframe(CharSet set, ElementList?[] lists)
+    protected override byte[] BuildKeyframe()
     {
         ulong mask = 0;
-        var bytesOf = new byte[lists.Length][];
+        var bytesOf = new byte[Lists.Length][];
 
-        for (int k = 0; k < lists.Length; k++)
+        for (int k = 0; k < Lists.Length; k++)
         {
-            if (lists[k] is not { IsEmpty: false } list) continue;
+            if (Lists[k] is not { IsEmpty: false } list) continue;
 
             mask |= 1UL << k;
             bytesOf[k] = list.WriteKeyframe();
         }
 
-        return Assemble(CharSetCodec.WriteKeyframe(set), mask, bytesOf);
+        return Assemble(CharSetCodec.WriteKeyframe(Set), mask, bytesOf);
     }
 
     /// <summary>

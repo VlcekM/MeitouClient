@@ -724,10 +724,15 @@ is sent as its keyframe (a zone) or as the keyframe-flagged payload (an overlay)
 
 **Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 3, a flags byte, the epoch and the tick (varints),
 then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe, bit 6 for a packed payload), the key (a zone key, a faction index, a seat
-id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`): a payload of 512 bytes or more that Brotli (quality 3, 4 MiB window) takes under 90 % of its
-length is sent as the unpacked length (varint, at most 8 MiB) and the Brotli stream, with bit 6 set; `ReplicationFrame.Read` unpacks it, so the assembler sees the payload as the
-encoders wrote it. A stream packs its keyframe and its delta once, by the first fan-out thread that asks (`ZoneStream.PackedKeyframe`, `StreamState.PackedKeyframe`, the `...Packed`
-methods of `ReplicationSend`), and every client gets the same bytes. The assembler applies the global segments first (the tables the others name things by), then faction, seat, zones, zone leaves.
+id or 0; varint), the length (varint) and the payload. **Packing** (`SegmentPacking`) uses Brotli with a 4 MiB window. Keyframes try quality 3 from 512 bytes, deltas
+(including rebased ones) quality 5 from 256 bytes. When the result including the length is under 90 % of the original, bit 6 is set and the payload
+is the unpacked length (varint, at most 8 MiB) followed by the Brotli stream. `ReplicationStream` serializes first use per stream so fan-out workers
+share the keyframe and packed payloads. **Observed** on 393 active frames of a mid-game co-op save (one bot, `--bot-order 1`): repacking deltas
+at quality 5 from 256 bytes saved 12 % of segment bytes versus quality 3 from 512 bytes. Starting at 128 bytes saved another 0.7 percentage points.
+
+`ReplicationFrame.Read` unpacks the segments once. The assembler applies global segments first (the tables the others name things by), then faction,
+seat, zones and zone leaves. `ReplicaLink` takes the applied tick and epoch from the assembler and copies only event payloads for subscribers, in wire
+order, so they survive reuse of the frame buffer.
 
 **Characters** (`CharSet`, `CharSetCodec`). A character is its units (`CharacterUnit`, at most 64 in a table): each a member or a few members, written as whole bytes with a
 string table of its own, so any unit's bytes splice next to any other's. The public table has 50: position (68 bits), yaw (12 bits), draw yaw (a bit and 12 bits), animations (a
