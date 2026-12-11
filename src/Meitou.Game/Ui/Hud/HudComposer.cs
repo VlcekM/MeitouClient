@@ -141,6 +141,12 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouMyGuiScreens _myGuiScreens = new();
 
     /// <summary>
+    /// Direct <see cref="UiControl"/> painter onto <see cref="MeitouUiRenderer"/> for world overlays, tooltips, drag ghosts, title, and
+    /// standalone overlays (Settings, Photo Mode).
+    /// </summary>
+    readonly MeitouControlPainter _controlPainter = new();
+
+    /// <summary>
     /// Active player interface reference from the latest frame (used to route frontend dialog shortcuts).
     /// </summary>
     PlayerInterface? _lastPlayer;
@@ -492,7 +498,7 @@ internal sealed class HudComposer : IDisposable
         }
 
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
-        bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale);
+        bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale, cfg?.HudDarkInventorySlots == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
         bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
         bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
@@ -595,6 +601,34 @@ internal sealed class HudComposer : IDisposable
         if (drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewContext || drewMessage)
             _renderer.Flush(target);
     }
+
+    /// <summary>
+    /// Draws an in-game <see cref="UiControl"/> slice onto <paramref name="target"/> via <see cref="MeitouUiRenderer"/>.
+    /// When <paramref name="beginFrame"/> is true (under-HUD world layer, F7 speech-only, or standalone overlays), prepares the renderer viewport
+    /// before drawing.
+    /// </summary>
+    public void DrawControlSlice(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
+        Vector2 mouse, string? activeAction, float minimumTextPixels, bool beginFrame = false, bool resetEditBoxes = false)
+    {
+        if (controls.Count == 0 || target is null) return;
+
+        if (beginFrame) _renderer.BeginFrame(width, height);
+        var cfg = Config;
+        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
+            _renderer.Atlas.PaperInkColour);
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
+        _canvas.Scale = ComputeBaseScale(width, height, player.InterfaceScale);
+
+        _controlPainter.Draw(_canvas, player.UiResources, player.UiPainter, controls, width, height, mouse, activeAction,
+            player.InterfaceScale, minimumTextPixels, resetEditBoxes);
+        _renderer.Flush(target);
+    }
+
+    /// <summary>
+    /// Returns the character index under <paramref name="p"/> for an edit box painted by <see cref="MeitouControlPainter"/>, or null if none.
+    /// </summary>
+    public int? EditCaretAt(Vector2 p, UiRect? within = null, bool preferFocused = false) =>
+        _controlPainter.EditCaretAt(p, within, preferFocused);
 
     /// <summary>
     /// Completes the native Meitou UI input frame after all layers have drawn.

@@ -2201,7 +2201,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             Window.DrawMinimized();
             Motion.Opacity(0, open * Window.Opacity);
-            painter.Draw(Controls, width, height, Pointer, null, pass: pass);
+            PaintMenuControls(painter, width, height, pass);
             return;
         }
 
@@ -2218,7 +2218,25 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         Motion.Opacity(0, open);
         Motion.Opacity(windowStart, Window.Opacity);
-        painter.Draw(Controls, width, height, Pointer, null, pass: pass);
+        PaintMenuControls(painter, width, height, pass);
+    }
+
+    /// <summary>
+    /// Submits <see cref="Controls"/> through <see cref="Ui.Hud.HudComposer"/> (<see cref="Rendering.Ui.MeitouUiRenderer"/>) in Meitou UI mode, or
+    /// <see cref="Rendering.Ui.UiPainter"/> in Faithful mode.
+    /// </summary>
+    void PaintMenuControls(Rendering.Ui.UiPainter painter, int width, int height, DebugOverlay.OverlayPass? pass)
+    {
+        if (Player.NativeMeitouHud)
+        {
+            pass?.Flush();
+            Player.HudComposer!.DrawControlSlice(Player, painter.Target, width, height, Controls, Pointer, null, 0f,
+                beginFrame: true, resetEditBoxes: true);
+        }
+        else
+        {
+            painter.Draw(Controls, width, height, Pointer, null, pass: pass);
+        }
     }
 
     /// <summary>

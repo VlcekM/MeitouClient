@@ -221,8 +221,9 @@ sealed partial class PlayerInterface
         {
             ClipboardReader = () => ClipboardRead?.Invoke(),
             ClipboardWriter = text => ClipboardWrite?.Invoke(text),
-            CaretAt = p => UiPainter?.EditCaretAt(p),
-            CaretAtBox = (p, within, preferFocused) => UiPainter?.EditCaretAt(p, within, preferFocused),
+            CaretAt = p => (NativeMeitouHud ? HudComposer!.EditCaretAt(p) : null) ?? UiPainter?.EditCaretAt(p),
+            CaretAtBox = (p, within, preferFocused) =>
+                (NativeMeitouHud ? HudComposer!.EditCaretAt(p, within, preferFocused) : null) ?? UiPainter?.EditCaretAt(p, within, preferFocused),
         };
         foreach (var (id, file, modal) in FaithfulScreenFiles)
         {
@@ -1623,56 +1624,53 @@ sealed partial class PlayerInterface
 
         // The same text size as the main call below: the painter's recordings are kept only while it stays the same.
         float minimumTextPixels = TitleOpen ? 0 : StandardPixels;
-        if (_underHudLayer.Count > 0)
-            UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
         if (NativeMeitouHud)
         {
-            // Flush anything queued in the overlay (camera grid, floaters, drag box) and any queued under-HUD runs when the caller shares an
-            // OverlayPass across the frame (MetalGameLoop), so nameplates and floaters stay behind the Meitou HUD docks.
+            // Flush anything queued in the overlay (camera grid, drag box) when the caller shares an OverlayPass (MetalGameLoop),
+            // then render all layers through MeitouUiRenderer with zero UiPainter.Draw calls.
             overlay.Flush(width, height, null, pass);
             pass?.Flush();
+
+            if (_underHudLayer.Count > 0)
+            {
+                HudComposer!.DrawControlSlice(this, overlay.Target, width, height, _underHudLayer, Mouse, SpeedButtonAction,
+                    minimumTextPixels, beginFrame: true, resetEditBoxes: true);
+            }
+
             HudComposer!.DrawHudLayer(this, overlay.Target, width, height);
-        }
-        if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
-            controls = [.. controls, .. bar.Controls(UiResources, width, height)];
-        if (NativeMeitouHud)
-        {
+
             int topStart = Math.Clamp(_topControlsStart, 0, controls.Count);
             int modalStart = _modalControlsStart >= 0 ? Math.Min(_modalControlsStart, topStart) : topStart;
             int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, topStart) : topStart;
 
             if (modalStart > 0)
-                DrawUiPainterSlice(controls, 0, modalStart, skipNativeSkinned: true, width, height, minimumTextPixels, pass);
-            pass?.Flush();
+                DrawMeitouControlSlice(overlay.Target, controls, 0, modalStart, width, height, minimumTextPixels, resetEditBoxes: _underHudLayer.Count == 0);
             HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height, controls);
             if (messageStart > modalStart)
-                DrawUiPainterSlice(controls, modalStart, messageStart, skipNativeSkinned: true, width, height, minimumTextPixels, pass);
-            pass?.Flush();
+                DrawMeitouControlSlice(overlay.Target, controls, modalStart, messageStart, width, height, minimumTextPixels);
             HudComposer!.DrawFrontendLayer(this, overlay.Target, width, height, controls);
             if (messageStart < controls.Count)
-                DrawUiPainterSlice(controls, messageStart, controls.Count, skipNativeSkinned: true, width, height, minimumTextPixels, pass);
+                DrawMeitouControlSlice(overlay.Target, controls, messageStart, controls.Count, width, height, minimumTextPixels);
             HudComposer!.EndFrame();
         }
         else
         {
+            if (_underHudLayer.Count > 0)
+                UiPainter?.Draw(_underHudLayer, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+            if (UiMode == UiMode.Faithful && LoadBar is { Visible: true } bar)
+                controls = [.. controls, .. bar.Controls(UiResources, width, height)];
             UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
         }
     }
 
     /// <summary>
-    /// Paints the slice <c>[start..end)</c> of <paramref name="controls"/> through <see cref="UiPainter"/>, optionally omitting ranges and
-    /// overlay controls drawn natively by <see cref="Ui.Hud.HudComposer"/>.
+    /// Paints the slice <c>[start..end)</c> of <paramref name="controls"/> onto <see cref="HudComposer"/> (<see cref="MeitouUiRenderer"/>),
+    /// omitting ranges and overlay controls already rendered natively by <see cref="HudComposer"/>.
     /// </summary>
-    void DrawUiPainterSlice(IReadOnlyList<UiControl> controls, int start, int end, bool skipNativeSkinned,
-        int width, int height, float minimumTextPixels, DebugOverlay.OverlayPass? pass)
+    void DrawMeitouControlSlice(Rendering.Gpu.GpuTexture? target, IReadOnlyList<UiControl> controls, int start, int end,
+        int width, int height, float minimumTextPixels, bool resetEditBoxes = false)
     {
-        if (UiPainter is null || end <= start) return;
-
-        if (!skipNativeSkinned)
-        {
-            UiPainter.Draw([.. controls.Skip(start).Take(end - start)], width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
-            return;
-        }
+        if (end <= start || target is null) return;
 
         var filtered = new List<UiControl>(end - start);
         for (int i = start; i < end; i++)
@@ -1684,7 +1682,10 @@ sealed partial class PlayerInterface
         }
 
         if (filtered.Count > 0)
-            UiPainter.Draw(filtered, width, height, Mouse, SpeedButtonAction, minimumTextPixels, pass);
+        {
+            HudComposer!.DrawControlSlice(this, target, width, height, filtered, Mouse, SpeedButtonAction, minimumTextPixels,
+                beginFrame: false, resetEditBoxes: resetEditBoxes);
+        }
     }
 
     /// <summary>
@@ -1713,8 +1714,19 @@ sealed partial class PlayerInterface
         SpeechBubbles.AddSpeech(controls);
         controls.AddRange(_uiHost.ArrangeHudHidden(UiMode, width, height));
         if (controls.Count == 0) return;
-        UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels: StandardPixels, pass: pass);
-        overlay.Flush(width, height, null, pass);
+
+        if (NativeMeitouHud)
+        {
+            overlay.Flush(width, height, null, pass);
+            pass?.Flush();
+            HudComposer!.DrawControlSlice(this, overlay.Target, width, height, controls, Mouse, SpeedButtonAction,
+                minimumTextPixels: StandardPixels, beginFrame: true, resetEditBoxes: true);
+        }
+        else
+        {
+            UiPainter?.Draw(controls, width, height, Mouse, SpeedButtonAction, minimumTextPixels: StandardPixels, pass: pass);
+            overlay.Flush(width, height, null, pass);
+        }
     }
 
     /// <summary>

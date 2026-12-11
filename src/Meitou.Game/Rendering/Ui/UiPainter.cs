@@ -44,6 +44,11 @@ public sealed partial class UiPainter : IDisposable
     readonly DebugOverlay _overlay;
 
     /// <summary>
+    /// The GPU render target of the underlying overlay, used when <see cref="Ui.Hud.HudComposer"/> paints standalone menus in Meitou mode.
+    /// </summary>
+    internal GpuTexture? Target => _overlay.Target;
+
+    /// <summary>
     /// The MyGUI resources: font resources, skins, templates, images and pointers.
     /// </summary>
     readonly MyGuiResources _resources;
@@ -1231,7 +1236,7 @@ public sealed partial class UiPainter : IDisposable
     /// <summary>
     /// The <c>FontName</c> skin template <paramref name="skin"/> sets, looked up once (null: none, or no such template).
     /// </summary>
-    string? TemplateFont(string skin)
+    internal string? TemplateFont(string skin)
     {
         if (!_templateFonts.TryGetValue(skin, out var font))
         {
@@ -1786,6 +1791,9 @@ public sealed partial class UiPainter : IDisposable
                     ? (iconTex.Sampled, (int)iconTex.Texture.Desc.Width, (int)iconTex.Texture.Desc.Height)
                     : null;
             }
+
+            if (textureName.StartsWith(RenderedIconPrefix, StringComparison.Ordinal) && !RenderedIconReady(textureName))
+                return null;
 
             var loaded = LoadTexture(textureName);
             return (loaded.Sampled, (int)loaded.Texture.Desc.Width, (int)loaded.Texture.Desc.Height);

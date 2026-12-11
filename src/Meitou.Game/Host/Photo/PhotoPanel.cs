@@ -388,7 +388,19 @@ sealed class PhotoPanel(PhotoMode mode)
         if (mode.PanelShown) DrawPanel(width, height);
         DrawMessage(width);
         if (mode.Busy) DrawBusy(width, height);
-        if (_controls.Count > 0) painter.Draw(_controls, width, height, _pointer, null, pass: pass);
+        if (_controls.Count > 0)
+        {
+            if (mode.Host.Player.NativeMeitouHud)
+            {
+                pass?.Flush();
+                mode.Host.Player.HudComposer!.DrawControlSlice(mode.Host.Player, o.Target, width, height, _controls, _pointer, null, 0f,
+                    beginFrame: true, resetEditBoxes: true);
+            }
+            else
+            {
+                painter.Draw(_controls, width, height, _pointer, null, pass: pass);
+            }
+        }
     }
 
     /// <summary>

@@ -7,6 +7,8 @@ using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Settings;
 using Meitou.Game.Ui;
+using Meitou.Game.Ui.Hud;
+using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Host;
 
@@ -46,6 +48,18 @@ sealed class LoadingScreen : IDisposable
     /// Paints the layout's controls; null when the original's layout did not load (the spinner only).
     /// </summary>
     readonly UiPainter? _painter;
+    /// <summary>
+    /// Native GPU renderer for Meitou mode loading panels; null when MyGUI resources did not load.
+    /// </summary>
+    MeitouUiRenderer? _meitouRenderer;
+    /// <summary>
+    /// Kit canvas backed by <see cref="_meitouRenderer"/> for Meitou mode loading panels.
+    /// </summary>
+    KitCanvas? _meitouCanvas;
+    /// <summary>
+    /// Direct <see cref="UiControl"/> painter for Meitou mode loading panels.
+    /// </summary>
+    readonly MeitouControlPainter _meitouControlPainter = new();
     /// <summary>
     /// The original's MyGUI resources (<c>kenshi_init.xml</c>); null when they did not load.
     /// </summary>
@@ -195,10 +209,14 @@ sealed class LoadingScreen : IDisposable
             string[] groups = resources.Resources.TryGetValue(ImageSet, out var set)
                 ? [.. set.Elements("Group").Select(g => (string?)g.Attribute("name")).OfType<string>()] : [];
             var painter = new UiPainter(overlay, resources, resolve);
+            var meitouRenderer = new MeitouUiRenderer(overlay.Gpu, resources, resolve);
+            var meitouCanvas = new KitCanvas(meitouRenderer, new UiTokens(), new KitMotion(), new KitInput());
             var stamp = resolve("MailartRubberstamp-Regular.ttf") is { } stampFile ? DebugOverlay.FromFont(overlay.Gpu, stampFile, 96) : null;
             var step = DebugOverlay.TryCreate(overlay.Gpu, resolve, StepBakedPixels);
             return new(overlay, painter, resources, layout, tips, pictures, groups, shows, resolve("Kenshi_UI.png"))
             {
+                _meitouRenderer = meitouRenderer,
+                _meitouCanvas = meitouCanvas,
                 _stamp = stamp,
                 _step = step,
                 Faithful = faithful,
@@ -420,7 +438,17 @@ sealed class LoadingScreen : IDisposable
                 }, Vector4.Zero, _tipInk with { W = _tipInk.W * opacity }, Pickable: false));
         }
 
-        _painter.Draw(controls, width, height, new Vector2(-1, -1), null);
+        if (_meitouRenderer is not null && _meitouCanvas is not null)
+        {
+            _meitouRenderer.BeginFrame(width, height);
+            _meitouControlPainter.Draw(_meitouCanvas, _resources, _painter, controls, width, height, new Vector2(-1, -1), null,
+                1f, 0f, resetEditBoxes: true);
+            _meitouRenderer.Flush(_overlay.Target);
+        }
+        else
+        {
+            _painter.Draw(controls, width, height, new Vector2(-1, -1), null);
+        }
     }
 
     /// <summary>
@@ -546,7 +574,17 @@ sealed class LoadingScreen : IDisposable
             controls[text] = c with { Bounds = c.Bounds with { X = box.X + (box.Width - measured) * 0.5f }, Properties = properties };
         }
         if (LoadBar is { Visible: true } bar) controls.AddRange(bar.Controls(_resources, width, height));
-        _painter.Draw(controls, width, height, new Vector2(-1, -1), null);
+        if (_meitouRenderer is not null && _meitouCanvas is not null)
+        {
+            _meitouRenderer.BeginFrame(width, height);
+            _meitouControlPainter.Draw(_meitouCanvas, _resources, _painter, controls, width, height, new Vector2(-1, -1), null,
+                1f, 0f, resetEditBoxes: true);
+            _meitouRenderer.Flush(_overlay.Target);
+        }
+        else
+        {
+            _painter.Draw(controls, width, height, new Vector2(-1, -1), null);
+        }
     }
 
     /// <summary>
@@ -554,6 +592,7 @@ sealed class LoadingScreen : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _meitouRenderer?.Dispose();
         _painter?.Dispose();
         _stamp?.Dispose();
         _step?.Dispose();

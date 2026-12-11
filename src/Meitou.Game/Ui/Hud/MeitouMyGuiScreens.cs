@@ -33,7 +33,9 @@ internal sealed class MeitouMyGuiScreens
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
     /// </summary>
     public static bool HandlesScreen(string screenId) => screenId is "tutorials" or "feedback" or "leveleditor"
-        || screenId == TradeWindows.CharacterTradeScreen;
+        || screenId == TradeWindows.CharacterTradeScreen
+        || screenId == DevTools.DebugCharactersLayout.Screen
+        || screenId == DevTools.DebugItemsLayout.Screen;
 
     /// <summary>
     /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right Feedback button) is rendered natively by
