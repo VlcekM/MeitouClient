@@ -4,8 +4,8 @@ namespace Meitou.Steam;
 
 /// <summary>
 /// The Steam client's <c>ISteamUGC</c> through the flat C API of a Steam API library the user already has (<see cref="SteamLibrary"/>; nothing of
-/// Steam is shipped), initialised as Kenshi so the client lists, subscribes to and downloads the account's Kenshi Workshop items. Steamworks
-/// lives per process: keep one open only while it is needed, since the client shows the account as playing Kenshi meanwhile.
+/// Steam is shipped), initialised as Kenshi so the client lists, subscribes to, unsubscribes from and downloads the account's Kenshi Workshop
+/// items. Steamworks lives per process: keep one open only while it is needed, since the client shows the account as playing Kenshi meanwhile.
 /// </summary>
 /// <remarks>
 /// Two generations of the library are spoken (docs/launcher.md "Workshop subscribe"): a current one (<c>SteamAPI_InitFlat</c>, the interfaces
@@ -41,6 +41,12 @@ public sealed unsafe class SteamUgc : IDisposable
     /// item id.
     /// </summary>
     const int SubscribeResultCallback = 1313;
+
+    /// <summary>
+    /// The callback id of <c>RemoteStorageUnsubscribePublishedFileResult_t</c>, the result of <c>UnsubscribeItem</c>: laid out as the subscribe
+    /// result.
+    /// </summary>
+    const int UnsubscribeResultCallback = 1315;
 
     /// <summary>
     /// The environment variables that tell Steamworks which app the process is.
@@ -98,6 +104,11 @@ public sealed unsafe class SteamUgc : IDisposable
     readonly delegate* unmanaged[Cdecl]<nint, ulong, ulong> _subscribe;
 
     /// <summary>
+    /// <c>ISteamUGC::UnsubscribeItem</c>: the handle of the call Steam completes later.
+    /// </summary>
+    readonly delegate* unmanaged[Cdecl]<nint, ulong, ulong> _unsubscribe;
+
+    /// <summary>
     /// <c>ISteamUtils::IsAPICallCompleted</c>.
     /// </summary>
     readonly delegate* unmanaged[Cdecl]<nint, ulong, byte*, byte> _callCompleted;
@@ -120,14 +131,16 @@ public sealed unsafe class SteamUgc : IDisposable
         _itemState = (delegate* unmanaged[Cdecl]<nint, ulong, uint>)Export("SteamAPI_ISteamUGC_GetItemState");
         _download = (delegate* unmanaged[Cdecl]<nint, ulong, byte, byte>)Export("SteamAPI_ISteamUGC_DownloadItem");
         _subscribe = (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)Export("SteamAPI_ISteamUGC_SubscribeItem");
+        _unsubscribe = (delegate* unmanaged[Cdecl]<nint, ulong, ulong>)Export("SteamAPI_ISteamUGC_UnsubscribeItem");
         _callCompleted = (delegate* unmanaged[Cdecl]<nint, ulong, byte*, byte>)Export("SteamAPI_ISteamUtils_IsAPICallCompleted");
         _callResult = (delegate* unmanaged[Cdecl]<nint, ulong, void*, int, int, byte*, byte>)Export("SteamAPI_ISteamUtils_GetAPICallResult");
     }
 
     /// <summary>
-    /// The size of the subscribe result: its 64-bit id is aligned to 8 on Windows and to 4 elsewhere (Steamworks' struct packing).
+    /// The size of the subscribe and unsubscribe results: their 64-bit id is aligned to 8 on Windows and to 4 elsewhere (Steamworks' struct
+    /// packing).
     /// </summary>
-    static int SubscribeResultSize => OperatingSystem.IsWindows() ? 16 : 12;
+    static int ResultSize => OperatingSystem.IsWindows() ? 16 : 12;
 
     #region Lifetime
 
@@ -348,7 +361,23 @@ public sealed unsafe class SteamUgc : IDisposable
     /// How the call <see cref="Subscribe"/> returned ended: null while Steam has not answered, else its <c>EResult</c> (1 is OK), or
     /// <see cref="CallFailed"/> when the call itself failed or its result cannot be read.
     /// </summary>
-    public int? SubscribeResult(ulong call)
+    public int? SubscribeResult(ulong call) => CallResult(call, SubscribeResultCallback);
+
+    /// <summary>
+    /// Asks Steam to unsubscribe the account from an item: the handle of the call for <see cref="UnsubscribeResult"/>, 0 when Steam takes no call.
+    /// </summary>
+    public ulong Unsubscribe(ulong id) => _unsubscribe(_ugc, id);
+
+    /// <summary>
+    /// How the call <see cref="Unsubscribe"/> returned ended, as <see cref="SubscribeResult"/> answers.
+    /// </summary>
+    public int? UnsubscribeResult(ulong call) => CallResult(call, UnsubscribeResultCallback);
+
+    /// <summary>
+    /// The <c>EResult</c> of a finished subscribe or unsubscribe call whose result has the callback id <paramref name="callback"/>: null while
+    /// Steam has not answered, <see cref="CallFailed"/> when the call failed or its result cannot be read.
+    /// </summary>
+    int? CallResult(ulong call, int callback)
     {
         byte failed = 0;
         if (_callCompleted(_utils, call, &failed) == 0) return null;
@@ -356,7 +385,7 @@ public sealed unsafe class SteamUgc : IDisposable
 
         // Room for either packing; the EResult is first in both.
         long* result = stackalloc long[2];
-        bool read = _callResult(_utils, call, result, SubscribeResultSize, SubscribeResultCallback, &failed) != 0 && failed == 0;
+        bool read = _callResult(_utils, call, result, ResultSize, callback, &failed) != 0 && failed == 0;
         return read ? *(int*)result : CallFailed;
     }
 

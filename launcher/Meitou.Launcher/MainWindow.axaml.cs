@@ -201,6 +201,7 @@ public sealed partial class MainWindow : Window
         ModListBox.AddHandler(PointerReleasedEvent, _modDrag.Released, RoutingStrategies.Bubble, handledEventsToo: true);
         var captureRoutes = RoutingStrategies.Direct | RoutingStrategies.Bubble;
         ModListBox.AddHandler(PointerCaptureLostEvent, (_, _) => _modDrag.End(), captureRoutes, handledEventsToo: true);
+        ModListBox.AddHandler(ContextRequestedEvent, ModListBox_ContextRequested);
     }
 
     /// <summary>
@@ -1064,7 +1065,8 @@ public sealed partial class MainWindow : Window
     readonly WorkshopSyncRunner _workshopSync = new();
 
     /// <summary>
-    /// True while Steam is asked to subscribe to endorsed ports (<see cref="SubscribeToPorts"/>): one request at a time.
+    /// True while Steam is asked to subscribe to endorsed ports (<see cref="SubscribeToPorts"/>) or mods are removed
+    /// (<see cref="RemoveModsAsync"/>, which may ask Steam to unsubscribe): one request at a time.
     /// </summary>
     bool _subscribing;
 
@@ -1084,6 +1086,7 @@ public sealed partial class MainWindow : Window
         ModsEmpty.IsVisible = false;
         SyncWorkshopButton.IsVisible = MacSteam.CanSync;
         var gameInstall = _install;
+        if (gameInstall is not null && ModRemoval.ForgetDeleted(_config.WorkshopUnsubscribed, gameInstall)) _config.Save();
         var unsubscribed = _config.WorkshopUnsubscribed.ToHashSet();
         List<ModRow> rows;
 
@@ -1707,10 +1710,17 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Alt+Up / Alt+Down move the selected mods one shown row, as the move buttons do.
+    /// Alt+Up / Alt+Down move the selected mods one shown row, as the move buttons do; Delete removes them (<see cref="RemoveModsAsked"/>).
     /// </summary>
-    void ModListBox_KeyDown(object? sender, KeyEventArgs e)
+    async void ModListBox_KeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            await RemoveModsAsked(SelectedModRows());
+            return;
+        }
+
         if (!ShowsLoadOrder || e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Up or Key.Down)) return;
 
         _modDrag.MoveSelectionByShown(e.Key == Key.Up ? -1 : 1);
@@ -1836,6 +1846,195 @@ public sealed partial class MainWindow : Window
             if (m.Enabled && m.Name == name) return true;
         }
         return false;
+    }
+
+    #endregion
+
+    #region Removing mods
+
+    /// <summary>
+    /// A right click on a mod row opens its menu (Remove mod) at the pointer, for the selected rows when it is one of them, else for it alone,
+    /// which it then selects. Built anew each time, so it reads in the current language.
+    /// </summary>
+    void ModListBox_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (SetupHost.IsVisible || e.Source is not StyledElement { DataContext: ModRow row }) return;
+
+        if (ModListBox.SelectedItems?.Contains(row) != true)
+        {
+            ModListBox.SelectedItems?.Clear();
+            ModListBox.SelectedItem = row;
+        }
+
+        var menu = new MenuFlyout();
+        menu.Items.Add(RemoveModItem(SelectedModRows()));
+        menu.ShowAt(ModListBox, showAtPointer: e.TryGetPosition(ModListBox, out _));
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// The selected mod rows, in list order.
+    /// </summary>
+    List<ModRow> SelectedModRows()
+    {
+        var selected = ModListBox.SelectedItems;
+        return _mods
+            .Where(r => selected?.Contains(r) == true)
+            .ToList();
+    }
+
+    /// <summary>
+    /// The menu's Remove mod item with its key, Del, on the right; disabled, saying why, while <paramref name="rows"/> cannot be removed.
+    /// </summary>
+    MenuItem RemoveModItem(IReadOnlyList<ModRow> rows)
+    {
+        var key = new TextBlock { Text = Tr("Del"), Foreground = MarkdownView.Brush("Quiet"), Margin = new(24, 0, 0, 0) };
+        DockPanel.SetDock(key, Dock.Right);
+        var header = new DockPanel { Children = { key, new TextBlock { Text = Tr("Remove mod") } } };
+        string? blocked = ModRemovalBlocked(rows);
+        var item = new MenuItem { Header = header, IsEnabled = blocked is null };
+        ToolTip.SetTip(item, blocked);
+        ToolTip.SetShowOnDisabled(item, true);
+        item.Click += async (_, _) => await RemoveModsAsked(rows);
+
+        return item;
+    }
+
+    /// <summary>
+    /// Why <paramref name="rows"/> cannot be removed now: the game running (it has their files open), a removal or subscription not finished,
+    /// the list still loading, or a workshop mod where Steam cannot be asked to unsubscribe (<see cref="ModRemoval.CanRemove"/>); null when they
+    /// can.
+    /// </summary>
+    string? ModRemovalBlocked(IReadOnlyList<ModRow> rows)
+    {
+        if (_running is { HasExited: false }) return Tr("Close the game first.");
+        if (_subscribing) return Tr("Wait for Steam to answer first.");
+        if (!_modsReady || _install is not { } install) return Tr("The mod list is still loading; try again in a moment.");
+
+        string? library = SteamLibrary.Locate(install);
+        var stuck = rows.FirstOrDefault(r => !ModRemoval.CanRemove(r.Mod, install, library));
+        if (stuck is null) return null;
+
+        return stuck.Mod.Source == ModSource.Workshop
+            ? Tr("Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page.")
+            : Tr("This mod is not in Kenshi's mods folder.");
+    }
+
+    /// <summary>
+    /// Asks whether to remove <paramref name="rows"/> (Del or the menu) and removes them if so; says in the status why they cannot be.
+    /// </summary>
+    async Task RemoveModsAsked(IReadOnlyList<ModRow> rows)
+    {
+        if (SetupHost.IsVisible || rows.Count == 0) return;
+
+        if (ModRemovalBlocked(rows) is { } blocked)
+        {
+            Status(blocked);
+            return;
+        }
+
+        string title = rows.Count == 1 ? Tr("Remove this mod?") : Tr("Remove {1} mods?", rows.Count);
+        if (!await AskAsync(title, RemovalQuestion(rows), Tr("Remove"), Tr("Cancel"))) return;
+
+        // The game may have started, or the list reloaded, while the question was open.
+        if (ModRemovalBlocked(rows) is { } now)
+        {
+            Status(now);
+            return;
+        }
+
+        await RemoveModsAsync(rows);
+    }
+
+    /// <summary>
+    /// The removal question's text: the mods' names (the first ten), then what happens to workshop and to local mods, for those among them.
+    /// </summary>
+    static string RemovalQuestion(IReadOnlyList<ModRow> rows)
+    {
+        const int shown = 10;
+        var lines = rows
+            .Take(shown)
+            .Select(r => r.Name)
+            .ToList();
+        if (rows.Count > shown) lines.Add(Tr("and {1} more", rows.Count - shown));
+        lines.Add("");
+
+        if (rows.Any(r => r.Mod.Source == ModSource.Workshop))
+            lines.Add(Tr("Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."));
+        if (rows.Any(r => r.Mod.Source != ModSource.Workshop)) lines.Add(Tr("Local mods are deleted from Kenshi's mods folder."));
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="rows"/> (<see cref="ModRemoval"/>), keeps the unsubscribed items out of the list until Steam deletes them, drops
+    /// the removed mods from the load order and lists the mods again; says what was removed, and why any was not.
+    /// </summary>
+    async Task RemoveModsAsync(IReadOnlyList<ModRow> rows)
+    {
+        _subscribing = true;
+        if (rows.Any(r => r.Mod.Source == ModSource.Workshop)) Status(Tr("Asking Steam to unsubscribe..."));
+        var mods = rows
+            .Select(r => r.Mod)
+            .ToList();
+        var result = await ModRemoval.RemoveAsync(mods, SteamLibrary.Locate(_install));
+        _subscribing = false;
+
+        HideUnsubscribed(result.Removed);
+        DropModRows(result.Removed);
+        Status(result.Removed.Count switch
+        {
+            0 => Tr("Could not remove"),
+            1 => Tr("Removed {1}.", result.Removed[0].Name),
+            _ => Tr("Removed {1} mods.", result.Removed.Count),
+        });
+
+        if (result.Problems.Count > 0)
+            await ChooseAsync(Tr("Could not remove"), [Wrapped(string.Join("\n", result.Problems))], [(Tr("OK"), true)], cancel: false);
+    }
+
+    /// <summary>
+    /// Keeps the removed workshop items out of the list (<see cref="LauncherConfig.WorkshopUnsubscribed"/>) until Steam has deleted their folders.
+    /// </summary>
+    void HideUnsubscribed(IReadOnlyList<ModInfo> removed)
+    {
+        var ids = removed
+            .Select(CoveredMods.WorkshopId)
+            .OfType<ulong>()
+            .Except(_config.WorkshopUnsubscribed)
+            .ToList();
+        if (ids.Count == 0) return;
+
+        _config.WorkshopUnsubscribed.AddRange(ids);
+        _config.Save();
+    }
+
+    /// <summary>
+    /// Takes the removed mods out of the list and mods.cfg, then lists the mods again: a workshop mod a removed local one replaced shows again.
+    /// Matched by file, since the list may have been read again meanwhile.
+    /// </summary>
+    void DropModRows(IReadOnlyList<ModInfo> removed)
+    {
+        if (removed.Count == 0) return;
+
+        var files = removed
+            .Select(m => m.Path)
+            .ToHashSet();
+        var rows = _mods
+            .Where(r => files.Contains(r.Mod.Path))
+            .ToList();
+        _checksSuspended = true;
+        try
+        {
+            foreach (var row in rows) _mods.Remove(row);
+        }
+        finally
+        {
+            _checksSuspended = false;
+        }
+
+        SaveMods();
+        LoadMods();
     }
 
     #endregion

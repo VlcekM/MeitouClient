@@ -8341,3 +8341,51 @@ msgstr "低于 {1} 时属性受罚，低于 {2} 时昏倒，0 时饿死。"
 
 msgid "Stat penalty below {1}, starves at 0."
 msgstr "低于 {1} 时属性受罚，0 时饿死。"
+
+msgid "Remove mod"
+msgstr "移除模组"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "移除这个模组？"
+
+msgid "Remove {1} mods?"
+msgstr "移除 {1} 个模组？"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou 会请求 Steam 取消订阅创意工坊模组，随后 Steam 会删除它们的文件。"
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "本地模组会从 Kenshi 的 mods 文件夹中删除。"
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "正在请求 Steam 取消订阅..."
+
+msgid "Removed {1}."
+msgstr "已移除 {1}。"
+
+msgid "Removed {1} mods."
+msgstr "已移除 {1} 个模组。"
+
+msgid "Could not remove"
+msgstr "无法移除"
+
+msgid "Wait for Steam to answer first."
+msgstr "请先等待 Steam 回应。"
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Meitou 无法在此请求 Steam 取消订阅：请在该模组的创意工坊页面取消订阅。"
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "这个模组不在 Kenshi 的 mods 文件夹中。"
+
+msgid "Unsubscribing could not be started."
+msgstr "无法开始取消订阅。"
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "无法开始取消订阅：{1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "取消订阅意外结束（退出代码 {1}）。"

@@ -226,8 +226,9 @@ public sealed class LauncherConfig
     public List<ModPreset> Presets { get; set; } = [];
 
     /// <summary>
-    /// macOS: the Workshop items whose folders the last sync found though they are no longer subscribed; the Mods page leaves them out until the
-    /// client deletes them, which it does not while a process runs as Kenshi (docs/launcher.md "Workshop sync").
+    /// The Workshop items whose folders are on disk though they are no longer subscribed: those the last sync found (macOS) and those removed on the
+    /// Mods page. The page leaves them out until Steam deletes the folders, which it does not while a process runs as Kenshi, and then forgets them
+    /// (docs/launcher.md "Workshop sync", "Removing mods").
     /// </summary>
     public List<ulong> WorkshopUnsubscribed { get; set; } = [];
 

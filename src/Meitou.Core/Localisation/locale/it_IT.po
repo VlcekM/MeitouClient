@@ -7523,3 +7523,51 @@ msgstr "Penalità alle statistiche sotto {1}, svenimento sotto {2}, morte di fam
 
 msgid "Stat penalty below {1}, starves at 0."
 msgstr "Penalità alle statistiche sotto {1}, morte di fame a 0."
+
+msgid "Remove mod"
+msgstr "Rimuovi mod"
+
+msgid "Del"
+msgstr "Canc"
+
+msgid "Remove this mod?"
+msgstr "Rimuovere questa mod?"
+
+msgid "Remove {1} mods?"
+msgstr "Rimuovere {1} mod?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou chiede a Steam di annullare l'iscrizione alle mod del Workshop; poi Steam ne elimina i file."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "Le mod locali vengono eliminate dalla cartella delle mod di Kenshi."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Chiedo a Steam di annullare l'iscrizione..."
+
+msgid "Removed {1}."
+msgstr "{1} rimossa."
+
+msgid "Removed {1} mods."
+msgstr "{1} mod rimosse."
+
+msgid "Could not remove"
+msgstr "Impossibile rimuovere"
+
+msgid "Wait for Steam to answer first."
+msgstr "Aspetta prima la risposta di Steam."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Meitou non può chiedere a Steam di annullare l'iscrizione qui: annullala dalla pagina del Workshop della mod."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "Questa mod non è nella cartella delle mod di Kenshi."
+
+msgid "Unsubscribing could not be started."
+msgstr "Impossibile avviare l'annullamento dell'iscrizione."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "Impossibile avviare l'annullamento dell'iscrizione: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "L'annullamento dell'iscrizione è terminato in modo imprevisto (codice di uscita {1})."

@@ -7523,3 +7523,51 @@ msgstr "Penalización de estadísticas por debajo de {1}, se desmaya por debajo 
 
 msgid "Stat penalty below {1}, starves at 0."
 msgstr "Penalización de estadísticas por debajo de {1}, muere de hambre en 0."
+
+msgid "Remove mod"
+msgstr "Quitar mod"
+
+msgid "Del"
+msgstr "Supr"
+
+msgid "Remove this mod?"
+msgstr "¿Quitar este mod?"
+
+msgid "Remove {1} mods?"
+msgstr "¿Quitar {1} mods?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou pide a Steam que cancele la suscripción a los mods del Workshop; después Steam borra sus archivos."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "Los mods locales se borran de la carpeta de mods de Kenshi."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Pidiendo a Steam que cancele la suscripción..."
+
+msgid "Removed {1}."
+msgstr "Se quitó {1}."
+
+msgid "Removed {1} mods."
+msgstr "Se quitaron {1} mods."
+
+msgid "Could not remove"
+msgstr "No se pudo quitar"
+
+msgid "Wait for Steam to answer first."
+msgstr "Espera primero a que Steam responda."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Meitou no puede pedir a Steam aquí que cancele la suscripción: cancélala en la página del Workshop del mod."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "Este mod no está en la carpeta de mods de Kenshi."
+
+msgid "Unsubscribing could not be started."
+msgstr "No se pudo iniciar la cancelación de la suscripción."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "No se pudo iniciar la cancelación de la suscripción: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "La cancelación de la suscripción terminó de forma inesperada (código de salida {1})."

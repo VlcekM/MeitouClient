@@ -7523,3 +7523,51 @@ msgstr "Pénalité de stats en dessous de {1}, évanouissement en dessous de {2}
 
 msgid "Stat penalty below {1}, starves at 0."
 msgstr "Pénalité de stats en dessous de {1}, mort de faim à 0."
+
+msgid "Remove mod"
+msgstr "Retirer le mod"
+
+msgid "Del"
+msgstr "Suppr"
+
+msgid "Remove this mod?"
+msgstr "Retirer ce mod ?"
+
+msgid "Remove {1} mods?"
+msgstr "Retirer {1} mods ?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou demande à Steam de vous désabonner des mods du Workshop ; Steam supprime ensuite leurs fichiers."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "Les mods locaux sont supprimés du dossier des mods de Kenshi."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Demande de désabonnement à Steam..."
+
+msgid "Removed {1}."
+msgstr "{1} retiré."
+
+msgid "Removed {1} mods."
+msgstr "{1} mods retirés."
+
+msgid "Could not remove"
+msgstr "Impossible de retirer"
+
+msgid "Wait for Steam to answer first."
+msgstr "Attendez d'abord la réponse de Steam."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Meitou ne peut pas demander à Steam de vous désabonner ici : désabonnez-vous sur la page Workshop du mod."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "Ce mod n'est pas dans le dossier des mods de Kenshi."
+
+msgid "Unsubscribing could not be started."
+msgstr "Le désabonnement n'a pas pu être lancé."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "Le désabonnement n'a pas pu être lancé : {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "Le désabonnement s'est terminé de façon inattendue (code de sortie {1})."

@@ -7520,3 +7520,51 @@ msgstr "{1} 미만에서 능력치 감소, {2} 미만에서 기절, 0에서 굶�
 
 msgid "Stat penalty below {1}, starves at 0."
 msgstr "{1} 미만에서 능력치 감소, 0에서 굶어 죽음."
+
+msgid "Remove mod"
+msgstr "모드 제거"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "이 모드를 제거할까요?"
+
+msgid "Remove {1} mods?"
+msgstr "모드 {1}개를 제거할까요?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou가 Steam에 창작마당 모드의 구독 취소를 요청하고, 그다음 Steam이 파일을 삭제합니다."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "로컬 모드는 Kenshi의 모드 폴더에서 삭제됩니다."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Steam에 구독 취소를 요청하는 중..."
+
+msgid "Removed {1}."
+msgstr "{1}을(를) 제거했습니다."
+
+msgid "Removed {1} mods."
+msgstr "모드 {1}개를 제거했습니다."
+
+msgid "Could not remove"
+msgstr "제거하지 못했습니다"
+
+msgid "Wait for Steam to answer first."
+msgstr "먼저 Steam의 응답을 기다리세요."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "여기서는 Meitou가 Steam에 구독 취소를 요청할 수 없습니다. 모드의 창작마당 페이지에서 구독을 취소하세요."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "이 모드는 Kenshi의 모드 폴더에 없습니다."
+
+msgid "Unsubscribing could not be started."
+msgstr "구독 취소를 시작할 수 없습니다."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "구독 취소를 시작할 수 없습니다: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "구독 취소가 예기치 않게 끝났습니다(종료 코드 {1})."

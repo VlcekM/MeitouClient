@@ -7520,3 +7520,51 @@ msgstr "{1} 未満で能力低下、{2} 未満で気絶、0 で餓死。"
 
 msgid "Stat penalty below {1}, starves at 0."
 msgstr "{1} 未満で能力低下、0 で餓死。"
+
+msgid "Remove mod"
+msgstr "MOD を削除"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "この MOD を削除しますか？"
+
+msgid "Remove {1} mods?"
+msgstr "{1} 個の MOD を削除しますか？"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou が Steam にワークショップ MOD のサブスクライブ解除を依頼し、その後 Steam がファイルを削除します。"
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "ローカル MOD は Kenshi の MOD フォルダーから削除されます。"
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Steam にサブスクライブ解除を依頼中..."
+
+msgid "Removed {1}."
+msgstr "{1} を削除しました。"
+
+msgid "Removed {1} mods."
+msgstr "{1} 個の MOD を削除しました。"
+
+msgid "Could not remove"
+msgstr "削除できませんでした"
+
+msgid "Wait for Steam to answer first."
+msgstr "先に Steam の応答を待ってください。"
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "ここでは Meitou から Steam にサブスクライブ解除を依頼できません。MOD のワークショップページで解除してください。"
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "この MOD は Kenshi の MOD フォルダーにありません。"
+
+msgid "Unsubscribing could not be started."
+msgstr "サブスクライブ解除を開始できませんでした。"
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "サブスクライブ解除を開始できませんでした：{1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "サブスクライブ解除が予期せず終了しました（終了コード {1}）。"
