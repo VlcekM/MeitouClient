@@ -22,6 +22,42 @@ internal sealed class MeitouControlPainter
     readonly record struct EditBoxRecord(UiRect Box, float TextX, float TextY, float PixelSize, string Text, bool Focused);
 
     /// <summary>
+    /// Cache key for wrapped caption layout: text, quantized wrap width, quantized pixel size, and font atlas generation.
+    /// </summary>
+    readonly record struct TextLayoutKey(string Caption, int WrapPx, int FontPx, int FontGeneration);
+
+    /// <summary>
+    /// Cached wrapped lines, pre-measured line widths, and line height for one caption.
+    /// </summary>
+    sealed class CachedTextLayout(string[] lines, float[] widths, float lineHeight, int usedFrame)
+    {
+        /// <summary>
+        /// Wrapped visual lines (preserving inline <c>#RRGGBB</c> colour tags).
+        /// </summary>
+        public string[] Lines { get; } = lines;
+
+        /// <summary>
+        /// Pre-measured pixel widths of each line (with tags stripped).
+        /// </summary>
+        public float[] Widths { get; } = widths;
+
+        /// <summary>
+        /// Line height in pixels for this layout.
+        /// </summary>
+        public float LineHeight { get; } = lineHeight;
+
+        /// <summary>
+        /// Frame counter when this entry was last accessed.
+        /// </summary>
+        public int UsedFrame { get; set; } = usedFrame;
+    }
+
+    /// <summary>
+    /// Maximum frames an unused text layout stays cached, and maximum cached entries before eviction.
+    /// </summary>
+    const int TextCacheLife = 120, MaxTextCacheEntries = 1024;
+
+    /// <summary>
     /// Selection highlight colour for focused <c>EditBox</c> controls.
     /// </summary>
     static readonly Vector4 SelectionColour = new(0.25f, 0.40f, 0.45f, 0.80f);
@@ -51,14 +87,28 @@ internal sealed class MeitouControlPainter
     /// </summary>
     readonly Dictionary<string, MyGuiTrueTypeFont?> _fontSpecs = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Cached wrapped-text layouts across frames so static captions avoid re-wrapping and re-measuring text each frame.
+    /// </summary>
+    readonly Dictionary<TextLayoutKey, CachedTextLayout> _textCache = [];
+
+    /// <summary>
+    /// Monotonic frame counter used to expire stale <see cref="_textCache"/> entries.
+    /// </summary>
+    int _frame;
+
     #endregion
 
     #region Entry Points
 
     /// <summary>
-    /// Clears recorded edit box hit geometry at the start of a new frame.
+    /// Clears recorded edit box hit geometry at the start of a new frame and periodically evicts stale text layouts.
     /// </summary>
-    public void BeginFrame() => _editBoxes.Clear();
+    public void BeginFrame()
+    {
+        _editBoxes.Clear();
+        StepTextCache();
+    }
 
     /// <summary>
     /// Paints <paramref name="controls"/> onto <paramref name="canvas"/> using <paramref name="painter"/> only for texture/image resolution.
@@ -67,7 +117,12 @@ internal sealed class MeitouControlPainter
         int width, int height, Vector2 mouse, string? activeAction, float interfaceScale, float minimumTextPixels,
         bool resetEditBoxes = false)
     {
-        if (resetEditBoxes) _editBoxes.Clear();
+        if (resetEditBoxes)
+        {
+            _editBoxes.Clear();
+            StepTextCache();
+        }
+
         _lastRenderer = canvas.Renderer;
         if (controls.Count == 0) return;
 
@@ -448,9 +503,9 @@ internal sealed class MeitouControlPainter
         bool shadow = c.Properties.GetValueOrDefault("TextShadow") == "true";
         bool tooltipRemap = c.Name.StartsWith("Tooltip", StringComparison.Ordinal);
 
-        float lineH = canvas.Renderer.LineHeight(px);
-        var lines = BuildLines(canvas.Renderer, c.Caption, wrap ? content.Width : 0f, px);
-        float totalH = MathF.Max(lineH, lines.Count * lineH);
+        var layout = GetOrBuildTextLayout(canvas.Renderer, c.Caption, wrap ? content.Width : 0f, px);
+        float lineH = layout.LineHeight;
+        float totalH = MathF.Max(lineH, layout.Lines.Length * lineH);
         float startY = align.Contains("Bottom", StringComparison.OrdinalIgnoreCase)
             ? content.Y + content.Height - totalH
             : align.Contains("Top", StringComparison.OrdinalIgnoreCase)
@@ -460,21 +515,20 @@ internal sealed class MeitouControlPainter
         if (isEdit)
         {
             string plain = StripTags(c.Caption);
-            float editX = AlignLineX(canvas.Renderer, plain, content, px, align);
+            float editW = layout.Widths.Length > 0 ? layout.Widths[0] : 0f;
+            float editX = AlignLineX(editW, content, align);
             _editBoxes.Add(new EditBoxRecord(content, editX, startY, px, plain, focused));
             if (focused) DrawEditSelectionAndCaret(canvas.Renderer, c, plain, editX, startY, px, lineH, baseColour);
         }
 
         Vector4 currentColour = baseColour;
-        for (int i = 0; i < lines.Count; i++)
+        for (int i = 0; i < layout.Lines.Length; i++)
         {
             float y = startY + i * lineH;
             if (y + lineH < content.Y - 2f || y > content.Y + content.Height + 2f) continue;
 
-            string line = lines[i];
-            string plain = StripTags(line);
-            float x = AlignLineX(canvas.Renderer, plain, content, px, align);
-            currentColour = DrawColouredLine(canvas.Renderer, line, x, y, px, currentColour, baseColour.W, shadow, tooltipRemap);
+            float x = AlignLineX(layout.Widths[i], content, align);
+            currentColour = DrawColouredLine(canvas.Renderer, layout.Lines[i], x, y, px, currentColour, baseColour.W, shadow, tooltipRemap);
         }
     }
 
@@ -590,14 +644,68 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Computes the horizontal starting coordinate for one line according to <paramref name="align"/>.
+    /// Returns a cached wrapped-text layout for <paramref name="caption"/>, computing and storing it on a miss.
     /// </summary>
-    static float AlignLineX(MeitouUiRenderer renderer, string plain, UiRect content, float px, string align)
+    CachedTextLayout GetOrBuildTextLayout(MeitouUiRenderer renderer, string caption, float wrapWidth, float px)
+    {
+        var key = new TextLayoutKey(caption, (int)MathF.Round(wrapWidth), (int)MathF.Round(px * 4f), UiFont.Changes);
+        if (_textCache.TryGetValue(key, out var cached))
+        {
+            cached.UsedFrame = _frame;
+            return cached;
+        }
+
+        var lines = BuildLines(renderer, caption, wrapWidth, px);
+        var lineArr = lines.ToArray();
+        var widths = new float[lineArr.Length];
+        for (int i = 0; i < lineArr.Length; i++)
+            widths[i] = renderer.MeasureText(StripTags(lineArr[i]), px);
+
+        var entry = new CachedTextLayout(lineArr, widths, renderer.LineHeight(px), _frame);
+        if (_textCache.Count >= MaxTextCacheEntries) EvictStaleTextLayouts(force: true);
+        _textCache[key] = entry;
+        return entry;
+    }
+
+    /// <summary>
+    /// Advances the frame counter and periodically prunes unused text layouts.
+    /// </summary>
+    void StepTextCache()
+    {
+        if (++_frame % TextCacheLife == 0 && _textCache.Count > 0) EvictStaleTextLayouts(force: false);
+    }
+
+    /// <summary>
+    /// Removes entries from <see cref="_textCache"/> that have not been used recently (or clears all when <paramref name="force"/> is set).
+    /// </summary>
+    void EvictStaleTextLayouts(bool force)
+    {
+        int cutoff = _frame - TextCacheLife;
+        var stale = new List<TextLayoutKey>();
+        foreach (var (k, v) in _textCache)
+        {
+            if (v.UsedFrame < cutoff) stale.Add(k);
+        }
+
+        if (stale.Count > 0)
+        {
+            for (int i = 0; i < stale.Count; i++) _textCache.Remove(stale[i]);
+        }
+        else if (force)
+        {
+            _textCache.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Computes the horizontal starting coordinate for one line of width <paramref name="lineWidth"/> according to <paramref name="align"/>.
+    /// </summary>
+    static float AlignLineX(float lineWidth, UiRect content, string align)
     {
         if (align.Contains("Right", StringComparison.OrdinalIgnoreCase))
-            return content.X + content.Width - renderer.MeasureText(plain, px);
+            return content.X + content.Width - lineWidth;
         if (align.Contains("HCenter", StringComparison.OrdinalIgnoreCase) || align.Equals("Center", StringComparison.OrdinalIgnoreCase))
-            return content.X + (content.Width - renderer.MeasureText(plain, px)) * 0.5f;
+            return content.X + (content.Width - lineWidth) * 0.5f;
         return content.X;
     }
 

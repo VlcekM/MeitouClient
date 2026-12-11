@@ -1657,8 +1657,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (Window.Minimized) return Window.MinimizedBounds.Contains(at.X, at.Y);
         if (_selectingField is not null)
         {
-            if (Player.SettingsPainter?.EditCaretAt(at, _selectingFieldBounds, preferFocused: true) is { } caret)
-                _selectingField.Place(caret, extend: true);
+            int? caret = (Player.NativeMeitouHud ? Player.HudComposer!.EditCaretAt(at, _selectingFieldBounds, preferFocused: true) : null)
+                ?? Player.SettingsPainter?.EditCaretAt(at, _selectingFieldBounds, preferFocused: true);
+            if (caret is { } c)
+                _selectingField.Place(c, extend: true);
             return true;
         }
         if (_dragging is { Slider: { } slider, Track: { } track }) slider.SetFraction((at.X - track.X) / track.Width);
@@ -1677,15 +1679,17 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool twice = _lastFieldPress is { } last && ReferenceEquals(last.Field, field)
             && System.Diagnostics.Stopwatch.GetElapsedTime(last.At, now).TotalSeconds < FieldDoubleClickSeconds;
         _lastFieldPress = twice ? null : (field, now);
-        if (Player.SettingsPainter?.EditCaretAt(at, bounds, preferFocused: false) is not { } index) return;
+        int? index = (Player.NativeMeitouHud ? Player.HudComposer!.EditCaretAt(at, bounds, preferFocused: false) : null)
+            ?? Player.SettingsPainter?.EditCaretAt(at, bounds, preferFocused: false);
+        if (index is not { } i) return;
 
         if (twice)
         {
-            field.SelectWord(index);
+            field.SelectWord(i);
             return;
         }
 
-        field.Place(index);
+        field.Place(i);
         _selectingField = field;
         _selectingFieldBounds = bounds;
     }

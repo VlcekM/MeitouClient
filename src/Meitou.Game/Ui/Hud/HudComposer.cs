@@ -355,10 +355,29 @@ internal sealed class HudComposer : IDisposable
     #region Frame Drawing
 
     /// <summary>
+    /// Prepares <see cref="_renderer"/> and <see cref="_controlPainter"/> once at the start of a unified single-pass Meitou UI frame.
+    /// </summary>
+    public void BeginGameFrame(int width, int height)
+    {
+        _renderer.BeginFrame(width, height);
+        _controlPainter.BeginFrame();
+    }
+
+    /// <summary>
+    /// Submits all layers queued since <see cref="BeginGameFrame"/> onto <paramref name="target"/> in a single GPU render pass and completes
+    /// the native Meitou UI input frame.
+    /// </summary>
+    public void FlushGameFrame(GpuTexture? target)
+    {
+        _renderer.Flush(target);
+        _input.EndFrame();
+    }
+
+    /// <summary>
     /// Draws the base native Meitou HUD layer (vignette + built-in docks + mod docks) into <paramref name="target"/>.
     /// Called before <c>FaithfulScreens</c> floating windows so Inventory/Stats/Map/Build windows layer cleanly on top.
     /// </summary>
-    public void DrawHudLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    public void DrawHudLayer(PlayerInterface player, GpuTexture? target, int width, int height, bool beginFrame = true, bool flush = true)
     {
         long now = Stopwatch.GetTimestamp();
         float dt = (float)(now - _lastTimestamp) / Stopwatch.Frequency;
@@ -373,7 +392,7 @@ internal sealed class HudComposer : IDisposable
         _input.ClipboardRead = player.ClipboardRead;
         _input.ClipboardWrite = player.ClipboardWrite;
 
-        _renderer.BeginFrame(width, height);
+        if (beginFrame) _renderer.BeginFrame(width, height);
         _renderer.FontScale = ComputeFontScale(player.FontSize);
 
         bool hardHidden = !player.UiVisible
@@ -469,14 +488,15 @@ internal sealed class HudComposer : IDisposable
         }
 
         _input.BlockedByWindow = prevBlocked;
-        _renderer.Flush(target);
+        if (flush) _renderer.Flush(target);
     }
 
     /// <summary>
     /// Draws the top native Meitou layer (open floating Meitou mod panels + <see cref="HudEditOverlay"/>) above MyGUI floating windows,
     /// and completes the input frame. Issues zero GPU passes when no mod panels or edit overlay are active.
     /// </summary>
-    public void DrawOverlayLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls)
+    public void DrawOverlayLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
+        bool flush = true)
     {
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
@@ -557,15 +577,16 @@ internal sealed class HudComposer : IDisposable
         }
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
-        if (drewInventory || drewStats || drewOverview || drewProspect || drewMyGuiScreens || drewMyGuiOverlays
-            || drewBuild || drewPanels || drewEdit)
+        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewMyGuiScreens || drewMyGuiOverlays
+            || drewBuild || drewPanels || drewEdit))
             _renderer.Flush(target);
     }
 
     /// <summary>
     /// Draws native Meitou frontend modal dialogs, NPC dialogue, context menu, and message box above the title menu and in-game HUD.
     /// </summary>
-    public void DrawFrontendLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls)
+    public void DrawFrontendLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
+        bool flush = true)
     {
         _lastPlayer = player;
         bool messageOpen = player.FaithfulScreens.IsOpen("message");
@@ -599,19 +620,19 @@ internal sealed class HudComposer : IDisposable
         _input.BlockedByWindow = prevBlocked;
         if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
 
-        if (drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewContext || drewMessage)
+        if (flush && (drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewContext || drewMessage))
             _renderer.Flush(target);
     }
 
     /// <summary>
     /// Draws an in-game <see cref="UiControl"/> slice onto <paramref name="target"/> via <see cref="MeitouUiRenderer"/>.
-    /// When <paramref name="beginFrame"/> is true (under-HUD world layer, F7 speech-only, or standalone overlays), prepares the renderer viewport
-    /// before drawing.
+    /// When <paramref name="beginFrame"/> is true (F7 speech-only or standalone overlays), prepares the renderer viewport before drawing; when
+    /// <paramref name="flush"/> is false, leaves vertices queued for <see cref="FlushGameFrame"/>.
     /// </summary>
     public void DrawControlSlice(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
-        Vector2 mouse, string? activeAction, float minimumTextPixels, bool beginFrame = false, bool resetEditBoxes = false)
+        Vector2 mouse, string? activeAction, float minimumTextPixels, bool beginFrame = false, bool resetEditBoxes = false, bool flush = true)
     {
-        if (controls.Count == 0 || target is null) return;
+        if (controls.Count == 0 || (flush && target is null)) return;
 
         if (beginFrame) _renderer.BeginFrame(width, height);
         var cfg = Config;
@@ -622,7 +643,7 @@ internal sealed class HudComposer : IDisposable
 
         _controlPainter.Draw(_canvas, player.UiResources, player.UiPainter, controls, width, height, mouse, activeAction,
             player.InterfaceScale, minimumTextPixels, resetEditBoxes);
-        _renderer.Flush(target);
+        if (flush) _renderer.Flush(target);
     }
 
     /// <summary>

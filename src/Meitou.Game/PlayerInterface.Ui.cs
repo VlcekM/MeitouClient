@@ -1627,31 +1627,32 @@ sealed partial class PlayerInterface
         if (NativeMeitouHud)
         {
             // Flush anything queued in the overlay (camera grid, drag box) when the caller shares an OverlayPass (MetalGameLoop),
-            // then render all layers through MeitouUiRenderer with zero UiPainter.Draw calls.
+            // then render all 7 UI layers through MeitouUiRenderer in a single GPU render pass.
             overlay.Flush(width, height, null, pass);
             pass?.Flush();
 
+            HudComposer!.BeginGameFrame(width, height);
             if (_underHudLayer.Count > 0)
             {
-                HudComposer!.DrawControlSlice(this, overlay.Target, width, height, _underHudLayer, Mouse, SpeedButtonAction,
-                    minimumTextPixels, beginFrame: true, resetEditBoxes: true);
+                HudComposer.DrawControlSlice(this, null, width, height, _underHudLayer, Mouse, SpeedButtonAction,
+                    minimumTextPixels, beginFrame: false, resetEditBoxes: false, flush: false);
             }
 
-            HudComposer!.DrawHudLayer(this, overlay.Target, width, height);
+            HudComposer.DrawHudLayer(this, null, width, height, beginFrame: false, flush: false);
 
             int topStart = Math.Clamp(_topControlsStart, 0, controls.Count);
             int modalStart = _modalControlsStart >= 0 ? Math.Min(_modalControlsStart, topStart) : topStart;
             int messageStart = _messageControlsStart >= 0 ? Math.Min(_messageControlsStart, topStart) : topStart;
 
             if (modalStart > 0)
-                DrawMeitouControlSlice(overlay.Target, controls, 0, modalStart, width, height, minimumTextPixels, resetEditBoxes: _underHudLayer.Count == 0);
-            HudComposer!.DrawOverlayLayer(this, overlay.Target, width, height, controls);
+                DrawMeitouControlSlice(controls, 0, modalStart, width, height, minimumTextPixels);
+            HudComposer.DrawOverlayLayer(this, null, width, height, controls, flush: false);
             if (messageStart > modalStart)
-                DrawMeitouControlSlice(overlay.Target, controls, modalStart, messageStart, width, height, minimumTextPixels);
-            HudComposer!.DrawFrontendLayer(this, overlay.Target, width, height, controls);
+                DrawMeitouControlSlice(controls, modalStart, messageStart, width, height, minimumTextPixels);
+            HudComposer.DrawFrontendLayer(this, null, width, height, controls, flush: false);
             if (messageStart < controls.Count)
-                DrawMeitouControlSlice(overlay.Target, controls, messageStart, controls.Count, width, height, minimumTextPixels);
-            HudComposer!.EndFrame();
+                DrawMeitouControlSlice(controls, messageStart, controls.Count, width, height, minimumTextPixels);
+            HudComposer.FlushGameFrame(overlay.Target);
         }
         else
         {
@@ -1664,13 +1665,12 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// Paints the slice <c>[start..end)</c> of <paramref name="controls"/> onto <see cref="HudComposer"/> (<see cref="MeitouUiRenderer"/>),
+    /// Queues the slice <c>[start..end)</c> of <paramref name="controls"/> onto <see cref="HudComposer"/> (<see cref="MeitouUiRenderer"/>),
     /// omitting ranges and overlay controls already rendered natively by <see cref="HudComposer"/>.
     /// </summary>
-    void DrawMeitouControlSlice(Rendering.Gpu.GpuTexture? target, IReadOnlyList<UiControl> controls, int start, int end,
-        int width, int height, float minimumTextPixels, bool resetEditBoxes = false)
+    void DrawMeitouControlSlice(IReadOnlyList<UiControl> controls, int start, int end, int width, int height, float minimumTextPixels)
     {
-        if (end <= start || target is null) return;
+        if (end <= start) return;
 
         var filtered = new List<UiControl>(end - start);
         for (int i = start; i < end; i++)
@@ -1683,8 +1683,8 @@ sealed partial class PlayerInterface
 
         if (filtered.Count > 0)
         {
-            HudComposer!.DrawControlSlice(this, target, width, height, filtered, Mouse, SpeedButtonAction, minimumTextPixels,
-                beginFrame: false, resetEditBoxes: resetEditBoxes);
+            HudComposer!.DrawControlSlice(this, null, width, height, filtered, Mouse, SpeedButtonAction, minimumTextPixels,
+                beginFrame: false, resetEditBoxes: false, flush: false);
         }
     }
 
