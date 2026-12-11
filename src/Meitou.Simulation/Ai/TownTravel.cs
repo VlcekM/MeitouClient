@@ -293,10 +293,10 @@ internal sealed class TownTravel(PopulationData data)
     /// </summary>
     static IEnumerable<int> Ownerships(World world, CharacterCold cold, Squad squad)
     {
-        if (!world.Player.Includes(cold)) return Kidnap.CaptiveSystem.SlavesOf(world, squad);
+        if (!world.Player.Owns(cold)) return Kidnap.CaptiveSystem.SlavesOf(world, squad);
 
         var table = world.Characters;
-        return Enumerable.Range(0, table.HighWater).Where(s => table.Next[s].Alive && table.Cold(s) is { } c && world.Player.Includes(c));
+        return Enumerable.Range(0, table.HighWater).Where(s => table.Next[s].Alive && table.Cold(s) is { } c && world.Player.Owns(c));
     }
 
     /// <summary>

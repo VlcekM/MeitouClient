@@ -1422,16 +1422,14 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
 
     /// <summary>
     /// Going home while away (AI slot 56, <c>FUN_1405a3710</c>, Verified): 0.5, but 0.01 for a slave (state 1) that is not with the player
-    /// (<c>FUN_140856bc0</c>: its faction or its owner's is the player's).
+    /// (<c>FUN_140856bc0</c>, <see cref="Player.PlayerState.WithPlayer"/>).
     /// </summary>
     internal static float GoHomeDesire(World world, CharacterId self)
     {
         // 0 shut in behind a locked gate of town walls (FUN_1402eb070 to code 0 is 3, Verified).
         if (world.SystemOf<Locks.LockSystem>() is { } walls && walls.WallsLocked(world, world.Characters.Previous[self.Slot].Position)) return 0;
         if (world.Characters.Cold(self.Slot) is not { SlaveState: 1 } c) return 0.5f;
-        int player = world.Player.Faction;
-        bool withPlayer = c.IsPlayer || player >= 0 && (c.Faction == player || c.SlaveOwner == player);
-        return withPlayer ? 0.5f : 0.01f;
+        return world.Player.WithPlayer(world, c) ? 0.5f : 0.01f;
     }
 
     /// <summary>

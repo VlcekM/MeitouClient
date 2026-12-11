@@ -751,7 +751,7 @@ public sealed partial class CombatSystem
         var tc = world.Characters.Cold(target);
         if (tc?.Medical is not { } med || med.Incapacitated || med.PlayingDead || !tc.CarriedBy.IsNone) return true;
         if (tc.InSomething != global::Meitou.Simulation.Locks.HeldState.None) return true;
-        if (!world.Player.Includes(gunner) && med.Prone) return true;
+        if (!world.Player.Owns(gunner) && med.Prone) return true;
 
         return SparedDiplomat(world, towns, gunner, target, tc);
     }
@@ -765,7 +765,7 @@ public sealed partial class CombatSystem
     static bool SparedDiplomat(World world, PopulationData? towns, CharacterCold gunner, int target, CharacterCold tc)
     {
         var at = world.Characters.Previous[target].Position;
-        bool withPlayer = world.Player.Includes(gunner);
+        bool withPlayer = world.Player.WithPlayer(world, gunner);
 
         return CharacterFacts.DiplomaticStatus(tc, at, towns, !withPlayer) && Ai.TaskAggression.OfGoal(tc) <= 0;
     }

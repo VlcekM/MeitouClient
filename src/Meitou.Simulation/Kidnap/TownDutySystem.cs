@@ -682,7 +682,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// </summary>
     (string Id, Vector2 Spot)? FoodStore(World world, CharacterCold cold, Vector3 at, CampaignTown town)
     {
-        if (!world.Player.Includes(cold)) return Store(world, at, town, asker: cold);
+        if (!world.Player.Owns(cold)) return Store(world, at, town, asker: cold);
 
         bool animal = cold.Medical is { HasStatsObject: false };
         return Store(world, at, town, owner: cold.Faction, animal: animal, race: cold.Race, asker: cold);
@@ -693,7 +693,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// (<see cref="TakeFits"/>), anyone else's on <see cref="FoodFits"/>.
     /// </summary>
     bool FoodRoom(World world, string storeId, CharacterCold cold) =>
-        world.Player.Includes(cold) ? TakeFits(world, storeId, cold) : FoodFits(world, storeId, cold);
+        world.Player.Owns(cold) ? TakeFits(world, storeId, cold) : FoodFits(world, storeId, cold);
 
     /// <summary>
     /// 131's pick: the nearest store with food of the target or current town not of the looter's faction (<see cref="Store"/>), and room for a

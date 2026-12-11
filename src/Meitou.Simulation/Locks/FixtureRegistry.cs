@@ -2687,7 +2687,7 @@ public sealed partial class FixtureRegistry
     static void SetSlave(World world, CharacterCold c, byte state, int owner)
     {
         byte before = c.SlaveState;
-        if (c.SlaveState == 0 && state == 1 && world.Player.Includes(c))
+        if (c.SlaveState == 0 && state == 1 && world.Player.Owns(c))
             world.Post(Loc.Tr("{1} has been enslaved", world.ShownName(c, ShownPlace.Notice)));
 
         if (state == 2) c.RecentlyWanted = CrimeSystem.RecentlyWantedSeconds;

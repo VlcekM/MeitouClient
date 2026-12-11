@@ -319,7 +319,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         StopIncapacitated(table, i, cold, medical, ref n);
         SheatheRagdolled(cold);
         if (medical.Dead) return;
-        bool squad = world.Player.Includes(cold);
+        bool squad = world.Player.Owns(cold);
         stats.XpRate = squad ? Options.SquadXp : Options.OthersXp;
         stats.SkillXpRates = squad ? Options.SquadSkillXp : null;
         if (!TryStartStep(world, i, cold, medical, out float dt)) return;
@@ -489,11 +489,11 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             cold.HearingXp = 0;
         }
 
-        // Sneak XP (FUN_1408586d0 / FUN_1408c65a0, Verified): the player's faction only, not in a bed or cage or carried, while moving, and only
-        // with someone about; a watcher of the last 4 s gives the noticed rate. The original also pays x0.1 to a sneaker standing still that a
+        // Sneak XP (FUN_1408586d0 / FUN_1408c65a0, Verified): with the player (FUN_140856bc0), not in a bed or cage or carried, while moving, and
+        // only with someone about; a watcher of the last 4 s gives the noticed rate. The original also pays x0.1 to a sneaker standing still that a
         // hostile targets (not modelled: none then).
         if ((cold.Orders & CharacterOrders.Sneak) != 0 && !medical.Incapacitated
-            && world.Player.Includes(cold)
+            && world.Player.WithPlayer(world, cold)
             && cold.InSomething == Locks.HeldState.None && cold.CarriedBy.IsNone)
         {
             SneakXp(world, i, cold, stats, race, n.Velocity.X * n.Velocity.X + n.Velocity.Z * n.Velocity.Z > SneakMoving * SneakMoving, senseDt);
@@ -519,7 +519,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
         // Only for the player's faction and not while fight steering or swinging (FUN_140660dc0, Verified; Meitou: not on the Attack task). The
         // mover that pays it runs only for a character neither carried nor ragdolled, and not in a bed or cage (FUN_1405d00b0, Verified): a body
         // awake on its carrier's shoulder trains nothing.
-        bool player = world.Player.Includes(cold);
+        bool player = world.Player.Owns(cold);
         bool moves = !Ragdolls.RagdollSystem.IsRagdoll(cold) && cold.InSomething == Locks.HeldState.None;
         if (player && moves && n.Task != (byte)CharacterTask.Attack)
             TrainOnTheMove(stats, race, medical, in n, cold.WaterState == 3, carrying, encumbrance, since);
@@ -861,7 +861,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             if (holder is not null && holder.Owner >= 0 && holder.Owner == world.Player.Faction) return none;
             return cold.SlaveState == 0 ? 2 : 1.15f;
         }
-        if (world.Player.Includes(cold)) return none;
+        if (world.Player.Owns(cold)) return none;
         if (db is null) return none;   // a world without data (tests, tools): nobody is fed for free
         if (cold.SquadId < 0 || world.Squads.Find(cold.SquadId) is not { } squad) return MedicalState.MaxHunger;
 

@@ -38,16 +38,17 @@ static class SightRay
     const float GunnerReach = 40;
 
     /// <summary>
-    /// Whether can-see ends with the ray for this pair (<c>FUN_140857b10</c>, <b>Observed</b>): not when both are the player's; else when the target is
-    /// the player's, the looker is, the target sneaks, or the target (in <paramref name="targetSlot"/>, at <paramref name="targetAt"/>) is in view
-    /// (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>; never in a world never told a camera). So an NPC on a roof, which sees into every
-    /// building, does not see one shut inside a house on screen through its walls (#1262). The original also casts it for a target that is down or
-    /// in a few other states, and skips it for a looker whose squad has no current town while the target's has one; Meitou leaves those out.
+    /// Whether can-see ends with the ray for this pair (<c>FUN_140857b10</c>, <b>Observed</b>): not when both are of the player's faction; else when
+    /// the target is of the player's faction, the looker is with the player (<see cref="Player.PlayerState.WithPlayer"/>), the target sneaks, or the
+    /// target (in <paramref name="targetSlot"/>, at <paramref name="targetAt"/>) is in view (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>; never
+    /// in a world never told a camera). So an NPC on a roof, which sees into every building, does not see one shut inside a house on screen through
+    /// its walls (#1262). The original also casts it for a target that is down or in a few other states, and skips it for a looker whose squad has no
+    /// current town while the target's has one; Meitou leaves those out.
     /// </summary>
     public static bool Applies(World world, CharacterCold looker, int targetSlot, CharacterCold target, Vector3 targetAt)
     {
-        if (looker.IsPlayer && target.IsPlayer) return false;
-        if (target.IsPlayer || looker.IsPlayer || (target.Orders & CharacterOrders.Sneak) != 0) return true;
+        if (world.Player.Owns(looker) && world.Player.Owns(target)) return false;
+        if (world.Player.Owns(target) || world.Player.WithPlayer(world, looker) || (target.Orders & CharacterOrders.Sneak) != 0) return true;
 
         return world.View is not null && MedicalClock.InView(world, targetSlot, target, targetAt);
     }

@@ -72,7 +72,7 @@ public sealed partial class CarrySystem
                 if (d2 <= dead2 && Reachable(world, slot, s)) (dead, dead2) = (s, d2);
                 continue;
             }
-            if (d2 > down2 || world.Player.Includes(body) && !world.Player.BanditsLoot || !Reachable(world, slot, s)
+            if (d2 > down2 || world.Player.Owns(body) && !world.Player.BanditsLoot || !Reachable(world, slot, s)
                 || !ScrewsOver(world, slot, cold, s, body, memory))
                 continue;
             (down, down2) = (s, d2);
@@ -167,7 +167,7 @@ public sealed partial class CarrySystem
             cold.LiftTime = 0;
             var start = cold.LootFlags = LootStartFlags(world, cold, victim);
             Crimes?.NpcLooting(world, i, t, (start & (LootStart.NotPlayerSide | LootStart.FoodOnly)) != 0, (start & LootStart.WantsWeapon) != 0);
-            if ((start & LootStart.Animal) != 0 && world.Player.Includes(victim))
+            if ((start & LootStart.Animal) != 0 && world.Player.Owns(victim))
                 world.Post($"{world.ShownName(cold, ShownPlace.Notice)} is butchering {world.ShownName(victim, ShownPlace.Notice)} for meat!!");
         }
         var flags = cold.LootFlags;
@@ -211,7 +211,7 @@ public sealed partial class CarrySystem
         if (victim.Fighter?.IsAnimal ?? victim.Appearance?.Animal is not null) flags |= LootStart.Animal;
         if (!HasWeapon(looter) && HasWeapon(victim)) flags |= LootStart.WantsWeapon;
         if (Crimes?.IsPoliceLike(world, looter) == true) return flags | LootStart.Police;
-        if (!world.Player.Includes(victim) || victim.Medical!.Dead) flags |= LootStart.NotPlayerSide;
+        if (!world.Player.Owns(victim) || victim.Medical!.Dead) flags |= LootStart.NotPlayerSide;
         if (looter.NpcClass == FundamentalType.Bandit
             || looter.Medical is { } own && world.SystemOf<BodySystem>() is { } bodies && bodies.HungerFloor(world, looter, own) < FoodOnlyFloor)
             flags |= LootStart.FoodOnly;

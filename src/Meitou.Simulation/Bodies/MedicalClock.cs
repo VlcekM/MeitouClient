@@ -56,7 +56,7 @@ public static class MedicalClock
     /// view, so it never moves on the doubled off-screen time.
     /// </summary>
     internal static bool Immune(World world, int slot, CharacterCold cold) =>
-        cold.IsPlayer
+        world.Player.Owns(cold)
         || EngagedWithPlayer(world, slot, cold)
         || MissionFormation.LeadsCampaign(world, slot) && InLoadedZone(world, slot);
 
@@ -85,7 +85,7 @@ public static class MedicalClock
 
         var table = world.Characters;
         var (t, generation) = combat.TargetOf(slot, table.Previous[slot].Generation);
-        return table.IsAlive(new CharacterId(t, generation)) && table.Cold(t) is { IsPlayer: true };
+        return table.IsAlive(new CharacterId(t, generation)) && world.Player.Owns(table.Cold(t));
     }
 
     /// <summary>

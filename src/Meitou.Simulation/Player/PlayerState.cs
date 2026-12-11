@@ -27,10 +27,32 @@ public sealed class PlayerState
     public bool Exists => Faction >= 0;
 
     /// <summary>
-    /// Whether <paramref name="c"/> is of the player's side: one of the player's characters or of the player's faction (the original's
-    /// <c>isWithThePlayer</c>, <c>FUN_140856bc0</c>; its owner path, a slave's or a pet's, is not modelled). False for none.
+    /// Whether <paramref name="c"/> is of the player's own faction (<c>Character::isPlayerCharacter</c>, <c>FUN_1407916d0</c>, <b>Verified</b>):
+    /// one of the player's characters or of the player's faction. False for none. Use this for faction-only rules; for "with the player"
+    /// (including hired squads on a player-employer AI contract) use <see cref="WithPlayer"/>.
     /// </summary>
-    public bool Includes(CharacterCold? c) => c is not null && (c.IsPlayer || Faction >= 0 && c.Faction == Faction);
+    public bool Owns(CharacterCold? c) => c is not null && (c.IsPlayer || Faction >= 0 && c.Faction == Faction);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is with the player (<c>Character::isWithThePlayer</c>, <c>FUN_140856bc0</c>, <b>Verified</b>): of the player's
+    /// faction (<see cref="Owns"/>), or in a squad running an AI contract whose <see cref="Blackboard.MissionEmployer"/> is of the player's faction
+    /// (hired mercenaries, base-defence mercenaries, escaping slaves on a short contract). False for none. Safe in parallel phases.
+    /// </summary>
+    public bool WithPlayer(World world, CharacterCold? c)
+    {
+        if (Owns(c)) return true;
+        if (c is null || Faction < 0) return false;
+
+        var board = c.Ai?.Squad.Ai ?? (c.SquadId >= 0 ? world.Squads.Find(c.SquadId)?.Ai : null);
+        if (board is not { Contract: not null, MissionEmployer.IsNone: false }) return false;
+
+        return world.Characters.TryResolveNext(board.MissionEmployer, out int slot) && Owns(world.Characters.Cold(slot));
+    }
+
+    /// <summary>
+    /// Compatibility alias for <see cref="Owns"/>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public bool Includes(CharacterCold? c) => Owns(c);
 
     /// <summary>
     /// The player faction's name once renamed (the faction tab's name box, <see cref="RenameFactionCommand"/>; docs/game/ui-screens.md "Faction

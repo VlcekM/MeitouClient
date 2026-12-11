@@ -688,7 +688,7 @@ public static class PlayerOrders
     static void Show(World world, int slot, in OrderCheck check)
     {
         var cold = world.Characters.Cold(slot)!;
-        bool says = world.Player.Includes(cold) && !Factions.SquadRegistry.IsAnimal(cold);
+        bool says = world.Player.Owns(cold) && !Factions.SquadRegistry.IsAnimal(cold);
         if (check.Why is not { } why || !says) return;
 
         if (check.Posted) world.Post(why);

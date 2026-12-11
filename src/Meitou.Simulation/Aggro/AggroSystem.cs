@@ -353,7 +353,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         ref readonly var other = ref table.Previous[target];
         var tc = table.Cold(target);
         float d2 = Vector3.DistanceSquared(me.Position, other.Position);
-        if (world.Player.Includes(table.Cold(listener)) && world.Player.Includes(tc))
+        if (world.Player.WithPlayer(world, table.Cold(listener)) && world.Player.WithPlayer(world, tc))
             return d2 < PlayerHearRange * PlayerHearRange;
 
         float speed = new Vector2(other.Velocity.X, other.Velocity.Z).Length();
@@ -410,7 +410,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (Rng.Float(roll) >= p) return false;
         if (!asleep || Rng.Float(Rng.Mix(roll + 1)) >= 0.5f) return true;
-        if (stealth >= 0 && world.Player.Includes(table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
+        if (stealth >= 0 && world.Player.Owns(table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
 
         return false;
     }
@@ -1422,7 +1422,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         Force(world, l, t);
-        if (watcher.Faction == sneaker.Faction || !sneaker.IsPlayer && !(world.Player.Faction >= 0 && sneaker.Faction == world.Player.Faction))
+        if (watcher.Faction == sneaker.Faction || !world.Player.WithPlayer(world, sneaker))
             return;
 
         Watch(world, sneaker, looker, StealthExposure.Detected);
@@ -1795,7 +1795,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (s.World.View is null) return true;
 
-        return s.World.Player.Includes(tc)
+        return s.World.Player.WithPlayer(s.World, tc)
             || s.Cold is { } me && MedicalClock.InView(s.World, s.Self, me, s.Table.Previous[s.Self].Position)
             || MedicalClock.InView(s.World, target, tc, targetAt);
     }
@@ -1872,7 +1872,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool Regards(ref Scan s, int slot, CharacterCold c, Vector3 at, out bool diplomat)
     {
         bool enemy = RegardsEnemy(ref s, slot, c, at);
-        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.World.Player.Includes(s.Cold));
+        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.World.Player.WithPlayer(s.World, s.Cold));
         return enemy;
     }
 
@@ -2380,7 +2380,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         bool enemy = RegardsEnemy(ref s, slot, c, other.Position);
         bool taken = s.Finder == FoeFinder.EnemiesAndNeutrals
             ? enemy || !TempAlly(ref s, slot, other.Generation) && IsNeutral(s.Relations, s.Faction, Crime.ArrestSystem.SeenFaction(c))
-            : enemy && !CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.World.Player.Includes(s.Cold));
+            : enemy && !CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.World.Player.WithPlayer(s.World, s.Cold));
         if (!taken || s.Relations.Contains(c.Faction) && s.Relations.Coexists(s.Faction, c.Faction)) return false;
 
         return !FinderDrops(ref s, c);

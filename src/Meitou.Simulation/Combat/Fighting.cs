@@ -799,9 +799,9 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             combat.UnderAttackGettingUp(world, t, tc, (ulong)(uint)a);
         }
 
-        // With its fight off it replans, unless it is getting up or is player-side and moving (docs/game/combat.md "Being targeted"): an NPC's AI
-        // thinks at the next tick, where its Self preservation takes the attacker up.
-        if (!tc.InCombat && !gettingUp && !(tc.IsPlayer && world.Characters.Next[t].Velocity.LengthSquared() > 1))
+        // With its fight off it replans, unless it is getting up or is with the player and moving (docs/game/combat.md "Being targeted"): an NPC's
+        // AI thinks at the next tick, where its Self preservation takes the attacker up.
+        if (!tc.InCombat && !gettingUp && !(world.Player.WithPlayer(world, tc) && world.Characters.Next[t].Velocity.LengthSquared() > 1))
         {
             DecisionSystem.Replan(tc);
         }
