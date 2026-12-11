@@ -60,10 +60,10 @@ static class MultiplayerLayouts
     static string Button(string name, double x, double y, double w, double h) => Widget("Button", "Kenshi_Button1", name, x, y, w, h);
 
     /// <summary>
-    /// A one-line edit box of the game's own skin.
+    /// A one-line edit box of the game's own skin, with more <c>Property</c> children from <paramref name="properties"/> (key, value pairs).
     /// </summary>
-    static string Edit(string name, double x, double y, double w, double h, int maxLength) =>
-        Widget("EditBox", "Kenshi_EditBox", name, x, y, w, h, "MaxTextLength", maxLength.ToString(CultureInfo.InvariantCulture));
+    static string Edit(string name, double x, double y, double w, double h, int maxLength, params string[] properties) =>
+        Widget("EditBox", "Kenshi_EditBox", name, x, y, w, h, ["MaxTextLength", maxLength.ToString(CultureInfo.InvariantCulture), .. properties]);
 
     /// <summary>
     /// A list of rows with columns (the save window's).
@@ -101,6 +101,7 @@ static class MultiplayerLayouts
         Label("lbPort", 0.04, 0.56, 0.2, 0.05), Edit("PortEdit", 0.26, 0.558, 0.16, 0.052, 5),
         Label("lbMode", 0.46, 0.56, 0.2, 0.05, "Right VCenter"), Button("ModeCoop", 0.68, 0.557, 0.13, 0.055), Button("ModeClans", 0.83, 0.557, 0.13, 0.055),
         Label("lbTransport", 0.04, 0.62, 0.2, 0.05), Button("TransportButton", 0.26, 0.617, 0.16, 0.055),
+        Label("lbAdminPassword", 0.44, 0.62, 0.22, 0.05, "Right VCenter"), Edit("AdminPasswordEdit", 0.68, 0.618, 0.28, 0.052, 128, "Password", "true"),
         Label("lbAddress", 0.04, 0.165, 0.92, 0.04), Edit("AddressEdit", 0.04, 0.205, 0.92, 0.06, 512),
         Label("lbAddressHint", 0.04, 0.27, 0.92, 0.05),
         Label("lbRecent", 0.04, 0.33, 0.92, 0.04), List("RecentList", 0.04, 0.37, 0.92, 0.27),

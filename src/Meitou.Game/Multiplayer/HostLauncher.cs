@@ -13,7 +13,13 @@ namespace Meitou.Game.Multiplayer;
 /// <param name="Mode">The players' mode, <c>coop</c> or <c>clans</c>.</param>
 /// <param name="Transport">The transport (<see cref="HostTransports"/>).</param>
 /// <param name="PlayerId">The id the host plays as.</param>
-public sealed record HostGameRequest(string? SaveFolder, string? StartName, int Port, string Mode, string Transport, string PlayerId);
+public sealed record HostGameRequest(string? SaveFolder, string? StartName, int Port, string Mode, string Transport, string PlayerId)
+{
+    /// <summary>
+    /// The server's admin password (<see cref="ServerHubHost.AdminPasswordVariable"/>); empty: the one in this game's environment, if any.
+    /// </summary>
+    public string AdminPassword { get; init; } = "";
+}
 
 /// <summary>
 /// Where <see cref="HostLauncher"/> is.
@@ -131,7 +137,7 @@ sealed class HostLauncher
         _failure = "";
         _startedAt = Stopwatch.GetTimestamp();
         ForgetServerLog();
-        _server = GameRelaunch.StartServer(ServerArguments(request), ServerEnvironment());
+        _server = GameRelaunch.StartServer(ServerArguments(request), ServerEnvironment(request));
         if (_server is null)
         {
             Fail("The server could not be started.");
@@ -186,14 +192,21 @@ sealed class HostLauncher
     }
 
     /// <summary>
-    /// The server's environment: the host token, its own log file, and no control channel of this game's.
+    /// The server's environment: the host token, its own log file, no control channel of this game's, and the request's admin password (without one
+    /// the server inherits this game's).
     /// </summary>
-    Dictionary<string, string?> ServerEnvironment() => new()
+    Dictionary<string, string?> ServerEnvironment(HostGameRequest request)
     {
-        [ServerHubHost.HostTokenVariable] = _token,
-        [GameConsole.LogNameVariable] = ServerLogName,
-        ["MEITOU_CONTROL_DIR"] = Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR") is { Length: > 0 } dir ? dir + "-server" : null,
-    };
+        var environment = new Dictionary<string, string?>
+        {
+            [ServerHubHost.HostTokenVariable] = _token,
+            [GameConsole.LogNameVariable] = ServerLogName,
+            ["MEITOU_CONTROL_DIR"] = Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR") is { Length: > 0 } dir ? dir + "-server" : null,
+        };
+
+        if (request.AdminPassword.Length > 0) environment[ServerHubHost.AdminPasswordVariable] = request.AdminPassword;
+        return environment;
+    }
 
     #endregion
 

@@ -1167,28 +1167,29 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/` (the window, the launcher, the host menu), `Replication/Hub/HubHost.cs`, `Replication/Protocol/HostAnswers.cs`.
 
-- **Window** (`MultiplayerDialog`, title → Multiplayer): a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, and the
-  transport, UDP by default or TCP) and a Join page (an address box and the ten servers joined last), and the player's name on both, which is the id the server seats by. The
-  choices are kept in `meitou.user.json` (`Multiplayer`). A game plays one world, so both pages end this run and start the game again (`GameRelaunch`: this run's options without
-  the ones that choose a world, a script or a join). A game started from the window that cannot connect starts the title again with the reason in a message box
-  (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
+- **Window** (`MultiplayerDialog`, title → Multiplayer): a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
+  transport, UDP by default or TCP, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
+  player's name on both, which is the id the server seats by. The choices are kept in `meitou.user.json` (`Multiplayer`). A game plays one world, so both pages end this
+  run and start the game again (`GameRelaunch`: this run's options without the ones that choose a world, a script or a join). A game started from the window that cannot
+  connect starts the title again with the reason in a message box (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). A lobby starts the game with `+connect lobby:<id>`, anything
   else with `--connect`.
-- **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp` for TCP,
-  `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
-  `MEITOU_HOST_TOKEN` and its log in `server.log` next to the executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a
-  server that exits first fails with its exit code), then starts this game again with `--connect 127.0.0.1:<port>` (`tcp://` for TCP), the name and the same token. Steam's
-  transport is not offered: the host's game cannot connect to its own server over Steam. Server and host client load the same install, `mods.cfg` and settings, so their mod
-  hashes are equal ("Mod parity").
+- **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
+  for TCP, `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
+  `MEITOU_HOST_TOKEN`, the Host page's admin password in `MEITOU_ADMIN_PASSWORD` (left empty: the server inherits this game's), and its log in `server.log` next to the
+  executable (`MEITOU_LOG_NAME`). It waits up to 15 minutes for the server to log `hub       listening on` (a server that exits first fails with its exit code), then
+  starts this game again with `--connect 127.0.0.1:<port>` (`tcp://` for TCP), the name and the same token. Steam's transport is not offered: the host's game cannot
+  connect to its own server over Steam. Server and host client load the same install, `mods.cfg` and settings, so their mod hashes are equal ("Mod parity").
 - **Host token**: a client whose environment has `MEITOU_HOST_TOKEN` sends `HostAuth` (the token) right after its hello; the hub marks the connection as the host's when it
   equals the server's own `MEITOU_HOST_TOKEN` (compared in constant time) and answers `HostGrant`. A server without a token has no host. The flag is the connection's, not the
   seat's. A dedicated server gets a host by setting the same token on the server and on one client.
-- **Admin** (`HubAdmins`, `DebugAdminLogin`): a server started with `MEITOU_ADMIN_PASSWORD` set has an admin password. On a server's client F10 opens a login instead of the
-  debug menu: the password, typed as stars, goes in `AdminAuth`; the hub makes the connection an admin's when it equals the server's (constant time, as the host token) and answers
-  `AdminGrant` with an `AdminAnswer` (`Granted`, `Wrong`, `NoPassword`, `LockedOut`); the server logs each login's player id, address and answer, never the password. Five wrong
-  passwords from one address (the remote end without its port, so a new connection or player id does not start over) lock it out for 5 minutes. The host's connection is an
-  admin's too. The flag is the connection's. The password crosses the transport as typed, as the host token does.
+- **Admin** (`HubAdmins`, `DebugAdminLogin`): a server started with `MEITOU_ADMIN_PASSWORD` set (the Host page's admin password) has an admin password. On a server's
+  client F10 opens a login instead of the debug menu: the password, typed as stars, goes in `AdminAuth`; the hub makes the connection an admin's when it equals the
+  server's (constant time, as the host token) and answers `AdminGrant` with an `AdminAnswer` (`Granted`, `Wrong`, `NoPassword`, `LockedOut`); the server logs each login's
+  player id, address and answer, never the password. Five wrong passwords from one address (the remote end without its port, so a new connection or player id does not
+  start over) lock it out for 5 minutes. The host's connection is an admin's too. The flag is the connection's. The password crosses the transport as typed, as the host
+  token does.
 - **Cheats on a server** (`DebugMenu`, `ReplicaSession.Enqueue`): an admin's client sends the debug menu's `Debug` commands with its seat; a non-admin's are not sent. The menu
   reads its switches from the seat's view (`SeatView`), and leaves out what needs the world in hand: the Characters window, Force hits and the body part list (Damage cuts as a blow
   does), the bounties' faction list (Clear bounties clears all), Faction relations, the mods' rows and the tools; Recruit opens no editor, and its answer, as the others' results, is

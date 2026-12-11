@@ -28,7 +28,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     static readonly string[] HostWidgets =
     [
         "lbSaves", "HostSaves", "lbStart", "StartPrev", "StartName", "StartNext", "lbPort", "PortEdit", "lbMode", "ModeCoop", "ModeClans",
-        "lbTransport", "TransportButton",
+        "lbTransport", "TransportButton", "lbAdminPassword", "AdminPasswordEdit",
     ], JoinWidgets = ["lbAddress", "AddressEdit", "lbAddressHint", "lbRecent", "RecentList"];
 
     /// <summary>
@@ -185,7 +185,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         b.Properties[name] = new Dictionary<string, string> { ["StateSelected"] = on ? "true" : "false" };
 
     /// <summary>
-    /// The Host page: the games to start from, the start of a new game, the port, the mode and the transport.
+    /// The Host page: the games to start from, the start of a new game, the port, the mode, the transport and the admin password.
     /// </summary>
     void BindHostPage(UiBindings b)
     {
@@ -194,6 +194,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         b.Text["lbPort"] = Loc.Tr("Port");
         b.Text["lbMode"] = Loc.Tr("Players");
         b.Text["lbTransport"] = Loc.Tr("Connection");
+        b.Text["lbAdminPassword"] = Loc.Tr("Admin password");
         b.Text["ModeCoop"] = FrontendScreens.UpperCaption("Co-op");
         b.Text["ModeClans"] = FrontendScreens.UpperCaption("Clans");
         BindGames(b);
@@ -391,7 +392,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     #region Host and join
 
     /// <summary>
-    /// Host: checks the boxes, remembers them and starts the server.
+    /// Host: checks the boxes, remembers them (not the admin password) and starts the server.
     /// </summary>
     void StartHosting()
     {
@@ -408,7 +409,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
         SaveSettings?.Invoke();
         string? startId = _selection == NewGameRow && player.Frontend.Starts.Count > 0
             ? player.Frontend.Starts[Math.Clamp(player.Frontend.StartIndex, 0, player.Frontend.Starts.Count - 1)].Id : null;
-        _launcher.Start(new HostGameRequest(_selection == NewGameRow ? null : _selection, startId, port, Settings.Mode, Settings.Transport, name));
+        string? saveFolder = _selection == NewGameRow ? null : _selection;
+        var request = new HostGameRequest(saveFolder, startId, port, Settings.Mode, Settings.Transport, name) { AdminPassword = Text("AdminPasswordEdit") };
+        _launcher.Start(request);
         SetStatus("", false);
     }
 

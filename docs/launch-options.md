@@ -71,7 +71,7 @@ Used by automated playtesting ([agent playtest](agent-playtest.md)); not intende
 | Option | Value | Default | What it does |
 |---|---|---|---|
 | `--control-dir <dir>` | folder | `MEITOU_HOST_TOKEN` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's host token, and on a client the token it proves itself the host with ([host and join](replication.md#host-and-join)). Never on the command line, which the log records. |
-| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)). Unset or empty: nobody logs in. Never on the command line. |
+| `MEITOU_ADMIN_PASSWORD` | `src/Meitou.Game/Host/ServerHubHost.cs` | A server's admin password: a player who types it into the F10 menu's login may use the cheats ([host and join](replication.md#host-and-join)). Unset or empty: nobody logs in. Never on the command line; the Multiplayer window's Host page sets it from its admin password field. |
 | `MEITOU_LOG_NAME` | `src/Meitou.Game/Host/GameConsole.cs` | A plain file name next to the executable the run logs to instead of `log.txt` (a hosted server's `server.log`). |
 | `MEITOU_RETURN_TO_TITLE` | `src/Meitou.Game/Multiplayer/GameRelaunch.cs` | `1`: a `--connect` game that cannot connect starts the title with the reason instead of ending (set by the Multiplayer window). |
 | `MEITOU_CONTROL_DIR` | Watches `<dir>/cmd` for `<id> <console command>` lines and writes results to `<dir>/out`. |
