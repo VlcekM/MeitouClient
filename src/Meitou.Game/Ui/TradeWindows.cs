@@ -625,26 +625,15 @@ sealed class TradeWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// The rows' characters whose portraits the host draws, each into an atlas cell after the squad bar's (and the squads screen's) and, while no
-    /// conversation shows them, the conversation's two; the rows past the last cell show none.
+    /// The rows' characters whose portraits the host draws, each into a spare atlas cell (<see cref="PortraitBar.SpareCells"/>); the rows past the
+    /// last one show none.
     /// </summary>
     public IReadOnlyList<(CharacterId Character, int Cell)> CharacterTradePortraits()
     {
         if (player.Session.CurrentSnapshot.CharacterTrade is not { } trade || !player.FaithfulScreens.IsOpen(CharacterTradeScreen))
             return [];
 
-        int next = player.PortraitBar.PortraitMembers().Count;
-        int end = player.Session.CurrentSnapshot.Conversation is null ? PortraitBar.PortraitCells : PortraitBar.DialogueNpcCell;
-        var list = new List<(CharacterId, int)>();
-
-        foreach (var row in trade.Rows)
-        {
-            if (next >= end) break;
-
-            list.Add((row.Character, next++));
-        }
-
-        return list;
+        return [.. trade.Rows.Select(r => r.Character).Zip(player.PortraitBar.SpareCells())];
     }
 
     #endregion

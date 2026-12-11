@@ -347,9 +347,8 @@ sealed class CharacterFeed(GameHost host)
         // pipelines (the studio's took 3 + 10 s with a cold driver cache, #1857) are made under the cover, and the bar shows them when it lifts.
         if (host.Player.UiVisible || host.Transitions.Warming)
         {
-            var members = host.Player.PortraitBar.PortraitMembers();
-            for (int i = 0; i < members.Count; i++)
-                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(members[i].Id), i, members[i].PortraitSerial));
+            foreach (var (member, cell) in host.Player.PortraitBar.MemberCells())
+                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(member.Id), cell, member.PortraitSerial));
             foreach (var (id, cell) in host.Player.TradeWindows.CharacterTradePortraits())
                 characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(id), cell, host.Player.PortraitBar.PortraitSerial(id)));
             foreach (var (id, cell) in host.Player.RecordPortraits.Live)

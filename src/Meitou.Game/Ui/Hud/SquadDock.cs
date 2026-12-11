@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Host.Input;
+using Meitou.Game.Rendering.Characters;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
@@ -184,6 +185,7 @@ internal sealed class SquadDock
 
         var cam = player.Session.Camera.Current;
         int cellSize = player.PortraitBar.PortraitSize;
+        var cells = player.PortraitBar.MemberCellsById();
         for (int i = 0; i < members.Count; i++)
         {
             int col = i % cols;
@@ -203,10 +205,10 @@ internal sealed class SquadDock
             var m = members[i];
             Vector4 uv = default;
             SampledTexture? tex = null;
-            if (portraitAtlas is { } atlas && atlasW > 0 && atlasH > 0 && i < 30)
+            if (portraitAtlas is { } atlas && atlasW > 0 && atlasH > 0 && cells.TryGetValue(m.Id, out int cell))
             {
-                int px = (i % 16) * 256;
-                int py = (i / 16) * 256;
+                int px = cell % CharacterRenderer.PortraitColumns * CharacterRenderer.PortraitCell;
+                int py = cell / CharacterRenderer.PortraitColumns * CharacterRenderer.PortraitCell;
                 uv = new Vector4(px / (float)atlasW, py / (float)atlasH, (px + cellSize) / (float)atlasW, (py + cellSize) / (float)atlasH);
                 tex = atlas;
             }

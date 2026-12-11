@@ -63,9 +63,7 @@ internal sealed class OverviewSquadsTab
         int maxFactionSize = limits?.MaxFactionSize ?? 30;
 
         // Portrait atlas index and player character lookup
-        var portraits = player.PortraitBar.PortraitMembers();
-        var cellIndex = new Dictionary<CharacterId, int>(portraits.Count);
-        for (int i = 0; i < portraits.Count; i++) cellIndex[portraits[i].Id] = i;
+        var cellIndex = player.PortraitBar.MemberCellsById();
 
         var byId = new Dictionary<CharacterId, CharacterSnapshot>();
         for (int i = 0; i < snapshot.Characters.Count; i++)

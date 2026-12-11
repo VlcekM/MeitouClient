@@ -446,7 +446,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     /// </summary>
     void AddPortraits(List<UiControl> controls, DebugCharactersLayout.Built built)
     {
-        var cells = player.PortraitBar.PortraitMembers().Select((c, i) => (c.Id, Cell: i)).ToDictionary(p => p.Id, p => p.Cell);
+        var cells = player.PortraitBar.MemberCellsById();
         foreach (var row in built.Characters.Where(r => !r.Heading))
         {
             var id = _characters[row.Index];

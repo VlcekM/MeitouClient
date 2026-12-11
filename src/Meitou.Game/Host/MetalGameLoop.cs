@@ -3093,8 +3093,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _characters.PortraitRequests.Clear();
             if (_hud is not null)
             {
-                foreach (var (member, cell) in _hud.PortraitBar.SquadBarMembers().Take(PortraitBar.DialogueNpcCell)
-                    .Select((member, cell) => (member, cell)))
+                foreach (var (member, cell) in _hud.PortraitBar.MemberCells())
                 {
                     _characters.PortraitRequests.Add(new PortraitRequest(host.Characters.PortraitKey(member.Id), cell, member.PortraitSerial));
                 }
