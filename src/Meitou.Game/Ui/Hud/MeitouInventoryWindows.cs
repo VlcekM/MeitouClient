@@ -33,7 +33,7 @@ internal sealed class MeitouInventoryWindows
     /// Renders all open inventory and container windows from <see cref="MyGuiScreenHost.LastFrame"/> in their exact Z-order onto
     /// <paramref name="canvas"/>; returns <see langword="true"/> if at least one window was drawn.
     /// </summary>
-    public bool Draw(KitCanvas canvas, PlayerInterface player, float baseScale)
+    public bool Draw(KitCanvas canvas, PlayerInterface player, float baseScale, bool darkSlots = false, bool qualityBorders = false)
     {
         if (!player.UiVisible || player.TitleOpen || player.CharacterEditor.EditorOpen
             || player.DialogueWindow.ConversationShown || player.Build.Active || player.HideHudForSettings)
@@ -49,12 +49,18 @@ internal sealed class MeitouInventoryWindows
 
         bool drewAny = false;
         var ptr = player.Mouse;
+        var topHit = player.FaithfulScreens.HitTest(ptr);
         for (int i = 0; i < frames.Count; i++)
         {
             var frame = frames[i];
             if (!HandlesScreen(frame.Id) || frame.Controls.Count == 0) continue;
 
-            DrawScreen(canvas, player, frame.Id, frame.Controls, ptr, baseScale);
+            string? hoveredItem = topHit is { Screen: var hitScreen, Control: var hitCtrl }
+                && hitScreen == frame.Id
+                && hitCtrl.Properties.TryGetValue(TooltipRuntime.ItemTipKey, out string? tipKey)
+                ? tipKey
+                : null;
+            DrawScreen(canvas, player, frame.Id, frame.Controls, ptr, baseScale, darkSlots, qualityBorders, hoveredItem);
             drewAny = true;
         }
 
@@ -69,7 +75,8 @@ internal sealed class MeitouInventoryWindows
     /// <summary>
     /// Renders one arranged inventory/container screen from its <paramref name="controls"/> using <see cref="KitCanvas"/>.
     /// </summary>
-    static void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr, float s)
+    static void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr, float s,
+        bool darkSlots, bool qualityBorders, string? hoveredItem)
     {
         var win = controls.FirstOrDefault(c => c.Type == "Window");
         if (win is null) return;
@@ -123,14 +130,11 @@ internal sealed class MeitouInventoryWindows
             }
             else if (IsInventorySlot(c))
             {
-                DrawInventorySlot(canvas, c, s);
+                DrawInventorySlot(canvas, c, s, darkSlots);
             }
             else if (IsItemBackground(c))
             {
-                bool hovered = c.Bounds.Contains(ptr.X, ptr.Y);
-                var bg = hovered ? UiTokens.Rgba(34, 29, 24, 0.78f) : UiTokens.Rgba(12, 10, 9, 0.64f);
-                var rim = hovered ? canvas.Tokens.BrassLight with { W = 0.45f } : canvas.Tokens.Main with { W = 0.16f };
-                canvas.Renderer.Rect(c.Bounds, bg, 2f * s, rim, 1f);
+                DrawItemBackground(canvas, player, c, hoveredItem, qualityBorders, s);
             }
             else if (IsItemIcon(c))
             {
@@ -209,9 +213,9 @@ internal sealed class MeitouInventoryWindows
 
     /// <summary>
     /// Draws a vanilla-styled equipment slot or inventory grid using <c>Kenshi_InventorySlotSkin</c> cell tiles from <see cref="MeitouAtlas"/>
-    /// inside a recessed metallic frame, falling back to crisp beveled grid cells when the atlas tile is unavailable.
+    /// inside a recessed metallic frame, or the darker recessed grid style when <paramref name="darkSlots"/> is enabled.
     /// </summary>
-    static void DrawInventorySlot(KitCanvas canvas, UiControl c, float s)
+    static void DrawInventorySlot(KitCanvas canvas, UiControl c, float s, bool darkSlots)
     {
         var r = c.Bounds;
         bool disabled = string.Equals(c.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase);
@@ -222,7 +226,7 @@ internal sealed class MeitouInventoryWindows
         bool hasDisabledSprite = disabled && atlas.InventorySlotDisabled.Valid
             && atlas.InventorySlotDisabled != atlas.InventorySlot;
         var slotSprite = hasDisabledSprite ? atlas.InventorySlotDisabled : atlas.InventorySlot;
-        bool hasSprite = atlas.HasAtlas && slotSprite.Valid;
+        bool useSprite = !darkSlots && atlas.HasAtlas && slotSprite.Valid;
 
         if (TryParseTileSize(c.Properties, out float cw, out float ch) && cw >= 6f && ch >= 6f)
         {
@@ -231,7 +235,7 @@ internal sealed class MeitouInventoryWindows
             float cellW = r.Width / cols;
             float cellH = r.Height / rows;
 
-            if (hasSprite)
+            if (useSprite)
             {
                 var tint = disabled && !hasDisabledSprite
                     ? new Vector4(0.86f, 0.52f, 0.48f, 0.96f)
@@ -251,8 +255,8 @@ internal sealed class MeitouInventoryWindows
             }
             else
             {
-                var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.34f } : canvas.Tokens.Main with { W = 0.28f };
-                float lineW = MathF.Max(1f, MathF.Round(1f * s));
+                var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.28f } : canvas.Tokens.Main with { W = darkSlots ? 0.16f : 0.28f };
+                float lineW = MathF.Max(1f, MathF.Round(0.9f * s));
                 for (int col = 1; col < cols; col++)
                 {
                     float x = MathF.Round(r.X + col * cellW);
@@ -268,7 +272,7 @@ internal sealed class MeitouInventoryWindows
                 }
             }
         }
-        else if (hasSprite)
+        else if (useSprite)
         {
             var tint = disabled && !hasDisabledSprite
                 ? new Vector4(0.86f, 0.52f, 0.48f, 0.96f)
@@ -277,17 +281,75 @@ internal sealed class MeitouInventoryWindows
         }
 
         // Crisp metallic outer border around every slot grid (warm rim on active slots, crimson on disabled slots).
-        var outerRim = disabled ? canvas.Tokens.BadBright with { W = 0.58f } : canvas.Tokens.PlateRim with { W = 0.48f };
+        var outerRim = disabled ? canvas.Tokens.BadBright with { W = 0.58f }
+            : canvas.Tokens.PlateRim with { W = darkSlots ? 0.34f : 0.48f };
         canvas.Renderer.Rect(r, Vector4.Zero, 2f * s, outerRim, 1f);
 
-        if (disabled && !hasDisabledSprite)
+        if (disabled && (!useSprite || !hasDisabledSprite))
         {
-            canvas.Renderer.Rect(r, UiTokens.Rgba(92, 24, 20, 0.34f), 2f * s);
+            canvas.Renderer.Rect(r, UiTokens.Rgba(92, 24, 20, 0.36f), 2f * s);
             var xCol = canvas.Tokens.BadBright with { W = 0.36f };
             canvas.Renderer.Line(new Vector2(r.X + 4f, r.Y + 4f), new Vector2(r.X + r.Width - 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
             canvas.Renderer.Line(new Vector2(r.X + r.Width - 4f, r.Y + 4f), new Vector2(r.X + 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
         }
     }
+
+    /// <summary>
+    /// Draws a vanilla-style translucent black item background (<c>rgba(0, 0, 0, 0.50)</c>) with exact hover highlight matching the topmost
+    /// pickable item control, plus an optional quality-colored border with a subtle inward fade when <paramref name="qualityBorders"/> is enabled.
+    /// </summary>
+    static void DrawItemBackground(KitCanvas canvas, PlayerInterface player, UiControl c, string? hoveredItem, bool qualityBorders, float s)
+    {
+        const string suffix = "-background";
+        string itemKey = c.Name.Length > suffix.Length ? c.Name[..^suffix.Length] : "";
+        bool hovered = hoveredItem is not null && string.Equals(itemKey, hoveredItem, StringComparison.Ordinal);
+
+        var bg = new Vector4(0f, 0f, 0f, hovered ? 0.42f : 0.50f);
+        int? grade = qualityBorders && itemKey.Length > 0 ? player.TooltipRuntime.ItemGrade(itemKey) : null;
+
+        if (grade is { } g)
+        {
+            var col = ItemQualityColour(g);
+            canvas.Renderer.Rect(c.Bounds, bg);
+
+            // Slight inward fade along all four edges from the quality border.
+            float step = MathF.Max(1.5f, MathF.Round(1.8f * s));
+            float boost = hovered ? 1.35f : 1.0f;
+            float[] alphas = [0.22f, 0.12f, 0.055f, 0.022f];
+            for (int k = 0; k < alphas.Length; k++)
+            {
+                float inset = 1f + k * step;
+                float w = c.Bounds.Width - inset * 2f;
+                float h = c.Bounds.Height - inset * 2f;
+                if (w <= 2f || h <= 2f) break;
+                var stripR = new UiRect(c.Bounds.X + inset, c.Bounds.Y + inset, w, h);
+                canvas.Renderer.Rect(stripR, Vector4.Zero, 0f, col with { W = MathF.Min(0.45f, alphas[k] * boost) }, step);
+            }
+
+            var borderCol = hovered ? Vector4.Lerp(col, Vector4.One, 0.25f) with { W = 0.95f } : col with { W = 0.78f };
+            canvas.Renderer.Rect(c.Bounds, Vector4.Zero, 0f, borderCol, 1f);
+            return;
+        }
+
+        if (hovered)
+            canvas.Renderer.Rect(c.Bounds, bg, 0f, canvas.Tokens.PaperLight with { W = 0.65f }, 1f);
+        else
+            canvas.Renderer.Rect(c.Bounds, bg);
+    }
+
+    /// <summary>
+    /// Maps a Kenshi item quality tier (<c>0..5</c>) to its <c>kenshi_colours.xml</c> grade hue (with a distinct rich amber-gold for Masterwork /
+    /// Meitou).
+    /// </summary>
+    static Vector4 ItemQualityColour(int grade) => grade switch
+    {
+        0 => UiTokens.Hex(0x8c8c8c),
+        1 => UiTokens.Hex(0xd9ccbf),
+        2 => UiTokens.Hex(0x4099b3),
+        3 => UiTokens.Hex(0x66fc80),
+        4 => UiTokens.Hex(0xfceb0d),
+        _ => UiTokens.Hex(0xffb428),
+    };
 
     /// <summary>
     /// Draws a single item icon (supporting file icons, 3D rendered icons with <c>ImageFlipV</c>, and 90-degree rotated grid items).

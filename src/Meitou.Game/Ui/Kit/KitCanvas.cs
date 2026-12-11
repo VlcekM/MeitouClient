@@ -504,21 +504,14 @@ internal sealed class KitCanvas
         float brightEndX = innerX + innerW * brightFrac;
 
         float fontPx = 12.5f * Scale;
-        float textH = Renderer.LineHeight(fontPx);
-        float maxTextH = MathF.Max(8f * Scale, trackR.Height - 1f * Scale);
-        if (textH > maxTextH && textH > 0.01f)
-        {
-            fontPx *= maxTextH / textH;
-            textH = Renderer.LineHeight(fontPx);
-        }
-
         string displayLabel = cleanStyle && !string.IsNullOrEmpty(spec.RateText)
             ? $"{spec.Label} {spec.RateText}"
             : spec.Label;
 
         float textW = Renderer.MeasureText(displayLabel, fontPx);
+        float textH = Renderer.LineHeight(fontPx);
         float tx = trackR.X + (trackR.Width - textW) * 0.5f;
-        float ty = MathF.Round(trackR.Y + (trackR.Height - textH) * 0.5f - 0.5f * Scale);
+        float ty = MathF.Round(trackR.Y + (trackR.Height - textH) * 0.5f - 1f * Scale);
 
         if (spec.IsRobot)
         {
@@ -547,9 +540,8 @@ internal sealed class KitCanvas
         if (!cleanStyle && !string.IsNullOrEmpty(spec.RateText))
         {
             float rateW = Renderer.MeasureText(spec.RateText, 11f * Scale);
-            float wearPx = innerW * Math.Clamp(spec.WearCapFrac, 0f, 1f);
-            float rx = innerX + innerW - wearPx - rateW - 4f * Scale;
-            float ry = trackR.Y + (trackR.Height - Renderer.LineHeight(11f * Scale)) * 0.5f;
+            float rx = innerX + innerW - rateW - 4f * Scale;
+            float ry = MathF.Round(trackR.Y + (trackR.Height - Renderer.LineHeight(11f * Scale)) * 0.5f - 0.5f * Scale);
             var rateCol = !spec.IsRobot && rx < brightEndX ? Tokens.Secondary : Tokens.PaperLight;
             Renderer.DrawText(spec.RateText, rx, ry, 11f * Scale, rateCol);
         }

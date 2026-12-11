@@ -7389,3 +7389,15 @@ msgstr "技術レベル"
 
 msgid "Hold Shift while clicking to keep open"
 msgstr "Shiftを押しながらクリックで開いたまま"
+
+msgid "Dark inventory slots"
+msgstr "暗いインベントリスロット"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "インベントリやコンテナのウィンドウで暗い凹みスロットタイルを使用します。"
+
+msgid "Item quality borders"
+msgstr "アイテム品質の枠線"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "武器や防具の品質に応じて、アイテムの枠線と内側にほのかな色付けを行います。"

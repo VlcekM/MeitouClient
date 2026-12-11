@@ -7392,3 +7392,15 @@ msgstr "Technologiestufen"
 
 msgid "Hold Shift while clicking to keep open"
 msgstr "Umschalt beim Klicken halten, um offen zu lassen"
+
+msgid "Dark inventory slots"
+msgstr "Dunkle Inventarfelder"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "Verwendet dunklere eingelassene Felder in Inventar- und Behälterfenstern."
+
+msgid "Item quality borders"
+msgstr "Qualitätsrahmen für Gegenstände"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "Färbt Gegenstandsrahmen mit einem dezenten inneren Schimmer je nach Waffen- und Rüstungsqualität."

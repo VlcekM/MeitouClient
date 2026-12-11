@@ -7395,3 +7395,15 @@ msgstr "Уровни технологий"
 
 msgid "Hold Shift while clicking to keep open"
 msgstr "Удерживайте Shift при клике, чтобы не закрывать"
+
+msgid "Dark inventory slots"
+msgstr "Тёмные ячейки инвентаря"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "Использует более тёмные углублённые ячейки в окнах инвентаря и контейнеров."
+
+msgid "Item quality borders"
+msgstr "Рамки качества предметов"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "Окрашивает рамки предметов с мягким внутренним свечением в зависимости от качества оружия и брони."

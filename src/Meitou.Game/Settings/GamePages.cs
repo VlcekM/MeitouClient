@@ -567,6 +567,16 @@ sealed class GamePages(SettingsMenu menu)
                 v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.25f, 0.90f),
                 "0.00", Text: v => $"{v * 100:0}%", Meitou: 0.65f, Scale: 100, Step: 0.05f),
             Depth: 1));
+
+        result.Add(new("Dark inventory slots", "Uses darker recessed slot tiles in inventory and container windows.",
+            Toggle: new("Dark inventory slots", () => menu.Config.HudDarkInventorySlots,
+                v => menu.Config.HudDarkInventorySlots = v, OnOff: true),
+            Depth: 1));
+
+        result.Add(new("Item quality borders", "Colors item borders with a subtle inward glow based on weapon and armor quality.",
+            Toggle: new("Item quality borders", () => menu.Config.HudItemQualityBorders,
+                v => menu.Config.HudItemQualityBorders = v, OnOff: true),
+            Depth: 1));
     }
 
     /// <summary>

@@ -357,6 +357,18 @@ sealed class UserConfig
     public float HudPlateOpacity { get; set; } = 1.00f;
 
     /// <summary>
+    /// Whether inventory and container slot tiles in the Meitou UI use the darker recessed look instead of vanilla slot tiles (default false).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudDarkInventorySlots { get; set; }
+
+    /// <summary>
+    /// Whether inventory and container items display quality-colored borders with a subtle inward fade (default false).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudItemQualityBorders { get; set; }
+
+    /// <summary>
     /// Squad bar background style: <c>frameless</c> (default) or <c>solid</c>.
     /// </summary>
     [BenchmarkNeutral]

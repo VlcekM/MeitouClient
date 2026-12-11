@@ -8210,3 +8210,15 @@ msgstr "科技等级"
 
 msgid "Hold Shift while clicking to keep open"
 msgstr "按住 Shift 点击以保持打开"
+
+msgid "Dark inventory slots"
+msgstr "深色物品栏格子"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "在物品栏和容器窗口中使用更深的凹陷格子样式。"
+
+msgid "Item quality borders"
+msgstr "物品品质边框"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "根据武器和护甲的品质为物品边框着色并带有柔和内发光。"

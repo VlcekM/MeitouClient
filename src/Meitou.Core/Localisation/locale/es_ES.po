@@ -7392,3 +7392,15 @@ msgstr "Niveles tecnológicos"
 
 msgid "Hold Shift while clicking to keep open"
 msgstr "Mantén Mayús al hacer clic para mantener abierto"
+
+msgid "Dark inventory slots"
+msgstr "Ranuras de inventario oscuras"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "Usa casillas hundidas más oscuras en las ventanas de inventario y contenedores."
+
+msgid "Item quality borders"
+msgstr "Bordes de calidad de objetos"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "Colorea los bordes de los objetos con un brillo interior sutil según la calidad del arma o armadura."

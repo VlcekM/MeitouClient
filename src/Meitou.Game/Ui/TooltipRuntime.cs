@@ -1920,6 +1920,22 @@ sealed class TooltipRuntime(PlayerInterface player)
     internal static int WeaponGrade(int level) => level < 16 ? 0 : level < 36 ? 1 : level < 51 ? 2 : level < 66 ? 3 : level <= 80 ? 4 : 5;
 
     /// <summary>
+    /// Returns the quality grade tier (<c>0..5</c>) of the item cell registered under <paramref name="itemKey"/> (weapons, crossbows, armour,
+    /// robotic limbs), or <see langword="null"/> for non-graded items.
+    /// </summary>
+    internal int? ItemGrade(string itemKey)
+    {
+        if (!ItemTips.TryGetValue(itemKey, out var tip) || ItemRecordOf?.Invoke(tip.Record) is not { } record) return null;
+        return record.Type switch
+        {
+            Data.Fcs.FcsRecordType.Weapon => WeaponGrade(tip.Level),
+            Data.Fcs.FcsRecordType.Armour or Data.Fcs.FcsRecordType.Crossbow or Data.Fcs.FcsRecordType.LimbReplacement =>
+                ArmourTooltip.GradeOf(tip.Level),
+            _ => null,
+        };
+    }
+
+    /// <summary>
     /// An armour line (<see cref="ArmourTooltip"/>, docs/game/ui-screens.md "Item tooltip") as a tooltip row: a statistic's or effect's label in the
     /// title colour, a grade in its grade's colour, an effect's value in the bad colour below neutral and the good colour above.
     /// </summary>
