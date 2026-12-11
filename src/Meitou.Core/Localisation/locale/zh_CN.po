@@ -8159,6 +8159,9 @@ msgstr "{1}加入了{2}。"
 msgid "Not every character could join {1}."
 msgstr "并非所有角色都能加入{1}。"
 
+msgid "Characters another player of your faction has selected stay behind."
+msgstr "本势力其他玩家选中的角色会留下。"
+
 msgid "Player {1}"
 msgstr "玩家{1}"
 

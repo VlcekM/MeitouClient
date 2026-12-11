@@ -7341,6 +7341,9 @@ msgstr "{1} ist {2} beigetreten."
 msgid "Not every character could join {1}."
 msgstr "Nicht jeder Charakter konnte {1} beitreten."
 
+msgid "Characters another player of your faction has selected stay behind."
+msgstr "Charaktere, die ein anderer Spieler deiner Fraktion ausgewählt hat, bleiben zurück."
+
 msgid "Player {1}"
 msgstr "Spieler {1}"
 

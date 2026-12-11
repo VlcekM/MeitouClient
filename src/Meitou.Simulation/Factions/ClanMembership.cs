@@ -247,20 +247,53 @@ static class ClanMembership
 
     /// <summary>
     /// The living player characters of the seat's faction that <paramref name="named"/> names (none named: the seat's selection, for the commands
-    /// that say so), at most a squad's size; one stays when other seats play the faction.
+    /// that say so), without the ones another player of the faction has selected, at most a squad's size; one stays when other seats play the faction.
     /// </summary>
     static List<CharacterId> Movers(World world, PopulationData data, PlayerSeat seat, ClanCommand command, IReadOnlyList<CharacterId> named)
     {
         if (named.Count == 0 && command is ClanAcceptCommand) return [];
 
         var table = world.Characters;
-        var movers = world.Players.Ordered(table, command, named).Where(id => Clans.Movable(table, seat, id)).Distinct()
-            .Take(data.Bodies.MaxSquadSize).ToList();
+        var own = world.Players.Ordered(table, command, named).Where(id => Clans.Movable(table, seat, id)).Distinct().ToList();
+        var movers = WithoutHeld(world, seat, command, own).Take(data.Bodies.MaxSquadSize).ToList();
         if (world.Players.SeatsOf(seat.Faction) < 2) return movers;
 
         int heads = SquadManagement.FactionHeads(world, seat.Faction);
         return movers.Count >= heads ? movers.Take(Math.Max(0, heads - 1)).ToList() : movers;
     }
+
+    /// <summary>
+    /// <paramref name="own"/> without the characters another played seat of the faction has selected: they stay with the player controlling them
+    /// (in coop every seat selects from the one squad, so a seat's selection often holds the others' characters). Says so when some stay.
+    /// </summary>
+    static List<CharacterId> WithoutHeld(World world, PlayerSeat seat, ClanCommand command, List<CharacterId> own)
+    {
+        var held = HeldByOthers(world, seat);
+        var free = own.Where(id => !held.Contains(id)).ToList();
+        if (free.Count < own.Count) world.Post(command, Loc.Tr("Characters another player of your faction has selected stay behind."));
+
+        return free;
+    }
+
+    /// <summary>
+    /// The characters selected by the seats other than <paramref name="seat"/> that play its faction and are played (<see cref="IsPlayed"/>).
+    /// </summary>
+    static HashSet<CharacterId> HeldByOthers(World world, PlayerSeat seat)
+    {
+        var held = new HashSet<CharacterId>();
+        foreach (var other in world.Players.Seats)
+        {
+            if (other != seat && other.Faction == seat.Faction && IsPlayed(world, other)) held.UnionWith(other.Selection);
+        }
+
+        return held;
+    }
+
+    /// <summary>
+    /// Whether a player plays <paramref name="seat"/>: a remote seat while its client is there (not <see cref="PlayerSeat.Away"/>); the host's seat 0
+    /// unless the world is a dedicated server's, where nobody plays it and its selection is the loaded save's.
+    /// </summary>
+    static bool IsPlayed(World world, PlayerSeat seat) => seat.Id > 0 ? !seat.Away : world.Settings.Server is null;
 
     /// <summary>
     /// Lets go of what the seat has in hand from its old faction: the item on its mouse goes back where it came from, its inventory, loot and trade
