@@ -5369,6 +5369,7 @@ msgstr "Il benchmark si è fermato."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "{1} squadra/e a cui una mod non caricata aveva dato opzioni IA di squadra proprie seguono di nuovo le tue."
+
 msgid "Unavailable menu rows"
 msgstr "Righe di menu non disponibili"
 
@@ -5781,6 +5782,7 @@ msgstr "Monitor {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "Il monitor su cui il gioco si avvia e passa a schermo intero. Automatico: quello su cui si trova la sua finestra (su Wayland, il primo monitor)."
+
 msgid "Put priority:"
 msgstr "Priorità di deposito:"
 
@@ -7446,3 +7448,18 @@ msgstr "Sposta giù di 1 posizione"
 
 msgid "Move down 10 positions"
 msgstr "Sposta giù di 10 posizioni"
+
+msgid "Meitou version"
+msgstr "Versione Meitou"
+
+msgid "Squad size"
+msgstr "Dimensione della squadra"
+
+msgid "Cats"
+msgstr "Cats"
+
+msgid "Play time"
+msgstr "Tempo di gioco"
+
+msgid "{1} h {2} m"
+msgstr "{1} h {2} min"

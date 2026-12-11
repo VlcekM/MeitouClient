@@ -5796,6 +5796,7 @@ msgstr "O benchmark parou."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "{1} esquadrão(ões) que receberam opções de IA de esquadrão próprias de um mod não carregado voltam a seguir as suas."
+
 msgid "Unavailable menu rows"
 msgstr "Linhas de menu indisponíveis"
 
@@ -6208,6 +6209,7 @@ msgstr "Monitor {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "O monitor em que o jogo inicia e entra em tela cheia. Automático: aquele em que a janela está (no Wayland, o primeiro monitor)."
+
 msgid "Put priority:"
 msgstr "Prioridade de guardar:"
 
@@ -7870,3 +7872,18 @@ msgstr "Mover 1 posição para baixo"
 
 msgid "Move down 10 positions"
 msgstr "Mover 10 posições para baixo"
+
+msgid "Meitou version"
+msgstr "Versão do Meitou"
+
+msgid "Squad size"
+msgstr "Tamanho do esquadrão"
+
+msgid "Cats"
+msgstr "Cats"
+
+msgid "Play time"
+msgstr "Tempo jogado"
+
+msgid "{1} h {2} m"
+msgstr "{1} h {2} min"

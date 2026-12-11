@@ -58,6 +58,7 @@ sealed class GameSaves(GameHost host)
         TakeSaveNotices();
         host.FeedbackCapture.HandleFeedback();
         PrintSavedLog();
+        PlayTime.Advance(realDt);
         Autosave(realDt);
         if (QuickSaveRequested)
         {
@@ -142,6 +143,10 @@ sealed class GameSaves(GameHost host)
     /// The save the game in play came from or was last written to: the load window cannot delete it.
     /// </summary>
     internal string? SaveInUse;
+    /// <summary>
+    /// The real time played in the world in play, written into every save.
+    /// </summary>
+    internal readonly PlayTimeClock PlayTime = new(host);
     /// <summary>
     /// The write worker of the last save: a save or a load waits while it runs (<see cref="Busy"/>).
     /// </summary>
@@ -347,6 +352,8 @@ sealed class GameSaves(GameHost host)
             LoadedSave, CaptureOptions(), prepared);
 
         Difficulty.Write(game.Camera);
+        game.Camera.MeitouVersion = BuildVersion.Tag;
+        game.Camera.PlaySeconds = PlayTime.Seconds;
         WriteWeather(game, (int)clock.Day, clock.HourOfDay);
         host.BloodDecals.WriteDecals(game);
         host.BloodDecals.WriteWeaponBlood(game);

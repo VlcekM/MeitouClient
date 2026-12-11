@@ -5367,6 +5367,7 @@ msgstr "ベンチマークが停止しました。"
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "読み込まれていないModが独自の分隊AIオプションを与えていた{1}個の分隊が、再びあなたのオプションに従います。"
+
 msgid "Unavailable menu rows"
 msgstr "使用できないメニュー項目"
 
@@ -5778,6 +5779,7 @@ msgstr "モニター {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "ゲームが起動し、フルスクリーンになるモニター。自動：ウィンドウがあるモニター（Wayland では最初のモニター）。"
+
 msgid "Put priority:"
 msgstr "搬入優先度:"
 
@@ -7443,3 +7445,18 @@ msgstr "1 個下へ移動"
 
 msgid "Move down 10 positions"
 msgstr "10 個下へ移動"
+
+msgid "Meitou version"
+msgstr "Meitouバージョン"
+
+msgid "Squad size"
+msgstr "部隊の人数"
+
+msgid "Cats"
+msgstr "キャット"
+
+msgid "Play time"
+msgstr "プレイ時間"
+
+msgid "{1} h {2} m"
+msgstr "{1}時間{2}分"

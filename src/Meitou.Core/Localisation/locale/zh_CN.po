@@ -6200,6 +6200,7 @@ msgstr "基准测试已停止。"
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "{1} 个由未加载的模组设置了独立小队 AI 选项的小队重新遵循你的选项。"
+
 msgid "Unavailable menu rows"
 msgstr "不可用的菜单项"
 
@@ -6611,6 +6612,7 @@ msgstr "显示器 {1}：{2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "游戏启动并进入全屏的显示器。自动：窗口所在的显示器（在 Wayland 上为第一个显示器）。"
+
 msgid "Put priority:"
 msgstr "存放优先级："
 
@@ -8264,3 +8266,18 @@ msgstr "下移 1 位"
 
 msgid "Move down 10 positions"
 msgstr "下移 10 位"
+
+msgid "Meitou version"
+msgstr "Meitou 版本"
+
+msgid "Squad size"
+msgstr "小队人数"
+
+msgid "Cats"
+msgstr "猫币"
+
+msgid "Play time"
+msgstr "游玩时长"
+
+msgid "{1} h {2} m"
+msgstr "{1} 小时 {2} 分"

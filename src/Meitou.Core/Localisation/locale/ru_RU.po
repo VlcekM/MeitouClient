@@ -5371,6 +5371,7 @@ msgstr "Бенчмарк остановлен."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "Отряды, которым незагруженный мод задал собственные настройки ИИ отряда, снова следуют вашим: {1}."
+
 msgid "Unavailable menu rows"
 msgstr "Недоступные пункты меню"
 
@@ -5784,6 +5785,7 @@ msgstr "Монитор {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "Монитор, на котором игра запускается и переходит в полный экран. Автоматически: тот, на котором находится её окно (в Wayland — первый монитор)."
+
 msgid "Put priority:"
 msgstr "Приоритет закладки:"
 
@@ -7449,3 +7451,18 @@ msgstr "Переместить на 1 позицию вниз"
 
 msgid "Move down 10 positions"
 msgstr "Переместить на 10 позиций вниз"
+
+msgid "Meitou version"
+msgstr "Версия Meitou"
+
+msgid "Squad size"
+msgstr "Размер отряда"
+
+msgid "Cats"
+msgstr "Кэты"
+
+msgid "Play time"
+msgstr "Время в игре"
+
+msgid "{1} h {2} m"
+msgstr "{1} ч {2} мин"
