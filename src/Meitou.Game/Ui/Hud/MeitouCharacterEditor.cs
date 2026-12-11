@@ -298,7 +298,10 @@ internal sealed class MeitouCharacterEditor
 
         var confirmR = new UiRect(x, winR.Y + winR.Height - pad - confirmH, innerW, confirmH);
         if (canvas.PaperButton(KitMotion.Id(0x7E13u), confirmR, CharacterEditorPanel.EditorCaption("ConfirmButton"), fontSize: 14f))
+        {
+            player.InterfaceSounds.Sound("Create_Character");
             panel.ConfirmEditor();
+        }
     }
 
     /// <summary>

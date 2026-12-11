@@ -274,18 +274,15 @@ sealed class SettingsWindow(SettingsMenu menu)
 
         canvas.Text("Opacity", canvas.R(labelX, 7, labelW, 22), 12.5f, SettingsCanvas.MutedInk, "Right VCenter");
 
-        var track = canvas.R(trackX, 16, trackW, 4);
-        canvas.Rect(track, new(10 / 255f, 8 / 255f, 7 / 255f, 0.90f));
-        canvas.Rect(track with { Width = track.Width * slider.Fraction }, SettingsCanvas.LightInk with { W = 0.72f });
-
-        var knob = new UiRect(track.X + slider.Fraction * track.Width - 3 * menu.Scale, track.Y - 3 * menu.Scale,
-            6 * menu.Scale, 10 * menu.Scale);
-        canvas.Rect(knob, SettingsCanvas.LightInk);
+        var hit = canvas.R(trackX - 4, 7, trackW + 8, 22);
+        bool hovered = hit.Contains(menu.Pointer.X, menu.Pointer.Y);
+        var track = canvas.R(trackX, 14.5f, trackW, 7f);
+        canvas.DrawRuggedSliderGroove(track, slider.Fraction, locked: false, hovered);
+        canvas.DrawRuggedSliderThumb(track, slider.Fraction, locked: false, hovered, compact: true);
 
         string percent = ((int)MathF.Round(Opacity * 100)).ToString(CultureInfo.InvariantCulture) + "%";
         canvas.Text(percent, canvas.R(pctX, 7, pctW, 22), 12.5f, SettingsCanvas.MainInk, "Right VCenter", translate: false);
 
-        var hit = canvas.R(trackX - 4, 7, trackW + 8, 22);
         menu.Hits.Add(new(hit, () => { }, slider, track, "Opacity"));
     }
 

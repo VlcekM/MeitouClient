@@ -217,6 +217,8 @@ sealed class SceneTransitions(GameHost host)
                     return;
                 }
                 ActiveSceneLoad = null;
+                if (host.CharacterEditor.PendingCreation is not null)
+                    (SkyArrival, PresentationHour) = (null, null);
                 host.Loader.ReportLoading($"scene loaded in {load.Clock.Elapsed.TotalSeconds:0.0} s");
                 BeginWarm();
                 return;
@@ -314,9 +316,13 @@ sealed class SceneTransitions(GameHost host)
             || host.Player.CharacterEditor.EditorOpen && host.CharacterEditor.CreationWarmOwed;
         if (creationEditor && !host.TitleScreen.TitleVisible)
         {
-            // A new game shows the character editor before the world: keep the loading cover up until the squad is drawable and (in the Meitou UI)
-            // the bar scene has finished streaming in, so the old editor stage never flashes before the bar appears.
-            if (host.CharacterEditor.PendingCreation is not null || !charactersReady || host.CharacterEditor.Bar.EditorBarPending)
+            // A new game shows the character editor before the world: keep the loading cover up until the edited squad is drawable (only editor
+            // characters are in the draw list while EditorOpen is true, so world NPCs must not block readiness) and, in the Meitou UI, the bar
+            // scene has finished streaming in.
+            bool editorCharactersReady = host.ActiveCharacters is not { } editorChars || !editorChars.ContentPending &&
+                !host.Player.CharacterEditor.EditorCharacters.Any(id =>
+                    host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { } c && AwaitsLook(c, editorChars));
+            if (host.CharacterEditor.PendingCreation is not null || !editorCharactersReady || host.CharacterEditor.Bar.EditorBarPending)
                 return;
             (Warming, SkyArrival, PresentationHour) = (false, null, null);
             if (host.ActiveCharacters is { } editorCharacters) editorCharacters.LoadingFocus = null;

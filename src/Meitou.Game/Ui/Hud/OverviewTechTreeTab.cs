@@ -1850,6 +1850,48 @@ internal sealed class OverviewTechTreeTab
                 _panLast = null;
             }
         }
+
+        ClampPan(viewR, s);
+    }
+
+    /// <summary>
+    /// Clamps <see cref="_pan"/> so the tech tree cannot be dragged or zoomed far away from the viewport center.
+    /// </summary>
+    void ClampPan(UiRect viewR, float s)
+    {
+        if (_layout.GraphWidth <= 1f || _layout.GraphHeight <= 1f) return;
+
+        float eff = MathF.Max(0.1f, _zoom * s);
+        float viewW = viewR.Width / eff;
+        float viewH = viewR.Height / eff;
+        float marginX = MathF.Min(viewW * 0.25f, 180f);
+        float marginY = MathF.Min(viewH * 0.25f, 160f);
+
+        float minX, maxX;
+        if (_layout.GraphWidth <= viewW)
+        {
+            minX = 0f;
+            maxX = viewW - _layout.GraphWidth;
+        }
+        else
+        {
+            minX = viewW - _layout.GraphWidth - marginX;
+            maxX = marginX;
+        }
+
+        float minY, maxY;
+        if (_layout.GraphHeight <= viewH)
+        {
+            minY = 0f;
+            maxY = viewH - _layout.GraphHeight;
+        }
+        else
+        {
+            minY = viewH - _layout.GraphHeight - marginY;
+            maxY = marginY;
+        }
+
+        _pan = new Vector2(Math.Clamp(_pan.X, minX, maxX), Math.Clamp(_pan.Y, minY, maxY));
     }
 
     /// <summary>
@@ -1900,6 +1942,7 @@ internal sealed class OverviewTechTreeTab
         float eff = _zoom * s;
         _pan = new Vector2(canvasR.Width * 0.5f / eff - (rect.X + rect.Width * 0.5f),
             canvasR.Height * 0.5f / eff - (rect.Y + rect.Height * 0.5f));
+        ClampPan(canvasR, s);
     }
 
     /// <summary>

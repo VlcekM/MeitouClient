@@ -503,15 +503,22 @@ internal sealed class KitCanvas
         float brightFrac = spec.IsRobot ? 0f : Math.Clamp(MathF.Max(life, MathF.Max(spec.HealedFrac, spec.SplintFrac)), 0f, 1f);
         float brightEndX = innerX + innerW * brightFrac;
 
-        float fontPx = 13f * Scale;
+        float fontPx = 12.5f * Scale;
+        float textH = Renderer.LineHeight(fontPx);
+        float maxTextH = MathF.Max(8f * Scale, trackR.Height - 1f * Scale);
+        if (textH > maxTextH && textH > 0.01f)
+        {
+            fontPx *= maxTextH / textH;
+            textH = Renderer.LineHeight(fontPx);
+        }
+
         string displayLabel = cleanStyle && !string.IsNullOrEmpty(spec.RateText)
             ? $"{spec.Label} {spec.RateText}"
             : spec.Label;
 
         float textW = Renderer.MeasureText(displayLabel, fontPx);
-        float textH = Renderer.LineHeight(fontPx);
         float tx = trackR.X + (trackR.Width - textW) * 0.5f;
-        float ty = trackR.Y + (trackR.Height - textH) * 0.5f;
+        float ty = MathF.Round(trackR.Y + (trackR.Height - textH) * 0.5f - 0.5f * Scale);
 
         if (spec.IsRobot)
         {

@@ -827,9 +827,13 @@ sealed class SettingsCanvas(SettingsMenu menu)
 
         float trackW = ControlColumnWidth - boxW - 8;
         float trackX = valueX - 8 - trackW;
-        float trackY = hasQuickSwitch ? y + row - 7 : y + (row - 3.5f) / 2;
-        var track = C(trackX, trackY, trackW, 3.5f);
-        Rect(track, new(10 / 255f, 8 / 255f, 7 / 255f, 0.90f), menu.Viewport);
+        float trackH = hasQuickSwitch ? 8f : 9f;
+        float trackY = hasQuickSwitch ? y + row - trackH - 3f : y + (row - trackH) / 2;
+        var track = C(trackX, trackY, trackW, trackH);
+        var hit = C(trackX - 6, trackY - 6, trackW + 12, trackH + 12);
+        bool hovered = !entry.Locked && hit.Contains(menu.Pointer.X, menu.Pointer.Y) && menu.Viewport.Contains(menu.Pointer.X, menu.Pointer.Y);
+
+        DrawRuggedSliderGroove(track, slider.Fraction, entry.Locked, hovered, menu.Viewport);
 
         // In Faithful look, highlight the original game's default range on the track without capping the slider.
         if (faithfulLook && FaithfulRangeOf(slider.Label) is { } range)
@@ -837,15 +841,14 @@ sealed class SettingsCanvas(SettingsMenu menu)
             float f0 = slider.FractionOf(range.Min), f1 = slider.FractionOf(range.Max);
             float rx = MathF.Round(track.X + f0 * track.Width);
             float rw = MathF.Max(2, MathF.Round((f1 - f0) * track.Width));
-            Rect(new(rx, track.Y, rw, track.Height), FaithfulInk with { W = 0.34f }, menu.Viewport);
+            Rect(new(rx, track.Y + 1f, rw, MathF.Max(1f, track.Height - 2f)), FaithfulInk with { W = 0.28f }, menu.Viewport);
             float tickW = MathF.Max(1.5f, MathF.Round(1.5f * menu.Scale));
-            float tickH = MathF.Round(7 * menu.Scale);
-            float tickY = track.Y - MathF.Round(1.5f * menu.Scale);
+            float tickH = MathF.Round(track.Height + 4 * menu.Scale);
+            float tickY = track.Y - MathF.Round(2 * menu.Scale);
             Rect(new(rx, tickY, tickW, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
             Rect(new(rx + rw - tickW, tickY, tickW, tickH), FaithfulInk with { W = 0.72f }, menu.Viewport);
         }
 
-        Rect(track with { Width = track.Width * slider.Fraction }, entry.Locked ? MutedInk with { W = 0.45f } : LightInk with { W = 0.72f }, menu.Viewport);
         if (slider.Faithful is { } faithful) RemasterMark(slider, faithful, track, FaithfulInk);
         if (!faithfulLook && slider.Meitou is { } meitou) RemasterMark(slider, meitou, track, Brass);
         if (hasQuickSwitch)
@@ -853,14 +856,94 @@ sealed class SettingsCanvas(SettingsMenu menu)
             DrawQuickSwitch(slider, slider.Faithful!.Value, slider.Meitou!.Value, trackX, trackW, y);
         }
 
-        var knob = new UiRect(track.X + slider.Fraction * track.Width - 3f * menu.Scale, track.Y - 4 * menu.Scale, 6 * menu.Scale, 11.5f * menu.Scale);
-        Rect(knob, entry.Locked ? MutedInk : LightInk, menu.Viewport);
+        DrawRuggedSliderThumb(track, slider.Fraction, entry.Locked, hovered, menu.Viewport, compact: false);
         // A locked slider (a mode's value, SettingModes) shows its value but takes no drag, key or typed value.
         if (entry.Locked) return;
 
-        var hit = C(trackX - 6, trackY - 7, trackW + 12, 18);
         if (hit.Intersect(menu.Viewport).Height >= hit.Height - 1) menu.Hits.Add(new(hit, () => { }, slider, track, entry.Label));
         if (valueAt.Intersect(menu.Viewport).Height >= valueAt.Height - 1) menu.Hits.Add(new(valueAt, () => menu.BeginNumber(slider, valueAt)));
+    }
+
+    /// <summary>
+    /// Draws a character-editor-style carved dark-iron slider groove with metallic rim, inner top shadow, and warm amber fill.
+    /// </summary>
+    internal void DrawRuggedSliderGroove(UiRect track, float fraction, bool locked, bool active, UiRect? clip = null)
+    {
+        float line = MathF.Max(1f, MathF.Round(menu.Scale));
+        Rect(track, new(12 / 255f, 10 / 255f, 9 / 255f, 0.95f), clip);
+
+        // Outer metallic rim around the recessed groove.
+        var rim = active ? Brass with { W = 0.65f } : new Vector4(122 / 255f, 106 / 255f, 84 / 255f, 0.36f);
+        Rect(track with { Height = line }, rim, clip);
+        Rect(track with { Y = track.Y + track.Height - line, Height = line }, rim, clip);
+        Rect(track with { Width = line }, rim, clip);
+        Rect(track with { X = track.X + track.Width - line, Width = line }, rim, clip);
+
+        // Inner top shadow.
+        float innerX = track.X + line;
+        float innerW = MathF.Max(0f, track.Width - line * 2f);
+        Rect(new(innerX, track.Y + line, innerW, MathF.Min(2f * menu.Scale, MathF.Max(1f, track.Height - line * 2f))),
+            new(0f, 0f, 0f, 0.55f), clip);
+
+        // Warm yellow/amber fill up to the thumb.
+        float clamped = Math.Clamp(fraction, 0f, 1f);
+        if (clamped > 0.005f)
+        {
+            float pad = MathF.Max(1.5f, MathF.Round(1.5f * menu.Scale));
+            float fillW = MathF.Max(0f, (track.Width - pad * 2f) * clamped);
+            float fillH = MathF.Max(2f, track.Height - pad * 2f);
+            var fillR = new UiRect(track.X + pad, track.Y + pad, fillW, fillH);
+            var fillCol = locked
+                ? MutedInk with { W = 0.42f }
+                : active
+                    ? new Vector4(218 / 255f, 166 / 255f, 68 / 255f, 0.90f)
+                    : new Vector4(188 / 255f, 140 / 255f, 54 / 255f, 0.80f);
+            Rect(fillR, fillCol, clip);
+            if (!locked && fillH >= 3f)
+                Rect(fillR with { Height = line }, new(244 / 255f, 208 / 255f, 124 / 255f, 0.42f), clip);
+        }
+    }
+
+    /// <summary>
+    /// Draws a character-editor-style beveled metallic slider handle with warm brass rim and recessed vertical center grip line.
+    /// </summary>
+    internal void DrawRuggedSliderThumb(UiRect track, float fraction, bool locked, bool active, UiRect? clip = null, bool compact = false)
+    {
+        float s = menu.Scale;
+        float line = MathF.Max(1f, MathF.Round(s));
+        float thumbW = MathF.Round((compact ? 9f : 11f) * s);
+        float thumbH = MathF.Round((compact ? 14f : 18f) * s);
+        float clamped = Math.Clamp(fraction, 0f, 1f);
+        float thumbX = MathF.Round(Math.Clamp(track.X + clamped * track.Width - thumbW * 0.5f, track.X, track.X + track.Width - thumbW));
+        float thumbY = MathF.Round(track.Y + (track.Height - thumbH) * 0.5f);
+        var thumbR = new UiRect(thumbX, thumbY, thumbW, thumbH);
+
+        var body = locked
+            ? new Vector4(0.32f, 0.30f, 0.27f, 0.96f)
+            : active
+                ? new Vector4(0.64f, 0.56f, 0.44f, 1f)
+                : new Vector4(0.50f, 0.44f, 0.35f, 1f);
+        var rim = locked
+            ? MutedInk with { W = 0.45f }
+            : active ? new Vector4(236 / 255f, 192 / 255f, 104 / 255f, 0.95f) : Brass with { W = 0.65f };
+
+        Rect(thumbR, body, clip);
+        // Subtle top metallic bevel highlight and bottom shadow.
+        Rect(new(thumbR.X + line, thumbR.Y + line, MathF.Max(0f, thumbR.Width - line * 2f), line),
+            new(1f, 0.96f, 0.88f, locked ? 0.12f : 0.28f), clip);
+        Rect(new(thumbR.X + line, thumbR.Y + thumbR.Height - line * 2f, MathF.Max(0f, thumbR.Width - line * 2f), line),
+            new(0f, 0f, 0f, 0.38f), clip);
+
+        // Outer metallic rim.
+        Rect(thumbR with { Height = line }, rim, clip);
+        Rect(thumbR with { Y = thumbR.Y + thumbR.Height - line, Height = line }, rim, clip);
+        Rect(thumbR with { Width = line }, rim, clip);
+        Rect(thumbR with { X = thumbR.X + thumbR.Width - line, Width = line }, rim, clip);
+
+        // Recessed vertical center grip line.
+        float gripH = MathF.Max(4f, thumbR.Height - 6f * s);
+        Rect(new(MathF.Round(thumbR.X + thumbR.Width * 0.5f - line * 0.5f), MathF.Round(thumbR.Y + (thumbR.Height - gripH) * 0.5f), line, gripH),
+            new(14 / 255f, 11 / 255f, 9 / 255f, 0.70f), clip);
     }
 
     /// <summary>

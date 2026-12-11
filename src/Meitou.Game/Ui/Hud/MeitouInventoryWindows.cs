@@ -86,8 +86,12 @@ internal sealed class MeitouInventoryWindows
         float inset = 4f * s;
         var headR = new UiRect(winR.X + inset, winR.Y + inset, MathF.Max(20f, winR.Width - inset * 2f), MathF.Max(20f * s, captionH - inset));
 
-        canvas.Plate(winR, 6f, tileOffset: new Vector2(winR.X * 0.25f, winR.Y * 0.25f));
+        canvas.Plate(winR, 4f, tileOffset: new Vector2(winR.X * 0.25f, winR.Y * 0.25f), rimAlpha: 0.42f);
+        // Vanilla-inspired double metallic inner bevel around the window body.
+        var innerFrameR = new UiRect(winR.X + 2f, winR.Y + 2f, MathF.Max(4f, winR.Width - 4f), MathF.Max(4f, winR.Height - 4f));
+        canvas.Renderer.Rect(innerFrameR, Vector4.Zero, 3f * s, canvas.Tokens.PlateRim with { W = 0.28f }, 1f);
         DrawParchmentHeader(canvas, win, captionCtrl, headR, controls, ptr, s);
+        canvas.Rule(winR.X + inset, headR.Y + headR.Height + 2f * s, MathF.Max(10f, winR.Width - inset * 2f), soft: false);
 
         // Track drawn parchment card bounds (such as datapanel summary / money box) so text inside them uses crisp dark ink.
         var paperRects = new List<UiRect>(4);
@@ -204,43 +208,82 @@ internal sealed class MeitouInventoryWindows
     }
 
     /// <summary>
-    /// Draws a recessed iron equipment slot or inventory grid well with crisp cell subdivisions and disabled crimson hatching when closed.
+    /// Draws a vanilla-styled equipment slot or inventory grid using <c>Kenshi_InventorySlotSkin</c> cell tiles from <see cref="MeitouAtlas"/>
+    /// inside a recessed metallic frame, falling back to crisp beveled grid cells when the atlas tile is unavailable.
     /// </summary>
     static void DrawInventorySlot(KitCanvas canvas, UiControl c, float s)
     {
         var r = c.Bounds;
         bool disabled = string.Equals(c.Properties.GetValueOrDefault("State"), "disabled", StringComparison.OrdinalIgnoreCase);
 
-        canvas.Well(r, 3f);
+        canvas.Well(r, 2f);
 
-        // Draw crisp cell grid lines when TileSize is present (every equipment slot, main grid, bag grid, limbs, trader, storage).
+        var atlas = canvas.Renderer.Atlas;
+        bool hasDisabledSprite = disabled && atlas.InventorySlotDisabled.Valid
+            && atlas.InventorySlotDisabled != atlas.InventorySlot;
+        var slotSprite = hasDisabledSprite ? atlas.InventorySlotDisabled : atlas.InventorySlot;
+        bool hasSprite = atlas.HasAtlas && slotSprite.Valid;
+
         if (TryParseTileSize(c.Properties, out float cw, out float ch) && cw >= 6f && ch >= 6f)
         {
-            var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.22f } : canvas.Tokens.Main with { W = 0.13f };
-            float lineW = MathF.Max(1f, MathF.Round(0.8f * s));
-            int cols = Math.Min(64, (int)MathF.Round(r.Width / cw));
-            int rows = Math.Min(128, (int)MathF.Round(r.Height / ch));
+            int cols = Math.Min(64, Math.Max(1, (int)MathF.Round(r.Width / cw)));
+            int rows = Math.Min(128, Math.Max(1, (int)MathF.Round(r.Height / ch)));
+            float cellW = r.Width / cols;
+            float cellH = r.Height / rows;
 
-            for (int col = 1; col < cols; col++)
+            if (hasSprite)
             {
-                float x = MathF.Round(r.X + col * cw);
-                if (x > r.X && x < r.X + r.Width)
-                    canvas.Renderer.Rect(new UiRect(x, r.Y + 1f, lineW, r.Height - 2f), gridCol);
+                var tint = disabled && !hasDisabledSprite
+                    ? new Vector4(0.86f, 0.52f, 0.48f, 0.96f)
+                    : new Vector4(0.96f, 0.94f, 0.90f, 0.98f);
+                for (int row = 0; row < rows; row++)
+                {
+                    float y = MathF.Round(r.Y + row * cellH);
+                    float yNext = MathF.Round(r.Y + (row + 1) * cellH);
+                    for (int col = 0; col < cols; col++)
+                    {
+                        float x = MathF.Round(r.X + col * cellW);
+                        float xNext = MathF.Round(r.X + (col + 1) * cellW);
+                        var cellR = new UiRect(x, y, MathF.Max(1f, xNext - x), MathF.Max(1f, yNext - y));
+                        canvas.Renderer.Sprite(slotSprite, cellR, tint);
+                    }
+                }
             }
-
-            for (int row = 1; row < rows; row++)
+            else
             {
-                float y = MathF.Round(r.Y + row * ch);
-                if (y > r.Y && y < r.Y + r.Height)
-                    canvas.Renderer.Rect(new UiRect(r.X + 1f, y, r.Width - 2f, lineW), gridCol);
+                var gridCol = disabled ? canvas.Tokens.BadBright with { W = 0.34f } : canvas.Tokens.Main with { W = 0.28f };
+                float lineW = MathF.Max(1f, MathF.Round(1f * s));
+                for (int col = 1; col < cols; col++)
+                {
+                    float x = MathF.Round(r.X + col * cellW);
+                    if (x > r.X && x < r.X + r.Width)
+                        canvas.Renderer.Rect(new UiRect(x, r.Y + 1f, lineW, r.Height - 2f), gridCol);
+                }
+
+                for (int row = 1; row < rows; row++)
+                {
+                    float y = MathF.Round(r.Y + row * cellH);
+                    if (y > r.Y && y < r.Y + r.Height)
+                        canvas.Renderer.Rect(new UiRect(r.X + 1f, y, r.Width - 2f, lineW), gridCol);
+                }
             }
         }
-
-        if (disabled)
+        else if (hasSprite)
         {
-            canvas.Renderer.Rect(r, UiTokens.Rgba(102, 28, 22, 0.44f), 3f * s, canvas.Tokens.BadBright with { W = 0.55f }, 1f);
-            // Subtle X mark across disabled slots so closed race slots / intact limbs read immediately.
-            var xCol = canvas.Tokens.BadBright with { W = 0.32f };
+            var tint = disabled && !hasDisabledSprite
+                ? new Vector4(0.86f, 0.52f, 0.48f, 0.96f)
+                : new Vector4(0.96f, 0.94f, 0.90f, 0.98f);
+            canvas.Renderer.Sprite(slotSprite, r, tint);
+        }
+
+        // Crisp metallic outer border around every slot grid (warm rim on active slots, crimson on disabled slots).
+        var outerRim = disabled ? canvas.Tokens.BadBright with { W = 0.58f } : canvas.Tokens.PlateRim with { W = 0.48f };
+        canvas.Renderer.Rect(r, Vector4.Zero, 2f * s, outerRim, 1f);
+
+        if (disabled && !hasDisabledSprite)
+        {
+            canvas.Renderer.Rect(r, UiTokens.Rgba(92, 24, 20, 0.34f), 2f * s);
+            var xCol = canvas.Tokens.BadBright with { W = 0.36f };
             canvas.Renderer.Line(new Vector2(r.X + 4f, r.Y + 4f), new Vector2(r.X + r.Width - 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
             canvas.Renderer.Line(new Vector2(r.X + r.Width - 4f, r.Y + 4f), new Vector2(r.X + 4f, r.Y + r.Height - 4f), 1.1f * s, xCol);
         }
@@ -276,11 +319,11 @@ internal sealed class MeitouInventoryWindows
 
         var drawR = pressed ? c.Bounds with { Y = c.Bounds.Y + 1f * s } : c.Bounds;
         float rad = canvas.Tokens.RadiusButton * s;
-        float bright = disabled ? 0.46f : pressed || selected ? 0.88f : hovered ? 0.92f : 0.76f;
-        var tint = new Vector4(bright, bright, bright, disabled ? 0.55f : 1f);
+        float bright = disabled ? 0.52f : pressed || selected ? 0.94f : hovered ? 1.02f : 0.88f;
+        var tint = new Vector4(bright, bright, bright, disabled ? 0.62f : 1f);
         var rim = selected || pressed
-            ? canvas.Tokens.PaperLight with { W = 0.34f }
-            : hovered ? canvas.Tokens.PaperLight with { W = 0.28f } : canvas.Tokens.Main with { W = 0.18f };
+            ? canvas.Tokens.BrassLight with { W = 0.50f }
+            : hovered ? canvas.Tokens.PaperLight with { W = 0.38f } : canvas.Tokens.PlateRim with { W = 0.32f };
 
         var atlas = canvas.Renderer.Atlas;
         var skin = pressed || selected ? atlas.ButtonPressed : atlas.ButtonRaised;
@@ -311,6 +354,13 @@ internal sealed class MeitouInventoryWindows
             : hovered ? canvas.Tokens.PaperLight with { W = 0.36f } : canvas.Tokens.Main with { W = 0.20f };
 
         var atlas = canvas.Renderer.Atlas;
+        if (!isPin && glyph == "x" && atlas.HasAtlas && atlas.CloseNormal.Valid)
+        {
+            var closeSprite = hovered && atlas.CloseHover.Valid ? atlas.CloseHover : atlas.CloseNormal;
+            canvas.Renderer.Sprite(closeSprite, r, Vector4.One, rad, rim, 1f);
+            return;
+        }
+
         var skin = selected ? atlas.ButtonPressed : atlas.ButtonRaised;
         if (atlas.HasAtlas && skin.Valid)
             canvas.Renderer.NineSlice(skin, r, 5f * s, 5f * s, rad, tint, rim, 1f, selected ? 0f : 0.08f);
