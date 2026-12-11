@@ -76,8 +76,9 @@ publish instead of tested for every faction, and a faction's hostile row is kept
 every character any seat singles out run together on the world's workers (`World.ParallelFor`; the fills of one character, one per seat that singles it
 out, on one worker, as the publish's own fills of one character are). A character's fill is split in what the viewers of one faction who look at it alike
 (selected, inspected, shown, windowed) have in common (`FillShared`: the panels, the shackle, kit and activity lines, the closed sections) and what is the viewer's own
-(`FillOwn`: selection flags, the inventory window's grid, the knock-out, kidnap and talk facts); `World.ForViewers` fills the first once per faction and look and copies
-it for each seat, so that 20 seats selecting the same 27 characters build 27 HUDs, not 540 (the copies share the one HUD object). `FullFor` still fills each seat from scratch
+(`FillOwn`: selection flags, the inventory window's grid, the knock-out, kidnap and talk facts). `World.ForViewers` builds the common part once per faction and view.
+Consecutive matching viewers also share the finished character when their lead, knock-out attacker and talk facts match and no inventory grid is shown.
+`FullFor` still fills each seat from scratch
 (`ForViewer`), so the shared fill is checked against it. **Observed** (a local probe on the fixture save with 20 seats, 300 ticks, comparing against
 `ReferenceCharactersFor` and the per-faction functions): the one-pass census, the singled-out faction characters and every singled-out seat character equal
 the one-at-a-time results, in 1,365 comparisons, and a deliberately flipped `Selected` flag in the batch is reported.
@@ -800,8 +801,10 @@ travel wherever they are.
 
 **Replica** (`ReplicaAssembler`, `ReplicaCharacters`). Single consumer thread; `Apply(frame)` makes a new `WorldSnapshot` per frame. It keeps apart the public characters of each held zone,
 the revealed sneakers, the faction's, the faction's details' and the seat's holders, and composes them in slot order the way `ReplicationParts.ComposeFor` does (the seat's holder if the
-seat singles the character out, with the details' holder when the seat selected or inspected it, else the faction's, else `CloneNeutral`, then `SnapshotDerive`). A character object is never changed after a snapshot shows it: a changed unit makes a copy, an
-unchanged character keeps its composed object, and a world member that was not sent keeps its decoded object. A character's look keeps its object while its bytes stay the same
+seat singles the character out, with the details' holder when the seat selected or inspected it, else the faction's, else `CloneNeutral`, then `SnapshotDerive`). Deltas update private
+holders in place and invalidate any composition that used them. Published characters are separate immutable copies, reused while their inputs stay
+unchanged. Each spatial list is rebuilt only when its own zone contributions change, including removals and replacement keyframes. Machines also
+depend on the global ordering, faction and seat overlays. A character's look keeps its object while its bytes stay the same
 (`ReplicaLooks`, across keyframes and epochs): the renderer finds a look's meshes by the object, so a keyframe's new decode left every character undrawn until its look was built
 again, a flash of all of them at each pause and resume (**Observed** in a playtest; the cause read from the code). A zone's position comes from the segment's key, never from the
 quantised position. A frame that is not valid throws `WireException` and leaves the assembler half-updated: drop the connection and start again with keyframes.

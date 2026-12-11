@@ -122,6 +122,40 @@ public sealed class ZoneNavMesh
     internal bool HasLink(int polygon, int edge) => NavGeometry.HasLink(LinksOf(polygon), edge);
 
     /// <summary>
+    /// One bit per direct neighbour edge whose overlap spans the full edge. Four polygons per word, allocated only on queried meshes.
+    /// </summary>
+    int[]? _fullEdges;
+
+    /// <summary>
+    /// Whether a previous query found the full edge to the direct neighbour. Links to other polygons have their own overlaps.
+    /// </summary>
+    internal bool IsFullEdge(int polygon, int edge)
+    {
+        var words = Volatile.Read(ref _fullEdges);
+        return words is not null && (Volatile.Read(ref words[polygon / 4]) & EdgeBit(polygon, edge)) != 0;
+    }
+
+    /// <summary>
+    /// Records a geometric fact shared by path workers. Agent clearance and doors are still evaluated on every search.
+    /// </summary>
+    internal void RememberFullEdge(int polygon, int edge)
+    {
+        var words = Volatile.Read(ref _fullEdges);
+        if (words is null)
+        {
+            var created = new int[(PolygonCount + 3) / 4];
+            words = Interlocked.CompareExchange(ref _fullEdges, created, null) ?? created;
+        }
+
+        Interlocked.Or(ref words[polygon / 4], EdgeBit(polygon, edge));
+    }
+
+    /// <summary>
+    /// A polygon has at most six edges, so its mask fits in one byte of the word.
+    /// </summary>
+    static int EdgeBit(int polygon, int edge) => 1 << ((polygon % 4) * 8 + edge);
+
+    /// <summary>
     /// Per vertex, whether it is a wall vertex; made by the first <see cref="IsWallVertex"/>.
     /// </summary>
     bool[]? _wallVertices;

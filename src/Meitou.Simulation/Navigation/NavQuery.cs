@@ -486,12 +486,17 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// </summary>
     void Relax(ref CorridorSearch search, Node from, ZoneNavMesh mesh, int edge, NavRef to, float factor)
     {
+        var nodes = search.Scratch.Nodes;
+        if (nodes.TryGetValue(to.Key, out var node) && node.Closed) return;
+
         var agent = search.Agent;
-        var target = World.Mesh(to.Zone);
+        var target = from.Ref.Zone == to.Zone ? mesh : World.Mesh(to.Zone);
         if (!target.Kept[to.Polygon]) return;
+
         byte area = target.Areas[to.Polygon];
         if (area == NavArea.Door && agent.DoorsClosed) return;
         if (area == NavArea.Door && IsDoorClosed(target, to.Polygon) && !OfStartDoor(in search, target, to.Polygon)) return;
+
         if (!Portal(from.Ref, edge, to, out var left, out var right, out bool leftWall, out bool rightWall)) return;
 
         // Only an end on a wall takes the radius off the portal (as Pull insets it); a tile-border, seam or area-change end has walkable ground
@@ -501,8 +506,8 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         var mid = BestCrossing(from.Position, left, right, search.GoalPoint);
         float g = from.G + Vector3.Distance(from.Position, mid) * factor;
         if (area == NavArea.Door) g += OpenDoorCost;
-        var nodes = search.Scratch.Nodes;
-        if (!nodes.TryGetValue(to.Key, out var node))
+
+        if (node is null)
         {
             node = search.Scratch.Take(to, mid, float.MaxValue, 0);
             nodes[to.Key] = node;
@@ -512,7 +517,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         // polygon of costly ground: the way on is counted at the polygon's own factor (docs/game/pathfinding.md, "Search cost").
         float toGoal = Vector3.Distance(mid, search.GoalPoint);
         float through = g + toGoal * Factor(area, agent);
-        if (node.Closed || through >= node.Through) return;
+        if (through >= node.Through) return;
 
         // A dead end's polygons are open again while nodes reached through them stand (SqueezeOut): entered from one of those, the two would be
         // each other's parent and the corridor's walk back to the start would never end.
@@ -605,12 +610,16 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     {
         var ma = World.Mesh(from.Zone);
         var pa = ma.Polygons[from.Polygon];
+        int next = (edge + 1) % pa.Length;
         var a0 = ma.Vertices[pa[edge]];
-        var a1 = ma.Vertices[pa[(edge + 1) % pa.Length]];
+        var a1 = ma.Vertices[pa[next]];
         left = a1;
         right = a0;
-        leftWall = ma.IsWallVertex(pa[(edge + 1) % pa.Length]);
+        leftWall = ma.IsWallVertex(pa[next]);
         rightWall = ma.IsWallVertex(pa[edge]);
+
+        bool direct = from.Zone == to.Zone && edge < ZoneNavMesh.MaxVerticesPerPolygon && ma.Neighbours[from.Polygon][edge] == to.Polygon;
+        if (direct && ma.IsFullEdge(from.Polygon, edge)) return true;
 
         // Overlap with the facing edge of the other polygon (the edge that leads back, nearest in position); with no facing edge at all (a degenerate
         // stitch), the whole edge.
@@ -619,6 +628,14 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         int best = StrictFacingEdge(a0, a1, mb, pb, out float lo, out float hi);
         if (best < 0) best = LooseFacingEdge(a0, a1, mb, pb, out lo, out hi);
         if (best < 0) return true;
+
+        // The overlap is clamped to the source edge. A full overlap cannot widen or change either wall flag.
+        if (lo == 0 && hi == 1)
+        {
+            if (direct) ma.RememberFullEdge(from.Polygon, edge);
+
+            return true;
+        }
 
         var (loVertex, hiVertex) = WidenOverSplitEdges(from, a0, a1, to, best, ref lo, ref hi);
         right = Vector3.Lerp(a0, a1, lo);
@@ -657,7 +674,9 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
 
             float score = Vector3.Distance(mid, (b0 + b1) * 0.5f);
             if (score >= bestDistance) continue;
+
             (best, bestDistance, lo, hi) = (k, score, l, h);
+            if (score == 0) break;
         }
 
         return best;
@@ -683,7 +702,9 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
 
             float score = Vector3.Distance(mid, (b0 + b1) * 0.5f);
             if (score >= bestDistance) continue;
+
             (best, bestDistance, lo, hi) = (k, score, l, h);
+            if (score == 0) break;
         }
 
         return best;

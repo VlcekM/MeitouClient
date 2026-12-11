@@ -60,9 +60,9 @@ public sealed class ReplicaAssembler
     readonly Dictionary<int, ZoneItems> _zoneItems = [];
 
     /// <summary>
-    /// Whether the spatial members must be put together again.
+    /// One bit per spatial member that must be put together again, by <see cref="SpatialMember.Ordinal"/>.
     /// </summary>
-    bool _spatialChanged = true;
+    ulong _spatialChanges = ulong.MaxValue;
 
     /// <summary>
     /// The sites of the machines in the server's order (strings).
@@ -164,7 +164,7 @@ public sealed class ReplicaAssembler
         Array.Clear(_values);
         _characters.Clear();
         _zoneItems.Clear();
-        _spatialChanged = true;
+        _spatialChanges = ulong.MaxValue;
         _machineSites = [];
         _factionMachines = [];
         _machineChanges = null;
@@ -206,7 +206,7 @@ public sealed class ReplicaAssembler
                 break;
             case SegmentKind.ZoneLeave:
                 _characters.Zones.Remove(segment.Key);
-                _spatialChanged |= _zoneItems.Remove(segment.Key);
+                DropZoneItems(segment.Key);
                 break;
         }
     }
@@ -237,9 +237,9 @@ public sealed class ReplicaAssembler
 
         if (StreamEncoders.ReadFaction(_reader, _values) is var (all, row)) _characters.SetHostile(all, row);
 
-        CharSetCodec.Apply(_reader, OverlayUnits.Faction, _tables, _characters.FactionHolders);
-        CharSetCodec.Apply(_reader, PublicUnits.Table, _tables, _characters.Revealed);
-        CharSetCodec.Apply(_reader, OverlayUnits.Details, _tables, _characters.DetailHolders);
+        CharSetCodec.Apply(_reader, OverlayUnits.Faction, _tables, _characters.FactionHolders, _characters);
+        CharSetCodec.Apply(_reader, PublicUnits.Table, _tables, _characters.Revealed, _characters);
+        CharSetCodec.Apply(_reader, OverlayUnits.Details, _tables, _characters.DetailHolders, _characters);
 
         var machines = StreamEncoders.ReadFactionMachines(_reader, _factionMachines);
         _machinesChanged |= !ReferenceEquals(machines, _factionMachines);
@@ -258,21 +258,30 @@ public sealed class ReplicaAssembler
         if (knockOut is { } ko) _characters.SetKnockOut(ko);
         if (!ReferenceEquals(before, _machineChanges)) _machinesChanged = true;
 
-        CharSetCodec.Apply(_reader, OverlayUnits.Seat, _tables, _characters.SeatHolders);
+        CharSetCodec.Apply(_reader, OverlayUnits.Seat, _tables, _characters.SeatHolders, _characters);
     }
 
     /// <summary>
-    /// Applies a zone's characters: a keyframe starts the zone again.
+    /// Applies a zone's characters and lists. A keyframe starts the zone again, including lists omitted because they are now empty.
     /// </summary>
     void ApplyZone(FrameSegment segment)
     {
         if (segment.Keyframe || !_characters.Zones.TryGetValue(segment.Key, out var zone)) _characters.Zones[segment.Key] = zone = [];
 
-        CharSetCodec.Apply(_reader, PublicUnits.Table, _tables, zone);
+        CharSetCodec.Apply(_reader, PublicUnits.Table, _tables, zone, _characters);
 
-        if (segment.Keyframe || !_zoneItems.TryGetValue(segment.Key, out var items)) _zoneItems[segment.Key] = items = new ZoneItems();
+        if (segment.Keyframe) DropZoneItems(segment.Key);
+        if (!_zoneItems.TryGetValue(segment.Key, out var items)) _zoneItems[segment.Key] = items = new ZoneItems();
 
-        _spatialChanged |= items.Read(_reader);
+        _spatialChanges |= items.Read(_reader);
+    }
+
+    /// <summary>
+    /// Removes a zone's contribution to each spatial member it held.
+    /// </summary>
+    void DropZoneItems(int key)
+    {
+        if (_zoneItems.Remove(key, out var items)) _spatialChanges |= items.PopulatedMask;
     }
 
     #endregion
@@ -312,7 +321,7 @@ public sealed class ReplicaAssembler
     /// </summary>
     WorldSnapshot Compose(long tick)
     {
-        if (_spatialChanged) ComposeSpatial();
+        if (_spatialChanges != 0) ComposeSpatial();
         if (_machinesChanged || _values[WorldMembers.Machines.Index] is null) _values[WorldMembers.Machines.Index] = ComposeMachines();
 
         _machinesChanged = false;
@@ -321,22 +330,33 @@ public sealed class ReplicaAssembler
     }
 
     /// <summary>
-    /// Puts each spatial member together from the zones held, in zone key order (a member's order is the zones', not the server's list's).
+    /// Rebuilds changed spatial members in zone key order. Machines follow the server's list and are composed separately.
     /// </summary>
     void ComposeSpatial()
     {
-        _spatialChanged = false;
-        var zones = _zoneItems.Keys.Order().ToList();
+        int[]? zones = null;
 
-        _machinesChanged = true;
-
-        foreach (var spatial in SpatialMembers.All.Where(static s => s.Member != WorldMembers.Machines))
+        foreach (var spatial in SpatialMembers.All)
         {
+            if ((_spatialChanges & (1UL << spatial.Ordinal)) == 0) continue;
+
+            if (spatial.Member == WorldMembers.Machines)
+            {
+                _machinesChanged = true;
+                continue;
+            }
+
+            zones ??= _zoneItems.Keys
+                .Order()
+                .ToArray();
+
             var elements = new List<object>();
             foreach (int zone in zones) elements.AddRange(_zoneItems[zone].Held[spatial.Ordinal] ?? []);
 
             _values[spatial.Member.Index] = spatial.Member.Shape!.Assemble([.. elements]);
         }
+
+        _spatialChanges = 0;
     }
 
     #endregion

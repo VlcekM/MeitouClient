@@ -5,8 +5,7 @@ namespace Meitou.Simulation.Replication;
 /// the sneakers its faction's overlay reveals, and the holders of the faction's and the seat's overlays, kept apart and composed at the end of each frame
 /// the way <see cref="ReplicationParts.ComposeFor"/> does: the seat's character if the seat singles it out (with the faction's details if the seat
 /// selected or inspected it), else the faction's, else the public one with its seat and faction members neutral, and the derived members worked out
-/// last. A character object is never changed once composed; one whose
-/// inputs are the same objects keeps its composed object (docs/simulation.md "Snapshots").
+/// last. Only private holders change in place. A composed copy is reused until its inputs change (docs/simulation.md "Snapshots").
 /// </summary>
 internal sealed class ReplicaCharacters
 {
@@ -53,6 +52,17 @@ internal sealed class ReplicaCharacters
     /// Scratch index for the next composition. Neither index escapes into a published snapshot.
     /// </summary>
     Dictionary<CharacterId, Made> _next = [];
+
+    /// <summary>
+    /// Forgets a composition before a delta changes a holder it used. Details only another seat needed leave this seat's copy intact.
+    /// </summary>
+    public void Invalidate(CharacterId id, CharacterSnapshot held)
+    {
+        if (!_made.TryGetValue(id, out var before)) return;
+
+        if (before.Public == held || before.Faction == held || before.Seat == held || before.Details == held)
+            _made.Remove(id);
+    }
 
     /// <summary>
     /// Drops everything held.
@@ -159,7 +169,7 @@ internal sealed class ReplicaCharacters
     }
 
     /// <summary>
-    /// The composed character of <paramref name="pub"/>: the one made before when its inputs are the same objects.
+    /// Reuses a cached character when its holders and derived inputs still match. In-place changes already invalidated their entries.
     /// </summary>
     Made Make(CharacterSnapshot pub)
     {

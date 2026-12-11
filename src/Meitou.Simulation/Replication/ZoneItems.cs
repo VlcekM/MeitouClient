@@ -12,13 +12,29 @@ internal sealed class ZoneItems
     public IReadOnlyList<object>?[] Held { get; } = new IReadOnlyList<object>?[SpatialMembers.All.Count];
 
     /// <summary>
-    /// Reads the lists section of a zone payload (a count of the members that follow as a mask, then each one's places) and applies it; returns
-    /// whether any member changed.
+    /// The members that lose elements when this zone leaves or a keyframe replaces it.
     /// </summary>
-    public bool Read(WireReader r)
+    public ulong PopulatedMask
+    {
+        get
+        {
+            ulong mask = 0;
+            for (int k = 0; k < Held.Length; k++)
+            {
+                if (Held[k] is { Count: > 0 }) mask |= 1UL << k;
+            }
+
+            return mask;
+        }
+    }
+
+    /// <summary>
+    /// Applies the lists section of a zone payload (a mask of the members that follow, then each one's places) and returns the mask of changed lists.
+    /// </summary>
+    public ulong Read(WireReader r)
     {
         ulong mask = r.ReadVarUInt();
-        bool changed = false;
+        ulong changed = 0;
 
         for (int k = 0; k < Held.Length; k++)
         {
@@ -26,7 +42,8 @@ internal sealed class ZoneItems
 
             var shape = SpatialMembers.All[k].Member.Shape!;
             var applied = ElementList.Apply(r, shape, Held[k]);
-            changed |= !ReferenceEquals(applied, Held[k]);
+            if (!ReferenceEquals(applied, Held[k])) changed |= 1UL << k;
+
             Held[k] = applied;
         }
 

@@ -207,10 +207,11 @@ internal static class CharSetCodec
 
     /// <summary>
     /// Applies bytes <see cref="WriteDelta"/> or <see cref="WriteKeyframe"/> made to a replica's characters: a character that leaves is removed, one
-    /// that enters is made from a default snapshot, one that changes is a copy of the one held (a published snapshot is never changed). Throws
-    /// <see cref="WireException"/> for a character that is not held and is not entering.
+    /// that enters is made from a default snapshot. Changes update the private holders of <paramref name="owner"/> in place. Standalone callers get
+    /// a copy of each changed character. Throws <see cref="WireException"/> for a character that is not held and is not entering.
     /// </summary>
-    public static void Apply(WireReader r, UnitTable table, WireTables tables, Dictionary<CharacterId, CharacterSnapshot> characters)
+    public static void Apply(WireReader r, UnitTable table, WireTables tables, Dictionary<CharacterId, CharacterSnapshot> characters,
+        ReplicaCharacters? owner = null)
     {
         int leftCount = r.ReadCount(16);
         int lastSlot = 0;
@@ -224,22 +225,23 @@ internal static class CharSetCodec
         int recordCount = r.ReadCount(24);
         lastSlot = 0;
 
-        for (int i = 0; i < recordCount; i++) ApplyRecord(r, table, tables, characters, ref lastSlot);
+        for (int i = 0; i < recordCount; i++) ApplyRecord(r, table, tables, characters, owner, ref lastSlot);
     }
 
     /// <summary>
     /// Applies one record.
     /// </summary>
-    static void ApplyRecord(WireReader r, UnitTable table, WireTables tables, Dictionary<CharacterId, CharacterSnapshot> characters, ref int lastSlot)
+    static void ApplyRecord(WireReader r, UnitTable table, WireTables tables, Dictionary<CharacterId, CharacterSnapshot> characters,
+        ReplicaCharacters? owner, ref int lastSlot)
     {
         ulong header = r.ReadVarUInt();
         lastSlot += (int)(header >> 1);
         var id = new CharacterId(lastSlot, (int)r.ReadVarInt());
         ulong mask = r.ReadVarUInt();
 
+        bool enters = (header & 1) != 0;
         CharacterSnapshot character;
-
-        if ((header & 1) != 0)
+        if (enters)
         {
             character = new CharacterSnapshot { Id = id };
         }
@@ -247,11 +249,12 @@ internal static class CharSetCodec
         {
             if (!characters.TryGetValue(id, out var held)) throw new WireException("A record changes character " + id + ", which is not held.");
 
-            character = held.Copy();
+            owner?.Invalidate(id, held);
+            character = owner is null ? held.Copy() : held;
         }
 
-        table.ReadUnits(r, mask, character, tables, enters: (header & 1) != 0);
-        characters[id] = character;
+        table.ReadUnits(r, mask, character, tables, enters);
+        if (enters || owner is null) characters[id] = character;
     }
 
     #endregion

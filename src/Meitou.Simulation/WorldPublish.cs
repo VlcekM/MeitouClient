@@ -1232,18 +1232,36 @@ public sealed partial class World
         int i = source.Id.Slot;
         var v = Viewed(i, f);
         var common = new Dictionary<(int Faction, ViewedCharacter Seen), CharacterSnapshot>();
+        ViewedCharacter previous = default;
 
         for (int k = 0; k < viewers.Length; k++)
         {
             var seen = ViewedBy(in v, in viewers[k]);
+
+            if (k > 0 && seen == previous && CanShareFill(in seen, in viewers[k - 1], in viewers[k]))
+            {
+                filled[k] = filled[k - 1];
+                continue;
+            }
+
+            previous = seen;
             var key = (viewers[k].Viewer.Faction, seen);
 
-            if (!common.TryGetValue(key, out var shared)) common[key] = shared = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
+            if (!common.TryGetValue(key, out var shared))
+                common[key] = shared = SharedFor(source, in v, in seen, in f, viewers[k].Viewer.Seat.Faction);
 
             filled[k] = shared.Copy();
             FillOwn(filled[k], i, in v, in seen, in f, in viewers[k]);
         }
     }
+
+    /// <summary>
+    /// Two seats viewing the character alike can share the finished snapshot when the faction and the remaining inputs to FillOwn match.
+    /// A window's grid depends on the viewer's held item and loot permissions, so always build it separately.
+    /// </summary>
+    static bool CanShareFill(in ViewedCharacter seen, in ViewerFacts first, in ViewerFacts second) =>
+        !seen.Windowed && first.Viewer.Faction == second.Viewer.Faction && first.LeadSlot == second.LeadSlot
+        && first.KoSlot == second.KoSlot && ReferenceEquals(first.Talk, second.Talk);
 
     /// <summary>
     /// A copy of the public snapshot <paramref name="source"/> with the faction's members and the seat members that every viewer of the faction who
