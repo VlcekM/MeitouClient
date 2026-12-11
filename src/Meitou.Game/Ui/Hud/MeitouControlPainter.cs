@@ -299,9 +299,10 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Draws an <c>ImageBox</c> control (stretched, nine-sliced via <c>ImageBorder</c>, or rotated via <c>ImageAngle</c>).
+    /// Draws an <c>ImageBox</c> control (stretched, nine-sliced via <c>ImageBorder</c>, or rotated via <c>ImageAngle</c>): the part of its texture
+    /// <c>ImageRect</c> or <c>ImageUv</c> names, else the whole of it; a stretched one with its corners rounded by <paramref name="radius"/>.
     /// </summary>
-    static void PaintImage(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, UiControl c, UiRect b)
+    internal static void PaintImage(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, UiControl c, UiRect b, float radius = 0f)
     {
         if (c.Type != "ImageBox" || textures is null) return;
         if (MyGuiImages.Resolve(resources, c.Properties) is not { } image) return;
@@ -335,7 +336,7 @@ internal sealed class MeitouControlPainter
         }
         else
         {
-            canvas.Renderer.Texture(loaded.Sampled, b, uv, tint, radius: 0f, flipV: flip);
+            canvas.Renderer.Texture(loaded.Sampled, b, uv, tint, radius, flipV: flip);
         }
     }
 

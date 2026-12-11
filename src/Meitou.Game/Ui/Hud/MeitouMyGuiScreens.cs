@@ -570,11 +570,10 @@ internal sealed class MeitouMyGuiScreens
     {
         if (textures is null) return;
 
-        if (c.Properties.TryGetValue("ImageTexture", out string? texName) && !string.IsNullOrEmpty(texName)
-            && textures.TryGetTextureSampled(texName) is { } tex)
+        // A texture's ImageRect picks its part: a trade row's portrait is one cell of the portrait atlas.
+        if (!string.IsNullOrEmpty(c.Properties.GetValueOrDefault("ImageTexture")))
         {
-            bool flipV = c.Properties.GetValueOrDefault("ImageFlipV") == "true";
-            canvas.Renderer.Texture(tex.Sampled, c.Bounds, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 2f * s, flipV: flipV);
+            MeitouControlPainter.PaintImage(canvas, player.UiResources, textures, c, c.Bounds, 2f * s);
         }
         else if (c.Properties.TryGetValue("ImageSet", out string? set)
             && c.Properties.TryGetValue("ImageGroup", out string? group)
