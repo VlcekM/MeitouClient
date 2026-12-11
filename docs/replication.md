@@ -823,12 +823,12 @@ holds within `CloseGrace`, then drops the socket). **Verified** (an ad hoc run o
 refused, `StalledFor` grows, and once it reads the queue drains with the byte counts matching; a peer that closes is seen as closed; the loopback queue refuses past its bound.
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
-64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
-`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `ModManifest` (kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"). The protocol is version 3 (frame version 3: packed segments, the faction overlay's details set). A hello of another version or schema, or with no
-valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
-64 UTF-8 bytes, no control characters), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs, "Replica session"), `Query` (a question with a kind), `Ping` (a token; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick,
-`SendTicks`), `Frame` (the frame of "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick). The protocol is version 3 (frame version 3: packed segments, the faction overlay's details set). A hello of another version or schema, or with no
-valid id, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of keyframes for a client that holds no baseline (its first, after a resync, after a
+64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
+"Replica session"), `Query` (a question with a kind), `Ping` (a token; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`. Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
+"Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `ModManifest`
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"). The protocol is version 4 (version 3's frames; `Ping`, `Pong` and `ModManifest` added). A hello of
+another version or schema, or with no valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
+keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
 
 **Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A hello gives a player id. A remote seat (1 and up; seat 0 is never given) that holds the id is the client's: a reconnect, any

@@ -30,7 +30,9 @@ static class BotMode
             return 2;
         }
 
-        // Read as the server does (the code mods' data phase included), so the bots' mod manifest is the server's.
+        // Read as the server does (the code mods' data phase included, the ground repair configured as a game run configures it), so the bots'
+        // mod manifest is the server's.
+        Data.World.HeightmapRepair.Configure(install, UserConfig.Load().FixGround);
         var db = new Modding.ModDataPhase(install).LoadData();
         Replica.ModParityLocal.Of(install, db);
         using var swarm = new BotSwarm(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));

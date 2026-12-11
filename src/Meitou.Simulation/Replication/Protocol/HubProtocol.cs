@@ -118,9 +118,10 @@ public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTi
 public static class HubProtocol
 {
     /// <summary>
-    /// The protocol's version; a hello of another is refused. Version 3: <see cref="ReplicationFrame"/> version 3's frames (packed segments; the faction overlay's details set).
+    /// The protocol's version; a hello of another is refused. Version 4: <see cref="ReplicationFrame"/> version 3's frames; the ping,
+    /// pong and mod manifest messages.
     /// </summary>
-    public const int Version = 3;
+    public const int Version = 4;
 
     /// <summary>
     /// The longest player id a hello may carry (UTF-8 bytes).
