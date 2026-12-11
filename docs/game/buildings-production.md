@@ -325,6 +325,12 @@ shows the first failing message in this order (**Verified** unless marked):
   the save's `destroyed`) or its owner faction is `not real` (`+0x1d0`, set from the record in `FUN_1407fe270`; `nofac`
   is, so ownerless buildings qualify). Else the ghost is refused, with "Can't place in a building you don't own." when a
   town also blocks (Meitou shows the same). Meitou: `PlacementRules.MayBuildIn`.
+  The building holding a node is the one whose interior trigger holds it (`FUN_1409b2ba0`), which a ruin keeps, so furniture goes into
+  a ruin (**Verified** in the original: a Camp Bed on the floor of the ruined Y-House of the Ruined Holy Outpost is placed and the town's
+  panel opens, where one on open ground by the town's centre is refused "Can't build too close to another town."; the quicksave then
+  holds the bed with `is inside building` true and the Y-House's handle as its `isInsideBuilding`, and the Y-House, saved `destroyed`,
+  names the bed in `internalbuildings-0`). Meitou: the ghost's building is the one whose floor it stands on (`IObjectSpace.FloorHit`),
+  ruins included on their destroyed collision (`ZoneObjects.Ruins`, no room of the interior view).
 - **Outposts** (**Verified**, `FUN_1404d6d90` per queued ghost on Confirm, then `FUN_1404db180`): a ghost in or on a
   building takes that building's town when it is within 5000 (X/Z) of the ghost, so furniture in a bought town house
   joins that town and never makes an outpost (Meitou: none, `BuildSite.Town` names player towns only; the parent instance id is unique only per
@@ -1656,7 +1662,8 @@ names it has then (`TownBuildings.Stand`), as the original's squad setup loads t
 moving none of its items; the deletion runs its destructor, whose chain (production, storage, farm, generator, research and crafting classes)
 ends in the UseableStuff one (`FUN_140562fd0`), which deletes the inventory (`+0x430`, `getInventory` slot 44 `FUN_1400f6cf0`), whose destructor
 `FUN_14074b660` destroys every item ("clearAllItems"). So the items are neither dropped nor kept. **Observed** (the saves above): no
-building-list entry has a ruin as its `isInsideBuilding` (0 of 15089 inside a building in the first); a ruin's state keeps `serialised interior` 1, and
+building-list entry has a ruin as its `isInsideBuilding` (0 of 15089 inside a building in the first; furniture the player places in a ruin
+does, [placement](#placement)); a ruin's state keeps `serialised interior` 1, and
 some keep `internalbuildings-<k>` handles naming no saved building (10 of the first's 56 ruins, 6 of another's 22), whose slots stay in the zone's
 slot list (58 of 58 in the first's 20.32). **Verified** (decompile): with `serialised interior` 1 the load makes no interior, and the saved
 `destroyed` is set without `setDestroyed` (`FUN_140552b70`), so a loaded ruin holds no objects and the save keeps no state for any: objects it
