@@ -262,10 +262,12 @@ internal sealed class MeitouMyGuiScreens
             if (captionCtrl is not null) windowHeaders.Add(captionCtrl);
         }
 
-        // Pass 2: Draw all inner controls in exact order.
+        // Pass 2: Draw all inner controls in exact order. A scroll bar's parts follow it, so the last bar seen says which way they run.
+        UiRect? scrollBar = null;
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];
+            if (c.Type == "ScrollBar") scrollBar = c.Bounds;
             if (c.Type == "Window" || windowHeaders.Contains(c)) continue;
             if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
 
@@ -307,7 +309,7 @@ internal sealed class MeitouMyGuiScreens
             }
             else if (IsScrollPart(c))
             {
-                DrawScrollPart(canvas, c, ptr, s);
+                DrawScrollPart(canvas, c, ptr, s, scrollBar is { } bar && bar.Width > bar.Height);
             }
             else if (c.Type == "ImageBox")
             {
@@ -542,25 +544,42 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draws a forged scrollbar track or thumb.
+    /// Draws a forged scrollbar track or thumb: a slim pill along the bar, across it for a <paramref name="horizontal"/> one (a slider).
     /// </summary>
-    static void DrawScrollPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    static void DrawScrollPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s, bool horizontal)
     {
         string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
+        var b = c.Bounds;
         if (part == "Track" || c.Name.EndsWith("-thumb", StringComparison.Ordinal))
         {
-            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
-            float w = MathF.Min(c.Bounds.Width - 2f, 7f * s);
-            var thumbR = new UiRect(c.Bounds.X + (c.Bounds.Width - w) * 0.5f, c.Bounds.Y + 1f, MathF.Max(4f, w), MathF.Max(14f, c.Bounds.Height - 2f));
+            bool hov = b.Contains(ptr.X, ptr.Y);
+            var thumbR = horizontal ? Across(b, 9f * s, 14f) : Along(b, 7f * s, 14f);
             var col = hov ? canvas.Tokens.PaperLight with { W = 0.88f } : canvas.Tokens.BrassLight with { W = 0.62f };
-            canvas.Renderer.Rect(thumbR, col, thumbR.Width * 0.5f);
+            canvas.Renderer.Rect(thumbR, col, MathF.Min(thumbR.Width, thumbR.Height) * 0.5f);
         }
         else if (part == "TrackPlace" || c.Name.EndsWith("-track", StringComparison.Ordinal))
         {
-            float w = MathF.Min(c.Bounds.Width - 2f, 5f * s);
-            var trackR = new UiRect(c.Bounds.X + (c.Bounds.Width - w) * 0.5f, c.Bounds.Y, MathF.Max(3f, w), c.Bounds.Height);
-            canvas.Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.60f), trackR.Width * 0.5f);
+            var trackR = horizontal ? Across(b, 5f * s, 0f) : Along(b, 5f * s, 0f);
+            canvas.Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.60f), MathF.Min(trackR.Width, trackR.Height) * 0.5f);
         }
+    }
+
+    /// <summary>
+    /// A vertical bar part's pill: at most <paramref name="thickness"/> wide, centred, the part's height (at least <paramref name="minLength"/>).
+    /// </summary>
+    static UiRect Along(UiRect b, float thickness, float minLength)
+    {
+        float w = MathF.Max(3f, MathF.Min(b.Width - 2f, thickness));
+        return new UiRect(b.X + (b.Width - w) * 0.5f, b.Y + 1f, w, MathF.Max(minLength, b.Height - 2f));
+    }
+
+    /// <summary>
+    /// A horizontal bar part's pill: at most <paramref name="thickness"/> tall, centred, the part's width (at least <paramref name="minLength"/>).
+    /// </summary>
+    static UiRect Across(UiRect b, float thickness, float minLength)
+    {
+        float h = MathF.Max(3f, MathF.Min(b.Height - 2f, thickness));
+        return new UiRect(b.X + 1f, b.Y + (b.Height - h) * 0.5f, MathF.Max(minLength, b.Width - 2f), h);
     }
 
     /// <summary>
