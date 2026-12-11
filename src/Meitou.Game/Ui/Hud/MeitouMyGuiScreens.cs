@@ -262,14 +262,15 @@ internal sealed class MeitouMyGuiScreens
             if (captionCtrl is not null) windowHeaders.Add(captionCtrl);
         }
 
-        // Pass 2: Draw all inner controls in exact order. A scroll bar's parts follow it, so the last bar seen says which way they run.
-        UiRect? scrollBar = null;
+        // Pass 2: Draw all inner controls in exact order. A scroll bar's parts follow it, so the last bar seen owns them and says which way they run.
+        UiControl? scrollBar = null;
         for (int i = 0; i < controls.Count; i++)
         {
             var c = controls[i];
-            if (c.Type == "ScrollBar") scrollBar = c.Bounds;
+            if (c.Type == "ScrollBar") scrollBar = c;
             if (c.Type == "Window" || windowHeaders.Contains(c)) continue;
             if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (MeitouPanelHelpers.ClippedAway(c)) continue;
 
             if (IsHiddenChrome(c))
             {
@@ -281,7 +282,7 @@ internal sealed class MeitouMyGuiScreens
             if (c.Type == "Widget" && OverlapsWindowHeader(c.Bounds, windowHeaderRects)) continue;
 
             bool pushedClip = false;
-            if (c.Clip is { Width: > 0f, Height: > 0f } clip)
+            if (c.Clip is { } clip)
             {
                 canvas.Renderer.PushClip(clip);
                 pushedClip = true;
@@ -299,6 +300,11 @@ internal sealed class MeitouMyGuiScreens
             {
                 DrawHorizontalSliderPart(canvas, c, ptr, s);
             }
+            else if (IsScrollPart(c) && IsPartOf(c, scrollBar))
+            {
+                // Before the slider checks: Kenshi_ScrollBar's thumb is a Kenshi_SliderButtonSkin button.
+                DrawScrollPart(canvas, c, ptr, s, scrollBar?.Properties.GetValueOrDefault("BarVertical") == "false");
+            }
             else if (IsSliderTrack(c))
             {
                 DrawSliderTrack(canvas, c, s);
@@ -309,7 +315,7 @@ internal sealed class MeitouMyGuiScreens
             }
             else if (IsScrollPart(c))
             {
-                DrawScrollPart(canvas, c, ptr, s, scrollBar is { } bar && bar.Width > bar.Height);
+                DrawScrollPart(canvas, c, ptr, s, horizontal: false);
             }
             else if (c.Type == "ImageBox")
             {
@@ -716,6 +722,12 @@ internal sealed class MeitouMyGuiScreens
     /// </summary>
     static bool IsSliderThumb(UiControl c) =>
         c.Skin.Contains("SliderButton", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is the scroll bar itself or one of its template parts.
+    /// </summary>
+    static bool IsPartOf(UiControl c, UiControl? bar) =>
+        bar is not null && (ReferenceEquals(c, bar) || c.Properties.GetValueOrDefault("TemplateOwner") == bar.Name);
 
     /// <summary>
     /// Whether <paramref name="c"/> is a scrollbar track, thumb, or stepper part.

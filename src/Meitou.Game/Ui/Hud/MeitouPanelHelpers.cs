@@ -71,6 +71,12 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Whether <paramref name="c"/> is wholly outside its clip (a row scrolled out of its view): the arranger's clip is then empty, which means
+    /// nothing shows, not "unclipped".
+    /// </summary>
+    public static bool ClippedAway(UiControl c) => c.Clip is { } clip && (clip.Width <= 0f || clip.Height <= 0f);
+
+    /// <summary>
     /// Draws a weathered dark iron-umber recessed well (warmer and more legible than flat pitch black).
     /// </summary>
     public static void DrawWarmWell(KitCanvas canvas, UiRect r, float radius = 4f)
