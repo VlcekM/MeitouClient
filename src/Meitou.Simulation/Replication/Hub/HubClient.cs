@@ -179,6 +179,22 @@ sealed class HubClient(IConnection connection)
     public int BaselineSeat { get; set; } = -1;
 
     /// <summary>
+    /// The size of the last frame that sent the whole view again (the first, a reset or a new world; fan-out thread).
+    /// </summary>
+    public int WholeFrameBytes { get; set; }
+
+    /// <summary>
+    /// The connection's <see cref="IConnection.BytesSent"/> once that frame has gone through (fan-out thread).
+    /// </summary>
+    public long WholeFrameEnd { get; set; }
+
+    /// <summary>
+    /// The bytes of the last whole frame still queued: the back-pressure does not count them, since that one frame can be larger than the limit and
+    /// would otherwise have every frame after it dropped and the whole view sent again, over and over, on a slow link.
+    /// </summary>
+    public int WholeFrameQueued => (int)Math.Clamp(WholeFrameEnd - Connection.BytesSent, 0, WholeFrameBytes);
+
+    /// <summary>
     /// Takes the resync request: true once per request.
     /// </summary>
     public bool TakeResync() => Interlocked.Exchange(ref _needsResync, 0) != 0;

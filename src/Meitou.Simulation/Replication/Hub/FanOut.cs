@@ -104,6 +104,8 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         bool reset = client.TakeResync();
         if (reset) Restart(client);
 
+        bool whole = !client.HasGlobal;
+
         var frame = worker.Frame;
         frame.Begin(reset ? FrameFlags.Reset : FrameFlags.None, send.Epoch, send.Tick);
         WriteGlobal(client, send, frame);
@@ -112,22 +114,36 @@ sealed class FanOut(HubSettings settings, HubStats stats)
         WriteZones(client, seat.ViewPosition ?? client.FallbackView, send, zones, worker);
         WriteEvents(client, seat.Id, worker.Wanted, events, frame);
 
-        if (connection.TrySend(frame.Message)) stats.CountFrameSent(frame.Message.Length);
-        else
+        if (!connection.TrySend(frame.Message))
         {
             client.NeedsResync = true;
             stats.CountFrameDropped();
+            return;
         }
+
+        stats.CountFrameSent(frame.Message.Length);
+        if (whole) NoteWholeFrame(client, frame.Message.Length);
+    }
+
+    /// <summary>
+    /// Remembers a frame that sent the whole view, so the back-pressure leaves its bytes out until they are through.
+    /// </summary>
+    static void NoteWholeFrame(HubClient client, int bytes)
+    {
+        client.WholeFrameBytes = bytes;
+        client.WholeFrameEnd = client.Connection.BytesSent + client.Connection.QueuedBytes;
     }
 
     /// <summary>
     /// Whether the client's connection holds too much to be given more: a frame skipped would break the chain of deltas, so it is followed by a
-    /// reset once the queue has drained to a quarter of the limit.
+    /// reset once the queue has drained to a quarter of the limit. The last whole frame's bytes still queued do not count towards the limit.
     /// </summary>
     bool IsBackedUp(HubClient client)
     {
         int queued = client.Connection.QueuedBytes;
-        return queued > settings.MaxQueuedBytes || (client.NeedsResync && queued > settings.MaxQueuedBytes / 4);
+        if (client.NeedsResync) return queued > settings.MaxQueuedBytes / 4;
+
+        return queued - client.WholeFrameQueued > settings.MaxQueuedBytes;
     }
 
     /// <summary>
