@@ -179,6 +179,22 @@ sealed class HubClient(IConnection connection)
     public int BaselineSeat { get; set; } = -1;
 
     /// <summary>
+    /// The send the client's last frame was made of: its baselines are that send's streams, and its next frame's deltas are made from them (null: none
+    /// yet, or a new world; fan-out thread).
+    /// </summary>
+    public ReplicationSend? Base { get; set; }
+
+    /// <summary>
+    /// The events of the sends the client was not sent a frame of, oldest first: its next frame carries them (fan-out thread).
+    /// </summary>
+    public List<WorldEventSend> HeldEvents { get; } = [];
+
+    /// <summary>
+    /// How often the client is sent a frame (fan-out thread).
+    /// </summary>
+    public SendPacer Pacer { get; } = new();
+
+    /// <summary>
     /// The size of the last frame that sent the whole view again (the first, a reset or a new world; fan-out thread).
     /// </summary>
     public int WholeFrameBytes { get; set; }
@@ -216,6 +232,8 @@ sealed class HubClient(IConnection connection)
     /// </summary>
     public void ClearBaselines()
     {
+        Base = null;
+        HeldEvents.Clear();
         Zones.Clear();
         ForgetStreams();
         ZonesStale = false;

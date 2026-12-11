@@ -85,7 +85,13 @@ public sealed class Timing
 /// <param name="BytesPerSecond">What the socket took of its frames over the last second.</param>
 /// <param name="QueuedBytes">What waits to be written.</param>
 /// <param name="Resyncs">How many times it was sent keyframes again after the first.</param>
-public sealed record ClientStats(int Seat, string? PlayerId, string Remote, double BytesPerSecond, int QueuedBytes, int Resyncs);
+public sealed record ClientStats(int Seat, string? PlayerId, string Remote, double BytesPerSecond, int QueuedBytes, int Resyncs)
+{
+    /// <summary>
+    /// How many sends a frame of the client's stands for (1: it gets every send; docs/replication.md "Pacing").
+    /// </summary>
+    public int Stride { get; init; } = 1;
+}
 
 /// <summary>
 /// What the hub measures (docs/replication.md "Transport and fan-out"): the work of a send, the bytes, the clients. Written by the tick thread and the
@@ -117,6 +123,11 @@ public sealed class HubStats
     /// Frames dropped.
     /// </summary>
     long _framesDropped;
+
+    /// <summary>
+    /// Frames held back by the pacing.
+    /// </summary>
+    long _framesHeld;
 
     /// <summary>
     /// Commands enqueued.
@@ -195,9 +206,14 @@ public sealed class HubStats
     public long FramesSent => Interlocked.Read(ref _framesSent);
 
     /// <summary>
-    /// Frames not built or not queued because a client's connection was backed up; each made that client resync.
+    /// Frames not queued that made the client resync: the connection refused one, or the client was held past <see cref="HubSettings.MaxHeld"/>.
     /// </summary>
     public long FramesDropped => Interlocked.Read(ref _framesDropped);
+
+    /// <summary>
+    /// Frames not built for a client the pacing held (its stride, or a backed-up queue); its next frame is a delta from the last it was sent.
+    /// </summary>
+    public long FramesHeld => Interlocked.Read(ref _framesHeld);
 
     /// <summary>
     /// Commands that passed the gate and were enqueued.
@@ -262,6 +278,11 @@ public sealed class HubStats
     internal void CountFrameDropped() => Interlocked.Increment(ref _framesDropped);
 
     /// <summary>
+    /// Counts a frame the pacing held.
+    /// </summary>
+    internal void CountFrameHeld() => Interlocked.Increment(ref _framesHeld);
+
+    /// <summary>
     /// Counts a command by whether the gate took it.
     /// </summary>
     internal void CountCommand(bool accepted)
@@ -283,9 +304,14 @@ public sealed class HubStats
             + $"fan-out wall {FanOutWall.Mean:0.00} (max {FanOutWall.TakeMax():0.0}) "
             + $"work {FanOutWork.Mean:0.00} ms, pump {Pump.Mean:0.00} (max {Pump.TakeMax():0.0}); "
             + $"{Sends} sends, {SkippedBusy} skipped, {Abandoned} abandoned, "
-            + $"{FramesSent} frames, {FramesDropped} dropped, commands {CommandsAccepted} taken {CommandsRefused} refused, "
+            + $"{FramesSent} frames, {FramesHeld} held, {FramesDropped} dropped, strides {Strides()}, commands {CommandsAccepted} taken {CommandsRefused} refused, "
             + $"events {EventBytes / 1024.0:0.0} KB, largest frame {TakeLargestFrame() / 1024.0:0.0} KB");
     }
+
+    /// <summary>
+    /// Each client's stride, slowest first (1 for a client sent every send).
+    /// </summary>
+    string Strides() => PerClient.Count == 0 ? "-" : string.Join('/', PerClient.Select(static c => c.Stride).OrderDescending());
 
     /// <summary>
     /// The milliseconds since <paramref name="start"/> (a <see cref="Stopwatch.GetTimestamp"/>).

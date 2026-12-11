@@ -21,13 +21,22 @@ internal static class StreamEncoders
         var members = MemberEncoder.Encode(SpatialMembers.Global, parts.Snapshot, previous, []);
         var order = ElementList.Encode(SiteShape, parts.MachineSites, previous?.Lists[0]);
 
-        void Preamble(WireWriter w, bool keyframe) =>
-            tables.WriteDefinitions(w, keyframe, keyframe ? WireTables.SeedStrings : previousCounts.Strings, keyframe ? 0 : previousCounts.Clips,
-                counts.Strings, counts.Clips);
-
-        bool grew = previous is not null && (counts.Strings > previousCounts.Strings || counts.Clips > previousCounts.Clips);
-        return new StreamState(members, [], [order], Preamble, grew, previous);
+        bool grew = previous is not null && TablesGrew(previousCounts, counts);
+        return new StreamState(members, [], [order], TablePreamble(tables, previousCounts, counts), grew, previous);
     }
+
+    /// <summary>
+    /// The global stream's preamble: the table entries a reader that holds the tables up to <paramref name="from"/> lacks of those up to
+    /// <paramref name="to"/> (every entry in a keyframe).
+    /// </summary>
+    public static Action<WireWriter, bool> TablePreamble(WireTables tables, (int Strings, int Clips) from, (int Strings, int Clips) to) =>
+        (w, keyframe) => tables.WriteDefinitions(w, keyframe, keyframe ? WireTables.SeedStrings : from.Strings, keyframe ? 0 : from.Clips, to.Strings,
+            to.Clips);
+
+    /// <summary>
+    /// Whether the tables have entries at <paramref name="to"/> that they had not at <paramref name="from"/>.
+    /// </summary>
+    public static bool TablesGrew((int Strings, int Clips) from, (int Strings, int Clips) to) => to.Strings > from.Strings || to.Clips > from.Clips;
 
     /// <summary>
     /// How the machines' sites are taken apart into elements.

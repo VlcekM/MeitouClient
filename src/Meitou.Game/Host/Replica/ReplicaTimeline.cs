@@ -59,6 +59,13 @@ sealed class ReplicaTimeline
     const double MarginRises = 0.3, MarginFalls = 0.02;
 
     /// <summary>
+    /// How fast <see cref="Interval"/> falls towards a shorter gap between frames, a share a frame (it rises to a longer one at once): a server that
+    /// sends this client every 2nd or 3rd send by turns (docs/replication.md "Pacing") leaves gaps of either length, and the picture must wait for the
+    /// longer.
+    /// </summary>
+    const double IntervalFalls = 0.1;
+
+    /// <summary>
     /// The server tick the anchor is at.
     /// </summary>
     long _tickRef;
@@ -115,7 +122,7 @@ sealed class ReplicaTimeline
     public double Margin { get; private set; }
 
     /// <summary>
-    /// The seconds between the newest two frames.
+    /// The seconds between frames: the gap between the newest two, or more while a longer gap lately is fading (<see cref="IntervalFalls"/>).
     /// </summary>
     public double Interval { get; private set; } = 2.0 / TicksPerSecond;
 
@@ -156,7 +163,7 @@ sealed class ReplicaTimeline
         }
 
         Follow(tick, early);
-        Interval = (tick - _lastTick) * _secondsPerTick;
+        TakeInterval((tick - _lastTick) * _secondsPerTick);
         _lastTick = tick;
         TakeMargin(rtt);
     }
@@ -200,6 +207,11 @@ sealed class ReplicaTimeline
         _secondsPerTick = Math.Clamp((_secondsPerTick + measured) / 2, 1.0 / (TicksPerSecond * 16), 1.0 / (TicksPerSecond * 0.1));
         _rateStart = (tick, _wallRef);
     }
+
+    /// <summary>
+    /// Moves <see cref="Interval"/> to the newest gap between frames: up at once, down by <see cref="IntervalFalls"/>.
+    /// </summary>
+    void TakeInterval(double gap) => Interval = gap >= Interval ? gap : Interval + (gap - Interval) * IntervalFalls;
 
     /// <summary>
     /// Folds the newest frame's lateness into <see cref="Jitter"/> and moves <see cref="Margin"/> towards what it asks (the jitter above the

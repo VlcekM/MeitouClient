@@ -77,13 +77,13 @@ internal sealed class StreamState
         GateValues = members.Gates;
         Sets = sets;
         Preamble = preamble;
-        Delta = previous is null ? Keyframe : MakeDelta(previous, preambleChanged);
+        Delta = previous is null ? Keyframe : MakeDelta(previous, preamble, preambleChanged, rebased: false);
     }
 
     /// <summary>
     /// The state whole (written once, kept).
     /// </summary>
-    public byte[] Keyframe => _keyframe ??= Write(keyframe: true, MembersMask(null), [], []);
+    public byte[] Keyframe => _keyframe ??= Write(keyframe: true, Preamble, MembersMask(null), [], []);
 
     /// <summary>
     /// <see cref="Keyframe"/> as it goes on the wire, packed once and kept (any thread).
@@ -94,6 +94,14 @@ internal sealed class StreamState
     /// <see cref="Delta"/> as it goes on the wire, packed once and kept (any thread).
     /// </summary>
     public PackedSegment PackedDelta => _packedDelta ??= SegmentPacking.Pack(Delta);
+
+    /// <summary>
+    /// The change from <paramref name="held"/>, this stream's state in an older send than the one this was made after (a client that was not sent the
+    /// sends between): <paramref name="preamble"/> writes what the stream starts with as of <paramref name="held"/>, and
+    /// <paramref name="preambleChanged"/> says whether that grew since. Empty when nothing changed.
+    /// </summary>
+    public byte[] DeltaFrom(StreamState held, Action<WireWriter, bool>? preamble, bool preambleChanged) =>
+        MakeDelta(held, preamble, preambleChanged, rebased: true);
 
     /// <summary>
     /// The mask of the members that differ from <paramref name="previous"/> (every member for none).
@@ -117,9 +125,10 @@ internal sealed class StreamState
         Collections[i] is null ? ReferenceEquals(Members[i], previous.Members[i]) : ReferenceEquals(Collections[i], previous.Collections[i]);
 
     /// <summary>
-    /// The payload of what changed since <paramref name="previous"/>, empty if nothing did.
+    /// The payload of what changed since <paramref name="previous"/>, empty if nothing did; <paramref name="rebased"/>: <paramref name="previous"/> is
+    /// an older send's state than the one this was made after.
     /// </summary>
-    byte[] MakeDelta(StreamState previous, bool preambleChanged)
+    byte[] MakeDelta(StreamState previous, Action<WireWriter, bool>? preamble, bool preambleChanged, bool rebased)
     {
         ulong mask = MembersMask(previous);
         var setDeltas = new byte[Sets.Length + Lists.Length][];
@@ -128,7 +137,7 @@ internal sealed class StreamState
 
         for (int i = 0; i < Sets.Length; i++)
         {
-            setDeltas[i] = CharSetCodec.WriteDelta(previous.Sets[i], Sets[i]);
+            setDeltas[i] = CharSetCodec.WriteDelta(previous.Sets[i], Sets[i], rebased);
             changed |= setDeltas[i].Length > 0;
         }
 
@@ -138,7 +147,7 @@ internal sealed class StreamState
             changed |= setDeltas[Sets.Length + i].Length > 0;
         }
 
-        return changed ? Write(keyframe: false, mask, setDeltas, collectionDeltas) : [];
+        return changed ? Write(keyframe: false, preamble, mask, setDeltas, collectionDeltas) : [];
     }
 
     /// <summary>
@@ -160,13 +169,13 @@ internal sealed class StreamState
     }
 
     /// <summary>
-    /// Writes a payload.
+    /// Writes a payload that starts with what <paramref name="preamble"/> writes.
     /// </summary>
-    byte[] Write(bool keyframe, ulong mask, byte[][] setDeltas, byte[]?[] collectionDeltas)
+    byte[] Write(bool keyframe, Action<WireWriter, bool>? preamble, ulong mask, byte[][] setDeltas, byte[]?[] collectionDeltas)
     {
         using var w = new WireWriter(1024);
         w.WriteByte(keyframe ? (byte)1 : (byte)0);
-        Preamble?.Invoke(w, keyframe);
+        preamble?.Invoke(w, keyframe);
         w.WriteVarUInt(mask);
 
         for (int i = 0; i < Members.Length; i++)

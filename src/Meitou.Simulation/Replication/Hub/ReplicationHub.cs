@@ -198,7 +198,10 @@ public sealed class ReplicationHub : IDisposable
     /// <paramref name="client"/> as the log shows it.
     /// </summary>
     static ClientStats ClientStatsOf(HubClient client) =>
-        new(client.Seat?.Id ?? -1, client.PlayerId, client.Connection.Remote, client.BytesPerSecond, client.Connection.QueuedBytes, client.Resyncs);
+        new(client.Seat?.Id ?? -1, client.PlayerId, client.Connection.Remote, client.BytesPerSecond, client.Connection.QueuedBytes, client.Resyncs)
+        {
+            Stride = client.Pacer.Stride,
+        };
 
     #endregion
 }

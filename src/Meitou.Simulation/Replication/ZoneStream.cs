@@ -81,11 +81,17 @@ internal sealed class ZoneStream
     }
 
     /// <summary>
-    /// The change from the previous send's zone to this one; empty when nothing changed.
+    /// The change from <paramref name="held"/>, this zone's stream in an older send than the one this was encoded after (a client that was not sent
+    /// the sends between); empty when nothing changed.
     /// </summary>
-    static byte[] WriteDelta(CharSet? previousSet, CharSet set, ElementList?[]? previousLists, ElementList?[] lists)
+    public byte[] DeltaFrom(ZoneStream held) => WriteDelta(held.Set, Set, held.Lists, Lists, rebased: true);
+
+    /// <summary>
+    /// The change from the previous send's zone to this one (or from an older send's, <paramref name="rebased"/>); empty when nothing changed.
+    /// </summary>
+    static byte[] WriteDelta(CharSet? previousSet, CharSet set, ElementList?[]? previousLists, ElementList?[] lists, bool rebased = false)
     {
-        var characters = CharSetCodec.WriteDelta(previousSet, set);
+        var characters = CharSetCodec.WriteDelta(previousSet, set, rebased);
         var bytesOf = new byte[lists.Length][];
         ulong mask = 0;
 

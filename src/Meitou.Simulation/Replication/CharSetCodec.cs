@@ -25,15 +25,17 @@ internal static class CharSetCodec
 
     /// <summary>
     /// What changed from <paramref name="previous"/> (null: nothing before) to <paramref name="current"/>; empty when nothing did.
+    /// <paramref name="rebased"/>: <paramref name="previous"/> is an older send's set than the one <paramref name="current"/> was encoded after, so
+    /// a character that is the same snapshot object in both is compared by its bytes (the ring has refilled such objects since).
     /// </summary>
-    public static byte[] WriteDelta(CharSet? previous, CharSet current)
+    public static byte[] WriteDelta(CharSet? previous, CharSet current, bool rebased = false)
     {
         var left = s_left ??= new WireWriter(1024);
         var records = s_records ??= new WireWriter(8192);
         left.Reset();
         records.Reset();
 
-        var (leftCount, recordCount) = Merge(previous, current, left, records);
+        var (leftCount, recordCount) = Merge(previous, current, !rebased && current.Continues, left, records);
         if (leftCount == 0 && recordCount == 0) return [];
 
         return Assemble(leftCount, left, recordCount, records);
@@ -50,9 +52,10 @@ internal static class CharSetCodec
     static byte[] EmptyDelta() => [0, 0];
 
     /// <summary>
-    /// Walks the two sets (both in slot order) and writes the leaves and the records.
+    /// Walks the two sets (both in slot order) and writes the leaves and the records; <paramref name="trustSources"/>: a character that is the same
+    /// snapshot object in both is unchanged.
     /// </summary>
-    static (int Left, int Records) Merge(CharSet? previous, CharSet current, WireWriter left, WireWriter records)
+    static (int Left, int Records) Merge(CharSet? previous, CharSet current, bool trustSources, WireWriter left, WireWriter records)
     {
         int leftCount = 0, recordCount = 0;
         int p = 0, c = 0;
@@ -74,7 +77,7 @@ internal static class CharSetCodec
                 WriteEnter(records, current, c++, ref recordSlot, cStarts, cLengths);
                 recordCount++;
             }
-            else if (WriteChange(records, previous!, p++, current, c++, ref recordSlot, pStarts, pLengths, cStarts, cLengths))
+            else if (WriteChange(records, previous!, p++, current, c++, trustSources, ref recordSlot, pStarts, pLengths, cStarts, cLengths))
             {
                 recordCount++;
             }
@@ -132,10 +135,10 @@ internal static class CharSetCodec
     /// <summary>
     /// Writes the record of a character in both sets if any of its units differ; returns whether one was written.
     /// </summary>
-    static bool WriteChange(WireWriter w, CharSet previous, int p, CharSet current, int c, ref int lastSlot,
+    static bool WriteChange(WireWriter w, CharSet previous, int p, CharSet current, int c, bool trustSources, ref int lastSlot,
         Span<int> beforeStarts, Span<int> beforeLengths, Span<int> afterStarts, Span<int> afterLengths)
     {
-        if (current.Continues && ReferenceEquals(previous.Sources[p], current.Sources[c]) && previous.Ids[p] == current.Ids[c]) return false;
+        if (trustSources && ReferenceEquals(previous.Sources[p], current.Sources[c]) && previous.Ids[p] == current.Ids[c]) return false;
 
         previous.Locate(p, beforeStarts, beforeLengths);
         current.Locate(c, afterStarts, afterLengths);

@@ -659,8 +659,8 @@ mod's folder`); without an id it is dropped, and a replica without that mod drop
 `WorldEventSend.Segment(EventViewer)` makes one client's bytes (empty: add no segment): the events its `Wanted` streams include, addressed to its faction or seat (or public) and,
 when placed, in its `Zones` (`EventViewer.Around(zone, faction, seat, wanted)`: the 3x3 of the replica's view; `null` zones: everywhere). Each event is encoded once (cached, any
 thread); a segment is the admitted events' bytes put together after a header, so the cost per client is a filter and a copy. The hub's `Events` segment kind carries these bytes as
-they are; the client passes them to `WorldEventDecoder.Decode(segment)`. Reliable ordered transport means a client's events are lossless and in order as long as the hub sends every
-segment; a frame dropped for back-pressure drops its events (they are display only).
+they are; the client passes them to `WorldEventDecoder.Decode(segment)`. Reliable ordered transport keeps a client's events lossless and in order: the sends a client is not sent a
+frame of ([Pacing](#pacing)) keep their segments for its next frame, one `Events` segment per send in order; they are lost (display only) when a frame is refused or past 128 held sends.
 
 Segment: `count` (varint), `send tick` (zigzag varint), then per event `kind` (byte), `send tick - event tick` (zigzag varint), a place bit and, if set, the position (`WritePosition`:
 17 mm), then the payload; the audience is not written. Payloads: sounds carry the kind, 11 flag bits, the ids, the item, the armour or turret sound for the kinds that use it, the posted
@@ -712,8 +712,12 @@ stream gets its keyframe and the hub tracks which streams a client has a baselin
 a **zone** stream per zone with public characters or spatial elements (key `ZoneKeys.KeyOf`: X in the high 16 bits, Y in the low 16); the **global** stream; a **faction** overlay per faction a
 seat plays; a **seat** overlay per seat (`Encode(world, previous)` makes them for every seat but the host's, `Encode(world, previous, seats, newEpoch)` for the ones asked). A
 zone that had content in the send before and none now stays in `Zones` for one send, its delta saying it emptied. The send owns its bytes: it holds no snapshot object of
-the publish but as an identity token (below), and not the send before. `Epoch` is 1 for the first send and counts up when the send continues no send of the same world at an
-earlier tick (or `newEpoch`): a client drops everything.
+the publish but as an identity token (below), and not the send before (only its number, `Sequence`). `Epoch` is 1 for the first send and counts up when the send continues no send of the same world at an
+earlier tick (or `newEpoch`): a client drops everything. **Deltas from an older send** (`ReplicationSend.ZoneDeltaPacked(zone, held)`, `GlobalPacked(held)`, `FactionPacked(faction, held)`,
+`SeatPacked(seat, held)`): for a client whose last send `held` is not the one this send was encoded after, each stream's delta is made again from `held`'s state of it (`ZoneStream.DeltaFrom`,
+`StreamState.DeltaFrom`; the global stream's table entries from `held`'s counts), made and packed once per older send and stream and shared by the clients behind by the same sends. Such a
+delta compares the units' bytes (`CharSetCodec.WriteDelta(..., rebased: true)`): the same snapshot object in both is no proof of no change, as the ring refills objects. A stream `held` lacks
+is sent as its keyframe (a zone) or as the keyframe-flagged payload (an overlay).
 
 **Frame** (`ReplicationFrame`; the hub owns framing, this is the layout the assembler reads and the tests write): `0xA7`, version 3, a flags byte, the epoch and the tick (varints),
 then segments: a kind byte (`Zone`, `Global`, `Faction`, `Seat`, `ZoneLeave`, `Events`; bit 7 set for a keyframe, bit 6 for a packed payload), the key (a zone key, a faction index, a seat
@@ -873,13 +877,15 @@ A worker (`FanOutThreads`, 1 to 4 threads) builds each client's frame from the s
 - **Zones**: the zones in the 3 x 3 block round the seat's `ViewPosition` (its first character until it sends one) and the 3 x 3 block round each zone one of its faction's squad members stands in
   (`ReplicationSend.OwnZones`, made at the encode from the faction's `PlayerSquads`; a squad sent elsewhere stays in the replica's snapshot) that the send lists: a keyframe for a zone the client does not hold, a delta (when not
   empty) for one it does, and a `ZoneLeave` for one it holds that left the block or that the send no longer lists. Zone keys are `ZoneKeys` (X in the high 16 bits, Y in the low 16, signed).
-- **Events**: when the client's `WantedStreams` is not empty, an `Events` segment (key 0) of `WorldEventSend.Segment(EventViewer)` when it is not empty
-  (the zones it sees, as below). A frame dropped for back-pressure drops its events with it (a display-only loss).
+- **Events**: when the client's `WantedStreams` is not empty, an `Events` segment (key 0) of `WorldEventSend.Segment(EventViewer)` for each send since its last frame (`HubClient.HeldEvents`)
+  when it is not empty (the zones it sees, as below).
 - **Packing**: keyframes and deltas go through `SegmentPacking` (see "Frame"); the events are not packed.
-- **Back-pressure**: a client whose connection holds more than `MaxQueuedBytes` (256 KiB) gets no frame, and its next frame restarts every stream (a frame skipped breaks the chain of deltas): every
-  held zone still wanted is sent whole again, the global part and the overlays too, the others leave, the frame carries `Reset`. The restart waits until the queue has drained to a quarter of the
-  limit. The last frame that sent the whole view (the first, a reset, a new world) does not count while its bytes are still queued (`HubClient.WholeFrameQueued`): one such frame can be larger than the limit, and on a slow link every frame after it was dropped and the whole view sent again, over and over (**Observed** 2026-12-11, a client at about 400 ms on UDP, frames up to 390 KB: about 14 frames dropped a second, its characters shown for about a second, then gone). A `TrySend` that refuses has the same effect, as has a `Resync` message. While the world's tick has not moved (paused), a client that needs a restart gets the last send's keyframes (a paused world's own republish is sent as a new epoch, see "Replica session"); one seated
-  after that send waits for the next.
+- **Deltas**: every delta is made from the last send the client was sent (`HubClient.Base`): this send's own when that is the send it was encoded after, else one made from the older send
+  (see "Streams"). A send the client is not sent so breaks nothing ([Pacing](#pacing)).
+- **Restart**: a frame that restarts every stream (the first, after a `Resync` message, a refused `TrySend`, a new faction, a last send of another epoch, or the pacing's last resort) sends every
+  held zone still wanted whole again, the global part and the overlays too, the others leave, and carries `Reset`. It waits until the queue has drained to a quarter of `MaxQueuedBytes`. While the
+  world's tick has not moved (paused), the clients that lack the last send get it: as keyframes when they need a restart, as deltas when the pacing held them (a paused world's own republish is
+  sent as a new epoch, see "Replica session"); one seated after that send waits for the next.
 The send must not touch the world once `Encode` returns: its lazy keyframes are built by the workers while the world ticks on, and `Resend` asks an older send again.
 
 **Capture and encode** (**Engine**; `ReplicationCapture`, `ReplicationSend.Encode(capture, previous, newEpoch, parallelFor)`). What the tick thread does for a send is its capture: the
@@ -895,17 +901,38 @@ the streams' state with the send before. `ReplicationSend.Encode(world, previous
 the tests and the probe use it, so they run the hub's code. **Observed** (a local probe: capture on the tick thread after every second tick, the encode on another thread while the next ticks
 run, seats changing their pointed, inspected and selected characters, 8 replicas compared with `FullFor` taken at the capture; 20 and 100 seats, 200 ticks): 736 and 744 comparisons, 0 mismatches,
 one send abandoned in each run.
-**Verified** (a headless world loaded from a mid-game save, an in-process client with `MaxQueuedBytes` 3 KB that stopped reading for 80 ticks): 31 of the sends were dropped for it, and once it read
-again its replica applied every frame (0 failed) and followed the server's tick; a disconnect set `Away` and cleared the view and a reconnect with the same player id got the same seat; a second
+**Verified** (a headless world loaded from a mid-game save, an in-process client): a disconnect set `Away` and cleared the view and a reconnect with the same player id got the same seat; a second
 player got seat 2; a command of its own faction went through the gate and a `DebugSpawn` was refused.
 
-**Stats** (`HubStats`): the capture's time on the tick thread, the encode's wall time on its worker, the fan-out's wall and work (frame building summed over the threads), and the pump's time on the tick thread; sends, skipped sends, abandoned sends, frames, dropped frames; commands taken and
-refused; the event bytes queued and the largest frame queued since the last line (a client's first frame); for each client its seat, KB/s the socket took, queued bytes and restarts. The game logs
-one line every 10 s with the world's tick time.
+**Stats** (`HubStats`): the capture's time on the tick thread, the encode's wall time on its worker, the fan-out's wall and work (frame building summed over the threads), and the pump's time on the tick thread; sends, skipped sends, abandoned sends, frames, held frames (the pacing), dropped frames (a forced restart), each
+client's stride (`strides 3/1/1`, slowest first); commands taken and refused; the event bytes queued and the largest frame queued since the last line (a client's first frame); for each client its
+seat, KB/s the socket took, queued bytes, restarts and stride. The game logs one line every 10 s with the world's tick time.
 
 **Bots** (`BotClient`, `BotSwarm`; `--connect <host:port> --bots <n>`): n links in one process, no world; each decodes frames with `ReplicaAssembler`, looks at its first character (an interest message
 when it moved over 400 units), asks for the sounds, blood, sparks, floaters and notices streams (a seat interest message) once seated and counts the events it decodes (`EventsSeen`), and every few seconds (`--bot-order`, default 6) selects its characters and orders them to a random place 80 to 500 units from the first. Player ids are `bot-0000`
 and on, so a restarted run takes the same seats again. A bot needs the game data (the records frames name), so the install and its mods load.
+
+### Pacing
+
+**Engine** (`SendPacer`, `QueueDelay`, `FanOut.MayServe`). A client whose link carries less than the stream is sent a frame of every 2nd, 3rd, ... send (its stride, at most 6), its deltas made
+from the last send it got, instead of having its frames dropped and the whole view sent again. **Observed** 2026-12-11 (the playtest's `hub` lines, UDP): 3 clients took 240-375 KB/s each, frames
+up to 390 KB, 8,962 of 103,907 frames dropped; a player at about 400 ms saw characters for about a second, then gone, over and over. UDP's reliable window of 64 datagrams carries about
+64 x 1.4 KB per round trip, about 220 KB/s at 400 ms.
+
+Why a delta from the client's last send (figures from "Sizes and cost", not measured for this choice): a keyframe is about 3.9 KB a character against a delta's 42 bytes, so keyframes for the
+streams that changed (every zone with a moving character) come close to the 390 KB whole view each time; merging the skipped sends' deltas gives the same bytes as a delta from the last send but
+needs a merge for character sets, element lists and the tables. A delta from the last send carries each changed unit once, however many sends it spans.
+
+- **Signal** (`QueueDelay`): the queue's bytes (the last whole-view frame's left out, `HubClient.WholeFrameQueued`) over the rate the other end acknowledges (`IConnection.BytesSent`, averaged over
+  1 s, at least 4 KB/s), averaged over 0.5 s. A healthy link shows a delay of its own (UDP holds a round trip of bytes in flight, TCP next to none): the least delay of the last 5-10 s, at most the
+  client's round trip (`HubClient.PingMs`) when it reports one. The excess over it is the signal.
+- **Pace**: at its stride's send, a client whose queue is over 32 KB and whose excess is over 0.2 s is held (no frame, its events kept) and its stride goes up by one, at most once per link delay +
+  0.25 s. After the excess has stayed under 0.08 s (or the queue under 32 KB) for 2 s, its stride goes down by one; a step down taken back within twice that wait doubles the wait (up to 32 s,
+  back to 2 s after 32 s without a step up). The stride is kept across a restart. A queue over `MaxQueuedBytes` (256 KiB, the last whole frame left out) is held too. While the world stands, a
+  held client is sent the last send when its queue is not backed up (`Stopped`: paused, or held while zones load).
+- **Last resort**: a client held for `MaxHeld` (5 s) and more than 6 sends restarts from keyframes once its queue has drained to a quarter of `MaxQueuedBytes`, which lets go of the old send (each holds its streams'
+  bytes, let go at once); a `TrySend` that refuses restarts too. Both count as dropped frames.
+- **Replica**: frames come further apart, so `ReplicaTimeline.Interval` rises at once to a longer gap and falls back by a tenth a frame ("Responsiveness").
 
 ## UDP transport
 
@@ -919,7 +946,7 @@ MTU); small messages sent together share a datagram. A message that arrives on a
 most about 64 x MTU per round trip plus `UpdateInterval` (**Observed**: 7.5 MB/s on loopback); a client's steady 20 KB/s is far under it.
 
 **Bounds.** `TrySend` hands the message to the library at once and counts its bytes in a `ByteBudget`; the library's delivery event (the peer acknowledged the message) releases them. `QueuedBytes` is so what was sent and not yet
-acknowledged, bounded by `MaxOutboundBytes` (1 MiB; an empty budget takes any single message); the hub's back-pressure (`MaxQueuedBytes`, drop to resync) reads it as it reads TCP's queue. A client that stops
+acknowledged, bounded by `MaxOutboundBytes` (1 MiB; an empty budget takes any single message); the hub's pacing reads it as it reads TCP's queue. A client that stops
 acknowledging for `DisconnectTimeout` (10 s) is disconnected before its queue reaches `MaxQueuedBytes` at a steady 20 KB/s (the TCP link waits for the hub's `StallTimeout`, 20 s). `StalledFor` is the time since the last
 acknowledgement while bytes are held, `BytesSent` the acknowledged bytes. UDP has no flow control to slow the peer, so a connection whose received messages wait over `MaxInboundBytes` (16 MiB) or that gets one over 8 MiB
 closes. `ByteBudget` is also the count of `MessageQueue` (the TCP and loopback queues).
@@ -940,9 +967,7 @@ client that sends a message and closes is seen closed by the server with its rea
 listener over the synthetic server world, a client that dropped and said hello again as the same id gets the seat it had and another id gets another. Breaking the code made it fail: a received message cut short,
 the close without waiting for acknowledgement, the close reason left out. **Verified** (ad hoc test over a hub on a UDP listener with mod parity on): a hello with a wrong mods hash is answered with the server's `ModManifest` (about 40 KB, many datagrams) and then the `Reject`, both read by the client in
 that order before the link closes. **Verified** (ad hoc, two processes over loopback): a sender of 64 KiB messages to a client process stopped for 6 s (`SIGSTOP`) is
-refused at 1 MiB queued while `StalledFor` grows to 5.1 s, and after `SIGCONT` it drains and carries on (the receiver's count of messages resumes). **Verified** (server and 20 bots in a network namespace,
-`netem rate 3000kbit` on the loopback device, below the 420 KB/s the clients take, for 45 s): the hub's queue limit dropped 8487 sends and restarted the streams (`dropped` in its log line), all 20 clients stayed connected with 0
-failed frames, and the hub's rate returned to 380 to 450 KB/s after the cap was lifted. A harder cap (2400 kbit, a 100000 packet queue) delayed acknowledgements past `DisconnectTimeout` and the hub timed the clients out.
+refused at 1 MiB queued while `StalledFor` grows to 5.1 s, and after `SIGCONT` it drains and carries on (the receiver's count of messages resumes).
 
 **Observed** (2026-12-11, Release build, `--server --no-gpu --low-end --texture-quality 4 --listen --player-mode clans` on the mid-game fixture save and `--connect --bots 20` on the same machine, other games running
 on it, so figures vary by about 15%): per client the hub counts 19 to 23 KB/s over either link; the bots apply 288 frames/s over UDP and 256 over TCP (of 300) with none failed; the worst gap between two frames of a bot, a
@@ -1134,7 +1159,8 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
   A character's first step is the server's: a cosmetic lead (turning it and starting its walk) was not made, as it needs an animation the server has not chosen and a correction when the server's path differs.
 - **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 12 frames (`ReplicaConnection.Recent`) and shows the tick `Delay` behind the newest instead of always the newest pair. The timeline holds an
   anchor (a server tick and the time the link's fastest frames put it at; a frame sooner than the anchor says moves it at once, a later one by 5 % of its lateness; a pause, a stall or a speed change over 0.5 s
-  sets it again) and reads the tick to show off it, never going back. `Delay` is the send interval plus the margin: the margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
+  sets it again) and reads the tick to show off it, never going back. `Delay` is the send interval (the gap between the newest two frames, or a longer gap lately fading by a tenth a frame:
+a paced client's frames come every 2nd or 3rd send, by turns, [Pacing](#pacing)) plus the margin: the margin follows the jitter, the lateness of frames against the anchor (a peak that fades by a
   fifth a second), above a 20 ms dead band, up to one round trip (at most 0.3 s), rising at once and falling slowly. With no jitter it is the one send interval the picture was behind before. Each frame is taken as the
   shown one once and in order (ragdolls, ground, derived effects, clocks), including the ones the picture skips; a world's epoch change starts the timeline again; a same-tick republish (a paused world's
   interface change) is shown at once. `ReplicaSession.Take` makes a frame the shown one only when the picture moves to it: **Observed** before this change, with the replica's ragdolls on, `AdvanceSimulation` took

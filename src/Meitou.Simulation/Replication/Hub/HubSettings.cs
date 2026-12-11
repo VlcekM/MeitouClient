@@ -14,10 +14,16 @@ public sealed record HubSettings
     public int MaxClients { get; init; } = 256;
 
     /// <summary>
-    /// When a client's connection has this many bytes queued, the hub stops building frames for it and falls back to keyframes once it has
-    /// drained (a frame skipped breaks the delta chain, so the next must restart it).
+    /// When a client's connection has this many bytes queued (beyond the last whole-view frame's), the hub holds its frames until it drains; the frame
+    /// that follows is a delta from the last send the client was sent, so nothing is restarted.
     /// </summary>
     public int MaxQueuedBytes { get; init; } = 256 * 1024;
+
+    /// <summary>
+    /// A client held this long without a frame is restarted from keyframes once its queue has drained to a quarter of <see cref="MaxQueuedBytes"/>,
+    /// which lets go of the old send its deltas would be made from (the last resort of the pacing).
+    /// </summary>
+    public TimeSpan MaxHeld { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// A client whose queued bytes have waited this long without the socket taking any is dropped.

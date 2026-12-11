@@ -113,7 +113,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
 
         long tick = world.Snapshot.Tick;
         if (tick == _previousTick && IsRepublishedWhilePaused(world)) SendPaused(world, active, tick);
-        else if (tick == _previousTick) Resend(active);
+        else if (tick == _previousTick) Resend(active, Stopped(world));
         else if (_previousTick is not { } last || tick < last || tick - last >= sendTicks || Stopped(world)) Send(world, active, tick);
     }
 
@@ -156,14 +156,15 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     }
 
     /// <summary>
-    /// The world has not moved since the last send: its keyframes go to the clients that need them (a client that just joined, or fell back).
+    /// The world has not moved since the last send: its keyframes go to the clients that need them (a client that just joined, or fell back), and
+    /// while it stands (<paramref name="standing"/>; no new send comes to bring them up to date) its deltas to those the pacing held.
     /// </summary>
-    void Resend(HubClient[] active)
+    void Resend(HubClient[] active, bool standing)
     {
         if (_previous is not { } send || !_running.IsCompleted) return;
 
-        var waiting = active.Where(c => c.NeedsResync && Holds(send, c)).ToArray();
-        if (waiting.Length > 0) _running = Task.Run(() => FanOutSafely(send, waiting, onlyResync: true, events: null));
+        var waiting = active.Where(c => (c.NeedsResync || (standing && FanOut.IsBehind(c, send))) && Holds(send, c)).ToArray();
+        if (waiting.Length > 0) _running = Task.Run(() => FanOutSafely(send, waiting, catchUp: true, events: null));
     }
 
     /// <summary>
@@ -230,7 +231,7 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
         if (send is null) return;
 
         stats.CountSend();
-        FanOutSafely(send, active, onlyResync: false, events);
+        FanOutSafely(send, active, catchUp: false, events);
     }
 
     /// <summary>
@@ -283,11 +284,11 @@ sealed class HubSender(HubStats stats, FanOut fanOut, HubSettings settings)
     /// <summary>
     /// Runs the fan-out; a failure is logged and every client restarts from keyframes (it may have been half done).
     /// </summary>
-    void FanOutSafely(ReplicationSend send, HubClient[] clients, bool onlyResync, WorldEventSend? events)
+    void FanOutSafely(ReplicationSend send, HubClient[] clients, bool catchUp, WorldEventSend? events)
     {
         try
         {
-            fanOut.Run(send, clients, onlyResync, events);
+            fanOut.Run(send, clients, catchUp, events);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
