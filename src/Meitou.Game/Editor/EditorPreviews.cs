@@ -152,11 +152,10 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
             {
                 if (!draft.Race.GetBool("single gender")) next.Add(draft.SwitchedLook(draft.Race, !draft.Female, s.Seed));
                 var groups = panel.EditorRaces(data.Db);
-                int g = CharacterEditorPanel.IndexOf(groups, draft.Race);
+                var (g, r) = CharacterEditorPanel.RaceSlotOf(s, groups, draft.Race);
                 if (g >= 0)
                 {
                     var races = groups[g].Races;
-                    int r = races.ToList().FindIndex(x => x.StringId == draft.Race.StringId);
                     var neighbours = new[] { races[(r + 1) % races.Count], races[(r + races.Count - 1) % races.Count],
                         groups[(g + 1) % groups.Count].Races[0], groups[(g + groups.Count - 1) % groups.Count].Races[0] };
                     foreach (var race in neighbours.DistinctBy(x => x.StringId).Where(x => x.StringId != draft.Race.StringId))

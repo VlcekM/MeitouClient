@@ -355,8 +355,7 @@ internal sealed class MeitouCharacterEditor
     {
         bool creation = session.Kind == EditKind.Creation;
         var groups = panel.EditorRaces(db);
-        int g = CharacterEditorPanel.IndexOf(groups, draft.Race);
-        int r = g >= 0 ? Math.Max(0, groups[g].Races.ToList().FindIndex(x => x.StringId == draft.Race.StringId)) : 0;
+        var (g, _) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
 
         string raceName = g >= 0 ? groups[g].Group.ShownName() : draft.Race.ShownName();
         string subraceName = draft.Race.ShownName();
@@ -371,8 +370,7 @@ internal sealed class MeitouCharacterEditor
             CharacterEditorPanel.EditorCaption("lbRace"), raceName, canPickRace, _gridPickerKind == GridPickerKind.Race, s);
         if (raceStep != 0 && groups.Count > 1)
         {
-            int ng = (Math.Max(0, g) + raceStep + groups.Count) % groups.Count;
-            draft.SetRace(groups[ng].Races[0], session.Seed++);
+            CharacterEditorPanel.StepRace(session, groups, draft, raceStep, 0);
         }
         else if (raceGridToggle && canPickRace)
         {
@@ -387,8 +385,7 @@ internal sealed class MeitouCharacterEditor
             CharacterEditorPanel.EditorCaption("lbSubRace"), subraceName, canPickSubrace, _gridPickerKind == GridPickerKind.Subrace, s);
         if (subStep != 0 && g >= 0 && groups[g].Races.Count > 1)
         {
-            int nr = (r + subStep + groups[g].Races.Count) % groups[g].Races.Count;
-            draft.SetRace(groups[g].Races[nr], session.Seed++);
+            CharacterEditorPanel.StepRace(session, groups, draft, 0, subStep);
         }
         else if (subGridToggle && canPickSubrace)
         {
@@ -1052,9 +1049,18 @@ internal sealed class MeitouCharacterEditor
             return;
         }
 
-        if (item.Race is { } race)
-            draft.SetRace(race, session.Seed++);
-        _ = panel;
+        if (item.Race is null || panel.EditorData is not { } data) return;
+
+        // A pick keeps its place as the arrows do: the race grid lists the groups, the subrace grid the kept group's races.
+        var groups = panel.EditorRaces(data.Db);
+        if (_gridPickerKind == GridPickerKind.Race)
+        {
+            CharacterEditorPanel.PickRace(session, groups, draft, item.Index, 0);
+            return;
+        }
+
+        var (g, _) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
+        if (g >= 0) CharacterEditorPanel.PickRace(session, groups, draft, g, item.Index);
     }
 
     /// <summary>
@@ -1080,7 +1086,7 @@ internal sealed class MeitouCharacterEditor
 
         if (session.Kind != EditKind.Creation || panel.EditorData is not { } data) return false;
         var groups = panel.EditorRaces(data.Db);
-        int g = CharacterEditorPanel.IndexOf(groups, draft.Race);
+        var (g, r) = CharacterEditorPanel.RaceSlotOf(session, groups, draft.Race);
 
         if (_gridPickerKind == GridPickerKind.Race && groups.Count > 1)
         {
@@ -1097,10 +1103,8 @@ internal sealed class MeitouCharacterEditor
             title = CharacterEditorPanel.EditorCaption("lbSubRace");
             var races = groups[g].Races;
             for (int i = 0; i < races.Count; i++)
-            {
                 items.Add(new GridPickerItem(i, races[i].ShownName(), races[i]));
-                if (races[i].StringId == draft.Race.StringId) selectedIdx = i;
-            }
+            selectedIdx = r;
 
             supports3dPreview = true;
             return true;
