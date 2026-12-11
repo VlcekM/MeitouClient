@@ -315,8 +315,11 @@ centre made eye-relative like its positions). The platform casts too: the host's
 The map is drawn with the camera's levels of detail. Its lookup takes clip y -1 as the first row (the viewport is not flipped). `MEITOU_STUDIO_DEBUG=1`
 draws the terms instead (red the sun's share, green the sky's visibility, blue the screen's occlusion). **Observed** (sandbox, `editor` console command, overhead and camera
 suns): the hood shades the eyes, the mantle the shoulders under its edges, a held staff the skirt. Not there: bounced light (the sky and the ground's bounce stand in).
-Atlas layout (Meitou): squad members take cells 0-29; the conversation window's speaker and player
-character take the last two (30, 31) while a conversation is open. Cells 32-63 (rows 3 and 4 of the 16 x 4 atlas) show
+Atlas layout (Meitou): the player's characters take cells 0-61 (`PortraitCellTable`: a character keeps its cell after it stops being shown,
+and a newly shown one takes a never used cell, else the one shown longest ago, so switching the active squad or reopening the squads screen
+finds its portraits already drawn); the conversation window's speaker and player character take 62 and 63 while a conversation is open.
+Trade rows and code mods' live portraits draw into the cells no shown character holds (`PortraitBar.SpareCells`). Cells 64-95 (rows 5 and 6 of
+the 16 x 6 atlas) show
 CHARACTER records for code mods (`UiNode.Portrait`, [native UI](native-ui.md#layout-input-and-lifetime)): `RecordPortraits` gives each record
 on the interface a cell, kept until another record needs it; `RecordPortraitLooks` rolls the record's look once on a worker (seed and camera
 serial from a hash of its string id, no faction) and lists it as a hidden instance at the eye under key bit 52, drawn as any portrait. A record

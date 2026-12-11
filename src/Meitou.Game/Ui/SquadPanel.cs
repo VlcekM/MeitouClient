@@ -156,9 +156,7 @@ sealed class SquadPanel(PlayerInterface player)
         var squads = snapshot.PlayerSquads;
         var limits = SquadLimits?.Invoke();
         int maxSize = limits?.MaxSquadSize ?? 20;
-        var cells = new Dictionary<CharacterId, int>();
-        var portraits = player.PortraitBar.PortraitMembers();
-        for (int i = 0; i < portraits.Count; i++) cells[portraits[i].Id] = i;
+        var cells = player.PortraitBar.MemberCellsById();
 
         var byId = snapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id);
         var area = panel.Bounds;
