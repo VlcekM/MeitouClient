@@ -36,6 +36,10 @@ sealed class GameLog : TextWriter
     /// Set on dispose: the flushing thread ends.
     /// </summary>
     bool _disposed;
+    /// <summary>
+    /// Background thread that flushes completed lines to disk; joined on dispose so the file handle is released before returning.
+    /// </summary>
+    readonly Thread _flusher;
 
     /// <summary>
     /// A log writing to <paramref name="file"/>, with its flushing thread started.
@@ -44,7 +48,8 @@ sealed class GameLog : TextWriter
     {
         this._file = file;
         _writer = new StreamWriter(file, new UTF8Encoding(false)) { AutoFlush = true };   // flushed per write: a crash keeps its last lines
-        new Thread(FlushToDisk) { IsBackground = true, Name = "log flush" }.Start();
+        _flusher = new Thread(FlushToDisk) { IsBackground = true, Name = "log flush" };
+        _flusher.Start();
     }
 
     /// <summary>
@@ -87,19 +92,25 @@ sealed class GameLog : TextWriter
     /// <summary>
     /// The log of this run, or null when it cannot be opened (another game has it, or the folder is read-only): log.txt, or another log
     /// (<paramref name="name"/>, a path relative to the executable's folder, its folder made when missing: log_actions.txt) kept the same way.
+    /// When <paramref name="header"/> is false (reopening the same run's log after a failed relaunch), it appends without writing a new run header.
     /// </summary>
-    public static GameLog? Open(string name = "log.txt")
+    public static GameLog? Open(string name = "log.txt", bool header = true)
     {
         try
         {
             string path = Path.Combine(AppContext.BaseDirectory, name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-            string earlier = ReadEarlier(file);
-            HideEarlier(file, earlier);
+            DateTime? previousStart = null;
+            if (header)
+            {
+                string earlier = ReadEarlier(file);
+                HideEarlier(file, earlier);
+                previousStart = LastStart(earlier);
+            }
             file.Seek(0, SeekOrigin.End);
-            var log = new GameLog(file) { PreviousStart = LastStart(earlier) };
-            log.WriteLine($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} meitou{Arguments(name)}");
+            var log = new GameLog(file) { PreviousStart = previousStart };
+            if (header) log.WriteLine($"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} meitou{Arguments(name)}");
             return log;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -160,6 +171,7 @@ sealed class GameLog : TextWriter
     {
         lock (_gate)
         {
+            if (_disposed) return;
             _writer.Write(value);
             Trim(value == '\n');
         }
@@ -170,6 +182,7 @@ sealed class GameLog : TextWriter
     {
         lock (_gate)
         {
+            if (_disposed) return;
             _writer.Write(value is null ? null : UserName.Hide(value));
             Trim(value is { Length: > 0 } && value[^1] == '\n');
         }
@@ -186,6 +199,7 @@ sealed class GameLog : TextWriter
 
         lock (_gate)
         {
+            if (_disposed) return;
             _writer.Write(buffer, index, count);
             Trim(count > 0 && buffer[index + count - 1] == '\n');
         }
@@ -196,6 +210,7 @@ sealed class GameLog : TextWriter
     {
         lock (_gate)
         {
+            if (_disposed) return;
             _writer.WriteLine(value is null ? null : UserName.Hide(value));
             Trim(true);
         }
@@ -223,13 +238,23 @@ sealed class GameLog : TextWriter
     {
         if (disposing)
         {
+            bool closing;
             lock (_gate)
             {
-                _disposed = true;
-                _writer.Flush();
-                _file.Flush(flushToDisk: true);
-                _writer.Dispose();
-                _lineEnded.Set();
+                closing = !_disposed;
+                if (closing)
+                {
+                    _disposed = true;
+                    _writer.Flush();
+                    _file.Flush(flushToDisk: true);
+                    _writer.Dispose();
+                    _lineEnded.Set();
+                }
+            }
+            if (closing)
+            {
+                if (Thread.CurrentThread != _flusher) _flusher.Join();
+                _lineEnded.Dispose();
             }
         }
         base.Dispose(disposing);
@@ -329,6 +354,13 @@ sealed class StampWriter(TextWriter inner) : TextWriter
 
     /// <inheritdoc/>
     public override void Flush() => inner.Flush();
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) inner.Dispose();
+        base.Dispose(disposing);
+    }
 
     /// <summary>
     /// The stamp: the seconds since the process started, in brackets.

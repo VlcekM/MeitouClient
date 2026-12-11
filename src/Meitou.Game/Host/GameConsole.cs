@@ -34,6 +34,10 @@ static partial class GameConsole
     /// log.txt, synchronised; null until <see cref="StartLog"/> opened it (or when another game has it).
     /// </summary>
     static TextWriter? s_log;
+    /// <summary>
+    /// Whether the process's unhandled-exception hooks have been attached.
+    /// </summary>
+    static bool s_unhandledRegistered;
 
     /// <summary>
     /// The environment variable naming the log file this run writes instead of log.txt (a file name next to the executable): a hosted server runs beside
@@ -68,28 +72,52 @@ static partial class GameConsole
     /// </summary>
     public static void StartLog()
     {
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => ExplainBlocked(e.ExceptionObject as Exception);
-        if (GameLog.Open(LogName()) is not { } file) return;
+        if (!s_unhandledRegistered)
+        {
+            s_unhandledRegistered = true;
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => ExplainBlocked(e.ExceptionObject as Exception);
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => s_log?.WriteLine($"unhandled {e.ExceptionObject}");
+        }
+
+        if (OpenLog(header: true) is { PreviousStart: { } previous }) PreviousCrash.ReportSince(previous);
+    }
+
+    /// <summary>
+    /// Reopens log.txt for appending without a new run header, after <see cref="CloseLog"/> released it for a relaunch that failed to start.
+    /// </summary>
+    public static void ReopenLog()
+    {
+        if (s_log is not null) return;
+        OpenLog(header: false);
+    }
+
+    /// <summary>
+    /// Opens the run's log file and binds console output and error through it; null when it cannot be opened.
+    /// </summary>
+    static GameLog? OpenLog(bool header)
+    {
+        if (GameLog.Open(LogName(), header) is not { } file) return null;
         TextWriter shared = TextWriter.Synchronized(file);   // one lock for output and error
         if (Environment.GetEnvironmentVariable("MEITOU_LOG_TIMES") is { Length: > 0 })
             shared = TextWriter.Synchronized(new StampWriter(shared));
         s_log = shared;
         Bind(Console.Out, Console.Error);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => shared.WriteLine($"unhandled {e.ExceptionObject}");
-        if (file.PreviousStart is { } previous) PreviousCrash.ReportSince(previous);
+        return file;
     }
 
     /// <summary>
-    /// Closes log.txt, the console writing on as it was before <see cref="StartLog"/>: the game this one starts again (<see cref="Relaunch"/>) opens the
-    /// file for its own log, which Windows allows only once it is closed here.
+    /// Closes log.txt, the console writing on as it was before <see cref="StartLog"/>: a replacement game started by <see cref="Relaunch"/> or
+    /// <see cref="Multiplayer.GameRelaunch"/> opens the file for its own log, which Windows allows only once it is closed here. True when a log
+    /// was open and closed.
     /// </summary>
-    public static void CloseLog()
+    public static bool CloseLog()
     {
-        if (s_log is not { } log) return;
+        if (s_log is not { } log) return false;
 
         s_log = null;
         Rebind();
         log.Dispose();
+        return true;
     }
 
     /// <summary>

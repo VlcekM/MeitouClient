@@ -1204,7 +1204,8 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 - **Window** (`MultiplayerDialog`, title → Multiplayer; the Meitou UI draws it as `MeitouMultiplayerWindow`): a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
   transport, UDP by default or TCP, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
   player's name on both, which is the id the server seats by. The choices are kept in `meitou.user.json` (`Multiplayer`). A game plays one world, so both pages end this
-  run and start the game again (`GameRelaunch`: this run's options without the ones that choose a world, a script or a join). A game started from the window that cannot
+  run and start the game again (`GameRelaunch`: this run's options without the ones that choose a world, a script or a join; `Start` closes `log.txt` first so
+  the new run can open it on Windows, reopening it if starting fails, while `StartServer` keeps it, the server writing `server.log`). A game started from the window that cannot
   connect starts the title again with the reason in a message box (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). A lobby starts the game with `+connect lobby:<id>`, anything

@@ -31,16 +31,18 @@ static class GameRelaunch
     static readonly HashSet<string> ServerFlags = ["--low-end", "--utf8-names"], ServerValues = ["--texture-quality", "--mods-cfg"];
 
     /// <summary>
-    /// Starts the game again with this run's kept options and <paramref name="extra"/>; the process, or null when it could not start.
+    /// Starts the game again with this run's kept options and <paramref name="extra"/>; releases <c>log.txt</c> first so the replacement run can
+    /// open it on Windows (and reopens it if starting fails). The process, or null when it could not start.
     /// </summary>
     public static Process? Start(IEnumerable<string> extra, IReadOnlyDictionary<string, string?> environment) =>
-        StartProcess(KeptArguments().Concat(extra), environment);
+        StartProcess(KeptArguments().Concat(extra), environment, releaseLog: true);
 
     /// <summary>
-    /// Starts the game again as a server: the options of this run a server needs and <paramref name="serverArguments"/>.
+    /// Starts the game again as a server: the options of this run a server needs and <paramref name="serverArguments"/>. Keeps <c>log.txt</c>
+    /// open here because a hosted server writes its own log file (<see cref="Host.GameConsole.LogNameVariable"/>).
     /// </summary>
     public static Process? StartServer(IEnumerable<string> serverArguments, IReadOnlyDictionary<string, string?> environment) =>
-        StartProcess(ServerKeptArguments().Concat(serverArguments), environment);
+        StartProcess(ServerKeptArguments().Concat(serverArguments), environment, releaseLog: false);
 
     /// <summary>
     /// The variable the Multiplayer window sets on the game it starts: when that game cannot connect it starts the title again with the reason
@@ -135,9 +137,10 @@ static class GameRelaunch
 
     /// <summary>
     /// Starts this executable with <paramref name="arguments"/> in this working directory; a value of null in <paramref name="environment"/> removes
-    /// the variable for the new process.
+    /// the variable for the new process. When <paramref name="releaseLog"/> is true, closes <c>log.txt</c> before starting and reopens it if the
+    /// start fails.
     /// </summary>
-    static Process? StartProcess(IEnumerable<string> arguments, IReadOnlyDictionary<string, string?> environment)
+    static Process? StartProcess(IEnumerable<string> arguments, IReadOnlyDictionary<string, string?> environment, bool releaseLog)
     {
         var (file, prefix) = Executable();
         if (file is null) return null;
@@ -150,13 +153,27 @@ static class GameRelaunch
             else info.Environment[name] = value;
         }
 
+        return Launch(info, releaseLog, Process.Start);
+    }
+
+    /// <summary>
+    /// Starts <paramref name="info"/> through <paramref name="starter"/>, releasing <c>log.txt</c> first when <paramref name="releaseLog"/> is true
+    /// and reopening it if the start fails.
+    /// </summary>
+    internal static Process? Launch(ProcessStartInfo info, bool releaseLog, Func<ProcessStartInfo, Process?> starter)
+    {
+        bool releasedLog = releaseLog && Host.GameConsole.CloseLog();
+
         try
         {
-            return Process.Start(info);
+            Process? started = starter(info);
+            if (started is null && releasedLog) Host.GameConsole.ReopenLog();
+            return started;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            Console.Error.WriteLine($"multiplayer  could not start {file}: {e.Message}");
+            if (releasedLog) Host.GameConsole.ReopenLog();   // before the line below, so it reaches log.txt
+            Console.Error.WriteLine($"multiplayer  could not start {info.FileName}: {e.Message}");
             return null;
         }
     }
