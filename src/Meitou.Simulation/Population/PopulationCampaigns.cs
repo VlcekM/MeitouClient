@@ -1450,7 +1450,6 @@ public sealed partial class PopulationSystem : IStateHashed
         if (world.Platoons.Find(squad.PlatoonId)?.Campaign is not { Phase: 0, Target.IsNone: false } inst) return;
         if (table.Cold(attacker) is not { } ac || inst.Target.Owner(world, _data) != ac.Faction) return;
 
-        // The attacker's status town; one the status pass has not reached yet (none at load) is worked out from where it stands.
         var status = AiSystem.HeldStatusTown(_data, world, ac, table.Next[attacker].Position);
         if (status != inst.Target || CampaignOf(inst.CampaignId) is not { } c) return;
 

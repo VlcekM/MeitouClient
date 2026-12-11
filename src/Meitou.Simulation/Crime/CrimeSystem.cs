@@ -958,10 +958,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         AlarmFor(town >= 0 ? CampaignTown.OfSite(town) : CampaignTown.None, at, faction, floor, place, world);
 
     /// <summary>
-    /// The alarm investigator <paramref name="slot"/> at <paramref name="at"/> answers under goal <paramref name="type"/>: <see cref="AlarmFor"/> in
-    /// the town it stands in (<see cref="StandingTown(World, int, Vector3)"/>), on its floor and in its building (<see cref="SightMap.LocationOf"/>),
-    /// for goal 210 (allies only) only its own faction's. The one investigator lookup, shared by the serial step, the AI's walk and the look target;
-    /// never assemble its arguments inline.
+    /// The alarm investigator <paramref name="slot"/> at <paramref name="at"/> answers under goal <paramref name="type"/>:
+    /// <see cref="AlarmFor(CampaignTown, Vector3, int, int, int, World?)"/> in the town it stands in (<see cref="StandingTown(World, int, Vector3)"/>),
+    /// on its floor and in its building (<see cref="SightMap.LocationOf"/>), for goal 210 (allies only) only its own faction's. The one investigator
+    /// lookup, shared by the serial step, the AI's walk and the look target; never assemble its arguments inline.
     /// </summary>
     internal TownAlarm? InvestigatedAlarm(World world, int slot, CharacterCold cold, Data.Gameplay.Ai.TaskType type, Vector3 at)
     {

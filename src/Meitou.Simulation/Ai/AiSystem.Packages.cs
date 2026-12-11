@@ -122,8 +122,9 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// A character's status town as its next status update would write it: <see cref="StatusTownAt"/> from where it stands now and the town it
-    /// holds (<see cref="CharacterCold.StatusTown"/>, a spotting pass old). The one way to read it; never pass <c>Next[slot].Position</c> and
-    /// <c>cold.StatusTown</c> to <see cref="StatusTownAt"/> directly.
+    /// holds (<see cref="CharacterCold.StatusTown"/>, a spotting pass old). The one way to read it with town data in hand (the crime rules, which
+    /// find their own, use <see cref="Crime.CrimeSystem.StandingTown(World, int)"/>); never pass <c>Next[slot].Position</c> and <c>cold.StatusTown</c>
+    /// to <see cref="StatusTownAt"/> directly.
     /// </summary>
     internal static CampaignTown StatusTownNow(PopulationData data, World world, int slot, CharacterCold cold) =>
         StatusTownAt(data, world, world.Characters.Next[slot].Position, cold.StatusTown);
