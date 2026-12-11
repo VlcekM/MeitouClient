@@ -211,13 +211,15 @@ sealed class ShopView
     }
 
     /// <summary>
-    /// A kind of stack in the grid and its units: items that would share a stack (<see cref="Inventory.SameStack"/>), bags apart from the rest.
+    /// A kind of stack in the grid and its units: items that would share a stack (<see cref="Inventory.SameStack"/>) with the same unique flag, bags
+    /// apart from the rest. The flag splits kinds the stack test joins, so units written back keep the flag of the units moved, as the original
+    /// copies the item put in (<c>FUN_140952c70</c>, <c>FUN_1409529e0</c>).
     /// </summary>
     readonly record struct Kind(ItemInstance Sample, bool Bag, int Units)
     {
         /// <summary>
         /// Whether <paramref name="item"/> (<paramref name="bag"/>: a bag) is of this kind.
         /// </summary>
-        public bool Is(ItemInstance item, bool bag) => bag == Bag && Inventory.SameStack(Sample, item);
+        public bool Is(ItemInstance item, bool bag) => bag == Bag && item.Unique == Sample.Unique && Inventory.SameStack(Sample, item);
     }
 }

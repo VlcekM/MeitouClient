@@ -236,7 +236,7 @@ public class TownArtifactTests
         var artifact = data.Items.Create("book-t")!;
         artifact.Unique = true;
         Assert.True(grid.AddTo("main", artifact));
-        Assert.True(grid.AddTo("main", data.Items.Create("book-t")!));   // a plain book does not join the unique one
+        Assert.True(grid.AddTo("main", data.Items.Create("junk-t")!));   // a plain item of another kind, in a stack of its own
         Assert.Equal(2, grid.Items.Count);
         var read = new Inventory(4, 4);
         ContainerSave.Read(ContainerSave.Write(grid)!, read, data.Items);
