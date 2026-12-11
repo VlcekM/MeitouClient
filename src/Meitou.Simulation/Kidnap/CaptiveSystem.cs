@@ -1584,6 +1584,12 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     }
 
     /// <summary>
+    /// Whether <paramref name="worker"/> is currently carrying out a crop-eating job (<see cref="CaptiveJobKind.EatCrops"/>, <c>Task_EatingCrops</c>
+    /// 231), checked by the Crop Theft witness branch.
+    /// </summary>
+    internal bool IsEatingCrops(CharacterId worker) => JobOf(worker, TaskType.FindCropsToEat) is { Kind: CaptiveJobKind.EatCrops };
+
+    /// <summary>
     /// <c>Task_EatingCrops</c> (231): the eater walks to the farm, then each tick plays <c>eat</c>, is reported for crop theft (crime 14) against the
     /// farm's faction and eats (<see cref="Production.ProductionSystem.EatCrop"/>, one plant per game second). It stops when the farm has no food
     /// left (the original's B list, 143) or the job grows old.

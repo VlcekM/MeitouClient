@@ -1247,7 +1247,7 @@ remaining uncertainties: [economy.md](game/economy.md). Expiry is paused while i
 [Arrest and jail](#arrest-and-jail).
 Witness sight: the original's sight test with places and light ([perception](game/perception.md#sight), `SightMap`); a
 sneaking culprit is seen only once the witness's spot meter is full ([perception](game/perception.md#spotting-a-sneaker);
-the aggro scan's meters, kept for every NPC looker, not saved).
+the aggro scan's meters, kept for every awake character, NPC or player, not saved). Player characters witness crimes through the same rules ([economy 11.6](game/economy.md#116-booking-factions-and-police-hits-observed)): a non-friendly culprit wronging the player's faction goes on the witness's threats list (`CrimeSystem.CriminalThreat`), and Crop Theft tags the eater TEMP_ENEMY (and stops before the tail while the player witness is Passive).
 NPC culprits: an NPC's non-defensive attack order, and each of its landed blows, sets a pending Assault (not an
 animal's; the victim may be a player character), a landed blow between it and a police-like NPC sets the police-hit Assault on it as on a player character
 (`CrimeSystem.Hit`), and an NPC looter its Looting ([NPC looting](#carrying-rescue-and-looting)); both are booked like a player's (**Verified**, the witness function `FUN_140854d10` ends in the booking call with no player test; a Bandit, Diplomat or LawEnforcement class is never booked).
