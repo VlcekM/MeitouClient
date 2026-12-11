@@ -200,6 +200,12 @@ internal static class PublicUnits
         return w.ToArray();
     }
 
+    /// <summary>
+    /// Whether two looks cross the wire as the same bytes (a replica's two decodes of one look; each one's bytes are kept with it).
+    /// </summary>
+    internal static bool SameLook(CharacterAppearance a, CharacterAppearance b) =>
+        Appearances.GetValue(a, EncodeAppearance).AsSpan().SequenceEqual(Appearances.GetValue(b, EncodeAppearance));
+
     #endregion
 
     #region Generic units

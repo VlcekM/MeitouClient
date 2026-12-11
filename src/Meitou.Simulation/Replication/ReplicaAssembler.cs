@@ -50,6 +50,11 @@ public sealed class ReplicaAssembler
     readonly ReplicaCharacters _characters = new();
 
     /// <summary>
+    /// The characters' looks, kept across keyframes and epochs while they stay the same.
+    /// </summary>
+    readonly ReplicaLooks _looks = new();
+
+    /// <summary>
     /// The spatial members' elements of each zone held, by zone key.
     /// </summary>
     readonly Dictionary<int, ZoneItems> _zoneItems = [];
@@ -122,6 +127,7 @@ public sealed class ReplicaAssembler
 
         foreach (var kind in ApplyOrder) ApplySegments(kind);
 
+        _looks.Keep(_characters);
         Tick = tick;
         Current = Compose(tick);
     }

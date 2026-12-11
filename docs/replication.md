@@ -792,7 +792,9 @@ travel wherever they are.
 **Replica** (`ReplicaAssembler`, `ReplicaCharacters`). Single consumer thread; `Apply(frame)` makes a new `WorldSnapshot` per frame. It keeps apart the public characters of each held zone,
 the revealed sneakers, the faction's, the faction's details' and the seat's holders, and composes them in slot order the way `ReplicationParts.ComposeFor` does (the seat's holder if the
 seat singles the character out, with the details' holder when the seat selected or inspected it, else the faction's, else `CloneNeutral`, then `SnapshotDerive`). A character object is never changed after a snapshot shows it: a changed unit makes a copy, an
-unchanged character keeps its composed object, and a world member that was not sent keeps its decoded object. A zone's position comes from the segment's key, never from the
+unchanged character keeps its composed object, and a world member that was not sent keeps its decoded object. A character's look keeps its object while its bytes stay the same
+(`ReplicaLooks`, across keyframes and epochs): the renderer finds a look's meshes by the object, so a keyframe's new decode left every character undrawn until its look was built
+again, a flash of all of them at each pause and resume (**Observed** in a playtest; the cause read from the code). A zone's position comes from the segment's key, never from the
 quantised position. A frame that is not valid throws `WireException` and leaves the assembler half-updated: drop the connection and start again with keyframes.
 
 **Sizes and cost** (**Observed**: the fixture save run 80 ticks with 20 players, 2,190 characters, 21 factions and seats, six worker threads, on a machine with a load of 17;
