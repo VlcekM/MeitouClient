@@ -7428,3 +7428,18 @@ msgstr "検索..."
 
 msgid "Every character wears the chosen gear in place of what they rolled for that slot."
 msgstr "全キャラクターが、その部位でランダムに決まった装備の代わりに選んだ装備を身に着けます。"
+
+msgid "Move selected:"
+msgstr "選択した MOD を移動："
+
+msgid "Move up 10 positions"
+msgstr "10 個上へ移動"
+
+msgid "Move up 1 position"
+msgstr "1 個上へ移動"
+
+msgid "Move down 1 position"
+msgstr "1 個下へ移動"
+
+msgid "Move down 10 positions"
+msgstr "10 個下へ移動"

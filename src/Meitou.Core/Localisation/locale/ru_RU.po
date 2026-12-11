@@ -7434,3 +7434,18 @@ msgstr "Поиск..."
 
 msgid "Every character wears the chosen gear in place of what they rolled for that slot."
 msgstr "Каждый персонаж носит выбранное снаряжение вместо выпавшего для этого слота."
+
+msgid "Move selected:"
+msgstr "Переместить выбранные:"
+
+msgid "Move up 10 positions"
+msgstr "Переместить на 10 позиций вверх"
+
+msgid "Move up 1 position"
+msgstr "Переместить на 1 позицию вверх"
+
+msgid "Move down 1 position"
+msgstr "Переместить на 1 позицию вниз"
+
+msgid "Move down 10 positions"
+msgstr "Переместить на 10 позиций вниз"

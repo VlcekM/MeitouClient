@@ -7428,3 +7428,18 @@ msgstr "검색..."
 
 msgid "Every character wears the chosen gear in place of what they rolled for that slot."
 msgstr "모든 캐릭터가 해당 슬롯에 무작위로 정해진 장비 대신 선택한 장비를 착용합니다."
+
+msgid "Move selected:"
+msgstr "선택 항목 이동:"
+
+msgid "Move up 10 positions"
+msgstr "위로 10칸 이동"
+
+msgid "Move up 1 position"
+msgstr "위로 1칸 이동"
+
+msgid "Move down 1 position"
+msgstr "아래로 1칸 이동"
+
+msgid "Move down 10 positions"
+msgstr "아래로 10칸 이동"

@@ -1173,7 +1173,7 @@ public sealed partial class MainWindow : Window
     void ShowModSort()
     {
         int sort = ModSortBox.SelectedIndex;
-        bool loadOrder = sort <= 0;
+        bool loadOrder = ShowsLoadOrder;
 
         foreach (var row in _mods) row.CanReorder = loadOrder;
 
@@ -1190,7 +1190,14 @@ public sealed partial class MainWindow : Window
                 .ToList(),
             _ => _mods,
         };
+
+        ShowModMoves();
     }
+
+    /// <summary>
+    /// Whether the list shows the load order, the one view where mods can be moved.
+    /// </summary>
+    bool ShowsLoadOrder => ModSortBox.SelectedIndex <= 0;
 
     /// <summary>
     /// Updates visibility when the search text changes.
@@ -1699,22 +1706,35 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Alt+Up / Alt+Down move the selected mods one place, as dragging does.
+    /// Alt+Up / Alt+Down move the selected mods one shown row, as the move buttons do.
     /// </summary>
     void ModListBox_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (ModSortBox.SelectedIndex > 0 || e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Up or Key.Down)) return;
+        if (!ShowsLoadOrder || e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Up or Key.Down)) return;
 
-        _modDrag.MoveSelection(e.Key == Key.Up ? -1 : 1);
+        _modDrag.MoveSelectionByShown(e.Key == Key.Up ? -1 : 1);
         e.Handled = true;
     }
+
+    /// <summary>
+    /// A move button moves the selected mods by the shown rows its tag holds (negative is up).
+    /// </summary>
+    void MoveMods_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { Tag: string tag } && int.TryParse(tag, out int steps)) _modDrag.MoveSelectionByShown(steps);
+    }
+
+    /// <summary>
+    /// The move buttons work while the list shows the load order and a mod is selected, as the drag handles do.
+    /// </summary>
+    void ShowModMoves() => ModMoveButtons.IsEnabled = ShowsLoadOrder && ModListBox.SelectedItems?.Count > 0;
 
     /// <summary>
     /// A press on a row's drag handle starts dragging the row (<see cref="ModListDrag"/>).
     /// </summary>
     void DragHandle_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (ModSortBox.SelectedIndex <= 0) _modDrag.Press(sender, e);
+        if (ShowsLoadOrder) _modDrag.Press(sender, e);
     }
 
     /// <summary>
@@ -1745,9 +1765,13 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// A mod selected: its details in the side pane.
+    /// A mod selected: its details in the side pane, and the move buttons work.
     /// </summary>
-    void ModListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e) => ShowModDetails();
+    void ModListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        ShowModDetails();
+        ShowModMoves();
+    }
 
     /// <summary>
     /// The Details button shows or hides the side pane; the choice is kept in <c>launcher.json</c>.

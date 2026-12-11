@@ -7431,3 +7431,18 @@ msgstr "Cerca..."
 
 msgid "Every character wears the chosen gear in place of what they rolled for that slot."
 msgstr "Ogni personaggio indossa l'equipaggiamento scelto al posto di quello generato per quello slot."
+
+msgid "Move selected:"
+msgstr "Sposta selezionati:"
+
+msgid "Move up 10 positions"
+msgstr "Sposta su di 10 posizioni"
+
+msgid "Move up 1 position"
+msgstr "Sposta su di 1 posizione"
+
+msgid "Move down 1 position"
+msgstr "Sposta giù di 1 posizione"
+
+msgid "Move down 10 positions"
+msgstr "Sposta giù di 10 posizioni"
