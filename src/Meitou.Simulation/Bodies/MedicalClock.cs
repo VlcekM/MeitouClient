@@ -29,7 +29,7 @@ public static class MedicalClock
     /// The in-view flag (<c>+0x1a9</c>, <b>Verified</b> in the decompile of <c>FUN_1405c9f60</c>): the pass sets it, and only the range and camera
     /// tests clear it, which it skips for a character <see cref="Immune"/> to off-screen mode. For the rest: on screen by <see cref="OnScreen"/>
     /// against the host's camera (<see cref="World.View"/>), else within <see cref="MedicalTimeBudget.NpcRange"/> of
-    /// <see cref="World.ViewPosition"/>; without either, only the immune.
+    /// <see cref="World.ViewPosition"/>, and on a server within a remote seat's view (<see cref="World.SeatEyes"/>); without any, only the immune.
     /// </summary>
     internal static bool InView(World world, int slot, CharacterCold cold, Vector3 at) =>
         CameraSees(world, at) == true || Immune(world, slot, cold);
@@ -38,10 +38,12 @@ public static class MedicalClock
     /// The camera part of the view test: on screen by <see cref="OnScreen"/> against the host's camera (<see cref="World.View"/>), else within
     /// <see cref="MedicalTimeBudget.NpcRange"/> of <see cref="World.ViewPosition"/>; null in a world told neither. The one copy of it: the in-view
     /// flag adds the immunity (<see cref="InView"/>); the arrival banter's "on screen" test (#430) takes it alone, as its candidates are all
-    /// immune.
+    /// immune. On a server a place within a remote seat's near radius of its view (<see cref="World.SeatEyes"/>) is seen too: the seats' clients
+    /// tell the world no camera, and the server's own camera is no player's.
     /// </summary>
     internal static bool? CameraSees(World world, Vector3 at)
     {
+        if (world.SeatEyes.Sees(at)) return true;
         if (world.View is { } view) return OnScreen(view, at);
         if (world.ViewPosition is not { } eye) return null;
 

@@ -159,7 +159,8 @@ long and medium requests of the other seats.
 `World.ViewPosition` and has three tiers instead of near and far (`WorldSettings.FarTickPeriod` is not read). **Near**, every tick: a led character of any human
 faction, anyone within `World.PlayerNearRadius` of one, anyone within `World.NearRadius` (`GiganticNearRadius` for a gigantic race) of a view, and anyone in a
 fight or fought (`CharacterCold.InCombat`, or a target in the combat system's state from the last tick, so a fighter and its opponent both step at full rate; a manned turret's gunner and its target count too).
-A view is `World.ViewPosition` and each seat's `PlayerSeat.ViewPosition` (set by the network layer, any thread; an input like `ViewPosition`: not hashed, not saved).
+A view is `World.ViewPosition` and each seat's `PlayerSeat.ViewPosition` (set by the network layer, any thread; an input like `ViewPosition`: not hashed, not saved;
+read once a tick into `SeatEyes`, which the in-view flag reads too: [game loop](game/game-loop.md#update-time-off-screen)).
 **Middle**, once in `MidTicks` ticks (default 3, 10 Hz at the 30 Hz tick): within `MidRadius` (4000) of a led character, or inside the radius (`TownData.Radius`) of
 a loaded town (`SiteStatus.Loaded`). **Far**, once in `FarTicks` ticks (default 8, 3.75 Hz): everyone else. Tiers use the same machinery as the single player's
 cadence (`World.StepTicks`, `World.Turn`, the slot's turn `(Tick + slot) % period`), so every system that honours the far cadence honours the tiers; a step

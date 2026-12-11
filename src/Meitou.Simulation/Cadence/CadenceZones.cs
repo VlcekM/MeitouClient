@@ -142,9 +142,7 @@ sealed class CadenceZones
 
         if (world.ViewPosition is { } eye) AddView(eye, world.NearRadius, world.GiganticNearRadius);
 
-        if (_server is not null)
-            foreach (var seat in world.Players.Seats)
-                if (seat.ViewPosition is { } view) AddView(view, seat.Reach?.Near ?? world.NearRadius, seat.Reach?.Gigantic ?? world.GiganticNearRadius);
+        foreach (var view in world.SeatEyes.All) AddView(view.At, view.Near, view.Gigantic);
 
         _viewReach.Build();
         _giantViewReach.Build();

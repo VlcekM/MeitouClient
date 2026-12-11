@@ -898,6 +898,11 @@ public sealed partial class World : IDisposable
     /// The camera the host last passed (<see cref="CameraViewCommand"/>); null: none, nothing is tested against a screen.
     /// </summary>
     public CameraViewCommand? View { get; internal set; }
+    /// <summary>
+    /// The remote seats' views on a server, read at each tick's schedule (<see cref="Player.SeatEyes"/>): they count for the far cadence and the
+    /// in-view flag as the host's camera does.
+    /// </summary>
+    internal Player.SeatEyes SeatEyes { get; } = new();
 
     /// <summary>
     /// Whether any system is a goal source (<see cref="IGoalSource"/>).
@@ -1543,6 +1548,7 @@ public sealed partial class World : IDisposable
     {
         table.Phase = TablePhase.Schedule;
         Grid.Build(table.Previous);
+        SeatEyes.Gather(this);
         RefreshCadence();
         prof?.Lap(TickProfile.Grid);
         MarkDormant();

@@ -145,6 +145,10 @@ and the camera tests beyond the frustum are not modelled), for both flags: `Medi
   (`CameraSync.SendView`, after the follow camera's target on the character and the eye's ground clearance). **Observed** (#1384, Black Desert City
   bridge, live client): the rig's camera, its pivot on the terrain about 220 below the deck, left the player's character outside its frustum while
   it was drawn mid-screen, so it ran at twice its speed.
+- Meitou on a server (**Engine**): a place within a remote seat's near radius of its view (`PlayerSeat.ViewPosition` and `Reach`, read once a tick:
+  `SeatEyes`, the far cadence's views) is in view too (`MedicalClock.CameraSees`): the seats' clients send the world no camera, and `World.View` is
+  the server's own (`--no-gpu` sends it every frame), which no player looks through. **Observed** (multiplayer playtest, 2026-12-11): some NPCs
+  walked at about twice their speed on the joiners' screens.
 
 ### Inactive characters
 
