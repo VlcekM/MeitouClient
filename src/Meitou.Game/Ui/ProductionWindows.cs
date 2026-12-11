@@ -694,15 +694,15 @@ sealed class ProductionWindows(PlayerInterface player)
     /// </summary>
     void AddItemGhost(List<UiControl> controls, string name, UiRect area, string record, string material, UiRect? clip)
     {
-        if (player.ItemCells.ItemIcons?.Choose(record, material) is not { } choice || player.UiPainter is not { } painter)
+        if (player.ItemCells.ItemIcons?.Choose(record, material) is not { } choice || player.UiTextures is not { } textures)
             return;
 
         Dictionary<string, string>? image = null;
 
-        if (choice is { Source: ItemIconSource.File, File: { } file } && painter.IconReady(file))
+        if (choice is { Source: ItemIconSource.File, File: { } file } && textures.IconReady(file))
             image = new() { ["ImageTexture"] = UiPainter.IconTexture(file) };
         else if (choice.Source == ItemIconSource.Render && UiPainter.RenderedIconTexture(record, material, choice.Colour) is { } rendered
-            && painter.RenderedIconReady(rendered))
+            && textures.RenderedIconReady(rendered))
         {
             image = new() { ["ImageTexture"] = rendered, ["ImageFlipV"] = "true" };
         }
@@ -1677,7 +1677,7 @@ sealed class ProductionWindows(PlayerInterface player)
         float h = cell.Height * 0.9375f, w = cell.Width;
         var text = new UiRect(cell.X + 0.015f * w, cell.Y, 0.86f * w, h);
         float valueWidth = value.Length == 0 ? 0
-            : player.UiPainter?.MeasureText("Kenshi_StandardFont", value, player.Height, 0, player.StandardPixels).Width ?? 0;
+            : player.MeasureUiText("Kenshi_StandardFont", value, 0, player.StandardPixels)?.Width ?? 0;
         var nameRect = text with { Width = MathF.Max(0, text.Width - valueWidth) };
 
         controls.Add(new(key, "Button", new(cell.X, cell.Y, 0.9f * w, h), "", rowAction, "Kenshi_Button1Skin", true, none, Vector4.Zero,

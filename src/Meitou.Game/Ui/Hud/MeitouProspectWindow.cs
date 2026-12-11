@@ -244,12 +244,12 @@ internal sealed class MeitouProspectWindow
         var sqR = new UiRect(mapR.X + (mapR.Width - side) * 0.5f, mapR.Y + (mapR.Height - side) * 0.5f, side, side);
 
         if (player.Prospecting.EnsureMapTexture()
-            && player.UiPainter?.TryGetTextureSampled(ProspectingPanel.ProspectMapTexture) is { } tex)
+            && player.UiTextures?.TryGetTextureSampled(ProspectingPanel.ProspectMapTexture) is { } tex)
         {
             canvas.Renderer.PushClip(sqR);
             canvas.Renderer.Texture(tex.Sampled, sqR, new Vector4(0f, 0f, 1f, 1f), Vector4.One);
 
-            if (r.Map is { } map && player.UiPainter.TryResolveImageSampled(player.UiResources, "Kenshi_MapMarkers", "Camera", "Camera") is { } cam)
+            if (r.Map is { } map && player.UiTextures.TryResolveImageSampled(player.UiResources, "Kenshi_MapMarkers", "Camera", "Camera") is { } cam)
             {
                 var camera = player.Session.Camera.Current;
                 var look = new Vector2(camera.Target.X - camera.Eye.X, camera.Target.Z - camera.Eye.Z);

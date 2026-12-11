@@ -230,7 +230,7 @@ internal sealed class MeitouMyGuiScreens
     static void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr,
         bool mouseDown, float s)
     {
-        var painter = player.UiPainter;
+        var textures = player.UiTextures;
         var windowHeaders = new HashSet<UiControl>();
         var windowHeaderRects = new List<UiRect>();
 
@@ -311,7 +311,7 @@ internal sealed class MeitouMyGuiScreens
             }
             else if (c.Type == "ImageBox")
             {
-                DrawImageControl(canvas, player, painter, c, s);
+                DrawImageControl(canvas, player, textures, c, s);
             }
             else if (c.Type == "Button")
             {
@@ -564,14 +564,14 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draws an ImageBox texture (icons, previews, colour gradients) via <see cref="Rendering.Ui.UiPainter"/>.
+    /// Draws an ImageBox texture (icons, previews, colour gradients) via <see cref="Rendering.Ui.UiTextureStore"/>.
     /// </summary>
-    static void DrawImageControl(KitCanvas canvas, PlayerInterface player, Rendering.Ui.UiPainter? painter, UiControl c, float s)
+    static void DrawImageControl(KitCanvas canvas, PlayerInterface player, Rendering.Ui.UiTextureStore? textures, UiControl c, float s)
     {
-        if (painter is null) return;
+        if (textures is null) return;
 
         if (c.Properties.TryGetValue("ImageTexture", out string? texName) && !string.IsNullOrEmpty(texName)
-            && painter.TryGetTextureSampled(texName) is { } tex)
+            && textures.TryGetTextureSampled(texName) is { } tex)
         {
             bool flipV = c.Properties.GetValueOrDefault("ImageFlipV") == "true";
             canvas.Renderer.Texture(tex.Sampled, c.Bounds, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 2f * s, flipV: flipV);
@@ -579,7 +579,7 @@ internal sealed class MeitouMyGuiScreens
         else if (c.Properties.TryGetValue("ImageSet", out string? set)
             && c.Properties.TryGetValue("ImageGroup", out string? group)
             && c.Properties.TryGetValue("ImageName", out string? name)
-            && painter.TryResolveImageSampled(player.UiResources, set, group, name) is { } img)
+            && textures.TryResolveImageSampled(player.UiResources, set, group, name) is { } img)
         {
             canvas.Renderer.Texture(img.Sampled, c.Bounds, img.Uv, Vector4.One, radius: 2f * s);
         }

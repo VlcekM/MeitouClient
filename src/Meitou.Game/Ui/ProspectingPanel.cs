@@ -64,12 +64,12 @@ sealed class ProspectingPanel(PlayerInterface player)
     /// </summary>
     internal bool EnsureMapTexture()
     {
-        if (_prospectReport is not { Map: { } map } r || player.UiPainter is not { } painter) return false;
+        if (_prospectReport is not { Map: { } map } r || player.UiTextures is not { } textures) return false;
 
         long drawn = r.Serial * 8 + _prospectRow;
-        if (drawn != _prospectMapDrawn || !painter.HasTexture(ProspectMapTexture))
+        if (drawn != _prospectMapDrawn || !textures.HasTexture(ProspectMapTexture))
         {
-            painter.SetImage(ProspectMapTexture, DrawProspectMap(map, _prospectRow), srgb: false);
+            textures.SetImage(ProspectMapTexture, DrawProspectMap(map, _prospectRow), srgb: false);
             _prospectMapDrawn = drawn;
         }
 
@@ -235,12 +235,12 @@ sealed class ProspectingPanel(PlayerInterface player)
     void AddProspectMap(List<UiControl> controls, ProspectReport r)
     {
         int index = controls.FindIndex(c => c.Name == "Map");
-        if (index < 0 || r.Map is not { } map || player.UiPainter is not { } painter) return;
+        if (index < 0 || r.Map is not { } map || player.UiTextures is not { } textures) return;
 
         long drawn = r.Serial * 8 + _prospectRow;
-        if (drawn != _prospectMapDrawn || !painter.HasTexture(ProspectMapTexture))
+        if (drawn != _prospectMapDrawn || !textures.HasTexture(ProspectMapTexture))
         {
-            painter.SetImage(ProspectMapTexture, DrawProspectMap(map, _prospectRow), srgb: false);
+            textures.SetImage(ProspectMapTexture, DrawProspectMap(map, _prospectRow), srgb: false);
             _prospectMapDrawn = drawn;
         }
 

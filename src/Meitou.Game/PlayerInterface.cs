@@ -600,7 +600,7 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     /// </summary>
     public void SetUiTexture(string name, GpuTexture texture, SampledTexture sampled)
     {
-        UiPainter?.SetTexture(name, texture, sampled);
+        UiTextures?.SetTexture(name, texture, sampled);
         if (name == PortraitBar.PortraitTexture) HudComposer?.SetPortraitAtlas(texture, sampled);
     }
 
@@ -955,11 +955,11 @@ sealed partial class PlayerInterface(WorldSession session, Func<float, float, fl
     {
         var labelBox = row with { X = labelStart, Width = row.X + row.Width - labelStart };
         var column = ValueColumn(row);
-        if (value.Length == 0 || UiPainter is not { } painter) return (labelBox, column);
+        if (value.Length == 0 || !CanMeasureUiText) return (labelBox, column);
 
         float minimum = minimumPixels ?? (TitleOpen ? 0 : StandardPixels);
-        float labelEnd = labelStart + painter.MeasureText(labelFont, Loc.Tr(label), Height, 0, minimum, textScale).Width;
-        float valueWidth = painter.MeasureText(valueFont, Loc.Tr(value), Height, 0, minimum, textScale).Width;
+        float labelEnd = labelStart + MeasureUiText(labelFont, Loc.Tr(label), 0, minimum, textScale)!.Value.Width;
+        float valueWidth = MeasureUiText(valueFont, Loc.Tr(value), 0, minimum, textScale)!.Value.Width;
         float gap = 4 * UiScale;
         float right = row.X + row.Width;
         float start = Math.Max(column.X, labelEnd + gap);

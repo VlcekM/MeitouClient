@@ -68,7 +68,7 @@ internal sealed class OverviewMapTab
     /// </summary>
     static void DrawMapSurface(KitCanvas canvas, PlayerInterface player, UiRect imageBounds)
     {
-        if (player.UiPainter?.TryGetTextureSampled("GUI_Map.dds") is { } tex)
+        if (player.UiTextures?.TryGetTextureSampled("GUI_Map.dds") is { } tex)
         {
             canvas.Renderer.Texture(tex.Sampled, imageBounds, new Vector4(0f, 0f, 1f, 1f), Vector4.One);
             return;
@@ -82,7 +82,7 @@ internal sealed class OverviewMapTab
     /// </summary>
     static void DrawMarkers(KitCanvas canvas, PlayerInterface player, List<UiControl> markers, UiRect viewport, float s)
     {
-        var painter = player.UiPainter;
+        var textures = player.UiTextures;
         var ptr = canvas.Input.Pointer;
         bool inViewport = !canvas.Input.BlockedByWindow && viewport.Contains(ptr.X, ptr.Y);
 
@@ -91,7 +91,7 @@ internal sealed class OverviewMapTab
             var c = markers[i];
             if (c.Type == "ImageBox")
             {
-                DrawMarkerIcon(canvas, player, painter, c);
+                DrawMarkerIcon(canvas, player, textures, c);
                 if (inViewport && c.Bounds.Contains(ptr.X, ptr.Y)
                     && c.Properties.TryGetValue(UiTooltips.Data, out string? tipData) && !string.IsNullOrEmpty(tipData))
                 {
@@ -114,9 +114,9 @@ internal sealed class OverviewMapTab
     /// <summary>
     /// Renders one map marker sprite (from <c>Kenshi_MapMarkers</c> or a mod image file) with its colour tint and optional rotation angle.
     /// </summary>
-    static void DrawMarkerIcon(KitCanvas canvas, PlayerInterface player, Rendering.Ui.UiPainter? painter, UiControl c)
+    static void DrawMarkerIcon(KitCanvas canvas, PlayerInterface player, Rendering.Ui.UiTextureStore? textures, UiControl c)
     {
-        if (painter is null) return;
+        if (textures is null) return;
 
         var colour = ParseColourProp(c.Properties, Vector4.One);
         float angle = c.Properties.TryGetValue("ImageAngle", out string? rawAngle)
@@ -126,7 +126,7 @@ internal sealed class OverviewMapTab
 
         if (c.Properties.TryGetValue("ImageTexture", out string? texName))
         {
-            if (painter.TryGetTextureSampled(texName) is { } modTex)
+            if (textures.TryGetTextureSampled(texName) is { } modTex)
                 canvas.Renderer.RotatedTexture(modTex.Sampled, c.Bounds, new Vector4(0f, 0f, 1f, 1f), angle, colour);
             return;
         }
@@ -134,7 +134,7 @@ internal sealed class OverviewMapTab
         if (c.Properties.TryGetValue("ImageResource", out string? res)
             && c.Properties.TryGetValue("ImageGroup", out string? grp)
             && c.Properties.TryGetValue("ImageName", out string? name)
-            && painter.TryResolveImageSampled(player.UiResources, res, grp, name) is { } sprite)
+            && textures.TryResolveImageSampled(player.UiResources, res, grp, name) is { } sprite)
         {
             canvas.Renderer.RotatedTexture(sprite.Sampled, c.Bounds, sprite.Uv, angle, colour);
         }

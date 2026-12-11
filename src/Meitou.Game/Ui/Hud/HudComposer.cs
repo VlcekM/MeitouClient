@@ -355,10 +355,12 @@ internal sealed class HudComposer : IDisposable
     #region Frame Drawing
 
     /// <summary>
-    /// Prepares <see cref="_renderer"/> and <see cref="_controlPainter"/> once at the start of a unified single-pass Meitou UI frame.
+    /// Prepares <see cref="_renderer"/> and <see cref="_controlPainter"/> once at the start of a unified single-pass Meitou UI frame, and
+    /// uploads any worker-decoded file icons waiting in <paramref name="textures"/>.
     /// </summary>
-    public void BeginGameFrame(int width, int height)
+    public void BeginGameFrame(int width, int height, UiTextureStore? textures = null)
     {
+        textures?.PumpDecodedIcons();
         _renderer.BeginFrame(width, height);
         _controlPainter.BeginFrame();
     }
@@ -634,16 +636,141 @@ internal sealed class HudComposer : IDisposable
     {
         if (controls.Count == 0 || (flush && target is null)) return;
 
-        if (beginFrame) _renderer.BeginFrame(width, height);
+        if (beginFrame)
+        {
+            player.UiTextures?.PumpDecodedIcons();
+            _renderer.BeginFrame(width, height);
+        }
         var cfg = Config;
         _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
             _renderer.Atlas.PaperInkColour);
         _renderer.FontScale = ComputeFontScale(player.FontSize);
         _canvas.Scale = ComputeBaseScale(width, height, player.InterfaceScale);
 
-        _controlPainter.Draw(_canvas, player.UiResources, player.UiPainter, controls, width, height, mouse, activeAction,
+        _controlPainter.Draw(_canvas, player.UiResources, player.UiTextures, controls, width, height, mouse, activeAction,
             player.InterfaceScale, minimumTextPixels, resetEditBoxes);
         if (flush) _renderer.Flush(target);
+    }
+
+    /// <summary>
+    /// Measures <paramref name="text"/> in <see cref="UiMode.Meitou"/> using <see cref="MeitouUiRenderer"/>'s font cache (matching
+    /// <see cref="MeitouControlPainter"/> without requiring <see cref="UiPainter"/>).
+    /// </summary>
+    public UiPainter.TextSize MeasureText(MyGuiResources resources, string fontName, string text, int viewportHeight, float wrapWidth,
+        float minimumTextPixels, float interfaceScale, float fontSizeSetting, float? textScale = null)
+    {
+        _renderer.FontScale = ComputeFontScale(fontSizeSetting);
+        float px = ComputeMeitouFontPixels(resources, fontName, viewportHeight, interfaceScale, minimumTextPixels, textScale);
+        return MeasureAtPixels(text, wrapWidth, px);
+    }
+
+    /// <summary>
+    /// Measures <paramref name="text"/> at explicit pixel size <paramref name="pixels"/> using <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public UiPainter.TextSize MeasurePixelText(string text, float wrapWidth, int pixels, float fontSizeSetting)
+    {
+        _renderer.FontScale = ComputeFontScale(fontSizeSetting);
+        return MeasureAtPixels(text, wrapWidth, MathF.Max(6f, pixels));
+    }
+
+    /// <summary>
+    /// Computes the wrapped height of <paramref name="control"/>'s caption using <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public float TextHeight(MyGuiResources resources, UiControl control, int viewportHeight, float minimumTextPixels,
+        float interfaceScale, float fontSizeSetting)
+    {
+        string fontName = control.Properties.GetValueOrDefault("FontName")
+            ?? UiPainter.TemplateFont(resources, control.Skin)
+            ?? "Kenshi_StandardFont_Medium";
+        float uiScale = MathF.Max(0.5f, viewportHeight / 1080f * interfaceScale);
+        float wrap = control.Properties.GetValueOrDefault("WordWrap") == "true"
+            ? UiTextLayout.ContentRect(resources, control, uiScale).Width
+            : 0f;
+        return MeasureText(resources, fontName, control.Caption, viewportHeight, wrap, minimumTextPixels, interfaceScale, fontSizeSetting,
+            control.TextScale).Height;
+    }
+
+    /// <summary>
+    /// Computes the text region width, measured caption width, and stretch flag for <paramref name="control"/> using
+    /// <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public (float Region, float Text, bool Stretched)? TextWidths(MyGuiResources resources, UiControl control, int viewportHeight,
+        float minimumTextPixels, float interfaceScale, float fontSizeSetting)
+    {
+        float uiScale = MathF.Max(0.5f, viewportHeight / 1080f * interfaceScale);
+        if (UiTextLayout.TextRegion(resources, control, uiScale) is not { } region) return null;
+
+        string fontName = control.Properties.GetValueOrDefault("FontName")
+            ?? UiPainter.TemplateFont(resources, control.Skin)
+            ?? "Kenshi_StandardFont_Medium";
+        float wrap = control.Properties.GetValueOrDefault("WordWrap") == "true" ? region.Width : 0f;
+        float textW = MathF.Ceiling(MeasureText(resources, fontName, control.Caption, viewportHeight, wrap, minimumTextPixels,
+            interfaceScale, fontSizeSetting, control.TextScale).Width);
+        var part = UiTextLayout.TextPart(resources, control);
+        bool editText = part?.Type == "EditText";
+        bool shadow = control.Properties.GetValueOrDefault("TextShadow") == "true";
+        return (region.Width, textW + (editText ? 2f : shadow ? 1f : 0f), part is not null && UiRect.StretchesWidth(part.Align));
+    }
+
+    /// <summary>
+    /// Computes the target font pixel size for <paramref name="fontName"/> in Meitou mode.
+    /// </summary>
+    static float ComputeMeitouFontPixels(MyGuiResources resources, string fontName, int viewportHeight, float interfaceScale,
+        float minimumTextPixels, float? textScale)
+    {
+        float basePx = 15f;
+        if (resources.Resources.TryGetValue(fontName, out var res) && MyGuiTrueTypeFont.Read(res) is { Size: > 0f } spec)
+        {
+            float dpi = spec.Resolution > 0f ? spec.Resolution : 50f;
+            basePx = spec.Size * dpi / 72f;
+        }
+
+        float scale = textScale is { } ts and > 0.01f ? ts : Math.Clamp(viewportHeight / 1080f, 0.5f, 1.5f) * interfaceScale;
+        return Math.Clamp(basePx * scale, MathF.Max(8f, minimumTextPixels), 96f);
+    }
+
+    /// <summary>
+    /// Wraps <paramref name="text"/> to <paramref name="maxWidth"/> and returns the wrapped lines and measured bounding size using
+    /// <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public (IReadOnlyList<string> Lines, UiPainter.TextSize Size) WrapCaption(MyGuiResources resources, string fontName, string text,
+        float scale, float maxWidth, float minimumTextPixels, int viewportHeight, float interfaceScale, float fontSizeSetting)
+    {
+        _renderer.FontScale = ComputeFontScale(fontSizeSetting);
+        float px = ComputeMeitouFontPixels(resources, fontName, viewportHeight, interfaceScale, minimumTextPixels, scale);
+        float lineH = _renderer.LineHeight(px);
+        if (string.IsNullOrEmpty(text)) return ([""], new(0f, lineH));
+
+        string plain = MeitouControlPainter.StripTags(text);
+        IReadOnlyList<string> lines = maxWidth > 1f
+            ? _renderer.WrapText(plain, maxWidth, px)
+            : plain.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        float maxW = 0f;
+        for (int i = 0; i < lines.Count; i++)
+            maxW = MathF.Max(maxW, _renderer.MeasureText(lines[i], px));
+
+        return (lines, new(maxW, MathF.Max(lineH, lines.Count * lineH)));
+    }
+
+    /// <summary>
+    /// Measures <paramref name="text"/> (stripping inline <c>#RRGGBB</c> tags) wrapped to <paramref name="wrapWidth"/> at pixel size
+    /// <paramref name="px"/>.
+    /// </summary>
+    UiPainter.TextSize MeasureAtPixels(string text, float wrapWidth, float px)
+    {
+        float lineH = _renderer.LineHeight(px);
+        if (string.IsNullOrEmpty(text)) return new(0f, lineH);
+
+        string plain = MeitouControlPainter.StripTags(text);
+        IReadOnlyList<string> lines = wrapWidth > 1f
+            ? _renderer.WrapText(plain, wrapWidth, px)
+            : plain.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        float maxW = 0f;
+        for (int i = 0; i < lines.Count; i++)
+            maxW = MathF.Max(maxW, _renderer.MeasureText(lines[i], px));
+
+        return new(maxW, MathF.Max(lineH, lines.Count * lineH));
     }
 
     /// <summary>

@@ -441,7 +441,7 @@ sealed class LoadingScreen : IDisposable
         if (_meitouRenderer is not null && _meitouCanvas is not null)
         {
             _meitouRenderer.BeginFrame(width, height);
-            _meitouControlPainter.Draw(_meitouCanvas, _resources, _painter, controls, width, height, new Vector2(-1, -1), null,
+            _meitouControlPainter.Draw(_meitouCanvas, _resources, _painter?.Textures, controls, width, height, new Vector2(-1, -1), null,
                 1f, 0f, resetEditBoxes: true);
             _meitouRenderer.Flush(_overlay.Target);
         }
@@ -577,7 +577,7 @@ sealed class LoadingScreen : IDisposable
         if (_meitouRenderer is not null && _meitouCanvas is not null)
         {
             _meitouRenderer.BeginFrame(width, height);
-            _meitouControlPainter.Draw(_meitouCanvas, _resources, _painter, controls, width, height, new Vector2(-1, -1), null,
+            _meitouControlPainter.Draw(_meitouCanvas, _resources, _painter?.Textures, controls, width, height, new Vector2(-1, -1), null,
                 1f, 0f, resetEditBoxes: true);
             _meitouRenderer.Flush(_overlay.Target);
         }

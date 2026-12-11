@@ -1747,11 +1747,11 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     static void DrawBuildingIcon(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s)
     {
-        if (player.Build.Services is not { } host || player.UiPainter is not { } painter) return;
+        if (player.Build.Services is not { } host || player.UiTextures is not { } textures) return;
 
         string? file = host.IconFile(building.Id);
         string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(building.Id) : null;
-        if (painter.TryGetIconSampled(file, rendered) is { } tex)
+        if (textures.TryGetIconSampled(file, rendered) is { } tex)
         {
             var fit = FitAspect(r, tex.Width, tex.Height);
             canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 4f * s, flipV: tex.FlipV);
@@ -1769,11 +1769,11 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     static void DrawTinyMaterialIcon(KitCanvas canvas, PlayerInterface player, string itemId, UiRect r)
     {
-        if (player.UiPainter is not { } painter || player.ItemCells.ItemIcons?.Choose(itemId, "") is not { } choice) return;
+        if (player.UiTextures is not { } textures || player.ItemCells.ItemIcons?.Choose(itemId, "") is not { } choice) return;
 
         string? file = choice.Source == ItemIconSource.File ? choice.File : null;
         string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(itemId, "", choice.Colour) : null;
-        if (painter.TryGetIconSampled(file, rendered) is { } tex)
+        if (textures.TryGetIconSampled(file, rendered) is { } tex)
         {
             var fit = FitAspect(r, tex.Width, tex.Height);
             canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 0f, flipV: tex.FlipV);

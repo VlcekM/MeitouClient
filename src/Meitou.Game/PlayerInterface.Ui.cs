@@ -52,9 +52,23 @@ sealed partial class PlayerInterface
     /// </summary>
     IDisposable? _uiRegistration;
     /// <summary>
-    /// Paints the arranged controls; null before <see cref="CreateUiPainter"/> or after <see cref="DisposeUi"/>.
+    /// Paints the arranged controls in <see cref="UiMode.Faithful"/>; created lazily when Faithful mode is active and disposed when switching
+    /// to <see cref="UiMode.Meitou"/>.
     /// </summary>
     internal UiPainter? UiPainter;
+
+    /// <summary>
+    /// Shared GPU store for UI textures, async file icons, rendered icons, and mouse pointers (always alive between <see cref="CreateUiPainter"/>
+    /// and <see cref="DisposeUi"/> regardless of <see cref="UiMode"/>).
+    /// </summary>
+    internal UiTextureStore? UiTextures { get; private set; }
+
+    /// <summary>
+    /// Overlay and asset resolver retained from <see cref="CreateUiPainter"/> so <see cref="UiPainter"/> can be created lazily on toggle to
+    /// <see cref="UiMode.Faithful"/>.
+    /// </summary>
+    DebugOverlay? _uiOverlay;
+    Func<string, string?>? _uiResolve;
     /// <summary>
     /// The settings panel is open: the world pauses (<see cref="UpdateMenuPause"/>).
     /// </summary>
@@ -262,7 +276,7 @@ sealed partial class PlayerInterface
     /// painter is made.
     /// </summary>
     Vector2 MeasureCaption(string font, string text, float scale) =>
-        UiPainter?.MeasureText(font, text, Height, 0, TitleOpen ? 0 : StandardPixels, scale) is { } size
+        MeasureUiText(font, text, 0, TitleOpen ? 0 : StandardPixels, scale) is { } size
             ? new(size.Width, size.Height)
             : Vector2.Zero;
 
@@ -279,29 +293,125 @@ sealed partial class PlayerInterface
         id == "hud" ? (FaithfulHud, BindUi()) : (FaithfulScreens.Layout(id), ScreenRouter.BindFaithfulScreen(id));
 
     /// <summary>
-    /// Makes the painter on <paramref name="overlay"/> and reads the screens' pictures ahead.
+    /// Whether text measurement is available (via <see cref="HudComposer"/> in Meitou mode or <see cref="UiPainter"/> in Faithful mode).
+    /// </summary>
+    internal bool CanMeasureUiText => NativeMeitouHud || UiPainter is not null;
+
+    /// <summary>
+    /// Measures <paramref name="text"/> in <paramref name="fontName"/> using <see cref="HudComposer"/> in Meitou mode or
+    /// <see cref="UiPainter"/> in Faithful mode.
+    /// </summary>
+    internal UiPainter.TextSize? MeasureUiText(string fontName, string text, float wrapWidth, float minimumTextPixels, float? textScale = null)
+    {
+        if (NativeMeitouHud)
+            return HudComposer!.MeasureText(UiResources, fontName, text, Height, wrapWidth, minimumTextPixels, _interfaceScale, _fontSize, textScale);
+        return UiPainter?.MeasureText(fontName, text, Height, wrapWidth, minimumTextPixels, textScale);
+    }
+
+    /// <summary>
+    /// Measures <paramref name="text"/> at explicit pixel size <paramref name="pixels"/> using <see cref="HudComposer"/> in Meitou mode or
+    /// <see cref="UiPainter"/> in Faithful mode.
+    /// </summary>
+    internal UiPainter.TextSize? MeasureUiPixelText(string text, float wrapWidth, int pixels, float resourceScale)
+    {
+        if (NativeMeitouHud)
+            return HudComposer!.MeasurePixelText(text, wrapWidth, pixels, _fontSize);
+        return UiPainter?.MeasurePixelText(text, wrapWidth, pixels, resourceScale);
+    }
+
+    /// <summary>
+    /// Measures the wrapped height of <paramref name="control"/>'s caption using <see cref="HudComposer"/> in Meitou mode or
+    /// <see cref="UiPainter"/> in Faithful mode.
+    /// </summary>
+    internal float UiTextHeight(UiControl control, float minimumTextPixels)
+    {
+        if (NativeMeitouHud)
+            return HudComposer!.TextHeight(UiResources, control, Height, minimumTextPixels, _interfaceScale, _fontSize);
+        return UiPainter?.TextHeight(control, Height, minimumTextPixels) ?? 0f;
+    }
+
+    /// <summary>
+    /// Measures <paramref name="control"/>'s text region and caption widths using <see cref="HudComposer"/> in Meitou mode or
+    /// <see cref="UiPainter"/> in Faithful mode.
+    /// </summary>
+    internal (float Region, float Text, bool Stretched)? UiTextWidths(UiControl control, float minimumTextPixels)
+    {
+        if (NativeMeitouHud)
+            return HudComposer!.TextWidths(UiResources, control, Height, minimumTextPixels, _interfaceScale, _fontSize);
+        return UiPainter?.TextWidths(control, Height, minimumTextPixels);
+    }
+
+    /// <summary>
+    /// Wraps <paramref name="text"/> to <paramref name="maxWidth"/> and returns the wrapped lines and bounding size using
+    /// <see cref="HudComposer"/> in Meitou mode or <see cref="UiPainter"/> in Faithful mode.
+    /// </summary>
+    internal (IReadOnlyList<string> Lines, UiPainter.TextSize Size)? WrapUiCaption(string fontName, string text, float scale,
+        float maxWidth, float minimumTextPixels)
+    {
+        if (NativeMeitouHud)
+            return HudComposer!.WrapCaption(UiResources, fontName, text, scale, maxWidth, minimumTextPixels, Height, _interfaceScale, _fontSize);
+        return UiPainter?.WrapCaption(fontName, text, scale, maxWidth, minimumTextPixels);
+    }
+
+    /// <summary>
+    /// Creates the shared <see cref="UiTextureStore"/> and native <see cref="HudComposer"/> on <paramref name="overlay"/>; creates
+    /// <see cref="UiPainter"/> immediately only when starting in <see cref="UiMode.Faithful"/> (otherwise lazily on toggle).
     /// </summary>
     public void CreateUiPainter(DebugOverlay overlay, Func<string, string?> resolve)
     {
-        UiPainter = new(overlay, UiResources, resolve) { Mode = UiMode, FontSizeSetting = _fontSize, InterfaceScale = _interfaceScale };
+        _uiOverlay = overlay;
+        _uiResolve = resolve;
+        UiPainter?.Dispose();
+        UiPainter = null;
+        UiTextures?.Dispose();
+        UiTextures = new UiTextureStore(overlay, UiResources, resolve);
         HudComposer?.Dispose();
         HudComposer = new(overlay.Gpu, UiResources, resolve, UiAtlas());
         CharacterEditor.FindAsset = resolve;
 
+        if (UiMode == UiMode.Faithful) EnsureFaithfulPainter();
+    }
+
+    /// <summary>
+    /// Creates <see cref="UiPainter"/> on demand when entering <see cref="UiMode.Faithful"/> and prefetches Faithful screen textures.
+    /// </summary>
+    void EnsureFaithfulPainter()
+    {
+        if (UiPainter is not null || _uiOverlay is null || _uiResolve is null || UiTextures is null) return;
+
+        UiPainter = new(_uiOverlay, UiResources, _uiResolve, UiTextures)
+        {
+            Mode = UiMode,
+            FontSizeSetting = _fontSize,
+            InterfaceScale = _interfaceScale,
+        };
+
         // The screens' pictures are read ahead (the overview's map is 43 MB), so that opening a screen only uploads them.
-        UiPainter.Prefetch(FaithfulScreenFiles.SelectMany(s => FaithfulScreens.Layout(s.Id).Widgets).Concat(FaithfulHud.Widgets)
+        UiTextures.Prefetch(FaithfulScreenFiles.SelectMany(s => FaithfulScreens.Layout(s.Id).Widgets).Concat(FaithfulHud.Widgets)
             .Select(w => w.Properties.GetValueOrDefault("ImageTexture")).OfType<string>());
     }
 
     /// <summary>
-    /// Frees the painter and removes the interface's UI extension and the extensions' text sources.
+    /// Disposes <see cref="UiPainter"/> and its Faithful font atlases when leaving <see cref="UiMode.Faithful"/>.
     /// </summary>
-    public void DisposeUi()
+    void ReleaseFaithfulPainter()
     {
         UiPainter?.Dispose();
         UiPainter = null;
+    }
+
+    /// <summary>
+    /// Frees the painter, texture store, composer, and removes the interface's UI extension and the extensions' text sources.
+    /// </summary>
+    public void DisposeUi()
+    {
+        ReleaseFaithfulPainter();
         HudComposer?.Dispose();
         HudComposer = null;
+        UiTextures?.Dispose();
+        UiTextures = null;
+        _uiOverlay = null;
+        _uiResolve = null;
         _uiRegistration?.Dispose();
         _uiRegistration = null;
         ShownText.Remove(_uiHost);
@@ -699,6 +809,8 @@ sealed partial class PlayerInterface
     public void SetUiMode(UiMode mode)
     {
         UiMode = mode;
+        if (mode == UiMode.Faithful) EnsureFaithfulPainter();
+        else ReleaseFaithfulPainter();
         if (UiPainter is not null) UiPainter.Mode = mode;
         _dragFrom = null;
         Dragging = false;
@@ -1631,7 +1743,7 @@ sealed partial class PlayerInterface
             overlay.Flush(width, height, null, pass);
             pass?.Flush();
 
-            HudComposer!.BeginGameFrame(width, height);
+            HudComposer!.BeginGameFrame(width, height, UiTextures);
             if (_underHudLayer.Count > 0)
             {
                 HudComposer.DrawControlSlice(this, null, width, height, _underHudLayer, Mouse, SpeedButtonAction,

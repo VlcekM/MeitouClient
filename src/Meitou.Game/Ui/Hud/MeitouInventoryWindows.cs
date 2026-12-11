@@ -103,7 +103,7 @@ internal sealed class MeitouInventoryWindows
         // Track drawn parchment card bounds (such as datapanel summary / money box) so text inside them uses crisp dark ink.
         var paperRects = new List<UiRect>(4);
         var progressBars = CollectProgressBars(controls);
-        var painter = player.UiPainter;
+        var textures = player.UiTextures;
         bool mouseDown = canvas.Input.LeftDown;
 
         for (int i = 0; i < controls.Count; i++)
@@ -138,7 +138,7 @@ internal sealed class MeitouInventoryWindows
             }
             else if (IsItemIcon(c))
             {
-                DrawItemIcon(canvas, painter, c);
+                DrawItemIcon(canvas, textures, c);
             }
             else if (c.Name.EndsWith("-charge-track", StringComparison.Ordinal))
             {
@@ -354,10 +354,10 @@ internal sealed class MeitouInventoryWindows
     /// <summary>
     /// Draws a single item icon (supporting file icons, 3D rendered icons with <c>ImageFlipV</c>, and 90-degree rotated grid items).
     /// </summary>
-    static void DrawItemIcon(KitCanvas canvas, Rendering.Ui.UiPainter? painter, UiControl c)
+    static void DrawItemIcon(KitCanvas canvas, Rendering.Ui.UiTextureStore? textures, UiControl c)
     {
-        if (painter is null || !c.Properties.TryGetValue("ImageTexture", out string? texName)) return;
-        if (painter.TryGetTextureSampled(texName) is not { } tex) return;
+        if (textures is null || !c.Properties.TryGetValue("ImageTexture", out string? texName)) return;
+        if (textures.TryGetTextureSampled(texName) is not { } tex) return;
 
         bool flipV = string.Equals(c.Properties.GetValueOrDefault("ImageFlipV"), "true", StringComparison.OrdinalIgnoreCase);
         float angle = c.Properties.TryGetValue("ImageAngle", out string? rawAngle)

@@ -2190,11 +2190,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     public void Draw(int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
-        if (!Visible || Player.SettingsPainter is not { } painter) return;
+        if (!Visible || Player.UiTextures is not { } textures) return;
 
         SyncHudVisibility();
         Motion.AdvanceMotion();
-        Art.Ensure(painter, Canvas.Meitou, Player.UiAtlas);
+        Art.Ensure(textures, Canvas.Meitou, Player.UiAtlas);
         PlaceWindow(width, height);
         Controls.Clear();
         Hits.Clear();
@@ -2205,7 +2205,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             Window.DrawMinimized();
             Motion.Opacity(0, open * Window.Opacity);
-            PaintMenuControls(painter, width, height, pass);
+            PaintMenuControls(textures, width, height, pass);
             return;
         }
 
@@ -2222,24 +2222,24 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         Motion.Opacity(0, open);
         Motion.Opacity(windowStart, Window.Opacity);
-        PaintMenuControls(painter, width, height, pass);
+        PaintMenuControls(textures, width, height, pass);
     }
 
     /// <summary>
     /// Submits <see cref="Controls"/> through <see cref="Ui.Hud.HudComposer"/> (<see cref="Rendering.Ui.MeitouUiRenderer"/>) in Meitou UI mode, or
     /// <see cref="Rendering.Ui.UiPainter"/> in Faithful mode.
     /// </summary>
-    void PaintMenuControls(Rendering.Ui.UiPainter painter, int width, int height, DebugOverlay.OverlayPass? pass)
+    void PaintMenuControls(Rendering.Ui.UiTextureStore textures, int width, int height, DebugOverlay.OverlayPass? pass)
     {
         if (Player.NativeMeitouHud)
         {
             pass?.Flush();
-            Player.HudComposer!.DrawControlSlice(Player, painter.Target, width, height, Controls, Pointer, null, 0f,
+            Player.HudComposer!.DrawControlSlice(Player, textures.Target, width, height, Controls, Pointer, null, 0f,
                 beginFrame: true, resetEditBoxes: true);
         }
         else
         {
-            painter.Draw(Controls, width, height, Pointer, null, pass: pass);
+            Player.SettingsPainter?.Draw(Controls, width, height, Pointer, null, pass: pass);
         }
     }
 

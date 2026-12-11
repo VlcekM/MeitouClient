@@ -214,7 +214,7 @@ internal static class MeitouPanelHelpers
     /// </summary>
     public static bool TryDrawUnlockIcon(KitCanvas canvas, PlayerInterface player, ResearchUnlockPreview unlock, UiRect box, float radius = 0f)
     {
-        if (string.IsNullOrEmpty(unlock.RecordId) || player.UiPainter is not { } painter) return false;
+        if (string.IsNullOrEmpty(unlock.RecordId) || player.UiTextures is not { } textures) return false;
 
         string? file;
         string? rendered;
@@ -232,7 +232,7 @@ internal static class MeitouPanelHelpers
             rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
         }
 
-        if (painter.TryGetIconSampled(file, rendered) is not { } tex) return false;
+        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
 
         var fit = FitAspect(box, tex.Width, tex.Height);
         canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);

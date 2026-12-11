@@ -37,19 +37,19 @@ sealed class SettingsMenuArt
     /// <summary>
     /// Bakes the Meitou surfaces (the buttons, paper and window) from the UI atlas once; nothing in the Faithful mode.
     /// </summary>
-    public void Ensure(UiPainter painter, bool meitou, Func<RgbaImage?> uiAtlas)
+    public void Ensure(UiTextureStore textures, bool meitou, Func<RgbaImage?> uiAtlas)
     {
-        if (!meitou || painter.HasTexture(SurfacePrefix + "button")) return;
+        if (!meitou || textures.HasTexture(SurfacePrefix + "button")) return;
 
         var atlas = uiAtlas() ?? throw new FileNotFoundException("Kenshi_UI.png not found or unreadable.");
-        painter.SetImage(SurfacePrefix + "button", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.76f, cornerRadius: 0), srgb: false);
-        painter.SetImage(SurfacePrefix + "button-hover", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.92f, cornerRadius: 0), srgb: false);
-        painter.SetImage(SurfacePrefix + "button-selected", MenuArt.Plate(atlas, new(741, 766, 118, 45), 160, 40, 1, 0.88f, cornerRadius: 0), srgb: false);
-        painter.SetImage(SurfacePrefix + "paper", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1, cornerRadius: 4), srgb: false);
-        painter.SetImage(SurfacePrefix + "paper-hover", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1.1f, cornerRadius: 4), srgb: false);
+        textures.SetImage(SurfacePrefix + "button", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.76f, cornerRadius: 0), srgb: false);
+        textures.SetImage(SurfacePrefix + "button-hover", MenuArt.Plate(atlas, new(612, 766, 118, 45), 160, 40, 1, 0.92f, cornerRadius: 0), srgb: false);
+        textures.SetImage(SurfacePrefix + "button-selected", MenuArt.Plate(atlas, new(741, 766, 118, 45), 160, 40, 1, 0.88f, cornerRadius: 0), srgb: false);
+        textures.SetImage(SurfacePrefix + "paper", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1, cornerRadius: 4), srgb: false);
+        textures.SetImage(SurfacePrefix + "paper-hover", MenuArt.Card(atlas, MenuArt.PaperCrop, 160, 40, 1, 0, 1.1f, cornerRadius: 4), srgb: false);
 
         // A fifth of the 1120x720 window, same aspect, so the stretched rust keeps its proportions.
-        painter.SetImage(
+        textures.SetImage(
             SurfacePrefix + "window",
             MenuArt.WindowSurface(atlas, (int)(224 * WindowDensity), (int)(144 * WindowDensity), WindowDensity),
             srgb: false);
@@ -58,15 +58,15 @@ sealed class SettingsMenuArt
     /// <summary>
     /// Uploads the luckyren Mode picture once (nothing when the resource is missing).
     /// </summary>
-    public void EnsureLuckyrenImage(UiPainter painter)
+    public void EnsureLuckyrenImage(UiTextureStore textures)
     {
-        if (painter.HasTexture(LuckyrenImage)) return;
+        if (textures.HasTexture(LuckyrenImage)) return;
 
         using var stream = typeof(SettingsMenuArt).Assembly.GetManifestResourceStream("luckyren-mode.png");
         if (stream is null) return;
 
         using var bytes = new MemoryStream();
         stream.CopyTo(bytes);
-        painter.SetImage(LuckyrenImage, TextureLoader.LoadImage(bytes.ToArray()));
+        textures.SetImage(LuckyrenImage, TextureLoader.LoadImage(bytes.ToArray()));
     }
 }

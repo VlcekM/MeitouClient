@@ -72,18 +72,18 @@ static class PhotoIcons
     /// <summary>
     /// Makes and uploads every icon texture not on the GPU yet.
     /// </summary>
-    public static void Ensure(UiPainter painter)
+    public static void Ensure(UiTextureStore textures)
     {
         foreach (var kind in Enum.GetValues<Kind>())
         {
             foreach (int size in Sizes)
             {
                 string body = $"photo-icon:{kind}:body:{size}";
-                if (painter.HasTexture(body)) continue;
+                if (textures.HasTexture(body)) continue;
 
                 var (bodyImage, glowImage) = Bake(kind, size);
-                painter.SetImage(body, bodyImage, srgb: false);
-                painter.SetImage($"photo-icon:{kind}:glow:{size}", glowImage, srgb: false);
+                textures.SetImage(body, bodyImage, srgb: false);
+                textures.SetImage($"photo-icon:{kind}:glow:{size}", glowImage, srgb: false);
             }
         }
     }

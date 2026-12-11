@@ -43,7 +43,7 @@ sealed class SpeechBubbles(PlayerInterface player)
     {
         if (Hidden) return;
         var speech = player.Session.CurrentSnapshot.Speech;
-        if (speech.Count == 0 || player.UiPainter is not { } painter) return;
+        if (speech.Count == 0 || !player.CanMeasureUiText) return;
 
         float scale = player.UiScale;
         var shown = new List<(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel)>();
@@ -56,7 +56,7 @@ sealed class SpeechBubbles(PlayerInterface player)
             float alpha = Math.Clamp((2500 - distance) / 1500f, 0, 1);
             if (alpha <= 0 || player.Project(head) is not { } at) continue;
 
-            var text = SpeechText(painter, bubble);
+            var text = SpeechText(bubble);
             float w = (text.Width + 4) / 0.855556f, h = MathF.Max(text.Height / 0.75f, player.Height * 0.0222222f);
             var panel = new UiRect(at.X - w / 2, at.Y - 4 * scale - h, w, h);
             shown.Add((bubble, text, alpha, bubble.Interrupting ? OnScreen(panel) : panel));
@@ -157,19 +157,19 @@ sealed class SpeechBubbles(PlayerInterface player)
     /// <paramref name="bubble"/>'s text wrapped to the layout's widest box and measured in the font it is drawn with, so its advances are the drawn
     /// ones (CJK included, which breaks between characters as it has no spaces).
     /// </summary>
-    FittedSpeech SpeechText(UiPainter painter, SpeechBubble bubble)
+    FittedSpeech SpeechText(SpeechBubble bubble)
     {
         float minimumPixels = player.TitleOpen ? 0 : player.StandardPixels;
-        if (_fittedFor != (player.Width, player.Height, painter.Mode, minimumPixels) || _fittedSpeech.Count > 64)
+        if (_fittedFor != (player.Width, player.Height, player.UiMode, minimumPixels) || _fittedSpeech.Count > 64)
         {
             _fittedSpeech.Clear();
-            _fittedFor = (player.Width, player.Height, painter.Mode, minimumPixels);
+            _fittedFor = (player.Width, player.Height, player.UiMode, minimumPixels);
         }
 
         if (_fittedSpeech.TryGetValue((bubble.Text, bubble.Large), out var fitted)) return fitted;
 
         float maxWidth = player.Width * 0.234375f * 0.855556f - 4;
-        var (lines, size) = painter.WrapCaption(SpeechFont(bubble), bubble.Text, 1, maxWidth, minimumPixels);
+        var (lines, size) = player.WrapUiCaption(SpeechFont(bubble), bubble.Text, 1, maxWidth, minimumPixels)!.Value;
         fitted = new(string.Join('\n', lines), size.Width, size.Height);
         _fittedSpeech[(bubble.Text, bubble.Large)] = fitted;
         return fitted;

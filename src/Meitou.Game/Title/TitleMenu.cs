@@ -415,34 +415,34 @@ sealed class TitleMenu(PlayerInterface player)
     /// </summary>
     bool MenuArtReady()
     {
-        if (player.UiPainter is not { } painter) return false;
+        if (player.UiTextures is not { } textures) return false;
 
         float s = MenuScale;
-        if (_menuArtScale == s && painter.HasTexture(MenuPlateHover)) return true;
+        if (_menuArtScale == s && textures.HasTexture(MenuPlateHover)) return true;
         if (player.UiAtlas() is not { } uiAtlas) return false;
 
         int W(float v) => Math.Max(1, (int)MathF.Round(v * s));
 
         var paper = MenuArt.PaperCrop;
         int cardW = W(MenuWidth + MenuPanelPad * 2), cardH = W(MenuCardHeight);
-        painter.SetImage(MenuCard, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1, cornerRadius: 4, shadowSpread: 6, wearWidth: 5), srgb: false);
-        painter.SetImage(MenuCardHover, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1.1f, cornerRadius: 4, shadowSpread: 6, wearWidth: 5), srgb: false);
+        textures.SetImage(MenuCard, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1, cornerRadius: 4, shadowSpread: 6, wearWidth: 5), srgb: false);
+        textures.SetImage(MenuCardHover, MenuArt.Card(uiAtlas, paper, cardW, cardH, s, MenuShadow * s, 1.1f, cornerRadius: 4, shadowSpread: 6, wearWidth: 5), srgb: false);
         if (Rendering.Ui.MeitouAtlas.BuildKatanaTexture(uiAtlas, player.UiResources) is { } katanaCrop)
         {
-            painter.SetImage(MenuKatana, katanaCrop, srgb: false);
+            textures.SetImage(MenuKatana, katanaCrop, srgb: false);
             _katanaAspect = katanaCrop.Width / (float)Math.Max(katanaCrop.Height, 1);
         }
 
         // Unified dark rust backing plate (matching SettingsMenuArt.WindowSurface).
         float d = Settings.SettingsMenuArt.WindowDensity;
-        painter.SetImage(MenuPanel, MenuArt.WindowSurface(uiAtlas, (int)(224 * d), (int)(144 * d), d), srgb: false);
+        textures.SetImage(MenuPanel, MenuArt.WindowSurface(uiAtlas, (int)(224 * d), (int)(144 * d), d), srgb: false);
 
         // Button1Skin: crisp forged square-cornered plates (matching SettingsCanvas.Button).
         var plateSkin = new UiRect(612, 766, 118, 45);
-        painter.SetImage(MenuPlate, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.76f, cornerRadius: 0), srgb: false);
-        painter.SetImage(MenuPlateHover, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.92f, cornerRadius: 0), srgb: false);
-        painter.SetImage(MenuKey, MenuArt.Chip(W(44), W(16), 2 * s, Hex(18, 12, 10, 0.85f), Hex(217, 206, 184, 0.35f)), srgb: false);
-        painter.SetImage(MenuVignette, MenuArt.Vignette(256, 160), srgb: false);
+        textures.SetImage(MenuPlate, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.76f, cornerRadius: 0), srgb: false);
+        textures.SetImage(MenuPlateHover, MenuArt.Plate(uiAtlas, plateSkin, W(MenuWidth), W(MenuButton), s, 0.92f, cornerRadius: 0), srgb: false);
+        textures.SetImage(MenuKey, MenuArt.Chip(W(44), W(16), 2 * s, Hex(18, 12, 10, 0.85f), Hex(217, 206, 184, 0.35f)), srgb: false);
+        textures.SetImage(MenuVignette, MenuArt.Vignette(256, 160), srgb: false);
         _menuArtScale = s;
         return true;
     }
@@ -450,15 +450,15 @@ sealed class TitleMenu(PlayerInterface player)
     #region Title logo
 
     /// <summary>
-    /// Whether the wordmark can be drawn; the first ask makes it and hands it to the painter.
+    /// Whether the wordmark can be drawn; the first ask makes it and hands it to the texture store.
     /// </summary>
     internal bool TitleLogoReady()
     {
-        if (player.UiPainter is not { } painter || TitleLogoSource is not { } source) return false;
-        if (painter.HasTexture(TitleLogoTexture)) return true;
+        if (player.UiTextures is not { } textures || TitleLogoSource is not { } source) return false;
+        if (textures.HasTexture(TitleLogoTexture)) return true;
         _titleLogo ??= new(source);
         if (_titleLogo.Value is not { } image) return false;
-        painter.SetImage(TitleLogoTexture, image);
+        textures.SetImage(TitleLogoTexture, image);
         return true;
     }
 
@@ -467,7 +467,7 @@ sealed class TitleMenu(PlayerInterface player)
     /// </summary>
     internal void ReleaseTitleLogo()
     {
-        if (player.UiPainter is { } painter && painter.HasTexture(TitleLogoTexture)) painter.Forget(TitleLogoTexture);
+        if (player.UiTextures is { } textures && textures.HasTexture(TitleLogoTexture)) textures.Forget(TitleLogoTexture);
     }
 
     #endregion

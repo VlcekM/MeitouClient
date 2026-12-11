@@ -2065,16 +2065,16 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     Dictionary<string, string>? BuildingImage(BuildingBuildData? building)
     {
-        if (building is null || Services is not { } host || player.UiPainter is not { } painter) return null;
+        if (building is null || Services is not { } host || player.UiTextures is not { } textures) return null;
         if (host.IconFile(building.Id) is { } file)
         {
-            return painter.IconReady(file)
+            return textures.IconReady(file)
                 ? new() { ["ImageTexture"] = Rendering.Ui.UiPainter.IconTexture(file), ["Caption"] = "" }
                 : null;
         }
 
         string rendered = Rendering.Ui.UiPainter.RenderedBuildingIconTexture(building.Id);
-        return painter.RenderedIconReady(rendered)
+        return textures.RenderedIconReady(rendered)
             ? new() { ["ImageTexture"] = rendered, ["ImageFlipV"] = "true", ["Caption"] = "" }
             : null;
     }
@@ -2859,7 +2859,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void AddBuildReadout(List<UiControl> controls)
     {
-        if (!Active || Services is not { } host || Ghost is not { } g || player.UiPainter is not { } painter) return;
+        if (!Active || Services is not { } host || Ghost is not { } g || !player.CanMeasureUiText) return;
         if (host.Placement.Readout(g.Building.Id, g.Position) is not { } readout) return;
 
         // The original's label is the resource's name and a colon (FUN_140a0c300's names), the value int(v x 100) and "%", coloured (1 - v, v, 0).
@@ -2893,10 +2893,10 @@ sealed class BuildMode(PlayerInterface player)
         if (GhostTop(host, g.Building.Id, g.Position, g.Rotation) is not { } top) return;
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
         var width = UiTooltips.Arrange(lines, TooltipKind.Floating, player.Width, player.Height, top, null,
-            (text, wrap) => painter.MeasureText(TooltipRuntime.TooltipFont, text, player.Height, wrap, minimum) is var s
+            (text, wrap) => player.MeasureUiText(TooltipRuntime.TooltipFont, text, wrap, minimum) is { } s
                 ? new(s.Width, s.Height) : default, player.InterfaceScale).Panel.Width;
         var anchor = top with { X = top.X + width / 2 };
-        player.TooltipRuntime.PlaceTooltip(controls, painter, lines, TooltipKind.Floating, null, "build-readout", anchor, colours);
+        player.TooltipRuntime.PlaceTooltip(controls, lines, TooltipKind.Floating, null, "build-readout", anchor, colours);
     }
 
     /// <summary>

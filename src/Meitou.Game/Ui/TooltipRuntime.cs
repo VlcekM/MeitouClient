@@ -104,7 +104,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     internal void AddHoverLabel(List<UiControl> controls)
     {
         if (player.InventoryWindows.Held is not null || player.OrdersPanel.JobDrag is not null || player.Dragging
-            || player.UiPainter is not { } painter)
+            || !player.CanMeasureUiText)
         {
             HideTooltip();
             return;
@@ -118,7 +118,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 if (nativeLines.Count > 0)
                 {
                     UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
-                    PlaceTooltip(controls, painter, nativeLines, TooltipKind.Floating, hovered,
+                    PlaceTooltip(controls, nativeLines, TooltipKind.Floating, hovered,
                         avoidRects: NativeTooltipObstacles(controls, hud));
                     return;
                 }
@@ -164,7 +164,7 @@ sealed class TooltipRuntime(PlayerInterface player)
             panel = owner.Bounds;
         }
 
-        PlaceTooltip(controls, painter, lines, kind, panel);
+        PlaceTooltip(controls, lines, kind, panel);
     }
 
     /// <summary>
@@ -326,14 +326,16 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Lays the tooltip out with the painter's measuring and adds its panel and text to <paramref name="controls"/>.
     /// </summary>
-    internal void PlaceTooltip(List<UiControl> controls, UiPainter painter, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
+    internal void PlaceTooltip(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
         string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null, IReadOnlyList<UiRect>? avoidRects = null)
     {
+        if (!player.CanMeasureUiText) return;
+
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
 
         Vector2 Measure(string text, float wrap)
         {
-            var size = painter.MeasureText(TooltipFont, text, player.Height, wrap, minimum);
+            var size = player.MeasureUiText(TooltipFont, text, wrap, minimum)!.Value;
             return new(size.Width, size.Height);
         }
 
@@ -344,14 +346,14 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (Loc.Translating)
             lines = [.. lines.Select(l => l with { Key = l.Key.StartsWith('-') ? "-" + TipTr(l.Key[1..]) : TipTr(l.Key), Value = TipTr(l.Value) })];
 
-        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady(painter);
+        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady();
         var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
             compact: meitou, avoidRects: avoidRects);
         var panel = layout.Panel;
         float scale = player.UiScale;
 
         AddTooltipPanel(controls, kind, meitou, panel, prefix, scale);
-        AddTooltipRows(controls, painter, lines, layout, prefix, meitou, minimum, valueColours);
+        AddTooltipRows(controls, lines, layout, prefix, meitou, minimum, valueColours);
     }
 
     /// <summary>
@@ -396,7 +398,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Each row's key (left), value (right, left of the suffix; <paramref name="valueColours"/> overrides its colour per row) and suffix (right).
     /// </summary>
-    void AddTooltipRows(List<UiControl> controls, UiPainter painter, IReadOnlyList<TooltipLine> lines, TooltipLayout layout, string prefix,
+    void AddTooltipRows(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipLayout layout, string prefix,
         bool meitou, float minimum, IReadOnlyList<string?>? valueColours)
     {
         for (int i = 0; i < lines.Count; i++)
@@ -405,7 +407,7 @@ sealed class TooltipRuntime(PlayerInterface player)
             var area = layout.Rows[i].Area;
 
             AddTipText(controls, prefix, "key", i, area, line.Key, "Left Top", line.KeyTone, meitou, line.KeyColour);
-            float suffixWidth = line.Suffix.Length > 0 ? painter.MeasureText(TooltipFont, line.Suffix, player.Height, 0, minimum).Width : 0;
+            float suffixWidth = line.Suffix.Length > 0 ? player.MeasureUiText(TooltipFont, line.Suffix, 0, minimum)?.Width ?? 0f : 0f;
             AddTipText(controls, prefix, "value", i, area with { Width = Math.Max(0, area.Width - suffixWidth) }, line.Value, "Right Top",
                 line.ValueTone, meitou, valueColours is not null && i < valueColours.Count ? valueColours[i] ?? line.ValueColour : line.ValueColour);
             AddTipText(controls, prefix, "suffix", i, area, line.Suffix, "Right Top", line.SuffixTone, meitou);
@@ -524,12 +526,13 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Bakes the Meitou tooltip plate once (rust under the kit's tint, rounded, with its drop shadow; drawn nine-sliced).
     /// </summary>
-    bool TooltipPlateReady(UiPainter painter)
+    bool TooltipPlateReady()
     {
-        if (painter.HasTexture(TipPlate)) return true;
+        if (player.UiTextures is not { } textures) return false;
+        if (textures.HasTexture(TipPlate)) return true;
         if (player.UiAtlas() is not { } uiAtlas) return false;
 
-        painter.SetImage(TipPlate, MenuArt.TooltipSurface(uiAtlas, 96, 96, 1), srgb: false);
+        textures.SetImage(TipPlate, MenuArt.TooltipSurface(uiAtlas, 96, 96, 1), srgb: false);
         return true;
     }
 

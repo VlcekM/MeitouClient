@@ -351,8 +351,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
         var key = (text, (int)width, (int)MathF.Round(size * 10), textViewportHeight: TextViewportHeight,
             (int)MathF.Round(menu.Scale * 1000), Loc.Language.Code);
         if (_textHeights.TryGetValue(key, out float cached)) return cached;
-        if (menu.Player.SettingsPainter is not { } painter) return size * 1.25f;
-        var pixels = painter.MeasurePixelText(text, MathF.Round(width * menu.Scale), Math.Clamp(px, 8, 96), FontTextScale(size));
+        if (!menu.Player.CanMeasureUiText) return size * 1.25f;
+        var pixels = menu.Player.MeasureUiPixelText(text, MathF.Round(width * menu.Scale), Math.Clamp(px, 8, 96), FontTextScale(size))!.Value;
         float measured = pixels.Height / menu.Scale;
         _textHeights[key] = measured;
         return measured;
@@ -367,8 +367,8 @@ sealed class SettingsCanvas(SettingsMenu menu)
         int px = FontPixels(size);
         var key = (text, (int)MathF.Round(size * 10), TextViewportHeight, (int)MathF.Round(menu.Scale * 1000), Loc.Language.Code);
         if (_textWidths.TryGetValue(key, out float cached)) return cached;
-        if (menu.Player.SettingsPainter is not { } painter) return text.Length * size * 0.58f;
-        var pixels = painter.MeasurePixelText(text, 0, Math.Clamp(px, 8, 96), FontTextScale(size));
+        if (!menu.Player.CanMeasureUiText) return text.Length * size * 0.58f;
+        var pixels = menu.Player.MeasureUiPixelText(text, 0, Math.Clamp(px, 8, 96), FontTextScale(size))!.Value;
         float measured = pixels.Width / menu.Scale;
         _textWidths[key] = measured;
         return measured;
@@ -380,7 +380,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
     int TextLines(string text, float width, float size)
     {
         if (text.Length == 0) return 0;
-        if (menu.Player.SettingsPainter is null) return Math.Max(1, (int)MathF.Ceiling(text.Length / Math.Max(1, width / size)));
+        if (!menu.Player.CanMeasureUiText) return Math.Max(1, (int)MathF.Ceiling(text.Length / Math.Max(1, width / size)));
         float wrapped = TextHeight(text, width, size);
         float line = TextHeight("Mg", 0, size);
         return Math.Max(1, (int)MathF.Ceiling(wrapped / Math.Max(1, line)));
@@ -497,10 +497,10 @@ sealed class SettingsCanvas(SettingsMenu menu)
     /// </summary>
     void DrawPicture(SettingsMenu.Entry entry, float y, float row)
     {
-        if (entry.Picture is { } picture && menu.Player.SettingsPainter is { } painter)
+        if (entry.Picture is { } picture && menu.Player.UiTextures is { } textures)
         {
-            menu.Art.EnsureLuckyrenImage(painter);
-            if (painter.HasTexture(picture))
+            menu.Art.EnsureLuckyrenImage(textures);
+            if (textures.HasTexture(picture))
             {
                 float w = Math.Min(PictureWidth, menu.ContentWidth - CardPadX * 2);
                 menu.Controls.Add(new("settings-picture", "ImageBox", C(CardPadX, y + row - 2, w, PictureHeight), "", "", "", true,

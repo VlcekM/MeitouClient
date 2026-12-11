@@ -49,6 +49,16 @@ public sealed partial class UiPainter : IDisposable
     internal GpuTexture? Target => _overlay.Target;
 
     /// <summary>
+    /// Shared texture, icon, opacity-mask, and pointer store used by this painter (and shared with <see cref="Ui.Hud.HudComposer"/>).
+    /// </summary>
+    internal UiTextureStore Textures { get; }
+
+    /// <summary>
+    /// Whether this painter owns <see cref="Textures"/> and should dispose it in <see cref="Dispose"/>.
+    /// </summary>
+    readonly bool _ownsTextures;
+
+    /// <summary>
     /// The MyGUI resources: font resources, skins, templates, images and pointers.
     /// </summary>
     readonly MyGuiResources _resources;
@@ -277,28 +287,6 @@ public sealed partial class UiPainter : IDisposable
     #region Textures
 
     /// <summary>
-    /// The textures loaded from files or images and owned by the painter, by name.
-    /// </summary>
-    readonly Dictionary<string, (GpuTexture Texture, SampledTexture Sampled)> _textures = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Textures the host draws at run time (the squad portraits), shown by an ImageBox's <c>ImageTexture</c> under their name; not owned.
-    /// </summary>
-    readonly Dictionary<string, (GpuTexture Texture, SampledTexture Sampled)> _external = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Which texels of each uploaded texture are fully opaque, by name (<see cref="OpaqueCoverage"/>); textures given on the GPU have none and never
-    /// count.
-    /// </summary>
-    readonly Dictionary<string, OpacityMask> _masks = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The skins' atlases went with <see cref="ReleaseTextures"/>: skin parts are drawn only from loaded atlases, so the next <see cref="Draw"/>
-    /// loads them again.
-    /// </summary>
-    bool _skinsReleased;
-
-    /// <summary>
     /// The fully opaque pieces of the frame being drawn.
     /// </summary>
     readonly List<UiRect> _opaqueRects = new();
@@ -319,11 +307,6 @@ public sealed partial class UiPainter : IDisposable
     int _coverageWidth, _coverageHeight;
 
     /// <summary>
-    /// The DDS files being read by <see cref="Prefetch"/>, by name, until the first draw that shows one.
-    /// </summary>
-    readonly Dictionary<string, Task<DdsFile?>> _stored = new(StringComparer.Ordinal);
-
-    /// <summary>
     /// The share of the viewport (0..1) under fully opaque pieces of the last <see cref="Draw"/>: solid backgrounds and atlas slices whose
     /// texels are all alpha 255, drawn with alpha 1; text and translucent pieces do not count. Overlaps count once. The measure for how
     /// much scene shading a UI depth stamp could skip.
@@ -341,175 +324,32 @@ public sealed partial class UiPainter : IDisposable
     /// <summary>
     /// Makes <paramref name="texture"/> the image an ImageBox shows for <c>ImageTexture</c> <paramref name="name"/> (the caller keeps and frees it).
     /// </summary>
-    public void SetTexture(string name, GpuTexture texture, SampledTexture sampled)
-    {
-        if (_external.TryGetValue(name, out var given) && given.Texture == texture && given.Sampled == sampled) return;
-        _external[name] = (texture, sampled);
-        _textureVersion++;
-    }
+    public void SetTexture(string name, GpuTexture texture, SampledTexture sampled) => Textures.SetTexture(name, texture, sampled);
 
     /// <summary>
-    /// Uploads <paramref name="image"/> (made by the host) as <c>ImageTexture</c> <paramref name="name"/>, between frames; the painter owns the copy.
-    /// <paramref name="srgb"/> false stores the bytes as they are, as the game's atlas textures are (art baked from them then draws in their
-    /// colours).
+    /// Uploads <paramref name="image"/> (made by the host) as <c>ImageTexture</c> <paramref name="name"/>, between frames; the store owns the copy.
     /// </summary>
-    public void SetImage(string name, RgbaImage image, bool srgb = true) => Upload(name, image, srgb);
+    public void SetImage(string name, RgbaImage image, bool srgb = true) => Textures.SetImage(name, image, srgb);
 
     /// <summary>
     /// Frees texture <paramref name="name"/> (after the frames in flight); a later draw that names it loads it again.
     /// </summary>
-    public void Forget(string name)
-    {
-        if (_textures.Remove(name, out var t)) t.Texture.Dispose();
-        _masks.Remove(name);
-        _textureVersion++;
-    }
+    public void Forget(string name) => Textures.Forget(name);
 
     /// <summary>
     /// Frees every texture loaded from files or images (not the fonts, nor those given with <see cref="SetTexture"/>); later draws load them again.
     /// </summary>
-    public void ReleaseTextures()
-    {
-        foreach (var t in _textures.Values) t.Texture.Dispose();
-        _textures.Clear();
-        _masks.Clear();
-        _skinsReleased = true;
-        _textureVersion++;
-    }
-
-    /// <summary>
-    /// Loads every skin's atlas again (after <see cref="ReleaseTextures"/>).
-    /// </summary>
-    void LoadSkinTextures()
-    {
-        var names = _resources.Skins.Values.Select(s => s.Texture).Where(s => s.Length > 0).Distinct();
-        foreach (string name in names) LoadTexture(name);
-
-        _skinsReleased = false;
-    }
+    public void ReleaseTextures() => Textures.ReleaseTextures();
 
     /// <summary>
     /// Whether <c>ImageTexture</c> <paramref name="name"/> is on the GPU.
     /// </summary>
-    public bool HasTexture(string name) => _textures.ContainsKey(name) || _external.ContainsKey(name);
+    public bool HasTexture(string name) => Textures.HasTexture(name);
 
     /// <summary>
-    /// The texture <paramref name="name"/>: one given or loaded already, a rendered icon, a prefetched or S3TC DDS file uploaded as stored, else the
-    /// file decoded and uploaded. Throws when the file is not found.
+    /// Starts reading the S3TC (BC1-BC3) DDS files among the ImageBox textures <paramref name="names"/> on workers.
     /// </summary>
-    (GpuTexture Texture, SampledTexture Sampled) LoadTexture(string name)
-    {
-        if (_external.TryGetValue(name, out var given) || _textures.TryGetValue(name, out given)) return given;
-        bool icon = name.StartsWith(RenderedIconPrefix, StringComparison.Ordinal)
-            || name.StartsWith(RenderedBuildingIconPrefix, StringComparison.Ordinal);
-        if (icon && RenderedIcons?.Invoke(name) is { } rendered) return rendered;
-        string path = _resolve(name) ?? throw new FileNotFoundException($"MyGUI texture not found: {name}");
-        if (_stored.Remove(name, out var reading) && reading.Result is { } dds) return UploadStored(name, dds);
-        if (path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) && ReadStoredTop(path) is { } top) return UploadStored(name, top);
-        return Upload(name, TextureLoader.LoadFile(path, allMips: false).Levels[0]);
-    }
-
-    /// <summary>
-    /// The top level of an S3TC (BC1-BC3) DDS file as stored, read without its mips (the overview's map: 32 MB as BC1, 256 MB as RGBA8), or null for
-    /// any other file (or one the reader cannot take: it is loaded decoded, where its error shows). Like <see cref="Prefetch"/>'s files it gets no
-    /// <see cref="OpacityMask"/>.
-    /// </summary>
-    static DdsFile? ReadStoredTop(string path)
-    {
-        try
-        {
-            using var file = File.OpenHandle(Content.GameFiles.Resolve(path));
-            return StoredS3tc(DdsReader.ReadTopSurface(file));
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// <paramref name="dds"/> when it is one plain 2D S3TC (BC1-BC3) surface, which is uploaded as stored; null otherwise.
-    /// </summary>
-    static DdsFile? StoredS3tc(DdsFile dds) =>
-        dds is { Format: DdsFormat.Bc1 or DdsFormat.Bc2 or DdsFormat.Bc3, IsCubemap: false, IsVolume: false, ImageCount: 1, Width: > 0, Height: > 0 }
-            ? dds
-            : null;
-
-    /// <summary>
-    /// Starts reading the S3TC (BC1-BC3) DDS files among the ImageBox textures <paramref name="names"/> on workers; the first <see cref="Draw"/> that
-    /// shows one uploads its top level as stored, with no CPU decode and no <see cref="OpacityMask"/> (it never counts in <see
-    /// cref="OpaqueCoverage"/>). The overview's map, an 8192 x 8192 BC1 file, decoded to 256 MB of RGBA8 inside the frame that opened the panel:
-    /// about 400 ms (docs/bench.md "Play benchmark").
-    /// </summary>
-    public void Prefetch(IEnumerable<string> names)
-    {
-        foreach (string name in names.Distinct(StringComparer.Ordinal))
-        {
-            if (!name.EndsWith("GUI_Map.dds", StringComparison.OrdinalIgnoreCase)
-                && !_textures.ContainsKey(name) && !_external.ContainsKey(name) && !_stored.ContainsKey(name) && _resolve(name) is { } path
-                && path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
-            {
-                _stored[name] = Task.Run(() => ReadStored(path));
-            }
-        }
-    }
-
-    /// <summary>
-    /// A prefetched file, when it is uploaded as stored (<see cref="StoredS3tc"/>).
-    /// </summary>
-    static DdsFile? ReadStored(string path)
-    {
-        try
-        {
-            return StoredS3tc(DdsReader.ReadFile(path));
-        }
-        catch (Exception)
-        {
-            // a file the reader cannot take is loaded as before, at first use (where its error shows)
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Uploads the top level of <paramref name="dds"/> as stored (BC1, BC2 or BC3) as texture <paramref name="name"/>.
-    /// </summary>
-    (GpuTexture Texture, SampledTexture Sampled) UploadStored(string name, DdsFile dds)
-    {
-        var format = dds.Format switch
-        {
-            DdsFormat.Bc1 => InternalFormat.CompressedRgbaS3TcDxt1Ext,
-            DdsFormat.Bc2 => InternalFormat.CompressedRgbaS3TcDxt3Ext,
-            _ => InternalFormat.CompressedRgbaS3TcDxt5Ext,
-        };
-        using var upload = _overlay.Gpu.Uploads.Begin();
-        var texture = upload.Create(new TextureDesc(format, dds.Width, dds.Height, Name: $"UI {name}"));
-        upload.Write(texture, 0, 0, new PixelRect(0, 0, (uint)dds.Width, (uint)dds.Height), dds.SurfaceData(dds.Surface(0, 0)));
-        _textureVersion++;
-        return _textures[name] = (texture, Sampled(texture));
-    }
-
-    /// <summary>
-    /// Uploads <paramref name="image"/> as texture <paramref name="name"/> (sRGB when <paramref name="srgb"/>), with its opacity mask, replacing the
-    /// one of that name.
-    /// </summary>
-    (GpuTexture Texture, SampledTexture Sampled) Upload(string name, RgbaImage image, bool srgb = false)
-    {
-        // A redrawn image replaces its texture (released once the frames in flight are done).
-        if (_textures.Remove(name, out var old)) old.Texture.Dispose();
-        using var upload = _overlay.Gpu.Uploads.Begin();
-        var desc = new TextureDesc(srgb ? InternalFormat.Srgb8Alpha8 : InternalFormat.Rgba8, image.Width, image.Height, Name: $"UI {name}");
-        var texture = upload.Create(desc);
-        upload.Write(texture, 0, 0, new PixelRect(0, 0, (uint)image.Width, (uint)image.Height), image.Pixels);
-        _masks[name] = new OpacityMask(image);
-        _textureVersion++;
-        return _textures[name] = (texture, Sampled(texture));
-    }
-
-    /// <summary>
-    /// <paramref name="texture"/> with the linear, edge-clamped sampler the UI draws with.
-    /// </summary>
-    SampledTexture Sampled(GpuTexture texture) =>
-        new(_overlay.Gpu.Samplers.Get(SamplerDesc.Clamped(TextureMinFilter.Linear, TextureMagFilter.Linear)), texture.View());
+    public void Prefetch(IEnumerable<string> names) => Textures.Prefetch(names);
 
     #endregion
 
@@ -598,10 +438,28 @@ public sealed partial class UiPainter : IDisposable
     /// Makes the fallback faces from the game's Exo2 and Sentencia files; the textures load at first use.
     /// </summary>
     public UiPainter(DebugOverlay overlay, MyGuiResources resources, Func<string, string?> resolve)
+        : this(overlay, resources, resolve, new UiTextureStore(overlay, resources, resolve), ownsTextures: true)
     {
-        this._overlay = overlay;
-        this._resources = resources;
-        this._resolve = resolve;
+    }
+
+    /// <summary>
+    /// Creates a Faithful-mode painter backed by an existing shared <see cref="UiTextureStore"/> (not disposed by this painter).
+    /// </summary>
+    internal UiPainter(DebugOverlay overlay, MyGuiResources resources, Func<string, string?> resolve, UiTextureStore textures)
+        : this(overlay, resources, resolve, textures, ownsTextures: false)
+    {
+    }
+
+    /// <summary>
+    /// Shared constructor initializing fallback faces and skin textures.
+    /// </summary>
+    UiPainter(DebugOverlay overlay, MyGuiResources resources, Func<string, string?> resolve, UiTextureStore textures, bool ownsTextures)
+    {
+        _overlay = overlay;
+        _resources = resources;
+        _resolve = resolve;
+        Textures = textures;
+        _ownsTextures = ownsTextures;
 
         // Upload before rendering starts. Missing atlas files remain an explicit diagnostic.
         try
@@ -623,7 +481,7 @@ public sealed partial class UiPainter : IDisposable
                 _titleFont = DebugOverlay.FromFont(overlay.Gpu, painted, 144);   // a stamp of Latin capitals, baked large for the title
             }
 
-            LoadSkinTextures();
+            Textures.LoadSkinTextures();
         }
         catch
         {
@@ -640,12 +498,8 @@ public sealed partial class UiPainter : IDisposable
     public void Draw(IReadOnlyList<UiControl> controls, int width, int height, Vector2 mouse, string? active, float minimumTextPixels = 0,
         DebugOverlay.OverlayPass? pass = null)
     {
-        // An icon forgotten while it decoded (ForgetIcon) is not uploaded.
-        for (int uploads = 0; uploads < IconUploadsPerFrame && _decodedIcons.TryDequeue(out var icon); uploads++)
-        {
-            if (_requestedIcons.Contains(icon.Name)) Upload(icon.Name, icon.Image);
-        }
-        if (_skinsReleased) LoadSkinTextures();
+        Textures.PumpDecodedIcons();
+        if (Textures.SkinsReleased) Textures.LoadSkinTextures();
 
         bool owns = pass is null;
         pass ??= (_overlayPass ??= new DebugOverlay.OverlayPass(_overlay.Gpu, width, height)).Reset(width, height);
@@ -773,14 +627,14 @@ public sealed partial class UiPainter : IDisposable
     bool IsVolatileIcon(string texture) =>
         texture.StartsWith(RenderedIconPrefix, StringComparison.Ordinal)
         || texture.StartsWith(RenderedBuildingIconPrefix, StringComparison.Ordinal)
-        || texture.StartsWith(IconPrefix, StringComparison.Ordinal) && !_textures.ContainsKey(texture);
+        || texture.StartsWith(UiTextureStore.IconPrefix, StringComparison.Ordinal) && !Textures.HasOwnedTexture(texture);
 
     /// <summary>
     /// Whether an ImageBox's texture can be drawn now: a file icon only once loaded, a rendered icon once the host has made it (this asks for
     /// either).
     /// </summary>
     bool IsImageReady(string texture) =>
-        (!texture.StartsWith(IconPrefix, StringComparison.Ordinal) || IconReady(texture[IconPrefix.Length..]))
+        (!texture.StartsWith(UiTextureStore.IconPrefix, StringComparison.Ordinal) || IconReady(texture[UiTextureStore.IconPrefix.Length..]))
         && (!texture.StartsWith(RenderedIconPrefix, StringComparison.Ordinal) || RenderedIconReady(texture));
 
     /// <summary>
@@ -789,7 +643,7 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void DrawImageBox(UiControl c, MyGuiImage image, UiRect b, UiRect clip, int width, int height, DebugOverlay.OverlayPass pass)
     {
-        var loaded = LoadTexture(image.Texture);
+        var loaded = Textures.LoadTexture(image.Texture);
         float textureWidth = loaded.Texture.Desc.Width, textureHeight = loaded.Texture.Desc.Height;
         var source = image.Source.Width > 0 && image.Source.Height > 0 ? image.Source : UvSource(c, textureWidth, textureHeight);
 
@@ -818,7 +672,7 @@ public sealed partial class UiPainter : IDisposable
         else
             _overlay.Image(loaded.Sampled, destination, uv, tint);
 
-        if (angle == 0 && tint.W >= 1 && _masks.TryGetValue(image.Texture, out var imageMask))
+        if (angle == 0 && tint.W >= 1 && Textures.TryGetMask(image.Texture, out var imageMask))
             AddOpaque(imageMask, source, b, clip, allowCore: !flip && !bordered);
         _overlay.Flush(width, height, clip, pass);
     }
@@ -876,9 +730,9 @@ public sealed partial class UiPainter : IDisposable
     /// </summary>
     void PaintSkin(UiControl c, UiRect b, UiRect clip, string widgetState, int width, int height, DebugOverlay.OverlayPass pass)
     {
-        if (_resources.Skins.TryGetValue(c.Skin, out var skin) && _textures.TryGetValue(skin.Texture, out var atlas))
+        if (_resources.Skins.TryGetValue(c.Skin, out var skin) && Textures.TryGetOwnedTexture(skin.Texture, out var atlas))
         {
-            var atlasMask = _masks.GetValueOrDefault(skin.Texture);
+            Textures.TryGetMask(skin.Texture, out var atlasMask);
 
             // A toggled button (Checked) uses MyGUI's *_checked states, else looks pushed.
             bool on = c.Properties.GetValueOrDefault("Checked") == "true";
@@ -911,7 +765,7 @@ public sealed partial class UiPainter : IDisposable
     /// A TileRect part: the source repeated at its tile size over <paramref name="dest"/>. A control's <c>TileSize</c> is already in screen
     /// pixels (inventory cells); the state's, or the source's, is in skin pixels and is multiplied by <paramref name="scale"/>.
     /// </summary>
-    void PaintTileRect(UiControl c, MyGuiSkinPart part, string state, (GpuTexture Texture, SampledTexture Sampled) atlas, OpacityMask? atlasMask,
+    void PaintTileRect(UiControl c, MyGuiSkinPart part, string state, (GpuTexture Texture, SampledTexture Sampled) atlas, UiTextureStore.OpacityMask? atlasMask,
         UiRect source, UiRect dest, UiRect clip, Vector4 tint, float scale)
     {
         var properties = part.StateProperties?.GetValueOrDefault(state) ?? part.StateProperties?.GetValueOrDefault("normal");
@@ -946,7 +800,7 @@ public sealed partial class UiPainter : IDisposable
     /// <summary>
     /// A SubSkin or MainSkin part stretched over <paramref name="dest"/>, the image and its UVs cropped to the viewport together.
     /// </summary>
-    void PaintSkinPart((GpuTexture Texture, SampledTexture Sampled) atlas, OpacityMask? atlasMask, UiRect source, UiRect dest, UiRect clip,
+    void PaintSkinPart((GpuTexture Texture, SampledTexture Sampled) atlas, UiTextureStore.OpacityMask? atlasMask, UiRect source, UiRect dest, UiRect clip,
         int width, int height, Vector4 tint)
     {
         float x0 = Math.Max(0, dest.X), y0 = Math.Max(0, dest.Y);
@@ -1239,13 +1093,18 @@ public sealed partial class UiPainter : IDisposable
     internal string? TemplateFont(string skin)
     {
         if (!_templateFonts.TryGetValue(skin, out var font))
-        {
-            _templateFonts[skin] = font = _resources.Templates.TryGetValue(skin, out var template)
-                ? template.Descendants("Property").FirstOrDefault(p => (string?)p.Attribute("key") == "FontName")?.Attribute("value")?.Value : null;
-        }
+            _templateFonts[skin] = font = TemplateFont(_resources, skin);
 
         return font;
     }
+
+    /// <summary>
+    /// Reads the <c>FontName</c> property from <paramref name="skin"/>'s template in <paramref name="resources"/>, if any.
+    /// </summary>
+    internal static string? TemplateFont(MyGuiResources resources, string skin) =>
+        !string.IsNullOrEmpty(skin) && resources.Templates.TryGetValue(skin, out var template)
+            ? template.Descendants("Property").FirstOrDefault(p => (string?)p.Attribute("key") == "FontName")?.Attribute("value")?.Value
+            : null;
 
     /// <summary>
     /// The lines of <paramref name="text"/>: one per line break, each shortened with "..." to <paramref name="width"/> unless <paramref
@@ -1464,7 +1323,7 @@ public sealed partial class UiPainter : IDisposable
     /// Records the part of <paramref name="dest"/> that is opaque: all of it when every texel of <paramref name="source"/> is, else (when <paramref
     /// name="allowCore"/>) the stretched image of the slice's largest opaque core, so ragged panel edges do not disqualify the solid middle.
     /// </summary>
-    void AddOpaque(OpacityMask mask, UiRect source, UiRect dest, UiRect clip, bool allowCore)
+    void AddOpaque(UiTextureStore.OpacityMask mask, UiRect source, UiRect dest, UiRect clip, bool allowCore)
     {
         if (mask.Covers(source))
         {
@@ -1508,121 +1367,6 @@ public sealed partial class UiPainter : IDisposable
         return area;
     }
 
-    /// <summary>
-    /// One bit per texel of an uploaded texture: alpha 255. Answers whether a source rectangle (texels) is opaque throughout, remembering each
-    /// rectangle asked.
-    /// </summary>
-    sealed class OpacityMask
-    {
-        /// <summary>
-        /// One bit per texel, alpha 255; texel i is bit i % 64 of word i / 64.
-        /// </summary>
-        readonly ulong[] _bits;
-
-        /// <summary>
-        /// The texture's size in texels.
-        /// </summary>
-        readonly int _width, _height;
-
-        /// <summary>
-        /// Whether each texel rectangle asked is opaque throughout.
-        /// </summary>
-        readonly Dictionary<(int X0, int Y0, int X1, int Y1), bool> _answers = new();
-
-        /// <summary>
-        /// The largest opaque core of each texel rectangle asked (null: none).
-        /// </summary>
-        readonly Dictionary<(int X0, int Y0, int X1, int Y1), UiRect?> _cores = new();
-
-        /// <summary>
-        /// The mask of <paramref name="image"/>'s fully opaque texels.
-        /// </summary>
-        public OpacityMask(RgbaImage image)
-        {
-            (_width, _height) = (image.Width, image.Height);
-            _bits = new ulong[(_width * _height + 63) / 64];
-            var pixels = image.Pixels;
-            for (int i = 0, n = _width * _height; i < n; i++)
-                if (pixels[i * 4 + 3] == 255) _bits[i >> 6] |= 1UL << (i & 63);
-        }
-
-        /// <summary>
-        /// The texel rectangle <paramref name="source"/> covers, clamped to the texture: the key its answers are remembered by.
-        /// </summary>
-        (int X0, int Y0, int X1, int Y1) KeyOf(UiRect source) =>
-            (Math.Max(0, (int)MathF.Floor(source.X)), Math.Max(0, (int)MathF.Floor(source.Y)),
-                Math.Min(_width, (int)MathF.Ceiling(source.X + source.Width)), Math.Min(_height, (int)MathF.Ceiling(source.Y + source.Height)));
-
-        /// <summary>
-        /// Whether every texel of <paramref name="source"/> is opaque (false for an empty rectangle).
-        /// </summary>
-        public bool Covers(UiRect source)
-        {
-            var key = KeyOf(source);
-            if (_answers.TryGetValue(key, out bool known)) return known;
-            bool opaque = key.X1 > key.X0 && key.Y1 > key.Y0;
-            for (int y = key.Y0; opaque && y < key.Y1; y++)
-            {
-                for (int x = key.X0; x < key.X1; x++)
-                {
-                    int i = y * _width + x;
-                    if ((_bits[i >> 6] & 1UL << (i & 63)) == 0)
-                    {
-                        opaque = false;
-                        break;
-                    }
-                }
-            }
-
-            return _answers[key] = opaque;
-        }
-
-        /// <summary>
-        /// The largest rectangle of opaque texels inside <paramref name="source"/>, inset one texel so bilinear taps never reach a translucent
-        /// neighbour; null when none is left.
-        /// </summary>
-        public UiRect? Core(UiRect source)
-        {
-            var key = KeyOf(source);
-            if (_cores.TryGetValue(key, out var known)) return known;
-            int w = key.X1 - key.X0, h = key.Y1 - key.Y0;
-            UiRect? best = null;
-            if (w > 2 && h > 2)
-            {
-                var heights = new int[w];
-                var stack = new Stack<int>();
-                long bestArea = 0;
-                for (int row = 0; row < h; row++)
-                {
-                    for (int x = 0; x < w; x++)
-                    {
-                        int i = (key.Y0 + row) * _width + key.X0 + x;
-                        heights[x] = (_bits[i >> 6] & 1UL << (i & 63)) != 0 ? heights[x] + 1 : 0;
-                    }
-                    stack.Clear();
-                    for (int x = 0; x <= w; x++)
-                    {
-                        int at = x == w ? 0 : heights[x];
-                        while (stack.Count > 0 && heights[stack.Peek()] >= at)
-                        {
-                            int top = heights[stack.Pop()], left = stack.Count > 0 ? stack.Peek() + 1 : 0;
-                            long area = (long)top * (x - left);
-                            if (area > bestArea)
-                            {
-                                bestArea = area;
-                                best = new UiRect(key.X0 + left, key.Y0 + row - top + 1, x - left, top);
-                            }
-                        }
-                        stack.Push(x);
-                    }
-                }
-                if (best is { } found)
-                    best = found.Width > 2 && found.Height > 2 ? new UiRect(found.X + 1, found.Y + 1, found.Width - 2, found.Height - 2) : null;
-            }
-            return _cores[key] = best;
-        }
-    }
-
     #endregion
 
     #region Icons
@@ -1638,80 +1382,24 @@ public sealed partial class UiPainter : IDisposable
     public const string RenderedBuildingIconPrefix = "meitou:building-icon:";
 
     /// <summary>
-    /// The start of an <see cref="IconTexture"/> name.
+    /// Whether the image file <paramref name="path"/> (an item icon) is on the GPU.
     /// </summary>
-    const string IconPrefix = "file:";
-
-    /// <summary>
-    /// The most decoded icons <see cref="Draw"/> uploads in a frame.
-    /// </summary>
-    const int IconUploadsPerFrame = 4;
-
-    /// <summary>
-    /// The icons asked for with <see cref="IconReady"/>, by name.
-    /// </summary>
-    readonly HashSet<string> _requestedIcons = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// The icons decoded on workers, waiting for <see cref="Draw"/> to upload them.
-    /// </summary>
-    readonly System.Collections.Concurrent.ConcurrentQueue<(string Name, RgbaImage Image)> _decodedIcons = new();
-
-    /// <summary>
-    /// The icons whose file could not be decoded, by name.
-    /// </summary>
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _failedIcons = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Whether the image file <paramref name="path"/> (an item icon) is on the GPU and can be shown as an ImageBox's <c>ImageTexture</c> of <see
-    /// cref="IconTexture"/>. The first ask starts decoding it on a worker, <see cref="Draw"/> uploads it when done; a file that cannot be read or
-    /// decoded, for whatever reason, stays false and counts as failed (<see cref="IconFailed"/>).
-    /// </summary>
-    public bool IconReady(string path)
-    {
-        string name = IconTexture(path);
-        if (_textures.ContainsKey(name)) return true;
-        if (_requestedIcons.Add(name))
-        {
-            Task.Run(() =>
-            {
-                try
-                {
-                    _decodedIcons.Enqueue((name, TextureLoader.LoadFile(path, allMips: false).Levels[0]));
-                }
-                catch (Exception)
-                {
-                    // Any failure (a file the decoder rejects throws other types too, a locked file UnauthorizedAccessException): never left
-                    // unobserved, and the icon stops counting as pending.
-                    _failedIcons.TryAdd(name, true);
-                }
-            });
-        }
-
-        return false;
-    }
+    public bool IconReady(string path) => Textures.IconReady(path);
 
     /// <summary>
     /// Whether the image file <paramref name="path"/>, asked for with <see cref="IconReady"/>, could not be read or decoded.
     /// </summary>
-    public bool IconFailed(string path) => _failedIcons.ContainsKey(IconTexture(path));
+    public bool IconFailed(string path) => Textures.IconFailed(path);
 
     /// <summary>
-    /// Frees the image file <paramref name="path"/>'s texture (a code mod's map marker image no marker shows any more); a later
-    /// <see cref="IconReady"/> reads it again.
+    /// Frees the image file <paramref name="path"/>'s texture.
     /// </summary>
-    public void ForgetIcon(string path)
-    {
-        string name = IconTexture(path);
-        _requestedIcons.Remove(name);
-        _failedIcons.TryRemove(name, out _);
-        Forget(name);
-    }
+    public void ForgetIcon(string path) => Textures.ForgetIcon(path);
 
     /// <summary>
     /// Icon files asked for (<see cref="IconReady"/>) that are still decoding or waiting for their upload.
     /// </summary>
-    public int PendingIconFiles => _requestedIcons.Count(n => !_textures.ContainsKey(n) && !_failedIcons.ContainsKey(n));
+    public int PendingIconFiles => Textures.PendingIconFiles;
 
     /// <summary>
     /// The <c>ImageTexture</c> name of the icon the renderer draws from an item's mesh (<see cref="RenderedIcons"/>), shown once it exists; flip it
@@ -1750,197 +1438,70 @@ public sealed partial class UiPainter : IDisposable
     /// Looks up the texture of a <see cref="RenderedIconTexture"/> or <see cref="RenderedBuildingIconTexture"/> name, asking for it to be made when
     /// it is not (the host sets this; null: no icons are drawn).
     /// </summary>
-    public Func<string, (GpuTexture Texture, SampledTexture Sampled)?>? RenderedIcons { get; set; }
+    public Func<string, (GpuTexture Texture, SampledTexture Sampled)?>? RenderedIcons
+    {
+        get => Textures.RenderedIcons;
+        set => Textures.RenderedIcons = value;
+    }
 
     /// <summary>
     /// Whether the rendered icon <paramref name="name"/> can be drawn now (this asks for it too).
     /// </summary>
-    public bool RenderedIconReady(string name) => RenderedIcons?.Invoke(name) is not null;
+    public bool RenderedIconReady(string name) => Textures.RenderedIconReady(name);
 
     /// <summary>
-    /// Resolves a building or item icon to a GPU <see cref="SampledTexture"/> and its natural pixel dimensions for <see cref="MeitouUiRenderer"/>
-    /// (requesting async decode or offscreen render when not yet resident; returns null while loading).
+    /// Resolves a building or item icon to a GPU <see cref="SampledTexture"/> and its natural pixel dimensions for <see cref="MeitouUiRenderer"/>.
     /// </summary>
-    internal (SampledTexture Sampled, int Width, int Height, bool FlipV)? TryGetIconSampled(string? filePath, string? renderedName)
-    {
-        if (filePath is not null)
-        {
-            return IconReady(filePath) && _textures.TryGetValue(IconTexture(filePath), out var tex)
-                ? (tex.Sampled, (int)tex.Texture.Desc.Width, (int)tex.Texture.Desc.Height, false)
-                : null;
-        }
-
-        if (renderedName is not null && RenderedIcons?.Invoke(renderedName) is { } rendered)
-            return (rendered.Sampled, (int)rendered.Texture.Desc.Width, (int)rendered.Texture.Desc.Height, true);
-
-        return null;
-    }
+    internal (SampledTexture Sampled, int Width, int Height, bool FlipV)? TryGetIconSampled(string? filePath, string? renderedName) =>
+        Textures.TryGetIconSampled(filePath, renderedName);
 
     /// <summary>
-    /// Resolves a named MyGUI texture (such as <c>GUI_Map.dds</c>, <c>meitou:prospect:map</c>, or a sprite sheet) to a <see cref="SampledTexture"/>
-    /// and its pixel dimensions for <see cref="MeitouUiRenderer"/>; returns null when missing.
+    /// Resolves a named MyGUI texture to a <see cref="SampledTexture"/> and its pixel dimensions for <see cref="MeitouUiRenderer"/>.
     /// </summary>
-    internal (SampledTexture Sampled, int Width, int Height)? TryGetTextureSampled(string textureName)
-    {
-        try
-        {
-            if (textureName.StartsWith(IconPrefix, StringComparison.Ordinal))
-            {
-                string path = textureName[IconPrefix.Length..];
-                return IconReady(path) && _textures.TryGetValue(textureName, out var iconTex)
-                    ? (iconTex.Sampled, (int)iconTex.Texture.Desc.Width, (int)iconTex.Texture.Desc.Height)
-                    : null;
-            }
-
-            if (textureName.StartsWith(RenderedIconPrefix, StringComparison.Ordinal) && !RenderedIconReady(textureName))
-                return null;
-
-            var loaded = LoadTexture(textureName);
-            return (loaded.Sampled, (int)loaded.Texture.Desc.Width, (int)loaded.Texture.Desc.Height);
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
-        {
-            return null;
-        }
-    }
+    internal (SampledTexture Sampled, int Width, int Height)? TryGetTextureSampled(string textureName) =>
+        Textures.TryGetTextureSampled(textureName);
 
     /// <summary>
-    /// Resolves a named MyGUI <c>ResourceImageSet</c> entry (such as <c>Kenshi_MapMarkers</c>) to a <see cref="SampledTexture"/>, normalized UV
-    /// bounds <c>(u0, v0, u1, v1)</c>, and natural source pixel dimensions for <see cref="MeitouUiRenderer"/>.
+    /// Resolves a named MyGUI <c>ResourceImageSet</c> entry to a <see cref="SampledTexture"/>, normalized UV bounds, and pixel dimensions.
     /// </summary>
     internal (SampledTexture Sampled, Vector4 Uv, float Width, float Height)? TryResolveImageSampled(
-        MyGuiResources resources, string imageSet, string group, string name)
-    {
-        var props = new Dictionary<string, string>(3, StringComparer.Ordinal)
-        {
-            ["ImageResource"] = imageSet,
-            ["ImageGroup"] = group,
-            ["ImageName"] = name,
-        };
-        if (MyGuiImages.Resolve(resources, props) is not { } img || img.Source.Width <= 0f || img.Source.Height <= 0f) return null;
-        if (TryGetTextureSampled(img.Texture) is not { Width: > 0, Height: > 0 } tex) return null;
-
-        float u0 = img.Source.X / tex.Width;
-        float v0 = img.Source.Y / tex.Height;
-        float u1 = (img.Source.X + img.Source.Width) / tex.Width;
-        float v1 = (img.Source.Y + img.Source.Height) / tex.Height;
-        return (tex.Sampled, new Vector4(u0, v0, u1, v1), img.Source.Width, img.Source.Height);
-    }
+        MyGuiResources resources, string imageSet, string group, string name) =>
+        Textures.TryResolveImageSampled(resources, imageSet, group, name);
 
     /// <summary>
     /// The <c>ImageTexture</c> name under which the image file <paramref name="path"/> is shown once <see cref="IconReady"/>.
     /// </summary>
-    public static string IconTexture(string path) => IconPrefix + path;
+    public static string IconTexture(string path) => UiTextureStore.IconPrefix + path;
 
     #endregion
 
     #region Pointers
 
     /// <summary>
-    /// The mouse pointers looked up, by name (null: unknown).
+    /// Draws the mouse pointer <paramref name="name"/> (kenshi_pointers.xml) with its hot spot on <paramref name="mouse"/>.
     /// </summary>
-    readonly Dictionary<string, MyGuiPointer?> _pointers = new(StringComparer.Ordinal);
+    public void DrawPointer(string name, Vector2 mouse, int width, int height, DebugOverlay.OverlayPass? pass = null) =>
+        Textures.DrawPointer(name, mouse, width, height, pass);
 
     /// <summary>
-    /// The pointers' pictures made by <see cref="PointerImage"/>, by name (null: unknown or unreadable).
+    /// Draws the pointer <paramref name="name"/> beside a hardware cursor.
     /// </summary>
-    readonly Dictionary<string, (RgbaImage Image, int HotX, int HotY)?> _pointerImages = new(StringComparer.Ordinal);
+    public void DrawPointerBeside(string name, Vector2 leftMiddle, int width, int height, DebugOverlay.OverlayPass? pass = null) =>
+        Textures.DrawPointerBeside(name, leftMiddle, width, height, pass);
 
     /// <summary>
-    /// Draws the mouse pointer <paramref name="name"/> (kenshi_pointers.xml) with its hot spot on <paramref name="mouse"/>, in screen pixels as MyGUI
-    /// does; nothing for an unknown name. Called last in a frame: the original's <c>Pointer</c> layer is above every other.
+    /// The pointer <paramref name="name"/> as a picture of its own at the size it is drawn, with its hot spot.
     /// </summary>
-    public void DrawPointer(string name, Vector2 mouse, int width, int height, DebugOverlay.OverlayPass? pass = null)
-    {
-        if (Pointer(name) is { } pointer) DrawPointerImage(pointer, pointer.At(MathF.Round(mouse.X), MathF.Round(mouse.Y)), width, height, pass);
-    }
-
-    /// <summary>
-    /// Draws the pointer <paramref name="name"/> with the middle of its left edge on <paramref name="leftMiddle"/>, beside a cursor the window system
-    /// draws (the enhanced Hardware mouse); nothing for an unknown name.
-    /// </summary>
-    public void DrawPointerBeside(string name, Vector2 leftMiddle, int width, int height, DebugOverlay.OverlayPass? pass = null)
-    {
-        if (Pointer(name) is { } pointer)
-        {
-            DrawPointerImage(pointer, new(MathF.Round(leftMiddle.X), MathF.Round(leftMiddle.Y - pointer.Height / 2), pointer.Width, pointer.Height),
-                width, height, pass);
-        }
-    }
-
-    /// <summary>
-    /// The mouse pointer <paramref name="name"/>, looked up once; null for an unknown name.
-    /// </summary>
-    MyGuiPointer? Pointer(string name)
-    {
-        if (!_pointers.TryGetValue(name, out var pointer)) _pointers[name] = pointer = MyGuiPointers.Resolve(_resources, name);
-        return pointer;
-    }
-
-    /// <summary>
-    /// Draws <paramref name="pointer"/>'s image into <paramref name="at"/>, in a batch of its own.
-    /// </summary>
-    void DrawPointerImage(MyGuiPointer pointer, UiRect at, int width, int height, DebugOverlay.OverlayPass? pass)
-    {
-        _overlay.Flush(width, height, null, pass);   // whatever was queued before (another texture, text) goes first
-        var loaded = LoadTexture(pointer.Image.Texture);
-        var source = pointer.Image.Source;
-        float w = loaded.Texture.Desc.Width, h = loaded.Texture.Desc.Height;
-        _overlay.Image(loaded.Sampled, new(at.X, at.Y, at.X + at.Width, at.Y + at.Height),
-            new(source.X / w, source.Y / h, (source.X + source.Width) / w, (source.Y + source.Height) / h), Vector4.One);
-        _overlay.Flush(width, height, null, pass);
-    }
-
-    /// <summary>
-    /// The pointer <paramref name="name"/> as a picture of its own at the size it is drawn (<see cref="DrawPointer"/>'s), with its hot spot, for a
-    /// cursor the window system draws (frame generation: FrameGenerationSetup); null for an unknown name or an unreadable texture.
-    /// </summary>
-    public (RgbaImage Image, int HotX, int HotY)? PointerImage(string name)
-    {
-        if (_pointerImages.TryGetValue(name, out var cached)) return cached;
-        var pointer = Pointer(name);
-        RgbaImage? sheet = null;
-        try
-        {
-            if (pointer is not null && _resolve(pointer.Image.Texture) is { } path) sheet = TextureLoader.LoadFile(path, allMips: false).Levels[0];
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
-        {
-        }
-
-        var made = pointer is null || sheet is null ? ((RgbaImage, int, int)?)null
-            : (Crop(sheet, pointer.Image.Source, (int)MathF.Round(pointer.Width), (int)MathF.Round(pointer.Height)), (int)MathF.Round(pointer.PointX),
-                (int)MathF.Round(pointer.PointY));
-        return _pointerImages[name] = made;
-    }
-
-    /// <summary>
-    /// The <paramref name="source"/> part of <paramref name="sheet"/> scaled to <paramref name="width"/> × <paramref name="height"/> (nearest texel).
-    /// </summary>
-    static RgbaImage Crop(RgbaImage sheet, UiRect source, int width, int height)
-    {
-        var image = new RgbaImage(Math.Max(width, 1), Math.Max(height, 1));
-        for (int y = 0; y < image.Height; y++)
-        {
-            int sy = Math.Clamp((int)(source.Y + (y + 0.5f) * source.Height / image.Height), 0, sheet.Height - 1);
-            for (int x = 0; x < image.Width; x++)
-            {
-                int sx = Math.Clamp((int)(source.X + (x + 0.5f) * source.Width / image.Width), 0, sheet.Width - 1);
-                Array.Copy(sheet.Pixels, (sy * sheet.Width + sx) * 4, image.Pixels, (y * image.Width + x) * 4, 4);
-            }
-        }
-        return image;
-    }
+    public (RgbaImage Image, int HotX, int HotY)? PointerImage(string name) => Textures.PointerImage(name);
 
     #endregion
 
     /// <summary>
-    /// Frees the textures and the fonts.
+    /// Frees the fonts, and the texture store when owned by this painter.
     /// </summary>
     public void Dispose()
     {
-        ReleaseTextures();
-        _stored.Clear();
+        if (_ownsTextures) Textures.Dispose();
         foreach (var font in _uiFonts.Values) font.Dispose();
         _uiFonts.Clear();
         _standardFont?.Dispose(); _paintedFont?.Dispose(); _titleFont?.Dispose(); _standardLarge?.Dispose(); _paintedLarge?.Dispose();

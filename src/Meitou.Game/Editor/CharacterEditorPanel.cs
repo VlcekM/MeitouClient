@@ -264,17 +264,17 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     internal List<UiControl> EditorBackdrop()
     {
         var backdrop = new List<UiControl>();
-        if (player.UiPainter is not { } painter || EditorInWorld) return backdrop;
+        if (player.UiTextures is not { } textures || EditorInWorld) return backdrop;
         _groundFile ??= FindAsset?.Invoke("SandyGround.dds") ?? "";
         var all = new UiRect(0, 0, player.Width, player.Height);
         // A sand colour first, so the window is covered before the ground texture is decoded.
         backdrop.Add(new("editor-base", "Widget", all, "", "", "", true, new Dictionary<string, string>(),
             new Vector4(0.42f, 0.40f, 0.34f, 1), Pickable: false));
-        if (_groundFile.Length > 0 && painter.IconReady(_groundFile))
+        if (_groundFile.Length > 0 && textures.IconReady(_groundFile))
             backdrop.Add(new("editor-ground", "ImageBox", all, "", "", "", true,
                 new Dictionary<string, string> { ["ImageTexture"] = Rendering.Ui.UiPainter.IconTexture(_groundFile) },
                 Vector4.Zero, Pickable: false));
-        if (painter.HasTexture(StageTexture))
+        if (textures.HasTexture(StageTexture))
             backdrop.Add(new("editor-stage", "ImageBox", all, "", "", "", true,
                 new Dictionary<string, string> { ["ImageTexture"] = StageTexture, ["ImageFlipV"] = "true" }, Vector4.Zero, Pickable: false));
         return backdrop;

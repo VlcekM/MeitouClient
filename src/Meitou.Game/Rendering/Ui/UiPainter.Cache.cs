@@ -36,11 +36,6 @@ public sealed partial class UiPainter
     long _paintFrame;
 
     /// <summary>
-    /// Raised whenever a texture the painter draws from is loaded, set, replaced or freed.
-    /// </summary>
-    int _textureVersion;
-
-    /// <summary>
     /// Set while a control is painted when its picture changes on its own (it is never recorded).
     /// </summary>
     bool _paintVolatile;
@@ -103,7 +98,7 @@ public sealed partial class UiPainter
     void BeginPaintFrame(int width, int height, float minimumTextPixels)
     {
         _paintFrame++;
-        var now = (width, height, minimumTextPixels, Mode, textureVersion: _textureVersion, UiFont.Changes, fallbacks: UiFontFallbacks.Version);
+        var now = (width, height, minimumTextPixels, Mode, textureVersion: Textures.TextureVersion, UiFont.Changes, fallbacks: UiFontFallbacks.Version);
         if (now != _paintedFor)
         {
             _painted.Clear();
@@ -157,7 +152,7 @@ public sealed partial class UiPainter
     void Record(PaintRecord record, UiControl c, int width, int height, Vector2 mouse, string? active, float minimumTextPixels,
         DebugOverlay.OverlayPass pass)
     {
-        int opaqueFrom = _opaqueRects.Count, editsFrom = _editBoxes.Count, fonts = UiFont.Changes, textures = _textureVersion;
+        int opaqueFrom = _opaqueRects.Count, editsFrom = _editBoxes.Count, fonts = UiFont.Changes, textures = Textures.TextureVersion;
         _paintVolatile = false;
         pass.BeginRecording(_recordAdds, _recordFloats);
         try
@@ -170,7 +165,7 @@ public sealed partial class UiPainter
         }
 
         // A texture loaded or an atlas grown while it was painted: the next frame starts afresh anyway.
-        if (_paintVolatile || fonts != UiFont.Changes || textures != _textureVersion)
+        if (_paintVolatile || fonts != UiFont.Changes || textures != Textures.TextureVersion)
         {
             record.Volatile = _paintVolatile;
         }

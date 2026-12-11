@@ -85,7 +85,7 @@ sealed class ModWindowSlots(PlayerInterface player)
     /// </summary>
     internal Vector2 Measure(string font, string text, float textScale)
     {
-        if (player.UiPainter?.MeasureText(font, text, player.Height, 0, player.StandardPixels, textScale * player.UiScale) is not { } size)
+        if (player.MeasureUiText(font, text, 0, player.StandardPixels, textScale * player.UiScale) is not { } size)
             return Vector2.Zero;
 
         return new(size.Width, size.Height);

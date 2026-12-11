@@ -88,8 +88,8 @@ sealed class ScreenRouter(PlayerInterface player)
         var b = new UiBindings
         {
             TemplateScale = player.UiScale,
-            TextHeight = c => player.UiPainter?.TextHeight(c, player.Height, player.StandardPixels) ?? 0,
-            TextWidths = c => player.UiPainter?.TextWidths(c, player.Height, player.StandardPixels),
+            TextHeight = c => player.UiTextHeight(c, player.StandardPixels),
+            TextWidths = c => player.UiTextWidths(c, player.StandardPixels),
         };
         var layout = player.FaithfulScreens.Layout(id);
         string screen = id;

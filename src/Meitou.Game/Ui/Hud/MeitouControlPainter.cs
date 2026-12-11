@@ -111,9 +111,9 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Paints <paramref name="controls"/> onto <paramref name="canvas"/> using <paramref name="painter"/> only for texture/image resolution.
+    /// Paints <paramref name="controls"/> onto <paramref name="canvas"/> using <paramref name="textures"/> for texture/image resolution.
     /// </summary>
-    public void Draw(KitCanvas canvas, MyGuiResources resources, UiPainter? painter, IReadOnlyList<UiControl> controls,
+    public void Draw(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, IReadOnlyList<UiControl> controls,
         int width, int height, Vector2 mouse, string? activeAction, float interfaceScale, float minimumTextPixels,
         bool resetEditBoxes = false)
     {
@@ -131,7 +131,7 @@ internal sealed class MeitouControlPainter
 
         for (int i = 0; i < controls.Count; i++)
         {
-            PaintControl(canvas, resources, painter, controls[i], full, height, mouse, activeAction, uiScale, minimumTextPixels);
+            PaintControl(canvas, resources, textures, controls[i], full, height, mouse, activeAction, uiScale, minimumTextPixels);
         }
     }
 
@@ -175,7 +175,7 @@ internal sealed class MeitouControlPainter
     /// Paints one <see cref="UiControl"/> (line, memory warning, tooltip plate, background, image, skin, and caption) onto
     /// <paramref name="canvas"/>.
     /// </summary>
-    void PaintControl(KitCanvas canvas, MyGuiResources resources, UiPainter? painter, UiControl c, UiRect full, int viewportH,
+    void PaintControl(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, UiControl c, UiRect full, int viewportH,
         Vector2 mouse, string? active, float uiScale, float minimumTextPixels)
     {
         var b = c.Bounds;
@@ -192,7 +192,7 @@ internal sealed class MeitouControlPainter
         {
             if (c.Properties.GetValueOrDefault(UiPainter.CaptionOnlyProperty) == "true")
             {
-                PaintCaption(canvas, resources, painter, c, b, viewportH, uiScale, minimumTextPixels, mouse, active);
+                PaintCaption(canvas, resources, c, b, viewportH, uiScale, minimumTextPixels, mouse, active);
                 return;
             }
 
@@ -218,14 +218,14 @@ internal sealed class MeitouControlPainter
                 canvas.Plate(b, 8f * uiScale);
                 if (alpha < 0.999f) canvas.Renderer.PopOpacity();
                 if (!string.IsNullOrEmpty(c.Caption))
-                    PaintCaption(canvas, resources, painter, c, b, viewportH, uiScale, minimumTextPixels, mouse, active);
+                    PaintCaption(canvas, resources, c, b, viewportH, uiScale, minimumTextPixels, mouse, active);
                 return;
             }
 
             string widgetState = c.Properties.GetValueOrDefault("State") ?? DefaultWidgetState(c, b, mouse, active);
             PaintBackground(canvas, c, b, mouse, active);
-            PaintImage(canvas, resources, painter, c, b);
-            PaintSkin(canvas, resources, painter, c, b, widgetState, uiScale);
+            PaintImage(canvas, resources, textures, c, b);
+            PaintSkin(canvas, resources, textures, c, b, widgetState, uiScale);
 
             if (c.Type == "Button" && c.Enabled && c.Action == active && c.ActiveColour is { } accent)
             {
@@ -233,7 +233,7 @@ internal sealed class MeitouControlPainter
                 canvas.Renderer.Rect(bar, accent);
             }
 
-            PaintCaption(canvas, resources, painter, c, b, viewportH, uiScale, minimumTextPixels, mouse, active);
+            PaintCaption(canvas, resources, c, b, viewportH, uiScale, minimumTextPixels, mouse, active);
         }
         finally
         {
@@ -301,11 +301,11 @@ internal sealed class MeitouControlPainter
     /// <summary>
     /// Draws an <c>ImageBox</c> control (stretched, nine-sliced via <c>ImageBorder</c>, or rotated via <c>ImageAngle</c>).
     /// </summary>
-    static void PaintImage(KitCanvas canvas, MyGuiResources resources, UiPainter? painter, UiControl c, UiRect b)
+    static void PaintImage(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, UiControl c, UiRect b)
     {
-        if (c.Type != "ImageBox" || painter is null) return;
+        if (c.Type != "ImageBox" || textures is null) return;
         if (MyGuiImages.Resolve(resources, c.Properties) is not { } image) return;
-        if (painter.TryGetTextureSampled(image.Texture) is not { Width: > 0, Height: > 0 } loaded) return;
+        if (textures.TryGetTextureSampled(image.Texture) is not { Width: > 0, Height: > 0 } loaded) return;
 
         float texW = loaded.Width;
         float texH = loaded.Height;
@@ -378,11 +378,11 @@ internal sealed class MeitouControlPainter
     /// <summary>
     /// Draws a MyGUI skin's image parts (for unskinned mod controls, speech bubbles, overhead task bars, and Faithful-skin controls).
     /// </summary>
-    static void PaintSkin(KitCanvas canvas, MyGuiResources resources, UiPainter? painter, UiControl c, UiRect b, string widgetState, float uiScale)
+    static void PaintSkin(KitCanvas canvas, MyGuiResources resources, UiTextureStore? textures, UiControl c, UiRect b, string widgetState, float uiScale)
     {
-        if (string.IsNullOrEmpty(c.Skin) || painter is null) return;
+        if (string.IsNullOrEmpty(c.Skin) || textures is null) return;
         if (!resources.Skins.TryGetValue(c.Skin, out var skin)) return;
-        if (painter.TryGetTextureSampled(skin.Texture) is not { Width: > 0, Height: > 0 } atlas) return;
+        if (textures.TryGetTextureSampled(skin.Texture) is not { Width: > 0, Height: > 0 } atlas) return;
 
         bool on = c.Properties.GetValueOrDefault("Checked") == "true";
         string state = on && skin.Parts.Any(p => p.States.ContainsKey(widgetState + "_checked"))
@@ -475,7 +475,7 @@ internal sealed class MeitouControlPainter
     /// Draws a control's caption (aligned, single-line or wrapped, supporting inline <c>#RRGGBB</c> colour tags, shadows, and focused edit
     /// box selection/caret).
     /// </summary>
-    void PaintCaption(KitCanvas canvas, MyGuiResources resources, UiPainter? painter, UiControl c, UiRect b, int viewportH, float uiScale,
+    void PaintCaption(KitCanvas canvas, MyGuiResources resources, UiControl c, UiRect b, int viewportH, float uiScale,
         float minimumTextPixels, Vector2 mouse, string? active)
     {
         bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
@@ -483,7 +483,7 @@ internal sealed class MeitouControlPainter
             || c.Properties.GetValueOrDefault("EditCaption") == "true";
         if (string.IsNullOrEmpty(c.Caption) && !(isEdit && focused)) return;
 
-        string fontName = c.Properties.GetValueOrDefault("FontName") ?? painter?.TemplateFont(c.Skin) ?? "Kenshi_StandardFont_Medium";
+        string fontName = c.Properties.GetValueOrDefault("FontName") ?? UiPainter.TemplateFont(resources, c.Skin) ?? "Kenshi_StandardFont_Medium";
         float px = ComputePixelSize(resources, c, fontName, viewportH, uiScale, minimumTextPixels);
         Vector4 baseColour = ResolveTextColour(canvas, resources, c, b, mouse, active);
         if (baseColour.W <= 0.001f) return;
@@ -827,7 +827,7 @@ internal sealed class MeitouControlPainter
     /// <summary>
     /// Strips all inline <c>#RRGGBB</c> colour tags from <paramref name="text"/>.
     /// </summary>
-    static string StripTags(string text)
+    internal static string StripTags(string text)
     {
         if (!text.Contains('#')) return text;
 

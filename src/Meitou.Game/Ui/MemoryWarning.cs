@@ -65,9 +65,9 @@ sealed class MemoryWarning(PlayerInterface player)
     /// </summary>
     float TextHeight(float width)
     {
-        if (player.UiPainter is not { } painter) return 36 * player.UiScale;
+        if (!player.CanMeasureUiText) return 36 * player.UiScale;
 
-        return painter.MeasureText(Font, Text, player.Height, width, player.StandardPixels).Height;
+        return player.MeasureUiText(Font, Text, width, player.StandardPixels)!.Value.Height;
     }
 
     /// <summary>

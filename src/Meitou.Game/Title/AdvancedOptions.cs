@@ -259,7 +259,7 @@ sealed class AdvancedOptions(PlayerInterface player)
         // A help text taller than the panel scrolls, with a vertical bar shown only then (the original's description box does so).
         float bar = 17 * s;
         var measured = shown with { Bounds = view with { Width = view.Width - bar } };
-        float content = player.UiPainter?.TextHeight(measured, player.Height, player.StandardPixels) ?? 0;
+        float content = player.UiTextHeight(measured, player.StandardPixels);
         float maximum = content > view.Height + 0.5f ? content - view.Height : 0;
         if (maximum > 0)
         {
