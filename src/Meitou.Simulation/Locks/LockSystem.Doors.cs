@@ -342,7 +342,7 @@ public sealed partial class LockSystem
     /// Each tick, in slot order: each door walker (<see cref="CharacterCold.DoorWalk"/>) in reach opens or closes its door; one given another order,
     /// downed or gone gives up.
     /// </summary>
-    static void DoorWalkers(World world)
+    void DoorWalkers(World world)
     {
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
@@ -354,7 +354,7 @@ public sealed partial class LockSystem
     /// <summary>
     /// One door walker's step (<see cref="DoorWalkers"/>).
     /// </summary>
-    static void DoorWalkStep(World world, int s, CharacterCold c, string wanted)
+    void DoorWalkStep(World world, int s, CharacterCold c, string wanted)
     {
         var table = world.Characters;
         if (!table.Next[s].Alive || world.Fixtures.Find(wanted) is not { DoorBroken: false } door || c.Medical is { Incapacitated: true }
@@ -380,9 +380,13 @@ public sealed partial class LockSystem
         if (close)
         {
             if (door.Motion == DoorMotion.Open) FixtureRegistry.CloseDoor(door);
+            return;
         }
-        else if (open) return;
-        else if (door.Lock is { EffectivelyLocked: true })
+
+        // Task_OpenDoor's start clears the owner's house flag whatever the door's state (FUN_140337000, Verified); its update then fails at a lock.
+        NoteDoorOpened(world, door, c.Faction);
+        if (open) return;
+        if (door.Lock is { EffectivelyLocked: true })
         {
             if (c.IsPlayer) Say(world, c, "It's locked.");
         }
@@ -616,12 +620,28 @@ public sealed partial class LockSystem
     }
 
     /// <summary>
-    /// Task_OpenDoor (<c>FUN_1403370f0</c>, <b>Verified</b>) clears the door owner's "house locked" flag whenever a character outside the player's
-    /// faction opens a door (docs/game/locks.md "Doors").
+    /// Task_OpenDoor (<c>FUN_140337000</c> / <c>FUN_1403370f0</c>, <b>Verified</b>) clears the door owner's "house locked" flag whenever a character
+    /// outside the player's faction opens a door (docs/game/locks.md "Doors").
     /// </summary>
     internal void NoteDoorOpened(World world, Fixture door, int openerFaction)
     {
-        if (openerFaction != world.Player.Faction) _houseLocked.Remove(door.Building);
+        if (openerFaction == world.Player.Faction) return;
+
+        // A door opened on the first tick after a load, ahead of the rounds' step, clears a saved flag too.
+        ReadSaved(world);
+        _houseLocked.Remove(door.Building);
+    }
+
+    /// <summary>
+    /// A character's Task_OpenDoor on its way or round: opens <paramref name="door"/> and clears its owner's house flag as
+    /// <see cref="NoteDoorOpened"/>. The one way a character's work opens a door; never pair <see cref="FixtureRegistry.OpenDoor"/> with
+    /// <see cref="NoteDoorOpened"/> by hand. Two callers note apart from opening: the walkers' scan (<see cref="OpenForWalkers"/>) notes its first
+    /// opener after the scan, and the door walk (<see cref="DoorWalkStep"/>) notes at its start, when the door may be open already or locked.
+    /// </summary>
+    void OpenBy(World world, Fixture door, int openerFaction)
+    {
+        FixtureRegistry.OpenDoor(door);
+        NoteDoorOpened(world, door, openerFaction);
     }
 
     /// <summary>
@@ -631,12 +651,11 @@ public sealed partial class LockSystem
     void UnlockAndOpen(World world, int slot, CharacterCold c, Fixture door)
     {
         world.Fixtures.SetLocked(door, false);
-        FixtureRegistry.OpenDoor(door);
+        OpenBy(world, door, c.Faction);
         world.EmitSound(SoundKind.Unlocked, slot, world.Characters.Next[slot].Position);
 
         var squad = world.Squads.Find(c.SquadId);
         if ((squad?.Ai?.OwnHome ?? squad?.HomeBuilding)?.Key == door.Building) _houseLocked.Remove(door.Building);
-        NoteDoorOpened(world, door, c.Faction);
     }
 
     /// <summary>
