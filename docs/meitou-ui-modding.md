@@ -30,8 +30,8 @@ Any data mod may drop `ui-theme.json` in its root folder (or register a theme vi
 ```
 
 `colors` keys: `plate`, `plateTintTop`, `plateTintBottom`, `plateRim`, `plateRimSoft`, `wellFill`, `wellBorder`, `paper`, `paperLight`, `main`,
-`secondary`, `title`, `bad`, `badBright`, `good`, `brass`, `brassLight`; the selected look of every choice (HUD, settings window, photo
-mode): `selectedFill`, `selectedRim`, `selectedInk`; the inspector's Colour bars: `barColourLife` (flesh, Blood), `barColourRobot`
+`secondary`, `title`, `bad`, `badBright`, `good`, `brass`, `brassLight`; the selected look of the settings window's and photo
+mode's choices: `selectedFill`, `selectedRim`, `selectedInk`; the inspector's Colour bars: `barColourLife` (flesh, Blood), `barColourRobot`
 (robotic limbs, Oil) and `barColourHunger` (Hunger below the penalty line).
 
 ## HUD Seams & Anchors
