@@ -971,6 +971,7 @@ public sealed partial class World
                 sk.Strength, sk.Athletics)
             : null;
         s.AllSkills = detailed && cold!.Stats is { } allStats ? Array.AsReadOnly(allStats.ToEffectiveArray()) : [];
+        s.StoredSkills = detailed && cold!.Stats is { } storedStats ? Array.AsReadOnly(storedStats.ToArray()) : [];
         s.SkillXpMultipliers = detailed && cold!.Race is { } skillRace ? skillRace.StatMultiplierList : [];
         s.Hud = detailed && cold!.Medical is { } hudMed && cold.Race is { } hudRace && cold.Stats is { } hudStats
             ? HudOf(id, cold, hudMed, hudRace, hudStats, state[i], combat, bodyConstants, !Sight.Outdoors(i), Sight.Inside(i), population?.Db)

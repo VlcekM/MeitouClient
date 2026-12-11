@@ -834,8 +834,8 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, and `AdminAuth` (35; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 7
-(version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages and the admin login added). A hello of
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 8
+(version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added). A hello of
 another version or schema, or with no valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
 keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
@@ -1196,13 +1196,15 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   start over) lock it out for 5 minutes. The host's connection is an admin's too. The flag is the connection's. The password crosses the transport as typed, as the host
   token does.
 - **Cheats on a server** (`DebugMenu`, `ReplicaSession.Enqueue`): an admin's client sends the debug menu's `Debug` commands with its seat; a non-admin's are not sent. The menu
-  reads its switches from the seat's view (`SeatView`), and leaves out what needs the world in hand: the Characters window, Force hits and the body part list (Damage cuts as a blow
+  reads its switches from the seat's view (`SeatView`), and leaves out what needs the world in hand: Force hits and the body part list (Damage cuts as a blow
   does), the bounties' faction list (Clear bounties clears all), Faction relations, the mods' rows and the tools; Recruit opens no editor, and its answer, as the others' results, is
   posted to the seat's faction. A seat that is not an admin's walks on a right click while its faction's Move instantly is on (`ClientSession.MayCheat`), and its console cheats
   fail with the reason. A paused server applies them once it runs again (they are not interface commands). The cheats act for the giving seat's faction (docs/simulation.md
-  "Players"), so an admin in a clan cheats for that clan.
+  "Players"), so an admin in a clan cheats for that clan. The Characters window (`DebugCharactersWindow`) reads a picked character's trained levels from its
+  snapshot detail (`StoredSkills`, `ModSkills`: picking one of the seat's own characters selects it, an inspected one has them already) and does not pause the
+  shared game; its Edit appearance on another faction's character is an admin's `EditCharacter` with `AnyCharacter`, which the gate lets through unguarded.
   **Verified** (2026-12-11, `--server --no-gpu --listen --player-mode clans --new-game` with `MEITOU_ADMIN_PASSWORD` set, one `--connect --no-gpu` client driven through
-  `debug-menu`): F10 showed the login; a wrong password was answered "Wrong password.", the right one opened the cheats without the Characters window, and the server logged both
+  `debug-menu`): F10 showed the login; a wrong password was answered "Wrong password.", the right one opened the cheats, and the server logged both
   with the client's address; Money +777 raised the client's clan from 1000 to 1777 and left the host's faction at 1000; Gigachad mode raised the clan's character's skills to 1000
   and left the host's at 1. In coop, with a second client that was not an admin: the admin's Auto heal read back on, then off; with the admin's Move instantly on, the admin's move
   teleported and the other client's walked; the other client's console `give` failed with the reason, the admin's arrived. Single player (paused): a switch toggled on, off and on, Money

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Ui;
+using Meitou.Game.Host;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
@@ -123,7 +124,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     /// </summary>
     internal void Open()
     {
-        _inspected = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Inspected && !c.IsPlayer)?.Id ?? CharacterId.None;
+        _inspected = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Inspected && !player.IsViewers(c))?.Id ?? CharacterId.None;
         Show();
     }
 
@@ -206,9 +207,9 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     List<RosterSquad> RosterNow()
     {
         var snapshot = player.Session.CurrentSnapshot;
-        var present = snapshot.Characters.Where(c => c.IsPlayer).Select(c => c.Id).ToHashSet();
+        var present = snapshot.Characters.Where(player.IsViewers).Select(c => c.Id).ToHashSet();
         var roster = new List<RosterSquad>();
-        if (!_inspected.IsNone && snapshot.Characters.Any(c => c.Id == _inspected && !c.IsPlayer))
+        if (!_inspected.IsNone && snapshot.Characters.Any(c => c.Id == _inspected && !player.IsViewers(c)))
             roster.Add(new(InspectedHeading, [_inspected]));
 
         foreach (var squad in snapshot.PlayerSquads)
@@ -321,7 +322,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     /// <summary>
     /// One stat's row: the label, the slider at the value (the one being moved while it is) and the number box, left alone while it is typed in.
     /// </summary>
-    void BindStat(UiBindings b, int i, CharacterStats picked)
+    void BindStat(UiBindings b, int i, Levels picked)
     {
         string n = i.ToString(CultureInfo.InvariantCulture);
         string value = DebugCharactersLayout.StatValueName + n;
@@ -610,6 +611,9 @@ sealed class DebugCharactersWindow(PlayerInterface player)
         _character = id;
         _sectionValues.Clear();
         _sliding.Clear();
+
+        // A server's client is sent a character's levels while it is selected or inspected: one of the viewer's own gets selected.
+        if (player.Session is not WorldSession && id != _inspected) player.Session.Enqueue(new SelectCommand([id]) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -677,7 +681,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     {
         if (Stats() is not { } picked) return;
 
-        _copied = (picked.ToArray(), ModSkills.Levels(picked));
+        _copied = ([.. picked.Stats], [.. picked.ModSkills]);
     }
 
     /// <summary>
@@ -700,10 +704,11 @@ sealed class DebugCharactersWindow(PlayerInterface player)
 
     /// <summary>
     /// Runs one simulation tick while the game is paused (as it is under this window), so the command just queued takes effect and the window shows it.
+    /// A server's client does not pause the shared game: the server applies the command at its next tick.
     /// </summary>
     void ApplyWhilePaused()
     {
-        if (player.Session.Simulation.IsPaused) player.LocalSession.Step(1);
+        if (player.Session is WorldSession local && local.Simulation.IsPaused) local.Step(1);
     }
 
     /// <summary>
@@ -737,21 +742,43 @@ sealed class DebugCharactersWindow(PlayerInterface player)
     #region Reading
 
     /// <summary>
-    /// The picked character's stats in the world; null when none is picked or it has none.
+    /// A character's trained levels: by stat number (<see cref="CharacterStats.ToArray"/>) and by code mod's skill (<see cref="ModSkills.All"/>).
     /// </summary>
-    CharacterStats? Stats()
+    sealed record Levels(IReadOnlyList<float> Stats, IReadOnlyList<float> ModSkills);
+
+    /// <summary>
+    /// The picked character's levels: the world's in a game; on a server's client the snapshot's, which has them while the character is selected or
+    /// inspected (picking one selects it). Null when none is picked or it has none yet.
+    /// </summary>
+    Levels? Stats()
     {
         if (_character.IsNone) return null;
 
-        var table = player.LocalSession.World.Characters;
-        return table.TryResolveNext(_character, out int slot) ? table.Cold(slot)?.Stats : null;
+        if (player.Session is not WorldSession local)
+        {
+            var shown = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == _character);
+            return shown is { StoredSkills.Count: > 0 } ? new(shown.StoredSkills, shown.ModSkills) : null;
+        }
+
+        var table = local.World.Characters;
+        var stats = table.TryResolveNext(_character, out int slot) ? table.Cold(slot)?.Stats : null;
+        return stats is null ? null : new(stats.ToArray(), ModSkills.Levels(stats));
     }
 
     /// <summary>
-    /// The stored level of <paramref name="stat"/> in <paramref name="stats"/> (its trained value, without any modifier).
+    /// The trained level of <paramref name="stat"/> in <paramref name="levels"/> (without any modifier).
     /// </summary>
-    static float LevelOf(EditableStat stat, CharacterStats stats) =>
-        stat.ModSkill is { } id ? ModSkills.All.FirstOrDefault(s => s.Id == id)?.Level(stats) ?? 0 : stats.Stored(stat.Stat);
+    static float LevelOf(EditableStat stat, Levels levels)
+    {
+        if (stat.ModSkill is { } id)
+        {
+            int at = ModSkills.All.ToList().FindIndex(s => s.Id == id);
+            return at >= 0 && at < levels.ModSkills.Count ? levels.ModSkills[at] : 0;
+        }
+
+        int storage = (int)StatsInfo.StorageOf(stat.Stat);
+        return storage > 0 && storage < levels.Stats.Count ? levels.Stats[storage] : 0;
+    }
 
     /// <summary>
     /// A character's name; empty when the snapshot does not have it.

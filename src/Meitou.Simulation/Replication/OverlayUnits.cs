@@ -87,6 +87,7 @@ internal static class OverlayUnits
         CharacterUnit.Value("Status", static c => c.Status, static (c, v) => c.Status = v),
         CharacterUnit.Value("Skills", static c => c.Skills, static (c, v) => c.Skills = v),
         ElementUnits.Of("AllSkills", static c => c.AllSkills, static (c, v) => c.AllSkills = v),
+        ElementUnits.Of("StoredSkills", static c => c.StoredSkills, static (c, v) => c.StoredSkills = v),
         CharacterUnit.Value("SkillXpMultipliers", static c => c.SkillXpMultipliers, static (c, v) => c.SkillXpMultipliers = v),
         ElementUnits.Of("HealthParts", static c => c.HealthParts, static (c, v) => c.HealthParts = v),
         CharacterUnit.Value("Meters", static c => c.Meters, static (c, v) => c.Meters = v),

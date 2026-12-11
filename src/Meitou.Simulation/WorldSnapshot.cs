@@ -498,7 +498,7 @@ public sealed class CharacterSnapshot
     {
         var n = NeutralValues;
         (Selected, FirstSelected, Inspected) = (n.Selected, n.FirstSelected, n.Inspected);
-        (Skills, AllSkills, SkillXpMultipliers, HealthParts) = (n.Skills, n.AllSkills, n.SkillXpMultipliers, n.HealthParts);
+        (Skills, AllSkills, StoredSkills, SkillXpMultipliers, HealthParts) = (n.Skills, n.AllSkills, n.StoredSkills, n.SkillXpMultipliers, n.HealthParts);
         (ClosedSlots, Hud, Meters, ModSkills, Effects, ItemGrid) = (n.ClosedSlots, n.Hud, n.Meters, n.ModSkills, n.Effects, n.ItemGrid);
         (Path, PathExact, Bounties, Disguise, Status, KidnapVictim) = (n.Path, n.PathExact, n.Bounties, n.Disguise, n.Status, n.KidnapVictim);
         (ShacklesLocked, ShackleLevel, ShacklesOpen, CanBeShackled) = (n.ShacklesLocked, n.ShackleLevel, n.ShacklesOpen, n.CanBeShackled);
@@ -717,6 +717,12 @@ public sealed class CharacterSnapshot
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
     public IReadOnlyList<float> AllSkills { get; internal set; } = [];
+    /// <summary>
+    /// A selected or inspected character's trained levels, by stat number, without modifiers (<see cref="Bodies.CharacterStats.Stored"/>; the debug
+    /// Edit characters window's values); empty for the others.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public IReadOnlyList<float> StoredSkills { get; internal set; } = [];
     /// <summary>
     /// A selected or inspected character's race XP multipliers, by stat (empty for the others).
     /// </summary>

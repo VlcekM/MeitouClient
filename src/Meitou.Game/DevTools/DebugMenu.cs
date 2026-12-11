@@ -179,8 +179,8 @@ sealed class DebugMenu(GameHost host)
     readonly record struct DebugCategory(string Title, int[] Rows, Action? Open = null);
 
     /// <summary>
-    /// The menu's categories, in the order shown: the cheats by purpose, then the code mods' rows (skipped when no mod added one), then the tools. On a
-    /// server's client only the cheats the server runs: no Characters window (it reads the world's stats), mod rows or tools.
+    /// The menu's categories, in the order shown: the Characters window, the cheats by purpose, then the code mods' rows (skipped when no mod added
+    /// one), then the tools. On a server's client only the cheats the server runs: no mod rows or tools.
     /// </summary>
     DebugCategory[] DebugCategories()
     {
@@ -203,6 +203,7 @@ sealed class DebugMenu(GameHost host)
 
         var categories = new List<DebugCategory>
         {
+            new("Characters", [], Open: OpenCharactersWindow),
             new("Items", [], Open: OpenItemsWindow),
             new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money, (int)DebugRow.FactionRelations,
                 (int)DebugRow.UnlockResearch]),
@@ -215,7 +216,6 @@ sealed class DebugMenu(GameHost host)
         };
         if (OnServer) return [.. categories.Select(c => c with { Rows = [.. c.Rows.Where(r => !NeedsLocalWorld.Contains(r))] })];
 
-        categories.Insert(0, new("Characters", [], Open: OpenCharactersWindow));
         if (host.Modding.DebugRowCount > DebugLabels.Length)
             categories.Add(new("Mods", [.. Enumerable.Range(DebugLabels.Length, host.Modding.DebugRowCount - DebugLabels.Length)]));
         if (tools.Count > 0) categories.Add(new("Tools", [.. tools]));

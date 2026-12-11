@@ -71,6 +71,7 @@ public sealed class CommandGate(CommandWire wire)
         if (CommandWire.EntryOf(command.GetType()) is { } entry)
         {
             if (admin && entry.Access == CommandAccess.Debug) return command;
+            if (admin && command is Editing.EditCharacter { AnyCharacter: true }) return command;   // the Edit characters window's, a cheat
             if (entry.Access != CommandAccess.Seat) return null;
 
             verdict = CommandVerdict.Refused;
