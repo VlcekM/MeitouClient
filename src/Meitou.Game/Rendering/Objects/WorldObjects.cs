@@ -37,6 +37,13 @@ sealed class ZoneObjects
     /// The hulls of gateway buildings: hit by the audio's indoor ray like any interior mask, but no room (<see cref="InteriorVolume.IsGateway"/>).
     /// </summary>
     public List<InteriorVolume> GateHulls { get; } = [];
+
+    /// <summary>
+    /// The volumes of the zone's destroyed buildings, floors on their destroyed collision: no room (no interior view), only the building a build
+    /// ghost stands in (the original finds that by the interior trigger whatever the building's state, docs/game/buildings-production.md
+    /// "Building in a building").
+    /// </summary>
+    public List<InteriorVolume> Ruins { get; } = [];
 }
 
 /// <summary>
@@ -562,12 +569,11 @@ sealed class WorldObjects : IDisposable
         var buildingState = new BuildingState(isDestroyed, townMaterial) { WithInterior = !isDestroyed, Identity = b.Key };
         var parts = WorldObjectLayout.Building(Database, record, b.InstanceId, layAt, b.Rotation, buildingState);
 
-        // A destroyed building gets no interior view (game: the per-frame interior driver skips it).
+        // A destroyed building gets no interior view (game: the per-frame interior driver skips it), only a ruin's volume.
         float ground = map.HeightAt(b.Position.X, b.Position.Z);
-        var interior = isDestroyed
-            ? null
-            : InteriorVolume.For(Database, record, b.Key, position, b.Rotation, _interiorCollisions!, gateways: true, ground: ground);
-        if (interior is not null) (interior.IsGateway ? result.GateHulls : result.Interiors).Add(interior);
+        var interior = InteriorVolume.For(Database, record, b.Key, position, b.Rotation, _interiorCollisions!,
+            gateways: !isDestroyed, ground: ground, destroyed: isDestroyed);
+        if (interior is not null) (isDestroyed ? result.Ruins : interior.IsGateway ? result.GateHulls : result.Interiors).Add(interior);
 
         // Resource buildings ("is foliage", no parts) are drawn by the foliage system as a FOLIAGE_MESH naming them as "building type".
         if (parts.Count == 0 && record.GetBool("is foliage")) Interlocked.Increment(ref _foliage);
