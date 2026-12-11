@@ -148,7 +148,6 @@ public sealed class ReplicationHub : IDisposable
         _joiner.Step(world, _clients, _sender.Epoch, Math.Max(1, server.SendTicks));
         _inbound.Refresh(world, _clients);
         _inbound.Cull(_clients);
-        _host.SendProbes(_clients);
         Stats.Pump.Add(HubStats.MsSince(start));
 
         _sender.Publish(world, _clients, Math.Max(1, server.SendTicks));

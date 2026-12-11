@@ -56,16 +56,6 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
-    /// Sends <paramref name="client"/> a probe to echo (the hub's measure of the round trip to each player).
-    /// </summary>
-    public void Probe(HubClient client, uint nonce)
-    {
-        _writer.Reset();
-        HubProtocol.WriteProbe(_writer, nonce);
-        client.Connection.TrySend(_writer.Written);
-    }
-
-    /// <summary>
     /// Tells <paramref name="client"/> whether its host proof was taken.
     /// </summary>
     public void HostGrant(HubClient client, bool granted)

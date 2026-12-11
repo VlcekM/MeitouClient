@@ -824,9 +824,9 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 
 **Messages** (`HubProtocol`; the first byte is the kind; fields are `WireWriter` values). Client to server: `Hello` (a magic, the protocol version, `CommandWire.SchemaHash`, the player id: at most
 64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
-"Replica session"), `Query` (a question with a kind), `Ping` (a token; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, and from kind 32 the host's: `ProbeEcho`, `HostAuth`, `HostRequest` ("Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
+"Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, and from kind 33 the host's: `HostAuth`, `HostRequest` ("Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), and from kind 32 `Probe`, `HostGrant`, `HostResult` ("Host and join"). The protocol is version 5
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), and from kind 33 `HostGrant`, `HostResult` ("Host and join"). The protocol is version 6
 (version 3's frames; `Ping`, `Pong`, `ModManifest` and the host's messages added). A hello of
 another version or schema, or with no valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
 keyframes for a client that holds no baseline (its first, after a resync, after a
@@ -1107,7 +1107,7 @@ code mod without a Workshop item is unobtainable and the plan holds only Worksho
 the picture shows it a frame later. This layer works on the replica alone: single player, a listen host's own seat and the server are unchanged (the one server-side addition is the answer to a ping).
 Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSession`), `Replication/Protocol/ReplicaPings.cs`, `Replication/Transport/DelayedConnection.cs`.
 
-- **Ping** (`ClientMessage.Ping` 9: a token; `ServerMessage.Pong` 5: the token and the world's tick when the hub read it, after the commands sent before it; additive, `HubProtocol.Version` stays 3). `ReplicaConnection`
+- **Ping** (`ClientMessage.Ping` 9: a token and the round trip measured so far, milliseconds plus one, 0 before the first; `ServerMessage.Pong` 5: the token and the world's tick when the hub read it, after the commands sent before it). `ReplicaConnection`
   sends one every 0.5 s and the session one after each echoed command; `ReplicaPings` keeps the smoothed round trip (weight 1/8, spread 1/4) and each ping's answered tick. The round trip is what a command pays,
   the hub's loop (one frame of a 30 fps server) included.
 - **Local echo of the selection** (`SeatEcho`): `ReplicaSession.Enqueue` keeps each sent `SelectCommand` / `InspectCommand`, and the frame the interface and the effects read (`CurrentSnapshot`) is the server's with the
@@ -1189,7 +1189,8 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   name is a save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). A save or load is queued for the server's next loop frame, as F5 and F9 are;
   a load keeps the clients ("Joining"). `SetMode` is the host's seat-0 mode command. A kicked id is disconnected and its hellos are rejected (`kicked by the host`) for 10
   minutes; the host cannot kick itself.
-- **Ping**: every 2 seconds the hub sends each seated client a `Probe` (a nonce); the echo's round trip, averaged with the previous reading, is the player's ping in the host's list.
+- **Ping**: the player's ping in the host's list is the smoothed round trip its client reports in each `Ping` ("Responsiveness"; every 0.5 s), as the client measured it; `-` until the first.
+  A client that sends no pings (the bots) shows `-`.
 - **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` and ends the run (`GameHost.RunStopping`,
   every loop); a game the Multiplayer window started opens the title with "The connection to the server ended: <reason>", any other exits with 3.
 

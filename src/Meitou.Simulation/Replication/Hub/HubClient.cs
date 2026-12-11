@@ -124,7 +124,7 @@ sealed class HubClient(IConnection connection)
     public bool IsHost { get; set; }
 
     /// <summary>
-    /// The round trip to the client in milliseconds (the hub's ping, smoothed); -1 until the client answers one.
+    /// The round trip to the client in milliseconds, as the client measured it with its pings (smoothed); -1 until it reports one.
     /// </summary>
     public int PingMs { get; set; } = -1;
 

@@ -8,52 +8,11 @@ namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
 /// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token, saving, loading,
-/// switching the players' mode and kicking a player; and what the hub sends every client to measure its ping. The host flag is on the connection
-/// (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the seats again.
+/// switching the players' mode and kicking a player. The host flag is on the connection (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the
+/// seats again.
 /// </summary>
 sealed class HubHost(HubSettings settings, HubReplies replies)
 {
-    #region Probes
-
-    /// <summary>
-    /// The time between the probes sent to every seated client.
-    /// </summary>
-    static readonly TimeSpan ProbeEvery = TimeSpan.FromSeconds(2);
-
-    /// <summary>
-    /// The clock when the probes were last sent.
-    /// </summary>
-    long _pingedAt = Stopwatch.GetTimestamp();
-
-    /// <summary>
-    /// The nonce of the last round of probes, which an echo must carry to count.
-    /// </summary>
-    uint _nonce;
-
-    /// <summary>
-    /// Once in <see cref="ProbeEvery"/>: sends each seated client a probe (a client that does not echo it keeps an unknown ping).
-    /// </summary>
-    public void SendProbes(IReadOnlyList<HubClient> clients)
-    {
-        if (Stopwatch.GetElapsedTime(_pingedAt) < ProbeEvery) return;
-
-        (_pingedAt, _nonce) = (Stopwatch.GetTimestamp(), _nonce + 1);
-        foreach (var client in clients.Where(c => c.Phase == ClientPhase.Active)) replies.Probe(client, _nonce);
-    }
-
-    /// <summary>
-    /// An echo: the ping of the client is the time since the round it answers was sent (smoothed over the last two readings).
-    /// </summary>
-    public void ProbeEcho(HubClient client, uint nonce)
-    {
-        if (nonce != _nonce) return;
-
-        int ms = (int)Math.Min(Stopwatch.GetElapsedTime(_pingedAt).TotalMilliseconds, 60_000);
-        client.PingMs = client.PingMs < 0 ? ms : (client.PingMs + ms) / 2;
-    }
-
-    #endregion
-
     #region Authority
 
     /// <summary>

@@ -49,15 +49,10 @@ public enum ClientMessage : byte
 
     /// <summary>
     /// A latency probe: a token the server returns at once with its tick (<see cref="ServerMessage.Pong"/>), which gives the client its round trip
-    /// and tells it which snapshots can show a command it sent before (docs/replication.md "Responsiveness").
+    /// and tells it which snapshots can show a command it sent before (docs/replication.md "Responsiveness"); then the round trip the client has
+    /// measured, in milliseconds plus one (0: none yet), which the host's list shows as the player's ping.
     /// </summary>
     Ping = 9,
-
-    /// <summary>
-    /// The answer to a <see cref="ServerMessage.Probe"/>: the nonce it carried. A client only answers; the hub measures the round trip to each player
-    /// (the host's list shows it), apart from the client's own <see cref="Ping"/>.
-    /// </summary>
-    ProbeEcho = 32,
 
     /// <summary>
     /// The host's proof: the session's host token (a string), sent right after the hello. The hub marks the connection as the host's when it equals the
@@ -192,12 +187,6 @@ public enum ServerMessage : byte
     ModManifest = 16,
 
     /// <summary>
-    /// A nonce the client answers with <see cref="ClientMessage.ProbeEcho"/>: how the hub measures each player's ping. A client that does not know it
-    /// ignores it.
-    /// </summary>
-    Probe = 32,
-
-    /// <summary>
     /// The answer to a <see cref="ClientMessage.HostAuth"/>: a byte, 1 when the connection is the host's.
     /// </summary>
     HostGrant = 33,
@@ -224,10 +213,15 @@ public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTi
 public static class HubProtocol
 {
     /// <summary>
-    /// The protocol's version; a hello of another is refused. Version 5: <see cref="ReplicationFrame"/> version 3's frames; the ping,
-    /// pong and mod manifest messages; the host's messages (probe, host proof, host requests and queries, kinds 32 and up).
+    /// The protocol's version; a hello of another is refused. Version 6: <see cref="ReplicationFrame"/> version 3's frames; the ping (with the
+    /// client's round trip), pong and mod manifest messages; the host's messages (host proof, host requests and queries, kinds 33 and up).
     /// </summary>
-    public const int Version = 5;
+    public const int Version = 6;
+
+    /// <summary>
+    /// The longest round trip a ping reports (a minute), in milliseconds.
+    /// </summary>
+    const int MaxRoundTripMs = 60_000;
 
     /// <summary>
     /// The longest player id a hello may carry (UTF-8 bytes).
@@ -318,13 +312,19 @@ public static class HubProtocol
     }
 
     /// <summary>
-    /// Writes a ping carrying <paramref name="token"/>.
+    /// Writes a ping carrying <paramref name="token"/> and the client's <paramref name="roundTripMs"/> (-1: not measured yet).
     /// </summary>
-    public static void WritePing(WireWriter writer, uint token)
+    public static void WritePing(WireWriter writer, uint token, int roundTripMs)
     {
         writer.WriteByte((byte)ClientMessage.Ping);
         writer.WriteVarUInt(token);
+        writer.WriteVarUInt((ulong)(Math.Clamp(roundTripMs, -1, MaxRoundTripMs) + 1));
     }
+
+    /// <summary>
+    /// Reads a ping's round trip after its token: milliseconds, or -1 when the client has not measured one.
+    /// </summary>
+    public static int ReadRoundTrip(WireReader reader) => (int)Math.Min(reader.ReadVarUInt(), MaxRoundTripMs + 1) - 1;
 
     /// <summary>
     /// Writes the answer to the ping <paramref name="token"/>: read when the world was at <paramref name="tick"/>.
@@ -363,24 +363,6 @@ public static class HubProtocol
         writer.WriteByte((byte)ClientMessage.HostRequest);
         writer.WriteByte((byte)kind);
         writer.WriteString(text);
-    }
-
-    /// <summary>
-    /// Writes the echo of a probe.
-    /// </summary>
-    public static void WriteProbeEcho(WireWriter writer, uint nonce)
-    {
-        writer.WriteByte((byte)ClientMessage.ProbeEcho);
-        writer.WriteVarUInt(nonce);
-    }
-
-    /// <summary>
-    /// Writes a probe for the client to echo.
-    /// </summary>
-    public static void WriteProbe(WireWriter writer, uint nonce)
-    {
-        writer.WriteByte((byte)ServerMessage.Probe);
-        writer.WriteVarUInt(nonce);
     }
 
     /// <summary>

@@ -194,9 +194,6 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Resync:
                 client.NeedsResync = true;
                 break;
-            case ClientMessage.ProbeEcho:
-                host.ProbeEcho(client, (uint)_reader.ReadVarUInt());
-                break;
             case ClientMessage.HostAuth:
                 HostAuth(client);
                 break;
@@ -207,7 +204,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 client.Connection.Close("left");
                 break;
             case ClientMessage.Ping:
-                replies.Pong(client, (uint)_reader.ReadVarUInt(), world.Tick);
+                Ping(world, client);
                 break;
             case ClientMessage.KeepAlive:
                 break;
@@ -236,6 +233,17 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             client.PlayerId = playerId;
             client.Phase = ClientPhase.Joining;
         }
+    }
+
+    /// <summary>
+    /// A ping: answered at once with the world's tick; the round trip the client measured is its ping in the host's list.
+    /// </summary>
+    void Ping(World world, HubClient client)
+    {
+        uint token = (uint)_reader.ReadVarUInt();
+        int roundTripMs = HubProtocol.ReadRoundTrip(_reader);
+        replies.Pong(client, token, world.Tick);
+        if (roundTripMs >= 0) client.PingMs = roundTripMs;
     }
 
     /// <summary>

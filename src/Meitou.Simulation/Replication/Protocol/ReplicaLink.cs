@@ -276,9 +276,6 @@ public sealed class ReplicaLink : IDisposable
                 case ServerMessage.Pong:
                     Pings.Answered((uint)_reader.ReadVarUInt(), (long)_reader.ReadVarUInt());
                     return false;
-                case ServerMessage.Probe:
-                    SendProbeEcho((uint)_reader.ReadVarUInt());
-                    return false;
                 case ServerMessage.HostGrant:
                     Volatile.Write(ref _isHost, _reader.ReadByte() != 0);
                     return false;
@@ -441,19 +438,6 @@ public sealed class ReplicaLink : IDisposable
     }
 
     /// <summary>
-    /// Echoes the server's probe with its nonce.
-    /// </summary>
-    void SendProbeEcho(uint nonce)
-    {
-        lock (_sendGate)
-        {
-            _writer.Reset();
-            HubProtocol.WriteProbeEcho(_writer, nonce);
-            _connection.TrySend(_writer.Written);
-        }
-    }
-
-    /// <summary>
     /// The last query id handed out.
     /// </summary>
     int _queryIds;
@@ -464,15 +448,17 @@ public sealed class ReplicaLink : IDisposable
     public ReplicaPings Pings { get; } = new();
 
     /// <summary>
-    /// Sends a ping and returns its token (<see cref="ReplicaPings.TickOf"/> has the answer's tick once it came); 0 when it was not queued.
+    /// Sends a ping with the round trip measured so far (the server's host list shows it) and returns its token (<see cref="ReplicaPings.TickOf"/>
+    /// has the answer's tick once it came); 0 when it was not queued.
     /// </summary>
     public uint SendPing()
     {
+        int roundTripMs = Pings.Samples > 0 ? (int)Math.Round(Pings.Rtt * 1000) : -1;
         uint token = Pings.Sent();
         lock (_sendGate)
         {
             _writer.Reset();
-            HubProtocol.WritePing(_writer, token);
+            HubProtocol.WritePing(_writer, token, roundTripMs);
             return _connection.TrySend(_writer.Written) ? token : 0;
         }
     }
