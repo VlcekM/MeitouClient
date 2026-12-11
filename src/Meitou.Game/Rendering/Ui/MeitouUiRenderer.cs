@@ -17,9 +17,35 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     #region Types
 
     /// <summary>
-    /// A coalesced draw run sharing one bound texture and one scissor rectangle.
+    /// A coalesced draw run sharing one bound texture, one scissor rectangle, and one pipeline (SDF shapes vs lightweight R8 glyphs).
     /// </summary>
-    readonly record struct DrawRun(SampledTexture Texture, PixelRect Scissor, int FirstVertex, int VertexCount);
+    readonly record struct DrawRun(SampledTexture Texture, PixelRect Scissor, int FirstVertex, int VertexCount, bool IsGlyph);
+
+    /// <summary>
+    /// Pooled deferred bucket accumulating 32-byte glyph quads sharing one font texture and scissor so glyphs coalesce across sibling shapes.
+    /// </summary>
+    sealed class DeferredGlyphBucket
+    {
+        /// <summary>
+        /// Bound font atlas texture.
+        /// </summary>
+        public SampledTexture Texture;
+
+        /// <summary>
+        /// Active scissor rectangle.
+        /// </summary>
+        public PixelRect Scissor;
+
+        /// <summary>
+        /// Pooled 8-float-per-vertex glyph vertex buffer.
+        /// </summary>
+        public float[] Vertices = new float[MeitouUiShader.GlyphVertexFloats * 6 * 64];
+
+        /// <summary>
+        /// Valid float count in <see cref="Vertices"/>.
+        /// </summary>
+        public int FloatCount;
+    }
 
     /// <summary>
     /// Retained vertex and run slice for one dock, replayed without rebuilding layout or text when its state hash is unchanged.
@@ -42,7 +68,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         public int FontGeneration;
 
         /// <summary>
-        /// Cached vertex floats.
+        /// Cached SDF shape vertex floats.
         /// </summary>
         public float[] Vertices = [];
 
@@ -50,6 +76,16 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         /// Valid float count in <see cref="Vertices"/>.
         /// </summary>
         public int FloatCount;
+
+        /// <summary>
+        /// Cached lightweight glyph vertex floats.
+        /// </summary>
+        public float[] GlyphVertices = [];
+
+        /// <summary>
+        /// Valid float count in <see cref="GlyphVertices"/>.
+        /// </summary>
+        public int GlyphFloatCount;
 
         /// <summary>
         /// Cached runs with vertex offsets relative to the start of this slice.
@@ -102,7 +138,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     readonly Dictionary<int, UiFont> _bannerFonts = [];
 
     /// <summary>
-    /// Pooled frame vertex buffer (grows on demand, never reallocated on steady-state frames).
+    /// Pooled frame SDF shape vertex buffer (grows on demand, never reallocated on steady-state frames).
     /// </summary>
     float[] _vertices = new float[MeitouUiShader.VertexFloats * 6 * 256];
 
@@ -110,6 +146,31 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// Number of floats currently written into <see cref="_vertices"/>.
     /// </summary>
     int _floatCount;
+
+    /// <summary>
+    /// Pooled frame lightweight glyph vertex buffer (8 floats = 32 bytes per vertex).
+    /// </summary>
+    float[] _glyphVertices = new float[MeitouUiShader.GlyphVertexFloats * 6 * 512];
+
+    /// <summary>
+    /// Number of floats currently written into <see cref="_glyphVertices"/>.
+    /// </summary>
+    int _glyphFloatCount;
+
+    /// <summary>
+    /// Pooled deferred glyph buckets accumulating non-overlapped glyphs by <c>(Texture, Scissor)</c>.
+    /// </summary>
+    readonly List<DeferredGlyphBucket> _deferredGlyphs = new(8);
+
+    /// <summary>
+    /// Number of active buckets currently populated in <see cref="_deferredGlyphs"/>.
+    /// </summary>
+    int _deferredGlyphCount;
+
+    /// <summary>
+    /// Screen-space bounding box of all glyphs currently queued in <see cref="_deferredGlyphs"/>.
+    /// </summary>
+    UiRect _deferredGlyphBounds;
 
     /// <summary>
     /// Coalesced draw runs queued for the next <see cref="Flush"/>.
@@ -179,7 +240,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// <summary>
     /// Frame buffer start indices when recording <see cref="_recordingDock"/>.
     /// </summary>
-    int _recordStartFloat, _recordStartRun, _recordStartOpaque;
+    int _recordStartFloat, _recordStartGlyphFloat, _recordStartRun, _recordStartOpaque;
 
     /// <summary>
     /// Text size multiplier applied from the player's <c>Font size</c> setting.
@@ -245,6 +306,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _height = Math.Max(height, 1);
         _fullScissor = new PixelRect(0, 0, (uint)_width, (uint)_height);
         _floatCount = 0;
+        _glyphFloatCount = 0;
+        _deferredGlyphCount = 0;
+        _deferredGlyphBounds = default;
         _runs.Clear();
         _clips.Clear();
         _opacities.Clear();
@@ -266,6 +330,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     {
         if (_opacity < 0.999f || _offset != Vector2.Zero) return false;
 
+        FlushDeferredGlyphs();
         if (!_dockSlices.TryGetValue(dockId, out var slice))
             _dockSlices[dockId] = slice = new DockSlice();
 
@@ -274,7 +339,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             && slice.Width == _width
             && slice.Height == _height
             && slice.FontGeneration == fontGen
-            && slice.FloatCount > 0)
+            && (slice.FloatCount > 0 || slice.GlyphFloatCount > 0))
         {
             ReplaySlice(slice);
             return true;
@@ -286,6 +351,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         slice.FontGeneration = fontGen;
         _recordingDock = slice;
         _recordStartFloat = _floatCount;
+        _recordStartGlyphFloat = _glyphFloatCount;
         _recordStartRun = _runs.Count;
         _recordStartOpaque = _opaqueRects.Count;
         return false;
@@ -297,12 +363,14 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     public void EndDock()
     {
         if (_recordingDock is not { } slice) return;
+        FlushDeferredGlyphs();
         _recordingDock = null;
 
         // If a font atlas resized mid-dock, skip caching this frame so next frame records cleanly against the new atlas.
         if (UiFont.Changes != slice.FontGeneration)
         {
             slice.FloatCount = 0;
+            slice.GlyphFloatCount = 0;
             return;
         }
 
@@ -314,11 +382,21 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
             Array.Copy(_vertices, _recordStartFloat, slice.Vertices, 0, count);
         }
 
+        int glyphCount = _glyphFloatCount - _recordStartGlyphFloat;
+        slice.GlyphFloatCount = glyphCount;
+        if (glyphCount > 0)
+        {
+            if (slice.GlyphVertices.Length < glyphCount) slice.GlyphVertices = new float[glyphCount];
+            Array.Copy(_glyphVertices, _recordStartGlyphFloat, slice.GlyphVertices, 0, glyphCount);
+        }
+
         slice.Runs.Clear();
-        int baseVertex = _recordStartFloat / MeitouUiShader.VertexFloats;
+        int baseShapeVertex = _recordStartFloat / MeitouUiShader.VertexFloats;
+        int baseGlyphVertex = _recordStartGlyphFloat / MeitouUiShader.GlyphVertexFloats;
         for (int i = _recordStartRun; i < _runs.Count; i++)
         {
             var r = _runs[i];
+            int baseVertex = r.IsGlyph ? baseGlyphVertex : baseShapeVertex;
             slice.Runs.Add(r with { FirstVertex = r.FirstVertex - baseVertex });
         }
 
@@ -331,7 +409,11 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public void InvalidateAllDocks()
     {
-        foreach (var slice in _dockSlices.Values) slice.FloatCount = 0;
+        foreach (var slice in _dockSlices.Values)
+        {
+            slice.FloatCount = 0;
+            slice.GlyphFloatCount = 0;
+        }
     }
 
     /// <summary>
@@ -391,9 +473,13 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public void Flush(GpuTexture? target)
     {
-        if (_floatCount == 0 || _runs.Count == 0 || target is null)
+        FlushDeferredGlyphs();
+        if ((_floatCount == 0 && _glyphFloatCount == 0) || _runs.Count == 0 || target is null)
         {
             _floatCount = 0;
+            _glyphFloatCount = 0;
+            _deferredGlyphCount = 0;
+            _deferredGlyphBounds = default;
             _runs.Clear();
             return;
         }
@@ -402,53 +488,108 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         var cmd = _gpu.BeginNative("meitou ui");
         cmd.BeginRendering(t.Rendering);
 
-        _shader.Program.Set(_shader.ScreenUniform, (float)_width, _height);
-
-        int byteCount = _floatCount * 4;
-        var upload = _gpu.Frame.AllocateConstants((ulong)byteCount, 16);
-        MemoryMarshal.AsBytes(_vertices.AsSpan(0, _floatCount)).CopyTo(new Span<byte>(upload.Pointer, byteCount));
-
         var state = DrawState.For(t.Formats, _gpu.DepthClamp,
             blend: new BlendState(true, BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha,
                 AlphaSrc: BlendingFactor.One, AlphaDst: BlendingFactor.OneMinusSrcAlpha));
         state.Record(cmd, t);
 
-        const int stride = MeitouUiShader.VertexBytes;
-        Span<LegacyProgram.Attribute?> attributes =
-        [
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 0), InternalFormat.Rg32F, stride, false),
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 8), InternalFormat.Rg32F, stride, false),
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 16), InternalFormat.Rg32F, stride, false),
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 24), InternalFormat.Rgba32F, stride, false),
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 40), InternalFormat.Rgba32F, stride, false),
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 56), InternalFormat.Rgba32F, stride, false),
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 72), InternalFormat.Rgba32F, stride, false),
-            new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 88), InternalFormat.Rgba32F, stride, false),
-        ];
+        GpuPipeline? shapePipeline = null;
+        Span<GpuBufferBinding> shapeBuffers = stackalloc GpuBufferBinding[8];
+        if (_floatCount > 0)
+        {
+            _shader.Program.Set(_shader.ScreenUniform, (float)_width, _height);
+            int byteCount = _floatCount * 4;
+            var upload = _gpu.Frame.AllocateConstants((ulong)byteCount, 16);
+            MemoryMarshal.AsBytes(_vertices.AsSpan(0, _floatCount)).CopyTo(new Span<byte>(upload.Pointer, byteCount));
 
-        var pipeline = _gpu.Pipelines.Get(state.Pipeline(_shader.Program.Program, _shader.Program.VertexLayout(attributes),
-            PrimitiveType.Triangles, t.Formats, "meitou ui"));
-        cmd.BindPipeline(pipeline);
+            const int stride = MeitouUiShader.VertexBytes;
+            Span<LegacyProgram.Attribute?> attributes =
+            [
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 0), InternalFormat.Rg32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 8), InternalFormat.Rg32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 16), InternalFormat.Rg32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 24), InternalFormat.Rgba32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 40), InternalFormat.Rgba32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 56), InternalFormat.Rgba32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 72), InternalFormat.Rgba32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 88), InternalFormat.Rgba32F, stride, false),
+            ];
+            shapePipeline = _gpu.Pipelines.Get(state.Pipeline(_shader.Program.Program, _shader.Program.VertexLayout(attributes),
+                PrimitiveType.Triangles, t.Formats, "meitou ui"));
+            for (int k = 0; k < 8; k++) shapeBuffers[k] = attributes[k]!.Value.Buffer;
+        }
 
-        Span<GpuBufferBinding> buffers =
-        [
-            attributes[0]!.Value.Buffer, attributes[1]!.Value.Buffer, attributes[2]!.Value.Buffer, attributes[3]!.Value.Buffer,
-            attributes[4]!.Value.Buffer, attributes[5]!.Value.Buffer, attributes[6]!.Value.Buffer, attributes[7]!.Value.Buffer,
-        ];
-        cmd.BindVertexBuffers(0, buffers);
+        GpuPipeline? glyphPipeline = null;
+        Span<GpuBufferBinding> glyphBuffers = stackalloc GpuBufferBinding[3];
+        if (_glyphFloatCount > 0)
+        {
+            _shader.GlyphProgram.Set(_shader.GlyphScreenUniform, (float)_width, _height);
+            int byteCount = _glyphFloatCount * 4;
+            var upload = _gpu.Frame.AllocateConstants((ulong)byteCount, 16);
+            MemoryMarshal.AsBytes(_glyphVertices.AsSpan(0, _glyphFloatCount)).CopyTo(new Span<byte>(upload.Pointer, byteCount));
+
+            const int stride = MeitouUiShader.GlyphVertexBytes;
+            Span<LegacyProgram.Attribute?> attributes =
+            [
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 0), InternalFormat.Rg32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 8), InternalFormat.Rg32F, stride, false),
+                new LegacyProgram.Attribute(new GpuBufferBinding(upload.Handle, upload.Offset + 16), InternalFormat.Rgba32F, stride, false),
+            ];
+            glyphPipeline = _gpu.Pipelines.Get(state.Pipeline(_shader.GlyphProgram.Program, _shader.GlyphProgram.VertexLayout(attributes),
+                PrimitiveType.Triangles, t.Formats, "meitou ui glyph"));
+            for (int k = 0; k < 3; k++) glyphBuffers[k] = attributes[k]!.Value.Buffer;
+        }
 
         PixelRect lastScissor = _fullScissor;
+        int lastMode = -1;
+        SampledTexture lastTexture = default;
+        bool hasTexture = false;
+
         for (int i = 0; i < _runs.Count; i++)
         {
             var run = _runs[i];
+            int mode = run.IsGlyph ? 1 : 0;
+            bool switchedPipeline = mode != lastMode;
+            if (switchedPipeline)
+            {
+                if (run.IsGlyph)
+                {
+                    cmd.BindPipeline(glyphPipeline!.Value);
+                    cmd.BindVertexBuffers(0, glyphBuffers);
+                }
+                else
+                {
+                    cmd.BindPipeline(shapePipeline!.Value);
+                    cmd.BindVertexBuffers(0, shapeBuffers);
+                }
+
+                lastMode = mode;
+                hasTexture = false;
+            }
+
             if (run.Scissor != lastScissor)
             {
                 cmd.SetScissor(run.Scissor);
                 lastScissor = run.Scissor;
             }
 
-            _shader.Program.Bind(_shader.AtlasSampler, run.Texture);
-            _shader.Program.Flush(cmd);
+            if (switchedPipeline || !hasTexture || !run.Texture.Equals(lastTexture))
+            {
+                if (run.IsGlyph)
+                {
+                    _shader.GlyphProgram.Bind(_shader.GlyphAtlasSampler, run.Texture);
+                    _shader.GlyphProgram.Flush(cmd);
+                }
+                else
+                {
+                    _shader.Program.Bind(_shader.AtlasSampler, run.Texture);
+                    _shader.Program.Flush(cmd);
+                }
+
+                lastTexture = run.Texture;
+                hasTexture = true;
+            }
+
             cmd.Draw((uint)run.VertexCount, 1, (uint)run.FirstVertex, 0);
         }
 
@@ -456,6 +597,9 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         _gpu.EndNative(cmd);
 
         _floatCount = 0;
+        _glyphFloatCount = 0;
+        _deferredGlyphCount = 0;
+        _deferredGlyphBounds = default;
         _runs.Clear();
     }
 
@@ -592,8 +736,10 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float minY = MathF.Min(MathF.Min(p0.Y, p1.Y), MathF.Min(p2.Y, p3.Y));
         float maxX = MathF.Max(MathF.Max(p0.X, p1.X), MathF.Max(p2.X, p3.X));
         float maxY = MathF.Max(MathF.Max(p0.Y, p1.Y), MathF.Max(p2.Y, p3.Y));
-        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        var box = new UiRect(minX, minY, maxX - minX, maxY - minY);
+        var scissor = ActiveScissor(box);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+        FlushDeferredGlyphsIfOverlaps(box);
 
         if (_opacity < 0.999f) tint.W *= _opacity;
 
@@ -612,7 +758,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         WriteVertex(p2.X, p2.Y, hw, hh, hw, hh, new(u1, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
         WriteVertex(p3.X, p3.Y, -hw, hh, hw, hh, new(u0, v1, 0f, 0f), tint, Vector4.Zero, parms, Vector4.Zero);
 
-        AppendRun(texture, scissor, firstVertex, 6);
+        AppendRun(texture, scissor, firstVertex, 6, isGlyph: false);
     }
 
     /// <summary>
@@ -653,8 +799,10 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float minY = MathF.Min(MathF.Min(p0.Y, p1.Y), MathF.Min(p2.Y, p3.Y));
         float maxX = MathF.Max(MathF.Max(p0.X, p1.X), MathF.Max(p2.X, p3.X));
         float maxY = MathF.Max(MathF.Max(p0.Y, p1.Y), MathF.Max(p2.Y, p3.Y));
-        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        var box = new UiRect(minX, minY, maxX - minX, maxY - minY);
+        var scissor = ActiveScissor(box);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+        FlushDeferredGlyphsIfOverlaps(box);
 
         if (_opacity < 0.999f) colour.W *= _opacity;
 
@@ -669,7 +817,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         WriteVertex(p2.X, p2.Y, padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
         WriteVertex(p3.X, p3.Y, -padLen, padThick, halfLen, halfThick, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
 
-        AppendRun(Atlas.Atlas, scissor, firstVertex, 6);
+        AppendRun(Atlas.Atlas, scissor, firstVertex, 6, isGlyph: false);
     }
 
     /// <summary>
@@ -683,8 +831,10 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float minY = MathF.Min(a.Y, MathF.Min(b.Y, c.Y));
         float maxX = MathF.Max(a.X, MathF.Max(b.X, c.X));
         float maxY = MathF.Max(a.Y, MathF.Max(b.Y, c.Y));
-        var scissor = ActiveScissor(new UiRect(minX, minY, maxX - minX, maxY - minY));
+        var box = new UiRect(minX, minY, maxX - minX, maxY - minY);
+        var scissor = ActiveScissor(box);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+        FlushDeferredGlyphsIfOverlaps(box);
 
         if (_opacity < 0.999f) colour.W *= _opacity;
 
@@ -696,7 +846,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         WriteVertex(b.X, b.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
         WriteVertex(c.X, c.Y, 0f, 0f, 1000f, 1000f, Vector4.Zero, colour, Vector4.Zero, parms, Vector4.Zero);
 
-        AppendRun(Atlas.Atlas, scissor, firstVertex, 3);
+        AppendRun(Atlas.Atlas, scissor, firstVertex, 3, isGlyph: false);
     }
 
     /// <summary>
@@ -704,41 +854,52 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     public float DrawText(string text, float x, float y, float pixelSize, Vector4 colour, float letterSpacing = 0f, bool uppercase = false)
     {
-        if (string.IsNullOrEmpty(text) || colour.W <= 0.001f) return 0f;
+        if (string.IsNullOrEmpty(text) || colour.W <= 0.001f || _opacity <= 0.001f) return 0f;
         var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return 0f;
 
-        if (uppercase) text = text.ToUpperInvariant();
         font.CheckFallbacks();
-        font.Ensure(text);
+        font.Prepare();
+        int side = font.Side;
+        var sampled = font.Sampled;
+        bool snapped = font.Snapped && (font.Phases == 1 || MathF.Abs(scale - 1f) < 0.01f);
 
         float startX = x;
         float baseline = y + font.Baseline * scale;
         float gy = font.Snapped ? MathF.Round(baseline) : baseline;
         int prev = -1;
+        int savedChanges = UiFont.Changes;
 
         foreach (var rune in MyGuiText.Runes(text))
         {
-            int cp = rune.Value;
+            int cp = uppercase ? UpperCodePoint(rune.Value) : rune.Value;
             if (prev >= 0) x += font.Kern(prev, cp) * scale + letterSpacing;
             prev = cp;
 
-            var (gx, phase) = font.Snapped && (font.Phases == 1 || MathF.Abs(scale - 1f) < 0.01f) ? font.Place(x) : (x, 0);
+            var (gx, phase) = snapped ? font.Place(x) : (x, 0);
             var g = font.Lookup(cp, phase);
+            if (font.Side != side)
+            {
+                font.Prepare();
+                side = font.Side;
+                sampled = font.Sampled;
+            }
+
             if (g.PixelWidth > 0)
             {
-                float side = font.Side;
+                float invSide = 1f / side;
                 float x0 = gx + g.OffsetX * scale;
                 float y0 = gy + g.OffsetY * scale;
                 float w = g.Width * scale;
                 float h = g.Height * scale;
-                EmitGlyphQuad(font.Sampled, x0, y0, w, h,
-                    g.X / side, g.Y / side, (g.X + g.PixelWidth) / side, (g.Y + g.PixelHeight) / side, colour);
+                EmitGlyphQuad(sampled, x0, y0, w, h,
+                    g.X * invSide, g.Y * invSide, (g.X + g.PixelWidth) * invSide, (g.Y + g.PixelHeight) * invSide, colour);
             }
 
             x += g.Advance * scale;
         }
 
+        if (UiFont.Changes != savedChanges) font.Prepare();
         return x - startX;
     }
 
@@ -795,19 +956,28 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         var (font, scale) = ResolveFont(pixelSize);
         if (font is null) return text.Length * pixelSize * _fontScale * 0.55f;
 
-        if (uppercase) text = text.ToUpperInvariant();
         font.CheckFallbacks();
         float w = 0f;
         int prev = -1;
         foreach (var rune in MyGuiText.Runes(text))
         {
-            int cp = rune.Value;
+            int cp = uppercase ? UpperCodePoint(rune.Value) : rune.Value;
             if (prev >= 0) w += font.Kern(prev, cp) * scale + letterSpacing;
             prev = cp;
             w += font.Lookup(cp, 0).Advance * scale;
         }
 
         return w;
+    }
+
+    /// <summary>
+    /// Uppercases a single Unicode code point without allocating a new string.
+    /// </summary>
+    static int UpperCodePoint(int cp)
+    {
+        if ((uint)(cp - 'a') <= ('z' - 'a')) return cp - 32;
+        if (cp < 128) return cp;
+        return System.Text.Rune.TryCreate(cp, out var r) ? System.Text.Rune.ToUpperInvariant(r).Value : cp;
     }
 
     /// <summary>
@@ -901,15 +1071,28 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     /// </summary>
     void ReplaySlice(DockSlice slice)
     {
-        EnsureCapacity(slice.FloatCount);
-        int baseVertex = _floatCount / MeitouUiShader.VertexFloats;
-        Array.Copy(slice.Vertices, 0, _vertices, _floatCount, slice.FloatCount);
-        _floatCount += slice.FloatCount;
+        FlushDeferredGlyphs();
+        int baseShapeVertex = _floatCount / MeitouUiShader.VertexFloats;
+        if (slice.FloatCount > 0)
+        {
+            EnsureCapacity(slice.FloatCount);
+            Array.Copy(slice.Vertices, 0, _vertices, _floatCount, slice.FloatCount);
+            _floatCount += slice.FloatCount;
+        }
+
+        int baseGlyphVertex = _glyphFloatCount / MeitouUiShader.GlyphVertexFloats;
+        if (slice.GlyphFloatCount > 0)
+        {
+            EnsureGlyphCapacity(slice.GlyphFloatCount);
+            Array.Copy(slice.GlyphVertices, 0, _glyphVertices, _glyphFloatCount, slice.GlyphFloatCount);
+            _glyphFloatCount += slice.GlyphFloatCount;
+        }
 
         for (int i = 0; i < slice.Runs.Count; i++)
         {
             var r = slice.Runs[i];
-            AppendRun(r.Texture, r.Scissor, baseVertex + r.FirstVertex, r.VertexCount);
+            int baseVertex = r.IsGlyph ? baseGlyphVertex : baseShapeVertex;
+            AppendRun(r.Texture, r.Scissor, baseVertex + r.FirstVertex, r.VertexCount, r.IsGlyph);
         }
 
         for (int i = 0; i < slice.OpaqueRects.Count; i++) _opaqueRects.Add(slice.OpaqueRects[i]);
@@ -1060,6 +1243,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(quad);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+        FlushDeferredGlyphsIfOverlaps(quad);
 
         if (_opacity < 0.999f)
         {
@@ -1094,7 +1278,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         WriteVertex(x1, y1, x1 - cx, y1 - cy, hw, hh, uv, color, color2, parms, rectUv);
         WriteVertex(x0, y1, x0 - cx, y1 - cy, hw, hh, uv, color, color2, parms, rectUv);
 
-        AppendRun(texture, scissor, firstVertex, 6);
+        AppendRun(texture, scissor, firstVertex, 6, isGlyph: false);
     }
 
     /// <summary>
@@ -1106,6 +1290,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         if (_opacity <= 0.001f) return;
         var scissor = ActiveScissor(r);
         if (scissor.Width == 0 || scissor.Height == 0) return;
+        FlushDeferredGlyphsIfOverlaps(r);
 
         var bCol = border ?? Vector4.Zero;
         if (_opacity < 0.999f)
@@ -1128,34 +1313,121 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         WriteVertex(x1, y1, hw, hh, hw, hh, new(u1, v1, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
         WriteVertex(x0, y1, -hw, hh, hw, hh, new(u0, v1, sideFade, topFade), tint, bCol, parms, Vector4.Zero);
 
-        AppendRun(texture, scissor, firstVertex, 6);
+        AppendRun(texture, scissor, firstVertex, 6, isGlyph: false);
     }
 
     /// <summary>
-    /// Emits an R8 glyph quad.
+    /// Queues a lightweight 32-byte R8 glyph quad into the deferred <c>(Texture, Scissor)</c> bucket so glyphs coalesce across sibling shapes
+    /// without breaking Z-order.
     /// </summary>
     void EmitGlyphQuad(SampledTexture texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1, Vector4 colour)
     {
         if (_opacity <= 0.001f) return;
-        var scissor = ActiveScissor(new UiRect(x, y, w, h));
+        var rect = new UiRect(x, y, w, h);
+        var scissor = ActiveScissor(rect);
         if (scissor.Width == 0 || scissor.Height == 0) return;
 
         if (_opacity < 0.999f) colour.W *= _opacity;
 
-        EnsureCapacity(MeitouUiShader.VertexFloats * 6);
-        int firstVertex = _floatCount / MeitouUiShader.VertexFloats;
+        var bucket = GetDeferredGlyphBucket(texture, scissor);
+        int needed = bucket.FloatCount + MeitouUiShader.GlyphVertexFloats * 6;
+        if (needed > bucket.Vertices.Length)
+        {
+            int next = bucket.Vertices.Length;
+            while (next < needed) next *= 2;
+            Array.Resize(ref bucket.Vertices, next);
+        }
 
-        float x1 = x + w, y1 = y + h;
-        var parms = new Vector4(0f, 0f, MeitouUiShader.ModeGlyph, 0f);
+        float sx0 = x + _offset.X;
+        float sy0 = y + _offset.Y;
+        float sx1 = sx0 + w;
+        float sy1 = sy0 + h;
+        var v = bucket.Vertices;
+        int i = bucket.FloatCount;
 
-        WriteVertex(x, y, 0f, 0f, 0f, 0f, new(u0, v0, 0f, 0f), colour, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(x1, y, 0f, 0f, 0f, 0f, new(u1, v0, 0f, 0f), colour, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(x1, y1, 0f, 0f, 0f, 0f, new(u1, v1, 0f, 0f), colour, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(x, y, 0f, 0f, 0f, 0f, new(u0, v0, 0f, 0f), colour, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(x1, y1, 0f, 0f, 0f, 0f, new(u1, v1, 0f, 0f), colour, Vector4.Zero, parms, Vector4.Zero);
-        WriteVertex(x, y1, 0f, 0f, 0f, 0f, new(u0, v1, 0f, 0f), colour, Vector4.Zero, parms, Vector4.Zero);
+        v[i + 0] = sx0; v[i + 1] = sy0; v[i + 2] = u0; v[i + 3] = v0; v[i + 4] = colour.X; v[i + 5] = colour.Y; v[i + 6] = colour.Z; v[i + 7] = colour.W;
+        v[i + 8] = sx1; v[i + 9] = sy0; v[i + 10] = u1; v[i + 11] = v0; v[i + 12] = colour.X; v[i + 13] = colour.Y; v[i + 14] = colour.Z; v[i + 15] = colour.W;
+        v[i + 16] = sx1; v[i + 17] = sy1; v[i + 18] = u1; v[i + 19] = v1; v[i + 20] = colour.X; v[i + 21] = colour.Y; v[i + 22] = colour.Z; v[i + 23] = colour.W;
+        v[i + 24] = sx0; v[i + 25] = sy0; v[i + 26] = u0; v[i + 27] = v0; v[i + 28] = colour.X; v[i + 29] = colour.Y; v[i + 30] = colour.Z; v[i + 31] = colour.W;
+        v[i + 32] = sx1; v[i + 33] = sy1; v[i + 34] = u1; v[i + 35] = v1; v[i + 36] = colour.X; v[i + 37] = colour.Y; v[i + 38] = colour.Z; v[i + 39] = colour.W;
+        v[i + 40] = sx0; v[i + 41] = sy1; v[i + 42] = u0; v[i + 43] = v1; v[i + 44] = colour.X; v[i + 45] = colour.Y; v[i + 46] = colour.Z; v[i + 47] = colour.W;
+        bucket.FloatCount = i + 48;
 
-        AppendRun(texture, scissor, firstVertex, 6);
+        if (_deferredGlyphBounds.Width <= 0f)
+        {
+            _deferredGlyphBounds = new UiRect(sx0, sy0, w, h);
+        }
+        else
+        {
+            float minX = MathF.Min(_deferredGlyphBounds.X, sx0);
+            float minY = MathF.Min(_deferredGlyphBounds.Y, sy0);
+            float maxX = MathF.Max(_deferredGlyphBounds.X + _deferredGlyphBounds.Width, sx1);
+            float maxY = MathF.Max(_deferredGlyphBounds.Y + _deferredGlyphBounds.Height, sy1);
+            _deferredGlyphBounds = new UiRect(minX, minY, maxX - minX, maxY - minY);
+        }
+    }
+
+    /// <summary>
+    /// Returns the pooled deferred glyph bucket matching <paramref name="texture"/> and <paramref name="scissor"/>.
+    /// </summary>
+    DeferredGlyphBucket GetDeferredGlyphBucket(SampledTexture texture, PixelRect scissor)
+    {
+        for (int i = 0; i < _deferredGlyphCount; i++)
+        {
+            var b = _deferredGlyphs[i];
+            if (b.Texture.Equals(texture) && b.Scissor == scissor) return b;
+        }
+
+        if (_deferredGlyphCount == _deferredGlyphs.Count) _deferredGlyphs.Add(new DeferredGlyphBucket());
+        var bucket = _deferredGlyphs[_deferredGlyphCount++];
+        bucket.Texture = texture;
+        bucket.Scissor = scissor;
+        bucket.FloatCount = 0;
+        return bucket;
+    }
+
+    /// <summary>
+    /// Flushes deferred glyphs if a newly emitted shape at <paramref name="quad"/> overlaps any queued glyph's screen bounds.
+    /// </summary>
+    void FlushDeferredGlyphsIfOverlaps(UiRect quad)
+    {
+        if (_deferredGlyphCount == 0) return;
+
+        float qx0 = quad.X + _offset.X;
+        float qy0 = quad.Y + _offset.Y;
+        float qx1 = qx0 + quad.Width;
+        float qy1 = qy0 + quad.Height;
+        if (qx1 <= _deferredGlyphBounds.X || qx0 >= _deferredGlyphBounds.X + _deferredGlyphBounds.Width
+            || qy1 <= _deferredGlyphBounds.Y || qy0 >= _deferredGlyphBounds.Y + _deferredGlyphBounds.Height)
+        {
+            return;
+        }
+
+        FlushDeferredGlyphs();
+    }
+
+    /// <summary>
+    /// Copies all queued deferred glyph buckets into <see cref="_glyphVertices"/> as coalesced glyph draw runs.
+    /// </summary>
+    void FlushDeferredGlyphs()
+    {
+        if (_deferredGlyphCount == 0) return;
+
+        for (int i = 0; i < _deferredGlyphCount; i++)
+        {
+            var b = _deferredGlyphs[i];
+            if (b.FloatCount == 0) continue;
+
+            EnsureGlyphCapacity(b.FloatCount);
+            int firstVertex = _glyphFloatCount / MeitouUiShader.GlyphVertexFloats;
+            Array.Copy(b.Vertices, 0, _glyphVertices, _glyphFloatCount, b.FloatCount);
+            _glyphFloatCount += b.FloatCount;
+            AppendRun(b.Texture, b.Scissor, firstVertex, b.FloatCount / MeitouUiShader.GlyphVertexFloats, isGlyph: true);
+            b.FloatCount = 0;
+        }
+
+        _deferredGlyphCount = 0;
+        _deferredGlyphBounds = default;
     }
 
     /// <summary>
@@ -1178,21 +1450,23 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
-    /// Coalesces a draw run with the previous run when texture, scissor, and contiguous vertex range match.
+    /// Coalesces a draw run with the previous run when pipeline, texture, scissor, and contiguous vertex range match.
     /// </summary>
-    void AppendRun(SampledTexture texture, PixelRect scissor, int firstVertex, int vertexCount)
+    void AppendRun(SampledTexture texture, PixelRect scissor, int firstVertex, int vertexCount, bool isGlyph)
     {
-        if (_runs.Count > 0)
+        int minCoalesce = _recordingDock is not null ? _recordStartRun : 0;
+        if (_runs.Count > minCoalesce)
         {
             var prev = _runs[^1];
-            if (prev.Texture.Equals(texture) && prev.Scissor == scissor && prev.FirstVertex + prev.VertexCount == firstVertex)
+            if (prev.IsGlyph == isGlyph && prev.Texture.Equals(texture) && prev.Scissor == scissor
+                && prev.FirstVertex + prev.VertexCount == firstVertex)
             {
                 _runs[^1] = prev with { VertexCount = prev.VertexCount + vertexCount };
                 return;
             }
         }
 
-        _runs.Add(new DrawRun(texture, scissor, firstVertex, vertexCount));
+        _runs.Add(new DrawRun(texture, scissor, firstVertex, vertexCount, isGlyph));
     }
 
     /// <summary>
@@ -1205,6 +1479,18 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         int next = _vertices.Length;
         while (next < needed) next *= 2;
         Array.Resize(ref _vertices, next);
+    }
+
+    /// <summary>
+    /// Ensures <see cref="_glyphVertices"/> has room for <paramref name="additionalFloats"/>.
+    /// </summary>
+    void EnsureGlyphCapacity(int additionalFloats)
+    {
+        int needed = _glyphFloatCount + additionalFloats;
+        if (needed <= _glyphVertices.Length) return;
+        int next = _glyphVertices.Length;
+        while (next < needed) next *= 2;
+        Array.Resize(ref _glyphVertices, next);
     }
 
     #endregion

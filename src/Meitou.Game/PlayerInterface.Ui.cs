@@ -1136,6 +1136,16 @@ sealed partial class PlayerInterface
     int _topControlsStart;
 
     /// <summary>
+    /// Pooled frame control list filled by <see cref="ArrangeUi"/> so steady-state frames avoid allocating a fresh list each frame.
+    /// </summary>
+    readonly List<UiControl> _frameControls = [];
+
+    /// <summary>
+    /// Pooled filtered control list reused by <see cref="DrawMeitouControlSlice"/>.
+    /// </summary>
+    readonly List<UiControl> _filteredSlice = [];
+
+    /// <summary>
     /// Control index ranges in <see cref="_uiBase"/> belonging to screens painted natively by
     /// <see cref="Ui.Hud.MeitouInventoryWindows"/> or <see cref="Ui.Hud.MeitouMyGuiScreens"/> (kept in the control list for hit-testing and
     /// tooltips, omitted from <see cref="UiPainter"/>).
@@ -1216,18 +1226,22 @@ sealed partial class PlayerInterface
         bool faithfulHud = hud && !NativeMeitouHud;
         var b = faithfulHud ? BindUi() : new UiBindings();
         var controls = faithfulHud ? ArrangeHud(b) : [];
-        UiRect FaithfulSlot(string name) => FindControl(controls, name)?.Bounds ?? default;
-        var slots = new Dictionary<string, UiRect>
+        ILookup<UiOverlayLayer, UiControl>? layers = null;
+        if (hud && _uiHost.HasOverlayNodes)
         {
-            [UiSlots.Overlay] = new(0, 0, Width, Height),
-            [UiSlots.Toolbar] = FaithfulSlot("TimeMoneyPanel"),
-            [UiSlots.Selection] = FaithfulSlot("InformationPanel"),
-            [UiSlots.Squad] = FaithfulSlot("SquadPanel"),
-        };
-        var overlay = hud ? _uiHost.Arrange(UiMode, Width, Height, b, slots).ToList() : [];
-        var layers = overlay.ToLookup(UiHost.LayerOf);
-        controls.InsertRange(0, layers[UiOverlayLayer.Back]);
-        controls.AddRange(layers[UiOverlayLayer.Hud]);
+            UiRect FaithfulSlot(string name) => FindControl(controls, name)?.Bounds ?? default;
+            var slots = new Dictionary<string, UiRect>
+            {
+                [UiSlots.Overlay] = new(0, 0, Width, Height),
+                [UiSlots.Toolbar] = FaithfulSlot("TimeMoneyPanel"),
+                [UiSlots.Selection] = FaithfulSlot("InformationPanel"),
+                [UiSlots.Squad] = FaithfulSlot("SquadPanel"),
+            };
+            layers = _uiHost.Arrange(UiMode, Width, Height, b, slots).ToList().ToLookup(UiHost.LayerOf);
+            controls.InsertRange(0, layers[UiOverlayLayer.Back]);
+            controls.AddRange(layers[UiOverlayLayer.Hud]);
+        }
+
         PortraitBar.SquadBarRow = 0;
         if (faithfulHud && FindControl(controls, "SquadPanel") is { } squadPanel)
             PortraitBar.AddSquadPortraits(controls, squadPanel.Bounds);
@@ -1239,7 +1253,9 @@ sealed partial class PlayerInterface
         if (faithfulHud) AddModScreenControls(UiScreens.Hud, controls);
         if (hud) TutorialWindow.AddTutorialPanel(controls);
         AddScreens(controls);
-        controls.AddRange(layers[UiOverlayLayer.Popup]);
+        if (layers is not null) controls.AddRange(layers[UiOverlayLayer.Popup]);
+
+        if (controls.Count == 0) return controls;
 
         // After the screens: a mod's text box may lie in one (screen controls) as well as on the overlay.
         FaithfulScreens.ArrangeOverlayEdits(controls);
@@ -1373,7 +1389,9 @@ sealed partial class PlayerInterface
             (_uiBaseKey, _uiBaseScreens, _uiBaseAt) = (key, FaithfulScreens.OpenScreens.ToArray(), now);
         }
 
-        return [.. _uiBase];
+        _frameControls.Clear();
+        _frameControls.AddRange(_uiBase);
+        return _frameControls;
     }
 
     /// <summary>
@@ -1784,18 +1802,18 @@ sealed partial class PlayerInterface
     {
         if (end <= start) return;
 
-        var filtered = new List<UiControl>(end - start);
+        _filteredSlice.Clear();
         for (int i = start; i < end; i++)
         {
             if (InNativeSkinnedRange(i)) continue;
             var c = controls[i];
             if (Ui.Hud.MeitouContextMenu.HandlesControl(c) || Ui.Hud.MeitouMyGuiScreens.HandlesOverlayControl(c)) continue;
-            filtered.Add(c);
+            _filteredSlice.Add(c);
         }
 
-        if (filtered.Count > 0)
+        if (_filteredSlice.Count > 0)
         {
-            HudComposer!.DrawControlSlice(this, null, width, height, filtered, Mouse, SpeedButtonAction, minimumTextPixels,
+            HudComposer!.DrawControlSlice(this, null, width, height, _filteredSlice, Mouse, SpeedButtonAction, minimumTextPixels,
                 beginFrame: false, resetEditBoxes: false, flush: false);
         }
     }

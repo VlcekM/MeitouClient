@@ -57,6 +57,11 @@ internal sealed class SquadDock
     /// </summary>
     readonly List<(UiRect Rect, CharacterId Id)> _tiles = [];
 
+    /// <summary>
+    /// Stable retained-slice ID for the bottom-center squad dock.
+    /// </summary>
+    const ulong DockCacheId = 0xD0C3_0001UL;
+
     #endregion
 
     #region Entry Point
@@ -67,14 +72,20 @@ internal sealed class SquadDock
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
         float baseScale, bool solidDock, string tabMode, string alignMode, string vAlignMode, string portraitEdgeMode,
         SampledTexture? portraitAtlas, int atlasW, int atlasH,
-        Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null)
+        Action<CharacterSnapshot, UiRect>? drawPortraitOverlay = null, Action<SquadView, UiRect>? drawTabBadge = null,
+        bool cacheAllowed = false, ulong themeHash = 0)
     {
-        if (!placement.Visible) return;
+        if (!placement.Visible)
+        {
+            _tiles.Clear();
+            return;
+        }
 
         var squads = player.SquadWindows.SquadTabSquads();
         var members = player.PortraitBar.SquadBarMembers();
         if (squads.Count == 0 && members.Count == 0)
         {
+            _tiles.Clear();
             LastBounds = default;
             return;
         }
@@ -145,6 +156,35 @@ internal sealed class SquadDock
         LastBounds = bounds;
         canvas.Input.RegisterHitArea(bounds);
 
+        var ptr = canvas.Input.Pointer;
+        ulong squadScrollId = KitMotion.Id(0x210u);
+        bool canCache = cacheAllowed && drawPortraitOverlay is null && drawTabBadge is null
+            && !bounds.Contains(ptr.X, ptr.Y) && player.SquadTabAlerts.AlertingTabs().Count == 0;
+        bool recording = false;
+        if (canCache)
+        {
+            var selected = player.Selected();
+            int selHash = selected.Count;
+            for (int si = 0; si < selected.Count; si++) selHash = HashCode.Combine(selHash, selected[si].Id);
+            int h1 = HashCode.Combine(
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
+                player.Lead()?.Id ?? CharacterId.None,
+                selHash,
+                squads.Count, members.Count,
+                solidDock, tabMode, portraitEdgeMode);
+            int h2 = HashCode.Combine(alignMode, vAlignMode, portraitAtlas.HasValue, atlasW, atlasH,
+                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize);
+            ulong hash = (uint)HashCode.Combine(h1, h2, bounds, s, themeHash);
+            if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
+            {
+                canvas.Scale = prevScale;
+                return;
+            }
+
+            recording = true;
+        }
+
+        _tiles.Clear();
         if (solidDock)
             canvas.Plate(bounds, tileOffset: new Vector2(-140f, -320f));
 
@@ -167,7 +207,6 @@ internal sealed class SquadDock
         // Portrait grid (wheel-scrollable when > visibleRows, aligned horizontally and vertically)
         var gridR = new UiRect(plateR.X + padX * s, plateR.Y + padTop * s, gridW * s, gridH * s);
         float contentH = (totalRows * tileH + Math.Max(0, totalRows - 1) * tileGap) * s;
-        ulong squadScrollId = KitMotion.Id(0x210u);
         float scroll = canvas.Input.Scroll(squadScrollId, gridR, contentH, (tileH + tileGap) * s, barPadY: 3f * s, barHitW: 12f * s);
 
         if (totalRows > visibleRows) canvas.Renderer.PushClip(gridR);
@@ -244,6 +283,7 @@ internal sealed class SquadDock
             canvas.Scrollbar(squadScrollId, plateR with { Y = gridR.Y, Height = gridR.Height }, contentH, gridR.Height, insetRight: 3f, padY: 3f);
         }
 
+        if (recording) canvas.Renderer.EndDock();
         canvas.Scale = prevScale;
     }
 

@@ -74,6 +74,11 @@ internal sealed class CommandDock
     /// </summary>
     public UiRect LastBounds { get; private set; }
 
+    /// <summary>
+    /// Stable retained-slice ID for the right command dock.
+    /// </summary>
+    const ulong DockCacheId = 0xD0C2_0001UL;
+
     #endregion
 
     #region Entry Point
@@ -84,7 +89,8 @@ internal sealed class CommandDock
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
         float baseScale, RunSpeedLabelMode runSpeedLabels = RunSpeedLabelMode.IconAndText,
         Action<UiRect>? drawModPills = null, Action<UiRect>? drawModNav = null,
-        Action<UiRect>? drawModStances = null, Action<UiRect>? drawModActions = null)
+        Action<UiRect>? drawModStances = null, Action<UiRect>? drawModActions = null,
+        bool cacheAllowed = false, ulong themeHash = 0)
     {
         if (!placement.Visible) return;
 
@@ -96,6 +102,37 @@ internal sealed class CommandDock
         LastBounds = bounds;
         canvas.Input.RegisterHitArea(bounds);
 
+        var ptr = canvas.Input.Pointer;
+        bool canCache = cacheAllowed && _dragJobIndex < 0 && !player.HasModJobButtons && drawModPills is null && drawModNav is null
+            && drawModStances is null && drawModActions is null && !bounds.Contains(ptr.X, ptr.Y);
+        bool recording = false;
+        if (canCache)
+        {
+            var sim = player.Session.Simulation;
+            int openFlags = (player.FaithfulScreens.IsOpen("inventory") ? 1 : 0)
+                | (player.FaithfulScreens.IsOpen("stats") ? 2 : 0)
+                | (player.FaithfulScreens.IsOpen("overview") ? 4 : 0)
+                | (player.FaithfulScreens.IsOpen("prospect") ? 8 : 0)
+                | (player.Build.Active ? 16 : 0)
+                | (sim.IsPaused ? 32 : 0);
+            int h1 = HashCode.Combine(
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
+                player.Lead()?.Id ?? CharacterId.None,
+                player.Selected().Count,
+                sim.Speed,
+                player.Floor?.Get() ?? 0,
+                openFlags,
+                runSpeedLabels);
+            ulong hash = (uint)HashCode.Combine(h1, bounds, s, themeHash, canvas.Input.ScrollOffset(KitMotion.Id(0x350u)));
+            if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
+            {
+                canvas.Scale = prevScale;
+                return;
+            }
+
+            recording = true;
+        }
+
         float stripH = 38f * s;
         float gap = 6f * s;
         var stripR = new UiRect(bounds.X, bounds.Y, bounds.Width, stripH);
@@ -104,6 +141,7 @@ internal sealed class CommandDock
         DrawUtilityStrip(canvas, player, stripR, s, drawModPills);
         DrawCommandBody(canvas, player, bodyR, s, runSpeedLabels, drawModNav, drawModStances, drawModActions);
 
+        if (recording) canvas.Renderer.EndDock();
         canvas.Scale = prevScale;
     }
 

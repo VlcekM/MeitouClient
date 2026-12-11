@@ -385,7 +385,6 @@ internal sealed class HudComposer : IDisposable
         float dt = (float)(now - _lastTimestamp) / Stopwatch.Frequency;
         _lastTimestamp = now;
         _motion.Step(dt);
-        _squad.ForgetTiles();
 
         bool blockedByWindow = EditOverlay.Active || player.ModalOpen || _input.ContainsOverlay(player.Mouse)
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
@@ -405,6 +404,7 @@ internal sealed class HudComposer : IDisposable
 
         if (hardHidden && !EditOverlay.Active)
         {
+            _squad.ForgetTiles();
             _buildTransition = player.Build.Active ? 1f : 0f;
             return;
         }
@@ -463,16 +463,25 @@ internal sealed class HudComposer : IDisposable
             cmd => player.Say(cmd));
 
         // Built-in docks
+        bool cacheAllowed = !EditOverlay.Active && !sliding && !_input.CapturesPointer && !_input.CapturesKeyboard && !_input.HasAnimatingScroll();
+        ulong themeHash = (uint)HashCode.Combine(
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_canvas.Tokens),
+            baseScale, player.FontSize, Loc.Language.Code, _input.BlockedByWindow);
+
+        Action<UiRect, bool>? modInspector = ModHost.HasInspectorSections ? (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg) : null;
+        Action<Meitou.Simulation.CharacterSnapshot, UiRect>? modPortrait = ModHost.HasPortraitOverlays ? (m, r) => ModHost.DrawPortraitOverlays(_modCanvas, ctx, m, r) : null;
+        Action<Meitou.Simulation.SquadView, UiRect>? modTabBadge = ModHost.HasSquadTabBadges ? (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r) : null;
+        Action<UiRect>? modPills = ModHost.HasUtilityPills ? r => ModHost.DrawUtilityPills(_modCanvas, ctx, r) : null;
+
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
-            cleanBars, katana, statHairlines, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
+            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash);
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
-            (m, r) => ModHost.DrawPortraitOverlays(_modCanvas, ctx, m, r),
-            (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r));
+            modPortrait, modTabBadge, cacheAllowed, themeHash);
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
-            runSpeedLabels, r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
+            runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
 
         _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
         bool pausedDrawn = _pauseMenu.DrawPausedBanner(_canvas, player, layout.GetOrCreate(HudLayoutConfig.PausedBannerId),

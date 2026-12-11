@@ -83,6 +83,16 @@ internal sealed class InspectorDock
     /// </summary>
     public UiRect LastBounds { get; private set; }
 
+    /// <summary>
+    /// Last animated drawer openness (<c>0..1</c>) and cached <see cref="LiveTopY"/> for retained dock replay.
+    /// </summary>
+    float _lastDrawerOpen, _cachedLiveTopY;
+
+    /// <summary>
+    /// Stable retained-slice ID for the left inspector dock.
+    /// </summary>
+    const ulong DockCacheId = 0xD0C1_0001UL;
+
     #endregion
 
     #region Entry Point
@@ -91,7 +101,8 @@ internal sealed class InspectorDock
     /// Draws the left inspector dock for either the focused building or the lead character.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
-        float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null)
+        float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null,
+        bool cacheAllowed = false, ulong themeHash = 0)
     {
         if (!placement.Visible) return;
 
@@ -113,6 +124,28 @@ internal sealed class InspectorDock
         LiveTopY = bounds.Y;
         canvas.Input.RegisterHitArea(bounds);
 
+        var ptr = canvas.Input.Pointer;
+        var hoverGuard = new UiRect(bounds.X - 4f, bounds.Y - 40f * s, bounds.Width + 8f, bounds.Height + 44f * s);
+        bool canCache = cacheAllowed && building is null && lead is not null && !player.InfoExpanded && _lastDrawerOpen <= 0.02f
+            && drawModSections is null && !hoverGuard.Contains(ptr.X, ptr.Y);
+        bool recording = false;
+        if (canCache)
+        {
+            ulong hash = (uint)HashCode.Combine(
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
+                lead!.Id,
+                cleanBars, katanaDecor, statHairlines,
+                bounds, s, themeHash);
+            if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
+            {
+                LiveTopY = _cachedLiveTopY > 0f ? _cachedLiveTopY : bounds.Y;
+                canvas.Scale = prevScale;
+                return;
+            }
+
+            recording = true;
+        }
+
         float headH = HeadHeight * s;
         float gap = 6f * s;
         var headR = new UiRect(bounds.X, bounds.Y, bounds.Width, headH);
@@ -120,6 +153,12 @@ internal sealed class InspectorDock
 
         if (building is not null) _building.Draw(canvas, player, building, headR, bodyR, s, drawModSections);
         else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, katanaDecor, statHairlines, drawModSections);
+
+        if (recording)
+        {
+            _cachedLiveTopY = LiveTopY;
+            canvas.Renderer.EndDock();
+        }
 
         canvas.Scale = prevScale;
     }
@@ -151,6 +190,7 @@ internal sealed class InspectorDock
         float bottomCursorY = bodyR.Y + bodyR.Height;
 
         float drawerOpen = canvas.Motion.Approach(KitMotion.Id(0x101u), player.InfoExpanded ? 1f : 0f, KitMotion.DrawerTau);
+        _lastDrawerOpen = drawerOpen;
         if (drawerOpen > 0.02f && lead.Hud?.Extended is { } ext)
         {
             float drawerH = 114f * s * drawerOpen;

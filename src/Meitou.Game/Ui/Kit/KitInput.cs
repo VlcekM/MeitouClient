@@ -699,6 +699,25 @@ internal sealed class KitInput
     }
 
     /// <summary>
+    /// Returns the current smoothed scroll offset for <paramref name="id"/>, or 0 when never scrolled.
+    /// </summary>
+    public float ScrollOffset(ulong id) => _scrollOffsets.GetValueOrDefault(id);
+
+    /// <summary>
+    /// True when any scroll container is still easing toward its target offset.
+    /// </summary>
+    public bool HasAnimatingScroll()
+    {
+        foreach (KeyValuePair<ulong, float> entry in _scrollOffsets)
+        {
+            if (_scrollTargets.TryGetValue(entry.Key, out float target) && MathF.Abs(target - entry.Value) >= 0.15f)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Sets both the current and target scroll offsets of <paramref name="id"/> immediately (used to snap logs to their newest entry).
     /// </summary>
     public void SetScroll(ulong id, float offset)

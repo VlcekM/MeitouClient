@@ -35,6 +35,17 @@ public sealed class UiThemeCatalog
     readonly Dictionary<string, UiThemeEntry> _byId = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Monotonic version incremented whenever a theme is registered or removed, invalidating <see cref="_resolvedCache"/>.
+    /// </summary>
+    int _version;
+
+    /// <summary>
+    /// Cached result of the most recent <see cref="Resolve"/> call so steady-state frames allocate zero <see cref="UiTokens"/> instances.
+    /// </summary>
+    (string Id, float Rust, float Plate, Vector4? PaperInk, int Version) _resolvedKey;
+    UiTokens? _resolvedCache;
+
+    /// <summary>
     /// All registered themes in display order.
     /// </summary>
     public IReadOnlyList<UiThemeEntry> Themes => _themes;
@@ -56,11 +67,19 @@ public sealed class UiThemeCatalog
             ? found
             : _byId[DefaultId];
 
+        float rust = Math.Clamp(rustOpacity, 0.25f, 0.90f);
+        float plate = Math.Clamp(plateOpacity, 0.50f, 1.00f);
+        var key = (entry.Id, rust, plate, paperInk, _version);
+        if (_resolvedCache is not null && _resolvedKey == key) return _resolvedCache;
+
         var tokens = entry.Tokens.Clone();
-        tokens.RustOpacity = Math.Clamp(rustOpacity, 0.25f, 0.90f);
-        tokens.PlateOpacity = Math.Clamp(plateOpacity, 0.50f, 1.00f);
+        tokens.RustOpacity = rust;
+        tokens.PlateOpacity = plate;
         if (paperInk is { } ink && entry.Id.Equals(DefaultId, StringComparison.OrdinalIgnoreCase))
             tokens.Secondary = ink;
+
+        _resolvedKey = key;
+        _resolvedCache = tokens;
         return tokens;
     }
 
@@ -70,6 +89,7 @@ public sealed class UiThemeCatalog
     public void Register(UiThemeEntry entry)
     {
         if (string.IsNullOrWhiteSpace(entry.Id)) return;
+        _version++;
         if (_byId.TryGetValue(entry.Id, out var existing))
         {
             int idx = _themes.IndexOf(existing);
@@ -88,6 +108,7 @@ public sealed class UiThemeCatalog
     public void Remove(string id)
     {
         if (!_byId.TryGetValue(id, out var existing) || existing.Source == "built-in") return;
+        _version++;
         _byId.Remove(id);
         _themes.Remove(existing);
     }
