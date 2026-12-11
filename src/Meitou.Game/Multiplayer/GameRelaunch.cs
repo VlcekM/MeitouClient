@@ -75,11 +75,20 @@ static class GameRelaunch
     {
         if (Environment.GetEnvironmentVariable(ReturnToTitleVariable) is not "1") return exitCode;
 
+        return StartTitle(["--title-notice", notice]) ? 0 : exitCode;
+    }
+
+    /// <summary>
+    /// Starts the game again at its title with <paramref name="extra"/>, without this run's server or host token (a server's client leaving it);
+    /// false when it could not start.
+    /// </summary>
+    public static bool StartTitle(IEnumerable<string> extra)
+    {
         var environment = new Dictionary<string, string?> { [ReturnToTitleVariable] = null, [Host.ServerHubHost.HostTokenVariable] = null };
-        if (Start(["--title-notice", notice], environment) is not { } title) return exitCode;
+        if (Start(extra, environment) is not { } title) return false;
 
         title.Dispose();
-        return 0;
+        return true;
     }
 
     /// <summary>

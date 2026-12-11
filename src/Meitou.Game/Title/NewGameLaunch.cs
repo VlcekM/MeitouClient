@@ -33,6 +33,12 @@ sealed class NewGameLaunch(GameHost host)
         if (!MainMenuRequested) return;
 
         MainMenuRequested = false;
+        if (host.Replica is not null)
+        {
+            LeaveServerForTitle();
+            return;
+        }
+
         if (!host.Saves.SavesAvailable(out string why) || host.Saves.Busy())
         {
             host.Player.Notice(why.Length > 0 ? why : "Save or load still in progress", true);
@@ -40,6 +46,21 @@ sealed class NewGameLaunch(GameHost host)
         }
 
         LeaveForMainMenu();
+    }
+
+    /// <summary>
+    /// The main menu on a server's client, which has no world of its own to swap: the game starts again at its title and this run ends, closing the
+    /// connection (the host's closing ends its server, <c>--stop-with-host</c>).
+    /// </summary>
+    void LeaveServerForTitle()
+    {
+        if (!Multiplayer.GameRelaunch.StartTitle([]))
+        {
+            host.Player.Notice(Loc.Tr("The game could not be started again."), true);
+            return;
+        }
+
+        host.Player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
     }
 
     /// <summary>

@@ -138,7 +138,7 @@ sealed class PortraitBar(PlayerInterface player)
     /// </summary>
     public IReadOnlyList<CharacterSnapshot> SquadBarMembers()
     {
-        var byId = player.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id);
+        var byId = player.Session.CurrentSnapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);
         return [.. player.ActiveSquadMembers().Select(byId.GetValueOrDefault).OfType<CharacterSnapshot>()];
     }
 
@@ -181,7 +181,7 @@ sealed class PortraitBar(PlayerInterface player)
         // the others are drawn (and posed out of range) only while the squads screen or the Edit characters window shows them
         if (!player.SquadWindows.SquadsShown && !player.CharactersWindow.Shown) return [.. bar];
 
-        var byId = player.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id);
+        var byId = player.Session.CurrentSnapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);
         var shown = bar.Select(c => c.Id).ToHashSet();
         var rest = player.Session.CurrentSnapshot.PlayerSquads
             .SelectMany(s => s.Members)

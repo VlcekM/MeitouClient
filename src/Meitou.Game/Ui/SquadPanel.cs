@@ -158,7 +158,7 @@ sealed class SquadPanel(PlayerInterface player)
         int maxSize = limits?.MaxSquadSize ?? 20;
         var cells = player.PortraitBar.MemberCellsById();
 
-        var byId = snapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id);
+        var byId = snapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);
         var area = panel.Bounds;
         var clip = panel.Clip is { } outer ? area.Intersect(outer) : area;
         float boxHeight = area.Height * SquadBoxShare, boxWidth = area.Width - SquadScrollBar * player.UiScale;

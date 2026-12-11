@@ -564,6 +564,8 @@ data load as for any game, but there is no `World`: no systems, population, save
   snapshot's sites and doors; `WeatherFeed` takes the scheduler's regions from the snapshot once per world.
 - **Host only** (refused with the `Loc.Tr` notice "Only the server's host can do this."): saving, loading (`SavesAvailable`), the level editor. The
   debug menu (F10) is an admin's ("Host and join"). The title screen is skipped; world switches and gameplay settings are the server's (their pushes do nothing).
+  The Esc menu's Main menu starts the game again at its title and ends this run (`GameRelaunch.StartTitle`), so the host's leaving ends its server. Picking,
+  box selection, the portraits, name tags and task bars take the viewer's characters (`PlayerInterface.IsViewers`): another clan's are a target, as an NPC.
 
 **Verified** (`--server --no-gpu --listen`, fixture mid-game save in SharedCoop; replica `--connect --no-gpu` and once `--headless`, both driven through
 the control channel, results read back from the server's channel): select and move, attack (a hostile spawned on the server), inventory moves

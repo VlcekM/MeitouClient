@@ -392,21 +392,21 @@ sealed class WorldPicking(PlayerInterface player)
     #region Characters
 
     /// <summary>
-    /// The player's character under the pixel (capsule from the feet up, a little fatter with distance), if any.
+    /// The viewer's character under the pixel (capsule from the feet up, a little fatter with distance), if any; not another clan's.
     /// </summary>
-    public CharacterId? Pick(Vector2 pixel) => PickWhere(pixel, c => c.IsPlayer);
+    public CharacterId? Pick(Vector2 pixel) => PickWhere(pixel, player.IsViewers);
 
     /// <summary>
-    /// A living character of anyone else's under the pixel: what a right click attacks (hostility is not checked yet).
+    /// A living character of anyone else's (another clan's too) under the pixel: what a right click attacks (hostility is not checked yet).
     /// </summary>
-    public CharacterId? PickTarget(Vector2 pixel) => PickWhere(pixel, c => !c.IsPlayer && c.Standing);
+    public CharacterId? PickTarget(Vector2 pixel) => PickWhere(pixel, c => !player.IsViewers(c) && c.Standing);
 
     /// <summary>
     /// A knocked-out or dead character under the pixel that nobody carries (what a pick-up or a loot is for); <paramref name="ownOnly"/> takes only
     /// the player's.
     /// </summary>
     public CharacterId? PickDowned(Vector2 pixel, bool ownOnly = false) =>
-        PickWhere(pixel, c => c.Body is { } b && (b.Unconscious || b.Dead) && c.CarriedBy.IsNone && (!ownOnly || c.IsPlayer))
+        PickWhere(pixel, c => c.Body is { } b && (b.Unconscious || b.Dead) && c.CarriedBy.IsNone && (!ownOnly || player.IsViewers(c)))
         ?? (ownOnly ? null : PickWhere(pixel, c => !c.CarriedBy.IsNone));
 
     /// <summary>
@@ -638,7 +638,7 @@ sealed class WorldPicking(PlayerInterface player)
         var list = new List<CharacterId>();
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
-            if (!c.IsPlayer) continue;
+            if (!player.IsViewers(c)) continue;
 
             var p = player.Where(c) + new Vector3(0, PlayerInterface.CharacterHeight / 2, 0);
             if (Vector3.Distance(player.Eye, p) > PlayerInterface.BoxSelectRange) continue;
