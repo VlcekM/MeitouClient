@@ -654,7 +654,7 @@ public sealed partial class LockSystem
 
         if (!locked)
         {
-            FixtureRegistry.OpenDoor(door);
+            OpenBy(world, door, c.Faction);
             WalkOn(table, s, c);
         }
         else WorkOnTheWay(world, s, c, door, spot, way);
@@ -719,7 +719,7 @@ public sealed partial class LockSystem
         if (outcome is not (PickOutcome.Success or PickOutcome.Open)) return;
 
         world.EmitSound(SoundKind.Unlocked, s, world.Characters.Next[s].Position);
-        FixtureRegistry.OpenDoor(door);
+        OpenBy(world, door, c.Faction);
         WalkOn(world.Characters, s, c);
     }
 
@@ -733,7 +733,7 @@ public sealed partial class LockSystem
         if (!Picking.CutLock(world, s, door, world.TickSeconds, Crimes)) return;
 
         world.EmitSound(SoundKind.Unlocked, s, world.Characters.Next[s].Position);
-        FixtureRegistry.OpenDoor(door);
+        OpenBy(world, door, c.Faction);
         WalkOn(world.Characters, s, c);
     }
 

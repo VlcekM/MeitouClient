@@ -1725,8 +1725,29 @@ msgstr "Установить {1}"
 msgid "Installed"
 msgstr "Установлено"
 
-msgid "Installed · Play"
-msgstr "Установлено · Играть"
+msgid "Installed - Play"
+msgstr "Установлено - Играть"
+
+msgid "Nightly"
+msgstr "Ночные"
+
+msgid "Stable"
+msgstr "Стабильные"
+
+msgid "Latest nightly"
+msgstr "Последняя ночная"
+
+msgid "Latest stable"
+msgstr "Последняя стабильная"
+
+msgid "No stable release yet."
+msgstr "Стабильных выпусков пока нет."
+
+msgid "No nightly build yet."
+msgstr "Ночных сборок пока нет."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "Отметьте «Ночные сборки» рядом с «Играть», чтобы увидеть ночные сборки."
 
 msgid "Installing"
 msgstr "Установка"
@@ -5431,6 +5452,7 @@ msgstr "Бенчмарк остановлен."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "Отряды, которым незагруженный мод задал собственные настройки ИИ отряда, снова следуют вашим: {1}."
+
 msgid "Unavailable menu rows"
 msgstr "Недоступные пункты меню"
 
@@ -5844,6 +5866,7 @@ msgstr "Монитор {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "Монитор, на котором игра запускается и переходит в полный экран. Автоматически: тот, на котором находится её окно (в Wayland — первый монитор)."
+
 msgid "Put priority:"
 msgstr "Приоритет закладки:"
 
@@ -5874,6 +5897,14 @@ msgstr "Предпочтительно"
 #. machine-translated
 msgid "Important"
 msgstr "Важно"
+
+#. machine-translated
+msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
+msgstr "Дайте зданию своё имя: оно видно на его панели, в его инвентаре и в работах, которые его используют."
+
+#. machine-translated
+msgid "Leave it empty for the building's own name."
+msgstr "Оставьте пустым, чтобы вернуть зданию исходное имя."
 
 msgid "Take off Shackles"
 msgstr "Снять кандалы"
@@ -7558,3 +7589,372 @@ msgstr "У этого сервера нет пароля администрат�
 
 msgid "Too many wrong passwords: try again in a few minutes."
 msgstr "Слишком много неверных паролей: попробуйте снова через несколько минут."
+
+msgid "Shop restock clears all containers"
+msgstr "Пополнение магазина очищает все контейнеры"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "При пополнении магазина неуникальные предметы удаляются из всех складских контейнеров магазина, включая оружейные шкафы и другие контейнеры, которые его списки товаров никогда не заполняют. В оригинальной игре эти контейнеры пропускаются, поэтому проданные в них предметы остаются навсегда."
+
+msgid "---Active Contracts---"
+msgstr "---Активные контракты---"
+
+msgid "Ally"
+msgstr "Союзник"
+
+msgid "Available"
+msgstr "Доступно"
+
+msgid "Bench L{1,num}"
+msgstr "Стол ур.{1,num}"
+
+msgid "Blocked"
+msgstr "Недоступно"
+
+msgid "Blueprint"
+msgstr "Чертёж"
+
+msgid "Cancel research"
+msgstr "Отменить исследование"
+
+msgid "Completed"
+msgstr "Завершено"
+
+msgid "Cost"
+msgstr "Стоимость"
+
+msgid "Crafting"
+msgstr "Ремесло"
+
+msgid "Description"
+msgstr "Описание"
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Drag here to dismiss"
+msgstr "Перетащите сюда для увольнения"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "Перетаскивайте портреты между отрядами | Shift для обмена | Перетаскивайте заголовки для порядка"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "Перетаскивание для обзора | Колесо для масштаба | ПКМ для перемещения"
+
+msgid "Drop characters here"
+msgstr "Перетащите персонажей сюда"
+
+msgid "Enemy"
+msgstr "Враг"
+
+msgid "Fit"
+msgstr "По размеру"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "Наведите курсор на параметр ИИ выше, чтобы увидеть его описание."
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "Наведите на предмет или очередь для просмотра подробностей"
+
+msgid "Information"
+msgstr "Информация"
+
+msgid "Items"
+msgstr "Предметы"
+
+msgid "Jump to prerequisite"
+msgstr "Перейти к требованию"
+
+msgid "Neutral"
+msgstr "Нейтрал"
+
+msgid "No crafting stations"
+msgstr "Нет верстаков"
+
+msgid "No dialogue recorded yet"
+msgstr "Диалоги ещё не записаны"
+
+msgid "No factions met yet"
+msgstr "Фракции ещё не встречены"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "Нет доступных предметов. Купите чертежи или изучите новые технологии"
+
+msgid "No research available"
+msgstr "Нет доступных исследований"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "Очередь исследований пуста. Дважды нажмите на доступный узел или кнопку добавления в очередь."
+
+msgid "Queue"
+msgstr "Очередь"
+
+msgid "Queue ({1,num})"
+msgstr "Очередь ({1,num})"
+
+msgid "Queued"
+msgstr "В очереди"
+
+msgid "Queue empty"
+msgstr "Очередь пуста"
+
+msgid "Queue research"
+msgstr "В очередь исследований"
+
+msgid "Relations"
+msgstr "Отношения"
+
+msgid "Repeat Queue"
+msgstr "Повторять очередь"
+
+msgid "Requires blueprint"
+msgstr "Требуется чертёж"
+
+msgid "Select a crafting station"
+msgstr "Выберите верстак"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "Выберите верстак для просмотра рецептов"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "Выберите узел для просмотра чертежа"
+
+msgid "Stations"
+msgstr "Верстаки"
+
+msgid "Status:"
+msgstr "Статус:"
+
+msgid "Tier {1,num}"
+msgstr "Уровень {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "Уровень {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "Открывает"
+
+msgid "Search character or squad..."
+msgstr "Поиск персонажа или отряда..."
+
+msgid "No matches"
+msgstr "Нет совпадений"
+
+msgid "1 match"
+msgstr "1 совпадение"
+
+msgid "{1,num} matches"
+msgstr "Совпадений: {1,num}"
+
+msgid "No matching characters"
+msgstr "Нет подходящих персонажей"
+
+msgid "Injured"
+msgstr "Ранен"
+
+msgid "Healthy"
+msgstr "Здоров"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "Перетаскивайте портреты между отрядами | Shift+отпустить для обмена | Двойной клик: фокус"
+
+msgid "Tree view"
+msgstr "Дерево"
+
+msgid "Thumbnails"
+msgstr "Миниатюры"
+
+msgid "Tech levels"
+msgstr "Уровни технологий"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Удерживайте Shift при клике, чтобы не закрывать"
+
+msgid "Dark inventory slots"
+msgstr "Тёмные ячейки инвентаря"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "Использует более тёмные углублённые ячейки в окнах инвентаря и контейнеров."
+
+msgid "Item quality borders"
+msgstr "Рамки качества предметов"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "Окрашивает рамки предметов с мягким внутренним свечением в зависимости от качества оружия и брони."
+
+msgid "Custom start"
+msgstr "Свой старт"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "Свой отряд, деньги, город и снаряжение"
+
+msgid "Start setup"
+msgstr "Настройка старта"
+
+msgid "World settings"
+msgstr "Настройки мира"
+
+msgid "Start town"
+msgstr "Стартовый город"
+
+msgid "Random friendly town"
+msgstr "Случайный дружественный город"
+
+msgid "As rolled"
+msgstr "Как выпало"
+
+msgid "Search..."
+msgstr "Поиск..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "Каждый персонаж носит выбранное снаряжение вместо выпавшего для этого слота."
+
+msgid "Move selected:"
+msgstr "Переместить выбранные:"
+
+msgid "Move up 10 positions"
+msgstr "Переместить на 10 позиций вверх"
+
+msgid "Move up 1 position"
+msgstr "Переместить на 1 позицию вверх"
+
+msgid "Move down 1 position"
+msgstr "Переместить на 1 позицию вниз"
+
+msgid "Move down 10 positions"
+msgstr "Переместить на 10 позиций вниз"
+
+msgid "Meitou version"
+msgstr "Версия Meitou"
+
+msgid "Squad size"
+msgstr "Размер отряда"
+
+msgid "Cats"
+msgstr "Кэты"
+
+msgid "Play time"
+msgstr "Время в игре"
+
+msgid "{1} h {2} m"
+msgstr "{1} ч {2} мин"
+
+msgid "{1}x"
+msgstr "{1}x"
+
+msgid "Bar colours: Paper"
+msgstr "Цвета полос: бумага"
+
+msgid "Bar colours: Colour"
+msgstr "Цвета полос: цвет"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "Полосы здоровья левого инспектора: бумажные полосы игры или сплошные цвета (плоть зелёная, роботизированные конечности синие, голод янтарный)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "Без сознания ниже {1}, смерть при {2}."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "Жизненно важная часть. Удар ниже 0 оглушает, ниже {1} уже не встать, смерть при {2}."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "При повреждении или потере может мешать некоторым действиям."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "При повреждении может замедлять бег или не давать стоять."
+
+msgid "Robot limb."
+msgstr "Роботизированная конечность."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "Не смертельно. Может быть отрублена ниже {1}."
+
+msgid "Not fatal."
+msgstr "Не смертельно."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "Штраф к характеристикам ниже {1}, обморок ниже {2}, смерть от голода при 0."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "Штраф к характеристикам ниже {1}, смерть от голода при 0."
+
+msgid "Remove mod"
+msgstr "Удалить мод"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "Удалить этот мод?"
+
+msgid "Remove {1} mods?"
+msgstr "Удалить моды ({1})?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou попросит Steam отменить подписку на моды из мастерской, после чего Steam удалит их файлы."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "Локальные моды удаляются из папки модов Kenshi."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Запрос отмены подписки у Steam..."
+
+msgid "Removed {1}."
+msgstr "Удалено: {1}."
+
+msgid "Removed {1} mods."
+msgstr "Удалено модов: {1}."
+
+msgid "Could not remove"
+msgstr "Не удалось удалить"
+
+msgid "Wait for Steam to answer first."
+msgstr "Сначала дождитесь ответа Steam."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Здесь Meitou не может попросить Steam отменить подписку: отмените её на странице мода в мастерской."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "Этот мод не находится в папке модов Kenshi."
+
+msgid "Unsubscribing could not be started."
+msgstr "Не удалось начать отмену подписки."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "Не удалось начать отмену подписки: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "Отмена подписки неожиданно завершилась (код выхода {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "Невозможно выполнить действие: {1}"
+
+msgid "The building is not finished."
+msgstr "Здание не достроено."
+
+msgid "It is too far away."
+msgstr "Это слишком далеко."
+
+msgid "No working arm."
+msgstr "Нет рабочей руки."
+
+msgid "It is broken."
+msgstr "Сломано."
+
+msgid "Out of {1}."
+msgstr "Закончилось: {1}."
+
+msgid "No room to carry {1}."
+msgstr "Нет места, чтобы нести: {1}."
+
+msgid "Nowhere to store {1}."
+msgstr "Негде хранить: {1}."
+
+msgid "{1} storage is full."
+msgstr "Хранилище для «{1}» заполнено."
+
+msgid "Leftovers block an input."
+msgstr "Остатки блокируют вход."
+
+msgid "There is no one to follow."
+msgstr "Не за кем следовать."

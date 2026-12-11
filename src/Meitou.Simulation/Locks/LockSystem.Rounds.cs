@@ -571,8 +571,7 @@ public sealed partial class LockSystem : IStateHashed, Player.IDutyRelease, IDut
                 break;
             case RoundKind.UnlockDoors:
                 world.Fixtures.SetLocked(f, false);
-                FixtureRegistry.OpenDoor(f);
-                NoteDoorOpened(world, f, worker.Faction);
+                OpenBy(world, f, worker.Faction);
                 break;
             case RoundKind.LockCages:
                 if (!FixtureRegistry.IsFree(world.Characters, f) && f.Lock is { Locked: false }) world.Fixtures.SetLocked(f, true);

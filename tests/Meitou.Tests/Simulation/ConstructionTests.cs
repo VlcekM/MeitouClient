@@ -25,7 +25,7 @@ namespace Meitou.Tests.Simulation;
 /// </summary>
 public class ConstructionTests
 {
-    const string Plank = "70-t", Iron = "71-t", Hut = "80-t", Shed = "81-t", Outpost = "82-t", Research = "90-t";
+    internal const string Plank = "70-t", Iron = "71-t", Hut = "80-t", Shed = "81-t", Outpost = "82-t", Research = "90-t";
     const string WallRecord = "83-t", ShortRecord = "84-t", GateRecord = "85-t", ConnectorRecord = "86-t";
     const string GateMk1 = "87-t", GateMk2 = "88-t", StoreMk1 = "91-t", StoreMk2 = "92-t", Crate = "94-t", CrateFunction = "95-t";
     /// <summary>
@@ -36,9 +36,9 @@ public class ConstructionTests
     /// <summary>
     /// The base game's build speed (6) and refund fraction (0.6), which the shared constants fixture lacks.
     /// </summary>
-    static readonly GameConstants Constants = BaseGame with { BuildSpeed = 6, MinDismantleMaterialsFraction = 0.6f };
+    internal static readonly GameConstants Constants = BaseGame with { BuildSpeed = 6, MinDismantleMaterialsFraction = 0.6f };
 
-    static readonly Vector3 HutAt = new(1060, 300, 2000), ShedAt = new(1100, 300, 2040);
+    internal static readonly Vector3 HutAt = new(1060, 300, 2000), ShedAt = new(1100, 300, 2040);
 
     static FcsRecord Rec(string id, FcsRecordType type, string name) => new() { StringId = id, Flags = 0x10, Name = name, RecordType = type };
 
@@ -46,7 +46,7 @@ public class ConstructionTests
     /// Two items, a hut (3 planks, 2 iron, build speed mult 2), a shed (4 Building Materials) and a camp hut that creates a player town (2 Building
     /// Materials), unlocked by one research.
     /// </summary>
-    static GameDatabase Database()
+    internal static GameDatabase Database()
     {
         FcsRecord Item(string id, string name)
         {
@@ -175,7 +175,7 @@ public class ConstructionTests
         public void Dispose() => World.Dispose();
     }
 
-    static string SiteId(int n, Vector3 at) => BuildingRegistry.IdOf(n, WorldLayout.ZoneOf(at.X, at.Z));
+    internal static string SiteId(int n, Vector3 at) => BuildingRegistry.IdOf(n, WorldLayout.ZoneOf(at.X, at.Z));
 
     // ------------------------------------------------------------------ custom names
 

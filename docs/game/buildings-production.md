@@ -325,6 +325,12 @@ shows the first failing message in this order (**Verified** unless marked):
   the save's `destroyed`) or its owner faction is `not real` (`+0x1d0`, set from the record in `FUN_1407fe270`; `nofac`
   is, so ownerless buildings qualify). Else the ghost is refused, with "Can't place in a building you don't own." when a
   town also blocks (Meitou shows the same). Meitou: `PlacementRules.MayBuildIn`.
+  The building holding a node is the one whose interior trigger holds it (`FUN_1409b2ba0`), which a ruin keeps, so furniture goes into
+  a ruin (**Verified** in the original: a Camp Bed on the floor of the ruined Y-House of the Ruined Holy Outpost is placed and the town's
+  panel opens, where one on open ground by the town's centre is refused "Can't build too close to another town."; the quicksave then
+  holds the bed with `is inside building` true and the Y-House's handle as its `isInsideBuilding`, and the Y-House, saved `destroyed`,
+  names the bed in `internalbuildings-0`). Meitou: the ghost's building is the one whose floor it stands on (`IObjectSpace.FloorHit`),
+  ruins included on their destroyed collision (`ZoneObjects.Ruins`, no room of the interior view).
 - **Outposts** (**Verified**, `FUN_1404d6d90` per queued ghost on Confirm, then `FUN_1404db180`): a ghost in or on a
   building takes that building's town when it is within 5000 (X/Z) of the ghost, so furniture in a bought town house
   joins that town and never makes an outpost (Meitou: none, `BuildSite.Town` names player towns only; the parent instance id is unique only per
@@ -483,6 +489,10 @@ shows the first failing message in this order (**Verified** unless marked):
   +-60 units/s (6 with the slow modifier; offset reset above 1000), tilt factor +-1/s in 0..1, default 0.2. Each step is capped
   by the margins (**Verified**, `FUN_1404d5420`): the up key moves by min(step, up margin) while the up margin is above 0 and
   otherwise the down key tests the same against the down margin; the margins are those of the previous frame, after the nudge.
+  Meitou's mouse controls reuse these limits: Ctrl + vertical movement changes the terrain tilt factor (0.005 per pixel), Alt changes height
+  (0.25 units per pixel), upward increases, and Shift gives one-tenth speed. Alt wins when both are held. Both modifier keys work; the pointer
+  stays anchored over the held ghost, and camera orbit and highlighting give way there. Placement-rotation and gizmo drags keep their input;
+  Meitou's precision toggle also slows mouse adjustment ([input](ui-input.md)).
 - **Commit** (`FUN_1404d5130`, `FUN_1404db5a0`, `FUN_1404d72a0`): a click queues the ghost (position relative to the
   parent building, or height above terrain, and floor) and spawns a new ghost; Confirm assigns towns, then the factory
   `FUN_14057cc70` creates each building with its town, the player faction, rotation, parent building and floor. No
@@ -529,7 +539,9 @@ shows the first failing message in this order (**Verified** unless marked):
   **Observed** (original 1.0.65 through KenshiHarness, a Meitou-made save with a player Watchtower, viewed floor 2): a Mounted Crossbow snaps
   green to such a node, and the original saves it leaning 45 degrees. The placed building is then mounted on the building it snapped to (`FUN_1404ec160`, **Verified** by decompile): class 8 (BCTYPE_TURRET) through
   `TurretBuilding::setMountedBuilding` (`FUN_140298220`, the `mounted` handle `+0x478`); Meitou records it as the site's
-  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)).
+  parent ([turret line of fire](combat.md#line-of-fire-and-the-hit-shape)). `PreviewBuilding_Snapping` slot 30 (`0x1404d2b00`, **Verified** by
+  disassembly) forwards the floor to `PreviewBuilding` slot 30 (`+0x98`, stored as `floornum`) and, when snapped above floor 0, sets the ghost's
+  parent (`+0xd8`) to the snapped host building so upper-floor turrets hide with their host's floor view.
 - **Snap nodes and blue node markers** (**Verified**, `PreviewBuilding_Snapping` vtable `0x1416e1cb8`, `0x1404dd410`, `0x1404ddb43`, `0x1404d0ff0`,
   `0x1404fe160`, `0x14038cdf0`, `0x140388e10`):
   - A building's `is node` child instances (such as `Node Light Mount`, `node type` 5, or `Node Turret`, `node type` 3) are placed at
@@ -857,7 +869,7 @@ Status `+0x468` of a `ProductionBuilding` (production, furnace, generator, wind,
 - **Crafting** (`FUN_1402bcac0`, **Observed**): after a finished item is stored, status 1 when the output has become full (not when it could not be stored).
 
 Meitou: `Machine.Status` (hashed, not saved, a producer starts at 2), `HasEmptyInputs`, `OutputBlocked`, `Jammed`; `ProductionSystem.ClearBlocked` (its serial step) clears 1 / 0 for a producer that takes operators, an operator's or automatic machine's step sets them. The panel reads the word chain
-(`ProductionStatus`). Planner: `Holds` evaluates 62 / 63 / 64 for a `Targets.Machine` target, which no finder gives yet; 65, 105, 106, the farm and bench variants and the 87 to 92 plan are not modelled (the job system's `HasWork` / `Room` is the engine reading of the blocked start; its power test is [state 93](ai-tasks.md), `ProductionSystem.Powered`, since an unworked machine's demand is 0 and its granted share reads 1).
+(`ProductionStatus`). Planner: `Holds` evaluates 62 / 63 / 64 for a `Targets.Machine` target, which no finder gives yet; 65, 105, 106, the farm and bench variants and the 87 to 92 plan are not modelled (the job system's `NoWork` / `NoRoom` is the engine reading of the blocked start; its power test is [state 93](ai-tasks.md), `ProductionSystem.Powered`, since an unworked machine's demand is 0 and its granted share reads 1).
 
 ### Item furnace
 
@@ -1650,7 +1662,8 @@ names it has then (`TownBuildings.Stand`), as the original's squad setup loads t
 moving none of its items; the deletion runs its destructor, whose chain (production, storage, farm, generator, research and crafting classes)
 ends in the UseableStuff one (`FUN_140562fd0`), which deletes the inventory (`+0x430`, `getInventory` slot 44 `FUN_1400f6cf0`), whose destructor
 `FUN_14074b660` destroys every item ("clearAllItems"). So the items are neither dropped nor kept. **Observed** (the saves above): no
-building-list entry has a ruin as its `isInsideBuilding` (0 of 15089 inside a building in the first); a ruin's state keeps `serialised interior` 1, and
+building-list entry has a ruin as its `isInsideBuilding` (0 of 15089 inside a building in the first; furniture the player places in a ruin
+does, [placement](#placement)); a ruin's state keeps `serialised interior` 1, and
 some keep `internalbuildings-<k>` handles naming no saved building (10 of the first's 56 ruins, 6 of another's 22), whose slots stay in the zone's
 slot list (58 of 58 in the first's 20.32). **Verified** (decompile): with `serialised interior` 1 the load makes no interior, and the saved
 `destroyed` is set without `setDestroyed` (`FUN_140552b70`), so a loaded ruin holds no objects and the save keeps no state for any: objects it

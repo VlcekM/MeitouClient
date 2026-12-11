@@ -6,8 +6,8 @@ using Avalonia.Input;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// Moves the selected mod rows together: dragging a row's handle moves them live under the pointer, Alt+Up / Alt+Down one step. The
-/// list holds the pointer capture, so rows can be re-created underneath without ending the drag.
+/// Moves the selected mod rows together: dragging a row's handle moves them live under the pointer, the move buttons and Alt+Up / Alt+Down
+/// by shown rows. The list holds the pointer capture, so rows can be re-created underneath without ending the drag.
 /// </summary>
 sealed class ModListDrag(ListBox list, ObservableCollection<ModRow> mods)
 {
@@ -105,7 +105,8 @@ sealed class ModListDrag(ListBox list, ObservableCollection<ModRow> mods)
 
     /// <summary>
     /// Moves every selected row <paramref name="delta"/> places (negative is up), keeping the gaps between them; the move stops at the
-    /// list's ends. The rows stay selected. Returns whether anything moved.
+    /// list's ends. The rows stay selected and the list scrolls to keep the held row, or else the row leading the move, in view. Returns
+    /// whether anything moved.
     /// </summary>
     public bool MoveSelection(int delta)
     {
@@ -118,7 +119,52 @@ sealed class ModListDrag(ListBox list, ObservableCollection<ModRow> mods)
         var primary = list.SelectedItem;
         Shift(rows, delta);
         Reselect(rows, primary);
+
+        // The held row, not the far end of the selection, while dragging: scrolling to that would pull the list from under the pointer.
+        list.ScrollIntoView(_dragged ?? Leading(rows, delta));
         return true;
+    }
+
+    /// <summary>
+    /// Moves the selected rows <paramref name="steps"/> shown rows (negative is up), as the move buttons and Alt+Up / Alt+Down do: rows the
+    /// filters hide are not counted, and the row leading the move lands just past the shown row it reaches, or the last one that way when
+    /// fewer are left. Returns whether anything moved.
+    /// </summary>
+    public bool MoveSelectionByShown(int steps)
+    {
+        var rows = SelectedInOrder();
+        if (rows.Count == 0 || steps == 0) return false;
+
+        int from = mods.IndexOf(Leading(rows, steps));
+        if (ShownRowAway(from, steps) is not { } to) return false;
+
+        return MoveSelection(to - from);
+    }
+
+    /// <summary>
+    /// The row of <paramref name="rows"/> (in list order) that leads a move in the direction of <paramref name="delta"/>: the first going up,
+    /// the last going down.
+    /// </summary>
+    static ModRow Leading(List<ModRow> rows, int delta) => delta < 0 ? rows[0] : rows[^1];
+
+    /// <summary>
+    /// The index of the shown row <paramref name="steps"/> shown rows from index <paramref name="from"/> (negative is up), or of the farthest
+    /// shown row that way when fewer are there; null when there is none.
+    /// </summary>
+    int? ShownRowAway(int from, int steps)
+    {
+        int direction = Math.Sign(steps);
+        int left = Math.Abs(steps);
+        int? reached = null;
+
+        for (int i = from + direction; i >= 0 && i < mods.Count && left > 0; i += direction)
+        {
+            if (!mods[i].IsShown) continue;
+
+            reached = i;
+            left--;
+        }
+        return reached;
     }
 
     /// <summary>

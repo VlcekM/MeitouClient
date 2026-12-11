@@ -44,6 +44,21 @@ sealed class DialogueLog(PlayerInterface player)
     bool _scrollToLatest;
 
     /// <summary>
+    /// The recorded dialogue and system log entries, oldest first.
+    /// </summary>
+    internal IReadOnlyList<(string Text, MessageTone Tone)> Entries => _uiMessages;
+
+    /// <summary>
+    /// Returns whether new entries arrived since the last view scroll and clears the flag.
+    /// </summary>
+    internal bool ConsumeScrollToLatest()
+    {
+        if (!_scrollToLatest) return false;
+        _scrollToLatest = false;
+        return true;
+    }
+
+    /// <summary>
     /// Adds a line to the Overview's DIALOGUE log only ("owner: text", docs/game/ui-screens.md "Dialogue log"); the newest 200 are kept.
     /// </summary>
     public void LogMessage(string owner, string text, MessageTone tone)

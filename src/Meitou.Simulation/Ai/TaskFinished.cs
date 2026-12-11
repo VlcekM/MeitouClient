@@ -37,7 +37,7 @@ public static class TaskFinished
             TaskFinish.Melee => FightOver(world, slot),
             TaskFinish.Stumble => !Stumbling(world, slot),
             TaskFinish.Talk => TalkOver(world, slot, target),
-            TaskFinish.Formation => LeadsCampaign(world, slot),
+            TaskFinish.Formation => MissionFormation.LeadsCampaign(world, slot),
             _ => true,
         };
     }
@@ -89,20 +89,6 @@ public static class TaskFinished
         if (over) return true;
 
         return world.SystemOf<CombatSystem>() is { } combat && CharacterFacts.ImmediateThreat(combat, world, slot);
-    }
-
-    /// <summary>
-    /// <c>Task_TravelToMissionTarget_ArmyFormation</c>'s test (<c>FUN_140349de0</c>, <b>Verified</b>): the leader of its platoon's campaign (the
-    /// war manager's record of the platoon, slot 5 <c>FUN_140285820</c>: its lead platoon's effective leader, <see cref="MissionFormation.LeaderOf"/>)
-    /// is the character, so the one standing in for a leader who is down ends its 215 (#1702); its 129 still waits for the stored leader to be up
-    /// (state 101).
-    /// </summary>
-    static bool LeadsCampaign(World world, int slot)
-    {
-        if (world.Characters.Cold(slot)?.Ai?.Squad is not { PlatoonId: >= 0 } squad) return false;
-        if (world.Platoons.Find(squad.PlatoonId) is not { Campaign: { } campaign }) return false;
-
-        return MissionFormation.LeaderOf(world, campaign) == slot;
     }
 
     #endregion

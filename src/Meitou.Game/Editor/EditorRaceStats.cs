@@ -146,7 +146,7 @@ sealed class EditorRaceStats(PlayerInterface player, CharacterEditorPanel panel)
     /// A healthy new person of <paramref name="race"/>: its first medical part's maximum (<see
     /// cref="Meitou.Simulation.Bodies.MedicalState.Create"/>); null without anatomy.
     /// </summary>
-    float? RaceHitPoints(GameRecord race)
+    internal float? RaceHitPoints(GameRecord race)
     {
         if (_raceHitPointCache.TryGetValue(race.StringId, out var cached)) return cached;
         if (panel.EditorData is not { } data) return null;
@@ -157,7 +157,7 @@ sealed class EditorRaceStats(PlayerInterface player, CharacterEditorPanel panel)
     /// <summary>
     /// The race's stat lines: label, value and whether it is good.
     /// </summary>
-    IReadOnlyList<(string Label, string Value, bool Good)> RaceStatLines(GameRecord race)
+    internal IReadOnlyList<(string Label, string Value, bool Good)> RaceStatLines(GameRecord race)
     {
         if (_raceStatCache.TryGetValue(race.StringId, out var cached)) return cached;
         var lines = new List<(string, string, bool)>();

@@ -277,8 +277,16 @@ HitMaterialType: `HIT_MISSED` dodged 0.2 s, `HIT_SWORD` blocked 0.3 s, flesh or 
 memory, makes an enemy; B tagged TEMP_ALLY (bit 3) in A's squad's memory makes none. Only then the disguise, slave-owner and faction relation
 tests run. So a squad that remembers the player as a temporary enemy is the enemy of every member of the
 player's faction whatever the faction relation, and a sweep takes all of its members in the attack zone. Meitou:
-`CharacterFacts.RegardsEnemy(World, SquadMemory, ...)` (the squad memory part `SquadMemoryEnemy`, then the faction relations), used by the attack
-zone, the line of fire, the steering's repulsion and, through `SquadMemoryEnemy` and the faction part with the disguise flag (`ArrestSystem.FactionEnemy`, [perception](perception.md#sense-tags-who-is-an-enemy) "Slot 125"), goal 204's finder and perceived bounty (`ArrestSystem.Enemy`). Checked on the save of #1239 (a maxed fighter against a squad of Hungry Bandits, 30 s windows):
+`CharacterFacts.RegardsEnemy(World, SquadMemory?, FactionRelations?, a, ac, b, bc, disguise)` is the whole test (the squad memory part
+`SquadMemoryEnemy`, then the faction part as [perception](perception.md#sense-tags-who-is-an-enemy) "Slot 125" gives it, with no coexistence
+test), and every caller of the original's slot 125 asks it with the caller's disguise flag: the look's sense tags and through them the attack
+finders, the master's enemies (goal 41), the threat test's innocent victim, the attack zone, the line of fire, the steering's repulsion and
+the circling's friend scan, the turrets, the medics' finders, the sight crimes and the premises trespass, the witnesses of an assault, a
+treason and a kidnapping, the shoo, goal 204's finder and perceived bounty (`ArrestSystem.Enemy`), the bail offers and the forager (flag
+clear), the warden, goal 169's put-down, the liberators, the test of a protected character's own target when a mate joins its fight
+(`CombatSystem.BestAttackerOf`, #2235: a squad that picked the fight, such as Hungry Bandits at relation -10, is joined whatever the
+relation), the context menu's medic verbs (`World.RegardsEnemy`, the lead's), the interface's Hostile and Lua's
+`Character:isEnemy`. Checked on the save of #1239 (a maxed fighter against a squad of Hungry Bandits, 30 s windows):
 before, 23 blows thrown and 18 landed, never two victims to a blow; after, 11 thrown and 18 landed.
 
 **Verified** (disassembly of `FUN_1406087a0`): "attack start" is `CombatClass` +0x15c, written at each attack's start by `FUN_1402b4570` (the fight start's write is only the initial
@@ -386,7 +394,11 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   A pick of a goal's finder that these lists do not hold is the fight's target for its first second only; the [no-choice end](#leaving-a-fight) then ends the
   fight and the goal starts it again.
 - **Target score** (`AI::chooseBestAttackTarget` `FUN_14059e300`). Skips ragdolls (`Character::isRagdoll`), candidates the leave-alone test
-  `FUN_1408569a0` passes, allies by faction (`FUN_1406b2630`, unless the candidate is a slave), impossible-path candidates and an obedient slave of the
+  `FUN_1408569a0` passes, allies by faction (`FUN_1406b2630`: the same faction or a relation of at least 50, `DAT_141683170`; unless the
+  candidate is a slave, state 1; **Verified**, decompile, and in the running game: Hub Ninja Guards whose faction held a player character's at 100
+  took 210 and 38, never 34, while he attacked their barman, though their senses held him as an aggressive enemy in their town; Meitou
+  `TargetScore.SparesAlly` in the look and its finders, the fight's own choice (a focused target, orders 5 and 61, is not scored and is kept)
+  and the assault finder; `BestAttackerOf`'s own ally test leaves allies out before it scores), impossible-path candidates and an obedient slave of the
   chooser's faction (slave state 1, chained with that faction its owner, `FUN_14032e2a0`, and holding job 187; **Verified**, the test gates the
   candidate's whole score; Meitou `TargetScore.SparesSlave` in the fight, look and assault choosers). Leave alone: for
   an NPC chooser, a candidate it does not remember as an attacker and whose faction is not an enemy, when the candidate has diplomatic status
@@ -432,12 +444,16 @@ as the fighters whose target it is stand for it), stamped with the owner's `List
   (`FlockingTools::getDistanceToClosestCharacter`, called to count non-enemies only) takes the least `range` of the flocking list, 99 when empty;
   r is the race's raw `pathfind footprint radius` (CombatClass +0x280 = r + 2.5, ctor `FUN_14060a9e0`). The list (`FUN_14085a070`) holds every
   other character not down or dead (`FUN_1407d1440`), in a bed or cage (+0x2f8) or sitting on a chair or throne (StateBroadcast +0xb8 `isSitting`, **Verified**; a sitting looker builds none) whose centre is within getRadius_self + getRadius_other + 40
-  horizontally and 20 in height; `range` = the 3D centre distance, `isEnemy` = Character vfunc 1000 (**Observed**).
+  horizontally and 20 in height; `range` = the 3D centre distance, `isEnemy` = the looker's slot 125 (vfunc 1000) on the other character with the disguise flag
+  set (**Verified**, decompile of `FUN_14085a070`; Meitou: `CombatSystem.NearestFriend`).
   If the ask fails: being attacked → defend; engaged → state 5; else state 6.
 - **State 5** (`CircleStateAI`, update `FUN_1402b3180`): walk to the target until the body gap reaches max'
   (`FUN_14060cd20` = +0x150 + 1.5rk − L/4, +12 while running without a focused target, minus m = 1.5rk; at least 6; near = m = 1.5rk; `powerThrough` off unless focused). Face the target and ask each
   tick. Once the ask passes and no other body is within 1.2 × (r + 2.5) (`FUN_1402e9620`), it re-picks its target (`FUN_140666ee0`,
-  re-deciding on a new one) and, with a free slot, re-decides (**Verified**, `CircleStateAI` `FUN_1402b3180`).
+  re-deciding on a new one) and, with a free slot, re-decides (**Verified**, `CircleStateAI` `FUN_1402b3180`). It takes the slot (`addToSlotH`
+  `FUN_140666310`) whatever the target is doing, so a fighter circling in waits for a slot even at a target that is not fighting (**Observed**,
+  decompile). One deciding in reach is answered by `FUN_140666a30`, whose first test lets it swing with no slot at a target out of a melee
+  fight (+0x130 is set only by a melee fight's `initCombatMode`; the crossbow's shooting task never sets it).
   The attack start (`FUN_1402b4570`) passes `(m, FUN_14060cd20)` with `powerThrough` on when no technique is in reach.
 - **State 6** (`WaitingStateAI`, `FUN_1402b3760` / `FUN_1402b3800`): not engaged. Keep the body gap in
   [n/4 + 15, 3n + 25], each end minus 1.5rk. n = engaged count + last frame's refusals. Its side speed s goes to
@@ -457,6 +473,11 @@ Meitou (`CombatSystem.HasSlot` / `MayJoin`, `Fighting.Steer`):
   the pre-slot gates (`HasBodyRoom` body room, same floor, `CanAttack` / not on Block, within reach of the aim point,
   engaged or joining, not on a path chase; not one in its post-swing wait), so crowded or blocked lower-slot fighters
   never lock higher-slot fighters out and the count is never exceeded. **Verified** by `DuelTests` (5 attackers, target fighting back, 1-3 slots).
+- **Target out of a melee fight** (`CombatSystem.InMeleeFight`: no fight task, or shooting): a fighter that walked in (a failed ask, out of
+  reach included, leaves it circling in, `CombatSlot.CircleState`) still needs a free slot for its first swing, as in the original. Once in reach
+  and deciding again after a swing, it swings at once with no slot and no initiative roll (nor mass combat experience, which the original's
+  answer gives only after this test), so up to five (the engaged list) hit a worker, an idle character or a shooter together; such a swing holds
+  no slot (`CombatSlot.SlotFree`). Before, every swing waited for a slot, one at a time in the Faithful setting.
 - **Ask while defending**: a blocking or dodging target gets the initiative roll (the +0x144 path); one that wins while still in its
   defence leaves the loser yielding from the defence's end (engine choice; the original switches it to deciding at once only when no unfinished non-looping action clip plays, `FUN_1405b34b0`).
 - **Player's pick**: a target the player picked (right click, Attack Target, Attack Unprovoked; not Attack All) is kept: the winner of a
@@ -997,7 +1018,7 @@ Order 228 "Stealth KO" (verb list `FUN_14079b2d0`), `Task_StealthKO` (vtable slo
   sleeping target (+0x2f8 == 1), 0.07 in prison (+0x2f8 == 2), else 1; " (No XP)": a miss on a target that is fighting and aware of the attacker gives no XP.
 
 Meitou: the point is 1 behind the target's facing; "senses" (`CarrySystem.Senses`, and the chance's 0, `CarrySystem.TargetSees`) = the target's sense entry of the attacker has its seen flag (`SenseBlock.Sees`), which its every look rewrites (a full block with no entry of the attacker may have refused it at Meitou's 40-entry cap, so there the spot meter answers), or the attacker fights the target (for the looks between: the sight test `FUN_140857b10` sees at once a sensed character whose fight is on and aimed at the looker, and puts a sneaking enemy through the spot meter `FUN_140856cb0` whatever the looker's own fight, **Verified**), tested every tick of the walk and of the swing, a hit ending the task silently (a target fighting someone else, or the attacker's own combat state, does not: **Verified**, `FUN_14034cd80` has neither test; Meitou's `CombatSystem.Engage` still replaces an attacker's task by Attack); heard = the target's sneaking hearing roll on the attacker's last step before the swing (`CharacterCold.KnockoutHeard`, engine reading of the pass cadence);
-the fight zero: the target fighting, fighting the attacker, having spotted it or having heard it (an entry exists), and some looker's meter on the attacker filling (`AggroSystem.Unseen`); the 0.07 and No XP rules as above (the 0.5 uses `CarrySystem.Asleep`: in a bed, or the Rest task with the Sleep behaviour as stand-in; a Rest order alone gives 1; aware: the same entry stand-in; **Verified** `FUN_14034cd80`: No XP is a miss on a fighting target whose entry for the attacker exists, `FUN_140855960` with its seen/heard check off); the Assault is `CrimeSystem.SetPending` at the roll, before the outcome, so the miss's forced sense (`AggroSystem.Force` making a new entry) lets an NPC target witness it (`CrimeSystem.Sensed`). A miss defers
+the fight zero: the target fighting and aware of the attacker (an entry for it in its senses, `SenseBlock.Knows`, seen or heard now or not; or fighting it, or having heard it on the last step, for an entry the look has not written yet), and some looker's meter on the attacker filling (`AggroSystem.Unseen`); the 0.07 and No XP rules as above (the 0.5 uses `CarrySystem.Asleep`: in a bed, or the Rest task with the Sleep behaviour as stand-in; a Rest order alone gives 1; aware: the same test; **Verified** `FUN_14034cd80`: No XP is a miss on a fighting target whose entry for the attacker exists, `FUN_140855960` with its seen/heard check off); the Assault is `CrimeSystem.SetPending` at the roll, before the outcome, so the miss's forced sense (`AggroSystem.Force` making a new entry) lets an NPC target witness it (`CrimeSystem.Sensed`). A miss defers
 `DialogueEvent` 56, `AggroSystem.Alarm` (the hearing alarm only: the spot meter is not forced), the two TEMP ENEMY tags, `RetaliationSystem.UnderMeleeAttack` and, for a target of any faction, `CarrySystem.Threaten` (the attacker on its
 `SenseBlock.Pushed`, a replan); its chooser decides at the next tick ([decision step](../simulation.md#decision-step)). The melee alert puts the attacker on the victim's
 engaged list (`CombatSystem.PushAlerted`, `AlertedAttackers`), where `CombatSystem.BestAttackerOf` finds it first and the victim's fight threat counts it (`CombatSystem.AlertedNotFighting`, the list count `+0x200` that `FUN_14099a190` reads). For its own choice the push counts only for the immediate-threat flag at that

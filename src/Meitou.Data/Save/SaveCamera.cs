@@ -83,6 +83,42 @@ public sealed class SaveCamera(FcsRecord record)
     public string Area { get => Record.Strings.GetValueOrDefault("area", ""); set => Record.Strings["area"] = value; }
 
     /// <summary>
+    /// Meitou-only CAMERA string: the Meitou build that wrote the save (docs/formats/save.md "CAMERA"). The original ignores it.
+    /// </summary>
+    public const string MeitouVersionKey = "meitou version";
+
+    /// <summary>
+    /// Meitou-only CAMERA string: the real seconds played in the save's world, in decimal (docs/formats/save.md "CAMERA"). The original ignores it.
+    /// </summary>
+    public const string PlayTimeKey = "meitou play time";
+
+    /// <summary>
+    /// <c>meitou version</c>: the Meitou build that wrote the save ("v0.27.0"); empty in the original's saves and older Meitou ones.
+    /// </summary>
+    public string MeitouVersion
+    {
+        get => Record.Strings.GetValueOrDefault(MeitouVersionKey, "");
+        set => Record.Strings[MeitouVersionKey] = value;
+    }
+
+    /// <summary>
+    /// <c>meitou play time</c>: the whole real seconds played in the save's world; null when the save has none (the original's, older Meitou ones).
+    /// Setting null removes the key.
+    /// </summary>
+    public long? PlaySeconds
+    {
+        get => Record.Strings.GetValueOrDefault(PlayTimeKey) is { } text
+            && long.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long seconds)
+            ? seconds
+            : null;
+        set
+        {
+            if (value is { } seconds) Record.Strings[PlayTimeKey] = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            else Record.Strings.Remove(PlayTimeKey);
+        }
+    }
+
+    /// <summary>
     /// The region banner's cooldown in seconds (<c>biome_text_timer</c>; the original writes its raw, ever falling value).
     /// </summary>
     public float BiomeTextTimer { get => Record.Floats.GetValueOrDefault("biome_text_timer"); set => Record.Floats["biome_text_timer"] = value; }

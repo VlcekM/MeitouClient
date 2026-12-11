@@ -47,11 +47,11 @@ public sealed partial class PopulationSystem
     readonly Dictionary<string, RaceData?> _recoverRaces = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Settles the meetings of hostile stand-ins (serial phase): every unloaded platoon that is not a town's own nor the player's, met by an enemy
-    /// within <see cref="FightRadius"/>, fights the first one met in id order that the code mods' rules do not skip
-    /// (<see cref="IOffscreenFightRule"/>). The winner is the one the rules name, else drawn by the square of the strengths (A wins with S_A² / (S_A²
-    /// + S_B²)); the loser is wiped out (despawned; a save leaves it out), and the winner loses its weakest members in the share (S_loser /
-    /// S_winner)² / 2.
+    /// Settles the meetings of hostile stand-ins (serial phase): every unloaded platoon that is not a town's own nor the player's nor about to be made in
+    /// the loaded zones (<see cref="MakesNow"/>), met by an enemy within <see cref="FightRadius"/>, fights the first one met in id order that the code
+    /// mods' rules do not skip (<see cref="IOffscreenFightRule"/>). The winner is the one the rules name, else drawn by the square of the strengths (A
+    /// wins with S_A² / (S_A² + S_B²)); the loser is wiped out (despawned; a save leaves it out), and the winner loses its weakest members in the share
+    /// (S_loser / S_winner)² / 2.
     /// </summary>
     void Fights(World world)
     {
@@ -84,6 +84,10 @@ public sealed partial class PopulationSystem
 
             // A captive's stand-in does not travel (Platoon.Captive), so it meets nobody: prisoners in neighbouring cages do not fight.
             if (p.Captive) continue;
+
+            // One the population is about to make is in the world, not off screen: a load's first tick runs before the loading step makes the
+            // saved squads round the player, so a knocked-out squad lying there (strength 0) lost to any enemy saved beside it (#2292).
+            if (MakesNow(world, p)) continue;
 
             _fighters.Add(p);
             var cell = ((int)MathF.Floor(p.Position.X / FightRadius), (int)MathF.Floor(p.Position.Y / FightRadius));
@@ -345,7 +349,7 @@ public sealed partial class PopulationSystem
                 // The race it comes back as: a kept character's own (SavedPopulation.Spawn respawns it), else the one SavedCharacters.Again makes it
                 // with, with its own modifier set; not its record's first.
                 var race = m.Cold is { } kept ? world.Modifiers.RaceOf(kept)
-                    : Saving.SavedCharacters.RaceOf(m.Source, record, _data.Db, _recoverRaces) is { } savedRace
+                    : Saving.SavedCharacters.RaceOf(m, record, _data.Db, _recoverRaces) is { } savedRace
                         ? world.Modifiers.RaceOf(savedRace, m.Stats?.TableModifiers)
                         : null;
                 if (race is null) continue;

@@ -127,6 +127,10 @@ public sealed unsafe class VulkanDevice : IDisposable
     /// </summary>
     public string DeviceName { get; private set; } = "";
     /// <summary>
+    /// The folder of the pipeline fault guard's files (<see cref="VulkanDeviceOptions.PipelineFaultFolder"/>); null guards nothing.
+    /// </summary>
+    public string? PipelineFaultFolder => _options.PipelineFaultFolder;
+    /// <summary>
     /// Every Vulkan device the instance offers, in the driver's order, as the pick saw them (<see cref="GpuChoice"/>; log.txt lists them).
     /// </summary>
     public IReadOnlyList<GpuCandidate> Candidates { get; private set; } = [];

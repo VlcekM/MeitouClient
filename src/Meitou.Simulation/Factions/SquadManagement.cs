@@ -601,17 +601,18 @@ public static class SquadManagement
     /// <summary>
     /// The death handler's player rule (<c>FUN_1407a6200</c>): a character of the player's faction that has died leaves its squad (the next member
     /// leads) for the faction's squad of the dead, made the first time (<c>FUN_1407f4960</c>: the factory with no template, record name
-    /// <see cref="DeadSquadName"/>), and its death is posted (<see cref="DeathMessage"/>). NPC squads keep their dead. Serial.
+    /// <see cref="DeadSquadName"/>), and its death is posted (<see cref="DeathMessage"/>) when <paramref name="announce"/>. NPC squads keep their dead.
+    /// Serial.
     /// </summary>
-    internal static void BuryDead(World world, GameDatabase? db)
+    internal static void BuryDead(World world, GameDatabase? db, bool announce)
     {
-        foreach (var faction in world.Players.Factions) BuryDead(world, db, faction);
+        foreach (var faction in world.Players.Factions) BuryDead(world, db, faction, announce);
     }
 
     /// <summary>
-    /// <see cref="BuryDead(World, GameDatabase?)"/> for one human faction: its characters that died leave for its squad of the dead.
+    /// <see cref="BuryDead(World, GameDatabase?, bool)"/> for one human faction: its characters that died leave for its squad of the dead.
     /// </summary>
-    static void BuryDead(World world, GameDatabase? db, PlayerFaction faction)
+    static void BuryDead(World world, GameDatabase? db, PlayerFaction faction, bool announce)
     {
         if (!faction.Exists) return;
 
@@ -630,7 +631,7 @@ public static class SquadManagement
                 dead.Members.Add(id);
                 cold.SquadId = dead.Id;
                 moved = true;
-                world.Post(faction, DeathMessage(cold, world.ShownName(cold, ShownPlace.Notice)));
+                if (announce) world.Post(faction, DeathMessage(cold, world.ShownName(cold, ShownPlace.Notice)));
             }
             if (moved) Relead(table, squad);
         }

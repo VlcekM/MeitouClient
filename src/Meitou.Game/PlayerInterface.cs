@@ -297,6 +297,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal StackSplitDialog StackSplitDialog => field ??= new(this);
 
+    /// <summary>
+    /// Meitou's rename dialog for a building the player built.
+    /// </summary>
+    internal Building.RenameBuildingDialog RenameBuildingDialog => field ??= new(this);
+
     #endregion
 
     #region View
@@ -628,7 +633,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     public void SetUiTexture(string name, GpuTexture texture, SampledTexture sampled)
     {
-        UiPainter?.SetTexture(name, texture, sampled);
+        UiTextures?.SetTexture(name, texture, sampled);
         if (name == PortraitBar.PortraitTexture) HudComposer?.SetPortraitAtlas(texture, sampled);
     }
 
@@ -761,6 +766,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         /// The Crushed layer at full width: a stump or a crushed limb (the row setter <c>FUN_140721a70</c>'s limb states 1 and 3).
         /// </summary>
         public bool Crushed { get; init; }
+        /// <summary>
+        /// The Hunger row: its yellow layer is the hunger below the penalty line, not a bandage (the Meitou inspector's Colour bars draw it amber).
+        /// </summary>
+        public bool Hunger { get; init; }
         /// <summary>
         /// A key / value tooltip in place of <see cref="Tooltip"/> (the Hunger row's).
         /// </summary>
@@ -984,11 +993,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         var labelBox = row with { X = labelStart, Width = row.X + row.Width - labelStart };
         var column = ValueColumn(row);
-        if (value.Length == 0 || UiPainter is not { } painter) return (labelBox, column);
+        if (value.Length == 0 || !CanMeasureUiText) return (labelBox, column);
 
         float minimum = minimumPixels ?? (TitleOpen ? 0 : StandardPixels);
-        float labelEnd = labelStart + painter.MeasureText(labelFont, Loc.Tr(label), Height, 0, minimum, textScale).Width;
-        float valueWidth = painter.MeasureText(valueFont, Loc.Tr(value), Height, 0, minimum, textScale).Width;
+        float labelEnd = labelStart + MeasureUiText(labelFont, Loc.Tr(label), 0, minimum, textScale)!.Value.Width;
+        float valueWidth = MeasureUiText(valueFont, Loc.Tr(value), 0, minimum, textScale)!.Value.Width;
         float gap = 4 * UiScale;
         float right = row.X + row.Width;
         float start = Math.Max(column.X, labelEnd + gap);

@@ -182,11 +182,11 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     float PanelWidth(string caption, float layoutWidth, float icons)
     {
-        if (player.UiPainter is not { } painter) return layoutWidth;
+        if (!player.CanMeasureUiText) return layoutWidth;
 
         var key = (caption, player.Height, player.StandardPixels);
         if (!_nameWidths.TryGetValue(key, out float text))
-            _nameWidths[key] = text = painter.MeasureText(NameTagFont, caption, player.Height, 0, player.StandardPixels).Width;
+            _nameWidths[key] = text = player.MeasureUiText(NameTagFont, caption, 0, player.StandardPixels)!.Value.Width;
 
         return MathF.Max(layoutWidth, MathF.Ceiling(text) + 1 + icons);
     }

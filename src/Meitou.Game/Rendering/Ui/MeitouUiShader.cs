@@ -10,14 +10,24 @@ namespace Meitou.Game.Rendering.Ui;
 internal sealed class MeitouUiShader : IDisposable
 {
     /// <summary>
-    /// Vertex stride in floats (26 floats = 104 bytes per vertex).
+    /// Vertex stride in floats (26 floats = 104 bytes per vertex) for SDF shapes.
     /// </summary>
     public const int VertexFloats = 26;
 
     /// <summary>
-    /// Vertex stride in bytes.
+    /// Vertex stride in bytes for SDF shapes.
     /// </summary>
     public const int VertexBytes = VertexFloats * 4;
+
+    /// <summary>
+    /// Vertex stride in floats (8 floats = 32 bytes per vertex) for lightweight R8 text glyphs.
+    /// </summary>
+    public const int GlyphVertexFloats = 8;
+
+    /// <summary>
+    /// Vertex stride in bytes for lightweight R8 text glyphs.
+    /// </summary>
+    public const int GlyphVertexBytes = GlyphVertexFloats * 4;
 
     /// <summary>
     /// Solid or vertical-gradient SDF rounded rectangle with optional 1px inner rim and top highlight hairline.
@@ -76,12 +86,12 @@ internal sealed class MeitouUiShader : IDisposable
         uniform vec2 uScreen;
 
         out vec2 vLocal;
-        out vec2 vHalfSize;
+        flat out vec2 vHalfSize;
         out vec4 vUv;
-        out vec4 vColor;
-        out vec4 vColor2;
-        out vec4 vParams;
-        out vec4 vRectUv;
+        flat out vec4 vColor;
+        flat out vec4 vColor2;
+        flat out vec4 vParams;
+        flat out vec4 vRectUv;
 
         void main()
         {
@@ -102,12 +112,12 @@ internal sealed class MeitouUiShader : IDisposable
     const string FragmentSource = """
         #version 330 core
         in vec2 vLocal;
-        in vec2 vHalfSize;
+        flat in vec2 vHalfSize;
         in vec4 vUv;
-        in vec4 vColor;
-        in vec4 vColor2;
-        in vec4 vParams;
-        in vec4 vRectUv;
+        flat in vec4 vColor;
+        flat in vec4 vColor2;
+        flat in vec4 vParams;
+        flat in vec4 vRectUv;
 
         uniform sampler2D uAtlas;
 
@@ -133,13 +143,6 @@ internal sealed class MeitouUiShader : IDisposable
         {
             int mode = int(vParams.z + 0.5);
 
-            if (mode == 6)
-            {
-                float cov = texture(uAtlas, vUv.xy).r;
-                fragColour = vec4(vColor.rgb, vColor.a * cov);
-                return;
-            }
-
             float d = sdRoundBox(vLocal, vHalfSize, vParams.x);
 
             if (mode == 1)
@@ -151,7 +154,6 @@ internal sealed class MeitouUiShader : IDisposable
             }
 
             float cov = 1.0 - smoothstep(-0.5, 0.5, d);
-            if (cov <= 0.001) discard;
 
             if (mode == 0)
             {
@@ -282,32 +284,96 @@ internal sealed class MeitouUiShader : IDisposable
         """;
 
     /// <summary>
-    /// The compiled legacy shader program.
+    /// Lightweight vertex shader for R8 text glyphs (32 bytes/vertex, 3 attributes).
+    /// </summary>
+    const string GlyphVertexSource = """
+        #version 330 core
+        layout(location = 0) in vec2 aPos;
+        layout(location = 1) in vec2 aUv;
+        layout(location = 2) in vec4 aColor;
+
+        uniform vec2 uScreen;
+
+        out vec2 vUv;
+        flat out vec4 vColor;
+
+        void main()
+        {
+            vUv = aUv;
+            vColor = aColor;
+            gl_Position = vec4(aPos / uScreen * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Lightweight fragment shader for R8 text glyphs.
+    /// </summary>
+    const string GlyphFragmentSource = """
+        #version 330 core
+        in vec2 vUv;
+        flat in vec4 vColor;
+
+        uniform sampler2D uAtlas;
+
+        out vec4 fragColour;
+
+        void main()
+        {
+            float cov = texture(uAtlas, vUv).r;
+            fragColour = vec4(vColor.rgb, vColor.a * cov);
+        }
+        """;
+
+    /// <summary>
+    /// The compiled legacy SDF shape shader program.
     /// </summary>
     public LegacyProgram Program { get; }
 
     /// <summary>
-    /// Viewport size uniform handle.
+    /// Viewport size uniform handle for <see cref="Program"/>.
     /// </summary>
     public UniformHandle ScreenUniform { get; }
 
     /// <summary>
-    /// Texture atlas sampler slot.
+    /// Texture atlas sampler slot for <see cref="Program"/>.
     /// </summary>
     public SamplerSlot AtlasSampler { get; }
 
     /// <summary>
-    /// Compiles the native Meitou UI uber-shader on <paramref name="gpu"/>.
+    /// The compiled lightweight R8 glyph shader program.
+    /// </summary>
+    public LegacyProgram GlyphProgram { get; }
+
+    /// <summary>
+    /// Viewport size uniform handle for <see cref="GlyphProgram"/>.
+    /// </summary>
+    public UniformHandle GlyphScreenUniform { get; }
+
+    /// <summary>
+    /// Font atlas sampler slot for <see cref="GlyphProgram"/>.
+    /// </summary>
+    public SamplerSlot GlyphAtlasSampler { get; }
+
+    /// <summary>
+    /// Compiles the native Meitou UI SDF and lightweight glyph shaders on <paramref name="gpu"/>.
     /// </summary>
     public MeitouUiShader(IGpuContext gpu)
     {
         Program = LegacyProgram.Create(gpu, VertexSource, FragmentSource, "meitou ui");
         ScreenUniform = Program.Uniform("uScreen");
         AtlasSampler = Program.Sampler("uAtlas");
+
+        GlyphProgram = LegacyProgram.Create(gpu, GlyphVertexSource, GlyphFragmentSource, "meitou ui glyph");
+        GlyphScreenUniform = GlyphProgram.Uniform("uScreen");
+        GlyphAtlasSampler = GlyphProgram.Sampler("uAtlas");
     }
 
     /// <summary>
-    /// Releases the shader program.
+    /// Releases both shader programs.
     /// </summary>
-    public void Dispose() => Program.Dispose();
+    public void Dispose()
+    {
+        Program.Dispose();
+        GlyphProgram.Dispose();
+    }
 }

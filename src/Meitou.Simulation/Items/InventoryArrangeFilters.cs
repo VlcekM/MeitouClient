@@ -107,17 +107,18 @@ sealed class InventoryArrangeFilters : IHookHolder
 }
 
 /// <summary>
-/// The arranged grids as they were before a filter was asked: their item lists and each item's place, units and charges, to put back.
+/// The arranged grids as they were before a filter was asked: their item lists and each item's place, units, charges and buy-back receipt, to put
+/// back.
 /// </summary>
 sealed class ArrangeSnapshot
 {
     readonly (Inventory Grid, ItemInstance[] Items)[] _lists;
-    readonly (ItemInstance Item, int X, int Y, bool Rotated, int Quantity, float Charges)[] _values;
+    readonly (ItemInstance Item, int X, int Y, bool Rotated, int Quantity, float Charges, TradeReceipt? Buyback)[] _values;
 
     public ArrangeSnapshot(IReadOnlyList<ArrangeGrid> grids)
     {
         _lists = [.. grids.Select(g => g.Grid).Distinct().Select(g => (g, g.Items.ToArray()))];
-        _values = [.. _lists.SelectMany(l => l.Items).Select(i => (i, i.X, i.Y, i.Rotated, i.Quantity, i.Charges))];
+        _values = [.. _lists.SelectMany(l => l.Items).Select(i => (i, i.X, i.Y, i.Rotated, i.Quantity, i.Charges, i.Buyback))];
     }
 
     /// <summary>
@@ -131,7 +132,13 @@ sealed class ArrangeSnapshot
             grid.Items.AddRange(items);
         }
 
-        foreach (var v in _values) (v.Item.X, v.Item.Y, v.Item.Rotated, v.Item.Quantity, v.Item.Charges) = (v.X, v.Y, v.Rotated, v.Quantity, v.Charges);
+        foreach (var v in _values)
+        {
+            (v.Item.X, v.Item.Y, v.Item.Rotated, v.Item.Quantity, v.Item.Charges) = (v.X, v.Y, v.Rotated, v.Quantity, v.Charges);
+
+            // After the units: lowering them trims the receipt.
+            v.Item.Buyback = v.Buyback;
+        }
     }
 }
 

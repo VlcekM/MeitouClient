@@ -292,12 +292,7 @@ sealed class SettingsSearch(SettingsMenu menu)
         var box = _boxBounds = canvas.R(boxX, 7, boxW, 22);
         bool lit = Focused || box.Contains(menu.Pointer.X, menu.Pointer.Y);
         canvas.Rect(box, new(0.06f, 0.05f, 0.04f, 0.94f));
-        float line = MathF.Max(1, MathF.Round(menu.Scale));
-        var rim = lit ? SettingsCanvas.Brass with { W = 0.85f } : SettingsCanvas.MainInk with { W = 0.22f };
-        canvas.Rect(box with { Height = line }, rim);
-        canvas.Rect(box with { Y = box.Y + box.Height - line, Height = line }, rim);
-        canvas.Rect(box with { Width = line }, rim);
-        canvas.Rect(box with { X = box.X + box.Width - line, Width = line }, rim);
+        canvas.Frame(box, lit ? SettingsCanvas.Brass with { W = 0.85f } : SettingsCanvas.MainInk with { W = 0.22f });
         menu.Hits.Add(new(box, () => Press(menu.Pointer), Label: "Search"));
 
         bool showHint = !Focused && Query.Length == 0 && boxW >= 170;
@@ -309,11 +304,7 @@ sealed class SettingsSearch(SettingsMenu menu)
         {
             var keycap = new UiRect(box.X + box.Width - 40 * menu.Scale, box.Y + 3 * menu.Scale, 36 * menu.Scale, box.Height - 6 * menu.Scale);
             canvas.Rect(keycap, SettingsCanvas.MainInk with { W = 0.10f });
-            var kRim = SettingsCanvas.MainInk with { W = 0.22f };
-            canvas.Rect(keycap with { Height = line }, kRim);
-            canvas.Rect(keycap with { Y = keycap.Y + keycap.Height - line, Height = line }, kRim);
-            canvas.Rect(keycap with { Width = line }, kRim);
-            canvas.Rect(keycap with { X = keycap.X + keycap.Width - line, Width = line }, kRim);
+            canvas.Frame(keycap, SettingsCanvas.MainInk with { W = 0.22f });
             canvas.Text("Ctrl+F", keycap, 11, SettingsCanvas.MutedInk, "Center", translate: false);
         }
     }

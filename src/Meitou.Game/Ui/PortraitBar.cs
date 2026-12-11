@@ -96,6 +96,11 @@ sealed class PortraitBar(PlayerInterface player)
     #region Portrait members
 
     /// <summary>
+    /// The cells of the characters' portraits before the conversation's (<see cref="MemberCells()"/>): each keeps its cell while it can.
+    /// </summary>
+    readonly PortraitCellTable _cells = new(DialogueNpcCell);
+
+    /// <summary>
     /// An ImageBox's <c>ImageRect</c> for atlas cell <paramref name="cell"/>: the part of the cell its portrait fills.
     /// </summary>
     internal string PortraitRect(int cell)
@@ -129,8 +134,7 @@ sealed class PortraitBar(PlayerInterface player)
     }
 
     /// <summary>
-    /// The characters the squad bar shows, the active squad's in order; the first <see cref="DialogueNpcCell"/> take the first atlas cells
-    /// (<see cref="PortraitMembers"/>).
+    /// The characters the squad bar shows, the active squad's in order; they come first for atlas cells (<see cref="MemberCells()"/>).
     /// </summary>
     public IReadOnlyList<CharacterSnapshot> SquadBarMembers()
     {
@@ -139,16 +143,43 @@ sealed class PortraitBar(PlayerInterface player)
     }
 
     /// <summary>
-    /// The characters whose portraits the host draws, each into the atlas cell of its index: the squad bar's first, then, while the squads screen or
-    /// the debug menu's Edit characters window is open, the other squads' members in order. As many as there are cells before the conversation's (30,
-    /// CONSTANTS <c>max faction size</c>); members past that still show their name and frame, without a portrait picture.
+    /// The characters whose portraits the host draws, each with its atlas cell (<see cref="PortraitCellTable"/>): the squad bar's first, then, while
+    /// the squads screen or the debug menu's Edit characters window is open, the other squads' members in order. As many as there are cells before
+    /// the conversation's; members past that still show their name and frame, without a portrait picture. A character keeps its cell after it
+    /// stops being shown, so its portrait is still there when it shows again (another squad made active, the squads screen reopened).
     /// </summary>
-    public IReadOnlyList<CharacterSnapshot> PortraitMembers()
+    public IReadOnlyList<(CharacterSnapshot Member, int Cell)> MemberCells()
+    {
+        var wanted = PortraitWanted();
+        var cells = _cells.Assign([.. wanted.Select(c => c.Id)]);
+        var byId = wanted.ToDictionary(c => c.Id);
+        return [.. cells.Select(p => (byId[p.Id], p.Cell))];
+    }
+
+    /// <summary>
+    /// Each portrait character's cell, by id (<see cref="MemberCells()"/>).
+    /// </summary>
+    public Dictionary<CharacterId, int> MemberCellsById() => MemberCells().ToDictionary(p => p.Member.Id, p => p.Cell);
+
+    /// <summary>
+    /// The live cells no portrait character holds, for the other users of the atlas (a character trade row, a code mod's live portrait): the
+    /// spare squad cells (<see cref="PortraitCellTable.Spare"/>), then the conversation's two while no conversation shows them.
+    /// </summary>
+    public IEnumerable<int> SpareCells()
+    {
+        MemberCells();
+        var spare = _cells.Spare();
+        return player.Session.CurrentSnapshot.Conversation is null ? spare.Concat([DialogueNpcCell, DialoguePlayerCell]) : spare;
+    }
+
+    /// <summary>
+    /// The characters whose portraits are wanted, in priority order (<see cref="MemberCells()"/>).
+    /// </summary>
+    List<CharacterSnapshot> PortraitWanted()
     {
         var bar = SquadBarMembers();
         // the others are drawn (and posed out of range) only while the squads screen or the Edit characters window shows them
-        if (!player.SquadWindows.SquadsShown && !player.CharactersWindow.Shown)
-            return bar.Count <= DialogueNpcCell ? bar : [.. bar.Take(DialogueNpcCell)];
+        if (!player.SquadWindows.SquadsShown && !player.CharactersWindow.Shown) return [.. bar];
 
         var byId = player.Session.CurrentSnapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id);
         var shown = bar.Select(c => c.Id).ToHashSet();
@@ -157,7 +188,7 @@ sealed class PortraitBar(PlayerInterface player)
             .Where(id => shown.Add(id))
             .Select(byId.GetValueOrDefault)
             .OfType<CharacterSnapshot>();
-        return [.. bar.Concat(rest).Take(DialogueNpcCell)];
+        return [.. bar.Concat(rest)];
     }
 
     /// <summary>
@@ -299,6 +330,7 @@ sealed class PortraitBar(PlayerInterface player)
         _cellMembers = members;
         float k = size / PortraitLayoutSize;
         var camera = player.Session.Camera.Current;
+        var cells = MemberCellsById();
         for (int i = 0; i < members.Count; i++)
         {
             var m = members[i];
@@ -316,13 +348,13 @@ sealed class PortraitBar(PlayerInterface player)
             if (BackOverlayName(state) is { Length: > 0 } back)
                 controls.Add(PortraitImage($"portrait-back-overlay-{i}", At(6, 5, 124, 124), "BackOverlay", back) with { Clip = page });
 
-            if (i < DialogueNpcCell)
+            if (cells.TryGetValue(m.Id, out int cell))
             {
                 var portrait = new Dictionary<string, string>
                 {
                     ["ImageTexture"] = PortraitTexture,
                     ["ImageFlipV"] = "true",
-                    ["ImageRect"] = PortraitRect(i),
+                    ["ImageRect"] = PortraitRect(cell),
                 };
                 if ((state & PortraitState.Faded) != 0) portrait["Alpha"] = "0.25";
                 controls.Add(new($"portrait-{i}", "ImageBox", At(6, 6, 124, 123), "", "", "", true, portrait, Vector4.Zero, Clip: page));

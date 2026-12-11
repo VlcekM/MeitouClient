@@ -1,8 +1,11 @@
+using System.Diagnostics;
+using Meitou.Content;
+
 namespace Meitou.Steam;
 
 /// <summary>
 /// Has the running Steam client download or update the account's subscribed Kenshi Workshop items and waits until they are installed. The client
-/// does the downloading, into <see cref="MacSteam.WorkshopContentDirectory"/>; subscribing and unsubscribing stay in Steam (the client or the web).
+/// does the downloading into its Workshop folder; subscribing and unsubscribing stay in Steam (the client or the web).
 /// A sync does nothing when Steam's library is missing and does not start Steam.
 /// </summary>
 public static class WorkshopSync
@@ -13,19 +16,54 @@ public static class WorkshopSync
     const string NotRunning = "Steam is not running. Start Steam and sign in first, then synchronise again.";
 
     /// <summary>
-    /// Syncs, calling <paramref name="report"/> with the installed and the total item count whenever either changes, until every item is installed
-    /// and the subscriptions have settled (<see cref="WorkshopSyncWatch"/>) or <paramref name="stop"/> is cancelled (the client then goes on
-    /// downloading by itself). Blocks: run it off the UI thread.
+    /// Whether the launcher can sync and read the Workshop mods on this platform.
     /// </summary>
-    public static WorkshopSyncResult Run(Action<int, int> report, CancellationToken stop)
-    {
-        if (!MacSteam.CanSync) return Failed("Steam's library was not found, so the Workshop cannot be synchronised.");
-        if (!MacSteam.IsRunning) return Failed(NotRunning);
+    public static bool CanSync(GameInstall? install) => LibraryFor(install) is not null;
 
-        using var ugc = SteamUgc.TryOpen(MacSteam.LibraryPath, out string? problem);
+    /// <summary>
+    /// Syncs through the macOS Steam client without a local Kenshi install.
+    /// </summary>
+    public static WorkshopSyncResult Run(Action<int, int> report, CancellationToken stop) => Run(null, report, stop);
+
+    /// <summary>
+    /// Syncs through the Steam library for <paramref name="install"/>, calling <paramref name="report"/> with the installed and total item counts
+    /// whenever either changes. Waits for the subscriptions to settle after installation, or until <paramref name="stop"/> is cancelled
+    /// and Steam keeps downloading. Blocks: run it off the UI thread.
+    /// </summary>
+    public static WorkshopSyncResult Run(GameInstall? install, Action<int, int> report, CancellationToken stop)
+    {
+        if (LibraryFor(install) is not { } library)
+            return Failed("Steam's library was not found, so the Workshop cannot be synchronised.");
+        if (!SteamIsRunning()) return Failed(NotRunning);
+
+        using var ugc = SteamUgc.TryOpen(library, out string? problem);
         if (ugc is null) return Failed(problem!);
 
-        return new WorkshopSyncWatch(ugc).Run(report, stop);
+        return new WorkshopSyncWatch(ugc, install).Run(report, stop);
+    }
+
+    /// <summary>
+    /// The Steam API library. On Windows and Linux the launcher also needs the selected Steam install's Workshop path.
+    /// </summary>
+    static string? LibraryFor(GameInstall? install)
+    {
+        if (OperatingSystem.IsMacOS()) return SteamLibrary.Locate(install);
+        if (install?.WorkshopDirectoryPath is null) return null;
+
+        return OperatingSystem.IsLinux() ? SteamLibrary.LocateLinux(out _) : SteamLibrary.Locate(install);
+    }
+
+    /// <summary>
+    /// Whether the supported platform's Steam client is running before Steamworks is initialised.
+    /// </summary>
+    static bool SteamIsRunning()
+    {
+        if (OperatingSystem.IsMacOS()) return MacSteam.IsRunning;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return false;
+
+        var processes = Process.GetProcessesByName("steam");
+        foreach (var process in processes) process.Dispose();
+        return processes.Length > 0;
     }
 
     /// <summary>

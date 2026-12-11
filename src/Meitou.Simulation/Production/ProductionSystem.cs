@@ -111,6 +111,17 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, MachineData?> _machineData = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Cached Kenshi weapon grade tier (<c>0..5</c>) by <c>MATERIAL_SPECS_WEAPON</c> string ID, built lazily from <c>PLAYER_WEAPONS</c> and
+    /// manufacturer model lists.
+    /// </summary>
+    Dictionary<string, int>? _weaponModelGrades;
+
+    /// <summary>
+    /// Cached representative <c>WEAPON</c> record ID used to render weapon grade model preview icons in the tech tree.
+    /// </summary>
+    string? _sampleWeaponId;
+
+    /// <summary>
     /// Some character may still hold a machine that is gone.
     /// </summary>
     bool _sweep;
@@ -2246,7 +2257,9 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         research.Rate += c;
         if (research.Queue.Count == 0) return false;
         var item = research.Queue[0];
-        item.Seconds += c * dt;
+        float delta = c * dt;
+        item.Seconds += delta;
+        if (delta > 0) research.Touch();
         if (Research(item.Id) is not { } data)
         {
             CancelQueuedResearch(world, owner, item.Id);
@@ -2648,6 +2661,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var queue = state.Queue.Select(q => QueueEntry(state, q.Id, q.Seconds)).ToArray();
         var stock = StockOf(world, faction);
         var available = all.Where(r => Available(state, r)).Select(r => ResearchOptionOf(stock, faction, r)).ToArray();
+        var tree = BuildResearchTree(stock, faction, all);
         return new ResearchSnapshot(state.TechLevel, state.BenchLevel, queue, state.Rate, available)
         {
             Finished = state.Completed.Count,
@@ -2655,6 +2669,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
             // Strict, as the blueprint tooltip asks (FUN_1407ab430 calls FUN_140832fa0 with the lenient flag clear, like learning); the research list
             // is the lenient one.
             RequirementsMet = SetOf(all.Where(r => Met(state, r)).Select(r => r.Id), all.Count),
+            Tree = tree,
         };
     }
 
@@ -2667,6 +2682,138 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
         var set = new HashSet<string>(capacity, StringComparer.Ordinal);
         set.UnionWith(ids);
         return set;
+    }
+
+    /// <summary>
+    /// Builds the full tech tree nodes for every non-blueprint-only research plus any blueprint-only research that is either learned or required by
+    /// a non-blueprint-only research.
+    /// </summary>
+    ResearchTreeNode[] BuildResearchTree(BenchStock stock, PlayerFaction faction, List<ResearchData> all)
+    {
+        var state = faction.Research;
+        var requiredByVisible = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var r in all)
+        {
+            if (r.BlueprintOnly) continue;
+
+            foreach (string req in r.Requirements) requiredByVisible.Add(req);
+        }
+
+        var nodes = new List<ResearchTreeNode>(all.Count);
+        foreach (var r in all)
+        {
+            if (r.BlueprintOnly && !state.IsDone(r.Id) && !requiredByVisible.Contains(r.Id)) continue;
+            if (r.Name.StartsWith('_') && !requiredByVisible.Contains(r.Id)) continue;
+
+            nodes.Add(ResearchTreeNodeOf(stock, faction, r));
+        }
+
+        return [.. nodes];
+    }
+
+    /// <summary>
+    /// Builds a single <see cref="ResearchTreeNode"/> describing <paramref name="r"/>'s current repetition, state, prerequisites, costs, and unlocks.
+    /// </summary>
+    ResearchTreeNode ResearchTreeNodeOf(BenchStock stock, PlayerFaction faction, ResearchData r)
+    {
+        var state = faction.Research;
+        int maxRepeats = Math.Max(1, r.Repeats);
+        int timesDone = state.Times(r.Id);
+        bool exhausted = state.Exhausted(_db, r.Id);
+        int shownTimes = exhausted ? Math.Max(0, maxRepeats - 1) : timesDone;
+        int level = r.LevelAt(shownTimes);
+        float hours = r.Hours(_constants, Settings.ResearchOption, shownTimes);
+        bool queued = state.IsQueued(r.Id);
+
+        float progress = 0f;
+        if (exhausted)
+            progress = 1f;
+        else if (queued && state.Queue.FirstOrDefault(q => q.Id == r.Id) is { Id: not null } entry)
+            progress = Math.Clamp(entry.Seconds / (hours * (MachineData.DaySeconds / 24)), 0f, 1f);
+        else if (state.Partial.TryGetValue(r.Id, out float done))
+            progress = Math.Clamp(done / (hours * (MachineData.DaySeconds / 24)), 0f, 1f);
+
+        bool affordable = !exhausted && Affordable(stock, faction, r);
+        bool benchTooLow = level > state.BenchLevel;
+        bool reqsUnmet = !exhausted && !MetForQueue(state, r);
+        bool isAvailable = !exhausted && !queued && Available(state, r);
+
+        var nodeState = exhausted ? ResearchTreeNodeState.Completed
+            : queued ? ResearchTreeNodeState.Queued
+            : isAvailable && affordable && !benchTooLow && !reqsUnmet ? ResearchTreeNodeState.Available
+            : isAvailable ? ResearchTreeNodeState.Blocked
+            : ResearchTreeNodeState.Locked;
+
+        bool paid = !exhausted && state.Paid.Contains(r.Id, StringComparer.Ordinal);
+        string name = ShownResearchName(r, shownTimes);
+        string category = ShownText.Record(r.Id, r.Category, "category");
+        var prereqIds = r.Requirements
+            .Where(req => _db.Find(req) is { Type: FcsRecordType.Research })
+            .ToArray();
+
+        var rawUnlocks = r.UnlocksAt(shownTimes)
+            .Select(u => (u.Field, u.Id, Name: _db.Find(u.Id)?.ShownName()))
+            .Where(u => u.Name is not null)
+            .ToArray();
+
+        return new ResearchTreeNode(r.Id, name, category, level, hours, timesDone, maxRepeats, progress, nodeState,
+            r.IsLevelUpgrade, r.BlueprintOnly, affordable, benchTooLow, reqsUnmet)
+        {
+            PrerequisiteIds = prereqIds,
+            Description = ShownText.Record(r.Id, r.Description, "description"),
+            Paid = paid,
+            Cost = exhausted || paid ? [] : ResearchCost(stock, r, shownTimes),
+            Requirements = ResearchRequirements(state, r, shownTimes),
+            Unlocks = [.. rawUnlocks.Select(u => (u.Field, u.Name!))],
+            UnlockPreviews = [.. rawUnlocks.Select(u => u.Field == "enable weapon model"
+                ? new ResearchUnlockPreview(u.Field, u.Name!, WeaponModelGrade(u.Id), SampleWeaponId(), u.Id)
+                : new ResearchUnlockPreview(u.Field, u.Name!, null, u.Id))],
+        };
+    }
+
+    /// <summary>
+    /// Returns a representative <c>WEAPON</c> record ID (preferring Katana) for rendering weapon-model quality icons in the tech tree.
+    /// </summary>
+    string SampleWeaponId()
+    {
+        if (_sampleWeaponId is not null) return _sampleWeaponId;
+
+        string? first = null;
+        foreach (var w in _db.OfType(FcsRecordType.Weapon))
+        {
+            first ??= w.StringId;
+            if (string.Equals(w.Name, "Katana", StringComparison.OrdinalIgnoreCase))
+                return _sampleWeaponId = w.StringId;
+        }
+
+        return _sampleWeaponId = first ?? "";
+    }
+
+    /// <summary>
+    /// Returns the Kenshi item grade tier (<c>0..5</c>, matching <c>ItemGrade0..4</c>) for weapon model record <paramref name="modelId"/>, or
+    /// <see langword="null"/> if no manufacturer lists it.
+    /// </summary>
+    int? WeaponModelGrade(string modelId)
+    {
+        if (_weaponModelGrades is null)
+        {
+            var map = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var maker in _db.OfType(FcsRecordType.WeaponManufacturer))
+            {
+                bool isPlayer = string.Equals(maker.Name, CraftBench.PlayerWeapons, StringComparison.OrdinalIgnoreCase);
+                foreach (var m in maker.GetReferences("weapon models"))
+                {
+                    int lvl = m.Values.Value0;
+                    int grade = lvl < 16 ? 0 : lvl < 36 ? 1 : lvl < 51 ? 2 : lvl < 66 ? 3 : lvl <= 80 ? 4 : 5;
+                    if (isPlayer || !map.ContainsKey(m.TargetStringId))
+                        map[m.TargetStringId] = grade;
+                }
+            }
+
+            _weaponModelGrades = map;
+        }
+
+        return _weaponModelGrades.TryGetValue(modelId, out int g) ? g : null;
     }
 
     /// <summary>

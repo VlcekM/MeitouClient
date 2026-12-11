@@ -580,7 +580,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   leaves it without a swing; a throwing filter is asked in one tick, the duel as without it, the fault hashed.
 - **Trade prices:** a registered system implementing `ITradePriceFilter` (`Meitou.Simulation.Trading`) is asked
   `Price(World, in TradeDeal, long price)` for every price the game asks: the trade window's stack and unit prices and the coins it takes,
-  and an NPC shopper's purchase from a building's stock. The deal names the tick, the item record, the units, whether the customer sells,
+  and an NPC shopper's purchase from a building's shop counter. The deal names the tick, the item record, the units, whether the customer sells,
   the customer (the player's character in the window, or the NPC shopper) and the shop's squad (-1 none); the filter returns the price to
   ask, so a mod gives a town's own faction a discount or marks prices up. Filters run in system order (mods in load order), each seeing the
   price the earlier ones left. A buy-back (undoing a trade of the open window) keeps its coins and is not asked. A filter must be a pure
@@ -588,14 +588,15 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   price and disabled for that world, and the fault enters the state hash. Without a filter nothing is built. Engine API, not in the original.
   `TradeDeal.Item` is the priced item itself (the window's stack, the shopper's unit; its `ModTag`, quality, level and maker), read only.
 - **Sales:** a registered system implementing `ITradeObserver` (`Meitou.Simulation.Trading`) receives `Traded(World, in TradeSale)` once for
-  every completed item deal, after the money and the goods moved: an NPC shopper's purchase of one unit from a building's stock or a shop counter
+  every completed item deal, after the money and the goods moved: an NPC shopper's purchase of one unit from a town building's shop counter or one
   the player built (`TradeSaleKind.Shopping`), and the trade window's buys and sells (`WindowBuy`, `WindowSell`), a click or an item dragged
   across. The sale names the tick, the kind, the item record, the units, the price paid, the buyer and the seller (`TradeParty`: the character,
   none for a container's stock; its squad, -1 none; its faction, -1 none; a shop counter's seller is the player's faction), the site sold from
   (the stock container's fixture id or the counter's site id; "" in the trade window, whose stock is the trader's shop), whether the goods
   reached the buyer (a shopper's unit from an NPC's stock can be paid for and leave the stock without reaching it, [NPC
   purchases](game/economy.md#npc-purchases)) and whether it is a buy-back (`Buyback`: it undoes an earlier deal of the open trade window at that
-  deal's own coins, so a mod that counts sales can take the earlier deal back instead of counting a second one). A refused deal (no money, no
+  deal's own coins, so a mod that counts sales can take the earlier deal back instead of counting a second one; a deal that undoes only some of its
+  units, as when they had joined a stack held before, is told as two sales, the buy-back units and the rest). A refused deal (no money, no
   room, caught fencing, smuggling) is not a sale. Slaves, animals, buildings, beds and bounties are not item deals and are not reported.
   Observers are called serially in system order (mods in load order); a trade made in the paused interface is told between ticks on the host's
   thread, with the coming tick's number. They may read the world and change their own hashed state, and gameplay changes go through commands. One
@@ -2142,7 +2143,8 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   a synthetic WAV offline (heard at the listener, distance attenuation, volume), not heard in the game; the handle's stop (one playback ended
   among others on the object, a stop before the host plays it, the fade) **Observed** by a scratch program against `WwisePlayer` with a loose
   WAV.
-- **Status effects:** `AddStatusEffect(new StatusEffect(id, name) { Description, Tone, Stacking, MaxStacks, Modifiers, Terms })` (`StatusEffects`,
+- **Status effects:** `AddStatusEffect(new StatusEffect(id, name) { Description, Tone, Stacking, MaxStacks, Modifiers, Terms, Tags, Priority })`
+  ([across mods](modding-status-effects.md): tags, priority and the rules that keep many mods' effects compatible) (`StatusEffects`,
   `src/Meitou.Simulation/Bodies`) adds a named effect (a poison, a drug, a blessing) the mod's systems put on a character with `effect.Apply(world,
   character, hours, stacks)` (positive infinity: until removed) and take off with `Remove(world, character)`; `On(world, character)` or `On(stats)`
   reads it (ticks left, -1 forever, and stacks) and `stats.EffectsOrNull` lists every effect a character holds. Applying it again follows
@@ -2155,7 +2157,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   once more and a `Multiply` applies once more, while `Set`, `Cap`, `Floor` and traits stay as given. It ends by itself on the tick its time runs
   out, counted in ticks of game time after the slow world, only while its character is in the world (an NPC whose platoon is off screen keeps its
   time; a corpse's counts on). The HUD's State line shows the effects of a selected or inspected character: where it would read Normal, the first
-  effect's name (in registration order) in its tone's colour, with "+N" for N more; its tooltip lists every effect with its stacks, game time
+  effect's name (highest `Priority` first, then registration order) in its tone's colour, with "+N" for N more; its tooltip lists every effect with its stacks, game time
   left and description, after the line's own text. Any other state (dead, caged, unconscious, sleeping, aiming or reloading, defensive, a weather
   notice) keeps its word, so the effects are then in the tooltip only, and in a cage without a lock, which has no State line, nowhere. Saved with
   the character in its STATS record ([save](formats/save.md#compatibility-exceptions)), so it follows the character through squad moves and
@@ -2164,7 +2166,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   still; `StatusEffects.Forget(stats, id)` drops any id, registered or not (an effect a mod renamed, or one of a mod that is gone). Effects enter
   the state hash while a character holds one. Apply, Remove and Forget run from the mod's system outside the parallel phases, as stat modifiers.
   `Forget` drops any mod's effect, by design (it is the cure for orphans), so a mod forgets only ids it knows to be its own or orphaned. Refused:
-  a bad id (1 to 48 letters, digits, `_`, `.`, `-`), an id another effect has (case-insensitive), a blank name or one over 32 characters,
+  a bad id (1 to 48 letters, digits, `_`, `.`, `-`), a tag that is not 1 to 32 lower-case letters, digits, `_`, `.`, `-` or is given twice, an id another effect has (case-insensitive), a blank name or one over 32 characters,
   `MaxStacks` below 1, an unknown tone or stacking, a null list or description, or a modifier on a stat without storage, on a storage another of
   its modifiers names (Medic, HiveMedic and Vet share one), or whose amount, or amount times `MaxStacks`, is not finite; a term with no target or
   an unknown operation, a trait with an operation other than `Set`, two terms on one target and operation, or an amount not finite at
@@ -2259,7 +2261,7 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `vendors refresh time` hours while a member lives: those goods are made from nothing, as an NPC trader's, and a restock replaces the stock,
     so goods the player sold to the shop are gone after it. Without a template the stock is the mod's: add items to `Squad.Shop.Stock`
     (`Inventory.Add`, items from `context.Population.Items.Create`) in a serial phase, one tick after the command.
-  - NPC shoppers do not buy there (they buy only from shop buildings' containers; the player's shop counters are that route).
+  - NPC shoppers do not buy there (they buy only from shop counters in town buildings; the player's shop counters are that route).
   - A second `on` for a squad that has a shop only notes the owner and gives back a purse that was ended; end the shop first to change the
     template. Off, a load without the owner mod running (with a notice) or the player removing the emptied squad ends the shop: its goods go to
     the members, and what does not fit onto the ground (nothing is lost); the purse stays.
@@ -2416,10 +2418,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `PopulationRoaming` (the unloaded platoons' step and `HoldsDead`); the original's behaviour is under `regenerates` in
   [factions, squads and towns](game/factions-squads-towns.md).
 - **Platoon notices** (engine API, not in the original): a registered system implementing `IPlatoonObserver` (`Meitou.Simulation.Factions`)
-  receives `PlatoonChanged(World, in PlatoonNotice)` for each platoon `Added` (a town's pool, a campaign, a split or a mod made it, or a town
+  receives `PlatoonChanged(World, in PlatoonNotice)` for each platoon `Added` (a town's pool, a campaign, a split or a mod made it, a campaign drafted a homeless squad, or a town
   kept its squads on as stand-ins or loaded; not the platoons a save brings, though those whose characters are made at its first ticks are
   told `Loaded`), `Removed` (with `Gone`: `Despawned` by the engine, `LostFight` with `By` the winner's id, `NoMembers`, `Dropped` for a
-  save's stand-in a town replaced, `ByMod`, `Other`; the platoon object is no longer in `World.Platoons`, and a loaded platoon removed gets no
+  save's stand-in a town replaced, `ByMod`, `Other` (also a drafted homeless squad back in its sector as a squad of no platoon); the platoon object is no longer in `World.Platoons`, and a loaded platoon removed gets no
   `Unloaded` first), `Loaded`, `Unloaded`, and `Arrived` when a held platoon's stand-in reaches the goal its mod sent it to (for a followed
   character, the route goal, which may trail the character by up to 200; off screen only; told once per sending, saved with a named hold). The
   platoon is to read: change it through the population's API. They are

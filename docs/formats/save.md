@@ -144,8 +144,8 @@ Counter's `425867-zone28.29-INGAME`), a new `<site>-inventory` only when it list
 loaded leaves that record as it was, with any items the load could not place. A saved item that no longer fits its cell goes to the next free
 cells and what finds no room is lost, as in the original's loader ([loading a saved inventory](../game/ui-screens.md#6-inventory-trade-dialogue-build)).
 A player storage's put and take priorities (Meitou's setting) are the GAMESTATE_BUILDING ints `meitou put priority` and `meitou take priority`
-(`StoragePriority` numbers, Forbidden -3 to Critical 4), written only when not Normal (0); a missing or unknown value reads as Normal (`Saving/MachineSave`). A player building's own name (Meitou's, set
-by `RenameSite`) is the GAMESTATE_BUILDING string `meitou custom name`, written only when set; `name` keeps the record's name (`Saving/BuildingSave`).
+(`StoragePriority` numbers, Forbidden -3 to Critical 4), written only when not Normal (0); a missing or unknown value reads as Normal (`Saving/MachineSave`). A player building's own name (Meitou's
+Rename) is the GAMESTATE_BUILDING string `meitou custom name`, written only when set; `name` keeps the record's name (`Saving/BuildingSave`).
 **Observed** (headless, that save under the install's load order, which lacks all 68 of its mods): saves 1, 2 and 3 of an unchanged load write
 the same 183 zone files byte for byte; the first keeps every inventory and item record of the buildings it keeps and drops, with their inventories,
 the 166 player buildings whose BUILDING the data lacks, as the original does ([placement](../game/buildings-production.md#placement)).
@@ -318,7 +318,7 @@ it has some) an object of the code mods' tags on it, mod id to tag in ordinal or
 tags"; on read a tag that is not a non-empty string, or has an empty mod id, is dropped alone), `prefix` the high half of new ids and `next` the
 counter their low half continues from. The capture writes each character with an id under the handle it just wrote it with (a
 character that changed squads has a new handle), then the loaded file's entries whose characters the save keeps unchanged with the same record (an
-NPC platoon never made, a dead player character kept as read); an entry whose handle the save no longer holds is dropped, an id or handle appears
+NPC platoon never made); an entry whose handle the save no longer holds is dropped, an id or handle appears
 once, and the prefix and counter are always written. On load an entry is taken only when its handle names a character of the save made from its
 record, and the counter goes past every id in the file. A missing file reads as no ids; a file that is not JSON of this format reads as none with a
 load note, and a malformed entry or one repeating a handle or id is dropped alone. **Observed** (2026-11-17, win-x64, a scratch program on
@@ -519,6 +519,8 @@ not predictable (**Verified** by code: `I` from a rotating free-slot cursor `FUN
 | bools `bl ditch eject ep feed heal help rescue share shootfirst sit sleep stay`, floats `bs cod gdm ht nnm ps rs`, `formation` | squad behaviour toggles and short-key game toggles (`FUN_1403eb710`, `FUN_1403ee910`): **Observed**; the floats `bs cod gdm ht nnm ps rs` and bools `ep bl heal` are the new-game advanced options (**Verified**: saver `FUN_1403ee910`, loader `FUN_1403eef20`; keys, defaults and load rules in [character-stats](../game/character-stats.md#new-game-advanced-options-that-change-these-mechanics)); Meitou reads and writes them; the squad toggles' keys and the int `formation` (the player faction's squad formation) are in [squad AI options](../game/ai-tasks.md#squad-ai-options) |
 | reference list `zones` | one entry per zone **that has a file**, written in grid order (X outer, Y inner; `FUN_140375360` loops 64 x 64): target = the list index in **hexadecimal** ("0".."9", "a", "b", "c" for 13 entries), values `(x, y, 1)` = (zone X, zone Y, has-file flag). **Verified**: the 13 entries equal the 13 files of `zone/` (probe), and the key spelling is seen in the sample |
 | `meitou seed` (string) | Meitou-only: the world seed in decimal, written on every Meitou save and restored before the world's first tick on load (so the nests it did not write roll again where they were, [Nests](#nests-town-list)); a save without it keeps the launch seed. The original's keys are read by name, so it is ignored (as the other Meitou-only keys) |
+| `meitou version` (string) | Meitou-only: the Meitou build that wrote the save (its Git tag, as `environment.json`'s `gameVersion`), written on every Meitou save; the load window shows it in place of `version`. Ignored by the original, as `meitou seed` |
+| `meitou play time` (string) | Meitou-only: whole real seconds played in the save's world, in decimal, written on every Meitou save. Counted while a world is up, paused or not (not on the title or main menu, nor under a loading screen), on from the loaded save's value (0 without one; a new game starts at 0). Ignored by the original, as `meitou seed` |
 | reference list `mods` | one entry per loaded data file, target = the file's name without extension for the `.mod` files (`Newwworld`, `Dialogue`, `rebirth`) and `base` for `gamedata.base`, values `(-1, 0, 0)`; **Verified** (probe, `GameDatabase.Files`) that the four entries are in the load order of the base game (`gamedata.base`, `Newwworld.mod`, `Dialogue.mod`, `rebirth.mod`). **Unknown** whether `loadGame` compares it with the current mod list (no such string seen) |
 
 ### BIOMES (type 28, `quick.save`): weather per region
@@ -931,7 +933,12 @@ back at load; **Verified**, `FUN_1407ef4b0`, `FUN_140372ef0`, `FUN_1407ed0f0`; s
 squad-intact flag) are written by `FUN_140372ef0` and read by `FUN_1407ed0f0` (**Verified**). Meitou reads and writes both (`Platoon.Dead`, `Platoon.IntactFlag`).
 Meanings: [locks](../game/locks.md#save-keys), [economy 11.5](../game/economy.md#115-bail-and-sentence) (`sentence` = start in game hours, `psts` = length).
 Dialogue locks (**Observed**, `Character::serialise` writer `FUN_140679900`, reader `FUN_14067f780`): character pairs `lok0`, `lok1`, ..., string = DIALOGUE
-string id, bool of the same key = locked ([dialogue](../game/dialogue.md#memory-and-saves)); Meitou reads and writes them (`Saving/DialogueSave`), and reads `personality` when above 0.
+string id, bool of the same key = locked ([dialogue](../game/dialogue.md#memory-and-saves)); Meitou reads and writes them (`Saving/DialogueSave`).
+Personality (**Verified**, decompile: `StateBroadcastData::save` `FUN_140626580` writes the status int `+0xd8` that DC_PERSONALITY_TAG tests, always; its load `FUN_140626830`
+copies it back raw when the key exists, no range check, and nothing on the load path rolls again, so a saved 0 stays PT_NONE): `personality` int. Meitou reads it when above 0
+(0 rolls on first use, `Dialogue.Personality`) and writes it once known, rolling it at the save for a character in the world.
+Corpse clock: `decay` float, the game hour of the death, 0 for the living and a corpse not yet updated
+([corpses in saves](../game/character-stats.md)); Meitou `Saving/CorpseSave`.
 Slave state (**Observed**, `FUN_140626580` writes, `FUN_140626830` reads, in the character's state record with `personality`): `slavestate` int (status `+0`: 0 free, 1 slave, 2 escaped, 3 ex-slave; the reader stores any int unchecked, **Verified** `FUN_140626830`; Meitou keeps 0 to 3; each rule tests the state as the original's function does (`== 0`, `!= 0`, `== 1`, `== 2`, `< 1`: the ex-slave 3 counts as a slave where the original tests non-zero, e.g. `FUN_1405a0f10`, `FUN_140852350`, `FUN_140680560`'s "Free!") and loads anything else as free), `ssct` float (`+0x8`, the game hours of the last change to state 2 or 3, [lie low](../game/carry-loot.md#escaped-slaves-lie-low)),
 `escap` bool (`+0xe8`, the escaped-prisoner flag), `disguiseblown` float (`+0x110`, the [disguise](../game/perception.md#disguise) cooldown and recently-wanted marker; Meitou `CrimeSave`) and two short-keyed bools (`kidn` `+0xe9`; `tn` `+0xea`, the freed flag, names from `DAT_1416fa808` / `DAT_1416fa804`, **Verified**); the owner is the `slaver` handle, on an NPC slave a CHARACTER handle naming its owner (**Observed** on one
 save of the Rebirth start, read with a scratch FCS reader: all 32 state-1 slaves name a saved Holy Sentinel of the owner faction; the two escaped player characters hold the null handle).

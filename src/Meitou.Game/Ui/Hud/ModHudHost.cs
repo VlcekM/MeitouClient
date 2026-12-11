@@ -198,7 +198,8 @@ internal sealed class ModHudHost
         || dockId.Equals(HudLayoutConfig.SquadId, StringComparison.OrdinalIgnoreCase)
         || dockId.Equals(HudLayoutConfig.RightCommandId, StringComparison.OrdinalIgnoreCase)
         || dockId.Equals(HudLayoutConfig.OutpostId, StringComparison.OrdinalIgnoreCase)
-        || dockId.Equals(HudLayoutConfig.BannersId, StringComparison.OrdinalIgnoreCase);
+        || dockId.Equals(HudLayoutConfig.BannersId, StringComparison.OrdinalIgnoreCase)
+        || dockId.Equals(HudLayoutConfig.PausedBannerId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Wraps a mod-supplied <see cref="MeitouDockOption"/> so throwing callbacks disable only that option.
@@ -378,6 +379,18 @@ internal sealed class ModHudHost
             canvas.Scale = prevScale;
         }
     }
+
+    /// <summary>Whether any mod inspector section is registered.</summary>
+    public bool HasInspectorSections => _inspectorSections.Count > 0;
+
+    /// <summary>Whether any mod utility pill is registered.</summary>
+    public bool HasUtilityPills => _utilityPills.Count > 0;
+
+    /// <summary>Whether any mod portrait overlay is registered.</summary>
+    public bool HasPortraitOverlays => _portraitOverlays.Count > 0;
+
+    /// <summary>Whether any mod squad tab badge is registered.</summary>
+    public bool HasSquadTabBadges => _squadTabBadges.Count > 0;
 
     /// <summary>Draws mod inspector sections for Character or Building mode.</summary>
     public void DrawInspectorSections(ModKitCanvasAdapter adapter, MeitouHudContext ctx, UiRect rect, bool building)

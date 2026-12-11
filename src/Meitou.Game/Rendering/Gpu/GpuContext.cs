@@ -170,6 +170,11 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
     public bool IsIntegrated => Device.IsIntegrated;
 
     /// <summary>
+    /// Guards the pipelines of the program named <paramref name="program"/> against a driver fault (<see cref="PipelineLibrary.Guard"/>).
+    /// </summary>
+    public PipelineRecord GuardPipelines(string program) => Pipelines.Guard(program);
+
+    /// <summary>
     /// The device limit a uniform buffer slice's offset must align to (the default blocks' slices).
     /// </summary>
     public ulong UniformBufferAlign => Device.Limits.MinUniformBufferOffsetAlignment;

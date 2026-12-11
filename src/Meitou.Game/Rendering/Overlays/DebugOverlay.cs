@@ -1113,9 +1113,10 @@ public sealed unsafe class DebugOverlay : IDisposable
             && a.Width == b.Width && a.Height == b.Height;
 
         /// <summary>
-        /// Draws every run into the target in one rendering (nothing when nothing was added).
+        /// Draws every run queued so far into the target in one rendering and empties the pass (nothing when nothing was added). Call before an
+        /// interleaved native pass (such as <see cref="Ui.Hud.HudComposer"/>) that draws directly to the same target.
         /// </summary>
-        public void Dispose()
+        public void Flush()
         {
             if (_renderer is not { } painter || _target is null || _runs.Count == 0) return;
             var cmd = gpu.BeginNative("UI overlay");
@@ -1164,6 +1165,11 @@ public sealed unsafe class DebugOverlay : IDisposable
                 ClearQueued();
             }
         }
+
+        /// <summary>
+        /// Draws every remaining run into the target (<see cref="Flush"/>).
+        /// </summary>
+        public void Dispose() => Flush();
     }
 
     #endregion

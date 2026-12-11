@@ -75,6 +75,10 @@ public sealed class SavedMember
     /// </summary>
     public CharacterAppearance? Look { get; set; }
     /// <summary>
+    /// Its race when its platoon left the world (null: use <see cref="Look"/> or the save's).
+    /// </summary>
+    public RaceData? Race { get; set; }
+    /// <summary>
     /// Its bounties when its platoon left the world (null: the save's).
     /// </summary>
     public Crime.BountyLedger? Bounties { get; set; }
@@ -555,7 +559,7 @@ internal static class SavedCharacters
         var sc = m.Source;
         if (data.Db.Find(sc.RecordId) is not { } record) return null;
 
-        return new SavedParts(sc, record, RaceOf(sc, record, data.Db, races), m.Stats, m.Medical, [], m.Inventory, m.Look);
+        return new SavedParts(sc, record, RaceOf(m, record, data.Db, races), m.Stats, m.Medical, [], m.Inventory, m.Look);
     }
 
     /// <summary>
@@ -600,6 +604,7 @@ internal static class SavedCharacters
         cold.LastingId = world.LastingIds.ForSaved(sc);
 
         ReadState(world, sc, cold, ref hot, data, context, bounties);
+        CorpseSave.Read(sc.GameState, cold, medical, context.Clock, world.TickSeconds);
 
         // The body: the saved stats and medical state go to the body systems, the rest of the assembly (inventory, fighter) is made as for a new
         // character.
@@ -742,6 +747,14 @@ internal static class SavedCharacters
     }
 
     /// <summary>
+    /// The race of a stored <see cref="SavedMember"/>: its live base race when stored (<see cref="SavedMember.Race"/>), else the save's
+    /// (<see cref="RaceOf(SaveCharacter, GameRecord, GameDatabase, Dictionary{string, RaceData?})"/>). The one place unloaded-member remaking and
+    /// off-screen healing read a stored member's race.
+    /// </summary>
+    internal static RaceData? RaceOf(SavedMember m, GameRecord record, GameDatabase db, Dictionary<string, RaceData?> cache) =>
+        m.Race ?? RaceOf(m.Source, record, db, cache);
+
+    /// <summary>
     /// The race of a saved character: its appearance's race, else its record's (cached by id); null when it has none. The one place a saved
     /// character's race is chosen: never read the record's race list for one directly.
     /// </summary>
@@ -767,13 +780,6 @@ internal static class SavedCharacters
     #endregion
 
     #region NPC platoons
-
-    /// <summary>
-    /// The <see cref="Squad.NextHomeFillTick"/> of a squad a save gives back: its home was filled when the squad was made, before that save (the squad
-    /// factory, <c>FUN_140583a10</c>), so its next fill is a refill with no specials, due at once (<c>TradeSystem.FillHome</c> takes 0 for the first).
-    /// Carried through the squad's time out of the world like any other value of it.
-    /// </summary>
-    const long HomeFilled = 1;
 
     /// <summary>
     /// The building of <paramref name="site"/> a saved platoon lives in: its <c>homebuilding</c> handle resolved to the zone's building state
@@ -860,7 +866,7 @@ internal static class SavedCharacters
         foreach (var (m, p) in built)
         {
             // A member dead in the save lies where it fell, as the original makes the whole list of a platoon (FUN_1404ff410 writes the dead with
-            // it); its 12 hours start on its first update.
+            // it); its 12 hours go on from its saved death (CorpseSave), or start on its first update when the save holds none.
             bool corpse = p.Medical is { Dead: true };
             var at = m.Position ?? p.Source.Position;
 
@@ -938,7 +944,8 @@ internal static class SavedCharacters
             Pinned = sp.Pinned,
             Wild = sp.Wild is not null,
             Restored = true,
-            NextHomeFillTick = HomeFilled,
+            // Its home was filled when the squad was made, before that save (the squad factory, FUN_140583a10), and is not filled again.
+            HomeFilled = true,
             LeftPackage = platoon.Package,
             Position = new Vector3(platoon.Position.X, walk.GroundHeight(platoon.Position.X, platoon.Position.Y), platoon.Position.Y),
             HomeCentre = homeCentre,
@@ -1061,6 +1068,7 @@ internal static class SavedCharacters
             m.Medical = cold.Medical;
             m.Inventory = cold.Inventory;
             m.Look = cold.Appearance;
+            m.Race = cold.BaseRace;
             m.Bounties = cold.Bounties;
             if (cold.DiedTick >= 0 || cold.Medical is { Dead: true }) m.Dead = true;
 

@@ -119,6 +119,20 @@ public sealed class LauncherConfig
     public bool IncludePrereleases { get; set; }
 
     /// <summary>
+    /// The Versions page's chosen tab: all releases, the nightlies or the full releases; an unknown stored value is All.
+    /// </summary>
+    public ReleaseTab VersionsTab
+    {
+        get => _versionsTab;
+        set => _versionsTab = Enum.IsDefined(value) ? value : ReleaseTab.All;
+    }
+
+    /// <summary>
+    /// The stored <see cref="VersionsTab"/>.
+    /// </summary>
+    ReleaseTab _versionsTab;
+
+    /// <summary>
     /// macOS only: <c>auto</c> (Vulkan when its loader exists, else Metal), <c>metal</c> or <c>vulkan</c>. Other platforms always use Vulkan.
     /// </summary>
     public string Renderer
@@ -212,8 +226,9 @@ public sealed class LauncherConfig
     public List<ModPreset> Presets { get; set; } = [];
 
     /// <summary>
-    /// macOS: the Workshop items whose folders the last sync found though they are no longer subscribed; the Mods page leaves them out until the
-    /// client deletes them, which it does not while a process runs as Kenshi (docs/launcher.md "Workshop sync").
+    /// The Workshop items whose folders are on disk though they are no longer subscribed: those the last sync found (macOS) and those removed on the
+    /// Mods page. The page leaves them out until Steam deletes the folders, which it does not while a process runs as Kenshi, and then forgets them
+    /// (docs/launcher.md "Workshop sync", "Removing mods").
     /// </summary>
     public List<ulong> WorkshopUnsubscribed { get; set; } = [];
 

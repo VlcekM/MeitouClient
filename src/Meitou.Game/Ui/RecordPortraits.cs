@@ -90,26 +90,25 @@ sealed class RecordPortraits(PlayerInterface player)
 
     /// <summary>
     /// Gives each live portrait of <paramref name="controls"/> a cell: the one the host already draws the character into (the squad bar's, the
-    /// squads screen's, a character trade row's), else the next free one after those and before the conversation's; none for a character not in
-    /// the snapshot or past the free cells.
+    /// squads screen's, a character trade row's), else a spare one (<see cref="PortraitBar.SpareCells"/>) no trade row takes; none for a character
+    /// not in the snapshot or past the spare cells.
     /// </summary>
     void ResolveLive(IReadOnlyList<UiControl> controls)
     {
         var snapshot = player.Session.CurrentSnapshot;
         var drawn = new Dictionary<string, int>(StringComparer.Ordinal);
-        var members = player.PortraitBar.PortraitMembers();
-        for (int i = 0; i < members.Count; i++) drawn[members[i].Id.ToString()] = i;
+        foreach (var (member, cell) in player.PortraitBar.MemberCells()) drawn[member.Id.ToString()] = cell;
 
         var trade = player.TradeWindows.CharacterTradePortraits();
         foreach (var (id, cell) in trade) drawn.TryAdd(id.ToString(), cell);
 
-        int next = members.Count + trade.Count;
-        int end = snapshot.Conversation is null ? PortraitBar.PortraitCells : PortraitBar.DialogueNpcCell;
+        var tradeCells = trade.Select(t => t.Cell).ToHashSet();
+        var spare = player.PortraitBar.SpareCells().Where(c => !tradeCells.Contains(c));
         var ids = controls.Select(c => c.Properties.GetValueOrDefault(LiveProperty)).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var byKey = new Dictionary<string, CharacterId>(StringComparer.Ordinal);
         foreach (var c in snapshot.Characters) byKey.TryAdd(c.Id.ToString(), c.Id);
 
-        foreach (var (key, cell, own) in AssignLive(byKey.Keys, ids, drawn, next, end))
+        foreach (var (key, cell, own) in AssignLive(byKey.Keys, ids, drawn, spare))
         {
             _liveCells[key] = cell;
             if (own) _live.Add((byKey[key], cell));
@@ -118,20 +117,20 @@ sealed class RecordPortraits(PlayerInterface player)
 
     /// <summary>
     /// The cell of each character of <paramref name="present"/> (in that order) that <paramref name="asked"/> names: the one it is already drawn in
-    /// (<paramref name="drawn"/>, <c>Own</c> false), else the next of <paramref name="next"/> up to <paramref name="end"/> (<c>Own</c> true: the host
-    /// draws it there), else none. Each character takes one cell however many controls ask for it, so two windows never share a cell between two
+    /// (<paramref name="drawn"/>, <c>Own</c> false), else the next of <paramref name="spare"/> (<c>Own</c> true: the host draws it there), else none. Each character takes one cell however many controls ask for it, so two windows never share a cell between two
     /// characters; the cells are given anew each arrangement, so one no control asks for any more is free again.
     /// </summary>
     internal static List<(string Key, int Cell, bool Own)> AssignLive(IEnumerable<string> present, IReadOnlySet<string> asked,
-        IReadOnlyDictionary<string, int> drawn, int next, int end)
+        IReadOnlyDictionary<string, int> drawn, IEnumerable<int> spare)
     {
         var cells = new List<(string, int, bool)>();
+        using var free = spare.GetEnumerator();
         foreach (string key in present)
         {
             if (!asked.Contains(key)) continue;
 
             if (drawn.TryGetValue(key, out int cell)) cells.Add((key, cell, false));
-            else if (next < end) cells.Add((key, next++, true));
+            else if (free.MoveNext()) cells.Add((key, free.Current, true));
         }
 
         return cells;

@@ -13,10 +13,11 @@ namespace Meitou.Simulation.Population;
 /// <summary>
 /// Roaming squads (docs/game/factions-squads-towns.md 6.4, 6.3; ai.md "Unloaded squads"; game-loop.md "Factions and squads").
 /// <list type="bullet">
-/// <item><b>Pool</b> (6.4, Observed): a TOWN's <c>roaming squads</c> (template, v0 = weight) feed the town's second pool; its budget is the faction's
-/// <c>roaming population</c> (default 50). A loaded town below its cap draws one squad per look, each entry weighted by <c>max(0, v0 - squads of that
-/// template the town already has)</c> (6.2's town branch with k = 1). The cap is <see cref="PopulationSettings.RoamingShare"/> of the budget (0.7 is
-/// the nests' rule; for towns <b>Unknown</b>); a town not loaded makes none.</item>
+/// <item><b>Pool</b>: the original's towns never make roaming squads over time (only nests call the pool spawner,
+/// docs/game/factions-squads-towns.md "Off-screen world"), so by default no town does here; the roaming platoons are a save's, a campaign's and a code
+/// mod's. With <see cref="PopulationSettings.RoamingShare"/> above 0 (engine extension) a TOWN's <c>roaming squads</c> (template, v0 = weight) feed
+/// its second pool, its budget that share of the faction's <c>roaming population</c>: a loaded town below it draws one squad per look, each entry
+/// weighted by <c>max(0, v0 - squads of that template the town already has)</c> (6.2's town branch with k = 1); a town not loaded makes none.</item>
 /// <item><b>Travel</b> (engine choice on the Observed destination chooser <c>FUN_14092c5e0</c>: the nearest 4 towns by distance, hostile ones
 /// skipped, one at random): out to a town, a wait, then home to the origin, a wait, then out again. Settlements only (outposts, towns,
 /// villages, military).</item>
@@ -87,14 +88,15 @@ public sealed partial class PopulationSystem
     bool TownBound(World world, Platoon p) => p.Pinned && p.Origin >= 0 && PlatoonContracts.ContractOf(world, p) is null;
 
     /// <summary>
-    /// The activation dwell (<c>FUN_1407ebf30</c>): with its zone ready, a platoon outside the zone's box (<see cref="ZoneActivation.TrimmedBox"/>,
-    /// trim 170) waits 2 s again, inside it counts <paramref name="dt"/> down; true once below 0. A zone not ready changes nothing.
+    /// The activation dwell (<c>FUN_1407ebf30</c>): with its zone ready, a platoon outside the zone's box
+    /// (<see cref="ZoneActivation.TrimmedBox(ZoneCoordinate, IReadOnlySet{ZoneCoordinate}, float)"/>, trim 170) waits 2 s again, inside it counts
+    /// <paramref name="dt"/> down; true once below 0. A zone not ready changes nothing.
     /// </summary>
     bool Dwelt(World world, Platoon p, float dt)
     {
         if (!Ready(world, p)) return false;
         var zone = WorldLayout.ZoneOf(p.Position.X, p.Position.Y);   // the zone at the platoon's own position, as the original
-        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active.Contains, ZoneActivation.ActivationTrim);
+        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active, ZoneActivation.ActivationTrim);
         if (p.Position.X < minX || p.Position.X > maxX || p.Position.Y < minZ || p.Position.Y > maxZ) p.DwellLeft = 2;
         else p.DwellLeft -= dt;
         return p.DwellLeft < 0;
@@ -437,7 +439,7 @@ public sealed partial class PopulationSystem
         if (!zone.IsInsideGrid) return true;
         if (!_active.Contains(zone)) return false;
 
-        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active.Contains, StandInStopTrim);
+        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active, StandInStopTrim);
         return at.X >= minX && at.X <= maxX && at.Y >= minZ && at.Y <= maxZ;
     }
 
@@ -767,7 +769,7 @@ public sealed partial class PopulationSystem
         p.Pinned || Kept(world, p) ? MemberInView(world, squad) : ThinOutOfZone(world, p, squad);
 
     /// <summary>
-    /// Whether a member of the squad, dead or alive, is on screen (the original's <c>Character+0x1a9</c>, <see cref="Bodies.MedicalClock.OnScreen"/>):
+    /// Whether a member of the squad, dead or alive, is in view (the original's <c>Character+0x1a9</c>, <see cref="InView"/>):
     /// a kept platoon stays active while one is (<c>FUN_14079c600</c>, <b>Verified</b>; tested again each frame), so a knocked-out guard put down
     /// in view does not vanish with its squad. A world never told a camera has none on screen.
     /// </summary>
@@ -778,16 +780,22 @@ public sealed partial class PopulationSystem
         var table = world.Characters;
         foreach (var m in squad.Members)
         {
-            if (table.TryResolveNext(m, out int slot) && InView(world, table.Next[slot].Position)) return true;
+            if (table.TryResolveNext(m, out int slot) && InView(world, slot)) return true;
         }
 
         return false;
     }
 
     /// <summary>
-    /// Whether a point's body is on screen (<see cref="Bodies.MedicalClock.OnScreen"/>); never in a world never told a camera.
+    /// Whether the character in <paramref name="slot"/> is in view (<see cref="Bodies.MedicalClock.InView"/>, at its position this tick); never in a
+    /// world never told a camera.
     /// </summary>
-    static bool InView(World world, Vector3 at) => world.View is { } view && Bodies.MedicalClock.OnScreen(view, at);
+    static bool InView(World world, int slot)
+    {
+        if (world.View is null || world.Characters.Cold(slot) is not { } cold) return false;
+
+        return Bodies.MedicalClock.InView(world, slot, cold, world.Characters.Next[slot].Position);
+    }
 
     /// <summary>
     /// Debug (the save probe's <c>cycle</c> mode): takes a loaded platoon's squad out of the world now, as its unload timer running out does. False
@@ -861,7 +869,7 @@ public sealed partial class PopulationSystem
             stored.Shop = squad.Shop;
             stored.Ai = Saving.AiSave.Of(squad.Ai) ?? squad.SavedAi;
             stored.Memory = Memory?.Take(squad.Id);
-            stored.NextHomeFillTick = squad.NextHomeFillTick;
+            stored.HomeFilled = squad.HomeFilled;
             stored.Package = p.Package = squad.Ai?.Current?.Id ?? stored.Package;
             p.Position = Store(world, squad, stored);
         }
@@ -910,11 +918,11 @@ public sealed partial class PopulationSystem
     /// Whether a point is out of the loaded zones (<c>FUN_1407c06f0</c>, <b>Verified</b>): its zone is not active, or it lies outside that zone's box
     /// trimmed by <see cref="ZoneActivation.ActivationTrim"/> (the box of <see cref="Dwelt"/>).
     /// </summary>
-    bool OutOfZone(Vector3 at)
+    internal bool OutOfZone(Vector3 at)
     {
         var zone = WorldLayout.ZoneOf(at.X, at.Z);
         if (!_active.Contains(zone)) return true;
-        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active.Contains, ZoneActivation.ActivationTrim);
+        var (minX, minZ, maxX, maxZ) = ZoneActivation.TrimmedBox(zone, _active, ZoneActivation.ActivationTrim);
         return at.X < minX || at.Z < minZ || at.X > maxX || at.Z > maxZ;
     }
 
@@ -1047,7 +1055,7 @@ public sealed partial class PopulationSystem
         if (table.TryResolveNext(anchor, out int anchorSlot))
         {
             anchorAt = table.Next[anchorSlot].Position;
-            leaderOut = !InView(world, anchorAt) && OutOfZone(anchorAt);
+            leaderOut = !InView(world, anchorSlot) && OutOfZone(anchorAt);
         }
 
         foreach (var m in squad.Members)
@@ -1055,7 +1063,7 @@ public sealed partial class PopulationSystem
             if (!Living(world, m) || !table.TryResolveNext(m, out int slot)) continue;   // a corpse is no part of the platoon's staying
             var at = table.Next[slot].Position;
             bool near = leaderOut && Vector3.DistanceSquared(at, anchorAt) < LeaderOutOfZoneRadiusSq;
-            if (!InView(world, at) && (OutOfZone(at) || near)) _thinGo.Add(m);
+            if (!InView(world, slot) && (OutOfZone(at) || near)) _thinGo.Add(m);
             else _thinStay.Add(m);
         }
 
@@ -1413,10 +1421,13 @@ public sealed partial class PopulationSystem
     #region The pools
 
     /// <summary>
-    /// Every loaded town with roaming squads below its cap makes one (6.4, the town branch of 6.2's choice).
+    /// Every loaded town with roaming squads below its cap makes one (the town branch of 6.2's choice); none while
+    /// <see cref="PopulationSettings.RoamingShare"/> is 0, the original's (towns never spawn over time).
     /// </summary>
     void FillPools(World world)
     {
+        if (_settings.RoamingShare <= 0) return;
+
         bool playersListed = false;   // the player's characters, scanned once per look and only when a town gets as far as placing a squad
         foreach (var site in _data.Sites)
         {

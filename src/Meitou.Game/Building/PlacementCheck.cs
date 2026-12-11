@@ -165,6 +165,13 @@ public sealed class PlacementServices
     /// Where a ray (origin, direction, length) first meets a loaded building's floor at or below the viewed floor, and that floor; null for none.
     /// </summary>
     public Func<Vector3, Vector3, float, (Vector3 Position, GhostFloor Floor)?> FloorAlong { get; init; } = (_, _, _) => null;
+
+    /// <summary>
+    /// The view-independent floor index of a building (<paramref name="building"/>) under <paramref name="at"/>, or null when it has no interior
+    /// volume (<see cref="InteriorVolume.FloorAt"/>). Used by <see cref="BuildMode"/> when snapping onto an upper-floor node regardless of the
+    /// currently viewed floor.
+    /// </summary>
+    public Func<string, Vector3, int?> SnapNodeFloorAt { get; init; } = (_, _) => null;
     /// <summary>
     /// What a BUILDING's ghost reads of the world's resources at a position (<see cref="PlacementRules.Readout"/>); null without them.
     /// </summary>

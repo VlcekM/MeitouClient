@@ -18,6 +18,10 @@ public readonly record struct SnapTarget(string Record, Vector3 Position, Quater
     (Vector3 Min, Vector3 Max)? Box = null)
 {
     /// <summary>
+    /// The holder part's <c>building floor</c> for a building snap node (0 for ground-floor parts or standalone targets).
+    /// </summary>
+    public int Floor { get; init; }
+    /// <summary>
     /// The signature before <c>Host</c> and <c>Box</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public SnapTarget(string record, Vector3 position, Quaternion rotation)

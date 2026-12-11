@@ -153,7 +153,7 @@ sealed class DialogueWindow(PlayerInterface player)
     /// <summary>
     /// The choices shown for <paramref name="talk"/>: the game's, then the code mods' replies (<see cref="UiRegistration.AddDialogueReplies"/>).
     /// </summary>
-    IReadOnlyList<string> Choices(ConversationView talk)
+    internal IReadOnlyList<string> Choices(ConversationView talk)
     {
         var replies = ModReplies(talk);
         return replies.Count == 0 ? talk.Choices : [.. talk.Choices, .. replies.Select(r => r.Text)];
@@ -180,7 +180,7 @@ sealed class DialogueWindow(PlayerInterface player)
     /// <summary>
     /// Picks choice <paramref name="index"/>: one of the game's goes to the world, a code mod's reply runs.
     /// </summary>
-    void Choose(ConversationView talk, int index)
+    internal void Choose(ConversationView talk, int index)
     {
         if (index < talk.Choices.Count)
         {

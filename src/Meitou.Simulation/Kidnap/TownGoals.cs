@@ -318,7 +318,7 @@ internal sealed class TownGoals(TownDutySystem owner)
 
         bool shoos = AiSystem.WeighsGoal(world, slot, TaskType.ShooStrangersOutOfMyBuilding)
             || AiSystem.WeighsGoal(world, slot, TaskType.ShooStrangersOutOfMyBuildingIfPrivate);
-        var stranger = shoos ? owner.Stranger(world, slot, cold, squad) : CharacterId.None;
+        var stranger = shoos ? owner.Stranger(world, slot, squad) : CharacterId.None;
         if (!stranger.IsNone) _strangers[slot] = new WatchPick(id, stranger, world.Characters.Next[stranger.Slot].Position, null, null);
         else _strangers.Remove(slot);
 
@@ -652,18 +652,30 @@ internal sealed class TownGoals(TownDutySystem owner)
     {
         /// <summary>
         /// Row 68's desire (<see cref="LiftDesire"/>); 223's is the same (slot 59); 273's (AI slot 60 <c>FUN_140597f20</c>, <b>Verified</b>) is
-        /// that, 0 where its town test fails (<see cref="TownDutySystem.TownLets"/>); 138's (<b>Verified</b>) 1.0, 0 on Hold or while carrying.
+        /// that, 0 where its town test fails (<see cref="TownDutySystem.TownLets"/>); 138's (<b>Verified</b>) 1.0, 0 on Hold or while carrying, and
+        /// (engine choice, #2265) 0 when the member has no usable free disposal and weighs no other carried-corpse goal (281, 224, 274) so it does
+        /// not lift a corpse only for another goal to put it down again in a loop.
         /// </summary>
         public float Desire(World world, in DutyAsk ask)
         {
             if (ask.Row == TaskType.LiftPerson) return LiftDesire(world, ask, false);
-            if (ask.Type == TaskType.FindADeadGuy) return CorpseDesire(world, ask);
+            if (ask.Type == TaskType.FindADeadGuy)
+                return HasCorpseDestination(world, ask) ? CorpseDesire(world, ask) : 0;
 
             float lift = LiftDesire(world, ask, goals.Held(ask) is not null);
             if (ask.Type == TaskType.PickupIntruders || lift <= 0) return lift;
 
             return PickOf(picks, ask, p => p.Id) is { TownLets: true } ? lift : 0;
         }
+
+        /// <summary>
+        /// Whether the member has somewhere to take a lifted corpse: a usable free disposal for 137, or another carried-corpse goal (281, 224, 274).
+        /// </summary>
+        bool HasCorpseDestination(World world, in DutyAsk ask) =>
+            PickOf(goals._disposals, ask, p => p.Id) is not null
+            || AiSystem.WeighsGoal(world, ask.Slot, TaskType.FindCageAndPutDeadguyIn)
+            || AiSystem.WeighsGoal(world, ask.Slot, TaskType.TakeIntruderOutside)
+            || AiSystem.WeighsGoal(world, ask.Slot, TaskType.TakeIntruderOutsideTown);
 
         /// <summary>
         /// The body the goal's finder gives (273 <c>FUN_14099c250</c>, 223 <c>FUN_14099c110</c>, 138 <see cref="CorpseDisposal.FindCorpse"/>).
@@ -1093,7 +1105,7 @@ internal sealed class TownGoals(TownDutySystem owner)
         {
             if (ask.Row != TaskType.ShooStrangersOutOfMyBuildingIfPrivate) return 1;
 
-            return ask.Squad.HomeBuilding is { } home && !world.Fixtures.IsPublic(home.Key) ? 1 : 0;
+            return Crime.CrimeSystem.HomeOf(ask.Squad) is { } home && !world.Fixtures.IsPublic(home.Key) ? 1 : 0;
         }
 
         /// <summary>

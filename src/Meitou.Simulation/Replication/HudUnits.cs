@@ -43,7 +43,7 @@ internal static class HudUnits
     static CharacterUnit Core()
     {
         var number = WireCodecs.For<float>();
-        var koPoint = WireCodecs.For<float?>();
+        var optionalNumber = WireCodecs.For<float?>();
         var text = WireCodecs.For<string?>();
 
         void Write(WireWriter w, CharacterSnapshot c, WireTables _)
@@ -59,7 +59,9 @@ internal static class HudUnits
             number.Write(w, hud.Fed);
             number.Write(w, hud.RaceHungerRate);
             w.WriteBit(hud.Robot);
-            koPoint.Write(w, hud.KoPoint);
+            optionalNumber.Write(w, hud.KoPoint);
+            number.Write(w, hud.BloodDownBelow);
+            optionalNumber.Write(w, hud.StarvationKoPoint);
             text.Write(w, hud.RaceName);
         }
 
@@ -75,11 +77,15 @@ internal static class HudUnits
             float blood = number.Read(r), capacity = number.Read(r), bleeding = number.Read(r), encumbrance = number.Read(r);
             float bleedRate = number.Read(r), fed = number.Read(r), hungerRate = number.Read(r);
             bool robot = r.ReadBit();
+            float? ko = optionalNumber.Read(r);
+            float downBelow = number.Read(r);
+            float? starvationKo = optionalNumber.Read(r);
 
             c.Hud = held with
             {
                 Blood = blood, BloodCapacity = capacity, Bleeding = bleeding, Encumbrance = encumbrance, BleedRate = bleedRate, Fed = fed,
-                RaceHungerRate = hungerRate, Robot = robot, KoPoint = koPoint.Read(r), RaceName = text.Read(r),
+                RaceHungerRate = hungerRate, Robot = robot, KoPoint = ko, BloodDownBelow = downBelow, StarvationKoPoint = starvationKo,
+                RaceName = text.Read(r),
             };
         }
 

@@ -1,4 +1,3 @@
-using System.Numerics;
 
 namespace Meitou.Simulation.Bodies;
 
@@ -21,11 +20,11 @@ public static class TopSpeedDelay
     public const float NewMoverSpeed = 70;
 
     /// <summary>
-    /// A medical turn (<c>threadedUpdate4</c>): a character in view recomputes S.
+    /// A medical turn (<c>threadedUpdate4</c>): a character in view (<paramref name="inView"/>, <see cref="MedicalClock.InView"/>) recomputes S.
     /// </summary>
-    public static void MedicalTurn(World world, CharacterCold cold, Vector3 position)
+    internal static void MedicalTurn(CharacterCold cold, bool inView)
     {
-        if (InView(world, position)) Recompute(cold);
+        if (inView) Recompute(cold);
     }
 
     /// <summary>
@@ -67,12 +66,4 @@ public static class TopSpeedDelay
 
         cold.StatsTopSpeed = now;
     }
-
-    /// <summary>
-    /// Character <c>+0x1a9</c>, in view (docs/game/game-loop.md "The character update budget"): on screen for the host's camera, else within
-    /// <see cref="MedicalTimeBudget.NpcRange"/> of <see cref="World.ViewPosition"/>; without a camera nobody is.
-    /// </summary>
-    static bool InView(World world, Vector3 position) =>
-        world.View is { } view ? MedicalClock.OnScreen(view, position)
-            : world.ViewPosition is { } eye && Vector3.DistanceSquared(position, eye) <= MedicalTimeBudget.NpcRange * MedicalTimeBudget.NpcRange;
 }

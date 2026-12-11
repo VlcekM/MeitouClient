@@ -37,6 +37,60 @@ sealed class EditorBodyFiles(PlayerInterface player, CharacterEditorPanel panel)
     const string FolderEntry = "folder:";
 
     /// <summary>
+    /// The folder currently shown by the import dialog.
+    /// </summary>
+    internal string ImportFolder => _importFolder;
+
+    /// <summary>
+    /// The entries (folders followed by body files) currently listed in the import dialog.
+    /// </summary>
+    internal IReadOnlyList<UiListItem> ImportEntries => _importEntries;
+
+    /// <summary>
+    /// The currently selected entry id in the import dialog, or null when none is selected.
+    /// </summary>
+    internal string? ImportChoice
+    {
+        get => _importChoice;
+        set => _importChoice = value;
+    }
+
+    /// <summary>
+    /// Whether the current folder has a parent separator that <see cref="GoUp"/> can step to.
+    /// </summary>
+    internal bool CanGoUp => _importFolder.LastIndexOfAny(['/', '\\']) > 0;
+
+    /// <summary>
+    /// Whether <paramref name="entryId"/> identifies a folder entry rather than a body file.
+    /// </summary>
+    internal static bool IsFolderEntry(string entryId) => entryId.StartsWith(FolderEntry, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Steps one directory up from <see cref="ImportFolder"/> when possible.
+    /// </summary>
+    internal void GoUp(string installRoot)
+    {
+        if (_importFolder.LastIndexOfAny(['/', '\\']) is var cut and > 0)
+            ShowImportFolder(_importFolder[..cut], installRoot);
+    }
+
+    /// <summary>
+    /// Activates <paramref name="choice"/>: opens it when it is a folder, otherwise imports the body file.
+    /// </summary>
+    internal void ActivateChoice(string choice, string installRoot)
+    {
+        if (IsFolderEntry(choice))
+            ShowImportFolder(choice[FolderEntry.Length..], installRoot);
+        else
+            ImportLook(choice);
+    }
+
+    /// <summary>
+    /// Closes the import dialog.
+    /// </summary>
+    internal void CloseDialog() => player.FaithfulScreens.Close("file");
+
+    /// <summary>
     /// EXPORT (<c>FUN_1405ea410</c>): the look goes to the export folder under the name typed in NameText, replacing a file of that name.
     /// </summary>
     internal void ExportLook(CharacterDraft draft, string installRoot)
@@ -131,15 +185,13 @@ sealed class EditorBodyFiles(PlayerInterface player, CharacterEditorPanel panel)
     internal void FileDialogAction(MyGuiEvent e)
     {
         if (panel.EditorData is not { } data) return;
-        if (e.Widget == "ButtonCancel") player.FaithfulScreens.Close("file");
-        else if (e.Widget == "ButtonUp" && _importFolder.LastIndexOfAny(['/', '\\']) is var cut and > 0)
-            ShowImportFolder(_importFolder[..cut], data.InstallRoot);
+        if (e.Widget == "ButtonCancel") CloseDialog();
+        else if (e.Widget == "ButtonUp") GoUp(data.InstallRoot);
         else if (e.Widget == "ListFiles" && e.Action == "select") _importChoice = e.Text;
         else if (e.Widget == "ListFiles" && e.Action == "accept" || e.Widget == "ButtonOpenSave")
         {
             if (_importChoice is not { } choice) return;
-            if (choice.StartsWith(FolderEntry, StringComparison.Ordinal)) ShowImportFolder(choice[FolderEntry.Length..], data.InstallRoot);
-            else ImportLook(choice);
+            ActivateChoice(choice, data.InstallRoot);
         }
     }
 

@@ -914,7 +914,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
             {
                 // The cage must be on the watcher's floor and in its building (two outdoor parties have the same, null, handle) and within 180 in 3D
                 // (FUN_1408cd630).
-                if (world.Sight.FloorAt(f.Building, f.Position) != world.Sight.FloorOf(slot, at)
+                if (world.Sight.FloorOfFixture(f) != world.Sight.FloorOf(slot, at)
                         || (world.Sight.HasRoom(f.Building) ? f.Building : null) != world.Sight.BuildingOf(slot)
                     || Vector3.DistanceSquared(at, f.Position) > Settings.WatchRange * Settings.WatchRange) continue;
                 // A slave of an allied owner that still looks one is left alone, as is any of an owner who is no ally; the rest are processed
@@ -1080,7 +1080,10 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         if (OccupantSlot(world, f) is not (>= 0 and var s)) return false;
 
         var occupant = table.IdOf(s);
-        if (data.Relations.Knows(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, table.Cold(s)!.Faction)) return false;
+        var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
+        bool enemy = table.TryResolveNext(asker, out int a)
+            && CharacterFacts.RegardsEnemy(world, memory, data.Relations, a, cold, s, table.Cold(s)!, disguise: true);
+        if (enemy) return false;
         if (Hates(world, cold, occupant)) return false;
 
         return goals.Working(cold.SquadId, asker, GoalTarget.Of(occupant)) == 0;

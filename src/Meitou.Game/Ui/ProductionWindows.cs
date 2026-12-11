@@ -694,15 +694,15 @@ sealed class ProductionWindows(PlayerInterface player)
     /// </summary>
     void AddItemGhost(List<UiControl> controls, string name, UiRect area, string record, string material, UiRect? clip)
     {
-        if (player.ItemCells.ItemIcons?.Choose(record, material) is not { } choice || player.UiPainter is not { } painter)
+        if (player.ItemCells.ItemIcons?.Choose(record, material) is not { } choice || player.UiTextures is not { } textures)
             return;
 
         Dictionary<string, string>? image = null;
 
-        if (choice is { Source: ItemIconSource.File, File: { } file } && painter.IconReady(file))
+        if (choice is { Source: ItemIconSource.File, File: { } file } && textures.IconReady(file))
             image = new() { ["ImageTexture"] = UiPainter.IconTexture(file) };
         else if (choice.Source == ItemIconSource.Render && UiPainter.RenderedIconTexture(record, material, choice.Colour) is { } rendered
-            && painter.RenderedIconReady(rendered))
+            && textures.RenderedIconReady(rendered))
         {
             image = new() { ["ImageTexture"] = rendered, ["ImageFlipV"] = "true" };
         }
@@ -1479,7 +1479,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// The description's caption for each <see cref="Meitou.Data.Gameplay.Construction.ResearchData.UnlockFields"/> field (<c>FUN_140495e00</c>).
     /// </summary>
-    static readonly Dictionary<string, string> UnlockCaptions = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, string> UnlockCaptions = new(StringComparer.Ordinal)
     {
         ["enable buildings"] = "New Building:",
         ["enable weapon type"] = "New Weapon Class:",
@@ -1677,7 +1677,7 @@ sealed class ProductionWindows(PlayerInterface player)
         float h = cell.Height * 0.9375f, w = cell.Width;
         var text = new UiRect(cell.X + 0.015f * w, cell.Y, 0.86f * w, h);
         float valueWidth = value.Length == 0 ? 0
-            : player.UiPainter?.MeasureText("Kenshi_StandardFont", value, player.Height, 0, player.StandardPixels).Width ?? 0;
+            : player.MeasureUiText("Kenshi_StandardFont", value, 0, player.StandardPixels)?.Width ?? 0;
         var nameRect = text with { Width = MathF.Max(0, text.Width - valueWidth) };
 
         controls.Add(new(key, "Button", new(cell.X, cell.Y, 0.9f * w, h), "", rowAction, "Kenshi_Button1Skin", true, none, Vector4.Zero,
@@ -1709,7 +1709,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// rounded up to at least 1, "&lt;" before it under an hour, "{n} hr" / "{n} hrs"; with <paramref name="rateNote"/> and no rate " (at 1x rate)"
     /// after it.
     /// </summary>
-    static string ResearchTime(float hours, float progress, float rate, bool rateNote)
+    internal static string ResearchTime(float hours, float progress, float rate, bool rateNote)
     {
         float left = (rate > 0 ? hours / rate : hours) * (1 - progress);
         int whole = Math.Max(1, (int)MathF.Ceiling(left));
@@ -1903,10 +1903,28 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// The Craft tab's index in the overview's tabs.
     /// </summary>
-    const int CraftTab = 3;
+    internal const int CraftTab = 3;
 
     /// <summary>
     /// The Craft tab's selected station's site, and the craft whose description shows.
+    /// </summary>
+    internal string? CraftStation
+    {
+        get => _craftStation;
+        set => _craftStation = value;
+    }
+
+    /// <summary>
+    /// The Craft tab's focused recipe key.
+    /// </summary>
+    internal string? CraftFocus
+    {
+        get => _craftFocus;
+        set => _craftFocus = value;
+    }
+
+    /// <summary>
+    /// Backing fields for <see cref="CraftStation"/> and <see cref="CraftFocus"/>.
     /// </summary>
     string? _craftStation, _craftFocus;
 
@@ -1948,7 +1966,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// The crafting benches the tab lists (<see cref="Simulation.WorldSnapshot.CraftStations"/>: the player's faction's and its allies').
     /// </summary>
-    List<MachineSnapshot> CraftStations()
+    internal List<MachineSnapshot> CraftStations()
     {
         var snapshot = player.Session.CurrentSnapshot;
         var listed = snapshot.CraftStations.Select(s => s.Site).ToHashSet(StringComparer.Ordinal);
@@ -1958,7 +1976,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// <summary>
     /// A station's name: its player building's as shown, else the one the world published for it.
     /// </summary>
-    string StationName(MachineSnapshot m)
+    internal string StationName(MachineSnapshot m)
     {
         var snapshot = player.Session.CurrentSnapshot;
         if (snapshot.Buildings.FirstOrDefault(s => s.Id == m.Site) is { } site) return player.Build.ShownSiteName(site);
@@ -2145,7 +2163,10 @@ sealed class ProductionWindows(PlayerInterface player)
     /// queued craft's) and <c>-Critical Success Chance:</c> for the row's level; "Needs a bench of tech level {1,num}" in Bad for a row above the
     /// bench's tech level (only researched rows are listed).
     /// </summary>
-    void OptionDescription(List<UiControl> controls, string site, CraftOptionView option)
+    /// <summary>
+    /// Builds the left and right description line lists for a Craft tab recipe option (<see cref="OptionDescription"/>).
+    /// </summary>
+    internal (List<PlayerInterface.HudLine> Left, List<PlayerInterface.HudLine> Right) BuildCraftOptionLines(string site, CraftOptionView option)
     {
         var smith = player.Session.CurrentSnapshot.Smiths.GetValueOrDefault(site);
         var tooltip = option.Product is { } product ? player.TooltipRuntime.ItemLines(ProductTip(option, product, smith)) : [];
@@ -2159,11 +2180,75 @@ sealed class ProductionWindows(PlayerInterface player)
         foreach (var (item, per) in option.Inputs)
             first.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture), PlayerInterface.MainColour));
         if (!option.Unlocked) first.Add(new(Loc.Tr("Needs a bench of tech level {1,num}", option.Level), "", PlayerInterface.BadColour));
-        DatapanelLines(controls, "QueueDescriptionPanel1", first);
 
         var second = CraftCostLines(option);
         if (smith is not null) AddSmithLines(second, option, smith);
         if (option.Kind != CraftKind.Weapon) second.AddRange(tooltip.Skip(head).Where(l => !l.Paragraph).Select(PanelLine));
+        return (first, second);
+    }
+
+    /// <summary>
+    /// Builds the left and right description line lists for a queued Craft tab entry (<see cref="QueueDescription"/>).
+    /// </summary>
+    internal (List<PlayerInterface.HudLine> Left, List<PlayerInterface.HudLine> Right) BuildCraftQueueLines(
+        string site, CraftView craft, int index, IReadOnlyList<CraftOptionView> options)
+    {
+        var (key, name, progress, hours) = craft.Queue[index];
+        var option = options.FirstOrDefault(o => o.Key == key);
+
+        var ingredients = new List<PlayerInterface.HudLine> { new(option?.Product is { } made ? ShownText.Record(made.Record, made.Name) : name, "") };
+        if (option is not null)
+        {
+            foreach (var (item, per) in option.Inputs)
+                ingredients.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture), PlayerInterface.MainColour));
+        }
+
+        var rows = new List<PlayerInterface.HudLine> { new(Loc.Tr("State:"), Loc.Tr("In production...")) };
+        string? status = Machine(site)?.Status switch { 0 => "Out of resources", 1 => "Output full", 3 => "Upgrade required", _ => null };
+        if (status is not null) rows.Add(new(Loc.Tr("State:"), Loc.Tr(status), ValueColour: PlayerInterface.BadColour));
+
+        float left = (int)(hours * (1 - progress) * 10) * 0.1f;
+        rows.Add(new(Loc.Tr("ETA:"), (left == 0 ? "<" : "") + Loc.Plural("{1,num} hr", "{1,num} hrs", (int)left, left)));
+
+        if (player.Session.CurrentSnapshot.Smiths.GetValueOrDefault(site) is { } smith)
+        {
+            string penalty = smith.Penalty == 0
+                ? ""
+                : PlayerInterface.Tag(PlayerInterface.BadColour) + " (" + Loc.Format("{1,num=fix,p=0}", -smith.Penalty) + ")"
+                    + PlayerInterface.Tag(MyGuiColours.InkText);
+            rows.Add(new(Loc.Tr("-Current Smith:"), smith.Name.Replace("#", "##", StringComparison.Ordinal) + Loc.Tr(" (skill: {1,num}{2})",
+                smith.Skill, penalty)));
+
+            if (index < smith.Entries.Count)
+            {
+                var guess = smith.Entries[index];
+                if (guess.Model is not null)
+                {
+                    rows.Add(new(Loc.Tr("-Material Costs:"), Loc.Format("{1,num}", guess.MaterialCost)));
+                    rows.Add(new(Loc.Tr("-Predicted Result:"),
+                        PlayerInterface.Tag(guess.ModelChanged ? PlayerInterface.BadColour : PlayerInterface.MainColour) + guess.Model.Replace("#",
+                            "##", StringComparison.Ordinal)));
+                }
+                else if (guess.Quality >= 0)
+                {
+                    int grade = Simulation.Combat.ArmourTooltip.GradeOf(guess.Quality);
+                    rows.Add(new(Loc.Tr("-Predicted Result:"),
+                        PlayerInterface.Tag(TooltipRuntime.TipColour(TooltipRuntime.GradeTone(grade), false))
+                            + Loc.Tr(Simulation.Combat.ArmourTooltip.GradeNames[grade])));
+                }
+
+                if (guess.Critical >= 0)
+                    rows.Add(new(Loc.Tr("-Critical Success Chance:"), Loc.Tr("{1,num}%", guess.Critical)));
+            }
+        }
+
+        return (ingredients, rows);
+    }
+
+    void OptionDescription(List<UiControl> controls, string site, CraftOptionView option)
+    {
+        var (first, second) = BuildCraftOptionLines(site, option);
+        DatapanelLines(controls, "QueueDescriptionPanel1", first);
         DatapanelLines(controls, "QueueDescriptionPanel2", second);
     }
 
@@ -2315,61 +2400,8 @@ sealed class ProductionWindows(PlayerInterface player)
     /// </summary>
     void QueueDescription(List<UiControl> controls, string site, CraftView craft, int index, IReadOnlyList<CraftOptionView> options)
     {
-        var (key, name, progress, hours) = craft.Queue[index];
-        var option = options.FirstOrDefault(o => o.Key == key);
-
-        // The item's tooltip title heads Panel 1 (FUN_1402b6b40): a weapon's type without its model.
-        var ingredients = new List<PlayerInterface.HudLine> { new(option?.Product is { } made ? ShownText.Record(made.Record, made.Name) : name, "") };
-
-        if (option is not null)
-        {
-            foreach (var (item, per) in option.Inputs) ingredients.Add(new(item, per.ToString("0.##", CultureInfo.InvariantCulture),
-                PlayerInterface.MainColour));
-        }
-
+        var (ingredients, rows) = BuildCraftQueueLines(site, craft, index, options);
         DatapanelLines(controls, "QueueDescriptionPanel1", ingredients);
-        var rows = new List<PlayerInterface.HudLine> { new(Loc.Tr("State:"), Loc.Tr("In production...")) };
-        string? status = Machine(site)?.Status switch { 0 => "Out of resources", 1 => "Output full", 3 => "Upgrade required", _ => null };
-        if (status is not null) rows.Add(new(Loc.Tr("State:"), Loc.Tr(status), ValueColour: PlayerInterface.BadColour));
-
-        // FUN_1402bcf60: (int)(hours x (1 - progress) x 10) tenths, "{1,num} hr" for a whole 1 and "hrs" else, "<" in front at 0 (the entry's +0x30
-        // divisor is Unknown: 0 unless the bench worked this tick).
-        float left = (int)(hours * (1 - progress) * 10) * 0.1f;
-        rows.Add(new(Loc.Tr("ETA:"), (left == 0 ? "<" : "") + Loc.Plural("{1,num} hr", "{1,num} hrs", (int)left, left)));
-
-        if (player.Session.CurrentSnapshot.Smiths.GetValueOrDefault(site) is { } smith)
-        {
-            string penalty = smith.Penalty == 0
-                ? ""
-                : PlayerInterface.Tag(PlayerInterface.BadColour) + " (" + Loc.Format("{1,num=fix,p=0}", -smith.Penalty) + ")"
-                    + PlayerInterface.Tag(MyGuiColours.InkText);
-            rows.Add(new(Loc.Tr("-Current Smith:"), smith.Name.Replace("#", "##", StringComparison.Ordinal) + Loc.Tr(" (skill: {1,num}{2})",
-                smith.Skill, penalty)));
-
-            if (index < smith.Entries.Count)
-            {
-                var guess = smith.Entries[index];
-
-                if (guess.Model is not null)
-                {
-                    rows.Add(new(Loc.Tr("-Material Costs:"), Loc.Format("{1,num}", guess.MaterialCost)));
-                    rows.Add(new(Loc.Tr("-Predicted Result:"),
-                        PlayerInterface.Tag(guess.ModelChanged ? PlayerInterface.BadColour : PlayerInterface.MainColour) + guess.Model.Replace("#",
-                            "##", StringComparison.Ordinal)));
-                }
-                else if (guess.Quality >= 0)
-                {
-                    int grade = Simulation.Combat.ArmourTooltip.GradeOf(guess.Quality);
-                    rows.Add(new(Loc.Tr("-Predicted Result:"),
-                        PlayerInterface.Tag(TooltipRuntime.TipColour(TooltipRuntime.GradeTone(grade), false))
-                            + Loc.Tr(Simulation.Combat.ArmourTooltip.GradeNames[grade])));
-                }
-
-                if (guess.Critical >= 0)
-                    rows.Add(new(Loc.Tr("-Critical Success Chance:"), Loc.Tr("{1,num}%", guess.Critical)));
-            }
-        }
-
         DatapanelLines(controls, "QueueDescriptionPanel2", rows);
     }
 }

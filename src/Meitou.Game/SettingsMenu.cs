@@ -1657,8 +1657,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         if (Window.Minimized) return Window.MinimizedBounds.Contains(at.X, at.Y);
         if (_selectingField is not null)
         {
-            if (Player.SettingsPainter?.EditCaretAt(at, _selectingFieldBounds, preferFocused: true) is { } caret)
-                _selectingField.Place(caret, extend: true);
+            int? caret = (Player.NativeMeitouHud ? Player.HudComposer!.EditCaretAt(at, _selectingFieldBounds, preferFocused: true) : null)
+                ?? Player.SettingsPainter?.EditCaretAt(at, _selectingFieldBounds, preferFocused: true);
+            if (caret is { } c)
+                _selectingField.Place(c, extend: true);
             return true;
         }
         if (_dragging is { Slider: { } slider, Track: { } track }) slider.SetFraction((at.X - track.X) / track.Width);
@@ -1677,15 +1679,17 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         bool twice = _lastFieldPress is { } last && ReferenceEquals(last.Field, field)
             && System.Diagnostics.Stopwatch.GetElapsedTime(last.At, now).TotalSeconds < FieldDoubleClickSeconds;
         _lastFieldPress = twice ? null : (field, now);
-        if (Player.SettingsPainter?.EditCaretAt(at, bounds, preferFocused: false) is not { } index) return;
+        int? index = (Player.NativeMeitouHud ? Player.HudComposer!.EditCaretAt(at, bounds, preferFocused: false) : null)
+            ?? Player.SettingsPainter?.EditCaretAt(at, bounds, preferFocused: false);
+        if (index is not { } i) return;
 
         if (twice)
         {
-            field.SelectWord(index);
+            field.SelectWord(i);
             return;
         }
 
-        field.Place(index);
+        field.Place(i);
         _selectingField = field;
         _selectingFieldBounds = bounds;
     }
@@ -2186,11 +2190,11 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     public void Draw(int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
-        if (!Visible || Player.SettingsPainter is not { } painter) return;
+        if (!Visible || Player.UiTextures is not { } textures) return;
 
         SyncHudVisibility();
         Motion.AdvanceMotion();
-        Art.Ensure(painter, Canvas.Meitou, Player.UiAtlas);
+        Art.Ensure(textures, Canvas.Meitou, Player.UiAtlas);
         PlaceWindow(width, height);
         Controls.Clear();
         Hits.Clear();
@@ -2201,7 +2205,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         {
             Window.DrawMinimized();
             Motion.Opacity(0, open * Window.Opacity);
-            painter.Draw(Controls, width, height, Pointer, null, pass: pass);
+            PaintMenuControls(textures, width, height, pass);
             return;
         }
 
@@ -2218,7 +2222,25 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
 
         Motion.Opacity(0, open);
         Motion.Opacity(windowStart, Window.Opacity);
-        painter.Draw(Controls, width, height, Pointer, null, pass: pass);
+        PaintMenuControls(textures, width, height, pass);
+    }
+
+    /// <summary>
+    /// Submits <see cref="Controls"/> through <see cref="Ui.Hud.HudComposer"/> (<see cref="Rendering.Ui.MeitouUiRenderer"/>) in Meitou UI mode, or
+    /// <see cref="Rendering.Ui.UiPainter"/> in Faithful mode.
+    /// </summary>
+    void PaintMenuControls(Rendering.Ui.UiTextureStore textures, int width, int height, DebugOverlay.OverlayPass? pass)
+    {
+        if (Player.NativeMeitouHud)
+        {
+            pass?.Flush();
+            Player.HudComposer!.DrawControlSlice(Player, textures.Target, width, height, Controls, Pointer, null, 0f,
+                beginFrame: true, resetEditBoxes: true);
+        }
+        else
+        {
+            Player.SettingsPainter?.Draw(Controls, width, height, Pointer, null, pass: pass);
+        }
     }
 
     /// <summary>

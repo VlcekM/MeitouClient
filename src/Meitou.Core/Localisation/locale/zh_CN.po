@@ -359,8 +359,29 @@ msgstr "每日构建"
 msgid "Installed"
 msgstr "已安装"
 
-msgid "Installed · Play"
-msgstr "已安装 · 游玩"
+msgid "Installed - Play"
+msgstr "已安装 - 游玩"
+
+msgid "Nightly"
+msgstr "每日构建"
+
+msgid "Stable"
+msgstr "稳定版"
+
+msgid "Latest nightly"
+msgstr "最新每日构建"
+
+msgid "Latest stable"
+msgstr "最新稳定版"
+
+msgid "No stable release yet."
+msgstr "还没有稳定版。"
+
+msgid "No nightly build yet."
+msgstr "还没有每日构建。"
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "在开始游戏旁勾选每日构建即可列出每日构建。"
 
 msgid "Cancel"
 msgstr "取消"
@@ -6260,6 +6281,7 @@ msgstr "基准测试已停止。"
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "{1} 个由未加载的模组设置了独立小队 AI 选项的小队重新遵循你的选项。"
+
 msgid "Unavailable menu rows"
 msgstr "不可用的菜单项"
 
@@ -6671,6 +6693,7 @@ msgstr "显示器 {1}：{2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "游戏启动并进入全屏的显示器。自动：窗口所在的显示器（在 Wayland 上为第一个显示器）。"
+
 msgid "Put priority:"
 msgstr "存放优先级："
 
@@ -6701,6 +6724,14 @@ msgstr "优先"
 #. machine-translated
 msgid "Important"
 msgstr "重要"
+
+#. machine-translated
+msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
+msgstr "给建筑起一个自己的名字，显示在它的面板、库存以及使用它的工作中。"
+
+#. machine-translated
+msgid "Leave it empty for the building's own name."
+msgstr "留空则使用建筑原本的名字。"
 
 msgid "Take off Shackles"
 msgstr "取下镣铐"
@@ -8373,3 +8404,372 @@ msgstr "此服务器没有管理员密码：任何人都无法登录。"
 
 msgid "Too many wrong passwords: try again in a few minutes."
 msgstr "密码错误次数过多：请几分钟后再试。"
+
+msgid "Shop restock clears all containers"
+msgstr "商店补货清空所有容器"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "商店补货时，会清空店内所有库存容器中的非唯一物品，包括武器柜以及其他商店自身货单从不填充的容器。原版游戏会跳过这些容器，导致你卖进去的物品永远留在里面。"
+
+msgid "---Active Contracts---"
+msgstr "---当前雇佣合约---"
+
+msgid "Ally"
+msgstr "盟友"
+
+msgid "Available"
+msgstr "可研究"
+
+msgid "Bench L{1,num}"
+msgstr "研究台 {1,num}级"
+
+msgid "Blocked"
+msgstr "条件不足"
+
+msgid "Blueprint"
+msgstr "蓝图"
+
+msgid "Cancel research"
+msgstr "取消研究"
+
+msgid "Completed"
+msgstr "已完成"
+
+msgid "Cost"
+msgstr "消耗"
+
+msgid "Crafting"
+msgstr "制作"
+
+msgid "Description"
+msgstr "说明"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Drag here to dismiss"
+msgstr "拖至此处遣散"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "在小队间拖动头像 | 按住Shift交换位置 | 拖动小队标题排序"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "拖动平移 | 滚轮缩放 | 右键移动"
+
+msgid "Drop characters here"
+msgstr "将角色拖放至此"
+
+msgid "Enemy"
+msgstr "敌对"
+
+msgid "Fit"
+msgstr "适应画面"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "将鼠标悬停在上方AI选项上可查看其作用。"
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "将鼠标悬停在物品或制作队列上可查看详情"
+
+msgid "Information"
+msgstr "信息"
+
+msgid "Items"
+msgstr "物品"
+
+msgid "Jump to prerequisite"
+msgstr "跳转到前置研究"
+
+msgid "Neutral"
+msgstr "中立"
+
+msgid "No crafting stations"
+msgstr "暂无工作台"
+
+msgid "No dialogue recorded yet"
+msgstr "暂无对话记录"
+
+msgid "No factions met yet"
+msgstr "尚未接触任何派系"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "暂无可制作物品。请购买蓝图或研究新项目后在此制作"
+
+msgid "No research available"
+msgstr "暂无可用研究"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "研究队列为空。双击可研究的羊皮纸节点或点击加入研究队列。"
+
+msgid "Queue"
+msgstr "队列"
+
+msgid "Queue ({1,num})"
+msgstr "队列 ({1,num})"
+
+msgid "Queued"
+msgstr "队列中"
+
+msgid "Queue empty"
+msgstr "队列为空"
+
+msgid "Queue research"
+msgstr "加入研究队列"
+
+msgid "Relations"
+msgstr "关系"
+
+msgid "Repeat Queue"
+msgstr "循环队列"
+
+msgid "Requires blueprint"
+msgstr "需要蓝图"
+
+msgid "Select a crafting station"
+msgstr "选择工作台"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "选择工作台以查看配方"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "选择一个节点以查看蓝图详情"
+
+msgid "Stations"
+msgstr "工作台"
+
+msgid "Status:"
+msgstr "状态："
+
+msgid "Tier {1,num}"
+msgstr "层级 {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "层级 {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "解锁"
+
+msgid "Search character or squad..."
+msgstr "搜索角色或小队..."
+
+msgid "No matches"
+msgstr "无匹配项"
+
+msgid "1 match"
+msgstr "1 个匹配"
+
+msgid "{1,num} matches"
+msgstr "{1,num} 个匹配"
+
+msgid "No matching characters"
+msgstr "没有匹配的角色"
+
+msgid "Injured"
+msgstr "受伤"
+
+msgid "Healthy"
+msgstr "健康"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "在小队间拖动头像 | Shift+拖放交换 | 双击聚焦视角"
+
+msgid "Tree view"
+msgstr "树状视图"
+
+msgid "Thumbnails"
+msgstr "缩略图"
+
+msgid "Tech levels"
+msgstr "科技等级"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "按住 Shift 点击以保持打开"
+
+msgid "Dark inventory slots"
+msgstr "深色物品栏格子"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "在物品栏和容器窗口中使用更深的凹陷格子样式。"
+
+msgid "Item quality borders"
+msgstr "物品品质边框"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "根据武器和护甲的品质为物品边框着色并带有柔和内发光。"
+
+msgid "Custom start"
+msgstr "自定义开局"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "自选小队、资金、城镇和装备"
+
+msgid "Start setup"
+msgstr "开局设置"
+
+msgid "World settings"
+msgstr "世界设置"
+
+msgid "Start town"
+msgstr "起始城镇"
+
+msgid "Random friendly town"
+msgstr "随机友好城镇"
+
+msgid "As rolled"
+msgstr "保持随机"
+
+msgid "Search..."
+msgstr "搜索..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "每个角色都会穿戴所选装备，替换该栏位随机生成的物品。"
+
+msgid "Move selected:"
+msgstr "移动所选："
+
+msgid "Move up 10 positions"
+msgstr "上移 10 位"
+
+msgid "Move up 1 position"
+msgstr "上移 1 位"
+
+msgid "Move down 1 position"
+msgstr "下移 1 位"
+
+msgid "Move down 10 positions"
+msgstr "下移 10 位"
+
+msgid "Meitou version"
+msgstr "Meitou 版本"
+
+msgid "Squad size"
+msgstr "小队人数"
+
+msgid "Cats"
+msgstr "猫币"
+
+msgid "Play time"
+msgstr "游玩时长"
+
+msgid "{1} h {2} m"
+msgstr "{1} 小时 {2} 分"
+
+msgid "{1}x"
+msgstr "{1}倍速"
+
+msgid "Bar colours: Paper"
+msgstr "血条颜色：纸质"
+
+msgid "Bar colours: Colour"
+msgstr "血条颜色：彩色"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "左侧检视面板的生命条：游戏原有的纸质条，或纯色（肉体为绿色，机械肢体为蓝色，饥饿为琥珀色）。"
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "低于 {1} 时昏迷，{2} 时死亡。"
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "要害部位。低于 0 时被击中会昏迷，低于 {1} 时将无法起身，{2} 时死亡。"
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "受损或失去时，可能无法进行某些动作。"
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "受损时，可能减慢奔跑或无法站立。"
+
+msgid "Robot limb."
+msgstr "机械肢体。"
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "不致命。低于 {1} 时可能被斩断。"
+
+msgid "Not fatal."
+msgstr "不致命。"
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "低于 {1} 时属性受罚，低于 {2} 时昏倒，0 时饿死。"
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "低于 {1} 时属性受罚，0 时饿死。"
+
+msgid "Remove mod"
+msgstr "移除模组"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "移除这个模组？"
+
+msgid "Remove {1} mods?"
+msgstr "移除 {1} 个模组？"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou 会请求 Steam 取消订阅创意工坊模组，随后 Steam 会删除它们的文件。"
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "本地模组会从 Kenshi 的 mods 文件夹中删除。"
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "正在请求 Steam 取消订阅..."
+
+msgid "Removed {1}."
+msgstr "已移除 {1}。"
+
+msgid "Removed {1} mods."
+msgstr "已移除 {1} 个模组。"
+
+msgid "Could not remove"
+msgstr "无法移除"
+
+msgid "Wait for Steam to answer first."
+msgstr "请先等待 Steam 回应。"
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Meitou 无法在此请求 Steam 取消订阅：请在该模组的创意工坊页面取消订阅。"
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "这个模组不在 Kenshi 的 mods 文件夹中。"
+
+msgid "Unsubscribing could not be started."
+msgstr "无法开始取消订阅。"
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "无法开始取消订阅：{1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "取消订阅意外结束（退出代码 {1}）。"
+
+msgid "Unable to complete action: {1}"
+msgstr "无法完成行动：{1}"
+
+msgid "The building is not finished."
+msgstr "建筑尚未完工。"
+
+msgid "It is too far away."
+msgstr "距离太远。"
+
+msgid "No working arm."
+msgstr "没有能用的手臂。"
+
+msgid "It is broken."
+msgstr "已损坏。"
+
+msgid "Out of {1}."
+msgstr "缺少{1}。"
+
+msgid "No room to carry {1}."
+msgstr "没有空间搬运{1}。"
+
+msgid "Nowhere to store {1}."
+msgstr "没有地方存放{1}。"
+
+msgid "{1} storage is full."
+msgstr "{1}仓库已满。"
+
+msgid "Leftovers block an input."
+msgstr "残留物堵住了投料口。"
+
+msgid "There is no one to follow."
+msgstr "没有可跟随的人。"

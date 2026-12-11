@@ -1802,7 +1802,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             seen = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth) > 0;
 
             // can-see ends with the sight ray for a pair with one side the player's, a sneaking target or one on screen (FUN_140857b10)
-            if (seen && s.Cold is { } me && SightRay.Applies(s.World, me, c, other.Position))
+            if (seen && s.Cold is { } me && SightRay.Applies(s.World, me, slot, c, other.Position))
                 seen = SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position);
         }
 
@@ -1850,7 +1850,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             else b.AlliesDown++;
         }
 
-        if (s.Effects is { } fx && s.Squad >= 0 && s.Memory is not null && HookRuns(ref s, slot, other.Position))
+        if (s.Effects is { } fx && s.Squad >= 0 && s.Memory is not null && HookRuns(ref s, slot, c, other.Position))
             SenseHooks(ref s, fx, e, slot, c, other.Position);
     }
 
@@ -1910,18 +1910,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         && s.Towns is { } towns && !AiSystem.TownAt(towns, s.World, at).IsNone;
 
     /// <summary>
-    /// Whether the package sensing hooks run for a sensed character (<c>FUN_140859680</c>, <b>Verified</b>): when the listener or the target is on
-    /// screen (<c>+0x1a9</c>, <see cref="MedicalClock.OnScreen"/>) or the target is of the player's side (<c>FUN_140856bc0</c>). A world that was
+    /// Whether the package sensing hooks run for a sensed character (<c>FUN_140859680</c>, <b>Verified</b>): when the listener or the target is in
+    /// view (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>) or the target is of the player's side (<c>FUN_140856bc0</c>). A world that was
     /// never told a camera has nothing to test and runs them (engine choice).
     /// </summary>
-    static bool HookRuns(ref Scan s, int target, Vector3 targetAt)
+    static bool HookRuns(ref Scan s, int target, CharacterCold tc, Vector3 targetAt)
     {
-        if (s.World.View is not { } view) return true;
+        if (s.World.View is null) return true;
 
-        var prev = s.Table.Previous;
-        return s.World.Players.OfCharacter(s.Table.Cold(target)) is not null
-            || MedicalClock.OnScreen(view, prev[s.Self].Position)
-            || MedicalClock.OnScreen(view, targetAt);
+        return s.World.Players.OfCharacter(tc) is not null
+            || s.Cold is { } me && MedicalClock.InView(s.World, s.Self, me, s.Table.Previous[s.Self].Position)
+            || MedicalClock.InView(s.World, target, tc, targetAt);
     }
 
     /// <summary>
@@ -2001,76 +2000,35 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Slot 125 itself (see <see cref="Regards"/>), before the perception update's diplomatic status test.
+    /// Slot 125 as the perception update asks it (<see cref="Regards"/>; <c>FUN_1408580d0</c> passes the disguise flag set): a campaign assault's
+    /// extra target always is one (<see cref="WarEnemy"/>, Meitou's reading of the package's sensing hook); else the one test
+    /// (<see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>);
+    /// a contract's employer, and with <see cref="Scan.EmployerAllies"/> its allies, never are (the contract packages' sensing hooks).
     /// </summary>
     static bool RegardsEnemy(ref Scan s, int slot, CharacterCold c, Vector3 at)
     {
-        var prev = s.Table.Previous;
-        int gen = prev[slot].Generation, selfGen = prev[s.Self].Generation;
-        if (c.Faction == s.Faction) return false;
+        if (c.Faction == s.Faction || s.Cold is not { } me) return false;
         if (s.War.IsSet && WarEnemy(ref s, c, at)) return true;
+        if (!CharacterFacts.RegardsEnemy(s.World, s.Memory, s.Relations, s.Self, me, slot, c, disguise: true)) return false;
 
-        int seenAs = Crime.ArrestSystem.SeenFaction(c);
-        bool enemy = s.Relations.Knows(seenAs) && s.Relations.IsHostile(s.Faction, seenAs) && s.Cold is not { Freed: true }
-            && (!c.Freed || s.Relations.Record(s.Faction) is { } own && (own.NotReal || own.DefaultRelation < FreedHostility));
-
-        // A slave also needs the looker hostile to its owner's faction, which is not the looker's: hostility to the slavers alone does not make
-        // their slaves enemies (#694).
-        if (c.SlaveState == 1)
-            enemy &= c.SlaveOwner != s.Faction && s.Relations.Knows(c.SlaveOwner) && s.Relations.IsHostile(s.Faction, c.SlaveOwner);
-
-        // A slave looker sides with its master: the squad memory below still makes an enemy.
-        if (enemy && MasterSpares(ref s, slot, c)) enemy = false;
-
-        if (s.Memory is { } memory)
-        {
-            var target = new CharacterId(slot, gen);
-
-            if (memory.AnyTempEnemy(s.Squad) && memory.HasShort(s.World, s.Squad, target, Dialogue.MemoryTag.TempEnemy)
-                || s.PlayerFaction && memory.AnyTempEnemy(c.SquadId) && memory.HasShort(s.World, c.SquadId,
-                    new CharacterId(s.Self, selfGen), Dialogue.MemoryTag.TempEnemy))
-            {
-                enemy = true;
-            }
-            else if (enemy && s.Squad >= 0 && memory.HasShort(s.World, s.Squad, target, Dialogue.MemoryTag.TempAlly))
-                enemy = false;
-        }
-
-        if (enemy && s.Employer >= 0
-            && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction)))
-        {
-            enemy = false;
-        }
-
-        return enemy;
+        return !EmployerSide(ref s, c);
     }
 
     /// <summary>
-    /// A slave looker's side of slot 125 (docs/game/perception.md "Sense tags"): a looker in slave state 1 whose master squad resolves never regards
-    /// one of the master's faction as an enemy (<c>FUN_14079c950</c>), and an obedient player slave (holding job 187) none the master regards as
-    /// friendly (<c>FUN_1408569a0</c> asks slot 126 of the owner, <see cref="MasterRegardsFriendly"/>). Both come after the squad memory's tags.
+    /// <paramref name="c"/> is of the looker's contract employer's faction, or of an ally of it when the contract spares the employer's allies.
     /// </summary>
-    static bool MasterSpares(ref Scan s, int slot, CharacterCold c)
-    {
-        if (s.Cold is not { SlaveState: 1, SlaveMaster: >= 0 } me || s.World.Squads.Find(me.SlaveMaster) is not { } master) return false;
-        if (c.Faction == master.Faction) return true;
-
-        return s.Player && Kidnap.ObedientSlave.HasJob(me) && MasterRegardsFriendly(ref s, master, slot, c);
-    }
+    static bool EmployerSide(ref Scan s, CharacterCold c) =>
+        s.Employer >= 0
+        && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
 
     /// <summary>
-    /// Slot 126 of the master (<c>FUN_1407923d0</c>, the rule of <see cref="Dialogue.DialogueSystem"/>'s <c>RegardsFriendly</c> for an NPC owner):
-    /// never when the master squad holds TEMP_ENEMY on the character, always with TEMP_ALLY or a love tag, else the master's faction is allied to the
-    /// faction the character passes for: <c>FUN_1408569a0</c> asks with the disguise flag set, so a working uniform's faction stands in for its own
-    /// in this last test (<c>FUN_1407c0520</c>, <see cref="Crime.ArrestSystem.SeenFaction"/>, <b>Verified</b>); the same-faction test, which is
-    /// <see cref="MasterSpares"/>'s first, reads the real one.
-    /// </summary>
-    static bool MasterRegardsFriendly(ref Scan s, Squad master, int slot, CharacterCold c) =>
-        MasterRegardsFriendly(s.World, s.Relations, s.Memory, master, new CharacterId(slot, s.Table.Previous[slot].Generation), c);
-
-    /// <summary>
-    /// Slot 126 of the master squad on <paramref name="who"/> (<paramref name="c"/>): see <see cref="MasterRegardsFriendly(ref Scan, Squad, int,
-    /// CharacterCold)"/>; also read by the leave-alone test's slave part (<see cref="LeaveAlone"/>).
+    /// Slot 126 of the master squad on <paramref name="who"/> (<paramref name="c"/>; <c>FUN_1407923d0</c>, the rule of
+    /// <see cref="Dialogue.DialogueSystem"/>'s <c>RegardsFriendly</c> for an NPC owner): never when the master squad holds TEMP_ENEMY on the
+    /// character, always with TEMP_ALLY or a love tag, else the master's faction is allied to the faction the character passes for:
+    /// <c>FUN_1408569a0</c> asks with the disguise flag set, so a working uniform's faction stands in for its own in this last test
+    /// (<c>FUN_1407c0520</c>, <see cref="Crime.ArrestSystem.SeenFaction"/>, <b>Verified</b>). Read by slot 125's obedient-slave rule
+    /// (<see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>)
+    /// and the leave-alone test's slave part (<see cref="LeaveAlone"/>).
     /// </summary>
     internal static bool MasterRegardsFriendly(
         World world, FactionRelations relations, Dialogue.SquadMemory? memory, Squad master, CharacterId who, CharacterCold c)
@@ -2265,7 +2223,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <summary>
     /// 41 ATTACK_ENEMIES_OF_MY_SLAVEMASTER (finder <c>FUN_14059ee50</c>, <b>Verified</b>; docs/game/perception.md "Sense tags"): for a slave (state
     /// 1) whose master resolves (its squad), the entries of its senses with the master-enemy tag (bit 12: the master counts the character as an
-    /// enemy, slot 125 from the master's side; here the master squad's faction attacks it on sight, or its squad tag TEMP_ENEMY) and none of KO,
+    /// enemy, slot 125 from the master's side; here the master squad's leader's, <see cref="EnemyOfMaster"/>) and none of KO,
     /// imprisoned or crawling (bits 3, 9, 14); not of the slave's own squad, not a slave of the same owner; the best by the target score. The area
     /// test <c>FUN_140599f30</c> and the Hold post test <c>FUN_140598630</c> follow the look's (the area is not modelled). A pure read (any thread in
     /// the think).
@@ -2294,7 +2252,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
                 || prev[t].Generation != e.Generation
                 || table.Cold(t) is not { Medical.Incapacitated: false, IsImprisoned: false } c || c.Medical.Crawling && !c.InCombat
                 || c.SquadId == cold.SquadId
-                || c.SlaveState == 1 && c.SlaveOwner == cold.SlaveOwner || !EnemyOfMaster(world, master, c, t, e.Generation))
+                || c.SlaveState == 1 && c.SlaveOwner == cold.SlaveOwner || !EnemyOfMaster(world, master, c, t))
             {
                 continue;
             }
@@ -2313,12 +2271,21 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Sense tag bit 12 (<c>FUN_1408580d0</c>): the slave's master calls <paramref name="c"/> an enemy (slot 125 of the master): its faction attacks
-    /// the character's seen faction on sight, or its squad tags it TEMP_ENEMY.
+    /// Sense tag bit 12 (<c>FUN_1408580d0</c>, <b>Verified</b> by decompile): the slave's owner, a character, regards <paramref name="c"/> in
+    /// <paramref name="slot"/> as an enemy (its slot 125 with the disguise flag set,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>).
+    /// Meitou keeps the owner as its squad (<see cref="CharacterCold.SlaveMaster"/>), so the squad's leader asks: the squad memory and faction steps,
+    /// which read the owner's squad and faction, answer as the owner's would. Last tick's table; none when the leader does not resolve.
     /// </summary>
-    bool EnemyOfMaster(World world, Squad master, CharacterCold c, int slot, int generation) =>
-        c.Faction != master.Faction && (AttacksOnSight(Relations, master.Faction, Crime.ArrestSystem.SeenFaction(c))
-            || Memory is { } memory && memory.HasShort(world, master.Id, new CharacterId(slot, generation), Dialogue.MemoryTag.TempEnemy));
+    bool EnemyOfMaster(World world, Squad master, CharacterCold c, int slot)
+    {
+        var table = world.Characters;
+        var lead = master.Leader;
+        if ((uint)lead.Slot >= (uint)table.HighWater || table.Previous[lead.Slot].Generation != lead.Generation) return false;
+        if (table.Cold(lead.Slot) is not { } owner) return false;
+
+        return CharacterFacts.RegardsEnemy(world, Memory, Relations, lead.Slot, owner, slot, c, disguise: true);
+    }
 
     /// <summary>
     /// 34 ATTACK_TROUBLE_MAKERS, "Law enforcer" (finder <c>FUN_14099baa0</c>, <b>Verified</b>; docs/game/ai-tasks.md "Combat goals"): nothing while
@@ -2368,7 +2335,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
                     continue;
                 }
 
-                if (!Threatens(world, fights, cold, c, t, e.Generation)) continue;
+                if (!Threatens(world, fights, slot, cold, c, t, e.Generation)) continue;
             }
             else if (!intends && !aggressor) continue;
 
@@ -2391,7 +2358,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// bandit or an animal whose running task intends it; and it attacks one the looker protects (<see cref="AttacksProtected"/>). The area test
     /// <c>FUN_140599f30</c> is not modelled.
     /// </summary>
-    internal bool Threatens(World world, CombatSystem? fights, CharacterCold looker, CharacterCold c, int slot, int generation)
+    internal bool Threatens(World world, CombatSystem? fights, int l, CharacterCold looker, CharacterCold c, int slot, int generation)
     {
         if (c.NpcClass == FundamentalType.Slaver) return false;
 
@@ -2400,7 +2367,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         bool bandit = c.NpcClass == FundamentalType.Bandit || c.Fighter?.IsAnimal == true;
         if (!(TaskAggression.OfGoal(c) > 0 || aggressor || TaskAggression.OfTask(c) > 0 && bandit)) return false;
 
-        return AttacksProtected(world, fights, looker, c, slot, generation);
+        return AttacksProtected(world, fights, l, looker, c, slot, generation);
     }
 
     /// <summary>
@@ -2409,7 +2376,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// <see cref="HoldDefenceRange"/> (<c>FUN_1405c92d0</c>: the attacker's own mode and target, not the victim's); and the victim is the looker's
     /// ally (its own faction or an allied one) or an <see cref="Innocent"/>.
     /// </summary>
-    bool AttacksProtected(World world, CombatSystem? fights, CharacterCold looker, CharacterCold attacker, int slot, int generation)
+    bool AttacksProtected(World world, CombatSystem? fights, int l, CharacterCold looker, CharacterCold attacker, int slot, int generation)
     {
         var table = world.Characters;
 
@@ -2431,16 +2398,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (victim.Faction == looker.Faction || Relations.Knows(victim.Faction) && Relations.IsAlly(looker.Faction, victim.Faction))
             return true;
 
-        return Innocent(looker, attacker, victim);
+        return Innocent(world, l, looker, attacker, v.Slot, victim);
     }
 
     /// <summary>
     /// The innocent victim of 34's pass 2 (<c>FUN_14099b820</c>, <b>Verified</b>): not a slaver or bandit by NPC class, no bounty of the looker's
     /// faction, no crime of its own in progress (Character +0x148, <c>committingCrime</c>: <see cref="CharacterCold.Pending"/>); then the attacker's
-    /// faction is a bandit one or not real, or else the victim does not regard the looker's faction as hostile (relations, the victim's side) and is
-    /// no animal or slave. So the police defend a stranger from bandits.
+    /// faction is a bandit one or not real, or else the victim does not regard the looker as an enemy (the victim's slot 125 with the disguise flag
+    /// set) and is no animal or slave. So the police defend a stranger from bandits. <paramref name="l"/> and <paramref name="v"/> are the looker's
+    /// and the victim's slots.
     /// </summary>
-    internal bool Innocent(CharacterCold looker, CharacterCold attacker, CharacterCold victim)
+    internal bool Innocent(World world, int l, CharacterCold looker, CharacterCold attacker, int v, CharacterCold victim)
     {
         if (victim.NpcClass is FundamentalType.Slaver or FundamentalType.Bandit || victim.Bounties?.AmountFor(looker.Faction) >= 1
             || victim.Pending is not null)
@@ -2454,7 +2422,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return true;
         }
 
-        bool hatesLooker = Relations.Knows(victim.Faction) && Relations.IsHostile(victim.Faction, looker.Faction);
+        bool hatesLooker = CharacterFacts.RegardsEnemy(world, Memory, Relations, v, victim, l, looker, disguise: true);
         return !hatesLooker && victim.Fighter?.IsAnimal != true && victim.NpcClass != FundamentalType.Slave;
     }
 
@@ -2520,58 +2488,32 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Whether the finder takes the candidate for an enemy: tagged ENEMY (for 21 also NEUTRAL) by the relations (a disguise, the freed rule), a
-    /// campaign assault's target, the squads' temporary tags and a contract's employer, an enemy with diplomatic status tagged NEUTRAL; then the
-    /// finders' own campaign and unique-platoon gates (<see cref="FinderDrops"/>).
+    /// Whether the finder takes the candidate for an enemy, as the finders read the look's tags: ENEMY is slot 125 as the look asks it
+    /// (<see cref="RegardsEnemy(ref Scan, int, CharacterCold, Vector3)"/>) unless diplomatic status makes it NEUTRAL; 21 takes NEUTRAL too (a
+    /// neutral faction, not one the squad tags TEMP_ALLY, which slot 126 makes ALLY), never a contract's employer. Both finders then drop a target
+    /// whose real faction the looker's own table coexists with, whatever made it an enemy (<c>FUN_14059f3a0</c>, <c>FUN_14059f720</c>,
+    /// <b>Verified</b> by decompile: <c>FUN_1406b23c0</c> on the target's vfunc 0x58 faction after the tag filter); then the finders' own campaign
+    /// and unique-platoon gates (<see cref="FinderDrops"/>).
     /// </summary>
     static bool TakenAsEnemy(ref Scan s, int slot, CharacterCold c)
     {
         ref readonly var other = ref s.Table.Previous[slot];
+        if (c.Faction == s.Faction || EmployerSide(ref s, c)) return false;
 
-        // Slot 125 (FUN_14079c950, Verified) compares the real factions before it reads the disguise: a character of the looker's own faction is
-        // never an enemy, whatever uniform it wears (#1057: a squad mate in a hostile faction's armour).
-        if (c.Faction == s.Faction) return false;
+        bool enemy = RegardsEnemy(ref s, slot, c, other.Position);
+        bool taken = s.Finder == FoeFinder.EnemiesAndNeutrals
+            ? enemy || !TempAlly(ref s, slot, other.Generation) && IsNeutral(s.Relations, s.Faction, Crime.ArrestSystem.SeenFaction(c))
+            : enemy && !CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.Human);
+        if (!taken || s.Relations.Knows(c.Faction) && s.Relations.Coexists(s.Faction, c.Faction)) return false;
 
-        // Wanted characters are the arrest system's (Crime.ArrestSystem): the police spot, fine or arrest them there. A working disguise stands in
-        // for the target's faction (slot 125, docs/game/perception.md "Sense tags"; Crime.ArrestSystem.SeenFaction).
-        int seenAs = Crime.ArrestSystem.SeenFaction(c);
-
-        // A freed prisoner (Freed, FUN_14079c950's last test, Observed) attacks no one for the relations alone, and is attacked so only by a looker
-        // of a faction that is not real or below -30 by default.
-        bool hostile = AttacksOnSight(s.Relations, s.Faction, seenAs) && s.Cold is not { Freed: true }
-            && (!c.Freed || s.Relations.Record(s.Faction) is { } mine && (mine.NotReal || mine.DefaultRelation < FreedHostility));
-        bool enemy = hostile || s.War.IsSet && WarEnemy(ref s, c, other.Position);
-        bool neutrals = s.Finder == FoeFinder.EnemiesAndNeutrals;
-        bool tempEnemy = false;
-
-        // The squads' temporary tags (FUN_14079c950, other faction only): the looker's squad holds TEMP_ENEMY on the target, or, for a player-faction
-        // looker, the target's squad on it, makes an enemy; the looker's squad holding TEMP_ALLY on the target makes it friendly (tagged ALLY, which
-        // no finder takes).
-        if (s.Memory is { } memory && c.Faction != s.Faction)
-        {
-            var target = new CharacterId(slot, other.Generation);
-            tempEnemy = s.Squad >= 0 && memory.HasShort(s.World, s.Squad, target, Dialogue.MemoryTag.TempEnemy);
-
-            if (tempEnemy || s.PlayerFaction && c.SquadId >= 0 && memory.HasShort(s.World, c.SquadId,
-                    new CharacterId(s.Self, s.Table.Previous[s.Self].Generation), Dialogue.MemoryTag.TempEnemy))
-            {
-                enemy = true;
-            }
-            else if (s.Squad >= 0 && memory.HasShort(s.World, s.Squad, target, Dialogue.MemoryTag.TempAlly))
-                return false;
-        }
-
-        // A contract's employer (Contract_HiredAlly / Contract_DefendPlayerBase assessNeutral, and HiredAlly's assessEnemy for the employer's allies,
-        // Verified): TEMP_ALLY, not an enemy.
-        bool employerSide = s.Employer >= 0
-            && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
-        if (employerSide) return false;
-
-        // An enemy with diplomatic status is sensed NEUTRAL (Regards): only 21, which takes neutrals too, still finds it.
-        bool diplomat = enemy && CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.Human);
-        bool taken = neutrals ? enemy || IsNeutral(s.Relations, s.Faction, seenAs) : enemy && !diplomat;
-        return taken && !FinderDrops(ref s, c);
+        return !FinderDrops(ref s, c);
     }
+
+    /// <summary>
+    /// The looker's squad tags the character in <paramref name="slot"/> TEMP_ALLY.
+    /// </summary>
+    static bool TempAlly(ref Scan s, int slot, int generation) =>
+        s.Squad >= 0 && s.Memory is { } memory && memory.HasShort(s.World, s.Squad, new CharacterId(slot, generation), Dialogue.MemoryTag.TempAlly);
 
     /// <summary>
     /// The finders' gates after the sense tags (<b>Verified</b> by decompile and disassembly). 16 (<c>FUN_14059f3a0</c>) skips a member of a campaign
@@ -2610,7 +2552,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         ref readonly var other = ref s.Table.Previous[slot];
         var fight = s.Combat?.StateOf(new CharacterId(slot, other.Generation)) ?? CombatSlot.Fresh(other.Generation);
-        if (s.Cold is { } chooser && TargetScore.SparesSlave(chooser, c)) return null;
+        if (s.Cold is { } chooser && (TargetScore.SparesSlave(chooser, c) || TargetScore.SparesAlly(s.Relations, chooser, c)))
+            return null;
 
         // The leave-alone test gates the whole score (FUN_14059e300 -> FUN_1408569a0, Verified).
         var kit = new LeaveAlone.Kit(s.Relations, s.Memory, s.Combat);

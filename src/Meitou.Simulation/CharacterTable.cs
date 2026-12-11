@@ -640,9 +640,34 @@ public sealed class CharacterCold
 
     /// <summary>
     /// The tick it died at (-1: alive); the corpse decays 12 game hours later (<see cref="BodySystem.SlowWorld"/>, which holds the clock back while
-    /// it is carried or held).
+    /// it is carried or held). Its sign tells dead from alive; its age is <see cref="DeadTicks"/>, never the tick minus this.
     /// </summary>
     public long DiedTick { get; set; } = -1;
+
+    /// <summary>
+    /// The ticks it had already lain dead at <see cref="DiedTick"/>: a corpse read from a save's <c>decay</c> (<see cref="Saving.CorpseSave"/>), dead
+    /// before this world's tick 0, which <see cref="DiedTick"/> cannot hold as its sign means alive; 0 otherwise. Hashed while set.
+    /// </summary>
+    public long DiedEarlierTicks { get; set; }
+
+    /// <summary>
+    /// How many ticks it has lain dead at <paramref name="tick"/>, -1 while alive: the one way to read a corpse's age; never subtract
+    /// <see cref="DiedTick"/> from a tick directly.
+    /// </summary>
+    public long DeadTicks(long tick) => DiedTick < 0 ? -1 : tick - DiedTick + DiedEarlierTicks;
+
+    /// <summary>
+    /// Holds a corpse's age at <paramref name="tick"/> to at most <paramref name="ticks"/> (a carried or held corpse,
+    /// <see cref="BodySystem.SlowWorld"/>); nothing for the living or a younger corpse.
+    /// </summary>
+    public void KeepDeadAtMost(long tick, long ticks)
+    {
+        if (DeadTicks(tick) <= ticks) return;
+
+        long at = tick - ticks;
+        DiedTick = Math.Max(at, 0);
+        DiedEarlierTicks = DiedTick - at;
+    }
 
     /// <summary>
     /// The tick of the body system's last step for it (<see cref="BodySystem"/>, 2x and 5x step in turns); -1 before the first. Derived, not hashed
@@ -1641,6 +1666,12 @@ public sealed class CharacterCold
     public List<Production.PermaJob> Jobs { get; } = [];
 
     /// <summary>
+    /// The stuck causes of <see cref="Jobs"/> from the job pass's last walk (null: none to show), for the job queue. Serial phases only; display
+    /// only: not saved, not hashed.
+    /// </summary>
+    public Production.JobStuckMarks? StuckJobs { get; set; }
+
+    /// <summary>
     /// The provenance of the task (<see cref="TaskStart.Start"/>; null: none recorded): which job of <see cref="Jobs"/> or implicit job it runs
     /// (<see cref="Production.PermaJobs.ListJob"/>) and the task it goes back to. Serial phases only; not saved. Hashed while the task is a job's,
     /// with the resume task of a treatment, a carry, a site's work or a job list.
@@ -2167,6 +2198,7 @@ public sealed class CharacterTable
         BodyHash.Add(ref hasher, k.Stats, k.Medical);
         if (k.Inventory is null) hasher.Add(-1); else k.Inventory.Hash(ref hasher);
         hasher.Add(k.DiedTick);
+        if (k.DiedEarlierTicks != 0) hasher.Add(k.DiedEarlierTicks);
         if (k.HasFlies) hasher.Add(0x466C6965);
         HashCombatMotion(ref hasher, k);
         if (k.Animation is { } anim) anim.Hash(ref hasher); else hasher.Add(-1);

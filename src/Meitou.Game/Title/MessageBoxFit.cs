@@ -46,7 +46,7 @@ sealed class MessageBoxFit(PlayerInterface player)
     /// </summary>
     internal void Measure(List<UiControl> controls, FrontendScreens.Confirmation? box)
     {
-        if (box is null || player.UiPainter is null) return;
+        if (box is null || !player.CanMeasureUiText) return;
         if (controls.FirstOrDefault(c => c.Name == "Root") is not { } root) return;
 
         float growth = Overflow(controls, ClientWidth(controls, root));
@@ -81,7 +81,7 @@ sealed class MessageBoxFit(PlayerInterface player)
 
         foreach (var button in controls.Where(c => Buttons.Contains(c.Name) && c.Bounds.Width > 0))
         {
-            if (player.UiPainter!.TextWidths(button, player.Height, player.StandardPixels) is not { } measured) continue;
+            if (player.UiTextWidths(button, player.StandardPixels) is not { } measured) continue;
             if (measured.Text <= measured.Region) continue;
 
             growth = Math.Max(growth, (measured.Text - measured.Region) * clientWidth / button.Bounds.Width);

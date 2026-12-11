@@ -72,12 +72,13 @@ interface IObjectSpace
     float? FeatureHeightBelow(float x, float z, float top);
 
     /// <summary>
-    /// The nearest loaded building's floor a ray meets on floors up to <paramref name="floor"/>, with the building; or null.
+    /// The nearest loaded building's floor a ray meets on floors up to <paramref name="floor"/>, with the building, ruins included (the build
+    /// ghost's: the building it stands in); or null.
     /// </summary>
     (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance);
 
     /// <summary>
-    /// <see cref="FloorHit"/>'s position: the movement destination on a building, before the terrain.
+    /// <see cref="FloorHit"/>'s position without the ruins: the movement destination on a building, before the terrain.
     /// </summary>
     Vector3? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance);
 

@@ -96,7 +96,7 @@ public sealed class LastingIds(World world)
 
     /// <summary>
     /// The ids of every character the game still keeps, dead or alive: in the world, in a squad stored off screen, or in a loaded save's record that
-    /// is still kept (an NPC platoon not made since the load, a dead player character the save keeps as read). An id a mod holds that is not among
+    /// is still kept (an NPC platoon not made since the load). An id a mod holds that is not among
     /// them belongs to a character gone for good (killed and removed, its platoon despawned or wiped out), so the mod may drop its data. A scan of
     /// the world: call it now and then (once a game day, after a load), not per character per tick. Serial phases or between ticks.
     /// </summary>
@@ -203,7 +203,7 @@ public sealed class LastingIds(World world)
     /// <summary>
     /// The file for a save just captured (null when no id was given or loaded): each character written with an id under the handle it was written
     /// with (<paramref name="written"/>), then the loaded save's entries whose characters the new save still holds unchanged (an NPC platoon never
-    /// made, a dead player character kept as it was) with the same record. An entry whose character the save no longer has is dropped; an id and a
+    /// made) with the same record. An entry whose character the save no longer has is dropped; an id and a
     /// handle are written once. Each entry carries its character's tags (<see cref="CharacterTags"/>). The counter and the prefix are always
     /// written, so an id given before the capture is never given again.
     /// </summary>

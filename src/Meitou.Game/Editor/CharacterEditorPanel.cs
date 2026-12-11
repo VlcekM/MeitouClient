@@ -85,6 +85,12 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         /// </summary>
         public int Seed = Environment.TickCount;
         /// <summary>
+        /// Where the RACE and SUBRACE arrows stand in the offered races (the group, the race in it), as the original keeps it (<c>FUN_1405efd60</c>
+        /// sets it on showing a character, the arrows <c>FUN_1405efb40</c> and its three twins step it): a race listed by several groups keeps
+        /// the group it was reached in. Null until set; read through <see cref="RaceSlotOf"/>.
+        /// </summary>
+        public (int Group, int Race)? RaceSlot;
+        /// <summary>
         /// The character shown.
         /// </summary>
         public CharacterId Current => Characters[Index];
@@ -219,6 +225,10 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             return;
         }
         if (Draft(Editor.Current) is not { } draft) return;
+
+        // Showing a character places the race arrows afresh from its race (FUN_1405efd60).
+        Editor.RaceSlot = null;
+
         // At creation a character of a race the editor doesn't offer (a start's `force race`) takes the first offered race (FUN_1405efd60).
         if (Editor.Kind == EditKind.Creation && EditorData is { } data && EditorRaces(data.Db) is [{ } first, ..] groups
                 && IndexOf(groups, draft.Race) < 0)
@@ -264,17 +274,17 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     internal List<UiControl> EditorBackdrop()
     {
         var backdrop = new List<UiControl>();
-        if (player.UiPainter is not { } painter || EditorInWorld) return backdrop;
+        if (player.UiTextures is not { } textures || EditorInWorld) return backdrop;
         _groundFile ??= FindAsset?.Invoke("SandyGround.dds") ?? "";
         var all = new UiRect(0, 0, player.Width, player.Height);
         // A sand colour first, so the window is covered before the ground texture is decoded.
         backdrop.Add(new("editor-base", "Widget", all, "", "", "", true, new Dictionary<string, string>(),
             new Vector4(0.42f, 0.40f, 0.34f, 1), Pickable: false));
-        if (_groundFile.Length > 0 && painter.IconReady(_groundFile))
+        if (_groundFile.Length > 0 && textures.IconReady(_groundFile))
             backdrop.Add(new("editor-ground", "ImageBox", all, "", "", "", true,
                 new Dictionary<string, string> { ["ImageTexture"] = Rendering.Ui.UiPainter.IconTexture(_groundFile) },
                 Vector4.Zero, Pickable: false));
-        if (painter.HasTexture(StageTexture))
+        if (textures.HasTexture(StageTexture))
             backdrop.Add(new("editor-stage", "ImageBox", all, "", "", "", true,
                 new Dictionary<string, string> { ["ImageTexture"] = StageTexture, ["ImageFlipV"] = "true" }, Vector4.Zero, Pickable: false));
         return backdrop;
@@ -325,7 +335,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// what no widget of it covers counts as the scene).
     /// </summary>
     bool OverEditorScene(Vector2 p) => player.FaithfulScreens.OpenScreens[^1] == "editor"
-        && player.FaithfulScreens.HitTest(p) is { Control.Name: "modal" };
+        && (player.NativeMeitouHud
+            ? !player.HudComposer!.ContainsOverlay(p)
+            : player.FaithfulScreens.HitTest(p) is { Control.Name: "modal" });
 
     /// <summary>
     /// A mouse button pressed away from the editor's panels starts turning the camera; false when the press belongs to a panel.
@@ -449,18 +461,9 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 return;
             case "RaceLeftButton" or "RaceRightButton" or "SubRaceLeftButton" or "SubRaceRightButton" when creation:
                 {
-                    var groups = EditorRaces(data.Db);
-                    if (groups.Count == 0) return;
-                    int g = Math.Max(0, IndexOf(groups, draft.Race));
-                    int r = Math.Max(0, groups[g].Races.ToList().FindIndex(x => x.StringId == draft.Race.StringId));
                     int step = e.Widget.Contains("Left", StringComparison.Ordinal) ? -1 : 1;
-                    if (e.Widget.StartsWith("Race", StringComparison.Ordinal))
-                    {
-                        g = (g + step + groups.Count) % groups.Count;
-                        r = 0;
-                    }
-                    else r = (r + step + groups[g].Races.Count) % groups[g].Races.Count;
-                    draft.SetRace(groups[g].Races[r], s.Seed++);
+                    bool race = e.Widget.StartsWith("Race", StringComparison.Ordinal);
+                    StepRace(s, EditorRaces(data.Db), draft, race ? step : 0, race ? 0 : step);
                     return;
                 }
             case "GenderLeftButton" or "GenderRightButton" when creation:
@@ -490,7 +493,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// <summary>
     /// Steps to the previous or next listed character, wrapping round.
     /// </summary>
-    void ChangeEditorCharacter(EditorSession s, string arrow)
+    internal void ChangeEditorCharacter(EditorSession s, string arrow)
     {
         s.Index = (s.Index + (arrow == "CharLeftArrow" ? s.Characters.Count - 1 : 1)) % s.Characters.Count;
         ShowEditorCharacter();
@@ -521,7 +524,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// <summary>
     /// An animal's name in the editor: as typed, else its name in the world, which is kept as its start name (an unchanged name is not sent).
     /// </summary>
-    string AnimalName(EditorSession s, CharacterId id)
+    internal string AnimalName(EditorSession s, CharacterId id)
     {
         if (s.AnimalNames.TryGetValue(id, out var typed)) return typed;
         string name = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id)?.Name ?? "";
@@ -540,6 +543,66 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// Where the race arrows stand for <paramref name="race"/> in <paramref name="groups"/>: the session's kept place
+    /// (<see cref="EditorSession.RaceSlot"/>) while it still names that race, else the first group listing it and its place there; (-1, -1)
+    /// when no group lists it. The one way to read the arrows' place (the arrows, the RACE caption, the SUBRACE arrows, the looks prepared
+    /// ahead); never find the group with <see cref="IndexOf"/> for it.
+    /// </summary>
+    internal static (int Group, int Race) RaceSlotOf(EditorSession s, IReadOnlyList<EditorRaceGroup> groups, GameRecord race)
+    {
+        if (s.RaceSlot is (int g, int r) && g < groups.Count && r < groups[g].Races.Count && groups[g].Races[r].StringId == race.StringId)
+            return (g, r);
+
+        int found = IndexOf(groups, race);
+        if (found < 0) return (-1, -1);
+
+        var races = groups[found].Races;
+        for (int i = 0; i < races.Count; i++)
+            if (races[i].StringId == race.StringId) return (found, i);
+        return (found, 0);
+    }
+
+    /// <summary>
+    /// A RACE arrow (<paramref name="groupStep"/> -1 or 1: the next group, wrapping, and its first race) or a SUBRACE arrow
+    /// (<paramref name="raceStep"/>: the next race of the kept group, wrapping), from the kept place, not the race found again
+    /// (<c>FUN_1405efb40</c>, <c>FUN_1405efbc0</c>, <c>FUN_1405efc40</c>, <c>FUN_1405efcd0</c>): a race several groups list would otherwise send
+    /// each step back to the first of them. The one way an editor's arrows change the race.
+    /// </summary>
+    internal static void StepRace(EditorSession s, IReadOnlyList<EditorRaceGroup> groups, CharacterDraft draft, int groupStep, int raceStep)
+    {
+        if (groups.Count == 0) return;
+
+        var (g, r) = RaceSlotOf(s, groups, draft.Race);
+        (g, r) = (Math.Max(0, g), Math.Max(0, r));
+        if (groupStep != 0) (g, r) = ((g + groupStep + groups.Count) % groups.Count, 0);
+        else r = (r + raceStep + groups[g].Races.Count) % groups[g].Races.Count;
+        PickRace(s, groups, draft, g, r);
+    }
+
+    /// <summary>
+    /// Shows race <paramref name="race"/> of group <paramref name="group"/> of <paramref name="groups"/> and keeps that place
+    /// (<see cref="EditorSession.RaceSlot"/>), even when it is the race already shown. The one way an editor sets the race by its place.
+    /// </summary>
+    internal static void PickRace(EditorSession s, IReadOnlyList<EditorRaceGroup> groups, CharacterDraft draft, int group, int race)
+    {
+        s.RaceSlot = (group, race);
+        draft.SetRace(groups[group].Races[race], s.Seed++);
+    }
+
+    /// <summary>
+    /// The RACE caption: the name of the group the arrows stand in (<paramref name="group"/> of the offered <paramref name="groups"/>,
+    /// <c>FUN_1405ee0c0</c>); with none offered (a surgeon), the first playable group listing the race; else the race's own name.
+    /// </summary>
+    static string RaceCaption(IReadOnlyList<EditorRaceGroup> groups, int group, GameDatabase db, GameRecord race)
+    {
+        if (group >= 0) return groups[group].Group.ShownName();
+
+        var everyRace = PlayableRaces.Of(db);
+        int shown = IndexOf(everyRace, race);
+        return shown >= 0 ? everyRace[shown].Group.ShownName() : race.ShownName();
+    }
+
+    /// <summary>
     /// The races this session offers: at creation the playable ones, limited to the start's <c>force race</c>; a surgeon offers none (race stays).
     /// </summary>
     internal IReadOnlyList<EditorRaceGroup> EditorRaces(GameDatabase db) =>
@@ -550,7 +613,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// appearance haven't been changed..."). Every changed character is sent to the world (a surgeon's patient always: the surgery is paid on
     /// confirming); at creation the creation then ends.
     /// </summary>
-    void ConfirmEditor(bool asked = false)
+    internal void ConfirmEditor(bool asked = false)
     {
         if (Editor is not { } s) return;
         if (!asked && s.Shown.Count < s.Characters.Count)
@@ -616,6 +679,16 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     ];
 
     /// <summary>
+    /// Returns the localised upper-case caption for editor widget <paramref name="widget"/> from <see cref="EditorCaptions"/>.
+    /// </summary>
+    internal static string EditorCaption(string widget)
+    {
+        for (int i = 0; i < EditorCaptions.Length; i++)
+            if (EditorCaptions[i].Widget == widget) return Loc.Tr(EditorCaptions[i].Key).ToUpperInvariant();
+        return widget;
+    }
+
+    /// <summary>
     /// Fills the editor window's bindings for the current character and tab (an animal's own for one).
     /// </summary>
     internal void BindEditor(UiBindings b)
@@ -639,7 +712,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
 
         // Race, subrace and gender arrows: only at creation, and only where there is a choice (FUN_1405ee0c0); hidden otherwise.
         var groups = EditorRaces(data.Db);
-        int g = IndexOf(groups, draft.Race);
+        var (g, _) = RaceSlotOf(s, groups, draft.Race);
         void Arrows(bool live, params string[] names)
         {
             foreach (string name in names)
@@ -673,9 +746,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         b.Properties[tabButton] = new Dictionary<string, string> { ["Checked"] = "true" };
         b.Properties["ClothesButton"] = new Dictionary<string, string> { ["Checked"] = s.Clothes ? "true" : "false",
             ["StateSelected"] = s.Clothes ? "true" : "false" };
-        var everyRace = PlayableRaces.Of(data.Db);
-        int shown = IndexOf(everyRace, draft.Race);
-        b.Text["RaceText"] = shown >= 0 ? everyRace[shown].Group.ShownName() : draft.Race.ShownName();
+        b.Text["RaceText"] = RaceCaption(groups, g, data.Db, draft.Race);
         b.Text["SubRaceText"] = draft.Race.ShownName();
         // "-" without a choice of gender (FUN_1405ee0c0: the race's gender list has fewer than two entries).
         b.Text["GenderText"] = draft.Race.GetBool("single gender") ? "-" : draft.Female ? "Female" : "Male";

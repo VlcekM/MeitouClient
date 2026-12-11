@@ -348,8 +348,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         // FUN_1407f7f20).
         if (!select.Additive && !(select.Toggle && candidates.Length == 1 && seat.Selection.Contains(candidates[0])))
             seat.Selection.Clear();
-        var selectable = candidates.Where(id => !(table.TryResolveNext(id, out int living)
-                && table.Cold(living)!.Medical is { Dead: true })).ToArray();
+        var selectable = candidates.Where(id => PlayerState.SelectGateAdmits(table, id)).ToArray();
         if (selectable.Length == 0) return;
         // A shift-click on a selected character takes it out, never emptying the selection (it stays when it is the only one).
         if (select.Toggle && selectable.Length == 1 && seat.Selection.Contains(selectable[0]))
@@ -420,7 +419,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         DebugCheats.StatsTick(world);
         DebugCheats.HealTick(world, data, _assembly);
         DebugCheats.GuardTick(world, data, _assembly);
-        SquadManagement.BuryDead(world, data?.Db);
+        SquadManagement.BuryDead(world, data?.Db, announce: true);
         world.Players.Prune(world.Characters, world.Squads);
         SquadManagement.KeepActive(world);
         PickUps.PickUpWorkers(world, _assembly);

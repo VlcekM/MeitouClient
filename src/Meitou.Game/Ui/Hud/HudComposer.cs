@@ -76,6 +76,21 @@ internal sealed class HudComposer : IDisposable
     readonly MeitouStatsWindow _statsWindow = new();
 
     /// <summary>
+    /// Native Meitou floating Overview window (Map, Faction, node-based Research Tech Tree, Crafting, Squads, Dialogue, AI).
+    /// </summary>
+    readonly MeitouOverviewWindow _overviewWindow = new();
+
+    /// <summary>
+    /// Native Meitou renderer for the Inventory, Bag, Limbs, Loot, Trader, and Machine/Storage windows (preserving exact Kenshi layout).
+    /// </summary>
+    readonly MeitouInventoryWindows _inventoryWindows = new();
+
+    /// <summary>
+    /// Native Meitou floating Prospecting Results window.
+    /// </summary>
+    readonly MeitouProspectWindow _prospectWindow = new();
+
+    /// <summary>
     /// Native Meitou Build Mode selector, details plate, actions plate, and 3D translation gizmo.
     /// </summary>
     readonly MeitouBuildWindow _buildWindow = new();
@@ -89,6 +104,47 @@ internal sealed class HudComposer : IDisposable
     /// Native Meitou Load &amp; Import Game dialog (rendered when <c>"load"</c> or <c>"import"</c> is open in <see cref="UiMode.Meitou"/>).
     /// </summary>
     readonly Title.MeitouLoadDialog _loadDialog = new();
+
+    /// <summary>
+    /// Native Meitou Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner.
+    /// </summary>
+    readonly MeitouPauseMenu _pauseMenu = new();
+
+    /// <summary>
+    /// Native Meitou NPC Dialogue / Conversation panel (<c>"dialogue"</c>).
+    /// </summary>
+    readonly MeitouDialogueWindow _dialogueWindow = new();
+
+    /// <summary>
+    /// Native Meitou Message / Confirmation / Split / Rename dialog (<c>"message"</c>).
+    /// </summary>
+    readonly MeitouMessageBox _messageBox = new();
+
+    /// <summary>
+    /// Native Meitou Character Editor (<c>"editor"</c>) with vanilla-style sliders and Face/Hair grid picker.
+    /// </summary>
+    readonly MeitouCharacterEditor _characterEditor = new();
+
+    /// <summary>
+    /// Native Meitou Import Character file browser dialog (<c>"file"</c>).
+    /// </summary>
+    readonly MeitouImportCharacterDialog _importCharacterDialog = new();
+
+    /// <summary>
+    /// Native Meitou right-click Context Menu (<c>context-*</c>) with staggered pop-in animation and sounds.
+    /// </summary>
+    readonly MeitouContextMenu _contextMenu = new();
+
+    /// <summary>
+    /// Native Meitou renderer for remaining MyGUI screens and overlays with pop-in and slide-in animations.
+    /// </summary>
+    readonly MeitouMyGuiScreens _myGuiScreens = new();
+
+    /// <summary>
+    /// Direct <see cref="UiControl"/> painter onto <see cref="MeitouUiRenderer"/> for world overlays, tooltips, drag ghosts, title, and
+    /// standalone overlays (Settings, Photo Mode).
+    /// </summary>
+    readonly MeitouControlPainter _controlPainter = new();
 
     /// <summary>
     /// Active player interface reference from the latest frame (used to route frontend dialog shortcuts).
@@ -113,6 +169,7 @@ internal sealed class HudComposer : IDisposable
     readonly List<MeitouDockOption> _commandOptions = new(4);
     readonly List<MeitouDockOption> _outpostOptions = new(4);
     readonly List<MeitouDockOption> _bannersOptions = new(4);
+    readonly List<MeitouDockOption> _pausedBannerOptions = new(4);
 
     /// <summary>
     /// Overlay-layer hovered tooltip carried to the next frame for floating mod panels.
@@ -144,6 +201,12 @@ internal sealed class HudComposer : IDisposable
     /// Live user configuration (optional; falls back to defaults when null).
     /// </summary>
     public UserConfig? Config { get; set; }
+
+    /// <summary>
+    /// The player's theme with their rust and plate opacity (<see cref="UiThemeCatalog.Resolve"/>, cached until any of them changes).
+    /// </summary>
+    public UiTokens ThemeTokens =>
+        Themes.Resolve(Config?.UiTheme, Config?.HudRustOpacity ?? 0.65f, Config?.HudPlateOpacity ?? 1.00f, _renderer.Atlas.PaperInkColour);
 
     /// <summary>
     /// Active HUD layout configuration (bound to <see cref="Config"/> or default).
@@ -195,6 +258,11 @@ internal sealed class HudComposer : IDisposable
     /// </summary>
     public IReadOnlyList<UiRect> DockBounds => _input.HitRects;
 
+    /// <summary>
+    /// Left screen-X edge of the native Character Editor's right panel (0 when closed), so the top-right Feedback button stays clear of it.
+    /// </summary>
+    public float CharacterEditorRightPanelLeft => _characterEditor.LastRightPanelLeft;
+
     #endregion
 
     #region Construction
@@ -239,6 +307,7 @@ internal sealed class HudComposer : IDisposable
 
         var cfg = Config;
         string? prevBarStyle = cfg?.HudBarStyle;
+        string? prevBarColours = cfg?.HudBarColours;
         bool prevKatana = cfg?.HudKatanaDecor ?? true;
         bool prevStatHairlines = cfg?.HudStatHairlines ?? true;
         string? prevSquadBg = cfg?.HudSquadBackground;
@@ -263,6 +332,7 @@ internal sealed class HudComposer : IDisposable
                 if (cfg is not null)
                 {
                     if (prevBarStyle is not null) cfg.HudBarStyle = prevBarStyle;
+                    if (prevBarColours is not null) cfg.HudBarColours = prevBarColours;
                     cfg.HudKatanaDecor = prevKatana;
                     cfg.HudStatHairlines = prevStatHairlines;
                     if (prevSquadBg is not null) cfg.HudSquadBackground = prevSquadBg;
@@ -293,16 +363,36 @@ internal sealed class HudComposer : IDisposable
     #region Frame Drawing
 
     /// <summary>
+    /// Prepares <see cref="_renderer"/> and <see cref="_controlPainter"/> once at the start of a unified single-pass Meitou UI frame, and
+    /// uploads any worker-decoded file icons waiting in <paramref name="textures"/>.
+    /// </summary>
+    public void BeginGameFrame(int width, int height, UiTextureStore? textures = null)
+    {
+        textures?.PumpDecodedIcons();
+        _renderer.BeginFrame(width, height);
+        _controlPainter.BeginFrame();
+    }
+
+    /// <summary>
+    /// Submits all layers queued since <see cref="BeginGameFrame"/> onto <paramref name="target"/> in a single GPU render pass and completes
+    /// the native Meitou UI input frame.
+    /// </summary>
+    public void FlushGameFrame(GpuTexture? target)
+    {
+        _renderer.Flush(target);
+        _input.EndFrame();
+    }
+
+    /// <summary>
     /// Draws the base native Meitou HUD layer (vignette + built-in docks + mod docks) into <paramref name="target"/>.
     /// Called before <c>FaithfulScreens</c> floating windows so Inventory/Stats/Map/Build windows layer cleanly on top.
     /// </summary>
-    public void DrawHudLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    public void DrawHudLayer(PlayerInterface player, GpuTexture? target, int width, int height, bool beginFrame = true, bool flush = true)
     {
         long now = Stopwatch.GetTimestamp();
         float dt = (float)(now - _lastTimestamp) / Stopwatch.Frequency;
         _lastTimestamp = now;
         _motion.Step(dt);
-        _squad.ForgetTiles();
 
         bool blockedByWindow = EditOverlay.Active || player.ModalOpen || _input.ContainsOverlay(player.Mouse)
             || player.FaithfulScreens.Contains(player.Mouse) || player.PointerOverPopupOverlay;
@@ -311,7 +401,8 @@ internal sealed class HudComposer : IDisposable
         _input.ClipboardRead = player.ClipboardRead;
         _input.ClipboardWrite = player.ClipboardWrite;
 
-        _renderer.BeginFrame(width, height);
+        if (beginFrame) _renderer.BeginFrame(width, height);
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
 
         bool hardHidden = !player.UiVisible
             || player.TitleOpen
@@ -321,7 +412,14 @@ internal sealed class HudComposer : IDisposable
 
         if (hardHidden && !EditOverlay.Active)
         {
+            _squad.ForgetTiles();
             _buildTransition = player.Build.Active ? 1f : 0f;
+            return;
+        }
+
+        if (EditOverlay.Active && EditOverlay.EditBuildMode)
+        {
+            _buildTransition = 1f;
             return;
         }
 
@@ -334,11 +432,9 @@ internal sealed class HudComposer : IDisposable
         if (hudVis <= 0.001f) return;
 
         var cfg = Config;
-        float rustOp = cfg?.HudRustOpacity ?? 0.65f;
-        float plateOp = cfg?.HudPlateOpacity ?? 1.00f;
-        string? themeId = cfg?.UiTheme;
         bool vignette = cfg?.HudVignette ?? true;
         bool cleanBars = string.Equals(cfg?.HudBarStyle, "clean", StringComparison.OrdinalIgnoreCase);
+        bool colourBars = string.Equals(cfg?.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase);
         bool katana = cfg?.HudKatanaDecor ?? true;
         bool statHairlines = cfg?.HudStatHairlines ?? true;
         bool solidSquad = string.Equals(cfg?.HudSquadBackground, "solid", StringComparison.OrdinalIgnoreCase);
@@ -348,7 +444,7 @@ internal sealed class HudComposer : IDisposable
         string squadPortraitEdge = cfg?.HudSquadPortraitEdge ?? "fade";
         RunSpeedLabelMode runSpeedLabels = cfg?.RunSpeedLabels ?? RunSpeedLabelMode.IconAndText;
 
-        _canvas.Tokens = Themes.Resolve(themeId, rustOp, plateOp, _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         _canvas.Scale = baseScale;
 
@@ -373,19 +469,31 @@ internal sealed class HudComposer : IDisposable
             cmd => player.Say(cmd));
 
         // Built-in docks
+        bool cacheAllowed = !EditOverlay.Active && !sliding && !_input.CapturesPointer && !_input.CapturesKeyboard && !_input.HasAnimatingScroll();
+        ulong themeHash = (uint)HashCode.Combine(
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_canvas.Tokens),
+            baseScale, player.FontSize, Loc.Language.Code, _input.BlockedByWindow);
+
+        Action<UiRect, bool>? modInspector = ModHost.HasInspectorSections ? (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg) : null;
+        Action<Meitou.Simulation.CharacterSnapshot, UiRect>? modPortrait = ModHost.HasPortraitOverlays ? (m, r) => ModHost.DrawPortraitOverlays(_modCanvas, ctx, m, r) : null;
+        Action<Meitou.Simulation.SquadView, UiRect>? modTabBadge = ModHost.HasSquadTabBadges ? (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r) : null;
+        Action<UiRect>? modPills = ModHost.HasUtilityPills ? r => ModHost.DrawUtilityPills(_modCanvas, ctx, r) : null;
+
         _inspector.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), width, height, baseScale,
-            cleanBars, katana, statHairlines, (r, bldg) => ModHost.DrawInspectorSections(_modCanvas, ctx, r, bldg));
+            cleanBars, katana, statHairlines, modInspector, cacheAllowed, themeHash, colourBars);
 
         _squad.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.SquadId), width, height, baseScale,
             solidSquad, squadTabs, squadAlign, squadVAlign, squadPortraitEdge, _portraitAtlas, _portraitAtlasW, _portraitAtlasH,
-            (m, r) => ModHost.DrawPortraitOverlays(_modCanvas, ctx, m, r),
-            (sq, r) => ModHost.DrawSquadTabBadges(_modCanvas, ctx, sq, r));
+            modPortrait, modTabBadge, cacheAllowed, themeHash);
 
         _command.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.RightCommandId), width, height, baseScale,
-            runSpeedLabels, r => ModHost.DrawUtilityPills(_modCanvas, ctx, r));
+            runSpeedLabels, modPills, cacheAllowed: cacheAllowed, themeHash: themeHash);
 
         _outpost.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.OutpostId), width, height, baseScale);
-        _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale);
+        bool pausedDrawn = _pauseMenu.DrawPausedBanner(_canvas, player, layout.GetOrCreate(HudLayoutConfig.PausedBannerId),
+            width, height, baseScale, editPreview: EditOverlay.Active);
+        _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
+            pausedDrawn ? _pauseMenu.LastBannerBounds : default);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
@@ -397,15 +505,17 @@ internal sealed class HudComposer : IDisposable
         }
 
         _input.BlockedByWindow = prevBlocked;
-        _renderer.Flush(target);
+        if (flush) _renderer.Flush(target);
     }
 
     /// <summary>
     /// Draws the top native Meitou layer (open floating Meitou mod panels + <see cref="HudEditOverlay"/>) above MyGUI floating windows,
     /// and completes the input frame. Issues zero GPU passes when no mod panels or edit overlay are active.
     /// </summary>
-    public void DrawOverlayLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    public void DrawOverlayLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
+        bool flush = true)
     {
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
         float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         var ctx = new MeitouHudContext(
             player.Session.CurrentSnapshot,
@@ -415,17 +525,19 @@ internal sealed class HudComposer : IDisposable
             cmd => player.Say(cmd));
 
         _input.BlockedByWindow = EditOverlay.Active || player.ModalOpen;
-        float buildVis = EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
-        if (buildVis > 0.001f)
-        {
-            var cfg = Config;
-            _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-                _renderer.Atlas.PaperInkColour);
-        }
+        bool editBuildPreview = EditOverlay.Active && EditOverlay.EditBuildMode;
+        float buildVis = editBuildPreview ? 1f : EditOverlay.Active ? 0f : EaseOutCubic(Math.Clamp((_buildTransition - 0.30f) / 0.70f, 0f, 1f));
+        if (buildVis > 0.001f || editBuildPreview) _canvas.Tokens = ThemeTokens;
 
         string? hudTipBeforeOverlay = _input.HoveredTooltip;
+        bool drewInventory = _inventoryWindows.Draw(_canvas, player, baseScale,
+            Config?.HudDarkInventorySlots == true, Config?.HudItemQualityBorders == true);
         bool drewStats = _statsWindow.Draw(_canvas, player, width, height, baseScale);
-        bool drewBuild = _buildWindow.Draw(_canvas, player, width, height, baseScale, buildVis, BuildSlidePx);
+        bool drewOverview = _overviewWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
+        bool drewProspect = _prospectWindow.Draw(_canvas, player, width, height, baseScale);
+        bool drewMyGuiScreens = _myGuiScreens.DrawScreens(_canvas, player, modalPass: false, baseScale);
+        bool drewMyGuiOverlays = _myGuiScreens.DrawOverlays(_canvas, player, controls, baseScale);
+        bool drewBuild = _buildWindow.Draw(_canvas, player, Layout, width, height, baseScale, buildVis, BuildSlidePx, editBuildPreview);
         bool drewPanels = ModHost.DrawOpenPanels(_canvas, _modCanvas, ctx, width, height, baseScale);
         bool drewEdit = false;
 
@@ -435,26 +547,40 @@ internal sealed class HudComposer : IDisposable
             _input.HoveredTooltip = null;
             var layout = Layout;
             _editableDocks.Clear();
-            _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), _inspector.LastBounds,
-                layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), _inspectorOptions));
-            _editableDocks.Add(new(HudLayoutConfig.SquadId, Loc.Tr("Squad"), _squad.LastBounds,
-                layout.GetOrCreate(HudLayoutConfig.SquadId), _squadOptions,
-                Resizable: true, MinWidth: SquadDock.MinLogicalWidth, MaxWidth: SquadDock.MaxLogicalWidth,
-                MinHeight: SquadDock.MinLogicalHeight, MaxHeight: SquadDock.MaxLogicalHeight));
-            _editableDocks.Add(new(HudLayoutConfig.RightCommandId, Loc.Tr("Command"), _command.LastBounds,
-                layout.GetOrCreate(HudLayoutConfig.RightCommandId), _commandOptions));
-            _editableDocks.Add(new(HudLayoutConfig.OutpostId, Loc.Tr("Outpost"), _outpost.LastBounds,
-                layout.GetOrCreate(HudLayoutConfig.OutpostId), _outpostOptions));
-            _editableDocks.Add(new(HudLayoutConfig.BannersId, Loc.Tr("Banners"), _banners.LastBounds,
-                layout.GetOrCreate(HudLayoutConfig.BannersId), _bannersOptions));
-            for (int i = 0; i < ModHost.Docks.Count; i++)
+            if (EditOverlay.EditBuildMode)
             {
-                var md = ModHost.Docks[i];
-                if (!md.Faulted)
+                _editableDocks.Add(new(HudLayoutConfig.BuildSelectorId, Loc.Tr("Build"), _buildWindow.LastSelectorBounds,
+                    layout.GetOrCreate(HudLayoutConfig.BuildSelectorId)));
+                _editableDocks.Add(new(HudLayoutConfig.BuildDetailsId, Loc.Tr("Details"), _buildWindow.LastDetailsBounds,
+                    layout.GetOrCreate(HudLayoutConfig.BuildDetailsId)));
+                _editableDocks.Add(new(HudLayoutConfig.BuildActionsId, Loc.Tr("Command"), _buildWindow.LastActionsBounds,
+                    layout.GetOrCreate(HudLayoutConfig.BuildActionsId)));
+            }
+            else
+            {
+                _editableDocks.Add(new(HudLayoutConfig.LeftInspectorId, Loc.Tr("Inspector"), _inspector.LastBounds,
+                    layout.GetOrCreate(HudLayoutConfig.LeftInspectorId), _inspectorOptions));
+                _editableDocks.Add(new(HudLayoutConfig.SquadId, Loc.Tr("Squad"), _squad.LastBounds,
+                    layout.GetOrCreate(HudLayoutConfig.SquadId), _squadOptions,
+                    Resizable: true, MinWidth: SquadDock.MinLogicalWidth, MaxWidth: SquadDock.MaxLogicalWidth,
+                    MinHeight: SquadDock.MinLogicalHeight, MaxHeight: SquadDock.MaxLogicalHeight));
+                _editableDocks.Add(new(HudLayoutConfig.RightCommandId, Loc.Tr("Command"), _command.LastBounds,
+                    layout.GetOrCreate(HudLayoutConfig.RightCommandId), _commandOptions));
+                _editableDocks.Add(new(HudLayoutConfig.OutpostId, Loc.Tr("Outpost"), _outpost.LastBounds,
+                    layout.GetOrCreate(HudLayoutConfig.OutpostId), _outpostOptions));
+                _editableDocks.Add(new(HudLayoutConfig.BannersId, Loc.Tr("Banners"), _banners.LastBounds,
+                    layout.GetOrCreate(HudLayoutConfig.BannersId), _bannersOptions));
+                _editableDocks.Add(new(HudLayoutConfig.PausedBannerId, Loc.Tr("Paused"), _pauseMenu.LastBannerBounds,
+                    layout.GetOrCreate(HudLayoutConfig.PausedBannerId), _pausedBannerOptions));
+                for (int i = 0; i < ModHost.Docks.Count; i++)
                 {
-                    _editableDocks.Add(new(md.FullId, md.Options.Title, md.LastBounds, layout.GetOrCreate(md.FullId),
-                        md.EditOptions, md.Options.Resizable, md.Options.MinWidth, md.Options.MaxWidth,
-                        md.Options.MinHeight, md.Options.MaxHeight));
+                    var md = ModHost.Docks[i];
+                    if (!md.Faulted)
+                    {
+                        _editableDocks.Add(new(md.FullId, md.Options.Title, md.LastBounds, layout.GetOrCreate(md.FullId),
+                            md.EditOptions, md.Options.Resizable, md.Options.MinWidth, md.Options.MaxWidth,
+                            md.Options.MinHeight, md.Options.MaxHeight));
+                    }
                 }
             }
 
@@ -463,32 +589,201 @@ internal sealed class HudComposer : IDisposable
         }
 
         _overlayTooltip = !EditOverlay.Active && _input.HoveredTooltip != hudTipBeforeOverlay ? _input.HoveredTooltip : null;
-        if (drewStats || drewBuild || drewPanels || drewEdit) _renderer.Flush(target);
+        if (flush && (drewInventory || drewStats || drewOverview || drewProspect || drewMyGuiScreens || drewMyGuiOverlays
+            || drewBuild || drewPanels || drewEdit))
+            _renderer.Flush(target);
     }
 
     /// <summary>
-    /// Draws native Meitou frontend modal dialogs (<see cref="Title.MeitouNewGameDialog"/> and <see cref="Title.MeitouLoadDialog"/>) above
-    /// the title menu and in-game HUD, and below any <c>"message"</c> confirmation box.
+    /// Draws native Meitou frontend modal dialogs, NPC dialogue, context menu, and message box above the title menu and in-game HUD.
     /// </summary>
-    public void DrawFrontendLayer(PlayerInterface player, GpuTexture? target, int width, int height)
+    public void DrawFrontendLayer(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
+        bool flush = true)
     {
         _lastPlayer = player;
+        bool messageOpen = player.FaithfulScreens.IsOpen("message");
         bool hasDialog = player.UiVisible
-            && (player.FaithfulScreens.IsOpen("new-game") || player.FaithfulScreens.IsOpen("load")
-                || player.FaithfulScreens.IsOpen("import") || player.FaithfulScreens.IsOpen("save"));
-        _frontendDialogActive = hasDialog && !player.FaithfulScreens.IsOpen("message");
+            && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
+                || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
+                || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
+                || player.FaithfulScreens.IsOpen("file") || messageOpen);
+        _frontendDialogActive = hasDialog;
 
-        var cfg = Config;
-        _canvas.Tokens = Themes.Resolve(cfg?.UiTheme, cfg?.HudRustOpacity ?? 0.65f, cfg?.HudPlateOpacity ?? 1.00f,
-            _renderer.Atlas.PaperInkColour);
+        _canvas.Tokens = ThemeTokens;
 
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
+        float baseScale = ComputeBaseScale(width, height, player.InterfaceScale);
         string? tipBefore = _input.HoveredTooltip;
+        bool prevBlocked = _input.BlockedByWindow;
+        _input.BlockedByWindow = messageOpen;
+
+        bool drewEditor = _characterEditor.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
+        bool drewImportChar = _importCharacterDialog.Draw(_canvas, player, width, height, baseScale);
+        bool drewMyGuiModal = _myGuiScreens.DrawScreens(_canvas, player, modalPass: true, baseScale);
+        bool drewDialogue = _dialogueWindow.Draw(_canvas, player, width, height, baseScale, _portraitAtlas, _portraitAtlasW, _portraitAtlasH);
+        bool drewPause = _pauseMenu.Draw(_canvas, player, width, height, baseScale);
         bool drewNewGame = _newGameDialog.Draw(_canvas, player, width, height);
         bool drewLoad = _loadDialog.Draw(_canvas, player, width, height);
+        bool drewContext = _contextMenu.Draw(_canvas, player, controls, baseScale);
+        bool drewMessage = _messageBox.Draw(_canvas, player, width, height, baseScale);
+
+        _input.BlockedByWindow = prevBlocked;
         if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
 
-        if (drewNewGame || drewLoad) _renderer.Flush(target);
+        if (flush && (drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewContext || drewMessage))
+            _renderer.Flush(target);
     }
+
+    /// <summary>
+    /// Draws an in-game <see cref="UiControl"/> slice onto <paramref name="target"/> via <see cref="MeitouUiRenderer"/>.
+    /// When <paramref name="beginFrame"/> is true (F7 speech-only or standalone overlays), prepares the renderer viewport before drawing; when
+    /// <paramref name="flush"/> is false, leaves vertices queued for <see cref="FlushGameFrame"/>.
+    /// </summary>
+    public void DrawControlSlice(PlayerInterface player, GpuTexture? target, int width, int height, IReadOnlyList<UiControl> controls,
+        Vector2 mouse, string? activeAction, float minimumTextPixels, bool beginFrame = false, bool resetEditBoxes = false, bool flush = true)
+    {
+        if (controls.Count == 0 || (flush && target is null)) return;
+
+        if (beginFrame)
+        {
+            player.UiTextures?.PumpDecodedIcons();
+            _renderer.BeginFrame(width, height);
+        }
+        _canvas.Tokens = ThemeTokens;
+        _renderer.FontScale = ComputeFontScale(player.FontSize);
+        _canvas.Scale = ComputeBaseScale(width, height, player.InterfaceScale);
+
+        _controlPainter.Draw(_canvas, player.UiResources, player.UiTextures, controls, width, height, mouse, activeAction,
+            player.InterfaceScale, minimumTextPixels, resetEditBoxes);
+        if (flush) _renderer.Flush(target);
+    }
+
+    /// <summary>
+    /// Measures <paramref name="text"/> in <see cref="UiMode.Meitou"/> using <see cref="MeitouUiRenderer"/>'s font cache (matching
+    /// <see cref="MeitouControlPainter"/> without requiring <see cref="UiPainter"/>).
+    /// </summary>
+    public UiPainter.TextSize MeasureText(MyGuiResources resources, string fontName, string text, int viewportHeight, float wrapWidth,
+        float minimumTextPixels, float interfaceScale, float fontSizeSetting, float? textScale = null)
+    {
+        _renderer.FontScale = ComputeFontScale(fontSizeSetting);
+        float px = ComputeMeitouFontPixels(resources, fontName, viewportHeight, interfaceScale, minimumTextPixels, textScale);
+        return MeasureAtPixels(text, wrapWidth, px);
+    }
+
+    /// <summary>
+    /// Measures <paramref name="text"/> at explicit pixel size <paramref name="pixels"/> using <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public UiPainter.TextSize MeasurePixelText(string text, float wrapWidth, int pixels, float fontSizeSetting)
+    {
+        _renderer.FontScale = ComputeFontScale(fontSizeSetting);
+        return MeasureAtPixels(text, wrapWidth, MathF.Max(6f, pixels));
+    }
+
+    /// <summary>
+    /// Computes the wrapped height of <paramref name="control"/>'s caption using <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public float TextHeight(MyGuiResources resources, UiControl control, int viewportHeight, float minimumTextPixels,
+        float interfaceScale, float fontSizeSetting)
+    {
+        string fontName = control.Properties.GetValueOrDefault("FontName")
+            ?? UiPainter.TemplateFont(resources, control.Skin)
+            ?? "Kenshi_StandardFont_Medium";
+        float uiScale = MathF.Max(0.5f, viewportHeight / 1080f * interfaceScale);
+        float wrap = control.Properties.GetValueOrDefault("WordWrap") == "true"
+            ? UiTextLayout.ContentRect(resources, control, uiScale).Width
+            : 0f;
+        return MeasureText(resources, fontName, control.Caption, viewportHeight, wrap, minimumTextPixels, interfaceScale, fontSizeSetting,
+            control.TextScale).Height;
+    }
+
+    /// <summary>
+    /// Computes the text region width, measured caption width, and stretch flag for <paramref name="control"/> using
+    /// <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public (float Region, float Text, bool Stretched)? TextWidths(MyGuiResources resources, UiControl control, int viewportHeight,
+        float minimumTextPixels, float interfaceScale, float fontSizeSetting)
+    {
+        float uiScale = MathF.Max(0.5f, viewportHeight / 1080f * interfaceScale);
+        if (UiTextLayout.TextRegion(resources, control, uiScale) is not { } region) return null;
+
+        string fontName = control.Properties.GetValueOrDefault("FontName")
+            ?? UiPainter.TemplateFont(resources, control.Skin)
+            ?? "Kenshi_StandardFont_Medium";
+        float wrap = control.Properties.GetValueOrDefault("WordWrap") == "true" ? region.Width : 0f;
+        float textW = MathF.Ceiling(MeasureText(resources, fontName, control.Caption, viewportHeight, wrap, minimumTextPixels,
+            interfaceScale, fontSizeSetting, control.TextScale).Width);
+        var part = UiTextLayout.TextPart(resources, control);
+        bool editText = part?.Type == "EditText";
+        bool shadow = control.Properties.GetValueOrDefault("TextShadow") == "true";
+        return (region.Width, textW + (editText ? 2f : shadow ? 1f : 0f), part is not null && UiRect.StretchesWidth(part.Align));
+    }
+
+    /// <summary>
+    /// Computes the target font pixel size for <paramref name="fontName"/> in Meitou mode.
+    /// </summary>
+    static float ComputeMeitouFontPixels(MyGuiResources resources, string fontName, int viewportHeight, float interfaceScale,
+        float minimumTextPixels, float? textScale)
+    {
+        float basePx = 15f;
+        if (resources.Resources.TryGetValue(fontName, out var res) && MyGuiTrueTypeFont.Read(res) is { Size: > 0f } spec)
+        {
+            float dpi = spec.Resolution > 0f ? spec.Resolution : 50f;
+            basePx = spec.Size * dpi / 72f;
+        }
+
+        float scale = textScale is { } ts and > 0.01f ? ts : Math.Clamp(viewportHeight / 1080f, 0.5f, 1.5f) * interfaceScale;
+        return Math.Clamp(basePx * scale, MathF.Max(8f, minimumTextPixels), 96f);
+    }
+
+    /// <summary>
+    /// Wraps <paramref name="text"/> to <paramref name="maxWidth"/> and returns the wrapped lines and measured bounding size using
+    /// <see cref="MeitouUiRenderer"/>.
+    /// </summary>
+    public (IReadOnlyList<string> Lines, UiPainter.TextSize Size) WrapCaption(MyGuiResources resources, string fontName, string text,
+        float scale, float maxWidth, float minimumTextPixels, int viewportHeight, float interfaceScale, float fontSizeSetting)
+    {
+        _renderer.FontScale = ComputeFontScale(fontSizeSetting);
+        float px = ComputeMeitouFontPixels(resources, fontName, viewportHeight, interfaceScale, minimumTextPixels, scale);
+        float lineH = _renderer.LineHeight(px);
+        if (string.IsNullOrEmpty(text)) return ([""], new(0f, lineH));
+
+        string plain = MeitouControlPainter.StripTags(text);
+        IReadOnlyList<string> lines = maxWidth > 1f
+            ? _renderer.WrapText(plain, maxWidth, px)
+            : plain.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        float maxW = 0f;
+        for (int i = 0; i < lines.Count; i++)
+            maxW = MathF.Max(maxW, _renderer.MeasureText(lines[i], px));
+
+        return (lines, new(maxW, MathF.Max(lineH, lines.Count * lineH)));
+    }
+
+    /// <summary>
+    /// Measures <paramref name="text"/> (stripping inline <c>#RRGGBB</c> tags) wrapped to <paramref name="wrapWidth"/> at pixel size
+    /// <paramref name="px"/>.
+    /// </summary>
+    UiPainter.TextSize MeasureAtPixels(string text, float wrapWidth, float px)
+    {
+        float lineH = _renderer.LineHeight(px);
+        if (string.IsNullOrEmpty(text)) return new(0f, lineH);
+
+        string plain = MeitouControlPainter.StripTags(text);
+        IReadOnlyList<string> lines = wrapWidth > 1f
+            ? _renderer.WrapText(plain, wrapWidth, px)
+            : plain.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+        float maxW = 0f;
+        for (int i = 0; i < lines.Count; i++)
+            maxW = MathF.Max(maxW, _renderer.MeasureText(lines[i], px));
+
+        return new(maxW, MathF.Max(lineH, lines.Count * lineH));
+    }
+
+    /// <summary>
+    /// Returns the character index under <paramref name="p"/> for an edit box painted by <see cref="MeitouControlPainter"/>, or null if none.
+    /// </summary>
+    public int? EditCaretAt(Vector2 p, UiRect? within = null, bool preferFocused = false) =>
+        _controlPainter.EditCaretAt(p, within, preferFocused);
 
     /// <summary>
     /// Completes the native Meitou UI input frame after all layers have drawn.
@@ -547,6 +842,32 @@ internal sealed class HudComposer : IDisposable
     {
         if (_frontendDialogActive && _lastPlayer is { } player)
         {
+            if (player.FaithfulScreens.IsOpen("message"))
+            {
+                if (key == Key.Escape)
+                {
+                    _input.CancelEdit();
+                    player.Frontend.HandleFrontendAction(new("message", player.Frontend.CancelButton, player.Frontend.CancelButton));
+                    return true;
+                }
+
+                if (key == Key.Enter)
+                {
+                    _input.CommitEdit();
+                    player.Frontend.HandleFrontendAction(new("message", "ButtonA", "ButtonA"));
+                    return true;
+                }
+
+                return _input.OnKey(key, ctrl, shift);
+            }
+
+            if (player.FaithfulScreens.IsOpen("file")
+                && _importCharacterDialog.HandleKey(player, _input, key))
+                return true;
+
+            if (player.FaithfulScreens.IsOpen("dialogue"))
+                return _input.OnKey(key, ctrl, shift);
+
             if ((player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import") || player.FaithfulScreens.IsOpen("save"))
                 && _loadDialog.HandleKey(player, _input, key))
                 return true;
@@ -555,6 +876,7 @@ internal sealed class HudComposer : IDisposable
                 && _newGameDialog.HandleKey(player, _input, key))
                 return true;
 
+            if (key == Key.Escape && player.FaithfulScreens.IsOpen("menu")) return false;
             if (_input.OnKey(key, ctrl, shift)) return true;
             return true;
         }
@@ -596,6 +918,12 @@ internal sealed class HudComposer : IDisposable
         return Math.Clamp(auto * Math.Clamp(userScale, 0.7f, 1.6f), 0.65f, 2.25f);
     }
 
+    /// <summary>
+    /// Computes the text size multiplier from the user's <c>Font size</c> setting (<c>1</c> at <see cref="KenshiFontSize.DefaultSetting"/>).
+    /// </summary>
+    static float ComputeFontScale(float fontSize) =>
+        Math.Clamp(1f + (fontSize - KenshiFontSize.DefaultSetting) * 0.035f, 0.70f, 1.60f);
+
     /// <summary>Creates a default v12 <see cref="HudLayoutConfig"/>.</summary>
     static HudLayoutConfig CreateDefaultLayout()
     {
@@ -614,6 +942,7 @@ internal sealed class HudComposer : IDisposable
         _commandOptions.Clear();
         _outpostOptions.Clear();
         _bannersOptions.Clear();
+        _pausedBannerOptions.Clear();
 
         if (Config is { } cfg)
         {
@@ -625,6 +954,15 @@ internal sealed class HudComposer : IDisposable
                 rib => cfg.HudBarStyle = rib ? "cage" : "clean",
                 onLabel: Loc.Tr("Rib cage"),
                 offLabel: Loc.Tr("Clean bars")));
+
+            _inspectorOptions.Add(MeitouDockOption.Toggle(
+                "bar-colours",
+                Loc.Tr("Bar colours: Paper"),
+                Loc.Tr("The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."),
+                () => string.Equals(cfg.HudBarColours, "colour", StringComparison.OrdinalIgnoreCase),
+                colour => cfg.HudBarColours = colour ? "colour" : "paper",
+                onLabel: Loc.Tr("Bar colours: Colour"),
+                offLabel: Loc.Tr("Bar colours: Paper")));
 
             _inspectorOptions.Add(MeitouDockOption.Toggle(
                 "katana-decor",
@@ -768,6 +1106,7 @@ internal sealed class HudComposer : IDisposable
         ModHost.AppendExtraDockOptions(HudLayoutConfig.RightCommandId, _commandOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.OutpostId, _outpostOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.BannersId, _bannersOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.PausedBannerId, _pausedBannerOptions);
     }
 
     #endregion

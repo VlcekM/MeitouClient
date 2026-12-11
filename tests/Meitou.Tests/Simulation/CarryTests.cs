@@ -448,10 +448,11 @@ public class CarryTests
             return c;
         }
 
-        Assert.False(carry.WakesIntoPutDown(Make(0, false), Make(1, false)));
-        Assert.True(carry.WakesIntoPutDown(Make(0, false), Make(1, true)));
-        Assert.True(carry.WakesIntoPutDown(Make(0, false), Make(2, true)));
-        Assert.True(carry.WakesIntoPutDown(Make(0, false), Make(0, true)));
+        using var world = new SimWorld(new WorldSettings { Threads = 1, PublishSnapshots = false }, new OpenGroundWalkability(SyntheticTown.Ground));
+        Assert.False(carry.WakesIntoPutDown(world, 0, Make(0, false), 1, Make(1, false)));
+        Assert.True(carry.WakesIntoPutDown(world, 0, Make(0, false), 1, Make(1, true)));
+        Assert.True(carry.WakesIntoPutDown(world, 0, Make(0, false), 1, Make(2, true)));
+        Assert.True(carry.WakesIntoPutDown(world, 0, Make(0, false), 1, Make(0, true)));
     }
 
     [Fact]

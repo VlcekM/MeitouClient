@@ -65,7 +65,8 @@ public sealed class WorldLevelData
     public Dictionary<string, (string Interior, string Exterior)> LevelLayoutNames { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The name and squad template the level files give the buildings <see cref="ResidentRuins.Apply"/> named otherwise, by building key.
+    /// The name and squad template the buildings <see cref="ResidentRuins.Apply"/> named otherwise had before housing, by building key: the level
+    /// files', the name already their record's for a building the player's faction does not own (<c>ResidentRuins.NameByRecords</c>).
     /// </summary>
     public Dictionary<string, BuildingNaming> LevelNames { get; } = new(StringComparer.Ordinal);
 

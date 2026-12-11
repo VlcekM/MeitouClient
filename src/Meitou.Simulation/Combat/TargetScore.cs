@@ -1,3 +1,4 @@
+using Meitou.Data.Gameplay;
 using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Combat;
@@ -127,6 +128,16 @@ public static class TargetScore
     /// </summary>
     public static bool SparesSlave(CharacterCold chooser, CharacterCold candidate) =>
         candidate.SlaveState == 1 && FirstAid.FirstAidSystem.OwnedChained(chooser, candidate) && Kidnap.ObedientSlave.HasJob(candidate);
+
+    /// <summary>
+    /// The one place a target choice leaves out a candidate of an allied faction: <c>FUN_14059e300</c> never scores one whose faction the chooser's
+    /// faction counts as an ally (<c>FUN_1406b2630</c>, <see cref="FactionRelations.IsAlly"/>: the same faction, or a relation of at least
+    /// <see cref="FactionRelations.AllyThreshold"/>), unless it is a slave (state 1) (<b>Verified</b>, decompile; the test gates the candidate's whole
+    /// score, before any squad memory, so a TEMP_ENEMY tag does not make an allied attacker a target). Asked by the look and its finders, the fight's
+    /// own choice and the assault finder; the protector's pick (<see cref="CombatSystem.BestAttackerOf"/>) leaves allies out before it scores.
+    /// </summary>
+    public static bool SparesAlly(FactionRelations? relations, CharacterCold chooser, CharacterCold candidate) =>
+        candidate.SlaveState != 1 && (relations?.IsAlly(chooser.Faction, candidate.Faction) ?? candidate.Faction == chooser.Faction);
 
     /// <summary>
     /// The score of <paramref name="c"/> (higher is better), null when dropped; <paramref name="player"/>: the player's clamp at

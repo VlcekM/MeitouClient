@@ -10,20 +10,27 @@ static class Program
 {
     /// <summary>
     /// Runs Velopack's hooks, loads the native libraries and starts the Avalonia app; with <see cref="WorkshopSyncChild.Argument"/> it only
-    /// does a Workshop sync, with <see cref="WorkshopSubscribeProcess.Argument"/> it only subscribes to Workshop items, both without a window.
+    /// does a Workshop sync, with <see cref="WorkshopSubscribeProcess.Argument"/> it only subscribes to Workshop items and with
+    /// <see cref="WorkshopSubscribeProcess.UnsubscribeArgument"/> it only unsubscribes from them, all without a window.
     /// </summary>
     [STAThread]
     public static void Main(string[] args)
     {
-        if (args is [WorkshopSyncChild.Argument])
+        if (args is ["--macos-workshop-sync"] or [WorkshopSyncChild.Argument] or [WorkshopSyncChild.Argument, _])
         {
-            WorkshopSyncChild.Run();
+            WorkshopSyncChild.Run(args.Length == 2 ? args[1] : null);
             return;
         }
 
         if (args is [WorkshopSubscribeProcess.Argument, _, _, ..])
         {
             WorkshopSubscribeProcess.RunChild(args[1..]);
+            return;
+        }
+
+        if (args is [WorkshopSubscribeProcess.UnsubscribeArgument, _, _, ..])
+        {
+            WorkshopSubscribeProcess.RunChild(args[1..], unsubscribe: true);
             return;
         }
 

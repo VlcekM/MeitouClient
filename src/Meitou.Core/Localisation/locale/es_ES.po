@@ -1725,8 +1725,29 @@ msgstr "Instalar {1}"
 msgid "Installed"
 msgstr "Instalada"
 
-msgid "Installed · Play"
-msgstr "Instalada · Jugar"
+msgid "Installed - Play"
+msgstr "Instalada - Jugar"
+
+msgid "Nightly"
+msgstr "Nightly"
+
+msgid "Stable"
+msgstr "Estables"
+
+msgid "Latest nightly"
+msgstr "Última nightly"
+
+msgid "Latest stable"
+msgstr "Última estable"
+
+msgid "No stable release yet."
+msgstr "Aún no hay ninguna versión estable."
+
+msgid "No nightly build yet."
+msgstr "Aún no hay ninguna versión nightly."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "Marca Versiones nightly junto a Jugar para listar las versiones nightly."
 
 msgid "Installing"
 msgstr "Instalando"
@@ -5429,6 +5450,7 @@ msgstr "El benchmark se detuvo."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "{1} escuadrón(es) a los que un mod no cargado dio sus propias opciones de IA de escuadrón vuelven a seguir las tuyas."
+
 msgid "Unavailable menu rows"
 msgstr "Filas de menú no disponibles"
 
@@ -5841,6 +5863,7 @@ msgstr "Monitor {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "El monitor en el que el juego se inicia y pasa a pantalla completa. Automático: aquel en el que está su ventana (en Wayland, el primer monitor)."
+
 msgid "Put priority:"
 msgstr "Prioridad de depósito:"
 
@@ -5871,6 +5894,14 @@ msgstr "Preferente"
 #. machine-translated
 msgid "Important"
 msgstr "Importante"
+
+#. machine-translated
+msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
+msgstr "Dale al edificio un nombre propio, que se muestra en su panel, su inventario y los trabajos que lo usan."
+
+#. machine-translated
+msgid "Leave it empty for the building's own name."
+msgstr "Déjalo vacío para el nombre original del edificio."
 
 msgid "Take off Shackles"
 msgstr "Quitar grilletes"
@@ -7555,3 +7586,372 @@ msgstr "Este servidor no tiene contraseña de administrador: nadie puede iniciar
 
 msgid "Too many wrong passwords: try again in a few minutes."
 msgstr "Demasiadas contraseñas incorrectas: inténtalo de nuevo en unos minutos."
+
+msgid "Shop restock clears all containers"
+msgstr "La reposición de tiendas vacía todos los contenedores"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "Cuando una tienda repone existencias, se eliminan los objetos no únicos de todos sus contenedores de mercancía, incluidos los armeros y otros contenedores que sus propias listas de venta nunca llenan. En el juego esos contenedores se omiten, por lo que los objetos que vendiste en ellos permanecen para siempre."
+
+msgid "---Active Contracts---"
+msgstr "---Contratos activos---"
+
+msgid "Ally"
+msgstr "Aliado"
+
+msgid "Available"
+msgstr "Disponible"
+
+msgid "Bench L{1,num}"
+msgstr "Mesa N{1,num}"
+
+msgid "Blocked"
+msgstr "Bloqueado"
+
+msgid "Blueprint"
+msgstr "Plano"
+
+msgid "Cancel research"
+msgstr "Cancelar investigación"
+
+msgid "Completed"
+msgstr "Completado"
+
+msgid "Cost"
+msgstr "Coste"
+
+msgid "Crafting"
+msgstr "Fabricación"
+
+msgid "Description"
+msgstr "Descripción"
+
+msgid "Done"
+msgstr "Hecho"
+
+msgid "Drag here to dismiss"
+msgstr "Arrastra aquí para despedir"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "Arrastra retratos entre escuadrones | Mayús para intercambiar | Arrastra cabeceras para reordenar"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "Arrastra para mover | Rueda para zoom | Clic derecho para desplazarse"
+
+msgid "Drop characters here"
+msgstr "Suelta personajes aquí"
+
+msgid "Enemy"
+msgstr "Enemigo"
+
+msgid "Fit"
+msgstr "Ajustar"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "Pasa el cursor por una opción de IA arriba para ver qué controla."
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "Pasa el cursor por un objeto o fabricación en cola para ver sus detalles"
+
+msgid "Information"
+msgstr "Información"
+
+msgid "Items"
+msgstr "Objetos"
+
+msgid "Jump to prerequisite"
+msgstr "Ir al requisito"
+
+msgid "Neutral"
+msgstr "Neutral"
+
+msgid "No crafting stations"
+msgstr "Sin mesas de fabricación"
+
+msgid "No dialogue recorded yet"
+msgstr "Aún no hay diálogos registrados"
+
+msgid "No factions met yet"
+msgstr "Aún no conoces ninguna facción"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "No hay objetos disponibles para fabricar. Compra planos o investiga nuevos objetos para fabricarlos aquí"
+
+msgid "No research available"
+msgstr "No hay investigaciones disponibles"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "No hay investigaciones en cola. Haz doble clic en un nodo de pergamino disponible o usa Añadir investigación."
+
+msgid "Queue"
+msgstr "Cola"
+
+msgid "Queue ({1,num})"
+msgstr "Cola ({1,num})"
+
+msgid "Queued"
+msgstr "En cola"
+
+msgid "Queue empty"
+msgstr "Cola vacía"
+
+msgid "Queue research"
+msgstr "Añadir investigación"
+
+msgid "Relations"
+msgstr "Relaciones"
+
+msgid "Repeat Queue"
+msgstr "Repetir cola"
+
+msgid "Requires blueprint"
+msgstr "Requiere plano"
+
+msgid "Select a crafting station"
+msgstr "Selecciona una mesa"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "Selecciona una mesa de fabricación para ver recetas"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "Selecciona un nodo para ver su plano"
+
+msgid "Stations"
+msgstr "Mesas"
+
+msgid "Status:"
+msgstr "Estado:"
+
+msgid "Tier {1,num}"
+msgstr "Nivel {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "Nivel {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "Desbloquea"
+
+msgid "Search character or squad..."
+msgstr "Buscar personaje o escuadrón..."
+
+msgid "No matches"
+msgstr "Sin coincidencias"
+
+msgid "1 match"
+msgstr "1 coincidencia"
+
+msgid "{1,num} matches"
+msgstr "{1,num} coincidencias"
+
+msgid "No matching characters"
+msgstr "Ningún personaje coincide"
+
+msgid "Injured"
+msgstr "Herido"
+
+msgid "Healthy"
+msgstr "Sano"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "Arrastra retratos entre escuadrones | Mayús+soltar para intercambiar | Doble clic para enfocar"
+
+msgid "Tree view"
+msgstr "Vista en árbol"
+
+msgid "Thumbnails"
+msgstr "Miniaturas"
+
+msgid "Tech levels"
+msgstr "Niveles tecnológicos"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Mantén Mayús al hacer clic para mantener abierto"
+
+msgid "Dark inventory slots"
+msgstr "Ranuras de inventario oscuras"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "Usa casillas hundidas más oscuras en las ventanas de inventario y contenedores."
+
+msgid "Item quality borders"
+msgstr "Bordes de calidad de objetos"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "Colorea los bordes de los objetos con un brillo interior sutil según la calidad del arma o armadura."
+
+msgid "Custom start"
+msgstr "Inicio personalizado"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "Tu propio escuadrón, dinero, ciudad y equipo"
+
+msgid "Start setup"
+msgstr "Configurar inicio"
+
+msgid "World settings"
+msgstr "Ajustes del mundo"
+
+msgid "Start town"
+msgstr "Ciudad inicial"
+
+msgid "Random friendly town"
+msgstr "Ciudad amistosa al azar"
+
+msgid "As rolled"
+msgstr "Según lo generado"
+
+msgid "Search..."
+msgstr "Buscar..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "Cada personaje lleva el equipo elegido en lugar del que le tocó en esa ranura."
+
+msgid "Move selected:"
+msgstr "Mover selección:"
+
+msgid "Move up 10 positions"
+msgstr "Subir 10 posiciones"
+
+msgid "Move up 1 position"
+msgstr "Subir 1 posición"
+
+msgid "Move down 1 position"
+msgstr "Bajar 1 posición"
+
+msgid "Move down 10 positions"
+msgstr "Bajar 10 posiciones"
+
+msgid "Meitou version"
+msgstr "Versión de Meitou"
+
+msgid "Squad size"
+msgstr "Tamaño del escuadrón"
+
+msgid "Cats"
+msgstr "Cats"
+
+msgid "Play time"
+msgstr "Tiempo jugado"
+
+msgid "{1} h {2} m"
+msgstr "{1} h {2} min"
+
+msgid "{1}x"
+msgstr "{1}x"
+
+msgid "Bar colours: Paper"
+msgstr "Colores de barra: Papel"
+
+msgid "Bar colours: Colour"
+msgstr "Colores de barra: Color"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "Las barras de salud del inspector izquierdo: las barras de papel del juego o colores planos (carne verde, miembros robóticos azules, hambre ámbar)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "Inconsciente por debajo de {1}, muerto en {2}."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "Parte vital. Inconsciente si recibe un golpe por debajo de 0, no se levantará por debajo de {1}, muerto en {2}."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "Si está dañado o se pierde, puede impedir ciertas acciones."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "Si está dañada, puede ralentizar la carrera o impedir mantenerse en pie."
+
+msgid "Robot limb."
+msgstr "Miembro robótico."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "No es mortal. Puede ser amputado por debajo de {1}."
+
+msgid "Not fatal."
+msgstr "No es mortal."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "Penalización de estadísticas por debajo de {1}, se desmaya por debajo de {2}, muere de hambre en 0."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "Penalización de estadísticas por debajo de {1}, muere de hambre en 0."
+
+msgid "Remove mod"
+msgstr "Quitar mod"
+
+msgid "Del"
+msgstr "Supr"
+
+msgid "Remove this mod?"
+msgstr "¿Quitar este mod?"
+
+msgid "Remove {1} mods?"
+msgstr "¿Quitar {1} mods?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou pide a Steam que cancele la suscripción a los mods del Workshop; después Steam borra sus archivos."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "Los mods locales se borran de la carpeta de mods de Kenshi."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Pidiendo a Steam que cancele la suscripción..."
+
+msgid "Removed {1}."
+msgstr "Se quitó {1}."
+
+msgid "Removed {1} mods."
+msgstr "Se quitaron {1} mods."
+
+msgid "Could not remove"
+msgstr "No se pudo quitar"
+
+msgid "Wait for Steam to answer first."
+msgstr "Espera primero a que Steam responda."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "Meitou no puede pedir a Steam aquí que cancele la suscripción: cancélala en la página del Workshop del mod."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "Este mod no está en la carpeta de mods de Kenshi."
+
+msgid "Unsubscribing could not be started."
+msgstr "No se pudo iniciar la cancelación de la suscripción."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "No se pudo iniciar la cancelación de la suscripción: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "La cancelación de la suscripción terminó de forma inesperada (código de salida {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "No se puede completar la acción: {1}"
+
+msgid "The building is not finished."
+msgstr "El edificio no está terminado."
+
+msgid "It is too far away."
+msgstr "Está demasiado lejos."
+
+msgid "No working arm."
+msgstr "Ningún brazo funciona."
+
+msgid "It is broken."
+msgstr "Está roto."
+
+msgid "Out of {1}."
+msgstr "No queda {1}."
+
+msgid "No room to carry {1}."
+msgstr "No hay espacio para llevar {1}."
+
+msgid "Nowhere to store {1}."
+msgstr "No hay dónde almacenar {1}."
+
+msgid "{1} storage is full."
+msgstr "El almacén de {1} está lleno."
+
+msgid "Leftovers block an input."
+msgstr "Los restos bloquean una entrada."
+
+msgid "There is no one to follow."
+msgstr "No hay nadie a quien seguir."

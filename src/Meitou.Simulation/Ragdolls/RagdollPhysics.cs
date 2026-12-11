@@ -309,6 +309,20 @@ internal sealed class RagdollPhysics : IDisposable
     public static float StepOf(float tickSeconds, float speed) => MathF.Min(tickSeconds / (speed >= 1 ? speed : 1), MaxStep);
 
     /// <summary>
+    /// The constant velocity that sweeps a kinematic body from <paramref name="from"/> to <paramref name="to"/> in <paramref name="dt"/> seconds:
+    /// shortest-path spin using <see cref="StrictMathF.Atan2"/> so small turns are kept and the result is deterministic across platforms.
+    /// </summary>
+    internal static BodyVelocity DriveVelocity(RigidPose from, RigidPose to, float dt)
+    {
+        var turn = Quaternion.Normalize(to.Orientation * Quaternion.Conjugate(from.Orientation));
+        if (turn.W < 0) turn = -turn;
+        var axis = new Vector3(turn.X, turn.Y, turn.Z);
+        float sin = axis.Length();
+        var spin = sin > 1e-6f ? axis / sin * (2 * StrictMathF.Atan2(sin, turn.W) / dt) : Vector3.Zero;
+        return new BodyVelocity((to.Position - from.Position) / dt, spin);
+    }
+
+    /// <summary>
     /// Steps the bodies, on <paramref name="threads"/> when given (<see cref="BepuPhysics.Simulation.Deterministic"/> is on, so the result does not
     /// depend on them).
     /// </summary>

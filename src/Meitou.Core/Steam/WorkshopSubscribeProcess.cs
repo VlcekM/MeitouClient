@@ -1,16 +1,18 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using Meitou.Localisation;
 
 namespace Meitou.Steam;
 
 /// <summary>
-/// Subscribing to Workshop items in a process of its own (<see cref="WorkshopSubscribe"/>): the program is started again with <see cref="Argument"/>,
-/// the Steam API library's path and the item ids, without a window, and the caller reads its answer from its standard output
-/// (<see cref="RunAsync"/>; the child's end is <see cref="RunChild"/>). A process of its own because Steam counts the account as playing Kenshi until
-/// the process that started Steamworks exits, and so that a library that misbehaves cannot take the caller down. Every way it can go wrong (no child, a
-/// crash, no answer in time) ends as a result with a reason, so the caller can offer the Workshop pages instead. Used by the launcher and by the game's
-/// mod sync (docs/replication.md "Mod parity").
+/// Subscribing to Workshop items, or unsubscribing from them, in a process of its own (<see cref="WorkshopSubscribe"/>): the program is started
+/// again with <see cref="Argument"/> (or <see cref="UnsubscribeArgument"/>), the Steam API library's path and the item ids, without a window, and
+/// the caller reads its answer from its standard output (<see cref="RunAsync"/>, <see cref="UnsubscribeAsync"/>; the child's end is
+/// <see cref="RunChild"/>). A process of its own because Steam counts the account as playing Kenshi until the process that started Steamworks
+/// exits, and so that a library that misbehaves cannot take the caller down. Every way it can go wrong (no child, a crash, no answer in time) ends
+/// as a result with a reason, so the caller can offer the Workshop pages instead. Used by the launcher and by the game's mod sync
+/// (docs/replication.md "Mod parity").
 /// </summary>
 public static class WorkshopSubscribeProcess
 {
@@ -18,6 +20,11 @@ public static class WorkshopSubscribeProcess
     /// The command-line argument that makes the program subscribe instead of starting.
     /// </summary>
     public const string Argument = "--workshop-subscribe";
+
+    /// <summary>
+    /// The command-line argument that makes the program unsubscribe instead of starting.
+    /// </summary>
+    public const string UnsubscribeArgument = "--workshop-unsubscribe";
 
     /// <summary>
     /// Starts every line meant for the caller; Steam's own library prints lines of its own to the same output.
@@ -32,16 +39,16 @@ public static class WorkshopSubscribeProcess
     #region Child
 
     /// <summary>
-    /// The child's work: subscribes and prints one <c>item &lt;id&gt; &lt;installed 0|1&gt; [problem]</c> line per item, or one
-    /// <c>problem &lt;text&gt;</c> line when Steam could not be asked. <paramref name="arguments"/> are the library's path, then the ids. Returns the
-    /// exit code.
+    /// The child's work: subscribes (or, with <paramref name="unsubscribe"/>, unsubscribes) and prints one
+    /// <c>item &lt;id&gt; &lt;installed 0|1&gt; [problem]</c> line per item, or one <c>problem &lt;text&gt;</c> line when Steam could not be asked.
+    /// <paramref name="arguments"/> are the library's path, then the ids. Returns the exit code.
     /// </summary>
-    public static int RunChild(string[] arguments)
+    public static int RunChild(string[] arguments, bool unsubscribe = false)
     {
         if (arguments.Length < 2 || !arguments.Skip(1).All(a => ulong.TryParse(a, CultureInfo.InvariantCulture, out _))) return 2;
 
         ulong[] items = [.. arguments.Skip(1).Select(a => ulong.Parse(a, CultureInfo.InvariantCulture))];
-        var result = WorkshopSubscribe.Run(arguments[0], items);
+        var result = unsubscribe ? WorkshopSubscribe.Unsubscribe(arguments[0], items) : WorkshopSubscribe.Run(arguments[0], items);
         if (result.Problem is { } problem) Print($"problem {problem}");
 
         foreach (var item in result.Items) Print($"item {item.Id} {(item.Installed ? 1 : 0)} {item.Problem}");
@@ -61,7 +68,19 @@ public static class WorkshopSubscribeProcess
     /// <summary>
     /// Subscribes to <paramref name="items"/> through the Steam API library at <paramref name="libraryPath"/> in a child process.
     /// </summary>
-    public static async Task<WorkshopSubscribeResult> RunAsync(string libraryPath, IReadOnlyList<ulong> items)
+    public static Task<WorkshopSubscribeResult> RunAsync(string libraryPath, IReadOnlyList<ulong> items) =>
+        StartAsync(libraryPath, items, unsubscribe: false);
+
+    /// <summary>
+    /// Unsubscribes from <paramref name="items"/> through the Steam API library at <paramref name="libraryPath"/>.
+    /// </summary>
+    public static Task<WorkshopSubscribeResult> UnsubscribeAsync(string libraryPath, IReadOnlyList<ulong> items) =>
+        StartAsync(libraryPath, items, unsubscribe: true);
+
+    /// <summary>
+    /// Starts the child that subscribes to <paramref name="items"/>, or with <paramref name="unsubscribe"/> unsubscribes from them, and follows it.
+    /// </summary>
+    static async Task<WorkshopSubscribeResult> StartAsync(string libraryPath, IReadOnlyList<ulong> items, bool unsubscribe)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath ?? "")
         {
@@ -69,20 +88,22 @@ public static class WorkshopSubscribeProcess
         };
         if (IsRuntimeHost(Environment.ProcessPath)) start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
 
-        start.ArgumentList.Add(Argument);
+        start.ArgumentList.Add(unsubscribe ? UnsubscribeArgument : Argument);
         start.ArgumentList.Add(libraryPath);
         foreach (ulong id in items) start.ArgumentList.Add(id.ToString(CultureInfo.InvariantCulture));
 
         try
         {
             using var child = Process.Start(start);
-            if (child is null) return Failed("Subscribing could not be started.");
+            if (child is null) return Failed(unsubscribe ? "Unsubscribing could not be started." : "Subscribing could not be started.");
 
-            return await Follow(child);
+            return await Follow(child, unsubscribe);
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {
-            return Failed($"Subscribing could not be started: {e.Message}");
+            return Failed(unsubscribe
+                ? Loc.Tr("Unsubscribing could not be started: {1}", e.Message)
+                : $"Subscribing could not be started: {e.Message}");
         }
     }
 
@@ -96,7 +117,7 @@ public static class WorkshopSubscribeProcess
     /// <summary>
     /// Reads the child's lines until it ends, or ends it after <see cref="Timeout"/>, and turns them into the result.
     /// </summary>
-    static async Task<WorkshopSubscribeResult> Follow(Process child)
+    static async Task<WorkshopSubscribeResult> Follow(Process child, bool unsubscribe)
     {
         using var timeout = new CancellationTokenSource(Timeout);
         string? problem = null;
@@ -122,8 +143,15 @@ public static class WorkshopSubscribeProcess
 
         if (problem is not null) return Failed(problem);
 
-        return subscriptions.Count > 0 ? new(null, subscriptions) : Failed($"Subscribing ended unexpectedly (exit code {child.ExitCode}).");
+        return subscriptions.Count > 0 ? new(null, subscriptions) : Failed(EndedUnexpectedly(child, unsubscribe));
     }
+
+    /// <summary>
+    /// The problem of a child that ended without an answer.
+    /// </summary>
+    static string EndedUnexpectedly(Process child, bool unsubscribe) => unsubscribe
+        ? Loc.Tr("Unsubscribing ended unexpectedly (exit code {1}).", child.ExitCode)
+        : $"Subscribing ended unexpectedly (exit code {child.ExitCode}).";
 
     /// <summary>
     /// The child's <c>item &lt;id&gt; &lt;installed&gt; [problem]</c> line; null for another line.

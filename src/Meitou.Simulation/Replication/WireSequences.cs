@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -16,6 +17,10 @@ internal enum SequenceKind
     /// An array, or an interface a list is read as (an array answers every one of them): a count and the elements.
     /// </summary>
     Array,
+    /// <summary>
+    /// An <see cref="ImmutableArray{T}"/>: a count and the elements, as an array (a default one is written empty).
+    /// </summary>
+    ImmutableArray,
     /// <summary>
     /// A <see cref="List{T}"/>.
     /// </summary>
@@ -94,6 +99,7 @@ internal static class WireSequences
         var definition = type.GetGenericTypeDefinition();
         var args = type.GetGenericArguments();
         if (definition == typeof(List<>)) return new SequenceShape(SequenceKind.List, args[0]);
+        if (definition == typeof(ImmutableArray<>)) return new SequenceShape(SequenceKind.ImmutableArray, args[0]);
         if (definition == typeof(HashSet<>)) return new SequenceShape(SequenceKind.Set, args[0]);
         if (definition == typeof(Dictionary<,>)) return new SequenceShape(SequenceKind.Dictionary, args[0], args[1]);
         if (type.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) != true || type.GetConstructor(Type.EmptyTypes) is null) return null;
@@ -136,6 +142,7 @@ internal static class WireSequences
             SequenceKind.Bytes => nameof(BuildBytes),
             SequenceKind.Dictionary or SequenceKind.AddedDictionary => nameof(BuildDictionary),
             SequenceKind.Array => nameof(BuildArray),
+            SequenceKind.ImmutableArray => nameof(BuildImmutableArray),
             _ => nameof(BuildCollection)
         };
 
@@ -144,6 +151,7 @@ internal static class WireSequences
         {
             SequenceKind.Bytes => [],
             SequenceKind.Dictionary or SequenceKind.AddedDictionary => [shell.Type, element.Type, value!.Type],
+            SequenceKind.ImmutableArray => [element.Type],
             _ => [shell.Type, element.Type]
         };
 
@@ -152,6 +160,7 @@ internal static class WireSequences
         {
             SequenceKind.Bytes => [shell],
             SequenceKind.Dictionary or SequenceKind.AddedDictionary => [shell, element, value, shape.Kind],
+            SequenceKind.ImmutableArray => [shell, element],
             _ => [shell, element, shape.Kind]
         };
         made.Invoke(null, values);
@@ -181,6 +190,22 @@ internal static class WireSequences
         void Write(WireWriter w, TColl items) => WriteItems(w, (IEnumerable<TElem>?)(object?)items, element);
 
         TColl Read(WireReader r) => (TColl)(object)ReadArray(r, element);
+
+        shell.Build(Write, Read, 8, "[" + element.Label + "]", [element]);
+    }
+
+    /// <summary>
+    /// An immutable array: written as an array (a default one as empty), read back over the array without a copy.
+    /// </summary>
+    static void BuildImmutableArray<TElem>(WireCodec<ImmutableArray<TElem>> shell, WireCodec<TElem> element)
+    {
+        void Write(WireWriter w, ImmutableArray<TElem> items)
+        {
+            var array = items.IsDefault ? null : ImmutableCollectionsMarshal.AsArray(items);
+            WriteItems(w, array, element);
+        }
+
+        ImmutableArray<TElem> Read(WireReader r) => ImmutableCollectionsMarshal.AsImmutableArray(ReadArray(r, element));
 
         shell.Build(Write, Read, 8, "[" + element.Label + "]", [element]);
     }

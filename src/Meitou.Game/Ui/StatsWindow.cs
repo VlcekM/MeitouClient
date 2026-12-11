@@ -227,10 +227,10 @@ sealed class StatsWindow(PlayerInterface player)
     /// </summary>
     bool WrapsLabel(int column, StatsEnumerated stat, UiControl panel)
     {
-        if (column == 0 || player.UiPainter is not { } painter) return false;
+        if (column == 0 || !player.CanMeasureUiText) return false;
 
         float width = StatColumn.LabelWidth(panel.Bounds.Width, player.UiScale);
-        return painter.MeasureText(StatColumn.SkillFont, StatLabel(stat), player.Height, 0, player.StandardPixels).Width > width;
+        return player.MeasureUiText(StatColumn.SkillFont, StatLabel(stat), 0, player.StandardPixels)!.Value.Width > width;
     }
 
     /// <summary>
@@ -524,10 +524,10 @@ sealed class StatsWindow(PlayerInterface player)
     /// </summary>
     float BodyHeight(string description, float width, float scale)
     {
-        if (player.UiPainter is not { } painter) return 0;
+        if (!player.CanMeasureUiText) return 0;
 
         int pixels = Math.Max(DescriptionPixels(14, scale), (int)MathF.Round(player.StandardPixels));
-        return painter.MeasurePixelText(description, width, pixels, scale).Height;
+        return player.MeasureUiPixelText(description, width, pixels, scale)!.Value.Height;
     }
 
     /// <summary>

@@ -335,7 +335,7 @@ sealed class TutorialPanel(PlayerInterface player)
         var (title, pages) = TutorialCatalog.Items[shown];
         int page = Math.Clamp(manager.Pages[shown], 0, pages.Length - 1);
         bool last = page == pages.Length - 1;
-        var w = new UiBindings { TextHeight = c => player.UiPainter?.TextHeight(c, player.Height, player.StandardPixels) ?? 0 };
+        var w = new UiBindings { TextHeight = c => player.UiTextHeight(c, player.StandardPixels) };
         w.Hidden.Add("TooltipsPanel");
         w.Text["TutorialWindow"] = TutorialTexts.TextAt(title);
         w.Text["TutorialDescription"] = TutorialTexts.TextAt(pages[page].Line);

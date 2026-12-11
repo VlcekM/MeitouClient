@@ -1,0 +1,388 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using Meitou.Data.Gameplay;
+using Meitou.Data.Ui;
+using Meitou.Game.Rendering.Ui;
+using Meitou.Game.Ui.Kit;
+using Meitou.Simulation.Production;
+
+namespace Meitou.Game.Ui.Hud;
+
+/// <summary>
+/// Shared formatting and parchment-drawing helpers for the native Meitou HUD windows (<see cref="MeitouOverviewWindow"/>,
+/// <see cref="MeitouInventoryWindows"/>, and <see cref="MeitouProspectWindow"/>).
+/// </summary>
+internal static class MeitouPanelHelpers
+{
+    /// <summary>
+    /// Draws an uppercase brass section label with an extending soft hairline rule across <paramref name="r"/>.
+    /// </summary>
+    public static void DrawSectionHeader(KitCanvas canvas, string caption, UiRect r, float s)
+    {
+        float px = 11f * s;
+        float textY = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        float w = canvas.Renderer.DrawText(caption, r.X, textY, px, canvas.Tokens.BrassLight, 0.85f * s, uppercase: true);
+        float ruleX = r.X + w + 8f * s;
+        float ruleW = r.X + r.Width - ruleX;
+        if (ruleW > 8f * s) canvas.Rule(ruleX, r.Y + r.Height * 0.5f, ruleW, soft: true);
+    }
+
+    /// <summary>
+    /// Draws a parchment-ink section heading (dark umber uppercase title with a thin ink rule) inside a <see cref="KitCanvas.PaperCard"/>.
+    /// </summary>
+    public static void DrawPaperSectionHeader(KitCanvas canvas, string caption, UiRect r, float s)
+    {
+        float px = 10.5f * s;
+        float textY = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        float w = canvas.Renderer.DrawText(caption, r.X, textY, px, canvas.Tokens.Title, 0.8f * s, uppercase: true);
+        float ruleX = r.X + w + 7f * s;
+        float ruleW = r.X + r.Width - ruleX;
+        if (ruleW > 6f * s)
+            canvas.Renderer.Rect(new UiRect(ruleX, r.Y + r.Height * 0.5f, ruleW, MathF.Max(1f, MathF.Round(s))), canvas.Tokens.Secondary with { W = 0.22f });
+    }
+
+    /// <summary>
+    /// Resolves a MyGUI colour string (or null) to a readable ink colour on a worn parchment surface (<see cref="KitCanvas.PaperCard"/>).
+    /// </summary>
+    public static Vector4 PaperInkFor(UiTokens tokens, string? colour)
+    {
+        if (string.IsNullOrEmpty(colour)) return tokens.Secondary;
+
+        if (string.Equals(colour, PlayerInterface.BadColour, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(colour, PlayerInterface.BadBrightColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.Bad;
+
+        if (string.Equals(colour, PlayerInterface.GoodColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.GoodOnPaper;
+
+        if (string.Equals(colour, PlayerInterface.TitleColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.Title;
+
+        if (string.Equals(colour, PlayerInterface.GreyColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.Secondary with { W = 0.58f };
+
+        if (string.Equals(colour, PlayerInterface.MainColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.Secondary;
+
+        var parsed = MyGuiColours.Parse(colour, tokens.Secondary);
+        float luma = parsed.X * 0.299f + parsed.Y * 0.587f + parsed.Z * 0.114f;
+        return luma > 0.42f ? new Vector4(parsed.X * 0.46f, parsed.Y * 0.44f, parsed.Z * 0.36f, 1f) : parsed;
+    }
+
+    /// <summary>
+    /// Draws a weathered dark iron-umber recessed well (warmer and more legible than flat pitch black).
+    /// </summary>
+    public static void DrawWarmWell(KitCanvas canvas, UiRect r, float radius = 4f)
+    {
+        float rad = radius * canvas.Scale;
+        canvas.Renderer.Rect(r, UiTokens.Rgba(20, 17, 14, 0.88f), rad, canvas.Tokens.PlateRimSoft, 1f);
+        canvas.Renderer.Rect(new UiRect(r.X + 1f, r.Y + 1f, MathF.Max(0f, r.Width - 2f), 1f), UiTokens.Rgba(0, 0, 0, 0.42f));
+    }
+
+    /// <summary>
+    /// Resolves a MyGUI colour string (or null) to a readable ink colour on a dark rust plate or well.
+    /// </summary>
+    public static Vector4 DarkInkFor(UiTokens tokens, string? colour)
+    {
+        if (string.IsNullOrEmpty(colour)) return tokens.Main;
+
+        if (string.Equals(colour, PlayerInterface.BadColour, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(colour, PlayerInterface.BadBrightColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.BadBright;
+
+        if (string.Equals(colour, PlayerInterface.GoodColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.Good;
+
+        if (string.Equals(colour, PlayerInterface.TitleColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.BrassLight;
+
+        if (string.Equals(colour, PlayerInterface.GreyColour, StringComparison.OrdinalIgnoreCase))
+            return tokens.GreyedBright;
+
+        return MyGuiColours.Parse(colour, tokens.Main);
+    }
+
+    /// <summary>
+    /// Strips MyGUI inline <c>#rrggbb</c> colour tags from <paramref name="text"/>, returning the plain string and the first inline hex colour if
+    /// present (handling escaped <c>##</c> as a literal <c>#</c>).
+    /// </summary>
+    public static (string Plain, string? FirstHex) StripMyGuiTags(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains('#')) return (text, null);
+
+        var sb = new StringBuilder(text.Length);
+        string? firstHex = null;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '#')
+            {
+                sb.Append(text[i]);
+                continue;
+            }
+
+            if (i + 1 < text.Length && text[i + 1] == '#')
+            {
+                sb.Append('#');
+                i++;
+                continue;
+            }
+
+            if (i + 6 < text.Length && IsHex6(text.AsSpan(i + 1, 6)))
+            {
+                firstHex ??= text.Substring(i + 1, 6);
+                i += 6;
+                continue;
+            }
+
+            sb.Append('#');
+        }
+
+        return (sb.ToString(), firstHex);
+    }
+
+    /// <summary>
+    /// Draws a scrollable list of <see cref="PlayerInterface.HudLine"/> rows inside a worn parchment card or dark weathered iron well.
+    /// </summary>
+    public static void DrawPaperHudLines(KitCanvas canvas, ulong scrollId, UiRect cardR, IReadOnlyList<PlayerInterface.HudLine> lines,
+        float fontSize, float rowHeight, float s, bool onPaper = true)
+    {
+        float padX = 11f * s, padY = 9f * s;
+        var innerR = new UiRect(cardR.X + padX, cardR.Y + padY, MathF.Max(10f, cardR.Width - padX * 2f), MathF.Max(10f, cardR.Height - padY * 2f));
+        float step = rowHeight * s;
+        float contentH = lines.Count * step;
+        float scroll = canvas.Input.Scroll(scrollId, cardR, contentH, viewHeight: innerR.Height, barPadY: 6f * s, barHitW: 14f * s);
+        float px = fontSize * s;
+        float lh = canvas.Renderer.LineHeight(px);
+
+        canvas.Renderer.PushClip(innerR);
+        float y = innerR.Y - scroll;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (y + step >= innerR.Y && y <= innerR.Y + innerR.Height)
+            {
+                var line = lines[i];
+                var (cleanLabel, labelHex) = StripMyGuiTags(line.Label);
+                var (cleanValue, valueHex) = StripMyGuiTags(line.Value);
+                var labelCol = onPaper ? PaperInkFor(canvas.Tokens, labelHex ?? line.LabelColour) : DarkInkFor(canvas.Tokens, labelHex ?? line.LabelColour);
+                var valueCol = onPaper
+                    ? PaperInkFor(canvas.Tokens, valueHex ?? line.ValueColour ?? line.LabelColour)
+                    : DarkInkFor(canvas.Tokens, valueHex ?? line.ValueColour ?? line.LabelColour);
+                float ty = y + (step - lh) * 0.5f;
+
+                if (cleanLabel.StartsWith("---", StringComparison.Ordinal) && string.IsNullOrEmpty(cleanValue))
+                {
+                    if (onPaper) DrawPaperSectionHeader(canvas, cleanLabel.Trim('-', ' '), new UiRect(innerR.X, y, innerR.Width, step), s);
+                    else DrawSectionHeader(canvas, cleanLabel.Trim('-', ' '), new UiRect(innerR.X, y, innerR.Width, step), s);
+                }
+                else
+                {
+                    float valW = cleanValue.Length > 0 ? canvas.Renderer.MeasureText(cleanValue, px) : 0f;
+                    float maxLblW = valW > 0f ? MathF.Max(10f, innerR.Width - valW - 8f * s) : innerR.Width;
+                    if (cleanLabel.Length > 0)
+                    {
+                        string fitted = canvas.Renderer.FitText(cleanLabel, maxLblW, px);
+                        canvas.Renderer.DrawText(fitted, innerR.X, ty, px, labelCol);
+                    }
+
+                    if (cleanValue.Length > 0)
+                    {
+                        string fittedVal = canvas.Renderer.FitText(cleanValue, innerR.Width * 0.65f, px);
+                        float drawW = canvas.Renderer.MeasureText(fittedVal, px);
+                        canvas.Renderer.DrawText(fittedVal, innerR.X + innerR.Width - drawW, ty, px, valueCol);
+                    }
+                }
+
+                var rowR = new UiRect(innerR.X, y, innerR.Width, step);
+                if (rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y) && !string.IsNullOrEmpty(line.Tooltip))
+                {
+                    canvas.Input.HoveredTooltip = line.Tooltip;
+                    canvas.Input.HoveredRect = rowR;
+                }
+            }
+
+            y += step;
+        }
+
+        canvas.Renderer.PopClip();
+        canvas.Scrollbar(scrollId, cardR, contentH, innerR.Height, insetRight: 4f, padY: 6f);
+    }
+
+    /// <summary>
+    /// Draws a building or item icon for <paramref name="unlock"/> aspect-fitted inside <paramref name="box"/> using the shared
+    /// <see cref="UiPainter"/> icon pipeline (Vulkan and Metal); returns <see langword="true"/> if the icon texture is ready and drawn.
+    /// </summary>
+    public static bool TryDrawUnlockIcon(KitCanvas canvas, PlayerInterface player, ResearchUnlockPreview unlock, UiRect box, float radius = 0f)
+    {
+        if (string.IsNullOrEmpty(unlock.RecordId) || player.UiTextures is not { } textures) return false;
+
+        string? file;
+        string? rendered;
+        if (unlock.Field == "enable buildings")
+        {
+            file = player.Build.Services?.IconFile(unlock.RecordId);
+            rendered = file is null ? UiPainter.RenderedBuildingIconTexture(unlock.RecordId) : null;
+        }
+        else
+        {
+            string mat = unlock.MaterialId ?? "";
+            if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
+
+            file = choice.Source == ItemIconSource.File ? choice.File : null;
+            rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
+        }
+
+        if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
+
+        var fit = FitAspect(box, tex.Width, tex.Height);
+        canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        return true;
+    }
+
+    /// <summary>
+    /// Fits a texture of size <paramref name="texW"/> x <paramref name="texH"/> proportionally centered inside <paramref name="box"/>.
+    /// </summary>
+    public static UiRect FitAspect(UiRect box, int texW, int texH)
+    {
+        if (texW <= 0 || texH <= 0 || box.Width <= 0f || box.Height <= 0f) return box;
+
+        float scale = MathF.Min(box.Width / texW, box.Height / texH);
+        float w = texW * scale;
+        float h = texH * scale;
+        return new UiRect(box.X + (box.Width - w) * 0.5f, box.Y + (box.Height - h) * 0.5f, w, h);
+    }
+
+    /// <summary>
+    /// Draws a live search input well with magnifying glass glyph, full caret/selection editing, and a clear <c>x</c> button; returns the live
+    /// query text.
+    /// </summary>
+    public static string DrawSearchBox(KitCanvas canvas, ulong id, ulong clearId, UiRect r, string currentQuery, string placeholder, float s,
+        bool showSearchIcon = true)
+    {
+        var t = canvas.Tokens;
+        if (canvas.Input.CommittedEditId == id) currentQuery = canvas.Input.CommittedEditText;
+        bool editing = canvas.Input.EditingId == id;
+        string query = editing ? canvas.Input.EditBuffer : currentQuery;
+
+        DrawWarmWell(canvas, r, 4f);
+        if (editing)
+            canvas.Renderer.Rect(r, Vector4.Zero, 4f * s, t.BrassLight with { W = 0.65f }, 1.2f * s);
+
+        if (showSearchIcon)
+        {
+            // Magnifying glass glyph on left.
+            float iconCx = r.X + 14f * s;
+            float iconCy = r.Y + r.Height * 0.47f;
+            float rad = 4.3f * s;
+            var glassCol = editing ? t.PaperLight : t.GreyedBright;
+            canvas.Renderer.Rect(new UiRect(iconCx - rad, iconCy - rad, rad * 2f, rad * 2f), Vector4.Zero, rad, glassCol, 1.4f * s);
+            canvas.Renderer.Line(new Vector2(iconCx + rad * 0.7f, iconCy + rad * 0.7f),
+                new Vector2(iconCx + rad * 1.45f, iconCy + rad * 1.45f), 1.5f * s, glassCol);
+        }
+
+        // Clear X button on right when query is non-empty.
+        float clearSize = 21f * s;
+        var clearR = new UiRect(r.X + r.Width - clearSize - 4f * s, r.Y + (r.Height - clearSize) * 0.5f, clearSize, clearSize);
+        bool hasText = query.Length > 0;
+        if (hasText)
+        {
+            var (cHov, _, cClick, _, _) = canvas.Input.Interact(clearId, clearR, null, focusable: false);
+            canvas.Renderer.Rect(clearR, cHov ? t.BadBright with { W = 0.25f } : UiTokens.Rgba(30, 24, 21, 0.85f),
+                3f * s, cHov ? t.BadBright with { W = 0.7f } : t.PlateRimSoft, 1f * s);
+            canvas.DrawCenteredText("x", clearR, 10.5f * s, cHov ? t.PaperLight : t.Main);
+            if (cClick)
+            {
+                if (editing) canvas.Input.CancelEdit();
+                return "";
+            }
+        }
+
+        float leftInset = showSearchIcon ? 26f * s : 8f * s;
+        var fieldR = new UiRect(r.X + leftInset, r.Y, MathF.Max(16f, r.Width - (leftInset + 4f * s) - (hasText ? clearSize + 6f * s : 0f)), r.Height);
+        float px = 12.5f * s;
+        float lh = canvas.Renderer.LineHeight(px);
+        float textX = fieldR.X + 2f * s;
+        float textY = r.Y + (r.Height - lh) * 0.5f;
+
+        var (hov, _, _, dbl, _) = canvas.Input.Interact(id, fieldR, null, focusable: true, silent: true);
+        if (editing)
+        {
+            canvas.Input.SetEditRect(fieldR);
+            if (dbl)
+            {
+                canvas.Input.SelectEditWord(canvas.Renderer.HitCharIndex(query, px, canvas.Input.Pointer.X - textX));
+            }
+            else if (canvas.Input.LeftJustPressed && fieldR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+            {
+                int idx = canvas.Renderer.HitCharIndex(query, px, canvas.Input.Pointer.X - textX);
+                canvas.Input.PlaceEditCaret(idx, canvas.Input.ShiftHeld, startDrag: true);
+            }
+            else if (canvas.Input.EditDragging && canvas.Input.LeftDown)
+            {
+                int idx = canvas.Renderer.HitCharIndex(query, px, canvas.Input.Pointer.X - textX);
+                canvas.Input.PlaceEditCaret(idx, extend: true);
+            }
+        }
+        else if (canvas.Input.LeftJustPressed && !canvas.Input.BlockedByWindow && fieldR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+        {
+            canvas.Input.BeginEdit(id, currentQuery, fieldR);
+            int idx = canvas.Renderer.HitCharIndex(currentQuery, px, canvas.Input.Pointer.X - textX);
+            if (dbl) canvas.Input.SelectEditWord(idx);
+            else canvas.Input.PlaceEditCaret(idx, extend: false, startDrag: true);
+            editing = true;
+            query = canvas.Input.EditBuffer;
+        }
+
+        if (hov && !editing) canvas.Renderer.Rect(fieldR, t.Main with { W = 0.05f }, 3f * s);
+
+        canvas.Renderer.PushClip(fieldR);
+        if (editing)
+        {
+            if (canvas.Input.EditSelectionLength > 0)
+            {
+                float s0 = canvas.Renderer.MeasureText(query[..canvas.Input.EditSelectionStart], px);
+                float s1 = canvas.Renderer.MeasureText(query[..(canvas.Input.EditSelectionStart + canvas.Input.EditSelectionLength)], px);
+                canvas.Renderer.Rect(new UiRect(textX + s0, textY, MathF.Max(1f, s1 - s0), lh), t.Brass with { W = 0.58f }, 2f * s);
+            }
+
+            canvas.Renderer.DrawText(query, textX, textY, px, t.PaperLight);
+            if (((int)(canvas.Motion.Time * 2f) & 1) == 0)
+            {
+                float caretX = textX + canvas.Renderer.MeasureText(query[..canvas.Input.EditCaret], px);
+                canvas.Renderer.Rect(new UiRect(caretX, textY, 1.5f * s, lh), t.PaperLight);
+            }
+        }
+        else if (hasText)
+        {
+            string fitted = canvas.Renderer.FitText(query, fieldR.Width - 4f * s, px);
+            canvas.Renderer.DrawText(fitted, textX, textY, px, t.PaperLight);
+        }
+        else
+        {
+            string hint = canvas.Renderer.FitText(placeholder, fieldR.Width - 4f * s, px);
+            canvas.Renderer.DrawText(hint, textX, textY, px, t.GreyedBright);
+        }
+
+        canvas.Renderer.PopClip();
+        return query;
+    }
+
+    /// <summary>
+    /// Formats a whole integer using invariant culture.
+    /// </summary>
+    public static string Whole(int v) => v.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Whether <paramref name="span"/> consists of 6 hexadecimal ASCII characters.
+    /// </summary>
+    static bool IsHex6(ReadOnlySpan<char> span)
+    {
+        for (int i = 0; i < span.Length; i++)
+        {
+            char c = span[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+        }
+
+        return true;
+    }
+}

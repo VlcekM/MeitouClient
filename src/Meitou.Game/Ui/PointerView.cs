@@ -310,19 +310,19 @@ sealed class PointerView(PlayerInterface player)
     /// </summary>
     internal void AddPointerChance(List<UiControl> controls)
     {
-        if (player.UiPainter is not { } painter || PointerChance(Point()) is not { } chance) return;
+        if (!player.CanMeasureUiText || PointerChance(Point()) is not { } chance) return;
 
         float f = Math.Clamp(chance, 0, 1);
         var lines = new List<TooltipLine> { new("", ((int)(f * 100)).ToString(CultureInfo.InvariantCulture) + "%") };
         string colour = string.Create(CultureInfo.InvariantCulture, $"{1 - f:0.###} {f:0.###} 0");
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
         var width = UiTooltips.Arrange(lines, TooltipKind.Floating, player.Width, player.Height, player.Mouse, null,
-            (text, wrap) => painter.MeasureText(TooltipRuntime.TooltipFont, text, player.Height, wrap, minimum) is var s
+            (text, wrap) => player.MeasureUiText(TooltipRuntime.TooltipFont, text, wrap, minimum) is { } s
                 ? new(s.Width, s.Height)
                 : default, player.InterfaceScale).Panel.Width;
 
         var bottomRight = new Vector2(player.Mouse.X + width / 2, player.Mouse.Y - PointerChanceRise * player.UiScale);
-        player.TooltipRuntime.PlaceTooltip(controls, painter, lines, TooltipKind.Floating, null, "pointer-chance", bottomRight, [colour]);
+        player.TooltipRuntime.PlaceTooltip(controls, lines, TooltipKind.Floating, null, "pointer-chance", bottomRight, [colour]);
     }
 
     /// <summary>
@@ -378,7 +378,7 @@ sealed class PointerView(PlayerInterface player)
     /// painter.
     /// </summary>
     public void DrawPointer(string name, Vector2 at, int width, int height, DebugOverlay.OverlayPass? pass = null)
-        => player.UiPainter?.DrawPointer(name, at, width, height, pass);
+        => player.UiTextures?.DrawPointer(name, at, width, height, pass);
 
     /// <summary>
     /// Draws the pointer <paramref name="name"/> to the right of the Windows cursor at <paramref name="at"/> (the enhanced Hardware mouse): its left
@@ -386,7 +386,7 @@ sealed class PointerView(PlayerInterface player)
     /// </summary>
     public void DrawPointerBeside(string name, Vector2 at, int width, int height, DebugOverlay.OverlayPass? pass = null)
     {
-        if (name != "arrow") player.UiPainter?.DrawPointerBeside(name, at + BesideOffset * player.UiScale, width, height, pass);
+        if (name != "arrow") player.UiTextures?.DrawPointerBeside(name, at + BesideOffset * player.UiScale, width, height, pass);
     }
 
     /// <summary>
@@ -401,7 +401,7 @@ sealed class PointerView(PlayerInterface player)
     /// The pointer <paramref name="name"/> as a picture with its hot spot, for the window system to draw
     /// (<see cref="Meitou.Game.Rendering.Ui.UiPainter.PointerImage"/>).
     /// </summary>
-    public (Data.Textures.RgbaImage Image, int HotX, int HotY)? PointerImage(string name) => player.UiPainter?.PointerImage(name);
+    public (Data.Textures.RgbaImage Image, int HotX, int HotY)? PointerImage(string name) => player.UiTextures?.PointerImage(name);
 
     #endregion
 }

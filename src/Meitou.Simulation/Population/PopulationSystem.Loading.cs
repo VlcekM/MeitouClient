@@ -56,16 +56,9 @@ public sealed partial class PopulationSystem
             _drainAll = false;
         }
 
-        // Towns loaded behind the loading screen keep their TOWN, as the original checks no override then (its ZoneManager +8 byte).
-        _loadingScreen = true;
-        try
-        {
-            RefreshZones(world);
-        }
-        finally
-        {
-            _loadingScreen = false;
-        }
+        // Towns loaded behind the loading screen keep their TOWN, as the original checks no override then (its ZoneManager +8 byte): the whole step
+        // counts (BehindLoadingScreen), the input pass above too.
+        RefreshZones(world);
 
         // A copy, as the tick's own loop: activating can change the registry (a town's squad that lost too many is made afresh as a new platoon).
         // One held with only its dead (Platoon.AwaitsLeave) stays out, as in the tick: activated again it came back held each frame, so a save
@@ -110,6 +103,12 @@ public sealed partial class PopulationSystem
     /// Loading restores the kept roamer that <see cref="MemberDownInZone"/> held before saving, even with its leader outside the active zones.
     /// </summary>
     bool WantedAtLoad(World world, Platoon p) => Wanted(world, p) || DownAtLoad(world, p) is not null;
+
+    /// <summary>
+    /// Whether the population makes <paramref name="p"/> when it can: behind the loading screen what loading makes (<see cref="WantedAtLoad"/>), in
+    /// play what the tick's activation makes (<see cref="Wanted"/>).
+    /// </summary>
+    bool MakesNow(World world, Platoon p) => BehindLoadingScreen(world) ? WantedAtLoad(world, p) : Wanted(world, p);
 
     /// <summary>
     /// A squad brought in for a nearby wounded member waits for that member's navigation zone, not its distant leader's.

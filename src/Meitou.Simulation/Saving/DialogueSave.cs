@@ -5,8 +5,9 @@ namespace Meitou.Simulation.Saving;
 /// <summary>
 /// A character's dialogue state in its GAMESTATE_CHARACTER record (docs/formats/save.md "Locks, cages and sentences"; docs/game/dialogue.md "Memory and
 /// saves"): the dialogue locks as the original's pairs <c>lok0</c>, <c>lok1</c>, ... (string = DIALOGUE string id, bool of the same key = locked;
-/// <b>Observed</b>, <c>FUN_140679900</c>), and the <c>personality</c> int, read when above 0 (the original writes it; whether it is the dialogue's
-/// personality tag is <b>Unknown</b>, so Meitou does not write it).
+/// <b>Observed</b>, <c>FUN_140679900</c>), and the <c>personality</c> int, the dialogue's personality tag (status <c>+0xd8</c>, written and read raw:
+/// <b>Verified</b>, decompile of <c>FUN_140626580</c>, <c>FUN_140626830</c>), read when above 0 and written once known (rolled for the save when
+/// not yet).
 /// </summary>
 public static class DialogueSave
 {
@@ -32,10 +33,19 @@ public static class DialogueSave
     }
 
     /// <summary>
-    /// Writes the dialogue locks over the record's pairs (the old ones removed first); the personality is not written.
+    /// Writes the character's personality once known and its dialogue locks (<see cref="Write(FcsRecord, CharacterCold, int?)"/>).
     /// </summary>
-    public static void Write(FcsRecord state, CharacterCold cold)
+    public static void Write(FcsRecord state, CharacterCold cold) => Write(state, cold, null);
+
+    /// <summary>
+    /// Writes the personality (<paramref name="personality"/>, else the character's once known; the record's own value stays otherwise) and the
+    /// dialogue locks over the record's pairs (the old ones removed first).
+    /// </summary>
+    public static void Write(FcsRecord state, CharacterCold cold, int? personality)
     {
+        int tag = personality ?? cold.Personality;
+        if (tag > 0) state.Ints[PersonalityKey] = tag;
+
         for (int i = 0; state.Strings.Remove(LockPrefix + i) | state.Bools.Remove(LockPrefix + i); i++)
         {
         }

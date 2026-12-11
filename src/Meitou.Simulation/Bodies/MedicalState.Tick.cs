@@ -376,17 +376,42 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
-    /// Starvation passes the character out below a toughness-dependent point; after waking, a grace period (game hours) keeps it from happening at
-    /// once.
+    /// The starvation knock-out (<c>reassessCollapseMode</c> <c>FUN_140649320</c>, from the periodic medical update; Meitou tests every tick): while
+    /// <see cref="HungerKo"/> holds the character is knocked out, and a KO timer under 1 s is set to <see cref="StarvationKoSeconds"/>. Below
+    /// <see cref="StarvedBelow"/> that holds on every tick, so the character stays down until fed; above it, in pulses.
     /// </summary>
     void StarvationKo(float hours, in MedicalContext ctx, List<MedicalEvent>? events)
     {
-        _starveGrace = MathF.Max(0, _starveGrace - hours);
-        if (!Unconscious && _starveGrace <= 0 && Hunger < StarvationKoThreshold(ctx.Constants, ctx.Toughness, Fed > 0))
-        {
-            _starvationKo = true;
-            StartKo(ctx, events);
-        }
+        _starveLimiter = MathF.Max(-1, _starveLimiter - hours * 60);
+        if (!HungerKo(ctx)) return;
+
+        // Written straight to the timer, as the original does: a character already down (playing dead included) only has a spent timer reset.
+        if (!Unconscious) ApplyKo(KoTimer < 1 ? StarvationKoSeconds(ctx) : KoTimer, events);
+        else if (KoTimer < 1) KoTimer = StarvationKoSeconds(ctx);
+    }
+
+    /// <summary>
+    /// <c>MedicalSystem::isHungerKO</c> (<c>FUN_140644320</c>): hunger under <see cref="StarvedBelow"/>, or under the starvation point
+    /// (<see cref="StarvationKoThreshold"/>) once the limiter has run out, which re-arms it to a uniform 1 to 40 game minutes. Only the medical
+    /// tick asks it here: the original's other callers (the status panel among them) re-arm the limiter as a side effect, which is not copied.
+    /// </summary>
+    bool HungerKo(in MedicalContext ctx)
+    {
+        if (Hunger < StarvedBelow) return true;
+        if (_starveLimiter >= 0 || Hunger >= StarvationKoThreshold(ctx.Constants, ctx.Toughness, Fed > 0)) return false;
+
+        _starveLimiter = 1 + 39 * NextRoll(ctx);
+        return true;
+    }
+
+    /// <summary>
+    /// The length of a starvation knock-out in seconds of medical time (<c>FUN_140649320</c>): lerp(60, 10, toughness / 100) x a uniform 0.25 to 2,
+    /// at least 0; 15 to 120 s at toughness 0, 2.5 to 20 s at 100. Wounds and blood play no part.
+    /// </summary>
+    float StarvationKoSeconds(in MedicalContext ctx)
+    {
+        float t = ctx.Toughness * 0.01f;
+        return MathF.Max(0, (60 - 50 * t) * (0.25f + 1.75f * NextRoll(ctx)));
     }
 
     /// <summary>
@@ -397,25 +422,20 @@ public sealed partial class MedicalState
         KoTimer -= medicalTime;
 
         // Blood under 0 keeps an unconscious character out (reassessCollapseMode), under -25 with a fresh stump; the blood-KO flag otherwise only
-        // lowers the conscious threshold to -25 (CheckBlood).
-        bool bloodOk = Blood >= (freshStump ? -25 : 0);
-        if (KoTimer <= 0 && !vitalDown && bloodOk && (ctx.PlayDead || ctx.GetUpUnasked))
+        // lowers the conscious threshold to -25 (CheckBlood). Hunger under StarvedBelow keeps it out too (the same rebuild's isHungerKO).
+        bool mayWake = Blood >= (freshStump ? -25 : 0) && Hunger >= StarvedBelow;
+        if (KoTimer <= 0 && !vitalDown && mayWake && (ctx.PlayDead || ctx.GetUpUnasked))
         {
             // Awake but not safe to get up: it lies on, playing dead (posture 3), until it is (docs/game/ragdolls.md "Playing dead"). Not asked
             // yet: it stays out until its look.
             KoTimer = 0;
             PlayingDead = ctx.PlayDead;
         }
-        else if (KoTimer <= 0 && !vitalDown && bloodOk)
+        else if (KoTimer <= 0 && !vitalDown && mayWake)
         {
             Unconscious = false;
             PlayingDead = false;
             KoTimer = 0;
-            if (_starvationKo)
-            {
-                _starvationKo = false;
-                _starveGrace = 0.5f + 1.5f * NextRoll(ctx);
-            }
             events?.Add(new MedicalEvent(MedicalEventKind.WokeUp));
         }
     }
@@ -423,9 +443,9 @@ public sealed partial class MedicalState
     /// <summary>
     /// Catches up <paramref name="hours"/> game hours spent off screen in one step (Meitou; the original changes nothing off screen,
     /// docs/simulation.md "Off-screen tier"): the squad is taken to have tended itself, so every wound is treated, clotted and healing at the part's
-    /// heal rate; stun is gone, blood recovers at the resting rate and a character whose vital parts and blood allow it wakes. The knockout timer
-    /// counts down even while a coma or blood loss keeps the character down. Hunger, degeneration and death are not stepped. A dead character is
-    /// left as it is.
+    /// heal rate; stun is gone, blood recovers at the resting rate and a character whose vital parts, blood and hunger allow it wakes. The knockout
+    /// timer counts down even while a coma or blood loss keeps the character down. Hunger, degeneration and death are not stepped. A dead character
+    /// is left as it is.
     /// </summary>
     public void Recover(float hours, in MedicalContext ctx)
     {
@@ -454,12 +474,11 @@ public sealed partial class MedicalState
             Blood = MathF.Min(cap, Blood + c.BloodRecoveryRate * seconds * ctx.Race.HealRate * c.RestingHealRateMult);
             if (Blood > 25) BloodKo = false;
         }
-        if (Unconscious && !VitalPartsKeepDown(KoPoint(c, ctx.Toughness)) && Blood >= WakeBloodFloor)
+        if (Unconscious && !VitalPartsKeepDown(KoPoint(c, ctx.Toughness)) && Blood >= WakeBloodFloor && Hunger >= StarvedBelow)
         {
             Unconscious = false;
             PlayingDead = false;
             KoTimer = 0;
-            _starvationKo = false;
         }
     }
 

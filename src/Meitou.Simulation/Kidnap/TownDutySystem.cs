@@ -1872,7 +1872,8 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// The desire of goals 112 and 281 for the body the carrier in slot <paramref name="carrier"/> holds (<c>AI::scorePutCarriedDudeInCage</c>
     /// <c>FUN_1405a1140</c> with <c>FUN_1405a0f10</c>, <b>Verified</b>), tests in the original's order: the carrier stands in no town 0.1; an animal
     /// 0; a law enforcer (<see cref="Crime.CrimeSystem.IsPoliceLike"/>) carrying a slave or escapee it has no bounty on 1.4; a body the carrier
-    /// regards as friendly (<see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
+    /// regards as friendly (vfunc <c>0x3f0</c> with 1, slot 126: <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, CharacterId, CharacterCold, CharacterId, CharacterCold, bool)"/>,
+    /// else <see cref="CarrySystem.Friendly"/>) 0; a dead one 0.5; else 2. Before the animal test, 0 while the running package's
     /// mission town (<see cref="SquadTown.MissionTown"/>) is set and is not the town the carrier stands in.
     /// </summary>
     public float CageDesire(World world, int carrier, int body)
@@ -1888,7 +1889,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                 && world.SystemOf<Crime.CrimeSystem>()?.IsPoliceLike(world, c) == true)
             return PoliceSlaveDesire;
 
-        if (carry.Friendly(c, b)) return 0;
+        bool friendly = world.SystemOf<Dialogue.DialogueSystem>() is { } dialogue
+            ? dialogue.RegardsFriendly(world, table.IdOf(carrier), c, table.IdOf(body), b, disguise: true)
+            : carry.Friendly(c, b);
+        if (friendly) return 0;
         return b.Medical is { Dead: true } ? DeadDesire : AliveDesire;
     }
 
@@ -2108,10 +2112,10 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     /// <summary>
     /// The shoo's stranger in the squad's home building (goals 158 / 283, <see cref="TownWatchFinders.Stranger"/>); none: none.
     /// </summary>
-    internal CharacterId Stranger(World world, int slot, CharacterCold cold, Squad squad) => _watch.Stranger(world, slot, cold, squad, _duties);
+    internal CharacterId Stranger(World world, int slot, Squad squad) => _watch.Stranger(world, slot, squad, _duties);
 
     /// <summary>
-    /// A shoo (161 <c>Task_TalktoPlayer</c> with the row event 9): the shooer walks at the stranger and sends it event 9 (17 when it is an enemy)
+    /// A shoo (161 <c>Task_TalktoPlayer</c> with the row event 9): the shooer walks at the stranger and sends it event 9 (or 17, <see cref="ShooEventFor"/>)
     /// every tick, as the task's update fires it at every character update (<c>FUN_14034c7c0</c>, <b>Verified</b>): the dialogue refuses it while
     /// the shooer still talks, and the lines' own chances and limits pace the rest (lines that follow, time out and turn violent). After 25 game minutes,
     /// once the stranger is getting away (fleeing or walking off), it gives up with event 60. Over when the stranger is no longer in the home
@@ -2121,7 +2125,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
     {
         var table = world.Characters;
         var squad = world.Squads.Find(gc.SquadId);
-        if (squad?.HomeBuilding is not { } home || !table.TryResolveNext(d.Body, out int t)
+        if (squad is null || Crime.CrimeSystem.HomeOf(squad) is not { } home || !table.TryResolveNext(d.Body, out int t)
                 || table.Cold(t) is not { Medical.Incapacitated: false, IsImprisoned: false } tc
             || world.Sight.BuildingOf(t) != home.Key)
             return End(world, d);
@@ -2132,9 +2136,7 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
                 && (gn.Task != (byte)CharacterTask.GoTo || Vector2.Distance(gn.Goal, to) > Dialogue.DialogueSystem.TalkReach))
             TaskStart.Walk(world, g, to, SpeedMode.Walk, RowFor(d), TaskSource.Goal);
 
-        bool enemy = data.Relations.Knows(gc.Faction) && data.Relations.Knows(tc.Faction)
-                && AggroSystem.IsEnemy(data.Relations, gc.Faction, tc.Faction);
-        world.Defer(new Dialogue.DialogueEvent(d.Member, d.Body, enemy ? IntruderFound : ShooEvent) { Tick = world.Tick + 1 });
+        world.Defer(new Dialogue.DialogueEvent(d.Member, d.Body, ShooEventFor(world, g, gc, t, tc, home)) { Tick = world.Tick + 1 });
 
         bool away = tc.Fleeing || table.Next[t].Task == (byte)CharacterTask.GoTo
                 && Vector2.Distance(table.Next[t].Goal, Flat(gn.Position)) > Vector2.Distance(to, Flat(gn.Position));
@@ -2145,6 +2147,24 @@ public sealed class TownDutySystem(PopulationData data, PopulationSystem populat
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The shoo's event (<c>FUN_140335e00</c>, <b>Verified</b>): 17 EV_INTRUDER_FOUND when the shooer regards the stranger as an enemy (slot 125 with
+    /// its disguise flag set,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>),
+    /// or when the shooer's house is locked up (<see cref="LockSystem.IsHouseLocked"/>,
+    /// the squad's <c>homelok</c>) and it does not regard the stranger as friendly (slot 126 with the disguise flag,
+    /// <see cref="Dialogue.DialogueSystem.RegardsFriendly(World, int, int, bool)"/>); else 9.
+    /// </summary>
+    int ShooEventFor(World world, int g, CharacterCold gc, int t, CharacterCold tc, Meitou.Data.World.TownBuilding home)
+    {
+        var talk = world.SystemOf<Dialogue.DialogueSystem>();
+        if (CharacterFacts.RegardsEnemy(world, talk?.Memory, data.Relations, g, gc, t, tc, disguise: true)) return IntruderFound;
+
+        _locks ??= world.Systems.OfType<LockSystem>().FirstOrDefault();
+        bool locked = _locks?.IsHouseLocked(world, home.Key) == true;
+        return locked && talk?.RegardsFriendly(world, g, t, disguise: true) == false ? IntruderFound : ShooEvent;
     }
 
     /// <summary>

@@ -56,7 +56,7 @@ public static partial class MyGuiTemplates
             {
                 nested.AddRange(children);
                 placed = true;
-                if (source.Type is "EditBox" or "TextBox") properties["CaptionOwner"] = source.Name;
+                if (source.Type is "EditBox" or "TextBox" or "ComboBox") properties["CaptionOwner"] = source.Name;
             }
             var expanded = node with { Name = name, Position = position, RealPosition = false, Properties = properties, Children = nested };
             return ExpandWidget(expanded, resources, new(chain));

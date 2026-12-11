@@ -790,6 +790,7 @@ public sealed partial class World
         s.Engineering = cold is { SkillInUse: StatsEnumerated.Engineering } && cold.SkillInUseTick >= Tick - 1;
         s.InBed = cold is { InSomething: Locks.HeldState.Bed };
         s.Imprisoned = cold is { InSomething: Locks.HeldState.Imprisoned };
+        s.HeldFloor = Fixtures.HeldFloor(cold);
         s.CageOpen = cold is { InSomething: Locks.HeldState.Imprisoned, InWhat: { } heldIn }
             && Fixtures.Find(heldIn) is { Kind: Locks.FixtureKind.Cage, Lock: { EffectivelyLocked: false } };
         s.StayingLow = cold?.Medical is { StayingLow: true, Prone: true, Crawling: false };
@@ -817,6 +818,7 @@ public sealed partial class World
         s.Orders = cold?.Orders ?? CharacterOrders.None;
         s.RunSpeed = cold?.RunSpeed ?? SpeedMode.Free;
         s.Jobs = _publishedJobs.Of(i, state[i].Generation, cold?.Jobs);
+        s.JobsStuck = cold?.StuckJobs?.For(s.Jobs) ?? [];
         s.Scale = cold?.Animal is { } animal ? animal.Scale(cold.ShownAge) : 1;   // the size last refreshed (BodySystem.Age)
         s.TagHeight = cold is null ? CharacterSnapshot.PersonTagHeight : Combat.CombatSystem.NameTagHeight(cold);
         s.DrawDistanceScale = cold?.Race is { Gigantic: true } ? RaceData.GiganticDrawScale : 1;
@@ -896,7 +898,9 @@ public sealed partial class World
         var state = Characters.Previous;
 
         s.IsTrader = s.IsTrader || cold is { IsPlayer: true } && Trading.TradeSystem.KeepsFactionShop(this, i, faction);
-        s.HostileToPlayer = cold is not null && CharacterFacts.HostileToPlayer(f.Population?.Relations, faction.Index, cold.Faction, v.FightsPlayer);
+        var relations = f.Population?.Relations;
+        s.HostileToPlayer = cold is not null
+            && CharacterFacts.HostileToPlayer(this, faction.Index, f.Talk?.Memory, relations, f.Aggro?.SensesOf(i), i, cold, v.FightsPlayer);
         s.InPlayerBuilding = IsDownedNpc(i) && cold!.Faction != faction.Index
             && _production?.InPlayerBuilding(this, state[i].Position, faction.Index) == true;
     }
@@ -976,7 +980,10 @@ public sealed partial class World
             ? Array.AsReadOnly(Bodies.ModSkills.Levels(modStats))
             : [];
         s.Effects = detailed && cold!.Stats is { EffectsOrNull.Count: > 0 } effectStats ? Bodies.StatusEffects.Shown(effectStats, TickSeconds) : [];
-        s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy ? HealthPartsOf(health, anatomy) : [];
+        var dismemberment = (SystemOf<BodySystem>()?.Options ?? BodyOptions.Default).Dismemberment;
+        s.HealthParts = detailed && cold!.Medical is { } health && cold.Race is { } anatomy
+            ? HealthPartsOf(health, anatomy, dismemberment, cold.Stats is not null)
+            : [];
         s.Bounties = detailed && cold!.Bounties is not null
             ? Crime.CrimeSystem.Lines(cold, Tick, TickSeconds, LocalFaction(cold, state[i].Position, population))
             : [];
@@ -1083,7 +1090,7 @@ public sealed partial class World
 
         s.CanStealthKo = koSlot >= 0 && i != koSlot && cold is { IsPlayer: false } && Carrying.CarrySystem.CanBeKnockedOut(cold);
         s.StealthKoChance = s.CanStealthKo && shown
-            ? Carrying.CarrySystem.StealthKoChance(table.Cold(koSlot)!, cold!, Carrying.CarrySystem.TargetSees(f.Aggro, i, table.IdOf(koSlot)))
+            ? Carrying.CarrySystem.StealthKoChance(this, f.Aggro, koSlot, i, published: true)
             : null;
         s.KidnapChance = shown && leadSlot >= 0 && i != leadSlot && cold is { IsPlayer: false }
             ? Carrying.CarrySystem.KidnapChance(table.Cold(leadSlot)!, cold, Tick)
@@ -1362,15 +1369,14 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The status line of the bounty panel (<c>FUN_1405d4260</c>, <b>Observed</b>, docs/game/ui-screens.md section 4), first match: the leader of a
-    /// campaign's leader platoon (<c>Character::isLeadingAWarCampaign</c>): War Leader for a hostile campaign (<c>CampaignData::_isHostile</c>), else
-    /// Leader; kidnapped; Diplomatic Status for an NPC class Diplomat (<c>Character::isDiplomaticStatus</c> without its biome test, <b>Verified</b>
-    /// by disassembly); for a free character a pending crime, then the escaped-prisoner flag.
+    /// The status line of the bounty panel (<c>FUN_1405d4260</c>, <b>Observed</b>, docs/game/ui-screens.md section 4), first match: a campaign's
+    /// leader (<c>Character::isLeadingAWarCampaign</c>, <see cref="Ai.MissionFormation.CampaignLedBy"/>): War Leader for a hostile campaign
+    /// (<c>CampaignData::_isHostile</c>), else Leader; kidnapped; Diplomatic Status for an NPC class Diplomat (<c>Character::isDiplomaticStatus</c>
+    /// without its biome test, <b>Verified</b> by disassembly); for a free character a pending crime, then the escaped-prisoner flag.
     /// </summary>
     StatusView? StatusOf(CharacterId id, CharacterCold c, Vector3 at, PopulationData? data)
     {
-        if (c.SquadId >= 0 && Squads.Find(c.SquadId) is { PlatoonId: >= 0 } squad && squad.Leader == id
-            && Platoons.Find(squad.PlatoonId) is { Campaign: { } inst } platoon && inst.Leader == platoon.Id)
+        if (Ai.MissionFormation.CampaignLedBy(this, id.Slot) is { } inst)
         {
             return new(SystemOf<PopulationSystem>()?.CampaignOf(inst.CampaignId)?.IsHostile == true
                 ? StatusKind.WarLeader
@@ -1434,12 +1440,27 @@ public sealed partial class World
     /// one place (chest, stomach) the one without a move-speed effect first, so the chest shows above the stomach (the original's order of those is
     /// per character, docs/game/character-stats.md "Part order"); other ties keep the medical state's order.
     /// </summary>
-    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy) =>
+    static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats) =>
         Array.AsReadOnly(health.Parts
             .OrderBy(p => p.Template, BodyPartTemplate.PanelOrder)
-            .Select(p => new HealthPartView(p.Template.StringId, ShownText.Record(p.Template.StringId, p.Template.Name), p.Flesh, p.Stun, p.Bandage,
-                p.Rig, p.MaxHp, p.IsRobotic(anatomy)) { Vital = p.Template.Vital, Type = p.Template.Type, Limb = p.Limb, Wear = p.Wear })
+            .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats))
             .ToArray());
+
+    /// <summary>
+    /// One part's health panel row (<see cref="HealthPartsOf"/>); a non-vital part a blow can cut off is <see cref="HealthPartView.Severable"/>.
+    /// </summary>
+    static HealthPartView PartViewOf(MedicalState health, HealthPart p, RaceData anatomy, Dismemberment dismemberment, bool hasStats)
+    {
+        string name = ShownText.Record(p.Template.StringId, p.Template.Name);
+        return new HealthPartView(p.Template.StringId, name, p.Flesh, p.Stun, p.Bandage, p.Rig, p.MaxHp, p.IsRobotic(anatomy))
+        {
+            Vital = p.Template.Vital,
+            Type = p.Template.Type,
+            Limb = p.Limb,
+            Wear = p.Wear,
+            Severable = !p.IsVital && health.BlowSevers(p, dismemberment, hasStats),
+        };
+    }
 
     /// <summary>
     /// The inventory window's view: Total Weight is the carried weight (<see cref="Bodies.Encumbrance.CarriedWeight"/>, a carried person included
@@ -1668,6 +1689,8 @@ public sealed partial class World
             ExtendedTips = extended is { } x ? HudTips.Extended(cold, med, race, stats, x, constants, stealthMode) : null,
             Skill = SkillLine(id, cold, med, race, stats, hot, combat, mode),
             KoPoint = constants is null ? null : MedicalState.KoPoint(constants, stats.ScaledToughness),
+            BloodDownBelow = med.BloodDownBelow,
+            StarvationKoPoint = constants is null ? null : MedicalState.StarvationKoThreshold(constants, stats.ScaledToughness, med.Fed > 0),
             StatReadouts = HudTips.StatsWindow(cold, med, race, stats, hc, constants, db, rawExtended),
             RaceName = race.Name,
             EffectiveSkills = Array.AsReadOnly(HudTips.EffectiveSkills(cold, med, stats, hc, constants, inBuilding, inside, rawExtended)),

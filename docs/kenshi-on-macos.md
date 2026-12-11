@@ -59,7 +59,7 @@ or on the Workshop web pages). Start Steam, open the launcher's **Mods** page an
 download or update them and lists them when they are installed. They are read from
 `~/Library/Application Support/Steam/steamapps/workshop/content/233860`, wherever your Kenshi folder is, also when Steam is closed later.
 The button needs Steam installed in the usual place and an account that owns Kenshi; the launcher never starts Steam or asks for credentials.
-Details and what is verified: [launcher](launcher.md#workshop-sync-macos).
+Details and what is verified: [launcher](launcher.md#workshop-sync).
 
 ## If the folder is not found
 

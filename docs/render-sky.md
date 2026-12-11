@@ -32,8 +32,8 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
   the probes' sky rays and the GI resolve all scale; the sun's bounce does not. "Night ambient light strength" (ours, default 1 = 1.2x the game's, `SkyRenderer.NightAmbientBase`) multiplies it further,
   weighted `1 - saturate(5 sunY)` like the exposure's night floor. Auto exposure does not undo either at night while the mean scene luminance stays under
   that floor (0.28, so the scale is pinned at 0.55 / 0.28); by day, inside the 0.8..1.2 band, it largely does.
-  New shaders include `AtmosphereShaders.Functions` (sky.md, "Using the atmosphere in a new shader"). The old colour model
-  (`--simple-sky` / `B`) was removed.
+  New shaders include `AtmosphereShaders.Functions` (sky.md, "Using the atmosphere in a new shader"). The old colour model (the simple sky)
+  is drawn only after a driver fault (below); its switches `--simple-sky` / `B` were removed.
   Cost: not re-measured after the 2026-10-05 rewrite (the sky's integral now runs per pixel, about 4 × 5 exponentials, instead of
   a table lookup; the haze runs the same 4-sample integral per pixel, only where it blends something in: nearer than its ramp's start, without the weather's
   fog, `atmoKenshiHaze` returns the colour unchanged without it. **Observed** (M6, Metal, 8 characters on open ground at (-11270, 24317), 11:00, 1080p High, every pixel nearer than the ramp):
@@ -43,6 +43,13 @@ Part of the world view of `meitou-viewer` (and the game, which shares `src/Meito
   (on 1 and on 0) and subtracted. Earlier figures (2026-10-04, table version): the sky pass
   0.06 to 0.09 ms GPU at 1280 × 720.
   With the Meitou `stars` switch at night (2026-10-10, 1920 × 1080, RTX 4070, minimum of five runs): the sky pass 0.34 ms (measured with the Milky Way, since removed) against 0.12 ms for the game's starfield texture (0.26 ms without the faint star layer, which an integrated GPU skips); by day the stars are skipped (0.11 ms).
+- **Driver faults** (#2142): Intel's HD 620 driver 101.2140 on Windows ends the game making the physical sky's pipeline (an access violation
+  in `vkCreateGraphicsPipelines`; **Observed** in the reporter's log, while Khronos validation passes the same pipeline with no error on an RTX 4070).
+  The sky's programs are guarded ([renderer-native](renderer-native.md), PipelineLibrary): after such a fault that device and driver get the
+  simple sky (the high clouds' variant alone: the sky without them). Before the sky's first pipeline on a device and driver it was never made on,
+  `SkyPipelineProbes` makes cut-down copies of its fragment shader one by one (the air alone, then the stars, the planets, the cloud layer, the
+  cloud volume, each alone over it; `SKY_NO_` defines), so the last `pipeline  sky probe` line, or the next start's fault line, names the part the
+  driver faults on. The Metal side is unaffected (nothing guarded, no probes).
 - **Draw order** (`WorldFrame.DrawSkyBehind`): the scene's sky is one full-screen triangle at the cleared depth, drawn after the opaque scene (terrain, objects,
   foliage, characters) with the depth test at equal, so it shades only the pixels no surface covers; before the traced sun, the water and the reflections, which
   read the scene's colour. Drawn first it shaded the whole view, also under the ground. **Observed** (one session, paused frame, alternated): 0.10 to 0.22 ms of

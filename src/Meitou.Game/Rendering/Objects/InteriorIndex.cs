@@ -109,23 +109,36 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
 
     /// <summary>
     /// The nearest loaded building's floor a ray meets on floors up to <paramref name="floor"/>, with the building; only
-    /// <paramref name="only"/>'s when set, and none of <paramref name="cutAway"/> (on a carrier cut away from view). Null for none.
+    /// <paramref name="only"/>'s when set, and none of <paramref name="cutAway"/> (on a carrier cut away from view); the ruins' too when
+    /// <paramref name="ruins"/> (<see cref="ObjectStreamer.Zone.Ruins"/>). Null for none.
     /// </summary>
     internal (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance, string? only,
-        IReadOnlySet<string> cutAway)
+        IReadOnlySet<string> cutAway, bool ruins = false)
     {
         (Vector3, InteriorVolume)? best = null;
         foreach (var zone in zones.Values)
-            foreach (var room in zone.Interiors)
-            {
-                if (Skipped(room, only, cutAway)) continue;
-                if (room.MoveHit(origin, direction, floor, maxDistance) is { } hit)
-                {
-                    maxDistance = hit.Distance;
-                    best = (hit.Position, room);
-                }
-            }
+        {
+            NearestFloor(zone.Interiors, origin, direction, floor, only, cutAway, ref maxDistance, ref best);
+            if (ruins) NearestFloor(zone.Ruins, origin, direction, floor, only, cutAway, ref maxDistance, ref best);
+        }
         return best;
+    }
+
+    /// <summary>
+    /// <see cref="FloorHit"/>'s step over one list of volumes: a hit nearer than <paramref name="maxDistance"/> becomes <paramref name="best"/>
+    /// and the new limit.
+    /// </summary>
+    static void NearestFloor(InteriorVolume[] rooms, Vector3 origin, Vector3 direction, int floor, string? only, IReadOnlySet<string> cutAway,
+        ref float maxDistance, ref (Vector3, InteriorVolume)? best)
+    {
+        foreach (var room in rooms)
+        {
+            if (Skipped(room, only, cutAway)) continue;
+            if (room.MoveHit(origin, direction, floor, maxDistance) is not { } hit) continue;
+
+            maxDistance = hit.Distance;
+            best = (hit.Position, room);
+        }
     }
 
     /// <summary>

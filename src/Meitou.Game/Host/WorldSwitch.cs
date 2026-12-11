@@ -148,6 +148,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.HungerFloorFix, (w, on) => w.HungerFloorFix = on);
 
     /// <summary>
+    /// "Shop restock clears all containers" (<see cref="UserConfig.FixShopRestockClear"/>, <see cref="World.ShopRestockClearFix"/>).
+    /// </summary>
+    internal static readonly WorldSwitch ShopRestockClear = new(c => c.FixShopRestockClear, (c, on) => c.FixShopRestockClear = on,
+        w => w.ShopRestockClearFix, (w, on) => w.ShopRestockClearFix = on);
+
+    /// <summary>
     /// "Talk across shop counters" (<see cref="UserConfig.CounterTalk"/>, <see cref="World.CounterTalk"/>).
     /// </summary>
     internal static readonly WorldSwitch CounterTalk = new(c => c.CounterTalk, (c, on) => c.CounterTalk = on,
@@ -184,8 +190,8 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
     [
         BenchFacing, SeatBeds, BedNodes, WokenCarry, KidnapRescue, FollowerDefence, PrisonPose, CagedAnimals, BagSearch,
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
-        SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, CounterTalk,
-        AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
+        SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
+        CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
     ];
 
     /// <summary>

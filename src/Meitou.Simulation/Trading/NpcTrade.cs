@@ -152,10 +152,11 @@ public static class NpcTrade
         !item.Unique && item.Contents is not { Items.Count: > 0 } && market.Items.Info(item.Record)?.Function == function;
 
     /// <summary>
-    /// The building's stock containers in its order, each with the squad that owns what it holds: the squad with a building shop living in it, else
-    /// the first squad living in it (none: the money goes nowhere; the original pays the owner faction); then the shop counters the player built in
-    /// it, which pay the faction that built them: <paramref name="playerFaction"/>'s, then the other human factions'. Each with its site id (the
-    /// container's fixture or the counter's site) and, for a counter, the index of the faction it pays (else null).
+    /// The building's shop counters in its order (<see cref="Meitou.Data.World.TownFixture.SellsToShoppers"/>), each with the squad that owns what
+    /// it holds: the squad with a building shop living in it, else the first squad living in it (none: the money goes nowhere; the original pays the
+    /// owner faction); then the shop counters the player built in it, which pay the faction that built them: <paramref name="playerFaction"/>'s, then
+    /// the other human factions'. Each with its site id (the counter's fixture or the player's counter's site) and, for a player's counter, the index
+    /// of the faction it pays (else null).
     /// </summary>
     static IEnumerable<(Inventory Stock, Squad? Owner, int? Counter, string Site)> Sellers(World world, TownBuilding building, int playerFaction)
     {
@@ -171,7 +172,7 @@ public static class NpcTrade
 
         foreach (var f in building.Fixtures)
         {
-            if (f.HoldsShopStock && world.Fixtures.Find(f.Id)?.Contents is { } box) yield return (box, shop ?? resident, null, f.Id);
+            if (f.SellsToShoppers && world.Fixtures.Find(f.Id)?.Contents is { } box) yield return (box, shop ?? resident, null, f.Id);
         }
 
         foreach (var (site, counter) in PlayerShops.Counters(world, building, playerFaction)) yield return (counter, null, playerFaction, site);

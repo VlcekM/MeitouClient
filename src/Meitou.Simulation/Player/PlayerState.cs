@@ -41,6 +41,17 @@ public sealed class PlayerState
 
     #endregion
 
+    #region Select gate
+
+    /// <summary>
+    /// The select gate (<c>FUN_1407f7f20</c>, docs/game/ui-input.md "Selection"): the one way to ask whether a character may join the selection,
+    /// which refuses the dead. Never test a character's death inline for a selection.
+    /// </summary>
+    public static bool SelectGateAdmits(CharacterTable table, CharacterId id) =>
+        table.TryResolveNext(id, out int slot) && table.Cold(slot) is { Medical: not { Dead: true } };
+
+    #endregion
+
     #region Faction and options
 
     /// <summary>

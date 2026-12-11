@@ -104,7 +104,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     internal void AddHoverLabel(List<UiControl> controls)
     {
         if (player.InventoryWindows.Held is not null || player.OrdersPanel.JobDrag is not null || player.Dragging
-            || player.UiPainter is not { } painter)
+            || !player.CanMeasureUiText)
         {
             HideTooltip();
             return;
@@ -118,7 +118,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 if (nativeLines.Count > 0)
                 {
                     UiRect? hovered = hud.HoveredRect is { Width: > 0, Height: > 0 } rect ? rect : null;
-                    PlaceTooltip(controls, painter, nativeLines, TooltipKind.Floating, hovered,
+                    PlaceTooltip(controls, nativeLines, TooltipKind.Floating, hovered,
                         avoidRects: NativeTooltipObstacles(controls, hud));
                     return;
                 }
@@ -164,7 +164,7 @@ sealed class TooltipRuntime(PlayerInterface player)
             panel = owner.Bounds;
         }
 
-        PlaceTooltip(controls, painter, lines, kind, panel);
+        PlaceTooltip(controls, lines, kind, panel);
     }
 
     /// <summary>
@@ -326,14 +326,16 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Lays the tooltip out with the painter's measuring and adds its panel and text to <paramref name="controls"/>.
     /// </summary>
-    internal void PlaceTooltip(List<UiControl> controls, UiPainter painter, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
+    internal void PlaceTooltip(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipKind kind, UiRect? given,
         string prefix = "tooltip", Vector2? point = null, IReadOnlyList<string?>? valueColours = null, IReadOnlyList<UiRect>? avoidRects = null)
     {
+        if (!player.CanMeasureUiText) return;
+
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
 
         Vector2 Measure(string text, float wrap)
         {
-            var size = painter.MeasureText(TooltipFont, text, player.Height, wrap, minimum);
+            var size = player.MeasureUiText(TooltipFont, text, wrap, minimum)!.Value;
             return new(size.Width, size.Height);
         }
 
@@ -344,14 +346,14 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (Loc.Translating)
             lines = [.. lines.Select(l => l with { Key = l.Key.StartsWith('-') ? "-" + TipTr(l.Key[1..]) : TipTr(l.Key), Value = TipTr(l.Value) })];
 
-        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady(painter);
+        bool meitou = kind != TooltipKind.Static && player.UiMode == UiMode.Meitou && TooltipPlateReady();
         var layout = UiTooltips.Arrange(lines, kind, player.Width, player.Height, point ?? player.Mouse, anchor, Measure, player.InterfaceScale,
             compact: meitou, avoidRects: avoidRects);
         var panel = layout.Panel;
         float scale = player.UiScale;
 
         AddTooltipPanel(controls, kind, meitou, panel, prefix, scale);
-        AddTooltipRows(controls, painter, lines, layout, prefix, meitou, minimum, valueColours);
+        AddTooltipRows(controls, lines, layout, prefix, meitou, minimum, valueColours);
     }
 
     /// <summary>
@@ -396,7 +398,7 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Each row's key (left), value (right, left of the suffix; <paramref name="valueColours"/> overrides its colour per row) and suffix (right).
     /// </summary>
-    void AddTooltipRows(List<UiControl> controls, UiPainter painter, IReadOnlyList<TooltipLine> lines, TooltipLayout layout, string prefix,
+    void AddTooltipRows(List<UiControl> controls, IReadOnlyList<TooltipLine> lines, TooltipLayout layout, string prefix,
         bool meitou, float minimum, IReadOnlyList<string?>? valueColours)
     {
         for (int i = 0; i < lines.Count; i++)
@@ -405,7 +407,7 @@ sealed class TooltipRuntime(PlayerInterface player)
             var area = layout.Rows[i].Area;
 
             AddTipText(controls, prefix, "key", i, area, line.Key, "Left Top", line.KeyTone, meitou, line.KeyColour);
-            float suffixWidth = line.Suffix.Length > 0 ? painter.MeasureText(TooltipFont, line.Suffix, player.Height, 0, minimum).Width : 0;
+            float suffixWidth = line.Suffix.Length > 0 ? player.MeasureUiText(TooltipFont, line.Suffix, 0, minimum)?.Width ?? 0f : 0f;
             AddTipText(controls, prefix, "value", i, area with { Width = Math.Max(0, area.Width - suffixWidth) }, line.Value, "Right Top",
                 line.ValueTone, meitou, valueColours is not null && i < valueColours.Count ? valueColours[i] ?? line.ValueColour : line.ValueColour);
             AddTipText(controls, prefix, "suffix", i, area, line.Suffix, "Right Top", line.SuffixTone, meitou);
@@ -413,14 +415,15 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
-    /// One unpickable, wrapping tooltip text named "prefix-part-row"; nothing for an empty text. <paramref name="colour"/> overrides the tone's.
+    /// One unpickable, wrapping tooltip text named "prefix-part-row"; nothing for an empty text. <paramref name="colour"/> overrides the tone's; on
+    /// the plate its inline tags take the plate's colours (<see cref="OnPlate"/>).
     /// </summary>
     static void AddTipText(List<UiControl> controls, string prefix, string part, int i, UiRect at, string text, string align, TooltipTone tone,
         bool meitou, string? colour = null)
     {
         if (text.Length == 0) return;
 
-        controls.Add(new($"{prefix}-{part}-{i}", "TextBox", at, text, "", "", true,
+        controls.Add(new($"{prefix}-{part}-{i}", "TextBox", at, meitou ? OnPlate(text) : text, "", "", true,
             new Dictionary<string, string>
             {
                 ["FontName"] = TooltipFont,
@@ -459,15 +462,49 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// A tone's colour on the Meitou plate (the kit's).
     /// </summary>
-    static string PlateColour(TooltipTone tone) => tone switch
+    static string PlateColour(TooltipTone tone) => TipHex(PlateRgb(tone));
+
+    /// <summary>
+    /// A tone's <c>rrggbb</c> on the Meitou plate: the one table of the plate's tooltip colours, for the rows' tones and their inline tags alike.
+    /// </summary>
+    static string PlateRgb(TooltipTone tone) => tone switch
     {
-        TooltipTone.Title => TipHex("d9ceb8"),
-        TooltipTone.Bad or TooltipTone.BadBright => TipHex("bf4834"),
-        TooltipTone.Good => TipHex("a8b774"),
-        TooltipTone.Grey or TooltipTone.GreyBright => TipHex("777777"),
-        TooltipTone.Cyan => TipHex("c4a062"),
-        _ => TipHex("afa68b"),
+        TooltipTone.Title => "d9ceb8",
+        TooltipTone.Bad or TooltipTone.BadBright => "bf4834",
+        TooltipTone.Good => "a8b774",
+        TooltipTone.Grey or TooltipTone.GreyBright => "777777",
+        TooltipTone.Cyan => "c4a062",
+        _ => "afa68b",
     };
+
+    /// <summary>
+    /// <paramref name="text"/> with each inline tag of a tooltip tone (<see cref="UiTooltips.ToneOf"/>, the original's parchment colours) in that
+    /// tone's plate colour, as a row's own tone is; any other tag and <c>##</c> stay as written (<see cref="MyGuiTextTags"/>).
+    /// </summary>
+    static string OnPlate(string text)
+    {
+        if (!text.Contains('#')) return text;
+
+        var result = new System.Text.StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            result.Append(text[i]);
+            if (text[i] != '#') continue;
+            if (i + 1 < text.Length && text[i + 1] == '#')
+            {
+                result.Append('#');
+                i++;
+                continue;
+            }
+
+            var tone = i + 7 <= text.Length ? UiTooltips.ToneOf(text.Substring(i, 7)) : TooltipTone.Default;
+            if (tone == TooltipTone.Default) continue;
+            result.Append(PlateRgb(tone));
+            i += 6;
+        }
+
+        return result.ToString();
+    }
 
     /// <summary>
     /// A tone's colour on the original's parchment.
@@ -489,12 +526,13 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// <summary>
     /// Bakes the Meitou tooltip plate once (rust under the kit's tint, rounded, with its drop shadow; drawn nine-sliced).
     /// </summary>
-    bool TooltipPlateReady(UiPainter painter)
+    bool TooltipPlateReady()
     {
-        if (painter.HasTexture(TipPlate)) return true;
+        if (player.UiTextures is not { } textures) return false;
+        if (textures.HasTexture(TipPlate)) return true;
         if (player.UiAtlas() is not { } uiAtlas) return false;
 
-        painter.SetImage(TipPlate, MenuArt.TooltipSurface(uiAtlas, 96, 96, 1), srgb: false);
+        textures.SetImage(TipPlate, MenuArt.TooltipSurface(uiAtlas, 96, 96, 1), srgb: false);
         return true;
     }
 
@@ -961,6 +999,12 @@ sealed class TooltipRuntime(PlayerInterface player)
         public string Uniform { get; init; } = "";
 
         /// <summary>
+        /// The item's own lock (shackles; <see cref="InventoryItemView.Lock"/>): its tooltip's State and Strength rows and its description's
+        /// sentence. Null for an item without one.
+        /// </summary>
+        public Simulation.Items.ItemLockView? Lock { get; init; }
+
+        /// <summary>
         /// A tooltip of the name only (<see cref="Brief"/>).
         /// </summary>
         public static ItemTip NameOnly(string record, string material, string name, int quantity) =>
@@ -981,6 +1025,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 StolenOwner = v.StolenOwner,
                 Uniform = v.Uniform,
                 Tags = v.Tags,
+                Lock = v.Lock,
             };
 
         /// <summary>
@@ -994,6 +1039,7 @@ sealed class TooltipRuntime(PlayerInterface player)
                 BagItems = v.BagItems,
                 StolenOwner = v.StolenOwner,
                 Uniform = v.Uniform,
+                Lock = v.Lock,
             };
     }
 
@@ -1164,7 +1210,7 @@ sealed class TooltipRuntime(PlayerInterface player)
 
         var lines = new List<TooltipLine> { new(t.Quantity > 1 ? $"{name} ({t.Quantity})" : name, "", TooltipTone.Title) };
         if (!t.Brief && type == Data.Fcs.FcsRecordType.Armour && UniformRow(t) is { } uniform) lines.Add(uniform);
-        if (t.Trade is { Buyback: true }) lines.Add(new("Buyback", ""));
+        if (t.Trade is { Buyback: true } trade) lines.Add(new(BuybackRow(trade, t.Quantity), ""));
         if (t.Brief) return lines;
 
         AddGradeRows(lines, t, type, model, research);
@@ -1209,14 +1255,15 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (research is not null) lines.AddRange(UnlockRows(research));
 
         AddAveragePriceRows(lines, t, type);
-        if (armour is not null) AddArmourTail(lines, t, record, armour);
+        if (t.Lock is { } itemLock) AddLockRows(lines, record, itemLock);
+        else if (armour is not null) AddArmourTail(lines, t, record, armour);
         AddChargeRows(lines, t, type, function);
         AddMapNoteRows(lines, t);
         AddModRows(lines, t);
 
         // The record's description closes every other item's tooltip, with no blank row before it (the second tooltip function, FUN_14079f4d0 and its
         // overrides).
-        if (armour is null && record?.GetShownString("description") is { Length: > 0 } text)
+        if (armour is null && t.Lock is null && record?.GetShownString("description") is { Length: > 0 } text)
             lines.Add(new(text, "", TooltipTone.Ink, Paragraph: true));
         if (type == Data.Fcs.FcsRecordType.Weapon) lines.AddRange(WeaponTail(t, model));
         AddRecordModsRow(lines, record);
@@ -1288,6 +1335,13 @@ sealed class TooltipRuntime(PlayerInterface player)
         var tone = mine >= 0 && player.StandingTo(faction).Ally ? TooltipTone.Ink : TooltipTone.Bad;
         return new("Faction Uniform:", player.ShownFactionName(faction) ?? "", TooltipTone.Bad, tone);
     }
+
+    /// <summary>
+    /// The buy-back row (<c>FUN_1407a13a0</c>): <c>Buyback</c>, and after it <c> ({1,num})</c> with the buy-back units when the stack holds more
+    /// units than that (the open trade's units joined a stack).
+    /// </summary>
+    static string BuybackRow(TradeItemView trade, int quantity) =>
+        trade.BuybackUnits < quantity ? Loc.Tr("Buyback") + Loc.Tr(" ({1,num})", trade.BuybackUnits) : "Buyback";
 
     /// <summary>
     /// A blueprint's research title and rows, then the grade line right under the name (a weapon's model, a crossbow's grade).
@@ -1463,6 +1517,50 @@ sealed class TooltipRuntime(PlayerInterface player)
             lines.Add(new(t.Level >= 70 ? Loc.Tr("High quality armour crafted by the renowned smith {1} of {2}.", crafter, faction)
                 : Loc.Tr("Crafted by the smith {1} of {2}.", crafter, faction), "", TooltipTone.Title, Paragraph: true));
         }
+    }
+
+    /// <summary>
+    /// Shackles' closing rows, in place of an armour piece's tail (LockedArmour's first tooltip function, <c>FUN_1407a4ec0</c>, after the armour's
+    /// rows; its second adds nothing; docs/game/ui-screens.md "Item tooltip"): State, Strength while the lock is not broken, and the record's
+    /// description with the lock's sentence after it.
+    /// </summary>
+    static void AddLockRows(List<TooltipLine> lines, GameRecord? record, Simulation.Items.ItemLockView l)
+    {
+        lines.Add(new(Loc.Tr("State:"), LockState(l), TooltipTone.Main, l.Locked ? TooltipTone.Bad : TooltipTone.Good));
+        if (!l.Broken) lines.Add(new(Loc.Tr("Strength:"), Loc.Tr("lvl {1,num}", l.Strength), TooltipTone.Main, TooltipTone.Main));
+
+        // The description and the sentence are one paragraph, joined by ". " whatever the description ends with, as the original joins them.
+        string description = record?.GetShownString("description") ?? "";
+        lines.Add(new(description + ". " + LockSentence(l), "", TooltipTone.Ink, Paragraph: true));
+    }
+
+    /// <summary>
+    /// The State row's value: Broken, "Locked:" with the lock's level after it in the Main colour, or Unlocked.
+    /// </summary>
+    static string LockState(Simulation.Items.ItemLockView l)
+    {
+        if (l.Broken) return Loc.Tr("Broken");
+        if (!l.Locked) return Loc.Tr("Unlocked");
+
+        return Loc.Tr("Locked:") + " " + PlayerInterface.Tag(PlayerInterface.MainColour) + Loc.Tr("lvl {1,num}", l.Level);
+    }
+
+    /// <summary>
+    /// The sentence after the description, in its own colour tag: broken or unlocked (Good, free to take off), locked while worn, or locked
+    /// shackles not worn, which warn that they cannot come off once locked on (Bad).
+    /// </summary>
+    static string LockSentence(Simulation.Items.ItemLockView l)
+    {
+        string good = PlayerInterface.Tag(PlayerInterface.GoodColour), bad = PlayerInterface.Tag(PlayerInterface.BadColour);
+        if (l.Broken) return good + Loc.Tr("This item is broken and can be freely removed at any time.");
+        if (!l.Locked) return good + Loc.Tr("This item is unlocked and can be freely removed at any time.");
+        if (l.LockedOn)
+        {
+            return bad
+                + Loc.Tr("This item is locked in place and cannot be removed. You can try to pick the lock, find a saw, or use brute strength.");
+        }
+
+        return bad + Loc.Tr("Warning: Once this item is locked in place it cannot be removed!");
     }
 
     /// <summary>
@@ -1690,6 +1788,12 @@ sealed class TooltipRuntime(PlayerInterface player)
     // The medical panel's tooltips (the medical section <c>FUN_14088a8f0</c>, docs/game/ui-screens.md "Tooltips"): one on each row's
     // <c>LifeBarNTooltip</c> widget and one on the health word, as far as Meitou models the states they describe.
     /// <summary>
+    /// The colour tag of the Meitou UI's threshold lines under a medical tooltip (the grey tone); each line carries its own, as the tooltip reads
+    /// the tag per line.
+    /// </summary>
+    const string LimitTag = "#777777";
+
+    /// <summary>
     /// The Blood row: the race's bleed rate multiplier, Bad above 1 and Good below.
     /// </summary>
     internal static string BloodTip(float rate) =>
@@ -1794,9 +1898,9 @@ sealed class TooltipRuntime(PlayerInterface player)
 
     /// <summary>
     /// The Hunger row (0..3; Meitou keeps no stomach store, so the original's recovering texts never show): above 2 well fed, above 1 malnourished,
-    /// else starving, or passed out alone or with squad mates to feed it. Engine choice: the stat penalty and the pass-out threshold the original's
-    /// malnutrition and starving rows print are not modelled, so the malnourished row takes the Hungry health word's sentence and the starving row
-    /// the Starving word's.
+    /// else starving, or passed out alone or with squad mates to feed it. The malnourished row takes the Hungry health word's sentence and the
+    /// starving row the Starving word's, in place of the original's rows that print the stat penalty and the pass-out threshold; the Meitou UI
+    /// shows those thresholds under it (<see cref="HungerLimits"/>).
     /// </summary>
     internal static string HungerTip(float hunger, bool unconscious, int squadSize) =>
         hunger > 2 ? Loc.Tr("You are well fed and currently have no problem.")
@@ -1814,6 +1918,59 @@ sealed class TooltipRuntime(PlayerInterface player)
             + "Your body will enter a coma and won't regain consciousness until all critical body parts have healed above 0.", (int)koPoint);
 
     /// <summary>
+    /// The Meitou UI's line under the Blood row's tooltip: the blood under which the character is out now (<c>MedicalState.BloodDownBelow</c>) and
+    /// the one under which it dies (-capacity, docs/game/character-stats.md "Blood and KO").
+    /// </summary>
+    internal static string BloodLimits(float downBelow, float capacity) =>
+        LimitTag + Loc.Tr("Unconscious below {1}, dead at {2}.", (int)downBelow, (int)-capacity);
+
+    /// <summary>
+    /// The Meitou UI's lines under a body part's tooltip (docs/game/character-stats.md "Blood and KO", "Cut-off and leg loss"): a vital part's
+    /// thresholds (a blow leaving it under 0 knocks out, under the KO point it keeps the character down, under -M it kills); an arm's or a leg's
+    /// effect, then that it is not fatal and, when a blow can cut it off, below -M. None for a stump or another part.
+    /// </summary>
+    internal static string? PartLimits(HealthPartView part, float? koPoint)
+    {
+        if (part.Limb == Simulation.Bodies.LimbState.Stump) return null;
+
+        int destroyedBelow = (int)-part.Maximum;
+
+        if (part.Vital)
+        {
+            if (koPoint is not { } ko) return null;
+
+            return LimitTag + Loc.Tr("Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}.", (int)ko, destroyedBelow);
+        }
+
+        string? effect = part.Type switch
+        {
+            BodyPartType.Arm => "If damaged or lost, may prevent certain actions.",
+            BodyPartType.Leg => "If damaged, may slow running or prevent standing.",
+            _ => null,
+        };
+        if (effect is null) return null;
+
+        string robot = part.Robotic ? Loc.Tr("Robot limb.") + " " : "";
+        string loss = part.Severable ? Loc.Tr("Not fatal. Can be cut off below {1}.", destroyedBelow) : Loc.Tr("Not fatal.");
+        return LimitTag + robot + Loc.Tr(effect) + "\n" + LimitTag + loss;
+    }
+
+    /// <summary>
+    /// The Meitou UI's line under the Hunger row's tooltip (docs/game/character-stats.md "Hunger and starvation"): the stat penalty from
+    /// <c>MedicalState.StatPenaltyBelow</c>, the starvation knock-out point when it is above 0 (else the character never passes out) and death at
+    /// 0, in the bar's units (x 100).
+    /// </summary>
+    internal static string HungerLimits(float starvationKoPoint)
+    {
+        int penalty = (int)(Simulation.Bodies.MedicalState.StatPenaltyBelow * 100);
+
+        string line = starvationKoPoint > 0
+            ? Loc.Tr("Stat penalty below {1}, passes out below {2}, starves at 0.", penalty, (int)(starvationKoPoint * 100))
+            : Loc.Tr("Stat penalty below {1}, starves at 0.", penalty);
+        return LimitTag + line;
+    }
+
+    /// <summary>
     /// The tone of a grade's name (<c>ItemGrade0</c> to <c>ItemGrade4</c> of kenshi_colours.xml; Specialist and Masterwork share the last).
     /// </summary>
     internal static TooltipTone GradeTone(int grade) =>
@@ -1823,6 +1980,22 @@ sealed class TooltipRuntime(PlayerInterface player)
     /// A weapon's grade colour by its level (<c>FUN_1401625c0</c>, <b>Observed</b>): below 16, 36, 51, 66, up to 80, above 80.
     /// </summary>
     internal static int WeaponGrade(int level) => level < 16 ? 0 : level < 36 ? 1 : level < 51 ? 2 : level < 66 ? 3 : level <= 80 ? 4 : 5;
+
+    /// <summary>
+    /// Returns the quality grade tier (<c>0..5</c>) of the item cell registered under <paramref name="itemKey"/> (weapons, crossbows, armour,
+    /// robotic limbs), or <see langword="null"/> for non-graded items.
+    /// </summary>
+    internal int? ItemGrade(string itemKey)
+    {
+        if (!ItemTips.TryGetValue(itemKey, out var tip) || ItemRecordOf?.Invoke(tip.Record) is not { } record) return null;
+        return record.Type switch
+        {
+            Data.Fcs.FcsRecordType.Weapon => WeaponGrade(tip.Level),
+            Data.Fcs.FcsRecordType.Armour or Data.Fcs.FcsRecordType.Crossbow or Data.Fcs.FcsRecordType.LimbReplacement =>
+                ArmourTooltip.GradeOf(tip.Level),
+            _ => null,
+        };
+    }
 
     /// <summary>
     /// An armour line (<see cref="ArmourTooltip"/>, docs/game/ui-screens.md "Item tooltip") as a tooltip row: a statistic's or effect's label in the

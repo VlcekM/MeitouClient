@@ -1105,8 +1105,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         else if (meta.Info is { } info)
         {
             canvas.Renderer.DrawText(canvas.Renderer.FitText(info.Faction, colFactionW - 8f * s, px), xFaction + 4f * s, ty, px, primaryInk);
-            string funds = "c." + info.Funds.ToString("N0", CultureInfo.InvariantCulture);
-            canvas.DrawRightText(funds, new UiRect(xFunds, rowR.Y, colFundsW - 8f * s, rowR.Height), px, t.BrassLight);
+            canvas.DrawRightText(FundsText(info.Funds), new UiRect(xFunds, rowR.Y, colFundsW - 8f * s, rowR.Height), px, t.BrassLight);
             canvas.DrawRightText(info.Members.ToString(CultureInfo.InvariantCulture),
                 new UiRect(xSquad, rowR.Y, colSquadW - 8f * s, rowR.Height), px, primaryInk);
             canvas.DrawRightText(info.Day.ToString(CultureInfo.InvariantCulture),
@@ -1186,7 +1185,6 @@ internal sealed class MeitouLoadDialog : IDisposable
         curY += 8f * s;
 
         // Compact metadata details complementing the table.
-        float rowH = 20f * s;
         if (meta?.Error is { } error)
         {
             var errLines = canvas.Renderer.WrapText(Loc.Tr("Unable to read save: {1}", error), innerW, 11.5f * s);
@@ -1195,15 +1193,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         }
         else if (meta?.Info is { } info)
         {
-            string dayTime = Loc.Tr("Day {1} | {2}", info.Day, $"{info.Hour:00}:{info.Minute:00}");
-            canvas.KeyValueRow(new UiRect(r.X + pad, curY, innerW, rowH), Loc.Tr("Game time"), dayTime, t.PaperLight, 12f);
-            curY += rowH;
-            canvas.KeyValueRow(new UiRect(r.X + pad, curY, innerW, rowH), Loc.Tr("File version"),
-                info.Version.Length > 0 ? info.Version : Loc.Tr("Ancient"), t.Main, 12f);
-            curY += rowH;
-            string savedTime = slot.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            canvas.KeyValueRow(new UiRect(r.X + pad, curY, innerW, rowH), Loc.Tr("Saved"), savedTime, t.GreyedBright, 11.5f);
-            curY += rowH;
+            curY = DrawSaveDetails(canvas, slot, info, r.X + pad, curY, innerW, s);
             if (player.Frontend.IsSlotInUse(slot.Folder))
             {
                 curY += 6f * s;
@@ -1218,6 +1208,52 @@ internal sealed class MeitouLoadDialog : IDisposable
         }
 
         DrawPreviewFooter(canvas, player, slot, meta, r, pad, s);
+    }
+
+    /// <summary>
+    /// Draws the selected save's detail rows from (<paramref name="x"/>, <paramref name="y"/>) across <paramref name="width"/>: game time, the
+    /// Meitou version that wrote it (else the file version), when it was saved, squad size, cats, location, mods and play time. Returns the y below
+    /// the last row.
+    /// </summary>
+    static float DrawSaveDetails(KitCanvas canvas, SaveSlot slot, SaveSlotInfo info, float x, float y, float width, float s)
+    {
+        var t = canvas.Tokens;
+        float rowH = 20f * s;
+
+        void Row(string label, string value, Vector4 colour, float fontSize = 12f)
+        {
+            canvas.KeyValueRow(new UiRect(x, y, width, rowH), label, value, colour, fontSize);
+            y += rowH;
+        }
+
+        Row(Loc.Tr("Game time"), Loc.Tr("Day {1} | {2}", info.Day, $"{info.Hour:00}:{info.Minute:00}"), t.PaperLight);
+        if (info.MeitouVersion.Length > 0) Row(Loc.Tr("Meitou version"), info.MeitouVersion, t.Main);
+        else Row(Loc.Tr("File version"), info.Version.Length > 0 ? info.Version : Loc.Tr("Ancient"), t.Main);
+        Row(Loc.Tr("Saved"), slot.ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), t.GreyedBright, 11.5f);
+        Row(Loc.Tr("Squad size"), info.Members.ToString(CultureInfo.InvariantCulture), t.PaperLight);
+        Row(Loc.Tr("Cats"), FundsText(info.Funds), t.BrassLight);
+
+        // A long region name gives way to the label.
+        string area = info.Area.Length > 0 ? canvas.Renderer.FitText(info.Area, width * 0.6f, 12f * s) : "-";
+        Row(Loc.Tr("Location"), area, t.PaperLight);
+        Row(Loc.Tr("Mods"), info.ModCount.ToString(CultureInfo.InvariantCulture), t.PaperLight);
+        Row(Loc.Tr("Play time"), PlayTimeText(info.PlaySeconds), t.PaperLight);
+        return y;
+    }
+
+    /// <summary>
+    /// A save's money as the table's Funds column shows it ("c.48,310").
+    /// </summary>
+    static string FundsText(int funds) => "c." + funds.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A save's play time as hours and minutes ("186 h 20 m"); "-" when the save has none.
+    /// </summary>
+    static string PlayTimeText(long? seconds)
+    {
+        if (seconds is not { } played) return "-";
+
+        return Loc.Tr("{1} h {2} m", played / 3600, played % 3600 / 60);
     }
 
     /// <summary>

@@ -94,7 +94,7 @@ sealed class NewGameLaunch(GameHost host)
         if (host.Saves.Busy()) return;
 
         NewGameRequested = null;
-        if (host.Scene.Database is not { } database || NewGameStart.Find(NewGameStart.LoadAll(database), id) is not { } chosen) return;
+        if (host.Scene.Database is not { } database || FindStart(database, id) is not { } chosen) return;
 
         StandardSystemSet? built = null;
         Host.GameSaves.NavRollback? rollback = null;
@@ -166,6 +166,15 @@ sealed class NewGameLaunch(GameHost host)
             }));
         host.Transitions.SkyArrival?.ClimbAtOnce();
     }
+
+    /// <summary>
+    /// The start a new game's request names: the custom start the Meitou dialog began (<see cref="FrontendScreens.PendingCustomStart"/>), else the
+    /// data's start of that name or id.
+    /// </summary>
+    NewGameStart? FindStart(Data.GameDatabase database, string id) =>
+        id == CustomStart.Id
+            ? host.Player.Frontend.PendingCustomStart
+            : NewGameStart.Find(NewGameStart.LoadAll(database), id);
 
     /// <summary>
     /// No tutorial file was read at start: the camera hints, queued (FUN_140872e00).

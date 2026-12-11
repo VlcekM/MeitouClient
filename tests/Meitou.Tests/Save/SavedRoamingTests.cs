@@ -29,7 +29,7 @@ public class SavedRoamingTests
     static SimWorld NewWorld(PopulationData data, bool background = false, bool keepRoamers = true)
     {
         var walk = new OpenGroundWalkability(SyntheticTown.Ground);
-        var settings = new PopulationSettings { CheckEveryTicks = 1, Background = background, KeepRoamers = keepRoamers };
+        var settings = new PopulationSettings { CheckEveryTicks = 1, Background = background, KeepRoamers = keepRoamers, RoamingShare = 0.7f };
         var systems = SyntheticTown.Standard(data, walk, StandardParts.Population | StandardParts.Player, settings);
         return new SimWorld(new WorldSettings { Seed = 3, Threads = 1, PublishSnapshots = false }, walk, systems.Systems);
     }

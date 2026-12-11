@@ -19,6 +19,11 @@ sealed class StackSplitDialog(PlayerInterface player)
     /// <summary>
     /// The stack's quantity: the slider's top.
     /// </summary>
+    internal int Max => _max;
+
+    /// <summary>
+    /// The stack's quantity: the slider's top.
+    /// </summary>
     int _max;
 
     /// <summary>

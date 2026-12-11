@@ -114,6 +114,10 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// </summary>
     public bool Buyback { get; init; }
     /// <summary>
+    /// How many of the stack's units are a buy-back (<see cref="Buyback"/>): the units the open trade moved, which may be fewer than the stack's.
+    /// </summary>
+    public int BuybackUnits { get; init; }
+    /// <summary>
     /// A bag (a container with a contents grid): it trades whole, and may go into the backpack slot.
     /// </summary>
     public bool Container { get; init; }
@@ -180,6 +184,10 @@ public sealed record TradeItemView(int Index, string Record, string Name, string
     /// How many items a bag holds (-1: not a bag); an empty one's tooltip name ends in " (empty)".
     /// </summary>
     public int BagItems { get; init; } = -1;
+    /// <summary>
+    /// The item's own lock (shackles; <see cref="ItemLockView.Of"/>), for its tooltip's State and Strength rows; null for an item without one.
+    /// </summary>
+    public ItemLockView? Lock { get; init; }
     /// <summary>
     /// The tooltip's two prices of one unit (<c>FUN_14079e7a0</c> calls slot 81, <b>Verified</b>): what the shop asks for it (Value) and what it pays
     /// (Sell value).
@@ -1035,22 +1043,16 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// A housed squad with <c>vendors</c> that is no trader (a resident's <c>house contents</c>): the building filler fills its home's storage
     /// containers as a trader's (the squad factory <c>FUN_140583a10</c> tests <c>vendors</c>, not <c>is trader</c>, <b>Observed</b>), unlocking them;
-    /// the units are spread over them as the filler does (<see cref="HomeStock"/>) and what fits nowhere is lost. Engine choice: again every <c>vendors refresh time</c>
-    /// hours, but only while the containers hold nothing but unique items (a loaded save keeps what they hold); the purse is not touched.
+    /// the units are spread over them as the filler does (<see cref="HomeStock"/>) and what fits nowhere is lost. Once, when the squad is made or
+    /// remade (<see cref="Squad.HomeFilled"/>), with the specials: only a trader's platoon restocks on a timer, so an emptied home stays empty, and the
+    /// factory's fill clears the containers it uses (docs/game/economy.md "Building shops"). The purse is not touched.
     /// </summary>
     void FillHome(World world, Squad squad, SquadTemplate template, Meitou.Data.World.TownBuilding home)
     {
-        if (world.Tick < squad.NextHomeFillTick) return;
+        if (squad.HomeFilled) return;
 
-        // While the home's interior is shown the refill waits without moving its time, as the original's restock (FUN_1404ff5e0). The first fill,
-        // with the specials, is the squad factory's when the squad is made (FUN_140583a10): a squad a save gave back comes with its time at 1
-        // (SavedPopulation), having had it before that save.
-        bool first = squad.NextHomeFillTick == 0;
-        if (!first && squad.HomeInteriorShown) return;
-
-        squad.NextHomeFillTick = world.Tick + (long)(template.VendorsRefreshTime / BodySystem.HoursPerTick);
-        StockHome(world, home, template, new Trader(squad.Town, squad.Faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
-            (ulong)squad.Id, first);
+        var terms = new Trader(squad.Town, squad.Faction, template.BuyMult, template.BuysStolen, template.BuysIllegal);
+        squad.HomeFilled = StockHome(world, home, template, terms, (ulong)squad.Id, keepFilled: false);
     }
 
     /// <summary>
@@ -1064,7 +1066,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (!HoldsStock(template, FactionRecord(faction))) return;
 
         StockHome(world, home, template, new Trader(site, faction, template.BuyMult, template.BuysStolen, template.BuysIllegal),
-            Rng.StableHash(home.Key), true);
+            Rng.StableHash(home.Key), keepFilled: true);
     }
 
     /// <summary>
@@ -1077,24 +1079,29 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// The building filler (<c>FUN_14095b210</c>, <b>Observed</b>) returns at once for a building that is another object's child: its location hand
     /// <c>+0x88</c> not null (set only from a parent), its parent <c>+0x238</c> set (a turret mounted on a building) or its door flag <c>+0x1a0</c>
-    /// (<c>DoorStuff</c>, made only for a parent building's door). A level-data home is none of these; a turret post is.
+    /// (<c>DoorStuff</c>, made only for a parent building's door). A level-data home is none of these; a turret post is. Every home fill is a first
+    /// fill, with the specials. <paramref name="keepFilled"/>: a home holding anything but unique items is left as it is (engine choice for
+    /// <see cref="StockEmptyHome"/>, which runs when a town is built); else the containers used are cleared but their unique items
+    /// (<see cref="PlaceFill"/>). False, nothing done, while a stock container of the home is not registered yet (the fill is tried again).
     /// </summary>
-    void StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool first)
+    bool StockHome(World world, Meitou.Data.World.TownBuilding home, SquadTemplate template, Trader terms, ulong key, bool keepFilled)
     {
-        if (home.Turret is not null) return;
+        if (home.Turret is not null) return true;
 
-        var boxes = StockBoxes(world, home);
-        if (boxes.Count == 0 || boxes.Any(b => b.Grid.Items.Any(i => !i.Unique))) return;
-        if (Shop.ForBuilding(home, terms) is not { } merged) return;
+        var boxes = StockBoxes(world, home, out bool all);
+        if (!all) return false;
+        if (boxes.Count == 0 || keepFilled && boxes.Any(b => b.Grid.Items.Any(i => !i.Unique))) return true;
+        if (Shop.ForBuilding(home, terms) is not { } merged) return true;
 
         var usable = OpenBoxes(world, boxes, template, terms.Faction);
-        if (usable.Count == 0) return;
+        if (usable.Count == 0) return true;
 
         merged.Fills = (int)world.Tick;
-        var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: first);
+        var fill = ShopFiller.Roll(merged, template, Market(world), _data, world.VendorTables, world.Seed, key, specials: true);
         ReportFill(world, fill, -1);
         PlaceFill(world, usable, fill, terms, key, merged.Fills);
         LockFilled(usable);
+        return true;
     }
 
     /// <summary>
@@ -1109,7 +1116,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// The building filler unlocks every stock container, then keeps those that can hold what the lists make (<c>FUN_14095b210</c>,
-    /// <c>FUN_14095a5b0</c>); the others stay unlocked and untouched.
+    /// <c>FUN_14095a5b0</c>); the others stay unlocked (and untouched unless <see cref="World.ShopRestockClearFix"/> clears them on a restock).
     /// </summary>
     List<StockBox> OpenBoxes(World world, List<StockBox> boxes, SquadTemplate template, int faction)
     {
@@ -1129,14 +1136,21 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// The home's stock containers (<see cref="Meitou.Data.World.TownFixture.HoldsShopStock"/>) with their records' storage rules.
+    /// The home's stock containers (<see cref="Meitou.Data.World.TownFixture.HoldsShopStock"/>) with their records' storage rules;
+    /// <paramref name="all"/> false when some are not registered.
     /// </summary>
-    List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home)
+    List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home, out bool all)
     {
         var boxes = new List<StockBox>();
+        all = true;
 
         foreach (var f in home.Fixtures)
-            if (f.HoldsShopStock && world.Fixtures.Find(f.Id) is { Contents: not null } box) boxes.Add(BoxOf(box));
+        {
+            if (!f.HoldsShopStock) continue;
+
+            if (world.Fixtures.Find(f.Id) is { Contents: not null } box) boxes.Add(BoxOf(box));
+            else all = false;
+        }
 
         return boxes;
     }
@@ -1221,10 +1235,10 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// A building shop's fill (<c>FUN_14095b210</c>): every container unlocked; with none that can hold what the lists make nothing else happens (no
-    /// stock, purse or specials; the restock time still moves on, <c>FUN_1404ff5e0</c>); else the fill is placed in the usable ones
-    /// (<see cref="PlaceFill"/>), the purse set from what was placed, and those holding something are locked again. False while it waits
-    /// (<see cref="Refill"/>).
+    /// A building shop's fill (<c>FUN_14095b210</c>): every container unlocked; on a restock with <see cref="World.ShopRestockClearFix"/> on,
+    /// non-unique items are cleared from every container; with none that can hold what the lists make nothing is stocked (no stock, purse or
+    /// specials; the restock time still moves on, <c>FUN_1404ff5e0</c>); else the fill is placed in the usable ones (<see cref="PlaceFill"/>), the
+    /// purse set from what was placed, and those holding something are locked again. False while it waits (<see cref="Refill"/>).
     /// </summary>
     bool RefillBuilding(World world, Squad squad, Shop shop, SquadTemplate template)
     {
@@ -1238,8 +1252,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (shop.Fills > 0 && squad.HomeInteriorShown) return false;
 
         var usable = OpenBoxes(world, boxes, template, shop.Terms.Faction);
+        bool clearAll = world.ShopRestockClearFix && shop.Fills > 0;
+        if (clearAll) ClearBoxes(boxes);
         if (usable.Count == 0)
         {
+            if (clearAll) ReopenView(world, shop);
             shop.Fills++;   // the first fill, and with it the specials, is spent
             return true;
         }
@@ -1254,6 +1271,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
+    /// Removes every non-unique item from each container in <paramref name="boxes"/> (<c>FUN_14074a5b0</c>).
+    /// </summary>
+    static void ClearBoxes(List<StockBox> boxes)
+    {
+        foreach (var box in boxes) box.Grid.Items.RemoveAll(i => !i.Unique);
+    }
+
+    /// <summary>
     /// Places a building fill as the building filler does (<c>FUN_14095b210</c>, <b>Verified</b>, decompile): the usable containers, and only
     /// those, cleared but their unique items (<c>FUN_14074a5b0</c>); each special item into the first that takes it of a fresh shuffle of them
     /// (<c>FUN_14096ac50</c>); then the units spread over them by unit value (<see cref="HomeStock.Spread"/>, <see cref="Market.UnitValue"/>). What
@@ -1262,7 +1287,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     long? PlaceFill(World world, List<StockBox> usable, ShopFill fill, Trader terms, ulong key, int fills)
     {
-        foreach (var box in usable) box.Grid.Items.RemoveAll(i => !i.Unique);
+        ClearBoxes(usable);
 
         var rng = new RandomStream(world.Seed, Rng.Mix(key ^ SpreadSalt ^ ((ulong)fills << 40)), RngPurpose.Trade);
         foreach (var special in fill.Specials) HomeStock.PlaceShuffled(usable, special, ref rng);
@@ -1771,7 +1796,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         var squad = world.Squads.Find(world.Characters.Cold(t)!.SquadId)!;
         var m = Market(world);
         int holder = sell ? cold.Faction : squad.Faction;
-        bool buyback = IsBuyback(w, item, sell);
+        var back = BuybackPart(w, item, units, sell);
         var receipt = Receipt(world, w, m, item, units, sell, shop!.Terms, holder);
         long price = Price(world, w, m, item, units, sell, shop.Terms, holder);
 
@@ -1787,7 +1812,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             squad.Money += price;
         }
 
-        _heldDeal = world.TradeObservers.Active ? new HeldDeal(c, t, sell, item.Record, units, price, buyback) : null;
+        _heldDeal = world.TradeObservers.Active ? new HeldDeal(c, t, sell, item.Record, units, price, back) : null;
         return receipt;
     }
 
@@ -1799,14 +1824,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         if (_heldDeal is not { } d) return;
 
         _heldDeal = null;
-        ReportDeal(world, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Buyback);
+        ReportDeal(world, d.Customer, d.Trader, d.Sell, d.Record, d.Units, d.Price, d.Back);
     }
 
     /// <summary>
-    /// A held item's deal waiting for the item to land: the customer's and trader's slots, the direction, the item, the units, the price and whether
-    /// it undid an earlier trade of the window.
+    /// A held item's deal waiting for the item to land: the customer's and trader's slots, the direction, the item, the units, the price and its
+    /// buy-back share (<see cref="BuybackPart"/>).
     /// </summary>
-    readonly record struct HeldDeal(int Customer, int Trader, bool Sell, string Record, int Units, long Price, bool Buyback);
+    readonly record struct HeldDeal(int Customer, int Trader, bool Sell, string Record, int Units, long Price, (int Units, long Price) Back);
 
     #endregion
 
@@ -1844,12 +1869,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return;
         }
 
-        bool buyback = IsBuyback(w, item, false);
+        var back = BuybackPart(w, item, units, false);
         var receipt = Receipt(world, w, m, item, units, false, shop.Terms, squad.Faction);
-        var bought = item.WithQuantity(units);
-        bought.Buyback = receipt;
         long price = Price(world, w, m, item, units, false, shop.Terms, squad.Faction);
-        int placed = PutBought(buy, shop.Window, item, bought, units, receipt, cold);
+        var stock = shop.Window;
+        int placed = PutInOrder(item, units, back.Units, receipt, (bought, n) => PutBought(buy, stock, item, bought, n, receipt, cold));
 
         if (placed == 0)
         {
@@ -1857,12 +1881,17 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             return;
         }
 
-        if (placed < units) price = Price(world, w, m, item, placed, false, shop.Terms, squad.Faction);
+        if (placed < units)
+        {
+            price = Price(world, w, m, item, placed, false, shop.Terms, squad.Faction);
+            back = BuybackPart(w, item, placed, false);
+        }
+
         if (item.Contents is null) Take(shop.Window, item, placed);
 
         PurseOf(world, w, cold).Money -= price;
         squad.Money += price;
-        ReportDeal(world, c, t, false, item.Record, placed, price, buyback);
+        ReportDeal(world, c, t, false, item.Record, placed, price, back);
     }
 
     /// <summary>
@@ -1974,16 +2003,14 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
         if (Smuggling(world, w, c, item, shop.Terms)) return;
 
-        bool buyback = IsBuyback(w, item, true);
+        var back = BuybackPart(w, item, units, true);
         var receipt = Receipt(world, w, m, item, units, true, shop.Terms, cold.Faction);
-        var sold = item.WithQuantity(units);
-        sold.Buyback = receipt;
         long price = Price(world, w, m, item, units, true, shop.Terms, cold.Faction);
         bool equipped = InventoryCommands.IsEquipmentSection(item.Section);
+        var window = shop.Window;
         int placed = item.Contents is not null
-            ? TransferContainer(cold.Inventory!, sell.Item, shop.Window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null,
-                grow: true)
-            : sell.X is { } sx ? PlaceAt(shop.Window, sold, units, "main", sx, sell.Y, grow: true) : PlaceStock(shop.Window, sold, units);
+            ? TransferContainer(cold.Inventory!, sell.Item, window, sell.X is not null ? "main" : null, sell.X ?? 0, sell.Y, false, null, grow: true)
+            : PutInOrder(item, units, back.Units, receipt, (sold, n) => PutSold(sell, window, sold, n));
 
         if (placed == 0)
         {
@@ -1992,27 +2019,68 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         }
 
         if (item.Contents is not null) item.Buyback = receipt;
-        if (placed < units) price = Price(world, w, m, item, placed, true, shop.Terms, cold.Faction);
+        if (placed < units)
+        {
+            price = Price(world, w, m, item, placed, true, shop.Terms, cold.Faction);
+            back = BuybackPart(w, item, placed, true);
+        }
+
         if (item.Contents is null) Take(cold.Inventory!, item, placed);
         if (equipped) _assembly.RefreshEquipment(cold);
 
         squad.Money -= price;
         PurseOf(world, w, cold).Money += price;
-        ReportDeal(world, c, t, true, item.Record, placed, price, buyback);
+        ReportDeal(world, c, t, true, item.Record, placed, price, back);
+    }
+
+    /// <summary>
+    /// Puts the sold units into the trader window: at the cell dropped on, else wherever they fit, growing the grid when full; the units placed.
+    /// </summary>
+    static int PutSold(SellItem sell, Inventory window, ItemInstance sold, int units) =>
+        sell.X is { } x ? PlaceAt(window, sold, units, "main", x, sell.Y, grow: true) : PlaceStock(window, sold, units);
+
+    /// <summary>
+    /// Puts a deal's <paramref name="units"/> of <paramref name="item"/> through <paramref name="put"/> (a copy of the units and their count; the
+    /// units placed): its <paramref name="back"/> buy-back units first, without a receipt, then the rest with the deal's
+    /// <paramref name="receipt"/>. So units that land are the ones priced and taken off the source, which go receipt first
+    /// (<see cref="BuybackPart"/>), even when only some fit.
+    /// </summary>
+    static int PutInOrder(ItemInstance item, int units, int back, TradeReceipt? receipt, Func<ItemInstance, int, int> put)
+    {
+        if (back == 0 || back == units) return put(Units(item, units, receipt), units);
+
+        int placed = put(Units(item, back, null), back);
+        if (placed < back) return placed;
+
+        return placed + put(Units(item, units - back, receipt), units - back);
+    }
+
+    /// <summary>
+    /// A copy of <paramref name="units"/> units of the item carrying <paramref name="receipt"/>.
+    /// </summary>
+    static ItemInstance Units(ItemInstance item, int units, TradeReceipt? receipt)
+    {
+        var copy = item.WithQuantity(units);
+        copy.Buyback = receipt;
+        return copy;
     }
 
     /// <summary>
     /// Tells the trade observers of a deal of the window (<see cref="ITradeObserver"/>) between the customer <paramref name="c"/> and the trader
-    /// <paramref name="t"/>, once its money and goods moved; the window's stock is the trader's shop, so no site.
+    /// <paramref name="t"/>, once its money and goods moved; the window's stock is the trader's shop, so no site. A deal that undid part of an
+    /// earlier one (<paramref name="back"/>: its buy-back units and their coins, <see cref="BuybackPart"/>) is told as two sales, the buy-back and
+    /// the rest.
     /// </summary>
-    static void ReportDeal(World world, int c, int t, bool sell, string record, int units, long price, bool buyback)
+    static void ReportDeal(World world, int c, int t, bool sell, string record, int units, long price, (int Units, long Price) back)
     {
         if (!world.TradeObservers.Active) return;
 
         var customer = TradeObservers.Party(world, c);
         var trader = TradeObservers.Party(world, t);
         var kind = sell ? TradeSaleKind.WindowSell : TradeSaleKind.WindowBuy;
-        TradeObservers.Report(world, kind, record, units, price, sell ? trader : customer, sell ? customer : trader, buyback: buyback);
+        var (buyer, seller) = sell ? (trader, customer) : (customer, trader);
+        if (back.Units > 0) TradeObservers.Report(world, kind, record, back.Units, back.Price, buyer, seller, buyback: true);
+        if (units > back.Units) TradeObservers.Report(world, kind, record, units - back.Units, price - back.Price, buyer, seller, buyback: false);
     }
 
     #endregion
@@ -2153,15 +2221,39 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     bool IsBuyback(TradeWindow w, ItemInstance item, bool sell) => item.Buyback is { } r && ReferenceEquals(r.Session, w.Session) && r.Sell == sell;
 
     /// <summary>
-    /// The price of <paramref name="units"/> units: a buy-back's coins, else the market's stack price as the price filters leave it
-    /// (<see cref="ITradePriceFilter"/>).
+    /// How many of the item's units trade back at their receipt's coins (<see cref="IsBuyback"/>): a stack's receipt covers only the units the open
+    /// trade moved (<see cref="TradeReceipt"/>).
+    /// </summary>
+    int BuybackUnits(TradeWindow w, ItemInstance item, bool sell) =>
+        IsBuyback(w, item, sell) ? Math.Min(item.Buyback!.Units, item.Quantity) : 0;
+
+    /// <summary>
+    /// The buy-back share of a deal of the item's first <paramref name="units"/> units (units leave a stack receipt first): its units and their
+    /// receipt's coins.
+    /// </summary>
+    (int Units, long Price) BuybackPart(TradeWindow w, ItemInstance item, int units, bool sell)
+    {
+        int back = Math.Min(units, BuybackUnits(w, item, sell));
+        return (back, back > 0 ? item.Buyback!.Price(back) : 0);
+    }
+
+    /// <summary>
+    /// The price of <paramref name="units"/> units: the buy-back units' coins (<see cref="BuybackPart"/>), the rest at the market
+    /// (<see cref="MarketPrice"/>).
     /// </summary>
     long Price(World world, TradeWindow w, Market market, ItemInstance item, int units, bool sell, Trader terms, int holder)
     {
-        if (IsBuyback(w, item, sell)) return item.Buyback!.Price(units);
+        var back = BuybackPart(w, item, units, sell);
+        if (back.Units == units) return back.Price;
 
-        return Filtered(world, w, item, units, sell, market.StackPrice(item.WithQuantity(units), sell, terms, holder));
+        return back.Price + MarketPrice(world, w, market, item, units - back.Units, sell, terms, holder);
     }
+
+    /// <summary>
+    /// The market's stack price of <paramref name="units"/> units as the price filters leave it (<see cref="ITradePriceFilter"/>).
+    /// </summary>
+    long MarketPrice(World world, TradeWindow w, Market market, ItemInstance item, int units, bool sell, Trader terms, int holder) =>
+        Filtered(world, w, item, units, sell, market.StackPrice(item.WithQuantity(units), sell, terms, holder));
 
     /// <summary>
     /// <paramref name="price"/> for <paramref name="units"/> units of <paramref name="item"/> after the price filters, as the open window's
@@ -2177,18 +2269,20 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     }
 
     /// <summary>
-    /// The receipt of the units' coins, each unit's share of the stack price; null for a buy-back.
+    /// The receipt of the units the deal pays the market for (those past its buy-back units, <see cref="BuybackPart"/>), each unit's share of their
+    /// stack price; null when every unit is a buy-back.
     /// </summary>
     TradeReceipt? Receipt(World world, TradeWindow w, Market market, ItemInstance item, int units, bool sell, Trader terms, int holder)
     {
-        if (IsBuyback(w, item, sell)) return null;
+        int fresh = units - BuybackPart(w, item, units, sell).Units;
+        if (fresh <= 0) return null;
 
-        var coins = new long[units];
+        var coins = new long[fresh];
         long previous = 0;
 
-        for (int n = 1; n <= units; n++)
+        for (int n = 1; n <= fresh; n++)
         {
-            long total = Price(world, w, market, item, n, sell, terms, holder);
+            long total = MarketPrice(world, w, market, item, n, sell, terms, holder);
             coins[n - 1] = total - previous;
             previous = total;
         }
@@ -2284,6 +2378,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 ModTag = item.ModTag,
                 Tags = item.Tags,
                 Buyback = buyback,
+                BuybackUnits = BuybackUnits(w, item, sell),
                 Container = item.Contents is not null,
                 BagItems = item.Contents?.Items.Count ?? -1,
                 Material = item.MaterialId,
@@ -2299,6 +2394,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
                 Level = item.Level,
                 Charges = item.Charges,
                 MaxCharges = item.MaxCharges,
+                Lock = ItemLockView.Of(item),
                 StolenFrom = stolen ? item.StolenFrom : -1,
                 StolenOwner = stolen ? world.ShownOwnerNameOf(item.Owner, ShownPlace.Tooltip) : null,
                 Unique = item.Unique,

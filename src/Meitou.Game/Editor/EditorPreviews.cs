@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Meitou.Data.Characters;
+using Meitou.Game.Rendering.Characters;
 using Meitou.Simulation;
 using Meitou.Simulation.Editing;
 
@@ -151,11 +152,10 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
             {
                 if (!draft.Race.GetBool("single gender")) next.Add(draft.SwitchedLook(draft.Race, !draft.Female, s.Seed));
                 var groups = panel.EditorRaces(data.Db);
-                int g = CharacterEditorPanel.IndexOf(groups, draft.Race);
+                var (g, r) = CharacterEditorPanel.RaceSlotOf(s, groups, draft.Race);
                 if (g >= 0)
                 {
                     var races = groups[g].Races;
-                    int r = races.ToList().FindIndex(x => x.StringId == draft.Race.StringId);
                     var neighbours = new[] { races[(r + 1) % races.Count], races[(r + races.Count - 1) % races.Count],
                         groups[(g + 1) % groups.Count].Races[0], groups[(g + groups.Count - 1) % groups.Count].Races[0] };
                     foreach (var race in neighbours.DistinctBy(x => x.StringId).Where(x => x.StringId != draft.Race.StringId))
@@ -194,5 +194,181 @@ sealed class EditorPreviews(CharacterEditorPanel panel)
     /// <summary>
     /// Forgets every preview (the editor opens or closes, or the game leaves the world).
     /// </summary>
-    internal void Clear() => _previews.Clear();
+    internal void Clear()
+    {
+        _previews.Clear();
+        ClearGridPreviews();
+    }
+
+    #region Grid picker portraits
+
+    /// <summary>
+    /// Draw key bit marking Character Editor Grid Picker preview instances (distinct from live characters and <c>RecordPortraitLooks</c>).
+    /// </summary>
+    const long GridKeyBit = 1L << 51;
+
+    /// <summary>
+    /// Maximum portrait atlas cells reserved for Grid Picker previews (atlas cells <c>32..63</c>).
+    /// </summary>
+    const int GridCellStart = CharacterRenderer.LivePortraitCells;
+    const int GridCellCount = CharacterRenderer.PortraitColumns * CharacterRenderer.PortraitRows - GridCellStart;
+
+    /// <summary>
+    /// Vertical camera target offset (model units) for beard picker portraits so the jaw and full beard sit comfortably in frame.
+    /// </summary>
+    const float BeardPortraitVerticalOffset = -0.65f;
+
+    /// <summary>
+    /// One visible Grid Picker portrait preview scheduled for <see cref="CharacterRenderer"/> this frame.
+    /// </summary>
+    internal readonly record struct GridPreviewSlot(long Key, int Cell, CharacterAppearance Look, uint Serial, float VerticalOffset = 0f);
+
+    /// <summary>
+    /// Cached look and atlas cell assignment for one Grid Picker option.
+    /// </summary>
+    sealed record GridCacheEntry(long Key, int Cell, uint Serial, CharacterAppearance Look, long LastUsedFrame);
+
+    /// <summary>
+    /// Visible Grid Picker portrait previews requested during the latest UI draw frame.
+    /// </summary>
+    internal List<GridPreviewSlot> GridPreviewSlots { get; } = [];
+
+    /// <summary>
+    /// Cached Grid Picker looks keyed by <c>(RaceId, Female, KindTag, OptionIndex, HairColourHash)</c> where <c>KindTag &lt; 0</c> marks race/subrace
+    /// previews.
+    /// </summary>
+    readonly Dictionary<(string Race, bool Female, int KindTag, int Index, int ColourHash), GridCacheEntry> _gridCache = [];
+
+    /// <summary>
+    /// Monotonic frame counter used for LRU eviction across the 32 atlas cells.
+    /// </summary>
+    long _gridFrame;
+
+    /// <summary>
+    /// Next sequential draw key id for new Grid Picker preview instances.
+    /// </summary>
+    uint _gridKeySeq = 1;
+
+    /// <summary>
+    /// Begins a new UI frame of Grid Picker preview requests.
+    /// </summary>
+    internal void BeginGridPreviewFrame()
+    {
+        GridPreviewSlots.Clear();
+        _gridFrame++;
+    }
+
+    /// <summary>
+    /// Clears all cached Grid Picker portrait previews.
+    /// </summary>
+    internal void ClearGridPreviews()
+    {
+        GridPreviewSlots.Clear();
+        _gridCache.Clear();
+    }
+
+    /// <summary>
+    /// Requests a live 3D portrait atlas cell for option <paramref name="optionIndex"/> of <paramref name="kind"/> on <paramref name="draft"/>;
+    /// returns the assigned atlas cell (<c>&gt;= 32</c>) once its meshes are ready, or <c>-1</c> while warming.
+    /// </summary>
+    internal int RequestGridPreview(CharacterId id, CharacterDraft draft, EditorControlKind kind, int optionIndex, CharacterAppearance? own)
+    {
+        if (own?.Loadout is not { } loadout || PreviewSource is null || panel.EditorData is not { } data) return -1;
+
+        int colourHash = HashCode.Combine(
+            (int)MathF.Round(draft.Record.Floats.GetValueOrDefault("Hair Colour")),
+            (int)MathF.Round(draft.Record.Floats.GetValueOrDefault("Hair Saturation")),
+            (int)MathF.Round(draft.Record.Floats.GetValueOrDefault("Hair Brightness")));
+        var cacheKey = (draft.Race.StringId, draft.Female, (int)kind, optionIndex, colourHash);
+
+        if (!_gridCache.TryGetValue(cacheKey, out var entry))
+        {
+            var optRecord = draft.WithOption(kind, optionIndex);
+            if (Simulation.Saving.SavedKit.Wear(loadout, optRecord, data.Db) is not { } worn) return -1;
+            worn.Clothing.Clear();
+            worn.Backpack = null;
+            if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is not { } look) return -1;
+
+            int cell = AllocateGridCell();
+            long drawKey = GridKeyBit | _gridKeySeq++;
+            entry = new GridCacheEntry(drawKey, cell, Serial: 0u, look, _gridFrame);
+            _gridCache[cacheKey] = entry;
+            PreviewWarm?.Invoke(look, true);
+        }
+        else
+        {
+            entry = entry with { LastUsedFrame = _gridFrame };
+            _gridCache[cacheKey] = entry;
+        }
+
+        float verticalOffset = kind == EditorControlKind.Beard ? BeardPortraitVerticalOffset : 0f;
+        GridPreviewSlots.Add(new GridPreviewSlot(entry.Key, entry.Cell, entry.Look, entry.Serial, verticalOffset));
+        return (PreviewReady?.Invoke(entry.Look) ?? true) ? entry.Cell : -1;
+    }
+
+    /// <summary>
+    /// Requests a live 3D portrait atlas cell for <paramref name="race"/> in the Race or Subrace Grid Picker; returns the assigned atlas cell
+    /// (<c>&gt;= 32</c>) once its meshes are ready, or <c>-1</c> while warming.
+    /// </summary>
+    internal int RequestRaceGridPreview(CharacterDraft draft, Data.GameRecord race, CharacterAppearance? own)
+    {
+        if (own?.Loadout is not { } loadout || PreviewSource is null || panel.EditorData is not { } data) return -1;
+
+        bool female = draft.Female && !race.GetBool("single gender");
+        var cacheKey = (race.StringId, female, -1, 0, 0);
+
+        if (!_gridCache.TryGetValue(cacheKey, out var entry))
+        {
+            var switched = draft.SwitchedLook(race, female, seed: 0);
+            if (Simulation.Saving.SavedKit.Wear(loadout, switched, data.Db) is not { } worn) return -1;
+            worn.Clothing.Clear();
+            worn.Backpack = null;
+            if (PreviewSource(own.Character?.StringId ?? "", worn, own.Shaved) is not { } look) return -1;
+
+            int cell = AllocateGridCell();
+            long drawKey = GridKeyBit | _gridKeySeq++;
+            entry = new GridCacheEntry(drawKey, cell, Serial: 0u, look, _gridFrame);
+            _gridCache[cacheKey] = entry;
+            PreviewWarm?.Invoke(look, true);
+        }
+        else
+        {
+            entry = entry with { LastUsedFrame = _gridFrame };
+            _gridCache[cacheKey] = entry;
+        }
+
+        GridPreviewSlots.Add(new GridPreviewSlot(entry.Key, entry.Cell, entry.Look, entry.Serial));
+        return (PreviewReady?.Invoke(entry.Look) ?? true) ? entry.Cell : -1;
+    }
+
+    /// <summary>
+    /// Allocates a free portrait atlas cell in <c>[GridCellStart .. GridCellStart + GridCellCount)</c>, evicting the least-recently-used entry
+    /// when all 32 cells are occupied.
+    /// </summary>
+    int AllocateGridCell()
+    {
+        var used = new HashSet<int>();
+        foreach (var e in _gridCache.Values) used.Add(e.Cell);
+        for (int c = GridCellStart; c < GridCellStart + GridCellCount; c++)
+            if (!used.Contains(c)) return c;
+
+        // Evict least-recently-used entry.
+        (string, bool, int, int, int)? oldestKey = null;
+        long oldestFrame = long.MaxValue;
+        int reclaimedCell = GridCellStart;
+        foreach (var (k, v) in _gridCache)
+        {
+            if (v.LastUsedFrame < oldestFrame)
+            {
+                oldestFrame = v.LastUsedFrame;
+                oldestKey = k;
+                reclaimedCell = v.Cell;
+            }
+        }
+
+        if (oldestKey is { } doomed) _gridCache.Remove(doomed);
+        return reclaimedCell;
+    }
+
+    #endregion
 }

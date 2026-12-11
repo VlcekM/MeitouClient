@@ -129,6 +129,16 @@ public sealed class KidnapSystem : ITickSystem, IStateHashed, IDutyGoalOwner
     }
 
     /// <summary>
+    /// Whether a free cage <paramref name="carrier"/> may use is among the candidates of its town at <paramref name="at"/>, skipping cages already
+    /// claimed by a squadmate's cage errand or an arrest (<see cref="TownDutySystem.Cage"/>, matching <c>FUN_1408d0d30</c>; falls back to
+    /// <see cref="HasCage(World, Vector3, CharacterCold)"/> when the world has no <see cref="TownDutySystem"/>).
+    /// </summary>
+    internal bool HasCage(World world, int slot, Vector3 at, CharacterCold carrier) =>
+        world.SystemOf<TownDutySystem>() is { } duties
+            ? duties.Cage(world, slot, carrier, at) is not null
+            : HasCage(world, at, carrier);
+
+    /// <summary>
     /// Whether a free cage <paramref name="carrier"/> may use is among the candidates of its town at <paramref name="at"/>
     /// (<see cref="FixtureRegistry.CageCandidates"/>: the town it stands in, else its faction's nearest, plus its home's;
     /// <see cref="FixtureRegistry.FindCage"/>: the original's weights, its own faction's x100, any other faction's only when

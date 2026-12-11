@@ -345,6 +345,13 @@ sealed class UserConfig
     public string HudBarStyle { get; set; } = "cage";
 
     /// <summary>
+    /// Medical bar colours in the native Meitou HUD's inspector: <c>paper</c> (the game's paper bar textures, default) or <c>colour</c> (flat
+    /// green, blue and amber fills).
+    /// </summary>
+    [BenchmarkNeutral]
+    public string HudBarColours { get; set; } = "paper";
+
+    /// <summary>
     /// Rust grain blend opacity on Meitou HUD plates (<c>0.25..0.90</c>, default <c>0.65</c>).
     /// </summary>
     [BenchmarkNeutral]
@@ -355,6 +362,18 @@ sealed class UserConfig
     /// </summary>
     [BenchmarkNeutral]
     public float HudPlateOpacity { get; set; } = 1.00f;
+
+    /// <summary>
+    /// Whether inventory and container slot tiles in the Meitou UI use the darker recessed look instead of vanilla slot tiles (default false).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudDarkInventorySlots { get; set; }
+
+    /// <summary>
+    /// Whether inventory and container items display quality-colored borders with a subtle inward fade (default false).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HudItemQualityBorders { get; set; }
 
     /// <summary>
     /// Squad bar background style: <c>frameless</c> (default) or <c>solid</c>.
@@ -926,6 +945,12 @@ sealed class UserConfig
     /// docs/optional-fixes.md "Slave hunger flickers at the floor").
     /// </summary>
     public bool FixHungerFloor { get; set; } = true;
+    /// <summary>
+    /// A building shop's restock clears non-unique items from every stock container in the shop, not only the ones that can hold its vendor lists
+    /// (Fixes settings, <see cref="Simulation.World.ShopRestockClearFix"/>; off: containers the lists never fill keep items sold into them, as in
+    /// the game; docs/optional-fixes.md "Sold items survive a shop restock").
+    /// </summary>
+    public bool FixShopRestockClear { get; set; } = true;
     /// <summary>
     /// A shopkeeper at its counter is talked to from the counter's front (Gameplay settings, Meitou; off: the game's talk reach, so the customer
     /// walks round behind the counter; <c>World.CounterTalk</c>).

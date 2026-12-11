@@ -453,7 +453,7 @@ public sealed class ItemFactory(GameDatabase db, GameConstants constants, Func<M
     /// an ITEM with slot 7 (none) or another slot has no section (in the base data only the two lanterns, slot 14, have one). A slot a mod claimed
     /// (<see cref="ModSlots"/>) goes to the mod's section, for either type.
     /// </summary>
-    static string SectionOf(GameRecord worn) => (Data.Characters.AttachSlot)worn.GetInt("slot") switch
+    internal static string SectionOf(GameRecord worn) => (Data.Characters.AttachSlot)worn.GetInt("slot") switch
     {
         Data.Characters.AttachSlot.Shirt => "shirt",
         Data.Characters.AttachSlot.Hat => "head",

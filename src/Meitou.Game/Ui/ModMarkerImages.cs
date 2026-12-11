@@ -39,7 +39,7 @@ sealed class ModMarkerImages(PlayerInterface player)
         if (known && last.Problem is { } refused && Stopwatch.GetElapsedTime(last.At, now) < RecheckAfter) return refused;
 
         // A file the painter could not decode is refused for a while: its texture is then forgotten (EndFrame), which would decode it again.
-        string? problem = player.UiPainter?.IconFailed(path) == true ? "the file could not be read as an image"
+        string? problem = player.UiTextures?.IconFailed(path) == true ? "the file could not be read as an image"
             : known && last.Problem is null ? null
             : MarkerImageFile.Problem(path);
         bool stillFine = known && problem is null && last.Problem is null;
@@ -54,10 +54,10 @@ sealed class ModMarkerImages(PlayerInterface player)
     /// </summary>
     internal void EndFrame()
     {
-        if (player.UiPainter is { } painter)
+        if (player.UiTextures is { } textures)
         {
             foreach (string path in _shownBefore)
-                if (!_shown.Contains(path)) painter.ForgetIcon(path);
+                if (!_shown.Contains(path)) textures.ForgetIcon(path);
         }
 
         (_shownBefore, _shown) = (_shown, _shownBefore);

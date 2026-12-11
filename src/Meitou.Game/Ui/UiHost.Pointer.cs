@@ -91,6 +91,12 @@ public sealed partial class UiHost
     public bool HasOverlayNodes => _last.Nodes.Count > 0;
 
     /// <summary>
+    /// Whether any extension contributes to a slot (<see cref="UiRegistration.Contribute"/>). Not <see cref="HasOverlayNodes"/>: a mod's window
+    /// hidden in the last arrangement is still a contribution.
+    /// </summary>
+    public bool HasContributions => _contributions.Count > 0;
+
+    /// <summary>
     /// A part of a scroll view's bar, or none for a node's own control.
     /// </summary>
     enum ScrollPart

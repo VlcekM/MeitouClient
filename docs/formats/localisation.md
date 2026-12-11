@@ -51,8 +51,9 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   (Meitou-only), returns unchanged, so lookups are exact and English stays English.
 - **Record names**: a translation changes `GameRecord.Name`; logic that matched English names uses `GameRecord.BaseName` (the name before
   translation): GLOBAL CONSTANTS, the money item, "Nameless", the blank squad, default empire, faction/start/appearance/vendor-list/AI-package finds,
-  title scenes and animation clips.
-  Translation records that match nothing are dropped after loading.
+  title scenes, animation clips, and a level building state's `name` that is its record's ([name bar](../game/ui-screens.md)).
+  A later data file's rename (a mod after the core translation) makes its name the `BaseName` again, as in English play, until a later
+  translation renames it. Translation records that match nothing are dropped after loading.
 - **UI strings**: strings that exist as msgids in `main.pot` go through the catalog at central sinks: UI bindings (`UiBindings.Coded`, captions and
   combo items), HUD `AddLines`, context-menu verbs, `Notice`, `Confirm`/`UpperTr`, `PlaceTooltip` (keys and values; bracketed headings by their
   inside), stat help (`StatHelpCatalog`), the loading tip, the day text, and the interpolated simulation messages (relations, bounties, research,

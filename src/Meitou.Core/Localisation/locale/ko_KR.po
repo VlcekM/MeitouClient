@@ -1725,8 +1725,29 @@ msgstr "{1} 설치"
 msgid "Installed"
 msgstr "설치됨"
 
-msgid "Installed · Play"
-msgstr "설치됨 · 플레이"
+msgid "Installed - Play"
+msgstr "설치됨 - 플레이"
+
+msgid "Nightly"
+msgstr "나이틀리"
+
+msgid "Stable"
+msgstr "안정판"
+
+msgid "Latest nightly"
+msgstr "최신 나이틀리"
+
+msgid "Latest stable"
+msgstr "최신 안정판"
+
+msgid "No stable release yet."
+msgstr "아직 안정판 릴리스가 없습니다."
+
+msgid "No nightly build yet."
+msgstr "아직 나이틀리 빌드가 없습니다."
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "플레이 옆의 나이틀리 빌드를 체크하면 나이틀리 빌드가 목록에 표시됩니다."
 
 msgid "Installing"
 msgstr "설치 중"
@@ -5427,6 +5448,7 @@ msgstr "벤치마크가 중단되었습니다."
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "로드되지 않은 모드가 자체 분대 AI 옵션을 준 분대 {1}개가 다시 당신의 옵션을 따릅니다."
+
 msgid "Unavailable menu rows"
 msgstr "사용할 수 없는 메뉴 항목"
 
@@ -5838,6 +5860,7 @@ msgstr "모니터 {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "게임이 시작되고 전체 화면이 되는 모니터입니다. 자동: 창이 있는 모니터(Wayland에서는 첫 번째 모니터)."
+
 msgid "Put priority:"
 msgstr "넣기 우선순위:"
 
@@ -5868,6 +5891,14 @@ msgstr "선호"
 #. machine-translated
 msgid "Important"
 msgstr "중요"
+
+#. machine-translated
+msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
+msgstr "건물에 직접 이름을 붙입니다. 패널, 인벤토리, 그 건물을 쓰는 작업에 표시됩니다."
+
+#. machine-translated
+msgid "Leave it empty for the building's own name."
+msgstr "비워 두면 건물의 원래 이름을 씁니다."
 
 msgid "Take off Shackles"
 msgstr "족쇄 벗기기"
@@ -7552,3 +7583,372 @@ msgstr "이 서버에는 관리자 비밀번호가 없습니다. 아무도 로�
 
 msgid "Too many wrong passwords: try again in a few minutes."
 msgstr "잘못된 비밀번호가 너무 많습니다. 몇 분 후에 다시 시도하세요."
+
+msgid "Shop restock clears all containers"
+msgstr "상점 재입고 시 모든 보관함 비우기"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "상점이 재입고할 때 상점의 판매 목록으로 채워지지 않는 무기 보관함 등의 보관함을 포함해 상점의 모든 재고 보관함에서 고유 아이템을 제외한 아이템을 비웁니다. 원작에서는 이러한 보관함을 건너뛰어 판매한 아이템이 영구히 남습니다."
+
+msgid "---Active Contracts---"
+msgstr "---활성 계약---"
+
+msgid "Ally"
+msgstr "동맹"
+
+msgid "Available"
+msgstr "연구 가능"
+
+msgid "Bench L{1,num}"
+msgstr "연구대 L{1,num}"
+
+msgid "Blocked"
+msgstr "조건 부족"
+
+msgid "Blueprint"
+msgstr "설계도"
+
+msgid "Cancel research"
+msgstr "연구 취소"
+
+msgid "Completed"
+msgstr "완료"
+
+msgid "Cost"
+msgstr "비용"
+
+msgid "Crafting"
+msgstr "제작"
+
+msgid "Description"
+msgstr "설명"
+
+msgid "Done"
+msgstr "완료"
+
+msgid "Drag here to dismiss"
+msgstr "여기로 끌어 해고"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "초상화를 부대 간 드래그 | Shift로 교체 | 헤더 드래그로 순서 변경"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "드래그로 이동 | 휠로 확대/축소 | 우클릭으로 이동 명령"
+
+msgid "Drop characters here"
+msgstr "여기에 캐릭터를 놓으세요"
+
+msgid "Enemy"
+msgstr "적대"
+
+msgid "Fit"
+msgstr "맞춤"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "위의 AI 옵션에 커서를 올리면 설명이 표시됩니다."
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "항목이나 대기열에 커서를 올리면 세부 정보가 표시됩니다"
+
+msgid "Information"
+msgstr "정보"
+
+msgid "Items"
+msgstr "항목"
+
+msgid "Jump to prerequisite"
+msgstr "선행 연구로 이동"
+
+msgid "Neutral"
+msgstr "중립"
+
+msgid "No crafting stations"
+msgstr "제작대가 없습니다"
+
+msgid "No dialogue recorded yet"
+msgstr "기록된 대화가 없습니다"
+
+msgid "No factions met yet"
+msgstr "만난 세력이 없습니다"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "제작할 수 있는 아이템이 없습니다. 설계도를 구매하거나 새 항목을 연구하세요"
+
+msgid "No research available"
+msgstr "가능한 연구가 없습니다"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "예약된 연구가 없습니다. 연구 가능한 양피지 노드를 더블클릭하거나 연구 예약을 누르세요."
+
+msgid "Queue"
+msgstr "대기열"
+
+msgid "Queue ({1,num})"
+msgstr "대기열 ({1,num})"
+
+msgid "Queued"
+msgstr "대기 중"
+
+msgid "Queue empty"
+msgstr "대기열 비어 있음"
+
+msgid "Queue research"
+msgstr "연구 예약"
+
+msgid "Relations"
+msgstr "관계"
+
+msgid "Repeat Queue"
+msgstr "대기열 반복"
+
+msgid "Requires blueprint"
+msgstr "설계도 필요"
+
+msgid "Select a crafting station"
+msgstr "제작대 선택"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "제작대를 선택하여 레시피를 확인하세요"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "노드를 선택하여 세부 정보를 확인하세요"
+
+msgid "Stations"
+msgstr "제작대"
+
+msgid "Status:"
+msgstr "상태:"
+
+msgid "Tier {1,num}"
+msgstr "단계 {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "단계 {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "잠금 해제"
+
+msgid "Search character or squad..."
+msgstr "캐릭터 또는 분대 검색..."
+
+msgid "No matches"
+msgstr "일치 항목 없음"
+
+msgid "1 match"
+msgstr "1개 일치"
+
+msgid "{1,num} matches"
+msgstr "{1,num}개 일치"
+
+msgid "No matching characters"
+msgstr "일치하는 캐릭터가 없습니다"
+
+msgid "Injured"
+msgstr "부상"
+
+msgid "Healthy"
+msgstr "건강"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "분대 간 초상화 드래그 | Shift+드롭으로 교체 | 더블 클릭으로 포커스"
+
+msgid "Tree view"
+msgstr "트리 보기"
+
+msgid "Thumbnails"
+msgstr "썸네일"
+
+msgid "Tech levels"
+msgstr "기술 레벨"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Shift를 누른 채 클릭하면 열린 상태 유지"
+
+msgid "Dark inventory slots"
+msgstr "어두운 인벤토리 슬롯"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "인벤토리 및 보관함 창에서 더 어두운 음각 슬롯 타일을 사용합니다."
+
+msgid "Item quality borders"
+msgstr "아이템 품질 테두리"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "무기와 방어구 품질에 따라 아이템 테두리와 안쪽에 은은한 색상을 표시합니다."
+
+msgid "Custom start"
+msgstr "사용자 지정 시작"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "분대, 자금, 마을, 장비를 직접 선택"
+
+msgid "Start setup"
+msgstr "시작 설정"
+
+msgid "World settings"
+msgstr "월드 설정"
+
+msgid "Start town"
+msgstr "시작 마을"
+
+msgid "Random friendly town"
+msgstr "무작위 우호 마을"
+
+msgid "As rolled"
+msgstr "무작위 그대로"
+
+msgid "Search..."
+msgstr "검색..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "모든 캐릭터가 해당 슬롯에 무작위로 정해진 장비 대신 선택한 장비를 착용합니다."
+
+msgid "Move selected:"
+msgstr "선택 항목 이동:"
+
+msgid "Move up 10 positions"
+msgstr "위로 10칸 이동"
+
+msgid "Move up 1 position"
+msgstr "위로 1칸 이동"
+
+msgid "Move down 1 position"
+msgstr "아래로 1칸 이동"
+
+msgid "Move down 10 positions"
+msgstr "아래로 10칸 이동"
+
+msgid "Meitou version"
+msgstr "Meitou 버전"
+
+msgid "Squad size"
+msgstr "분대 인원"
+
+msgid "Cats"
+msgstr "캣"
+
+msgid "Play time"
+msgstr "플레이 시간"
+
+msgid "{1} h {2} m"
+msgstr "{1}시간 {2}분"
+
+msgid "{1}x"
+msgstr "{1}배속"
+
+msgid "Bar colours: Paper"
+msgstr "바 색상: 종이"
+
+msgid "Bar colours: Colour"
+msgstr "바 색상: 컬러"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "왼쪽 인스펙터의 체력 바: 게임의 종이 바 또는 단색(생체는 초록, 로봇 팔다리는 파랑, 배고픔은 호박색)."
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "{1} 미만에서 기절, {2}에서 사망."
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "급소. 0 미만에서 공격받으면 기절, {1} 미만이면 일어나지 못함, {2}에서 사망."
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "손상되거나 잃으면 일부 행동을 할 수 없을 수 있습니다."
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "손상되면 달리기가 느려지거나 서 있지 못할 수 있습니다."
+
+msgid "Robot limb."
+msgstr "로봇 팔다리."
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "치명적이지 않습니다. {1} 미만에서 절단될 수 있습니다."
+
+msgid "Not fatal."
+msgstr "치명적이지 않습니다."
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "{1} 미만에서 능력치 감소, {2} 미만에서 기절, 0에서 굶어 죽음."
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "{1} 미만에서 능력치 감소, 0에서 굶어 죽음."
+
+msgid "Remove mod"
+msgstr "모드 제거"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "이 모드를 제거할까요?"
+
+msgid "Remove {1} mods?"
+msgstr "모드 {1}개를 제거할까요?"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou가 Steam에 창작마당 모드의 구독 취소를 요청하고, 그다음 Steam이 파일을 삭제합니다."
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "로컬 모드는 Kenshi의 모드 폴더에서 삭제됩니다."
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Steam에 구독 취소를 요청하는 중..."
+
+msgid "Removed {1}."
+msgstr "{1}을(를) 제거했습니다."
+
+msgid "Removed {1} mods."
+msgstr "모드 {1}개를 제거했습니다."
+
+msgid "Could not remove"
+msgstr "제거하지 못했습니다"
+
+msgid "Wait for Steam to answer first."
+msgstr "먼저 Steam의 응답을 기다리세요."
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "여기서는 Meitou가 Steam에 구독 취소를 요청할 수 없습니다. 모드의 창작마당 페이지에서 구독을 취소하세요."
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "이 모드는 Kenshi의 모드 폴더에 없습니다."
+
+msgid "Unsubscribing could not be started."
+msgstr "구독 취소를 시작할 수 없습니다."
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "구독 취소를 시작할 수 없습니다: {1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "구독 취소가 예기치 않게 끝났습니다(종료 코드 {1})."
+
+msgid "Unable to complete action: {1}"
+msgstr "행동을 완료할 수 없습니다: {1}"
+
+msgid "The building is not finished."
+msgstr "건물이 완성되지 않았습니다."
+
+msgid "It is too far away."
+msgstr "너무 멉니다."
+
+msgid "No working arm."
+msgstr "쓸 수 있는 팔이 없습니다."
+
+msgid "It is broken."
+msgstr "고장 났습니다."
+
+msgid "Out of {1}."
+msgstr "{1}이(가) 떨어졌습니다."
+
+msgid "No room to carry {1}."
+msgstr "{1}을(를) 들 공간이 없습니다."
+
+msgid "Nowhere to store {1}."
+msgstr "{1}을(를) 보관할 곳이 없습니다."
+
+msgid "{1} storage is full."
+msgstr "{1} 저장고가 가득 찼습니다."
+
+msgid "Leftovers block an input."
+msgstr "남은 재료가 투입구를 막고 있습니다."
+
+msgid "There is no one to follow."
+msgstr "따라갈 대상이 없습니다."

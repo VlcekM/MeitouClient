@@ -279,14 +279,14 @@ sealed class GroundItemPicks(PlayerInterface player)
     {
         _itemLabels.Clear();
         _labelNames.Clear();
-        if (HighlightFocus is not { } focus || player.UiPainter is not { } painter || player.CharacterEditor.EditorOpen) return;
+        if (HighlightFocus is not { } focus || !player.CanMeasureUiText || player.CharacterEditor.EditorOpen) return;
 
         var near = NearLabelItems(focus);
         if (near.Count == 0) return;
 
         near.Sort((a, b) => a.Distance.CompareTo(b.Distance));
         float height = player.Height * 0.0259259f;
-        foreach (var (item, _, at) in near) PlaceLabel(painter, item, at, height);
+        foreach (var (item, _, at) in near) PlaceLabel(item, at, height);
 
         AddLabelControls(controls, near);
     }
@@ -294,12 +294,12 @@ sealed class GroundItemPicks(PlayerInterface player)
     /// <summary>
     /// Fits the label to its name and lifts it above any nearer label it would overlap.
     /// </summary>
-    void PlaceLabel(Rendering.Ui.UiPainter painter, Simulation.Items.GroundItemSnapshot item, Vector2 at, float height)
+    void PlaceLabel(Simulation.Items.GroundItemSnapshot item, Vector2 at, float height)
     {
         string label = LabelName(item);
         _labelNames.Add(label);
         float scale = player.UiScale;
-        float width = MathF.Ceiling(LabelTextWidth(painter, label)) + 20 * 50f / 72f * scale;
+        float width = MathF.Ceiling(LabelTextWidth(label)) + 20 * 50f / 72f * scale;
         var rect = new UiRect(at.X - width / 2, at.Y - 6 * scale - height, width, height);
 
         for (bool moved = true; moved;)
@@ -326,9 +326,9 @@ sealed class GroundItemPicks(PlayerInterface player)
     /// <paramref name="name"/>'s width as its label draws it: <see cref="ItemLabelFont"/> at <see cref="ItemLabelTextScale"/>, which a locale can map
     /// to a face other than the standard one (Chinese names measured in the standard face were cut to a few characters and "...", #1288).
     /// </summary>
-    float LabelTextWidth(Rendering.Ui.UiPainter painter, string name)
+    float LabelTextWidth(string name)
     {
-        var settings = (painter.Mode, player.StandardPixels, painter.FontSizeSetting);
+        var settings = (player.UiMode, player.StandardPixels, player.FontSize);
         if (_labelWidthsFor != settings || _labelWidths.Count > 256)
         {
             _labelWidths.Clear();
@@ -337,7 +337,7 @@ sealed class GroundItemPicks(PlayerInterface player)
 
         if (!_labelWidths.TryGetValue(name, out float width))
         {
-            width = painter.MeasureText(ItemLabelFont, name, player.Height, 0, player.StandardPixels, ItemLabelTextScale).Width;
+            width = player.MeasureUiText(ItemLabelFont, name, 0, player.StandardPixels, ItemLabelTextScale)!.Value.Width;
             _labelWidths[name] = width;
         }
 

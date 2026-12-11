@@ -60,9 +60,15 @@ public static class SaveModList
         r.ReadInt32(); // next id
         for (int n = ReadCount(r); n > 0; n--)
             if (ReadRecordMods(r, out var mods))
-                return mods is null ? null : [.. mods.Where(m => m != "base" && !ModList.CoreModNames.Contains(m))];
+                return mods is null ? null : [.. mods.Where(m => !IsBaseGameEntry(m))];
         return null;
     }
+
+    /// <summary>
+    /// Whether the <c>mods</c> entry <paramref name="name"/> is one of the base game's files (<c>base</c>, <see cref="ModList.CoreModNames"/>),
+    /// not a mod the player chose.
+    /// </summary>
+    public static bool IsBaseGameEntry(string name) => name == "base" || ModList.CoreModNames.Contains(name);
 
     /// <summary>
     /// Skips the file type and the header: none in type 15 (what the game writes), version and four strings in 16, a declared length in 17

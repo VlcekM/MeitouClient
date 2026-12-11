@@ -1,4 +1,7 @@
 using System.Numerics;
+using Meitou.Simulation.Ai;
+using Meitou.Simulation.Combat;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Bodies;
 
@@ -10,9 +13,10 @@ namespace Meitou.Simulation.Bodies;
 public sealed record CameraViewCommand(Vector3 Eye, Vector3 Forward, float FovY, float Aspect, float NpcRange) : SimCommand;
 
 /// <summary>
-/// The view test of the original's update flag (<c>Character +0x1a9</c>, <c>FUN_1405c9f60</c>): within the NPC range of the eye and inside the view
-/// frustum (<b>Observed</b>; the original's building and town refinements are not modelled). Read by <see cref="Bodies.MedicalTimeBudget"/> (the
-/// update flag) and the package sensing hooks (<c>AggroSystem.HookRuns</c>).
+/// The original's in-view flag (<c>Character +0x1a9</c>, set by the visibility pass <c>FUN_1405c9f60</c>): <see cref="InView"/>, the one way to
+/// read it. Read by the update budgets (<see cref="MedicalTimeBudget"/>), the off-screen step time (<c>MovementSystem.OffViewTimeFactor</c>), the
+/// top speed's medical turn, the sight pass's gates, the sight ray, the package sensing hooks (<c>AggroSystem.HookRuns</c>) and the kept and
+/// thinned platoons' unload (<c>PopulationSystem.MemberInView</c>, <c>ThinOutOfZone</c>).
 /// </summary>
 public static class MedicalClock
 {
@@ -20,6 +24,69 @@ public static class MedicalClock
     /// The size of the sphere tested against the frustum (engine choice: about a standing body).
     /// </summary>
     public const float BodyRadius = 100;
+
+    /// <summary>
+    /// The in-view flag (<c>+0x1a9</c>, <b>Verified</b> in the decompile of <c>FUN_1405c9f60</c>): the pass sets it, and only the range and camera
+    /// tests clear it, which it skips for a character <see cref="Immune"/> to off-screen mode. For the rest: on screen by <see cref="OnScreen"/>
+    /// against the host's camera (<see cref="World.View"/>), else within <see cref="MedicalTimeBudget.NpcRange"/> of
+    /// <see cref="World.ViewPosition"/>; without either, only the immune.
+    /// </summary>
+    internal static bool InView(World world, int slot, CharacterCold cold, Vector3 at) =>
+        CameraSees(world, at) == true || Immune(world, slot, cold);
+
+    /// <summary>
+    /// The camera part of the view test: on screen by <see cref="OnScreen"/> against the host's camera (<see cref="World.View"/>), else within
+    /// <see cref="MedicalTimeBudget.NpcRange"/> of <see cref="World.ViewPosition"/>; null in a world told neither. The one copy of it: the in-view
+    /// flag adds the immunity (<see cref="InView"/>); the arrival banter's "on screen" test (#430) takes it alone, as its candidates are all
+    /// immune.
+    /// </summary>
+    internal static bool? CameraSees(World world, Vector3 at)
+    {
+        if (world.View is { } view) return OnScreen(view, at);
+        if (world.ViewPosition is not { } eye) return null;
+
+        float range = MedicalTimeBudget.NpcRange;
+        return Vector3.DistanceSquared(at, eye) <= range * range;
+    }
+
+    /// <summary>
+    /// Whether a character is exempt from off-screen mode (<c>isImmuneToOffscreenMode</c>, <c>FUN_1405c79c0</c>, <b>Verified</b> in the decompile):
+    /// it is of the player's faction, it is engaged with a player (<see cref="EngagedWithPlayer"/>), or it stands in a loaded zone
+    /// (<see cref="InLoadedZone"/>) and leads a war campaign (<see cref="MissionFormation.LeadsCampaign"/>). Such a character always counts as in
+    /// view, so it never moves on the doubled off-screen time.
+    /// </summary>
+    internal static bool Immune(World world, int slot, CharacterCold cold) =>
+        cold.IsPlayer
+        || EngagedWithPlayer(world, slot, cold)
+        || MissionFormation.LeadsCampaign(world, slot) && InLoadedZone(world, slot);
+
+    /// <summary>
+    /// The immunity's zone test (<c>ZoneMap::isLoadedMT</c> and the zone's bounds less its unloaded edges): its zone is active
+    /// (<see cref="CharacterHot.Dormant"/>) and, where a population loads zones (<see cref="World.LoadedZones"/>), the point is inside the trimmed
+    /// box (<see cref="PopulationSystem.OutOfZone"/>).
+    /// </summary>
+    static bool InLoadedZone(World world, int slot)
+    {
+        ref readonly var at = ref world.Characters.Previous[slot];
+        if (at.Dormant) return false;
+        if (world.LoadedZones is null || world.SystemOf<PopulationSystem>() is not { } population) return true;
+
+        return !population.OutOfZone(at.Position);
+    }
+
+    /// <summary>
+    /// <c>Character +0x250</c> (<c>_isEngagedWithAPlayer</c>, <b>Verified</b> in the decompile): cleared by each periodic update
+    /// (<c>FUN_1405ccd90</c>) and set again by the combat AI's update (<c>FUN_14060d6a0</c>) while the fight's current target is of the player's
+    /// faction; being attacked by one does not set it. Meitou reads the fight's target as of the last tick (<see cref="CombatSystem.TargetOf"/>).
+    /// </summary>
+    static bool EngagedWithPlayer(World world, int slot, CharacterCold cold)
+    {
+        if (!cold.InCombat || world.SystemOf<CombatSystem>() is not { } combat) return false;
+
+        var table = world.Characters;
+        var (t, generation) = combat.TargetOf(slot, table.Previous[slot].Generation);
+        return table.IsAlive(new CharacterId(t, generation)) && table.Cold(t) is { IsPlayer: true };
+    }
 
     /// <summary>
     /// Whether a point's body is inside the view: within the range of the eye and the frustum.

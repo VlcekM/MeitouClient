@@ -472,10 +472,11 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
     /// The volume of a building placed at <paramref name="position"/> / <paramref name="rotation"/>, or null when it has no <c>interior mask</c> part
     /// with a readable collision file, or is a gateway and <paramref name="gateways"/> is false (a gateway is walked under, not entered: no room, but
     /// its hull still answers the audio ray, <see cref="IsGateway"/>). <paramref name="collision"/> loads a record's collision path (shared, cached).
-    /// <paramref name="ground"/> is the terrain's height at the building, when known: what <see cref="MaskHoldsGround"/> is told by.
+    /// <paramref name="ground"/> is the terrain's height at the building, when known: what <see cref="MaskHoldsGround"/> is told by. A
+    /// <paramref name="destroyed"/> building's floors are its destroyed collision's, and it has no roof cover.
     /// </summary>
     public static InteriorVolume? For(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
-        InteriorCollisions collision, bool gateways = false, float? ground = null)
+        InteriorCollisions collision, bool gateways = false, float? ground = null, bool destroyed = false)
     {
         bool gateway = building.GetBool("is gateway");
         if (gateway && !gateways) return null;
@@ -522,18 +523,26 @@ public sealed record InteriorVolume(string PlacementId, Vector2[] Footprint, flo
             Node = node,
             _maskCorners = [.. corners],
             _pieces = [.. pieces],
-            _floors = new Lazy<FloorSurfaces>(() => FloorSurfaces.For(db, building, placementId, position, rotation, node, collision)),
-            _roofCover = new Lazy<RoofCover>(() => RoofCover.For(db, building, placementId, position, rotation, collision)),
+            _floors = new Lazy<FloorSurfaces>(() => FloorSurfaces.For(db, building, placementId, position, rotation, node, collision, destroyed)),
+            // A ruin's drawn rubble is no roof: its collision (the floors' structure) is what stands over a ghost.
+            _roofCover = destroyed ? null : new Lazy<RoofCover>(() => RoofCover.For(db, building, placementId, position, rotation, collision)),
             _drawnMask = new Lazy<Vector3[]>(() => [.. meshes.SelectMany(m => collision.RenderTriangles(m)).Select(v => Vector3.Transform(v, node))]),
         };
     }
+
+    /// <summary>
+    /// The signature before <c>destroyed</c>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public static InteriorVolume? For(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
+        InteriorCollisions collision, bool gateways, float? ground) =>
+        For(db, building, placementId, position, rotation, collision, gateways, ground, false);
 
     /// <summary>
     /// The signature before <c>ground</c>, kept for code mods built against it (docs/modding.md "API compatibility").
     /// </summary>
     public static InteriorVolume? For(GameDatabase db, GameRecord building, string placementId, Vector3 position, Quaternion rotation,
         InteriorCollisions collision, bool gateways) =>
-        For(db, building, placementId, position, rotation, collision, gateways, null);
+        For(db, building, placementId, position, rotation, collision, gateways, null, false);
 
     /// <summary>
     /// Whether the part <paramref name="partId"/> or one of its <c>parts</c> (a few levels down) names a render mesh.

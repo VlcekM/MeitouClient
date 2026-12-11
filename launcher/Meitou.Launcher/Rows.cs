@@ -429,10 +429,36 @@ public sealed class ModRow(ModInfo mod, bool enabled, CodeModEntry? code = null)
 }
 
 /// <summary>
-/// A line of the Versions page.
+/// The Versions page's tabs: which releases its list shows.
 /// </summary>
-public sealed class ReleaseRow(Release release, bool installed, bool played)
+public enum ReleaseTab
 {
+    /// <summary>
+    /// The nightlies and the full releases.
+    /// </summary>
+    All,
+
+    /// <summary>
+    /// The nightlies (GitHub pre-releases) only.
+    /// </summary>
+    Nightly,
+
+    /// <summary>
+    /// The full releases only.
+    /// </summary>
+    Stable,
+}
+
+/// <summary>
+/// A line of the Versions page; latest: it is the newest nightly or the newest full release, tagged so on the All tab.
+/// </summary>
+public sealed class ReleaseRow(Release release, bool installed, bool played, bool latest)
+{
+    /// <summary>
+    /// What separates the parts of <see cref="Detail"/> and <see cref="State"/>.
+    /// </summary>
+    const string Separator = " - ";
+
     /// <summary>
     /// The release.
     /// </summary>
@@ -451,7 +477,7 @@ public sealed class ReleaseRow(Release release, bool installed, bool played)
     /// <summary>
     /// Its publish date, whether it is a nightly and whether it has no build for this runtime.
     /// </summary>
-    public string Detail => string.Join(" · ", new[]
+    public string Detail => string.Join(Separator, new[]
     {
         Release.Published.ToString("yyyy-MM-dd"),
         Release.Prerelease ? LauncherText.Translate("nightly") : null,
@@ -464,7 +490,31 @@ public sealed class ReleaseRow(Release release, bool installed, bool played)
     public bool Played { get; } = played;
 
     /// <summary>
-    /// "Installed · Play" for the version Play starts, "Installed" for another installed one, else empty.
+    /// Whether it is the newest nightly or the newest full release, tagged so in <see cref="State"/>.
     /// </summary>
-    public string State => Played ? LauncherText.Translate("Installed · Play") : Installed ? LauncherText.Translate("Installed") : "";
+    public bool Latest { get; } = latest;
+
+    /// <summary>
+    /// Its <see cref="LatestTag"/> and <see cref="InstalledState"/>, e.g. "Latest stable - Installed - Play"; empty for neither.
+    /// </summary>
+    public string State => string.Join(Separator, new[] { LatestTag, InstalledState }.OfType<string>());
+
+    /// <summary>
+    /// "Latest nightly" or "Latest stable" when <see cref="Latest"/>, else null.
+    /// </summary>
+    string? LatestTag
+    {
+        get
+        {
+            if (!Latest) return null;
+            return Release.Prerelease ? LauncherText.Translate("Latest nightly") : LauncherText.Translate("Latest stable");
+        }
+    }
+
+    /// <summary>
+    /// "Installed - Play" for the version Play starts, "Installed" for another installed one, else null.
+    /// </summary>
+    string? InstalledState => Played ? LauncherText.Translate("Installed - Play")
+        : Installed ? LauncherText.Translate("Installed")
+        : null;
 }

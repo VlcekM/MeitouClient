@@ -132,6 +132,16 @@ internal sealed class MeitouAtlas : IDisposable
     public AtlasRegion ButtonPressed { get; }
 
     /// <summary>
+    /// Vanilla inventory grid cell tile (<c>Kenshi_InventorySlotSkin</c>, normal state).
+    /// </summary>
+    public AtlasRegion InventorySlot { get; }
+
+    /// <summary>
+    /// Vanilla disabled inventory grid cell tile (<c>Kenshi_InventorySlotSkin</c>, disabled state).
+    /// </summary>
+    public AtlasRegion InventorySlotDisabled { get; }
+
+    /// <summary>
     /// Message banner skin (<c>MessageSkin</c>, <c>761, 251, 170, 70</c>).
     /// </summary>
     public AtlasRegion MessageBanner { get; }
@@ -334,6 +344,8 @@ internal sealed class MeitouAtlas : IDisposable
         PaperDeckled = Region(w, h, 344, 449, 180, 96);
         ButtonRaised = Region(w, h, 612, 766, 118, 45);
         ButtonPressed = Region(w, h, 741, 766, 118, 45);
+        InventorySlot = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "normal", default);
+        InventorySlotDisabled = SkinRegion(resources, w, h, "Kenshi_InventorySlotSkin", "disabled", default);
         MessageBanner = Region(w, h, 761, 251, 170, 70);
         CloseNormal = Region(w, h, 697, 542, 31, 32);
         CloseHover = Region(w, h, 733, 542, 31, 32);

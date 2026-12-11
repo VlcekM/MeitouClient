@@ -248,9 +248,14 @@ public sealed class LockState
     public bool OwnerBroken { get; set; }
 
     /// <summary>
+    /// The lock or its owner is broken (<c>FUN_140297d60</c>): the one test of a broken lock; a broken lock is open whatever its flag.
+    /// </summary>
+    public bool IsBroken => Broken || OwnerBroken;
+
+    /// <summary>
     /// Locked flag set, neither it nor its owner broken and level at least 1: a broken or level-0 lock is open whatever its flag.
     /// </summary>
-    public bool EffectivelyLocked => Locked && !Broken && !OwnerBroken && Level >= 1;
+    public bool EffectivelyLocked => Locked && !IsBroken && Level >= 1;
 
     /// <summary>
     /// A lock with the same level, hardness, locked and broken flags, for a copied item (<see cref="Items.ItemInstance.Copy"/>); picking starts
@@ -272,6 +277,13 @@ public sealed class LockState
         h.Add(Rolls);
     }
 }
+
+/// <summary>
+/// The floor a fixture's object stands on as the building numbering its floors gives it: an interior layout object's layout floor in its house
+/// (<paramref name="Building"/> the house's key), a player's piece placed in or on a building its site's floor there (<paramref name="Building"/>
+/// the site's parent).
+/// </summary>
+public readonly record struct FixtureFloor(string Building, int Floor);
 
 /// <summary>
 /// A door, lockable container, cage or bed of a placed building, in the world's <see cref="FixtureRegistry"/>. <see cref="Id"/>: the building's
@@ -304,6 +316,12 @@ public sealed class Fixture
     /// the save name.
     /// </summary>
     public required string Building { get; init; }
+    /// <summary>
+    /// The floor its object stands on when the object stores one (<see cref="FixtureFloor"/>), the one the interior view hides it by; null when its
+    /// floor is that of the surface under it (a camp's piece, a player's piece outside any building, a building's own lock or bed). A character in
+    /// a bed or cage is on it (docs/formats/collision.md "Floor number"). Derived from the level data or the site, so not saved or hashed.
+    /// </summary>
+    public FixtureFloor? Floor { get; internal set; }
     /// <summary>
     /// What kind of fixture it is.
     /// </summary>

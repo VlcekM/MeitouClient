@@ -86,12 +86,7 @@ sealed class LookBar(SettingsMenu menu)
         var card = menu.Canvas.C(0, BarTop, menu.ContentWidth, barH);
         menu.Viewport = card;
         menu.Canvas.Rect(card, new(15 / 255f, 12 / 255f, 10 / 255f, 0.58f));
-        float line = MathF.Max(1, MathF.Round(menu.Scale));
-        var rim = SettingsCanvas.MainInk with { W = 0.12f };
-        menu.Canvas.Rect(card with { Height = line }, rim);
-        menu.Canvas.Rect(card with { Y = card.Y + card.Height - line, Height = line }, rim);
-        menu.Canvas.Rect(card with { Width = line }, rim);
-        menu.Canvas.Rect(card with { X = card.X + card.Width - line, Width = line }, rim);
+        menu.Canvas.Frame(card, SettingsCanvas.MainInk with { W = 0.12f });
 
         DrawMainRow();
         if (showSubRow) DrawSubRow(changes, cut);

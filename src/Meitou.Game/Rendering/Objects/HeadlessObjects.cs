@@ -100,7 +100,7 @@ sealed class HeadlessObjects : IObjectSpace
         var (x0, z0) = WorldLayout.ZoneOrigin(laid.Zone);
         _zones[laid.Zone] = new ObjectStreamer.Zone
         {
-            Coordinate = laid.Zone, X0 = x0, Z0 = z0, Interiors = [.. laid.Interiors], GateHulls = [.. laid.GateHulls],
+            Coordinate = laid.Zone, X0 = x0, Z0 = z0, Interiors = [.. laid.Interiors], GateHulls = [.. laid.GateHulls], Ruins = [.. laid.Ruins],
         };
     }
 
@@ -246,11 +246,11 @@ sealed class HeadlessObjects : IObjectSpace
 
     /// <inheritdoc/>
     public (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
-        _rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites);
+        _rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites, ruins: true);
 
     /// <inheritdoc/>
     public Vector3? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
-        FloorHit(origin, direction, floor, maxDistance)?.Position;
+        _rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites)?.Position;
 
     /// <inheritdoc/>
     public float? FaceHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>

@@ -40,6 +40,10 @@ Base-game 0.4 therefore gives a ±20% range around the midpoint: human height 92
 Explicit XML `random_variation` remains a percentage of the full slider range. Rolls are not
 clamped.
 
+**Verified** (compared both gender configs in `data/editor/editor_data_human.xml` and `editor_data_sundemon.xml`):
+Greenlanders have six `Skin Tone` stops, from RGB (255, 255, 255) to (67, 64, 69). Scorchlanders use
+(47, 54, 59) and (43, 65, 82). Both genders of each race use the same stops.
+
 **Observed** (Kenshi x64 disassembly: template initialization `@ 140073fb2`, randomizers'
 final copies `@ 14007acc2`, `@ 14007bc2d`, `@ 14007bfda`): randomization restores `Posture`
 from the appearance template, whose default is 20, rather than retaining the randomized value.
@@ -347,7 +351,11 @@ exe decompile unless marked; Meitou: `CharacterDraft` (data), `EditCharacter` / 
 - **Races**: RACE_GROUP name on RACE, RACE name on SUBRACE; a race is listed if not an animal, in a group, has its editor limits XML, `playable`
   (mode 0) and, with a `force race` list, in it (none left: "Game start has no valid races", the list is unrestricted). Showing a character in
   mode 0 (`FUN_1405efd60`) whose race isn't listed switches it to the first group's first race (a race missing from its group: that group's
-  first), so The Hive Exile's raceless `Exile` becomes a hive race. Base data: Human
+  first), so The Hive Exile's raceless `Exile` becomes a hive race. The original keeps the arrows' place, a group index and a race index in that
+  group, set when a character is shown; RACE steps the group (wrapping) and takes its first race, SUBRACE steps the race within the group, and
+  a step landing on the race already shown changes nothing but the place (**Verified**, `FUN_1405efb40` / `FUN_1405efbc0` /
+  `FUN_1405efc40` / `FUN_1405efcd0`). The RACE caption is the kept group's name and the SUBRACE arrows hide when it holds one race
+  (`FUN_1405ee0c0`). So a race that several groups list (mods) never traps the arrows. Meitou: `EditorSession.RaceSlot`. Base data: Human
   {Greenlander, Scorchlander}, Shek, Hive {Prince, Soldier Drone, Worker Drone}, Skeleton (**Verified** by probe). Gender "-" when the race's gender list has fewer than two entries (**Verified**, `FUN_1405ee0c0`; Meitou: `single gender`); the
   subrace box always shows the RACE name. Description = RACE `description`. Stats panel (`FUN_1405ee0c0`, **Observed**):
   "Hit Points:" and the character's first medical part's maximum as an integer (Meitou, while the draft shows another race: that race's new medical state's), "No bleeding" below `bleed rate` 0.1, then the stat multipliers

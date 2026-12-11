@@ -56,6 +56,11 @@ internal sealed class HudEditOverlay
     public bool Active { get; private set; }
 
     /// <summary>
+    /// Whether HUD Edit Mode is currently previewing and editing Build Mode plates instead of regular Play Mode docks.
+    /// </summary>
+    public bool EditBuildMode { get; set; }
+
+    /// <summary>
     /// Whether magnetic snapping to margins, screen center, and sibling docks is enabled.
     /// </summary>
     public bool SnapEnabled { get; set; } = true;
@@ -137,7 +142,7 @@ internal sealed class HudEditOverlay
     /// <summary>
     /// Enters HUD Edit Mode, backing up <paramref name="layout"/> for cancellation.
     /// </summary>
-    public void Open(HudLayoutConfig layout, Action onSave, Action onCancel)
+    public void Open(HudLayoutConfig layout, Action onSave, Action onCancel, bool initialBuildMode = false)
     {
         _backup = layout.Clone();
         _onSave = onSave;
@@ -145,7 +150,8 @@ internal sealed class HudEditOverlay
         _draggingDockId = null;
         _resizingDockId = null;
         _resizeEdge = ResizeEdge.None;
-        _selectedDockId = HudLayoutConfig.LeftInspectorId;
+        EditBuildMode = initialBuildMode;
+        _selectedDockId = initialBuildMode ? HudLayoutConfig.BuildSelectorId : HudLayoutConfig.LeftInspectorId;
         Active = true;
     }
 
@@ -735,7 +741,8 @@ internal sealed class HudEditOverlay
     }
 
     /// <summary>
-    /// Draws the top floating HUD Edit Mode control bar (<c>Snap</c>, <c>Preset</c>, <c>Reset all</c>, <c>Cancel</c>, paper <c>Save</c>).
+    /// Draws the top floating HUD Edit Mode control bar (<c>Game</c>/<c>Build</c> mode toggle, <c>Snap</c>, <c>Preset</c>, <c>Reset all</c>,
+    /// <c>Cancel</c>, paper <c>Save</c>).
     /// </summary>
     void DrawControlBar(KitCanvas canvas, HudLayoutConfig layout, UiRect barR, float s)
     {
@@ -746,6 +753,34 @@ internal sealed class HudEditOverlay
         float btnH = barR.Height - pad * 2f;
         float x = barR.X + pad;
         float y = barR.Y + pad;
+
+        // Normal / Build mode toggle so both regular HUD docks and Build Mode plates can be positioned & scaled.
+        float modeBtnW = 64f * s;
+        if (canvas.ForgedButton(KitMotion.Id(0x640u, 10), new UiRect(x, y, modeBtnW, btnH), Loc.Tr("Normal"),
+            selected: !EditBuildMode, fontSize: 11f))
+        {
+            if (EditBuildMode)
+            {
+                EditBuildMode = false;
+                _selectedDockId = HudLayoutConfig.LeftInspectorId;
+                _draggingDockId = null;
+                _resizingDockId = null;
+            }
+        }
+        x += modeBtnW + 2f * s;
+
+        if (canvas.ForgedButton(KitMotion.Id(0x640u, 11), new UiRect(x, y, modeBtnW, btnH), Loc.Tr("Build"),
+            selected: EditBuildMode, fontSize: 11f))
+        {
+            if (!EditBuildMode)
+            {
+                EditBuildMode = true;
+                _selectedDockId = HudLayoutConfig.BuildSelectorId;
+                _draggingDockId = null;
+                _resizingDockId = null;
+            }
+        }
+        x += modeBtnW + gap + 4f * s;
 
         if (canvas.ForgedButton(KitMotion.Id(0x640u, 0), new UiRect(x, y, 78f * s, btnH),
             SnapEnabled ? Loc.Tr("Snap: On") : Loc.Tr("Snap: Off"), selected: SnapEnabled, fontSize: 11f))
@@ -813,7 +848,7 @@ internal sealed class HudEditOverlay
     /// </summary>
     static UiRect ComputeControlBarRect(float viewportW, float s)
     {
-        float barW = 532f * s;
+        float barW = 660f * s;
         float barH = 40f * s;
         return new UiRect((viewportW - barW) * 0.5f, 14f * s, barW, barH);
     }

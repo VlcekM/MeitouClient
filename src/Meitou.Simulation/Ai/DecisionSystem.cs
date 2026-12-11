@@ -56,6 +56,17 @@ public readonly record struct DecisionCheck(bool Can, bool Running = false, stri
     /// It cannot run, for <paramref name="why"/> (null: nothing to show).
     /// </summary>
     public static DecisionCheck No(string? why) => new(false, false, why);
+
+    /// <summary>
+    /// A job that cannot run although the character would take it up: the cause the job queue shows (<see cref="Production.JobStuck"/>; none for
+    /// every other answer). Set by the engine's job contributors only.
+    /// </summary>
+    internal Production.JobStuck Stuck { get; init; }
+
+    /// <summary>
+    /// A job that cannot run for <paramref name="why"/> (the trace's text), stuck on <paramref name="stuck"/>.
+    /// </summary>
+    internal static DecisionCheck Blocked(string why, Production.JobStuck stuck) => new(false, false, why) { Stuck = stuck };
 }
 
 /// <summary>
@@ -982,6 +993,11 @@ public sealed class DecisionSystem
         IJobSource? _pickedSource;
 
         /// <summary>
+        /// The full pass's walk under way: each job's stuck cause, down to the one it picks (<see cref="CharacterCold.StuckJobs"/>). Serial look only.
+        /// </summary>
+        readonly List<Production.JobStuck> _walked = [];
+
+        /// <summary>
         /// The trace name ("Urgent jobs" or "Jobs").
         /// </summary>
         public string Name => urgent ? "Urgent jobs" : "Jobs";
@@ -1006,11 +1022,13 @@ public sealed class DecisionSystem
             if (!urgent && !owner._asked && OnTrip(world, slot, cold) is { } trip) return trip;
 
             bool on = (cold.Orders & CharacterOrders.Jobs) != 0;
+            _walked.Clear();
             for (int k = 0; k < cold.Jobs.Count; k++)
             {
                 var type = cold.Jobs[k].Type;
                 var primary = owner._jobs.GetValueOrDefault(type);
                 var extras = owner._extraJobs.GetValueOrDefault(type);
+                if (!urgent) _walked.Add(default);
                 if (primary is null && extras is null) continue;
 
                 bool primaryUrgent = false;
@@ -1038,13 +1056,31 @@ public sealed class DecisionSystem
                     owner._lines.Add($"{(int)Step} {Name} [{k}] {(int)type}: {verdict}");
                 }
 
-                if (!check.Can) continue;
+                if (!check.Can)
+                {
+                    if (!urgent) _walked[k] = check.Stuck;
+                    continue;
+                }
+
                 _picked = k;
                 _pickedSource = winner;
+                KeepStuck(cold);
                 return check;
             }
 
+            KeepStuck(cold);
             return DecisionCheck.No(urgent ? "no urgent job" : "no job can run");
+        }
+
+        /// <summary>
+        /// The full pass keeps its walk's stuck causes on the character for the job queue (<see cref="Production.JobStuckMarks"/>); the urgent pass,
+        /// which passes over most jobs, keeps nothing.
+        /// </summary>
+        void KeepStuck(CharacterCold cold)
+        {
+            if (urgent) return;
+
+            cold.StuckJobs = Production.JobStuckMarks.After(cold.Jobs, _walked, cold.StuckJobs);
         }
 
         /// <summary>

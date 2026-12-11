@@ -134,7 +134,7 @@ Traced 2026-10-17 from the last part of the camera update (`FUN_1406b0140`, with
 - **Data** (base game records, Verified). 603 BUILDINGs; 58 have an interior-mask hull, 38 of those an ambience (Metal 6, Stone 20, Wicker 4, Wood 8) and 20 none; 25 more have an ambience but no hull and never
   sound. Integrity is 100 for most (50 and 70 for some, 0 and 1 for ruins); `cavernous` is set on 17 Metal and 2 Stone buildings. 13 gateways have a hull, none an ambience.
 - **Meitou** (`InteriorSounds`; `WorldAudio`). `WorldObjectRenderer.InteriorUnder(x, z)` finds the loaded building whose hull footprint (`InteriorVolume.ContainsGround`) holds the pivot, highest first; the
-  volume carries `Ambience`, `Integrity` and `Cavernous` from its record. Gateways keep a hull for this test only (`InteriorVolume.IsGateway`, `ZoneObjects.GateHulls`: `FUN_140551b20` builds the interior object of any building with an `interior` list, no gateway test, **Verified**; they are no room for roof hiding, sight or the view). Differences: destroyed buildings have no volume (the exe's hull would still be hit), each shape of the mask's collision is taken as
+  volume carries `Ambience`, `Integrity` and `Cavernous` from its record. Gateways keep a hull for this test only (`InteriorVolume.IsGateway`, `ZoneObjects.GateHulls`: `FUN_140551b20` builds the interior object of any building with an `interior` list, no gateway test, **Verified**; they are no room for roof hiding, sight or the view). Differences: destroyed buildings have no hull here (their volumes, `ZoneObjects.Ruins`, only seat a build ghost; the exe's hull would still be hit), each shape of the mask's collision is taken as
   its convex footprint, and a hull whose top lies below the terrain at the pivot's X/Z still counts (the exe's ray hits the terrain first; `ContainsGround` ignores terrain). Rendered (`audio render … Indoors:<name> Building_Integrity=100 Enter_Building`, `Camera_Zoom` 50): about −84 (Wood), −78 (Metal), −84 (Stone), −87 (Wicker) dBFS; integrity 0 is 4 dB louder than 100
   (**Observed**; it fades in over 1 s and `Leave_Building` ends it in 1 to 2 s).
 
@@ -214,7 +214,7 @@ power, `FUN_140258260` destroys), the building set-up `FUN_14055c240`, its loade
   `FUN_1406d2050` / `FUN_140a46460` only copies it). No base-game, Newwworld, Dialogue or rebirth FOLIAGE_MESH lists `sounds` (above): only mods.
   **Meitou** (`FoliageLayout.Place` fills `FoliageZone.Emitters` right after each instance, `FoliageLayout.MaxEmitters` 100, only for a complete
   placement; `FoliageMesh.Sound`; `FoliageEmitters`, `WorldAudio`): the zones within the farthest foliage emitter's range of the eye are placed in full on a
-  worker (with the player's towns of the renderer) and their emitters added, dropped 1000 units beyond; the roll is a stable hash of the zone and the
+  worker (with the live player towns and map patches, re-placing any zone a map patch or player town change reaches) and their emitters added, dropped 1000 units beyond; the roll is a stable hash of the zone and the
   instance's index; nothing runs when no mesh has a sound.
 
 #### Machine sounds (Meitou)

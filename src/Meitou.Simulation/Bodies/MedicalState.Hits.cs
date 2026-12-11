@@ -192,8 +192,7 @@ public sealed partial class MedicalState
         // object and an original or crushed limb; the tick (a wound worsening) needs Frequent and an original limb. A prosthetic is never cut off
         // (FUN_14064edc0 returns for a replaced slot).
         var setting = ctx.Options.Dismemberment;
-        bool blowSevers = setting >= Dismemberment.Rare && ctx.HasStats && HasStatsObject
-            && (p.Limb is LimbState.Original or LimbState.Crushed) && p.Template.Severance;
+        bool blowSevers = BlowSevers(p, setting, ctx.HasStats);
         if (p.IsVital)
         {
             Die(DeathCause.VitalPart, events);
@@ -206,6 +205,14 @@ public sealed partial class MedicalState
         bool severs = inHitPath ? blowSevers : setting >= Dismemberment.Frequent && p.Limb == LimbState.Original && p.Template.Severance;
         if (severs) Sever(index, cause, ctx, events);
     }
+
+    /// <summary>
+    /// Whether a blow cuts <paramref name="p"/> off once it is destroyed (<c>FUN_14064f300</c>, <b>Verified</b>; <see cref="CheckPart"/>): the
+    /// Dismemberment setting at Rare or more, a stats object and an original or crushed limb whose template has <c>severance</c>. The tick's rule is
+    /// narrower (Frequent, an original limb).
+    /// </summary>
+    public bool BlowSevers(HealthPart p, Dismemberment setting, bool hasStats) =>
+        setting >= Dismemberment.Rare && hasStats && HasStatsObject && (p.Limb is LimbState.Original or LimbState.Crushed) && p.Template.Severance;
 
     /// <summary>
     /// The head was cut off by the blow that killed the character (Meitou, <see cref="BodyOptions.Decapitation"/>); saved as <c>meitou
@@ -488,12 +495,12 @@ public sealed partial class MedicalState
             Die(DeathCause.BloodLoss, events);
             return;
         }
-        if (Blood < 0 && !BloodKo)
+        if (Blood < BloodKoBelow && !BloodKo)
         {
             BloodKo = true;
             StartKo(ctx, events);
         }
-        else if (BloodKo && Blood < -25 && !Unconscious) StartKo(ctx, events);
+        else if (Blood < BloodKoBelow && !Unconscious) StartKo(ctx, events);
     }
 
     #endregion

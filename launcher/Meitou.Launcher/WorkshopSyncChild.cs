@@ -1,3 +1,4 @@
+using Meitou.Content;
 using Meitou.Steam;
 
 namespace Meitou.Launcher;
@@ -12,7 +13,7 @@ static class WorkshopSyncChild
     /// <summary>
     /// The command-line argument that makes the launcher run a sync instead of opening its window.
     /// </summary>
-    public const string Argument = "--macos-workshop-sync";
+    public const string Argument = "--workshop-sync";
 
     /// <summary>
     /// Starts every line meant for the runner; Steam's own library prints lines of its own to the same output.
@@ -24,9 +25,11 @@ static class WorkshopSyncChild
     /// of items no longer subscribed) and one <c>result &lt;total&gt; &lt;installed&gt; &lt;refused&gt;</c> line, or one <c>problem &lt;text&gt;</c>
     /// line. It ends when the runner kills it (a stop) or when every item is installed.
     /// </summary>
-    public static void Run()
+    public static void Run(string? installRoot)
     {
-        var result = WorkshopSync.Run((installed, total) => Console.WriteLine($"{Prefix}progress {installed} {total}"), CancellationToken.None);
+        var install = installRoot is not null && GameInstall.IsValid(installRoot) ? GameInstall.Open(installRoot) : null;
+        var result = WorkshopSync.Run(install, (installed, total) => Console.WriteLine($"{Prefix}progress {installed} {total}"),
+            CancellationToken.None);
         if (result.Problem is null) Console.WriteLine($"{Prefix}unsubscribed {string.Join(' ', result.Unsubscribed)}");
         Console.WriteLine(result.Problem is { } problem
             ? $"{Prefix}problem {problem.ReplaceLineEndings(" ")}"

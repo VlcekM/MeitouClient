@@ -267,6 +267,17 @@ public sealed partial class MedicalState
     float WakeBloodFloor => HasFreshStump ? -25 : 0;
 
     /// <summary>
+    /// The blood under which a conscious character is knocked out (<c>CheckBlood</c>): 0, or -25 once <see cref="BloodKo"/> is set.
+    /// </summary>
+    public float BloodKoBelow => BloodKo ? -25 : 0;
+
+    /// <summary>
+    /// The blood under which the character is out now (the medical panel's Blood line): <see cref="BloodKoBelow"/> while conscious, the blood an
+    /// unconscious one needs to wake (<see cref="WakeBloodFloor"/>) while out.
+    /// </summary>
+    public float BloodDownBelow => Unconscious ? WakeBloodFloor : BloodKoBelow;
+
+    /// <summary>
     /// How <see cref="StandUp"/> ended playing dead (staying low or not) for the get-up to take, instead of the sneak order; null when it did not.
     /// </summary>
     public bool? WokenLow { get; set; }
@@ -303,13 +314,11 @@ public sealed partial class MedicalState
     public IReadOnlyList<float> Wounds => _wounds;
 
     /// <summary>
-    /// Game hours until a starving character may pass out again after waking (an engine choice; the original's timing was not traced).
+    /// Game minutes left of the starvation limiter (<c>isHungerKO</c> <c>FUN_140644320</c>'s stamp <c>+0x150</c> and length <c>+0x158</c>, as a
+    /// countdown): a starvation pulse above <see cref="StarvedBelow"/> fires only once it has run out, and re-arms it. Not saved, as in the original
+    /// (its constructor zeroes both), so the first test after a load may pass.
     /// </summary>
-    float _starveGrace;
-    /// <summary>
-    /// Whether the character's KO is a starvation KO: waking from it starts <see cref="_starveGrace"/>.
-    /// </summary>
-    bool _starvationKo;
+    float _starveLimiter;
 
     #region Creation
 
@@ -402,6 +411,12 @@ public sealed partial class MedicalState
     /// <c>FUN_140644320</c>'s first test, <c>DAT_14167fad0</c>, <b>Verified</b> bytes: 0.1).
     /// </summary>
     public const float StarvedBelow = 0.1f;
+
+    /// <summary>
+    /// The hunger under which the stat multiplier's hunger term drops below 1 (<see cref="Bodies.StatMultiplier"/>: lerp(h0, 1, clamp(hunger - 1,
+    /// 0, 1)), <c>FUN_1406457e0</c>, <b>Verified</b>): the stat penalty starts here.
+    /// </summary>
+    public const float StatPenaltyBelow = 2;
 
     /// <summary>
     /// Whether an arm works (the medical object's arm bytes, set every tick by <c>FUN_140649320</c> through <c>FUN_140644450</c>, <b>Observed</b>;
@@ -672,8 +687,8 @@ public sealed partial class MedicalState
     /// <summary>
     /// <c>MedicalSystem::canGetUpWakeUp</c> (<c>FUN_140596460</c>, <b>Verified</b> decompile): not knocked out (<c>+0x161</c>), not dead
     /// (<c>+0x164</c>) and not kept down by starvation (<c>isHungerKO</c>). Meitou reads that last test as hunger at or above
-    /// <see cref="StarvedBelow"/>: its second branch (hunger under the starvation point once the refractory period is over, which arms the next
-    /// period as a side effect) is the medical tick's own starvation knock-out, which leaves the character unconscious.
+    /// <see cref="StarvedBelow"/> only, so asking never arms the starvation limiter (the original's test does, whoever asks). The original never
+    /// calls it (as far as could be traced, only its own stub refers to it); the medical tick's starvation knock-out keeps a starving character down.
     /// </summary>
     public bool CanGetUpWakeUp => !Unconscious && !Dead && Hunger >= StarvedBelow;
 

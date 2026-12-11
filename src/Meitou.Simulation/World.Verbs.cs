@@ -66,6 +66,20 @@ public sealed partial class World
         && CharacterFacts.RegardsFriendly(dialogue, this, a, b);
 
     /// <summary>
+    /// Whether <paramref name="who"/> regards <paramref name="of"/> as an enemy (Character slot 125 with the disguise flag set,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>);
+    /// the host asks between ticks. False when either character is gone.
+    /// </summary>
+    public bool RegardsEnemy(CharacterId who, CharacterId of) =>
+        Characters.Phase == TablePhase.Outside
+        && Characters.TryResolveNext(who, out int a)
+        && Characters.TryResolveNext(of, out int b)
+        && Characters.Cold(a) is { } ac
+        && Characters.Cold(b) is { } bc
+        && CharacterFacts.RegardsEnemy(this, SystemOf<Dialogue.DialogueSystem>()?.Memory, SystemOf<PopulationSystem>()?.Data?.Relations, a, ac, b,
+            bc, disguise: true);
+
+    /// <summary>
     /// The facts the pick-up verb reads (<see cref="VerbFacts"/>), the host asking between ticks; null when the world has no population data or a
     /// character is gone. The town a character stands in is the one its point is in (<c>AiSystem.TownAt</c>, <b>engine reading</b> of the status
     /// object's <c>+0x88</c>, docs/game/ui-input.md).

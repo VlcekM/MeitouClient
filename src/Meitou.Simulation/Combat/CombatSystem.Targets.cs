@@ -277,7 +277,9 @@ public sealed partial class CombatSystem
     /// of the collector <c>FUN_1405cb150</c> in its order, the subject's engaged list (those fighting it, then the melee alert's entries,
     /// <see cref="AlertedAttackers"/>), its threats list (<see cref="SenseBlock.Threats"/>) and its own target while it fights, the best by <see cref="TargetScore"/> for
     /// <paramref name="looker"/>; for a looker other than the subject only those that reach the subject (<see cref="ReachesSubject"/>),
-    /// and never one the looker counts as an ally (the subject's own target also only when either side is the other's enemy). -1 when none. The
+    /// and never one the looker counts as an ally (the subject's own target also only when either side regards the other as an enemy, slot 125,
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, Meitou.Data.Gameplay.FactionRelations?, int, CharacterCold, int, CharacterCold)"/>:
+    /// the squad memory first, so one whose squad picked the fight with the looker's is taken whatever the faction relation). -1 when none. The
     /// finder's sense tests are left out (an attacker is put in the senses of whom it attacks). <paramref name="pending"/>: fights started this tick by
     /// target, counted as attackers of theirs (the AI's serial step).
     /// </summary>
@@ -333,8 +335,9 @@ public sealed partial class CombatSystem
 
         int own = _read[subject].TargetSlot;
         if (own >= 0 && own != looker && (uint)own < (uint)prev.Length && prev[own].Generation == _read[subject].TargetGeneration && Joinable(own)
-            && table.Cold(own) is { } oc && Relations is { } rel
-            && (AggroSystem.IsEnemy(rel, cold.Faction, oc.Faction) || AggroSystem.IsEnemy(rel, oc.Faction, cold.Faction)))
+            && table.Cold(own) is { } oc
+            && (CharacterFacts.RegardsEnemy(world, Memory, Relations, own, oc, looker, cold, disguise: true)
+                || CharacterFacts.RegardsEnemy(world, Memory, Relations, looker, cold, own, oc, disguise: true)))
             Consider(world, ref q, own, looker != subject);
 
         return q.Best;
@@ -414,9 +417,14 @@ public sealed partial class CombatSystem
 
         // The current target is whoever the order named, of any faction.
         if (c != q.Current && (tc.Faction == q.Cold.Faction || q.Cold.SquadId >= 0 && tc.SquadId == q.Cold.SquadId)) return;
+
+        // An ally of another faction is left out unless it is the focused target (orders 5 and 61 are not scored: docs/game/combat.md "Target
+        // selection").
+        bool focused = q.Picked && c == q.Current;
+        if (tc.Faction != q.Cold.Faction && !focused && TargetScore.SparesAlly(Relations, q.Cold, tc)) return;
         if (TargetScore.SparesSlave(q.Cold, tc)) return;
         if (LeaveAlone.Spares(world, new LeaveAlone.Kit(Relations, Memory, this), i, q.Cold, c, tc)) return;
-        if (!world.CombatEngageFilters.Allows(world, i, c, EngageKind.Choice, q.Picked && c == q.Current, false)) return;
+        if (!world.CombatEngageFilters.Allows(world, i, c, EngageKind.Choice, focused, false)) return;
 
         ref readonly var o = ref _read[c];
         bool downed = tc.Medical is { Crawling: true } || o.AttackTech >= 0;
@@ -689,7 +697,7 @@ public sealed partial class CombatSystem
         if (_read[c].TargetSlot == me && _read[c].TargetGeneration == prev[me].Generation) return true;
         if (_read[me].TargetSlot == c && _read[me].TargetGeneration == prev[c].Generation) return true;
 
-        if (world.Characters.Cold(me) is { } mc) return CharacterFacts.RegardsEnemy(world, Memory, Relations, c, oc, me, mc);
+        if (world.Characters.Cold(me) is { } mc) return CharacterFacts.RegardsEnemy(world, Memory, Relations, c, oc, me, mc, disguise: true);
 
         return CharacterFacts.RegardsEnemy(Relations, oc.Faction, myFaction);
     }

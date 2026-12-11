@@ -34,6 +34,10 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     const float MaxLift = 1000;
     /// <summary>
+    /// Mouse adjustment per pixel: height in world units and the terrain tilt factor (engine choices).
+    /// </summary>
+    const float MouseLiftPerPixel = 0.25f, MouseTiltPerPixel = 0.005f;
+    /// <summary>
     /// How far below the ceiling a <c>ceiling placement</c> ghost's origin hangs (docs/game/buildings-production.md "Placement": 1 below the upward
     /// ray's hit).
     /// </summary>
@@ -215,7 +219,7 @@ sealed class BuildMode(PlayerInterface player)
     /// The ghost now: where the cursor meets the ground or a building's floor (On), its rotation (tilt included), the first failure.
     /// </summary>
     internal (Vector3 Position, Quaternion Rotation, PlacementFailure Failure, BuildingBuildData Building, Vector2[]? Hull, GhostFloor? On,
-        string? Refusal)? Ghost;
+        string? Refusal, int Floor)? Ghost;
     /// <summary>
     /// The build map's keys held down (the ghost's controls run while held).
     /// </summary>
@@ -412,26 +416,68 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
+    /// Cache key for the filtered build menu categories and per-category groups so repeated per-frame queries do not re-filter the whole catalog
+    /// while the menu, unlocked set, search filter, and shown-text revision are unchanged (#2268).
+    /// </summary>
+    readonly record struct MenuCacheKey(BuildMenu Menu, IReadOnlySet<string> Unlocked, int UnlockedCount, BuildMenuSearch Filter, bool LevelBuild,
+        int TextRevision);
+
+    MenuCacheKey? _menuCacheKey;
+    IReadOnlyList<string>? _cachedCategories;
+    readonly Dictionary<string, IReadOnlyList<BuildGroup>> _cachedShownGroups = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Ensures the build menu cache matches the current menu, unlocked set, search filter, and shown-text revision, clearing stale entries when any
+    /// change.
+    /// </summary>
+    bool EnsureMenuCache(out BuildMenu menu, out IReadOnlySet<string> unlocked)
+    {
+        if (Services is not { } host)
+        {
+            menu = null!;
+            unlocked = null!;
+            return false;
+        }
+
+        menu = host.Menu;
+        unlocked = Unlocked();
+        var key = new MenuCacheKey(menu, unlocked, unlocked.Count, Search.Filter, player.LevelEditorPanel.LevelBuild, ShownText.Revision);
+        if (_menuCacheKey != key)
+        {
+            _menuCacheKey = key;
+            _cachedCategories = null;
+            _cachedShownGroups.Clear();
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The menu's categories with something unlocked (sorted by name while the level editor builds) that the search keeps.
     /// </summary>
     internal IReadOnlyList<string> BuildCategories()
     {
-        if (Services?.Menu.Categories(Unlocked()) is not { } categories) return [];
+        if (!EnsureMenuCache(out var menu, out var unlocked)) return [];
+        if (_cachedCategories is not null) return _cachedCategories;
 
+        var categories = menu.Categories(unlocked);
         if (player.LevelEditorPanel.LevelBuild) categories = [.. categories.Order(StringComparer.Ordinal)];
-        return Search.Filter.Categories(categories, ShownCategory, AllGroups, ShownGroup, ShownMember);
+        return _cachedCategories = Search.Filter.Categories(categories, ShownCategory, c => menu.Groups(c, unlocked), ShownGroup, ShownMember);
     }
-
-    /// <summary>
-    /// Category <paramref name="category"/>'s groups with something unlocked, before the search.
-    /// </summary>
-    IReadOnlyList<BuildGroup> AllGroups(string category) => Services is { } host ? host.Menu.Groups(category, Unlocked()) : [];
 
     /// <summary>
     /// Category <paramref name="category"/>'s groups that the search keeps, matching members first (<see cref="BuildMenuSearch.Groups"/>).
     /// </summary>
-    IReadOnlyList<BuildGroup> ShownGroups(string category) =>
-        Search.Filter.Groups(AllGroups(category), Search.Filter.CategoryHit(ShownCategory(category)), ShownGroup, ShownMember);
+    IReadOnlyList<BuildGroup> ShownGroups(string category)
+    {
+        if (!EnsureMenuCache(out var menu, out var unlocked)) return [];
+        if (_cachedShownGroups.TryGetValue(category, out var cached)) return cached;
+
+        var groups = Search.Filter.Groups(menu.Groups(category, unlocked), Search.Filter.CategoryHit(ShownCategory(category)), ShownGroup,
+            ShownMember);
+        _cachedShownGroups[category] = groups;
+        return groups;
+    }
 
     /// <summary>
     /// The chosen category, or none until one is chosen or when it is no longer unlocked.
@@ -799,29 +845,7 @@ sealed class BuildMode(PlayerInterface player)
             return;
         }
 
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        float dt = _buildClock == 0 ? 0 : (float)Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(_buildClock, now).TotalSeconds, 0.1);
-        _buildClock = now;
-        float Held(InputAction plus, InputAction minus) => (BuildHeld(plus) ? 1f : 0f) - (BuildHeld(minus) ? 1f : 0f);
-        float rotateKeys = Held(InputAction.BuildRotateRight, InputAction.BuildRotateLeft);
-        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(player.SlowModifier);
-        float speedScale = precision ? BuildGizmo.PrecisionScale : 1f;
-
-        if (!Gizmo.HasSelection || CurrentBuilding() is not null)
-            _ghostYaw += rotateKeys * RotateDegreesPerSecond * speedScale * MathF.PI / 180 * dt;
-
-        // The height keys (FUN_1404d5420): up goes by at most the up margin, and when it cannot (or is not held) down goes by at most the down
-        // margin.
-        float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
-        if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) _ghostLift += MathF.Min(lift, _ghostMargins.Up);
-        else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) _ghostLift -= MathF.Min(lift, _ghostMargins.Down);
-        if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
-
-        float tiltKeys = Held(InputAction.BuildTiltIncrease, InputAction.BuildTiltDecrease);
-        _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
-
-        Gizmo.Update(this, dt, player.SlowModifier, player.PointerPanel.PointerOverUi,
-            CurrentBuilding() is null ? rotateKeys : 0f);
+        bool precision = UpdateControls();
 
         Ghost = null;
         _ghostMargins = PlacementCheck.VerticalMargins.Unlimited;
@@ -864,6 +888,47 @@ sealed class BuildMode(PlayerInterface player)
             : WallPieces.FirstOrDefault(p => p.Failure != PlacementFailure.None) is { Piece.Data: not null } bad
                 ? PlacementCheck.Message(bad.Failure, bad.Refusal) : null;
         ShowGhosts();
+    }
+
+    /// <summary>
+    /// The held build keys turn, raise and tilt the ghost at their documented speeds, then update the gizmo; returns whether precision is active.
+    /// </summary>
+    bool UpdateControls()
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        float dt = _buildClock == 0 ? 0 : (float)Math.Min(System.Diagnostics.Stopwatch.GetElapsedTime(_buildClock, now).TotalSeconds, 0.1);
+        _buildClock = now;
+        float Held(InputAction plus, InputAction minus) => (BuildHeld(plus) ? 1f : 0f) - (BuildHeld(minus) ? 1f : 0f);
+        float rotateKeys = Held(InputAction.BuildRotateRight, InputAction.BuildRotateLeft);
+        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(player.SlowModifier);
+        float speedScale = precision ? BuildGizmo.PrecisionScale : 1f;
+
+        if (!Gizmo.HasSelection || CurrentBuilding() is not null)
+            _ghostYaw += rotateKeys * RotateDegreesPerSecond * speedScale * MathF.PI / 180 * dt;
+
+        // The height keys (FUN_1404d5420): up goes by at most the up margin, and when it cannot (or is not held) down goes by at most the down
+        // margin.
+        float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
+        if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) MoveGhost(lift);
+        else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) MoveGhost(-lift);
+        if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
+
+        float tiltKeys = Held(InputAction.BuildTiltIncrease, InputAction.BuildTiltDecrease);
+        _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
+
+        Gizmo.Update(this, dt, player.SlowModifier, player.PointerPanel.PointerOverUi,
+            CurrentBuilding() is null ? rotateKeys : 0f);
+        return precision;
+    }
+
+    /// <summary>
+    /// Moves the ghost within its remaining vertical margins, consuming them so several mouse events before a frame cannot pass the limit.
+    /// </summary>
+    void MoveGhost(float lift)
+    {
+        float step = Math.Clamp(lift, -MathF.Max(0, _ghostMargins.Down), MathF.Max(0, _ghostMargins.Up));
+        _ghostLift += step;
+        _ghostMargins = new(_ghostMargins.Down + step, _ghostMargins.Up - step);
     }
 
     /// <summary>
@@ -919,7 +984,7 @@ sealed class BuildMode(PlayerInterface player)
             : !Unlocked().Contains(building.Id) ? PlacementFailure.NotAvailable
             : PlacementCheck.Evaluate(query, out refusal);
         var hull = footprint?.Place(query.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, query.Yaw));
-        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal);
+        Ghost = (query.Position, query.Rotation, failure, building, hull, query.On, refusal, query.Floor);
     }
 
     /// <summary>
@@ -1040,7 +1105,7 @@ sealed class BuildMode(PlayerInterface player)
         if (GhostSnap.Find(building, cursor, candidates, ray) is not { } target)
             return needsSnap ? q with { NeedsSnap = true } : null;
 
-        if (target.Host is { } hostBuilding) return SnapToNode(q, target, hostBuilding, needsSnap);
+        if (target.Host is { } hostBuilding) return SnapToNode(host, q, target, hostBuilding, needsSnap);
 
         bool onWall = IsWall(target.Record);
         return q with
@@ -1060,10 +1125,10 @@ sealed class BuildMode(PlayerInterface player)
 
     /// <summary>
     /// The ghost on the snap node <paramref name="target"/> of <paramref name="hostBuilding"/>: the node's place and turn, a turret's turned
-    /// <see cref="TurretNodeTurn"/> about its own up. Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway,
-    /// so the next wall piece's footprint reaches it).
+    /// <see cref="TurretNodeTurn"/> about its own up, and its floor on <paramref name="hostBuilding"/> (<see cref="SnapNodeFloor"/>).
+    /// Walls do not block a turret on a wall's node (engine choice: the node stands on the walkway, so the next wall piece's footprint reaches it).
     /// </summary>
-    PlacementQuery SnapToNode(PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
+    PlacementQuery SnapToNode(BuildServices host, PlacementQuery q, SnapTarget target, SnapHost hostBuilding, bool needsSnap)
     {
         bool turret = q.Building.HasGunTurret;
         var rotation = turret ? target.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, TurretNodeTurn) : target.Rotation;
@@ -1072,7 +1137,7 @@ sealed class BuildMode(PlayerInterface player)
             Position = target.Position,
             Rotation = rotation,
             Yaw = PlacementCheck.YawOf(rotation),
-            Floor = 0,
+            Floor = SnapNodeFloor(host, target, hostBuilding),
             On = null,
             Surface = null,
             StoodOn = null,
@@ -1082,6 +1147,16 @@ sealed class BuildMode(PlayerInterface player)
             NeedsSnap = needsSnap,
         };
     }
+
+    /// <summary>
+    /// The floor a building snapped to <paramref name="target"/> on <paramref name="hostBuilding"/> stores as its <c>floornum</c> (engine choice,
+    /// independent of the viewed floor and cursor): the host building's interior floor under the node when non-zero, else the node's holder part
+    /// <c>building floor</c>.
+    /// </summary>
+    static int SnapNodeFloor(BuildServices host, SnapTarget target, SnapHost hostBuilding) =>
+        host.Placement.SnapNodeFloorAt(hostBuilding.Id, target.Position) is { } floor && floor != 0
+            ? floor
+            : target.Floor;
 
     /// <summary>
     /// The <c>node type</c> of the snap nodes <paramref name="building"/> snaps to; null when it snaps to buildings (or not at all) (<b>Verified</b>,
@@ -1181,7 +1256,7 @@ sealed class BuildMode(PlayerInterface player)
 
                 var worldPos = hostPos + Vector3.Transform(n.Position, rot);
                 var worldRot = NormalizeQuaternion(rot * n.Rotation);
-                _nodeTargets.Add(new SnapTarget(n.Record, worldPos, worldRot, snapHost));
+                _nodeTargets.Add(new SnapTarget(n.Record, worldPos, worldRot, snapHost) { Floor = n.Floor });
             }
         }
 
@@ -1576,6 +1651,30 @@ sealed class BuildMode(PlayerInterface player)
     #region Mouse
 
     /// <summary>
+    /// A held ghost over the world may take mouse movement for height or slope; windows, text fields and pointer captures keep their input.
+    /// </summary>
+    internal bool MouseAdjustmentAvailable => Active && Ghost is not null && !PlaceDragging && !Gizmo.Dragging
+        && player.UiVisible && !player.TitleOpen && !player.UiEditing
+        && !player.ModalOpen && !player.UiCapturesPointer && !player.OverHud(player.Mouse);
+
+    /// <summary>
+    /// Vertical mouse movement raises or lowers the ghost with Alt, or changes its terrain tilt factor with Ctrl. Up increases either value;
+    /// Shift slows both by the height keys' slow factor; Meitou's precision toggle also slows them. Alt takes precedence when both modifiers are held.
+    /// </summary>
+    internal void MoveWithMouse(float dy, bool height, bool slow)
+    {
+        if (!MouseAdjustmentAvailable) return;
+
+        bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(slow);
+        float speedScale = slow ? SlowMove / MoveUnitsPerSecond
+            : precision ? BuildGizmo.PrecisionScale
+            : 1;
+        float movement = -dy * speedScale;
+        if (height) MoveGhost(movement * MouseLiftPerPixel);
+        else _ghostTilt = Math.Clamp(_ghostTilt + movement * MouseTiltPerPixel, 0, 1);
+    }
+
+    /// <summary>
     /// A left press in the world during build mode: starts a click-and-drag placement (quick release places at the current yaw; dragging rotates the
     /// building smoothly around its locked anchor before placing on release). In Meitou mode when no building is actively held, clicking a queued
     /// ghost or already-placed player furniture selects it for the translation gizmo.
@@ -1726,7 +1825,7 @@ sealed class BuildMode(PlayerInterface player)
         string? parent = g.On?.Parent ?? _ghostSnappedOn?.Parent;
         bool outside = g.On is null && _ghostSnappedOn is not null;
         var boxes = Boxes(g.Building, g.Position, g.Rotation);
-        var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.On?.Floor ?? 0, g.Hull, parent, outside) { Boxes = boxes };
+        var added = new QueuedGhost(g.Building, g.Position, g.Rotation, g.Floor, g.Hull, parent, outside) { Boxes = boxes };
         BuildQueue.Add(added);
         RecordEdit(new QueueAddEdit(BuildQueue.Count - 1, added));
         player.InterfaceSounds.Sound("Building_Place", "Building_Place", g.On is null ? "Outdoors" : "Indoors");
@@ -1966,16 +2065,16 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     Dictionary<string, string>? BuildingImage(BuildingBuildData? building)
     {
-        if (building is null || Services is not { } host || player.UiPainter is not { } painter) return null;
+        if (building is null || Services is not { } host || player.UiTextures is not { } textures) return null;
         if (host.IconFile(building.Id) is { } file)
         {
-            return painter.IconReady(file)
+            return textures.IconReady(file)
                 ? new() { ["ImageTexture"] = Rendering.Ui.UiPainter.IconTexture(file), ["Caption"] = "" }
                 : null;
         }
 
         string rendered = Rendering.Ui.UiPainter.RenderedBuildingIconTexture(building.Id);
-        return painter.RenderedIconReady(rendered)
+        return textures.RenderedIconReady(rendered)
             ? new() { ["ImageTexture"] = rendered, ["ImageFlipV"] = "true", ["Caption"] = "" }
             : null;
     }
@@ -1983,7 +2082,7 @@ sealed class BuildMode(PlayerInterface player)
     /// <summary>
     /// The Commands box (<c>FUN_1404d7d90</c>, <b>Verified</b>, the key strings read from the exe's data): per line a label in the dark tag, a space
     /// and the value in the light tag, the lines joined by line breaks; the last reads "Press [Confirm] when finished". The texts are the original's,
-    /// not Meitou's bindings (Space also places, Escape leaves build mode).
+    /// not Meitou's bindings (Space also places, Escape leaves build mode); the height and slope values also list Meitou's mouse controls.
     /// </summary>
     static string BuildCommandsText()
     {
@@ -1991,8 +2090,9 @@ sealed class BuildMode(PlayerInterface player)
         static string Row(string label, string value) => labelColour + Loc.Tr(label) + valueColour + " " + value;
         return string.Join('\n',
             Row("Place Building:", Loc.Tr("Left-Click")), Row("Clear Building:", Loc.Tr("Right-Click")),
-            Row("Rotate:", Loc.Tr("{1} or {2} keys", "<>", ",.")), Row("Change Height:", Loc.Tr("{1} and {2}", "+", "-")),
-            Row("Change Slope:", Loc.Tr("{1} and {2}", "[", "]")), Row("Undo:", Loc.Tr("Backspace")), Row("Cancel All:", Loc.Tr("Esc")),
+            Row("Rotate:", Loc.Tr("{1} or {2} keys", "<>", ",.")), Row("Change Height:", Loc.Tr("{1} and {2}", "+ / Alt+↑", "- / Alt+↓")),
+            Row("Change Slope:", Loc.Tr("{1} and {2}", "[ / Ctrl+↓", "] / Ctrl+↑")),
+            Row("Undo:", Loc.Tr("Backspace")), Row("Cancel All:", Loc.Tr("Esc")),
             labelColour + Loc.Tr("Press") + " " + valueColour + "[" + Loc.Tr("Confirm") + "]" + labelColour + " " + Loc.Tr("when finished"));
     }
 
@@ -2756,7 +2856,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void AddBuildReadout(List<UiControl> controls)
     {
-        if (!Active || Services is not { } host || Ghost is not { } g || player.UiPainter is not { } painter) return;
+        if (!Active || Services is not { } host || Ghost is not { } g || !player.CanMeasureUiText) return;
         if (host.Placement.Readout(g.Building.Id, g.Position) is not { } readout) return;
 
         // The original's label is the resource's name and a colon (FUN_140a0c300's names), the value int(v x 100) and "%", coloured (1 - v, v, 0).
@@ -2790,10 +2890,10 @@ sealed class BuildMode(PlayerInterface player)
         if (GhostTop(host, g.Building.Id, g.Position, g.Rotation) is not { } top) return;
         float minimum = player.TitleOpen ? 0 : player.StandardPixels;
         var width = UiTooltips.Arrange(lines, TooltipKind.Floating, player.Width, player.Height, top, null,
-            (text, wrap) => painter.MeasureText(TooltipRuntime.TooltipFont, text, player.Height, wrap, minimum) is var s
+            (text, wrap) => player.MeasureUiText(TooltipRuntime.TooltipFont, text, wrap, minimum) is { } s
                 ? new(s.Width, s.Height) : default, player.InterfaceScale).Panel.Width;
         var anchor = top with { X = top.X + width / 2 };
-        player.TooltipRuntime.PlaceTooltip(controls, painter, lines, TooltipKind.Floating, null, "build-readout", anchor, colours);
+        player.TooltipRuntime.PlaceTooltip(controls, lines, TooltipKind.Floating, null, "build-readout", anchor, colours);
     }
 
     /// <summary>

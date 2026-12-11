@@ -83,15 +83,27 @@ internal sealed class InspectorDock
     /// </summary>
     public UiRect LastBounds { get; private set; }
 
+    /// <summary>
+    /// Last animated drawer openness (<c>0..1</c>) and cached <see cref="LiveTopY"/> for retained dock replay.
+    /// </summary>
+    float _lastDrawerOpen, _cachedLiveTopY;
+
+    /// <summary>
+    /// Stable retained-slice ID for the left inspector dock.
+    /// </summary>
+    const ulong DockCacheId = 0xD0C1_0001UL;
+
     #endregion
 
     #region Entry Point
 
     /// <summary>
-    /// Draws the left inspector dock for either the focused building or the lead character.
+    /// Draws the left inspector dock for either the focused building or the lead character; <paramref name="colourBars"/> draws the character's
+    /// medical bars in the flat Colour look instead of the paper textures.
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH,
-        float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null)
+        float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null,
+        bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false)
     {
         if (!placement.Visible) return;
 
@@ -113,13 +125,41 @@ internal sealed class InspectorDock
         LiveTopY = bounds.Y;
         canvas.Input.RegisterHitArea(bounds);
 
+        var ptr = canvas.Input.Pointer;
+        var hoverGuard = new UiRect(bounds.X - 4f, bounds.Y - 40f * s, bounds.Width + 8f, bounds.Height + 44f * s);
+        bool canCache = cacheAllowed && building is null && lead is not null && !player.InfoExpanded && _lastDrawerOpen <= 0.02f
+            && drawModSections is null && !hoverGuard.Contains(ptr.X, ptr.Y);
+        bool recording = false;
+        if (canCache)
+        {
+            ulong hash = (uint)HashCode.Combine(
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.CurrentSnapshot),
+                lead!.Id,
+                (cleanBars, katanaDecor, statHairlines, colourBars),
+                bounds, s, themeHash);
+            if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
+            {
+                LiveTopY = _cachedLiveTopY > 0f ? _cachedLiveTopY : bounds.Y;
+                canvas.Scale = prevScale;
+                return;
+            }
+
+            recording = true;
+        }
+
         float headH = HeadHeight * s;
         float gap = 6f * s;
         var headR = new UiRect(bounds.X, bounds.Y, bounds.Width, headH);
         var bodyR = new UiRect(bounds.X, bounds.Y + headH + gap, bounds.Width, BodyHeight * s);
 
         if (building is not null) _building.Draw(canvas, player, building, headR, bodyR, s, drawModSections);
-        else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, katanaDecor, statHairlines, drawModSections);
+        else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, colourBars, katanaDecor, statHairlines, drawModSections);
+
+        if (recording)
+        {
+            _cachedLiveTopY = LiveTopY;
+            canvas.Renderer.EndDock();
+        }
 
         canvas.Scale = prevScale;
     }
@@ -132,13 +172,13 @@ internal sealed class InspectorDock
     /// Draws the lead character's header, body and Stats &amp; Vitals drawer.
     /// </summary>
     void DrawCharacter(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect headR, UiRect bodyR, float s, float viewportH,
-        bool cleanBars, bool katanaDecor, bool statHairlines, Action<UiRect, bool>? drawModSections)
+        bool cleanBars, bool colourBars, bool katanaDecor, bool statHairlines, Action<UiRect, bool>? drawModSections)
     {
         float fullDrawerH = 114f * s;
         bool dropDown = headR.Y < fullDrawerH + 20f * s && (viewportH - (bodyR.Y + bodyR.Height)) > headR.Y;
 
         DrawCharacterExtras(canvas, player, lead, headR, bodyR, s, dropDown);
-        DrawCharacterInspector(canvas, player, lead, headR, bodyR, s, cleanBars, katanaDecor, statHairlines, dropDown, drawModSections);
+        DrawCharacterInspector(canvas, player, lead, headR, bodyR, s, cleanBars, colourBars, katanaDecor, statHairlines, dropDown, drawModSections);
     }
 
     /// <summary>
@@ -151,6 +191,7 @@ internal sealed class InspectorDock
         float bottomCursorY = bodyR.Y + bodyR.Height;
 
         float drawerOpen = canvas.Motion.Approach(KitMotion.Id(0x101u), player.InfoExpanded ? 1f : 0f, KitMotion.DrawerTau);
+        _lastDrawerOpen = drawerOpen;
         if (drawerOpen > 0.02f && lead.Hud?.Extended is { } ext)
         {
             float drawerH = 114f * s * drawerOpen;
@@ -256,7 +297,7 @@ internal sealed class InspectorDock
     /// Draws the character parchment header (with optional katana ornament) and unified rust body.
     /// </summary>
     void DrawCharacterInspector(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead,
-        UiRect headR, UiRect bodyR, float s, bool cleanBars, bool katanaDecor, bool statHairlines, bool dropDown,
+        UiRect headR, UiRect bodyR, float s, bool cleanBars, bool colourBars, bool katanaDecor, bool statHairlines, bool dropDown,
         Action<UiRect, bool>? drawModSections)
     {
         var (healthText, healthCol, healthTip) = lead.Body is not null
@@ -278,7 +319,7 @@ internal sealed class InspectorDock
         canvas.Renderer.Rect(new UiRect(bodyR.X + leftW, bodyR.Y + 1f, 1f, bodyR.Height - 2f), canvas.Tokens.PlateRim);
 
         DrawCharacterLeftColumn(canvas, player, lead, leftR, s, statHairlines, dropDown, drawModSections);
-        DrawCharacterMedicalColumn(canvas, player, lead, rightR, s, cleanBars);
+        DrawCharacterMedicalColumn(canvas, player, lead, rightR, s, cleanBars, colourBars);
     }
 
     /// <summary>
@@ -300,7 +341,10 @@ internal sealed class InspectorDock
         {
             var line = stateLines[i];
             var col = ResolveLineColour(line.ValueColour, canvas.Tokens);
-            canvas.KeyValueRow(new UiRect(x, y, w, kvH), HudPanels.WithoutColon(line.Label), line.Value, col, 12.5f,
+            var rowR = new UiRect(x, y, w, kvH);
+            if (line.Fill is { } fill)
+                DrawReloadProgressBar(canvas, rowR, fill, s);
+            canvas.KeyValueRow(rowR, HudPanels.WithoutColon(line.Label), line.Value, col, 12.5f,
                 FormatTooltip(line.Tooltip, line.TooltipRows));
             y += kvH;
         }
@@ -367,6 +411,23 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
+    /// Draws a recessed progress bar behind the <c>State</c> row while reloading a crossbow or turret (<see cref="PlayerInterface.HudLine.Fill"/>).
+    /// </summary>
+    static void DrawReloadProgressBar(KitCanvas canvas, UiRect rowR, float fill, float s)
+    {
+        float f = Math.Clamp(fill, 0f, 1f);
+        var trackR = new UiRect(rowR.X - 2f * s, rowR.Y + 1f * s, rowR.Width + 4f * s, MathF.Max(6f, rowR.Height - 2f * s));
+        canvas.Renderer.Rect(trackR, UiTokens.Rgba(12, 10, 9, 0.85f), 2.5f * s, canvas.Tokens.PlateRimSoft, 1f);
+        if (f > 0.005f)
+        {
+            var fillR = new UiRect(trackR.X + 1f, trackR.Y + 1f, MathF.Max(0f, (trackR.Width - 2f) * f), MathF.Max(2f, trackR.Height - 2f));
+            canvas.Renderer.Rect(fillR, canvas.Tokens.Brass with { W = 0.55f }, 2f * s);
+            canvas.Renderer.Rect(new UiRect(fillR.X + fillR.Width - 1.5f * s, fillR.Y, 1.5f * s, fillR.Height),
+                canvas.Tokens.BrassLight with { W = 0.90f });
+        }
+    }
+
+    /// <summary>
     /// A stat row's left number, change and XP fraction: for a line with a stat the trained level and its change to the effective value, read as
     /// the stats window reads them (<see cref="MeitouStatsWindow.ReadStat"/>), so the two show the same numbers; a line without a stat its unhurt
     /// value and change; a word line its word alone.
@@ -430,9 +491,11 @@ internal sealed class InspectorDock
     }
 
     /// <summary>
-    /// Draws the 236px right medical column in either Rib Cage or Clean Bars style, wheel-scrollable when >9 rows.
+    /// Draws the 236px right medical column in either Rib Cage or Clean Bars style, wheel-scrollable when >9 rows, its bars in the paper or
+    /// (<paramref name="colourBars"/>) the Colour look.
     /// </summary>
-    void DrawCharacterMedicalColumn(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect r, float s, bool cleanBars)
+    void DrawCharacterMedicalColumn(KitCanvas canvas, PlayerInterface player, CharacterSnapshot lead, UiRect r, float s, bool cleanBars,
+        bool colourBars)
     {
         _medicalRows.Clear();
         if (lead.Body is { } body) player.HudPanels.AddCharacterRows(_medicalRows, lead, body);
@@ -457,7 +520,8 @@ internal sealed class InspectorDock
                 float rh = hF * ribR.Height + 2f;
                 var trackR = new UiRect(ribTrackX, ry, ribTrackW, rh);
                 var valR = new UiRect(ribValX, ry, ribValW, rh);
-                canvas.MedicalBar(KitMotion.Id(0x140u, i), trackR, valR, ToSpec(row), cleanStyle: false, drawText: false);
+                canvas.MedicalBar(KitMotion.Id(0x140u, i), trackR, valR, ToSpec(row), cleanStyle: false, drawText: false,
+                    colour: colourBars, hungerRow: row.Hunger);
             }
 
             if (canvas.Renderer.Atlas.RibCage is { } ribTex)
@@ -472,7 +536,7 @@ internal sealed class InspectorDock
                 var trackR = new UiRect(ribTrackX, ry, ribTrackW, rh);
                 var valR = new UiRect(ribValX, ry, ribValW, rh);
                 var spec = ToSpec(row);
-                canvas.MedicalBarText(trackR, valR, spec, spec.LifeFrac, cleanStyle: false);
+                canvas.MedicalBarText(trackR, valR, spec, spec.LifeFrac, cleanStyle: false, colour: colourBars);
             }
             return;
         }
@@ -495,7 +559,7 @@ internal sealed class InspectorDock
             var row = _medicalRows[i];
             var trackR = new UiRect(listR.X, curY, trackW, rowH);
             var valR = new UiRect(listR.X + trackW + 8f * s, curY, valW, rowH);
-            canvas.MedicalBar(KitMotion.Id(0x140u, i), trackR, valR, ToSpec(row), cleanStyle: true);
+            canvas.MedicalBar(KitMotion.Id(0x140u, i), trackR, valR, ToSpec(row), cleanStyle: true, colour: colourBars, hungerRow: row.Hunger);
             curY += rowH + MathF.Max(gap, 3f * s);
         }
 
@@ -523,29 +587,31 @@ internal sealed class InspectorDock
             canvas.Renderer.Texture(katanaTex, katanaR, new Vector4(0f, 0f, 1f, 1f), Vector4.One);
         }
 
-        float statusW = string.IsNullOrEmpty(statusText) ? 0f : canvas.Renderer.MeasureText(statusText, 13f * s);
+        // On the paper the name, the subtitle (muted) and the status take the paper's ink; the status the danger ink only when bad.
+        float namePx = 15f * s, subPx = 12f * s, statusPx = 13f * s;
+        var ink = canvas.Tokens.Secondary;
+        float statusW = string.IsNullOrEmpty(statusText) ? 0f : canvas.Renderer.MeasureText(statusText, statusPx);
         float padX = 14f * s;
         float nameMaxW = headR.Width - padX * 2f - statusW - 10f * s;
-        string name = canvas.Renderer.FitText(titleText, nameMaxW, 16f * s);
-        float nameW = canvas.Renderer.DrawText(name, headR.X + padX, headR.Y + (headR.Height - canvas.Renderer.LineHeight(16f * s)) * 0.5f,
-            16f * s, canvas.Tokens.Secondary);
+        string name = canvas.Renderer.FitText(titleText, nameMaxW, namePx);
+        float nameY = headR.Y + (headR.Height - canvas.Renderer.LineHeight(namePx)) * 0.5f;
+        float nameW = canvas.Renderer.DrawText(name, headR.X + padX, nameY, namePx, ink);
 
         if (!string.IsNullOrEmpty(subtitle))
         {
             float subMaxW = nameMaxW - nameW - 8f * s;
             if (subMaxW > 24f * s)
             {
-                string fittedSub = canvas.Renderer.FitText(subtitle, subMaxW, 13f * s);
-                canvas.Renderer.DrawText(fittedSub, headR.X + padX + nameW + 8f * s,
-                    headR.Y + (headR.Height - canvas.Renderer.LineHeight(13f * s)) * 0.5f + 1f * s,
-                    13f * s, canvas.Tokens.Title);
+                string fittedSub = canvas.Renderer.FitText(subtitle, subMaxW, subPx);
+                float subY = headR.Y + (headR.Height - canvas.Renderer.LineHeight(subPx)) * 0.5f + 1f * s;
+                canvas.Renderer.DrawText(fittedSub, headR.X + padX + nameW + 8f * s, subY, subPx, ink with { W = 0.72f });
             }
         }
 
         if (statusW > 0f)
         {
             var statusR = new UiRect(headR.X + headR.Width - padX - statusW, headR.Y, statusW, headR.Height);
-            canvas.DrawRightText(statusText, statusR, 13f * s, statusBad ? canvas.Tokens.Bad : canvas.Tokens.Title);
+            canvas.DrawRightText(statusText, statusR, statusPx, statusBad ? canvas.Tokens.Bad : ink);
             if (!canvas.Input.BlockedByWindow && !string.IsNullOrEmpty(statusTooltip)
                 && statusR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
             {

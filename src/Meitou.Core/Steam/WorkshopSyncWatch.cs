@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Content;
 
 namespace Meitou.Steam;
 
@@ -8,7 +9,7 @@ namespace Meitou.Steam;
 /// answers a process that has just started as Kenshi from its cache and refreshes it moments later: the subscriptions and the updates made since
 /// Steam last ran as Kenshi appear only then (docs/launcher.md "Workshop sync").
 /// </summary>
-sealed class WorkshopSyncWatch(SteamUgc ugc)
+sealed class WorkshopSyncWatch(SteamUgc ugc, GameInstall? install)
 {
     /// <summary>
     /// How often the subscriptions and the item states are read.
@@ -129,12 +130,12 @@ sealed class WorkshopSyncWatch(SteamUgc ugc)
     }
 
     /// <summary>
-    /// The item ids of the folders the client keeps the Kenshi items in (<see cref="MacSteam.WorkshopContentDirectory"/>); none when they cannot
-    /// be listed.
+    /// The item ids in the Workshop folder Steam uses. Look it up after the sync so a first download can create it.
     /// </summary>
-    static HashSet<ulong> ItemFolders()
+    HashSet<ulong> ItemFolders()
     {
-        if (MacSteam.WorkshopContentDirectory is not { } content || !Directory.Exists(content)) return [];
+        string? content = MacSteam.WorkshopContentDirectory ?? install?.WorkshopDirectory;
+        if (content is null || !Directory.Exists(content)) return [];
 
         try
         {

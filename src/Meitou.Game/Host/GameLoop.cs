@@ -792,7 +792,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void OnTicked(ActionState actions)
     {
-        _highlightHeld = actions.Held(InputAction.Highlight);
+        _highlightHeld = host.Input.HighlightHeld();
         // The duel is for filming: Esc must not close it. The terrain sandbox has no game menu: Esc opens the settings (close the window to leave).
         if (actions.Pressed(InputAction.Quit) && host.GameOptions.TerrainSandbox is not null)
         {
@@ -1395,7 +1395,7 @@ sealed class GameLoop(GameHost host)
         {
             // Locked: p is GLFW's virtual position, only its movement counts, and not under a loading screen or the interface (as below).
             if (_lastMouse is { } prev && !host.Transitions.Covered && !host.Player.UiCapturesPointer && !host.Player.ModalOpen)
-                host.Session.Input.AddMouseDelta(p.X - prev.X, p.Y - prev.Y);
+                host.Input.AddMouseDelta(p.X - prev.X, p.Y - prev.Y);
             _lastMouse = p;
             return;
         }
@@ -1428,7 +1428,7 @@ sealed class GameLoop(GameHost host)
             _lastMouse = p;
             return;
         }
-        if (_lastMouse is { } last) host.Session.Input.AddMouseDelta(p.X - last.X, p.Y - last.Y);
+        if (_lastMouse is { } last) host.Input.AddMouseDelta(p.X - last.X, p.Y - last.Y);
         if (hold && _lockOrbit)
         {
             // Locked here, not with the cursor mode at the end of the frame: until then the pointer moves on, and GLFW counts that movement

@@ -3,6 +3,7 @@
 # Shown as text, but Kenshi's own catalog (locale/<code>/LC_MESSAGES/main.mo) translates them; Meitou's catalog cannot override it.
  (No XP)
  (skill: {1,num}{2})
+ ({1,num})
  degrees
 (Unlocked...)
 (at 1x rate)
@@ -89,13 +90,16 @@ Blunt
 Blunt damage
 Blunt weapon class
 Blunt weapon damage:
+Body
 Bodyguard
 Bombardment
+Boots
 Bounty:
 Brightness
 Broken
 Build
 Building
+Building '{1}' construction complete at '{2}'.
 Building '{1}' construction complete.
 Building Condition
 Building is in good condition.
@@ -315,6 +319,7 @@ Ground Fertility:
 Growing
 Growth Rate
 Gunner is tracking a target, about to take a shot.
+Head
 HOLD POSITION means that the selected character won't run off to fight enemies, even to protect his allies.  He will hold his position and only attack any enemy that comes into close range.  He will still use a crossbow normally, but won't move around obstacles to get a shot.  Use this setting to tactically position fighters, or just to keep non-combatants away from the fighting.
 Hacker class
 Hackers
@@ -360,6 +365,7 @@ Import Buildings
 Import Dead NPCs
 Import Relations
 Import Research
+Import character
 Import game
 Imprisoned
 Imprisoned, sentence time remaining:
@@ -406,6 +412,7 @@ Leader
 Left-Click
 Leg injury penalty:
 Leg injury:
+Legs
 Level {1,num}
 Lightweight
 Limb trauma
@@ -421,6 +428,7 @@ Lock complexity:
 Lock state:
 Locked
 Locked (lvl: {1,num})
+Locked:
 Locking
 Lockpicking
 Lockpicking (Chance {1}%)
@@ -566,6 +574,7 @@ Precision shooting
 Press
 Pressing this button will order your selected characters to automatically heal everyone else in the squad, including themselves. They will need a medkit in their inventory.
 Private
+Production queue empty
 Production speed
 Prospect
 Prospecting
@@ -621,6 +630,7 @@ Roll
 Rotate:
 Run Speed Penalty:
 Run speed:
+Shirt
 SKIP
 STORAGE
 Sabre class
@@ -755,6 +765,9 @@ This is the rate at which your athletics skill is increasing while running.
 This is the rate at which your strength is increasing.
 This is the rate at which your toughness increases when you get hurt.
 This isn't mine
+This item is broken and can be freely removed at any time.
+This item is locked in place and cannot be removed. You can try to pick the lock, find a saw, or use brute strength.
+This item is unlocked and can be freely removed at any time.
 This limb is gone forever.
 This limb is severely damaged and in need of repairs. Luckily though skeleton limbs don't degenerate.
 This machine has broken down as a result of damage. Send one of your engineers to repair it.
@@ -838,6 +851,7 @@ Wall bonus:
 War Leader
 War breaks out between {1} and {2}
 Warning:
+Warning: Once this item is locked in place it cannot be removed!
 Warning: {1} moving towards {2}
 Was once a slave of {1} but has now escaped. The heat has died down but he still needs to avoid getting found out. {2}
 Water
@@ -1193,3 +1207,9 @@ Extra Inventory Sections Plugin
 Go Prone
 Guild Escort Contracts
 SHIFT
+
+# Build controls: key combinations and direction symbols, without translatable words.
++ / Alt+↑
+- / Alt+↓
+[ / Ctrl+↓
+] / Ctrl+↑

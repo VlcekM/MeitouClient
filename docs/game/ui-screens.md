@@ -170,6 +170,12 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
   then a template of 3 gave one squad of 3 + 2; templates of 5 and 25 gave 5 and 25). The character editor lists every start character.
 - **Research**: the start's `research`, or `5359-gamedata.base` when it lists none.
 - **Clock**: day 1 (set by the reset), 10:00.
+- **Meitou custom start** (`CustomStart`, the Meitou UI's new-game dialog): the Wanderer start with its squad made of its CHARACTER (the Wanderer squad's
+  leader) N times, the chosen cash, and the chosen TOWN as its town list (none: the fallback draw above). Its gear (`StartKit`) goes into each character's
+  rolled loadout before the look and inventory are made, replacing the rolled item of the same section, at the chosen armour grade's quality; the
+  weapon replaces the rolled weapons, made by `PLAYER_WEAPONS` at the model of that quality, at the hip when 7 x 1 or smaller, else on the back. An item
+  the race may not wear there (its race lists, a slot the race closes) keeps the rolled one. **Observed** (headless run, base game: 1 character, c.5,000,
+  Ancient Samurai Helmet and Armour, Large Backpack, Desert Sabre: worn in head, armour, backpack_attach and back, the rolled Rag Loincloth kept on legs).
 - **The Slaves**: **Observed** (1.0.68 factory/status decompilation): its template's `malnourished` flag gives
   [170 hunger](character-stats.md#hunger-blood-and-parts). CHARACTER `slave` initially sets state 1 and job 187; with no owner assigned, the
   [status update](carry-loot.md#a-slave-far-from-its-owner-escapes) turns it into state 2 and removes the job. Entering a cage gives it the cage's
@@ -572,8 +578,8 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
   stamp, [lie low](carry-loot.md#escaped-slaves-lie-low); constants `DAT_1416adc00` 12.0 and `DAT_1416efde0` 96.0 **Verified** by reading the 1.0.68 `kenshi_x64.exe`, sha256 `a596ab4e407c…`);
   then the bounty rows and the text. Meitou: `TooltipRuntime.LieLowRows`, `FixtureRegistry.SlaveHoursLeft`. The free-person text ("You are a free person.", "You are no slave.",
   "The faction that owns you.") belongs to the player's disguise tooltip.
-- Status entry (section 0x10 of the same builder, **Observed** by decompile), first match: the leader of its campaign (`Character::isLeadingAWarCampaign` `FUN_1409c4b10`: its platoon's leader and the campaign's
-  leader) "War Leader" ("This is the Commander in charge of an entire army.") when `CampaignData::_isHostile` (+0x12, KenshiLib 1ce4a16), else "Leader" ("This is the leader of this group.");
+- Status entry (section 0x10 of the same builder, **Observed** by decompile), first match: the leader of its campaign (`Character::isLeadingAWarCampaign` `FUN_1409c4b10`, [game-loop](game-loop.md#the-character-update-budget):
+  its platoon's effective leader and the campaign's, so the stand-in for a downed leader; `MissionFormation.CampaignLedBy`) "War Leader" ("This is the Commander in charge of an entire army.") when `CampaignData::_isHostile` (+0x12, KenshiLib 1ce4a16), else "Leader" ("This is the leader of this group.");
   kidnapped (Character slot 0x350) "Kidnapped" ("This character has been kidnapped, law enforcers will try to help"); `isDiplomaticStatus` `FUN_140796240` "Diplomatic Status" ("This is a special
   person with diplomatic importance. Anyone who attacks this guy will be in serious trouble with his faction."; `isDiplomaticStatus(factorInBiome)`, **Verified** by disassembly: the
   character's NPC type (state broadcast `+0x1a0` -> `+0xdc`, KenshiLib `NPCType`) is 5 OT_DIPLOMAT (the CHARACTER `NPC class`), and with the flag also
@@ -807,9 +813,10 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
     storage of the player's gets `Put priority:` and `Take priority:` buttons (width 0.4)
     naming its [storage priority](../modding.md) level (Forbidden in BadBright, above Normal in Good); a click raises the level, a right-click
     or Shift+click lowers it, each wrapping (`General_Click`; `SetStoragePriority`).
-  - Meitou's addition, not in the original: a name stored on a player-built building ([`meitou custom name`](../formats/save.md), from a save or a
-    `RenameSite` a code mod sent) replaces the record's name in the panel title, the context menu and inventory titles and the job list
-    (`Hauling to: <name>`). The panel has no button to set one.
+  - Meitou's addition, not in the original: a building the player built and owns gets a `Rename` button (Main) after Dismantle. It opens the message box
+    titled RENAME with a text box (at most 40 characters) holding the building's name; RENAME sends `RenameSite`, Cancel or Esc changes nothing.
+    The name, trimmed and without control characters, replaces the record's name in the panel title, the context menu and inventory titles and
+    the job list (`Hauling to: <name>`); an empty one gives back the record's name. Saved as [`meitou custom name`](../formats/save.md).
   - 4 is the medical panel's section (**Observed**: `MedicalDatapanel`'s constructor `FUN_140726a70` passes 4 to `FUN_1406fd7d0`; it finds the
     `LifeBarN` widgets and their `Value`, `Yellow`, `Green`, `White`, `Datapanel`, `Tooltip`, `Robot`, `Crushed` and `Red` children, and `HealthText`). The
     header word is slot 114 (`FUN_1402fe040`: Normal / Broken / Under construction with a tooltip); the rows slot 115 (`FUN_140302380`): `Condition`, or
@@ -841,7 +848,16 @@ How a building gets selected: [ui-input](ui-input.md#building-picking-and-select
   building is lives in the SQUAD_TEMPLATE named by the state's `squad template`: `building name` ("The Dancing Skeleton") and, for a
   trader, its `vendors` VENDOR_LISTs ("medical and travel supplies"). The owner's screenshot shows "The Dancing Skeleton" in the name
   bar with `Type:` the record. Housing sets `name` (**Verified**) and `squad template` (**Observed**, [town residents](factions-squads-towns.md#town-residents)). Meitou names the building from
-  a loaded save's state, else the level state as the boot housed it: `building name` when set, else `name`, else the record, in both UI modes. VENDOR_LIST names are editor
+  a loaded save's state, else the level state as the boot housed it: `building name` when set, else `name`, else the record, in both UI modes.
+  A level state's own `name` never names a building the player's faction does not own: it keeps its record's name, in the player's language,
+  until housing names it. The state reader `FUN_140552b70` copies `name` as it stands, untranslated, and skips it while the state source's
+  byte `+0x10` is set and the building's faction (vfunc 0x58) lacks the player flag `+0x250` (**Verified**, decompile; that the byte is set
+  for level data is **Observed**, below). In the original set to Simplified Chinese, a Wanderer start
+  in the Hub shows the Storm House, Small Shack, Market Stall C and five street torches by their records' translated names (风暴屋, 小棚屋,
+  市场摊位 C, ...), and its autosave names every building state of the Hub's zone by its record's or its residents' `building name`
+  translation, none by the level file's English names, though the level names six torches `Holy Street Torch Broken` (**Observed**).
+  Meitou: `ResidentRuins.NameByRecords` at boot; a saved name that is its record's untranslated one (a save written in English, or one
+  holding the level file's names) shows the record's name. VENDOR_LIST names are editor
   labels, not display text (**Observed**, base data: `weapon vendor UC big city` is the only vendor list of template `weapon vendor UC big`, whose `layout interior`
   "Weapon Shop" names the Heng shop it houses).
   Meitou (`BuildingSelection`): the header word (Normal, Broken, or a site's construction state); the condition rows as above, the bar
@@ -1997,7 +2013,16 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
   `[Weather Protections]` (Main; only when the piece has weather kinds) with a row per kind in kind order, `-Duststorms` / `-Acid` / `-Burning` / `-Gas` / `-Rain`, any other `-None` (`FUN_140796480`) and the piece's one `weather protection amount` as int(x 100) `%`, both Good, between the weight and the prices (**Observed**, decompile), the cut / blunt / harpoon resistances and the part coverage (`FUN_1407a1650`, `FUN_1407a33a0`). Map items add `[Right-click to learn new map locations]` and `Towns:` (`1407b4e50`).
   Value rows' key colour is `#140806` normally and `#afa68b` when `FUN_140710e10` returns non-null (a trade window?).
   The second tooltip function (vtable +0x280; `FUN_14079f4d0` for most items, crossbow, prosthetic, container and blueprint overrides alike; **Observed**, decompile) adds one row after all of the above: the record's `description` in `#140806`, no blank row before it. A weapon's (`FUN_14079fe80`) adds the description, a blank row, `[Model ## {model}]` (MyGUI prints `##` as `#`) in the weapon's grade colour (`FUN_1401625c0`: level below 16, 36, 51, 66, up to 80, above 80; six colours), then with no crafter `[Manufactured by {company}]` (#afa68b) and the company's `company description` (#140806), or `[Crafted by {1}]` and `Crafted by the smith {1} of {2}.` (level below 45) / `A masterful weapon crafted by the renowned smith {1} of {2}.`; armour's is `FUN_1407a33a0`.
-- **Meitou item rows:** name and stack count, armour's `Faction Uniform:` row (`ItemInstance.Uniform`), `Buyback` while moving the item back would undo a transfer of the open trade, the grade line right under it (a weapon's model name in the `ItemGrade` colour of its `level`'s grade, armour's / crossbow's / prosthetic's `{n} Grade`; a brief tooltip puts the model before the name instead), the kind markers (`[Ammunition]`, `[Research Artifact]`, `[Unique]`, `[Book]`, `[Food]`, `Possibly Edible` with `-Only for:`), food's and special food's `Nutrition` and `Ingredients`, `Stolen from:` with the robbed character's name while that character is in the world, the faction's for a mark naming only a faction (standing for the original's non-character owner), else `Stolen` (a storage's and container's items marked for the owner faction, `HeldItemTheft.OwnerOf`), for a weapon the class, `Cutting damage`, `Blunt damage` (the
+  Shackles (`LockedArmour`; **Verified**, disassembly of the 1.0.68 exe): the first tooltip function (`FUN_1407a4ec0`) prints the armour's rows, then
+  `State:` (#afa68b) with `Broken` (#a8b774) when the lock or its owner is broken (`FUN_140297d60`), else `Locked:` (#59231a) and the lock's
+  `lvl {1,num}` (#afa68b) when it is locked at level 1 or more, else `Unlocked` (#a8b774); `Strength:` with `lvl {1,num}` of the lock's hardness,
+  truncated (both #afa68b), unless broken; and last one row: the record's `description` (#140806), `. ` and a sentence, "This item is broken and
+  can be freely removed at any time." or "This item is unlocked and can be freely removed at any time." (#a8b774), and while locked "This item is
+  locked in place and cannot be removed. You can try to pick the lock, find a saw, or use brute strength." when equipped (`Item::isEquipped`
+  +0x129), else "Warning: Once this item is locked in place it cannot be removed!" (#59231a). Its second tooltip function (`FUN_1408a9d60`) returns
+  at once, so shackles have no `[Skills]` rows, separate description or crafter block. Meitou: `TooltipRuntime.AddLockRows` from the item's
+  `ItemLockView`.
+- **Meitou item rows:** name and stack count, armour's `Faction Uniform:` row (`ItemInstance.Uniform`), `Buyback` while moving the item back would undo a transfer of the open trade (` ({1,num})` after it with those units when the stack holds more), the grade line right under it (a weapon's model name in the `ItemGrade` colour of its `level`'s grade, armour's / crossbow's / prosthetic's `{n} Grade`; a brief tooltip puts the model before the name instead), the kind markers (`[Ammunition]`, `[Research Artifact]`, `[Unique]`, `[Book]`, `[Food]`, `Possibly Edible` with `-Only for:`), food's and special food's `Nutrition` and `Ingredients`, `Stolen from:` with the robbed character's name while that character is in the world, the faction's for a mark naming only a faction (standing for the original's non-character owner), else `Stolen` (a storage's and container's items marked for the owner faction, `HeldItemTheft.OwnerOf`), for a weapon the class, `Cutting damage`, `Blunt damage` (the
   stats' multipliers as two decimals, **Observed** reading), `Blood loss` (the record's bleed multiplier), the signed percent rows (`Armour penetration`, `Damage vs`), the attack, defence and indoors modifiers and the weight in whole kg;
   for armour the weight class; for a prosthetic (`FUN_1407a9080`, **Verified**) its grade (from its `level`), `-Max HP`, `-----STATS-----`, a row per stat multiplier not 1 at that level as int((m - 1) x 100) `+N%` / `N%`, `-Unarmed damage bonus` when not 0 and a `----------------` rule (Buyback and Stolen marks sit after the grade); the weight; `Value` and `Sell value` with the mark-up while trading (none on a buyback price, an exact refund), outside a trade the prices with no trader (no town or culture factor); `Avg. Price` for a trade item and, while trading, its `Price mark-up`; `Charges` and `Quality`
   as above (quality whenever it is not 1: a new ITEM carries its record's `quality`, **Verified** `FUN_14075faf0` line "quality" read for record type ITEM, default 100 for the other kinds; base-game ITEMs are 1 except 20-100 on some tools and kits); last, every non-armour item's description, and a weapon's model, manufacturer or crafter rows (the model's colour by the six weapon level bands above; Meitou has five grade colours, Specialist and Masterwork share the last); then, Meitou's own, a blank row and the mods line (GreyBright, `RecordModsText`, `GameDatabase.ModsOf`, load order, not the core files or translations): `Mod: {1}` for a record a mod made, `Mod: {1}, changed by: {2}` when other mods change it too, `Base game, changed by: {1}` for a core-file record mods change (a string id ends in its maker's file: `549-gamedata.base` Samurai Boots, which Expanded Vanilla Armor changes, is base game); none for an untouched base-game record. **Not shown (Unknown data or format):**
@@ -2039,10 +2064,10 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
     else "Your {1} needs bandaging, but it's not urgent.". Then with 0 < h + d - s < 60 a line: "Your stats will be negatively affected." (`death`), "Your movement
     speed will be negatively affected." (leg), "Your combat and manual labour skills will be negatively affected." (arm); a leg when `FUN_140883fa0` is false "You
     won't be able to kick."; a lost limb's text becomes "This limb is gone forever.".
-  - Hunger: the Hunger Rate rows (`FUN_14088a2b0`, below) first, then the sentence as a row of its own (**Verified**, decompile; Meitou does both). With h the stomach store (+0x64): h > 2 "You are well fed and currently have no problem."; 1 < h ≤ 2 "You are suffering from malnutrition, Your stats and
-    strength will be affected, you need to get some food as soon as possible. Stat penalty is {1}" (`FUN_1406457e0`, `x` suffix, Bad), with food stored "You are
+  - Hunger: the Hunger Rate rows (`FUN_14088a2b0`, below) first, then the sentence as a row of its own (**Verified**, decompile; Meitou does both). With h the hunger (+0x60; "food stored": the stomach store +0x64 above 0): h > 2 "You are well fed and currently have no problem."; 1 < h ≤ 2 "You are suffering from malnutrition, Your stats and
+    strength will be affected, you need to get some food as soon as possible. Stat penalty is {1}" (`FUN_1406457e0(medical, 3, 1, 0)`: stat 3's hunger term only, `x` suffix, Bad), with food stored "You are
     suffering from malnutrition, but you have food so you are recovering. Stat penalty is {1}"; h ≤ 1 "You are starving to death. Get some food fast. When the red
-    bar goes below {1} you will pass out. When it reaches zero, you die.", passed out (`FUN_140644320`) "You have passed out from starvation. You're all alone and
+    bar goes below {1} you will pass out. When it reaches zero, you die." ({1} = (int)(`FUN_140657620(medical, 1.0)` x 100), the empty-stomach starvation point), passed out (`FUN_140644320`) "You have passed out from starvation. You're all alone and
     going to die. Nobody cares." (squad under 2) or "... One of your squad mates will have to feed you or you're going to die.", with food stored "You are slowly
     recovering from starvation." / "You have passed out from starvation. You have food though, so hopefully you will recover."; skeletons "Skeletons don't need to eat.".
   - Health word / tooltip: Dead "Gone forever. RIP."; BEING EATEN ALIVE!! "Something is eating you alive! AAAAAAHHHHHHHHHH!!"; Dying "If you don't get medical
@@ -2074,9 +2099,16 @@ Code: `UiTooltips` (data, layout), `TooltipRuntime` (hover runtime, item rows, H
     rate (its slot `0x3c0`) is above 1, "\nRecovery rate: {1}x" (plain number) follows any tooltip.
   - Meitou (`TooltipRuntime`, `HudPanels`): the Blood row; the part texts and arrows (the tests above, with the KO
     point of every shown character, `HudView.KoPoint`) with the wear lines and a stump's lost-limb text, without the kick line (d is the bandage's pending healing); the hunger texts
-    without the stomach store (malnourished takes the Hungry word's sentence, starving the Starving word's: the stat penalty and the pass-out threshold
-    are not modelled); the health word by the choice above (`HudPanels.HealthWord`; the fraction is `BodyStatus.WorstPart`, every part with stun and
+    without the stomach store (malnourished takes the Hungry word's sentence, starving the Starving word's, without the stat penalty and the pass-out
+    threshold); the health word by the choice above (`HudPanels.HealthWord`; the fraction is `BodyStatus.WorstPart`, every part with stun and
     rig in, **Observed** from `WorldPublish.cs`) and the bed's recovery rate (the bed's healing factor, `BodySystem.BedRecoveryRate`) and the disguise words ([disguise](perception.md#disguise)), without the `+0xf0` status. With Fixes "Dying only while bleeding" (`PlayerInterface.FixDyingLabel`, on in Meitou) the blood-loss Dying also needs bleeding > 0: blood
     without bleeding recovers on its own, so such a character shows the next match (its KO time, or Blood loss KO).
+  - Meitou UI only (engine feature; the Faithful UI keeps the texts above): each row's tooltip ends with the character's thresholds in grey
+    (`TooltipRuntime.BloodLimits`, `PartLimits`, `HungerLimits`; the numbers cast to whole numbers, rules in [character-stats](character-stats.md#blood-and-ko)).
+    Blood: "Unconscious below {1}, dead at {2}." (`HudView.BloodDownBelow`, -capacity). A vital part: "Vital part. Knocked out when hit below 0,
+    down for good below {1}, dead at {2}." (KO point, -M). An arm "If damaged or lost, may prevent certain actions.", a leg "If damaged, may slow
+    running or prevent standing.", "Robot limb." before either when robotic, then "Not fatal. Can be cut off below {1}." (-M) when a blow can cut it
+    off (`HealthPartView.Severable`), else "Not fatal."; none on a stump. Hunger (the text tooltip): "Stat penalty below {1}, passes out below {2},
+    starves at 0." (200, `HudView.StarvationKoPoint` x 100), without the middle clause when that point is at or below 0.
 - **Stats line tooltips:** the HUD stats and extended lines' row tooltips are described under [section 4](#4-hud-mainbargui) ("Stat tooltips").
 - **Other users:** the Overview's AI tab options (a Static tooltip in `AIToolTip`), map places (type 4), trade and inventory items.

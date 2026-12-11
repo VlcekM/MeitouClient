@@ -244,8 +244,9 @@ public sealed partial class CombatSystem
     #region Per-tick act
 
     /// <summary>
-    /// Each character's fight as its body step left it (<see cref="BeforeAct"/>): what <see cref="Act"/> reads of another character's fight, which
-    /// that one's own Act may end meanwhile (<see cref="EndFight(CharacterTable, int, ref CombatSlot)"/>). Derived each tick, not hashed.
+    /// Each character's fight as its body step left it, or as it stands when it takes no step this tick (<see cref="BeforeAct"/>): what
+    /// <see cref="Act"/> reads of another character's fight, which that one's own Act may end meanwhile
+    /// (<see cref="EndFight(CharacterTable, int, ref CombatSlot)"/>). False for an empty slot. Derived each tick, not hashed.
     /// </summary>
     bool[] _inFight = [];
 
@@ -264,10 +265,15 @@ public sealed partial class CombatSystem
         List<MedicalEvent>? events = null;
         for (int i = part.Start; i < part.End; i++)
         {
-            // the far cadence: a skipped fighter's tick timers run on, it acts on them at its step
-            if (!prev[i].Alive || prev[i].Dormant || !world.Steps(i)) continue;
+            if (!prev[i].Alive)
+            {
+                _inFight[i] = false;
+                continue;
+            }
+
+            // the far cadence: a skipped fighter's tick timers run on, it acts on them at its step; its fight is read as it stands
             var cold = table.Cold(i)!;
-            Body(world, i, cold, ref _write[i], now, dt, ref events);
+            if (!prev[i].Dormant && world.Steps(i)) Body(world, i, cold, ref _write[i], now, dt, ref events);
             _inFight[i] = cold.InCombat;
         }
     }
@@ -935,9 +941,13 @@ public sealed partial class CombatSystem
         // Nor across a door/gate or wall that closed since the last steering check.
         if (!s.Ranged && !SteersAt(world, i, t)) return;
 
-        // In reach with a technique: ask the target (and hold an attack slot).
-        if (!HasSlot(world, i, t, tc, now) || !HasInitiative(world, i, ref s, t, cold, tc, now, effects)) return;
+        // In reach with a technique: ask the target (and hold an attack slot). A target out of a melee fight answers "attack" at once, with no slot
+        // and no contest (FUN_140666a30's first test); only a fighter circling in (state 5) still needs a slot to come in (CircleStateAI).
+        bool melee = InMeleeFight(t);
+        if ((melee || s.CircleState) && !HasSlot(world, i, t, tc, now)) return;
+        if (melee && !HasInitiative(world, i, ref s, t, cold, tc, now, effects)) return;
         var tech = _techniques[pick];
+        s.SlotFree = !melee && !s.CircleState;
         s.AttackSeq++;
         s.AttackTech = pick;
         s.LastTech = pick;
@@ -1208,6 +1218,13 @@ public sealed partial class CombatSystem
     #region Attack slots and engagement
 
     /// <summary>
+    /// Whether <paramref name="t"/>'s melee fight task is running (the original's <c>+0x130</c>, set only by a melee fight's
+    /// <c>initCombatMode</c>): in a fight as its body step left it, and not shooting. Idle, working or shooting, it lets every engaged fighter in
+    /// reach swing without a slot (docs/game/combat.md "Attack slots and circling").
+    /// </summary>
+    bool InMeleeFight(int t) => _inFight[t] && !_read[t].Ranged;
+
+    /// <summary>
     /// Whether <paramref name="i"/> gets one of its target's attack slots for this swing (docs/game/combat.md "Attack slots and circling",
     /// <c>FUN_140666310</c> / <c>FUN_1406661d0</c>): <see cref="AttackSlots"/> plus the target race's <c>extra attack slots</c> (1 to 5), only 1
     /// while the target swings itself or plays a hit reaction (<c>FUN_1406661d0</c>, <b>Verified</b>). A slot is held from the grant to the swing's
@@ -1215,7 +1232,8 @@ public sealed partial class CombatSystem
     /// grants in its update order; here the other fighters that may ask on the same tick and have a lower slot go first (engine choice). Their asks
     /// are foreseen from the last tick's state only, as Act and <see cref="StartAttack"/> gate them (engaged, deciding now, out of the pause or
     /// attacked, enough body room, within their reach of the aim point, same floor, not on a path chase), so a crowded or blocked lower-slot fighter
-    /// does not lock higher slots out and the count is never exceeded.
+    /// does not lock higher slots out and the count is never exceeded. Asked only at a target in a melee fight or by a fighter circling in
+    /// (<see cref="InMeleeFight"/>); a swing started without a slot (<see cref="CombatSlot.SlotFree"/>) holds none.
     /// </summary>
     bool HasSlot(World world, int i, int t, CharacterCold tc, int now)
     {
@@ -1235,6 +1253,9 @@ public sealed partial class CombatSystem
             if (other == i || !range.Holds((x, z))) continue;
             ref readonly var o = ref _read[other];
             if (o.TargetGeneration != generation || o.Down || o.Ranged) continue;
+
+            // A swing started without a slot holds none (StartAttack).
+            if (o.AttackTech >= 0 && o.SlotFree) continue;
 
             // A swing holds its slot unless the target (a blocker) freed its slots after the swing started, or it has run past SlotHoldSeconds
             // (FUN_140668000).
@@ -1276,6 +1297,9 @@ public sealed partial class CombatSystem
 
         if (now < ready && !(_read[t].YieldTo == other && now < _read[t].YieldUntil) && incomingOther < 0)
             return false;
+
+        // At a target out of a melee fight only a fighter circling in asks for a slot (StartAttack).
+        if (!InMeleeFight(t) && !o.CircleState) return false;
 
         // A yielder asks in vain unless the target is open (HasInitiative).
         if (o.YieldTo == t && now < o.YieldUntil && !open) return false;
@@ -1442,9 +1466,13 @@ public sealed partial class CombatSystem
         /// </summary>
         public World World;
         /// <summary>
-        /// The fighter's slot, its faction and its target's slot.
+        /// The fighter's slot and its target's slot.
         /// </summary>
-        public int Me, Faction, Target;
+        public int Me, Target;
+        /// <summary>
+        /// The fighter.
+        /// </summary>
+        public CharacterCold Cold;
         /// <summary>
         /// The fighter's position.
         /// </summary>
@@ -1458,8 +1486,10 @@ public sealed partial class CombatSystem
     /// <summary>
     /// The centre distance to the nearest body round fighter <paramref name="i"/> that is not an enemy
     /// (<c>FlockingTools::getDistanceToClosestCharacter</c> over the flocking list, <b>Observed</b>, docs/game/combat.md "Attack slots and
-    /// circling"): standing characters within <see cref="FlockHeight"/> in height, an enemy being one of a hostile faction, its target, or one
-    /// fighting it (engine reading of <c>isEnemy</c>); 99 when none is near. A carried body is not counted (engine choice). Any thread after
+    /// circling"): standing characters within <see cref="FlockHeight"/> in height, an enemy being one the fighter regards as an enemy (the
+    /// flocking entry's flag, its slot 125 with the disguise flag set, <c>FUN_14085a070</c>, <b>Verified</b> by decompile;
+    /// <see cref="CharacterFacts.RegardsEnemy(World, Dialogue.SquadMemory?, FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>),
+    /// its target, or one fighting it (engine reading); 99 when none is near. A carried body is not counted (engine choice). Any thread after
     /// Schedule.
     /// </summary>
     float NearestFriend(World world, int i, in CombatSlot s, CharacterCold cold)
@@ -1470,7 +1500,7 @@ public sealed partial class CombatSystem
             Self = this,
             World = world,
             Me = i,
-            Faction = cold.Faction,
+            Cold = cold,
             Target = s.TargetSlot,
             At = prev[i].Position,
             Nearest = 99,
@@ -1485,8 +1515,7 @@ public sealed partial class CombatSystem
             if (table.Cold(c) is not { } oc || CombatSteering.OutOfFlock(p, oc)) return;
             ref readonly var o = ref q.Self._read[c];
             if (o.TargetSlot == q.Me && o.TargetGeneration == table.Previous[q.Me].Generation) return;
-            bool enemy = q.Self.Relations is { } relations ? AggroSystem.IsEnemy(relations, q.Faction, oc.Faction) : oc.Faction != q.Faction;
-            if (enemy) return;
+            if (CharacterFacts.RegardsEnemy(q.World, q.Self.Memory, q.Self.Relations, q.Me, q.Cold, c, oc, disguise: true)) return;
             float d = Vector3.Distance(p.Position, q.At);
             if (d < q.Nearest) q.Nearest = d;
         });

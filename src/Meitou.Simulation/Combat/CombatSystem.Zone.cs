@@ -188,7 +188,7 @@ public sealed partial class CombatSystem
                 // An enemy by the character's test (its squad's temporary enemies too, so a fight with a faction that is not hostile sweeps
                 // everyone in it); a slave (slave state 1) that is not its ally is in it for an attacker neither of the player's faction nor
                 // anti-slavery.
-                if (!Bodies.CharacterFacts.RegardsEnemy(z.World, z.Memory, z.Relations, z.Self, z.Cold, c, tc)
+                if (!Bodies.CharacterFacts.RegardsEnemy(z.World, z.Memory, z.Relations, z.Self, z.Cold, c, tc, disguise: true)
                     && !(z.Relations is { } relations && z.HitsSlaves && tc.SlaveState == 1 && !relations.IsAlly(z.Faction, tc.Faction))) return;
             }
 

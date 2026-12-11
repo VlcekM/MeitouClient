@@ -166,8 +166,8 @@ sealed class HudPanels(PlayerInterface player)
                 : PlayerInterface.BadColour;
         }
 
-        PlayerInterface.HudLine[] rest =
-            [new(Loc.Tr("Goal:"), lead.Activity ?? TaskText(lead.Task), Tooltip: Loc.Tr("Current goal of this character.")), EncumbranceLine(lead)];
+        string goal = lead.Activity is { } activity ? Loc.Tr(activity) : TaskText(lead.Task);
+        PlayerInterface.HudLine[] rest = [new(Loc.Tr("Goal:"), goal, Tooltip: Loc.Tr("Current goal of this character.")), EncumbranceLine(lead)];
         if (state is not null && lead.Effects.Count > 0) (state, colour, tooltip) = WithEffects(lead.Effects, state, colour, tooltip, normal);
 
         var stateLine = new PlayerInterface.HudLine(Loc.Tr("State:"), state ?? "", ValueColour: colour, Tooltip: tooltip) { Fill = fill };
@@ -994,6 +994,11 @@ sealed class HudPanels(PlayerInterface player)
         float? koPoint = hud?.KoPoint ?? hud?.Extended?.KoPoint;
         float capacity = Math.Max(hud?.BloodCapacity ?? 1, 1e-3f), blood = hud?.Blood ?? body.Blood * capacity;
 
+        // The Meitou UI adds each row's thresholds under its tooltip, in the grey tone; the Faithful UI keeps the original's tooltips.
+        bool limits = player.UiMode == UiMode.Meitou;
+        string bloodTip = TooltipRuntime.BloodTip(hud?.BleedRate ?? 1);
+        if (limits && hud is not null) bloodTip += "\n" + TooltipRuntime.BloodLimits(hud.BloodDownBelow, hud.BloodCapacity);
+
         // A run of '<', one per 0.05 of bleeding (at most 100).
         int bleed = Math.Min(100, (int)MathF.Ceiling(Math.Abs(hud?.Bleeding ?? 0) / 0.05f));
 
@@ -1001,39 +1006,59 @@ sealed class HudPanels(PlayerInterface player)
         // docs/game/ui-screens.md).
         bool robot = hud is { Robot: true };
         rows.Add(new(Loc.Tr(robot ? "Oil" : "Blood"), blood / capacity, 0, 0, ((int)MathF.Floor(blood + 0.1f)).ToString(CultureInfo.InvariantCulture),
-            new string('<', bleed), robot, TooltipRuntime.BloodTip(hud?.BleedRate ?? 1)));
+            new string('<', bleed), robot, bloodTip));
 
+        AddPartRows(rows, lead, koPoint, body.Unconscious, limits);
+        AddHungerRow(rows, lead, body, limits);
+        AddMeterRows(rows, lead);
+    }
+
+    /// <summary>
+    /// The body parts' medical rows, with the Meitou UI's threshold lines under their tooltips when <paramref name="limits"/>.
+    /// </summary>
+    static void AddPartRows(List<PlayerInterface.MedicalRow> rows, CharacterSnapshot lead, float? koPoint, bool unconscious, bool limits)
+    {
         foreach (var part in lead.HealthParts)
         {
             // The original's row (FUN_14088a8f0): the green and the number are the flesh less the stun, the yellow adds the bandage, the white is
             // the green plus the splint (rig x 0.01), none on a stump; a stump or a crushed limb shows the Crushed layer.
             float max = Math.Max(part.Maximum, 1e-3f), health = part.Flesh - part.Stun, green = health / max;
             bool stump = part.Limb == Simulation.Bodies.LimbState.Stump;
+            string partTip = TooltipRuntime.PartTip(part, koPoint, unconscious);
+            if (limits && TooltipRuntime.PartLimits(part, koPoint) is { } partLimits) partTip += "\n" + partLimits;
+
             rows.Add(new(part.Name, green, (health + part.Bandage) / max, (max - part.Stun) / max,
                 ((int)MathF.Floor(health + 0.1f)).ToString(CultureInfo.InvariantCulture), TooltipRuntime.PartArrows(part, koPoint), part.Robotic,
-                TooltipRuntime.PartTip(part, koPoint, body.Unconscious))
+                partTip)
             {
                 White = stump ? 0 : Math.Clamp(green + part.Rig * 0.01f, 0f, 1f),
                 Crushed = stump || part.Limb == Simulation.Bodies.LimbState.Crushed,
             });
         }
+    }
+
+    /// <summary>
+    /// The Hunger row (none for a robot race with zero hunger rate), with the Meitou UI's threshold line under its text tooltip when
+    /// <paramref name="limits"/>.
+    /// </summary>
+    void AddHungerRow(List<PlayerInterface.MedicalRow> rows, CharacterSnapshot lead, BodyStatus body, bool limits)
+    {
+        var hud = lead.Hud;
+        if (hud is { Robot: true } && !(hud.RaceHungerRate > 0)) return;
 
         float hunger = body.Hunger;
 
-        // '>' digesting, '<!' below 2, none in a bed, else '<'. Robot races with zero hunger rate have no Hunger row.
+        // '>' digesting, '<!' below 2, none in a bed, else '<'.
         string hungerArrows = hud?.Fed > 0 ? ">   " : hunger < 2 ? "<!   " : lead.InBed ? "" : "<   ";
 
-        if (hud is not { Robot: true } || hud.RaceHungerRate > 0)
-        {
-            string tip = TooltipRuntime.HungerTip(hunger, body.Unconscious, player.ActiveSquadMembers().Count);
+        string tip = TooltipRuntime.HungerTip(hunger, body.Unconscious, player.ActiveSquadMembers().Count);
+        string shownTip = limits && hud?.StarvationKoPoint is { } starvationKo ? tip + "\n" + TooltipRuntime.HungerLimits(starvationKo) : tip;
 
-            // The original's Hunger tooltip (FUN_14088a8f0) is the Hunger Rate rows (FUN_14088a2b0) with the sentence under them (#377).
-            rows.Add(new(Loc.Tr("Hunger"), hunger - 2, hunger - 1, hunger, ((int)(hunger * 100)).ToString(CultureInfo.InvariantCulture),
-                hungerArrows, false, tip)
-            { TooltipRows = hud?.ExtendedTips is { } tips ? [.. tips.Hunger, (tip, "")] : null });
-        }
-
-        AddMeterRows(rows, lead);
+        // The original's Hunger tooltip (FUN_14088a8f0) is the Hunger Rate rows (FUN_14088a2b0) with the sentence under them (#377); the Meitou dock
+        // shows the text tooltip.
+        rows.Add(new(Loc.Tr("Hunger"), hunger - 2, hunger - 1, hunger, ((int)(hunger * 100)).ToString(CultureInfo.InvariantCulture),
+            hungerArrows, false, shownTip)
+        { TooltipRows = hud?.ExtendedTips is { } tips ? [.. tips.Hunger, (tip, "")] : null, Hunger = true });
     }
 
     /// <summary>

@@ -132,6 +132,13 @@ internal sealed class MeitouBuildWindow
     float _gizmoCenterHitRadius = 12f;
 
     /// <summary>
+    /// Live screen-space bounds of the three Build Mode plates (consumed by <see cref="HudEditOverlay"/> in Build layout edit mode).
+    /// </summary>
+    public UiRect LastSelectorBounds { get; private set; }
+    public UiRect LastDetailsBounds { get; private set; }
+    public UiRect LastActionsBounds { get; private set; }
+
+    /// <summary>
     /// Active player interface reference retained for gizmo pointer callbacks.
     /// </summary>
     PlayerInterface? _player;
@@ -216,8 +223,8 @@ internal sealed class MeitouBuildWindow
     /// Draws the native Meitou Build Mode UI and world gizmo with slide/fade progress <paramref name="visibility"/> (<c>0..1</c>); returns true
     /// when drawn.
     /// </summary>
-    public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float baseScale,
-        float visibility = 1f, float slidePx = 56f)
+    public bool Draw(KitCanvas canvas, PlayerInterface player, HudLayoutConfig layout, float viewportW, float viewportH, float baseScale,
+        float visibility = 1f, float slidePx = 56f, bool editPreview = false)
     {
         _player = player;
         _gizmoVisible = false;
@@ -227,7 +234,7 @@ internal sealed class MeitouBuildWindow
             || player.CharacterEditor.EditorOpen
             || player.DialogueWindow.ConversationShown
             || player.HideHudForSettings;
-        if (hardHidden || visibility <= 0.001f)
+        if (hardHidden || (!editPreview && visibility <= 0.001f))
         {
             if (_wasEditingSearch && canvas.Input.EditingId == IdSearchBox) canvas.Input.CancelEdit();
             _wasEditingSearch = false;
@@ -237,7 +244,8 @@ internal sealed class MeitouBuildWindow
             return false;
         }
 
-        bool interactive = player.Build.Active;
+        bool interactive = player.Build.Active && !editPreview;
+        if (editPreview) visibility = 1f;
         if (!interactive && _wasEditingSearch && canvas.Input.EditingId == IdSearchBox)
         {
             canvas.Input.CancelEdit();
@@ -261,35 +269,39 @@ internal sealed class MeitouBuildWindow
         // Track selected building and smooth reveal of the Building Details plate.
         var activeBuilding = interactive ? player.Build.CurrentBuilding() : null;
         if (activeBuilding is not null) _lastBuilding = activeBuilding;
+        var previewBuilding = editPreview
+            ? activeBuilding ?? _lastBuilding ?? player.Build.BuildGroups().FirstOrDefault()?.Members.FirstOrDefault()
+            : null;
         float dt = canvas.Motion.DeltaTime;
-        bool wantsDetails = interactive ? activeBuilding is not null : _lastBuilding is not null;
-        _detailsProgress = Math.Clamp(_detailsProgress + dt / (wantsDetails ? DetailsDuration : -DetailsDuration * 0.75f), 0f, 1f);
+        bool wantsDetails = editPreview ? previewBuilding is not null : (interactive ? activeBuilding is not null : _lastBuilding is not null);
+        _detailsProgress = editPreview
+            ? 1f
+            : Math.Clamp(_detailsProgress + dt / (wantsDetails ? DetailsDuration : -DetailsDuration * 0.75f), 0f, 1f);
         if (!wantsDetails && _detailsProgress <= 0.001f) _lastBuilding = null;
 
-        // Compute bottom-bar plate rectangles (scaled cleanly to fit narrow viewports too).
+        // Resolve plate rectangles from HudLayoutConfig so HUD Edit Mode can reposition & scale each Build Mode plate.
         float totalNeeded = (SelectorWidth + DetailsWidth + ActionsWidth + PlateGap * 2f + Margin * 2f) * s;
         float fit = totalNeeded > viewportW ? MathF.Max(0.65f, viewportW / totalNeeded) : 1f;
         float ps = s * fit;
-        canvas.Scale = ps;
 
-        float margin = Margin * ps;
-        float gap = PlateGap * ps;
-        float selW = SelectorWidth * ps;
-        float selH = SelectorHeight * ps;
-        float detW = DetailsWidth * ps;
-        float actW = ActionsWidth * ps;
-        float actH = ActionsHeight * ps;
+        var selPlace = layout.GetOrCreate(HudLayoutConfig.BuildSelectorId);
+        var detPlace = layout.GetOrCreate(HudLayoutConfig.BuildDetailsId);
+        var actPlace = layout.GetOrCreate(HudLayoutConfig.BuildActionsId);
 
-        var selectorR = new UiRect(margin, viewportH - margin - selH, selW, selH);
-        var detailsR = new UiRect(selectorR.X + selectorR.Width + gap, viewportH - margin - selH, detW, selH);
-        var actionsR = new UiRect(viewportW - margin - actW, viewportH - margin - actH, actW, actH);
+        var selectorR = selPlace.ResolveRect(viewportW, viewportH, SelectorWidth, SelectorHeight, ps);
+        var detailsR = detPlace.ResolveRect(viewportW, viewportH, DetailsWidth, SelectorHeight, ps);
+        var actionsR = actPlace.ResolveRect(viewportW, viewportH, ActionsWidth, ActionsHeight, ps);
+        LastSelectorBounds = selectorR;
+        LastDetailsBounds = detailsR;
+        LastActionsBounds = actionsR;
 
         // World-space 1 mm grid overlay, floating delete X buttons, gizmo, and placement drag-rotate cue draw first.
         if (interactive)
         {
-            bool pointerOverPlates = selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)
-                || (activeBuilding is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
-                || actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+            canvas.Scale = ps;
+            bool pointerOverPlates = (selPlace.Visible && selectorR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+                || (detPlace.Visible && activeBuilding is not null && detailsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
+                || (actPlace.Visible && actionsR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y));
             canvas.Renderer.PushOpacity(visibility);
             if (player.Build.Gizmo.IsGridSnap) DrawWorldGridOverlay(canvas, player, viewportW, viewportH, ps);
             DrawWorldFloatingDeletes(canvas, player, viewportW, viewportH, ps, pointerOverPlates);
@@ -299,32 +311,43 @@ internal sealed class MeitouBuildWindow
         }
 
         // Slide the bottom build plates smoothly up from below the bottom edge (and back down on exit).
-        float slideY = (1f - visibility) * slidePx * ps;
+        float slideY = editPreview ? 0f : (1f - visibility) * slidePx * ps;
         canvas.Renderer.PushOffset(new Vector2(0f, slideY));
         canvas.Renderer.PushOpacity(visibility);
 
         // Soft bottom vignette behind the corner plates.
+        canvas.Scale = ps;
         canvas.Vignette(viewportW, viewportH, SelectorWidth + DetailsWidth, ActionsWidth);
 
-        // Bottom-left Building Selector (search + categories + 4-col icon grid).
-        DrawSelectorPlate(canvas, player, selectorR, ps, interactive);
+        // Bottom-left Building Selector (search + categories + 5-col icon grid).
+        if (selPlace.Visible || editPreview)
+        {
+            canvas.Scale = ps * selPlace.Scale;
+            DrawSelectorPlate(canvas, player, selectorR, ps * selPlace.Scale, interactive);
+        }
 
-        // Building Details plate immediately right of selector (with soft horizontal glide on first selection).
-        if (_lastBuilding is { } shownBuilding && _detailsProgress > 0.001f)
+        // Building Details plate (with soft horizontal glide on first selection).
+        var shownBuilding = editPreview ? previewBuilding : _lastBuilding;
+        if ((detPlace.Visible || editPreview) && shownBuilding is not null && _detailsProgress > 0.001f)
         {
             float dEase = 1f - MathF.Pow(1f - _detailsProgress, 3f);
-            float dSlideX = -(1f - dEase) * DetailsSlidePx * ps;
+            float dSlideX = editPreview ? 0f : -(1f - dEase) * DetailsSlidePx * ps;
+            canvas.Scale = ps * detPlace.Scale;
             canvas.Renderer.PushOffset(new Vector2(dSlideX, 0f));
             canvas.Renderer.PushOpacity(dEase);
-            DrawDetailsPlate(canvas, player, shownBuilding, detailsR, ps, interactive);
+            DrawDetailsPlate(canvas, player, shownBuilding, detailsR, ps * detPlace.Scale, interactive);
             canvas.Renderer.PopOpacity();
             canvas.Renderer.PopOffset();
         }
 
         // Bottom-right compact Actions plate + floating error banner when placement is blocked.
-        DrawActionsPlate(canvas, player, actionsR, ps, interactive);
-        if (interactive && player.Build.BuildMessage is { Length: > 0 } msg)
-            DrawErrorBanner(canvas, msg, actionsR, ps);
+        if (actPlace.Visible || editPreview)
+        {
+            canvas.Scale = ps * actPlace.Scale;
+            DrawActionsPlate(canvas, player, actionsR, ps * actPlace.Scale, interactive);
+            if (interactive && player.Build.BuildMessage is { Length: > 0 } msg)
+                DrawErrorBanner(canvas, msg, actionsR, ps * actPlace.Scale);
+        }
 
         canvas.Renderer.PopOpacity();
         canvas.Renderer.PopOffset();
@@ -1724,11 +1747,11 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     static void DrawBuildingIcon(KitCanvas canvas, PlayerInterface player, BuildingBuildData building, UiRect r, float s)
     {
-        if (player.Build.Services is not { } host || player.UiPainter is not { } painter) return;
+        if (player.Build.Services is not { } host || player.UiTextures is not { } textures) return;
 
         string? file = host.IconFile(building.Id);
         string? rendered = file is null ? UiPainter.RenderedBuildingIconTexture(building.Id) : null;
-        if (painter.TryGetIconSampled(file, rendered) is { } tex)
+        if (textures.TryGetIconSampled(file, rendered) is { } tex)
         {
             var fit = FitAspect(r, tex.Width, tex.Height);
             canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 4f * s, flipV: tex.FlipV);
@@ -1746,11 +1769,11 @@ internal sealed class MeitouBuildWindow
     /// </summary>
     static void DrawTinyMaterialIcon(KitCanvas canvas, PlayerInterface player, string itemId, UiRect r)
     {
-        if (player.UiPainter is not { } painter || player.ItemCells.ItemIcons?.Choose(itemId, "") is not { } choice) return;
+        if (player.UiTextures is not { } textures || player.ItemCells.ItemIcons?.Choose(itemId, "") is not { } choice) return;
 
         string? file = choice.Source == ItemIconSource.File ? choice.File : null;
         string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(itemId, "", choice.Colour) : null;
-        if (painter.TryGetIconSampled(file, rendered) is { } tex)
+        if (textures.TryGetIconSampled(file, rendered) is { } tex)
         {
             var fit = FitAspect(r, tex.Width, tex.Height);
             canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: 0f, flipV: tex.FlipV);

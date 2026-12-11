@@ -234,6 +234,7 @@ public class AiTests(ITestOutputHelper output)
         var systems = StandardSystems.Build(data, walk, new StandardSystemOptions
         {
             Parts = StandardParts.Population | StandardParts.Movement | StandardParts.Ai | more, SynchronousPaths = true, Ai = settings,
+            Population = new PopulationSettings { RoamingShare = 0.7f },   // the roaming tests' towns make roaming squads
         }).Systems;
         var world = new SimWorld(new WorldSettings { Seed = 5, Threads = threads, StartHours = startHours, MinPartitionSize = 4 }, walk,
                 extra is null ? systems : [.. systems, extra]);

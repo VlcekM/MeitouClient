@@ -23,15 +23,15 @@ sealed class ItemCells(PlayerInterface player)
     /// <summary>
     /// Item icon files the interface asked for that are not on the GPU yet (for pictures that wait for them).
     /// </summary>
-    public int PendingIconFiles => player.UiPainter?.PendingIconFiles ?? 0;
+    public int PendingIconFiles => player.UiTextures?.PendingIconFiles ?? 0;
 
     /// <summary>
-    /// The records' names with the item icons the renderer is drawing (<see cref="UiPainter.RenderedIcons"/>): the host connects it to the character
-    /// renderer.
+    /// The records' names with the item icons the renderer is drawing (<see cref="UiTextureStore.RenderedIcons"/>): the host connects it to the
+    /// character renderer.
     /// </summary>
     public void SetRenderedIcons(Func<string, (Rendering.Gpu.GpuTexture Texture, Rendering.Gpu.SampledTexture Sampled)?>? lookup)
     {
-        if (player.UiPainter is not null) player.UiPainter.RenderedIcons = lookup;
+        if (player.UiTextures is not null) player.UiTextures.RenderedIcons = lookup;
     }
 
     /// <summary>
@@ -48,13 +48,13 @@ sealed class ItemCells(PlayerInterface player)
         player.TooltipRuntime.ItemTips[name] = tip ?? TooltipRuntime.ItemTip.NameOnly(record, material, itemName, quantity) with { Tags = tags };
         string count = quantity > 1 ? quantity.ToString(CultureInfo.InvariantCulture) : "";
         Dictionary<string, string>? image = null;
-        if (ItemIcons?.Choose(record, material, colour) is { } choice && player.UiPainter is { } painter)
+        if (ItemIcons?.Choose(record, material, colour) is { } choice && player.UiTextures is { } textures)
         {
-            if (choice is { Source: ItemIconSource.File, File: { } file } && painter.IconReady(file))
+            if (choice is { Source: ItemIconSource.File, File: { } file } && textures.IconReady(file))
                 image = new() { ["ImageTexture"] = UiPainter.IconTexture(file) };
             else if (choice.Source == ItemIconSource.Render
                 && UiPainter.RenderedIconTexture(record, material, choice.Colour) is { } rendered
-                && painter.RenderedIconReady(rendered))
+                && textures.RenderedIconReady(rendered))
                 image = new() { ["ImageTexture"] = rendered, ["ImageFlipV"] = "true" };
         }
 

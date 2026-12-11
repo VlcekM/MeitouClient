@@ -286,9 +286,9 @@ public sealed class BountyLedger
 public sealed class TownAlarm
 {
     /// <summary>
-    /// The town the alarm was raised in.
+    /// The town the alarm was raised in: the one its raiser stands in (<see cref="CrimeSystem.StandingTown(World, int)"/>), a player's outpost too.
     /// </summary>
-    public required int Town { get; init; }
+    public required CampaignTown Town { get; init; }
     /// <summary>
     /// The crime it is for.
     /// </summary>
@@ -357,7 +357,7 @@ public sealed class PendingCrime
     /// </summary>
     public bool Witnessed { get; set; }
     /// <summary>
-    /// The witnesses that have fired their witness event at a player's culprit for this crime, in the order they did (each fires it once:
+    /// The witnesses that have fired their witness event at the culprit for this crime, in the order they did (each fires it once:
     /// <see cref="CrimeSystem"/>'s witness reaction).
     /// </summary>
     internal List<CharacterId> Told { get; } = [];

@@ -450,7 +450,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var rot = move.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
         site.Relocate(move.Position, rot, move.Floor, move.Parent, move.Outside);
         if (world.Machines.Find(site.Id) is { } machine) machine.MoveTo(move.Position);
-        world.Fixtures.RelocateBuilding(site.Id, move.Position, rot);
+        world.Fixtures.RelocateBuilding(site);
         world.Buildings.Changed();
     }
 
@@ -1897,7 +1897,13 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.Machines.Find(site.Id) is { } machine) machine.PowerOn = true;
 
         if (world.Players.IsPlayed(site.Owner))
-            world.PostAbout(site.Owner, Loc.Tr("Building '{1}' construction complete.", world.ShownName("place", site.Record, site.Name)));
+        {
+            string name = world.ShownName("place", site.Record, site.Name);
+            if (TownLookup.PlayerTownOf(world, site) is { } town && town.Owner == site.Owner)
+                world.PostAbout(site.Owner, Loc.Tr("Building '{1}' construction complete at '{2}'.", name, world.ShownName(town)));
+            else
+                world.PostAbout(site.Owner, Loc.Tr("Building '{1}' construction complete.", name));
+        }
     }
 
     /// <summary>

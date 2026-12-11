@@ -1308,7 +1308,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             AiBehaviour.Travel => board.RefugeeTarget >= 0 ? 1
                 : board.Destination.IsNone || CurrentTown(world, world.Characters.Previous[self.Slot].Position) == board.Destination ? 0 : 1,
             // Only while an alarm of its town is in reach (the row's done state !ALARMS_IN_THE_VICINITY).
-            AiBehaviour.Investigate => AlarmOf(world, self.Slot, type, board) is null ? 0 : 1,
+            AiBehaviour.Investigate => AlarmOf(world, self.Slot, type) is null ? 0 : 1,
             // Crouching is wanted always (it holds the pose while it runs); standing up (its effects !24 !25 !26) only while crouched, times its
             // desire FUN_140317bd0 (1 while it can get up, RowDesires.CanGetUp).
             AiBehaviour.Crouch => type == TaskType.Crouch ? 1 : StandUpDesire(world.Characters.Cold(self.Slot)),
@@ -3249,7 +3249,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     {
         ref var n = ref world.Characters.Next[slot];
 
-        if (AlarmOf(world, slot, type, board) is not { } alarm)
+        if (AlarmOf(world, slot, type) is not { } alarm)
         {
             Become(world, slot, CharacterTask.Idle);
             return;
@@ -3274,15 +3274,19 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     }
 
     /// <summary>
-    /// The alarm an investigator answers: its squad's town's nearest in reach, for goal 210 only its own faction's
-    /// (<see cref="Crime.CrimeSystem.AlarmFor"/>).
+    /// The alarm an investigator answers: the nearest in reach of the town it stands in (<see cref="Crime.CrimeSystem.StandingTown(World, int)"/>),
+    /// for goal 210 only its own faction's (<see cref="Crime.CrimeSystem.AlarmFor"/>). The town is worked out only with an alarm in reach. A guard
+    /// (<c>Task_InvestigateAlarms</c> <c>FUN_140354260</c>) and a sleeper (<c>FUN_1405a0b50</c>) both read their own status town's alarms.
     /// </summary>
-    internal Crime.TownAlarm? AlarmOf(World world, int slot, TaskType type, Blackboard board) =>
-        Crimes is { Alarms.Count: > 0 } crimes && world.Characters.Cold(slot) is { } cold
-            ? crimes.AlarmFor(board.Town, world.Characters.Previous[slot].Position,
-                type == TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1,
-                Crime.CrimeSystem.FloorOf(world, slot, world.Characters.Previous[slot].Position), world.Sight.LocationOf(slot), world)
-            : null;
+    internal Crime.TownAlarm? AlarmOf(World world, int slot, TaskType type)
+    {
+        var at = world.Characters.Previous[slot].Position;
+        if (Crimes is not { } crimes || !crimes.AnyAlarmNear(at) || world.Characters.Cold(slot) is not { } cold) return null;
+
+        var town = Crime.CrimeSystem.StandingTown(world, slot, at);
+        int faction = type == TaskType.InvestigateAlarmsAlliesOnly ? cold.Faction : -1;
+        return crimes.AlarmFor(town, at, faction, Crime.CrimeSystem.FloorOf(world, slot, at), world.Sight.LocationOf(slot), world);
+    }
 
     /// <summary>
     /// Relaxing and sitting: at its claimed seat (a chair or throne, else a node; a training dummy is stood at), on the chair's origin facing its

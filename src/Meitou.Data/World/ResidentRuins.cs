@@ -13,6 +13,8 @@ namespace Meitou.Data.World;
 /// <c>layout exterior</c> (<c>FUN_140552140</c>), replacing or clearing what the level state names;</item>
 /// <item>the templates: a home carries its residents' template, any other building of a town none: the original's state reader drops the level
 /// state's <c>residents template</c> (<c>FUN_140552b70</c>), so only housing gives a building one.</item>
+/// <item>the names: the same reader takes a level state's <c>name</c> only for a building of the player's faction, so any other level building,
+/// in a town or not, keeps its record's name (in the player's language) until housing names it (<see cref="NameByRecords"/>).</item>
 /// </list>
 /// </summary>
 public static class ResidentRuins
@@ -40,8 +42,9 @@ public static class ResidentRuins
         {
             if (levels.ResidentRuinsApplied) return 0;
             levels.ResidentRuinsApplied = true;
-            var buildings = TownBuildings.Build(db, levels, layouts, (_, _) => 0f, contents: false);
             string? player = db.Find(FactionData.PlayerId) is not null ? FactionData.PlayerId : null;
+            NameByRecords(db, levels, player);
+            var buildings = TownBuildings.Build(db, levels, layouts, (_, _) => 0f, contents: false);
             int ruined = 0;
             foreach (var placement in levels.Towns())
             {
@@ -69,6 +72,23 @@ public static class ResidentRuins
                 }
             }
             return ruined;
+        }
+    }
+
+    /// <summary>
+    /// Names each level building the player's faction does not own by its record (in the player's language), whatever its level state's <c>name</c>
+    /// says: the original's state reader <c>FUN_140552b70</c> copies a level state's <c>name</c> only for a building of the player's faction
+    /// (docs/game/ui-screens.md, name bar). A state without a name is left without one.
+    /// </summary>
+    static void NameByRecords(GameDatabase db, WorldLevelData levels, string? player)
+    {
+        foreach (var b in levels.Buildings())
+        {
+            if (b.StateId is not { } id || !levels.Zones.TryGetValue(b.StateZone ?? b.Zone, out var zone)) continue;
+            if (zone.Find(id) is not { } state || state.GetString(NameKey).Length == 0) continue;
+            if (player is not null && state.GetString("owner faction ID") == player) continue;
+
+            if (db.Find(b.BuildingId) is { } record) state.StringTable[NameKey] = record.Name;
         }
     }
 

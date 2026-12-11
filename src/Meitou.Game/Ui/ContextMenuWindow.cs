@@ -350,8 +350,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));
 
-        // The medic verbs, unless it is dead or a hostile one standing (the original: the lead's enemy test, vtable +0x3e8).
-        if (target.Body is { Dead: false } && (down || target.IsPlayer || !player.PointerPanel.Hostile(target)))
+        // The medic verbs, unless it is dead or standing while the lead (the last selected) regards it as an enemy (FUN_1407a6bc0: the lead's slot
+        // 125, vtable +0x3e8, with the disguise flag set).
+        bool leadsEnemy = LeadRegardsEnemy(target);
+        if (target.Body is { Dead: false } && (down || !leadsEnemy))
         {
             // Repairs (60, the robot kit's need) and First Aid (25, the organic need) are separate tests (FUN_1407a6bc0 calls FUN_1407c05a0 with kind
             // 1 then 0); one order serves both kits.
@@ -481,6 +483,18 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// </summary>
     static Vector4 RowInk(Action give, Vector4 ink) =>
         IsUnavailable(give) ? UnavailableInk : give.Target is InkedVerb inked ? inked.Ink : ink;
+
+    /// <summary>
+    /// Whether the lead (the last selected) regards <paramref name="target"/> as an enemy (<see cref="World.RegardsEnemy"/>). A replica has no world
+    /// to ask, so it takes the interface's Hostile of a character not of the player's instead.
+    /// </summary>
+    bool LeadRegardsEnemy(CharacterSnapshot target)
+    {
+        if (player.Selected().LastOrDefault() is not { } lead) return false;
+        if (player.Session is Host.WorldSession local) return local.World.RegardsEnemy(lead.Id, target.Id);
+
+        return !target.IsPlayer && player.PointerPanel.Hostile(target);
+    }
 
     /// <summary>
     /// A caged character's own rows (<c>FUN_1407a6bc0</c>'s imprisoned branch; the cage's lock, pick, force and site rows are its cage's menu beside

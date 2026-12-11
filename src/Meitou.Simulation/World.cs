@@ -675,6 +675,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool HungerFloorFix { get; set; } = true;
     /// <summary>
+    /// A building shop's restock clears non-unique items from every stock container in the shop, not only the ones that can hold its vendor lists
+    /// (<see cref="Trading.TradeSystem"/>; Fixes settings, Meitou, #2262); off, containers the lists never fill keep whatever the player sold into
+    /// them, as the game does (docs/optional-fixes.md "Sold items survive a shop restock").
+    /// </summary>
+    public bool ShopRestockClearFix { get; set; } = true;
+    /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter
     /// (docs/game/dialogue.md "Player conversation").
@@ -986,10 +992,16 @@ public sealed partial class World : IDisposable
     public IReadOnlyCollection<Meitou.Data.World.ZoneCoordinate>? ActiveZones { get; set; }
     /// <summary>
     /// The zones the original has loaded as of the population's last look (<see cref="PopulationSystem"/>: the camera's block and the player's box;
-    /// docs/game/character-stats.md "Corpses"; null before one): a corpse in a zone not in it is removed at once (<see cref="BodySystem"/>, "corpse
-    /// unloaded"). Not hashed.
+    /// docs/game/character-stats.md "Corpses"; null before one): a character in a zone not in it is inactive (<see cref="CharacterHot.Dormant"/>).
+    /// Not hashed.
     /// </summary>
     public IReadOnlyCollection<Meitou.Data.World.ZoneCoordinate>? LoadedZones { get; set; }
+    /// <summary>
+    /// The zones asked for as of the population's last look, loaded or still loading (<see cref="PopulationSystem.ActiveZones"/>; null before one):
+    /// a corpse in a zone not in it has left the world and is removed (<see cref="BodySystem"/>, "corpse unloaded"). The collection is the
+    /// population's own and swapped by it: read within a tick only. Not hashed.
+    /// </summary>
+    public IReadOnlyCollection<Meitou.Data.World.ZoneCoordinate>? RequestedZones { get; set; }
     /// <summary>
     /// The first human faction's research: finished, queued, paid (docs/simulation.md "Production"); hashed once it changed in play. Each human
     /// faction has its own (<see cref="PlayerFaction.Research"/>); this is the one a single player's game has.
@@ -1136,6 +1148,12 @@ public sealed partial class World : IDisposable
     /// and the goldens stay at 1. An input like <see cref="GameHours"/>: not hashed, not saved.
     /// </summary>
     public float PhysicsSpeed { get; set; } = 1;
+    /// <summary>
+    /// Whether the host's loading screen covers this tick (a new world's first tick, before the screen lifts): towns loaded now keep their TOWN, as
+    /// the original checks no override while its ZoneManager +8 byte is set (docs/game/factions-squads-towns.md "Town overrides"). False for a
+    /// world without a host. An input like <see cref="GameHours"/>: not hashed, not saved.
+    /// </summary>
+    public bool LoadingScreen { get; set; }
     /// <summary>
     /// Meitou (<b>engine choice</b>, docs/simulation.md "Speed steps"): how many ticks make one tick of real time at the host's speed: 1 at 1x (and
     /// headless), 2 at 2x, 5 at 5x. The periodic looks (<see cref="Every"/>) and the body step stretch by it, so they cost per real second what they

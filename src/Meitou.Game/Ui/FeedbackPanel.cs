@@ -30,9 +30,9 @@ sealed class FeedbackSettings
     public bool Save { get; set; } = true;
 
     /// <summary>
-    /// Attach log.txt (default off).
+    /// Attach log.txt (default on).
     /// </summary>
-    public bool Log { get; set; }
+    public bool Log { get; set; } = true;
 
     /// <summary>
     /// Attach the action and dialogue logs, log_actions.txt and log_dialogue.txt (default on: they hold what characters did and said, and their
@@ -255,11 +255,12 @@ sealed class FeedbackPanel(PlayerInterface player)
         float w = 150 * scale;
         float h = 36 * scale;
         float right = player.Width;
-        if (player.CharacterEditor.EditorOpen
-            && controls.FirstOrDefault(c => c.Name == "TabsPanel") is { Bounds.X: var tabsLeft }
-            && tabsLeft > w + 16 * scale)
+        if (player.CharacterEditor.EditorOpen)
         {
-            right = tabsLeft;
+            float tabsLeft = player.NativeMeitouHud && player.HudComposer!.CharacterEditorRightPanelLeft > 0f
+                ? player.HudComposer.CharacterEditorRightPanelLeft
+                : controls.FirstOrDefault(c => c.Name == "TabsPanel")?.Bounds.X ?? 0f;
+            if (tabsLeft > w + 16 * scale) right = tabsLeft;
         }
 
         var b = new UiBindings();

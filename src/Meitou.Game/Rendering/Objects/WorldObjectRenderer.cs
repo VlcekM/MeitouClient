@@ -1512,14 +1512,14 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     /// <summary>
     /// The nearest loaded building's movement destination, using collision up to the viewed floor, before the terrain.
     /// </summary>
-    public Vector3? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) => FloorHit(origin, direction, floor,
-        maxDistance)?.Position;
+    public Vector3? MoveHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
+        _streamer.Rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites)?.Position;
 
     /// <summary>
-    /// <see cref="MoveHit"/> with the building whose collision was hit.
+    /// <see cref="MoveHit"/> with the building whose collision was hit, ruins included (the build ghost's).
     /// </summary>
     public (Vector3 Position, InteriorVolume Room)? FloorHit(Vector3 origin, Vector3 direction, int floor, float maxDistance) =>
-        _streamer.Rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites);
+        _streamer.Rooms.FloorHit(origin, direction, floor, maxDistance, HiddenSurfaceBuilding, HiddenCarrierSites, ruins: true);
 
     /// <summary>
     /// How far outside a room's hull a terrain hit is still tested against its drawn mask (engine choice): the cheap test before the mask's.

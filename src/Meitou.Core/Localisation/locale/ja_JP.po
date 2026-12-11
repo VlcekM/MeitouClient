@@ -1725,8 +1725,29 @@ msgstr "{1} をインストール"
 msgid "Installed"
 msgstr "インストール済み"
 
-msgid "Installed · Play"
-msgstr "インストール済み · プレイ"
+msgid "Installed - Play"
+msgstr "インストール済み - プレイ"
+
+msgid "Nightly"
+msgstr "ナイトリー"
+
+msgid "Stable"
+msgstr "安定版"
+
+msgid "Latest nightly"
+msgstr "最新のナイトリー"
+
+msgid "Latest stable"
+msgstr "最新の安定版"
+
+msgid "No stable release yet."
+msgstr "安定版のリリースはまだありません。"
+
+msgid "No nightly build yet."
+msgstr "ナイトリービルドはまだありません。"
+
+msgid "Tick Nightly builds beside Play to list the nightly builds."
+msgstr "「プレイ」の横の「ナイトリービルド」にチェックすると、ナイトリービルドが一覧に表示されます。"
 
 msgid "Installing"
 msgstr "インストール中"
@@ -5427,6 +5448,7 @@ msgstr "ベンチマークが停止しました。"
 #. machine-translated
 msgid "{1} squad(s) given their own squad AI options by a mod that is not loaded follow yours again."
 msgstr "読み込まれていないModが独自の分隊AIオプションを与えていた{1}個の分隊が、再びあなたのオプションに従います。"
+
 msgid "Unavailable menu rows"
 msgstr "使用できないメニュー項目"
 
@@ -5838,6 +5860,7 @@ msgstr "モニター {1}: {2}"
 #. machine-translated
 msgid "The monitor the game starts and goes full screen on. Automatic: the one its window is on (on Wayland, the first monitor)."
 msgstr "ゲームが起動し、フルスクリーンになるモニター。自動：ウィンドウがあるモニター（Wayland では最初のモニター）。"
+
 msgid "Put priority:"
 msgstr "搬入優先度:"
 
@@ -5868,6 +5891,14 @@ msgstr "優先"
 #. machine-translated
 msgid "Important"
 msgstr "重要"
+
+#. machine-translated
+msgid "Give the building a name of your own, shown on its panel, its inventory and the jobs that use it."
+msgstr "建物に独自の名前を付けます。パネル、インベントリ、それを使う作業に表示されます。"
+
+#. machine-translated
+msgid "Leave it empty for the building's own name."
+msgstr "空にすると建物本来の名前に戻ります。"
 
 msgid "Take off Shackles"
 msgstr "枷を外す"
@@ -7552,3 +7583,372 @@ msgstr "このサーバーには管理者パスワードがありません。誰
 
 msgid "Too many wrong passwords: try again in a few minutes."
 msgstr "パスワードの誤りが多すぎます。数分後にもう一度お試しください。"
+
+msgid "Shop restock clears all containers"
+msgstr "店の在庫補充ですべての収納を空にする"
+
+msgid "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever."
+msgstr "店が在庫を補充する際、店の販売リストでは補充されない武器庫などの収納も含め、店内のすべての在庫収納からユニーク以外のアイテムを削除します。原作ではこれらの収納が飛ばされるため、売却したアイテムがずっと残ります。"
+
+msgid "---Active Contracts---"
+msgstr "---有効な契約---"
+
+msgid "Ally"
+msgstr "同盟"
+
+msgid "Available"
+msgstr "研究可能"
+
+msgid "Bench L{1,num}"
+msgstr "研究台 L{1,num}"
+
+msgid "Blocked"
+msgstr "条件不足"
+
+msgid "Blueprint"
+msgstr "設計図"
+
+msgid "Cancel research"
+msgstr "研究を中止"
+
+msgid "Completed"
+msgstr "完了"
+
+msgid "Cost"
+msgstr "消費"
+
+msgid "Crafting"
+msgstr "製作"
+
+msgid "Description"
+msgstr "説明"
+
+msgid "Done"
+msgstr "完了"
+
+msgid "Drag here to dismiss"
+msgstr "ここへドラッグして解雇"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Drag squad headers to reorder"
+msgstr "顔写真を部隊間でドラッグ | Shiftで入替 | 見出しドラッグで並び替え"
+
+msgid "Drag to pan | Scroll to zoom | Right-click to move"
+msgstr "ドラッグで移動 | ホイールで拡大縮小 | 右クリックで移動指示"
+
+msgid "Drop characters here"
+msgstr "ここにキャラクターをドロップ"
+
+msgid "Enemy"
+msgstr "敵対"
+
+msgid "Fit"
+msgstr "全体表示"
+
+msgid "Hover an AI option above to inspect what it controls."
+msgstr "上のAI項目にカーソルを合わせると効果が表示されます。"
+
+msgid "Hover an item or queued craft to inspect its details"
+msgstr "アイテムや製作キューにカーソルを合わせると詳細が表示されます"
+
+msgid "Information"
+msgstr "情報"
+
+msgid "Items"
+msgstr "アイテム"
+
+msgid "Jump to prerequisite"
+msgstr "前提研究へ移動"
+
+msgid "Neutral"
+msgstr "中立"
+
+msgid "No crafting stations"
+msgstr "作業台がありません"
+
+msgid "No dialogue recorded yet"
+msgstr "会話履歴はまだありません"
+
+msgid "No factions met yet"
+msgstr "まだ接触した勢力はありません"
+
+msgid "No items available to craft. You need to buy blueprints or research new items to craft them here"
+msgstr "製作可能なアイテムがありません。設計図を購入するか研究を完了してください"
+
+msgid "No research available"
+msgstr "利用可能な研究はありません"
+
+msgid "No research queued. Double-click an available parchment node or use Queue Research."
+msgstr "研究キューは空です。研究可能な羊皮紙ノードをダブルクリックするか、研究を追加してください。"
+
+msgid "Queue"
+msgstr "キュー"
+
+msgid "Queue ({1,num})"
+msgstr "キュー ({1,num})"
+
+msgid "Queued"
+msgstr "待機中"
+
+msgid "Queue empty"
+msgstr "キューは空です"
+
+msgid "Queue research"
+msgstr "研究をキューに追加"
+
+msgid "Relations"
+msgstr "友好度"
+
+msgid "Repeat Queue"
+msgstr "キューを繰り返す"
+
+msgid "Requires blueprint"
+msgstr "設計図が必要"
+
+msgid "Select a crafting station"
+msgstr "作業台を選択"
+
+msgid "Select a crafting station to inspect recipes"
+msgstr "作業台を選択してレシピを確認"
+
+msgid "Select a node to inspect its blueprint"
+msgstr "ノードを選択して詳細を確認"
+
+msgid "Stations"
+msgstr "作業台"
+
+msgid "Status:"
+msgstr "状態:"
+
+msgid "Tier {1,num}"
+msgstr "ティア {1,num}"
+
+msgid "Tier {1,num}-{2,num}"
+msgstr "ティア {1,num}-{2,num}"
+
+msgid "Unlocks"
+msgstr "解放"
+
+msgid "Search character or squad..."
+msgstr "キャラクターや部隊を検索..."
+
+msgid "No matches"
+msgstr "一致なし"
+
+msgid "1 match"
+msgstr "1 件一致"
+
+msgid "{1,num} matches"
+msgstr "{1,num} 件一致"
+
+msgid "No matching characters"
+msgstr "一致するキャラクターがいません"
+
+msgid "Injured"
+msgstr "負傷"
+
+msgid "Healthy"
+msgstr "健康"
+
+msgid "Drag portraits between squads | Shift-drop to swap | Double-click to focus"
+msgstr "部隊間でドラッグ移動 | Shift+ドロップで入替 | ダブルクリックで注目"
+
+msgid "Tree view"
+msgstr "ツリー表示"
+
+msgid "Thumbnails"
+msgstr "サムネイル"
+
+msgid "Tech levels"
+msgstr "技術レベル"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Shiftを押しながらクリックで開いたまま"
+
+msgid "Dark inventory slots"
+msgstr "暗いインベントリスロット"
+
+msgid "Uses darker recessed slot tiles in inventory and container windows."
+msgstr "インベントリやコンテナのウィンドウで暗い凹みスロットタイルを使用します。"
+
+msgid "Item quality borders"
+msgstr "アイテム品質の枠線"
+
+msgid "Colors item borders with a subtle inward glow based on weapon and armor quality."
+msgstr "武器や防具の品質に応じて、アイテムの枠線と内側にほのかな色付けを行います。"
+
+msgid "Custom start"
+msgstr "カスタム開始シナリオ"
+
+msgid "Your own squad, cash, town and gear"
+msgstr "部隊、所持金、町、装備を自分で決める"
+
+msgid "Start setup"
+msgstr "開始設定"
+
+msgid "World settings"
+msgstr "ワールド設定"
+
+msgid "Start town"
+msgstr "開始地点の町"
+
+msgid "Random friendly town"
+msgstr "ランダムな友好的な町"
+
+msgid "As rolled"
+msgstr "ランダムのまま"
+
+msgid "Search..."
+msgstr "検索..."
+
+msgid "Every character wears the chosen gear in place of what they rolled for that slot."
+msgstr "全キャラクターが、その部位でランダムに決まった装備の代わりに選んだ装備を身に着けます。"
+
+msgid "Move selected:"
+msgstr "選択した MOD を移動："
+
+msgid "Move up 10 positions"
+msgstr "10 個上へ移動"
+
+msgid "Move up 1 position"
+msgstr "1 個上へ移動"
+
+msgid "Move down 1 position"
+msgstr "1 個下へ移動"
+
+msgid "Move down 10 positions"
+msgstr "10 個下へ移動"
+
+msgid "Meitou version"
+msgstr "Meitouバージョン"
+
+msgid "Squad size"
+msgstr "部隊の人数"
+
+msgid "Cats"
+msgstr "キャット"
+
+msgid "Play time"
+msgstr "プレイ時間"
+
+msgid "{1} h {2} m"
+msgstr "{1}時間{2}分"
+
+msgid "{1}x"
+msgstr "{1}倍速"
+
+msgid "Bar colours: Paper"
+msgstr "バーの色: 紙"
+
+msgid "Bar colours: Colour"
+msgstr "バーの色: カラー"
+
+msgid "The Left Inspector's health bars: the game's paper bars, or flat colours (green flesh, blue robotic limbs, amber hunger)."
+msgstr "左インスペクターの体力バー: ゲームの紙のバー、または単色（生身は緑、ロボット義肢は青、空腹は琥珀色）。"
+
+msgid "Unconscious below {1}, dead at {2}."
+msgstr "{1} 未満で気絶、{2} で死亡。"
+
+msgid "Vital part. Knocked out when hit below 0, down for good below {1}, dead at {2}."
+msgstr "急所。0 未満で攻撃を受けると気絶、{1} 未満で起き上がれなくなり、{2} で死亡。"
+
+msgid "If damaged or lost, may prevent certain actions."
+msgstr "損傷または欠損すると、一部の行動ができなくなることがあります。"
+
+msgid "If damaged, may slow running or prevent standing."
+msgstr "損傷すると、走る速度が落ちたり立てなくなったりすることがあります。"
+
+msgid "Robot limb."
+msgstr "ロボット肢。"
+
+msgid "Not fatal. Can be cut off below {1}."
+msgstr "致命的ではありません。{1} 未満で切断されることがあります。"
+
+msgid "Not fatal."
+msgstr "致命的ではありません。"
+
+msgid "Stat penalty below {1}, passes out below {2}, starves at 0."
+msgstr "{1} 未満で能力低下、{2} 未満で気絶、0 で餓死。"
+
+msgid "Stat penalty below {1}, starves at 0."
+msgstr "{1} 未満で能力低下、0 で餓死。"
+
+msgid "Remove mod"
+msgstr "MOD を削除"
+
+msgid "Del"
+msgstr "Del"
+
+msgid "Remove this mod?"
+msgstr "この MOD を削除しますか？"
+
+msgid "Remove {1} mods?"
+msgstr "{1} 個の MOD を削除しますか？"
+
+msgid "Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."
+msgstr "Meitou が Steam にワークショップ MOD のサブスクライブ解除を依頼し、その後 Steam がファイルを削除します。"
+
+msgid "Local mods are deleted from Kenshi's mods folder."
+msgstr "ローカル MOD は Kenshi の MOD フォルダーから削除されます。"
+
+msgid "Asking Steam to unsubscribe..."
+msgstr "Steam にサブスクライブ解除を依頼中..."
+
+msgid "Removed {1}."
+msgstr "{1} を削除しました。"
+
+msgid "Removed {1} mods."
+msgstr "{1} 個の MOD を削除しました。"
+
+msgid "Could not remove"
+msgstr "削除できませんでした"
+
+msgid "Wait for Steam to answer first."
+msgstr "先に Steam の応答を待ってください。"
+
+msgid "Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page."
+msgstr "ここでは Meitou から Steam にサブスクライブ解除を依頼できません。MOD のワークショップページで解除してください。"
+
+msgid "This mod is not in Kenshi's mods folder."
+msgstr "この MOD は Kenshi の MOD フォルダーにありません。"
+
+msgid "Unsubscribing could not be started."
+msgstr "サブスクライブ解除を開始できませんでした。"
+
+msgid "Unsubscribing could not be started: {1}"
+msgstr "サブスクライブ解除を開始できませんでした：{1}"
+
+msgid "Unsubscribing ended unexpectedly (exit code {1})."
+msgstr "サブスクライブ解除が予期せず終了しました（終了コード {1}）。"
+
+msgid "Unable to complete action: {1}"
+msgstr "行動を完了できません：{1}"
+
+msgid "The building is not finished."
+msgstr "建物が完成していません。"
+
+msgid "It is too far away."
+msgstr "遠すぎます。"
+
+msgid "No working arm."
+msgstr "動く腕がありません。"
+
+msgid "It is broken."
+msgstr "壊れています。"
+
+msgid "Out of {1}."
+msgstr "{1}が足りません。"
+
+msgid "No room to carry {1}."
+msgstr "{1}を運ぶ空きがありません。"
+
+msgid "Nowhere to store {1}."
+msgstr "{1}をしまう場所がありません。"
+
+msgid "{1} storage is full."
+msgstr "{1}の倉庫がいっぱいです。"
+
+msgid "Leftovers block an input."
+msgstr "残り物が投入口をふさいでいます。"
+
+msgid "There is no one to follow."
+msgstr "ついて行く相手がいません。"

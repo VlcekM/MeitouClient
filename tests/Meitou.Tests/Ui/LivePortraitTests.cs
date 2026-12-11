@@ -20,7 +20,7 @@ public class LivePortraitTests
     static readonly Dictionary<string, int> Drawn = new(StringComparer.Ordinal) { ["a"] = 0 };
 
     static List<(string Key, int Cell, bool Own)> Assign(params string[] asked) =>
-        RecordPortraits.AssignLive(["a", "b", "c", "d"], asked.ToHashSet(StringComparer.Ordinal), Drawn, next: 3, end: 5);
+        RecordPortraits.AssignLive(["a", "b", "c", "d"], asked.ToHashSet(StringComparer.Ordinal), Drawn, spare: [3, 4]);
 
     [Fact]
     public void Live_portraits_take_a_cell_each_and_free_it_when_no_one_asks()

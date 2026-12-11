@@ -467,6 +467,10 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
     /// Guards the three caches (the recording threads and the prepare tasks use them).
     /// </summary>
     readonly object _gate = new();
+    /// <summary>
+    /// The programs whose pipelines a driver fault must not end the game with again (#2142).
+    /// </summary>
+    readonly PipelineFaultGuard _faults;
 
     #endregion
 
@@ -479,7 +483,14 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
     {
         this._device = device;
         this._shaders = shaders;
+        _faults = new PipelineFaultGuard(device.PipelineFaultFolder, device.DeviceName, device.DriverVersion);
     }
+
+    /// <summary>
+    /// Guards the pipelines of the program named <paramref name="program"/> against a driver fault and returns how making them went in earlier
+    /// runs on this device and driver (<see cref="PipelineFaultGuard"/>).
+    /// </summary>
+    public PipelineRecord Guard(string program) => _faults.Guard(program);
 
     #endregion
 
@@ -613,9 +624,15 @@ public sealed unsafe class PipelineLibrary : IGpuPipelines, IDisposable
         var extraMask = p.FragmentReflection?.Outputs.Any(o => o.Location == 1) == true ? DrawState.Rgba : ColorMask.None;
         var extra2Mask = p.FragmentReflection?.Outputs.Any(o => o.Location == 2) == true ? DrawState.Rgba : ColorMask.None;
         LogCreation(d, p);
-        var handle = PipelineFactory.CreateGraphics(_device, p.VertexModule, fragmentModule, p.Layout, d.Vertex.Inputs, d.Topology, d.Targets,
-            d.Blend, d.ColourMask, d.Polygon, d.AlphaToCoverage, d.DepthClamp, extraMask, p.TessControlModule, p.TessEvaluationModule, extra2Mask,
-            fullRate: p.FragmentDiscards);
+        Pipeline handle;
+        using (var making = _faults.Enter(p.Name))
+        {
+            handle = PipelineFactory.CreateGraphics(_device, p.VertexModule, fragmentModule, p.Layout, d.Vertex.Inputs, d.Topology, d.Targets,
+                d.Blend, d.ColourMask, d.Polygon, d.AlphaToCoverage, d.DepthClamp, extraMask, p.TessControlModule, p.TessEvaluationModule,
+                extra2Mask, fullRate: p.FragmentDiscards);
+            making.Made();
+        }
+
         if (d.Name.Length > 0) _device.SetName(ObjectType.Pipeline, handle.Handle, d.Name);
         return handle;
     }

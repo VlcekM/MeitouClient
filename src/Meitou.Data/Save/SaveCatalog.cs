@@ -1,3 +1,5 @@
+using Meitou.Content;
+
 namespace Meitou.Data.Save;
 
 /// <summary>
@@ -8,7 +10,24 @@ public sealed record SaveSlot(string Name, string Folder, DateTime ModifiedUtc, 
 /// <summary>
 /// What the menu shows of a slot, read from its quick save's camera record: game version, player faction, money, member count, game time and area.
 /// </summary>
-public sealed record SaveSlotInfo(string Version, string Faction, int Funds, int Members, int Day, int Hour, int Minute, string Area);
+public sealed record SaveSlotInfo(string Version, string Faction, int Funds, int Members, int Day, int Hour, int Minute, string Area)
+{
+    /// <summary>
+    /// The Meitou build that wrote the save (CAMERA <c>meitou version</c>); empty for the original's saves and older Meitou ones.
+    /// </summary>
+    public string MeitouVersion { get; init; } = "";
+
+    /// <summary>
+    /// The real seconds played in the save's world (CAMERA <c>meitou play time</c>); null when the save has none.
+    /// </summary>
+    public long? PlaySeconds { get; init; }
+
+    /// <summary>
+    /// The mods the save was made with, each once: the data mods of the CAMERA <c>mods</c> list (the base game's files left out) and the code
+    /// mods of <c>meitou-mods/environment.json</c>, a code mod named like a data mod counted once.
+    /// </summary>
+    public int ModCount { get; init; }
+}
 
 /// <summary>
 /// Menu save discovery and safe named slots. Reading an original slot never makes it a write destination.
@@ -203,6 +222,26 @@ public static class SaveCatalog
     {
         var game = new SaveGame(SaveFile.Read(File.ReadAllBytes(Path.Combine(slot.Folder, SaveFolder.QuickSaveName))));
         var c = game.Camera;
-        return new(c.Version, c.PlayerFactionName, c.PlayerMoney, c.Members, c.Day, c.Hour, c.Minute, c.Area);
+        return new(c.Version, c.PlayerFactionName, c.PlayerMoney, c.Members, c.Day, c.Hour, c.Minute, c.Area)
+        {
+            MeitouVersion = c.MeitouVersion,
+            PlaySeconds = c.PlaySeconds,
+            ModCount = CountMods(c.Mods, slot.Folder),
+        };
+    }
+
+    /// <summary>
+    /// The number of mods a save was made with (<see cref="SaveSlotInfo.ModCount"/>): <paramref name="dataMods"/> without the base game's files,
+    /// and the code mods of the save's environment file in <paramref name="folder"/>, counted by name once.
+    /// </summary>
+    static int CountMods(IReadOnlyList<string> dataMods, string folder)
+    {
+        var names = new HashSet<string>(dataMods.Where(m => !SaveModList.IsBaseGameEntry(m)), StringComparer.OrdinalIgnoreCase);
+
+        string environmentPath = Path.Combine(folder, SaveFolder.ModEnvironmentName);
+        if (File.Exists(environmentPath) && CodeModEnvironment.TryRead(File.ReadAllBytes(environmentPath)) is { } environment)
+            names.UnionWith(environment.Mods.Select(m => m.Name));
+
+        return names.Count;
     }
 }

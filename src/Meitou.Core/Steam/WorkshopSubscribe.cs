@@ -3,8 +3,9 @@ using System.Diagnostics;
 namespace Meitou.Steam;
 
 /// <summary>
-/// Has the running Steam client subscribe the account to Kenshi Workshop items and download them, as the Subscribe button of their Workshop
-/// pages does. Steam is not started, and an item Steam refuses is reported with its reason (docs/launcher.md "Workshop subscribe").
+/// Has the running Steam client subscribe the account to Kenshi Workshop items and download them, or unsubscribe from them, as the Subscribe
+/// button of their Workshop pages does. Steam is not started, and an item Steam refuses is reported with its reason (docs/launcher.md
+/// "Workshop subscribe").
 /// </summary>
 public static class WorkshopSubscribe
 {
@@ -14,7 +15,7 @@ public static class WorkshopSubscribe
     const int Ok = 1;
 
     /// <summary>
-    /// How long Steam gets to answer one subscribe call.
+    /// How long Steam gets to answer one subscribe or unsubscribe call.
     /// </summary>
     static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(20);
 
@@ -37,7 +38,7 @@ public static class WorkshopSubscribe
         using var ugc = SteamUgc.TryOpen(libraryPath, out string? problem);
         if (ugc is null) return new(problem, []);
 
-        var problems = items.ToDictionary(id => id, id => Subscribe(ugc, id));
+        var problems = items.ToDictionary(id => id, id => SetSubscribed(ugc, id, subscribe: true));
         ulong[] subscribed = [.. items.Where(id => problems[id] is null)];
         foreach (ulong id in subscribed)
             if (!WorkshopSync.IsCurrent(ugc.State(id))) ugc.Download(id);
@@ -47,20 +48,34 @@ public static class WorkshopSubscribe
     }
 
     /// <summary>
-    /// Subscribes to one item and waits for Steam's answer: null once the account is subscribed (or was already), else why it is not.
+    /// Unsubscribes the account from <paramref name="items"/> through the library at <paramref name="libraryPath"/>
+    /// (<see cref="SteamLibrary.Locate"/>), without waiting for anything else: Steam deletes their folders itself once no process runs as Kenshi.
+    /// Each entry's <c>Installed</c> is false. Blocks: run it off the UI thread.
     /// </summary>
-    static string? Subscribe(SteamUgc ugc, ulong id)
+    public static WorkshopSubscribeResult Unsubscribe(string libraryPath, IReadOnlyList<ulong> items)
     {
-        if (IsSubscribed(ugc, id)) return null;
+        using var ugc = SteamUgc.TryOpen(libraryPath, out string? problem);
+        if (ugc is null) return new(problem, []);
 
-        ulong call = ugc.Subscribe(id);
+        return new(null, [.. items.Select(id => new WorkshopSubscription(id, SetSubscribed(ugc, id, subscribe: false), Installed: false))]);
+    }
+
+    /// <summary>
+    /// Subscribes to one item (<paramref name="subscribe"/>) or unsubscribes from it, and waits for Steam's answer: null once the account is as
+    /// asked (or already was), else why it is not.
+    /// </summary>
+    static string? SetSubscribed(SteamUgc ugc, ulong id, bool subscribe)
+    {
+        if (IsSubscribed(ugc, id) == subscribe) return null;
+
+        ulong call = subscribe ? ugc.Subscribe(id) : ugc.Unsubscribe(id);
         if (call == 0) return "Steam did not take the request.";
 
-        int? result = Answer(ugc, call);
+        int? result = Answer(ugc, call, subscribe);
 
         // The item's state is the outcome; the call's result only says why not.
         ugc.RunCallbacks();
-        if (result == Ok || IsSubscribed(ugc, id)) return null;
+        if (result == Ok || IsSubscribed(ugc, id) == subscribe) return null;
 
         return result is { } code ? Reason(code) : "Steam did not answer in time.";
     }
@@ -71,15 +86,17 @@ public static class WorkshopSubscribe
     static bool IsSubscribed(SteamUgc ugc, ulong id) => ugc.State(id).HasFlag(WorkshopItemState.Subscribed);
 
     /// <summary>
-    /// Steam's answer to a subscribe call (<see cref="SteamUgc.SubscribeResult"/>); null when none came within <see cref="AnswerTimeout"/>.
+    /// Steam's answer to a subscribe or unsubscribe call (<see cref="SteamUgc.SubscribeResult"/>, <see cref="SteamUgc.UnsubscribeResult"/>); null
+    /// when none came within <see cref="AnswerTimeout"/>.
     /// </summary>
-    static int? Answer(SteamUgc ugc, ulong call)
+    static int? Answer(SteamUgc ugc, ulong call, bool subscribe)
     {
         var waited = Stopwatch.StartNew();
         while (waited.Elapsed < AnswerTimeout)
         {
             ugc.RunCallbacks();
-            if (ugc.SubscribeResult(call) is { } result) return result;
+            int? result = subscribe ? ugc.SubscribeResult(call) : ugc.UnsubscribeResult(call);
+            if (result is { } answer) return answer;
 
             Thread.Sleep(Poll);
         }
@@ -101,7 +118,7 @@ public static class WorkshopSubscribe
     }
 
     /// <summary>
-    /// What a refused subscribe call says, by Steam's <c>EResult</c> (the common ones named).
+    /// What a refused subscribe or unsubscribe call says, by Steam's <c>EResult</c> (the common ones named).
     /// </summary>
     static string Reason(int result) => result switch
     {

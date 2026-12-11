@@ -5,6 +5,7 @@ using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Settings;
 using Meitou.Game.Ui;
+using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Host.Photo;
 
@@ -374,21 +375,33 @@ sealed class PhotoPanel(PhotoMode mode)
             PhotoGuides.DrawReticle(o, new Vector2(spot.X * width, spot.Y * height), 16 * u, Math.Max(1.5f, 1.5f * u));
         if (mode.PanelShown) mode.Lights.DrawGizmos(o, mode.Host.Player, u, Group == PhotoMode.LightGroup);
         if (mode.PanelShown) mode.Gizmo.Draw(o, mode.Host.Player, mode.GizmoSubject, _pointer);
-        if (mode.Host.Player.SettingsPainter is not { } painter) return;
+        if (mode.Host.Player.UiTextures is not { } textures) return;
 
         // The bars and the grid go under the panel: the painter draws at once, the overlay when it is flushed.
         o.Flush(width, height, null, pass);
         _meitou = mode.Host.Player.UiMode == UiMode.Meitou;
-        _art.Ensure(painter, _meitou, mode.Host.Player.UiAtlas);
+        _art.Ensure(textures, _meitou, mode.Host.Player.UiAtlas);
         _scale = Math.Max(0.6f, Math.Min(height / 900f, width / 1280f));
 
         _controls.Clear();
-        PhotoIcons.Ensure(painter);
+        PhotoIcons.Ensure(textures);
         if (mode.PanelShown) DrawIcons();
         if (mode.PanelShown) DrawPanel(width, height);
         DrawMessage(width);
         if (mode.Busy) DrawBusy(width, height);
-        if (_controls.Count > 0) painter.Draw(_controls, width, height, _pointer, null, pass: pass);
+        if (_controls.Count > 0)
+        {
+            if (mode.Host.Player.NativeMeitouHud)
+            {
+                pass?.Flush();
+                mode.Host.Player.HudComposer!.DrawControlSlice(mode.Host.Player, o.Target, width, height, _controls, _pointer, null, 0f,
+                    beginFrame: true, resetEditBoxes: true);
+            }
+            else
+            {
+                mode.Host.Player.SettingsPainter?.Draw(_controls, width, height, _pointer, null, pass: pass);
+            }
+        }
     }
 
     /// <summary>
@@ -794,9 +807,13 @@ sealed class PhotoPanel(PhotoMode mode)
         bool hovered = at.Contains(_pointer.X, _pointer.Y);
         bool pressed = hovered && _down;
         var drawn = at with { Y = at.Y + (pressed ? _scale : 0) };
-        Surface(drawn, primary ? "primary" : "button", selected || pressed, hovered && !selected);
+        if (selected)
+            SelectedSurface(drawn);
+        else
+            Surface(drawn, primary ? "primary" : "button", pressed, hovered);
 
         var ink = primary && _meitou ? OnPaperInk
+            : selected && _meitou ? SelectedLook.ThemeOf(mode.Host.Player.HudComposer).SelectedInk
             : hovered || selected ? SettingsCanvas.LightInk
             : SettingsCanvas.MainInk;
         Text(label, new(drawn.X + 8 * _scale, drawn.Y, drawn.Width - 16 * _scale, drawn.Height), primary ? 15 : 13, ink, "Center", translate);
@@ -804,9 +821,22 @@ sealed class PhotoPanel(PhotoMode mode)
     }
 
     /// <summary>
-    /// A surface of the settings window's art (Meitou interface) or the game's skin of the same kind (Faithful): window, primary or button.
+    /// A selected choice's surface, as the settings window's (<see cref="SettingsCanvas.SelectedSurface"/>): every choice's one look in the Meitou
+    /// interface (<see cref="SelectedLook"/>), the game's pushed button skin in the Faithful one.
     /// </summary>
-    void Surface(UiRect at, string kind, bool selected = false, bool hover = false)
+    void SelectedSurface(UiRect at)
+    {
+        if (_meitou)
+            SelectedLook.AddPanels(_controls, at, SelectedLook.ThemeOf(mode.Host.Player.HudComposer), _scale);
+        else
+            Surface(at, "button", pressed: true);
+    }
+
+    /// <summary>
+    /// A surface of the settings window's art (Meitou interface) or the game's skin of the same kind (Faithful): window, primary or button, a button
+    /// sunken while <paramref name="pressed"/>.
+    /// </summary>
+    void Surface(UiRect at, string kind, bool pressed = false, bool hover = false)
     {
         bool window = kind == "window";
         if (_meitou)
@@ -815,7 +845,7 @@ sealed class PhotoPanel(PhotoMode mode)
             {
                 "window" => "window",
                 "primary" => hover ? "paper-hover" : "paper",
-                _ => selected ? "button-selected"
+                _ => pressed ? "button-selected"
                     : hover ? "button-hover"
                     : "button",
             };
@@ -834,7 +864,7 @@ sealed class PhotoPanel(PhotoMode mode)
             string skin = window ? "Kenshi_GenericWindowSkin"
                 : kind == "primary" ? "Kenshi_GenericTextBoxSkin"
                 : "Kenshi_Button1Skin";
-            string state = selected ? "pushed"
+            string state = pressed ? "pushed"
                 : hover ? "highlighted"
                 : "normal";
             _controls.Add(new("settings-surface", "Panel", at, "", "", skin, true, new Dictionary<string, string> { ["State"] = state },

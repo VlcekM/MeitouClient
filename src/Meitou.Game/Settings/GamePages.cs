@@ -567,6 +567,16 @@ sealed class GamePages(SettingsMenu menu)
                 v => menu.Config.HudRustOpacity = Math.Clamp(MathF.Round(v * 20f) / 20f, 0.25f, 0.90f),
                 "0.00", Text: v => $"{v * 100:0}%", Meitou: 0.65f, Scale: 100, Step: 0.05f),
             Depth: 1));
+
+        result.Add(new("Dark inventory slots", "Uses darker recessed slot tiles in inventory and container windows.",
+            Toggle: new("Dark inventory slots", () => menu.Config.HudDarkInventorySlots,
+                v => menu.Config.HudDarkInventorySlots = v, OnOff: true),
+            Depth: 1));
+
+        result.Add(new("Item quality borders", "Colors item borders with a subtle inward glow based on weapon and armor quality.",
+            Toggle: new("Item quality borders", () => menu.Config.HudItemQualityBorders,
+                v => menu.Config.HudItemQualityBorders = v, OnOff: true),
+            Depth: 1));
     }
 
     /// <summary>
@@ -980,6 +990,11 @@ sealed class GamePages(SettingsMenu menu)
             + "it and bouncing back every tick. In the game a slave's status flickers between Starving and Hungry or Wounded.",
             Toggle: new("Steady slave hunger", () => menu.Config.FixHungerFloor,
                 v => menu.SetWorldSwitch(WorldSwitch.HungerFloor, v), Remaster: true, OnOff: true)));
+        result.Add(new("Shop restock clears all containers",
+            "When a shop restocks, every stock container in the shop is cleared of non-unique items, including weapon cabinets and other "
+            + "containers the shop's own stock lists never fill. In the game those containers are skipped, so items you sold into them stay forever.",
+            Toggle: new("Shop restock clears all containers", () => menu.Config.FixShopRestockClear,
+                v => menu.SetWorldSwitch(WorldSwitch.ShopRestockClear, v), Remaster: true, OnOff: true)));
         result.Add(new("Guards spare their own",
             "Slavers and other cage guards leave their own faction's people in their cages alone instead of making them slaves. "
             + "In the game they enslave them too. Arrests that end in slavery are not affected.",

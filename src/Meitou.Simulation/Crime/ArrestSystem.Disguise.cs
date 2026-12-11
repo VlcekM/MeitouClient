@@ -52,7 +52,7 @@ public sealed partial class ArrestSystem
     /// <summary>
     /// Whether <paramref name="c"/>'s disguise works: a uniform faction, a level above <see cref="DisguiseWorks"/> and not blown.
     /// </summary>
-    static bool WorkingDisguise(CharacterCold c) => c.DisguiseFaction >= 0 && c.DisguiseLevel > DisguiseWorks && c.RecentlyWanted <= 0;
+    internal static bool WorkingDisguise(CharacterCold c) => c.DisguiseFaction >= 0 && c.DisguiseLevel > DisguiseWorks && c.RecentlyWanted <= 0;
 
     /// <summary>
     /// The clothing disguise (<c>AI::vfunc_9</c> <c>FUN_1405a51e0</c>, <b>Observed</b>): a uniform hat 0.4, a uniform body armour 0.4 (its faction

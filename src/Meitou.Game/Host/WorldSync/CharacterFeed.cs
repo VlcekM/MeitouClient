@@ -347,14 +347,18 @@ sealed class CharacterFeed(GameHost host)
         // pipelines (the studio's took 3 + 10 s with a cold driver cache, #1857) are made under the cover, and the bar shows them when it lifts.
         if (host.Player.UiVisible || host.Transitions.Warming)
         {
-            var members = host.Player.PortraitBar.PortraitMembers();
-            for (int i = 0; i < members.Count; i++)
-                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(members[i].Id), i, members[i].PortraitSerial));
+            foreach (var (member, cell) in host.Player.PortraitBar.MemberCells())
+                characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(member.Id), cell, member.PortraitSerial));
             foreach (var (id, cell) in host.Player.TradeWindows.CharacterTradePortraits())
                 characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(id), cell, host.Player.PortraitBar.PortraitSerial(id)));
             foreach (var (id, cell) in host.Player.RecordPortraits.Live)
                 characters.PortraitRequests.Add(new PortraitRequest(PortraitKey(id), cell, host.Player.PortraitBar.PortraitSerial(id)));
             RecordLooks.AddRequests(characters);
+            if (host.Player.CharacterEditor.EditorOpen)
+            {
+                foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
+                    characters.PortraitRequests.Add(new PortraitRequest(slot.Key, slot.Cell, slot.Serial) { VerticalOffset = slot.VerticalOffset });
+            }
         }
         if (host.Player.PortraitBar.DialoguePortraitCharacters() is var (npc, talker))
         {
@@ -419,6 +423,11 @@ sealed class CharacterFeed(GameHost host)
         {
             host.Decapitation.AddHeads(list);
             if (host.Player.UiVisible && !host.Player.TitleOpen) RecordLooks.AddInstances(list, eye);
+        }
+        else if (host.Player.UiVisible && !host.Player.TitleOpen)
+        {
+            foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
+                list.Add(new CharacterInstance(slot.Key, slot.Look, eye, 0, []) { Hidden = true });
         }
         else
         {

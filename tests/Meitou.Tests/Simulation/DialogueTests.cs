@@ -175,11 +175,12 @@ public class DialogueTests
     }
 
     /// <summary>
-    /// DC 46 refuses a carried body the buyer regards as an enemy (docs/game/dialogue.md "Conditions"), even when its NPC class is eligible.
-    /// A neutral body is offered; a temporary enemy tag changes that without changing either faction or the customer's relationship.
+    /// DC 46 refuses a carried body the buyer regards as friendly (slot 126, docs/game/dialogue.md "Conditions"), even when its NPC class is
+    /// eligible. A neutral or enemy body is offered; a temporary ally tag changes that without changing either faction or the customer's
+    /// relationship.
     /// </summary>
     [Fact]
-    public void A_slave_sale_offer_rejects_a_body_the_buyer_regards_as_an_enemy()
+    public void A_slave_sale_offer_rejects_a_body_the_buyer_regards_as_friendly()
     {
         var data = PopulationData.Create(Db([
             Rec("204-gamedata.base", FcsRecordType.Faction, r => r.Name = "Nameless"),
@@ -205,7 +206,10 @@ public class DialogueTests
 
         int buyerSquad = v.World.Characters.Cold(v.Villager.Slot)!.SquadId;
         v.Dialogue.Memory.Flag(v.World, buyerSquad, id, MemoryTag.TempEnemy);
+        Assert.True(v.Dialogue.CanTalk(v.World, v.Villager.Slot, v.Hero));
 
+        v.Dialogue.Memory.ClearShort(buyerSquad, id, MemoryTag.TempEnemy);
+        v.Dialogue.Memory.Flag(v.World, buyerSquad, id, MemoryTag.TempAlly);
         Assert.False(v.Dialogue.CanTalk(v.World, v.Villager.Slot, v.Hero));
     }
 

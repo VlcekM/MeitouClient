@@ -217,6 +217,8 @@ sealed class SceneTransitions(GameHost host)
                     return;
                 }
                 ActiveSceneLoad = null;
+                if (host.CharacterEditor.PendingCreation is not null)
+                    (SkyArrival, PresentationHour) = (null, null);
                 host.Loader.ReportLoading($"scene loaded in {load.Clock.Elapsed.TotalSeconds:0.0} s");
                 BeginWarm();
                 return;
@@ -310,14 +312,22 @@ sealed class SceneTransitions(GameHost host)
                     + $"of the {guard.BudgetBytes / 1048576} MB budget)");
             }
         }
-        if (host.CharacterEditor.PendingCreation is not null && !host.TitleScreen.TitleVisible && charactersReady)
+        bool creationEditor = host.CharacterEditor.PendingCreation is not null
+            || host.Player.CharacterEditor.EditorOpen && host.CharacterEditor.CreationWarmOwed;
+        if (creationEditor && !host.TitleScreen.TitleVisible)
         {
-            // A new game shows the character editor before the world: the loading screen lifts once the squad is drawable, no sky arrival, and the
-            // world's own warm-up runs when the editor closes (ResumeAfterCreation).
+            // A new game shows the character editor before the world: keep the loading cover up until the edited squad is drawable (only editor
+            // characters are in the draw list while EditorOpen is true, so world NPCs must not block readiness) and, in the Meitou UI, the bar
+            // scene has finished streaming in.
+            bool editorCharactersReady = host.ActiveCharacters is not { } editorChars || !editorChars.ContentPending &&
+                !host.Player.CharacterEditor.EditorCharacters.Any(id =>
+                    host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { } c && AwaitsLook(c, editorChars));
+            if (host.CharacterEditor.PendingCreation is not null || !editorCharactersReady || host.CharacterEditor.Bar.EditorBarPending)
+                return;
             (Warming, SkyArrival, PresentationHour) = (false, null, null);
             if (host.ActiveCharacters is { } editorCharacters) editorCharacters.LoadingFocus = null;
             host.Loader.Screen?.Finish();
-            host.Loader.ReportLoading($"the squad was ready in {_warmSeconds:0.0} s; the editor opens first");
+            host.Loader.ReportLoading($"the editor scene was ready in {_warmSeconds:0.0} s; the editor opens first");
             return;
         }
         if (!sceneReady)
@@ -384,12 +394,31 @@ sealed class SceneTransitions(GameHost host)
         host.LocalSession.World.Daytime = host.Session.Clock.IsDaytime;
         host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
         host.LocalSession.World.StorageLevelsApply = host.Session.StorageLevelsApply;
-        host.LocalSession.World.RunTick();
+        RunCoveredTick();
         host.Characters.IndexedFor = null;
         host.Characters.PreviousById.Clear();
         host.Player.Reset();
         host.Player.Frontend.CloseFrontend();
         host.NotifyWorldSettled();
+    }
+
+    /// <summary>
+    /// The new world's first tick, run while the loading screen still covers it: a town whose navigation is already ready (often on a second
+    /// load in a session, its navigation cached) loads in this tick and keeps its TOWN, as one loaded behind the screen later does
+    /// (<see cref="World.LoadingScreen"/>).
+    /// </summary>
+    void RunCoveredTick()
+    {
+        var world = host.LocalSession.World;
+        world.LoadingScreen = true;
+        try
+        {
+            world.RunTick();
+        }
+        finally
+        {
+            world.LoadingScreen = false;
+        }
     }
 
     /// <summary>

@@ -29,7 +29,7 @@ sealed class SquadPanel(PlayerInterface player)
     /// <summary>
     /// The Squads tab's index in the overview's tabs.
     /// </summary>
-    const int SquadsTab = 4;
+    internal const int SquadsTab = 4;
 
     /// <summary>
     /// A squad box's height in the squads list (<c>FUN_14049b7c0</c>: 0.28 of the list's height) and the scroll bar's width the boxes leave free.
@@ -156,9 +156,7 @@ sealed class SquadPanel(PlayerInterface player)
         var squads = snapshot.PlayerSquads;
         var limits = SquadLimits?.Invoke();
         int maxSize = limits?.MaxSquadSize ?? 20;
-        var cells = new Dictionary<CharacterId, int>();
-        var portraits = player.PortraitBar.PortraitMembers();
-        for (int i = 0; i < portraits.Count; i++) cells[portraits[i].Id] = i;
+        var cells = player.PortraitBar.MemberCellsById();
 
         var byId = snapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id);
         var area = panel.Bounds;
@@ -534,7 +532,7 @@ sealed class SquadPanel(PlayerInterface player)
     /// <summary>
     /// Dismiss: refused for the faction's last character, else asked first ("Dismiss character '{1}'?").
     /// </summary>
-    void AskDismiss(CharacterId id)
+    internal void AskDismiss(CharacterId id)
     {
         if (LivingPlayerCharacters() <= 1)
         {

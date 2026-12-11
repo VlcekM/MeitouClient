@@ -127,6 +127,11 @@ public sealed record HealthPartView(string Id, string Name, float Flesh, float S
     /// The part's wear damage (a skeleton's, taken off <see cref="Maximum"/>): the tooltip's wear line.
     /// </summary>
     public float Wear { get; init; }
+    /// <summary>
+    /// A blow can cut this non-vital part off once its health is below -<see cref="Maximum"/> (<c>MedicalState.BlowSevers</c>): the Meitou UI's
+    /// cut-off line.
+    /// </summary>
+    public bool Severable { get; init; }
 }
 
 /// <summary>
@@ -197,6 +202,16 @@ public sealed record HudView(float Blood, float BloodCapacity, float Bleeding, f
     /// Null without game constants.
     /// </summary>
     public float? KoPoint { get; init; }
+    /// <summary>
+    /// The blood under which the character is out now (<c>MedicalState.BloodDownBelow</c>: 0, or -25 with the blood-loss trauma flag while conscious
+    /// or a fresh stump while out): the Meitou UI's Blood line.
+    /// </summary>
+    public float BloodDownBelow { get; init; }
+    /// <summary>
+    /// The hunger under which starvation knocks the character out (<c>MedicalState.StarvationKoThreshold</c> with its toughness and stomach); null
+    /// without game constants. At or below 0 it never does.
+    /// </summary>
+    public float? StarvationKoPoint { get; init; }
     /// <summary>
     /// The stats window's "Stats Affected" numbers by stat (<see cref="HudTips.StatsWindow"/>); stats without numbers are absent.
     /// </summary>
@@ -380,6 +395,11 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
     public float? StealChance { get; init; }
 
     /// <summary>
+    /// The item's own lock (shackles; <see cref="Items.ItemLockView.Of"/>), for its tooltip's State and Strength rows; null for an item without one.
+    /// </summary>
+    public Items.ItemLockView? Lock { get; init; }
+
+    /// <summary>
     /// The view of <paramref name="item"/> as item <paramref name="index"/> of a window: everything the item itself says, none of what depends on
     /// its holder (stolen marks, stealing chance). A field read here is also recorded by <c>MachineViewCache.RecordItem</c>; keep them in step.
     /// </summary>
@@ -400,6 +420,7 @@ public sealed record InventoryItemView(int Index, string Record, string Name, st
             Unique = item.Unique,
             Uniform = item.Uniform,
             BagItems = item.Contents?.Items.Count ?? -1,
+            Lock = Items.ItemLockView.Of(item),
         };
 }
 
@@ -635,6 +656,10 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public IReadOnlyList<Production.PermaJob> Jobs { get; internal set; } = [];
     /// <summary>
+    /// Each job's stuck cause, aligned with <see cref="Jobs"/> (<see cref="CharacterCold.StuckJobs"/>); empty when none is shown.
+    /// </summary>
+    public IReadOnlyList<Production.JobStuck> JobsStuck { get; internal set; } = [];
+    /// <summary>
     /// The path being followed from the next waypoint, for selected and inspected characters only (the host's F11 path view draws it).
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
@@ -869,6 +894,11 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool Imprisoned { get; internal set; }
     /// <summary>
+    /// The floor of the bed or cage it is in, when that stores one (<see cref="Locks.Fixture.Floor"/>): the original gives a character held in one
+    /// that building's floor (docs/formats/collision.md "Floor number"); null otherwise.
+    /// </summary>
+    public Locks.FixtureFloor? HeldFloor { get; internal set; }
+    /// <summary>
     /// Imprisoned in a cage whose lock is open (unlocked, broken or level 0): the escape tutorial's success.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
@@ -1089,8 +1119,10 @@ public sealed class CharacterSnapshot
     [SnapshotBucket(SnapshotBucket.Public)]
     public bool Animal { get; internal set; }
     /// <summary>
-    /// Hostile to the player: its faction is hostile to the player's, or it fights one of the player's characters
-    /// (<see cref="CharacterFacts.HostileToPlayer"/>); the attack pointer and the menu's attack verbs.
+    /// Hostile to the player (the interface's Hostile, <c>FUN_14079cbe0</c>, <see cref="CharacterFacts.HostileToPlayer(World, Dialogue.SquadMemory?,
+    /// Data.Gameplay.FactionRelations?, SenseBlock?, int, CharacterCold, bool)"/>): never one of the player's faction; its faction is hostile to the
+    /// player's, or it fights one of the player's characters, or it regards one of the player's characters it senses as an enemy (slot 125); the
+    /// attack pointer and the menu's attack verbs.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Derived)]
     public bool HostileToPlayer { get; internal set; }

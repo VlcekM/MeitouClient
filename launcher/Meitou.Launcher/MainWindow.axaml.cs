@@ -165,6 +165,7 @@ public sealed partial class MainWindow : Window
         ShowModDetails();
         AnimateModDetails();
         ShowModsSummary();
+        ShowReleaseTabs();
         ConfigureOptions(config);
         ShowBuiltTexts();
         InstallPathBox.Text = LauncherConfig.InstallDirectory;
@@ -201,6 +202,7 @@ public sealed partial class MainWindow : Window
         ModListBox.AddHandler(PointerReleasedEvent, _modDrag.Released, RoutingStrategies.Bubble, handledEventsToo: true);
         var captureRoutes = RoutingStrategies.Direct | RoutingStrategies.Bubble;
         ModListBox.AddHandler(PointerCaptureLostEvent, (_, _) => _modDrag.End(), captureRoutes, handledEventsToo: true);
+        ModListBox.AddHandler(ContextRequestedEvent, ModListBox_ContextRequested);
     }
 
     /// <summary>
@@ -1124,12 +1126,13 @@ public sealed partial class MainWindow : Window
     bool _blankingQueued;
 
     /// <summary>
-    /// The Steam Workshop sync of the mods page (macOS): at most one at a time.
+    /// The Steam Workshop sync of the mods page: at most one at a time.
     /// </summary>
     readonly WorkshopSyncRunner _workshopSync = new();
 
     /// <summary>
-    /// True while Steam is asked to subscribe to endorsed ports (<see cref="SubscribeToPorts"/>): one request at a time.
+    /// True while Steam is asked to subscribe to endorsed ports (<see cref="SubscribeToPorts"/>) or mods are removed
+    /// (<see cref="RemoveModsAsync"/>, which may ask Steam to unsubscribe): one request at a time.
     /// </summary>
     bool _subscribing;
 
@@ -1147,8 +1150,9 @@ public sealed partial class MainWindow : Window
         _mods.Clear();
         ShowModSort();
         ModsEmpty.IsVisible = false;
-        SyncWorkshopButton.IsVisible = MacSteam.CanSync;
+        SyncWorkshopButton.IsVisible = WorkshopSync.CanSync(_install);
         var gameInstall = _install;
+        if (gameInstall is not null && ModRemoval.ForgetDeleted(_config.WorkshopUnsubscribed, gameInstall)) _config.Save();
         var unsubscribed = _config.WorkshopUnsubscribed.ToHashSet();
         List<ModRow> rows;
 
@@ -1239,7 +1243,7 @@ public sealed partial class MainWindow : Window
     void ShowModSort()
     {
         int sort = ModSortBox.SelectedIndex;
-        bool loadOrder = sort <= 0;
+        bool loadOrder = ShowsLoadOrder;
 
         foreach (var row in _mods) row.CanReorder = loadOrder;
 
@@ -1256,7 +1260,14 @@ public sealed partial class MainWindow : Window
                 .ToList(),
             _ => _mods,
         };
+
+        ShowModMoves();
     }
+
+    /// <summary>
+    /// Whether the list shows the load order, the one view where mods can be moved.
+    /// </summary>
+    bool ShowsLoadOrder => ModSortBox.SelectedIndex <= 0;
 
     /// <summary>
     /// Updates visibility when the search text changes.
@@ -1686,7 +1697,8 @@ public sealed partial class MainWindow : Window
 
         SetText(SyncWorkshopText, "Stop syncing");
         Status(Tr("Asking Steam for your workshop mods..."));
-        var result = await _workshopSync.RunAsync((installed, total) => Dispatcher.UIThread.Post(() => ShowSyncProgress(installed, total)));
+        var result = await _workshopSync.RunAsync(_install?.Root,
+            (installed, total) => Dispatcher.UIThread.Post(() => ShowSyncProgress(installed, total)));
 
         SetText(SyncWorkshopText, "Sync workshop");
         Status(SyncSummary(result));
@@ -1765,22 +1777,42 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Alt+Up / Alt+Down move the selected mods one place, as dragging does.
+    /// Alt+Up / Alt+Down move the selected mods one shown row, as the move buttons do; Delete removes them (<see cref="RemoveModsAsked"/>).
     /// </summary>
-    void ModListBox_KeyDown(object? sender, KeyEventArgs e)
+    async void ModListBox_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (ModSortBox.SelectedIndex > 0 || e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Up or Key.Down)) return;
+        if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None)
+        {
+            e.Handled = true;
+            await RemoveModsAsked(SelectedModRows());
+            return;
+        }
 
-        _modDrag.MoveSelection(e.Key == Key.Up ? -1 : 1);
+        if (!ShowsLoadOrder || e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Up or Key.Down)) return;
+
+        _modDrag.MoveSelectionByShown(e.Key == Key.Up ? -1 : 1);
         e.Handled = true;
     }
+
+    /// <summary>
+    /// A move button moves the selected mods by the shown rows its tag holds (negative is up).
+    /// </summary>
+    void MoveMods_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { Tag: string tag } && int.TryParse(tag, out int steps)) _modDrag.MoveSelectionByShown(steps);
+    }
+
+    /// <summary>
+    /// The move buttons work while the list shows the load order and a mod is selected, as the drag handles do.
+    /// </summary>
+    void ShowModMoves() => ModMoveButtons.IsEnabled = ShowsLoadOrder && ModListBox.SelectedItems?.Count > 0;
 
     /// <summary>
     /// A press on a row's drag handle starts dragging the row (<see cref="ModListDrag"/>).
     /// </summary>
     void DragHandle_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (ModSortBox.SelectedIndex <= 0) _modDrag.Press(sender, e);
+        if (ShowsLoadOrder) _modDrag.Press(sender, e);
     }
 
     /// <summary>
@@ -1811,9 +1843,13 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// A mod selected: its details in the side pane.
+    /// A mod selected: its details in the side pane, and the move buttons work.
     /// </summary>
-    void ModListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e) => ShowModDetails();
+    void ModListBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        ShowModDetails();
+        ShowModMoves();
+    }
 
     /// <summary>
     /// The Details button shows or hides the side pane; the choice is kept in <c>launcher.json</c>.
@@ -1877,6 +1913,195 @@ public sealed partial class MainWindow : Window
             if (m.Enabled && m.Name == name) return true;
         }
         return false;
+    }
+
+    #endregion
+
+    #region Removing mods
+
+    /// <summary>
+    /// A right click on a mod row opens its menu (Remove mod) at the pointer, for the selected rows when it is one of them, else for it alone,
+    /// which it then selects. Built anew each time, so it reads in the current language.
+    /// </summary>
+    void ModListBox_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (SetupHost.IsVisible || e.Source is not StyledElement { DataContext: ModRow row }) return;
+
+        if (ModListBox.SelectedItems?.Contains(row) != true)
+        {
+            ModListBox.SelectedItems?.Clear();
+            ModListBox.SelectedItem = row;
+        }
+
+        var menu = new MenuFlyout();
+        menu.Items.Add(RemoveModItem(SelectedModRows()));
+        menu.ShowAt(ModListBox, showAtPointer: e.TryGetPosition(ModListBox, out _));
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// The selected mod rows, in list order.
+    /// </summary>
+    List<ModRow> SelectedModRows()
+    {
+        var selected = ModListBox.SelectedItems;
+        return _mods
+            .Where(r => selected?.Contains(r) == true)
+            .ToList();
+    }
+
+    /// <summary>
+    /// The menu's Remove mod item with its key, Del, on the right; disabled, saying why, while <paramref name="rows"/> cannot be removed.
+    /// </summary>
+    MenuItem RemoveModItem(IReadOnlyList<ModRow> rows)
+    {
+        var key = new TextBlock { Text = Tr("Del"), Foreground = MarkdownView.Brush("Quiet"), Margin = new(24, 0, 0, 0) };
+        DockPanel.SetDock(key, Dock.Right);
+        var header = new DockPanel { Children = { key, new TextBlock { Text = Tr("Remove mod") } } };
+        string? blocked = ModRemovalBlocked(rows);
+        var item = new MenuItem { Header = header, IsEnabled = blocked is null };
+        ToolTip.SetTip(item, blocked);
+        ToolTip.SetShowOnDisabled(item, true);
+        item.Click += async (_, _) => await RemoveModsAsked(rows);
+
+        return item;
+    }
+
+    /// <summary>
+    /// Why <paramref name="rows"/> cannot be removed now: the game running (it has their files open), a removal or subscription not finished,
+    /// the list still loading, or a workshop mod where Steam cannot be asked to unsubscribe (<see cref="ModRemoval.CanRemove"/>); null when they
+    /// can.
+    /// </summary>
+    string? ModRemovalBlocked(IReadOnlyList<ModRow> rows)
+    {
+        if (_running is { HasExited: false }) return Tr("Close the game first.");
+        if (_subscribing) return Tr("Wait for Steam to answer first.");
+        if (!_modsReady || _install is not { } install) return Tr("The mod list is still loading; try again in a moment.");
+
+        string? library = SteamLibrary.Locate(install);
+        var stuck = rows.FirstOrDefault(r => !ModRemoval.CanRemove(r.Mod, install, library));
+        if (stuck is null) return null;
+
+        return stuck.Mod.Source == ModSource.Workshop
+            ? Tr("Meitou cannot ask Steam to unsubscribe here: unsubscribe on the mod's workshop page.")
+            : Tr("This mod is not in Kenshi's mods folder.");
+    }
+
+    /// <summary>
+    /// Asks whether to remove <paramref name="rows"/> (Del or the menu) and removes them if so; says in the status why they cannot be.
+    /// </summary>
+    async Task RemoveModsAsked(IReadOnlyList<ModRow> rows)
+    {
+        if (SetupHost.IsVisible || rows.Count == 0) return;
+
+        if (ModRemovalBlocked(rows) is { } blocked)
+        {
+            Status(blocked);
+            return;
+        }
+
+        string title = rows.Count == 1 ? Tr("Remove this mod?") : Tr("Remove {1} mods?", rows.Count);
+        if (!await AskAsync(title, RemovalQuestion(rows), Tr("Remove"), Tr("Cancel"))) return;
+
+        // The game may have started, or the list reloaded, while the question was open.
+        if (ModRemovalBlocked(rows) is { } now)
+        {
+            Status(now);
+            return;
+        }
+
+        await RemoveModsAsync(rows);
+    }
+
+    /// <summary>
+    /// The removal question's text: the mods' names (the first ten), then what happens to workshop and to local mods, for those among them.
+    /// </summary>
+    static string RemovalQuestion(IReadOnlyList<ModRow> rows)
+    {
+        const int shown = 10;
+        var lines = rows
+            .Take(shown)
+            .Select(r => r.Name)
+            .ToList();
+        if (rows.Count > shown) lines.Add(Tr("and {1} more", rows.Count - shown));
+        lines.Add("");
+
+        if (rows.Any(r => r.Mod.Source == ModSource.Workshop))
+            lines.Add(Tr("Meitou asks Steam to unsubscribe from workshop mods; Steam then deletes their files."));
+        if (rows.Any(r => r.Mod.Source != ModSource.Workshop)) lines.Add(Tr("Local mods are deleted from Kenshi's mods folder."));
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// Removes <paramref name="rows"/> (<see cref="ModRemoval"/>), keeps the unsubscribed items out of the list until Steam deletes them, drops
+    /// the removed mods from the load order and lists the mods again; says what was removed, and why any was not.
+    /// </summary>
+    async Task RemoveModsAsync(IReadOnlyList<ModRow> rows)
+    {
+        _subscribing = true;
+        if (rows.Any(r => r.Mod.Source == ModSource.Workshop)) Status(Tr("Asking Steam to unsubscribe..."));
+        var mods = rows
+            .Select(r => r.Mod)
+            .ToList();
+        var result = await ModRemoval.RemoveAsync(mods, SteamLibrary.Locate(_install));
+        _subscribing = false;
+
+        HideUnsubscribed(result.Removed);
+        DropModRows(result.Removed);
+        Status(result.Removed.Count switch
+        {
+            0 => Tr("Could not remove"),
+            1 => Tr("Removed {1}.", result.Removed[0].Name),
+            _ => Tr("Removed {1} mods.", result.Removed.Count),
+        });
+
+        if (result.Problems.Count > 0)
+            await ChooseAsync(Tr("Could not remove"), [Wrapped(string.Join("\n", result.Problems))], [(Tr("OK"), true)], cancel: false);
+    }
+
+    /// <summary>
+    /// Keeps the removed workshop items out of the list (<see cref="LauncherConfig.WorkshopUnsubscribed"/>) until Steam has deleted their folders.
+    /// </summary>
+    void HideUnsubscribed(IReadOnlyList<ModInfo> removed)
+    {
+        var ids = removed
+            .Select(CoveredMods.WorkshopId)
+            .OfType<ulong>()
+            .Except(_config.WorkshopUnsubscribed)
+            .ToList();
+        if (ids.Count == 0) return;
+
+        _config.WorkshopUnsubscribed.AddRange(ids);
+        _config.Save();
+    }
+
+    /// <summary>
+    /// Takes the removed mods out of the list and mods.cfg, then lists the mods again: a workshop mod a removed local one replaced shows again.
+    /// Matched by file, since the list may have been read again meanwhile.
+    /// </summary>
+    void DropModRows(IReadOnlyList<ModInfo> removed)
+    {
+        if (removed.Count == 0) return;
+
+        var files = removed
+            .Select(m => m.Path)
+            .ToHashSet();
+        var rows = _mods
+            .Where(r => files.Contains(r.Mod.Path))
+            .ToList();
+        _checksSuspended = true;
+        try
+        {
+            foreach (var row in rows) _mods.Remove(row);
+        }
+        finally
+        {
+            _checksSuspended = false;
+        }
+
+        SaveMods();
+        LoadMods();
     }
 
     #endregion
@@ -2259,30 +2484,108 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Shows the game releases (nightlies when offered or installed), keeping the selection.
+    /// Shows the game releases of the chosen tab (nightlies when offered or installed), keeping the selection while it is listed.
     /// </summary>
     void ShowReleases()
     {
         var installed = Releases.Installed();
         var selected = (ReleaseListBox.SelectedItem as ReleaseRow)?.Release.Tag;
-        var rows = _allReleases
-            .Where(r => r.Kind == ReleaseKind.Game && (_config.IncludePrereleases || !r.Prerelease || installed.Contains(r.Version)))
-            .Select(r => new ReleaseRow(r, installed.Contains(r.Version), r.Version == PlayVersion))
-            .ToList();
+        var rows = ReleaseRows(installed);
 
-        // A build made from source and copied into versions/ is not on GitHub: it is listed first, so it can be selected.
-        var local = Releases.LocalReleases(_allReleases).Select(r => new ReleaseRow(r, true, r.Version == PlayVersion)).ToList();
-        rows.InsertRange(0, local);
         ReleaseListBox.ItemsSource = rows;
         ReleaseListBox.SelectedItem = rows.FirstOrDefault(r => r.Release.Tag == selected);
         NotesEmpty.IsVisible = ReleaseListBox.SelectedItem is null;
         ReleasesEmpty.IsVisible = rows.Count == 0;
-        ReleasesEmpty.Text = Tr(_allReleases.Any(r => r.Kind == ReleaseKind.Game)
-            ? "Only nightly builds so far: tick Nightly builds beside Play to list them."
-            : "No releases listed yet. Check for releases below.");
-        VersionCount.Text = Tr("{1} releases · {2} installed", rows.Count - local.Count, installed.Count);
+        ReleasesEmpty.Text = ReleasesEmptyText();
+        VersionCount.Text = Tr("{1} releases · {2} installed", rows.Count(r => !r.Release.IsLocal), installed.Count);
         ShowVersionButtons();
         ShowFooter();
+    }
+
+    /// <summary>
+    /// The Versions list's rows for the chosen tab, from the game releases listed (nightlies when offered or installed). On All a local build
+    /// comes first, and the newest nightly and the newest full release are tagged.
+    /// </summary>
+    List<ReleaseRow> ReleaseRows(List<string> installed)
+    {
+        var tab = _config.VersionsTab;
+        HashSet<Release> latest = tab == ReleaseTab.All ? LatestTagged() : [];
+        var rows = _allReleases
+            .Where(r => r.Kind == ReleaseKind.Game && (_config.IncludePrereleases || !r.Prerelease || installed.Contains(r.Version)))
+            .Where(r => InTab(r, tab))
+            .Select(r => new ReleaseRow(r, installed.Contains(r.Version), r.Version == PlayVersion, latest.Contains(r)))
+            .ToList();
+
+        // A build made from source and copied into versions/ is not on GitHub, nor a nightly or a full release: it is listed first on All,
+        // so it can be selected.
+        if (tab == ReleaseTab.All)
+            rows.InsertRange(0, Releases.LocalReleases(_allReleases).Select(r => new ReleaseRow(r, true, r.Version == PlayVersion, false)));
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tab"/> lists <paramref name="release"/>: Nightly the pre-releases, Stable the full releases, All both.
+    /// </summary>
+    static bool InTab(Release release, ReleaseTab tab) => tab switch
+    {
+        ReleaseTab.Nightly => release.Prerelease,
+        ReleaseTab.Stable => !release.Prerelease,
+        _ => true,
+    };
+
+    /// <summary>
+    /// The newest game nightly and the newest full game release with a build for this platform (the list is newest first), whether listed
+    /// or not: an older installed nightly listed while nightlies are not offered is not the latest.
+    /// </summary>
+    HashSet<Release> LatestTagged()
+    {
+        var builds = _allReleases.Where(r => r.Kind == ReleaseKind.Game && r.Asset is not null).ToList();
+        HashSet<Release> latest = [];
+        if (builds.FirstOrDefault(r => r.Prerelease) is { } nightly) latest.Add(nightly);
+        if (builds.FirstOrDefault(r => !r.Prerelease) is { } stable) latest.Add(stable);
+
+        return latest;
+    }
+
+    /// <summary>
+    /// What the empty Versions list says: no releases yet, none of the tab's kind yet, or that nightlies are listed once offered.
+    /// </summary>
+    string ReleasesEmptyText()
+    {
+        if (!_allReleases.Any(r => r.Kind == ReleaseKind.Game)) return Tr("No releases listed yet. Check for releases below.");
+
+        return _config.VersionsTab switch
+        {
+            ReleaseTab.Stable => Tr("No stable release yet."),
+            ReleaseTab.Nightly when _config.IncludePrereleases => Tr("No nightly build yet."),
+            ReleaseTab.Nightly => Tr("Tick Nightly builds beside Play to list the nightly builds."),
+            _ => Tr("Only nightly builds so far: tick Nightly builds beside Play to list them."),
+        };
+    }
+
+    /// <summary>
+    /// A Versions tab chosen: the list shows its releases; the choice is kept in <c>launcher.json</c>.
+    /// </summary>
+    void ReleaseTab_Click(object? sender, RoutedEventArgs e)
+    {
+        _config.VersionsTab = sender == ReleaseTabNightly ? ReleaseTab.Nightly
+            : sender == ReleaseTabStable ? ReleaseTab.Stable
+            : ReleaseTab.All;
+        _config.Save();
+        ShowReleaseTabs();
+        ShowReleases();
+    }
+
+    /// <summary>
+    /// Checks the Versions tab the list shows, and only it (clicking the checked one would uncheck it).
+    /// </summary>
+    void ShowReleaseTabs()
+    {
+        var tab = _config.VersionsTab;
+        ReleaseTabNightly.IsChecked = tab == ReleaseTab.Nightly;
+        ReleaseTabStable.IsChecked = tab == ReleaseTab.Stable;
+        ReleaseTabAll.IsChecked = tab == ReleaseTab.All;
     }
 
     /// <summary>
