@@ -218,6 +218,9 @@ sealed class QualityTiers(SettingsMenu menu)
         // The sun's look: a wider disc costs nothing.
         WorldFrame.SunSizeSlider,
 
+        // The bounced light's look: scales on the GI rays' hits, no cost.
+        WorldFrame.GiBounceIntensitySlider, WorldFrame.GiBounceSaturationSlider,
+
         // The Faithful / Meitou base the tier's distances scale from.
         .. SwitchKeys("Draw distances", "Foliage ranges"),
 

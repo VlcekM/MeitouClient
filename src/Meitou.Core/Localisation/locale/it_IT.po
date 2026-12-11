@@ -9943,6 +9943,75 @@ msgstr "il gioco sfuma il colore della sua foschia sul terreno con una rampa in 
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "Distribuisce la foschia e una polvere sottile nell'aria, così il terreno vicino si schiarisce e si ammorbidisce come attraverso aria vera."
 
+msgid "Ground normal maps"
+msgstr "Mappe normali del terreno"
+
+msgid "as shipped"
+msgstr "come nel gioco"
+
+msgid "mirrored maps fixed"
+msgstr "mappe speculari corrette"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "il gioco illumina specchiate alcune mappe normali del terreno, come quelle della sabbia, perché sono create con il rosso come pendenza rispetto alla u della texture, così le increspature della sabbia sembrano macchie morbide; Meitou le riconosce da come le loro pendenze formano una superficie nel sistema di riferimento del gioco e inverte il loro canale rosso"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "Illumina per il verso giusto le mappe normali specchiate del terreno, così le increspature della sabbia mantengono la forma."
+
+msgid "Water surface shadows"
+msgstr "Ombre sulla superficie dell'acqua"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "Proietta le ombre di sole e nuvole sulla superficie dell'acqua, sui riflessi e sulle caustiche."
+
+msgid "Physical water shading"
+msgstr "Shading fisico dell'acqua"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "Assorbimento fisico a scattering singolo, attenuazione solare discendente, riflesso solare GGX e transizione morbida a riva."
+
+msgid "Clouds in water reflections"
+msgstr "Nuvole nei riflessi dell'acqua"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "Include le nuvole volumetriche e la nebbia meteo nel cielo riflesso."
+
+msgid "Optical wave caustics"
+msgstr "Caustiche ottiche delle onde"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "Concentra la luce solare sul fondale tramite la curvatura delle onde invece di texture scorrevoli."
+
+msgid "Water algae and scum"
+msgstr "Alghe e patina superficiale"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "Disegna alghe e patina galleggiante su paludi e acque torbide, illuminate e ombreggiate."
+
+msgid "Underwater view"
+msgstr "Vista subacquea"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "Rende la scena sotto il pelo dell'acqua con finestra di Snell, riflessione interna totale e fasci di luce."
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "Intensità del rimbalzo GI (1 = fisico)"
+
+msgid "GI bounce intensity"
+msgstr "Intensità del rimbalzo GI"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "Saturazione del rimbalzo GI (1 = colore della superficie)"
+
+msgid "GI bounce saturation"
+msgstr "Saturazione del rimbalzo GI"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "Quanto è intensa la luce che rimbalza dalle superfici illuminate dal sole e dalle lampade."
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "Quanto la luce rimbalzata prende il colore della superficie da cui rimbalza."
+
 msgid "Access:"
 msgstr "Accesso:"
 

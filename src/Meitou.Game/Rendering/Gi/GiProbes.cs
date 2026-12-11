@@ -215,6 +215,21 @@ internal sealed unsafe class GiProbes : IDisposable
     public int Rays { get; set; } = DefaultRays;
 
     /// <summary>
+    /// The "GI bounce intensity" row at start: the sun and lamps at a hit times 2.5, brighter bounced light than the physical 1.
+    /// </summary>
+    public const float DefaultBounceIntensity = 2.5f;
+
+    /// <summary>
+    /// The sun and lamps at the rays' hits are scaled by it (the "GI bounce intensity" row; <c>sunLight.w</c> in the hit shaders).
+    /// </summary>
+    public float BounceIntensity { get; set; } = DefaultBounceIntensity;
+
+    /// <summary>
+    /// The saturation of the rays' hit colour (the "GI bounce saturation" row; <c>extra.z</c> in the hit shaders).
+    /// </summary>
+    public float BounceSaturation { get; set; } = 1;
+
+    /// <summary>
     /// The probes of the far cascade are traced and blended on one of every this many of their rounds, with the hysteresis of that many updates in
     /// one (1: every round; the bench's gi-far switch).
     /// </summary>
@@ -748,13 +763,13 @@ internal sealed unsafe class GiProbes : IDisposable
             Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(scene.Origin, Updates),
-            SunLight = new Vector4(sunLight, LightModel.Linear ? 1f : 0f),
+            SunLight = new Vector4(sunLight, BounceIntensity),
             LightDir = lightDir,
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, 0, 0),
+            Extra = new Vector4(0, FarPeriod > 1 ? FarPeriod : 1, BounceSaturation, 0),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),

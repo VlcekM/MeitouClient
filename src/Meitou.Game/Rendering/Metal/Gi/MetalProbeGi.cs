@@ -448,6 +448,16 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     public int Rays { get; set; } = GiProbes.DefaultRays;
 
     /// <summary>
+    /// The sun and lamps at the rays' hits are scaled by it (the "GI bounce intensity" row).
+    /// </summary>
+    public float BounceIntensity { get; set; } = GiProbes.DefaultBounceIntensity;
+
+    /// <summary>
+    /// The saturation of the rays' hit colour (the "GI bounce saturation" row).
+    /// </summary>
+    public float BounceSaturation { get; set; } = 1;
+
+    /// <summary>
     /// The cloud transmission dims the sun at the probes' hits (the "GI cloud shadows" row).
     /// </summary>
     public bool CloudShadows { get; set; }
@@ -639,14 +649,14 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
             Room1 = _room[1],
             Rotation = RandomRotation(),
             Origin = new Vector4(_scene.Origin, Updates),
-            SunLight = new Vector4(sunLight, Sky.LightModel.Linear ? 1f : 0f),
+            SunLight = new Vector4(sunLight, BounceIntensity),
             LightDir = lightDir,
             Maps = Read<Vector4>(g, "uAtmoMaps"),
             SkyShape = Read<Vector4>(g, "uAtmoAmbientShape"),
             Albedo = new Vector4(ObjectAlbedo, ground ? 1 : 0),
             RayLength = new Vector4(Grid[0].RayLength, Grid[1].RayLength, SleepPeriod, HiddenPeriod),
             LightGrid = lamps?.Grid ?? default,
-            Extra = new Vector4(0, FarPeriod, 0, 0),
+            Extra = new Vector4(0, FarPeriod, BounceSaturation, 0),
             Cloud = Read<Vector4>(g, "uAtmoCloud"),
             CloudWind = Read<Vector4>(g, "uAtmoCloudWind"),
             Sun = Read<Vector4>(g, "uAtmoSun"),

@@ -9939,6 +9939,75 @@ msgstr "ゲームは距離に応じたランプでかすみの色を地面に重
 msgid "Spread the haze and a thin dust through the air, so near land is lifted and softened as through real air."
 msgstr "かすみと薄い塵を空気中に広げ、近くの地面が本物の空気越しのように明るく柔らかくなります。"
 
+msgid "Ground normal maps"
+msgstr "地面の法線マップ"
+
+msgid "as shipped"
+msgstr "原作のまま"
+
+msgid "mirrored maps fixed"
+msgstr "反転したマップを修正"
+
+msgid "the game lights some ground normal maps, such as the sand's, mirrored, because they are authored with red as the slope against the texture's u, so sand ripples look like soft blotches; Meitou finds those maps by whether their slopes form a surface in the game's frame and turns their red channel round (docs/render-terrain.md \"Normal map frame\")"
+msgstr "ゲームは、赤をテクスチャのu方向の傾きとして作られた一部の地面の法線マップ（砂のものなど）を左右反転して照らすため、砂の波紋が柔らかい染みのように見えます。Meitouは、傾きがゲームの座標系で面を成すかどうかでそのマップを見分け、赤チャンネルを反転します"
+
+msgid "Light the ground's mirrored normal maps the right way round, so sand ripples keep their shape."
+msgstr "反転している地面の法線マップを正しい向きで照らし、砂の波紋が本来の形を保つようにします。"
+
+msgid "Water surface shadows"
+msgstr "水面の影"
+
+msgid "Cast sun and cloud shadows onto the water surface, glint and caustics."
+msgstr "太陽と雲の影を水面、太陽のきらめき、コースティクスに落とします。"
+
+msgid "Physical water shading"
+msgstr "物理ベース水面シェーディング"
+
+msgid "Physical single-scattering absorption, downward sun attenuation, GGX sun glint and smooth shoreline sheen."
+msgstr "物理的な単一散乱吸収、下向き太陽光の減衰、GGX太陽きらめき、滑らかな水際の艶を適用します。"
+
+msgid "Clouds in water reflections"
+msgstr "水面反射の雲"
+
+msgid "Include volumetric clouds and weather fog in the reflected sky."
+msgstr "反射する空にボリュメトリック雲と天候霧を含めます。"
+
+msgid "Optical wave caustics"
+msgstr "波の光学コースティクス"
+
+msgid "Focus sunlight on the seabed optically from wave curvature instead of scrolling textures."
+msgstr "スクロールするテクスチャの代わりに、波の曲率から水底へ太陽光を光学的に集光します。"
+
+msgid "Water algae and scum"
+msgstr "水面の藻と浮遊物"
+
+msgid "Draw floating biome algae and scum on swamp and murky water, lit and shadowed."
+msgstr "沼地や濁った水面に浮かぶ藻や浮遊物を照明と影付きで描画します。"
+
+msgid "Underwater view"
+msgstr "水中ビュー"
+
+msgid "Shade the scene below the water plane with Snell's window, total internal reflection and light shafts."
+msgstr "水面下の視界をスネルの窓、全反射、水中ライトシャフト付きで描画します。"
+
+msgid "GI bounce intensity (1 = physical)"
+msgstr "GIの反射光の強さ（1 = 物理的）"
+
+msgid "GI bounce intensity"
+msgstr "GIの反射光の強さ"
+
+msgid "GI bounce saturation (1 = surface colour)"
+msgstr "GIの反射光の彩度（1 = 表面の色）"
+
+msgid "GI bounce saturation"
+msgstr "GIの反射光の彩度"
+
+msgid "How bright the light bounced off sunlit and lamplit surfaces is."
+msgstr "日光やランプに照らされた面から跳ね返る光の明るさ。"
+
+msgid "How strongly bounced light takes the colour of the surface it bounced off."
+msgstr "跳ね返った光が、反射した面の色をどれだけ帯びるか。"
+
 msgid "Access:"
 msgstr "利用権限:"
 

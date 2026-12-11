@@ -153,6 +153,16 @@ public sealed class PostOptions
     public bool GiMoreRays;
 
     /// <summary>
+    /// The "GI bounce intensity" row: the sun and lamps at a GI ray's hit are scaled by it (1 = physical), the hit's colour unchanged.
+    /// </summary>
+    public float GiBounceIntensity = Gi.GiProbes.DefaultBounceIntensity;
+
+    /// <summary>
+    /// The "GI bounce saturation" row: the saturation of a GI ray's hit colour (1 = the surface's own colour, 0 = grey).
+    /// </summary>
+    public float GiBounceSaturation = 1;
+
+    /// <summary>
     /// Whether the probes are relocated this frame: <see cref="GiHybrid"/> with <see cref="GiRelocate"/>.
     /// </summary>
     public bool GiRelocating => GiHybrid && GiRelocate;
@@ -816,6 +826,8 @@ public sealed class PostOptions
         GiCloudShadows = other.GiCloudShadows;
         GiCache = other.GiCache;
         GiMoreRays = other.GiMoreRays;
+        GiBounceIntensity = other.GiBounceIntensity;
+        GiBounceSaturation = other.GiBounceSaturation;
         CameraEffectsEverywhere = other.CameraEffectsEverywhere;
         DepthOfField = other.DepthOfField;
         DofAperture = other.DofAperture;
