@@ -60,7 +60,7 @@ public sealed partial class AiSystem
         var lead = world.SystemOf<PopulationSystem>()?.EffectiveLeader(world, squad) ?? squad.Leader;
         if (squad.Faction < 0 || !table.TryResolveNext(lead, out int s) || table.Cold(s) is not { } leader) return false;
 
-        var town = StatusTownAt(data, world, table.Next[s].Position, leader.StatusTown);
+        var town = StatusTownNow(data, world, s, leader);
         return !town.IsNone && town.Owner(world, data) == squad.Faction;
     }
 

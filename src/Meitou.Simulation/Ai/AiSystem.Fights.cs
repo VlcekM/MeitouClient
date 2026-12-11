@@ -951,7 +951,7 @@ public sealed partial class AiSystem
     GuardTurret? GuardTurretPick(World world, int slot, CharacterCold me, AiMind mind)
     {
         var here = world.Characters.Previous[slot].Position;
-        var status = me.StatusTown.IsNone ? StatusTownAt(data, world, here, CampaignTown.None) : me.StatusTown;
+        var status = HeldStatusTown(data, world, me, here);
         var found = GuardCandidates(world, slot, me, mind, status);
         if (found.Count == 0) return null;
         if (me.Faction == PlayerFactionOf(world)) return PlayerTurretPick(world, slot, me, found);

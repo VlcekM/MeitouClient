@@ -43,9 +43,7 @@ internal static class SquadTown
         var town = Of(world, squad, board, homeFallback: true);
         if (town.IsNone || world.Characters.Cold(slot) is not { } cold) return false;
 
-        var status = cold.StatusTown.IsNone
-            ? AiSystem.StatusTownAt(data, world, world.Characters.Previous[slot].Position, CampaignTown.None)
-            : cold.StatusTown;
+        var status = AiSystem.HeldStatusTown(data, world, cold, world.Characters.Previous[slot].Position);
         return status == town;
     }
 

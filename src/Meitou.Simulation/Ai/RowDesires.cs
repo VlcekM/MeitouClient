@@ -442,7 +442,7 @@ internal sealed class RowDesires(AiSystem ai)
     float AssaultTownDesire(World world, in RowAsk ask)
     {
         var at = world.Characters.Previous[ask.Slot].Position;
-        var town = ask.Cold.StatusTown.IsNone ? AiSystem.StatusTownAt(_ai.Data, world, at, CampaignTown.None) : ask.Cold.StatusTown;
+        var town = AiSystem.HeldStatusTown(_ai.Data, world, ask.Cold, at);
         if (town.IsNone) return 0;
 
         int owner = town.Owner(world, _ai.Data);
@@ -472,7 +472,7 @@ internal sealed class RowDesires(AiSystem ai)
         if (OutputRecord(world, machine, ask.Cold) is not { } record || !RoomFor(ask.Cold, record)) return 0;
 
         var at = world.Characters.Previous[ask.Slot].Position;
-        if (ask.Cold.StatusTown.IsNone && AiSystem.StatusTownAt(_ai.Data, world, at, CampaignTown.None).IsNone) return 1;
+        if (AiSystem.HeldStatusTown(_ai.Data, world, ask.Cold, at).IsNone) return 1;
 
         var duties = world.SystemOf<Kidnap.TownDutySystem>();
         return ask.Squad is { } squad && duties?.OutputStore(world, squad, ask.Cold, at, record) is not null ? 1 : 0;

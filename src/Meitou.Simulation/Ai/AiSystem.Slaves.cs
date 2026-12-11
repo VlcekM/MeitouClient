@@ -24,7 +24,7 @@ public sealed partial class AiSystem
     /// every town's workplaces in the 3 x 3 zone cells round it: not modelled, Meitou finds none).
     /// </summary>
     CampaignTown WorkTownAt(World world, int slot, CharacterCold cold) =>
-        StatusTownAt(data, world, world.Characters.Next[slot].Position, cold.StatusTown);
+        StatusTownNow(data, world, slot, cold);
 
     /// <summary>
     /// The worker goals' finder factor (<c>FUN_1408cac60</c> / <c>FUN_1408cadb0</c>): a workplace of <paramref name="town"/> the character may work at,

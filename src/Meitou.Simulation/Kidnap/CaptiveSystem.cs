@@ -1050,7 +1050,7 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
     internal Fixture? LiberateTarget(World world, int slot, CharacterCold cold)
     {
         var at = world.Characters.Next[slot].Position;
-        var town = AiSystem.StatusTownAt(data, world, at, cold.StatusTown);
+        var town = AiSystem.StatusTownNow(data, world, slot, cold);
         if (town.Site >= 0 && !world.Fixtures.IsRegistered(town.Site)) world.Fixtures.RegisterSite(world, data, town.Site);
 
         var asker = world.Characters.IdOf(slot);

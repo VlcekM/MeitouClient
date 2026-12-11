@@ -500,7 +500,7 @@ public sealed partial class DialogueSystem
         var table = world.Characters;
         if (!table.TryResolveNext(subject, out int s) || table.Cold(s) is not { } sc) return CampaignTown.None;
 
-        return Ai.AiSystem.StatusTownAt(_data, world, table.Next[s].Position, sc.StatusTown);
+        return Ai.AiSystem.StatusTownNow(_data, world, s, sc);
     }
 
     /// <summary>

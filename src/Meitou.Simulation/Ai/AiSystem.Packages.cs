@@ -121,6 +121,22 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
+    /// A character's status town as its next status update would write it: <see cref="StatusTownAt"/> from where it stands now and the town it
+    /// holds (<see cref="CharacterCold.StatusTown"/>, a spotting pass old). The one way to read it; never pass <c>Next[slot].Position</c> and
+    /// <c>cold.StatusTown</c> to <see cref="StatusTownAt"/> directly.
+    /// </summary>
+    internal static CampaignTown StatusTownNow(PopulationData data, World world, int slot, CharacterCold cold) =>
+        StatusTownAt(data, world, world.Characters.Next[slot].Position, cold.StatusTown);
+
+    /// <summary>
+    /// The status town a character holds (<see cref="CharacterCold.StatusTown"/>, written on the spotting pass) or, while it holds none (made or
+    /// loaded since the last pass), the one at <paramref name="at"/> (<see cref="StatusTownAt"/> with no current town). The one way to read the held
+    /// town with that fallback; never test <c>StatusTown.IsNone</c> and call <see cref="StatusTownAt"/> inline.
+    /// </summary>
+    internal static CampaignTown HeldStatusTown(PopulationData data, World world, CharacterCold cold, Vector3 at) =>
+        cold.StatusTown.IsNone ? StatusTownAt(data, world, at, CampaignTown.None) : cold.StatusTown;
+
+    /// <summary>
     /// The character's status town (the original's status <c>+0x88</c>, written by <c>FUN_1405a51e0</c> before each status update,
     /// docs/game/carry-loot.md "The status town"), from its position and its <paramref name="current"/> one: the nearest placed town of the player's
     /// faction within 1.25 x its radius; else the current town within 1.5 x its radius (or within 300 of its nearest gate's waypoint,
@@ -342,7 +358,7 @@ public sealed partial class AiSystem
         var lead = world.SystemOf<PopulationSystem>()?.EffectiveLeader(world, squad) ?? squad.Leader;
         if (!table.TryResolveNext(lead, out int s) || table.Cold(s) is not { } leader || CharacterFacts.Down(leader)) return CampaignTown.None;
 
-        return StatusTownAt(data, world, table.Next[s].Position, leader.StatusTown);
+        return StatusTownNow(data, world, s, leader);
     }
 
     #endregion
@@ -464,7 +480,7 @@ public sealed partial class AiSystem
         var lead = world.SystemOf<PopulationSystem>()?.EffectiveLeader(world, squad) ?? squad.Leader;
         if (!table.TryResolveNext(lead, out int s) || table.Cold(s) is not { } leader) return false;
 
-        var town = StatusTownAt(data, world, table.Next[s].Position, leader.StatusTown);
+        var town = StatusTownNow(data, world, s, leader);
         return town.IsNone || world.GameHours - board.InTownSince > PatrolTownHours;
     }
 

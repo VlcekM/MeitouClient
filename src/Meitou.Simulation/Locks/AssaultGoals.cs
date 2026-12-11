@@ -118,7 +118,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         var data = ResolveData(world);
         if (data is null || _locks.Regions is not { } regions) return default;
 
-        var town = StatusTown(world, data, cold, pos);
+        var town = AiSystem.HeldStatusTown(data, world, cold, pos);
         if (!IsHostilePlayerTown(world, data, cold, town) || TownCenter(world, data, town) is not { } centre) return default;
 
         int from = CharacterCode(regions, pos);
@@ -160,7 +160,7 @@ internal sealed class AssaultGoals(LockSystem locks)
         if (data is null || _locks.Regions is not { } regions) return null;
 
         var pos = world.Characters.Previous[slot].Position;
-        var town = StatusTown(world, data, cold, pos);
+        var town = AiSystem.HeldStatusTown(data, world, cold, pos);
         if (!IsHostilePlayerTown(world, data, cold, town) || TownCenter(world, data, town) is not { } centre) return null;
 
         int from = CharacterCode(regions, pos);
@@ -187,12 +187,6 @@ internal sealed class AssaultGoals(LockSystem locks)
     /// Resolves <see cref="_data"/> once from the world's population system.
     /// </summary>
     PopulationData? ResolveData(World world) => _data ??= world.SystemOf<PopulationSystem>()?.Data;
-
-    /// <summary>
-    /// The character's status town, falling back to <see cref="AiSystem.StatusTownAt"/> when unset.
-    /// </summary>
-    static CampaignTown StatusTown(World world, PopulationData data, CharacterCold cold, Vector3 at) =>
-        cold.StatusTown.IsNone ? AiSystem.StatusTownAt(data, world, at, CampaignTown.None) : cold.StatusTown;
 
     /// <summary>
     /// Desire condition of 270 (<c>FUN_140597a20</c>): non-destroyed, player-owned, non-allied town.
@@ -484,7 +478,7 @@ internal sealed class AssaultGoals(LockSystem locks)
             if (data is null) return 0;
 
             var pos = world.Characters.Previous[ask.Slot].Position;
-            var town = StatusTown(world, data, cold, pos);
+            var town = AiSystem.HeldStatusTown(data, world, cold, pos);
             return IsHostilePlayerTown(world, data, cold, town) ? 1 : 0;
         }
 
