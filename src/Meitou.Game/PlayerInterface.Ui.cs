@@ -1227,7 +1227,7 @@ sealed partial class PlayerInterface
         var b = faithfulHud ? BindUi() : new UiBindings();
         var controls = faithfulHud ? ArrangeHud(b) : [];
         ILookup<UiOverlayLayer, UiControl>? layers = null;
-        if (hud && _uiHost.HasOverlayNodes)
+        if (hud && _uiHost.HasContributions)
         {
             UiRect FaithfulSlot(string name) => FindControl(controls, name)?.Bounds ?? default;
             var slots = new Dictionary<string, UiRect>

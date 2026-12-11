@@ -211,4 +211,36 @@ public class NativeUiTests
         Assert.Equal(12, second.Bounds.Height);
         Assert.Null(MyGuiPresentation.HitTest(frame, 17, 17));
     }
+
+    /// <summary>
+    /// A mod window that starts closed (an invisible root, as a building button's window before its press) leaves the last arrangement empty, yet
+    /// the host still reports a contribution, so the interface keeps laying it out and the window shows once it opens.
+    /// </summary>
+    [Fact]
+    public void AWindowHiddenInTheLastArrangementStillShowsWhenItOpens()
+    {
+        var host = new UiHost();
+        bool open = false;
+        using var module = host.Register(new Extension("sample", r =>
+        {
+            string control = r.RegisterControl("window", _ => new UiNode(r.Key("window"), UiNodeKind.Button)
+            {
+                Placement = new(100, 30), Visible = open,
+            });
+            r.Contribute(UiSlots.Overlay, c => c.CreateControl(control));
+        }));
+
+        Assert.Empty(host.Arrange(UiMode.Meitou, 800, 600, new(), Slots()));
+        Assert.False(host.HasOverlayNodes);
+        Assert.True(host.HasContributions);
+
+        open = true;
+        Assert.Equal("sample:window", Assert.Single(host.Arrange(UiMode.Meitou, 800, 600, new(), Slots())).Name);
+    }
+
+    /// <summary>
+    /// A host without extensions has no contributions to lay out.
+    /// </summary>
+    [Fact]
+    public void AHostWithoutExtensionsHasNoContributions() => Assert.False(new UiHost().HasContributions);
 }
