@@ -9,7 +9,13 @@ namespace Meitou.Game.Rendering.Characters;
 /// <summary>
 /// A portrait the host wants this frame: the character by its draw-list key, the atlas cell to draw it in, and the number that turns its camera.
 /// </summary>
-public readonly record struct PortraitRequest(long Key, int Cell, uint Serial);
+public readonly record struct PortraitRequest(long Key, int Cell, uint Serial)
+{
+    /// <summary>
+    /// Optional vertical camera target offset in model units (negative lowers the camera, e.g. for beard previews).
+    /// </summary>
+    public float VerticalOffset { get; init; }
+}
 
 /// <summary>
 /// The squad portraits (docs/character-renderer.md "Portraits"): each requested character drawn into its cell of one atlas, from the camera the
@@ -162,10 +168,10 @@ internal sealed unsafe partial class CharacterRenderer
     }
 
     /// <summary>
-    /// What a cell last showed: the character's key and the serial of its look, its asset, its radius and its textures' images, so an unchanged cell
-    /// is not drawn again.
+    /// What a cell last showed: the character's key, the serial and vertical offset of its camera, its asset, its radius and its textures' images, so
+    /// an unchanged cell is not drawn again.
     /// </summary>
-    sealed record ShownPortrait(long Key, uint Serial, CharacterAsset Asset, float Radius,
+    sealed record ShownPortrait(long Key, uint Serial, float VerticalOffset, CharacterAsset Asset, float Radius,
         (GpuTexture? Image, bool Swizzled)[] Textures);
     /// <summary>
     /// The character, appearance and streamed texture images each cell last showed.
@@ -426,13 +432,13 @@ internal sealed unsafe partial class CharacterRenderer
     {
         ref var l = ref _live[index];
         var head = PosePortrait(in l);
-        _portraitShown[request.Cell] = new ShownPortrait(request.Key, request.Serial, l.Asset, l.Radius,
+        _portraitShown[request.Cell] = new ShownPortrait(request.Key, request.Serial, request.VerticalOffset, l.Asset, l.Radius,
             l.Asset.Parts.SelectMany(p => p.Material.Tex).Select(t => (t?.Native, t?.Swizzled ?? false)).ToArray());
 
         // Kenshi draws the character unrotated at the origin. Its key and environment maps stay fixed as the portrait camera turns.
         var portraitWorld = studio ? l.World : Matrix4x4.CreateScale(l.World.ScaleLength());
         float distScale = request.Cell < LivePortraitCells - 2 ? _squadPortraitDistanceScale : 1f;
-        var (eye, target) = PortraitCamera(in l, portraitWorld, head, request.Serial, distScale);
+        var (eye, target) = PortraitCamera(in l, portraitWorld, head, request.Serial, distScale, request.VerticalOffset);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(PortraitFieldOfView, 1, 0.5f, 400);
 
@@ -527,7 +533,8 @@ internal sealed unsafe partial class CharacterRenderer
             return false;
         ref var l = ref _live[index];
         if (!_portraitShown.TryGetValue(request.Cell, out var shown) || shown.Key != request.Key ||
-            shown.Serial != request.Serial || shown.Asset != l.Asset || shown.Radius != l.Radius) return true;
+            shown.Serial != request.Serial || shown.VerticalOffset != request.VerticalOffset || shown.Asset != l.Asset || shown.Radius != l.Radius)
+            return true;
         refresh = true;
         int texture = 0;
         foreach (var part in l.Asset.Parts)
@@ -626,11 +633,13 @@ internal sealed unsafe partial class CharacterRenderer
     /// (in the model's axes, times the character's size) from <c>portrait distance</c> along the model's front, turned about the vertical by up to 45
     /// degrees either way and about the side axis by a few degrees, both by the character's serial.
     /// </summary>
-    static (Vector3 Eye, Vector3 Target) PortraitCamera(in Live l, Matrix4x4 world, Vector3 head, uint serial, float distanceScale = 1f)
+    static (Vector3 Eye, Vector3 Target) PortraitCamera(in Live l, Matrix4x4 world, Vector3 head, uint serial, float distanceScale = 1f,
+        float verticalOffset = 0f)
     {
         var race = l.Asset.Appearance.Race;
         float scale = world.ScaleLength();
-        var offset = new Vector3(race.GetFloat("portrait offset x"), race.GetFloat("portrait offset y"), race.GetFloat("portrait offset z"));
+        var offset = new Vector3(race.GetFloat("portrait offset x"), race.GetFloat("portrait offset y") + verticalOffset,
+            race.GetFloat("portrait offset z"));
         var target = Vector3.Transform(head, world) + Vector3.TransformNormal(offset, world);
         float yaw = (serial % 500 / 1000f - 0.25f) * MathF.PI, pitch = (serial % 252 / 1000f - 0.083f) * MathF.PI;
         var local = Vector3.Transform(new Vector3(0, 0, race.GetFloat("portrait distance", 10) * distanceScale), Quaternion.CreateFromAxisAngle(Vector3.UnitY,

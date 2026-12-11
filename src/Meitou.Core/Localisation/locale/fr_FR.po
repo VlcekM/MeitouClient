@@ -7389,3 +7389,6 @@ msgstr "Miniatures"
 
 msgid "Tech levels"
 msgstr "Niveaux technologiques"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Maintenir Maj en cliquant pour garder ouvert"

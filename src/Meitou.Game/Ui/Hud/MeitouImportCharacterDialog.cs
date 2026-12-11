@@ -270,7 +270,7 @@ internal sealed class MeitouImportCharacterDialog
         float innerPad = 4f * s;
         float rowH = RowHeight * s;
         float contentH = innerPad * 2f + visible.Count * rowH;
-        float scroll = canvas.Input.Scroll(IdScroll, wellR, MathF.Max(0f, contentH - wellR.Height));
+        float scroll = canvas.Input.Scroll(IdScroll, wellR, contentH, stepPx: 56f * s, barPadY: 4f * s, barHitW: 14f * s);
         float textAreaW = wellR.Width - innerPad * 2f - (contentH > wellR.Height + 1f ? 10f * s : 0f);
 
         var clipR = new UiRect(wellR.X + 2f, wellR.Y + 2f, wellR.Width - 4f, wellR.Height - 4f);

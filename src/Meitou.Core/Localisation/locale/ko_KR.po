@@ -7386,3 +7386,6 @@ msgstr "썸네일"
 
 msgid "Tech levels"
 msgstr "기술 레벨"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Shift를 누른 채 클릭하면 열린 상태 유지"

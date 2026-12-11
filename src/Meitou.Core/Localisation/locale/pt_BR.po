@@ -7813,3 +7813,6 @@ msgstr "Miniaturas"
 
 msgid "Tech levels"
 msgstr "Níveis tecnológicos"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Segure Shift ao clicar para manter aberto"

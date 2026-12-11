@@ -7389,3 +7389,6 @@ msgstr "Vorschaubilder"
 
 msgid "Tech levels"
 msgstr "Technologiestufen"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Umschalt beim Klicken halten, um offen zu lassen"

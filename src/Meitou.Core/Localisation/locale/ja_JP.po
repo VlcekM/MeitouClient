@@ -7386,3 +7386,6 @@ msgstr "サムネイル"
 
 msgid "Tech levels"
 msgstr "技術レベル"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Shiftを押しながらクリックで開いたまま"

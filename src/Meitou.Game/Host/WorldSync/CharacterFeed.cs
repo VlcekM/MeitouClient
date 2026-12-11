@@ -358,7 +358,7 @@ sealed class CharacterFeed(GameHost host)
             if (host.Player.CharacterEditor.EditorOpen)
             {
                 foreach (var slot in host.Player.CharacterEditor.Previews.GridPreviewSlots)
-                    characters.PortraitRequests.Add(new PortraitRequest(slot.Key, slot.Cell, slot.Serial));
+                    characters.PortraitRequests.Add(new PortraitRequest(slot.Key, slot.Cell, slot.Serial) { VerticalOffset = slot.VerticalOffset });
             }
         }
         if (host.Player.PortraitBar.DialoguePortraitCharacters() is var (npc, talker))

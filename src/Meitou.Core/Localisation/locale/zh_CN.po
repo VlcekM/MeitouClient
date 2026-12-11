@@ -8207,3 +8207,6 @@ msgstr "缩略图"
 
 msgid "Tech levels"
 msgstr "科技等级"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "按住 Shift 点击以保持打开"

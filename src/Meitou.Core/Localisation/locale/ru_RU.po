@@ -7392,3 +7392,6 @@ msgstr "Миниатюры"
 
 msgid "Tech levels"
 msgstr "Уровни технологий"
+
+msgid "Hold Shift while clicking to keep open"
+msgstr "Удерживайте Shift при клике, чтобы не закрывать"

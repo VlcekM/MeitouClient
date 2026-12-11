@@ -3105,7 +3105,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
                 if (_hud.CharacterEditor.EditorOpen)
                 {
                     foreach (var slot in _hud.CharacterEditor.Previews.GridPreviewSlots)
-                        _characters.PortraitRequests.Add(new PortraitRequest(slot.Key, slot.Cell, slot.Serial));
+                        _characters.PortraitRequests.Add(new PortraitRequest(slot.Key, slot.Cell, slot.Serial) { VerticalOffset = slot.VerticalOffset });
                 }
             }
         }

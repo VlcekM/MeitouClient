@@ -37,6 +37,11 @@ sealed class CharacterEditorHost(GameHost host)
     bool _creationWarmOwed;
 
     /// <summary>
+    /// Whether the new game's editor opened before the world's warm-up (still waiting to warm the world once the editor closes).
+    /// </summary>
+    internal bool CreationWarmOwed => _creationWarmOwed;
+
+    /// <summary>
     /// Gives a new interface's editor the game data, the install root and the preview hooks (the looks, their readiness, close-up prefetch
     /// and warming).
     /// </summary>
@@ -53,11 +58,12 @@ sealed class CharacterEditorHost(GameHost host)
     }
 
     /// <summary>
-    /// Opens the editor on the new game's squad once the world shows and the squad is in the snapshot.
+    /// Opens the editor on the new game's squad once the scene load finishes and the squad is in the snapshot (while the loading cover is still up,
+    /// so the bar scene can stream in behind it before the screen lifts).
     /// </summary>
     internal void OpenPendingEditor()
     {
-        if (PendingCreation is not { } squad || host.Transitions.ActiveSceneLoad is not null || host.Transitions.Warming) return;
+        if (PendingCreation is not { } squad || host.Transitions.ActiveSceneLoad is not null) return;
         if (!squad.All(id => host.Session.CurrentSnapshot.Characters.Any(c => c.Id == id))) return;
         PendingCreation = null;
         _creationWarmOwed = true;

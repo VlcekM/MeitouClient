@@ -310,14 +310,18 @@ sealed class SceneTransitions(GameHost host)
                     + $"of the {guard.BudgetBytes / 1048576} MB budget)");
             }
         }
-        if (host.CharacterEditor.PendingCreation is not null && !host.TitleScreen.TitleVisible && charactersReady)
+        bool creationEditor = host.CharacterEditor.PendingCreation is not null
+            || host.Player.CharacterEditor.EditorOpen && host.CharacterEditor.CreationWarmOwed;
+        if (creationEditor && !host.TitleScreen.TitleVisible)
         {
-            // A new game shows the character editor before the world: the loading screen lifts once the squad is drawable, no sky arrival, and the
-            // world's own warm-up runs when the editor closes (ResumeAfterCreation).
+            // A new game shows the character editor before the world: keep the loading cover up until the squad is drawable and (in the Meitou UI)
+            // the bar scene has finished streaming in, so the old editor stage never flashes before the bar appears.
+            if (host.CharacterEditor.PendingCreation is not null || !charactersReady || host.CharacterEditor.Bar.EditorBarPending)
+                return;
             (Warming, SkyArrival, PresentationHour) = (false, null, null);
             if (host.ActiveCharacters is { } editorCharacters) editorCharacters.LoadingFocus = null;
             host.Loader.Screen?.Finish();
-            host.Loader.ReportLoading($"the squad was ready in {_warmSeconds:0.0} s; the editor opens first");
+            host.Loader.ReportLoading($"the editor scene was ready in {_warmSeconds:0.0} s; the editor opens first");
             return;
         }
         if (!sceneReady)

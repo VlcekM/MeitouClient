@@ -52,7 +52,13 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
     /// <summary>
     /// The editor is open in the Meitou UI with the game data loaded: the bar is wanted.
     /// </summary>
-    bool EditorBarWanted => host.Player.CharacterEditor.EditorOpen && PreviewStudio.Bar && host.PopData is not null;
+    internal bool EditorBarWanted => host.Player.CharacterEditor.EditorOpen && PreviewStudio.Bar && host.PopData is not null;
+
+    /// <summary>
+    /// The bar scene is wanted for the open editor and has not finished streaming in yet (used by <see cref="Host.SceneTransitions.CoveredFrame"/>
+    /// to keep the loading screen up until the bar is ready).
+    /// </summary>
+    internal bool EditorBarPending => EditorBarWanted && !_editorBarMissing && !EditorBarReady;
 
     /// <summary>
     /// What <see cref="BeginEditorBar"/> changed for the world's draw: the camera and the weather, which <see cref="EndEditorBar"/> puts back.
@@ -61,16 +67,20 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         bool WeatherParticles, Vector3 Fill, bool Water, bool Reflections, float InteriorGain);
 
     /// <summary>
-    /// The fill the characters take in the bar (<see cref="CharacterRenderer.Fill"/>): none. A grey light all round on the characters alone made them
-    /// brighter than the room, as if they glowed.
+    /// Subtle warm-white ambient fill on the characters in the bar (<see cref="CharacterRenderer.Fill"/>) so facial features and gear read clearly.
     /// </summary>
-    static readonly Vector3 EditorBarCharacterFill = Vector3.Zero;
+    static readonly Vector3 EditorBarCharacterFill = new(0.055f, 0.049f, 0.042f);
 
     /// <summary>
-    /// The bar's room fill (<see cref="Rendering.Gi.GiProbes.InteriorGain"/>) while it is drawn: half the game's ambient, where the world's rooms take a
-    /// quarter. At a quarter the characters by the bar's lamps read too dark for a preview.
+    /// Warm-white target tint blended slightly into the bar's lamps and overhead fill light.
     /// </summary>
-    const float EditorBarInteriorGain = 1.5f;
+    static readonly Vector3 EditorBarWarmWhite = new(1.00f, 0.94f, 0.86f);
+
+    /// <summary>
+    /// The bar's room fill (<see cref="Rendering.Gi.GiProbes.InteriorGain"/>) while it is drawn: raised ambient gain so the room and characters are
+    /// well lit for previewing.
+    /// </summary>
+    const float EditorBarInteriorGain = 2.25f;
 
     /// <summary>
     /// When the bar's room was first found laid out (real seconds); null before.
@@ -147,7 +157,7 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         if (host.Gpu.Probes is { } probes) probes.InteriorGain = frame.InteriorGain;
         (host.Gpu.ViewCap, host.Render.Water, host.Render.Reflections) = (null, frame.Water, frame.Reflections);
         if (EditorBarReady) { if (host.Gpu.Characters is { } characters) characters.StageRequest = null; }
-        else editor.DrawEditorStage(width, height, posed: true);
+        else if (!host.Transitions.Warming) editor.DrawEditorStage(width, height, posed: true);
     }
 
     /// <summary>
@@ -170,12 +180,15 @@ sealed class EditorBarScene(GameHost host, CharacterEditorHost editor)
         EditorBar = bar;
         objects.AddRuntime(bar.Placement);
         var lamps = WorldLights.ForBuilding(db, world.Levels, new ResolvedBuilding(bar.Placement, record, bar.Origin, false), world.Layouts);
-        // The room's fill: a point light under the roof in the lamps' own colour at a share of their mean power, lit day and night. White and at
-        // half their power it read as a spotlight on the character: skin that shone and seemed to glow in a warm, dim room.
+        for (int i = 0; i < lamps.Count; i++)
+            lamps[i] = lamps[i] with { Colour = Vector3.Lerp(lamps[i].Colour, EditorBarWarmWhite, 0.18f) };
+
+        // The room's fill: a point light under the roof blended towards warm-white at a share of the bar's lamps' mean power, lit day and night.
         float power = lamps.Count > 0 ? lamps.Average(l => l.Intensity) * EditorBar.FillShare : 1;
-        var fillColour = lamps.Count > 0
+        var avgColour = lamps.Count > 0
             ? new Vector3(lamps.Average(l => l.Colour.X), lamps.Average(l => l.Colour.Y), lamps.Average(l => l.Colour.Z))
-            : Vector3.One;
+            : EditorBarWarmWhite;
+        var fillColour = Vector3.Lerp(avgColour, EditorBarWarmWhite, 0.40f);
         lamps.Add(new WorldLight(bar.FillAt, fillColour, power, EditorBar.FillRadius, WorldLightType.Point, -Vector3.UnitY, 0, 0, 1,
             WorldLightEffect.None, WorldLightRule.WhenBuildingOn, true, 0, "meitou:editor-fill", record.StringId, EditorBar.Key));
         host.ActiveLamps?.SetRuntime(EditorBar.Key, lamps);
