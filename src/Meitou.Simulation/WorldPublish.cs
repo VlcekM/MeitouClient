@@ -675,6 +675,7 @@ public sealed partial class World
         s.Engineering = cold is { SkillInUse: StatsEnumerated.Engineering } && cold.SkillInUseTick >= Tick - 1;
         s.InBed = cold is { InSomething: Locks.HeldState.Bed };
         s.Imprisoned = cold is { InSomething: Locks.HeldState.Imprisoned };
+        s.HeldFloor = Fixtures.HeldFloor(cold);
         s.CageOpen = cold is { InSomething: Locks.HeldState.Imprisoned, InWhat: { } heldIn }
             && Fixtures.Find(heldIn) is { Kind: Locks.FixtureKind.Cage, Lock: { EffectivelyLocked: false } };
         s.StayingLow = cold?.Medical is { StayingLow: true, Prone: true, Crawling: false };

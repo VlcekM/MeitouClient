@@ -100,6 +100,10 @@ public readonly record struct HomeSpot(HomeSpotKind Kind, Vector3 Position, floa
     /// </summary>
     public Quaternion? Rotation { get; init; }
     /// <summary>
+    /// The floor of the interior layout object a bed or node spot is (<see cref="TownLayoutBuilding.Floor"/>); 0 for any other spot.
+    /// </summary>
+    public int Floor { get; init; }
+    /// <summary>
     /// The <see cref="TownLayoutBuilding.Id"/> of the interior layout object a throne, dummy or workstation of <see cref="TownBuilding.Furniture"/>
     /// is; null for any other spot and for a building standing alone as one.
     /// </summary>
@@ -379,6 +383,10 @@ public sealed record TownFixture(string Id, string RecordId, bool IsCage, Vector
     /// See <see cref="StorageWidth"/>.
     /// </summary>
     public int StorageHeight { get; init; }
+    /// <summary>
+    /// The floor of the layout object it is (<see cref="TownLayoutBuilding.Floor"/>).
+    /// </summary>
+    public int Floor { get; init; }
     /// <summary>
     /// Its stock is a building shop's (functions 2 BF_RESOURCE_STORAGE, 9 BF_SHOP, 13 BF_GENERAL_STORAGE with an inventory; <c>FUN_1409562f0</c>,
     /// docs/game/economy.md "Building shops").

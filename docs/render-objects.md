@@ -359,7 +359,7 @@ Motion vectors (temporal upscalers): an instance with a door, turret joint or ro
 - **Unknown:** what makes the doorway black. There is no occluder object; the mask is destroyed on close.
 
 **Meitou:**
-- Characters are hidden only above the shown floor of a building in the view (`InteriorView.HiddenIndoors`); those inside a closed building are drawn (#1392).
+- Characters are hidden only above the shown floor of a building in the view (`InteriorView.HiddenIndoors`; a character in a bed or cage is on that fixture's floor, [floor number](formats/collision.md#floor-number)); those inside a closed building are drawn (#1392).
 - Opening is `GameHost.UpdateInteriorView`, which holds a left building open with all floors for 10 s of simulation time, or until it is unloaded, removed or destroyed. While an interior-furniture or node ghost is out, `InteriorView.OpenForFurniture` adds, at the viewed floor and with no keep-open, the player's buildings in the town nearest the ghost within its radius (the level's towns by `TownData.Radius`, the player's outposts by theirs): its complete sites there and the town houses it owns (#1225). Not modelled: in the original, while `+0x298` is set or a ghost without `is interior furniture` is held, the buildings opened for the player's characters are left out of the set.
 - An interior layout's object is hidden while its building is closed unless its `interiors.level` state has the outside flag (`LayoutItem.Outside`). The flag set at the editor is taken as the runtime setters' result (**Observed**).
   - In the install's interior layouts, 10 170 objects without the flag are `is exterior furniture` (barrels, cages, camp beds, Stack's rooftop awnings); these are now hidden while closed.

@@ -757,6 +757,11 @@ public sealed class CharacterSnapshot
     /// </summary>
     public bool Imprisoned { get; internal set; }
     /// <summary>
+    /// The floor of the bed or cage it is in, when that stores one (<see cref="Locks.Fixture.Floor"/>): the original gives a character held in one
+    /// that building's floor (docs/formats/collision.md "Floor number"); null otherwise.
+    /// </summary>
+    public Locks.FixtureFloor? HeldFloor { get; internal set; }
+    /// <summary>
     /// Imprisoned in a cage whose lock is open (unlocked, broken or level 0): the escape tutorial's success.
     /// </summary>
     public bool CageOpen { get; internal set; }

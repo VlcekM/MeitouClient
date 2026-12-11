@@ -123,6 +123,11 @@ among the 46 classes whose slot is that function (`RootObjectBase`, the platoons
   bed or cage (`+0x2f8` set, the building's handle at `+0x300`) that building's; else the floor of the group its ground ray last hit (movement `+0x334`,
   `FUN_1409b1850`): groups 10, 16, 20, 24, 29 give 1; 11, 17, 21, 25, 30 give 2; 12, 18, 22, 26, 31 give 3; 27 gives 4; every other 0 (the terrain, floor-0
   parts and stairs, walkable foliage). A movement without a nav agent (`+0x320`) keeps the last.
+  Meitou: a carried one is placed at its carrier; one in a bed or cage takes that fixture's floor (`SightMap.FloorOfFixture`: the floor its
+  object stores, `Fixture.Floor`, an interior layout object's layout floor or a player's piece's site floor in the building it was placed in,
+  else the floor at its position), and the interior view hides it with its bed or cage (`InteriorView.CharacterAboveViewed`), so a sleeper whose
+  body lies past its bed's floor over a lower one stays hidden with the bed (#2305); any other the floor of the highest floor surface under its
+  feet (`InteriorVolume.FloorAt`).
 - A building's is its state's `floornum` (above). The factory (`createBuilding` `FUN_14057cc70`) writes the floor only when handed one of 0 or more: the
   level and save loader (`FUN_140583400`) and its four other callers that load or place data pass -1, a player's placement the build ghost's floor
   (`FUN_1404d72a0`).

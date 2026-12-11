@@ -641,7 +641,8 @@ public sealed partial class FixtureRegistry
             if (db.Find(f.RecordId) is { } item
                 && (Lockable(db, item) ?? (f.StorageWidth > 0 && f.StorageHeight > 0 ? FixtureKind.Container : null)) is { } kind)
             {
-                list.Add(Make(world, db, kind, f.Id, b.Key, item, site, owner, faction, f.Position, f.Yaw, f.StorageWidth, f.StorageHeight));
+                list.Add(Make(world, db, kind, f.Id, b.Key, item, site, owner, faction, f.Position, f.Yaw, f.StorageWidth, f.StorageHeight,
+                    floor: new FixtureFloor(b.Key, f.Floor)));
             }
         }
 
@@ -672,6 +673,7 @@ public sealed partial class FixtureRegistry
                 Yaw = spot.Yaw,
                 Marker = spot.Marker,
                 Rotation = Whole(spot.Rotation),
+                Floor = new FixtureFloor(b.Key, spot.Floor),
                 UseRange = 15,
                 RecordId = spot.Record ?? "",
                 Indoors = true,
@@ -684,7 +686,7 @@ public sealed partial class FixtureRegistry
             return;
 
         var rotation = b.Resolved?.Placement.Rotation ?? SimRotation.AroundAxis(Vector3.UnitY, b.Yaw);
-        list.Add(BedOf(db, b.Key, record, site, owner, b.Position, rotation, outdoorBed));
+        list.Add(BedOf(db, b.Key, record, site, owner, b.Position, rotation, outdoorBed, floor: null));
     }
 
     /// <summary>
@@ -824,12 +826,13 @@ public sealed partial class FixtureRegistry
         AddDoors(world, data.Db, record, site.Id, -1, site.Owner, faction, site.Position, yaw, site.Rotation, list);
         if (own is { } kind)
         {
-            var made = Make(world, data.Db, kind, site.Id, site.Id, record, -1, site.Owner, faction, site.Position, yaw, host: record.StringId);
+            var made = Make(world, data.Db, kind, site.Id, site.Id, record, -1, site.Owner, faction, site.Position, yaw, host: record.StringId,
+                floor: FloorOf(site));
             if (made.Lock is { } l) l.OwnerBroken = world.Machines.Find(site.Id)?.Broken == true;
             list.Add(made);
         }
 
-        if (bed is { } b) list.Add(BedOf(data.Db, site.Id, record, -1, site.Owner, site.Position, site.Rotation, b));
+        if (bed is { } b) list.Add(BedOf(data.Db, site.Id, record, -1, site.Owner, site.Position, site.Rotation, b, FloorOf(site)));
         IndexBuilding(site.Id, list);
         if (Saved?.GetValueOrDefault(BuildingKey.Of(site.Zone, site.Id)) is { } state)
             Restore(StateKeys.Of(state), site.Id, list, level: false);
@@ -839,18 +842,40 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Updates the position and rotation of every fixture belonging to a moved player building or furniture piece (<see cref="Construction.MoveBuilding"/>).
+    /// Updates the position, rotation and floor of every fixture belonging to a moved player building or furniture piece
+    /// (<see cref="Construction.MoveBuilding"/>), from its site as moved.
     /// </summary>
-    internal void RelocateBuilding(string building, Vector3 position, Quaternion rotation)
+    internal void RelocateBuilding(Construction.BuildSite site)
     {
-        if (!_byBuilding.TryGetValue(building, out var list) || list.Count == 0) return;
+        if (!_byBuilding.TryGetValue(site.Id, out var list) || list.Count == 0) return;
 
-        float yaw = TownBuildings.YawOf(rotation);
-        Quaternion? whole = Whole(rotation);
-        foreach (var f in list) f.MoveTo(position, yaw, whole);
+        float yaw = TownBuildings.YawOf(site.Rotation);
+        Quaternion? whole = Whole(site.Rotation);
+        var floor = FloorOf(site);
+        foreach (var f in list)
+        {
+            f.MoveTo(site.Position, yaw, whole);
+            if (f.Kind is FixtureKind.Bed or FixtureKind.Cage) f.Floor = floor;
+        }
 
-        SyncDoors(building);
+        SyncDoors(site.Id);
     }
+
+    /// <summary>
+    /// The floor of the bed or cage <paramref name="cold"/> is held in, when that stores one (<see cref="Fixture.Floor"/>); null when it is in
+    /// neither, its fixture is not known, or the fixture's floor is the surface's under it. The one way to read a held character's floor; never
+    /// look its <see cref="CharacterCold.InWhat"/> up for it by hand (before binding, that can name a building's own lock).
+    /// </summary>
+    public FixtureFloor? HeldFloor(CharacterCold? cold) =>
+        cold is { InSomething: not HeldState.None, InWhat: { } inWhat } && Find(inWhat) is { Kind: FixtureKind.Bed or FixtureKind.Cage } held
+            ? held.Floor
+            : null;
+
+    /// <summary>
+    /// The floor a player's piece gives its beds and cages: its site's floor in the building it was placed in or on; null outside any, where its
+    /// floor is the surface's under it (as the interior view hides the piece itself, <c>PlacedMesh.OwnFloor</c>).
+    /// </summary>
+    static FixtureFloor? FloorOf(Construction.BuildSite site) => site.Parent is { } parent ? new FixtureFloor(parent, site.Floor) : null;
 
     /// <summary>
     /// Registers a camp building's cage, lock or bed (<see cref="NestBuildings"/>: a Prisoner Pole of a fog nest, a bandit camp's bedroll, #362),
@@ -872,7 +897,7 @@ public sealed partial class FixtureRegistry
             list.Add(made);
         }
 
-        if (bed is { } b) list.Add(BedOf(data.Db, piece.Id, record, site, owner, piece.Position, piece.Rotation, b));
+        if (bed is { } b) list.Add(BedOf(data.Db, piece.Id, record, site, owner, piece.Position, piece.Rotation, b, floor: null));
         foreach (var f in list)
         {
             f.Nest = site < 0;
@@ -883,12 +908,15 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The bed of a building standing on its own (placed by the player or by a camp): lain in at its position marker, within 15.
+    /// The bed of a building standing on its own (placed by the player or by a camp) on <paramref name="floor"/>: lain in at its position marker,
+    /// within 15.
     /// </summary>
-    static Fixture BedOf(GameDatabase db, string id, GameRecord record, int site, int owner, Vector3 at, Quaternion rotation, BedData bed) => new()
+    static Fixture BedOf(GameDatabase db, string id, GameRecord record, int site, int owner, Vector3 at, Quaternion rotation, BedData bed,
+        FixtureFloor? floor) => new()
     {
         Id = id + "@bed0",
         Building = id,
+        Floor = floor,
         Kind = FixtureKind.Bed,
         Site = site,
         Owner = owner,
@@ -1218,10 +1246,10 @@ public sealed partial class FixtureRegistry
         functionality.GetReferences(list) is [var first, ..] ? db.Find(first.TargetStringId)?.BaseName : null;
 
     /// <summary>
-    /// A fixture of a record: its kind, place, owner, lock and storage as the record and its functionality say.
+    /// A fixture of a record on <paramref name="floor"/>: its kind, place, owner, lock and storage as the record and its functionality say.
     /// </summary>
     Fixture Make(World world, GameDatabase db, FixtureKind kind, string id, string building, GameRecord record, int site, int owner,
-            FactionData? faction, Vector3 at, float yaw, int storageWidth = 0, int storageHeight = 0, string host = "")
+            FactionData? faction, Vector3 at, float yaw, int storageWidth = 0, int storageHeight = 0, string host = "", FixtureFloor? floor = null)
     {
         var functionality = TownBuildings.FunctionOf(db, record, _functions);
         bool locked = kind != FixtureKind.Container || record.GetBool("has lock");
@@ -1229,6 +1257,7 @@ public sealed partial class FixtureRegistry
         {
             Id = id,
             Building = building,
+            Floor = floor,
             Kind = kind,
             RecordId = record.StringId,
             Site = site,
