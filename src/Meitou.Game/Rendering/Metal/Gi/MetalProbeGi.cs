@@ -455,7 +455,7 @@ internal sealed unsafe class MetalProbeGi : IProbeGi
     /// <summary>
     /// The saturation of the rays' hit colour (the "GI bounce saturation" row).
     /// </summary>
-    public float BounceSaturation { get; set; } = 1;
+    public float BounceSaturation { get; set; } = GiProbes.DefaultBounceSaturation;
 
     /// <summary>
     /// The cloud transmission dims the sun at the probes' hits (the "GI cloud shadows" row).

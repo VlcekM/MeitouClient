@@ -220,6 +220,11 @@ internal sealed unsafe class GiProbes : IDisposable
     public const float DefaultBounceIntensity = 2.5f;
 
     /// <summary>
+    /// The "GI bounce saturation" row's start: the hit colour a little more saturated than the surface's own, the look chosen against the sand (2026-12-11).
+    /// </summary>
+    public const float DefaultBounceSaturation = 1.8f;
+
+    /// <summary>
     /// The sun and lamps at the rays' hits are scaled by it (the "GI bounce intensity" row; <c>sunLight.w</c> in the hit shaders).
     /// </summary>
     public float BounceIntensity { get; set; } = DefaultBounceIntensity;
@@ -227,7 +232,7 @@ internal sealed unsafe class GiProbes : IDisposable
     /// <summary>
     /// The saturation of the rays' hit colour (the "GI bounce saturation" row; <c>extra.z</c> in the hit shaders).
     /// </summary>
-    public float BounceSaturation { get; set; } = 1;
+    public float BounceSaturation { get; set; } = DefaultBounceSaturation;
 
     /// <summary>
     /// The probes of the far cascade are traced and blended on one of every this many of their rounds, with the hysteresis of that many updates in

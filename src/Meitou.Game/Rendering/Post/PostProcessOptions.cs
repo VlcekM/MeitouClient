@@ -160,7 +160,7 @@ public sealed class PostOptions
     /// <summary>
     /// The "GI bounce saturation" row: the saturation of a GI ray's hit colour (1 = the surface's own colour, 0 = grey).
     /// </summary>
-    public float GiBounceSaturation = 1;
+    public float GiBounceSaturation = Gi.GiProbes.DefaultBounceSaturation;
 
     /// <summary>
     /// Whether the probes are relocated this frame: <see cref="GiHybrid"/> with <see cref="GiRelocate"/>.
