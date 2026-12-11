@@ -448,6 +448,10 @@ public static class SaveLoader
         }
 
         if (loaded.PlayerPlatoons.Count > 0) world.Player.Squad = loaded.PlayerPlatoons[0].Squad.Id;
+
+        // A save from before the squad of the dead keeps a dead member in its ordinary squad: it goes there now, unannounced, as its death was
+        // posted when it happened.
+        SquadManagement.BuryDead(world, data.Db, announce: false);
     }
 
     /// <summary>

@@ -811,6 +811,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         (_active, _spareActive) = (_spareActive, _active);
         _active.Clear();
         foreach (var zone in _loadedUntil.Keys) _active.Add(zone);
+        world.RequestedZones = _active;
         world.ActiveZones = world.LoadedZones;   // the ready ones (RefreshLoaded)
         world.VisitedZones.UnionWith(world.ActiveZones!);
     }

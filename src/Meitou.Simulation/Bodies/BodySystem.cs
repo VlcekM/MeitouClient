@@ -892,11 +892,12 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
                     cold.KeepDeadAtMost(world.Tick, (long)(HeldCorpseHours * World.SecondsPerGameHour / world.TickSeconds));
 
                 // "corpse unloaded": a corpse in a zone of the map that is not active goes at once, carried or not (FUN_1405ccd90, after the decay
-                // test; Verified).
-                bool unloaded = world.LoadedZones is { } active
-                    && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z)
-                        is { X: >= 0 and < WorldLayout.ZoneCount, Y: >= 0 and < WorldLayout.ZoneCount } zone
-                    && !active.Contains(zone);
+                // test; Verified). Meitou (engine choice): once its zone is no longer asked for, not while the zone is still loading, as loose items
+                // go (GroundItemUnload): Meitou ticks while zones load, where the original runs no tick behind its loading screen, so a save's
+                // corpses (the player's dead, a body carried at the save) went in the first tick after a load.
+                bool unloaded = world.RequestedZones is { } requested
+                    && WorldLayout.ZoneOf(table.Next[i].Position.X, table.Next[i].Position.Z) is { IsInsideGrid: true } zone
+                    && !requested.Contains(zone);
                 if (!unloaded && cold.DeadTicks(world.Tick) <= CorpseTicksOf(world))
                 {
                     Flies(world, i, cold);

@@ -357,7 +357,7 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         DebugCheats.StatsTick(world);
         DebugCheats.HealTick(world, data, _assembly);
         DebugCheats.GuardTick(world, data, _assembly);
-        SquadManagement.BuryDead(world, data?.Db);
+        SquadManagement.BuryDead(world, data?.Db, announce: true);
         world.Player.Prune(world.Characters, world.Squads);
         SquadManagement.KeepActive(world);
         PickUps.PickUpWorkers(world, _assembly);
