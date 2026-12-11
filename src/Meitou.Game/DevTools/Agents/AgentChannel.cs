@@ -622,7 +622,8 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// The state JSON: the screens, UI mode, console, settings page, the world's state when loaded, pause, speed and the save read.
+    /// The state JSON: the screens, UI mode, console, settings page, the world's state when loaded, pause, speed, the players' clock votes and the
+    /// save read.
     /// </summary>
     string ControlState()
     {
@@ -641,11 +642,32 @@ sealed class AgentChannel(GameHost host)
             if (!host.Transitions.Covered && !host.Player.TitleOpen) WriteWorldState(w);
             w.WriteBoolean("paused", host.Session.Simulation.IsPaused);
             w.WriteNumber("speed", host.Session.Simulation.Speed);
+            WriteClockVotes(w);
             w.WriteString("save", string.IsNullOrEmpty(host.Saves.ReadingFolder) ? null : Path.GetFileName(host.Saves.ReadingFolder.TrimEnd('/',
                 '\\')));
             w.WriteEndObject();
         }
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// Writes <c>votes[]</c>, what each present player of a shared game asks of the clock (seat, player, paused, speed;
+    /// <see cref="Meitou.Simulation.Session.ClockView.Votes"/>); empty in a game of one's own.
+    /// </summary>
+    void WriteClockVotes(Utf8JsonWriter w)
+    {
+        w.WriteStartArray("votes");
+        foreach (var vote in host.Session.CurrentSnapshot.Clock.Votes)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("seat", vote.Seat);
+            w.WriteString("player", vote.PlayerId);
+            w.WriteBoolean("paused", vote.Paused);
+            w.WriteNumber("speed", vote.Speed);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
     }
 
     /// <summary>

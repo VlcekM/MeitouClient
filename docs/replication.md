@@ -551,8 +551,11 @@ data load as for any game, but there is no `World`: no systems, population, save
 - **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
   `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests: in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` requests are refused and the clock is
-  fixed at 1x. The replica reads speed and pause from `snapshot.Clock`. A paused world publishes again at the same tick when its interface changes
-  (selection, windows, clock); `HubSender` sends that as a new epoch of keyframes, at most every 200 ms (**Verified**: pause and resume from the replica
+  fixed at 1x. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, player id, paused,
+  speed): the Meitou HUD's speed buttons count the players asking for each and name them in the tooltip, and the PAUSED banner (the original HUD's
+  `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
+  toggles its own hold and keeps its speed, a speed button drops its hold. A paused world publishes again at the same tick when its interface changes
+  (selection, windows, clock, the votes); `HubSender` sends that as a new epoch of keyframes, at most every 200 ms (**Verified**: pause and resume from the replica
   reach the snapshot).
 - **Requests**: the faction window's contracts and events (`Query` / `Reply` messages, `QueryKind.FactionInfo`; answered by `HubQueries`, asked at most
   once a second).

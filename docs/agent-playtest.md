@@ -217,7 +217,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `observe --brief` | about 200 B | default poll: `{tick, clock, paused, speed, lead, name, pos:[x,z], state, hp, task, order, threat, squad:"alive/total", money}` |
 | `observe --brief --changed` | smaller | only fields that differ from the last brief call |
 | `observe [--radius <m>] [--full]` | 4-23 KB | squad detail (selected only), `nearby.{threats,allies,neutrals,animals,traders,bodies}`, `groundItems`, buildings, research, `score` |
-| `state` | small | screen, open screens, selected/player/camera, save |
+| `state` | small | screen, open screens, selected/player/camera, pause, speed, `votes[]` (a shared game's players' clock asks: seat, player, paused, speed), save |
 | `world [--near <id\|x z>] [--radius] [--kind] [--limit]` | by limit | any character or building in the **loaded** zones, with state |
 | `combat-status [--id <id>]` | small, read-only | stance flags, status, target, nearest hostile, damage dealt/taken over 5 s and 30 s (approximate: hp drops sampled at the 4 Hz control poll, bleeding counts, healing not subtracted), blows thrown/landed/blocked/parried (exact counters), `warn[]`. The same data is the `combat` field of `observe --brief`. No fleeing state exists, so none is reported. The window counters start at game load |
 | `ui-tree`, `screenshot` | medium / expensive | only for UI work or when the screen is the question |

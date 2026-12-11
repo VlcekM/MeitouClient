@@ -77,7 +77,7 @@ public sealed partial class World
             StateObservers.Loaded?.TellPending(this);
             bool shownChanged = !ReferenceEquals(Player.ShownMachines, _publishedShownMachines);
             bool gridsChanged = Player.AllSelectedGrids != _publishedAllGrids;
-            bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode);
+            bool clockChanged = !ReferenceEquals(ClockMode, _publishedClockMode) || RuleViews.VotesChanged();
             bool highlightChanged = Player.HighlightCentre != _publishedHighlight;
             if (Player.Pointed != _publishedPointed || highlightChanged || gridsChanged || shownChanged || clockChanged) PublishPaused();
             return;

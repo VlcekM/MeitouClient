@@ -962,17 +962,24 @@ sealed partial class PlayerInterface
 
     /// <summary>
     /// The HUD's <c>LoadingPanel</c>: shown, with the catalog's "Loading..." over the layout's caption as the exe sets it, while the loading pause is
-    /// on and the camera's load is under way (<see cref="WorldSession.ZonesLoading"/>, docs/game/game-loop.md "Loading pause"); hidden otherwise.
+    /// on and the camera's load is under way (<see cref="WorldSession.ZonesLoading"/>, docs/game/game-loop.md "Loading pause"); else, in a shared
+    /// game paused by its players, naming them under <c>PausedPanel</c> (<see cref="Ui.Hud.ClockVotes.PausedBy"/>); hidden otherwise.
     /// </summary>
     void BindLoadingPanel(UiBindings b)
     {
-        if (!Session.ZonesLoading)
+        if (Session.ZonesLoading)
         {
-            b.Hidden.Add("LoadingPanel");
+            b.Text["LoadingPanel"] = Loc.Tr("Loading...");
             return;
         }
 
-        b.Text["LoadingPanel"] = Loc.Tr("Loading...");
+        if (Session.Simulation.Speed == 0 && Ui.Hud.ClockVotes.PausedBy(Session.CurrentSnapshot.Clock) is { } pausedBy)
+        {
+            b.Text["LoadingPanel"] = pausedBy;
+            return;
+        }
+
+        b.Hidden.Add("LoadingPanel");
     }
 
     /// <summary>

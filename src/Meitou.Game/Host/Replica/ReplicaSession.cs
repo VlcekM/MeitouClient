@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Meitou.Game.Host.Input;
 using Meitou.Simulation;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication;
 using Meitou.Simulation.Replication.Protocol;
 using Meitou.Simulation.Session;
@@ -356,6 +357,12 @@ public sealed class ReplicaSession : ClientSession
     readonly HashSet<Type> _dropped = [];
 
     /// <summary>
+    /// What this player last asked of the clock in this session (null: nothing yet): the vote its next pause or speed request starts from, ahead of
+    /// a snapshot that does not show it yet.
+    /// </summary>
+    PlayerSeat.ClockRequest? _asked;
+
+    /// <summary>
     /// The server's speed and pause as the snapshot says, kept in the clock the interface reads.
     /// </summary>
     public override SimulationClock Simulation { get; }
@@ -431,13 +438,53 @@ public sealed class ReplicaSession : ClientSession
     }
 
     /// <inheritdoc/>
-    public override void RequestSpeed(double speed) => Enqueue(new SetTimeScale(speed == 0, speed == 0 ? Simulation.LastNonZeroSpeed : speed) { Tick = CommandTick });
+    public override void RequestSpeed(double speed)
+    {
+        if (speed == 0) Ask(paused: true, OwnSpeed);
+        else Ask(paused: false, speed);
+    }
 
     /// <inheritdoc/>
-    public override void RequestPause() => Enqueue(new SetTimeScale(true, Simulation.LastNonZeroSpeed) { Tick = CommandTick });
+    public override void RequestPause() => Ask(paused: true, OwnSpeed);
 
-    /// <inheritdoc/>
-    public override void RequestTogglePause() => Enqueue(new SetTimeScale(Simulation.Speed > 0, Simulation.LastNonZeroSpeed) { Tick = CommandTick });
+    /// <summary>
+    /// Takes back this player's pause, or holds the pause, whatever the others ask: the world stays paused while any other player holds it.
+    /// </summary>
+    public override void RequestTogglePause()
+    {
+        bool holdsPause = OwnVote() is { Paused: true };
+        Ask(!holdsPause, OwnSpeed);
+    }
+
+    /// <summary>
+    /// This player's vote on the clock: what it last asked in this session, else what the snapshot shows of its seat; null when it never asked.
+    /// </summary>
+    PlayerSeat.ClockRequest? OwnVote()
+    {
+        if (_asked is not null) return _asked;
+
+        int seat = CurrentSnapshot.Viewer.SeatId;
+        foreach (var vote in CurrentSnapshot.Clock.Votes)
+        {
+            if (vote.Seat == seat) return new(vote.Paused, vote.Speed);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The speed this player asks for (kept through its pause): its vote's, else the clock's last running speed.
+    /// </summary>
+    double OwnSpeed => OwnVote()?.Speed ?? Simulation.LastNonZeroSpeed;
+
+    /// <summary>
+    /// Asks the server for <paramref name="paused"/> at <paramref name="speed"/> (<see cref="SetTimeScale"/>), the seat's whole vote.
+    /// </summary>
+    void Ask(bool paused, double speed)
+    {
+        _asked = new(paused, speed);
+        Enqueue(new SetTimeScale(paused, speed) { Tick = CommandTick });
+    }
 
     /// <inheritdoc/>
     public override bool PausesForWindows => false;
@@ -460,8 +507,8 @@ public sealed class ReplicaSession : ClientSession
         if (actions.Pressed(InputAction.Speed1)) RequestSpeed(1);
         if (actions.Pressed(InputAction.Speed2)) RequestSpeed(Simulation.Speeds[1]);
         if (actions.Pressed(InputAction.Speed3)) RequestSpeed(Simulation.Speeds[2]);
-        if (actions.Pressed(InputAction.TimeFaster)) RequestSpeed(Simulation.Speeds.FirstOrDefault(s => s > Simulation.LastNonZeroSpeed, Simulation.Speeds[^1]));
-        if (actions.Pressed(InputAction.TimeSlower)) RequestSpeed(Simulation.Speeds.LastOrDefault(s => s < Simulation.LastNonZeroSpeed, Simulation.Speeds[0]));
+        if (actions.Pressed(InputAction.TimeFaster)) RequestSpeed(Simulation.Speeds.FirstOrDefault(s => s > OwnSpeed, Simulation.Speeds[^1]));
+        if (actions.Pressed(InputAction.TimeSlower)) RequestSpeed(Simulation.Speeds.LastOrDefault(s => s < OwnSpeed, Simulation.Speeds[0]));
     }
 
     #endregion

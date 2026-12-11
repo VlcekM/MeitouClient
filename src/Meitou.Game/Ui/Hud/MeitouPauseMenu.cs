@@ -97,9 +97,25 @@ internal sealed class MeitouPauseMenu
         canvas.Renderer.Rect(innerRimR, Vector4.Zero, 4f * s, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
 
         canvas.Renderer.DrawBannerText(Loc.Tr("PAUSED"), bannerR, 52f * s, canvas.Tokens.PaperLight, letterSpacing: 2.5f * s);
+        if (!editPreview && ClockVotes.PausedBy(player.Session.CurrentSnapshot.Clock) is { } pausedBy) DrawPausedBy(canvas, bannerR, pausedBy, s);
 
         canvas.Scale = prevScale;
         return true;
+    }
+
+    /// <summary>
+    /// The small plate under the banner <paramref name="bannerR"/> naming the players of a shared game who hold the pause
+    /// (<see cref="ClockVotes.PausedBy"/>), as wide as its line needs and centred on the banner.
+    /// </summary>
+    static void DrawPausedBy(KitCanvas canvas, UiRect bannerR, string line, float s)
+    {
+        float textSize = 13f * s;
+        float width = MathF.Max(bannerR.Width * 0.6f, canvas.Renderer.MeasureText(line, textSize) + 24f * s);
+        float height = 22f * s;
+        var lineR = new UiRect(bannerR.X + (bannerR.Width - width) * 0.5f, bannerR.Y + bannerR.Height + 3f * s, width, height);
+
+        canvas.Plate(lineR, 4f);
+        canvas.DrawCenteredText(line, lineR, textSize, canvas.Tokens.PaperLight);
     }
 
     #endregion

@@ -7955,3 +7955,9 @@ msgstr "Los restos bloquean una entrada."
 
 msgid "There is no one to follow."
 msgstr "No hay nadie a quien seguir."
+
+msgid "Paused by {1}"
+msgstr "Pausado por {1}"
+
+msgid "Asked for by {1}"
+msgstr "Pedido por {1}"

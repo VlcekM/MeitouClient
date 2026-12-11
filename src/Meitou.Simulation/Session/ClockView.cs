@@ -104,6 +104,17 @@ public sealed record ClockView
     public ClockMode Mode { get; init; } = new();
 
     /// <summary>
+    /// What each present seat of a shared game asks of the clock (<see cref="Player.PlayerSeat.TimeRequest"/>), in seat order: what the speed buttons
+    /// count and the pause banner names (docs/replication.md "Replica session"). Empty in a game of one's own; the same list while unchanged.
+    /// </summary>
+    public IReadOnlyList<ClockVote> Votes { get; init; } = [];
+
+    /// <summary>
+    /// The seats among <see cref="Votes"/> that hold the pause.
+    /// </summary>
+    public IEnumerable<ClockVote> Pausers => Votes.Where(static v => v.Paused);
+
+    /// <summary>
     /// The game day (<see cref="GameClock.Day"/>).
     /// </summary>
     public long Day => (long)Math.Floor(GameHours / 24);
@@ -150,3 +161,12 @@ public sealed record ClockView
         return clock;
     }
 }
+
+/// <summary>
+/// A seat's ask of the clock as a snapshot shows it (<see cref="ClockView.Votes"/>).
+/// </summary>
+/// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
+/// <param name="PlayerId">The id of the player the seat was given to (null: the host's seat, or a join that gave none).</param>
+/// <param name="Paused">It holds the pause.</param>
+/// <param name="Speed">The speed it asks for, kept while it holds the pause.</param>
+public readonly record struct ClockVote(int Seat, string? PlayerId, bool Paused, double Speed);

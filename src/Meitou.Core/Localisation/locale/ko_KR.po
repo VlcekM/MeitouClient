@@ -7952,3 +7952,9 @@ msgstr "남은 재료가 투입구를 막고 있습니다."
 
 msgid "There is no one to follow."
 msgstr "따라갈 대상이 없습니다."
+
+msgid "Paused by {1}"
+msgstr "일시 정지: {1}"
+
+msgid "Asked for by {1}"
+msgstr "요청: {1}"

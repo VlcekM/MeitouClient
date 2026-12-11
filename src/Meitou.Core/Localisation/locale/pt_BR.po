@@ -8379,3 +8379,9 @@ msgstr "Sobras bloqueiam uma entrada."
 
 msgid "There is no one to follow."
 msgstr "Não há ninguém para seguir."
+
+msgid "Paused by {1}"
+msgstr "Pausado por {1}"
+
+msgid "Asked for by {1}"
+msgstr "Pedido por {1}"

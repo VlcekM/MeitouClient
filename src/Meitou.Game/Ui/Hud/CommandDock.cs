@@ -290,41 +290,65 @@ internal sealed class CommandDock
 
     /// <summary>
     /// Draws the 4-button simulation speed plate (<c>Pause</c>, <c>1x</c>, <c>2x</c>, <c>5x</c>); a hovered play-speed button gets
-    /// <paramref name="speedTag"/>.
+    /// <paramref name="speedTag"/>. In a shared game each button counts the players who ask for it (<see cref="ClockVotes"/>).
     /// </summary>
     static void DrawSpeedPlate(KitCanvas canvas, PlayerInterface player, SpeedButtonTag speedTag, UiRect r, float s)
     {
         canvas.Plate(r);
         var sim = player.Session.Simulation;
         int activeIdx = sim.IsPaused ? 0 : Math.Clamp(sim.StepOf(sim.Speed) + 1, 1, 3);
-        var atlas = canvas.Renderer.Atlas;
+        var clock = player.Session.CurrentSnapshot.Clock;
 
         for (int i = 0; i < 4; i++)
         {
-            var btnR = SpeedButtonRect(r, i, s);
-            bool active = i == activeIdx;
-            var (fallback, tipKey, action) = SpeedButtons[i];
-            string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
-            var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
-            if (hov) speedTag.Hover(i);
-            int state = active ? 2 : hov ? 1 : 0;
-
-            if (atlas.HasAtlas && atlas.SpeedButtons[i, state].Valid)
-            {
-                canvas.Renderer.Sprite(atlas.SpeedButtons[i, state], btnR, Vector4.One, 4f * s);
-            }
-            else
-            {
-                string label = i == 0 ? fallback : SpeedText(player.ButtonSpeed(i));
-                canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, label, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
-            }
-
-            if (click)
-            {
-                if (i == 0) player.Session.RequestTogglePause();
-                else player.Session.RequestSpeed(player.ButtonSpeed(i));
-            }
+            var voters = ClockVotes.NamesAt(clock, i);
+            DrawSpeedButton(canvas, player, speedTag, SpeedButtonRect(r, i, s), i, i == activeIdx, voters, s);
         }
+    }
+
+    /// <summary>
+    /// Draws speed button <paramref name="i"/> (0 pause, 1-3 the play speeds) and takes its click; <paramref name="voters"/> are the players who ask
+    /// for it, counted on the button and named in its tooltip.
+    /// </summary>
+    static void DrawSpeedButton(KitCanvas canvas, PlayerInterface player, SpeedButtonTag speedTag, UiRect btnR, int i, bool active,
+        List<string> voters, float s)
+    {
+        var atlas = canvas.Renderer.Atlas;
+        var (fallback, tipKey, action) = SpeedButtons[i];
+        string? tip = HudHotkeyTips.For(canvas, btnR, player, Loc.Tr(tipKey), action);
+        if (voters.Count > 0) tip = (tip is null ? "" : tip + "\n") + ClockVotes.AskedBy(voters);
+
+        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x310u, i), btnR, tip, focusable: true);
+        if (hov) speedTag.Hover(i);
+        int state = active ? 2 : hov ? 1 : 0;
+
+        if (atlas.HasAtlas && atlas.SpeedButtons[i, state].Valid)
+        {
+            canvas.Renderer.Sprite(atlas.SpeedButtons[i, state], btnR, Vector4.One, 4f * s);
+        }
+        else
+        {
+            string label = i == 0 ? fallback : SpeedText(player.ButtonSpeed(i));
+            canvas.ForgedButton(KitMotion.Id(0x315u, i), btnR, label, selected: active, fontSize: 10.5f, uppercase: false, tooltip: tip);
+        }
+
+        if (voters.Count > 0) DrawVoteCount(canvas, btnR, voters.Count, s);
+
+        if (!click) return;
+
+        if (i == 0) player.Session.RequestTogglePause();
+        else player.Session.RequestSpeed(player.ButtonSpeed(i));
+    }
+
+    /// <summary>
+    /// The small dark chip in a speed button's top right corner with how many players ask for it.
+    /// </summary>
+    static void DrawVoteCount(KitCanvas canvas, UiRect btnR, int count, float s)
+    {
+        float size = 13f * s;
+        var chipR = new UiRect(btnR.X + btnR.Width - size + 3f * s, btnR.Y - 3f * s, size, size);
+        canvas.Renderer.Rect(chipR, UiTokens.Rgba(20, 16, 12, 0.92f), size * 0.5f, canvas.Tokens.BrassLight with { W = 0.7f }, 1f);
+        canvas.DrawCenteredText(count.ToString(CultureInfo.InvariantCulture), chipR, 9.5f * s, canvas.Tokens.PaperLight);
     }
 
     /// <summary>

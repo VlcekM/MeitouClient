@@ -7952,3 +7952,9 @@ msgstr "残り物が投入口をふさいでいます。"
 
 msgid "There is no one to follow."
 msgstr "ついて行く相手がいません。"
+
+msgid "Paused by {1}"
+msgstr "一時停止中: {1}"
+
+msgid "Asked for by {1}"
+msgstr "希望者: {1}"

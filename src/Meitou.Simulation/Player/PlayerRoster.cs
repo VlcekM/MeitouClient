@@ -64,6 +64,18 @@ public sealed class PlayerRoster
     public IReadOnlyList<PlayerSeat> Seats => _seats;
 
     /// <summary>
+    /// The clock requests of the present seats that made one (<see cref="PlayerSeat.TimeRequest"/>), in seat order: what a server's clock follows
+    /// and its snapshots show; a seat that is away asks for nothing.
+    /// </summary>
+    public IEnumerable<(PlayerSeat Seat, PlayerSeat.ClockRequest Request)> ClockRequests()
+    {
+        foreach (var seat in _seats)
+        {
+            if (!seat.Away && seat.TimeRequest is { } request) yield return (seat, request);
+        }
+    }
+
+    /// <summary>
     /// The human factions, in the order they were added.
     /// </summary>
     public IReadOnlyList<PlayerFaction> Factions => _factions;

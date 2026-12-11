@@ -7958,3 +7958,9 @@ msgstr "Остатки блокируют вход."
 
 msgid "There is no one to follow."
 msgstr "Не за кем следовать."
+
+msgid "Paused by {1}"
+msgstr "Пауза: {1}"
+
+msgid "Asked for by {1}"
+msgstr "Просят: {1}"

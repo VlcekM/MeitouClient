@@ -8773,3 +8773,9 @@ msgstr "残留物堵住了投料口。"
 
 msgid "There is no one to follow."
 msgstr "没有可跟随的人。"
+
+msgid "Paused by {1}"
+msgstr "暂停者：{1}"
+
+msgid "Asked for by {1}"
+msgstr "选择者：{1}"

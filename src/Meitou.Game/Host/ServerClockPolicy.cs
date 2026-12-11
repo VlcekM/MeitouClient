@@ -51,10 +51,8 @@ sealed class ServerClockPolicy
     static PlayerSeat.ClockRequest? Combined(PlayerRoster players)
     {
         PlayerSeat.ClockRequest? combined = null;
-        foreach (var seat in players.Seats)
+        foreach (var (_, request) in players.ClockRequests())
         {
-            if (seat.Away || seat.TimeRequest is not { } request) continue;
-
             combined = combined is null
                 ? request
                 : new PlayerSeat.ClockRequest(combined.Paused || request.Paused, Math.Min(combined.Speed, request.Speed));

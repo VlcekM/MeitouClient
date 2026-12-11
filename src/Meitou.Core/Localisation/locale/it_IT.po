@@ -7955,3 +7955,9 @@ msgstr "Degli avanzi bloccano un ingresso."
 
 msgid "There is no one to follow."
 msgstr "Non c'è nessuno da seguire."
+
+msgid "Paused by {1}"
+msgstr "Messo in pausa da {1}"
+
+msgid "Asked for by {1}"
+msgstr "Richiesto da {1}"
