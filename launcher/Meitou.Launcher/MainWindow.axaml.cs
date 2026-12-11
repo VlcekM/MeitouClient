@@ -1058,7 +1058,7 @@ public sealed partial class MainWindow : Window
     bool _blankingQueued;
 
     /// <summary>
-    /// The Steam Workshop sync of the mods page (macOS): at most one at a time.
+    /// The Steam Workshop sync of the mods page: at most one at a time.
     /// </summary>
     readonly WorkshopSyncRunner _workshopSync = new();
 
@@ -1081,7 +1081,7 @@ public sealed partial class MainWindow : Window
         _mods.Clear();
         ShowModSort();
         ModsEmpty.IsVisible = false;
-        SyncWorkshopButton.IsVisible = MacSteam.CanSync;
+        SyncWorkshopButton.IsVisible = WorkshopSync.CanSync(_install);
         var gameInstall = _install;
         var unsubscribed = _config.WorkshopUnsubscribed.ToHashSet();
         List<ModRow> rows;
@@ -1620,7 +1620,8 @@ public sealed partial class MainWindow : Window
 
         SetText(SyncWorkshopText, "Stop syncing");
         Status(Tr("Asking Steam for your workshop mods..."));
-        var result = await _workshopSync.RunAsync((installed, total) => Dispatcher.UIThread.Post(() => ShowSyncProgress(installed, total)));
+        var result = await _workshopSync.RunAsync(_install?.Root,
+            (installed, total) => Dispatcher.UIThread.Post(() => ShowSyncProgress(installed, total)));
 
         SetText(SyncWorkshopText, "Sync workshop");
         Status(SyncSummary(result));
