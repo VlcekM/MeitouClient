@@ -945,7 +945,7 @@ public sealed partial class MainWindow : Window
     async void OpenDataFolder_Click(object? sender, RoutedEventArgs e)
     {
         Directory.CreateDirectory(LauncherConfig.DataDirectory);
-        await this.Launcher.LaunchUriAsync(new Uri(LauncherConfig.DataDirectory + Path.DirectorySeparatorChar));
+        await FileManager.OpenFolderAsync(this, LauncherConfig.DataDirectory);
     }
 
     /// <summary>
@@ -1072,7 +1072,7 @@ public sealed partial class MainWindow : Window
     async void OpenInstallFolder_Click(object? sender, RoutedEventArgs e)
     {
         Directory.CreateDirectory(LauncherConfig.InstallDirectory);
-        await this.Launcher.LaunchUriAsync(new Uri(LauncherConfig.InstallDirectory + Path.DirectorySeparatorChar));
+        await FileManager.OpenFolderAsync(this, LauncherConfig.InstallDirectory);
     }
 
     /// <summary>
@@ -2845,7 +2845,7 @@ public sealed partial class MainWindow : Window
             Status(Tr("{1} is not installed.", release.Title));
             return;
         }
-        await this.Launcher.LaunchUriAsync(new Uri(dir + Path.DirectorySeparatorChar));
+        await FileManager.OpenFolderAsync(this, dir);
     }
 
     /// <summary>

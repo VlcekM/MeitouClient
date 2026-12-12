@@ -187,7 +187,7 @@ sealed class BenchmarkResultsPanel(BenchmarkService service, LauncherConfig conf
     async Task OpenFolderAsync(string folder)
     {
         if (!Directory.Exists(folder) || TopLevel.GetTopLevel(this) is not { } top) return;
-        await top.Launcher.LaunchUriAsync(new Uri(folder + Path.DirectorySeparatorChar));
+        await FileManager.OpenFolderAsync(top, folder);
     }
 
     #endregion
