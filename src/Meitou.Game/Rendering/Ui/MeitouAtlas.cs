@@ -390,8 +390,8 @@ internal sealed class MeitouAtlas : IDisposable
         BarStunned = SkinRegion(resources, w, h, "Kenshi_LifeBarStunnedSkin", "normal", new(338, 666, 300, 26));
         BarHurt = SkinRegion(resources, w, h, "Kenshi_LifeBarHurtSkin", "normal", new(338, 692, 300, 26));
         BarRobot = SkinRegion(resources, w, h, "Kenshi_LifeBarRobotSkin", "normal", new(338, 148, 300, 26));
-        BarSplint = SkinRegion(resources, w, h, "Kenshi_LifeBarSplintSkin", "normal", new(338, 614, 300, 26));
-        BarCrushed = SkinRegion(resources, w, h, "Kenshi_LifeBarCrushedSkin", "normal", new(338, 692, 300, 26));
+        BarSplint = SkinRegion(resources, w, h, "Kenshi_LifeBarSplintSkin", "normal", new(338, 586, 300, 28));
+        BarCrushed = SkinRegion(resources, w, h, "Kenshi_LifeBarCrushedSkin", "normal", new(338, 117, 300, 26));
 
         ProgressEmpty = SkinRegion(resources, w, h, "Kenshi_ProgressBarEmptySkin", "normal", new(900, 479, 140, 16));
         ProgressFilled = SkinRegion(resources, w, h, "Kenshi_ProgressBarFilledSkin", "normal", new(900, 458, 140, 16));

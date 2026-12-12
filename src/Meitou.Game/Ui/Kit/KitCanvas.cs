@@ -610,53 +610,94 @@ internal sealed class KitCanvas
 
         // The Rib Cage track reaches 1px above its hole, under the cage, so the Colour fills' top edge sits 1px lower there.
         float edgeInset = cleanStyle ? 0f : 1f;
-        if (colour) DrawColourBarLayers(innerR, spec, life, trail, hungerRow, edgeInset);
-        else DrawPaperBarLayers(innerR, spec, life, trail);
-
-        DrawWearCap(innerR, spec.WearCapFrac, colour);
+        Span<MedicalBarFill> layers = stackalloc MedicalBarFill[MedicalBarLayers.Max];
+        int count = MedicalBarLayers.Plan(spec, life, layers);
+        for (int i = 0; i < count; i++)
+        {
+            if (colour) DrawColourBarLayer(innerR, layers[i], spec.IsRobot, trail, hungerRow, edgeInset);
+            else DrawPaperBarLayer(innerR, layers[i], spec.IsRobot, trail);
+        }
 
         if (drawText) MedicalBarText(trackR, valueR, spec, life, cleanStyle, colour);
     }
 
     /// <summary>
-    /// The paper look's layers, bottom up: cut/hurt (or crushed), the damage trail flash, stunned, bandaged, splint, then the life or robotic fill,
-    /// each the game's bar texture (its token colour while the atlas lacks it).
+    /// Draws one layer in the paper look: the game's bar texture (its token colour while the atlas lacks it).
     /// </summary>
-    void DrawPaperBarLayers(UiRect innerR, in MedicalBarSpec spec, float life, float trail)
+    void DrawPaperBarLayer(UiRect innerR, MedicalBarFill fill, bool robot, float trail)
     {
         var atlas = Renderer.Atlas;
-        if (spec.HurtFrac > 0.002f)
-            DrawBarLayer(innerR, spec.HurtFrac, spec.IsCrushed ? atlas.BarCrushed : atlas.BarHurt, Tokens.BarHurt);
-
-        DrawDamageTrail(innerR, life, trail);
-
-        if (spec.StunFrac > 0.002f) DrawBarLayer(innerR, spec.StunFrac, atlas.BarStunned, Tokens.BarStunned);
-        if (spec.HealedFrac > 0.002f) DrawBarLayer(innerR, spec.HealedFrac, atlas.BarHealed, Tokens.BarHealed);
-        if (spec.SplintFrac > 0.002f) DrawBarLayer(innerR, spec.SplintFrac, atlas.BarSplint, Tokens.BarHealed);
-
-        if (life > 0.002f)
-            DrawBarLayer(innerR, life, spec.IsRobot ? atlas.BarRobot : atlas.BarLife, spec.IsRobot ? Tokens.BarRobot : Tokens.BarLife);
+        switch (fill.Layer)
+        {
+            case MedicalBarLayer.Hurt: DrawBarLayer(innerR, fill.Frac, atlas.BarHurt, Tokens.BarHurt); break;
+            case MedicalBarLayer.Trail: DrawDamageTrail(innerR, fill.Frac, trail); break;
+            case MedicalBarLayer.Stunned: DrawBarLayer(innerR, fill.Frac, atlas.BarStunned, Tokens.BarStunned); break;
+            case MedicalBarLayer.Healed: DrawBarLayer(innerR, fill.Frac, atlas.BarHealed, Tokens.BarHealed); break;
+            case MedicalBarLayer.Splint: DrawBarLayer(innerR, fill.Frac, atlas.BarSplint, Tokens.BarHealed); break;
+            case MedicalBarLayer.Life:
+                DrawBarLayer(innerR, fill.Frac, robot ? atlas.BarRobot : atlas.BarLife, robot ? Tokens.BarRobot : Tokens.BarLife);
+                break;
+            case MedicalBarLayer.WearCap: DrawWearCap(innerR, fill.Frac, false); break;
+            case MedicalBarLayer.Crushed: DrawCrushedOverlay(innerR); break;
+        }
     }
 
     /// <summary>
-    /// The Colour look's layers in the paper look's order: hurt flat <see cref="UiTokens.BarHurt"/> (crushed keeps the game's crushed texture, so it
-    /// still reads apart from a cut), stunned, bandaged and splint their flat paper tokens (the Hunger row's middle layer
-    /// <see cref="UiTokens.BarColourHunger"/>), and the life fill green, or blue for a robotic part, with a lighter top edge
-    /// <paramref name="edgeInset"/> below the bar's top.
+    /// Draws one layer in the Colour look: flat paper tokens (the Hunger row's middle layer <see cref="UiTokens.BarColourHunger"/>), the life
+    /// fill green, or blue for a robotic part, with a lighter top edge <paramref name="edgeInset"/> below the bar's top; the crushed X pattern
+    /// keeps the game's texture, so a stump still reads apart from a cut.
     /// </summary>
-    void DrawColourBarLayers(UiRect innerR, in MedicalBarSpec spec, float life, float trail, bool hungerRow, float edgeInset)
+    void DrawColourBarLayer(UiRect innerR, MedicalBarFill fill, bool robot, float trail, bool hungerRow, float edgeInset)
     {
-        if (spec.HurtFrac > 0.002f && spec.IsCrushed) DrawBarLayer(innerR, spec.HurtFrac, Renderer.Atlas.BarCrushed, Tokens.BarHurt);
-        else if (spec.HurtFrac > 0.002f) Renderer.Rect(FillRect(innerR, spec.HurtFrac), Tokens.BarHurt);
+        switch (fill.Layer)
+        {
+            case MedicalBarLayer.Hurt: Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarHurt); break;
+            case MedicalBarLayer.Trail: DrawDamageTrail(innerR, fill.Frac, trail); break;
+            case MedicalBarLayer.Stunned: Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarStunned); break;
+            case MedicalBarLayer.Healed:
+                DrawFlatFill(innerR, fill.Frac, hungerRow ? Tokens.BarColourHunger : Tokens.BarHealed, edgeInset);
+                break;
+            case MedicalBarLayer.Splint: Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarHealed); break;
+            case MedicalBarLayer.Life:
+                DrawFlatFill(innerR, fill.Frac, robot ? Tokens.BarColourRobot : Tokens.BarColourLife, edgeInset);
+                break;
+            case MedicalBarLayer.WearCap: DrawWearCap(innerR, fill.Frac, true); break;
+            case MedicalBarLayer.Crushed: DrawCrushedOverlay(innerR); break;
+        }
+    }
 
-        DrawDamageTrail(innerR, life, trail);
+    /// <summary>
+    /// Draws the crushed skin's X pattern over the whole bar, or dark diagonal crosses while the atlas lacks it.
+    /// </summary>
+    void DrawCrushedOverlay(UiRect innerR)
+    {
+        var region = Renderer.Atlas.BarCrushed;
+        if (Renderer.Atlas.HasAtlas && region.Valid)
+        {
+            Renderer.Sprite(region, innerR, Vector4.One);
+            return;
+        }
 
-        if (spec.StunFrac > 0.002f) Renderer.Rect(FillRect(innerR, spec.StunFrac), Tokens.BarStunned);
-        if (spec.HealedFrac > 0.002f)
-            DrawFlatFill(innerR, spec.HealedFrac, hungerRow ? Tokens.BarColourHunger : Tokens.BarHealed, edgeInset);
-        if (spec.SplintFrac > 0.002f) Renderer.Rect(FillRect(innerR, spec.SplintFrac), Tokens.BarHealed);
+        // One cross per bar height, as the skin's pattern (300 x 26 with 12 crosses).
+        var ink = UiTokens.Rgba(54, 54, 54, 1f);
+        int crosses = Math.Max(1, (int)MathF.Round(innerR.Width / MathF.Max(1f, innerR.Height)));
+        float cell = innerR.Width / crosses;
+        for (int i = 0; i < crosses; i++)
+        {
+            var cellR = new UiRect(innerR.X + cell * i, innerR.Y, cell, innerR.Height);
+            DrawCross(cellR, MathF.Max(1f, Scale * 1.5f), ink);
+        }
+    }
 
-        if (life > 0.002f) DrawFlatFill(innerR, life, spec.IsRobot ? Tokens.BarColourRobot : Tokens.BarColourLife, edgeInset);
+    /// <summary>
+    /// Draws a diagonal X spanning <paramref name="r"/>.
+    /// </summary>
+    void DrawCross(UiRect r, float thickness, Vector4 colour)
+    {
+        var a = new Vector2(r.X, r.Y);
+        var b = new Vector2(r.X + r.Width, r.Y + r.Height);
+        Renderer.Line(a, b, thickness, colour);
+        Renderer.Line(new Vector2(a.X, b.Y), new Vector2(b.X, a.Y), thickness, colour);
     }
 
     /// <summary>
