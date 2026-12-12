@@ -2587,6 +2587,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
         mind.Version = board.Version;
         mind.WanderRadius = 0;
         mind.SitClip = null;   // set again below while it stays on its chair
+        mind.SitTool = null;
         mind.SitHungerRate = 1;
 
         if (mind.WorkActive && behaviour != AiBehaviour.Work && !PretendsAtHome(board, slot, behaviour, type)) StopWork(table.Cold(slot), mind);
@@ -3337,6 +3338,7 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
             n.Position = claimed.Position;
             n.Yaw = world.BenchFacingFix ? claimed.Yaw : claimed.FaithfulYaw;
             mind.SitClip = claimed.SitClip;
+            mind.SitTool = claimed.SitTool;
             mind.SitHungerRate = claimed.HungerRate;
         }
 

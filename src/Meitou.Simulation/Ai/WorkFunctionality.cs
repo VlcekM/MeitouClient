@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data;
+using Meitou.Data.Gameplay.Construction;
 using Meitou.Data.World;
 using Meitou.Simulation.Population;
 
@@ -174,7 +175,7 @@ sealed class WorkFunctionality(PopulationData data)
     /// (a mine's Pickaxe, a farm's Hoe), which <c>Task_OperateMachine</c> attaches for 189 / 190's act-outs too; null for none.
     /// </summary>
     public string? ToolOf(string? functionality) =>
-        data.Db.Find(functionality ?? "")?.GetReferences("special tool") is [var tool, ..] ? tool.TargetStringId : null;
+        MachineData.ToolOf(data.Db.Find(functionality ?? ""));
 
     /// <summary>
     /// The hunger rate of a worker at a building: its functionality's <c>hunger rate</c> (1 without one), which <c>Task_OperateMachine</c>'s set-up

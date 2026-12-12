@@ -83,6 +83,11 @@ public readonly record struct HomeSpot(HomeSpotKind Kind, Vector3 Position, floa
     /// </summary>
     public string? SitClip { get; init; }
     /// <summary>
+    /// The ITEM (string id) a chair's or throne's sitter holds in the <c>hands</c> point: its functionality's <c>special tool</c>
+    /// (<see cref="Gameplay.Construction.MachineData.ToolOf"/>); null for none and for other spots.
+    /// </summary>
+    public string? SitTool { get; init; }
+    /// <summary>
     /// The seat's functionality <c>hunger rate</c> (chairs 0.66, sit on floor 0.75; 1 by default).
     /// </summary>
     public float HungerRate { get; init; } = 1;

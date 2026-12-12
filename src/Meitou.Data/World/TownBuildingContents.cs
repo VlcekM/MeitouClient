@@ -189,6 +189,7 @@ sealed class TownBuildingContents
             {
                 Record = item.Building.StringId,
                 SitClip = function.GetReferences("animation").Select(r => db.Find(r.TargetStringId)?.BaseName).FirstOrDefault(n => n is not null),
+                SitTool = MachineData.ToolOf(function),
                 HungerRate = function.GetFloat("hunger rate", 1),
             });
             return true;
@@ -251,8 +252,8 @@ sealed class TownBuildingContents
 
     /// <summary>
     /// A seat-like piece for sitting around (275, <see cref="TownBuilding.Furniture"/>) from a functionality: BF_CHAIR and BF_THRONE are sat on (its
-    /// <c>animation</c> and <c>hunger rate</c>), BF_TRAINING is stood at (and keeps its BUILDING, the dummy's stat and cap), and an interior piece of
-    /// function MINE, RESEARCH, REFINERY or CRAFTING is a <see cref="HomeSpotKind.Workstation"/>; null for any other function.
+    /// <c>animation</c>, <c>special tool</c> and <c>hunger rate</c>), BF_TRAINING is stood at (and keeps its BUILDING, the dummy's stat and cap), and
+    /// an interior piece of function MINE, RESEARCH, REFINERY or CRAFTING is a <see cref="HomeSpotKind.Workstation"/>; null for any other function.
     /// </summary>
     internal static HomeSpot? FurnitureOf(GameDatabase db, GameRecord building, GameRecord function, Vector3 at, float yaw, bool inside = false)
     {
@@ -273,6 +274,7 @@ sealed class TownBuildingContents
                 : function.GetReferences("animation")
                     .Select(r => db.Find(r.TargetStringId)?.BaseName)
                     .FirstOrDefault(n => n is not null),
+            SitTool = k is HomeSpotKind.Training or HomeSpotKind.Workstation ? null : MachineData.ToolOf(function),
             HungerRate = function.GetFloat("hunger rate", 1),
         };
     }

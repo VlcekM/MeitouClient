@@ -389,6 +389,14 @@ public sealed record MachineData
     }
 
     /// <summary>
+    /// The one way to read the ITEM (string id) a BUILDING_FUNCTIONALITY's user holds in the <c>hands</c> point: its first <c>special tool</c>, which
+    /// <c>Task_OperateMachine</c>'s set-up attaches for every use of the piece, seats included (docs/game/buildings-production.md "Held tool"); null
+    /// for none. Never read the <c>special tool</c> references directly.
+    /// </summary>
+    public static string? ToolOf(GameRecord? function) =>
+        function?.GetReferences("special tool") is [var tool, ..] ? tool.TargetStringId : null;
+
+    /// <summary>
     /// What <paramref name="building"/> does: its first <c>functionality</c>, recipe, farm, crew, rate and storage; null when it has no functionality
     /// and no inventory.
     /// </summary>
@@ -438,7 +446,7 @@ public sealed record MachineData
             Resource = function?.GetInt("world resource mining") ?? 0,
             TechLevel = function?.GetInt("tech level") ?? 0,
             Animation = function?.GetReferences("animation") is [var anim, ..] && db.Find(anim.TargetStringId) is { } clip ? clip.BaseName : "stonemine",
-            Tool = function?.GetReferences("special tool") is [var tool, ..] ? tool.TargetStringId : null,
+            Tool = ToolOf(function),
             HungerRate = function?.GetFloat("hunger rate", 1) ?? 1,
             Label = function?.GetString("string") ?? "",
             Inputs = inputs,
