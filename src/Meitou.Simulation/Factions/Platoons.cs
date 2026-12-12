@@ -88,7 +88,23 @@ public sealed class Platoon
     /// <summary>
     /// Where it is in its life: a stand-in, being made, or loaded (<see cref="PlatoonState"/>).
     /// </summary>
-    public PlatoonState State { get; set; }
+    public PlatoonState State
+    {
+        get => _state;
+        set
+        {
+            if (value != _state && (value == PlatoonState.Loaded || _state == PlatoonState.Loaded)) Registry?.NoteLoadChange();
+            _state = value;
+        }
+    }
+    /// <summary>
+    /// <see cref="State"/>'s value.
+    /// </summary>
+    PlatoonState _state;
+    /// <summary>
+    /// The registry it was added to, told when the platoon loads or unloads; null before.
+    /// </summary>
+    internal PlatoonRegistry? Registry { get; set; }
     /// <summary>
     /// The squad object while loaded (-1 otherwise).
     /// </summary>
@@ -461,6 +477,8 @@ public sealed class PlatoonRegistry
     public void Add(Platoon p)
     {
         _platoons[p.Id] = p;
+        p.Registry = this;
+        NoteLoadChange();
         if (Noting) Note(p, PlatoonEvent.Added);
     }
 
@@ -509,6 +527,26 @@ public sealed class PlatoonRegistry
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether any platoon loaded, unloaded or was added since <see cref="TakeLoadChanges"/> last asked.
+    /// </summary>
+    volatile bool _loadChanges = true;
+
+    /// <summary>
+    /// Notes that a platoon loaded, unloaded or was added, so <see cref="PlatoonObservers"/> looks which.
+    /// </summary>
+    internal void NoteLoadChange() => _loadChanges = true;
+
+    /// <summary>
+    /// Whether a platoon may have loaded or unloaded since the last call.
+    /// </summary>
+    internal bool TakeLoadChanges()
+    {
+        bool changed = _loadChanges;
+        _loadChanges = false;
+        return changed;
     }
 
     /// <summary>

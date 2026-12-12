@@ -39,8 +39,8 @@ static class StageClock
     public const int Host = 24, Blood = 25;
 
     /// <summary>
-    /// 26 is the game's simulation ticks: on the render thread, before the frame's clock starts (<see cref="FrameProfiler.Outside(double)"/>); the
-    /// viewer has none.
+    /// 26 is the game's simulation ticks: on the render thread, before the frame's clock starts (<see cref="FrameProfiler.Outside(double)"/>), and
+    /// the wait for the ticks run ahead while the world was drawn; the viewer has none.
     /// </summary>
     public const int Sim = 26;
 

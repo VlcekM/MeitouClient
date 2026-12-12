@@ -53,10 +53,12 @@ sealed class PlatoonObservers : IHookHolder
 
     /// <summary>
     /// Adds a <see cref="PlatoonEvent.Loaded"/> or <see cref="PlatoonEvent.Unloaded"/> change for each platoon whose characters came into or left
-    /// the world since it was last told, marking it told.
+    /// the world since it was last told, marking it told. Walks the platoons only on a tick where one may have.
     /// </summary>
     void AddLoadChanges(World world)
     {
+        if (!world.Platoons.TakeLoadChanges()) return;
+
         foreach (var p in world.Platoons.All)
         {
             bool loaded = p.State == PlatoonState.Loaded;

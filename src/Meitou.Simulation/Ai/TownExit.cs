@@ -43,6 +43,11 @@ public static class TownExit
     [ThreadStatic] static Dictionary<string, GameRecord?>? s_gates;
 
     /// <summary>
+    /// Whether each player building record asked about is a gate (<see cref="IsPlayerGate"/>), kept with <see cref="s_gates"/>.
+    /// </summary>
+    [ThreadStatic] static Dictionary<string, bool>? s_playerGates;
+
+    /// <summary>
     /// The database <see cref="s_gates"/> holds records of.
     /// </summary>
     [ThreadStatic] static GameDatabase? s_gatesOf;
@@ -255,17 +260,15 @@ public static class TownExit
     {
         BuildSite? best = null;
         float bestD = float.MaxValue;
-        var cache = GatesCache(data.Db);
         var sites = world.Buildings.All;
         for (int i = 0; i < sites.Count; i++)
         {
             var site = sites[i];
             if (site.Town != playerTown || site.Destroyed) continue;
-            if (data.Db.Find(site.Record) is not { } r || !r.GetBool("is gateway")) continue;
-            if (!TownBuildings.IsGate(data.Db, r, cache)) continue;
 
+            // Cheapest first: this runs for every character outside the towns, every tick, over every player building.
             float d = Vector3.DistanceSquared(site.Position, at);
-            if (d < bestD) (best, bestD) = (site, d);
+            if (d < bestD && IsPlayerGate(data.Db, site.Record)) (best, bestD) = (site, d);
         }
 
         if (best is null) return false;
@@ -274,6 +277,18 @@ public static class TownExit
             ? GateWaypoint(sides)
             : best.Position;
         return Vector3.DistanceSquared(point, at) < GateStatusReach * GateStatusReach;
+    }
+
+    /// <summary>
+    /// Whether the player building record <paramref name="record"/> is a gateway with a gate, as this thread worked it out the first time.
+    /// </summary>
+    static bool IsPlayerGate(GameDatabase db, string record)
+    {
+        var cache = GatesCache(db);
+        if (s_playerGates!.TryGetValue(record, out bool gate)) return gate;
+
+        gate = db.Find(record) is { } r && r.GetBool("is gateway") && TownBuildings.IsGate(db, r, cache);
+        return s_playerGates[record] = gate;
     }
 
     /// <summary>
@@ -292,7 +307,7 @@ public static class TownExit
     /// </summary>
     static Dictionary<string, GameRecord?> GatesCache(GameDatabase db)
     {
-        if (s_gates is null || !ReferenceEquals(s_gatesOf, db)) (s_gates, s_gatesOf) = (new(StringComparer.Ordinal), db);
+        if (s_gates is null || !ReferenceEquals(s_gatesOf, db)) (s_gates, s_playerGates, s_gatesOf) = (new(StringComparer.Ordinal), new(StringComparer.Ordinal), db);
 
         return s_gates;
     }

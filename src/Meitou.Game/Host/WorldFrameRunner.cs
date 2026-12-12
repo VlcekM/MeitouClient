@@ -163,10 +163,20 @@ sealed class WorldFrameRunner(GameHost host)
         }
         finally
         {
-            host.Session.EndTickAhead();
+            JoinTickAhead();
         }
 
         if (TickAhead) host.News.NoteAheadTick();
+    }
+
+    /// <summary>
+    /// Waits for the ticks run ahead, counting the wait as the simulation's time: left to the next lap it would show as the interface's.
+    /// </summary>
+    internal void JoinTickAhead()
+    {
+        StageClock.Lap(StageClock.Ui, "world end", gpuTimestamp: false);
+        host.Session.EndTickAhead();
+        StageClock.Lap(StageClock.Sim, "tick wait", gpuTimestamp: false);
     }
 
     #endregion
