@@ -389,7 +389,14 @@ public sealed record DebugSpawnSquad(string Record, Vector2 At, string? Faction,
 /// makes a level building (<see cref="TownBuildingBuilder"/>), joins the building list of the town with placement id <see cref="Town"/> and is
 /// registered as a loaded one (<see cref="TownEdits.Place"/>).
 /// </summary>
-public sealed record DebugPlaceBuilding(string Town, TownBuilding Building) : DebugCommand;
+public sealed record DebugPlaceBuilding(string Town, TownBuilding Building) : DebugCommand
+{
+    /// <summary>
+    /// The key the building had before the level editor moved it (null: a new building): that one is taken out, its containers' contents go into
+    /// the moved building's containers and the goods lying in its item slots go (the slots fill afresh).
+    /// </summary>
+    public string? MovedFrom { get; init; }
+}
 
 /// <summary>
 /// A weapon's maker (WEAPON_MANUFACTURER) and model (MATERIAL_SPECS_WEAPON) by record id or name, and its level; unset parts keep the item's.
@@ -814,7 +821,7 @@ static class DebugCheats
         switch (command)
         {
             case DebugPlaceBuilding place when data is not null:
-                TownEdits.Place(world, data, place.Town, place.Building);
+                TownEdits.Place(world, data, place.Town, place.Building, place.MovedFrom);
                 break;
             case DebugClearBuilding clear when data is not null:
                 TownEdits.Clear(world, data, clear.Key, clear.TakeSlotItems);

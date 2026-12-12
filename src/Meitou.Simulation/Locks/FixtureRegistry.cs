@@ -566,6 +566,35 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// The items in the containers of <paramref name="building"/>, by each container's id after the building's key: what a building the level editor
+    /// moves takes along (<see cref="RestoreContents"/>).
+    /// </summary>
+    internal Dictionary<string, List<Items.ItemInstance>> ContentsOf(string building) =>
+        OfBuilding(building)
+            .Where(f => f.Contents is { Items.Count: > 0 })
+            .ToDictionary(f => InBuilding(f, building), f => f.Contents!.Items.ToList(), StringComparer.Ordinal);
+
+    /// <summary>
+    /// Puts <paramref name="contents"/> (<see cref="ContentsOf"/>) into the containers of <paramref name="building"/> of the same id after the key, in
+    /// place of what they were made with.
+    /// </summary>
+    internal void RestoreContents(string building, Dictionary<string, List<Items.ItemInstance>> contents)
+    {
+        foreach (var f in OfBuilding(building))
+        {
+            if (f.Contents is not { } box || !contents.TryGetValue(InBuilding(f, building), out var items)) continue;
+
+            box.Items.Clear();
+            box.Items.AddRange(items);
+        }
+    }
+
+    /// <summary>
+    /// A fixture's id after its building's key (the whole id when it does not start with it): the same container of a building under another key.
+    /// </summary>
+    static string InBuilding(Fixture f, string building) => f.Id.StartsWith(building, StringComparison.Ordinal) ? f.Id[building.Length..] : f.Id;
+
+    /// <summary>
     /// A building taken out of a town's list (<see cref="TownEdits.Clear"/>): its fixtures, property, public flag, room and lamps go; whoever lies in
     /// its beds or sits in its cages is let out first (a cage's lock opened for it).
     /// </summary>

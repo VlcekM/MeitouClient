@@ -224,16 +224,26 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
 
     /// <summary>
     /// The lights and the town simulation of a building at its new transform: its lamps and effects made again there, and the building taken out of
-    /// its town and put back (sleepers leave its beds, caged ones are let out, the goods lying in its item slots go and the slots fill afresh; the user's
-    /// choice over moving its fixtures in place).
+    /// its town and put back (sleepers leave its beds, caged ones are let out, its containers keep their contents, the goods lying in its item slots
+    /// go and the slots fill afresh; the user's choice over moving its fixtures in place).
     /// </summary>
     void Relocated(WorldObjects objects, BuildingPlacement now)
     {
         // The world's effects of a level building are named by its key (and its layout objects'), the editor's by its instance id.
         host.ActiveEffects?.RemovePlacementEffects(now.Key);
         editor.LightPlaced(objects, now);
-        host.Session.Enqueue(new DebugClearBuilding(now.Key) { Tick = host.Session.CommandTick, TakeSlotItems = true });
-        editor.TownPlaced(editor.MakeTownBuilder(objects), now);
+        TownMoved(objects, now, now.Key);
+    }
+
+    /// <summary>
+    /// The town simulation of a moved building: the building of <paramref name="movedFrom"/> replaced by <paramref name="now"/>, its containers'
+    /// contents carried over; only taken out when no town takes it now.
+    /// </summary>
+    void TownMoved(WorldObjects objects, BuildingPlacement now, string movedFrom)
+    {
+        if (editor.TownPlaced(editor.MakeTownBuilder(objects), now, movedFrom)) return;
+
+        host.Session.Enqueue(new DebugClearBuilding(movedFrom) { Tick = host.Session.CommandTick, TakeSlotItems = true });
     }
 
     /// <summary>
@@ -243,12 +253,13 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     string MoveAcrossZones(WorldObjects objects, BuildingPlacement before, Vector3 world, Quaternion rotation)
     {
         var (interior, exterior) = Layouts(objects.Levels, before);
-        editor.LevelClear(before.Key);
+        editor.LevelClear(before.Key, town: false);
 
         var placement = editor.LevelEdits.Add(before.BuildingId, world, rotation, host.ActiveGround(world.X, world.Z), objects.Levels,
             interior, exterior);
         int pathMode = host.BuildingSync.BuildData().TryGetValue(placement.BuildingId, out var data) ? data.PathMode : 2;
-        editor.ApplyPlaced(objects, placement, pathMode, editor.MakeTownBuilder(objects));
+        editor.ApplyPlaced(objects, placement, pathMode, townBuilder: null);
+        TownMoved(objects, placement, before.Key);
 
         string name = host.Scene.Database?.Find(before.BuildingId)?.Name ?? before.BuildingId;
         host.Player.Notice($"Moved building {name} [{before.InstanceId}] to a zone {placement.Zone}");

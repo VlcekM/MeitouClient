@@ -70,7 +70,7 @@ sealed class LevelEditorHost(GameHost host)
             LevelEditsFollowWorld();
             return LevelEdits.Added;
         },
-        Clear = LevelClear,
+        Clear = key => LevelClear(key),
         ClearPlayerBuilding = LevelClearPlayerBuilding,
         IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
         Save = LevelSave,
@@ -328,12 +328,15 @@ sealed class LevelEditorHost(GameHost host)
     /// <summary>
     /// The simulation side of a placed building: made a <see cref="TownBuilding"/> as the boot pass makes every level building and handed to the
     /// simulation, which adds it to its town's list and registers its doors, beds, fixtures, item slots and sight like a loaded one's. A building no
-    /// town takes is in no list, as a loaded one outside every town is not.
+    /// town takes is in no list, as a loaded one outside every town is not. A building the editor moved names its key before (<paramref
+    /// name="movedFrom"/>): the simulation replaces that one with it, its containers keeping their contents. Returns whether a town took it.
     /// </summary>
-    internal void TownPlaced(TownBuildingBuilder? builder, BuildingPlacement placement)
+    internal bool TownPlaced(TownBuildingBuilder? builder, BuildingPlacement placement, string? movedFrom = null)
     {
-        if (builder?.Build(placement) is not var (town, building)) return;
-        host.Session.Enqueue(new DebugPlaceBuilding(town, building) { Tick = host.Session.CommandTick });
+        if (builder?.Build(placement) is not var (town, building)) return false;
+
+        host.Session.Enqueue(new DebugPlaceBuilding(town, building) { Tick = host.Session.CommandTick, MovedFrom = movedFrom });
+        return true;
     }
 
     /// <summary>
@@ -351,9 +354,10 @@ sealed class LevelEditorHost(GameHost host)
     }
 
     /// <summary>
-    /// Clears the building of a key (one placed here or of the level data) from the edits, its town and the world; false when there is none.
+    /// Clears the building of a key (one placed here or of the level data) from the edits, its town (unless <paramref name="town"/> is false: a move
+    /// takes it out there itself) and the world; false when there is none.
     /// </summary>
-    internal bool LevelClear(string key)
+    internal bool LevelClear(string key, bool town = true)
     {
         if (host.Scene.Objects is not { } objects) return false;
         LevelEditsFollowWorld();
@@ -366,8 +370,7 @@ sealed class LevelEditorHost(GameHost host)
         if (Moves.TakeBack(objects, key) is { } before) placement = before;
         var result = LevelEdits.Clear(placement);
         // Out of its town's list and registries.
-        if (result is not null)
-            host.Session.Enqueue(new DebugClearBuilding(placement.Key) { Tick = host.Session.CommandTick });
+        if (town && result is not null) host.Session.Enqueue(new DebugClearBuilding(placement.Key) { Tick = host.Session.CommandTick });
         switch (result)
         {
             case true:

@@ -129,10 +129,11 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
   (`LevelEdits.MovedFile`; SAVE MOD and the game save write it so, without a state record), stood at its new height (`WorldLevelData.StandAt`). Its stored
   height counts from the ground at the new place when it stood on the ground (within 20 of it), else from the same reference (a parent). The renderer
   draws it from a runtime placement of its key, the navmesh builds the old and new zones again, its lamps and effects are made again there, and the
-  town simulation takes it out and puts it back (`DebugClearBuilding` with `TakeSlotItems`, then `DebugPlaceBuilding`: sleepers leave its beds, caged
-  ones are let out, its containers are made again empty (**Observed**: the Bar of The Hub, 14 containers), the goods lying in its item slots go and the slots fill afresh, as in a house furnished anew).
+  town simulation replaces it with itself (`DebugPlaceBuilding` naming its key before in `MovedFrom`; `DebugClearBuilding` with `TakeSlotItems` when no
+  town takes it now): sleepers leave its beds, caged ones are let out, each container keeps its contents (matched by its id after the building's key,
+  `FixtureRegistry.ContentsOf` / `RestoreContents`), the goods lying in its item slots go and the slots fill afresh.
 - **Into another zone**: cleared in the old zone and placed in the new one as a session building (new id, the same record and layouts), with the
-  original's message.
+  original's message; its town simulation is replaced the same way, so its containers keep their contents under the new key.
 - **REVERT** stands the building where the last layer before the editor's mod had it: a session move is forgotten; a move the saved mod holds becomes
   an entry at the earlier transform (the mod keeps an entry for it).
 - State lines: NEW for a session building, CHANGED for one moved in the session, else from the layers (`WorldLevelData.LayerEntries`) against
@@ -145,4 +146,5 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
   shown during the drag, state CHANGED and REVERT shown; RESET twice stood it on the ground (Y 1536.8 to 1536.3) both times; REVERT put it back with
   the state empty; a drag on the green ring turned it (yaw 137.7 to 72.5); a save and load put the move back. The Bar there (1 door, 3 beds, 14
   containers, 30 item slots) moved 42 along X: its door, beds and containers were registered at the new place, the navmesh's door areas followed,
-  its item slots held 30 items before and after.
+  its item slots held 30 items before and after, and all 14 containers held the same items after the move and after REVERT (3 Sake put into the
+  empty one included).
