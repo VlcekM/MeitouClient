@@ -320,9 +320,11 @@ and a newly shown one takes a never used cell, else the one shown longest ago, s
 finds its portraits already drawn); the conversation window's speaker and player character take 62 and 63 while a conversation is open.
 Trade rows and code mods' live portraits draw into the cells no shown character holds (`PortraitBar.SpareCells`). Cells 64-95 (rows 5 and 6 of
 the 16 x 6 atlas) show
-CHARACTER records for code mods (`UiNode.Portrait`, [native UI](native-ui.md#layout-input-and-lifetime)): `RecordPortraits` gives each record
-on the interface a cell, kept until another record needs it; `RecordPortraitLooks` rolls the record's look once on a worker (seed and camera
-serial from a hash of its string id, no faction) and lists it as a hidden instance at the eye under key bit 52, drawn as any portrait. A record
+CHARACTER and ANIMAL_CHARACTER records for code mods (`UiNode.Portrait`, [native UI](native-ui.md#layout-input-and-lifetime)) and the debug Spawn
+window: `RecordPortraits` gives each record on the interface a cell, kept until another record needs it; `RecordPortraitLooks` rolls the record's
+look once on a worker (seed from a hash of its string id, no faction; camera serial from that hash, an animal's a fixed front view, as the race's
+`portrait offset` is placed for it; **Observed** in Meitou, whose camera is the original's: at a wide yaw an animal's head lies beside the cell or
+outside it) and lists it as a hidden instance at the eye under key bit 52, drawn as any portrait. A record
 cell asked for another record whose look is not posed yet is cleared, not left showing the last one. Item icons (`CharacterRenderer.Icons.cs`) are the same: an item's mesh drawn through the item shader into a texture of its own, as a pseudo-instance that the world and shadow views skip;
 the camera, lighting and sizes are in [game/ui-screens.md](game/ui-screens.md) "Item icons".
 Harness `--crowd` exercises instance scaling; compare pose/upload/draw/shadow separately.

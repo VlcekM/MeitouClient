@@ -20,6 +20,13 @@ sealed class RecordPortraitLooks(GameHost host)
     internal const long KeyBit = 1L << 52;
 
     /// <summary>
+    /// The camera serial of an animal record's portrait (engine choice): yaw 0 (17750 mod 500 = 250) and a pitch of about 5 degrees (17750 mod 252 =
+    /// 110), the front view the race's <c>portrait offset</c> is placed for. The original's camera aims at the head bone plus that offset
+    /// (<c>FUN_14084b890</c>, docs/game/ui-screens.md "Camera"), so an animal at a wide serial's yaw shows its head beside the cell or none of it.
+    /// </summary>
+    const uint AnimalSerial = 17750;
+
+    /// <summary>
     /// A record asked for: its number (its draw key's low bits), the number that turns its portrait camera, and its look being made (null: none).
     /// </summary>
     sealed record Entry(int Number, uint Serial, Task<CharacterAppearance?> Look);
@@ -80,12 +87,14 @@ sealed class RecordPortraitLooks(GameHost host)
     {
         ulong hash = Rng.StableHash(record);
         var looks = host.Population?.Data.Appearances;
-        bool character = _database?.Find(record) is { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter };
+        var type = _database?.Find(record)?.Type;
+        bool character = type is FcsRecordType.Character or FcsRecordType.AnimalCharacter;
         if (!character) Console.Error.WriteLine($"ui        portrait: '{record}' is not a CHARACTER record");
 
         var look = character && looks is not null
             ? Task.Run(() => looks.Create(record, null, unchecked((int)hash)))
             : Task.FromResult<CharacterAppearance?>(null);
-        return new Entry(_entries.Count, unchecked((uint)(hash >> 32)), look);
+        uint serial = type == FcsRecordType.AnimalCharacter ? AnimalSerial : unchecked((uint)(hash >> 32));
+        return new Entry(_entries.Count, serial, look);
     }
 }

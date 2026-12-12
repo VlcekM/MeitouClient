@@ -442,13 +442,13 @@ sealed class DebugSpawnWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The characters <paramref name="id"/> makes, once each, at most <see cref="MaxPortraits"/>: itself for a character; a squad template's
-    /// leader, its squad and squad 2 lists and its random picks. Animals get none: a record's animal portrait is framed off its head.
+    /// The characters and animals <paramref name="id"/> makes, once each, at most <see cref="MaxPortraits"/>: itself for a character or animal; a
+    /// squad template's leader, its squad and squad 2 lists, its random picks, then its animals.
     /// </summary>
     static List<string> PortraitRecords(GameDatabase db, string id)
     {
         if (db.Find(id) is not { } record) return [];
-        if (record.Type == FcsRecordType.Character) return [id];
+        if (IsCharacter(record.Type)) return [id];
         if (!SquadFactory.IsTemplate(record)) return [];
 
         var template = SquadTemplate.From(record);
@@ -458,16 +458,23 @@ sealed class DebugSpawnWindow(PlayerInterface player)
             .. template.Squad,
             .. template.Squad2,
             .. template.ChooseFrom,
+            .. template.Animals,
+            .. template.Animals2,
         ];
         return
         [
             .. links
                 .Select(l => l.Id)
                 .Distinct(StringComparer.Ordinal)
-                .Where(r => db.Find(r) is { Type: FcsRecordType.Character })
+                .Where(r => db.Find(r) is { } found && IsCharacter(found.Type))
                 .Take(MaxPortraits),
         ];
     }
+
+    /// <summary>
+    /// Whether a record of <paramref name="type"/> has a portrait: a CHARACTER or ANIMAL_CHARACTER.
+    /// </summary>
+    static bool IsCharacter(FcsRecordType type) => type is FcsRecordType.Character or FcsRecordType.AnimalCharacter;
 
     /// <summary>
     /// The columns and the cell size (pixels) that fit <paramref name="count"/> square portraits into <paramref name="area"/> as large as they go.
