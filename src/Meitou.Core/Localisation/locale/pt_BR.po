@@ -8751,3 +8751,57 @@ msgstr "Sem limite"
 
 msgid "The player limit is a number from 0 (no limit) to {1}."
 msgstr "O limite de jogadores é um número de 0 (sem limite) a {1}."
+
+msgid "Offered peace to {1}."
+msgstr "Paz oferecida a {1}."
+
+msgid "There is no such player faction."
+msgstr "Essa facção de jogador não existe."
+
+msgid "You are already at war with {1}."
+msgstr "Você já está em guerra com {1}."
+
+msgid "You are not at war with {1}."
+msgstr "Você não está em guerra com {1}."
+
+msgid "{1} and {2} made peace."
+msgstr "{1} e {2} fizeram as pazes."
+
+msgid "{1} declared war on {2}."
+msgstr "{1} declarou guerra a {2}."
+
+msgid "{1} declined peace with {2}."
+msgstr "{1} recusou a paz com {2}."
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1} oferece a paz. Aceite ou recuse na janela da facção."
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1} retirou a oferta de paz a {2}."
+
+msgid "---War and peace---"
+msgstr "---Guerra e paz---"
+
+msgid "Confirm war"
+msgstr "Confirmar guerra"
+
+msgid "Declare war"
+msgstr "Declarar guerra"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "Declarar guerra a esta facção. A paz exige o acordo dos dois lados."
+
+msgid "At war"
+msgstr "Em guerra"
+
+msgid "Accept peace"
+msgstr "Aceitar a paz"
+
+msgid "Withdraw offer"
+msgstr "Retirar oferta"
+
+msgid "Offer peace"
+msgstr "Oferecer a paz"
+
+msgid "Allied"
+msgstr "Aliados"

@@ -860,6 +860,28 @@ public sealed partial class CombatSystem : ITickSystem, IStateHashed, ITaskOwner
     }
 
     /// <summary>
+    /// Ends the fights between the characters of human factions <paramref name="a"/> and <paramref name="b"/> (peace made, docs/simulation.md "War and
+    /// peace"): each whose target is of the other side is taken out of its fight (<see cref="Disengage(World, int)"/>).
+    /// </summary>
+    internal void EndFightsBetween(World world, int a, int b)
+    {
+        var table = world.Characters;
+        int count = Math.Min(_read.Length, table.HighWater);
+        for (int slot = 0; slot < count; slot++)
+        {
+            int target = _read[slot].TargetSlot;
+            if (target < 0 || !table.Next[slot].Alive || SideOf(world, slot) is not { } side || SideOf(world, target) is not { } other) continue;
+
+            if (side == a && other == b || side == b && other == a) Disengage(world, slot);
+        }
+    }
+
+    /// <summary>
+    /// The human faction of the character in <paramref name="slot"/>, or null.
+    /// </summary>
+    static int? SideOf(World world, int slot) => world.Players.OfCharacter(world.Characters.Cold(slot))?.Index;
+
+    /// <summary>
     /// Takes the character in <paramref name="slot"/> out of its fight: its target, technique, reaction and blow dropped in both state arrays (its
     /// engaged list ended and its remaining dead-time stored), and its fight task ended.
     /// </summary>

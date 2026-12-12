@@ -12,7 +12,7 @@ namespace Meitou.Game.Ui;
 /// UI draws its <see cref="Lines"/> itself and hands its presses to <see cref="Press"/>), shown while the session has
 /// more than one seat: the faction the viewer plays and its players, a name box and button to found a clan of the selected characters, the
 /// invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the other players to invite and Leave for a faction
-/// shared with others; and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md
+/// shared with others, war and peace with the other clans (<see cref="DiplomacySection"/>); and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md
 /// "Property transfer"). It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>,
 /// <see cref="SeatView.PropertyOffers"/>), so it works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and
 /// <see cref="PropertyCommand"/>s; the server's world decides and posts what it refuses.
@@ -60,6 +60,11 @@ sealed class ClanSection(PlayerInterface player)
     /// Where the name box was put into the overview layout (fractions of the information panel); put there again when the panel moves it.
     /// </summary>
     string? _boxPlace;
+
+    /// <summary>
+    /// The war and peace rows.
+    /// </summary>
+    readonly DiplomacySection _diplomacy = new(player);
 
     #endregion
 
@@ -117,6 +122,7 @@ sealed class ClanSection(PlayerInterface player)
         AddLeave(lines, snapshot);
         AddInvitations(lines, snapshot);
         AddInvitable(lines, snapshot);
+        _diplomacy.Add(lines, snapshot, ActionPrefix, BoxLabel);
 
         return lines;
     }
@@ -319,6 +325,9 @@ sealed class ClanSection(PlayerInterface player)
                 break;
             case "property-cancel" when number >= 0:
                 player.Say(new PropertyCancelCommand(number) { Tick = tick });
+                break;
+            default:
+                _diplomacy.Press(parts[0], number, tick);
                 break;
         }
 

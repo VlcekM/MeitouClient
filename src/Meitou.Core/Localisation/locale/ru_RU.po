@@ -8330,3 +8330,57 @@ msgstr "Без ограничений"
 
 msgid "The player limit is a number from 0 (no limit) to {1}."
 msgstr "Лимит игроков — число от 0 (без ограничений) до {1}."
+
+msgid "Offered peace to {1}."
+msgstr "Мир предложен: {1}."
+
+msgid "There is no such player faction."
+msgstr "Такой фракции игроков нет."
+
+msgid "You are already at war with {1}."
+msgstr "Вы уже воюете с {1}."
+
+msgid "You are not at war with {1}."
+msgstr "Вы не воюете с {1}."
+
+msgid "{1} and {2} made peace."
+msgstr "{1} и {2} заключили мир."
+
+msgid "{1} declared war on {2}."
+msgstr "{1} объявляет войну: {2}."
+
+msgid "{1} declined peace with {2}."
+msgstr "{1} отклоняет мир с {2}."
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1} предлагает мир. Примите или отклоните в окне фракции."
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1} отзывает предложение мира для {2}."
+
+msgid "---War and peace---"
+msgstr "---Война и мир---"
+
+msgid "Confirm war"
+msgstr "Подтвердить войну"
+
+msgid "Declare war"
+msgstr "Объявить войну"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "Объявить войну этой фракции. Для мира нужно согласие обеих сторон."
+
+msgid "At war"
+msgstr "В состоянии войны"
+
+msgid "Accept peace"
+msgstr "Принять мир"
+
+msgid "Withdraw offer"
+msgstr "Отозвать предложение"
+
+msgid "Offer peace"
+msgstr "Предложить мир"
+
+msgid "Allied"
+msgstr "Союзники"

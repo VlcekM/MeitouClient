@@ -1208,6 +1208,18 @@ each other faction's by ordinal only once it changed. Still for seat 0 only: the
 dialogue window commands are refused), the UI's messages and the snapshot (`WorldPublish`). **Verified** by `SeatStateTests` and `FactionStateTests`
 (research commands, squad memory and messages stay with their faction).
 
+#### War and peace
+
+**Engine** (not in the original). Human factions set their own treaty (`Diplomacy`, `PeaceOffers` in `Factions/`; keys in docs/replication.md
+"Commands"); the host's `TreatyCommand` still sets any. A seat declares war for its faction on another started human faction alone (`DeclareWarCommand`,
+any treaty before, allied too): their treaty becomes war at once and the peace offers between them close. Peace takes both: a seat of a faction at war
+offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offering it back, or declines (`DeclinePeaceCommand`); the offering side may
+withdraw (`WithdrawPeaceCommand`). One offer per direction, lapsing after 300 game seconds, closed when the two are no longer at war; runtime only, not
+saved or hashed. Peace makes them neutral (`FactionRelations.SetTreaty`) and takes out of its fight every character of either whose target is of the
+other (`CombatSystem.EndFightsBetween`); what the characters remember of the fight stays. Every outcome is posted to both factions. The treaty itself is
+saved with the clans ([save](formats/save.md#clans)). UI, both styles: the clan section's "War and peace" rows (`DiplomacySection`): each other human
+faction with its treaty and Declare war (pressed twice), Offer peace, Withdraw offer, or Accept peace and Decline.
+
 #### Property transfer
 
 **Engine** (not in the original). A human faction gives a property to another (`PropertyTransfers`, `PropertyScope`, `PropertyOffers` in `Construction/`;

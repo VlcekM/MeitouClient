@@ -472,6 +472,11 @@ public sealed class PlayerRoster
     public Construction.PropertyOffers Offers { get; } = new();
 
     /// <summary>
+    /// The peace offers between human factions at war (docs/simulation.md "War and peace"): runtime only, not saved.
+    /// </summary>
+    public Factions.PeaceOffers Peace { get; } = new();
+
+    /// <summary>
     /// Seats <paramref name="seat"/> on <paramref name="faction"/>, which it did not play (a clan it founded, or the one it accepted): its
     /// <see cref="PlayerSeat.Rehome"/>, its player's binding follows, and the invitations it gave lapse (they named its old faction). The faction it
     /// left keeps its characters and sleeps when no present seat plays it (<see cref="PresentSeatsOf"/>).

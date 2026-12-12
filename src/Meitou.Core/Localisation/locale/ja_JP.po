@@ -8324,3 +8324,57 @@ msgstr "制限なし"
 
 msgid "The player limit is a number from 0 (no limit) to {1}."
 msgstr "プレイヤー数の上限は 0(制限なし)から {1} までの数です。"
+
+msgid "Offered peace to {1}."
+msgstr "{1} に和平を申し出ました。"
+
+msgid "There is no such player faction."
+msgstr "そのプレイヤー勢力は存在しません。"
+
+msgid "You are already at war with {1}."
+msgstr "すでに {1} と戦争中です。"
+
+msgid "You are not at war with {1}."
+msgstr "{1} とは戦争中ではありません。"
+
+msgid "{1} and {2} made peace."
+msgstr "{1} と {2} は和平を結びました。"
+
+msgid "{1} declared war on {2}."
+msgstr "{1} が {2} に宣戦布告しました。"
+
+msgid "{1} declined peace with {2}."
+msgstr "{1} は {2} との和平を拒否しました。"
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1} が和平を申し出ています。勢力ウィンドウで受諾か拒否を選んでください。"
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1} は {2} への和平の申し出を取り下げました。"
+
+msgid "---War and peace---"
+msgstr "---戦争と和平---"
+
+msgid "Confirm war"
+msgstr "戦争を確定"
+
+msgid "Declare war"
+msgstr "宣戦布告"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "この勢力に宣戦布告します。和平には双方の合意が必要です。"
+
+msgid "At war"
+msgstr "戦争中"
+
+msgid "Accept peace"
+msgstr "和平を受諾"
+
+msgid "Withdraw offer"
+msgstr "申し出を取り下げる"
+
+msgid "Offer peace"
+msgstr "和平を申し出る"
+
+msgid "Allied"
+msgstr "同盟"

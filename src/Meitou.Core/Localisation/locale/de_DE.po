@@ -8327,3 +8327,57 @@ msgstr "Kein Limit"
 
 msgid "The player limit is a number from 0 (no limit) to {1}."
 msgstr "Das Spielerlimit ist eine Zahl von 0 (kein Limit) bis {1}."
+
+msgid "Offered peace to {1}."
+msgstr "Frieden an {1} angeboten."
+
+msgid "There is no such player faction."
+msgstr "Diese Spielerfraktion gibt es nicht."
+
+msgid "You are already at war with {1}."
+msgstr "Ihr befindet euch bereits im Krieg mit {1}."
+
+msgid "You are not at war with {1}."
+msgstr "Ihr befindet euch nicht im Krieg mit {1}."
+
+msgid "{1} and {2} made peace."
+msgstr "{1} und {2} haben Frieden geschlossen."
+
+msgid "{1} declared war on {2}."
+msgstr "{1} hat {2} den Krieg erklärt."
+
+msgid "{1} declined peace with {2}."
+msgstr "{1} hat den Frieden mit {2} abgelehnt."
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1} bietet Frieden an. Nimm im Fraktionsfenster an oder lehne ab."
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1} hat das Friedensangebot an {2} zurückgezogen."
+
+msgid "---War and peace---"
+msgstr "---Krieg und Frieden---"
+
+msgid "Confirm war"
+msgstr "Krieg bestätigen"
+
+msgid "Declare war"
+msgstr "Krieg erklären"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "Dieser Fraktion den Krieg erklären. Frieden braucht die Zustimmung beider Seiten."
+
+msgid "At war"
+msgstr "Im Krieg"
+
+msgid "Accept peace"
+msgstr "Frieden annehmen"
+
+msgid "Withdraw offer"
+msgstr "Angebot zurückziehen"
+
+msgid "Offer peace"
+msgstr "Frieden anbieten"
+
+msgid "Allied"
+msgstr "Verbündet"

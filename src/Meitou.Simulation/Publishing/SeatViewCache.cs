@@ -27,6 +27,7 @@ internal sealed class SeatViewCache(World world)
         // The invitations are a list, so a made-again list equal to the kept one is the kept one for the record's comparison.
         if (kept.Invites.SequenceEqual(fresh.Invites)) fresh = fresh with { Invites = kept.Invites };
         if (kept.PropertyOffers.SequenceEqual(fresh.PropertyOffers)) fresh = fresh with { PropertyOffers = kept.PropertyOffers };
+        if (kept.PeaceOffers.SequenceEqual(fresh.PeaceOffers)) fresh = fresh with { PeaceOffers = kept.PeaceOffers };
 
         return kept == fresh ? kept : _views[seat.Id] = fresh;
     }

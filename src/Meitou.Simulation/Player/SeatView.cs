@@ -50,6 +50,12 @@ public sealed record SeatView
     public IReadOnlyList<Construction.PropertyOffer> PropertyOffers { get; init; } = [];
 
     /// <summary>
+    /// The pending peace offers the seat's faction made or was made (<see cref="Factions.PeaceOffers.Involving"/>), oldest first; made again only
+    /// when they change.
+    /// </summary>
+    public IReadOnlyList<Factions.PeaceOffer> PeaceOffers { get; init; } = [];
+
+    /// <summary>
     /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
     /// </summary>
     public bool Exists { get; init; }
@@ -130,6 +136,7 @@ public sealed record SeatView
             Mode = roster.Mode,
             Invites = roster.Invites.Involving(seat.Id),
             PropertyOffers = roster.Offers.Involving(faction.Index),
+            PeaceOffers = roster.Peace.Involving(faction.Index),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,

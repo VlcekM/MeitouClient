@@ -8324,3 +8324,57 @@ msgstr "제한 없음"
 
 msgid "The player limit is a number from 0 (no limit) to {1}."
 msgstr "플레이어 수 제한은 0(제한 없음)부터 {1}까지의 숫자입니다."
+
+msgid "Offered peace to {1}."
+msgstr "{1}에 평화를 제안했습니다."
+
+msgid "There is no such player faction."
+msgstr "그런 플레이어 세력은 없습니다."
+
+msgid "You are already at war with {1}."
+msgstr "이미 {1}와(과) 전쟁 중입니다."
+
+msgid "You are not at war with {1}."
+msgstr "{1}와(과) 전쟁 중이 아닙니다."
+
+msgid "{1} and {2} made peace."
+msgstr "{1}와(과) {2}가 평화를 맺었습니다."
+
+msgid "{1} declared war on {2}."
+msgstr "{1}이(가) {2}에 전쟁을 선포했습니다."
+
+msgid "{1} declined peace with {2}."
+msgstr "{1}이(가) {2}와(과)의 평화를 거절했습니다."
+
+msgid "{1} offers peace. Accept or decline in the faction window."
+msgstr "{1}이(가) 평화를 제안합니다. 세력 창에서 수락하거나 거절하세요."
+
+msgid "{1} withdrew its peace offer to {2}."
+msgstr "{1}이(가) {2}에 대한 평화 제안을 철회했습니다."
+
+msgid "---War and peace---"
+msgstr "---전쟁과 평화---"
+
+msgid "Confirm war"
+msgstr "전쟁 확인"
+
+msgid "Declare war"
+msgstr "전쟁 선포"
+
+msgid "Declare war on this faction. Peace needs both sides to agree."
+msgstr "이 세력에 전쟁을 선포합니다. 평화는 양측의 동의가 필요합니다."
+
+msgid "At war"
+msgstr "전쟁 중"
+
+msgid "Accept peace"
+msgstr "평화 수락"
+
+msgid "Withdraw offer"
+msgstr "제안 철회"
+
+msgid "Offer peace"
+msgstr "평화 제안"
+
+msgid "Allied"
+msgstr "동맹"

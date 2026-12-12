@@ -329,6 +329,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 r => (byte)SquadTemplate.ForceSpeedOf(r));
         ClanMembership.Step(world);
         Construction.PropertyTransfers.Step(world);
+        Diplomacy.Step(world, _data);
         foreach (var c in commands)
         {
             if (c is FocusCommand f) NoteFocus(world, f);
@@ -337,6 +338,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
+            else if (c is DiplomacyCommand diplomacy) Diplomacy.Apply(world, _data, diplomacy);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
 
