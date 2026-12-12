@@ -43,7 +43,7 @@ public sealed record LoadoutWeapon(GameRecord Weapon)
     public GameRecord? Model { get; init; }
 
     /// <summary>
-    /// The model's level (manufacturer <c>weapon models</c> val0).
+    /// The item's level: a weapon's model's (manufacturer <c>weapon models</c> val0), a crossbow's the quality of its rolled grade.
     /// </summary>
     public int Level { get; init; }
 

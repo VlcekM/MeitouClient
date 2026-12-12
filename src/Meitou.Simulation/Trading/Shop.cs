@@ -521,11 +521,15 @@ public static class ShopFiller
         Spread([(g, 100), (g - 2, g > 1 ? 22 : 0), (g - 1, g > 0 ? 44 : 0), (g + 1, g < 5 ? 44 : 0), (g + 2, g < 4 ? 22 : 0)], g, ref rng);
 
     /// <summary>
-    /// A shop crossbow's grade around the template's <c>crossbow levels</c> g (<c>FUN_140955210</c>, <b>Verified</b>): g weighs 100; unless g is 5, g
-    /// - 2 20 when g > 1, g - 1 33 when g > 0, g + 1 33 when g &lt; 5, g + 2 5 when g &lt; 4. Rolled as <see cref="LimbGrade"/>.
+    /// A shop crossbow's grade around the template's <c>crossbow levels</c> g (<see cref="SquadTemplate.CrossbowGradeWeights"/>); a single grade
+    /// (g 5) is taken with no draw, else rolled as <see cref="LimbGrade"/>.
     /// </summary>
-    public static int CrossbowGrade(int g, ref RandomStream rng) => g == 5 ? g :
-        Spread([(g, 100), (g - 2, g > 1 ? 20 : 0), (g - 1, g > 0 ? 33 : 0), (g + 1, g < 5 ? 33 : 0), (g + 2, g < 4 ? 5 : 0)], g, ref rng);
+    public static int CrossbowGrade(int g, ref RandomStream rng)
+    {
+        Span<(int Grade, int Weight)> w = stackalloc (int, int)[5];
+        int n = SquadTemplate.CrossbowGradeWeights(g, w);
+        return n == 1 ? g : Spread(w[..n], g, ref rng);
+    }
 
     /// <summary>
     /// The grade of <paramref name="w"/> an int draw in [0, total) falls on against the running sums; <paramref name="g"/> when none.
