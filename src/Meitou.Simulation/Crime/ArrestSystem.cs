@@ -435,7 +435,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
             if (table.Next[s].Alive && table.Cold(s) is { } c)
-                c.StatusTown = AiSystem.StatusTownAt(data, world, table.Next[s].Position, c.StatusTown);
+                c.StatusTown = AiSystem.StatusTownNow(data, world, s, c);
     }
 
     /// <summary>
@@ -1021,7 +1021,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         var table = world.Characters;
         if (Towns is not { } towns || table.Cold(slot)!.Carrying == order.Target) return true;
 
-        return table.TryResolveNext(order.Target, out int t) && !StatusTownNow(towns, world, t).IsNone;
+        return table.TryResolveNext(order.Target, out int t) && !AiSystem.StatusTownNow(towns, world, t, table.Cold(t)!).IsNone;
     }
 
     /// <summary>
@@ -1177,19 +1177,13 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     }
 
     /// <summary>
-    /// The character's status town as its next update would write it (<see cref="AiSystem.StatusTownAt"/>): the kept one is a spotting pass old.
-    /// </summary>
-    static CampaignTown StatusTownNow(PopulationData towns, World world, int slot) =>
-        AiSystem.StatusTownAt(towns, world, world.Characters.Next[slot].Position, world.Characters.Cold(slot)!.StatusTown);
-
-    /// <summary>
     /// State 95 isAtHomeTown (<c>FUN_140997fe0</c>, <b>Verified</b>): the character's status town is set and is its faction's or houses a squad of
     /// its faction (Town vfunc <c>0x2c0</c> <c>FUN_140952060</c>: the town's own faction, else its set of factions <c>+0xe8</c>, which the housing
     /// <c>FUN_14057f820</c> fills with each housed squad's faction). A player town is nobody else's home; a nest is its own faction's.
     /// </summary>
     static bool AtHomeTown(PopulationData towns, World world, int slot, CharacterCold c)
     {
-        var town = StatusTownNow(towns, world, slot);
+        var town = AiSystem.StatusTownNow(towns, world, slot, c);
         if (town.Nest > 0) return town.Owner(world, towns) == c.Faction;
 
         int site = town.Site;

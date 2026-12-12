@@ -334,7 +334,7 @@ internal sealed class CaptiveGoals(CaptiveSystem captives, PopulationData data)
     /// The placed town the character stands in (its status town, <see cref="AiSystem.StatusTownAt"/>); -1 when none or not a placed town.
     /// </summary>
     int StatusSite(World world, int s, CharacterCold cold) =>
-        AiSystem.StatusTownAt(data, world, world.Characters.Next[s].Position, cold.StatusTown).Site;
+        AiSystem.StatusTownNow(data, world, s, cold).Site;
 
     /// <summary>
     /// The chooser's desire of <see cref="DutyAsk.Row"/>: the goal's own from its pick (its finder's factor is the chooser's), with the gates on the

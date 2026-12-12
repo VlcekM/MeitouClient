@@ -545,7 +545,7 @@ public sealed partial class ProductionSystem
     {
         if (data is not { } towns) return true;
 
-        var town = Ai.AiSystem.StatusTownAt(towns, world, world.Characters.Next[slot].Position, cold.StatusTown);
+        var town = Ai.AiSystem.StatusTownNow(towns, world, slot, cold);
         if (town.IsNone) return false;
         if (world.Players.SideOwns(cold, town.Owner(world, towns))) return true;
 

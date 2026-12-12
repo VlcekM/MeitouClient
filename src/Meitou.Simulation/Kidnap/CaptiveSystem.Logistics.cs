@@ -365,8 +365,7 @@ public sealed partial class CaptiveSystem
     /// </summary>
     internal CharacterId? ReceiverHere(World world, int w, CharacterCold cold, out int site)
     {
-        var at = world.Characters.Next[w].Position;
-        var town = AiSystem.StatusTownAt(data, world, at, cold.StatusTown);
+        var town = AiSystem.StatusTownNow(data, world, w, cold);
         var pens = Pens(world, w, cold, town);
         site = -1;
         if (pens.Count == 0) return null;

@@ -902,7 +902,7 @@ public sealed partial class ProductionSystem
     {
         var table = world.Characters;
         var at = table.Next[slot].Position;
-        if (CurrentPlayerTown(world, at, cold, cold) is not { } town) return null;
+        if (CurrentPlayerTown(world, slot, cold, cold) is not { } town) return null;
         var walls = world.SystemOf<Kidnap.TownDutySystem>();
         CharacterId? best = null;
         float bestD = float.MaxValue;
@@ -911,7 +911,7 @@ public sealed partial class ProductionSystem
             if (s == slot || !table.Next[s].Alive || table.Cold(s) is not { Medical: { Unconscious: true, Dead: false } } body) continue;
             var id = table.IdOf(s);
             if (lifted.Contains(id) || body.IsImprisoned || !body.CarriedBy.IsNone || !CarrySystem.CanBeLifted(body)) continue;
-            if (Carry!.Friendly(cold, body) || CurrentPlayerTown(world, table.Next[s].Position, body, cold) != town) continue;
+            if (Carry!.Friendly(cold, body) || CurrentPlayerTown(world, s, body, cold) != town) continue;
             if (walls is not null && !walls.AmInsideTownWalls(world, table.Next[s].Position)) continue;
             float d = Gap(at, table.Next[s].Position);
             if (d <= ErrandSight && d < bestD) (best, bestD) = (id, d);
@@ -930,21 +930,21 @@ public sealed partial class ProductionSystem
         var at = world.Characters.Next[slot].Position;
         var here = new Vector2(at.X, at.Z);
         var cold = world.Characters.Cold(slot)!;
-        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, at, cold, cold) is { } town ? OutsideTownGoal(world, town) : null;
+        if (kind == ErrandKind.OutOfTown) return CurrentPlayerTown(world, slot, cold, cold) is { } town ? OutsideTownGoal(world, town) : null;
         return EnclosedAt(world, at, cold) is { } site ? OutsideGoal(world, site, kind) : here;
     }
 
     /// <summary>
-    /// The player's town a character at <paramref name="at"/> is in for 273 (the original's current town, <c>getCurrentTownLocation</c>: the status
-    /// town, <see cref="Ai.AiSystem.StatusTownAt"/> from the one it holds, so a carrier that dropped an intruder past the edge, within 1.5 x the
-    /// radius, is still in it): an outpost of the faction <paramref name="side"/> works for (<see cref="Player.PlayerRoster.SideOwns"/>), or null. Without
-    /// population data the town whose radius holds the point. The status town is <paramref name="cold"/>'s.
+    /// The player's town character <paramref name="slot"/> is in for 273 (the original's current town, <c>getCurrentTownLocation</c>: its status
+    /// town, <see cref="Ai.AiSystem.StatusTownNow"/> from the one it holds, so a carrier that dropped an intruder past the edge, within 1.5 x the
+    /// radius, is still in it): an outpost of the faction <paramref name="side"/> works for (<see cref="Player.PlayerRoster.SideOwns"/>), or null.
+    /// Without population data the town whose radius holds the point. The status town is <paramref name="cold"/>'s.
     /// </summary>
-    PlayerTown? CurrentPlayerTown(World world, Vector3 at, CharacterCold cold, CharacterCold side)
+    PlayerTown? CurrentPlayerTown(World world, int slot, CharacterCold cold, CharacterCold side)
     {
-        if (_towns is not { } data) return PlayerTownAt(world, at, side);
+        if (_towns is not { } data) return PlayerTownAt(world, world.Characters.Next[slot].Position, side);
 
-        var current = AiSystem.StatusTownAt(data, world, at, cold.StatusTown);
+        var current = AiSystem.StatusTownNow(data, world, slot, cold);
         if (current.PlayerTown <= 0 || world.Buildings.FindTown(current.PlayerTown) is not { } town) return null;
 
         return world.Players.SideOwns(side, town.Owner) ? town : null;
