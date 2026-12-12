@@ -331,6 +331,10 @@ internal sealed class KitInput
     /// </summary>
     public void EndFrame()
     {
+        // A release ends the press even when its widget was not drawn this frame (a dragged Squads-tab portrait is skipped while it follows
+        // the pointer, a moved member's tile changes id): left held, its id kept CapturesPointer on and the camera stopped turning.
+        if (_leftJustReleased && !LeftDown) ActiveId = 0;
+
         _leftJustPressed = false;
         _leftJustReleased = false;
         _rightJustPressed = false;
