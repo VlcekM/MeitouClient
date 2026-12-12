@@ -1360,15 +1360,10 @@ public sealed class AiMind
 
     /// <summary>
     /// That chair's held tool (<see cref="HomeSpot.SitTool"/>), which <c>Task_OperateMachine</c> attaches for every seated user
-    /// (docs/game/buildings-production.md "Held tool"); null when not seated or the seat has none. Set with <see cref="SitClip"/>, so not hashed.
+    /// (docs/game/buildings-production.md "Held tool"); null when not seated or the seat has none. Held only while the AI's own rest row runs
+    /// (<see cref="CharacterCold.Running"/>), as a player's rest order leaves it behind. Set with <see cref="SitClip"/>, so not hashed.
     /// </summary>
     public string? SitTool { get; set; }
-
-    /// <summary>
-    /// The one way to ask whether the AI has <paramref name="cold"/> sitting on a chair or throne now: resting (<paramref name="task"/>) with a
-    /// <see cref="SitClip"/>. Never test the task and the clip by hand.
-    /// </summary>
-    public static bool Seated(byte task, CharacterCold cold) => task == (byte)CharacterTask.Rest && cold.Ai?.SitClip is not null;
 
     /// <summary>
     /// That chair's functionality <c>hunger rate</c> (<see cref="HomeSpot.HungerRate"/>; 1 when not seated). Set with <see cref="SitClip"/>, so not

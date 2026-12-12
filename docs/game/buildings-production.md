@@ -834,8 +834,9 @@ The walk to the machine is no part of it (**Verified**, TaskData: row 87 needs `
 arrival (#969). Meitou holds it from arrival, not on the walk or a haul trip, and drops it when the task ends; AI workers and obedient slaves (189 / 190, whose
 act-outs are `Task_OperateMachine` too, [slave work](ai-tasks.md#slave-work-shout-and-capture)) hold it while they stand at the work clip (#920).
 The attach comes before the set-up's chair and throne branches and tests no faction (**Verified**, 1.0.68 decompile of `FUN_14035b430`), so
-anyone sat on a BF_CHAIR or BF_THRONE whose functionality names a `special tool` holds it too ([chairs](ai-tasks.md), "Sitting"; mods such as
-CMKillingTime give bar stools a mug). Meitou: an NPC the AI seats holds its seat's tool while seated (`AiMind.SitTool`, #2349).
+anyone sat on a BF_CHAIR or BF_THRONE whose functionality names a `special tool` holds it too ([chairs](ai-tasks.md#town-goals), "Chairs").
+**Observed** in 1.0.68 with a test mod giving the Hub bar's stool functionality a pickaxe: the drinkers seated there hold it. Meitou: an NPC
+the AI seats holds its seat's tool while its own rest row runs (`AiMind.SitTool`, #2349).
 Operator animation: the functionality's `animation` reference (**Verified**, probe of vanilla BUILDING_FUNCTIONALITY); its `animation events` (the pick hitting ore, stone, a plate)
 sound on that clip ([audio](../audio.md#characters-footsteps-combat-voices) "Machine work"). No
 farming clip exists: cactus, cotton, potato, rice and veg farms use `stonemine` (the mining swing, with the Hoe); `farming

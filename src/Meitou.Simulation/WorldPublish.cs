@@ -936,7 +936,8 @@ public sealed partial class World
     {
         if (cold is not { Appearance.Animal: null }) return null;
         if (task == (byte)CharacterTask.Operate) return cold is { OperateSite: not null, OperateToolHeld: true } ? cold.OperateTool : null;
-        if (Ai.AiMind.Seated(task, cold)) return cold.Ai!.SitTool;
+        if (task == (byte)CharacterTask.Rest && cold is { Running.Source: Ai.TaskSource.Goal, Ai.SitTool: { } seatTool })
+            return seatTool;
 
         return work?.Tool;
     }
