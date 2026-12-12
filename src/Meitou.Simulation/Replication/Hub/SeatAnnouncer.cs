@@ -15,7 +15,7 @@ static class SeatAnnouncer
     public static void Joined(World world, PlayerSeat seat)
     {
         world.PostAll(Loc.Tr("{1} joined the game.", seat.Name));
-        world.Events.Line(world, "players", $"{seat.Name} joined (seat {seat.Id})");
+        world.Events.Line(world, "players", $"{seat.Name} joined (seat {seat.Id}, {Who(seat)})");
     }
 
     /// <summary>
@@ -24,6 +24,11 @@ static class SeatAnnouncer
     public static void Left(World world, PlayerSeat seat)
     {
         world.PostAll(Loc.Tr("{1} left the game.", seat.Name));
-        world.Events.Line(world, "players", $"{seat.Name} left (seat {seat.Id})");
+        world.Events.Line(world, "players", $"{seat.Name} left (seat {seat.Id}, {Who(seat)})");
     }
+
+    /// <summary>
+    /// The short form of the seat's identity for the server's log.
+    /// </summary>
+    static string Who(PlayerSeat seat) => seat.PlayerId is { } id ? Protocol.JoinProof.Short(id) : "no identity";
 }

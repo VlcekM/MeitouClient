@@ -177,7 +177,7 @@ sealed class ClanSection(PlayerInterface player)
     /// <summary>
     /// How a seat is named: its player's id, else its number.
     /// </summary>
-    static string PlayerLabel(SeatListing seat) => PlayerSeat.NameOf(seat.PlayerId, seat.Seat);
+    static string PlayerLabel(SeatListing seat) => seat.Name;
 
     /// <summary>
     /// <see cref="PlayerLabel"/> of seat <paramref name="seat"/> in <paramref name="snapshot"/>.

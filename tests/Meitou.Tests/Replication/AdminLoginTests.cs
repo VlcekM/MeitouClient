@@ -21,8 +21,8 @@ public class AdminLoginTests
         var (wrong, wrongPeer) = Connect();
         var (right, rightPeer) = Connect();
 
-        admins.Authenticate(wrong, "hunter3");
-        admins.Authenticate(right, "hunter2");
+        Login(admins, wrong, "hunter3");
+        Login(admins, right, "hunter2");
 
         Assert.False(wrong.IsAdmin);
         Assert.Equal(AdminAnswer.Wrong, Answer(wrongPeer));
@@ -40,7 +40,7 @@ public class AdminLoginTests
         var admins = new HubAdmins(new HubSettings(), replies);
         var (client, peer) = Connect();
 
-        admins.Authenticate(client, "");
+        Login(admins, client, "");
 
         Assert.False(client.IsAdmin);
         Assert.Equal(AdminAnswer.NoPassword, Answer(peer));
@@ -58,12 +58,12 @@ public class AdminLoginTests
 
         for (int i = 0; i < 5; i++)
         {
-            admins.Authenticate(guesser, "guess " + i);
+            Login(admins, guesser, "guess " + i);
             Assert.Equal(AdminAnswer.Wrong, Answer(guesserPeer));
         }
 
         var (again, againPeer) = Connect();
-        admins.Authenticate(again, "hunter2");
+        Login(admins, again, "hunter2");
 
         Assert.False(again.IsAdmin);
         Assert.Equal(AdminAnswer.LockedOut, Answer(againPeer));
@@ -80,13 +80,19 @@ public class AdminLoginTests
     public void An_address_is_an_IP_address_without_its_port(string remote, string address) => Assert.Equal(address, HubAdmins.AddressOf(remote));
 
     /// <summary>
-    /// A hub's client over a loopback link (every one from the same remote end) and the link's other end.
+    /// A hub's client over a loopback link (every one from the same remote end), given its challenge, and the link's other end.
     /// </summary>
     static (HubClient Client, LoopbackConnection Peer) Connect()
     {
         var (server, client) = LoopbackConnection.CreatePair();
-        return (new HubClient(server), client);
+        return (new HubClient(server) { Nonce = JoinProof.NewNonce() }, client);
     }
+
+    /// <summary>
+    /// <paramref name="client"/> logs in with <paramref name="password"/>, proven for its challenge as a client proves it.
+    /// </summary>
+    static void Login(HubAdmins admins, HubClient client, string password) =>
+        admins.Authenticate(client, client.Nonce!, JoinProof.AdminAnswer(password, client.Nonce));
 
     /// <summary>
     /// The admin answer that reached <paramref name="peer"/>.

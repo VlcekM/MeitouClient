@@ -119,12 +119,23 @@ public sealed class ReplicaConnection : IDisposable
     }
 
     /// <summary>
-    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> and, with a
-    /// <paramref name="hostToken"/>, proves itself the host's; starts receiving.
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> with a key made for
+    /// this connection alone and, with a <paramref name="hostToken"/>, proves itself the host's; starts receiving.
     /// </summary>
     public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets, string? hostToken)
+        : this(connection, remote, playerId, records, assets, hostToken, null)
     {
-        _link = new ReplicaLink(connection, playerId, records, null, hostToken);
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as the player named <paramref name="playerName"/> holding
+    /// <paramref name="key"/> (null: a key made for this connection alone; the caller keeps one it gave) and, with a <paramref name="hostToken"/>,
+    /// proves itself the host's; starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerName, IWireRecords records, IModSoundAssets? assets, string? hostToken,
+        PlayerKey? key)
+    {
+        _link = new ReplicaLink(connection, playerName, records, null, hostToken, key);
         _decoder = new WorldEventDecoder(assets);
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;

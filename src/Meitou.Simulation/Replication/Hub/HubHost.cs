@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
@@ -11,17 +9,17 @@ namespace Meitou.Simulation.Replication.Hub;
 /// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode and kicking a player. The host flag is on the connection (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the
 /// seats again.
 /// </summary>
-sealed class HubHost(HubSettings settings, HubReplies replies)
+sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allowlist)
 {
     #region Authority
 
     /// <summary>
-    /// Players the host kicked, by id, and the clock until which each is refused.
+    /// Players the host kicked, by identity, and the clock until which each is refused.
     /// </summary>
     readonly Dictionary<string, long> _kickedUntil = [];
 
     /// <summary>
-    /// How long a kicked player id is refused.
+    /// How long a kicked identity is refused.
     /// </summary>
     static readonly TimeSpan KickFor = TimeSpan.FromMinutes(10);
 
@@ -36,11 +34,12 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
     public bool Left { get; private set; }
 
     /// <summary>
-    /// The host proof: the connection is the host's when the token equals the server's. A server without a token (none or empty) has no host.
+    /// The host proof: the connection is the host's when <paramref name="answer"/> proves the server's token for its challenge
+    /// <paramref name="nonce"/>. A server without a token (none or empty) has no host.
     /// </summary>
-    public void Authenticate(HubClient client, string? token)
+    public void Authenticate(HubClient client, byte[] nonce, byte[] answer)
     {
-        bool granted = settings.HostToken is { Length: > 0 } expected && token is { Length: > 0 } && Same(expected, token);
+        bool granted = settings.HostToken is { Length: > 0 } expected && JoinProof.Proves(expected, host: true, nonce, answer);
         client.IsHost = granted;
         if (granted) (client.IsAdmin, Left) = (true, false);   // the host owns the server: its connection may cheat as an admin's
 
@@ -56,13 +55,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Whether the two secrets (host tokens, admin passwords) are the same text, compared in constant time.
-    /// </summary>
-    internal static bool Same(string expected, string given) =>
-        CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(given));
-
-    /// <summary>
-    /// Whether <paramref name="playerId"/> was kicked and is still refused.
+    /// Whether the identity <paramref name="playerId"/> was kicked and is still refused.
     /// </summary>
     public bool IsKicked(string playerId)
     {
@@ -95,6 +88,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
         HostRequestKind.Load => Actions?.Load(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.Kick => Kick(clients, text),
+        HostRequestKind.Allow => Allow(world, text),
         _ => HostResult.BadText,
     };
 
@@ -111,7 +105,8 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Disconnects the player and refuses its id for <see cref="KickFor"/>; the host cannot kick itself.
+    /// Disconnects the player whose identity is <paramref name="playerId"/> and refuses the identity for <see cref="KickFor"/>; the host cannot kick
+    /// itself.
     /// </summary>
     HostResult Kick(IReadOnlyList<HubClient> clients, string playerId)
     {
@@ -121,6 +116,16 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
         _kickedUntil[playerId] = Stopwatch.GetTimestamp() + (long)(KickFor.TotalSeconds * Stopwatch.Frequency);
         replies.Reject(target, "kicked by the host");
         return HostResult.Ok;
+    }
+
+    /// <summary>
+    /// Adds the player of a seat whose identity is <paramref name="playerId"/> to the allowlist, named after the seat's player.
+    /// </summary>
+    HostResult Allow(World world, string playerId)
+    {
+        if (world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == playerId) is not { } seat) return HostResult.NoSuchPlayer;
+
+        return allowlist.Add(playerId, seat.Name) ? HostResult.Ok : HostResult.NoAllowlist;
     }
 
     #endregion
@@ -157,7 +162,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
         {
             var holder = clients.FirstOrDefault(c => c.Seat == seat);
             players.Add(new HostPlayer(seat.Id, seat.PlayerId ?? "", seat.Faction.FactionName ?? "", holder?.PingMs ?? -1,
-                holder?.IsHost == true, holder is not null));
+                holder?.IsHost == true, holder is not null) { Name = seat.Name });
         }
 
         return players;

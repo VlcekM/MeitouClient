@@ -167,11 +167,16 @@ public sealed class CommandQueue
 public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand
 {
     /// <summary>
-    /// An opaque id of the joining player (<see cref="PlayerSeat.PlayerId"/>); null: none. A player id the roster already binds to a faction
-    /// (<see cref="PlayerRoster.Bindings"/>, kept in a save) is seated on that faction as it stands, in either mode, without founding or starting
-    /// anything; the first join of an id binds it to the faction it is seated on.
+    /// An opaque id of the joining player (<see cref="PlayerSeat.PlayerId"/>: on a server, its verified identity); null: none. A player id the
+    /// roster already binds to a faction (<see cref="PlayerRoster.Bindings"/>, kept in a save) is seated on that faction as it stands, in either
+    /// mode, without founding or starting anything; the first join of an id binds it to the faction it is seated on.
     /// </summary>
     public string? PlayerId { get; init; }
+
+    /// <summary>
+    /// The joining player's name (<see cref="PlayerSeat.PlayerName"/>); null: none. Shown to players only: two players may share a name.
+    /// </summary>
+    public string? PlayerName { get; init; }
 }
 
 /// <summary>

@@ -148,7 +148,7 @@ static class ReplicaStart
         try
         {
             var link = Impaired(Transports.ConnectAsync(address, cancel).GetAwaiter().GetResult(), game);
-            return (new ReplicaConnection(link, address.ToString(), playerId, records, null, hostToken), null);
+            return (new ReplicaConnection(link, address.ToString(), playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key), null);
         }
         catch (Exception e) when (Transports.IsConnectFailure(e) || e is OperationCanceledException)
         {
@@ -164,7 +164,8 @@ static class ReplicaStart
         if (SteamTransports.Connect(game.Connect!, out string? problem) is not { } link)
             return (null, $"cannot connect over Steam to {game.Connect}: {problem}");
 
-        return (new ReplicaConnection(Impaired(link, game), $"steam:{game.Connect}", playerId, records, null, hostToken), null);
+        var connection = Impaired(link, game);
+        return (new ReplicaConnection(connection, $"steam:{game.Connect}", playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key), null);
     }
 
     /// <summary>

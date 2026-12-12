@@ -62,7 +62,7 @@ c help                                # one usage line per command; `c help <nam
 
 ### Seats
 Several players' seats in one world, driven headless (`AgentSeats`; the rules are in docs/simulation.md "Players"). `seats` replies one JSON: `mode`
-(`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, player id, away, selected ids), `invites[]` (from, to, faction, ticks left), `bindings[]` (player id, faction) and `treaties[]` (a, b by
+(`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, player name, identity, away, selected ids), `invites[]` (from, to, faction, ticks left), `bindings[]` (player id, faction) and `treaties[]` (a, b by
 faction id, treaty). The others queue the simulation's own commands: `seat-mode coop|clans` and
 `treaty` are the host's; `seat-join` adds the next seat (in clans mode with `--clan <id> <name>`, which founds and starts the clan, or after a
 load seats the saved clan of that id); `seat-select` and `seat-move` are given as that seat, so the world refuses another faction's
@@ -72,7 +72,7 @@ spaces needs quotes on the command line (the `c` helper drops them; write the li
 Observed 2026-12-09 on a mid-game save: a Wanderer clan joined about 80 km from the host's squad, walked to its seat's move order, and the host's
 characters ignored seat 1's.
 
-Clan moves: `clan-found [<seat>] [<name>] [id...]`, `clan-invite [<seat>] <seat number|player id>`, `clan-accept [<seat>] [<from seat>] [id...]`, `clan-decline [<seat>] [<from seat>]` and
+Clan moves: `clan-found [<seat>] [<name>] [id...]`, `clan-invite [<seat>] <seat number|player name>`, `clan-accept [<seat>] [<from seat>] [id...]`, `clan-decline [<seat>] [<from seat>]` and
 `clan-leave [<seat>] [id...]` send the simulation's `ClanCommand`s (docs/simulation.md "Players"). In a world the first argument is the seat that gives the command (stamped on it, so the gate is not
 between). On a replica there is no seat argument: the command is the connection's own, goes over the wire and the server's gate, and the reply waits up to 15 s for the snapshot to show the change
 (`seats` on a replica shows `mode`, its `invites[]` and the `players[]` listing). `clan-found <seat> --split <clan id> <name> <id...>` is the host's `FoundClanCommand`: the characters leave for a clan
@@ -83,7 +83,7 @@ world say "this session has no world: it is a replica's" ([replication](replicat
 
 ### Server and bots
 A multiplayer server is driven like any game, plus its hub: `--server --no-gpu --low-end --texture-quality 4 --load <save folder> --listen <port> --player-mode clans --control-dir <dir>`.
-The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) is in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` ids are in `PlayerId`;
+The hub's line (clients, KB/s, encode, fan-out and pump ms, the world's tick ms) is in the game's output every 10 s; `seats` lists the connected players' seats (`bot-NNNN` names are in `player`;
 a seat of a client that left stays, away). Bots are a second process: `MeitouClient --connect 127.0.0.1:<port> --bots <n> [--bot-order <s>] [--quit-after <s>]`; they have no control channel and
 print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed frames, orders, worst gap between two frames of a bot since the last line). Run each as its own `systemd-run --user` unit and stop both when done.
 
@@ -103,7 +103,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `clan-accept` | `clan-accept [<seat>] [<from seat>] [id...]` |
 | `clan-decline` | `clan-decline [<seat>] [<from seat>]` |
 | `clan-found` | `clan-found [<seat>] [<name>] [id...] \| clan-found <seat> --split <clan id> <name> <id...>` |
-| `clan-invite` | `clan-invite [<seat>] <seat number\|player id>` |
+| `clan-invite` | `clan-invite [<seat>] <seat number\|player name>` |
 | `clan-leave` | `clan-leave [<seat>] [id...]` |
 | `click` | `click <x> <y> [--button left\|right] [--double]` |
 | `press` | `press <x> <y> [--button left\|right]`: the button stays down until a `release` (a held right button opens a target's menu) |
@@ -181,7 +181,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `seat-move` | `seat-move <seat> <x> <z> <id...>` |
 | `seat-select` | `seat-select <seat> <id...> \| seat-select <seat> --none` |
 | `seats` | `seats` |
-| `join` | `join [<address> [--name <player id>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only: an address, an invite link, a `+connect` text or a Steam lobby; `state` shows the world once seated; `--cancel` gives the attempt up, or stops a reconnect after a lost link; without an address: connecting, reconnecting, the server played on (and whether as its host), the last failure) |
+| `join` | `join [<address> [--name <player name>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only: an address, an invite link, a `+connect` text or a Steam lobby; `state` shows the world once seated; `--cancel` gives the attempt up, or stops a reconnect after a lost link; without an address: connecting, reconnecting, the server played on (and whether as its host), the last failure) |
 | `leave` | `leave` (the game menu's Main menu: leaves the server or the game for the title) |
 | `select` | `select <id...> \| select --squad \| select --none  [--add]` |
 | `spawn` | `spawn "<character record>"` |

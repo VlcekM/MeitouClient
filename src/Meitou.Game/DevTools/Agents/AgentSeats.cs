@@ -125,7 +125,8 @@ sealed class AgentSeats(GameHost host)
             w.WriteStartObject();
             w.WriteNumber("seat", p.Seat);
             w.WriteNumber("faction", p.Faction);
-            w.WriteString("player", p.PlayerId);
+            w.WriteString("player", p.PlayerName);
+            w.WriteString("identity", p.PlayerId);
             w.WriteBoolean("away", p.Away);
             w.WriteEndObject();
         }
@@ -211,7 +212,8 @@ sealed class AgentSeats(GameHost host)
             w.WriteString("name", FactionRecord(faction.Index)?.Name);
             w.WriteNumber("money", faction.Money);
             w.WriteNumber("squad", seat.Squad);
-            w.WriteString("player", seat.PlayerId);
+            w.WriteString("player", seat.PlayerName);
+            w.WriteString("identity", seat.PlayerId);
             w.WriteBoolean("away", seat.Away);
             w.WriteStartArray("selected");
             foreach (var id in seat.Selection.ToArray()) w.WriteStringValue($"c:{id.Slot}.{id.Generation}");

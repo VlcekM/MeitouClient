@@ -115,7 +115,7 @@ sealed unsafe class SteamNetwork : IDisposable
         byte* options = stackalloc byte[OptionCount * SteamSockets.ConfigValueBytes];
         WriteOptions(options);
         uint handle = _sockets.ConnectP2P(steamId, virtualPort, options, OptionCount);
-        return handle == 0 ? null : Register(handle, $"steam:{steamId}", connected: false);
+        return handle == 0 ? null : Register(handle, $"steam:{steamId}", steamId, connected: false);
     }
 
     /// <summary>
@@ -149,11 +149,12 @@ sealed unsafe class SteamNetwork : IDisposable
     }
 
     /// <summary>
-    /// A link over a connection the caller opened, its messages received from now on.
+    /// A link over a connection the caller opened to or from the Steam user <paramref name="steamId"/> (0: none known), its messages received from
+    /// now on.
     /// </summary>
-    public SteamP2PConnection Register(uint handle, string remote, bool connected)
+    public SteamP2PConnection Register(uint handle, string remote, ulong steamId, bool connected)
     {
-        var connection = new SteamP2PConnection(_sockets, this, handle, remote, connected);
+        var connection = new SteamP2PConnection(_sockets, this, handle, remote, steamId, connected);
         _connections[handle] = connection;
         _sockets.SetPollGroup(handle, _group);
         return connection;
@@ -234,7 +235,7 @@ sealed unsafe class SteamNetwork : IDisposable
 
         ulong steamId = SteamSockets.SteamIdOf(info);
         string remote = steamId != 0 ? $"steam:{steamId}" : SteamInterface.ReadText(info + 312);
-        listener.Enqueue(Register(handle, remote, connected: false));
+        listener.Enqueue(Register(handle, remote, steamId, connected: false));
     }
 
     /// <summary>

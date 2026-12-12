@@ -59,6 +59,9 @@ public sealed class DelayedConnection : IConnection
     /// <inheritdoc/>
     public bool ClosedByPeer => _inner.ClosedByPeer;
 
+    /// <inheritdoc />
+    public string? PeerIdentity => _inner.PeerIdentity;
+
     /// <inheritdoc/>
     public int QueuedBytes => _inner.QueuedBytes + Volatile.Read(ref _heldSendBytes);
 

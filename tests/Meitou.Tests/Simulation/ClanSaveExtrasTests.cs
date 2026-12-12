@@ -221,8 +221,9 @@ public class ClanSaveExtrasTests : IDisposable
     #region Player ids
 
     /// <summary>
-    /// A player id bound to a clan seats that clan again after a load, as it stands: no clan is founded or started again (its money is the saved
-    /// one), and the id seated twice gets no second seat. Catches a binding that is not saved, and a join that founds a second clan.
+    /// A player id bound to a clan seats that clan again after a load, as it stands, under the name it joins with now: no clan is founded or started
+    /// again (its money is the saved one), and the id seated twice gets no second seat. Catches a binding that is not saved, a join that founds a
+    /// second clan, and a binding kept by name.
     /// </summary>
     [Fact]
     public void A_bound_player_id_is_seated_on_its_clan_after_a_load()
@@ -233,11 +234,12 @@ public class ClanSaveExtrasTests : IDisposable
         using var loaded = world;
         Assert.Single(world.Players.Seats);
 
-        Give(world, new SeatJoinCommand("another-clan", "Another", "Test start") { Tick = world.Tick, PlayerId = PlayerId });
+        Give(world, new SeatJoinCommand("another-clan", "Another", "Test start") { Tick = world.Tick, PlayerId = PlayerId, PlayerName = "renamed" });
 
         Assert.Equal(2, world.Players.Seats.Count);
         Assert.Same(clan, world.Players.Seat(1)!.Faction);
         Assert.Equal(PlayerId, world.Players.Seat(1)!.PlayerId);
+        Assert.Equal("renamed", world.Players.Seat(1)!.Name);
         Assert.Equal(ClanMoney, clan.Money);
         Assert.Equal(1, game.Data.Relations.ClanCount);
 

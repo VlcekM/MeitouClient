@@ -69,6 +69,7 @@ sealed class ServerHubHost : IDisposable
             ModParity = parity,
             HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
             AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),
+            AllowlistFile = Multiplayer.ServerAllowlist.Path,
         };
         _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
@@ -77,12 +78,13 @@ sealed class ServerHubHost : IDisposable
     }
 
     /// <summary>
-    /// What the listening line says of the host token and the admin password: whether each is set, never its value.
+    /// What the listening line says of the host token and the admin password (whether each is set, never its value) and of the allowlist.
     /// </summary>
     static string SecretsNote(HubSettings settings)
     {
         string note = settings.HostToken is { Length: > 0 } ? ", host token set" : "";
-        return settings.AdminPassword is { Length: > 0 } ? note + ", admin password set" : note;
+        if (settings.AdminPassword is { Length: > 0 }) note += ", admin password set";
+        return File.Exists(settings.AllowlistFile) ? note + $", only the players listed in {settings.AllowlistFile} join" : note;
     }
 
     /// <summary>

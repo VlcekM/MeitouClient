@@ -8864,6 +8864,18 @@ msgstr "所有人共同操控一个派系；游戏以任何人所选的最慢速
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "要踢出 {1} 吗？10 分钟内无法重新加入。"
 
+msgid "Allow"
+msgstr "允许"
+
+msgid "The player is on the allowlist."
+msgstr "该玩家已在允许列表中。"
+
+msgid "The server's allowlist could not be written."
+msgstr "无法写入服务器的允许列表。"
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "将{1}加入允许列表？只要服务器有允许列表，就只有列表中的玩家可以加入。"
+
 msgid "{1} joined the game."
 msgstr "{1}加入了游戏。"
 

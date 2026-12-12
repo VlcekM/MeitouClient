@@ -55,5 +55,5 @@ internal static class ClockVotes
     /// <summary>
     /// The name a vote is shown by: its player's id, else its seat's number.
     /// </summary>
-    static string Name(ClockVote vote) => PlayerSeat.NameOf(vote.PlayerId, vote.Seat);
+    static string Name(ClockVote vote) => vote.Name;
 }

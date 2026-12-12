@@ -8043,6 +8043,18 @@ msgstr "全員が一つの勢力を操作します。ゲームは誰かが選ん
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "{1}をキックしますか？10分間は再参加できません。"
 
+msgid "Allow"
+msgstr "許可"
+
+msgid "The player is on the allowlist."
+msgstr "このプレイヤーは許可リストに登録されています。"
+
+msgid "The server's allowlist could not be written."
+msgstr "サーバーの許可リストを書き込めませんでした。"
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "{1}を許可リストに追加しますか？サーバーに許可リストがある間は、そこに載っているプレイヤーだけが参加できます。"
+
 msgid "{1} joined the game."
 msgstr "{1}がゲームに参加しました。"
 

@@ -37,7 +37,7 @@ sealed class HostMenuWindow(PlayerInterface player)
     long _playersAt, _savesAt;
 
     /// <summary>
-    /// The player selected in the list (its id), or empty.
+    /// The player selected in the list (its identity), or empty.
     /// </summary>
     string _player = "";
 
@@ -161,7 +161,7 @@ sealed class HostMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The players' list: id (the host marked), faction and ping.
+    /// The players' list: name (the host marked), faction and ping.
     /// </summary>
     void BindPlayers(UiBindings b)
     {
@@ -176,11 +176,11 @@ sealed class HostMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The row of <paramref name="p"/>: its id (the host's marked, a player who left greyed), faction and ping.
+    /// The row of <paramref name="p"/>, keyed by its identity: its name (the host's marked, a player who left greyed), faction and ping.
     /// </summary>
     static UiListItem PlayerRow(HostPlayer p)
     {
-        string name = p.IsHost ? Loc.Tr("{1} (host)", p.PlayerId) : p.PlayerId;
+        string name = ShownName(p);
         string ping = !p.Connected ? Loc.Tr("away") : p.PingMs < 0 ? "-" : Loc.Tr("{1} ms", p.PingMs);
         return new(p.PlayerId, name, [name, p.Faction, ping], null, p.Connected ? null : "0.6 0.6 0.6");
     }
@@ -224,11 +224,13 @@ sealed class HostMenuWindow(PlayerInterface player)
     static string Date(HostSave save) => new DateTime(save.SavedUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The buttons: Kick with a player selected, Load with a save selected, Save with a name, Quick save and Close.
+    /// The buttons: Kick with a connected player selected, Allow with a player selected, Load with a save selected, Save with a name, Quick save and
+    /// Close.
     /// </summary>
     void BindButtons(UiBindings b)
     {
         b.Text["KickButton"] = FrontendScreens.UpperCaption("Kick");
+        b.Text["AllowButton"] = FrontendScreens.UpperCaption("Allow");
         b.Text["SaveButton"] = FrontendScreens.UpperCaption("Save");
         b.Text["QuickSaveButton"] = FrontendScreens.UpperCaption("Quick save");
         b.Text["LoadButton"] = FrontendScreens.UpperCaption("Load");
@@ -237,9 +239,15 @@ sealed class HostMenuWindow(PlayerInterface player)
         string[] live = ["QuickSaveButton", "CancelButton", "SaveButton"];
         foreach (string name in kickable is { Connected: true, IsHost: false } ? [.. live, "KickButton"] : live) Enable(b, name);
 
+        if (kickable is { IsHost: false }) Enable(b, "AllowButton");
         if (_save.Length > 0) Enable(b, "LoadButton");
-        b.Text["KickText"] = kickable is null ? "" : kickable.PlayerId;
+        b.Text["KickText"] = kickable is null ? "" : kickable.Name;
     }
+
+    /// <summary>
+    /// How the host's menus name <paramref name="p"/>: the name it joined with, the host's marked.
+    /// </summary>
+    internal static string ShownName(HostPlayer p) => p.IsHost ? Loc.Tr("{1} (host)", p.Name) : p.Name;
 
     /// <summary>
     /// Makes button <paramref name="name"/> live.
@@ -304,8 +312,10 @@ sealed class HostMenuWindow(PlayerInterface player)
             HostRequestKind.Save => Loc.Tr("Saving the game."),
             HostRequestKind.Load => Loc.Tr("Loading the save: the players join the loaded world."),
             HostRequestKind.SetMode => Loc.Tr("The players' mode is set."),
+            HostRequestKind.Allow => Loc.Tr("The player is on the allowlist."),
             _ => Loc.Tr("The player was kicked."),
         },
+        HostResult.NoAllowlist => Loc.Tr("The server's allowlist could not be written."),
         HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
         HostResult.BadText => Loc.Tr("That name cannot be used."),
         HostResult.NoSuchSave => Loc.Tr("There is no such save."),
@@ -330,6 +340,7 @@ sealed class HostMenuWindow(PlayerInterface player)
             case "PlayersList" when e.Action == "select": _player = e.Text; break;
             case "SavesList" when e.Action == "select": PickSave(e.Text); break;
             case "KickButton": Kick(_player); break;
+            case "AllowButton": AllowSelected(); break;
             case "ModeCoop" or "ModeClans": SetMode(e.Widget == "ModeClans" ? PlayerMode.FreeClans : PlayerMode.SharedCoop); break;
             case "QuickSaveButton": QuickSave(); break;
             case "SaveButton": SaveAs(); break;
@@ -338,15 +349,30 @@ sealed class HostMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// Kicks the player <paramref name="playerId"/>.
+    /// Kicks the player whose identity is <paramref name="playerId"/>.
     /// </summary>
     internal void Kick(string playerId) => Request(HostRequestKind.Kick, playerId);
 
     /// <summary>
+    /// Allow for the player selected in the list.
+    /// </summary>
+    void AllowSelected()
+    {
+        if (Connection?.HostPlayers?.FirstOrDefault(p => p.PlayerId == _player) is { } selected) ConfirmAllow(selected);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="p"/> on the server's allowlist, asked first: the first one made keeps out everyone not on it.
+    /// </summary>
+    internal void ConfirmAllow(HostPlayer p) =>
+        player.Confirm("Allow", Loc.Tr("Add {1} to the allowlist? While the server has one, only the players on it can join.", p.Name),
+            () => Request(HostRequestKind.Allow, p.PlayerId));
+
+    /// <summary>
     /// Kick, asked first: a kicked player cannot come back for a while.
     /// </summary>
-    internal void ConfirmKick(string playerId) =>
-        player.Confirm("Kick", Loc.Tr("Kick {1}? They cannot rejoin for 10 minutes.", playerId), () => Kick(playerId));
+    internal void ConfirmKick(HostPlayer p) =>
+        player.Confirm("Kick", Loc.Tr("Kick {1}? They cannot rejoin for 10 minutes.", p.Name), () => Kick(p.PlayerId));
 
     /// <summary>
     /// Sets the players' mode.

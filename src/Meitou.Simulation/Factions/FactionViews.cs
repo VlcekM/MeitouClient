@@ -15,22 +15,38 @@ public readonly record struct HumanFactionView(int Index, string Id, string? Nam
 /// </summary>
 /// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
 /// <param name="Faction">The faction it plays (<see cref="HumanFactionView.Index"/>).</param>
-/// <param name="PlayerId">The id of the player the seat was given to (null: the host's seat, or a join that gave none).</param>
+/// <param name="PlayerId">The identity of the player the seat was given to (<see cref="Player.PlayerSeat.PlayerId"/>; null: the host's seat, or a join that gave none).</param>
 /// <param name="Away">Nobody holds the seat now (<see cref="Player.PlayerSeat.Away"/>).</param>
-public readonly record struct SeatListing(int Seat, int Faction, string? PlayerId, bool Away);
+public readonly record struct SeatListing(int Seat, int Faction, string? PlayerId, bool Away)
+{
+    /// <summary>
+    /// The name its player joined with (<see cref="Player.PlayerSeat.PlayerName"/>; null: none).
+    /// </summary>
+    public string? PlayerName { get; init; }
+
+    /// <summary>
+    /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
+    /// </summary>
+    public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);
+}
 
 /// <summary>
 /// A present seat of the viewer's faction and the characters it selects (<see cref="WorldSnapshot.SeatSelections"/>).
 /// </summary>
 /// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
-/// <param name="PlayerId">The id of the player the seat was given to (null: the host's seat, or a join that gave none).</param>
+/// <param name="PlayerId">The identity of the player the seat was given to (<see cref="Player.PlayerSeat.PlayerId"/>; null: the host's seat, or a join that gave none).</param>
 /// <param name="Selected">The characters it selects, in the order selected (<see cref="Player.PlayerSeat.Selection"/>).</param>
 public readonly record struct SeatSelection(int Seat, string? PlayerId, IReadOnlyList<CharacterId> Selected)
 {
     /// <summary>
+    /// The name its player joined with (<see cref="Player.PlayerSeat.PlayerName"/>; null: none).
+    /// </summary>
+    public string? PlayerName { get; init; }
+
+    /// <summary>
     /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
     /// </summary>
-    public string Name => Player.PlayerSeat.NameOf(PlayerId, Seat);
+    public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);
 }
 
 /// <summary>

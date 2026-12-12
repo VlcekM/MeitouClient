@@ -166,7 +166,18 @@ public sealed record ClockView
 /// A seat's ask of the clock as a snapshot shows it (<see cref="ClockView.Votes"/>).
 /// </summary>
 /// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
-/// <param name="PlayerId">The id of the player the seat was given to (null: the host's seat, or a join that gave none).</param>
+/// <param name="PlayerId">The identity of the player the seat was given to (<see cref="Player.PlayerSeat.PlayerId"/>; null: the host's seat, or a join that gave none).</param>
 /// <param name="Paused">It holds the pause.</param>
 /// <param name="Speed">The speed it asks for, kept while it holds the pause.</param>
-public readonly record struct ClockVote(int Seat, string? PlayerId, bool Paused, double Speed);
+public readonly record struct ClockVote(int Seat, string? PlayerId, bool Paused, double Speed)
+{
+    /// <summary>
+    /// The name its player joined with (<see cref="Player.PlayerSeat.PlayerName"/>; null: none).
+    /// </summary>
+    public string? PlayerName { get; init; }
+
+    /// <summary>
+    /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
+    /// </summary>
+    public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);
+}

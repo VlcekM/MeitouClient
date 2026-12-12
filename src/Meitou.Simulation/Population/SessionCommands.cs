@@ -48,12 +48,12 @@ static class SessionCommands
 
         if (players.FactionOfPlayer(join.PlayerId) is { } bound)
         {
-            SquadManagement.SelectLeader(world, players.AddSeat(bound, join.PlayerId));
+            SquadManagement.SelectLeader(world, players.AddSeat(bound, join.PlayerId, join.PlayerName));
             population.WakeSleepers(world, bound);
             return;
         }
 
-        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId);
+        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
         else JoinClan(world, population, data, join);
     }
 
@@ -67,7 +67,7 @@ static class SessionCommands
         if (Unseated(world, data, join.ClanId) is { } existing)
         {
             // A loaded clan: seats are not saved, so its player takes it up again as it stands.
-            SquadManagement.SelectLeader(world, players.AddSeat(existing, join.PlayerId));
+            SquadManagement.SelectLeader(world, players.AddSeat(existing, join.PlayerId, join.PlayerName));
             population.WakeSleepers(world, existing);
             return;
         }
@@ -75,7 +75,7 @@ static class SessionCommands
         if (StartOf(data, join.StartId) is not { } start) return;
         if (Clans.Add(world, data, join.ClanId, join.ClanName) is not { } clan) return;
 
-        var seat = players.AddSeat(clan, join.PlayerId);
+        var seat = players.AddSeat(clan, join.PlayerId, join.PlayerName);
         population.StartClan(world, start, clan, seat);
     }
 

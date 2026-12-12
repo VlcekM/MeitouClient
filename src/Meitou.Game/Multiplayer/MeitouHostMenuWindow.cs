@@ -47,9 +47,9 @@ internal sealed class MeitouHostMenuWindow
         IdLoad = KitMotion.Id(0x8D07u), IdCloseButton = KitMotion.Id(0x8D08u);
 
     /// <summary>
-    /// The scopes of the players' Kick buttons and of the save rows.
+    /// The scopes of the players' Kick and Allow buttons and of the save rows.
     /// </summary>
-    const uint KickScope = 0x8D10u, SaveRowScope = 0x8D20u;
+    const uint KickScope = 0x8D10u, SaveRowScope = 0x8D20u, AllowScope = 0x8D30u;
 
     /// <summary>
     /// Open/close progress (0..1).
@@ -196,8 +196,8 @@ internal sealed class MeitouHostMenuWindow
     }
 
     /// <summary>
-    /// One player's card: the name (the host marked) over the faction, the ping on the right in its colour, and Kick for a connected player who is
-    /// not the host.
+    /// One player's card: the name (the host marked) over the faction, the ping on the right in its colour, and for a player who is not the host
+    /// Allow (onto the allowlist) and, while connected, Kick.
     /// </summary>
     static void DrawPlayer(KitCanvas canvas, HostMenuWindow menu, HostPlayer p, int index, UiRect r, float s)
     {
@@ -205,18 +205,25 @@ internal sealed class MeitouHostMenuWindow
         canvas.Renderer.Rect(r, UiTokens.Rgba(26, 21, 17, p.Connected ? 0.78f : 0.45f), 4f * s, t.PlateRimSoft, 1f * s);
 
         bool kickable = p.Connected && !p.IsHost;
-        float kickW = kickable ? 72f * s : 0f, pingW = 70f * s;
-        string name = p.IsHost ? Loc.Tr("{1} (host)", p.PlayerId) : p.PlayerId;
-        var textR = new UiRect(r.X, r.Y, r.Width - kickW - pingW - 8f * s, r.Height);
+        float buttonW = 72f * s, gap = 6f * s;
+        float actionsW = p.IsHost ? 0f : (kickable ? 2f : 1f) * (buttonW + gap);
+        float pingW = 70f * s;
+        string name = HostMenuWindow.ShownName(p);
+        var textR = new UiRect(r.X, r.Y, r.Width - actionsW - pingW - 8f * s, r.Height);
         MeitouDialogWidgets.DrawTwoLineRow(canvas, name, p.Faction, textR, p.Connected, s);
 
         float px = 11.5f * s;
         var pingR = new UiRect(textR.X + textR.Width, r.Y, pingW, r.Height);
         canvas.DrawCenteredText(PingText(p), pingR, px, PingColour(canvas, p));
+        if (p.IsHost) return;
+
+        float buttonY = r.Y + (r.Height - 26f * s) * 0.5f;
+        var allowR = new UiRect(pingR.X + pingW + 2f * s, buttonY, buttonW, 26f * s);
+        if (canvas.ForgedButton(KitMotion.Id(AllowScope, index), allowR, Loc.Tr("Allow"), fontSize: 11f)) menu.ConfirmAllow(p);
         if (!kickable) return;
 
-        var kickR = new UiRect(r.X + r.Width - kickW - 6f * s, r.Y + (r.Height - 26f * s) * 0.5f, kickW, 26f * s);
-        if (canvas.ForgedButton(KitMotion.Id(KickScope, index), kickR, Loc.Tr("Kick"), danger: true, fontSize: 11f)) menu.ConfirmKick(p.PlayerId);
+        var kickR = new UiRect(r.X + r.Width - buttonW - gap, buttonY, buttonW, 26f * s);
+        if (canvas.ForgedButton(KitMotion.Id(KickScope, index), kickR, Loc.Tr("Kick"), danger: true, fontSize: 11f)) menu.ConfirmKick(p);
     }
 
     /// <summary>

@@ -56,6 +56,16 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
+    /// Sends <paramref name="client"/> its challenge.
+    /// </summary>
+    public void Challenge(HubClient client, ReadOnlySpan<byte> nonce)
+    {
+        _writer.Reset();
+        HubProtocol.WriteChallenge(_writer, nonce);
+        client.Connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
     /// Tells <paramref name="client"/> whether its host proof was taken.
     /// </summary>
     public void HostGrant(HubClient client, bool granted)

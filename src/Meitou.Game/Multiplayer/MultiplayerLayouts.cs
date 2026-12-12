@@ -115,7 +115,7 @@ static class MultiplayerLayouts
     /// </summary>
     public static MyGuiLayout HostMenu() => MyGuiReader.ParseLayout(Window(0.42, 0.84, string.Concat(
         Label("lbPlayers", 0.04, 0.08, 0.92, 0.035), List("PlayersList", 0.04, 0.115, 0.92, 0.2),
-        Button("KickButton", 0.04, 0.325, 0.26, 0.055), Label("KickText", 0.33, 0.325, 0.63, 0.055),
+        Button("KickButton", 0.04, 0.325, 0.2, 0.055), Button("AllowButton", 0.26, 0.325, 0.2, 0.055), Label("KickText", 0.49, 0.325, 0.47, 0.055),
         Label("lbMode", 0.04, 0.4, 0.22, 0.055), Button("ModeCoop", 0.27, 0.4, 0.22, 0.055), Button("ModeClans", 0.51, 0.4, 0.22, 0.055),
         Label("lbSaves", 0.04, 0.47, 0.92, 0.035), List("SavesList", 0.04, 0.505, 0.92, 0.2),
         Label("lbSaveName", 0.04, 0.72, 0.22, 0.055), Edit("SaveNameEdit", 0.27, 0.72, 0.69, 0.055, 80),

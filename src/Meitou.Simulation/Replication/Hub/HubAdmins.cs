@@ -34,31 +34,31 @@ sealed class HubAdmins(HubSettings settings, HubReplies replies)
     readonly Dictionary<string, (int Failures, long LockedUntil)> _failures = [];
 
     /// <summary>
-    /// A login: the connection becomes an admin's when <paramref name="password"/> is the server's; the client is told how it ended. The server's log
-    /// says who logged in or gave a wrong password (never the password); the refusals without a check (no password set, locked out) are not logged,
-    /// so a client repeating them cannot flood it.
+    /// A login: the connection becomes an admin's when <paramref name="proof"/> proves the server's password for its challenge
+    /// <paramref name="nonce"/>; the client is told how it ended. The server's log says who logged in or gave a wrong password; the refusals without
+    /// a check (no password set, locked out) are not logged, so a client repeating them cannot flood it.
     /// </summary>
-    public void Authenticate(HubClient client, string? password)
+    public void Authenticate(HubClient client, byte[] nonce, byte[] proof)
     {
-        var answer = Check(client, password);
+        var answer = Check(client, nonce, proof);
         if (answer == AdminAnswer.Granted) client.IsAdmin = true;
 
-        if (answer is AdminAnswer.Granted or AdminAnswer.Wrong)
-            Console.WriteLine($"hub       admin login by {client.PlayerId ?? "?"} from {client.Connection.Remote}: {answer}");
+        if (answer is AdminAnswer.Granted or AdminAnswer.Wrong) Console.WriteLine($"hub       admin login by {client.LogName}: {answer}");
         replies.AdminGrant(client, answer);
     }
 
     /// <summary>
-    /// Whether <paramref name="password"/> logs <paramref name="client"/> in, counting a wrong one against its address.
+    /// Whether <paramref name="proof"/> proves the password for the challenge <paramref name="nonce"/>, counting a wrong one against the client's
+    /// address.
     /// </summary>
-    AdminAnswer Check(HubClient client, string? password)
+    AdminAnswer Check(HubClient client, byte[] nonce, byte[] proof)
     {
         if (settings.AdminPassword is not { Length: > 0 } expected) return AdminAnswer.NoPassword;
 
         string address = AddressOf(client.Connection.Remote);
         if (IsLockedOut(address)) return AdminAnswer.LockedOut;
 
-        if (password is { Length: > 0 } && HubHost.Same(expected, password))
+        if (JoinProof.Proves(expected, host: false, nonce, proof))
         {
             _failures.Remove(address);
             return AdminAnswer.Granted;

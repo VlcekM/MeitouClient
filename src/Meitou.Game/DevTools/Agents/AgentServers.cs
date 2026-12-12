@@ -13,7 +13,7 @@ sealed class AgentServers(GameHost host)
     /// </summary>
     internal void Register(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
     {
-        add("join", "join [<address> [--name <player id>] | --cancel]", "joins a server in this game as the Multiplayer window's Join does (an "
+        add("join", "join [<address> [--name <player name>] | --cancel]", "joins a server in this game as the Multiplayer window's Join does (an "
             + "address, an invite link, a +connect text or a Steam lobby); `state` shows the world once seated. --cancel gives the attempt up as the "
             + "window's Cancel does, or stops a reconnect after a lost link. Without an address: whether a join is connecting or reconnecting, the "
             + "server played on (and whether as its host) and the last failure",
@@ -46,7 +46,7 @@ sealed class AgentServers(GameHost host)
         string name = args is [_, "--name", var given] ? given : host.Player.MultiplayerDialog.PlayerId;
         if (args.Count is not (1 or 3) || !JoinInput.TryParse(args[0], out var request))
         {
-            con.Error("usage: join [<address> [--name <player id>] | --cancel]");
+            con.Error("usage: join [<address> [--name <player name>] | --cancel]");
             return;
         }
 

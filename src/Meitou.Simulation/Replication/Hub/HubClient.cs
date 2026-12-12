@@ -15,7 +15,12 @@ enum ClientPhase
     AwaitHello,
 
     /// <summary>
-    /// The hello came; the seat is being made or looked up.
+    /// The hello came and was answered with a challenge; the proof has not come.
+    /// </summary>
+    AwaitProof,
+
+    /// <summary>
+    /// The player proved its identity; the seat is being made or looked up.
     /// </summary>
     Joining,
 
@@ -54,9 +59,30 @@ sealed class HubClient(IConnection connection)
     public ClientPhase Phase { get; set; }
 
     /// <summary>
-    /// The player id the hello gave.
+    /// The player's identity (docs/replication.md "Identity"): set once its proof was verified; null before.
     /// </summary>
     public string? PlayerId { get; set; }
+
+    /// <summary>
+    /// The player's name the hello gave (shown to players; not who the player is).
+    /// </summary>
+    public string? PlayerName { get; set; }
+
+    /// <summary>
+    /// The public key the hello gave (<see cref="Protocol.PlayerKey.PublicKey"/>).
+    /// </summary>
+    public byte[] PublicKey { get; set; } = [];
+
+    /// <summary>
+    /// The challenge the connection was given; null before its hello was taken.
+    /// </summary>
+    public byte[]? Nonce { get; set; }
+
+    /// <summary>
+    /// Who the client is in the server's log: its name, the short form of its identity and its address.
+    /// </summary>
+    public string LogName =>
+        $"{PlayerName ?? "?"} ({(PlayerId is { } id ? Protocol.JoinProof.Short(id) : "unproven")}) from {Connection.Remote}";
 
     /// <summary>
     /// The seat the connection plays (null until <see cref="ClientPhase.Active"/>); set on the tick thread, read by the fan-out.
