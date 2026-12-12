@@ -77,6 +77,13 @@ internal sealed class WorldGpu : IDisposable
     public IReadOnlyList<WorldLight> PhotoLights = [];
 
     /// <summary>
+    /// The mods' lamps of this frame: those they show (<see cref="Mods.ModMeshes.Lamps"/>) and those of the buildings they draw as building sites
+    /// (<see cref="Mods.ModMeshes.DrawBuilding(string, string, Matrix4x4, string?, Simulation.Carriers.CarrierId, string)"/>), where they are
+    /// drawn; replaced whole after the mods' frames.
+    /// </summary>
+    public IReadOnlyList<WorldLight> ModLamps = [];
+
+    /// <summary>
     /// The blood decals on the ground (null in the viewer, or with the game's <c>Blood</c> setting off; docs/game/blood-decals.md).
     /// </summary>
     public TerrainDecalRenderer? Decals;

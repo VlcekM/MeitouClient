@@ -369,7 +369,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         var table = world.Characters;
         var c = table.Cold(slot)!;
-        var at = world.Walkability.FloorNear(bed.Position.X, bed.Position.Z, bed.Position.Y, Settings.FloorSlack) is { } onFloor ? onFloor
+        // A bed stowed in a carrier's closed space stands on no navmesh: the walk aims at the bed itself (docs/modding.md "Carriers").
+        bool stowed = world.Buildings.Find(bed.Building) is { Stowed: true };
+        var at = !stowed && world.Walkability.FloorNear(bed.Position.X, bed.Position.Z, bed.Position.Y, Settings.FloorSlack) is { } onFloor ? onFloor
                 : bed.Position;
         var flat = new Vector2(at.X, at.Z);
         TaskStart.StepTo(table, slot, flat, MoveStart.Start(c));

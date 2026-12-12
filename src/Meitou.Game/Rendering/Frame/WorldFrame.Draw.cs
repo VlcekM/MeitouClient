@@ -748,6 +748,7 @@ static partial class WorldFrame
             if (lamps.DebugCarried is { } debugCarried) lamps.Moving.Add(debugCarried);
             gpu.Characters?.CollectLamps(lamps.Moving);   // the lanterns characters carry, where this update posed them
             lamps.Moving.AddRange(gpu.PhotoLights);       // photo mode's own lights
+            lamps.Moving.AddRange(gpu.ModLamps);          // the mods' lamps and those of the building sites they draw
         }
 
         // With the lamps traced the rays stop their light at the walls: the room's hull would only trim the wall round a door into a dark polygon.

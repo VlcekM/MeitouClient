@@ -960,6 +960,9 @@ sealed class BuildMode(PlayerInterface player)
 
         // On a raised walkway the walls under the ghost carry it (engine choice).
         var snapshot = player.Session.CurrentSnapshot;
+
+        // On a carrier's open floor the ghost stands square to the floor, however the carrier leans (docs/modding.md "Carriers").
+        rotation = FloorTurn(snapshot, position, _ghostYaw, player.Picking.CarrierHidden) ?? rotation;
         var query = new PlacementQuery(building, position, rotation, _ghostYaw, on?.Floor ?? 0, host.Parts(building.Id),
             BuildQueue, snapshot.Characters, snapshot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement)
         {
@@ -997,12 +1000,36 @@ sealed class BuildMode(PlayerInterface player)
     /// a carrier in <paramref name="hidden"/> (cut away from view: the ghost passes through it) is skipped.
     /// </summary>
     internal static Simulation.Carriers.CarrierId? FloorUnder(WorldSnapshot snapshot, Vector3 at,
-        Func<Simulation.Carriers.CarrierId, bool>? hidden = null)
+        Func<Simulation.Carriers.CarrierId, bool>? hidden = null) => OpenFloor(snapshot, at, hidden)?.Carrier;
+
+    /// <summary>
+    /// The open floor of a carrier <paramref name="at"/> stands on, as <see cref="FloorUnder"/> finds its carrier; null for none.
+    /// </summary>
+    static Simulation.Carriers.CarrierFloor? OpenFloor(WorldSnapshot snapshot, Vector3 at, Func<Simulation.Carriers.CarrierId, bool>? hidden)
     {
         foreach (var floor in snapshot.CarrierFloors)
-            if (!floor.Closed && floor.Holds(at, FloorReach) && hidden?.Invoke(floor.Carrier) != true) return floor.Carrier;
+            if (!floor.Closed && floor.Holds(at, FloorReach) && hidden?.Invoke(floor.Carrier) != true) return floor;
 
         return null;
+    }
+
+    /// <summary>
+    /// The turn of a ghost of <paramref name="yaw"/> standing on a carrier's open floor at <paramref name="at"/>, square to the floor; null on
+    /// no such floor.
+    /// </summary>
+    internal static Quaternion? FloorTurn(WorldSnapshot snapshot, Vector3 at, float yaw, Func<Simulation.Carriers.CarrierId, bool>? hidden = null) =>
+        OpenFloor(snapshot, at, hidden) is { } floor ? OnFloor(floor, yaw) : null;
+
+    /// <summary>
+    /// A ghost's turn on a carrier's floor: its yaw, leant as the floor's up leans from the world's.
+    /// </summary>
+    static Quaternion OnFloor(Simulation.Carriers.CarrierFloor floor, float yaw)
+    {
+        var up = Vector3.Normalize(Vector3.Transform(Vector3.UnitY, floor.Rotation));
+        var axis = Vector3.Cross(Vector3.UnitY, up);
+        float sine = axis.Length();
+        var lean = sine < 1e-5f ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(axis / sine, MathF.Atan2(sine, up.Y));
+        return Quaternion.Normalize(lean * Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
     }
 
     /// <summary>

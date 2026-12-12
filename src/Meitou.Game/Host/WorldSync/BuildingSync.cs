@@ -136,7 +136,7 @@ sealed class BuildingSync(GameHost host)
     /// A machine's slot 109 (<c>FUN_140296e00</c>) as the lamps' power scale: 0 while inactive (slot 164), else its power share x health. The share
     /// is the machine's own (<c>EfficiencyView.Power</c>), which stays 0 for a switched-off lamp whose draw the frame no longer lists.
     /// </summary>
-    static float LampPower(Simulation.Production.MachineSnapshot m) =>
+    internal static float LampPower(Simulation.Production.MachineSnapshot m) =>
         m.Efficiency is { Active: true } e ? e.Power * e.Health : 0;
 
     /// <summary>

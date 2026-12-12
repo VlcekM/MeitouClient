@@ -59,6 +59,16 @@ public sealed class ModMeshes
     }
 
     /// <summary>
+    /// Shows <paramref name="lamps"/> (in the world's space) this frame as moving lamps, with the lanterns characters carry: each lit by its own
+    /// <see cref="WorldLight.Rule"/>, within the renderer's lamp limit. Lamps not shown again in a frame are gone.
+    /// </summary>
+    public void Lamps(IReadOnlyList<WorldLight> lamps)
+    {
+        ArgumentNullException.ThrowIfNull(lamps);
+        _host.Lamps(lamps);
+    }
+
+    /// <summary>
     /// Draws the BUILDING <paramref name="record"/> as it is built (its parts and their materials) under <paramref name="key"/> this frame at
     /// <paramref name="transform"/>; a turret building's barrel turned as the turret <paramref name="turret"/> aims (its key, as the gunner's
     /// post names it; null: as placed). False when the record is not in the data.
@@ -80,6 +90,19 @@ public sealed class ModMeshes
         ArgumentNullException.ThrowIfNull(record);
         return _host.DrawBuilding(_owner + "/" + key, record, transform, turret, carrier);
     }
+
+    /// <summary>
+    /// Draws the BUILDING <paramref name="record"/> as <see cref="DrawBuilding(string, string, Matrix4x4, string?, CarrierId)"/> does, as the
+    /// building site <paramref name="site"/> the mod draws in the engine's place (a stowed one): its parts that turn by themselves turn as that
+    /// site's do, by its machine's output and the wind where it is drawn.
+    /// </summary>
+    public bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret, CarrierId carrier, string site)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(site);
+        return _host.DrawBuilding(_owner + "/" + key, record, transform, turret, carrier, site);
+    }
 }
 
 /// <summary>
@@ -96,7 +119,28 @@ sealed class ModMeshHost
     /// <summary>
     /// A key's meshes as made: what they were made from and the placed meshes, with a building's joints apart.
     /// </summary>
-    sealed record Made(string Source, PlacedMesh[] Meshes, IReadOnlyList<TurnJoint>?[] Joints);
+    sealed record Made(string Source, PlacedMesh[] Meshes, IReadOnlyList<TurnJoint>?[] Joints)
+    {
+        /// <summary>
+        /// The meshes as the building site whose parts they turn with has them (its id their placement's), null when drawn for no site.
+        /// </summary>
+        public PlacedMesh[]? Site { get; init; }
+
+        /// <summary>
+        /// The building's lights as laid out at its origin (drawn for a site: its lamps burn where it is drawn).
+        /// </summary>
+        public PlacedLight[] Lights { get; init; } = [];
+    }
+
+    /// <summary>
+    /// The lamps of this frame: those the mods showed and those of the sites drawn, where they are drawn.
+    /// </summary>
+    readonly List<WorldLight> _lamps = [];
+
+    /// <summary>
+    /// Whether lamps were published last frame.
+    /// </summary>
+    bool _lit;
 
     /// <summary>
     /// Each key's meshes as last made.
@@ -137,23 +181,78 @@ sealed class ModMeshHost
     /// <summary>
     /// A building's look under a full key, its turret's joints turned by the turret's aim.
     /// </summary>
-    internal bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret, CarrierId? carrier = null)
+    internal bool DrawBuilding(string key, string record, Matrix4x4 transform, string? turret, CarrierId? carrier = null, string? site = null)
     {
         if (Host is not { } host) return false;
-        if (!_made.TryGetValue(key, out var made) || made.Source != record)
+        string source = site is null ? record : record + "@" + site;
+        if (!_made.TryGetValue(key, out var made) || made.Source != source)
         {
             if (Building(host, key, record) is not { } built) return false;
 
-            _made[key] = made = built;
+            _made[key] = made = built with { Source = source, Site = site is null ? null : [.. built.Meshes.Select(m => m with { PlacementId = site })] };
         }
 
         var poses = host.Gpu?.Objects?.Joints.Turrets;
         var pose = turret is not null && poses is not null && poses.TryGetValue(turret, out var found) ? found : null;
         _transforms.Clear();
-        for (int i = 0; i < made.Meshes.Length; i++) _transforms.Add(Turned(made.Meshes[i].Transform, made.Joints[i], pose) * transform);
+        var rotors = made.Site is null ? null : host.Gpu?.Objects?.Rotors;
+        for (int i = 0; i < made.Meshes.Length; i++)
+            _transforms.Add(Turned(made.Meshes[i].Transform, made.Joints[i], pose, rotors, made.Site?[i], transform) * transform);
 
         Show(key, made, 0, carrier);
+        if (site is not null && made.Lights.Length > 0) Light(host, made, site, transform);
         return true;
+    }
+
+    /// <summary>
+    /// The lamps of a building drawn as the site <paramref name="site"/> at <paramref name="transform"/>: each where it is drawn, at the power
+    /// the site's machine gives its lamps (<see cref="Game.Host.WorldSync.BuildingSync.LampPower"/>; dark without), by the night rule a
+    /// building's lights outdoors have.
+    /// </summary>
+    void Light(Game.GameHost host, Made made, string site, in Matrix4x4 transform)
+    {
+        float power = 1;
+        foreach (var m in host.Session.CurrentSnapshot.Machines)
+        {
+            if (m.Site != site) continue;
+
+            power = Game.Host.WorldSync.BuildingSync.LampPower(m);
+            break;
+        }
+
+        if (power <= 0) return;
+
+        foreach (var placed in made.Lights)
+        {
+            var lamp = WorldLights.FromPlaced(placed, interior: false);
+            _lamps.Add(lamp with
+            {
+                Position = Vector3.Transform(lamp.Position, transform),
+                Direction = Vector3.Normalize(Vector3.TransformNormal(lamp.Direction, transform)),
+                Intensity = lamp.Intensity * power,
+                PlacementId = site,
+            });
+        }
+    }
+
+    /// <summary>
+    /// A mod's own lamps of this frame (<see cref="ModMeshes.Lamps"/>); nothing before the host draws.
+    /// </summary>
+    internal void Lamps(IReadOnlyList<WorldLight> lamps)
+    {
+        if (Host is not null) _lamps.AddRange(lamps);
+    }
+
+    /// <summary>
+    /// After the mods' frames: the lamps shown and those of the sites drawn are the frame's, in place of the last frame's.
+    /// </summary>
+    void PublishLamps()
+    {
+        if (Host?.Gpu is not { } gpu || (_lamps.Count == 0 && !_lit)) return;
+
+        gpu.ModLamps = _lamps.Count == 0 ? [] : [.. _lamps];
+        _lit = _lamps.Count > 0;
+        _lamps.Clear();
     }
 
     /// <summary>
@@ -161,6 +260,7 @@ sealed class ModMeshHost
     /// </summary>
     internal void EndFrame()
     {
+        PublishLamps();
         if (_drawn.Count == 0 && _before.Count == 0 || Host is not { } host) return;
 
         host.Gpu?.Objects?.Moving.Keep(_drawn);
@@ -241,21 +341,26 @@ sealed class ModMeshHost
     {
         if (host.Scene.Database is not { } db || db.Find(id) is not { } record) return null;
 
-        var laid = WorldObjectLayout.Building(db, record, key, Vector3.Zero, Quaternion.Identity, new BuildingState()).ToArray();
-        return new Made(id, [.. laid.Select(m => m with { Moving = true, Joints = null })], [.. laid.Select(m => m.Joints)]);
+        var lights = new List<PlacedLight>();
+        var laid = WorldObjectLayout.Building(db, record, key, Vector3.Zero, Quaternion.Identity, new BuildingState(), lights).ToArray();
+        return new Made(id, [.. laid.Select(m => m with { Moving = true, Joints = null })], [.. laid.Select(m => m.Joints)]) { Lights = [.. lights] };
     }
 
     /// <summary>
-    /// A part's transform turned about its joints by the turret's aim (as laid when it has none, or no pose).
+    /// A part's transform turned about its joints: a turret's by its aim (as laid without a pose), one that turns by itself by
+    /// <paramref name="rotors"/> as the site's part <paramref name="site"/> carried at <paramref name="carried"/> (as laid without them).
     /// </summary>
-    static Matrix4x4 Turned(Matrix4x4 laid, IReadOnlyList<TurnJoint>? joints, TurretPose? pose)
+    static Matrix4x4 Turned(Matrix4x4 laid, IReadOnlyList<TurnJoint>? joints, TurretPose? pose, RotatingParts? rotors, PlacedMesh? site,
+        in Matrix4x4 carried)
     {
-        if (joints is null || pose is null) return laid;
+        if (joints is null || (pose is null && (rotors is null || site is null))) return laid;
 
         var m = laid;
         for (int k = joints.Count - 1; k >= 0; k--)
         {
-            float angle = pose.AngleOf(joints[k].PartId);
+            float angle = joints[k].Rotor is null ? pose?.AngleOf(joints[k].PartId) ?? 0
+                : rotors is not null && site is not null ? rotors.Turn(site, joints[k], carried)
+                : 0;
             if (angle == 0) continue;
 
             var pivot = joints[k].Pivot;

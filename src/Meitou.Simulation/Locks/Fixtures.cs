@@ -367,7 +367,16 @@ public sealed class Fixture
     /// The building's position marker (<see cref="Meitou.Data.World.WorldObjectLayout.PositionMarker"/>) where it differs from
     /// <see cref="Position"/>: what <c>getPositionMarker</c> gives when the building has no use node.
     /// </summary>
-    public Vector3? Marker { get; init; }
+    public Vector3? Marker { get => _marker; init => _marker = value; }
+    /// <summary>
+    /// <see cref="Marker"/>'s value: it moves with the building (<see cref="MoveTo"/>).
+    /// </summary>
+    Vector3? _marker;
+    /// <summary>
+    /// How the fixture's own points (its use nodes, its marker) are turned into the world: by its whole rotation where it is known (a bed in a
+    /// tilted building has its nodes tilted with it, as the original's node instances are children of the building), else by its yaw about +Y.
+    /// </summary>
+    internal Matrix4x4 Turn => _rotation is { } whole ? Matrix4x4.CreateFromQuaternion(whole) : SimRotation.AroundY(_yaw);
     /// <summary>
     /// Null for beds, and for a container with no <c>has lock</c>.
     /// </summary>
@@ -462,9 +471,14 @@ public sealed class Fixture
     /// </summary>
     internal void MoveTo(Vector3 position, float yaw, Quaternion? rotation)
     {
+        // The marker is a point of the building: it moves and turns with it (left where it was, a moved bed's sleeper lay at the old place).
+        var local = _marker is { } marker && Matrix4x4.Invert(Turn, out var back) ? Vector3.Transform(marker - _position, back) : (Vector3?)null;
+
         _position = position;
         _yaw = yaw;
         _rotation = rotation;
+        if (local is { } point) _marker = position + Vector3.Transform(point, Turn);
+
         Spot = null;
         SpotAsked = false;
         BadNodes = null;

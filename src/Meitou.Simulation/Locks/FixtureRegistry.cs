@@ -849,10 +849,16 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Updates the position, rotation and floor of every fixture belonging to a moved player building or furniture piece
-    /// (<see cref="Construction.MoveBuilding"/>), from its site as moved.
+    /// Whether the player's building has no doors: what a stowed one must be to keep its fixtures (docs/modding.md "Carriers").
     /// </summary>
-    internal void RelocateBuilding(Construction.BuildSite site)
+    internal bool Doorless(PopulationData? data, Construction.BuildSite site) =>
+        data?.Db.Find(site.Record) is { } record && record.GetReferences("doors").Count == 0;
+
+    /// <summary>
+    /// Updates the position, rotation and floor of every fixture belonging to a moved player building or furniture piece
+    /// (<see cref="Construction.MoveBuilding"/>; a carried one's, by the carrier's mod: docs/modding.md "Carriers"), from its site as moved.
+    /// </summary>
+    public void RelocateBuilding(Construction.BuildSite site)
     {
         if (!_byBuilding.TryGetValue(site.Id, out var list) || list.Count == 0) return;
 
@@ -863,9 +869,23 @@ public sealed partial class FixtureRegistry
         {
             f.MoveTo(site.Position, yaw, whole);
             if (f.Kind is FixtureKind.Bed or FixtureKind.Cage) f.Floor = floor;
+            DropSpots(f);
         }
 
         SyncDoors(site.Id);
+    }
+
+    /// <summary>
+    /// Drops the lists that hold the moved fixture's place (what the pointer picks), each built again on its next read: it is picked where it
+    /// stands now.
+    /// </summary>
+    void DropSpots(Fixture f)
+    {
+        if (f.Contents is not null) _containerSpots = null;
+        if (f.Kind == FixtureKind.Door) _doorPicks = null;
+        else if (f.Kind == FixtureKind.Bed) _bedSpots = null;
+        else if (f.Kind == FixtureKind.Cage) _publishedCages = null;
+        else if (f.Kind == FixtureKind.Training) _dummySpots = null;
     }
 
     /// <summary>
@@ -1087,7 +1107,7 @@ public sealed partial class FixtureRegistry
     public static void MarkBadNode(World world, Fixture bed, Vector3 at)
     {
         if (bed.Bed.NodesFor(world.Fixtures.BorrowBedNodes) is not { Length: >= 2 } nodes) return;
-        var turn = NodeTurn(bed);
+        var turn = bed.Turn;
         int best = -1;
         float bestD = BadNodeReach * BadNodeReach;
         for (int i = 0; i < nodes.Length; i++)
@@ -1132,7 +1152,7 @@ public sealed partial class FixtureRegistry
         if (Find(fixtureId) is not { } f) return null;
         if (f.Kind == FixtureKind.Bed || f.UseNodes is not { Length: > 0 } nodes) return PositionMarker(fixtureId, from, now);
 
-        var turn = NodeTurn(f);
+        var turn = f.Turn;
         Vector3? best = null;
         float bestD = float.MaxValue;
         foreach (var node in nodes)
@@ -1154,7 +1174,7 @@ public sealed partial class FixtureRegistry
     {
         if (db.Find(f.RecordId) is not { } record || UseNodes(db, record) is not { } nodes) return null;
 
-        var turn = NodeTurn(f);
+        var turn = f.Turn;
         Vector3? best = null;
         float bestD = float.MaxValue;
         foreach (var node in nodes)
@@ -1169,19 +1189,13 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// How the fixture's use nodes are turned into the world: by its whole rotation where it is known (a bed in a tilted building has its nodes
-    /// tilted with it, as the original's node instances are children of the building), else by its yaw about +Y.
-    /// </summary>
-    static Matrix4x4 NodeTurn(Fixture f) => f.Rotation is { } whole ? Matrix4x4.CreateFromQuaternion(whole) : SimRotation.AroundY(f.Yaw);
-
-    /// <summary>
     /// The use node of <paramref name="f"/> nearest <paramref name="from"/> in the world (squared 3D distance), with its facing; null with no nodes.
     /// </summary>
     static (Vector3 At, float Yaw)? Nearest(Fixture f, UseNode[]? nodes, Vector3 from, Func<int, bool>? skip = null)
     {
         if (nodes is null) return null;
 
-        var turn = NodeTurn(f);
+        var turn = f.Turn;
         (Vector3 At, float Yaw)? best = null;
         float bestD = float.MaxValue;
         for (int i = 0; i < nodes.Length; i++)

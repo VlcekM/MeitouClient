@@ -946,6 +946,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     int TownFor(World world, BuildSite site, BuildingBuildData data, Vector3 boundsSize, int faction)
     {
         var reg = world.Buildings;
+        if (OnCarrier(world, site)) return 0;
         if (site.Parent is { } parent && reg.Find(parent) is { } home) return home.Town;
         if (site.Parent is { } level && LevelTownOf(world, level, site.Position) is { } centre && DistanceXz(centre, site.Position) <= JoinTownRange)
             return 0;
@@ -956,7 +957,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         var town = reg.AddTown(site.Position + boundsSize, faction);   // the ghost's position plus its bounds' size (FUN_1404d6d90)
         foreach (var s in reg.All)
         {
-            if (s.Owner == faction && (s.ForeignTown is null || s.InNoTown) && NearestTown(reg, s.Position, AdoptRange) == town.Number)
+            if (s.Owner == faction && s.Carried is null && (s.ForeignTown is null || s.InNoTown)
+                && NearestTown(reg, s.Position, AdoptRange) == town.Number)
                 JoinTown(s, town.Number);
         }
 
@@ -985,7 +987,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         best = float.MaxValue;
         foreach (var s in reg.All)
         {
-            if (s.Owner != faction || s == site) continue;
+            if (s.Owner != faction || s == site || s.Carried is not null) continue;
             float d = Vector3.Distance(s.Position, site.Position);
             if (d < best) { best = d; near = s; }
         }
@@ -1002,6 +1004,12 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         foreach (var site in placed)
         {
+            if (OnCarrier(world, site))
+            {
+                LeaveForNoTown(site);
+                continue;
+            }
+
             if (site.Parent is { } parent && KeepParentTown(world, site, parent)) continue;
 
             int town = ProposedTownHolds(world, site, faction) ? site.Town : ClosestContainingTown(world, site.Position);
@@ -1009,6 +1017,11 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
             else LeaveForNoTown(site);
         }
     }
+
+    /// <summary>
+    /// Whether a site stands on a carrier's open floor or is carried (Meitou, docs/modding.md "Carriers"): in no town, wherever the carrier is.
+    /// </summary>
+    static bool OnCarrier(World world, BuildSite site) => site.Carried is not null || world.CarrierSpaces.OpenAt(site.Position) is not null;
 
     /// <summary>
     /// Gives a site with a parent its parent's town: a placed parent's town and handles, or nothing to change inside a level parent's town (within
@@ -1165,6 +1178,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Takes a building a mod carries (docs/modding.md "Carriers") out of the outpost it stands in, as one placed on a carrier's floor is in
+    /// none, and refits that outpost. For a building that was in a town before it was carried. Serial phases.
+    /// </summary>
+    public static void LeaveTown(World world, BuildSite site)
+    {
+        var town = world.Buildings.FindTown(site.Town);
+        LeaveForNoTown(site);
+        if (town is not null) ReassessTown(world, town);
     }
 
     /// <summary>

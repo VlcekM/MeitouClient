@@ -65,9 +65,15 @@ public sealed class RotatingParts
         public readonly PlacedMesh Placed = placed;
 
         /// <summary>
-        /// The joint's pivot (where the wind is asked).
+        /// The joint's pivot (where the wind is asked); a carried part's, where it is this frame.
         /// </summary>
-        public readonly Vector3 Pivot = pivot;
+        public Vector3 Pivot = pivot;
+
+        /// <summary>
+        /// A carried part's turn from where it was laid out (<see cref="Turn(PlacedMesh, in TurnJoint, in Matrix4x4)"/>): a head hears the wind in
+        /// it. Null: it stands as laid out.
+        /// </summary>
+        public Quaternion? Carried;
 
         /// <summary>
         /// Functions 1 to 3: the turn about the axis since the part first moved (the original sets the orientation to it, from 0); a head: its angle,
@@ -164,6 +170,38 @@ public sealed class RotatingParts
     }
 
     /// <summary>
+    /// The turn of a rotor joint of a part laid out at the origin and drawn carried at <paramref name="carried"/> (a mod's drawing of a building,
+    /// Meitou): as <see cref="Turn(PlacedMesh, in TurnJoint)"/>, with the wind asked where the part is now and a head turning in the carried frame.
+    /// </summary>
+    public float Turn(PlacedMesh placed, in TurnJoint joint, in Matrix4x4 carried)
+    {
+        float turn = Turn(placed, joint);
+        var r = _rotors[(placed.PlacementId, joint.PartId, joint.Pivot)];
+        r.Pivot = Vector3.Transform(joint.Pivot, carried);
+        if (Matrix4x4.Decompose(carried, out _, out var rotation, out _)) r.Carried = rotation;
+
+        return turn;
+    }
+
+    /// <summary>
+    /// The wind's direction as a head carried at <paramref name="carried"/> hears it: in the carried frame, in steps of <see cref="CarriedSteps"/>
+    /// to a turn, so a carrier that only trembles does not start the head's turn again every frame.
+    /// </summary>
+    static Vector2 CarriedWind(Vector2 direction, Quaternion carried)
+    {
+        if (direction == Vector2.Zero) return direction;
+
+        var local = Vector3.Transform(new Vector3(direction.X, 0, direction.Y), Quaternion.Conjugate(carried));
+        float angle = MathF.Round(MathF.Atan2(local.Z, local.X) / MathF.Tau * CarriedSteps) / CarriedSteps * MathF.Tau;
+        return new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+    }
+
+    /// <summary>
+    /// The steps to a full turn a carried head hears the wind's direction in.
+    /// </summary>
+    const int CarriedSteps = 64;
+
+    /// <summary>
     /// A head's frame (<c>RotatingEnt::weatherUpdated</c> and <c>update</c>, <b>Verified</b>): the original tells it the weather when it is made and
     /// on every frame the region's wind is changing; each time it starts a turn from where it is to the wind's angle, lasting |from − to| / max speed
     /// (the angles in (−π, π], not wrapped, so a turn across ±π takes longer than its short way). Each frame it stands at the short-way interpolation
@@ -172,6 +210,7 @@ public sealed class RotatingParts
     void StepHead(RotorState r, float dt)
     {
         var (speed, direction) = Wind?.Invoke(r.Pivot.X, r.Pivot.Z) ?? (0, Vector2.Zero);
+        if (r.Carried is { } carried) direction = CarriedWind(direction, carried);
         if (!r.Notified || speed != r.WindSpeed || direction != r.WindDirection)
         {
             (r.Notified, r.WindSpeed, r.WindDirection) = (true, speed, direction);

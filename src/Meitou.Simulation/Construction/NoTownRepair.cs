@@ -7,7 +7,8 @@ namespace Meitou.Simulation.Construction;
 /// NO_TOWN joins the outpost today's placement would give it (<see cref="ConstructionSystem.ExistingTown"/>; a wall also the nearest town within
 /// <see cref="ConstructionSystem.WallTownRange"/> when that is an own outpost), and each outpost it joins is refitted once its navmesh is live
 /// (the original refits only on a placement or a dismantle). Saves of the original are not touched. Not saved: the joined handles are, and a
-/// refit still waiting is done at the next placement or dismantle.
+/// refit still waiting is done at the next placement or dismantle. A carried building (docs/modding.md "Carriers") is in no town and joins
+/// none here.
 /// </summary>
 sealed class NoTownRepair
 {
@@ -24,7 +25,7 @@ sealed class NoTownRepair
     {
         foreach (var site in world.Buildings.All)
         {
-            if (!site.InNoTown || site.Parent is not null) continue;
+            if (!site.InNoTown || site.Parent is not null || site.Carried is not null) continue;
 
             int town = Proposed(world, construction, site, faction);
             if (town > 0) Join(world, site, town);
