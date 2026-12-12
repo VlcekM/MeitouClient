@@ -14,6 +14,13 @@ public sealed record HubSettings
     public int MaxClients { get; init; } = 256;
 
     /// <summary>
+    /// The most players seated at once, the host's own connection among them; 0 or less: no limit. A player beyond it is refused with "the server is
+    /// full" when its join would seat it (<see cref="SeatJoiner"/>); its own seat never counts against it, so a player whose dropped connection still
+    /// holds the seat gets it back. The host is never refused.
+    /// </summary>
+    public int MaxPlayers { get; init; }
+
+    /// <summary>
     /// When a client's connection has this many bytes queued (beyond the last whole-view frame's), the hub holds its frames until it drains; the frame
     /// that follows is a delta from the last send the client was sent, so nothing is restarted.
     /// </summary>

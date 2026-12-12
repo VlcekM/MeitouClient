@@ -685,10 +685,10 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
             // The panel enables its name box and tick only for a town of the player's faction (FUN_140722de0).
             case RenameTown rename:
-                if (reg.FindTown(rename.Town) is { } renamed && renamed.Owner == faction && rename.Name.Length > 0
-                    && renamed.Name != rename.Name)
+                if (reg.FindTown(rename.Town) is { } renamed && renamed.Owner == faction
+                    && RenameTown.Clean(rename.Name) is { Length: > 0 } townName && renamed.Name != townName)
                 {
-                    renamed.Name = rename.Name;
+                    renamed.Name = townName;
                     reg.Touch();
                 }
 

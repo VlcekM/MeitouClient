@@ -662,7 +662,8 @@ to Jobs; the saved `chase mode` flag is that switch (**Verified**, [perma-jobs](
 - Meitou (`TownPanel`): the subtree is registered as a screen panel (drawn under the windows, not raised, skipped by Esc and Tab) so the box takes typing; the
   position is the camera pivot; the towns are the player's outposts (`WorldSnapshot.Outposts`) and, for the +0x3d0 flag a purchase sets, the level towns
   holding a building the player owns (`WorldSnapshot.OwnedTowns`, negative `Number`, name box and tick disabled); Enter or losing the focus renames
-  (`RenameTown`; an empty name is ignored, engine choice); the tick sends `SetTownPublic`; both only for the player's own outposts
+  (`RenameTown`; an empty name is ignored, engine choice; the handler drops control characters and cuts at 2048, what the box's MyGUI default lets
+  through: `OutpostNameEditBox` in `Kenshi_MainPanel.layout` sets no `MaxTextLength`, **Verified** against the layout); the tick sends `SetTownPublic`; both only for the player's own outposts
   (`PlayerTown.Public`, saved as `public`), and a placed town of the player's faction through its twin
   ([player-faction towns](factions-squads-towns.md#player-faction-towns)). A public outpost is a wandering trader's destination as a public placed town is, and keeps it for its stay.
   Code mods' lines (engine extension, [modding](../modding.md#registration-surface)) go below Battery charge, the panel growing upward by a row each (its lower edge stays; its own rows move up with its top).
