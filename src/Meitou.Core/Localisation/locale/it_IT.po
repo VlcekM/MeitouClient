@@ -7470,6 +7470,36 @@ msgstr "Impossibile unirsi alla partita: {1}"
 msgid "Connecting to {1}..."
 msgstr "Connessione a {1}..."
 
+msgid "Another join or a load is still running."
+msgstr "Un'altra connessione o un caricamento è ancora in corso."
+
+msgid "Join a friend's game"
+msgstr "Unisciti alla partita di un amico"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "Lasciare la partita in corso per unirti a {1}? I progressi non salvati andranno persi."
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "Lasciare la partita in corso per unirti a {1}? Il server salva la partita e si arresta, e gli altri giocatori vengono disconnessi."
+
+msgid "Connection lost"
+msgstr "Connessione persa"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "La connessione al server è stata persa: {1}. Nuovo tentativo di accesso, tentativo {2} di {3}..."
+
+msgid "Hosted game {1}"
+msgstr "Partita ospitata {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "Il server salva la partita e si arresta, e gli altri giocatori vengono disconnessi."
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "Vuoi davvero uscire? Il server salva la partita e si arresta, e gli altri giocatori vengono disconnessi."
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "Tornare al menu principale o uscire dal gioco? Il server salva la partita e si arresta, e gli altri giocatori vengono disconnessi."
+
 msgid "The connection to the server ended: {1}"
 msgstr "La connessione al server è terminata: {1}"
 
@@ -8015,6 +8045,144 @@ msgstr "Tutti giocano un'unica fazione; il gioco va alla velocità più lenta sc
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "Espellere {1}? Non potrà rientrare per 10 minuti."
+
+msgid "Allow"
+msgstr "Consenti"
+
+msgid "The player is on the allowlist."
+msgstr "Il giocatore è nella lista dei consentiti."
+
+msgid "The server's allowlist could not be written."
+msgstr "Impossibile scrivere la lista dei consentiti del server."
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "Aggiungere {1} alla lista dei consentiti? Finché il server ne ha una, possono unirsi solo i giocatori presenti."
+
+msgid "Give a faction"
+msgstr "Assegna una fazione"
+
+msgid "Give"
+msgstr "Assegna"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "Assegnare {1} a {2}? D'ora in poi giocherà con quella; la fazione che gioca ora tiene i suoi personaggi."
+
+msgid "The faction was given."
+msgstr "La fazione è stata assegnata."
+
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "Espelli, banna e silenzia i giocatori, aggiungili alla lista dei consentiti o assegna una fazione a uno di loro."
+
+msgid "{1} · muted"
+msgstr "{1} · silenziato"
+
+msgid "Select a player"
+msgstr "Scegli un giocatore"
+
+msgid "Ban"
+msgstr "Banna"
+
+msgid "Kick (10 min)"
+msgstr "Espelli (10 min)"
+
+msgid "Unmute"
+msgstr "Togli silenzio"
+
+msgid "Mute"
+msgstr "Silenzia"
+
+msgid "Reason"
+msgstr "Motivo"
+
+msgid "Give a faction: {1}"
+msgstr "Assegna fazione: {1}"
+
+msgid "Bans"
+msgstr "Ban"
+
+msgid "Unban"
+msgstr "Togli ban"
+
+msgid "No bans."
+msgstr "Nessun ban."
+
+msgid "no reason given"
+msgstr "nessun motivo indicato"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · da {3}"
+
+msgid "1 hour"
+msgstr "1 ora"
+
+msgid "1 day"
+msgstr "1 giorno"
+
+msgid "1 week"
+msgstr "1 settimana"
+
+msgid "30 days"
+msgstr "30 giorni"
+
+msgid "For good"
+msgstr "Per sempre"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "muted"
+msgstr "silenziato"
+
+msgid "Ban for"
+msgstr "Banna per"
+
+msgid "Until"
+msgstr "Fino al"
+
+msgid "Banned by"
+msgstr "Bannato da"
+
+msgid "for good"
+msgstr "per sempre"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "Il giocatore è stato espulso per 10 minuti."
+
+msgid "The player was banned."
+msgstr "Il giocatore è stato bannato."
+
+msgid "The ban was lifted."
+msgstr "Il ban è stato tolto."
+
+msgid "The player was muted."
+msgstr "Il giocatore è stato silenziato."
+
+msgid "The player can chat again."
+msgstr "Il giocatore può di nuovo usare la chat."
+
+msgid "Only the server's host and its admins can do this."
+msgstr "Solo l'host del server e i suoi amministratori possono farlo."
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "Né l'host né tu stesso potete essere espulsi, bannati o silenziati."
+
+msgid "The server's moderation file could not be read or written."
+msgstr "Non è stato possibile leggere o scrivere il file di moderazione del server."
+
+msgid "That player is not banned or muted."
+msgstr "Quel giocatore non è né bannato né silenziato."
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "Bannare {1} per sempre? Non potrà rientrare finché il ban non sarà tolto."
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "Bannare {1} per {2}? Non potrà rientrare finché il ban non finisce o viene tolto."
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "Togliere il ban a {1}? Potrà rientrare subito."
+
+msgid "The host gave this faction to {1}."
+msgstr "L'host ha assegnato questa fazione a {1}."
 
 msgid "{1} joined the game."
 msgstr "{1} è entrato nella partita."

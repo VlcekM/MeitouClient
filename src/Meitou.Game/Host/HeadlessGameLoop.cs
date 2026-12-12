@@ -69,6 +69,11 @@ sealed class HeadlessGameLoop(GameHost host)
     ServerHubHost? _hub;
 
     /// <summary>
+    /// The end of a server whose host has gone (<c>--stop-with-host</c>): its game saved, then the run ends; null until then.
+    /// </summary>
+    Multiplayer.HostedServerStop? _hostedStop;
+
+    /// <summary>
     /// The server's clock as its players ask for it (null without a hub).
     /// </summary>
     ServerClockPolicy? _clockPolicy;
@@ -89,6 +94,7 @@ sealed class HeadlessGameLoop(GameHost host)
         host.AgentChannel.InitControl();
         ConnectPlayBench();
         _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], ServerParity, new Multiplayer.ServerHostActions(host));
+        host.ServerHub = _hub;
         if (_hub is not null) _clockPolicy = new ServerClockPolicy();
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
@@ -190,6 +196,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (SpikeLog.Enabled) SpikeLog.PrintSummary();
         host.Player.DisposeUi();
+        host.ServerHub = null;
         _hub?.Dispose();
         double seconds = Math.Max(_clock.Elapsed.TotalSeconds, 1e-3);
         Console.WriteLine($"no-gpu    {_frames} frames in {seconds:0.0} s: {_frames / seconds:0} fps on average, "
@@ -263,11 +270,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
-        if (_hub?.StopRequested == true && !_quit)
-        {
-            Console.WriteLine("hub       the host has gone: the server stops (--stop-with-host)");
-            _quit = true;
-        }
+        if (_hub?.StopRequested == true && !_quit) _quit = (_hostedStop ??= new Multiplayer.HostedServerStop(host)).Step();   // saved first
 
         host.Duel.DuelHoldClock();
         double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

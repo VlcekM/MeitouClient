@@ -1,5 +1,6 @@
 using Meitou.Content;
 using Meitou.Data.Parity;
+using Meitou.Game.Multiplayer;
 using Meitou.Localisation;
 
 namespace Meitou.Game.Host.Replica;
@@ -17,14 +18,21 @@ static class ModParityPrompt
     static ModParityRefusal? s_pending;
 
     /// <summary>
+    /// Whether the refusal came to a join from the title (<see cref="Set"/>).
+    /// </summary>
+    static bool s_fromTitle;
+
+    /// <summary>
     /// The sync that runs, with the refusal it is for; null for none.
     /// </summary>
     static (ModParityRefusal Refusal, Task<ModSyncOutcome> Task)? s_sync;
 
     /// <summary>
     /// Keeps <paramref name="refusal"/> to show once the title is open (the run starts on the title, not in the server's world).
+    /// <paramref name="fromTitle"/>: the refusal came to a join from the title, so the game that starts again to join goes back to its title when it
+    /// cannot connect or its link ends (<see cref="GameRelaunch.ReturnToTitleVariable"/>); a <c>--connect</c> run's ends with its exit code.
     /// </summary>
-    public static void Set(ModParityRefusal refusal) => s_pending = refusal;
+    public static void Set(ModParityRefusal refusal, bool fromTitle) => (s_pending, s_fromTitle) = (refusal, fromTitle);
 
     /// <summary>
     /// Once a frame: shows a waiting refusal when the title is open and no box is, and handles a finished sync.
@@ -47,8 +55,7 @@ static class ModParityPrompt
     /// <summary>
     /// Whether this run already uses the session's list (so switching to it again changes nothing).
     /// </summary>
-    static bool OnSessionList() =>
-        ModList.ModsCfgOverride is { } file && Path.GetFullPath(file) == Path.GetFullPath(ModSession.ModsCfgPath);
+    static bool OnSessionList() => ModList.ModsCfgOverride is { } file && ModSession.IsSessionList(file);
 
     /// <summary>
     /// The prompt: with a button when doing the plan makes the mods equal, else only the list of what differs.
@@ -99,11 +106,14 @@ static class ModParityPrompt
 
     /// <summary>
     /// Writes the session's <c>mods.cfg</c> with the server's mods in its order, asks for the game to start again with it and this run's other
-    /// arguments, and ends this run.
+    /// arguments (from the title, one that goes back to it, <see cref="Set"/>), and ends this run.
     /// </summary>
     static void Join(PlayerInterface player, ModParityRefusal refusal)
     {
+        ModSession.RememberPlayerList(ModList.ModsCfgOverride);
         string modsCfg = ModSession.WriteModsCfg(refusal.Server);
+        if (s_fromTitle) Environment.SetEnvironmentVariable(GameRelaunch.ReturnToTitleVariable, "1");   // the relaunch passes .NET's environment
+
         Relaunch.Request(Relaunch.ArgumentsForJoin(modsCfg, refusal.Address, refusal.PlayerId));
         Console.WriteLine($"mods      session mods.cfg {modsCfg}: {refusal.Server.ModFiles.Count()} mods in the server's order");
         player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));

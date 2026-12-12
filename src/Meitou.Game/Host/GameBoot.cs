@@ -301,6 +301,16 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
+    /// The level editor's services for a game with a world of its own, made once (they follow <see cref="GameHost.Session"/>); a replica has none, its
+    /// world being the server's (<see cref="Editor.LevelEditorHost.OpenLevelEditor"/> refuses it).
+    /// </summary>
+    internal void ConfigureLevelEditor()
+    {
+        var panel = host.Player.LevelEditorPanel;
+        panel.LevelHost = host.Replica is null ? panel.LevelHost ?? host.LevelEditorHost.MakeLevelEditorServices() : null;
+    }
+
+    /// <summary>
     /// The far cadence's near radii (plain and gigantic races): the character renderer's reach, or without a renderer (<c>--no-gpu</c>) the reach it
     /// would have at <paramref name="rendererlessRange"/>; null while a GPU run's renderer is not made yet.
     /// </summary>
@@ -370,7 +380,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         if (context is not null) CreatePlayerOverlays(context);
         ConnectPicking();
         host.InterfaceServices.Configure(host.Player);
-        if (host.Replica is null) host.Player.LevelEditorPanel.LevelHost = host.LevelEditorHost.MakeLevelEditorServices();
+        ConfigureLevelEditor();
         ConfigureFrontend(interactive);
 
         LoadStartZones(interactive);

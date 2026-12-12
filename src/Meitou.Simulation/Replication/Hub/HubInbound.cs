@@ -11,7 +11,8 @@ namespace Meitou.Simulation.Replication.Hub;
 /// (read with the connection's seat, through <see cref="CommandGate"/>, enqueued), interest messages (set the seat's view), and the drop of
 /// connections that closed, stalled or went quiet.
 /// </summary>
-sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins)
+sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
+    HubAllowlist allowlist, HubModeration moderation)
 {
     #region Connections
 
@@ -86,7 +87,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     /// </summary>
     public static void Reseat(IEnumerable<HubClient> clients)
     {
-        foreach (var client in clients.Where(c => c.Phase != ClientPhase.AwaitHello))
+        foreach (var client in clients.Where(c => c.Phase >= ClientPhase.Joining))
         {
             client.Phase = ClientPhase.Joining;
             client.Seat = null;
@@ -181,6 +182,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Hello:
                 Hello(client);
                 break;
+            case ClientMessage.Proof:
+                Proof(client);
+                break;
             case ClientMessage.Command:
                 Command(world, client);
                 break;
@@ -206,6 +210,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
                 AdminAuth(client);
                 break;
             case ClientMessage.Bye:
+                host.SaidBye(client);
                 client.Connection.Close("left");
                 break;
             case ClientMessage.Ping:
@@ -220,25 +225,85 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// The hello: the protocol and the commands' schema must match, the player id must be one, and where the hub checks mods the client's manifest
-    /// hash must be the server's; then the client is joining.
+    /// The hello: the protocol and the commands' schema must match, the name must be one, where the hub checks mods the client's manifest hash must be
+    /// the server's, and it must carry a key; then the client is challenged. A hello of another version is read no further than its version.
     /// </summary>
     void Hello(HubClient client)
     {
-        var (version, schema, playerId) = HubProtocol.ReadHello(_reader);
-        string? modsHash = HubProtocol.ReadHelloModsHash(_reader);
+        var (version, schema, name) = HubProtocol.ReadHello(_reader);
         if (client.Phase != ClientPhase.AwaitHello) client.BadMessages++;
-        else if (version != HubProtocol.Version) replies.Reject(client, $"protocol {version} is not {HubProtocol.Version}");
+        else if (version != HubProtocol.Version) replies.Reject(client, VersionRefusal(version));
         else if (schema != CommandWire.SchemaHash) replies.Reject(client, "the client's commands are not the server's (another game version)");
-        else if (!HubProtocol.IsPlayerId(playerId)) replies.Reject(client, "no valid player id");
-        else if (settings.ModParity is { } parity && modsHash != parity.Hash) replies.RejectMods(client, parity);
-        else if (host.IsKicked(playerId!)) replies.Reject(client, "kicked by the host");
+        else if (!HubProtocol.IsPlayerId(name)) replies.Reject(client, "no valid player name");
+        else Challenge(client, name!);
+    }
+
+    /// <summary>
+    /// The refusal of a hello of protocol <paramref name="version"/>, which says which side is older.
+    /// </summary>
+    static string VersionRefusal(int version) => version < HubProtocol.Version
+        ? $"the game is older than the server's (protocol {version}, the server's {HubProtocol.Version}): update the game to the server's version"
+        : $"the server is older than the game (protocol {HubProtocol.Version}, the game's {version}): join with the server's game version";
+
+    /// <summary>
+    /// The rest of a hello of this version: the mods must be the server's and the key one; then the client is sent its challenge.
+    /// </summary>
+    void Challenge(HubClient client, string name)
+    {
+        string? modsHash = HubProtocol.ReadHelloModsHash(_reader);
+        byte[] key = HubProtocol.ReadHelloKey(_reader);
+        if (settings.ModParity is { } parity && modsHash != parity.Hash)
+        {
+            replies.RejectMods(client, parity);
+            return;
+        }
+
+        if (key.Length == 0)
+        {
+            replies.Reject(client, "the hello carries no player key");
+            return;
+        }
+
+        (client.PlayerName, client.PublicKey, client.Nonce) = (name, key, JoinProof.NewNonce());
+        client.Phase = ClientPhase.AwaitProof;
+        replies.Challenge(client, client.Nonce);
+    }
+
+    /// <summary>
+    /// The proof: the challenge must be signed by the hello's key. The player is then who the transport vouches for (a Steam user) or else who holds
+    /// the key; a kicked identity, or one the allowlist leaves out, is refused unless the connection proved the host token (sent before the proof);
+    /// else the client is joining.
+    /// </summary>
+    void Proof(HubClient client)
+    {
+        byte[] signature = HubProtocol.ReadAnswer(_reader);
+        if (client.Phase != ClientPhase.AwaitProof)
+        {
+            client.BadMessages++;
+            return;
+        }
+
+        if (!JoinProof.Verify(client.PublicKey, client.Nonce, signature))
+        {
+            replies.Reject(client, "the player key's proof is wrong");
+            return;
+        }
+
+        string identity = client.Connection.PeerIdentity ?? JoinProof.IdentityOf(client.PublicKey);
+        if (moderation.Refusal(client, identity) is { } refusal) replies.Reject(client, refusal);
+        else if (!client.IsHost && !allowlist.Admits(identity)) replies.Reject(client, AllowlistRefusal(identity));
         else
         {
-            client.PlayerId = playerId;
+            client.PlayerId = identity;
             client.Phase = ClientPhase.Joining;
         }
     }
+
+    /// <summary>
+    /// The refusal of an identity the allowlist leaves out, which names it for the player to give the host.
+    /// </summary>
+    static string AllowlistRefusal(string identity) =>
+        $"this server lets in only the players on its allowlist: ask the host to add your identity {identity}";
 
     /// <summary>
     /// A ping: answered at once with the world's tick; the round trip the client measured is its ping in the host's list.
@@ -252,23 +317,23 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
     }
 
     /// <summary>
-    /// The host proof (after the hello): the connection becomes the host's when the token is the server's.
+    /// The host proof (once challenged): the connection becomes the host's when it proves the server's token.
     /// </summary>
     void HostAuth(HubClient client)
     {
-        string? token = _reader.ReadString();
-        if (client.Phase == ClientPhase.AwaitHello) client.BadMessages++;
-        else host.Authenticate(client, token);
+        byte[] answer = HubProtocol.ReadAnswer(_reader);
+        if (client.Nonce is not { } nonce) client.BadMessages++;
+        else host.Authenticate(client, nonce, answer);
     }
 
     /// <summary>
-    /// An admin login (after the hello): the connection becomes an admin's when the password is the server's.
+    /// An admin login (after the player's proof): the connection becomes an admin's when it proves the server's password.
     /// </summary>
     void AdminAuth(HubClient client)
     {
-        string? password = _reader.ReadString();
-        if (client.Phase == ClientPhase.AwaitHello) client.BadMessages++;
-        else admins.Authenticate(client, password);
+        byte[] answer = HubProtocol.ReadAnswer(_reader);
+        if (client.Phase < ClientPhase.Joining) client.BadMessages++;
+        else admins.Authenticate(client, client.Nonce!, answer);
     }
 
     /// <summary>

@@ -202,7 +202,7 @@ sealed class UdpHost : IDisposable
         if (peer.Tag is UdpConnection connection)
         {
             _live.TryRemove(connection.Id, out _);
-            connection.OnPeerGone(reason);
+            connection.OnPeerGone(reason, info.Reason == DisconnectReason.RemoteConnectionClose);
         }
         else
         {
@@ -265,7 +265,7 @@ sealed class UdpHost : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
 
         _manager.Stop();
-        foreach (var connection in _live.Values) connection.OnPeerGone("stopped");
+        foreach (var connection in _live.Values) connection.OnPeerGone("stopped", byPeer: false);
 
         _live.Clear();
         _connecting.TrySetException(new ObjectDisposedException(nameof(UdpHost)));

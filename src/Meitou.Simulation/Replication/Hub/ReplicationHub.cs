@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Meitou.Simulation.Replication.Protocol;
 using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Simulation.Replication.Hub;
@@ -50,6 +51,11 @@ public sealed class ReplicationHub : IDisposable
     readonly HubHost _host;
 
     /// <summary>
+    /// The kicks, bans and mutes.
+    /// </summary>
+    readonly HubModeration _moderation;
+
+    /// <summary>
     /// How clients get seats.
     /// </summary>
     readonly SeatJoiner _joiner;
@@ -78,8 +84,11 @@ public sealed class ReplicationHub : IDisposable
         _listener = listener;
         _settings = settings ?? new HubSettings();
         Stats = new HubStats();
-        _host = new HubHost(_settings, _replies);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, new HubAdmins(_settings, _replies));
+        var allowlist = new HubAllowlist(_settings.AllowlistFile);
+        _moderation = new HubModeration(_settings, _replies);
+        _host = new HubHost(_settings, _replies, allowlist, _moderation);
+        var admins = new HubAdmins(_settings, _replies);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation);
         _joiner = new SeatJoiner(_settings, _replies);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
@@ -102,6 +111,11 @@ public sealed class ReplicationHub : IDisposable
     /// Whether the host's connection (the one that proved the host token) is open.
     /// </summary>
     public bool HostConnected => _clients.Any(c => c.IsHost && c.Connection.IsOpen);
+
+    /// <summary>
+    /// Whether the host left in order (its connection said <see cref="ClientMessage.Bye"/>) and has not come back: no reconnect is coming.
+    /// </summary>
+    public bool HostLeft => _host.Left && !HostConnected;
 
     /// <summary>
     /// What a loose sound file of a mod is called on the wire (set before the first frame; null: such sounds are not sent).
@@ -174,6 +188,37 @@ public sealed class ReplicationHub : IDisposable
         var collector = world.EventCollector ?? new WorldEventCollector(world);
         collector.Assets = SoundAssets;
     }
+
+    #endregion
+
+    #region Moderation
+
+    /// <summary>
+    /// Carries out the moderation request <paramref name="kind"/> (<see cref="HostRequestKind.Kick"/>, <see cref="HostRequestKind.Ban"/>, ...) with
+    /// <paramref name="text"/> as the server's operator (the control channel, docs/replication.md "Moderation"), on the tick thread. Busy before the
+    /// first frame; any other kind is refused as bad text.
+    /// </summary>
+    public HostResult Moderate(HostRequestKind kind, string text)
+    {
+        if (!HubModeration.Moderates(kind)) return HostResult.BadText;
+
+        return _world is { } world ? _moderation.Carry(world, _clients, ModerationActor.Server, kind, text) : HostResult.Busy;
+    }
+
+    /// <summary>
+    /// The players' list the host and the admins are shown (empty before the first frame).
+    /// </summary>
+    public IReadOnlyList<HostPlayer> Players => _world is { } world ? _moderation.Players(world, _clients) : [];
+
+    /// <summary>
+    /// The bans in force, the newest first.
+    /// </summary>
+    public IReadOnlyList<HostBan> Bans => _moderation.Bans();
+
+    /// <summary>
+    /// Whether the identity <paramref name="playerId"/> is muted in the chat.
+    /// </summary>
+    public bool IsMuted(string playerId) => _moderation.IsMuted(playerId);
 
     #endregion
 

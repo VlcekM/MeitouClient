@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Game.Host;
+using Meitou.Game.Host.Replica;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Simulation.Replication.Protocol;
 using EngineKey = Meitou.Game.Host.Input.Key;
@@ -30,9 +31,14 @@ sealed class DebugAdminLogin(GameHost host)
     string _status = "";
 
     /// <summary>
-    /// The number of the last answer shown on the status line.
+    /// The number of the last answer shown on the status line; numbers start over with each connection (<see cref="_answering"/>).
     /// </summary>
     int _shownAnswer;
+
+    /// <summary>
+    /// The connection whose answers the status line shows; another (a server joined after leaving this one) starts the login afresh.
+    /// </summary>
+    ReplicaConnection? _answering;
 
     /// <summary>
     /// The panel as last drawn (x0, y0, x1, y1), for <see cref="Contains"/>.
@@ -107,6 +113,7 @@ sealed class DebugAdminLogin(GameHost host)
     /// </summary>
     void ShowAnswer()
     {
+        FollowConnection();
         if (host.Replica?.LastAdminAnswer is not { } last || last.Serial == _shownAnswer) return;
 
         _shownAnswer = last.Serial;
@@ -117,6 +124,16 @@ sealed class DebugAdminLogin(GameHost host)
             AdminAnswer.LockedOut => Tr("Too many wrong passwords: try again in a few minutes."),
             _ => "",
         };
+    }
+
+    /// <summary>
+    /// A connection other than the one answered before: the field, the status line and the answer number start over.
+    /// </summary>
+    void FollowConnection()
+    {
+        if (ReferenceEquals(host.Replica, _answering)) return;
+
+        (_answering, _shownAnswer, _typed, _status) = (host.Replica, 0, "", "");
     }
 
     /// <summary>

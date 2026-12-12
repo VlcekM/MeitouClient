@@ -2341,7 +2341,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     void DrawGameMenuActions(bool interactive)
     {
         const float rowH = 34, step = 38;
-        bool host = Player.HostMenu.IsHost;
+        bool host = Player.HostMenu.Offered;
         float baseY = FooterTop - step * (host ? 6 : 5) - 12;
         float Row(int index) => baseY + step * index;
         Canvas.Rect(Canvas.R(12, baseY - 10, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.16f });
@@ -2359,10 +2359,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         int next = 2;
         if (host)
         {
-            Canvas.SidebarAction("Host menu", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            Canvas.SidebarAction(Player.HostMenu.MenuCaption, Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
             {
                 Visible = false;
-                Player.HostMenu.Open();
+                Player.HostMenu.OpenForRole();
             }, interactive: interactive);
         }
 
@@ -2374,7 +2374,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Canvas.SidebarAction("Main menu", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Return to main menu?";
-            Confirmation = Player.Viewer.Exists ? "Unsaved progress will be lost." : "";
+            Confirmation = Player.HostsServer
+                ? "The server saves the game and stops, and the other players are disconnected."
+                : Player.Viewer.Exists ? "Unsaved progress will be lost." : "";
             PendingAction = () =>
             {
                 Visible = false;
@@ -2387,7 +2389,9 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Canvas.SidebarAction("Exit game", Canvas.R(10, Row(next), SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Exit game";
-            Confirmation = Player.Viewer.Exists
+            Confirmation = Player.HostsServer
+                ? "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+                : Player.Viewer.Exists
                 ? "Are you sure you want to exit? Unsaved progress will be lost."
                 : "Are you sure you want to exit?";
             PendingAction = () =>

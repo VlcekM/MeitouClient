@@ -80,7 +80,7 @@ static class ClanMembership
         }
 
         string shown = typed.Length > 0 ? typed : FreeName(world, data, seat.Name);
-        if (Clans.Add(world, data, FreeId(world, data, seat), shown) is not { } clan) return;
+        if (Clans.Add(world, data, FreeId(data), shown) is not { } clan) return;
 
         var from = seat.Faction;
         var squad = Clans.Settle(world, data, from, clan, shown, movers);
@@ -116,7 +116,7 @@ static class ClanMembership
     /// <summary>
     /// <paramref name="stem"/>, or the first of "stem 2", "stem 3"... that no faction goes by: the name of a clan whose founder typed none.
     /// </summary>
-    static string FreeName(World world, PopulationData data, string stem)
+    internal static string FreeName(World world, PopulationData data, string stem)
     {
         string name = stem;
         for (int n = 2; NameTaken(world, data, name); n++) name = $"{stem} {n}";
@@ -125,14 +125,14 @@ static class ClanMembership
     }
 
     /// <summary>
-    /// An id no faction has yet, for the clan <paramref name="seat"/> founds.
+    /// An id no faction has yet for a clan a player founds: <c>clan_</c> and a number. Never the player's identity, which the clan's id would show every
+    /// player (docs/replication.md "Moderation").
     /// </summary>
-    static string FreeId(World world, PopulationData data, PlayerSeat seat)
+    internal static string FreeId(PopulationData data)
     {
-        string stem = $"clan_{seat.PlayerId ?? $"seat{seat.Id}"}";
         for (int n = 1; ; n++)
         {
-            string id = $"{stem}_{n}";
+            string id = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"clan_{n}");
             if (data.Relations.IndexOf(id) < 0) return id;
         }
     }

@@ -11,13 +11,16 @@ static class JoinRelaunch
 {
     /// <summary>
     /// Starts this executable with <c>+connect &lt;target&gt;</c> (the environment and working directory are inherited, so the data folder and the install
-    /// are the same); false when it cannot be started.
+    /// are the same; a server's host token and admin password are not: they belong to this run's server, not the friend's); false when it cannot be
+    /// started.
     /// </summary>
     public static bool Start(JoinTarget target)
     {
         if (Environment.ProcessPath is not { } executable) return false;
 
         var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+        start.Environment.Remove(ServerHubHost.HostTokenVariable);
+        start.Environment.Remove(ServerHubHost.AdminPasswordVariable);
         start.ArgumentList.Add(JoinParser.ConnectSwitch);
         start.ArgumentList.Add(target.ConnectValue);
         try

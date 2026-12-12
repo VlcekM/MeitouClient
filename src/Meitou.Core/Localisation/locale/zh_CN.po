@@ -8288,6 +8288,36 @@ msgstr "无法加入游戏：{1}"
 msgid "Connecting to {1}..."
 msgstr "正在连接 {1}……"
 
+msgid "Another join or a load is still running."
+msgstr "另一个加入或加载仍在进行中。"
+
+msgid "Join a friend's game"
+msgstr "加入好友的游戏"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "离开当前游戏以加入 {1}？未保存的进度将会丢失。"
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "离开当前游戏以加入 {1}？服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Connection lost"
+msgstr "连接中断"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "与服务器的连接已中断：{1}。正在重新加入，第 {2} 次尝试，共 {3} 次..."
+
+msgid "Hosted game {1}"
+msgstr "主持的游戏 {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "确定要退出吗？服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "返回主菜单还是退出游戏？服务器会保存游戏并停止，其他玩家将断开连接。"
+
 msgid "The connection to the server ended: {1}"
 msgstr "与服务器的连接已结束：{1}"
 
@@ -8833,6 +8863,144 @@ msgstr "所有人共同操控一个派系；游戏以任何人所选的最慢速
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "要踢出 {1} 吗？10 分钟内无法重新加入。"
+
+msgid "Allow"
+msgstr "允许"
+
+msgid "The player is on the allowlist."
+msgstr "该玩家已在允许列表中。"
+
+msgid "The server's allowlist could not be written."
+msgstr "无法写入服务器的允许列表。"
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "将{1}加入允许列表？只要服务器有允许列表，就只有列表中的玩家可以加入。"
+
+msgid "Give a faction"
+msgstr "移交势力"
+
+msgid "Give"
+msgstr "移交"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "将{1}移交给{2}？从现在起由其操控；其当前操控的势力保留所有角色。"
+
+msgid "The faction was given."
+msgstr "势力已移交。"
+
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "踢出、封禁和禁言玩家，将其加入允许名单，或把势力移交给某位玩家。"
+
+msgid "{1} · muted"
+msgstr "{1} · 已禁言"
+
+msgid "Select a player"
+msgstr "选择一名玩家"
+
+msgid "Ban"
+msgstr "封禁"
+
+msgid "Kick (10 min)"
+msgstr "踢出（10 分钟）"
+
+msgid "Unmute"
+msgstr "解除禁言"
+
+msgid "Mute"
+msgstr "禁言"
+
+msgid "Reason"
+msgstr "原因"
+
+msgid "Give a faction: {1}"
+msgstr "移交势力：{1}"
+
+msgid "Bans"
+msgstr "封禁列表"
+
+msgid "Unban"
+msgstr "解除封禁"
+
+msgid "No bans."
+msgstr "没有封禁。"
+
+msgid "no reason given"
+msgstr "未给出原因"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · 由 {3} 执行"
+
+msgid "1 hour"
+msgstr "1 小时"
+
+msgid "1 day"
+msgstr "1 天"
+
+msgid "1 week"
+msgstr "1 周"
+
+msgid "30 days"
+msgstr "30 天"
+
+msgid "For good"
+msgstr "永久"
+
+msgid "Chat"
+msgstr "聊天"
+
+msgid "muted"
+msgstr "已禁言"
+
+msgid "Ban for"
+msgstr "封禁时长"
+
+msgid "Until"
+msgstr "截止"
+
+msgid "Banned by"
+msgstr "执行者"
+
+msgid "for good"
+msgstr "永久"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "已将该玩家踢出 10 分钟。"
+
+msgid "The player was banned."
+msgstr "已封禁该玩家。"
+
+msgid "The ban was lifted."
+msgstr "已解除封禁。"
+
+msgid "The player was muted."
+msgstr "已禁言该玩家。"
+
+msgid "The player can chat again."
+msgstr "该玩家可以再次聊天。"
+
+msgid "Only the server's host and its admins can do this."
+msgstr "只有服务器的主机和管理员才能这样做。"
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "不能踢出、封禁或禁言主机和你自己。"
+
+msgid "The server's moderation file could not be read or written."
+msgstr "无法读取或写入服务器的管理文件。"
+
+msgid "That player is not banned or muted."
+msgstr "该玩家未被封禁或禁言。"
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "永久封禁 {1}？在解除封禁之前对方无法重新加入。"
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "封禁 {1} {2}？在封禁结束或解除之前对方无法重新加入。"
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "解除 {1} 的封禁？对方可以立即重新加入。"
+
+msgid "The host gave this faction to {1}."
+msgstr "主机已将此势力移交给{1}。"
 
 msgid "{1} joined the game."
 msgstr "{1}加入了游戏。"

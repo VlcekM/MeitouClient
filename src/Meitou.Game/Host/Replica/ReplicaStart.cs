@@ -62,6 +62,7 @@ static class ReplicaStart
         }
 
         connection = attempt.Connection;
+        Share(attempt.Join);
         PlaceScene(connection, world);
         return null;
     }
@@ -70,7 +71,7 @@ static class ReplicaStart
     /// Connects to the server <paramref name="game"/> names (<c>--connect</c>, <c>--transport</c>, <c>--player-id</c>) and waits for the seat and the
     /// first frame; blocks, so a game that keeps running calls it on a worker. <paramref name="hostToken"/> goes only to this server: the token of the
     /// server this process hosts, else null. <paramref name="cancel"/> ends the wait. The game data and the manifest of the local mods must be
-    /// loaded (<paramref name="db"/>).
+    /// loaded (<paramref name="db"/>). Shows the friends nothing: the caller shares the attempt's join once it plays on the server (<see cref="Share"/>).
     /// </summary>
     internal static ReplicaAttempt Open(GameInstall install, GameDatabase db, IWireRecords records, GameOptions game, string? hostToken,
         CancellationToken cancel)
@@ -78,7 +79,7 @@ static class ReplicaStart
         if (!TryAddress(game, out var address)) return Failed(AddressProblem, 2);
 
         bool steam = SteamTransports.Wanted(game);
-        string playerId = game.PlayerId ?? DefaultPlayerId();
+        string playerId = game.PlayerId ?? Multiplayer.MultiplayerSettings.DefaultPlayerName;
         var mods = ModParityLocal.Of(install, db);
         var (connection, problem) = steam
             ? ConnectSteam(game, playerId, records, hostToken)
@@ -88,8 +89,20 @@ static class ReplicaStart
         if (AwaitSeat(connection, cancel) is { } failure) return Unseated(connection, failure, mods, game, playerId, install);
 
         Console.WriteLine($"replica   seat {connection.Welcome!.Value.Seat} as {playerId} on {connection.Remote}, tick {connection.Latest!.Tick}");
-        ShareJoin(game, address);
-        return new(connection, null, 0, null);
+        return new(connection, null, 0, null) { Join = JoinShown(game, address) };
+    }
+
+    /// <summary>
+    /// A Steam lobby join (<c>+connect lobby:&lt;id&gt;</c>, docs/replication.md "Steam"): the lobby's host becomes <c>--connect</c> over the Steam
+    /// transport. Why not when Steam lets nobody in; null for that and for any other join. Blocks while Steam answers (up to 20 s).
+    /// </summary>
+    internal static string? ResolveLobby(GameOptions game)
+    {
+        if (game.Join is not { IsLobby: true } lobby) return null;
+
+        game.Connect = SteamLobbyJoin.Resolve(lobby.LobbyId, out string? problem);
+        game.Transport = SteamTransports.Name;
+        return game.Connect is null ? $"cannot join the lobby {lobby.LobbyId}: {problem}" : null;
     }
 
     /// <summary>
@@ -119,10 +132,11 @@ static class ReplicaStart
     {
         Console.Error.WriteLine(failure);
         var serverMods = connection.ServerManifest;
+        bool rejected = connection.State == LinkState.Rejected;
         connection.Dispose();
         var refusal = serverMods is null ? null : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, playerId, install);
         refusal?.Log();
-        return new(null, failure, 3, refusal);
+        return new(null, failure, 3, refusal) { Rejected = rejected };
     }
 
     /// <summary>
@@ -134,7 +148,7 @@ static class ReplicaStart
         try
         {
             var link = Impaired(Transports.ConnectAsync(address, cancel).GetAwaiter().GetResult(), game);
-            return (new ReplicaConnection(link, address.ToString(), playerId, records, null, hostToken), null);
+            return (new ReplicaConnection(link, address.ToString(), playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key), null);
         }
         catch (Exception e) when (Transports.IsConnectFailure(e) || e is OperationCanceledException)
         {
@@ -150,7 +164,8 @@ static class ReplicaStart
         if (SteamTransports.Connect(game.Connect!, out string? problem) is not { } link)
             return (null, $"cannot connect over Steam to {game.Connect}: {problem}");
 
-        return (new ReplicaConnection(Impaired(link, game), $"steam:{game.Connect}", playerId, records, null, hostToken), null);
+        var connection = Impaired(link, game);
+        return (new ReplicaConnection(connection, $"steam:{game.Connect}", playerId, records, null, hostToken, Multiplayer.PlayerKeyFile.Key), null);
     }
 
     /// <summary>
@@ -167,13 +182,18 @@ static class ReplicaStart
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || System.Net.IPAddress.TryParse(host, out var address) && System.Net.IPAddress.IsLoopback(address);
 
     /// <summary>
-    /// Shows the friends what this player joined (Rich Presence <c>connect</c>, so their Join Game follows): the lobby or address that was given, else the
-    /// address. A direct Steam id has no lobby to show.
+    /// What the friends are shown of a join (Rich Presence <c>connect</c>, so their Join Game follows): the lobby or address that was given, else the
+    /// address; null for a direct Steam id, which has no lobby to show, and for a server on this machine.
     /// </summary>
-    static void ShareJoin(GameOptions game, TransportAddress address)
+    static JoinTarget? JoinShown(GameOptions game, TransportAddress address) =>
+        game.Join ?? (SteamTransports.Wanted(game) || IsLocal(address.Host) ? null : JoinTarget.ForAddress(address.Host, address.Port));
+
+    /// <summary>
+    /// Shows the friends <paramref name="join"/>, the server this game plays on (<see cref="ReplicaAttempt.Join"/>); nothing for null.
+    /// </summary>
+    internal static void Share(JoinTarget? join)
     {
-        var target = game.Join ?? (SteamTransports.Wanted(game) || IsLocal(address.Host) ? null : JoinTarget.ForAddress(address.Host, address.Port));
-        if (target is { } join) SteamSession.Current?.Share(join);
+        if (join is { } target) SteamSession.Current?.Share(target);
     }
 
     /// <summary>
@@ -184,20 +204,11 @@ static class ReplicaStart
     {
         if (world.NoGpu) return 3;
 
-        ModParityPrompt.Set(refusal);
+        ModParityPrompt.Set(refusal, fromTitle: false);
         (world.X, world.Z, world.Town, world.Zone) = (Title.TitleComposition.Focus.X, Title.TitleComposition.Focus.Z, null, null);
         game.BootsToTitle = world.Screenshot is null;
         game.Connect = null;
         return null;
-    }
-
-    /// <summary>
-    /// The player id when none is given: the user's name.
-    /// </summary>
-    static string DefaultPlayerId()
-    {
-        string id = "player-" + Environment.UserName;
-        return HubProtocol.IsPlayerId(id) ? id : "player";
     }
 
     /// <summary>
@@ -249,4 +260,15 @@ static class ReplicaStart
 /// <param name="Failure">Why it failed; null when it did not.</param>
 /// <param name="ExitCode">What a <c>--connect</c> run ends with when it failed: 2 for a bad address, 3 refused or no answer.</param>
 /// <param name="Refusal">What differs from the server's mods when the server refused the client's; null otherwise.</param>
-sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int ExitCode, ModParityRefusal? Refusal);
+sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int ExitCode, ModParityRefusal? Refusal)
+{
+    /// <summary>
+    /// What the friends are shown once the game plays on the server (<see cref="ReplicaStart.Share"/>); null for nothing.
+    /// </summary>
+    public JoinTarget? Join { get; init; }
+
+    /// <summary>
+    /// Whether the server refused this client (a kick, a ban, its mods): joining again is not tried.
+    /// </summary>
+    public bool Rejected { get; init; }
+}

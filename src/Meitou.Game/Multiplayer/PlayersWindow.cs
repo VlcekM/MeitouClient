@@ -1,0 +1,528 @@
+using System.Diagnostics;
+using System.Globalization;
+using Meitou.Data.Ui;
+using Meitou.Game.Host.Replica;
+using Meitou.Game.Title;
+using Meitou.Game.Ui;
+using Meitou.Simulation.Replication.Protocol;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// The players window (docs/replication.md "Moderation"), for the host and the admins of a server: the players with their faction, whether they are
+/// connected, their ping and whether they are muted; Kick (10 minutes), Ban (with a reason, for a while or for good) and Mute for the player selected,
+/// and for the host also Allow and the faction recovery; the bans in force, searched, with Unban. Every button is a host request the server checks
+/// itself (<see cref="HostRequestKind"/>); the lists are queries asked while the window is open. The Faithful UI shows it in the original's widgets
+/// (<see cref="MultiplayerLayouts.Players"/>, a page each for the players and the bans); the Meitou UI draws the same state and actions itself
+/// (<see cref="MeitouPlayersWindow"/>).
+/// </summary>
+sealed class PlayersWindow(PlayerInterface player)
+{
+    #region State
+
+    /// <summary>
+    /// How often the players and the bans are asked while the window is open.
+    /// </summary>
+    static readonly TimeSpan AskEvery = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The ban's lengths offered, in minutes (0: for good; <see cref="DurationName"/> names each).
+    /// </summary>
+    static readonly int[] Durations = [60, 24 * 60, 7 * 24 * 60, 30 * 24 * 60, 0];
+
+    /// <summary>
+    /// The reason box's and the search box's widget names.
+    /// </summary>
+    internal const string ReasonBox = "ReasonEdit", SearchBox = "SearchEdit";
+
+    /// <summary>
+    /// The clock when the lists were last asked.
+    /// </summary>
+    long _askedAt;
+
+    /// <summary>
+    /// The player selected in the list (their identity), or empty.
+    /// </summary>
+    string _player = "";
+
+    /// <summary>
+    /// The ban selected in the list (its identity), or empty.
+    /// </summary>
+    string _ban = "";
+
+    /// <summary>
+    /// The ban's length chosen (an index of <see cref="Durations"/>).
+    /// </summary>
+    int _duration;
+
+    /// <summary>
+    /// Whether the Faithful window shows the bans' page rather than the players'.
+    /// </summary>
+    bool _bansPage;
+
+    /// <summary>
+    /// The connection to the server this game plays on (the host menu's); null when it plays no server's world.
+    /// </summary>
+    ReplicaConnection? Connection => player.HostMenu.Connection;
+
+    /// <summary>
+    /// The line under the buttons.
+    /// </summary>
+    internal HostRequestStatus Status { get; } = new();
+
+    /// <summary>
+    /// The faction recovery (the host's): the unclaimed factions and the one chosen.
+    /// </summary>
+    internal FactionRecovery Recovery { get; } = new(player);
+
+    /// <summary>
+    /// Whether this game may moderate its server: it is the host's or an admin's.
+    /// </summary>
+    public bool MayModerate => Connection is { IsAdmin: true };
+
+    /// <summary>
+    /// Whether this game is the host of its server (Allow and the faction recovery are the host's alone).
+    /// </summary>
+    public bool IsHost => Connection is { IsHost: true };
+
+    /// <summary>
+    /// Whether the window is open.
+    /// </summary>
+    public bool IsOpen => player.FaithfulScreens.IsOpen(MultiplayerLayouts.PlayersScreen);
+
+    /// <summary>
+    /// The players as the server last answered (none before).
+    /// </summary>
+    internal IReadOnlyList<HostPlayer> Players => Connection?.HostPlayers ?? [];
+
+    /// <summary>
+    /// The player selected; null when none or gone.
+    /// </summary>
+    internal HostPlayer? SelectedPlayer => Players.FirstOrDefault(p => p.PlayerId == _player);
+
+    /// <summary>
+    /// The bans the search finds, the newest first.
+    /// </summary>
+    internal IReadOnlyList<HostBan> Bans => [.. (Connection?.HostBans ?? []).Where(b => b.Matches(Search))];
+
+    /// <summary>
+    /// The ban selected; null when none or gone.
+    /// </summary>
+    internal HostBan? SelectedBan => Bans.FirstOrDefault(b => b.PlayerId == _ban);
+
+    /// <summary>
+    /// How the ban's length chosen is named.
+    /// </summary>
+    internal string DurationName => _duration switch
+    {
+        0 => Loc.Tr("1 hour"),
+        1 => Loc.Tr("1 day"),
+        2 => Loc.Tr("1 week"),
+        3 => Loc.Tr("30 days"),
+        _ => Loc.Tr("For good"),
+    };
+
+    /// <summary>
+    /// The text of the reason box.
+    /// </summary>
+    internal string Reason
+    {
+        get => player.FaithfulScreens.GetText(MultiplayerLayouts.PlayersScreen, ReasonBox);
+        set => player.FaithfulScreens.SetText(MultiplayerLayouts.PlayersScreen, ReasonBox, value);
+    }
+
+    /// <summary>
+    /// The text of the search box.
+    /// </summary>
+    internal string Search
+    {
+        get => player.FaithfulScreens.GetText(MultiplayerLayouts.PlayersScreen, SearchBox);
+        set => player.FaithfulScreens.SetText(MultiplayerLayouts.PlayersScreen, SearchBox, value);
+    }
+
+    #endregion
+
+    #region Open and close
+
+    /// <summary>
+    /// Opens the window on the players' page with the lists asked at once.
+    /// </summary>
+    public void Open()
+    {
+        if (!MayModerate) return;
+
+        _askedAt = 0;
+        (_player, _ban, _bansPage, _duration) = ("", "", false, 0);
+        Status.Reset(Connection);
+        player.FaithfulScreens.Open(MultiplayerLayouts.PlayersScreen);
+        (Reason, Search) = ("", "");
+        player.UpdateMenuPause();
+    }
+
+    /// <summary>
+    /// Closes the window.
+    /// </summary>
+    internal void Close()
+    {
+        player.FaithfulScreens.Close(MultiplayerLayouts.PlayersScreen);
+        player.UpdateMenuPause();
+    }
+
+    #endregion
+
+    #region Bindings
+
+    /// <summary>
+    /// The window's captions, lists and buttons for this frame: the page shown, the other hidden. Also asks the server for the lists.
+    /// </summary>
+    public void Bind(UiBindings b)
+    {
+        Step();
+        b.Text["lbTitle"] = FrontendScreens.UpperCaption("Players");
+        b.Text["PlayersTab"] = FrontendScreens.UpperCaption("Players");
+        b.Text["BansTab"] = FrontendScreens.UpperCaption("Bans");
+        Enable(b, "PlayersTab");
+        Enable(b, "BansTab");
+        b.Properties["PlayersTab"] = Selected(!_bansPage);
+        b.Properties["BansTab"] = Selected(_bansPage);
+        if (_bansPage) BindBansPage(b);
+        else BindPlayersPage(b);
+
+        b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
+        Enable(b, "CancelButton");
+        var (text, error) = Status.Shown;
+        b.Text["StatusText"] = text;
+        if (error) b.Properties["StatusText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
+    }
+
+    /// <summary>
+    /// The players' page: the list, Kick, Mute, Allow, the reason and length of a ban with Ban, and the faction recovery; the bans' page hidden.
+    /// </summary>
+    void BindPlayersPage(UiBindings b)
+    {
+        foreach (string name in MultiplayerLayouts.BansPage) b.Hidden.Add(name);
+
+        BindPlayers(b);
+        BindPlayerButtons(b);
+        BindBan(b);
+        BindRecovery(b);
+    }
+
+    /// <summary>
+    /// The players' list: name (the host marked, a player who left greyed), faction, ping and whether muted.
+    /// </summary>
+    void BindPlayers(UiBindings b)
+    {
+        float scale = player.UiScale;
+        b.Text["lbPlayers"] = Loc.Tr("Players");
+        b.Columns["PlayersList"] =
+        [
+            new(Loc.Tr("Player"), 150 * scale, MyGuiResizingPolicy.Fill), new(Loc.Tr("Faction"), 140 * scale), new(Loc.Tr("Ping"), 70 * scale),
+            new(Loc.Tr("Chat"), 70 * scale),
+        ];
+        var players = Players;
+        b.Lists["PlayersList"] = [.. players.Select(PlayerRow)];
+        b.SelectedItems["PlayersList"] = players.ToList().FindIndex(p => p.PlayerId == _player);
+    }
+
+    /// <summary>
+    /// The row of <paramref name="p"/>, keyed by its identity.
+    /// </summary>
+    static UiListItem PlayerRow(HostPlayer p)
+    {
+        string name = ShownName(p);
+        string chat = p.Muted ? Loc.Tr("muted") : "";
+        return new(p.PlayerId, name, [name, p.Faction, PingText(p), chat], null, p.Connected ? null : "0.6 0.6 0.6");
+    }
+
+    /// <summary>
+    /// Kick for a connected player selected, Mute or Unmute and (the host's) Allow for a player selected; never for the host.
+    /// </summary>
+    void BindPlayerButtons(UiBindings b)
+    {
+        var target = SelectedPlayer;
+        b.Text["KickButton"] = FrontendScreens.UpperCaption("Kick (10 min)");
+        b.Text["MuteButton"] = FrontendScreens.UpperCaption(target is { Muted: true } ? "Unmute" : "Mute");
+        b.Text["AllowButton"] = FrontendScreens.UpperCaption("Allow");
+        if (target is { IsHost: false, Connected: true }) Enable(b, "KickButton");
+        if (target is { IsHost: false }) Enable(b, "MuteButton");
+
+        if (!IsHost) b.Hidden.Add("AllowButton");
+        else if (target is { IsHost: false }) Enable(b, "AllowButton");
+    }
+
+    /// <summary>
+    /// The ban's reason box, its length chosen with the arrows, and Ban for a player selected who is not the host.
+    /// </summary>
+    void BindBan(UiBindings b)
+    {
+        b.Text["lbReason"] = Loc.Tr("Reason");
+        b.Text["lbDuration"] = Loc.Tr("Ban for");
+        (b.Text["DurationPrev"], b.Text["DurationName"], b.Text["DurationNext"]) = ("<", DurationName, ">");
+        b.Text["BanButton"] = FrontendScreens.UpperCaption("Ban");
+        Enable(b, "DurationPrev");
+        Enable(b, "DurationNext");
+        if (SelectedPlayer is { IsHost: false }) Enable(b, "BanButton");
+    }
+
+    /// <summary>
+    /// The faction recovery's row (the host's): the unclaimed faction chosen and Give for the player selected; hidden for an admin or while no faction
+    /// is unclaimed.
+    /// </summary>
+    void BindRecovery(UiBindings b)
+    {
+        string[] row = ["lbGive", "GivePrev", "GiveName", "GiveNext", "GiveButton"];
+        if (!IsHost || Recovery.Chosen is null)
+        {
+            foreach (string name in row) b.Hidden.Add(name);
+            return;
+        }
+
+        b.Text["lbGive"] = Loc.Tr("Give a faction");
+        (b.Text["GivePrev"], b.Text["GiveName"], b.Text["GiveNext"]) = ("<", Recovery.ChosenName, ">");
+        b.Text["GiveButton"] = FrontendScreens.UpperCaption("Give");
+        Enable(b, "GivePrev");
+        Enable(b, "GiveNext");
+        if (SelectedPlayer is { IsHost: false }) Enable(b, "GiveButton");
+    }
+
+    /// <summary>
+    /// The bans' page: the search box, the bans found and Unban for the one selected; the players' page hidden.
+    /// </summary>
+    void BindBansPage(UiBindings b)
+    {
+        foreach (string name in MultiplayerLayouts.PlayersPage) b.Hidden.Add(name);
+
+        float scale = player.UiScale;
+        b.Text["lbSearch"] = Loc.Tr("Search");
+        b.Columns["BansList"] =
+        [
+            new(Loc.Tr("Player"), 130 * scale, MyGuiResizingPolicy.Fill), new(Loc.Tr("Until"), 130 * scale), new(Loc.Tr("Reason"), 150 * scale),
+            new(Loc.Tr("Banned by"), 100 * scale),
+        ];
+        var bans = Bans;
+        b.Lists["BansList"] = [.. bans.Select(ban => new UiListItem(ban.PlayerId, BanName(ban), [BanName(ban), Until(ban), ban.Reason, ban.ByName]))];
+        b.SelectedItems["BansList"] = bans.ToList().FindIndex(ban => ban.PlayerId == _ban);
+        b.Text["UnbanButton"] = FrontendScreens.UpperCaption("Unban");
+        if (SelectedBan is not null) Enable(b, "UnbanButton");
+    }
+
+    /// <summary>
+    /// A button's pressed look: down while <paramref name="on"/>.
+    /// </summary>
+    static Dictionary<string, string> Selected(bool on) => new() { ["StateSelected"] = on ? "true" : "false" };
+
+    /// <summary>
+    /// Makes button <paramref name="name"/> live.
+    /// </summary>
+    static void Enable(UiBindings b, string name)
+    {
+        b.Disabled.Remove(name);
+        b.Actions[name] = name;
+    }
+
+    #endregion
+
+    #region Texts
+
+    /// <summary>
+    /// How the windows name <paramref name="p"/>: the name it joined with, the host's marked.
+    /// </summary>
+    internal static string ShownName(HostPlayer p) => p.IsHost ? Loc.Tr("{1} (host)", p.Name) : p.Name;
+
+    /// <summary>
+    /// A player's ping as the lists show it: "away" for one who left, "-" before it is known.
+    /// </summary>
+    internal static string PingText(HostPlayer p) =>
+        !p.Connected ? Loc.Tr("away")
+        : p.PingMs < 0 ? "-"
+        : Loc.Tr("{1} ms", p.PingMs);
+
+    /// <summary>
+    /// How a ban names its player: the name they were known by, else their identity.
+    /// </summary>
+    internal static string BanName(HostBan ban) => ban.Name.Length > 0 ? ban.Name : ban.PlayerId;
+
+    /// <summary>
+    /// When a ban ends, in local time; "for good" for one that does not.
+    /// </summary>
+    internal static string Until(HostBan ban) =>
+        ban.UntilUtcTicks == 0 ? Loc.Tr("for good") : new DateTime(ban.UntilUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm",
+            CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// What the server's <paramref name="reply"/> means for the one moderating.
+    /// </summary>
+    static string Describe(HostReply reply) => reply.Result switch
+    {
+        HostResult.Ok => reply.Kind switch
+        {
+            HostRequestKind.Kick => Loc.Tr("The player was kicked for 10 minutes."),
+            HostRequestKind.Ban => Loc.Tr("The player was banned."),
+            HostRequestKind.Unban => Loc.Tr("The ban was lifted."),
+            HostRequestKind.Mute => Loc.Tr("The player was muted."),
+            HostRequestKind.Unmute => Loc.Tr("The player can chat again."),
+            HostRequestKind.Allow => Loc.Tr("The player is on the allowlist."),
+            _ => Loc.Tr("The faction was given."),
+        },
+        HostResult.NotAdmin => Loc.Tr("Only the server's host and its admins can do this."),
+        HostResult.NotHost => Loc.Tr("Only the server's host can do this."),
+        HostResult.Protected => Loc.Tr("Neither the host nor you yourself can be kicked, banned or muted."),
+        HostResult.NoModerationFile => Loc.Tr("The server's moderation file could not be read or written."),
+        HostResult.NoAllowlist => Loc.Tr("The server's allowlist could not be written."),
+        HostResult.NoSuchPlayer when reply.Kind is HostRequestKind.Unban or HostRequestKind.Unmute => Loc.Tr("That player is not banned or muted."),
+        HostResult.NoSuchPlayer => Loc.Tr("That player is not connected."),
+        _ => Loc.Tr("That name cannot be used."),
+    };
+
+    #endregion
+
+    #region Server
+
+    /// <summary>
+    /// Once a frame while the window is open (whichever UI draws it): asks for the lists and shows the server's last answer. Closes the window when
+    /// this game may no longer moderate (it left the server).
+    /// </summary>
+    internal void Step()
+    {
+        if (!MayModerate)
+        {
+            Close();
+            return;
+        }
+
+        Ask();
+        Status.Take(Connection, Describe);
+    }
+
+    /// <summary>
+    /// Asks the server for the players and the bans, once every <see cref="AskEvery"/>.
+    /// </summary>
+    void Ask()
+    {
+        if (Connection is not { } connection || (_askedAt != 0 && Stopwatch.GetElapsedTime(_askedAt) < AskEvery)) return;
+
+        _askedAt = Stopwatch.GetTimestamp();
+        connection.AskHostPlayers();
+        connection.AskHostBans();
+    }
+
+    #endregion
+
+    #region Actions
+
+    /// <summary>
+    /// An event of the Faithful window: a page, a row picked, a button, or a box typed in.
+    /// </summary>
+    public void Action(MyGuiEvent e)
+    {
+        if (e.Action != "text") player.InterfaceSounds.Sound("General_Click");
+
+        switch (e.Widget)
+        {
+            case "CancelButton": Close(); break;
+            case "PlayersTab" or "BansTab": _bansPage = e.Widget == "BansTab"; break;
+            case "PlayersList" when e.Action == "select": _player = e.Text; break;
+            case "BansList" when e.Action == "select": _ban = e.Text; break;
+            case "KickButton": KickSelected(); break;
+            case "MuteButton": ToggleMuteSelected(); break;
+            case "AllowButton": AllowSelected(); break;
+            case "DurationPrev" or "DurationNext": StepDuration(e.Widget == "DurationNext" ? 1 : -1); break;
+            case "BanButton": BanSelected(); break;
+            case "GivePrev" or "GiveNext": Recovery.Step(e.Widget == "GiveNext" ? 1 : -1); break;
+            case "GiveButton": GiveSelected(); break;
+            case "UnbanButton": UnbanSelected(); break;
+        }
+    }
+
+    /// <summary>
+    /// Selects the player whose identity is <paramref name="playerId"/>.
+    /// </summary>
+    internal void SelectPlayer(string playerId) => _player = playerId;
+
+    /// <summary>
+    /// Selects the ban of the identity <paramref name="playerId"/>.
+    /// </summary>
+    internal void SelectBan(string playerId) => _ban = playerId;
+
+    /// <summary>
+    /// Chooses the ban's length <paramref name="delta"/> places on, round the list.
+    /// </summary>
+    internal void StepDuration(int delta) => _duration = (_duration + delta + Durations.Length) % Durations.Length;
+
+    /// <summary>
+    /// Kick, asked first, for the player selected.
+    /// </summary>
+    internal void KickSelected()
+    {
+        if (SelectedPlayer is not { IsHost: false, Connected: true } p) return;
+
+        player.Confirm("Kick", Loc.Tr("Kick {1}? They cannot rejoin for 10 minutes.", p.Name), () => Request(HostRequestKind.Kick, p.PlayerId));
+    }
+
+    /// <summary>
+    /// Mute, or Unmute when muted, for the player selected.
+    /// </summary>
+    internal void ToggleMuteSelected()
+    {
+        if (SelectedPlayer is not { IsHost: false } p) return;
+
+        Request(p.Muted ? HostRequestKind.Unmute : HostRequestKind.Mute, p.PlayerId);
+    }
+
+    /// <summary>
+    /// Ban, asked first, for the player selected: the reason typed and the length chosen.
+    /// </summary>
+    internal void BanSelected()
+    {
+        if (SelectedPlayer is not { IsHost: false } p) return;
+
+        int minutes = Durations[_duration];
+        string reason = Reason.Trim();
+        string text = minutes == 0
+            ? Loc.Tr("Ban {1} for good? They cannot rejoin until the ban is lifted.", p.Name)
+            : Loc.Tr("Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted.", p.Name, DurationName);
+        string request = p.PlayerId + "\n" + minutes.ToString(CultureInfo.InvariantCulture) + "\n" + reason;
+        player.Confirm("Ban", text, () => Request(HostRequestKind.Ban, request));
+    }
+
+    /// <summary>
+    /// Unban, asked first, for the ban selected.
+    /// </summary>
+    internal void UnbanSelected()
+    {
+        if (SelectedBan is not { } ban) return;
+
+        player.Confirm("Unban", Loc.Tr("Lift the ban of {1}? They can join again at once.", BanName(ban)),
+            () => Request(HostRequestKind.Unban, ban.PlayerId));
+    }
+
+    /// <summary>
+    /// Allow, asked first, for the player selected.
+    /// </summary>
+    internal void AllowSelected()
+    {
+        if (SelectedPlayer is not { IsHost: false } p) return;
+
+        player.Confirm("Allow", Loc.Tr("Add {1} to the allowlist? While the server has one, only the players on it can join.", p.Name),
+            () => Request(HostRequestKind.Allow, p.PlayerId));
+    }
+
+    /// <summary>
+    /// Gives the faction chosen in the recovery to the player selected, asked first: they play it from then on.
+    /// </summary>
+    internal void GiveSelected()
+    {
+        if (SelectedPlayer is not { IsHost: false } p || Recovery.Chosen is not { } faction) return;
+
+        string text = Loc.Tr("Give {1} to {2}? They play it from now on; the faction they play now keeps its characters.", Recovery.ChosenName, p.Name);
+        player.Confirm("Give", text, () => Request(HostRequestKind.GiveFaction, p.PlayerId + "\n" + faction.Id));
+    }
+
+    /// <summary>
+    /// Sends a host request; the answer comes back as the status.
+    /// </summary>
+    void Request(HostRequestKind kind, string text) => Status.Request(Connection, kind, text);
+
+    #endregion
+}

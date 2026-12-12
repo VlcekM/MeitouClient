@@ -34,7 +34,7 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         add("clan-found", "clan-found [<seat>] [<name>] [id...] | clan-found <seat> --split <clan id> <name> <id...>", "the seat founds a clan named <name> "
             + "(default: after its player) of the characters (default: its selection) and plays it (clans mode); on a replica the seat is its own and "
             + "no seat is given; --split is the host's: the characters leave for the clan and the seat stays", ControlFound);
-        add("clan-invite", "clan-invite [<seat>] <seat number|player id>", "the seat invites another seat to play its faction", ControlInvite);
+        add("clan-invite", "clan-invite [<seat>] <seat number|player name>", "the seat invites another seat to play its faction", ControlInvite);
         add("clan-accept", "clan-accept [<seat>] [<from seat>] [id...]", "the seat takes the invitation of that seat (default: its oldest) and "
             + "plays the inviting faction, bringing the named characters (default: none)", ControlAccept);
         add("clan-decline", "clan-decline [<seat>] [<from seat>]", "the seat turns an invitation down", ControlDecline);
@@ -73,13 +73,18 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         if (!TrySeat(args, con, out int seat, out int next)) return;
         if (args.Count != next + 1)
         {
-            con.Error("usage: clan-invite [<seat>] <seat number|player id>");
+            con.Error("usage: clan-invite [<seat>] <seat number|player name>");
             return;
         }
 
-        bool byNumber = int.TryParse(args[next], out int target);
-        var command = new ClanInviteCommand(byNumber ? target : -1, byNumber ? null : args[next]) { Tick = seats.Tick, Seat = Math.Max(seat, 0) };
-        int invitee = byNumber ? target : SeatOfPlayer(args[next]);
+        int invitee = int.TryParse(args[next], out int target) ? target : SeatOfPlayer(args[next]);
+        if (invitee < 0)
+        {
+            con.Error($"no player is named {args[next]}");
+            return;
+        }
+
+        var command = new ClanInviteCommand(invitee) { Tick = seats.Tick, Seat = Math.Max(seat, 0) };
         Send(con, command, seat,
             () => InvitesOf(seat).Any(i => i.From == SeatNumber(seat) && i.To == invitee) ? $"invited seat {invitee}" : null, "no invitation made");
     }
@@ -176,11 +181,15 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         : host.Session.CurrentSnapshot.Viewer.Invites;
 
     /// <summary>
-    /// The number of the seat held by player <paramref name="playerId"/> (-1 when none): from the world's roster, or the snapshot's listing.
+    /// The number of the first seat whose player is named <paramref name="name"/> (-1 when none): from the world's roster, or the snapshot's listing.
     /// </summary>
-    int SeatOfPlayer(string playerId) => InWorld
-        ? host.LocalSession.World.Players.Seats.FirstOrDefault(s => s.PlayerId == playerId)?.Id ?? -1
-        : host.Session.CurrentSnapshot.Players.FirstOrDefault(p => p.PlayerId == playerId).Seat;
+    int SeatOfPlayer(string name) => InWorld
+        ? host.LocalSession.World.Players.Seats.FirstOrDefault(s => s.PlayerName == name)?.Id ?? -1
+        : host.Session.CurrentSnapshot.Players
+            .Where(p => p.PlayerName == name)
+            .Select(p => p.Seat)
+            .DefaultIfEmpty(-1)
+            .First();
 
     #endregion
 

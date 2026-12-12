@@ -79,6 +79,11 @@ sealed unsafe class SteamP2PConnection : IConnection
     string? _reason;
 
     /// <summary>
+    /// Whether the other end closed the link on purpose (<see cref="IConnection.ClosedByPeer"/>); written before the reason.
+    /// </summary>
+    bool _closedByPeer;
+
+    /// <summary>
     /// Bytes sent and waiting (taken from the library's status, plus what was sent since).
     /// </summary>
     int _queued;
@@ -101,9 +106,10 @@ sealed unsafe class SteamP2PConnection : IConnection
     /// <summary>
     /// A connection on <paramref name="handle"/> to <paramref name="remote"/>; <see cref="SteamNetwork"/> makes them.
     /// </summary>
-    internal SteamP2PConnection(SteamSockets sockets, SteamNetwork network, uint handle, string remote, bool connected)
+    internal SteamP2PConnection(SteamSockets sockets, SteamNetwork network, uint handle, string remote, ulong steamId, bool connected)
     {
         (_sockets, _network, Handle, Remote) = (sockets, network, handle, remote);
+        PeerIdentity = steamId != 0 ? Meitou.Simulation.Replication.Protocol.JoinProof.SteamIdentity(steamId) : null;
         _state = connected ? Connected : Connecting;
         Id = Interlocked.Increment(ref s_nextId);
     }
@@ -119,6 +125,11 @@ sealed unsafe class SteamP2PConnection : IConnection
     /// <inheritdoc />
     public string Remote { get; }
 
+    /// <summary>
+    /// The Steam user at the other end, as Steam's networking authenticated it (null when Steam named none).
+    /// </summary>
+    public string? PeerIdentity { get; }
+
     /// <inheritdoc />
     public bool IsOpen => Volatile.Read(ref _state) != Closed;
 
@@ -129,6 +140,9 @@ sealed unsafe class SteamP2PConnection : IConnection
 
     /// <inheritdoc />
     public string? CloseReason => _reason;
+
+    /// <inheritdoc />
+    public bool ClosedByPeer => Volatile.Read(ref _closedByPeer);
 
     /// <inheritdoc />
     public int QueuedBytes => Volatile.Read(ref _queued);
@@ -281,6 +295,16 @@ sealed unsafe class SteamP2PConnection : IConnection
         _network.Forget(this);
         _sockets.CloseConnection(Handle, linger: true);
         _inbound.Complete();
+    }
+
+    /// <summary>
+    /// Closes the link for <paramref name="reason"/>; <paramref name="byPeer"/>: the peer closed it on purpose (<see cref="ClosedByPeer"/>).
+    /// </summary>
+    internal void Close(string reason, bool byPeer)
+    {
+        if (byPeer && IsOpen) Volatile.Write(ref _closedByPeer, true);
+
+        Close(reason);
     }
 
     /// <summary>

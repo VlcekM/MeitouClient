@@ -30,6 +30,24 @@ public sealed class MultiplayerSettings
     public string PlayerName { get; set; } = "";
 
     /// <summary>
+    /// The name every join plays as, the window's, an invite's and a <c>--connect</c> run's without <c>--player-id</c>: <see cref="PlayerName"/>, else
+    /// <see cref="DefaultPlayerName"/>.
+    /// </summary>
+    public string PlayerId => PlayerName.Length > 0 ? PlayerName : DefaultPlayerName;
+
+    /// <summary>
+    /// The name when the player has chosen none: <c>player-</c> and the user's name, or <c>player</c> when that is no player id.
+    /// </summary>
+    public static string DefaultPlayerName
+    {
+        get
+        {
+            string id = "player-" + Environment.UserName;
+            return Meitou.Simulation.Replication.Protocol.HubProtocol.IsPlayerId(id) ? id : "player";
+        }
+    }
+
+    /// <summary>
     /// The port the Host page listens on.
     /// </summary>
     public int Port { get; set; } = DefaultPort;

@@ -12,7 +12,7 @@ namespace Meitou.Game.Multiplayer;
 public sealed record JoinRequest(string[] Arguments, string Display)
 {
     /// <summary>
-    /// Whether the request joins a Steam lobby (<c>+connect lobby:&lt;id&gt;</c>), which needs the game started as a multiplayer run (docs/replication.md
+    /// Whether the request joins a Steam lobby (<c>+connect lobby:&lt;id&gt;</c>), which needs the connection to the Steam client (docs/replication.md
     /// "Steam").
     /// </summary>
     public bool IsLobby => Arguments is [JoinParser.ConnectSwitch, ..];
@@ -48,7 +48,7 @@ public static class JoinInput
     /// The request an invite's <paramref name="target"/> makes: the lobby through <c>+connect</c>, an address through <c>--connect</c> (the default
     /// transport, which the invite's server listens on).
     /// </summary>
-    static JoinRequest FromInvite(JoinTarget target) =>
+    internal static JoinRequest FromInvite(JoinTarget target) =>
         target.IsLobby
             ? new([JoinParser.ConnectSwitch, target.ConnectValue], target.ConnectValue)
             : new(["--connect", target.HostAndPort], target.HostAndPort);

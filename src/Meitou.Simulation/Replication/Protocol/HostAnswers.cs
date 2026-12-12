@@ -1,15 +1,51 @@
 namespace Meitou.Simulation.Replication.Protocol;
 
 /// <summary>
-/// One player of the server as the host's list shows it (<see cref="QueryKind.HostPlayers"/>).
+/// One player of the server as the host's and the admins' list shows it (<see cref="QueryKind.HostPlayers"/>).
 /// </summary>
 /// <param name="Seat">The seat number (1 or more).</param>
-/// <param name="PlayerId">The id the player joined with.</param>
+/// <param name="PlayerId">The player's identity (docs/replication.md "Identity"): what a kick, a ban or the allowlist names. Only the host and the admins
+/// see it.</param>
 /// <param name="Faction">The name of the faction the seat plays (empty when it has none yet).</param>
 /// <param name="PingMs">The round trip to the player in milliseconds; -1 when it is not measured (not connected, or a client that does not answer pings).</param>
 /// <param name="IsHost">Whether the connection holding the seat is the host's.</param>
 /// <param name="Connected">Whether a connection holds the seat now (a seat of a player who left stays, away).</param>
-public sealed record HostPlayer(int Seat, string PlayerId, string Faction, int PingMs, bool IsHost, bool Connected);
+public sealed record HostPlayer(int Seat, string PlayerId, string Faction, int PingMs, bool IsHost, bool Connected)
+{
+    /// <summary>
+    /// The name the player joined with last (empty when none).
+    /// </summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>
+    /// Whether the player is muted in the chat.
+    /// </summary>
+    public bool Muted { get; init; }
+}
+
+/// <summary>
+/// A ban in force as the host's and the admins' list shows it (<see cref="QueryKind.HostBans"/>).
+/// </summary>
+/// <param name="PlayerId">The banned identity.</param>
+/// <param name="Name">The name the player was known by when banned (empty when not known).</param>
+/// <param name="Reason">Why (empty when no reason was given).</param>
+/// <param name="ByName">The name of who banned them.</param>
+/// <param name="AtUtcTicks">When (UTC ticks).</param>
+/// <param name="UntilUtcTicks">When it ends (UTC ticks); 0 for a ban for good.</param>
+public sealed record HostBan(string PlayerId, string Name, string Reason, string ByName, long AtUtcTicks, long UntilUtcTicks)
+{
+    /// <summary>
+    /// Whether the ban list's search <paramref name="search"/> finds this ban: empty finds every ban, else a part of the name, the identity, the reason
+    /// or who banned, in any case.
+    /// </summary>
+    public bool Matches(string search)
+    {
+        string text = search.Trim();
+        if (text.Length == 0) return true;
+
+        return new[] { Name, PlayerId, Reason, ByName }.Any(field => field.Contains(text, StringComparison.OrdinalIgnoreCase));
+    }
+}
 
 /// <summary>
 /// One save the server can load (<see cref="QueryKind.HostSaves"/>).
@@ -31,7 +67,7 @@ public static class HostAnswers
     /// <summary>
     /// The flag bits of a player entry.
     /// </summary>
-    const byte HostFlag = 1, ConnectedFlag = 2;
+    const byte HostFlag = 1, ConnectedFlag = 2, MutedFlag = 4;
 
     /// <summary>
     /// Writes the players list.
@@ -45,9 +81,10 @@ public static class HostAnswers
             var player = players[i];
             writer.WriteVarUInt((ulong)player.Seat);
             writer.WriteString(player.PlayerId);
+            writer.WriteString(player.Name);
             writer.WriteString(player.Faction);
             writer.WriteVarUInt((ulong)(player.PingMs + 1));
-            writer.WriteByte((byte)((player.IsHost ? HostFlag : 0) | (player.Connected ? ConnectedFlag : 0)));
+            writer.WriteByte((byte)((player.IsHost ? HostFlag : 0) | (player.Connected ? ConnectedFlag : 0) | (player.Muted ? MutedFlag : 0)));
         }
     }
 
@@ -62,10 +99,16 @@ public static class HostAnswers
         {
             int seat = (int)reader.ReadVarUInt();
             string id = reader.ReadString() ?? "";
+            string name = reader.ReadString() ?? "";
             string faction = reader.ReadString() ?? "";
             int ping = (int)reader.ReadVarUInt() - 1;
             byte flags = reader.ReadByte();
-            players.Add(new HostPlayer(seat, id, faction, ping, (flags & HostFlag) != 0, (flags & ConnectedFlag) != 0));
+            var player = new HostPlayer(seat, id, faction, ping, (flags & HostFlag) != 0, (flags & ConnectedFlag) != 0)
+            {
+                Name = name,
+                Muted = (flags & MutedFlag) != 0,
+            };
+            players.Add(player);
         }
 
         return players;
@@ -95,5 +138,43 @@ public static class HostAnswers
         for (int i = 0; i < count; i++) saves.Add(new HostSave(reader.ReadString() ?? "", (long)reader.ReadVarUInt()));
 
         return saves;
+    }
+
+    /// <summary>
+    /// Writes the bans list.
+    /// </summary>
+    public static void WriteBans(WireWriter writer, IReadOnlyList<HostBan> bans)
+    {
+        int count = Math.Min(bans.Count, MaxEntries);
+        writer.WriteVarUInt((ulong)count);
+        for (int i = 0; i < count; i++)
+        {
+            var ban = bans[i];
+            writer.WriteString(ban.PlayerId);
+            writer.WriteString(ban.Name);
+            writer.WriteString(ban.Reason);
+            writer.WriteString(ban.ByName);
+            writer.WriteVarUInt((ulong)ban.AtUtcTicks);
+            writer.WriteVarUInt((ulong)ban.UntilUtcTicks);
+        }
+    }
+
+    /// <summary>
+    /// Reads the bans list.
+    /// </summary>
+    public static List<HostBan> ReadBans(WireReader reader)
+    {
+        int count = reader.ReadCount(32);
+        var bans = new List<HostBan>(count);
+        for (int i = 0; i < count; i++)
+        {
+            string id = reader.ReadString() ?? "";
+            string name = reader.ReadString() ?? "";
+            string reason = reader.ReadString() ?? "";
+            string by = reader.ReadString() ?? "";
+            bans.Add(new HostBan(id, name, reason, by, (long)reader.ReadVarUInt(), (long)reader.ReadVarUInt()));
+        }
+
+        return bans;
     }
 }

@@ -19,6 +19,33 @@ public static class ModSession
     public static string ModsCfgPath => DataFolder.Folder(Folder, "mods.cfg");
 
     /// <summary>
+    /// Whether <paramref name="modsCfg"/> is the session's list (<see cref="ModsCfgPath"/>), not the player's own.
+    /// </summary>
+    public static bool IsSessionList(string modsCfg) => Path.GetFullPath(modsCfg) == Path.GetFullPath(ModsCfgPath);
+
+    /// <summary>
+    /// The file beside the session's list naming the list the player played before switching to it (empty: the default <c>data/mods.cfg</c>).
+    /// </summary>
+    static string PlayerListNote => DataFolder.Folder(Folder, "player-mods-cfg.txt");
+
+    /// <summary>
+    /// Notes the list played before a switch to the session's: <paramref name="modsCfg"/> (a <c>--mods-cfg</c>; null: the default list). A game already
+    /// on the session's list keeps the note it has.
+    /// </summary>
+    public static void RememberPlayerList(string? modsCfg)
+    {
+        if (modsCfg is not null && IsSessionList(modsCfg)) return;
+
+        Directory.CreateDirectory(DataFolder.Folder(Folder));
+        File.WriteAllText(PlayerListNote, modsCfg is null ? "" : Path.GetFullPath(modsCfg));
+    }
+
+    /// <summary>
+    /// The player's own <c>--mods-cfg</c> noted before a switch (<see cref="RememberPlayerList"/>); null for the default list.
+    /// </summary>
+    public static string? PlayerList() => File.Exists(PlayerListNote) && File.ReadAllText(PlayerListNote).Trim() is { Length: > 0 } path ? path : null;
+
+    /// <summary>
     /// Writes the session's list for <paramref name="server"/>'s mods (the core files are the game's own and are not listed) and returns its path.
     /// </summary>
     public static string WriteModsCfg(ModParityManifest server) => WriteModsCfg(ModsCfgPath, server);

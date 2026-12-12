@@ -3,9 +3,9 @@ using System.Diagnostics;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// Ends a server the game started for its host (<c>--stop-with-host</c>, docs/replication.md "Host and join"): the server stops when the host's
-/// connection has been gone for <see cref="GoneGrace"/>, and when no host came within <see cref="ArrivalGrace"/> of the start. The connection is the
-/// watch, so a host that is killed, crashes or quits all end the server, on every system and whichever process started it.
+/// Ends a server the game started for its host (<c>--stop-with-host</c>, docs/replication.md "Host and join"): the server stops at once when the host
+/// left in order, when the host's connection has been gone for <see cref="GoneGrace"/>, and when no host came within <see cref="ArrivalGrace"/> of the
+/// start. The connection is the watch, so a host that is killed, crashes or quits all end the server, on every system and whichever process started it.
 /// </summary>
 sealed class HostWatchdog
 {
@@ -35,10 +35,11 @@ sealed class HostWatchdog
     public bool Expired { get; private set; }
 
     /// <summary>
-    /// Takes this frame's observation: whether the host's connection is open.
+    /// Takes this frame's observation: whether the host's connection is open, and whether the host left in order (no reconnect is coming).
     /// </summary>
-    public void Observe(bool hostConnected)
+    public void Observe(bool hostConnected, bool hostLeft)
     {
+        if (hostLeft) Expired = true;
         if (hostConnected)
         {
             (_arrived, _since) = (true, Stopwatch.GetTimestamp());

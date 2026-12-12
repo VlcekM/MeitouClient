@@ -119,12 +119,23 @@ public sealed class ReplicaConnection : IDisposable
     }
 
     /// <summary>
-    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> and, with a
-    /// <paramref name="hostToken"/>, proves itself the host's; starts receiving.
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> with a key made for
+    /// this connection alone and, with a <paramref name="hostToken"/>, proves itself the host's; starts receiving.
     /// </summary>
     public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets, string? hostToken)
+        : this(connection, remote, playerId, records, assets, hostToken, null)
     {
-        _link = new ReplicaLink(connection, playerId, records, null, hostToken);
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as the player named <paramref name="playerName"/> holding
+    /// <paramref name="key"/> (null: a key made for this connection alone; the caller keeps one it gave) and, with a <paramref name="hostToken"/>,
+    /// proves itself the host's; starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerName, IWireRecords records, IModSoundAssets? assets, string? hostToken,
+        PlayerKey? key)
+    {
+        _link = new ReplicaLink(connection, playerName, records, null, hostToken, key);
         _decoder = new WorldEventDecoder(assets);
         _link.FrameApplied += OnFrame;
         _link.ReplyReceived += OnReply;
@@ -154,6 +165,12 @@ public sealed class ReplicaConnection : IDisposable
     /// Whether the link has ended: the server closed it or refused this client (a kick), or the network lost it.
     /// </summary>
     public bool Ended => State is LinkState.Closed or LinkState.Rejected;
+
+    /// <summary>
+    /// Whether the link was lost rather than ended by the server: no refusal (a kick, a ban, the mods) and no close the server chose (it stopped, it
+    /// culled this client, another connection took the seat). A game that joined from its title connects again after a loss.
+    /// </summary>
+    public bool Lost => State == LinkState.Closed && !_link.ClosedByPeer;
 
     /// <summary>
     /// Why the link ended, as the log and the title say it (meaningful once <see cref="Ended"/>).
@@ -356,9 +373,14 @@ public sealed class ReplicaConnection : IDisposable
     public void AskFactionInfo() => _link.SendQuery(QueryKind.FactionInfo);
 
     /// <summary>
-    /// The host's last players list (null before one came; only the host's connection is answered).
+    /// The server's last players list (null before one came; only the host's and the admins' connections are answered).
     /// </summary>
     public IReadOnlyList<HostPlayer>? HostPlayers { get; private set; }
+
+    /// <summary>
+    /// The server's last bans list (null before one came; only the host's and the admins' connections are answered).
+    /// </summary>
+    public IReadOnlyList<HostBan>? HostBans { get; private set; }
 
     /// <summary>
     /// The host's last saves list (null before one came).
@@ -376,9 +398,14 @@ public sealed class ReplicaConnection : IDisposable
     int _hostReplies;
 
     /// <summary>
-    /// Asks the host's players list; the answer lands in <see cref="HostPlayers"/>.
+    /// Asks the server's players list; the answer lands in <see cref="HostPlayers"/>.
     /// </summary>
     public void AskHostPlayers() => _link.SendQuery(QueryKind.HostPlayers);
+
+    /// <summary>
+    /// Asks the server's bans list; the answer lands in <see cref="HostBans"/>.
+    /// </summary>
+    public void AskHostBans() => _link.SendQuery(QueryKind.HostBans);
 
     /// <summary>
     /// Asks the host's saves list; the answer lands in <see cref="HostSaves"/>.
@@ -386,7 +413,8 @@ public sealed class ReplicaConnection : IDisposable
     public void AskHostSaves() => _link.SendQuery(QueryKind.HostSaves);
 
     /// <summary>
-    /// Asks the server to carry out a host request (refused unless <see cref="IsHost"/>); the answer lands in <see cref="LastHostReply"/>.
+    /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>);
+    /// the answer lands in <see cref="LastHostReply"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
 
@@ -398,6 +426,7 @@ public sealed class ReplicaConnection : IDisposable
         if (kind == QueryKind.FactionInfo) FactionInfo = QueryAnswers.ReadFactionInfo(answer);
         else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
         else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
+        else if (kind == QueryKind.HostBans) HostBans = HostAnswers.ReadBans(answer);
     }
 
     /// <summary>

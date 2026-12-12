@@ -160,19 +160,33 @@ public sealed class CommandQueue
 /// <summary>
 /// A player joins the session as a new seat, numbered after the last (docs/simulation.md "Players"; <b>Engine</b>). Given by the host (seat 0) for
 /// them. In <see cref="PlayerMode.SharedCoop"/> the seat plays the player faction; in <see cref="PlayerMode.FreeClans"/> it founds the clan
-/// <paramref name="ClanId"/> named <paramref name="ClanName"/> and starts it from the game start <paramref name="StartId"/> (its record id or
+/// <paramref name="ClanId"/> (null: a free <c>clan_&lt;n&gt;</c>) named <paramref name="ClanName"/> and starts it from the game start <paramref name="StartId"/> (its record id or
 /// name; null: the Wanderer start), as a new game starts the player; a clan already in the game that no seat plays (a loaded one) is seated as it
 /// stands.
 /// </summary>
 public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand
 {
     /// <summary>
-    /// An opaque id of the joining player (<see cref="PlayerSeat.PlayerId"/>); null: none. A player id the roster already binds to a faction
-    /// (<see cref="PlayerRoster.Bindings"/>, kept in a save) is seated on that faction as it stands, in either mode, without founding or starting
-    /// anything; the first join of an id binds it to the faction it is seated on.
+    /// An opaque id of the joining player (<see cref="PlayerSeat.PlayerId"/>: on a server, its verified identity); null: none. A player id the
+    /// roster already binds to a faction (<see cref="PlayerRoster.Bindings"/>, kept in a save) is seated on that faction as it stands, in either
+    /// mode, without founding or starting anything; the first join of an id binds it to the faction it is seated on.
     /// </summary>
     public string? PlayerId { get; init; }
+
+    /// <summary>
+    /// The joining player's name (<see cref="PlayerSeat.PlayerName"/>); null: none. Shown to players only: two players may share a name.
+    /// </summary>
+    public string? PlayerName { get; init; }
 }
+
+/// <summary>
+/// The host gives the human faction <paramref name="FactionId"/>, which no present seat plays (<see cref="Player.PlayerSeat.Away"/>), to the player
+/// <paramref name="PlayerId"/> (docs/replication.md "Identity", <b>Engine</b>): a player whose key was lost, or who joins by Steam now, gets their
+/// faction back (the seat of the lost key, away, stays on it). The player's binding moves to it, and a
+/// seat they hold now moves onto it as it stands, its first squad's leader selected; the faction the seat leaves keeps its characters. Other players
+/// bound to the faction keep their binding.
+/// </summary>
+public sealed record SeatFactionCommand(string PlayerId, string FactionId) : SimCommand;
 
 /// <summary>
 /// A seat asks for the game's clock (docs/replication.md "Replica session"; <b>Engine</b>): <paramref name="Paused"/> holds the game paused for as

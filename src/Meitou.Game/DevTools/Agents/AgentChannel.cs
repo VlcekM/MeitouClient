@@ -661,7 +661,7 @@ sealed class AgentChannel(GameHost host)
         {
             w.WriteStartObject();
             w.WriteNumber("seat", vote.Seat);
-            w.WriteString("player", vote.PlayerId);
+            w.WriteString("player", vote.PlayerName);
             w.WriteBoolean("paused", vote.Paused);
             w.WriteNumber("speed", vote.Speed);
             w.WriteEndObject();

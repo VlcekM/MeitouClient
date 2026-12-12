@@ -28,6 +28,11 @@ sealed class AgentSeats(GameHost host)
     AgentServers Servers => field ??= new AgentServers(host);
 
     /// <summary>
+    /// The server operator's moderation commands (<c>server-ban</c>, ...).
+    /// </summary>
+    AgentModeration Moderation => field ??= new AgentModeration(host);
+
+    /// <summary>
     /// Registers the seat commands with the control channel's command table.
     /// </summary>
     internal void RegisterControlSeatCommands(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
@@ -49,6 +54,7 @@ sealed class AgentSeats(GameHost host)
 
         Clans.Register(add);
         Servers.Register(add);
+        Moderation.Register(add);
 
         add("treaty", "treaty <faction id> <faction id> allied|neutral|war", "the host sets the treaty between two human factions (record ids, "
             + "seats lists them)", ControlTreaty);
@@ -115,7 +121,7 @@ sealed class AgentSeats(GameHost host)
     }
 
     /// <summary>
-    /// The snapshot's listing of the session's seats: seat, faction index, player id and whether nobody holds it.
+    /// The snapshot's listing of the session's seats: seat, faction index, player name and whether nobody holds it.
     /// </summary>
     static void WritePlayers(Utf8JsonWriter w, WorldSnapshot snap)
     {
@@ -125,7 +131,7 @@ sealed class AgentSeats(GameHost host)
             w.WriteStartObject();
             w.WriteNumber("seat", p.Seat);
             w.WriteNumber("faction", p.Faction);
-            w.WriteString("player", p.PlayerId);
+            w.WriteString("player", p.PlayerName);
             w.WriteBoolean("away", p.Away);
             w.WriteEndObject();
         }
@@ -211,7 +217,8 @@ sealed class AgentSeats(GameHost host)
             w.WriteString("name", FactionRecord(faction.Index)?.Name);
             w.WriteNumber("money", faction.Money);
             w.WriteNumber("squad", seat.Squad);
-            w.WriteString("player", seat.PlayerId);
+            w.WriteString("player", seat.PlayerName);
+            w.WriteString("identity", seat.PlayerId);
             w.WriteBoolean("away", seat.Away);
             w.WriteStartArray("selected");
             foreach (var id in seat.Selection.ToArray()) w.WriteStringValue($"c:{id.Slot}.{id.Generation}");

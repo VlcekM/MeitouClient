@@ -112,9 +112,18 @@ public static class SaveCatalog
         if (string.IsNullOrEmpty(parent)) return "";
 
         if (string.Equals(parent, root, StringComparison.OrdinalIgnoreCase)) return "";
-        if (!parent.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return "";
+        if (!IsUnder(root, parent)) return "";
 
         return Path.GetRelativePath(root, parent).Replace('\\', '/');
+    }
+
+    /// <summary>
+    /// Whether <paramref name="folder"/> lies inside <paramref name="writableRoot"/> (at any depth, not the root itself).
+    /// </summary>
+    public static bool IsUnder(string writableRoot, string folder)
+    {
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(writableRoot));
+        return Path.GetFullPath(folder).StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

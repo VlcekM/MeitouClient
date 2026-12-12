@@ -4,9 +4,10 @@ using Meitou.Data.Ui;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The layouts of the Multiplayer window and the Host menu, written in the original's own widgets (the skins of its windows, as the feedback form's
-/// is), so the control channel's <c>ui-tree</c> lists them: the Host menu shows in both UI modes, the window in the Faithful one (the Meitou UI draws
-/// it as <see cref="MeitouMultiplayerWindow"/>); and the two buttons added to the title and the game menu.
+/// The layouts of the Multiplayer window, the Host menu and the players window, written in the original's own widgets (the skins of its windows, as the
+/// feedback form's is), so the control channel's <c>ui-tree</c> lists them: the Host menu and the players window are open in both UI modes (the Meitou
+/// UI draws them itself), the Multiplayer window shows in the Faithful one (the Meitou UI draws it as <see cref="MeitouMultiplayerWindow"/>); and the two
+/// buttons added to the title and the game menu.
 /// </summary>
 static class MultiplayerLayouts
 {
@@ -23,12 +24,31 @@ static class MultiplayerLayouts
     public const string HostScreen = "host";
 
     /// <summary>
+    /// The players window's screen id.
+    /// </summary>
+    public const string PlayersScreen = "players";
+
+    /// <summary>
+    /// The widgets of the players window's players page, hidden on its bans page.
+    /// </summary>
+    public static readonly string[] PlayersPage =
+    [
+        "lbPlayers", "PlayersList", "KickButton", "MuteButton", "AllowButton", "lbReason", PlayersWindow.ReasonBox, "lbDuration", "DurationPrev",
+        "DurationName", "DurationNext", "BanButton", "lbGive", "GivePrev", "GiveName", "GiveNext", "GiveButton",
+    ];
+
+    /// <summary>
+    /// The widgets of the players window's bans page, hidden on its players page.
+    /// </summary>
+    public static readonly string[] BansPage = ["lbSearch", PlayersWindow.SearchBox, "BansList", "UnbanButton"];
+
+    /// <summary>
     /// The title's button that opens the Multiplayer window.
     /// </summary>
     public const string TitleButton = "MultiplayerButton";
 
     /// <summary>
-    /// The game menu's button that opens the host menu.
+    /// The game menu's button that opens the host menu (the players window for an admin who is not the host).
     /// </summary>
     public const string MenuButton = "HostMenuButton";
 
@@ -111,17 +131,32 @@ static class MultiplayerLayouts
         Button("ActionButton", 0.5, 0.875, 0.24, 0.09), Button("CancelButton", 0.76, 0.875, 0.2, 0.09))));
 
     /// <summary>
-    /// The host menu: the players, the mode, the saves, and Save, Quick save, Load and Close.
+    /// The host menu: the mode, the saves, Save, Quick save, Load, Players (the players window) and Close.
     /// </summary>
-    public static MyGuiLayout HostMenu() => MyGuiReader.ParseLayout(Window(0.42, 0.84, string.Concat(
-        Label("lbPlayers", 0.04, 0.08, 0.92, 0.035), List("PlayersList", 0.04, 0.115, 0.92, 0.2),
-        Button("KickButton", 0.04, 0.325, 0.26, 0.055), Label("KickText", 0.33, 0.325, 0.63, 0.055),
-        Label("lbMode", 0.04, 0.4, 0.22, 0.055), Button("ModeCoop", 0.27, 0.4, 0.22, 0.055), Button("ModeClans", 0.51, 0.4, 0.22, 0.055),
-        Label("lbSaves", 0.04, 0.47, 0.92, 0.035), List("SavesList", 0.04, 0.505, 0.92, 0.2),
-        Label("lbSaveName", 0.04, 0.72, 0.22, 0.055), Edit("SaveNameEdit", 0.27, 0.72, 0.69, 0.055, 80),
-        Button("SaveButton", 0.04, 0.795, 0.2, 0.06), Button("QuickSaveButton", 0.26, 0.795, 0.26, 0.06), Button("LoadButton", 0.54, 0.795, 0.2, 0.06),
-        Button("CancelButton", 0.76, 0.795, 0.2, 0.06),
-        Label("StatusText", 0.04, 0.87, 0.92, 0.11))));
+    public static MyGuiLayout HostMenu() => MyGuiReader.ParseLayout(Window(0.42, 0.74, string.Concat(
+        Label("lbMode", 0.04, 0.09, 0.22, 0.06), Button("ModeCoop", 0.27, 0.09, 0.22, 0.06), Button("ModeClans", 0.51, 0.09, 0.22, 0.06),
+        Label("lbSaves", 0.04, 0.17, 0.92, 0.04), List("SavesList", 0.04, 0.21, 0.92, 0.33),
+        Label("lbSaveName", 0.04, 0.56, 0.22, 0.06), Edit("SaveNameEdit", 0.27, 0.56, 0.69, 0.06, 80),
+        Button("SaveButton", 0.04, 0.64, 0.2, 0.065), Button("QuickSaveButton", 0.26, 0.64, 0.26, 0.065), Button("LoadButton", 0.54, 0.64, 0.2, 0.065),
+        Button("PlayersButton", 0.76, 0.64, 0.2, 0.065),
+        Label("StatusText", 0.04, 0.73, 0.7, 0.1), Button("CancelButton", 0.76, 0.735, 0.2, 0.065))));
+
+    /// <summary>
+    /// The players window: two pages of one panel, their widgets hidden by the page (<see cref="PlayersPage"/>, <see cref="BansPage"/>). The players
+    /// with Kick, Mute and Allow, a ban's reason and length with Ban, and the faction recovery; the bans searched, with Unban.
+    /// </summary>
+    public static MyGuiLayout Players() => MyGuiReader.ParseLayout(Window(0.46, 0.84, string.Concat(
+        Button("PlayersTab", 0.04, 0.085, 0.44, 0.06), Button("BansTab", 0.52, 0.085, 0.44, 0.06),
+        Label("lbPlayers", 0.04, 0.16, 0.92, 0.035), List("PlayersList", 0.04, 0.195, 0.92, 0.25),
+        Button("KickButton", 0.04, 0.46, 0.3, 0.055), Button("MuteButton", 0.36, 0.46, 0.22, 0.055), Button("AllowButton", 0.6, 0.46, 0.2, 0.055),
+        Label("lbReason", 0.04, 0.53, 0.2, 0.055), Edit(PlayersWindow.ReasonBox, 0.26, 0.53, 0.7, 0.055, 200),
+        Label("lbDuration", 0.04, 0.6, 0.2, 0.055), Button("DurationPrev", 0.26, 0.6, 0.06, 0.055), Label("DurationName", 0.33, 0.6, 0.3, 0.055, "Center"),
+        Button("DurationNext", 0.64, 0.6, 0.06, 0.055), Button("BanButton", 0.76, 0.6, 0.2, 0.055),
+        Label("lbGive", 0.04, 0.67, 0.2, 0.055), Button("GivePrev", 0.26, 0.67, 0.06, 0.055), Label("GiveName", 0.33, 0.67, 0.3, 0.055, "Center"),
+        Button("GiveNext", 0.64, 0.67, 0.06, 0.055), Button("GiveButton", 0.76, 0.67, 0.2, 0.055),
+        Label("lbSearch", 0.04, 0.16, 0.2, 0.055), Edit(PlayersWindow.SearchBox, 0.26, 0.16, 0.7, 0.055, 64),
+        List("BansList", 0.04, 0.23, 0.92, 0.43), Button("UnbanButton", 0.04, 0.68, 0.22, 0.055),
+        Label("StatusText", 0.04, 0.75, 0.92, 0.1), Button("CancelButton", 0.76, 0.875, 0.2, 0.08))));
 
     #endregion
 

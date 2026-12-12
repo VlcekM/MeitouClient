@@ -46,7 +46,9 @@ static class Program
         if (args is [WorkshopSubscribeProcess.Argument, _, _, ..]) return WorkshopSubscribeProcess.RunChild(args[1..]);
 
         Relaunch.Remember(args);
-        return Relaunch.RunPending(Run(args));
+        int exitCode = Run(args);
+        SteamSession.Current?.Dispose();   // one started late, for a server joined from the title (SteamSession.StartOnlineLate)
+        return Relaunch.RunPending(exitCode);
     }
 
     /// <summary>
@@ -132,16 +134,10 @@ static class Program
     /// </summary>
     static int? CheckSteamTransport(GameOptions game)
     {
-        string? problem = null;
-        if (game.Join is { IsLobby: true } lobby)
+        if (Replica.ReplicaStart.ResolveLobby(game) is { } lobbyProblem)
         {
-            game.Connect = SteamLobbyJoin.Resolve(lobby.LobbyId, out problem);
-            game.Transport = SteamTransports.Name;
-            if (game.Connect is null)
-            {
-                Console.Error.WriteLine($"cannot join the lobby {lobby.LobbyId}: {problem}");
-                return 3;
-            }
+            Console.Error.WriteLine(lobbyProblem);
+            return 3;
         }
 
         if (!SteamTransports.Wanted(game) || SteamSession.Current?.Online is not null) return null;
@@ -366,6 +362,7 @@ static class Program
             return startExit;
         if (LoadStartSave(game, world, out var save) is { } loadExit) return loadExit;
         Replica.ReplicaConnection? replica = null;
+        game.PlayerId ??= config.Multiplayer?.PlayerId;   // a join plays as the Multiplayer window's name, an invite's too
         if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit)
             return Multiplayer.GameRelaunch.ReturnToTitle(connectExit, Replica.ReplicaStart.Failure);
 

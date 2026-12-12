@@ -285,6 +285,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The host's menu in play, for the connection that proved the host token.
     /// </summary>
     internal Multiplayer.HostMenuWindow HostMenu => field ??= new(this);
+
+    /// <summary>
+    /// The players window, for the host and the admins of a server.
+    /// </summary>
+    internal Multiplayer.PlayersWindow Players => field ??= new(this);
     /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>
@@ -602,17 +607,33 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes. <paramref name="large"/>: a warning drawn bigger
     /// (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
-    internal void MessageBox(string title, string text, Action? ok = null, bool large = false)
+    internal void MessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok")
     {
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), ok ?? (() => { }),
-            TitleMenu.UpperTr("Ok")) { OkOnly = true, Large = large };
+            TitleMenu.UpperTr(button)) { OkOnly = true, Large = large };
         FaithfulScreens.Open("message");
+    }
+
+    /// <summary>
+    /// Closes the message box when it is still <paramref name="box"/>: one the game put up and no longer needs (another box stays).
+    /// </summary>
+    internal void CloseMessageBox(Title.FrontendScreens.Confirmation? box)
+    {
+        if (box is null || !ReferenceEquals(Frontend.PendingConfirmation, box)) return;
+
+        Frontend.PendingConfirmation = null;
+        FaithfulScreens.Close("message");
     }
 
     /// <summary>
     /// The Faithful title screen is open.
     /// </summary>
     public bool TitleOpen => FaithfulScreens.IsOpen("title");
+
+    /// <summary>
+    /// Whether leaving the game in play ends a server this game started for its host, its game saved first (the Exit and Main menu confirmations).
+    /// </summary>
+    internal bool HostsServer => MultiplayerDialog.Joins?.HostsServer == true;
 
     /// <summary>
     /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>.

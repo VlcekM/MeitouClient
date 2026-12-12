@@ -412,12 +412,12 @@ public sealed class PlayerRoster
     internal PlayerSeat AddSeat(PlayerFaction faction) => AddSeat(faction, null);
 
     /// <summary>
-    /// Adds a seat playing <paramref name="faction"/> for the player <paramref name="playerId"/> (null: none), numbered after the last. A player id
-    /// not bound yet is bound to the faction (<see cref="Bind"/>).
+    /// Adds a seat playing <paramref name="faction"/> for the player <paramref name="playerId"/> (null: none), named <paramref name="playerName"/>,
+    /// numbered after the last. A player id not bound yet is bound to the faction (<see cref="Bind"/>).
     /// </summary>
-    internal PlayerSeat AddSeat(PlayerFaction faction, string? playerId)
+    internal PlayerSeat AddSeat(PlayerFaction faction, string? playerId, string? playerName = null)
     {
-        var added = new PlayerSeat(_seats.Count, faction) { PlayerId = playerId };
+        var added = new PlayerSeat(_seats.Count, faction) { PlayerId = playerId, PlayerName = playerName };
         _seats.Add(added);
         _views.Add(new PlayerState(added));
         if (playerId is not null) Bind(playerId, faction);
@@ -476,7 +476,7 @@ public sealed class PlayerRoster
     /// <summary>
     /// Binds <paramref name="playerId"/> to <paramref name="faction"/> in place of the faction it was bound to (a new binding when it had none).
     /// </summary>
-    void Rebind(string playerId, PlayerFaction faction)
+    internal void Rebind(string playerId, PlayerFaction faction)
     {
         int at = _bindings.FindIndex(b => b.PlayerId == playerId);
         if (at < 0) _bindings.Add((playerId, faction));

@@ -116,6 +116,11 @@ internal sealed class HudComposer : IDisposable
     readonly Multiplayer.MeitouHostMenuWindow _hostMenuWindow = new();
 
     /// <summary>
+    /// The players window of the host and the admins, drawn natively.
+    /// </summary>
+    readonly Multiplayer.MeitouPlayersWindow _playersWindow = new();
+
+    /// <summary>
     /// Native Meitou Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner.
     /// </summary>
     readonly MeitouPauseMenu _pauseMenu = new();
@@ -616,7 +621,8 @@ internal sealed class HudComposer : IDisposable
             && (player.FaithfulScreens.IsOpen("menu") || player.FaithfulScreens.IsOpen("new-game")
                 || player.FaithfulScreens.IsOpen("load") || player.FaithfulScreens.IsOpen("import")
                 || player.FaithfulScreens.IsOpen("save") || player.FaithfulScreens.IsOpen("dialogue")
-                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || player.HostMenu.IsOpen || messageOpen);
+                || player.FaithfulScreens.IsOpen("file") || player.MultiplayerDialog.IsOpen || player.HostMenu.IsOpen
+                || player.Players.IsOpen || messageOpen);
         _frontendDialogActive = hasDialog;
 
         _canvas.Tokens = ThemeTokens;
@@ -636,6 +642,7 @@ internal sealed class HudComposer : IDisposable
         bool drewLoad = _loadDialog.Draw(_canvas, player, width, height);
         bool drewMultiplayer = _multiplayerWindow.Draw(_canvas, player, width, height);
         bool drewHostMenu = _hostMenuWindow.Draw(_canvas, player, width, height);
+        bool drewPlayers = _playersWindow.Draw(_canvas, player, width, height);
         bool drewContext = _contextMenu.Draw(_canvas, player, controls, baseScale);
         bool drewMessage = _messageBox.Draw(_canvas, player, width, height, baseScale);
 
@@ -643,7 +650,7 @@ internal sealed class HudComposer : IDisposable
         if (_input.HoveredTooltip != tipBefore) _overlayTooltip = _input.HoveredTooltip;
 
         bool drewAny = drewEditor || drewImportChar || drewMyGuiModal || drewDialogue || drewPause || drewNewGame || drewLoad || drewMultiplayer
-            || drewHostMenu || drewContext || drewMessage;
+            || drewHostMenu || drewPlayers || drewContext || drewMessage;
         if (flush && drewAny)
             _renderer.Flush(target);
     }
@@ -892,6 +899,7 @@ internal sealed class HudComposer : IDisposable
 
             if (player.MultiplayerDialog.IsOpen && _multiplayerWindow.HandleKey(player, _input, key)) return true;
             if (player.HostMenu.IsOpen && _hostMenuWindow.HandleKey(player, _input, key)) return true;
+            if (player.Players.IsOpen && _playersWindow.HandleKey(player, _input, key)) return true;
 
             if (key == Key.Escape && player.FaithfulScreens.IsOpen("menu")) return false;
             if (_input.OnKey(key, ctrl, shift)) return true;

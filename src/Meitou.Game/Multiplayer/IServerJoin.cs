@@ -25,6 +25,11 @@ interface IServerJoin
     bool StartHosted(JoinRequest request, string playerId, Process server, string hostToken);
 
     /// <summary>
+    /// Whether the game plays on, or connects to, a server it started for its host: leaving saves that server's game and ends it.
+    /// </summary>
+    bool HostsServer { get; }
+
+    /// <summary>
     /// Gives up the attempt that is connecting; a connection it still makes is closed.
     /// </summary>
     void Cancel();

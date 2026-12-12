@@ -452,10 +452,28 @@ sealed class GameSaves(GameHost host)
     /// </summary>
     internal LoadedSave? LoadedSave;
     /// <summary>
+    /// The save folder the world in play was loaded from (null for a world that started new): a hosted server saves its game there when its host
+    /// leaves (<see cref="Multiplayer.HostedServerStop"/>).
+    /// </summary>
+    internal string? LoadedFolder;
+    /// <summary>
     /// Counts the worlds the host has had: part of a character's key in the draw list, so a new world's characters never take over the renderer's
     /// per-character state of the old one's.
     /// </summary>
     internal int WorldEpoch;
+
+    /// <summary>
+    /// A world that came from no save took the place of the one in play (a new game, the title's world, a server's replica): what was loaded and
+    /// saved is forgotten and the world counted.
+    /// </summary>
+    internal void StartedNew()
+    {
+        LoadedSave = null;
+        LoadedFolder = null;
+        PreparedBase = null;
+        SaveInUse = null;
+        WorldEpoch++;
+    }
 
     /// <summary>
     /// Starts loading a save under the loading screen (<see cref="SceneTransitions"/>): the files are read on a worker, the new world is made, the navmesh
@@ -723,6 +741,7 @@ sealed class GameSaves(GameHost host)
         if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
         SnapshotPlayerTowns();
         LoadedSave = loaded;
+        LoadedFolder = ReadingFolder;
         PreparedBase = null;
         WorldEpoch++;
         host.Modding.NoticeModChanges(read.Result);

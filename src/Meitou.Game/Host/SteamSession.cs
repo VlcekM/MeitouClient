@@ -227,10 +227,29 @@ sealed unsafe class SteamSession : IDisposable
     public string? OnlineProblem { get; private set; }
 
     /// <summary>
+    /// Whether the connection to the Steam client was tried (<see cref="StartOnline"/>).
+    /// </summary>
+    bool _onlineTried;
+
+    /// <summary>
+    /// The connection to the Steam client for a run that started without one and now plays on a server (joined from the title): tried once in the
+    /// running session or, without a session, in one of its own (<see cref="Current"/>, which the end of the run disposes). <c>--no-steam-online</c>
+    /// keeps it off.
+    /// </summary>
+    public static void StartOnlineLate(GameInstall install, GameOptions game)
+    {
+        if (game.NoSteamOnline) return;
+
+        if (Current is null) TryStart(install, library: false, online: true);
+        else if (!Current._onlineTried) Current.StartOnline();
+    }
+
+    /// <summary>
     /// Connects to the Steam client and listens for the friends list's join requests; logs why when it cannot, and the game uses its other transports.
     /// </summary>
     void StartOnline()
     {
+        _onlineTried = true;
         try
         {
             Online = SteamRuntime.TryStart(out string? skipped);
@@ -281,8 +300,14 @@ sealed unsafe class SteamSession : IDisposable
     }
 
     /// <summary>
-    /// The game's frame: starts the join a friend asked for. A running game cannot become a replica, so the join starts another Meitou
-    /// (<see cref="JoinRelaunch"/>); a request repeated within <see cref="SameJoinWindow"/> is the same click.
+    /// What the game does with a friend's join (set by the game: it joins in its own process, <c>Multiplayer.ServerSessions</c>); null: another Meitou
+    /// starts for it (<see cref="JoinRelaunch"/>).
+    /// </summary>
+    public static Action<JoinTarget>? JoinHandler { get; set; }
+
+    /// <summary>
+    /// The game's frame: hands the join a friend asked for to <see cref="JoinHandler"/>, else starts another Meitou for it; a request repeated within
+    /// <see cref="SameJoinWindow"/> is the same click.
     /// </summary>
     public void Frame()
     {
@@ -291,6 +316,13 @@ sealed unsafe class SteamSession : IDisposable
             if (_lastJoin is { } last && last.Target == target && System.Diagnostics.Stopwatch.GetElapsedTime(last.At) < SameJoinWindow) continue;
 
             _lastJoin = (target, System.Diagnostics.Stopwatch.GetTimestamp());
+            if (JoinHandler is { } handler)
+            {
+                Console.WriteLine($"steam     join requested: {target.ConnectValue}");
+                handler(target);
+                continue;
+            }
+
             Console.WriteLine($"steam     join requested: {target.ConnectValue}; {(JoinRelaunch.Start(target) ? "started another Meitou" : "could not start it")}");
         }
     }

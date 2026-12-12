@@ -3,10 +3,9 @@ using System.Diagnostics;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// Starts this game's executable again for the Multiplayer window (docs/replication.md "Host and join"): a game plays one world (the title's, a save's
-/// or a server's), so Host game and Join game end this run and begin one that connects to the server (<c>--connect</c>), and a connection that fails
-/// begins one that opens the title with the reason (<c>--title-notice</c>). The options of this run (the graphics, the control channel, the mods
-/// file) carry over; the ones that choose a world do not.
+/// Starts this game's executable again (docs/replication.md "Host and join"): as the server the Multiplayer window's Host starts, and as the title a
+/// <c>--connect</c> game opens with the reason when it cannot connect or its link ends (<c>--title-notice</c>, <see cref="ReturnToTitleVariable"/>).
+/// The options of this run (the graphics, the control channel, the mods file) carry over; the ones that choose a world do not.
 /// </summary>
 static class GameRelaunch
 {
@@ -31,13 +30,6 @@ static class GameRelaunch
     static readonly HashSet<string> ServerFlags = ["--low-end", "--utf8-names"], ServerValues = ["--texture-quality", "--mods-cfg"];
 
     /// <summary>
-    /// Starts the game again with this run's kept options and <paramref name="extra"/>; releases <c>log.txt</c> first so the replacement run can
-    /// open it on Windows (and reopens it if starting fails). The process, or null when it could not start.
-    /// </summary>
-    public static Process? Start(IEnumerable<string> extra, IReadOnlyDictionary<string, string?> environment) =>
-        StartProcess(KeptArguments().Concat(extra), environment, releaseLog: true);
-
-    /// <summary>
     /// Starts the game again as a server: the options of this run a server needs and <paramref name="serverArguments"/>. Keeps <c>log.txt</c>
     /// open here because a hosted server writes its own log file (<see cref="Host.GameConsole.LogNameVariable"/>).
     /// </summary>
@@ -45,15 +37,10 @@ static class GameRelaunch
         StartProcess(ServerKeptArguments().Concat(serverArguments), environment, releaseLog: false);
 
     /// <summary>
-    /// The variable the Multiplayer window sets on the game it starts: when that game cannot connect it starts the title again with the reason
-    /// (<c>--title-notice</c>) instead of ending, since the player has no console to read it on.
+    /// The variable a game that should come back to its title is started with (the restart of a mod switch from the title): when it cannot connect it
+    /// starts the title again with the reason (<c>--title-notice</c>) instead of ending, since the player has no console to read it on.
     /// </summary>
     public const string ReturnToTitleVariable = "MEITOU_RETURN_TO_TITLE";
-
-    /// <summary>
-    /// The environment of a game the Multiplayer window starts: it returns to the title when it cannot connect (<see cref="ReturnToTitleVariable"/>).
-    /// </summary>
-    public static Dictionary<string, string?> FromTitle() => new() { [ReturnToTitleVariable] = "1" };
 
     /// <summary>
     /// The exit of a game that could not connect: <paramref name="exitCode"/>, or, in a game the Multiplayer window started, 0 after starting the
@@ -81,13 +68,15 @@ static class GameRelaunch
     }
 
     /// <summary>
-    /// Starts the game again at its title with <paramref name="extra"/>, without this run's server or host token (a server's client leaving it);
-    /// false when it could not start.
+    /// Starts the game again at its title with <paramref name="extra"/>, without this run's server or host token (a server's client leaving it) and
+    /// on the player's own list when this run used a server's (the session's list of a mod switch, docs/replication.md "Mod parity"); false when it
+    /// could not start.
     /// </summary>
     public static bool StartTitle(IEnumerable<string> extra)
     {
         var environment = new Dictionary<string, string?> { [ReturnToTitleVariable] = null, [Host.ServerHubHost.HostTokenVariable] = null };
-        if (Start(extra, environment) is not { } title) return false;
+        var arguments = WithPlayerMods(KeptArguments()).Concat(extra);
+        if (StartProcess(arguments, environment, releaseLog: true) is not { } title) return false;
 
         title.Dispose();
         return true;
@@ -115,6 +104,30 @@ static class GameRelaunch
             if (DroppedWithValue.Contains(arg)) i++;
             else if (arg == "--new-game" && i + 1 < args.Length && !args[i + 1].StartsWith('-')) i++;
             else if (arg != "--new-game" && !Dropped.Contains(arg) && !Meitou.Join.JoinParser.IsLink(arg)) yield return arg;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="arguments"/> with a <c>--mods-cfg</c> that names the session's list (<see cref="Data.Parity.ModSession.IsSessionList"/>) put back
+    /// to the player's own (<see cref="Data.Parity.ModSession.PlayerList"/>), or left out for the default list.
+    /// </summary>
+    static IEnumerable<string> WithPlayerMods(IEnumerable<string> arguments)
+    {
+        var list = arguments.ToList();
+        for (int i = 0; i < list.Count; i++)
+        {
+            bool session = list[i] == "--mods-cfg" && i + 1 < list.Count && Data.Parity.ModSession.IsSessionList(list[i + 1]);
+            if (!session)
+            {
+                yield return list[i];
+                continue;
+            }
+
+            i++;
+            if (Data.Parity.ModSession.PlayerList() is not { } own) continue;
+
+            yield return "--mods-cfg";
+            yield return own;
         }
     }
 

@@ -1,0 +1,207 @@
+using System.Text.Json;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// A ban as the moderation file keeps it (docs/replication.md "Moderation").
+/// </summary>
+/// <param name="PlayerId">The banned identity.</param>
+/// <param name="Name">The name the player was known by when banned (empty when not known).</param>
+/// <param name="Reason">Why (empty when no reason was given).</param>
+/// <param name="By">The identity of who banned them (<see cref="ModerationActor.ServerId"/>: the server's operator).</param>
+/// <param name="ByName">The name of who banned them.</param>
+/// <param name="At">When (UTC).</param>
+/// <param name="Until">When it ends (UTC); null for a ban for good.</param>
+sealed record BanRecord(string PlayerId, string Name, string Reason, string By, string ByName, DateTime At, DateTime? Until)
+{
+    /// <summary>
+    /// Whether the ban is in force at <paramref name="now"/>.
+    /// </summary>
+    public bool InForce(DateTime now) => Until is not { } until || now < until;
+}
+
+/// <summary>
+/// A mute as the moderation file keeps it.
+/// </summary>
+/// <param name="PlayerId">The muted identity.</param>
+/// <param name="Name">The name the player was known by when muted.</param>
+/// <param name="By">The identity of who muted them.</param>
+/// <param name="ByName">The name of who muted them.</param>
+/// <param name="At">When (UTC).</param>
+sealed record MuteRecord(string PlayerId, string Name, string By, string ByName, DateTime At);
+
+/// <summary>
+/// The server's bans and mutes (docs/replication.md "Moderation"): kept in a JSON file of the server's own, apart from the world's saves, so a restart or a
+/// load keeps them. The file is read again whenever it changed, so the server's operator can edit it while the server runs. A file that cannot be read
+/// is never written over: <see cref="Readable"/> turns false and every change is refused until it can be read. Without a file (null) the lists live in
+/// memory for the run.
+/// </summary>
+sealed class ModerationFile(string? path)
+{
+    /// <summary>
+    /// The file's shape.
+    /// </summary>
+    sealed class Content
+    {
+        /// <summary>
+        /// The bans, expired ones dropped on each write.
+        /// </summary>
+        public List<BanRecord> Bans { get; set; } = [];
+
+        /// <summary>
+        /// The mutes.
+        /// </summary>
+        public List<MuteRecord> Mutes { get; set; } = [];
+    }
+
+    /// <summary>
+    /// How the file is written: indented, for the operator to read.
+    /// </summary>
+    static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>
+    /// The lists as last read or written.
+    /// </summary>
+    Content _content = new();
+
+    /// <summary>
+    /// When the file was written as last read; null while it was not read (or did not exist).
+    /// </summary>
+    DateTime? _readAt;
+
+    /// <summary>
+    /// Whether the file could not be read when last tried.
+    /// </summary>
+    bool _unreadable;
+
+    /// <summary>
+    /// The file (null: none, the lists live in memory).
+    /// </summary>
+    public string? Path => path;
+
+    /// <summary>
+    /// Whether the file can be read now (always without one).
+    /// </summary>
+    public bool Readable
+    {
+        get
+        {
+            Refresh();
+            return !_unreadable;
+        }
+    }
+
+    /// <summary>
+    /// The ban of <paramref name="playerId"/> in force at <paramref name="now"/>; null when there is none (as last read: check <see cref="Readable"/>).
+    /// </summary>
+    public BanRecord? BanOf(string playerId, DateTime now)
+    {
+        Refresh();
+        return _content.Bans.LastOrDefault(b => b.PlayerId == playerId && b.InForce(now));
+    }
+
+    /// <summary>
+    /// The bans in force at <paramref name="now"/>, the newest first.
+    /// </summary>
+    public IReadOnlyList<BanRecord> Bans(DateTime now)
+    {
+        Refresh();
+        return [.. _content.Bans.Where(b => b.InForce(now)).OrderByDescending(b => b.At)];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="playerId"/> is muted.
+    /// </summary>
+    public bool IsMuted(string playerId)
+    {
+        Refresh();
+        return _content.Mutes.Any(m => m.PlayerId == playerId);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="ban"/>, replacing any ban of the same identity; false when the file cannot be read or written (nothing changed).
+    /// </summary>
+    public bool Ban(BanRecord ban) => Change(c => c.Bans = [.. c.Bans.Where(b => b.PlayerId != ban.PlayerId), ban]);
+
+    /// <summary>
+    /// Drops the bans of <paramref name="playerId"/>; false when the file cannot be read or written.
+    /// </summary>
+    public bool Unban(string playerId) => Change(c => c.Bans.RemoveAll(b => b.PlayerId == playerId));
+
+    /// <summary>
+    /// Writes <paramref name="mute"/>, replacing any mute of the same identity; false when the file cannot be read or written.
+    /// </summary>
+    public bool Mute(MuteRecord mute) => Change(c => c.Mutes = [.. c.Mutes.Where(m => m.PlayerId != mute.PlayerId), mute]);
+
+    /// <summary>
+    /// Drops the mute of <paramref name="playerId"/>; false when the file cannot be read or written.
+    /// </summary>
+    public bool Unmute(string playerId) => Change(c => c.Mutes.RemoveAll(m => m.PlayerId == playerId));
+
+    /// <summary>
+    /// Changes the lists as read now and writes them (the bans that ended dropped); false, with nothing changed, when the file cannot be read or written.
+    /// </summary>
+    bool Change(Action<Content> edit)
+    {
+        Refresh();
+        if (_unreadable) return false;
+
+        var changed = new Content { Bans = [.. _content.Bans], Mutes = [.. _content.Mutes] };
+        edit(changed);
+        changed.Bans.RemoveAll(b => !b.InForce(DateTime.UtcNow));
+        if (path is not null && !Write(path, changed)) return false;
+
+        _content = changed;
+        return true;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="content"/> to <paramref name="file"/> through a new file moved over it; false (logged) when it cannot be written.
+    /// </summary>
+    bool Write(string file, Content content)
+    {
+        try
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file))!);
+            string written = file + ".new";
+            File.WriteAllText(written, JsonSerializer.Serialize(content, Options));
+            File.Move(written, file, overwrite: true);
+            _readAt = File.GetLastWriteTimeUtc(file);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"hub       the moderation file {file} cannot be written: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the file again when it was written since it was last read; one that cannot be read leaves the lists as they were and
+    /// <see cref="_unreadable"/> set.
+    /// </summary>
+    void Refresh()
+    {
+        if (path is null) return;
+        if (!File.Exists(path))
+        {
+            (_content, _readAt, _unreadable) = (new Content(), null, false);
+            return;
+        }
+
+        try
+        {
+            var writtenAt = File.GetLastWriteTimeUtc(path);
+            if (_readAt == writtenAt && !_unreadable) return;
+
+            var read = JsonSerializer.Deserialize<Content>(File.ReadAllText(path), Options) ?? throw new JsonException("the file is empty");
+            _content = new Content { Bans = [.. read.Bans ?? []], Mutes = [.. read.Mutes ?? []] };
+            (_readAt, _unreadable) = (writtenAt, false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            if (!_unreadable) Console.Error.WriteLine($"hub       the moderation file {path} cannot be read: {e.Message}");
+            _unreadable = true;
+        }
+    }
+}

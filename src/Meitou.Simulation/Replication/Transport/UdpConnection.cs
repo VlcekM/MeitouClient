@@ -49,6 +49,11 @@ public sealed class UdpConnection : IConnection
     string? _reason;
 
     /// <summary>
+    /// Whether the other end closed the link on purpose (<see cref="IConnection.ClosedByPeer"/>); written before the reason.
+    /// </summary>
+    bool _closedByPeer;
+
+    /// <summary>
     /// 1 once the peer was told to disconnect, or it is gone.
     /// </summary>
     int _disconnected;
@@ -121,6 +126,9 @@ public sealed class UdpConnection : IConnection
     /// Why the link closed: the text the closing end gave, or "timed out" for a peer that went silent (null while it is open).
     /// </summary>
     public string? CloseReason => Volatile.Read(ref _reason);
+
+    /// <inheritdoc />
+    public bool ClosedByPeer => Volatile.Read(ref _closedByPeer);
 
     /// <summary>
     /// The bytes sent and not yet acknowledged.
@@ -229,10 +237,12 @@ public sealed class UdpConnection : IConnection
 
     /// <summary>
     /// The peer is gone (it closed, timed out, or the manager stopped) for <paramref name="reason"/>: the link is closed, and what was received can
-    /// still be taken.
+    /// still be taken. <paramref name="byPeer"/>: the peer disconnected on purpose.
     /// </summary>
-    internal void OnPeerGone(string reason)
+    internal void OnPeerGone(string reason, bool byPeer)
     {
+        if (byPeer && IsOpen) Volatile.Write(ref _closedByPeer, true);
+
         Volatile.Write(ref _disconnected, 1);
         Interlocked.CompareExchange(ref _reason, reason, null);
         _inbound.Complete();

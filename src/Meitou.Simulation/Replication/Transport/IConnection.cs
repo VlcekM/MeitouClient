@@ -32,6 +32,18 @@ public interface IConnection : IDisposable
     string? CloseReason { get; }
 
     /// <summary>
+    /// Whether the other end closed the link on purpose (it said so: a goodbye, its server stopping, a cull), as against a link that was lost (a
+    /// timeout, a network error) or closed at this end; false while it is open. A client connects again only after a loss.
+    /// </summary>
+    bool ClosedByPeer => false;
+
+    /// <summary>
+    /// Who the transport says the other end is, when it vouches for it (a Steam user, <c>steam_&lt;id&gt;</c>: Steam authenticated it); null for a
+    /// transport that does not (UDP, TCP), whose players are who holds their key (docs/replication.md "Identity").
+    /// </summary>
+    string? PeerIdentity => null;
+
+    /// <summary>
     /// The bytes of messages sent and not yet taken by the other end (written to its socket, or read by its reader).
     /// </summary>
     int QueuedBytes { get; }

@@ -589,7 +589,7 @@ sealed class FrontendScreens(PlayerInterface player)
             case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
                 player.FaithfulScreens.Close("menu");
-                player.HostMenu.Open();
+                player.HostMenu.OpenForRole();
                 break;
             case "CreditsButton":
                 ShowCredits = true;
@@ -603,7 +603,9 @@ sealed class FrontendScreens(PlayerInterface player)
                 break;
             // In play the Esc menu's Exit offers the main menu as well (engine choice: the original asks only "Are you sure you want to exit?").
             case "ExitGameButton":
-                player.Confirm("EXIT", player.Viewer.Exists
+                player.Confirm("EXIT", player.HostsServer
+                        ? "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+                        : player.Viewer.Exists
                         ? "Return to the main menu or quit the game? Unsaved progress will be lost."
                         : "Return to the main menu or quit the game?",
                     () => player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu")), "MAIN MENU",
@@ -892,13 +894,13 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
-    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server.
+    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server, and as Players for an admin.
     /// </summary>
     void BindHostMenuButton(UiBindings b)
     {
         string button = Multiplayer.MultiplayerLayouts.MenuButton;
-        b.Text[button] = UpperCaption("Host menu");
-        if (player.HostMenu.IsHost) Enable(b, button);
+        b.Text[button] = UpperCaption(player.HostMenu.MenuCaption);
+        if (player.HostMenu.Offered) Enable(b, button);
         else b.Hidden.Add(button);
     }
 

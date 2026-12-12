@@ -27,19 +27,26 @@ public sealed class PlayerSeat
     public PlayerFaction Faction { get; internal set; }
 
     /// <summary>
-    /// The opaque id of the player the seat was given to (<see cref="SeatJoinCommand.PlayerId"/>); null for seat 0 and for a join that gave none.
+    /// The opaque id of the player the seat was given to (<see cref="SeatJoinCommand.PlayerId"/>: on a server, its verified identity, docs/replication.md
+    /// "Identity"); null for seat 0 and for a join that gave none. What the seat's faction is bound to. Not a secret: the seat views carry it to every client.
     /// </summary>
     public string? PlayerId { get; internal set; }
 
     /// <summary>
-    /// How the seat is named to players (<see cref="NameOf"/>).
+    /// The name the seat's player joined with last (<see cref="SeatJoinCommand.PlayerName"/>); null for seat 0 and for a join that gave none. Not
+    /// saved and not who the player is: a player keeps their seat and faction under another name, and two players may share one.
     /// </summary>
-    public string Name => NameOf(PlayerId, Id);
+    public string? PlayerName { get; internal set; }
 
     /// <summary>
-    /// How a seat is named to players, in messages, name tags and lists: its player's id, else "Player" and its number.
+    /// How the seat is named to players (<see cref="NameOf"/>).
     /// </summary>
-    public static string NameOf(string? playerId, int seat) => playerId ?? Loc.Tr("Player {1}", seat);
+    public string Name => NameOf(PlayerName, Id);
+
+    /// <summary>
+    /// How a seat is named to players, in messages, name tags and lists: its player's name, else "Player" and its number.
+    /// </summary>
+    public static string NameOf(string? playerName, int seat) => playerName ?? Loc.Tr("Player {1}", seat);
 
     /// <summary>
     /// Whether nobody holds the seat: on a server the replication hub sets it while no connection plays the seat (a client left; it is cleared when

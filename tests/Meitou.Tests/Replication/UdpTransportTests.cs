@@ -160,8 +160,8 @@ public class UdpTransportTests
     #region Reconnecting
 
     /// <summary>
-    /// Through a hub on a UDP listener (a synthetic server world ticked while the clients join): alice gets a seat, drops, and connects again as alice
-    /// to the same seat; bob gets another.
+    /// Through a hub on a UDP listener (a synthetic server world ticked while the clients join): alice gets a seat, drops, and connects again with her
+    /// key to the same seat; bob gets another.
     /// </summary>
     static void AReconnectGetsItsSeatBack()
     {
@@ -169,11 +169,13 @@ public class UdpTransportTests
         using var worldScope = world;
         var listener = new UdpServerListener(0);
         using var hub = new ReplicationHub(listener);
+        using var alice = PlayerKey.Create();
+        using var bob = PlayerKey.Create();
 
-        var (first, firstSeat) = Join(world, hub, listener.Port, "alice");
+        var (first, firstSeat) = Join(world, hub, listener.Port, "alice", alice);
         first.Dispose();
-        var (again, againSeat) = Join(world, hub, listener.Port, "alice");
-        var (other, otherSeat) = Join(world, hub, listener.Port, "bob");
+        var (again, againSeat) = Join(world, hub, listener.Port, "alice", alice);
+        var (other, otherSeat) = Join(world, hub, listener.Port, "bob", bob);
         again.Dispose();
         other.Dispose();
 
@@ -183,44 +185,24 @@ public class UdpTransportTests
     }
 
     /// <summary>
-    /// Connects as <paramref name="playerId"/> and ticks <paramref name="world"/> and the hub until the welcome arrives; returns the connection and the seat.
+    /// Connects as <paramref name="playerId"/> holding <paramref name="key"/> and ticks <paramref name="world"/> and the hub until the welcome arrives;
+    /// returns the connection and the seat.
     /// </summary>
-    static (UdpConnection Connection, int Seat) Join(SimWorld world, ReplicationHub hub, int port, string playerId)
+    static (UdpConnection Connection, int Seat) Join(SimWorld world, ReplicationHub hub, int port, string playerId, PlayerKey key)
     {
         var connection = UdpConnection.ConnectAsync("127.0.0.1", port).WaitAsync(Patience).GetAwaiter().GetResult();
-        Assert.True(connection.TrySend(Hello(playerId)));
+        HubJoin.SendHello(connection, playerId, key);
 
-        int? seat = null;
+        var answers = new HubJoin.Answers();
         WaitUntil(() =>
         {
             world.RunTicks(1);
             hub.Frame(world);
-            seat ??= TakeWelcome(connection);
-            return seat is not null;
+            HubJoin.Take(connection, answers, key);
+            return answers.Seat is not null;
         }, $"{playerId}'s welcome");
 
-        return (connection, seat!.Value);
-    }
-
-    /// <summary>
-    /// The seat of a welcome among the messages <paramref name="connection"/> has received; null when none came (frames are dropped).
-    /// </summary>
-    static int? TakeWelcome(IConnection connection)
-    {
-        int? seat = null;
-        var reader = new WireReader();
-        while (connection.TryReceive(out var message))
-        {
-            using (message)
-            {
-                if (message.Length == 0 || (ServerMessage)message.Span[0] != ServerMessage.Welcome) continue;
-
-                reader.Reset(message.Memory[1..]);
-                seat = HubProtocol.ReadWelcome(reader).Seat;
-            }
-        }
-
-        return seat;
+        return (connection, answers.Seat!.Value);
     }
 
     #endregion

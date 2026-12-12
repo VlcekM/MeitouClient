@@ -519,7 +519,7 @@ public sealed partial class World
             if (seat.Id == 0 && Settings.Server is not null) continue;
 
             selections ??= [];
-            selections.Add(new SeatSelection(seat.Id, seat.PlayerId, [.. seat.Selection]));
+            selections.Add(new SeatSelection(seat.Id, [.. seat.Selection]) { PlayerName = seat.PlayerName });
         }
 
         return selections is null ? [] : selections;

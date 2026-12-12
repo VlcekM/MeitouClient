@@ -78,8 +78,19 @@ public sealed record HubSettings
     public string? HostToken { get; init; }
 
     /// <summary>
-    /// The admin password: a connection that sends it with <see cref="Protocol.ClientMessage.AdminAuth"/> is an admin's and may send the debug
+    /// The admin password: a connection that proves it with <see cref="Protocol.ClientMessage.AdminAuth"/> is an admin's and may send the debug
     /// commands (cheats). Null or empty: nobody logs in as an admin (the host's connection still is one).
     /// </summary>
     public string? AdminPassword { get; init; }
+
+    /// <summary>
+    /// The allowlist file (docs/replication.md "Identity"): while it exists, only the identities it lists join (the host's connection always does).
+    /// Null: everyone may join.
+    /// </summary>
+    public string? AllowlistFile { get; init; }
+
+    /// <summary>
+    /// The server's moderation file, a JSON file of its bans and mutes (docs/replication.md "Moderation"); null keeps them in memory for the run.
+    /// </summary>
+    public string? ModerationFile { get; init; }
 }

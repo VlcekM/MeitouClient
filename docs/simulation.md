@@ -1129,7 +1129,8 @@ population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCo
 and started from the game start (`PopulationSystem.StartClan`, the Wanderer start by default) as a new game starts the player: the start's squads at
 its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the character editor, the world's
 research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
-constructor leaves it null): the seat keeps it (`PlayerSeat.PlayerId`) and the roster binds it to the faction the seat plays on its first join
+constructor leaves it null; on a server the player's verified identity, docs/replication.md "Identity") and a `PlayerName` (shown as the seat's `Name`,
+not saved): the seat keeps both (`PlayerSeat.PlayerId`, `PlayerName`) and the roster binds it to the faction the seat plays on its first join
 (`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
 either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
 naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
@@ -1141,7 +1142,7 @@ once, and the named living player characters of the giving seat's faction leave 
 Seats moving between factions (**Engine**, `ClanMembership`, from any seat in `FreeClans`; `SharedCoop` refuses them with a message to the seat's faction): `ClanFoundCommand(name, characters)` founds a
 clan of the seat's own living player characters (none named: its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
 its selection becomes those characters, its active squad their new squad, its mouse item goes back and its windows close, its player's binding moves, the invitations it gave lapse); the clan keeps
-the research the old faction had finished (`Clans.Settle`). Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes the player's id (numbered when taken). The faction
+the research the old faction had finished (`Clans.Settle`). Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes the player's name (numbered when taken). The faction
 left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
 the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, and a repeat replaces it. `ClanAcceptCommand(from, characters)` moves the invited seat
 to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters (none named: none) into a new squad there, as many as the faction's character cap

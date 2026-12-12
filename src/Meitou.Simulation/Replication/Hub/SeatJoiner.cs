@@ -5,20 +5,15 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
-/// Seats the connections that said hello (docs/replication.md "Transport and fan-out", "Joining"), on the tick thread. A player id already seated
-/// gets its seat again (a reconnect: the old connection of that seat is closed and the seat is no longer <see cref="Player.PlayerSeat.Away"/>); a
+/// Seats the connections that proved who they are (docs/replication.md "Transport and fan-out", "Identity"), on the tick thread. An identity
+/// already seated gets its seat again (a reconnect: the old connection of that seat is closed and the seat is no longer <see cref="Player.PlayerSeat.Away"/>); a
 /// new one is put in by the host's own session command (<see cref="SeatJoinCommand"/>, which the world applies in its next inputs phase) and seated
 /// once the roster has it. Seat 0 is never given.
 /// </summary>
 sealed class SeatJoiner(HubSettings settings, HubReplies replies)
 {
     /// <summary>
-    /// The text a clan founded for a player is named by.
-    /// </summary>
-    const string ClanPrefix = "clan_";
-
-    /// <summary>
-    /// The longest clan name a join asks for (characters of the player id).
+    /// The longest clan name a join asks for (characters of the player's name).
     /// </summary>
     const int MaxClanName = 32;
 
@@ -59,12 +54,13 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// The remote seat held by <paramref name="playerId"/>, or null.
+    /// The remote seat held by the identity <paramref name="playerId"/>, or null.
     /// </summary>
     static PlayerSeat? FindSeat(World world, string playerId) => world.Players.Seats.FirstOrDefault(s => s.Id >= 1 && s.PlayerId == playerId);
 
     /// <summary>
-    /// Enqueues the host's join for the player, once; the seat shows up in a later pump.
+    /// Enqueues the host's join for the player, once; the seat shows up in a later pump. A clan founded for it is named after the player; its id is a
+    /// free one, never the player's identity (which every player would see).
     /// </summary>
     static void AskJoin(World world, HubClient client)
     {
@@ -72,16 +68,19 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
 
         client.JoinRequested = true;
         string id = client.PlayerId!;
-        string name = id.Length > MaxClanName ? id[..MaxClanName] : id;
-        world.Commands.Enqueue(new SeatJoinCommand(ClanPrefix + id, name) { PlayerId = id, Tick = world.Tick });
+        string name = client.PlayerName!;
+        string clanName = name.Length > MaxClanName ? name[..MaxClanName] : name;
+        world.Commands.Enqueue(new SeatJoinCommand(null, clanName) { PlayerId = id, PlayerName = name, Tick = world.Tick });
     }
 
     /// <summary>
-    /// Gives <paramref name="client"/> <paramref name="seat"/>: any other connection holding it is closed, the players are told it joined unless it took
-    /// the seat over or was told before a load (<see cref="SeatAnnouncer"/>), the client is welcomed and its view starts at its characters.
+    /// Gives <paramref name="client"/> <paramref name="seat"/>: any other connection holding it is closed, the seat takes the name the player joined
+    /// with now, the players are told it joined unless it took the seat over or was told before a load (<see cref="SeatAnnouncer"/>), the client is
+    /// welcomed and its view starts at its characters.
     /// </summary>
     void Seat(World world, HubClient client, PlayerSeat seat, IReadOnlyList<HubClient> clients, int epoch, int sendTicks)
     {
+        seat.PlayerName = client.PlayerName;
         bool held = false;
         foreach (var other in clients.Where(c => c != client && c.Seat == seat))
         {
@@ -107,6 +106,12 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     {
         if (Stopwatch.GetElapsedTime(client.JoiningSince) <= settings.JoinTimeout) return;
 
-        replies.Reject(client, client.Phase == ClientPhase.AwaitHello ? "no hello" : "no seat could be made");
+        string reason = client.Phase switch
+        {
+            ClientPhase.AwaitHello => "no hello",
+            ClientPhase.AwaitProof => "no proof of the player key",
+            _ => "no seat could be made",
+        };
+        replies.Reject(client, reason);
     }
 }

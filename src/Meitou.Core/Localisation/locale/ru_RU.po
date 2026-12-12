@@ -7473,6 +7473,36 @@ msgstr "Не удалось присоединиться к игре: {1}"
 msgid "Connecting to {1}..."
 msgstr "Подключение к {1}..."
 
+msgid "Another join or a load is still running."
+msgstr "Другое подключение или загрузка ещё не завершены."
+
+msgid "Join a friend's game"
+msgstr "Присоединиться к игре друга"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "Покинуть текущую игру, чтобы присоединиться к {1}? Несохранённый прогресс будет потерян."
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "Покинуть текущую игру, чтобы присоединиться к {1}? Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
+msgid "Connection lost"
+msgstr "Соединение потеряно"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "Соединение с сервером потеряно: {1}. Повторное подключение, попытка {2} из {3}..."
+
+msgid "Hosted game {1}"
+msgstr "Размещённая игра {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "Вы уверены, что хотите выйти? Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "Вернуться в главное меню или выйти из игры? Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
 msgid "The connection to the server ended: {1}"
 msgstr "Соединение с сервером прервано: {1}"
 
@@ -8018,6 +8048,144 @@ msgstr "Все играют за одну фракцию; игра идёт с �
 
 msgid "Kick {1}? They cannot rejoin for 10 minutes."
 msgstr "Выгнать {1}? Игрок не сможет вернуться 10 минут."
+
+msgid "Allow"
+msgstr "Разрешить"
+
+msgid "The player is on the allowlist."
+msgstr "Игрок в списке разрешённых."
+
+msgid "The server's allowlist could not be written."
+msgstr "Не удалось записать список разрешённых сервера."
+
+msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
+msgstr "Добавить {1} в список разрешённых? Пока он есть у сервера, присоединиться могут только игроки из него."
+
+msgid "Give a faction"
+msgstr "Передать фракцию"
+
+msgid "Give"
+msgstr "Передать"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "Передать {1} игроку {2}? Теперь он будет играть за неё; фракция, за которую он играет сейчас, сохранит своих персонажей."
+
+msgid "The faction was given."
+msgstr "Фракция передана."
+
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "Выгнать, забанить и заглушить игроков, добавить их в список допуска или передать одному из них фракцию."
+
+msgid "{1} · muted"
+msgstr "{1} · заглушён"
+
+msgid "Select a player"
+msgstr "Выберите игрока"
+
+msgid "Ban"
+msgstr "Забанить"
+
+msgid "Kick (10 min)"
+msgstr "Выгнать (10 мин)"
+
+msgid "Unmute"
+msgstr "Снять заглушку"
+
+msgid "Mute"
+msgstr "Заглушить"
+
+msgid "Reason"
+msgstr "Причина"
+
+msgid "Give a faction: {1}"
+msgstr "Передать фракцию: {1}"
+
+msgid "Bans"
+msgstr "Баны"
+
+msgid "Unban"
+msgstr "Снять бан"
+
+msgid "No bans."
+msgstr "Банов нет."
+
+msgid "no reason given"
+msgstr "причина не указана"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · выдал {3}"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "1 day"
+msgstr "1 день"
+
+msgid "1 week"
+msgstr "1 неделю"
+
+msgid "30 days"
+msgstr "30 дней"
+
+msgid "For good"
+msgstr "Навсегда"
+
+msgid "Chat"
+msgstr "Чат"
+
+msgid "muted"
+msgstr "заглушён"
+
+msgid "Ban for"
+msgstr "Бан на"
+
+msgid "Until"
+msgstr "До"
+
+msgid "Banned by"
+msgstr "Кто выдал"
+
+msgid "for good"
+msgstr "навсегда"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "Игрок выгнан на 10 минут."
+
+msgid "The player was banned."
+msgstr "Игрок забанен."
+
+msgid "The ban was lifted."
+msgstr "Бан снят."
+
+msgid "The player was muted."
+msgstr "Игрок заглушён."
+
+msgid "The player can chat again."
+msgstr "Игрок снова может писать в чат."
+
+msgid "Only the server's host and its admins can do this."
+msgstr "Это могут только хост сервера и его администраторы."
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "Ни хоста, ни самого себя нельзя выгнать, забанить или заглушить."
+
+msgid "The server's moderation file could not be read or written."
+msgstr "Не удалось прочитать или записать файл модерации сервера."
+
+msgid "That player is not banned or muted."
+msgstr "Этот игрок не забанен и не заглушён."
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "Забанить {1} навсегда? Игрок не сможет вернуться, пока бан не снимут."
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "Забанить {1} на {2}? Игрок не сможет вернуться, пока бан не закончится или его не снимут."
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "Снять бан с {1}? Игрок сможет сразу вернуться."
+
+msgid "The host gave this faction to {1}."
+msgstr "Хост передал эту фракцию игроку {1}."
 
 msgid "{1} joined the game."
 msgstr "{1} присоединился к игре."

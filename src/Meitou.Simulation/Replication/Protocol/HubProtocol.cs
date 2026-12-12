@@ -8,7 +8,8 @@ namespace Meitou.Simulation.Replication.Protocol;
 public enum ClientMessage : byte
 {
     /// <summary>
-    /// The first message: protocol version, the commands' schema hash and the player id. Sent once.
+    /// The first message: protocol version, the commands' schema hash, the player's name, the client's mod manifest hash and its public key
+    /// (<see cref="PlayerKey"/>). Sent once; the hub answers with a <see cref="ServerMessage.Challenge"/>.
     /// </summary>
     Hello = 1,
 
@@ -55,8 +56,15 @@ public enum ClientMessage : byte
     Ping = 9,
 
     /// <summary>
-    /// The host's proof: the session's host token (a string), sent right after the hello. The hub marks the connection as the host's when it equals the
-    /// server's token and answers with a <see cref="ServerMessage.HostGrant"/>.
+    /// The answer to the <see cref="ServerMessage.Challenge"/>: the challenge signed with the client's key (<see cref="JoinProof"/>; a length, then
+    /// its bytes). The hub verifies it before the player is anyone: its identity, kicks and the allowlist come after.
+    /// </summary>
+    Proof = 10,
+
+    /// <summary>
+    /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
+    /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
+    /// <see cref="ServerMessage.HostGrant"/>.
     /// </summary>
     HostAuth = 33,
 
@@ -67,8 +75,9 @@ public enum ClientMessage : byte
     HostRequest = 34,
 
     /// <summary>
-    /// The admin login: the password a player typed (a string). The hub makes the connection an admin's when it equals the server's admin password and
-    /// answers with a <see cref="ServerMessage.AdminGrant"/>; an admin's connection may send the debug commands (cheats).
+    /// The admin login: the challenge hashed with the password a player typed (<see cref="JoinProof.AdminAnswer"/>; a length, then its bytes), never
+    /// the password. The hub makes the connection an admin's when it is right and answers with a <see cref="ServerMessage.AdminGrant"/>; an admin's
+    /// connection may send the debug commands (cheats).
     /// </summary>
     AdminAuth = 35,
 }
@@ -100,7 +109,8 @@ public enum AdminAnswer : byte
 }
 
 /// <summary>
-/// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>). Keys are append-only.
+/// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>, <see cref="Ban"/>,
+/// <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>) an admin's connection may ask too (docs/replication.md "Moderation"). Keys are append-only.
 /// </summary>
 public enum HostRequestKind : byte
 {
@@ -120,9 +130,42 @@ public enum HostRequestKind : byte
     SetMode = 3,
 
     /// <summary>
-    /// Disconnects the player whose id is the text, and refuses that id for a while.
+    /// Disconnects the player whose identity is the text (<see cref="HostPlayer.PlayerId"/>), and refuses that identity for 10 minutes.
     /// </summary>
     Kick = 4,
+
+    /// <summary>
+    /// Adds the player whose identity is the text to the server's allowlist (docs/replication.md "Identity"), which is made when there is none: from
+    /// then on only the players it lists join.
+    /// </summary>
+    Allow = 5,
+
+    /// <summary>
+    /// Gives a human faction no present seat plays to a player (a lost key's faction, docs/replication.md "Identity"): the text is the player's identity, a
+    /// line break and the faction's id (<see cref="SeatFactionCommand"/>).
+    /// </summary>
+    GiveFaction = 6,
+
+    /// <summary>
+    /// Bans an identity: the text is the identity, a line break, the minutes the ban lasts (0: for good), a line break and the reason. The ban is
+    /// written to the server's moderation file before the player's connections are closed.
+    /// </summary>
+    Ban = 7,
+
+    /// <summary>
+    /// Lifts the ban of the identity that is the text.
+    /// </summary>
+    Unban = 8,
+
+    /// <summary>
+    /// Mutes the identity that is the text in the chat.
+    /// </summary>
+    Mute = 9,
+
+    /// <summary>
+    /// Lifts the mute of the identity that is the text.
+    /// </summary>
+    Unmute = 10,
 }
 
 /// <summary>
@@ -156,9 +199,29 @@ public enum HostResult : byte
     Busy = 4,
 
     /// <summary>
-    /// No such player is connected.
+    /// No such player is connected (a kick), plays a seat (the allowlist, a faction given), or is banned or muted (an unban or unmute).
     /// </summary>
     NoSuchPlayer = 5,
+
+    /// <summary>
+    /// The server's allowlist could not be written (or the server keeps none).
+    /// </summary>
+    NoAllowlist = 6,
+
+    /// <summary>
+    /// A moderation request from a connection that is neither an admin's nor the host's.
+    /// </summary>
+    NotAdmin = 7,
+
+    /// <summary>
+    /// The target is the host or the one asking: neither is kicked, banned or muted.
+    /// </summary>
+    Protected = 8,
+
+    /// <summary>
+    /// The server's moderation file could not be read or written: nothing was changed.
+    /// </summary>
+    NoModerationFile = 9,
 }
 
 /// <summary>
@@ -172,7 +235,7 @@ public enum QueryKind : byte
     FactionInfo = 1,
 
     /// <summary>
-    /// The host's list of the players (no fields; see <see cref="HostAnswers.WritePlayers"/>); answered to the host's connection only.
+    /// The server's list of the players (no fields; see <see cref="HostAnswers.WritePlayers"/>); answered to the host's and the admins' connections.
     /// </summary>
     HostPlayers = 32,
 
@@ -180,6 +243,11 @@ public enum QueryKind : byte
     /// The host's list of the saves the server can load (no fields; see <see cref="HostAnswers.WriteSaves"/>); answered to the host's connection only.
     /// </summary>
     HostSaves = 33,
+
+    /// <summary>
+    /// The server's bans in force (no fields; see <see cref="HostAnswers.WriteBans"/>); answered to the host's and the admins' connections.
+    /// </summary>
+    HostBans = 34,
 }
 
 /// <summary>
@@ -211,6 +279,12 @@ public enum ServerMessage : byte
     /// The answer to a <see cref="ClientMessage.Ping"/>: its token and the server's tick when it was read, after the commands sent before it.
     /// </summary>
     Pong = 5,
+
+    /// <summary>
+    /// The answer to a hello the hub takes: a random challenge (<see cref="JoinProof.NonceBytes"/> bytes) the client signs in its
+    /// <see cref="ClientMessage.Proof"/> and hashes with a host token or an admin password; good for this connection only.
+    /// </summary>
+    Challenge = 6,
 
     /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
@@ -254,9 +328,11 @@ public static class HubProtocol
     /// client's round trip), pong and mod manifest messages; the host's messages (host proof, host requests and queries, kinds 33 and up); the admin
     /// login (kind 35); a character's detail carries its trained levels (<see cref="CharacterSnapshot.StoredSkills"/>); the tutorial facts are a
     /// faction's (<see cref="WorldSnapshot.TutorialFacts"/>); the faction's seats' selections (<see cref="WorldSnapshot.SeatSelections"/>);
-    /// optional routes after a move command (<see cref="MoveRoutes"/>).
+    /// optional routes after a move command (<see cref="MoveRoutes"/>). Version 12: the player's identity (docs/replication.md "Identity"): the
+    /// hello's name and public key, the challenge and its proof, host and admin proofs that never send the secret, the seats' names apart from their
+    /// identities.
     /// </summary>
-    public const int Version = 11;
+    public const int Version = 12;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -264,7 +340,7 @@ public static class HubProtocol
     const int MaxRoundTripMs = 60_000;
 
     /// <summary>
-    /// The longest player id a hello may carry (UTF-8 bytes).
+    /// The longest player name a hello may carry (UTF-8 bytes); an identity (<see cref="JoinProof"/>) is shorter.
     /// </summary>
     public const int MaxPlayerIdBytes = 64;
 
@@ -279,27 +355,36 @@ public static class HubProtocol
     public const int MaxManifestBytes = 4 * 1024 * 1024;
 
     /// <summary>
-    /// Writes a hello for <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it).
+    /// Writes a hello for the player named <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it)
+    /// and carries no key (a server refuses it).
     /// </summary>
-    public static void WriteHello(WireWriter writer, string playerId) => WriteHello(writer, playerId, null);
+    public static void WriteHello(WireWriter writer, string playerId) => WriteHello(writer, playerId, null, []);
 
     /// <summary>
-    /// Writes a hello for <paramref name="playerId"/>; <paramref name="modsHash"/> is the client's mod manifest hash (<c>ModParityManifest.Hash</c>),
-    /// the hello's last field, left out when null. A server that checks mod parity (<see cref="Hub.HubSettings.ModParity"/>) lets a hello in only
-    /// when it equals its own.
+    /// Writes a hello for the player named <paramref name="playerId"/> with the client's mod manifest hash and no key (a server refuses it).
     /// </summary>
-    public static void WriteHello(WireWriter writer, string playerId, string? modsHash)
+    public static void WriteHello(WireWriter writer, string playerId, string? modsHash) => WriteHello(writer, playerId, modsHash, []);
+
+    /// <summary>
+    /// Writes a hello for the player named <paramref name="playerName"/>; <paramref name="modsHash"/> is the client's mod manifest hash
+    /// (<c>ModParityManifest.Hash</c>; null: none), which a server that checks mod parity (<see cref="Hub.HubSettings.ModParity"/>) requires to equal
+    /// its own; <paramref name="publicKey"/> is the client's (<see cref="PlayerKey.PublicKey"/>). The version comes before anything a later version
+    /// may change, so a server of another version reads it and refuses the hello with its reason.
+    /// </summary>
+    public static void WriteHello(WireWriter writer, string playerName, string? modsHash, ReadOnlySpan<byte> publicKey)
     {
         writer.WriteByte((byte)ClientMessage.Hello);
         writer.WriteFixed32(HelloMagic);
         writer.WriteVarUInt(Version);
         writer.WriteString(CommandWire.SchemaHash);
-        writer.WriteString(playerId);
-        if (modsHash is not null) writer.WriteString(modsHash);
+        writer.WriteString(playerName);
+        writer.WriteString(modsHash);
+        WriteBlob(writer, publicKey);
     }
 
     /// <summary>
-    /// Reads a hello (the kind byte already taken): the version, the commands' schema hash and the player id.
+    /// Reads a hello (the kind byte already taken) up to the player's name: the version, the commands' schema hash and the name. A hello of another
+    /// version is read no further.
     /// </summary>
     public static (int Version, string? Schema, string? PlayerId) ReadHello(WireReader reader)
     {
@@ -310,9 +395,64 @@ public static class HubProtocol
     }
 
     /// <summary>
-    /// Reads what follows a hello's player id (<see cref="ReadHello"/> read up to it): the client's mod manifest hash; null when the hello has none.
+    /// Reads what follows a hello's name (<see cref="ReadHello"/> read up to it): the client's mod manifest hash; null when the hello has none.
     /// </summary>
     public static string? ReadHelloModsHash(WireReader reader) => reader.IsAtEnd ? null : reader.ReadString();
+
+    /// <summary>
+    /// Reads what follows a hello's mod manifest hash (<see cref="ReadHelloModsHash"/> read up to it): the client's public key; empty when the
+    /// hello has none.
+    /// </summary>
+    public static byte[] ReadHelloKey(WireReader reader) => reader.IsAtEnd ? [] : ReadBlob(reader, JoinProof.MaxPublicKeyBytes);
+
+    /// <summary>
+    /// Writes the challenge <paramref name="nonce"/>.
+    /// </summary>
+    public static void WriteChallenge(WireWriter writer, ReadOnlySpan<byte> nonce)
+    {
+        writer.WriteByte((byte)ServerMessage.Challenge);
+        WriteBlob(writer, nonce);
+    }
+
+    /// <summary>
+    /// Reads a challenge (the kind byte already taken).
+    /// </summary>
+    public static byte[] ReadChallenge(WireReader reader) => ReadBlob(reader, JoinProof.NonceBytes);
+
+    /// <summary>
+    /// Writes a message of <paramref name="kind"/> (<see cref="ClientMessage.Proof"/>, <see cref="ClientMessage.HostAuth"/>,
+    /// <see cref="ClientMessage.AdminAuth"/>) carrying <paramref name="answer"/>.
+    /// </summary>
+    public static void WriteAnswer(WireWriter writer, ClientMessage kind, ReadOnlySpan<byte> answer)
+    {
+        writer.WriteByte((byte)kind);
+        WriteBlob(writer, answer);
+    }
+
+    /// <summary>
+    /// Reads the answer a proof, host proof or admin login carries (the kind byte already taken).
+    /// </summary>
+    public static byte[] ReadAnswer(WireReader reader) => ReadBlob(reader, JoinProof.MaxAnswerBytes);
+
+    /// <summary>
+    /// Writes <paramref name="bytes"/>: their count, then them.
+    /// </summary>
+    static void WriteBlob(WireWriter writer, ReadOnlySpan<byte> bytes)
+    {
+        writer.WriteVarUInt((uint)bytes.Length);
+        writer.WriteBytes(bytes);
+    }
+
+    /// <summary>
+    /// Reads what <see cref="WriteBlob"/> wrote, at most <paramref name="max"/> bytes.
+    /// </summary>
+    static byte[] ReadBlob(WireReader reader, int max)
+    {
+        ulong length = reader.ReadVarUInt();
+        if (length > (ulong)max) throw new WireException("The field is too long.");
+
+        return reader.ReadBytes((int)length).ToArray();
+    }
 
     /// <summary>
     /// Writes a command message for <paramref name="command"/>.
@@ -389,15 +529,6 @@ public static class HubProtocol
     }
 
     /// <summary>
-    /// Writes a host token proof.
-    /// </summary>
-    public static void WriteHostAuth(WireWriter writer, string token)
-    {
-        writer.WriteByte((byte)ClientMessage.HostAuth);
-        writer.WriteString(token);
-    }
-
-    /// <summary>
     /// Writes a host request of <paramref name="kind"/> with <paramref name="text"/>.
     /// </summary>
     public static void WriteHostRequest(WireWriter writer, HostRequestKind kind, string text)
@@ -414,15 +545,6 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.HostGrant);
         writer.WriteByte(granted ? (byte)1 : (byte)0);
-    }
-
-    /// <summary>
-    /// Writes an admin login.
-    /// </summary>
-    public static void WriteAdminAuth(WireWriter writer, string password)
-    {
-        writer.WriteByte((byte)ClientMessage.AdminAuth);
-        writer.WriteString(password);
     }
 
     /// <summary>

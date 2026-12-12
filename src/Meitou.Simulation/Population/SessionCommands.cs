@@ -14,7 +14,7 @@ static class SessionCommands
     /// Whether <paramref name="command"/> is a session command. The paused interface step applies them too
     /// (<see cref="PopulationSystem.ApplySessionCommands"/>), so a paused server still seats a player who joins.
     /// </summary>
-    internal static bool Is(SimCommand command) => command is SeatJoinCommand or PlayerModeCommand or TreatyCommand;
+    internal static bool Is(SimCommand command) => command is SeatJoinCommand or PlayerModeCommand or TreatyCommand or SeatFactionCommand;
 
     /// <summary>
     /// Applies <paramref name="command"/> when it is a session command of the host's.
@@ -27,6 +27,9 @@ static class SessionCommands
         {
             case SeatJoinCommand join:
                 Join(world, population, data, join);
+                break;
+            case SeatFactionCommand give:
+                Give(world, population, data, give);
                 break;
             case PlayerModeCommand mode:
                 world.Players.Mode = mode.Mode;
@@ -48,18 +51,18 @@ static class SessionCommands
 
         if (players.FactionOfPlayer(join.PlayerId) is { } bound)
         {
-            SquadManagement.SelectLeader(world, players.AddSeat(bound, join.PlayerId));
+            SquadManagement.SelectLeader(world, players.AddSeat(bound, join.PlayerId, join.PlayerName));
             population.WakeSleepers(world, bound);
             return;
         }
 
-        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId);
+        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
         else JoinClan(world, population, data, join);
     }
 
     /// <summary>
     /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
-    /// loaded game's, as it stands), else on a clan founded and started for it.
+    /// loaded game's, as it stands), else on a clan founded and started for it (under a free id when it names none).
     /// </summary>
     static void JoinClan(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
@@ -67,15 +70,17 @@ static class SessionCommands
         if (Unseated(world, data, join.ClanId) is { } existing)
         {
             // A loaded clan: seats are not saved, so its player takes it up again as it stands.
-            SquadManagement.SelectLeader(world, players.AddSeat(existing, join.PlayerId));
+            SquadManagement.SelectLeader(world, players.AddSeat(existing, join.PlayerId, join.PlayerName));
             population.WakeSleepers(world, existing);
             return;
         }
 
         if (StartOf(data, join.StartId) is not { } start) return;
-        if (Clans.Add(world, data, join.ClanId, join.ClanName) is not { } clan) return;
+        string? name = join.ClanName is { Length: > 0 } stem ? ClanMembership.FreeName(world, data, stem) : null;
+        string id = join.ClanId is { Length: > 0 } named ? named : ClanMembership.FreeId(data);
+        if (Clans.Add(world, data, id, name) is not { } clan) return;
 
-        var seat = players.AddSeat(clan, join.PlayerId);
+        var seat = players.AddSeat(clan, join.PlayerId, join.PlayerName);
         population.StartClan(world, start, clan, seat);
     }
 
@@ -90,6 +95,28 @@ static class SessionCommands
         if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { } clan) return null;
 
         return world.Players.Seats.Any(seat => seat.Faction == clan) ? null : clan;
+    }
+
+    /// <summary>
+    /// Gives the faction <paramref name="give"/> names to its player when it is a human faction no present seat plays: the binding moves, and a seat of the
+    /// player's moves onto it (<see cref="PlayerRoster.MoveSeat"/>) with its sleepers woken and the faction told.
+    /// </summary>
+    static void Give(World world, PopulationSystem population, PopulationData data, SeatFactionCommand give)
+    {
+        var players = world.Players;
+        if (players.Of(data.Relations.IndexOf(give.FactionId)) is not { } faction) return;
+        if (players.Seats.Any(seat => seat.Faction == faction && !seat.Away)) return;
+
+        if (players.Seats.FirstOrDefault(s => s.PlayerId == give.PlayerId) is not { } seat)
+        {
+            players.Rebind(give.PlayerId, faction);
+            return;
+        }
+
+        players.MoveSeat(seat, faction);
+        SquadManagement.SelectLeader(world, seat);
+        population.WakeSleepers(world, faction);
+        world.Post(faction, Loc.Tr("The host gave this faction to {1}.", seat.Name));
     }
 
     /// <summary>
