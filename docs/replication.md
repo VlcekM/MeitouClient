@@ -1240,7 +1240,8 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
 
 - **Name, identity, seat, faction.** The hello's name is shown to players only: two players may share one, and a player keeps their seat and faction under another. The
   identity is who the player is: the seat (`PlayerSeat.PlayerId`), a kick, the allowlist and the saved bindings (docs/formats/save.md "Clans") name it. A seat's number is
-  given again on a load; the identity finds its faction again.
+  given again on a load; the identity finds its faction again. An identity is no secret: the seat views carry it to every client (a Steam player's is their SteamID64)
+  and a clan founded on joining has it in its id. A clan founded on joining is named after the player, numbered when another faction has the name.
 - **Key.** Each game has an ECDSA P-256 key pair (`PlayerKey`), made on its first join and kept as PKCS#8 in `<data folder>/multiplayer/player.key` (mode 600 where there
   are file modes; never sent, logged or put in feedback). The game logs its identity at the first join. A new or lost file is a new player. A file that cannot be read
   gives the run a key of its own and is left as it is. Bots and tests give each link a key of its own.
@@ -1266,7 +1267,10 @@ and two clans; one, restarted as carol, took seat 1 and its clan again; its admi
 after a server quicksave and quickload both were seated on their own clans again under new seat numbers; with an allowlist naming carol, a new player was refused with
 its identity in the reason. A second server with a host token and the allowlist: the host's client joined as host past the list; with the list removed, the host menu's
 Allow (both UI styles drawn `--headless`) wrote the joined player's identity and name to a new list, which let that player back in under another name and refused the
-stranger. Steam identities (`steam_<id>`) are untested.
+stranger. The first server stopped and started again with `--load` of its quicksave seated both players on their own clans again from the saved bindings; a
+title `join` lost to a killed server joined it again with its key once it was back. A game of protocol 11 joining this server was refused with "the game is older than
+the server's (protocol 11, the server's 12): update the game to the server's version"; this game joining a protocol 11 server is refused with that server's own
+"protocol 12 is not 11". Steam identities (`steam_<id>`) are untested.
 
 ## Host and join
 

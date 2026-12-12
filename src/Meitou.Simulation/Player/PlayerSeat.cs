@@ -28,7 +28,7 @@ public sealed class PlayerSeat
 
     /// <summary>
     /// The opaque id of the player the seat was given to (<see cref="SeatJoinCommand.PlayerId"/>: on a server, its verified identity, docs/replication.md
-    /// "Identity"); null for seat 0 and for a join that gave none. What the seat's faction is bound to; never shown to other players.
+    /// "Identity"); null for seat 0 and for a join that gave none. What the seat's faction is bound to. Not a secret: the seat views carry it to every client.
     /// </summary>
     public string? PlayerId { get; internal set; }
 

@@ -73,7 +73,8 @@ static class SessionCommands
         }
 
         if (StartOf(data, join.StartId) is not { } start) return;
-        if (Clans.Add(world, data, join.ClanId, join.ClanName) is not { } clan) return;
+        string? name = join.ClanName is { Length: > 0 } stem ? ClanMembership.FreeName(world, data, stem) : null;
+        if (Clans.Add(world, data, join.ClanId, name) is not { } clan) return;
 
         var seat = players.AddSeat(clan, join.PlayerId, join.PlayerName);
         population.StartClan(world, start, clan, seat);

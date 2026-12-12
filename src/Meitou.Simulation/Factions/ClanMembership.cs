@@ -116,7 +116,7 @@ static class ClanMembership
     /// <summary>
     /// <paramref name="stem"/>, or the first of "stem 2", "stem 3"... that no faction goes by: the name of a clan whose founder typed none.
     /// </summary>
-    static string FreeName(World world, PopulationData data, string stem)
+    internal static string FreeName(World world, PopulationData data, string stem)
     {
         string name = stem;
         for (int n = 2; NameTaken(world, data, name); n++) name = $"{stem} {n}";
