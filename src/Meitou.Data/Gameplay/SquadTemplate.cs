@@ -222,9 +222,34 @@ public sealed record SquadTemplate
     public int RoboticsLevels { get; init; } = 1;
 
     /// <summary>
-    /// <c>crossbow levels</c>: the same for the crossbows it stocks.
+    /// <c>crossbow levels</c>: the average grade 0..5 of the crossbows the squad's shop stocks and its members' rolled crossbows are made at
+    /// (<see cref="CrossbowGradeWeights"/>).
     /// </summary>
     public int CrossbowLevels { get; init; } = 1;
+
+    /// <summary>
+    /// The one way to read a squad template's <c>crossbow levels</c> (1 when it has none, or there is no template).
+    /// </summary>
+    public static int CrossbowLevelsOf(GameRecord? template) => template is null ? 1 : RecordReading.Int(template, "crossbow levels", 1);
+
+    /// <summary>
+    /// The grades a crossbow made for a squad is drawn from around its <c>crossbow levels</c> <paramref name="g"/>, with their weights, in the
+    /// original's order (<c>FUN_140955210</c>, <b>Verified</b>): g 100; unless g is 5, g - 2 20 when g &gt; 1, g - 1 33 when g &gt; 0, g + 1 33
+    /// when g &lt; 5, g + 2 5 when g &lt; 4. The original rolls it for its shop's crossbows and for a member's rolled <c>crossbows</c> pick
+    /// (<c>CharacterHuman::setupInventorySections</c>, from the platoon's template). Writes into <paramref name="into"/> (room for 5) and returns
+    /// the count. The one way to spread a crossbow grade; never list these weights by hand.
+    /// </summary>
+    public static int CrossbowGradeWeights(int g, Span<(int Grade, int Weight)> into)
+    {
+        int n = 0;
+        into[n++] = (g, 100);
+        if (g == 5) return n;
+        if (g > 1) into[n++] = (g - 2, 20);
+        if (g > 0) into[n++] = (g - 1, 33);
+        if (g < 5) into[n++] = (g + 1, 33);
+        if (g < 4) into[n++] = (g + 2, 5);
+        return n;
+    }
 
     /// <summary>
     /// <c>vendors refresh time</c> in game hours as the restock reads it: 0 or less means 24000.
@@ -315,7 +340,7 @@ public sealed record SquadTemplate
             VendorsFillTotalAmount = fill < 1 ? 100 : fill,
             VendorMoney = RecordReading.Int(r, "vendor money", 0),
             RoboticsLevels = RecordReading.Int(r, "robotics levels", 1),
-            CrossbowLevels = RecordReading.Int(r, "crossbow levels", 1),
+            CrossbowLevels = CrossbowLevelsOf(r),
             VendorsRefreshTime = refresh <= 0 ? 24000 : refresh,
             BuyMult = RecordReading.Float(r, "buy mult", 1),
             BuysStolen = RecordReading.Bool(r, "buys stolen", false),

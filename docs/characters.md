@@ -277,6 +277,14 @@ bolts (`CharacterCold.CrossbowShots`); the snapshot's
 (10 x 2); a two-row crossbow fills it, so a rolled back weapon goes to `hip` when free, else is left out, and the inventory never puts two weapons
 on the same cells (taken cells: `hip`, then the pockets).
 
+**Verified** (decompile: `CharacterHuman::setupInventorySections`, `FUN_140955210`, `FUN_14063cea0`; the field name read from the executable): a crossbow
+picked from the CHARACTER's `crossbows` list is made at a grade drawn right after the pick, from the same sequence: the weights of the squad template's
+`crossbow levels` (Platoon `+0x108`), as a shop's crossbows ([economy](game/economy.md)), one float draw in [0, total) against the running sums (no draw for
+grade 5); the grade's 5 / 20 / 40 / 60 / 80 / 95 is the crossbow's `level`. A crossbow from the `inventory` list is made at level 0. Meitou:
+`CharacterGenerator.CrossbowGrade`, the template's value through `CharacterOptions.CrossbowLevels`. The original reads the platoon's template with no
+test for none; **engine choice**: a character Meitou makes with no squad template (the player's start, debug spawns, a mod's addition to the player's
+squad) takes 1, the field's default.
+
 ### LOD of character meshes
 
 Bodies, hair and armour use their meshes' own generated LOD levels (no separate LOD meshes); each entity picks

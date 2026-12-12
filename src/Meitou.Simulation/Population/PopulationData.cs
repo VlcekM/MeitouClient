@@ -113,6 +113,7 @@ public sealed class GeneratedAppearances(GameDatabase db, string installRoot) : 
                 Seed = seed,
                 Faction = factionId,
                 RaceOverride = raceOverride,
+                CrossbowLevels = SquadTemplate.CrossbowLevelsOf(db.Find(templateId ?? "")),
             };
             return CharacterAppearance.Build(db, installRoot, recordId, options);
         }

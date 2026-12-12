@@ -36,7 +36,15 @@ public static class CharacterGenerator
     /// Rolls a CHARACTER or RACE record; <paramref name="raceOverride"/> is a squad template's race override, which wins over the CHARACTER's races.
     /// </summary>
     public static Loadout Generate(GameDatabase db, string installRoot, GameRecord record, int seed, bool? female = null, GameRecord? faction = null,
-            IReadOnlyList<GameReference>? raceOverride = null)
+            IReadOnlyList<GameReference>? raceOverride = null) =>
+        Generate(db, installRoot, record, seed, female, faction, raceOverride, SquadTemplate.CrossbowLevelsOf(null));
+
+    /// <summary>
+    /// As the other <c>Generate</c>, for a member of a squad whose template's <c>crossbow levels</c> is <paramref name="crossbowLevels"/>: the
+    /// grade a rolled crossbow is made at spreads around it (<see cref="SquadTemplate.CrossbowGradeWeights"/>).
+    /// </summary>
+    public static Loadout Generate(GameDatabase db, string installRoot, GameRecord record, int seed, bool? female, GameRecord? faction,
+            IReadOnlyList<GameReference>? raceOverride, int crossbowLevels)
     {
         var rng = MsvcRandom.FromSeed(seed ^ Fnv1A(record.StringId)); // different records roll differently for one seed
         var notes = new List<string>();
@@ -79,7 +87,7 @@ public static class CharacterGenerator
             MorphIndex = morph,
         };
         loadout.Notes.AddRange(notes);
-        if (character is not null) RollEquipment(db, character, race, rng, loadout);
+        if (character is not null) RollEquipment(db, character, race, rng, loadout, crossbowLevels);
         return loadout;
     }
 
@@ -390,12 +398,12 @@ public static class CharacterGenerator
     /// <summary>
     /// Rolls the backpack, robot limbs, clothing, crossbow and weapons in that order, then puts a hip weapon before a back one.
     /// </summary>
-    static void RollEquipment(GameDatabase db, GameRecord character, GameRecord race, MsvcRandom rng, Loadout loadout)
+    static void RollEquipment(GameDatabase db, GameRecord character, GameRecord race, MsvcRandom rng, Loadout loadout, int crossbowLevels)
     {
         RollBackpack(db, character, race, rng, loadout);
         RollRobotLimbs(db, character, race, rng, loadout);
         RollClothing(db, character, race, rng, loadout);
-        var crossbow = RollCrossbow(db, character, rng, loadout);
+        var crossbow = RollCrossbow(db, character, rng, loadout, crossbowLevels);
         RollWeapons(db, character, rng, loadout, crossbow);
         if (loadout.Weapons.Count > 1 && loadout.Weapons[0].Section == "back" && loadout.Weapons[^1].Section == "hip")
             loadout.Weapons.Reverse();   // equip order: hip first, then back
@@ -543,12 +551,43 @@ public static class CharacterGenerator
     /// <summary>
     /// The crossbow: entries with val0 &gt; 0, val1 an absolute chance; shown on the back (a viewer choice). Returns the crossbow picked, or null.
     /// </summary>
-    static GameRecord? RollCrossbow(GameDatabase db, GameRecord character, MsvcRandom rng, Loadout loadout)
+    static GameRecord? RollCrossbow(GameDatabase db, GameRecord character, MsvcRandom rng, Loadout loadout, int crossbowLevels)
     {
         var crossbow = PickAbsolute(rng, character.GetReferences("crossbows").Where(r => r.Values.Value0 > 0)
             .Select(r => (db.Find(r.TargetStringId), (float)r.Values.Value1)).Where(p => p.Item1 is { Type: FcsRecordType.Crossbow }));
-        if (crossbow is not null) loadout.Crossbow = new LoadoutWeapon(crossbow) { Section = "back" };
+        if (crossbow is null) return null;
+
+        int level = QualityOfGrade(CrossbowGrade(crossbowLevels, rng));
+        loadout.Crossbow = new LoadoutWeapon(crossbow) { Section = "back", Level = level };
         return crossbow;
+    }
+
+    /// <summary>
+    /// A rolled crossbow's grade (<c>CharacterHuman::setupInventorySections</c>, <b>Verified</b>): right after the pick, the weights of
+    /// <see cref="SquadTemplate.CrossbowGradeWeights"/> around the squad template's <c>crossbow levels</c>; a single grade is taken with no draw,
+    /// else one float draw in [0, total) against the running sums, from the same sequence as the pick. The walk is kept apart from
+    /// <see cref="Running{T}"/> (the record picks, a draw in [0, 100)) and from the shop's grade roll (an int draw from another stream): each mirrors
+    /// its own function of the original.
+    /// </summary>
+    static int CrossbowGrade(int crossbowLevels, MsvcRandom rng)
+    {
+        Span<(int Grade, int Weight)> w = stackalloc (int, int)[5];
+        int n = SquadTemplate.CrossbowGradeWeights(crossbowLevels, w);
+        if (n == 1) return w[0].Grade;
+
+        int total = 0;
+        foreach (var (_, weight) in w[..n]) total += weight;
+
+        float roll = rng.Range(0, total);
+
+        foreach (var (grade, weight) in w[..n])
+        {
+            if (roll < weight) return grade;
+
+            roll -= weight;
+        }
+
+        return w[n - 1].Grade;
     }
 
     /// <summary>

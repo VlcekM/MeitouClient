@@ -254,6 +254,12 @@ public sealed record CharacterOptions
     public IReadOnlyList<GameReference>? RaceOverride { get; init; }
 
     /// <summary>
+    /// With <see cref="Seed"/>: the squad template's <c>crossbow levels</c>, around which a rolled crossbow's grade spreads (1 with no template,
+    /// <see cref="SquadTemplate.CrossbowLevelsOf"/>).
+    /// </summary>
+    public int CrossbowLevels { get; init; } = SquadTemplate.CrossbowLevelsOf(null);
+
+    /// <summary>
     /// The head shaven or not, as the character is now (a processed slave's, or an ex-slave's grown back); null: the CHARACTER's <c>shaved</c>.
     /// </summary>
     public bool? Shaved { get; init; }
@@ -520,12 +526,13 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// The loadout a seeded build rolls (the generator takes the options' faction and race override); none without a seed, and the options' own wins.
+    /// The loadout a seeded build rolls (the generator takes the options' faction, race override and crossbow levels); none without a seed, and the
+    /// options' own wins.
     /// </summary>
     static Loadout? RollLoadout(GameDatabase db, string installRoot, GameRecord record, CharacterOptions options, GameRecord? faction)
     {
         return options.Loadout ?? (options.Seed is { } seed
-            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride)
+            ? CharacterGenerator.Generate(db, installRoot, record, seed, options.Female, faction, options.RaceOverride, options.CrossbowLevels)
             : null);
     }
 

@@ -1795,7 +1795,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             foreach (var m in plan.Members)
             {
                 var look = _data.Appearances?.Create(m.RecordId, lookFaction,
-                    (int)(Rng.Hash(world.Seed, ownerKey, RngPurpose.Spawn, SeedSalts.SlaveLook + (ulong)n++) & 0x7FFFFFFF));
+                    (int)(Rng.Hash(world.Seed, ownerKey, RngPurpose.Spawn, SeedSalts.SlaveLook + (ulong)n++) & 0x7FFFFFFF), plan.Template.Id);
                 members.Add(new BuiltMember(m, look));
             }
 
@@ -2104,7 +2104,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 ? member.Appearance
                 : _data.Appearances?.Create(replacement, faction,
                     (int)(Rng.Hash(world.Seed, Rng.StableHash(replacement) ^ (ulong)squadId << 32, RngPurpose.Spawn,
-                        SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF));
+                        SeedSalts.MemberLook + (ulong)i) & 0x7FFFFFFF), built.Plan.Template.Id);
             gated.Add(new BuiltMember(member.Plan with { RecordId = replacement }, look));
         }
 
