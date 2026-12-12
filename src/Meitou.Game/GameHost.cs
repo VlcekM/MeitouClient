@@ -722,7 +722,8 @@ sealed partial class GameHost(
         {
             Sound.DisposeAudio();
             TitleScreen.DisposeTitleScene();
-            Session?.Dispose();
+            Session?.Dispose();   // a replica's says goodbye to its server
+            Servers?.AwaitHostedServerAtExit();
             ActionLogs.Dispose();
             Nav?.Dispose();
             BootHost?.Dispose();

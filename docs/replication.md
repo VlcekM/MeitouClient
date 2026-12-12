@@ -1314,7 +1314,8 @@ notice.
   are dropped; the camera goes to the seat's leader with the old heading, pitch and distance. From the Meitou title the sky flight climbs at once, as a new game's.
 - **Leaving** (the Main menu, a lost link): the main menu's title load (`LoadTitleWorld`) with a new `WorldSession` of freshly built systems in place of the replica's,
   whose disposal closes the connection. Leaving a server this game hosts keeps the loading screen up until that server has saved and stopped (`--stop-with-host`),
-  ending it after 75 s, so its port is free on the title. A `--connect` run's Main menu leaves the same way.
+  ending it after 75 s, so its port is free on the title. Exit and a closed window wait the same way once the session said goodbye
+  (`ServerSessions.AwaitHostedServerAtExit`): a UDP goodbye needs the process alive to be sent. A `--connect` run's Main menu leaves the same way.
 - **Epochs**: every world of every session takes the next number of one process-wide counter (`SessionEpochs`), so the caches keyed on `ClientSession.Epoch` start
   over at each swap.
 - **Per server**: the F10 admin login's field, status and answer numbers start over with each connection; a join whose title world another world
@@ -1336,4 +1337,7 @@ threads and 541-738 handles, the live managed heap after a full collection 1086 
 password on A, then on B, each showed "Wrong password." on a fresh status line; a join pending to an address that never answers was given up when the title's New game
 loaded its world. Hosting (same setup, a separate data folder): a new game's leave reached the title in about 2 s with the server's save "Hosted game <time>" written
 and the server gone; hosting that save again and leaving rewrote it in place; hosting an original Kenshi save wrote a new save and left the Kenshi one unchanged; a
-killed host game and an Exit each left the save written and no server running. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart.
+killed host game left the save written and no server running after about 20 s (the 8 s grace), an Exit after about 4 s. The mod prompt's "Use the
+server's mods and join" with the server stopped meanwhile restarted the game, whose join failed into the title's message box (exit code 0). A server killed as
+the seat arrived: the game entered, then left for the title with the message box; one killed 0.3 s after a join began: the failure in the status line. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart, a loss
+during the seat wait itself.

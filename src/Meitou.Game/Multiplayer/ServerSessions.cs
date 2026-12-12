@@ -363,6 +363,18 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     }
 
     /// <summary>
+    /// At the end of the run (Exit, the window closed), once the session said goodbye: waits for a server this game hosts to save its game and stop, as
+    /// leaving for the title does, so it is not left running without its host and the goodbye reaches it.
+    /// </summary>
+    internal void AwaitHostedServerAtExit()
+    {
+        if (AwaitHostedServer() is not { } stop) return;
+
+        Console.WriteLine("multiplayer  waiting for the hosted server to save and stop");
+        stop.Wait();
+    }
+
+    /// <summary>
     /// Ends the server this game started for a join that failed or was given up.
     /// </summary>
     void EndHostedServer()
