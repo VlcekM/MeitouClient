@@ -31,7 +31,7 @@ Always welcome, no need to ask first:
 Ask first (ping/DM `_sashkaa` on Discord), and expect
 a "not now" to be possible:
 
-- Anything new in core gameplay or simulation
+- Anything new in gameplay, simulation or the UI
 - Optional extras and mode toggles (postfx, bloom-style effects, UI skins).
   These are welcome if they're self-contained: own files, off by default,
   no changes to core systems.
@@ -60,6 +60,7 @@ Not accepted at the moment:
 - Explain *why* in the description, not only what.
 - If applicable, compare to base game Kenshi behavior so we can compare faithfulness (and bugfixes of original behavior should be kept behind a "fixes" settings page toggle)
 - Reviews happen in batches, usually at weekends. A slow reply is not a no.
+- Please do include screenshots of your changes - especially if making a UI change
 
 ## Credit
 
