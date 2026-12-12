@@ -52,8 +52,8 @@
     "areas": "UI scaling, Inventory rendering"
   },
   "deseven": {
-    "commits": 82,
-    "areas": "Metal renderer, macOS, debug menu"
+    "commits": 84,
+    "areas": "Metal renderer, Debug menu, Mods"
   },
   "mattresspad": {
     "commits": 3,
@@ -72,8 +72,8 @@
     "areas": "Monitor start option"
   },
   "theivorydisaster": {
-    "commits": 40,
-    "areas": "Formations, builder jobs, roads"
+    "commits": 42,
+    "areas": "Formations, Roads, Construction, Locks"
   },
   "leviathanu158": {
     "commits": 1,
