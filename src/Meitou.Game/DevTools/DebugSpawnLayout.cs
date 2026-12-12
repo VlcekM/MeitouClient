@@ -4,8 +4,8 @@ namespace Meitou.Game.DevTools;
 
 /// <summary>
 /// The Spawn window's layout: a search box for the records and one for the factions across the top; under them the kinds, the records of the picked
-/// kind, what the picked one is made of and the factions as four columns; the count with its steps, the spawn button and the last result at the
-/// bottom (<see cref="DebugSpawnWindow"/>). The layout never changes: its lists and texts are bound.
+/// kind, the picked one's portraits and what it is made of, and the factions as four columns; the count with its steps, the spawn button and the
+/// last result at the bottom (<see cref="DebugSpawnWindow"/>). The layout never changes: its lists and texts are bound.
 /// </summary>
 static class DebugSpawnLayout
 {
@@ -45,6 +45,11 @@ static class DebugSpawnLayout
     /// What the picked record is made of, and the text shown over the records list while it has nothing to show.
     /// </summary>
     internal const string DetailText = "DetailText", RecordsEmpty = "RecordsEmpty";
+
+    /// <summary>
+    /// The empty box at the top of the details column the portraits of the picked record are laid out in.
+    /// </summary>
+    internal const string PortraitArea = "PortraitArea";
 
     /// <summary>
     /// The count's label, its box and the buttons that step it down and up.
@@ -108,7 +113,8 @@ static class DebugSpawnLayout
         <Widget type="ListBox" skin="Kenshi_ListBoxEmpty" position_real="0.012 0.14 0.14 0.66" name="{KindsList}"/>
         <Widget type="ListBox" skin="Kenshi_ListBoxEmpty" position_real="0.165 0.14 0.3 0.66" name="{RecordsList}"/>
         {DebugWindowParts.Label(RecordsEmpty, "0.175 0.4 0.28 0.1", "Center")}
-        {DebugWindowParts.Label(DetailText, "0.488 0.14 0.24 0.66", "Left Top")}
+        {DebugWindowParts.Label(PortraitArea, "0.488 0.14 0.24 0.3", "Left Top")}
+        {DebugWindowParts.Label(DetailText, "0.488 0.46 0.24 0.34", "Left Top")}
         <Widget type="ListBox" skin="Kenshi_ListBoxEmpty" position_real="0.745 0.14 0.243 0.66" name="{FactionsList}"/>
         """;
 

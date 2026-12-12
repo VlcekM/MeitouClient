@@ -320,7 +320,8 @@ internal sealed class MeitouMyGuiScreens
             }
             else if (c.Type == "ImageBox")
             {
-                DrawImageControl(canvas, player, textures, c, s);
+                // The screens' controls as arranged: a portrait's cell is given after (RecordPortraits.Resolve).
+                DrawImageControl(canvas, player, textures, player.RecordPortraits.Shown(c), s);
             }
             else if (c.Type == "Button")
             {

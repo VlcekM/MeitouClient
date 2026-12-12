@@ -314,6 +314,12 @@ sealed class ScreenRouter(PlayerInterface player)
             return;
         }
 
+        if (id == DebugSpawnLayout.Screen)
+        {
+            player.SpawnWindow.AddContent(controls);
+            return;
+        }
+
         player.ModWindowSlots.AddContent(id, controls);
         if (AddFrontendContent(id, controls) || AddFeatureContent(id, controls)) return;
 

@@ -15,7 +15,8 @@ namespace Meitou.Game.DevTools;
 /// <summary>
 /// The debug menu's Spawn window (docs/game/ui-input.md "Spawn window"): a window of the game's own window system (<see cref="MyGuiScreenHost"/>), not
 /// modal and standing just above the squad bar. A search box over the records and one over the factions; under them the kinds (squads, characters,
-/// animals), the picked kind's records whose name holds the search, what the picked one is made of, and the factions to spawn into; then the count
+/// animals), the picked kind's records whose name holds the search, the picked one's portraits and what it is made of, and the factions to spawn
+/// into; then the count
 /// and the spawn button. A spawn (<see cref="DebugSpawnSquad"/>) goes to the camera's target, as the debug menu's other world actions do. Layout:
 /// <see cref="DebugSpawnLayout"/>.
 /// </summary>
@@ -321,6 +322,11 @@ sealed class DebugSpawnWindow(PlayerInterface player)
     #region Details
 
     /// <summary>
+    /// The most member list lines the details show (the room under the portraits); the rest are counted on one more line.
+    /// </summary>
+    const int MaxLinkLines = 7;
+
+    /// <summary>
     /// What <paramref name="record"/> is made of, a line each: its faction, and for a squad template its leader and member lists with their counts.
     /// </summary>
     static string Detail(PopulationData data, GameRecord record)
@@ -337,10 +343,15 @@ sealed class DebugSpawnWindow(PlayerInterface player)
         text.AppendLine(FactionLine(data.Db, template.Faction));
         if (template.Leader is { } leader) text.AppendLine("Leader: " + Named(data.Db, leader.Id));
         if (template.ChooseFrom.Count > 0) text.AppendLine(RandomPicks(data.Db, template));
-        AppendLinks(text, data.Db, "Squad", template.Squad);
-        AppendLinks(text, data.Db, "Squad 2", template.Squad2);
-        AppendLinks(text, data.Db, "Animals", template.Animals);
-        AppendLinks(text, data.Db, "Animals 2", template.Animals2);
+        List<string> lines =
+        [
+            .. LinkLines(data.Db, "Squad", template.Squad),
+            .. LinkLines(data.Db, "Squad 2", template.Squad2),
+            .. LinkLines(data.Db, "Animals", template.Animals),
+            .. LinkLines(data.Db, "Animals 2", template.Animals2),
+        ];
+        foreach (string line in lines.Take(MaxLinkLines)) text.AppendLine(line);
+        if (lines.Count > MaxLinkLines) text.AppendLine(FormattableString.Invariant($"... and {lines.Count - MaxLinkLines} more"));
         return text.ToString();
     }
 
@@ -374,12 +385,12 @@ sealed class DebugSpawnWindow(PlayerInterface player)
     /// A line per member list entry under <paramref name="title"/>: the record's name and how many it makes (v0, or v0 to v1 as the squad factory
     /// reads them, before the squad size multiplier).
     /// </summary>
-    static void AppendLinks(StringBuilder text, GameDatabase db, string title, IReadOnlyList<RecordLink> links)
+    static IEnumerable<string> LinkLines(GameDatabase db, string title, IReadOnlyList<RecordLink> links)
     {
         foreach (var link in links)
         {
             string count = link.V1 != 0 && link.V1 != 100 && link.V1 > link.V0 ? Range(link.V0, link.V1) : Range(link.V0, link.V0);
-            text.AppendLine($"{title}: {Named(db, link.Id)} x{count}");
+            yield return $"{title}: {Named(db, link.Id)} x{count}";
         }
     }
 
@@ -393,6 +404,86 @@ sealed class DebugSpawnWindow(PlayerInterface player)
     /// The name of the record <paramref name="id"/>, or its id when it has none.
     /// </summary>
     static string Named(GameDatabase db, string id) => db.Find(id)?.Name is { Length: > 0 } name ? name : id;
+
+    #endregion
+
+    #region Portraits
+
+    /// <summary>
+    /// The most portraits the details show.
+    /// </summary>
+    const int MaxPortraits = 8;
+
+    /// <summary>
+    /// The room between two portraits in layout pixels.
+    /// </summary>
+    const float PortraitGap = 4;
+
+    /// <summary>
+    /// What the window draws over its widgets: the picked record's portraits in the details column's portrait box, as large as they fit
+    /// (<see cref="RecordPortraits"/>: each appears once its look is made).
+    /// </summary>
+    internal void AddContent(List<UiControl> controls)
+    {
+        if (_record is not { } id || Data is not { } data) return;
+        if (controls.LastOrDefault(c => c.Name == DebugSpawnLayout.PortraitArea) is not { } area) return;
+
+        var records = PortraitRecords(data.Db, id);
+        if (records.Count == 0) return;
+
+        var (columns, size) = PortraitGrid(area.Bounds, records.Count);
+        float gap = PortraitGap * player.UiScale;
+        for (int i = 0; i < records.Count; i++)
+        {
+            var at = new UiRect(area.Bounds.X + i % columns * size, area.Bounds.Y + i / columns * size, size - gap, size - gap);
+            var image = new Dictionary<string, string> { [RecordPortraits.Property] = records[i] };
+            controls.Add(new($"spawn-portrait-{i}", "ImageBox", at, "", "", "", true, image, Vector4.Zero, Pickable: false));
+        }
+    }
+
+    /// <summary>
+    /// The characters <paramref name="id"/> makes, once each, at most <see cref="MaxPortraits"/>: itself for a character; a squad template's
+    /// leader, its squad and squad 2 lists and its random picks. Animals get none: a record's animal portrait is framed off its head.
+    /// </summary>
+    static List<string> PortraitRecords(GameDatabase db, string id)
+    {
+        if (db.Find(id) is not { } record) return [];
+        if (record.Type == FcsRecordType.Character) return [id];
+        if (!SquadFactory.IsTemplate(record)) return [];
+
+        var template = SquadTemplate.From(record);
+        IEnumerable<RecordLink> links =
+        [
+            .. template.Leader is { } leader ? [leader] : Array.Empty<RecordLink>(),
+            .. template.Squad,
+            .. template.Squad2,
+            .. template.ChooseFrom,
+        ];
+        return
+        [
+            .. links
+                .Select(l => l.Id)
+                .Distinct(StringComparer.Ordinal)
+                .Where(r => db.Find(r) is { Type: FcsRecordType.Character })
+                .Take(MaxPortraits),
+        ];
+    }
+
+    /// <summary>
+    /// The columns and the cell size (pixels) that fit <paramref name="count"/> square portraits into <paramref name="area"/> as large as they go.
+    /// </summary>
+    static (int Columns, float Size) PortraitGrid(UiRect area, int count)
+    {
+        var best = (Columns: 1, Size: 0f);
+        for (int columns = 1; columns <= count; columns++)
+        {
+            int rows = (count + columns - 1) / columns;
+            float size = Math.Min(area.Width / columns, area.Height / rows);
+            if (size > best.Size) best = (columns, size);
+        }
+
+        return best;
+    }
 
     #endregion
 

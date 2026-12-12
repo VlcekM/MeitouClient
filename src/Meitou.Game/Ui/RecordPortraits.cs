@@ -153,9 +153,10 @@ sealed class RecordPortraits(PlayerInterface player)
     }
 
     /// <summary>
-    /// A record portrait's control showing its cell of the atlas (nothing without a cell); any other control as it is.
+    /// A record portrait's control showing its cell of the atlas (nothing without a cell); any other control as it is. The cells are those of the
+    /// last <see cref="Resolve"/>; a renderer that draws a screen's controls as arranged (the Meitou UI's) asks here.
     /// </summary>
-    UiControl Shown(UiControl control)
+    internal UiControl Shown(UiControl control)
     {
         if (control.Properties.TryGetValue(LiveProperty, out string? live))
             return _liveCells.TryGetValue(live, out int liveCell) ? Showing(control, liveCell) : control;

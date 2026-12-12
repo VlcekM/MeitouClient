@@ -784,8 +784,10 @@ there), so the portraits and windows stay free to drop on; the title bar moves i
 window placed as the Items window, not modal and not pausing; both UI modes and both hosts).
 - Top row: a "Search by name" box with CLEAR, and a "Search factions" box. Each filters 300 ms after the last key (name contains the text, ignoring case).
 - Columns: KIND (Squads: `SQUAD_TEMPLATE` and `UNIQUE_SQUAD_TEMPLATE`; Characters: `CHARACTER`; Animals: `ANIMAL_CHARACTER`), the kind's named records by
-  name ("Nothing found" for none), DETAILS of the picked one (a template's faction, leader, random picks with their count, and its squad, squad 2 and animal
-  lists with each entry's v0 or v0-v1 count; a character's faction and race), and FACTION: Own faction (the template's or record's), Hostile to you (the
+  name ("Nothing found" for none), DETAILS of the picked one (portraits on top: a character's, or up to 8 of a template's leader, squad, squad 2 and random
+  pick characters, each a `RecordPortraits` record portrait, none for animals, whose record portraits are framed off the head; then a template's faction,
+  leader, random picks with their count, and up to 7 lines of its squad, squad 2 and animal lists with each entry's v0 or v0-v1 count, the rest counted;
+  a character's faction and race), and FACTION: Own faction (the template's or record's), Hostile to you (the
   first faction hostile to the player's; the spawn gets the "Attack enemies" goal, as Spawn NPC), Your squad, then every listed faction by name (as the
   relations editor lists them).
 - Bottom: Count (1-30; typed, or - and +), SPAWN (enabled with a record picked) and a line saying what was spawned. The spawn is one `DebugSpawnSquad` at
