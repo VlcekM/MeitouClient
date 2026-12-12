@@ -21,9 +21,9 @@ Any data mod may drop `ui-theme.json` in its root folder (or register a theme vi
     "paperLight": "#d9ceb8",
     "main": "#afa68b",
     "secondary": "#140806",
-    "selectedFill": "#5c3f20",
-    "selectedRim": "#d4a24c",
-    "selectedInk": "#f3e4c0"
+    "selectedFill": "#494542",
+    "selectedRim": "#918b85",
+    "selectedInk": "#f3f1ee"
   },
   "radii": { "bar": 2, "portrait": 4, "button": 4, "card": 6, "window": 8 }
 }

@@ -5,8 +5,8 @@ using Meitou.Game.Ui.Hud;
 namespace Meitou.Game.Ui.Kit;
 
 /// <summary>
-/// The one selected look of the Meitou UI mode's choices (an Off | On or Faithful | Meitou side, a list's option): a bronze fill inside a gold rim
-/// (<see cref="UiTokens.SelectedFill"/>, <see cref="UiTokens.SelectedRim"/>), its text in <see cref="UiTokens.SelectedInk"/>. <see cref="AddPanels"/>
+/// Selected choices in the Meitou UI (switch sides and list options) have a warm grey fill inside a lighter rim
+/// (<see cref="UiTokens.SelectedFill"/>, <see cref="UiTokens.SelectedRim"/>), with text in <see cref="UiTokens.SelectedInk"/>. <see cref="AddPanels"/>
 /// draws it as flat panels in a control list (the settings window, photo mode). A toggled HUD button keeps the pressed button skin, as does the
 /// Faithful UI mode.
 /// </summary>
