@@ -726,7 +726,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// A standing character that is not hostile: Attack Unprovoked, Bodyguard, Follow, and Pick Up when it regards the lead (never on a diplomat).
+    /// A standing character that is not hostile: Attack Unprovoked, Bodyguard, Follow, and Pick Up when it regards the lead (never on a diplomat
+    /// or another clan's character).
     /// </summary>
     void PeacefulVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection)
     {
@@ -735,7 +736,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
             () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, Picked = true, Unprovoked = true })));
         verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
         verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
-        if (!target.IsDiplomat && player.Session.CurrentSnapshot.VerbFactsOf(id) is { RegardsLead: true })
+        // Never on another clan's character: it is lifted only once down (CarrySystem.AwakeFriend takes no player character).
+        if (!target.IsDiplomat && !target.IsPlayer && player.Session.CurrentSnapshot.VerbFactsOf(id) is { RegardsLead: true })
         {
             // A plain 225 here: never Kidnap (FUN_1407a6bc0).
             verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
