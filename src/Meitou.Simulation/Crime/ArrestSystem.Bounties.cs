@@ -255,11 +255,24 @@ public sealed partial class ArrestSystem : IOrderOwner
     /// </summary>
     void StartCaging(World world, CharacterId carrier, PutInCageOrder put)
     {
-        var table = world.Characters;
-        if (Carry is null || !table.TryResolveNext(carrier, out int s) || table.Cold(s) is not { IsPlayer: true, Carrying.IsNone: false }) return;
+        if (!world.Characters.TryResolveNext(carrier, out int s)) return;
 
         var point = put.Cage is { } id && world.Fixtures.Find(id) is { } cage ? OrderEntry.AtBuilding(world, put, cage.Position) : default;
-        PlayerOrders.Give(world, s, new OrderEntry(TaskType.PutInCage, this) { Site = put.Cage, TaskPoint = point }, put.Queued);
+        GiveCaging(world, s, put.Cage, point, put.Queued);
+    }
+
+    /// <summary>
+    /// The one way to give a player character the put-in-cage order (row 108): to <paramref name="cage"/> (null: the nearest free one), with the
+    /// order's <see cref="OrderEntry.TaskPoint"/>, queued behind its orders on Shift. Put in gives it, and so does Lock or Unlock on the player's
+    /// own empty cage given to a carrier (<see cref="Locks.DoorLockOrder"/>). False, and nothing given, when the character carries nobody or no
+    /// carry system runs.
+    /// </summary>
+    internal bool GiveCaging(World world, int slot, string? cage, Vector3 point, bool queued)
+    {
+        if (Carry is null || world.Characters.Cold(slot) is not { IsPlayer: true, Carrying.IsNone: false }) return false;
+
+        PlayerOrders.Give(world, slot, new OrderEntry(TaskType.PutInCage, this) { Site = cage, TaskPoint = point }, queued);
+        return true;
     }
 
     /// <summary>

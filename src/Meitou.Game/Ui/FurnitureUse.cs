@@ -216,7 +216,8 @@ sealed class FurnitureUse(PlayerInterface player)
     /// The verbs of a cage (the original's cage rows, <c>FUN_1407a6bc0</c>, <b>Verified</b>). Another faction's: locked, Pick Lock (76), Use Tools
     /// (285), Use Strength (286); unlocked, Put in (108) when a selected character carries someone, else Get in (107), or Set Free (110) when
     /// occupied. The player's own: Unlock (78) or Lock (77) by its lock, then Put in when empty and a selected character carries someone, Set Free
-    /// when occupied (the release unlocks it). A carried animal is no one to put in, and its carrier gets no Get in (<see cref="CageCarriers"/>).
+    /// when occupied (the release unlocks it). A carried animal gets no Put in, and its carrier no Get in (<see cref="CageCarriers"/>); on the
+    /// player's own empty cage its carrier's Lock or Unlock puts it in (<see cref="Simulation.Locks.DoorLockOrder"/>).
     /// </summary>
     /// <param name="clicked">The verbs give the orders of a quick right click (<see cref="Simulation.Player.OrderCommand.Clicked"/>).</param>
     internal List<(string Caption, Action Give)> CageVerbs(CageSpot cage, bool clicked = false)
