@@ -2,10 +2,14 @@
 
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
 
-## Unreleased
+## v1.25.0
 
-- Windows and Linux: **Sync workshop** asks the running Steam client to update subscribed mods and refreshes the mod list.
-- Mods page: warns about a mods folder whose `.mod` file is named differently, which the game skips, and says to rename the folder
+- Windows and Linux: **Sync workshop** asks the running Steam client to update subscribed mods and refreshes the mod list
+- Mods page: **Remove mod** (right click or Del) unsubscribes workshop mods through Steam and deletes local mods, after asking first
+- Mods page: Move selected buttons move the selected mods up or down by 1 or 10 rows and scroll them into view
+- Mods page: warns about a mods folder whose `.mod` file has a different name, which the game skips, and says to rename the folder
+- Versions page: All, Nightly and Stable tabs; the newest nightly and stable builds are marked Latest nightly / Latest stable
+- Settings: Join links makes the launcher open `meitou://` invite links; Copy invite link copies the link of the game you're hosting
 
 ## v1.24.1
 
