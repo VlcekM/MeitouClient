@@ -19,13 +19,65 @@ public enum LookRowKind
     /// <summary>
     /// A colour of three sliders (colour, saturation, brightness), drawn as the game's <c>Kenshi_MultiSlider</c> as the hair colour is.
     /// </summary>
-    Colour
+    Colour,
+    /// <summary>
+    /// A list of choices kept by id (<see cref="LookChoice"/>): the pick stays the same choice when the list changes, and a choice can be
+    /// unavailable (greyed, skipped and refused, with its reason). Drawn as <see cref="Choice"/> is.
+    /// </summary>
+    Pick,
+    /// <summary>
+    /// A switch, on or off (1 or 0), drawn as the game's <c>Kenshi_TickButton1</c> (the editor's own CLOTHES switch).
+    /// </summary>
+    Toggle,
+    /// <summary>
+    /// A heading over the rows after it; it keeps no value.
+    /// </summary>
+    Header,
+    /// <summary>
+    /// A line of text to read; it keeps no value.
+    /// </summary>
+    Text
+}
+
+/// <summary>
+/// Whose a row's value is (<see cref="LookRow.Scope"/>).
+/// </summary>
+public enum LookRowScope
+{
+    /// <summary>
+    /// The look's, as the game's own rows: each race and gender shown keeps its own, RESET puts it back at its default and IMPORT takes the body
+    /// file's.
+    /// </summary>
+    Look,
+    /// <summary>
+    /// The character's: it stays as it is through RESET, a change of race, subrace or gender and IMPORT (a background, a voice, a trait).
+    /// </summary>
+    Character
+}
+
+/// <summary>
+/// One choice of a <see cref="LookRowKind.Pick"/> row: kept on the look by <see cref="Id"/>, shown as <see cref="Caption"/>.
+/// </summary>
+/// <param name="Id">The choice's id, kept on the look; unique in its row.</param>
+/// <param name="Caption">What the editor shows.</param>
+public sealed record LookChoice(string Id, string Caption)
+{
+    /// <summary>
+    /// Why the choice cannot be picked now, shown with it; null while it can. An unavailable choice is drawn greyed, the arrows and the wheel step
+    /// over it and a pick of it is refused; a look that already has it keeps it (shown greyed).
+    /// </summary>
+    public string? Unavailable { get; init; }
+
+    /// <summary>
+    /// A longer text about the choice, shown with it (as its tooltip and in the list of all choices); null: none.
+    /// </summary>
+    public string? Description { get; init; }
 }
 
 /// <summary>
 /// A row a code mod adds to the character editor (docs/modding.md "Character editor rows"): on <see cref="Tab"/>, captioned <see cref="Caption"/>,
-/// its value kept on the look record under the mod's <see cref="Key"/>. Made with <see cref="Slider"/>, <see cref="Choice"/> or
-/// <see cref="Colour"/>.
+/// its value kept on the look record under the mod's <see cref="Key"/>. Made with <see cref="Slider"/>, <see cref="Choice"/>, <see cref="Colour"/>,
+/// <see cref="Pick"/> or <see cref="Toggle"/>, or shown only with <see cref="Header"/> and <see cref="Text"/>.
 /// </summary>
 public sealed record LookRow
 {
@@ -75,6 +127,21 @@ public sealed record LookRow
     public Vector3 DefaultColour { get; init; }
 
     /// <summary>
+    /// A pick row's choices, in order.
+    /// </summary>
+    public IReadOnlyList<LookChoice> Picks { get; init; } = [];
+
+    /// <summary>
+    /// A pick row's choice while the look has none of its own (RESET puts it back).
+    /// </summary>
+    public string DefaultId { get; init; } = "";
+
+    /// <summary>
+    /// Whose the value is: the look's (the default) or the character's (<see cref="LookRowScope"/>).
+    /// </summary>
+    public LookRowScope Scope { get; init; }
+
+    /// <summary>
     /// A slider from <paramref name="min"/> to <paramref name="max"/>, at <paramref name="default"/> until set.
     /// </summary>
     public static LookRow Slider(EditorTab tab, string key, string caption, int min, int max, int @default) =>
@@ -108,6 +175,42 @@ public sealed record LookRow
             Max = 100,
             DefaultColour = new(hue, saturation, brightness),
         };
+
+    /// <summary>
+    /// A list of <paramref name="choices"/> kept by id, at <paramref name="defaultId"/> (null: the first choice) until set.
+    /// </summary>
+    public static LookRow Pick(EditorTab tab, string key, string caption, IReadOnlyList<LookChoice> choices, string? defaultId = null) =>
+        new()
+        {
+            Tab = tab,
+            Key = key,
+            Caption = caption,
+            Kind = LookRowKind.Pick,
+            Max = choices.Count - 1,
+            Picks = choices,
+            DefaultId = defaultId ?? (choices.Count > 0 ? choices[0]?.Id ?? "" : ""),
+        };
+
+    /// <summary>
+    /// A switch, <paramref name="default"/> until set; kept as 1 (on) or 0 (off).
+    /// </summary>
+    public static LookRow Toggle(EditorTab tab, string key, string caption, bool @default = false) =>
+        new() { Tab = tab, Key = key, Caption = caption, Kind = LookRowKind.Toggle, Max = 1, Default = @default ? 1 : 0 };
+
+    /// <summary>
+    /// A heading <paramref name="caption"/> over the rows after it.
+    /// </summary>
+    public static LookRow Header(EditorTab tab, string caption) => new() { Tab = tab, Caption = caption, Kind = LookRowKind.Header };
+
+    /// <summary>
+    /// A line of <paramref name="text"/> to read.
+    /// </summary>
+    public static LookRow Text(EditorTab tab, string text) => new() { Tab = tab, Caption = text, Kind = LookRowKind.Text };
+
+    /// <summary>
+    /// Whether the row keeps a value (every kind but <see cref="LookRowKind.Header"/> and <see cref="LookRowKind.Text"/>).
+    /// </summary>
+    public bool KeepsValue => Kind is not (LookRowKind.Header or LookRowKind.Text);
 }
 
 /// <summary>
@@ -136,7 +239,7 @@ public delegate IEnumerable<LookRow> LookRowSource(LookRowContext context);
 
 /// <summary>
 /// A code mod's values for a look (<see cref="ModLooks"/>): a generated character's, or the editor's RANDOMISE. It writes only through
-/// <see cref="LookRollContext.Set(string, int)"/> and <see cref="LookRollContext.SetColour"/>.
+/// <see cref="LookRollContext.Set(string, int)"/>, <see cref="LookRollContext.SetColour"/> and <see cref="LookRollContext.SetId"/>.
 /// </summary>
 public delegate void LookRoll(LookRollContext context);
 
@@ -216,6 +319,21 @@ public sealed class LookRollContext
     /// Writes a colour (hue, saturation, brightness, each 0..1) under the mod's <paramref name="key"/>.
     /// </summary>
     public void SetColour(string key, Vector3 hsb) => Look.Vector3S[ModLooks.KeyOf(_mod, key)] = Vector3.Clamp(hsb, Vector3.Zero, Vector3.One);
+
+    /// <summary>
+    /// Writes a pick row's choice id under the mod's <paramref name="key"/>.
+    /// </summary>
+    public void SetId(string key, string? id)
+    {
+        string k = ModLooks.KeyOf(_mod, key);
+        if (string.IsNullOrEmpty(id)) Look.Strings.Remove(k);
+        else Look.Strings[k] = id;
+    }
+
+    /// <summary>
+    /// The mod's choice id under <paramref name="key"/>, or null.
+    /// </summary>
+    public string? GetId(string key) => ModLooks.Id(Look, _mod, key);
 
     /// <summary>
     /// The mod's value under <paramref name="key"/>, or <paramref name="fallback"/>.
@@ -366,8 +484,8 @@ public delegate LookExtras? LookExtrasSource(LookExtrasContext context);
 /// <summary>
 /// The character editor rows, look rolls and look extras code mods added (docs/modding.md "Character editor rows", "Look extras"). Filled at
 /// startup before the first world is built; empty without mods, so the editor and the generator are as before. A mod's values live on the look
-/// record (CHARACTER_APPEARANCE) under <c>mod id:key</c>, sliders and choices as whole numbers and colours as vectors, which nothing else reads: the
-/// editor's CONFIRM, the save and EXPORT carry every key of the record.
+/// record (CHARACTER_APPEARANCE) under <c>mod id:key</c>, sliders, choices and switches as whole numbers, picks as their choice's id and colours
+/// as vectors, which nothing else reads: the editor's CONFIRM, the save and EXPORT carry every key of the record.
 /// </summary>
 public static class ModLooks
 {
@@ -420,6 +538,20 @@ public static class ModLooks
     public static bool HasRows => s_rows.Length > 0;
 
     /// <summary>
+    /// Whether <paramref name="key"/> of a look record is a code mod's (<c>mod id:key</c>, <see cref="KeyOf"/>, of a mod that added rows or a roll).
+    /// </summary>
+    internal static bool OwnsKey(string key)
+    {
+        int colon = key.IndexOf(':');
+        if (colon <= 0) return false;
+
+        var owner = key.AsSpan(0, colon);
+        foreach (var e in s_rows) if (owner.SequenceEqual(e.Owner)) return true;
+        foreach (var e in s_rolls) if (owner.SequenceEqual(e.Owner)) return true;
+        return false;
+    }
+
+    /// <summary>
     /// Whether any mod added a roll.
     /// </summary>
     public static bool HasRolls => s_rolls.Length > 0;
@@ -459,6 +591,17 @@ public static class ModLooks
         lock (Gate)
         {
             s_extras = [.. s_extras, new Entry<LookExtrasSource>(owner, source)];
+        }
+    }
+
+    /// <summary>
+    /// Forgets every registration (the tests that register rows, rolls and extras, run one at a time).
+    /// </summary>
+    internal static void Clear()
+    {
+        lock (Gate)
+        {
+            (s_rows, s_rolls, s_extras) = ([], [], []);
         }
     }
 
@@ -514,31 +657,51 @@ public static class ModLooks
 
     /// <summary>
     /// What makes one of a source's rows unusable, or null: a null row, a row that is not valid (<see cref="Problem(LookRow)"/>), or a key in
-    /// <paramref name="keys"/> already (each key is added).
+    /// <paramref name="keys"/> already (each key of a row keeping a value is added; a heading or text line needs none).
     /// </summary>
-    static string? RowProblem(LookRow? row, HashSet<string> keys)
+    internal static string? RowProblem(LookRow? row, HashSet<string> keys)
     {
         if (row is null) return "a null row";
         if (Problem(row) is { } problem) return problem;
+        if (!row.KeepsValue && row.Key.Length == 0) return null;
 
         return keys.Add(row.Key) ? null : $"the key '{row.Key}' twice";
     }
 
     /// <summary>
-    /// What makes a row unusable, or null: no caption, a key that is empty or not letters, digits, spaces, dashes, underscores and dots, a slider
-    /// whose lowest value is above its highest, a choice row without choices, or a default outside the row's range.
+    /// What makes a row unusable, or null: no caption, a key that is empty (but on a heading or text line) or not letters, digits, spaces, dashes,
+    /// underscores and dots, a tab, kind or scope that does not exist, a slider whose lowest value is above its highest, a choice or pick row
+    /// without choices (<see cref="PickProblem"/>), or a default outside the row's range.
     /// </summary>
     static string? Problem(LookRow row)
     {
         if (string.IsNullOrWhiteSpace(row.Caption)) return $"a row without a caption (key '{row.Key}')";
-        if (row.Key.Length == 0 || !row.Key.All(IsKeyChar)) return $"the key '{row.Key}'";
-        if (!Enum.IsDefined(row.Tab) || !Enum.IsDefined(row.Kind)) return $"the row '{row.Key}''s tab or kind";
+        if ((row.KeepsValue || row.Key.Length > 0) && (row.Key.Length == 0 || !row.Key.All(IsKeyChar))) return $"the key '{row.Key}'";
+        if (!Enum.IsDefined(row.Tab) || !Enum.IsDefined(row.Kind) || !Enum.IsDefined(row.Scope)) return $"the row '{row.Key}''s tab, kind or scope";
         if (row.Kind == LookRowKind.Choice && (row.Choices.Count == 0 || row.Choices.Any(string.IsNullOrEmpty)))
             return $"the choice row '{row.Key}' without choices";
+        if (row.Kind == LookRowKind.Pick) return PickProblem(row);
         if (row.Kind == LookRowKind.Slider && row.Min > row.Max) return $"the slider '{row.Key}' from {row.Min} to {row.Max}";
-        if (row.Kind != LookRowKind.Colour && (row.Default < row.Min || row.Default > row.Max)) return $"the row '{row.Key}''s default";
+        if (row.Kind is LookRowKind.Slider or LookRowKind.Choice or LookRowKind.Toggle && (row.Default < row.Min || row.Default > row.Max))
+            return $"the row '{row.Key}''s default";
 
         return null;
+    }
+
+    /// <summary>
+    /// What makes a pick row unusable, or null: no choices, a null choice, a choice without an id or caption, an id twice, or a default that is not
+    /// one of its ids.
+    /// </summary>
+    static string? PickProblem(LookRow row)
+    {
+        if (row.Picks is not { Count: > 0 } picks) return $"the pick row '{row.Key}' without choices";
+        if (picks.Any(c => c is null || string.IsNullOrEmpty(c.Id) || string.IsNullOrEmpty(c.Caption)))
+            return $"the pick row '{row.Key}' with a choice without an id or caption";
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (picks.Any(c => !ids.Add(c.Id))) return $"the pick row '{row.Key}' with an id twice";
+
+        return ids.Contains(row.DefaultId) ? null : $"the pick row '{row.Key}''s default";
     }
 
     /// <summary>
@@ -711,6 +874,12 @@ public static class ModLooks
     /// </summary>
     public static int Int(FcsRecord look, string mod, string key, int fallback) =>
         look.Ints.TryGetValue(KeyOf(mod, key), out int v) ? v : fallback;
+
+    /// <summary>
+    /// <paramref name="mod"/>'s pick <paramref name="key"/> on <paramref name="look"/>: the choice's id, or null. An id the row no longer lists (a
+    /// data pack removed) is kept as it is until the player picks again.
+    /// </summary>
+    public static string? Id(FcsRecord look, string mod, string key) => look.Strings.TryGetValue(KeyOf(mod, key), out var id) ? id : null;
 
     /// <summary>
     /// <paramref name="mod"/>'s colour <paramref name="key"/> on <paramref name="look"/> as hue, saturation and brightness (each 0..1), or null.

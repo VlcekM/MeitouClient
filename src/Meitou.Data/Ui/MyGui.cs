@@ -188,6 +188,13 @@ public sealed record MyGuiWidget(string Type, string Name, string Skin, string L
     /// This widget, then every widget below it, each before its children.
     /// </summary>
     public IEnumerable<MyGuiWidget> DescendantsAndSelf() => new[] { this }.Concat(Children.SelectMany(c => c.DescendantsAndSelf()));
+
+    /// <summary>
+    /// The one way to tell a template's part: this widget is the part <paramref name="part"/> of the template expanded for
+    /// <paramref name="owner"/> (its <c>TemplateOwner</c> and <c>TemplatePart</c>); never compare those properties by hand.
+    /// </summary>
+    public bool IsTemplatePart(string owner, string part) =>
+        Properties.GetValueOrDefault("TemplateOwner") == owner && Properties.GetValueOrDefault("TemplatePart") == part;
 }
 
 /// <summary>

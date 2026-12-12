@@ -140,7 +140,7 @@ public static partial class MyGuiPresentation
     /// <paramref name="n"/> or its first descendant that is the part <paramref name="part"/> of <paramref name="owner"/>'s template.
     /// </summary>
     static MyGuiWidget? FindPart(MyGuiWidget n, string owner, string part) =>
-        n.Properties.GetValueOrDefault("TemplateOwner") == owner && n.Properties.GetValueOrDefault("TemplatePart") == part ? n
+        n.IsTemplatePart(owner, part) ? n
         : n.Children.Select(c => FindPart(c, owner, part)).FirstOrDefault(f => f is not null);
 
     /// <summary>
