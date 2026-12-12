@@ -1300,7 +1300,7 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 - **Ban** (text: identity, minutes with 0 for good, reason; a line break between): written to the moderation file first (a write that fails is `NoModerationFile` and
   closes nothing), then every connection of the identity is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC: <reason>"
   ("for good" in place of the date, "no reason given" for none). A ban of an identity replaces its earlier one; one that ended is dropped at the next write.
-- **Mute**: kept by identity in the moderation file and shown in the players list; the chat asks `ReplicationHub.IsMuted`.
+- **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`.
 - **Moderation file** (`ModerationFile`, `HubSettings.ModerationFile`): `<data folder>/multiplayer/moderation.json` of the server's game, apart from the saves, so
   a rename, a reconnect, a restart and a load keep it. JSON: `bans[]` (`playerId`, `name`, `reason`, `by` (the actor's identity, `server` for the operator),
   `byName`, `at`, `until`, UTC, null for good) and `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`). Written through a new file moved over it; read again when it
@@ -1314,7 +1314,7 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 **Verified** by `ModerationTests` (a ban read back by a new store until it ends and gone once lifted; an unreadable file refuses changes and is left as it was; over a
 loopback hub an admin's Ban works while its Save and SetMode are `NotHost`, a plain player's Ban is `NotAdmin`, the host and oneself are `Protected`, the banned player
 is refused under another name and by a new hub on the same file, and joins once unbanned). **Verified** (2026-12-12, Windows, a `--server --no-gpu --new-game` clans
-server with a host token and an admin password, a host client drawn `--headless` in both UI styles, `--connect --no-gpu` clients driven through the control channels):
+server on UDP with a host token and an admin password, a host client drawn `--headless` in both UI styles, `--connect --no-gpu` clients driven through the control channels):
 the players' `seats` listed no identity and clans `clan_1` to `clan_3`; after the F10 login the admin's game menu offered Players, whose list showed the three players
 with Kick, Mute and Ban for the player and none for the host, no Allow or Give; the admin's Ban (1 hour) wrote the file, then closed the player, who was told "banned by
 ada until <time> UTC: no reason given" and was refused again as carol; the operator's `server-ban` of the host was `Protected` and of `nonsense` `BadText`; a 1-minute ban
