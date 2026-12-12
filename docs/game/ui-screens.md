@@ -1732,7 +1732,7 @@ unless marked; Meitou: `SquadPanel`, commands in `SquadManagement`.
       Martial arts bonus (`unarmed bonus`), Perception bonus (`perception bonus`); integer bonuses carry a leading `+` when positive (`FUN_14079f650`).
     - Then a blank row and the record's `description`; for an item with a `crafter` (save key, written only when set) a blank row, `[Crafted by X]` and "High quality
       armour crafted by the renowned smith X of <player faction>." from level 70, else "Crafted by the smith X of <player faction>.". The light, medium and cloth
-      tables were read from the exe but not compared in game. Meitou: armour crafted here gets no crafter name; combat
+      tables were read from the exe but not compared in game. Meitou: combat
       (`CharacterAssembly.MakeFighter`) and trade prices (`Market`) still read armour's `quality`, not its `level`. Weapons, food and tools have no stat lines yet.
   - **Crossbow** (`FUN_1407b0750`, the Crossbow item's first tooltip function; **Verified** rows, labels and number formats in the decompile; units read from the exe's constants: `s`, `m`, `m/s`, `x`):
     grade (shared code), `Buyback`, `Stolen`, then `Crossbow class` (Main) and rows with a hyphen label (Ink) and a Main value: `Damage:` `min-max` (ints, the gun's pierce ends after the

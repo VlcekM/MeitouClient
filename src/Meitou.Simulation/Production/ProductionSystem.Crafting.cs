@@ -389,8 +389,8 @@ public sealed partial class ProductionSystem
     /// A finished craft (<b>Observed</b>, <c>FUN_1402bcac0</c>): armour of the crafter's tier (one better on a critical), whatever the bench's
     /// tech level (<b>Verified</b>, disassembly: no bench field reaches the factory), and a robotic limb or crossbow of that grade as its level;
     /// a weapon of the next model up on a critical, else of the queued model, or when the crafter's skill is below its level, of the best model of
-    /// the bench at or below the skill (<see cref="WeaponModel"/>); other items as they are. The craft leaves the queue, and with repeat on goes back to
-    /// its end.
+    /// the bench at or below the skill (<see cref="WeaponModel"/>); other items as they are. Gear carries the smith's name as its crafter. The craft
+    /// leaves the queue, and with repeat on goes back to its end.
     /// </summary>
     void Finish(World world, Machine m, CraftState state, CraftJob job, float skill)
     {
@@ -423,6 +423,11 @@ public sealed partial class ProductionSystem
                 made = _items.Create(option.Item, 1);
                 break;
         }
+
+        // Gear (armour, weapons, crossbows, robotic limbs; not items or backpacks) is signed with the smith's name, the tooltip's "Crafted by"
+        // (FUN_1402bcac0 through Item slot 0x2c0, which only the Gear classes answer: Verified, decompile and vtables).
+        if (made is not null && option.Kind is not (CraftKind.Item or CraftKind.Backpack))
+            made.Crafter = world.Characters.NameOf(m.Smith);
 
         state.Queue.RemoveAt(0);
         state.QueueRevision++;

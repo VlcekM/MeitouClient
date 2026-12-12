@@ -1014,6 +1014,9 @@ Function 10, `CraftingBuilding` (**Observed** unless noted).
   weapon takes, of the `PLAYER_WEAPONS` `weapon models`, the lowest v0 above min(item level, int skill), the first listed of equal ones, with no
   bench-list or research test; none above gives `913-gamedata.base` (Rusted Junk), so an Edge Type 3 (80) critical comes out Rusted Junk
   (`FUN_1402bcac0` -> `FUN_1402bb2b0`, **Verified**, decompile; Mk II 55 -> Mk III 60; Meitou: `CraftBench.CriticalModel`, #1553).
+- **Crafter.** A finished craft that is Gear (armour, weapon, crossbow, robotic limb; Item slot `0x2c0` returns itself only for the Gear
+  classes) gets the smith's name as its `crafter` (`FUN_1402bcac0`, **Verified**, decompile and vtables); ITEMs and backpacks get none. The
+  tooltip's `[Crafted by X]` reads it ([ui-screens](ui-screens.md)). Meitou: `ProductionSystem.Finish`, #2389.
 - **Research** `enable item`, `enable armour`, `enable weapon type`, `enable weapon model`, `enable crossbow`,
   `enable backpack`, `enable robotics` unlock crafts, v0 = the repetition that does it; `repeats` and `repeat mult`
   ([Research](#research) repetitions).
