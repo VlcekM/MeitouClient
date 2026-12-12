@@ -129,10 +129,6 @@
       <SolidColorBrush x:Key="Brass" Color="#816635" />
       <SolidColorBrush x:Key="BrassLight" Color="#c4a062" />
       <SolidColorBrush x:Key="BadBright" Color="#bf4834" />
-      <!-- A selected choice, as the game's Meitou UI draws it (UiTokens SelectedFill, SelectedRim, SelectedInk): warm grey inside a lighter rim -->
-      <SolidColorBrush x:Key="SelectedFill" Color="#494542" />
-      <SolidColorBrush x:Key="SelectedRim" Color="#918b85" />
-      <SolidColorBrush x:Key="SelectedInk" Color="#f3f1ee" />
       <SolidColorBrush x:Key="Field" Color="#0b0a09" />
       <!-- The plate: the kit's rust under its tint, stood in for by a faint warm glow in the top left (the site does the same) -->
       <RadialGradientBrush x:Key="PlateGlow" Center="25%,0%" GradientOrigin="25%,0%" RadiusX="75%" RadiusY="60%">
@@ -680,14 +676,17 @@
       <Setter Property="BorderBrush" Value="#D9D9D9" />
       <Setter Property="BoxShadow" Value="none" />
     </Style>
-    <!-- The Graphics page's choices, as the game's settings window draws them: an on / off setting's two halves (Faithful | Meitou, Off | On),
-         the look's sides and a drop-down's chosen item in the selected look, warm grey inside a lighter rim. -->
-    <Style Selector="ToggleButton.half:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.half:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.choice:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.choice:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter, ComboBox.choice ComboBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ComboBox.choice ComboBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource SelectedFill}" />
-      <Setter Property="BorderBrush" Value="{StaticResource SelectedRim}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BoxShadow" Value="none" />
-      <Setter Property="Foreground" Value="{StaticResource SelectedInk}" />
+    <!-- An on / off setting's two halves (Faithful | Meitou, Off | On), with the active half lit in its colour and underlined,
+         brass for Meitou / On, the slider notches' grey-blue for Faithful / Off. -->
+    <Style Selector="ToggleButton.half:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.half:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#47816635" />
+      <Setter Property="BorderBrush" Value="#c4a062" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+      <Setter Property="Foreground" Value="#d9ceb8" />
+    </Style>
+    <Style Selector="ToggleButton.half.faithful:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.half.faithful:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#479ea8b3" />
+      <Setter Property="BorderBrush" Value="#9ea8b3" />
     </Style>
     <Style Selector="ToggleButton.half:not(:checked) /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Foreground" Value="#8a8270" />

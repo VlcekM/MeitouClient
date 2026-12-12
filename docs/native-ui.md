@@ -153,10 +153,8 @@ with 2×2 oversampling, kerning and fractional glyph positioning for small text 
 Wheel/PageUp/PageDown scrolling eases toward a clamped target independently of frame rate;
 clicking stops the glide. Opening/closing takes 140/100ms, page changes 120ms, hover
 brightening eases in/out over 160ms and dropdowns fade over 100ms. Hover keeps the raised
-button artwork; the sunken surface indicates a press or a toggled HUD button. A selected choice (an Off | On or Faithful | Meitou side, Off | Faithful | Meitou,
-a technique, a list's option, photo mode's tabs) takes the selected look in the Meitou UI mode, the game's pushed
-Button1Skin in the Faithful one ([meitou-ui](meitou-ui.md), "Surfaces"); the launcher's Graphics page draws its switches, look sides
-and drop-down items the same. A group (a feature's header or a row with settings under it, and those settings) is one box: a faint warm tint inside
+button artwork. Pressed buttons, toggled HUD buttons and selected settings use the sunken skin.
+A group (a feature’s header or a row with settings under it, and those settings) is one box with a faint warm tint inside
 one rim (`main` at 30%), a hairline under the header; a standalone setting is a darker card with a fainter rim.
 Motion changes opacity/position, keeping type size fixed and input aligned.
 Window art is a continuous surface baked at 2x the logical size;

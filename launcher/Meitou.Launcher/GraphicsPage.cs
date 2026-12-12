@@ -495,7 +495,7 @@ public sealed partial class MainWindow
     {
         foreach (var (text, side) in new[] { ("Faithful", true), ("Meitou", false) })
         {
-            var button = new ToggleButton { Content = Tr(text), IsChecked = active.Faithful == side, MinWidth = 90, Classes = { "choice" } };
+            var button = new ToggleButton { Content = Tr(text), IsChecked = active.Faithful == side, MinWidth = 90 };
             button.Click += (_, _) => ApplyLook(l, side ? BuiltInLook(all, true) : SavedLook(l, all, false));
             controls.Children.Add(button);
         }
@@ -508,7 +508,7 @@ public sealed partial class MainWindow
     ComboBox LookPicker(SettingsLooks l, List<LookChoice> all, LookChoice active)
     {
         var names = all.Select(PickerName).ToList();
-        var box = new ComboBox { MinWidth = 220, ItemsSource = names, SelectedIndex = all.IndexOf(active), Classes = { "choice" } };
+        var box = new ComboBox { MinWidth = 220, ItemsSource = names, SelectedIndex = all.IndexOf(active) };
         box.SelectionChanged += (_, _) =>
         {
             if (box.SelectedIndex >= 0 && all[box.SelectedIndex] != active)
@@ -889,10 +889,7 @@ public sealed partial class MainWindow
     {
         string current = _game.GetString(p.Key) is { } saved && p.Names.Contains(saved) ? saved : _game.HasGraphics ? p.Custom : p.Default;
         var names = p.Names.Select(name => Tr(name)).ToList();
-        var box = new ComboBox
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = names, SelectedIndex = p.Names.IndexOf(current), Classes = { "choice" },
-        };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = names, SelectedIndex = p.Names.IndexOf(current) };
         box.SelectionChanged += (_, _) =>
         {
             if (box.Tag is not null || box.SelectedIndex < 0) return;
@@ -1136,10 +1133,7 @@ public sealed partial class MainWindow
     /// </summary>
     Border DropDownRow(SettingDescription s, IReadOnlyList<string> options, float first, Action<float> write)
     {
-        var box = new ComboBox
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = options.Select(text => Tr(text)).ToList(), Classes = { "choice" },
-        };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = options.Select(text => Tr(text)).ToList() };
         bool loading = false;
         void Show()
         {
@@ -1172,7 +1166,7 @@ public sealed partial class MainWindow
         string left = !effect ? off : offSide ? "Faithful (off)" : "Faithful", right = !effect ? on : offSide ? "Meitou (on)" : "Meitou";
         var halves = new[]
         {
-            new ToggleButton { Content = Tr(left), CornerRadius = new(7, 0, 0, 7), Classes = { "half" } },
+            new ToggleButton { Content = Tr(left), CornerRadius = new(7, 0, 0, 7), Classes = { "half", "faithful" } },
             new ToggleButton { Content = Tr(right), CornerRadius = new(0, 7, 7, 0), Classes = { "half" } },
         };
         foreach (var half in halves) half.MinWidth = effect && offSide ? 120 : 90;
@@ -1238,7 +1232,7 @@ public sealed partial class MainWindow
     {
         var modes = s.Modes!;
         List<string> Names() => [.. modes.Select(m => Tr(m.NameFor(ValueOf))), Tr("Custom")];
-        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = Names(), Classes = { "choice" } };
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = Names() };
         var custom = SliderRow(s with { Name = "Custom value", Description = "", Impact = null });
         custom.Margin = new(GutterWidth, 0, 0, 0);
         bool loading = false, customChosen = false;

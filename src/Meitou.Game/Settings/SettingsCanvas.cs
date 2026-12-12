@@ -4,7 +4,6 @@ using Meitou.Data.Ui;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Ui;
-using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Settings;
 
@@ -119,16 +118,6 @@ sealed class SettingsCanvas(SettingsMenu menu)
     internal bool Meitou => menu.Player.UiMode == UiMode.Meitou;
 
     /// <summary>
-    /// The player's Meitou UI theme (the selected look's colours).
-    /// </summary>
-    UiTokens Tokens => SelectedLook.ThemeOf(menu.Player.HudComposer);
-
-    /// <summary>
-    /// The text ink on a selected choice: the theme's in the Meitou UI mode, the light ink on the game's pushed skin.
-    /// </summary>
-    Vector4 SelectedInk => Meitou ? Tokens.SelectedInk : LightInk;
-
-    /// <summary>
     /// Whether the content column is in its narrow docked layout.
     /// </summary>
     bool Compact => menu.ContentWidth < 680;
@@ -202,10 +191,9 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A surface: a window, paper or button, from the Meitou kit's textures, else the game's skins; a button sunken while
-    /// <paramref name="pressed"/>. A selected choice draws <see cref="SelectedSurface"/> instead.
+    /// A surface: a window, paper or button, from the Meitou kit's textures, else the game's skins.
     /// </summary>
-    internal void Surface(UiRect at, string kind, bool pressed = false, bool hover = false, UiRect? clip = null)
+    internal void Surface(UiRect at, string kind, bool selected = false, bool hover = false, UiRect? clip = null)
     {
         if (Meitou)
         {
@@ -213,7 +201,7 @@ sealed class SettingsCanvas(SettingsMenu menu)
             {
                 "window" => "window",
                 "primary" or "paper" => hover ? "paper-hover" : "paper",
-                _ => pressed ? "button-selected" : hover ? "button-hover" : "button",
+                _ => selected ? "button-selected" : hover ? "button-hover" : "button",
             };
             float margin = kind == "window" ? 16 * menu.Scale : 0;
             bool window = kind == "window";
@@ -230,21 +218,9 @@ sealed class SettingsCanvas(SettingsMenu menu)
         else
         {
             menu.Controls.Add(new("settings-surface", "Panel", at, "", "", SurfaceSkin(kind), true,
-                new Dictionary<string, string> { ["State"] = pressed ? "pushed" : hover ? "highlighted" : "normal" },
+                new Dictionary<string, string> { ["State"] = selected ? "pushed" : hover ? "highlighted" : "normal" },
                 kind == "window" ? new(0.12f, 0.11f, 0.09f, 1) : Vector4.Zero, Clip: clip, Pickable: false));
         }
-    }
-
-    /// <summary>
-    /// A selected choice's surface (an Off | On or Faithful | Meitou side, a list's option, a toggled button): in the Meitou UI mode every choice's
-    /// one look (<see cref="SelectedLook"/>), in the Faithful one the game's pushed button skin.
-    /// </summary>
-    internal void SelectedSurface(UiRect at, UiRect? clip = null)
-    {
-        if (Meitou)
-            SelectedLook.AddPanels(menu.Controls, at, Tokens, menu.Scale, clip);
-        else
-            Surface(at, "button", pressed: true, clip: clip);
     }
 
     /// <summary>
@@ -263,25 +239,15 @@ sealed class SettingsCanvas(SettingsMenu menu)
         float hover = menu.Motion.Hover(label, hovered);
         var drawn = at with { Y = at.Y + (hovered && menu.PointerDown ? menu.Scale : 0) };
         bool pressed = hovered && menu.PointerDown;
-        string kind = primary ? "primary" : "button";
-        if (selected)
+        Surface(drawn, primary ? "primary" : "button", selected || pressed, false, clip);
+        if (hover > 0)
         {
-            SelectedSurface(drawn, clip);
-        }
-        else
-        {
-            Surface(drawn, kind, pressed, false, clip);
-            if (hover > 0)
-            {
-                int first = menu.Controls.Count;
-                Surface(drawn, kind, pressed, true, clip);
-                menu.Motion.Opacity(first, hover);
-            }
+            int first = menu.Controls.Count;
+            Surface(drawn, primary ? "primary" : "button", selected || pressed, true, clip);
+            menu.Motion.Opacity(first, hover);
         }
 
-        var ink = primary && Meitou ? PaperInk.On(menu.Player)
-            : selected ? SelectedInk
-            : Vector4.Lerp(MainInk, LightInk, hover);
+        var ink = primary && Meitou ? PaperInk.On(menu.Player) : Vector4.Lerp(MainInk, LightInk, selected ? 1 : hover);
         var textAt = new UiRect(drawn.X + 8 * menu.Scale, drawn.Y, drawn.Width - (16 + textInset) * menu.Scale, drawn.Height);
         string caption = uppercase ? Loc.Tr(label).ToUpperInvariant() : Loc.Tr(label);
         if (prefix is not null) caption = prefix + caption;
@@ -1046,14 +1012,13 @@ sealed class SettingsCanvas(SettingsMenu menu)
     }
 
     /// <summary>
-    /// A compact Faithful | Meitou switch: two halves, the chosen one (<paramref name="selected"/>: 0 Faithful, 1 Meitou, -1 neither) in the selected
-    /// look (<see cref="SelectedSurface"/>); a click on a half calls <paramref name="choose"/>.
+    /// A compact Faithful | Meitou switch. The selected half (0 Faithful, 1 Meitou, -1 neither) uses the pressed button skin.
     /// </summary>
     internal void Segmented(UiRect at, int selected, Action<int> choose, string faithful = "Faithful", string meitou = "Meitou") =>
         Segmented(at, selected, choose, [faithful, meitou]);
 
     /// <summary>
-    /// The same switch with any number of parts (Off | On, Off | Faithful | Meitou, a technique's choices), the chosen one in the selected look.
+    /// A switch with any number of parts, such as Off | On or Off | Faithful | Meitou.
     /// </summary>
     internal void Segmented(UiRect at, int selected, Action<int> choose, string[] names) => Segmented(at, selected, choose, names, false);
 
@@ -1102,22 +1067,15 @@ sealed class SettingsCanvas(SettingsMenu menu)
         float hover = menu.Motion.Hover(name, hovered);
         var drawn = part with { Y = part.Y + (pressed ? menu.Scale : 0) };
 
-        if (chosen)
+        Surface(drawn, "button", selected: chosen || pressed, hover: false, clip: menu.Viewport);
+        if (hover > 0 && !chosen)
         {
-            SelectedSurface(drawn, menu.Viewport);
-        }
-        else
-        {
-            Surface(drawn, "button", pressed, hover: false, clip: menu.Viewport);
-            if (hover > 0)
-            {
-                int first = menu.Controls.Count;
-                Surface(drawn, "button", pressed: false, hover: true, clip: menu.Viewport);
-                menu.Motion.Opacity(first, hover);
-            }
+            int first = menu.Controls.Count;
+            Surface(drawn, "button", selected: false, hover: true, clip: menu.Viewport);
+            menu.Motion.Opacity(first, hover);
         }
 
-        var ink = chosen && choose is not null ? SelectedInk : Vector4.Lerp(MainInk, LightInk, hover);
+        var ink = chosen && choose is not null ? LightInk : Vector4.Lerp(MainInk, LightInk, hover);
         Text(name, drawn, 12.5f, ink, "Center", menu.Viewport);
         if (choose is null) return;
         if (part.Intersect(menu.Viewport).Height >= part.Height - 1) menu.Hits.Add(new(part, () => choose(index), Label: name));

@@ -5,7 +5,6 @@ using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Settings;
 using Meitou.Game.Ui;
-using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Host.Photo;
 
@@ -807,13 +806,9 @@ sealed class PhotoPanel(PhotoMode mode)
         bool hovered = at.Contains(_pointer.X, _pointer.Y);
         bool pressed = hovered && _down;
         var drawn = at with { Y = at.Y + (pressed ? _scale : 0) };
-        if (selected)
-            SelectedSurface(drawn);
-        else
-            Surface(drawn, primary ? "primary" : "button", pressed, hovered);
+        Surface(drawn, primary ? "primary" : "button", selected || pressed, hovered && !selected);
 
         var ink = primary && _meitou ? OnPaperInk
-            : selected && _meitou ? SelectedLook.ThemeOf(mode.Host.Player.HudComposer).SelectedInk
             : hovered || selected ? SettingsCanvas.LightInk
             : SettingsCanvas.MainInk;
         Text(label, new(drawn.X + 8 * _scale, drawn.Y, drawn.Width - 16 * _scale, drawn.Height), primary ? 15 : 13, ink, "Center", translate);
@@ -821,22 +816,9 @@ sealed class PhotoPanel(PhotoMode mode)
     }
 
     /// <summary>
-    /// A selected choice's surface, as the settings window's (<see cref="SettingsCanvas.SelectedSurface"/>): every choice's one look in the Meitou
-    /// interface (<see cref="SelectedLook"/>), the game's pushed button skin in the Faithful one.
+    /// A surface of the settings window's art (Meitou interface) or the game's skin of the same kind (Faithful): window, primary or button.
     /// </summary>
-    void SelectedSurface(UiRect at)
-    {
-        if (_meitou)
-            SelectedLook.AddPanels(_controls, at, SelectedLook.ThemeOf(mode.Host.Player.HudComposer), _scale);
-        else
-            Surface(at, "button", pressed: true);
-    }
-
-    /// <summary>
-    /// A surface of the settings window's art (Meitou interface) or the game's skin of the same kind (Faithful): window, primary or button, a button
-    /// sunken while <paramref name="pressed"/>.
-    /// </summary>
-    void Surface(UiRect at, string kind, bool pressed = false, bool hover = false)
+    void Surface(UiRect at, string kind, bool selected = false, bool hover = false)
     {
         bool window = kind == "window";
         if (_meitou)
@@ -845,7 +827,7 @@ sealed class PhotoPanel(PhotoMode mode)
             {
                 "window" => "window",
                 "primary" => hover ? "paper-hover" : "paper",
-                _ => pressed ? "button-selected"
+                _ => selected ? "button-selected"
                     : hover ? "button-hover"
                     : "button",
             };
@@ -864,7 +846,7 @@ sealed class PhotoPanel(PhotoMode mode)
             string skin = window ? "Kenshi_GenericWindowSkin"
                 : kind == "primary" ? "Kenshi_GenericTextBoxSkin"
                 : "Kenshi_Button1Skin";
-            string state = pressed ? "pushed"
+            string state = selected ? "pushed"
                 : hover ? "highlighted"
                 : "normal";
             _controls.Add(new("settings-surface", "Panel", at, "", "", skin, true, new Dictionary<string, string> { ["State"] = state },

@@ -124,17 +124,17 @@ public sealed class UiTokens
     public Vector4 FocusRing { get; set; } = Rgba(217, 206, 184, 0.55f);
 
     /// <summary>
-    /// Fill of a selected choice (an Off | On side, a list's option, a toggled button): warm grey (<c>#494542</c>).
+    /// Legacy selection colour retained for theme compatibility.
     /// </summary>
     public Vector4 SelectedFill { get; set; } = Hex(0x494542, 0.96f);
 
     /// <summary>
-    /// Rim of a selected choice: light warm grey (<c>#918b85</c>).
+    /// Legacy selection colour retained for theme compatibility.
     /// </summary>
     public Vector4 SelectedRim { get; set; } = Hex(0x918b85, 1f);
 
     /// <summary>
-    /// Text on a selected choice's warm grey fill (<c>#f3f1ee</c>).
+    /// Legacy selection colour retained for theme compatibility.
     /// </summary>
     public Vector4 SelectedInk { get; set; } = Hex(0xf3f1ee, 1f);
 
