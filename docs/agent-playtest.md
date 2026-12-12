@@ -42,7 +42,8 @@ Timing seen: window in about 5 s, a save loaded at about 18 s, other characters 
 Which data: a test normally runs on both the modded copy and a clean copy, one after the other, never at once (project rule; record which case shows a result).
 
 ## 4. The control channel
-Protocol (this is all `mt-ctl` does): take a unique id, write `<id> <command>` to a temp file and `mv` it to `<dir>/cmd` (never write `cmd` in place; wait while `cmd` still exists, the game deletes it after reading, polling every 0.25 s), then wait for the line starting `{"id":<id>,` in `<dir>/out`.
+Protocol (this is all `mt-ctl` does): take a unique id, write `<id> <command>` to a temp file and `mv` it to `<dir>/cmd` (never write `cmd` in place; wait while `cmd` still exists, the game deletes it after reading, polling every 0.25 s), then wait for the line starting `{"id":<id>,` in `<dir>/out`. A `cmd` the game may not read (another user's, mode 0600) is deleted unread with a
+`control` log line and gets no reply: give it to the game's user.
 ```
 c() { local id=$(date +%s%N) i; while [ -e "$D/cmd" ]; do sleep 0.1; done
   printf '%s %s\n' $id "$*" > "$D/.t$id" && mv -n "$D/.t$id" "$D/cmd"

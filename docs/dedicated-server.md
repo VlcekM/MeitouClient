@@ -21,7 +21,9 @@ and the world viewer.
 - **Environment**: `MEITOU_ADMIN_PASSWORD` (the admin login), `MEITOU_HOST_TOKEN` (a host connection; [host and join](replication.md#host-and-join)).
 
 - **Persistence**: the server autosaves as a single player's game does (`Auto save`, every 10 minutes of unpaused play, `autosave0`-`2`). `docker stop` ends it
-  at once on SIGTERM (exit 143) without saving: play since the last save is lost. The host menu's Save saves at any time.
+  at once on SIGTERM (exit 143) without saving: play since the last save is lost. The host menu's Save saves at any time. A host script saves before a
+  stop through the [control channel](agent-playtest.md#4-the-control-channel) (`-e MEITOU_CONTROL_DIR=/data/control`, the command file readable by uid
+  1000): `quicksave <name>` replies once queued; the log's `save      /data/save/<name>: ... written` line says it is on disk, and the next start continues it.
 
 **Verified** (2026-12-12, the image built from a linux-x64 publish of master on Docker Desktop, the install mounted read-only, `--player-mode clans`): the
 server started a new game and listened; 3 bots (`--connect --bots 3` in a second container through the published UDP port) were seated, 14-16 KB/s each,

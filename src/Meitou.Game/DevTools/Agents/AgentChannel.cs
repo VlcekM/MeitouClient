@@ -48,6 +48,11 @@ sealed class AgentChannel(GameHost host)
     long _nextControlPoll;
 
     /// <summary>
+    /// The last command file failure logged (null after a good read), so a file that keeps failing is logged once, not every poll.
+    /// </summary>
+    string? _controlReadError;
+
+    /// <summary>
     /// The settings window of the interactive loop (null in the one-shot modes), for the console commands.
     /// </summary>
     internal SettingsMenu? SettingsPanel;
@@ -179,6 +184,36 @@ sealed class AgentChannel(GameHost host)
         }
         // a failed setup ends a screenshot run at once
         if (ControlExitCode != 0 && host.GameOptions.ShotAfter is not null) host.DevConsoleHost.ControlQuit = true;
+        PumpAutoShot();
+        if (ControlDir is null) return;
+
+        for (int i = _controlSettles.Count - 1; i >= 0; i--)
+        {
+            var st = _controlSettles[i];
+            if (--st.Frames > 0) continue;
+            _controlSettles.RemoveAt(i);
+            ControlWrite(st.Id, true, st.Text, st.Data, ControlSnapshot() is var after
+                && (after.Screens != st.Before.Screens || after.Page != st.Before.Page));
+        }
+        if (Stopwatch.GetTimestamp() < _nextControlPoll) return;
+
+        _nextControlPoll = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
+        ControlTick();
+        var lines = TakeControlLines()
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0);
+        foreach (string line in lines)
+        {
+            int space = line.IndexOf(' ');
+            RunControlLine(space < 0 ? line : line[..space], space < 0 ? "" : line[(space + 1)..].Trim());
+        }
+    }
+
+    /// <summary>
+    /// --screenshot-after: once the timer is due, asks for the frame (or ends the run with exit 4 when its folder cannot be made).
+    /// </summary>
+    void PumpAutoShot()
+    {
         if (_autoShotTimer && Stopwatch.GetTimestamp() >= _shotDueAt)
         {
             _autoShotTimer = false;
@@ -203,37 +238,65 @@ sealed class AgentChannel(GameHost host)
                 host.ScreenshotRequested = true;
             }
         }
-        if (ControlDir is null) return;
-        for (int i = _controlSettles.Count - 1; i >= 0; i--)
-        {
-            var st = _controlSettles[i];
-            if (--st.Frames > 0) continue;
-            _controlSettles.RemoveAt(i);
-            ControlWrite(st.Id, true, st.Text, st.Data, ControlSnapshot() is var after
-                && (after.Screens != st.Before.Screens || after.Page != st.Before.Page));
-        }
-        if (Stopwatch.GetTimestamp() < _nextControlPoll) return;
-        _nextControlPoll = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4;
-        ControlTick();
-        string file = Path.Combine(ControlDir, "cmd");
-        string[] lines;
+    }
+
+    /// <summary>
+    /// Reads and deletes the command file: its lines, or none when there is no file or it cannot be read. A file the game may not read (another
+    /// user's with mode 0600, as root writes it into a server container's volume) is deleted unread: left in place it would fail every poll.
+    /// </summary>
+    string[] TakeControlLines()
+    {
+        string file = Path.Combine(ControlDir!, "cmd");
         try
         {
-            if (!File.Exists(file)) return;
-            lines = File.ReadAllLines(file);
+            if (!File.Exists(file)) return [];
+
+            string[] lines = File.ReadAllLines(file);
             File.Delete(file);
+            _controlReadError = null;
+            return lines;
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            // each file dropped is logged; one that stays fails every poll, so that is logged once
+            if (DeleteUnreadable(file) is { } deleteError)
+                LogControlReadError($"control   cannot read {file} ({e.Message}); cannot delete it either: {deleteError}");
+            else
+                Console.WriteLine($"control   cannot read {file} ({e.Message}); deleted it unread");
+            return [];
         }
         catch (IOException e)
         {
-            Console.WriteLine($"control   cannot read {file}: {e.Message}");
-            return;
+            LogControlReadError($"control   cannot read {file}: {e.Message}");
+            return [];
         }
+    }
 
-        foreach (string line in lines.Select(l => l.Trim()).Where(l => l.Length > 0))
+    /// <summary>
+    /// Deletes a command file the game may not read: null when it is gone, else why it stays (the folder does not let the game delete it).
+    /// </summary>
+    static string? DeleteUnreadable(string file)
+    {
+        try
         {
-            int space = line.IndexOf(' ');
-            RunControlLine(space < 0 ? line : line[..space], space < 0 ? "" : line[(space + 1)..].Trim());
+            File.Delete(file);
+            return null;
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return e.Message;
+        }
+    }
+
+    /// <summary>
+    /// Logs a command file failure unless it is the one logged last.
+    /// </summary>
+    void LogControlReadError(string message)
+    {
+        if (message == _controlReadError) return;
+
+        _controlReadError = message;
+        Console.WriteLine(message);
     }
 
     /// <summary>
