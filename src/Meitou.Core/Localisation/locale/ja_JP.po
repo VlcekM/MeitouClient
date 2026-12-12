@@ -8300,3 +8300,18 @@ msgstr "マルチプレイヤーは実験的機能です"
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "マルチプレイヤーは現在開発中で、多くの問題があります。\n\n同期ずれ、クラッシュ、未実装の機能、進行状況の消失が起こり得ます。ホストする前に、セーブデータを必ずバックアップしてください。"
+
+msgid "Click a placed building to move or rotate"
+msgstr "配置済みの建物をクリックして移動・回転"
+
+msgid "Rotate"
+msgstr "回転"
+
+msgid "Delete placed building"
+msgstr "配置済みの建物を削除"
+
+msgid "Drag to pitch (X)"
+msgstr "ドラッグでピッチ回転 (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "ドラッグでロール回転 (Z)"

@@ -74,6 +74,7 @@ internal sealed class MeitouBuildWindow
     static readonly ulong IdGridToggle = KitMotion.Id(0x710Fu);
     static readonly ulong IdViewList = KitMotion.Id(0x7111u);
     static readonly ulong IdViewGrid = KitMotion.Id(0x7112u);
+    static readonly ulong IdGizmoRotate = KitMotion.Id(0x7113u);
 
     /// <summary>
     /// Modern sleek gizmo axis colours (normal, hovered/active, and subtle drop shadow).
@@ -102,15 +103,29 @@ internal sealed class MeitouBuildWindow
     const int RingSegments = 48;
 
     /// <summary>
-    /// Projected screen-space points of the <see cref="GizmoAxis.Yaw"/> rotation ring recorded during the last draw (closed loop).
+    /// Projected screen-space points of the rotation rings (0: Pitch X, 1: Yaw Y, 2: Roll Z), recorded during the last draw (closed loops).
     /// </summary>
-    readonly Vector2[] _gizmoRing = new Vector2[RingSegments];
+    readonly Vector2[][] _gizmoRings = [new Vector2[RingSegments], new Vector2[RingSegments], new Vector2[RingSegments]];
 
     /// <summary>
-    /// Whether <see cref="_gizmoRing"/> holds a fully projected ring this frame.
+    /// Whether each entry of <see cref="_gizmoRings"/> holds a fully projected ring this frame.
     /// </summary>
-    bool _gizmoRingVisible;
+    readonly bool[] _gizmoRingVisible = new bool[3];
 
+    /// <summary>
+    /// Whether the gizmo is currently showing the Level Editor's 3-axis Rotate rings (true) or the Move arrows + Yaw ring (false).
+    /// </summary>
+    bool _gizmoShowingRotate;
+
+    /// <summary>
+    /// One translation arrow of the gizmo.
+    /// </summary>
+    /// <param name="Axis">The axis it drags along.</param>
+    /// <param name="Dir">Its world direction (flipped toward the camera).</param>
+    /// <param name="Label">Its letter.</param>
+    /// <param name="BaseCol">Its colour.</param>
+    /// <param name="HotCol">Its colour while hovered or dragged.</param>
+    readonly record struct AxisSpec(GizmoAxis Axis, Vector3 Dir, string Label, Vector4 BaseCol, Vector4 HotCol);
     /// <summary>
     /// Camera-facing axis signs (+1 or -1) so gizmo arrows perform a 180° flip to stay reachable from any orbit angle.
     /// </summary>
@@ -1009,16 +1024,12 @@ internal sealed class MeitouBuildWindow
         float x = r.X + pad;
         float y = r.Y + pad;
 
-        // Row 1: Floor stepper (left) + Gizmo enable toggle indicator (right).
+        // Row 1: Floor stepper (left) + Gizmo toggle (right; in Level Editor Buildings mode, split into Move and Rotate mode buttons).
         float rowH = 29f * s;
-        float floorW = 132f * s;
-        DrawFloorStepper(canvas, player, new UiRect(x, y, floorW, rowH), s);
-
         var gizmo = player.Build.Gizmo;
-        bool gizmoOn = gizmo.GizmoMode || gizmo.HasSelection;
-        var gizmoBtnR = new UiRect(x + floorW + 8f * s, y, innerW - floorW - 8f * s, rowH);
-        if (DrawGizmoToggle(canvas, gizmoBtnR, gizmoOn, s))
-            gizmo.SetGizmoMode(player.Build, !gizmoOn);
+        var row = new UiRect(x, y, innerW, rowH);
+        if (player.LevelEditorPanel.LevelBuild) DrawLevelGizmoRow(canvas, player, row, s);
+        else DrawGizmoRow(canvas, player, row, s);
 
         y += rowH + 7f * s;
 
@@ -1073,9 +1084,9 @@ internal sealed class MeitouBuildWindow
         float hintLineH = MathF.Max(14f * s, (r.Y + r.Height - hintTop - 5f * s) * 0.5f);
         float hintPx = 10f * s;
         bool gizmoPrompt = gizmo.GizmoMode && !gizmo.HasSelection;
-        string rawLine1 = gizmoPrompt
-            ? Loc.Tr("Click a placed item to move")
-            : Loc.Tr("Drag to rotate  |  < > Rotate  |  RMB Clear");
+        string rawLine1 = !gizmoPrompt ? Loc.Tr("Drag to rotate  |  < > Rotate  |  RMB Clear")
+            : player.LevelEditorPanel.LevelBuild ? Loc.Tr("Click a placed building to move or rotate")
+            : Loc.Tr("Click a placed item to move");
         string rawLine2 = Loc.Tr("+ - Height  |  [ ] Slope  |  Ctrl+Z / Ctrl+Y");
         canvas.DrawCenteredText(canvas.Renderer.FitText(rawLine1, innerW, hintPx), new UiRect(x, hintTop, innerW, hintLineH), hintPx,
             gizmoPrompt ? t.BrassLight : t.GreyedBright);
@@ -1128,19 +1139,56 @@ internal sealed class MeitouBuildWindow
 
         var (hov, _, clicked, _, rClicked) = canvas.Input.Interact(IdFloorLabel, midR, null, focusable: false);
         int floor = player.Floor?.Get() ?? 0;
-        canvas.DrawCenteredText(Loc.Tr("Floor {1}", floor), midR, 12f * s, hov ? t.PaperLight : t.Main);
+        string floorText = canvas.Renderer.FitText(Loc.Tr("Floor {1}", floor), MathF.Max(12f * s, midR.Width - 4f * s), 12f * s);
+        canvas.DrawCenteredText(floorText, midR, 12f * s, hov ? t.PaperLight : t.Main);
         if (clicked) player.Floor?.Step(1);
         else if (rClicked) player.Floor?.Step(-1);
     }
 
     /// <summary>
+    /// The actions plate's first row in build mode: the floor stepper and the Gizmo toggle.
+    /// </summary>
+    static void DrawGizmoRow(KitCanvas canvas, PlayerInterface player, UiRect row, float s)
+    {
+        var gizmo = player.Build.Gizmo;
+        bool gizmoOn = gizmo.GizmoMode || gizmo.HasSelection;
+        float floorW = 132f * s;
+        DrawFloorStepper(canvas, player, new UiRect(row.X, row.Y, floorW, row.Height), s);
+
+        var gizmoBtnR = new UiRect(row.X + floorW + 8f * s, row.Y, row.Width - floorW - 8f * s, row.Height);
+        if (DrawGizmoToggle(canvas, gizmoBtnR, gizmoOn, s)) gizmo.SetGizmoMode(player.Build, !gizmoOn);
+    }
+
+    /// <summary>
+    /// The actions plate's first row in the level editor's BUILDINGS tool: the floor stepper and the gizmo toggle split into Move and Rotate.
+    /// </summary>
+    static void DrawLevelGizmoRow(KitCanvas canvas, PlayerInterface player, UiRect row, float s)
+    {
+        var gizmo = player.Build.Gizmo;
+        bool gizmoOn = gizmo.GizmoMode || gizmo.HasSelection;
+        float floorW = 110f * s;
+        float gap = 6f * s;
+        DrawFloorStepper(canvas, player, new UiRect(row.X, row.Y, floorW, row.Height), s);
+
+        float modeW = (row.Width - floorW - gap * 2f) * 0.5f;
+        bool moveOn = gizmoOn && !gizmo.RotateMode;
+        bool rotOn = gizmoOn && gizmo.RotateMode;
+        var moveR = new UiRect(row.X + floorW + gap, row.Y, modeW, row.Height);
+        if (DrawGizmoToggle(canvas, moveR, moveOn, s, Loc.Tr("Move"), Loc.Tr("Click a placed building to move or rotate")))
+            gizmo.SetGizmoMode(player.Build, !moveOn, rotate: false);
+
+        var rotateR = new UiRect(row.X + floorW + gap * 2f + modeW, row.Y, modeW, row.Height);
+        if (DrawRotateToggle(canvas, rotateR, rotOn, s)) gizmo.SetGizmoMode(player.Build, !rotOn, rotate: true);
+    }
+
+    /// <summary>
     /// Draws the Gizmo mode indicator &amp; toggle button with a miniature 3-axis RGB gizmo icon.
     /// </summary>
-    static bool DrawGizmoToggle(KitCanvas canvas, UiRect r, bool active, float s)
+    static bool DrawGizmoToggle(KitCanvas canvas, UiRect r, bool active, float s, string? label = null, string? tooltip = null)
     {
         var t = canvas.Tokens;
         var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(IdGizmoToggle, r, selected: active, danger: false, disabled: false,
-            tooltip: Loc.Tr("Click a placed item to move"));
+            tooltip: tooltip ?? Loc.Tr("Click a placed item to move"));
 
         // Miniature 3-axis RGB gizmo glyph on the left.
         var o = new Vector2(drawR.X + 15f * s, drawR.Y + drawR.Height * 0.56f);
@@ -1159,9 +1207,39 @@ internal sealed class MeitouBuildWindow
 
         float lblX = drawR.X + 28f * s;
         float px = 11f * s;
-        string lbl = canvas.Renderer.FitText(Loc.Tr("Gizmo"), dotX - dotR - lblX - 4f * s, px, uppercase: true);
+        string lbl = canvas.Renderer.FitText(label ?? Loc.Tr("Gizmo"), dotX - dotR - lblX - 4f * s, px, uppercase: true);
         canvas.Renderer.DrawText(lbl, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
             active || hovered ? t.PaperLight : textCol, letterSpacing: 0.5f * s, uppercase: true);
+        return clicked;
+    }
+
+    /// <summary>
+    /// Draws the Level Editor's 3-axis Rotate gizmo toggle button with a miniature ring glyph.
+    /// </summary>
+    static bool DrawRotateToggle(KitCanvas canvas, UiRect r, bool active, float s)
+    {
+        var t = canvas.Tokens;
+        var (clicked, hovered, _, drawR, textCol) = canvas.ForgedButtonFrame(IdGizmoRotate, r, selected: active, danger: false, disabled: false,
+            tooltip: Loc.Tr("Click a placed building to move or rotate"));
+
+        float ringR = 5.5f * s;
+        var c = new Vector2(drawR.X + 15f * s, drawR.Y + drawR.Height * 0.5f);
+        canvas.Renderer.Rect(new UiRect(c.X - ringR, c.Y - ringR, ringR * 2f, ringR * 2f), Vector4.Zero, ringR,
+            active ? t.BrassLight : AxisYCol, 1.6f * s);
+        canvas.Renderer.Rect(new UiRect(c.X - ringR * 0.55f, c.Y - ringR, ringR * 1.1f, ringR * 2f), Vector4.Zero, ringR,
+            active ? AxisXHot : AxisXCol with { W = 0.85f }, 1.1f * s);
+
+        float dotR = 3.2f * s;
+        float dotX = drawR.X + drawR.Width - 11f * s;
+        float dotY = drawR.Y + drawR.Height * 0.5f;
+        canvas.Renderer.Rect(new UiRect(dotX - dotR, dotY - dotR, dotR * 2f, dotR * 2f),
+            active ? t.BrassLight : t.GreyedBright with { W = 0.35f }, dotR);
+
+        float lblX = drawR.X + 27f * s;
+        float px = 10.5f * s;
+        string lbl = canvas.Renderer.FitText(Loc.Tr("Rotate"), dotX - dotR - lblX - 4f * s, px, uppercase: true);
+        canvas.Renderer.DrawText(lbl, lblX, drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px,
+            active || hovered ? t.PaperLight : textCol, letterSpacing: 0.4f * s, uppercase: true);
         return clicked;
     }
 
@@ -1357,7 +1435,7 @@ internal sealed class MeitouBuildWindow
         string removeLabel = Loc.Tr("Remove");
         string removeTip = Loc.Tr("Remove queued building");
         string deleteLabel = Loc.Tr("Delete");
-        string deleteTip = Loc.Tr("Delete placed furniture");
+        string deleteTip = player.LevelEditorPanel.LevelBuild ? Loc.Tr("Delete placed building") : Loc.Tr("Delete placed furniture");
 
         // Queued ghosts: each gets its own floating X button so any individual ghost can be removed directly.
         for (int i = 0; i < build.BuildQueue.Count; i++)
@@ -1372,7 +1450,7 @@ internal sealed class MeitouBuildWindow
             }
         }
 
-        // Selected already-placed player furniture piece gets a floating X button.
+        // Selected already-placed player building or furniture piece gets a floating X button.
         if (gizmo.SelectedSiteId is { } selId && gizmo.FindSite(selId) is { } selSite && build.DataOf(selSite.Record) is { } selData)
         {
             var anchor = gizmo.DeleteAnchor(selSite.Position, build.BoundsSizeOf(selData), camRight);
@@ -1383,8 +1461,19 @@ internal sealed class MeitouBuildWindow
                 return;
             }
         }
+        else if (gizmo.SelectedLevelKey is { } selKey && gizmo.FindLevelPlacement(selKey) is { } selLevel
+            && build.DataOf(selLevel.BuildingId) is { } selLevelData)
+        {
+            var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(selLevel), build.BoundsSizeOf(selLevelData), camRight);
+            if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F0u), anchor, btnH, deleteLabel, deleteTip,
+                viewportW, viewportH, s, pointerOverPlates))
+            {
+                gizmo.DeleteLevelBuilding(selKey);
+                return;
+            }
+        }
 
-        // Hovered movable furniture piece also shows a floating X button for quick deletion.
+        // Hovered movable building or furniture piece also shows a floating X button for quick deletion.
         if (gizmo.HoveredSiteId is { } hovId && hovId != gizmo.SelectedSiteId
             && gizmo.FindSite(hovId) is { } hovSite && build.DataOf(hovSite.Record) is { } hovData)
         {
@@ -1392,6 +1481,14 @@ internal sealed class MeitouBuildWindow
             if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
                 viewportW, viewportH, s, pointerOverPlates))
                 gizmo.DeleteFurniture(build, hovId);
+        }
+        else if (gizmo.HoveredLevelKey is { } hovKey && hovKey != gizmo.SelectedLevelKey
+            && gizmo.FindLevelPlacement(hovKey) is { } hovLevel && build.DataOf(hovLevel.BuildingId) is { } hovLevelData)
+        {
+            var anchor = gizmo.DeleteAnchor(gizmo.WorldPositionOf(hovLevel), build.BoundsSizeOf(hovLevelData), camRight);
+            if (DrawDeleteButtonAt(canvas, player, KitMotion.Id(0x74F1u), anchor, btnH, deleteLabel, deleteTip,
+                viewportW, viewportH, s, pointerOverPlates))
+                gizmo.DeleteLevelBuilding(hovKey);
         }
     }
 
@@ -1430,7 +1527,8 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Projects and draws the 3D X/Y/Z arrow translation gizmo on the currently selected queued ghost or placed furniture piece.
+    /// Projects and draws the 3D gizmo on the currently selected target: the X/Y/Z arrows, centre handle and yaw ring, or in the level editor's
+    /// Rotate mode the pitch, yaw and roll rings.
     /// </summary>
     void DrawWorldGizmo(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s, bool pointerOverPlates)
     {
@@ -1446,24 +1544,55 @@ internal sealed class MeitouBuildWindow
         if (player.Project(origin3) is not { } origin2) return;
         if (origin2.X < -140f || origin2.X > viewportW + 140f || origin2.Y < -140f || origin2.Y > viewportH + 140f) return;
 
-        // 180° camera-facing axis flip (with small deadzone, frozen while dragging) so arrows always point toward the camera side.
-        if (!gizmo.Dragging)
-        {
-            var toCam = Vector3.Normalize(player.Eye - origin3);
-            if (MathF.Abs(toCam.X) > 0.08f) _gizmoSignX = toCam.X >= 0f ? 1f : -1f;
-            if (MathF.Abs(toCam.Z) > 0.08f) _gizmoSignZ = toCam.Z >= 0f ? 1f : -1f;
-            if (MathF.Abs(toCam.Y) > 0.18f) _gizmoSignY = toCam.Y >= 0f ? 1f : -1f;
-        }
-
+        if (!gizmo.Dragging) FaceCamera(player, origin3);
         float dist = MathF.Max(15f, Vector3.Distance(player.Eye, origin3));
-        float worldLen = Math.Clamp(dist * 0.16f, 7f, 72f);
+        float worldLen = Math.Clamp(dist * 0.16f, 7f, 140f);
+        _gizmoShowingRotate = gizmo.RotateMode && player.LevelEditorPanel.LevelBuild;
 
-        ReadOnlySpan<(GizmoAxis Axis, Vector3 Dir, string Label, Vector4 BaseCol, Vector4 HotCol)> specs =
+        ReadOnlySpan<AxisSpec> specs =
         [
-            (GizmoAxis.X, Vector3.UnitX * _gizmoSignX, "X", AxisXCol, AxisXHot),
-            (GizmoAxis.Y, Vector3.UnitY * _gizmoSignY, "Y", AxisYCol, AxisYHot),
-            (GizmoAxis.Z, Vector3.UnitZ * _gizmoSignZ, "Z", AxisZCol, AxisZHot),
+            new(GizmoAxis.X, Vector3.UnitX * _gizmoSignX, "X", AxisXCol, AxisXHot),
+            new(GizmoAxis.Y, Vector3.UnitY * _gizmoSignY, "Y", AxisYCol, AxisYHot),
+            new(GizmoAxis.Z, Vector3.UnitZ * _gizmoSignZ, "Z", AxisZCol, AxisZHot),
         ];
+        ProjectHandles(player, origin2, origin3, worldLen, specs, s);
+        gizmo.HoveredAxis = !pointerOverPlates && !gizmo.Dragging ? HitTestGizmo(canvas.Input.Pointer) : gizmo.ActiveAxis;
+
+        bool centerHot = false;
+        if (_gizmoShowingRotate) DrawRotateHandles(canvas, gizmo, origin2, s);
+        else centerHot = DrawMoveHandles(canvas, player, gizmo, origin2, origin3, worldLen, specs, s);
+
+        if (gizmo.Dragging) DrawDragReadout(canvas, player, gizmo, origin2, s);
+        else if (!pointerOverPlates && string.IsNullOrEmpty(canvas.Input.HoveredTooltip))
+            DrawHandleHint(canvas, gizmo, centerHot, viewportW, viewportH, s);
+    }
+
+    /// <summary>
+    /// The 180° camera-facing axis flip (with a small deadzone; frozen while dragging) so the arrows always point toward the camera side.
+    /// </summary>
+    void FaceCamera(PlayerInterface player, Vector3 origin3)
+    {
+        var toCam = Vector3.Normalize(player.Eye - origin3);
+        if (MathF.Abs(toCam.X) > 0.08f) _gizmoSignX = toCam.X >= 0f ? 1f : -1f;
+        if (MathF.Abs(toCam.Z) > 0.08f) _gizmoSignZ = toCam.Z >= 0f ? 1f : -1f;
+        if (MathF.Abs(toCam.Y) > 0.18f) _gizmoSignY = toCam.Y >= 0f ? 1f : -1f;
+    }
+
+    /// <summary>
+    /// Projects this frame's handles for drawing and hit testing: the three arrows and the yaw ring, or in Rotate mode the three rings.
+    /// </summary>
+    void ProjectHandles(PlayerInterface player, Vector2 origin2, Vector3 origin3, float worldLen, ReadOnlySpan<AxisSpec> specs, float s)
+    {
+        _gizmoOrigin = origin2;
+        _gizmoVisible = true;
+        if (_gizmoShowingRotate)
+        {
+            float ringR = worldLen * 0.85f;
+            _gizmoRingVisible[0] = ProjectAxisRing(player, origin3, ringR, GizmoAxis.Pitch, 0);
+            _gizmoRingVisible[1] = ProjectAxisRing(player, origin3, ringR, GizmoAxis.Yaw, 1);
+            _gizmoRingVisible[2] = ProjectAxisRing(player, origin3, ringR, GizmoAxis.Roll, 2);
+            return;
+        }
 
         for (int i = 0; i < 3; i++)
         {
@@ -1474,33 +1603,73 @@ internal sealed class MeitouBuildWindow
             _gizmoAxes[i] = (specs[i].Axis, origin2, tip);
         }
 
-        _gizmoOrigin = origin2;
-        _gizmoVisible = true;
-        _gizmoRingVisible = ProjectRing(player, origin3, worldLen * 0.8f);
-        gizmo.HoveredAxis = !pointerOverPlates && !gizmo.Dragging ? HitTestGizmo(canvas.Input.Pointer) : gizmo.ActiveAxis;
-        DrawRotationRing(canvas, gizmo, origin2, s);
+        _gizmoRingVisible[0] = false;
+        _gizmoRingVisible[1] = ProjectAxisRing(player, origin3, worldLen * 0.8f, GizmoAxis.Yaw, 1);
+        _gizmoRingVisible[2] = false;
+    }
 
-        // Subtle guide lines along the actively dragged axis (or X and Z axes during center-dot plane drag).
-        if (gizmo.Dragging && gizmo.ActiveAxis != GizmoAxis.Yaw)
+    /// <summary>
+    /// Projects the ring of <paramref name="axis"/> into <see cref="_gizmoRings"/>[<paramref name="ringIndex"/>] (<see cref="ProjectRing"/>).
+    /// </summary>
+    bool ProjectAxisRing(PlayerInterface player, Vector3 origin3, float radius, GizmoAxis axis, int ringIndex)
+    {
+        var (_, u, v) = BuildGizmo.RotationBasis(axis);
+        return ProjectRing(player, origin3, radius, u, v, _gizmoRings[ringIndex]);
+    }
+
+    /// <summary>
+    /// Rotate mode's handles: the pitch (X), yaw (Y) and roll (Z) rings in the axis colours and a dot on the pivot.
+    /// </summary>
+    void DrawRotateHandles(KitCanvas canvas, BuildGizmo gizmo, Vector2 origin2, float s)
+    {
+        DrawRotationRing(canvas, gizmo, GizmoAxis.Pitch, 0, origin2, AxisXCol, AxisXHot, "X", s);
+        DrawRotationRing(canvas, gizmo, GizmoAxis.Yaw, 1, origin2, AxisYCol, AxisYHot, "Y", s);
+        DrawRotationRing(canvas, gizmo, GizmoAxis.Roll, 2, origin2, AxisZCol, AxisZHot, "Z", s);
+
+        float dotR = 4.2f * s;
+        canvas.Renderer.Rect(new UiRect(origin2.X - dotR, origin2.Y - dotR, dotR * 2f, dotR * 2f),
+            canvas.Tokens.PaperLight with { W = 0.85f }, dotR);
+    }
+
+    /// <summary>
+    /// Move mode's handles: the brass yaw ring, the guide lines of a translation drag, the three arrows and the centre handle. Returns whether the
+    /// centre handle is hot.
+    /// </summary>
+    bool DrawMoveHandles(KitCanvas canvas, PlayerInterface player, BuildGizmo gizmo, Vector2 origin2, Vector3 origin3, float worldLen,
+        ReadOnlySpan<AxisSpec> specs, float s)
+    {
+        DrawRotationRing(canvas, gizmo, GizmoAxis.Yaw, 1, origin2, canvas.Tokens.BrassLight, canvas.Tokens.BrassLight, null, s);
+        if (gizmo.Dragging && !BuildGizmo.IsRotationAxis(gizmo.ActiveAxis)) DrawDragGuides(canvas, player, gizmo, origin3, worldLen, specs, s);
+        DrawAxisArrows(canvas, gizmo, specs, s);
+        return DrawCenterHandle(canvas, gizmo, origin2, s);
+    }
+
+    /// <summary>
+    /// Subtle guide lines along the actively dragged axis (or the X and Z axes during a centre-dot plane drag).
+    /// </summary>
+    static void DrawDragGuides(KitCanvas canvas, PlayerInterface player, BuildGizmo gizmo, Vector3 origin3, float worldLen,
+        ReadOnlySpan<AxisSpec> specs, float s)
+    {
+        if (gizmo.ActiveAxis == GizmoAxis.XZ)
         {
-            if (gizmo.ActiveAxis == GizmoAxis.XZ)
-            {
-                DrawProjectedGridLine(canvas, player, origin3 - Vector3.UnitX * (worldLen * 2.2f), origin3 + Vector3.UnitX * (worldLen * 2.2f),
-                    1.3f * s, AxisXHot with { W = 0.40f });
-                DrawProjectedGridLine(canvas, player, origin3 - Vector3.UnitZ * (worldLen * 2.2f), origin3 + Vector3.UnitZ * (worldLen * 2.2f),
-                    1.3f * s, AxisZHot with { W = 0.40f });
-            }
-            else
-            {
-                int activeIdx = gizmo.ActiveAxis switch { GizmoAxis.X => 0, GizmoAxis.Y => 1, _ => 2 };
-                var activeDir = specs[activeIdx].Dir;
-                var guideCol = specs[activeIdx].HotCol with { W = 0.45f };
-                DrawProjectedGridLine(canvas, player, origin3 - activeDir * (worldLen * 2.4f), origin3 + activeDir * (worldLen * 2.4f),
-                    1.4f * s, guideCol);
-            }
+            DrawProjectedGridLine(canvas, player, origin3 - Vector3.UnitX * (worldLen * 2.2f), origin3 + Vector3.UnitX * (worldLen * 2.2f),
+                1.3f * s, AxisXHot with { W = 0.40f });
+            DrawProjectedGridLine(canvas, player, origin3 - Vector3.UnitZ * (worldLen * 2.2f), origin3 + Vector3.UnitZ * (worldLen * 2.2f),
+                1.3f * s, AxisZHot with { W = 0.40f });
+            return;
         }
 
-        // Modern sleek shafts, slender tapered cones, and clean floating axis labels (no thick cartoon borders).
+        int activeIdx = gizmo.ActiveAxis switch { GizmoAxis.X => 0, GizmoAxis.Y => 1, _ => 2 };
+        var activeDir = specs[activeIdx].Dir;
+        var guideCol = specs[activeIdx].HotCol with { W = 0.45f };
+        DrawProjectedGridLine(canvas, player, origin3 - activeDir * (worldLen * 2.4f), origin3 + activeDir * (worldLen * 2.4f), 1.4f * s, guideCol);
+    }
+
+    /// <summary>
+    /// Modern sleek shafts, slender tapered cones, and clean floating axis labels (no thick cartoon borders).
+    /// </summary>
+    void DrawAxisArrows(KitCanvas canvas, BuildGizmo gizmo, ReadOnlySpan<AxisSpec> specs, float s)
+    {
         float headLen = 15f * s;
         float headHalfW = 4.6f * s;
         float lblPx = 11f * s;
@@ -1542,11 +1711,17 @@ internal sealed class MeitouBuildWindow
                 lblPx, shCol);
             canvas.DrawCenteredText(specs[i].Label, lblRect, lblPx, hot ? canvas.Tokens.PaperLight : col);
         }
+    }
 
-        // Modern center white dot handle for X/Z horizontal plane translation.
+    /// <summary>
+    /// Modern centre white dot handle for X/Z horizontal plane translation; returns whether it is hot (dragged or hovered).
+    /// </summary>
+    static bool DrawCenterHandle(KitCanvas canvas, BuildGizmo gizmo, Vector2 origin2, float s)
+    {
         bool centerHot = gizmo.ActiveAxis == GizmoAxis.XZ || (!gizmo.Dragging && gizmo.HoveredAxis == GizmoAxis.XZ);
         float haloR = (centerHot ? 10.5f : 8.5f) * s;
         float dotR = (centerHot ? 6.0f : 4.8f) * s;
+        var shadowOff = new Vector2(1.0f * s, 1.4f * s);
         canvas.Renderer.Rect(new UiRect(origin2.X - haloR, origin2.Y - haloR, haloR * 2f, haloR * 2f),
             UiTokens.Rgba(255, 255, 255, centerHot ? 0.24f : 0.10f), haloR,
             new Vector4(1f, 1f, 1f, centerHot ? 0.90f : 0.45f), (centerHot ? 1.5f : 1.0f) * s);
@@ -1554,97 +1729,134 @@ internal sealed class MeitouBuildWindow
             GizmoShadow, dotR);
         canvas.Renderer.Rect(new UiRect(origin2.X - dotR, origin2.Y - dotR, dotR * 2f, dotR * 2f),
             centerHot ? Vector4.One : canvas.Tokens.PaperLight, dotR);
-
-        // Live drag delta + active modifier readout pill beside gizmo while dragging.
-        if (gizmo.Dragging)
-        {
-            string deltaStr;
-            if (gizmo.ActiveAxis == GizmoAxis.Yaw)
-            {
-                int deg = (int)MathF.Round(gizmo.DragYawRadians * 180f / MathF.PI);
-                deltaStr = string.Format(CultureInfo.InvariantCulture, "{0}{1}°", deg >= 0 ? "+" : "-", Math.Abs(deg));
-            }
-            else if (gizmo.ActiveAxis == GizmoAxis.XZ)
-            {
-                float dx = gizmo.DragDeltaVector.X * 0.1f;
-                float dz = gizmo.DragDeltaVector.Z * 0.1f;
-                deltaStr = $"XZ  {(dx >= 0f ? "+" : "-")}{MathF.Abs(dx).ToString("0.00", CultureInfo.InvariantCulture)} m, "
-                    + $"{(dz >= 0f ? "+" : "-")}{MathF.Abs(dz).ToString("0.00", CultureInfo.InvariantCulture)} m";
-            }
-            else
-            {
-                string axisName = gizmo.ActiveAxis switch { GizmoAxis.X => "X", GizmoAxis.Y => "Y", _ => "Z" };
-                float meters = gizmo.DragDeltaUnits * 0.1f;
-                string sign = meters >= 0f ? "+" : "-";
-                deltaStr = MathF.Abs(meters) < 1f && gizmo.IsGridSnap
-                    ? $"{axisName}  {sign}{(MathF.Abs(meters) * 100f).ToString("0", CultureInfo.InvariantCulture)} cm"
-                    : $"{axisName}  {sign}{MathF.Abs(meters).ToString("0.00", CultureInfo.InvariantCulture)} m";
-            }
-
-            if (gizmo.IsPrecision(player.SlowModifier)) deltaStr += "  |  " + Loc.Tr("Precision");
-            if (gizmo.IsGridSnap) deltaStr += "  |  " + Loc.Tr("Grid Snap");
-            if (gizmo.MoveLimitReached) deltaStr += "  |  " + Loc.Tr("Max range");
-
-            float pPx = 11f * s;
-            float pw = canvas.Renderer.MeasureText(deltaStr, pPx) + 20f * s;
-            float ph = 24f * s;
-            var pillR = new UiRect(origin2.X - pw * 0.5f, origin2.Y - 64f * s, pw, ph);
-            canvas.Plate(pillR, 5f);
-            var pillRim = gizmo.MoveLimitReached ? canvas.Tokens.BadBright with { W = 0.72f } : canvas.Tokens.BrassLight with { W = 0.60f };
-            canvas.Renderer.Rect(pillR, Vector4.Zero, 5f * s, pillRim, 1.1f * s);
-            canvas.DrawCenteredText(deltaStr, pillR, pPx, canvas.Tokens.PaperLight);
-        }
-        else if (centerHot && !pointerOverPlates && string.IsNullOrEmpty(canvas.Input.HoveredTooltip))
-        {
-            DrawCursorHintPill(canvas, Loc.Tr("Drag to move (X/Z)"), canvas.Input.Pointer, viewportW, viewportH, s, highlight: false);
-        }
-        else if (gizmo.HoveredAxis == GizmoAxis.Yaw && !pointerOverPlates && string.IsNullOrEmpty(canvas.Input.HoveredTooltip))
-        {
-            DrawCursorHintPill(canvas, Loc.Tr("Drag to rotate"), canvas.Input.Pointer, viewportW, viewportH, s, highlight: false);
-        }
+        return centerHot;
     }
 
     /// <summary>
-    /// Projects the <see cref="GizmoAxis.Yaw"/> ring of world radius <paramref name="radius"/> round <paramref name="origin3"/> on its horizontal
-    /// plane into <see cref="_gizmoRing"/>; false when any point falls behind the camera.
+    /// The live drag delta and active modifiers in a pill above the gizmo while dragging.
     /// </summary>
-    bool ProjectRing(PlayerInterface player, Vector3 origin3, float radius)
+    void DrawDragReadout(KitCanvas canvas, PlayerInterface player, BuildGizmo gizmo, Vector2 origin2, float s)
+    {
+        string deltaStr = DragDeltaText(gizmo);
+        if (gizmo.IsPrecision(player.SlowModifier)) deltaStr += "  |  " + Loc.Tr("Precision");
+        if (gizmo.IsGridSnap) deltaStr += "  |  " + Loc.Tr("Grid Snap");
+        if (gizmo.MoveLimitReached) deltaStr += "  |  " + Loc.Tr("Max range");
+
+        float pPx = 11f * s;
+        float pw = canvas.Renderer.MeasureText(deltaStr, pPx) + 20f * s;
+        float ph = 24f * s;
+        var pillR = new UiRect(origin2.X - pw * 0.5f, origin2.Y - 64f * s, pw, ph);
+        canvas.Plate(pillR, 5f);
+        var pillRim = gizmo.MoveLimitReached ? canvas.Tokens.BadBright with { W = 0.72f } : canvas.Tokens.BrassLight with { W = 0.60f };
+        canvas.Renderer.Rect(pillR, Vector4.Zero, 5f * s, pillRim, 1.1f * s);
+        canvas.DrawCenteredText(deltaStr, pillR, pPx, canvas.Tokens.PaperLight);
+    }
+
+    /// <summary>
+    /// The current drag's delta: the turn in degrees (with its axis letter in Rotate mode), the plane move or the move along the dragged axis.
+    /// </summary>
+    string DragDeltaText(BuildGizmo gizmo)
+    {
+        if (BuildGizmo.IsRotationAxis(gizmo.ActiveAxis))
+        {
+            int deg = (int)MathF.Round(gizmo.DragAngleRadians * 180f / MathF.PI);
+            string prefix = gizmo.ActiveAxis switch
+            {
+                GizmoAxis.Pitch => "X  ",
+                GizmoAxis.Roll => "Z  ",
+                _ => _gizmoShowingRotate ? "Y  " : "",
+            };
+            return string.Format(CultureInfo.InvariantCulture, "{0}{1}{2}°", prefix, deg >= 0 ? "+" : "-", Math.Abs(deg));
+        }
+
+        if (gizmo.ActiveAxis == GizmoAxis.XZ)
+        {
+            float dx = gizmo.DragDeltaVector.X * 0.1f;
+            float dz = gizmo.DragDeltaVector.Z * 0.1f;
+            return $"XZ  {(dx >= 0f ? "+" : "-")}{MathF.Abs(dx).ToString("0.00", CultureInfo.InvariantCulture)} m, "
+                + $"{(dz >= 0f ? "+" : "-")}{MathF.Abs(dz).ToString("0.00", CultureInfo.InvariantCulture)} m";
+        }
+
+        string axisName = gizmo.ActiveAxis switch { GizmoAxis.X => "X", GizmoAxis.Y => "Y", _ => "Z" };
+        float meters = gizmo.DragDeltaUnits * 0.1f;
+        string sign = meters >= 0f ? "+" : "-";
+        return MathF.Abs(meters) < 1f && gizmo.IsGridSnap
+            ? $"{axisName}  {sign}{(MathF.Abs(meters) * 100f).ToString("0", CultureInfo.InvariantCulture)} cm"
+            : $"{axisName}  {sign}{MathF.Abs(meters).ToString("0.00", CultureInfo.InvariantCulture)} m";
+    }
+
+    /// <summary>
+    /// The cursor hint of the hovered handle: the centre handle's plane move, or a ring's turn.
+    /// </summary>
+    static void DrawHandleHint(KitCanvas canvas, BuildGizmo gizmo, bool centerHot, float viewportW, float viewportH, float s)
+    {
+        string? tip = centerHot ? Loc.Tr("Drag to move (X/Z)")
+            : gizmo.HoveredAxis == GizmoAxis.Pitch ? Loc.Tr("Drag to pitch (X)")
+            : gizmo.HoveredAxis == GizmoAxis.Roll ? Loc.Tr("Drag to roll (Z)")
+            : gizmo.HoveredAxis == GizmoAxis.Yaw ? Loc.Tr("Drag to rotate")
+            : null;
+        if (tip is not null) DrawCursorHintPill(canvas, tip, canvas.Input.Pointer, viewportW, viewportH, s, highlight: false);
+    }
+
+    /// <summary>
+    /// Projects one rotation ring of world radius <paramref name="radius"/> round <paramref name="origin3"/> on the plane spanned by
+    /// <paramref name="basisU"/> and <paramref name="basisV"/> into <paramref name="dst"/>; false when any point falls behind the camera.
+    /// </summary>
+    static bool ProjectRing(PlayerInterface player, Vector3 origin3, float radius, Vector3 basisU, Vector3 basisV, Vector2[] dst)
     {
         for (int k = 0; k < RingSegments; k++)
         {
             float a = k * MathF.Tau / RingSegments;
-            if (player.Project(origin3 + new Vector3(MathF.Sin(a), 0f, MathF.Cos(a)) * radius) is not { } p) return false;
-            _gizmoRing[k] = p;
+            var worldPt = origin3 + (basisU * MathF.Sin(a) + basisV * MathF.Cos(a)) * radius;
+            if (player.Project(worldPt) is not { } p) return false;
+            dst[k] = p;
         }
 
         return true;
     }
 
     /// <summary>
-    /// Draws the brass <see cref="GizmoAxis.Yaw"/> rotation ring (brighter when hovered or dragged, faint while another handle drags), and while
-    /// it drags a spoke from the pivot to the cursor.
+    /// Draws one projected rotation ring (brighter when hovered or dragged, faint while another handle drags), an optional axis letter badge,
+    /// and while it drags a spoke from the pivot to the cursor.
     /// </summary>
-    void DrawRotationRing(KitCanvas canvas, BuildGizmo gizmo, Vector2 origin2, float s)
+    void DrawRotationRing(KitCanvas canvas, BuildGizmo gizmo, GizmoAxis axis, int ringIndex, Vector2 origin2, Vector4 baseCol, Vector4 hotCol,
+        string? label, float s)
     {
-        if (!_gizmoRingVisible) return;
+        if (!_gizmoRingVisible[ringIndex]) return;
 
-        bool hot = gizmo.ActiveAxis == GizmoAxis.Yaw || (!gizmo.Dragging && gizmo.HoveredAxis == GizmoAxis.Yaw);
+        var ring = _gizmoRings[ringIndex];
+        bool hot = gizmo.ActiveAxis == axis || (!gizmo.Dragging && gizmo.HoveredAxis == axis);
         bool dimmed = gizmo.Dragging && !hot;
-        var col = canvas.Tokens.BrassLight with { W = dimmed ? 0.22f : hot ? 0.95f : 0.60f };
+        var col = (hot ? hotCol : baseCol) with { W = dimmed ? 0.20f : hot ? 0.96f : 0.68f };
         var shCol = GizmoShadow with { W = dimmed ? 0.10f : 0.30f };
-        float width = (hot ? 3.4f : 2.2f) * s;
+        float width = (hot ? 3.5f : 2.3f) * s;
         var shadowOff = new Vector2(1.0f * s, 1.4f * s);
 
+        int farthestIdx = 0;
+        float farthestDistSq = -1f;
         for (int k = 0; k < RingSegments; k++)
         {
-            var a = _gizmoRing[k];
-            var b = _gizmoRing[(k + 1) % RingSegments];
+            var a = ring[k];
+            var b = ring[(k + 1) % RingSegments];
             canvas.Renderer.Line(a + shadowOff, b + shadowOff, width, shCol);
             canvas.Renderer.Line(a, b, width, col);
+            float dSq = Vector2.DistanceSquared(a, origin2);
+            if (dSq > farthestDistSq) (farthestDistSq, farthestIdx) = (dSq, k);
         }
 
-        if (gizmo.ActiveAxis == GizmoAxis.Yaw)
-            canvas.Renderer.Line(origin2, canvas.Input.Pointer, 1.6f * s, canvas.Tokens.BrassLight with { W = 0.60f });
+        if (label is not null && farthestDistSq > 64f)
+        {
+            var pt = ring[farthestIdx];
+            var dir = Vector2.Normalize(pt - origin2);
+            var lblCenter = pt + dir * (11f * s);
+            float lblPx = 10.5f * s;
+            var lblRect = new UiRect(lblCenter.X - 9f * s, lblCenter.Y - 8f * s, 18f * s, 16f * s);
+            canvas.DrawCenteredText(label, new UiRect(lblRect.X + 1f * s, lblRect.Y + 1f * s, lblRect.Width, lblRect.Height), lblPx, shCol);
+            canvas.DrawCenteredText(label, lblRect, lblPx, hot ? canvas.Tokens.PaperLight : col);
+        }
+
+        if (gizmo.ActiveAxis == axis)
+            canvas.Renderer.Line(origin2, canvas.Input.Pointer, 1.6f * s, hotCol with { W = 0.65f });
     }
 
     /// <summary>
@@ -1710,12 +1922,14 @@ internal sealed class MeitouBuildWindow
     }
 
     /// <summary>
-    /// Returns the projected gizmo handle closest to <paramref name="mouse"/> (checking the center white XZ handle first, then the 3 axis arrows),
-    /// or <see cref="GizmoAxis.None"/>.
+    /// Returns the projected gizmo handle closest to <paramref name="mouse"/> (Move mode: center white XZ handle, 3 axis arrows, then Yaw ring;
+    /// Rotate mode: closest of the Pitch, Yaw and Roll rings), or <see cref="GizmoAxis.None"/>.
     /// </summary>
     GizmoAxis HitTestGizmo(Vector2 mouse)
     {
         if (!_gizmoVisible) return GizmoAxis.None;
+        if (_gizmoShowingRotate) return HitTestRings(mouse);
+
         if (Vector2.Distance(mouse, _gizmoOrigin) <= _gizmoCenterHitRadius) return GizmoAxis.XZ;
 
         GizmoAxis best = GizmoAxis.None;
@@ -1730,12 +1944,38 @@ internal sealed class MeitouBuildWindow
             }
         }
 
-        if (best != GizmoAxis.None || !_gizmoRingVisible) return best;
+        if (best != GizmoAxis.None || !_gizmoRingVisible[1]) return best;
+        return RingDistance(mouse, 1) < _gizmoHitRadius ? GizmoAxis.Yaw : GizmoAxis.None;
+    }
 
-        for (int k = 0; k < RingSegments; k++)
-            if (DistanceToSegment(mouse, _gizmoRing[k], _gizmoRing[(k + 1) % RingSegments]) < _gizmoHitRadius) return GizmoAxis.Yaw;
+    /// <summary>
+    /// Rotate mode's hit test: the pitch, yaw or roll ring nearest <paramref name="mouse"/> within the hit radius, or <see cref="GizmoAxis.None"/>.
+    /// </summary>
+    GizmoAxis HitTestRings(Vector2 mouse)
+    {
+        ReadOnlySpan<GizmoAxis> ringAxes = [GizmoAxis.Pitch, GizmoAxis.Yaw, GizmoAxis.Roll];
+        GizmoAxis best = GizmoAxis.None;
+        float bestDist = _gizmoHitRadius;
+        for (int r = 0; r < 3; r++)
+        {
+            if (!_gizmoRingVisible[r]) continue;
 
-        return GizmoAxis.None;
+            float d = RingDistance(mouse, r);
+            if (d < bestDist) (bestDist, best) = (d, ringAxes[r]);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The screen distance from <paramref name="mouse"/> to the projected ring <see cref="_gizmoRings"/>[<paramref name="ringIndex"/>].
+    /// </summary>
+    float RingDistance(Vector2 mouse, int ringIndex)
+    {
+        var ring = _gizmoRings[ringIndex];
+        float nearest = float.MaxValue;
+        for (int k = 0; k < RingSegments; k++) nearest = MathF.Min(nearest, DistanceToSegment(mouse, ring[k], ring[(k + 1) % RingSegments]));
+        return nearest;
     }
 
     #endregion

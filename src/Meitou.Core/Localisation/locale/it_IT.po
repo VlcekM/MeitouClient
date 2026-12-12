@@ -8303,3 +8303,18 @@ msgstr "Il multigiocatore è sperimentale"
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "Il multigiocatore è in fase di sviluppo e avrà molti problemi.\n\nAspettati desincronizzazioni, crash, funzioni mancanti e progressi persi. Fai un backup di ogni salvataggio prima di ospitarlo."
+
+msgid "Click a placed building to move or rotate"
+msgstr "Fai clic su un edificio posizionato per spostarlo o ruotarlo"
+
+msgid "Rotate"
+msgstr "Ruota"
+
+msgid "Delete placed building"
+msgstr "Elimina edificio posizionato"
+
+msgid "Drag to pitch (X)"
+msgstr "Trascina per inclinare (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "Trascina per ruotare lateralmente (Z)"

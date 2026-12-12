@@ -84,6 +84,12 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   Why a placed building vanished before: the save's zone file is made from the level data but nothing read it back as level data, and the loaded world dropped the edits (**Verified** by code); the mod's files are read only while the
   launcher has `Meitou Level Editor` active (Meitou never edits `mods.cfg`), so SAVE MOD alone does not bring the building back on a plain reload. **Observed** in play: not yet.
 - Level data is shared with worker threads: an edit is merged on the main thread while zones may be read elsewhere (editor only).
+- **Moving and rotating with the build gizmo** (Meitou UI's `BuildGizmo` in the editor's BUILDINGS tool): the Actions plate splits the gizmo control
+  into `Move` (X/Y/Z arrows, XZ centre dot, horizontal yaw ring) and `Rotate` (Pitch X, Yaw Y and Roll Z rings). A placed player building (houses,
+  towers, walls, gates, half-built sites, furniture) or a session-placed level building is selected with a click, dragged with the handles or nudged
+  with `+`/`-` (height), `<`/`>` (yaw) and `[`/`]` (pitch), and undone / redone with Ctrl+Z / Ctrl+Y. A player building carries its parented
+  furniture and turrets and updates its room, doors, fixtures and turret mounts (`ConstructionSystem.RelocateSite`); a level building moves through the
+  Transform window's path ([Moving](#moving)).
 - Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: the other top-bar tools, undo after CONFIRM,
   floors, the mod choice, confirming the save, residents for a building placed in a running town (see Simulation side).
 

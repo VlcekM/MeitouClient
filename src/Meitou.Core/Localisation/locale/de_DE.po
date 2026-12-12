@@ -8303,3 +8303,18 @@ msgstr "Mehrspieler ist experimentell"
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "Der Mehrspielermodus befindet sich derzeit in Entwicklung und wird viele Probleme haben.\n\nRechne mit Desyncs, Abstürzen, fehlenden Funktionen und verlorenem Fortschritt. Sichere jeden Spielstand, bevor du ihn hostest."
+
+msgid "Click a placed building to move or rotate"
+msgstr "Platziertes Gebäude zum Verschieben oder Drehen anklicken"
+
+msgid "Rotate"
+msgstr "Drehen"
+
+msgid "Delete placed building"
+msgstr "Platziertes Gebäude löschen"
+
+msgid "Drag to pitch (X)"
+msgstr "Ziehen zum Neigen (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "Ziehen zum Rollen (Z)"

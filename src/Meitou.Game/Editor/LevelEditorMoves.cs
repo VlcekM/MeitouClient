@@ -136,7 +136,10 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
     /// </summary>
     internal string? Move(string key, Vector3 world, Quaternion rotation)
     {
+        if (!Finite(world) || !Finite(rotation) || rotation.LengthSquared() < 1e-6f) return null;
         if (host.Scene.Objects is not { } objects || Find(objects, key) is not { } before) return null;
+
+        rotation = Quaternion.Normalize(rotation);
 
         var zone = WorldLayout.ZoneOf(world.X, world.Z);
         if (zone != before.Zone) return MoveAcrossZones(objects, before, world, rotation);
@@ -151,6 +154,16 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
         else MoveLevel(objects, before, now);
         return key;
     }
+
+    /// <summary>
+    /// Whether every component of <paramref name="v"/> is finite (a gizmo drag off the terrain gives none).
+    /// </summary>
+    static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
+    /// <summary>
+    /// Whether every component of <paramref name="q"/> is finite.
+    /// </summary>
+    static bool Finite(Quaternion q) => float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W);
 
     /// <summary>
     /// The height a building's stored height counts from at <paramref name="world"/>: the ground there when it stood on the ground, else the same
@@ -287,7 +300,8 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
 
         ApplyLevel(objects, target);
         NavChanged(now, target);
-        Relocated(objects, target);        return key;
+        Relocated(objects, target);
+        return key;
     }
 
     #endregion
