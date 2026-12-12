@@ -259,13 +259,10 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// What the host's world session takes from the host once it is made: the ragdolls' cut rooms, the world switches, the action log, the ground of
-    /// terrain patches, the fast speeds and the near reach.
+    /// Applies the world switches, action log, terrain patch ground and fast speeds before the shared session setup.
     /// </summary>
     internal void ConfigureWorldSession()
     {
-        if (host.RagdollGeometry is not null) host.RagdollGeometry.InsideCutInterior = p => host.LocalSession.World.Sight.InsideCutRoom(p);
-
         WorldSwitch.ApplyAll(host.Config, host.LocalSession.World);
         host.LocalSession.World.ActionLog = host.ActionLogs.Log;
         FollowTerrainGround();
@@ -291,11 +288,13 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
     }
 
     /// <summary>
-    /// What any session of the host takes from it: the far cadence's near reach (every drawn character steps every tick, docs/simulation.md "Far
-    /// cadence"; the renderer is made later, and its draw distance can change).
+    /// Rebinds the shared ragdoll geometry to the current session's cut rooms and sets the far cadence's near reach.
+    /// Every drawn character steps every tick (docs/simulation.md "Far cadence"). The renderer is made later and its draw distance can change.
     /// </summary>
     internal void ConfigureSession()
     {
+        if (host.RagdollGeometry is { } geometry) geometry.InsideCutInterior = host.Session.InsideCutRoom;
+
         float? rendererlessRange = host.Gpu is null ? GameplaySettings.NpcRange(host.Install) : null;
         host.Session.NearReach = () => NearReach(rendererlessRange);
     }
