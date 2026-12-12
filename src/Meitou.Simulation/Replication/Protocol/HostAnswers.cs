@@ -55,6 +55,15 @@ public sealed record HostBan(string PlayerId, string Name, string Reason, string
 public sealed record HostSave(string Name, long SavedUtcTicks);
 
 /// <summary>
+/// One other clan on the host's world map (<see cref="QueryKind.HostMap"/>).
+/// </summary>
+/// <param name="FactionIndex">The faction, a position in the world's faction list.</param>
+/// <param name="Players">The names of the seats that play it, comma separated.</param>
+/// <param name="Faction">The faction's name.</param>
+/// <param name="Characters">Where its living characters stand (world X and Z).</param>
+public sealed record HostMapClan(int FactionIndex, string Players, string Faction, IReadOnlyList<System.Numerics.Vector2> Characters);
+
+/// <summary>
 /// How the answers of the host-only queries are written and read (docs/replication.md "Host and join").
 /// </summary>
 public static class HostAnswers
@@ -176,5 +185,45 @@ public static class HostAnswers
         }
 
         return bans;
+    }
+
+    /// <summary>
+    /// Writes the host's map of the other clans.
+    /// </summary>
+    public static void WriteMap(WireWriter writer, IReadOnlyList<HostMapClan> clans)
+    {
+        int count = Math.Min(clans.Count, MaxEntries);
+        writer.WriteVarUInt((ulong)count);
+        for (int i = 0; i < count; i++)
+        {
+            var clan = clans[i];
+            writer.WriteVarUInt((ulong)clan.FactionIndex);
+            writer.WriteString(clan.Players);
+            writer.WriteString(clan.Faction);
+            writer.WriteVarUInt((ulong)clan.Characters.Count);
+            foreach (var at in clan.Characters) writer.WriteVector2(at);
+        }
+    }
+
+    /// <summary>
+    /// Reads the host's map of the other clans.
+    /// </summary>
+    public static List<HostMapClan> ReadMap(WireReader reader)
+    {
+        int count = reader.ReadCount(32);
+        var clans = new List<HostMapClan>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int faction = (int)reader.ReadVarUInt();
+            string players = reader.ReadString() ?? "";
+            string factionName = reader.ReadString() ?? "";
+            int characters = reader.ReadCount(64);
+            var positions = new System.Numerics.Vector2[characters];
+            for (int k = 0; k < characters; k++) positions[k] = reader.ReadVector2();
+
+            clans.Add(new HostMapClan(faction, players, factionName, positions));
+        }
+
+        return clans;
     }
 }

@@ -402,6 +402,11 @@ public sealed class ReplicaConnection : IDisposable
     public HostReply? LastHostReply { get; private set; }
 
     /// <summary>
+    /// <summary>
+    /// The host's last map of the other clans (null before one came; only the host's connection is answered).
+    /// </summary>
+    public IReadOnlyList<HostMapClan>? HostMap { get; private set; }
+
     /// The host replies so far, which numbers each (<see cref="HostReply.Serial"/>).
     /// </summary>
     int _hostReplies;
@@ -428,6 +433,11 @@ public sealed class ReplicaConnection : IDisposable
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
 
     /// <summary>
+    /// Asks where the other clans' characters stand; the answer lands in <see cref="HostMap"/>.
+    /// </summary>
+    public void AskHostMap() => _link.SendQuery(QueryKind.HostMap);
+
+    /// <summary>
     /// An answer arrived (receive thread).
     /// </summary>
     void OnReply(uint id, QueryKind kind, WireReader answer)
@@ -442,6 +452,7 @@ public sealed class ReplicaConnection : IDisposable
     /// A host request was answered (receive thread).
     /// </summary>
     void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
+        else if (kind == QueryKind.HostMap) HostMap = HostAnswers.ReadMap(answer);
 
     /// <summary>
     /// How the last admin login ended (null before one was answered).

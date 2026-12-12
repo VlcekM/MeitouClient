@@ -453,6 +453,7 @@ sealed class WorldMap(PlayerInterface player)
         if (level > 0)
         {
             AddSquadMarkers(ref frame, snapshot.MapSquads);
+            AddOtherClanMarkers(ref frame);
             AddCharacterMarkers(ref frame);
         }
 
@@ -582,10 +583,12 @@ sealed class WorldMap(PlayerInterface player)
         AddPlaces(ref frame, snapshot);
         AddModMarkers(ref frame, snapshot);
 
-        // The tracked squads and, over them, the player's characters; all hidden at the least zoom level.
+        // The tracked squads, the other clans' characters on the host's map and, over them, the player's characters; all hidden at the least
+        // zoom level.
         if (level > 0)
         {
             AddSquadMarkers(ref frame, snapshot.MapSquads);
+            AddOtherClanMarkers(ref frame);
             AddCharacterMarkers(ref frame);
         }
 
@@ -774,13 +777,7 @@ sealed class WorldMap(PlayerInterface player)
         var size = GroupSize(group) * frame.Ui * factor;
         var centre = MapScreen(ref frame, position);
         var box = new UiRect(centre.X - size.X / 2, centre.Y - size.Y / 2, size.X, size.Y);
-        var colour = !explored ? NeutralColour : (faction?.Standing ?? MapStanding.Neutral) switch
-        {
-            MapStanding.Player => PlayerColour,
-            MapStanding.Ally => AllyColour,
-            MapStanding.Enemy => EnemyColour,
-            _ => NeutralColour,
-        };
+        var colour = explored ? StandingColour(faction?.Standing) : NeutralColour;
         string shownName = explored || unexploredName.Length == 0 ? townName : unexploredName;
         if (!Shown(UiMapMarkerKind.Place, name, position, group, ref colour)) return;
 
@@ -799,13 +796,25 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
-    /// An explored place's tooltip rows: its name, Faction and Relations ("-" when unknown).
+    /// An explored place's tooltip rows: its name, Faction and Relations ("-" when unknown); <paramref name="factionName"/> names the faction in
+    /// place of its record's.
     /// </summary>
-    static string PlaceTooltip(string shownName, MapFaction? faction)
+    static string PlaceTooltip(string shownName, MapFaction? faction, string? factionName = null)
     {
         string relation = faction is { } f ? MathF.Round(f.Relation).ToString(CultureInfo.InvariantCulture) : "-";
-        return $"{shownName}\nFaction:\t{faction?.Name ?? "-"}\nRelations:\t{relation}";
+        return $"{shownName}\nFaction:\t{factionName ?? faction?.Name ?? "-"}\nRelations:\t{relation}";
     }
+
+    /// <summary>
+    /// A map marker's colour for the player's standing to its faction (neutral when unknown).
+    /// </summary>
+    static Vector4 StandingColour(MapStanding? standing) => standing switch
+    {
+        MapStanding.Player => PlayerColour,
+        MapStanding.Ally => AllyColour,
+        MapStanding.Enemy => EnemyColour,
+        _ => NeutralColour,
+    };
 
     /// <summary>
     /// The code mods' markers (<see cref="UiRegistration.AddMapMarkers"/>), from the zoom level each asks, centred on its point, sized by its group's
@@ -860,6 +869,32 @@ sealed class WorldMap(PlayerInterface player)
     }
 
     /// <summary>
+    /// On the host's map, the other clans' characters (<see cref="Multiplayer.HostPlayerMap"/>), coloured by the player's standing to the clan,
+    /// each with the clan's players, faction and relation as its tooltip.
+    /// </summary>
+    void AddOtherClanMarkers(ref MapFrame frame)
+    {
+        var size = GroupSize("Character") * frame.Ui;
+
+        foreach (var clan in player.HostPlayerMap.Clans())
+        {
+            var faction = MapFactionOf?.Invoke(MapFactionId?.Invoke(clan.FactionIndex));
+            string tooltip = PlaceTooltip(clan.Players, faction, clan.Faction);
+            var tint = StandingColour(faction?.Standing);
+            for (int i = 0; i < clan.Characters.Count; i++)
+            {
+                string name = "map-clan-" + clan.FactionIndex + "-" + i;
+                var point = new Vector3(clan.Characters[i].X, 0, clan.Characters[i].Y);
+                var colour = tint;
+                if (!Shown(UiMapMarkerKind.OtherClan, name, point, "Character", ref colour)) continue;
+
+                var at = MapScreen(ref frame, point);
+                AddMarker(ref frame, name, "Character", new(at.X - size.X / 2, at.Y - size.Y / 2, size.X, size.Y), colour, tooltip: tooltip);
+            }
+        }
+    }
+
+    /// <summary>
     /// The other factions' squads the map tracks (campaign platoons, squads hired by the player), one marker each at its leader, coloured by
     /// its standing: a hired one an ally, else its faction's.
     /// </summary>
@@ -870,10 +905,7 @@ sealed class WorldMap(PlayerInterface player)
         foreach (var squad in squads)
         {
             var standing = MapFactionOf?.Invoke(MapFactionId?.Invoke(squad.Faction))?.Standing ?? MapStanding.Neutral;
-            var colour = standing == MapStanding.Player ? PlayerColour
-                : squad.Ally || standing == MapStanding.Ally ? AllyColour
-                : standing == MapStanding.Enemy ? EnemyColour
-                : NeutralColour;
+            var colour = squad.Ally && standing != MapStanding.Player ? AllyColour : StandingColour(standing);
             string name = "map-squad-" + squad.Key;
             var point = new Vector3(squad.Position.X, 0, squad.Position.Y);
             if (!Shown(UiMapMarkerKind.Squad, name, point, "Character", ref colour)) continue;

@@ -254,6 +254,12 @@ public enum QueryKind : byte
     /// The server's bans in force (no fields; see <see cref="HostAnswers.WriteBans"/>); answered to the host's and the admins' connections.
     /// </summary>
     HostBans = 34,
+
+    /// <summary>
+    /// Where the other clans' characters stand, for the host's world map (no fields; see <see cref="HostAnswers.WriteMap"/>); answered to the host's
+    /// connection only. A server that does not know it leaves it unanswered.
+    /// </summary>
+    HostMap = 35,
 }
 
 /// <summary>

@@ -1280,7 +1280,8 @@ decompile unless marked; Meitou's adapter is `WorldMap`. Zoomed out, the origina
   when its platoon does. Colour (`14048f320`): a platoon registered with signal 15 or 33 is Ally, then the ally / enemy tests against the
   player, then the faction's relation. **Verified** by reading the decompile. Meitou (`MapSquads`, `WorldSnapshot.MapSquads`): every platoon
   with a campaign, at its leader or its stand-in's place, in its faction's colour, and every squad under a contract whose mission target is a
-  player character, as Ally. Downed or dead get nothing special (**Observed**).
+  player character, as Ally. Downed or dead get nothing special (**Observed**). On a server the host's map also shows the other clans' characters
+  (**Engine**, [replication](../replication.md#host-and-join) "Host's map").
 - **Movement marker:** only after a map right click: at the order point, bottom-centre anchored, colour Movement, for 3 s of real time; opening the map
   hides it.
 - **Towns** (`140491700`, `14048e230`): every placed TOWN except type 8 (NestMarker) and 10, only when its state is `discovered`. Group by type: Outpost

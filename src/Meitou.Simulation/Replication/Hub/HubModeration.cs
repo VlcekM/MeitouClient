@@ -281,9 +281,9 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// The name of <paramref name="faction"/> the players' list shows: its players' name for it, else its record's from the last publish.
+    /// The name of <paramref name="faction"/> the players' list and the host's map show: its players' name for it, else its record's from the last publish.
     /// </summary>
-    static string FactionName(World world, PlayerFaction faction)
+    internal static string FactionName(World world, PlayerFaction faction)
     {
         var directory = world.Snapshot.FactionDirectory;
         return faction.FactionName ?? (faction.Index >= 0 && faction.Index < directory.Count ? directory[faction.Index].Name : "");
