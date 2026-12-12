@@ -1655,6 +1655,11 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   leaves a widget out, so a layout holding a pool of rows, frames or labels shows the ones placed. `bind.TextSize(text, font, textScale)`
   measures a line in a font resource (default the standard text's), in layout pixels. `bind.Line(new UiWindowLine(from, to, colour) { Width,
   Anchor })` draws a straight line over the layout's widgets and under the item slots, from the window's or `Anchor`'s corner.
+  A `TabControl` (skin `Kenshi_TabControl`) with `TabItem` pages works as in the game's windows: a click on a tab opens its page, a hidden page
+  has no tab, and a tab's caption is the page's `Caption` or the bound text `<control>@tab<i>`, cropped where it does not fit (shortened with
+  "..." with the control's property `Ellipsize` `true`). `bind.Tab(control)` is the open tab's index
+  among those shown and `bind.SelectTab(control, index)` opens one; every tab control opens on its first tab with the window. Lines and item
+  slots are not widgets of a page: a binding declares them for the open tab only.
   **Observed** (2026-12-07, macOS Metal, a scratch mod): placed and hidden pooled widgets and lines following a dragged window.
 - <a id="item-slots"></a>**Item slots:** in a window's `bind`, `bind.ItemSlot(new UiItemSlot(key, section, x, y) { Anchor, Cell, Tint, Frame,
   FrameWidth })` shows a [container section](#container-sections) as a slot, declared again at each binding (any number, changing with what

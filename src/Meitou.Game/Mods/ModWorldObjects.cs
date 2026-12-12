@@ -137,6 +137,16 @@ public sealed record UiWindowBind(UiBindings Bindings, Vector2 ScreenSize, float
     internal Func<string, string, float, Vector2>? Measure { get; init; }
 
     /// <summary>
+    /// Reads the selected tab of a tab control of the window, by the control's name (null: the window has none).
+    /// </summary>
+    internal Func<string, int>? SelectedTab { get; init; }
+
+    /// <summary>
+    /// Selects a tab of a tab control of the window, by the control's name and the tab's index (null: the window has none).
+    /// </summary>
+    internal Action<string, int>? Select { get; init; }
+
+    /// <summary>
     /// The font of the interface's standard text, what <see cref="TextSize"/> measures by default.
     /// </summary>
     public const string StandardFont = "Kenshi_StandardFont_Medium";
@@ -170,6 +180,27 @@ public sealed record UiWindowBind(UiBindings Bindings, Vector2 ScreenSize, float
     /// </summary>
     public Vector2 TextSize(string text, string font = StandardFont, float textScale = 1) =>
         Measure is { } measure && UiScale > 0 ? measure(font, text ?? "", textScale) / UiScale : Vector2.Zero;
+
+    /// <summary>
+    /// The tab the player has open in the layout's TabControl <paramref name="tabControl"/> (docs/modding.md "Mod windows"): its index among
+    /// the tabs shown (a hidden TabItem has none), 0 at the window's opening. What is not a widget (lines, item slots) the binding declares
+    /// for the open tab only.
+    /// </summary>
+    public int Tab(string tabControl)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(tabControl);
+        return SelectedTab?.Invoke(tabControl) ?? 0;
+    }
+
+    /// <summary>
+    /// Opens tab <paramref name="index"/> (among the tabs shown, from 0) of the layout's TabControl <paramref name="tabControl"/> from this drawing on,
+    /// as a click on its button does.
+    /// </summary>
+    public void SelectTab(string tabControl, int index)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(tabControl);
+        Select?.Invoke(tabControl, index);
+    }
 
     /// <summary>
     /// Draws a straight line in the window at this drawing, over the layout's widgets and under the item slots (a leader from a place on a
