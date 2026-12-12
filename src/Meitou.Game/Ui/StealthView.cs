@@ -162,7 +162,7 @@ sealed class StealthView(PlayerInterface player)
         int n = 0;
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
-            if (!c.IsPlayer || c.Name.Length == 0 || c.Body is { Dead: true }) continue;
+            if (!c.IsPlayer || c.Name.Length == 0 || c.Body is { Dead: true } || HiddenBySneak(c)) continue;
 
             bool own = player.IsViewers(c);
             if (!own && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || !IsDrawn(c.Id))) continue;
@@ -190,9 +190,9 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     void AddTag(List<UiControl> controls, CharacterSnapshot c, CharacterSnapshot anchor, Vector2 head, bool own, int n)
     {
-        float layoutWidth = player.Width * NameTagWidth, height = player.Height * 0.0296296f, scale = player.UiScale;
+        float layoutWidth = player.Width * NameTagWidth, height = TagHeight, scale = player.UiScale;
         float icons = layoutWidth * (StealthIconShare + LightIconShare);
-        bool carried = !c.CarriedBy.IsNone;
+        bool carried = !c.CarriedBy.IsNone && !HiddenBySneak(anchor);
         string name = player.ShownName(c, ShownPlace.Label), caption = c.Selected ? $"[{name}]" : name;
         float width = player.ShowNames ? PanelWidth(caption, layoutWidth, icons) : layoutWidth;
         float x = head.X - width / 2;
@@ -215,6 +215,28 @@ sealed class StealthView(PlayerInterface player)
             var lightBox = new UiRect(lightX, y, layoutWidth * LightIconShare, height);
             AddSneakIcons(controls, c, state, n, stealthBox, lightBox);
         }
+    }
+
+    /// <summary>
+    /// One row of a character's overhead name panel.
+    /// </summary>
+    float TagHeight => player.Height * 0.0296296f;
+
+    /// <summary>
+    /// StealthMasks omits unseen enemies and strips the meter for the clan that spotted them. The Sneak order stays set in both cases.
+    /// An ally's visible meter describes detection by others and cannot reveal the ally's tag.
+    /// </summary>
+    bool HiddenBySneak(CharacterSnapshot c) =>
+        c.Stealth is not null && !player.IsViewers(c);
+
+    /// <summary>
+    /// Space above a speaking character occupied by its name and any faction or selection subtitle.
+    /// </summary>
+    internal float TagClearance(CharacterSnapshot c)
+    {
+        if (!player.UiVisible || !player.ShowNames || c.Name.Length == 0 || HiddenBySneak(c)) return 0;
+
+        return TagHeight * (TagSubtitle(c) is null ? 1 : 2);
     }
 
     /// <summary>
@@ -424,7 +446,7 @@ sealed class StealthView(PlayerInterface player)
     /// <summary>
     /// Whether another character's bar may show: it is not hidden indoors or above the viewed floor, and is drawn (within the NPC view range).
     /// </summary>
-    bool IsDrawn(CharacterId id)
+    internal bool IsDrawn(CharacterId id)
     {
         if (HiddenInWorld?.Invoke(id) == true) return false;
 

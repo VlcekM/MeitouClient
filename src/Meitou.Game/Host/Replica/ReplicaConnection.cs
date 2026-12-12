@@ -48,7 +48,13 @@ public sealed record AdminReply(AdminAnswer Answer, int Serial);
 /// </summary>
 /// <param name="Line">The line (null for a refusal).</param>
 /// <param name="Refusal">Why a message was refused (meaningful when <paramref name="Line"/> is null).</param>
-public readonly record struct ChatArrival(ChatLine? Line, ChatRefusal Refusal);
+public readonly record struct ChatArrival(ChatLine? Line, ChatRefusal Refusal)
+{
+    /// <summary>
+    /// The world the line arrived in. A message queued across a load belongs in chat history only.
+    /// </summary>
+    internal long Epoch { get; init; }
+}
 
 /// <summary>
 /// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
@@ -148,7 +154,7 @@ public sealed class ReplicaConnection : IDisposable
         _link.ReplyReceived += OnReply;
         _link.HostAnswered += OnHostAnswered;
         _link.AdminAnswered += OnAdminAnswered;
-        _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default));
+        _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default) { Epoch = Latest?.Epoch ?? 0 });
         _link.ChatRefused += refusal => _chat.Enqueue(new ChatArrival(null, refusal));
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
@@ -397,16 +403,16 @@ public sealed class ReplicaConnection : IDisposable
     public IReadOnlyList<HostSave>? HostSaves { get; private set; }
 
     /// <summary>
+    /// The host's last map of the other clans (null before one came; only the host's connection is answered).
+    /// </summary>
+    public IReadOnlyList<HostMapClan>? HostMap { get; private set; }
+
+    /// <summary>
     /// How the last host request ended (null before one was answered).
     /// </summary>
     public HostReply? LastHostReply { get; private set; }
 
     /// <summary>
-    /// <summary>
-    /// The host's last map of the other clans (null before one came; only the host's connection is answered).
-    /// </summary>
-    public IReadOnlyList<HostMapClan>? HostMap { get; private set; }
-
     /// The host replies so far, which numbers each (<see cref="HostReply.Serial"/>).
     /// </summary>
     int _hostReplies;
@@ -427,15 +433,15 @@ public sealed class ReplicaConnection : IDisposable
     public void AskHostSaves() => _link.SendQuery(QueryKind.HostSaves);
 
     /// <summary>
+    /// Asks where the other clans' characters stand; the answer lands in <see cref="HostMap"/>.
+    /// </summary>
+    public void AskHostMap() => _link.SendQuery(QueryKind.HostMap);
+
+    /// <summary>
     /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>);
     /// the answer lands in <see cref="LastHostReply"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
-
-    /// <summary>
-    /// Asks where the other clans' characters stand; the answer lands in <see cref="HostMap"/>.
-    /// </summary>
-    public void AskHostMap() => _link.SendQuery(QueryKind.HostMap);
 
     /// <summary>
     /// An answer arrived (receive thread).
@@ -446,13 +452,13 @@ public sealed class ReplicaConnection : IDisposable
         else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
         else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
         else if (kind == QueryKind.HostBans) HostBans = HostAnswers.ReadBans(answer);
+        else if (kind == QueryKind.HostMap) HostMap = HostAnswers.ReadMap(answer);
     }
 
     /// <summary>
     /// A host request was answered (receive thread).
     /// </summary>
     void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
-        else if (kind == QueryKind.HostMap) HostMap = HostAnswers.ReadMap(answer);
 
     /// <summary>
     /// How the last admin login ended (null before one was answered).

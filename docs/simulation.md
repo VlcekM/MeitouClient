@@ -1156,8 +1156,9 @@ server's): it stays with that player, and the seat's faction is told so (in coop
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's faction window (`ClanSection`, shown while the
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Meitou UI's
 Faction tab draws the same lines in `OverviewClanSection`. **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
-character of another clan shows its name and faction within 1,000 horizontal units of a living member of the viewer's faction. The camera alone
-cannot reveal a tag. Other clans' task bars appear only while drawn.
+character of another clan shows its name and faction within 1,000 horizontal units of a living member of the viewer's faction.
+Sneak hides both labels until the viewer's clan spots the character ([stealth masking](replication.md#zone-chunks-and-overlays)).
+The camera alone cannot reveal a tag. Other clans' task bars appear only while drawn.
 Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.AddSelectors`;
 **Engine**); the tag is lifted by that line, and a carried character's also by its carrier's.
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans

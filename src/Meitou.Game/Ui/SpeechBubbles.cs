@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Multiplayer;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Simulation.Dialogue;
 
@@ -41,29 +42,62 @@ sealed class SpeechBubbles(PlayerInterface player)
     /// </summary>
     internal void AddSpeech(List<UiControl> controls)
     {
-        if (Hidden) return;
-        var speech = player.Session.CurrentSnapshot.Speech;
-        if (speech.Count == 0 || !player.CanMeasureUiText) return;
+        if (Hidden || !player.CanMeasureUiText) return;
 
-        float scale = player.UiScale;
-        var shown = new List<(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel)>();
+        var speech = player.Session.CurrentSnapshot.Speech;
+        var local = player.Chat.Log.Speech;
+        if (speech.Count == 0 && local.Count == 0) return;
+
+        var shown = new List<PlacedSpeech>();
         foreach (var bubble in speech)
         {
-            if (player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == bubble.Speaker) is not { } who) continue;
-
-            var head = player.StealthView.TagAnchor(who, player.Where(who));
-            float distance = Vector3.Distance(player.Eye, head) * (bubble.Large ? 0.5f : bubble.Interrupting ? 0.75f : 1);
-            float alpha = Math.Clamp((2500 - distance) / 1500f, 0, 1);
-            if (alpha <= 0 || player.Project(head) is not { } at) continue;
-
-            var text = SpeechText(bubble);
-            float w = (text.Width + 4) / 0.855556f, h = MathF.Max(text.Height / 0.75f, player.Height * 0.0222222f);
-            var panel = new UiRect(at.X - w / 2, at.Y - 4 * scale - h, w, h);
-            shown.Add((bubble, text, alpha, bubble.Interrupting ? OnScreen(panel) : panel));
+            if (Place(bubble) is { } placed) shown.Add(placed);
         }
+
+        foreach (var (bubble, entry) in local)
+        {
+            if (Place(bubble, entry) is { } placed) shown.Add(placed);
+        }
+
+        if (shown.Count == 0) return;
 
         var panels = SeparateBubbles([.. shown.Select(b => b.Panel)]);
         for (int n = 0; n < shown.Count; n++) AddBubble(controls, n, shown[n].Bubble, shown[n].Text, shown[n].Alpha, panels[n]);
+    }
+
+    /// <summary>
+    /// A visible dialogue or Local chat line before overlapping panels are separated.
+    /// </summary>
+    readonly record struct PlacedSpeech(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel);
+
+    /// <summary>
+    /// Project a line at the speaker's head. Local chat also respects character visibility, name tags and the chat clock.
+    /// </summary>
+    PlacedSpeech? Place(SpeechBubble bubble, ChatEntry? entry = null)
+    {
+        var who = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == bubble.Speaker);
+        if (who is null) return null;
+        if (entry is not null)
+        {
+            if (player.TitleOpen || player.CharacterEditor.EditorOpen) return null;
+            if (who.Body is { Dead: true } || !player.StealthView.IsDrawn(who.Id)) return null;
+        }
+
+        var anchor = entry is null ? who : player.Carrier(who);
+        var head = player.StealthView.TagAnchor(anchor, player.Where(anchor));
+        float distance = Vector3.Distance(player.Eye, head) * (bubble.Large ? 0.5f : bubble.Interrupting ? 0.75f : 1);
+        float alpha = Math.Clamp((2500 - distance) / 1500f, 0, 1);
+        if (entry is not null) alpha *= ChatLog.AlphaOf(entry);
+        if (alpha <= 0 || player.Project(head) is not { } at) return null;
+
+        var text = SpeechText(bubble);
+        float w = (text.Width + 4) / 0.855556f, h = MathF.Max(text.Height / 0.75f, player.Height * 0.0222222f);
+        float gap = entry is null ? 0 : player.StealthView.TagClearance(who);
+        if (anchor != who) gap += player.StealthView.TagClearance(anchor);
+
+        var panel = new UiRect(at.X - w / 2, at.Y - 4 * player.UiScale - h - gap, w, h);
+
+        return new PlacedSpeech(bubble, text, alpha, bubble.Interrupting ? OnScreen(panel) : panel);
     }
 
     /// <summary>

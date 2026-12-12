@@ -384,7 +384,13 @@ public enum ChatRefusal : byte
 /// <param name="Sender">The sender's name (shown only; not who they are).</param>
 /// <param name="SenderTag">A tag the hub gives the sender's identity for this run of the server (never the identity), for personal ignores.</param>
 /// <param name="Text">The message, one line of plain text.</param>
-public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderTag, string Text);
+public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderTag, string Text)
+{
+    /// <summary>
+    /// The character the hub used to determine Local range. Other channels carry no speaker.
+    /// </summary>
+    public CharacterId Speaker { get; init; } = CharacterId.None;
+}
 
 /// <summary>
 /// What the hub tells a joined client.
@@ -411,8 +417,9 @@ public static class HubProtocol
     /// identities. Version 13: the chat (<see cref="ClientMessage.Chat"/>, <see cref="ServerMessage.Chat"/>, <see cref="ServerMessage.ChatRefused"/>) and the
     /// seats' property offers. Version 14: war and peace between human factions (<see cref="Factions.DiplomacyCommand"/>, the seats' peace offers).
     /// Version 15 adds the forced camera leash to the replicated world rules. Version 16 adds the first-join character to the seat view.
+    /// Version 17 includes the speaker in Local chat deliveries.
     /// </summary>
-    public const int Version = 16;
+    public const int Version = 17;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -676,13 +683,19 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
+        if (line.Channel == ChatChannel.Local) writer.WriteCharacterId(line.Speaker);
     }
 
     /// <summary>
     /// Reads a chat line (the kind byte already taken).
     /// </summary>
-    public static ChatLine ReadChatLine(WireReader reader) =>
-        new((ChatChannel)reader.ReadByte(), reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
+    public static ChatLine ReadChatLine(WireReader reader)
+    {
+        var channel = (ChatChannel)reader.ReadByte();
+        var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
+
+        return channel == ChatChannel.Local ? line with { Speaker = reader.ReadCharacterId() } : line;
+    }
 
     /// <summary>
     /// Writes the refusal of a chat message.

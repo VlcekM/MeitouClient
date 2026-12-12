@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Meitou.Game.Host.Replica;
+using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
@@ -40,6 +41,21 @@ sealed class ChatLog
     readonly List<ChatEntry> _lines = [];
 
     /// <summary>
+    /// The most recent Local line per speaker, expiring with the chat panel's normal fade even while typing.
+    /// </summary>
+    readonly List<(SpeechBubble Bubble, ChatEntry Entry)> _speech = [];
+
+    /// <summary>
+    /// Character IDs belong to one world. A reload clears bubbles while preserving the conversation.
+    /// </summary>
+    long _speechEpoch;
+
+    /// <summary>
+    /// The Local messages still visible above characters.
+    /// </summary>
+    internal IReadOnlyList<(SpeechBubble Bubble, ChatEntry Entry)> Speech => _speech;
+
+    /// <summary>
     /// The server the lines are of (its address as given); null when none.
     /// </summary>
     string? _remote;
@@ -60,6 +76,14 @@ sealed class ChatLog
     public void Poll(ReplicaConnection? connection)
     {
         Follow(connection?.Remote);
+        long epoch = connection?.Latest?.Epoch ?? 0;
+        if (_speechEpoch != epoch)
+        {
+            _speech.Clear();
+            _speechEpoch = epoch;
+        }
+
+        _speech.RemoveAll(static item => AlphaOf(item.Entry) <= 0);
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
     }
 
@@ -103,7 +127,12 @@ sealed class ChatLog
 
         if (_ignored.ContainsKey(line.SenderTag)) return;
 
-        Add(new ChatEntry(line.Channel, line.Sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()));
+        var entry = new ChatEntry(line.Channel, line.Sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp());
+        Add(entry);
+        if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
+
+        _speech.RemoveAll(item => item.Bubble.Speaker == line.Speaker);
+        _speech.Add((new SpeechBubble(line.Speaker, line.Text, Large: false), entry));
     }
 
     /// <summary>
@@ -189,6 +218,7 @@ sealed class ChatLog
         foreach (string tag in tags) _ignored[tag] = name;
 
         _lines.RemoveAll(e => tags.Contains(e.SenderTag));
+        _speech.RemoveAll(item => tags.Contains(item.Entry.SenderTag));
         Notice(Loc.Tr("You ignore {1}.", name));
     }
 

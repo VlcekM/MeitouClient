@@ -29,14 +29,16 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         if (client.Seat is not { } seat || client.PlayerId is not { } identity) return;
 
         string line = HubModeration.OneLine(text, HubProtocol.MaxChatChars);
-        if (Refusal(world, seat, identity, channel, text, line) is { } refused)
+        var speaker = channel == ChatChannel.Local ? Speaker(world, seat) : null;
+        if (Refusal(identity, channel, text, line, speaker) is { } refused)
         {
             Refuse(client, refused);
             return;
         }
 
-        var audience = Audience(world, seat, clients, channel);
-        Send(new ChatLine(channel, seat.Name, TagOf(identity), line), audience);
+        var audience = Audience(world, seat, clients, channel, speaker);
+        var message = new ChatLine(channel, seat.Name, TagOf(identity), line) { Speaker = speaker?.Id ?? CharacterId.None };
+        Send(message, audience);
         Console.WriteLine($"chat      {channel} {client.LogName} to {audience.Count}: {line}");
     }
 
@@ -44,11 +46,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// Why a message is refused: not a channel or no text (too long before it was cleaned), a muted sender, a Local message without a speaker, the rate
     /// spent; null when it goes out (which spends the rate).
     /// </summary>
-    ChatRefusal? Refusal(World world, PlayerSeat seat, string identity, ChatChannel channel, string text, string line)
+    ChatRefusal? Refusal(string identity, ChatChannel channel, string text, string line, CharacterSnapshot? speaker)
     {
         if (!Enum.IsDefined(channel) || line.Length == 0 || text.Length > HubProtocol.MaxChatChars) return ChatRefusal.BadText;
         if (moderation.IsMuted(identity)) return ChatRefusal.Muted;
-        if (channel == ChatChannel.Local && Speaker(world, seat) is null) return ChatRefusal.NoSpeaker;
+        if (channel == ChatChannel.Local && speaker is null) return ChatRefusal.NoSpeaker;
 
         return TakeRate(identity) ? null : ChatRefusal.TooFast;
     }
@@ -87,24 +89,22 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// sender's faction (Faction), or those whose faction has a living character within <see cref="HubSettings.ChatLocalRadius"/> of the speaker
     /// (Local; the camera does not count). The sender is among them on every channel.
     /// </summary>
-    List<HubClient> Audience(World world, PlayerSeat seat, IReadOnlyList<HubClient> clients, ChatChannel channel)
+    List<HubClient> Audience(World world, PlayerSeat seat, IReadOnlyList<HubClient> clients, ChatChannel channel, CharacterSnapshot? speaker)
     {
         var seated = clients.Where(c => c.Phase == ClientPhase.Active && c.Seat is not null);
         return channel switch
         {
             ChatChannel.Faction => [.. seated.Where(c => c.Seat!.Faction.Index == seat.Faction.Index)],
-            ChatChannel.Local => LocalAudience(world, seat, seated),
+            ChatChannel.Local => LocalAudience(world, speaker!, seated),
             _ => [.. seated],
         };
     }
 
     /// <summary>
-    /// The clients of <paramref name="seated"/> whose seat's faction has a living character within the Local radius of <paramref name="seat"/>'s speaker.
+    /// The clients of <paramref name="seated"/> whose seat's faction has a living character within the Local radius of <paramref name="speaker"/>.
     /// </summary>
-    List<HubClient> LocalAudience(World world, PlayerSeat seat, IEnumerable<HubClient> seated)
+    List<HubClient> LocalAudience(World world, CharacterSnapshot speaker, IEnumerable<HubClient> seated)
     {
-        if (Speaker(world, seat) is not { } speaker) return [];
-
         var near = FactionsNear(world, speaker.Position);
         return [.. seated.Where(c => near.Contains(c.Seat!.Faction.Index))];
     }
