@@ -164,10 +164,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         if (table.Cold(slot)!.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
 
-        TaskStart.Start(world, slot, order.IsMove
+        var result = TaskStart.Start(world, slot, order.IsMove
             ? new TaskRequest(CharacterTask.GoTo, TaskType.MoveCusOrdered, TaskSource.Order) { Point = order.Point }
             : new TaskRequest(CharacterTask.Follow, order.Row, TaskSource.Order) { Target = order.Target });
-        if (order.IsMove) return;
+
+        if (order.IsMove)
+        {
+            var cold = table.Cold(slot)!;
+            if (result == StartResult.Started && cold.OrderMove) cold.MoveRoute = order.MoveRoute;
+
+            order.MoveRoute = null;
+            return;
+        }
 
         var foe = FollowDefence.Foe(world, slot, order.Row, order.Target);
         if (!foe.IsNone) FollowDefence.Start(world, slot, foe, order.Row, TaskSource.Order);
@@ -288,6 +296,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ref var n = ref table.Next[slot];
         var cold = table.Cold(slot)!;
         cold.OrderMove = false;
+        cold.MoveRoute = null;
         cold.ArrivalFacing = null;
         cold.ArriveWithin = 0;
         cold.BlockedRepaths = 0;
@@ -405,6 +414,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         n.PathCursor = 0;
         var cold = table.Cold(slot)!;
         cold.PathRequest = 0;
+        cold.MoveRoute = null;
         cold.FollowHeading = Vector2.Zero;
         cold.WalkEnd = WalkEnd.None;   // stopped from outside: neither arrived nor failed
     }
@@ -512,7 +522,14 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         if (world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(order) is { } seat)
             Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
-        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued, facings[k]);
+
+        var routes = world.Settings.Server is not null && order.Seat > 0 && !order.Queued ? order.Routes : null;
+        for (int k = 0; k < slots.Count; k++)
+        {
+            int slot = slots[k];
+            var route = routes?.GetValueOrDefault(new CharacterId(slot, table.Next[slot].Generation));
+            GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route);
+        }
     }
 
     /// <summary>
@@ -551,17 +568,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The move to <paramref name="point"/> (shift + right click: after the order in hand), turning to <paramref name="facing"/> there when given;
     /// the character follows no one from then.
     /// </summary>
-    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null)
+    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null, byte[]? route = null)
     {
         world.Characters.Cold(slot)!.FollowOrder = CharacterId.None;
-        return PlayerOrders.Give(world, slot, MoveEntry(point, facing), queued);
+        return PlayerOrders.Give(world, slot, MoveEntry(point, facing, route), queued);
     }
 
     /// <summary>
     /// A move order's entry: the point is both its goal and its task point; <paramref name="facing"/> the yaw it turns to there.
     /// </summary>
-    OrderEntry MoveEntry(Vector3 point, float? facing = null) =>
-        new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point, Facing = facing };
+    OrderEntry MoveEntry(Vector3 point, float? facing = null, byte[]? route = null) =>
+        new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point, Facing = facing, MoveRoute = route };
 
     /// <summary>
     /// The characters' points of a move order (order 0x1d in <c>FUN_1407f9e20</c>, <b>Verified</b>): an animal that the building the order is on
@@ -886,22 +903,35 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 continue;
             }
 
-            // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
-            // follow goal on its level).
-            bool onFloor = cold.GoalHeightAt == next[i].Goal && !float.IsNaN(cold.GoalHeight);
-            float nearY = onFloor ? cold.GoalHeight : next[i].Position.Y;
-            var splice = SpliceTarget(next[i], cold);
-            var to = splice ?? new Vector3(next[i].Goal.X, GoalHeight(world.Walkability, next[i].Goal, nearY, onFloor), next[i].Goal.Y);
-            cold.PathRequest = Paths.Submit(new CharacterId(i, next[i].Generation), PathOwner(world, cold), next[i].Position, to,
-                CombatSteering.Radius(cold), WaterCost.Of(cold), cold.RoadPreference);
-            if (splice is null) cold.SplicePath = null;
-            else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
-
-            next[i].Flags = (ushort)((next[i].Flags & ~(ushort)MoveFlags.NeedPath) | (ushort)MoveFlags.Pending);
+            SubmitPath(world, i, ref next[i], cold);
         }
 
         // The synchronous service has the answers already.
         if (Paths.IsSynchronous) ApplyAnswers(world);
+    }
+
+    /// <summary>
+    /// Submits the first request with the order's route if it still goes to that goal. A splice or retry needs its own search.
+    /// </summary>
+    void SubmitPath(World world, int slot, ref CharacterHot next, CharacterCold cold)
+    {
+        // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
+        // follow goal on its level).
+        bool onFloor = cold.GoalHeightAt == next.Goal && !float.IsNaN(cold.GoalHeight);
+        float nearY = onFloor ? cold.GoalHeight : next.Position.Y;
+        var splice = SpliceTarget(next, cold);
+        var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
+
+        var route = splice is null && cold.OrderMove && next.Task == (byte)CharacterTask.GoTo ? cold.MoveRoute : null;
+        cold.MoveRoute = null;
+
+        cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,
+            CombatSteering.Radius(cold), WaterCost.Of(cold), cold.RoadPreference, route);
+
+        if (splice is null) cold.SplicePath = null;
+        else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
+
+        next.Flags = (ushort)((next.Flags & ~(ushort)MoveFlags.NeedPath) | (ushort)MoveFlags.Pending);
     }
 
     /// <summary>

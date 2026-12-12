@@ -13,7 +13,7 @@ public enum ClientMessage : byte
     Hello = 1,
 
     /// <summary>
-    /// A command: <see cref="CommandWire"/>'s bytes follow.
+    /// A command: <see cref="CommandWire"/>'s bytes, then optional <see cref="MoveRoutes"/> for a move.
     /// </summary>
     Command = 2,
 
@@ -250,12 +250,13 @@ public readonly record struct Welcome(int Seat, int Epoch, long Tick, int SendTi
 public static class HubProtocol
 {
     /// <summary>
-    /// The protocol's version; a hello of another is refused. Version 10: <see cref="ReplicationFrame"/> version 3's frames; the ping (with the
+    /// The protocol's version; a hello of another is refused. Version 11: <see cref="ReplicationFrame"/> version 3's frames; the ping (with the
     /// client's round trip), pong and mod manifest messages; the host's messages (host proof, host requests and queries, kinds 33 and up); the admin
     /// login (kind 35); a character's detail carries its trained levels (<see cref="CharacterSnapshot.StoredSkills"/>); the tutorial facts are a
-    /// faction's (<see cref="WorldSnapshot.TutorialFacts"/>); the faction's seats' selections (<see cref="WorldSnapshot.SeatSelections"/>).
+    /// faction's (<see cref="WorldSnapshot.TutorialFacts"/>); the faction's seats' selections (<see cref="WorldSnapshot.SeatSelections"/>);
+    /// optional routes after a move command (<see cref="MoveRoutes"/>).
     /// </summary>
-    public const int Version = 10;
+    public const int Version = 11;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -320,6 +321,8 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ClientMessage.Command);
         wire.Encode(writer, command);
+
+        if (command is MoveOrder { Routes: { Count: > 0 } routes }) MoveRoutes.Write(writer, routes);
     }
 
     /// <summary>

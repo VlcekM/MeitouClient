@@ -1203,6 +1203,10 @@ public sealed class CharacterCold
     /// </summary>
     public bool OrderMove { get; set; }
     /// <summary>
+    /// The client's proposed route until the move's first path request. Runtime only.
+    /// </summary>
+    internal byte[]? MoveRoute { get; set; }
+    /// <summary>
     /// The yaw the running order walk turns to at its end (<see cref="MoveOrder.Facings"/>), kept here when the order step pops the move within 12 of
     /// its point while the walk goes on (<see cref="PlayerOrders.Arrived"/>); null: none. Cleared by any other walk. <b>Engine</b>, runtime only.
     /// </summary>

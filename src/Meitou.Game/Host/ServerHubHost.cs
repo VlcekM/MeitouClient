@@ -125,7 +125,10 @@ sealed class ServerHubHost : IDisposable
         if (Stopwatch.GetElapsedTime(_loggedAt) < LogEvery) return;
 
         _loggedAt = Stopwatch.GetTimestamp();
-        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{DateTime.Now:HH:mm:ss} {_hub.Stats.Summary()}; world tick {tickMs:0.00} ms"));
+        var paths = world.SystemOf<Meitou.Simulation.Movement.MovementSystem>()?.Paths;
+        string routes = $"routes {paths?.RoutesAccepted} accepted {paths?.RoutesRejected} rejected";
+        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{DateTime.Now:HH:mm:ss} {_hub.Stats.Summary()}; {routes}; world tick {tickMs:0.00} ms"));
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Meitou.Simulation;
 using Meitou.Simulation.Towns;
@@ -118,7 +119,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// <summary>
     /// Whether the door a polygon belongs to has been closed at run time.
     /// </summary>
-    bool IsDoorClosed(ZoneNavMesh mesh, int polygon) =>
+    internal bool IsDoorClosed(ZoneNavMesh mesh, int polygon) =>
         Doors is not null && mesh.DoorOf is { } of && of[polygon] is var d and >= 0 && Doors.IsClosed(mesh.DoorIds![d]);
 
     /// <summary>
@@ -362,9 +363,48 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         FindCorridor(start, startPoint, goal, goalPoint, agent, partial, null);
 
     /// <summary>
+    /// The replica's optional search has a deadline shared by the whole order. Only complete corridors can be proposed.
+    /// </summary>
+    internal Corridor? Propose(NavRef start, Vector3 startPoint, NavRef goal, Vector3 goalPoint, NavAgent agent, long deadline) =>
+        FindCorridor(start, startPoint, goal, goalPoint, agent, false, null, deadline);
+
+    /// <summary>
+    /// Checks one proposed crossing against the same portal the funnel will use. A closed door or squeezed start needs the ordinary search.
+    /// </summary>
+    internal bool TryCross(NavRef from, NavRef to, NavAgent agent, Vector3 goal, ref Vector3 at, ref float cost)
+    {
+        var target = World.Mesh(to.Zone);
+        if (!target.Kept[to.Polygon] || IsDoorClosed(target, to.Polygon)) return false;
+        if (!FindPortal(from, to, out var left, out var right, out bool leftWall, out bool rightWall)) return false;
+        if (!Clears(from, to, left, right, leftWall, rightWall, agent.Radius)) return false;
+
+        var crossing = BestCrossing(at, left, right, goal);
+        cost = CrossingCost(cost, at, crossing, TravelFactor(from, agent), target.Areas[to.Polygon]);
+
+        at = crossing;
+        return true;
+    }
+
+    /// <summary>
+    /// Cost up to a portal including entering a door, in the same addition order for search and validation.
+    /// </summary>
+    static float CrossingCost(float cost, Vector3 at, Vector3 crossing, float factor, byte area)
+    {
+        cost += Vector3.Distance(at, crossing) * factor;
+        if (area == NavArea.Door) cost += OpenDoorCost;
+
+        return cost;
+    }
+
+    /// <summary>
+    /// The terrain cost of travelling inside a proposed polygon.
+    /// </summary>
+    internal float TravelFactor(NavRef face, NavAgent agent) => Factor(World.Mesh(face.Zone).Areas[face.Polygon], agent);
+
+    /// <summary>
     /// As the public overload, with the closed door the walker stands in (<see cref="StartDoorAt"/>; null: none), whose polygons stay open to it.
     /// </summary>
-    Corridor? FindCorridor(NavRef start, Vector3 startPoint, NavRef goal, Vector3 goalPoint, NavAgent agent, bool partial, string? startDoor)
+    Corridor? FindCorridor(NavRef start, Vector3 startPoint, NavRef goal, Vector3 goalPoint, NavAgent agent, bool partial, string? startDoor, long deadline = 0)
     {
         // The search's table, queue and nodes are the thread's, kept between searches: a fresh set per search was a tenth of the game's garbage
         // (docs/bench.md "Play benchmark").
@@ -376,12 +416,12 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         nodes[start.Key] = first;
         open.Enqueue(first, first.F);
         var search = new CorridorSearch(scratch, agent, first, goalPoint, startDoor);
-        var (last, nearest, iterations) = Search(ref search, goal, partial);
+        var (last, nearest, iterations) = Search(ref search, goal, partial, deadline);
 
         Interlocked.Increment(ref s_searches);
         Interlocked.Add(ref s_expanded, iterations);
         if (iterations > MaxIterations) Interlocked.Increment(ref s_exhausted);
-        scratch.Exhaustive = last is null && iterations <= MaxIterations;
+        scratch.Exhaustive = deadline == 0 && last is null && iterations <= MaxIterations;
 
         // The start polygon itself can be the nearest: a large one runs up to the wall between the walker and the goal, so it walks across it unless
         // it stands there already.
@@ -407,7 +447,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
     /// The A* loop of <see cref="FindCorridor"/>: the goal's node when reached, the searched node nearest the goal point (<paramref name="partial"/>
     /// only) and the iterations used.
     /// </summary>
-    (Node? Last, Node Nearest, int Iterations) Search(ref CorridorSearch search, NavRef goal, bool partial)
+    (Node? Last, Node Nearest, int Iterations) Search(ref CorridorSearch search, NavRef goal, bool partial, long deadline)
     {
         var open = search.Scratch.Open;
         var first = search.First;
@@ -417,6 +457,8 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         float nearestDistance = float.MaxValue;
         while (open.Count > 0 && iterations++ < MaxIterations)
         {
+            if (deadline != 0 && (iterations & 63) == 0 && Stopwatch.GetTimestamp() >= deadline) break;
+
             SafePoint.Every(iterations);
             var node = open.Dequeue();
             if (node.Closed) continue;
@@ -504,8 +546,7 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
         if (!Clears(from.Ref, to, left, right, leftWall, rightWall, agent.Radius) && !from.Squeezed) return;
 
         var mid = BestCrossing(from.Position, left, right, search.GoalPoint);
-        float g = from.G + Vector3.Distance(from.Position, mid) * factor;
-        if (area == NavArea.Door) g += OpenDoorCost;
+        float g = CrossingCost(from.G, from.Position, mid, factor, area);
 
         if (node is null)
         {
@@ -926,6 +967,9 @@ public sealed class NavQuery(NavWorld world, NavDoors? doors = null)
             {
                 (best, bestRise) = (d, rise);
                 result = new Vector3(p.X, onPoly.Y, p.Z);
+
+                // On this footprint another floor can win only by more than StackedGap, and rise cannot be negative.
+                if (best < 1e-6f && bestRise <= StackedGap) break;
             }
         }
         return result;

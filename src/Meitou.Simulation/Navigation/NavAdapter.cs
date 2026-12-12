@@ -89,15 +89,20 @@ sealed class NavAdapter(NavmeshWalkability nav) : IAgentWalkability, Locks.IDoor
     /// </summary>
     public PathResult FindPath(Vector3 from, Vector3 to, float footprintRadius, WaterCost water, float roadPreference = 0)
     {
-        var agent = new NavAgent
-        {
-            Radius = footprintRadius > 0 ? footprintRadius : NavAgent.Human.Radius,
-            Water = water.IsSet ? water : NavAgent.Human.Water,
-            RoadPreference = roadPreference,
-        };
+        var agent = AgentFor(footprintRadius, water, roadPreference);
         var path = nav.FindPath(from, to, agent);
         if (path.Found || agent.Radius <= NavAgent.SqueezeRadius) return path;
 
         return nav.FindPath(from, to, agent with { Radius = NavAgent.SqueezeRadius });
     }
+
+    /// <summary>
+    /// The same footprint and costs for an ordinary path query and for checking a proposed corridor.
+    /// </summary>
+    internal static NavAgent AgentFor(float radius, WaterCost water, float roadPreference) => new()
+    {
+        Radius = radius > 0 ? radius : NavAgent.Human.Radius,
+        Water = water.IsSet ? water : NavAgent.Human.Water,
+        RoadPreference = roadPreference,
+    };
 }

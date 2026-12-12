@@ -60,7 +60,7 @@ sealed class SeatEcho
     public bool Settle(long serverTick, ReplicaPings pings, double timeoutSeconds)
     {
         int before = _pending.Count;
-        while (_pending.Count > 0 && Applied(_pending[0], serverTick, pings, timeoutSeconds)) _pending.RemoveAt(0);
+        while (_pending.Count > 0 && Applied(_pending[0].Ping, _pending[0].SentAt, serverTick, pings, timeoutSeconds)) _pending.RemoveAt(0);
 
         if (_pending.Count == before) return false;
 
@@ -80,13 +80,13 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// Whether the server's snapshots of <paramref name="serverTick"/> show <paramref name="echoed"/>'s outcome.
+    /// Whether the server's snapshots of <paramref name="serverTick"/> show the command preceding <paramref name="ping"/>'s outcome.
     /// </summary>
-    static bool Applied(Echoed echoed, long serverTick, ReplicaPings pings, double timeoutSeconds)
+    public static bool Applied(uint ping, long sentAt, long serverTick, ReplicaPings pings, double timeoutSeconds)
     {
-        if (Stopwatch.GetElapsedTime(echoed.SentAt).TotalSeconds > timeoutSeconds) return true;
+        if (Stopwatch.GetElapsedTime(sentAt).TotalSeconds > timeoutSeconds) return true;
 
-        return pings.TickOf(echoed.Ping) is { } read && serverTick > read + AckMargin;
+        return pings.TickOf(ping) is { } read && serverTick > read + AckMargin;
     }
 
     #endregion
@@ -126,7 +126,23 @@ sealed class SeatEcho
     }
 
     /// <summary>
-    /// What <paramref name="snapshot"/> says of the seat's selection: the first selected character, then the others in snapshot order.
+    /// What <paramref name="snapshot"/> says of the seat's selection: last selected first for an implicit move.
+    /// </summary>
+    public IReadOnlyList<CharacterId> OrderedSelection(WorldSnapshot snapshot, Dictionary<CharacterId, CharacterSnapshot> own)
+    {
+        var facts = new Facts();
+        foreach (var selection in snapshot.SeatSelections)
+            if (selection.Seat == snapshot.Viewer.SeatId) facts.Selection.AddRange(selection.Selected);
+
+        if (facts.Selection.Count == 0) facts = FactsOf(snapshot);
+        foreach (var echoed in _pending) Fold(facts, echoed.Command, own);
+        facts.Selection.Reverse();
+
+        return facts.Selection;
+    }
+
+    /// <summary>
+    /// The current selection and inspection for replaying commands.
     /// </summary>
     static Facts FactsOf(WorldSnapshot snapshot)
     {

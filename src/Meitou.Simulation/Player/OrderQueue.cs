@@ -191,6 +191,10 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     /// </summary>
     public float? Facing { get; init; }
     /// <summary>
+    /// A remote player's proposed route for the move's first path request. Not saved.
+    /// </summary>
+    internal byte[]? MoveRoute { get; set; }
+    /// <summary>
     /// The owner's own data for the order (null: none); see <see cref="IOrderOwner.SaveKind"/> for how it is saved.
     /// </summary>
     public object? Detail { get; init; }

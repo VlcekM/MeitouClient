@@ -134,9 +134,25 @@ public sealed class ReplicaSession : ClientSession
     ReplicaFrame? _shown;
 
     /// <summary>
+    /// The latest pending move and its ping and send time.
+    /// </summary>
+    (MovePrediction Move, uint Ping, long SentAt)? _prediction;
+
+    /// <summary>
     /// The frame the interface and the effects read: the server's with the echo.
     /// </summary>
-    ReplicaFrame Shown => _shown ??= _echo.Apply(_frame);
+    ReplicaFrame Shown => _shown ??= ShowFrame();
+
+    /// <summary>
+    /// Keeps prediction entirely outside the authoritative snapshot pair.
+    /// </summary>
+    ReplicaFrame ShowFrame()
+    {
+        var frame = _echo.Apply(_frame);
+        if (_prediction is not { } prediction) return frame;
+
+        return frame with { Current = prediction.Move.Show(frame.Current, prediction.SentAt) };
+    }
 
     /// <inheritdoc/>
     public override WorldSnapshot CurrentSnapshot => Shown.Current;
@@ -187,6 +203,12 @@ public sealed class ReplicaSession : ClientSession
         var recent = _connection.Recent;
         FeedTimeline(recent);
         int moved = recent.Count == 0 ? 0 : ShowFrame(recent);
+
+        if (_prediction is { } prediction)
+        {
+            if (SeatEcho.Applied(prediction.Ping, prediction.SentAt, _frame.Tick, _connection.Pings, WaitSeconds)) _prediction = null;
+            _shown = null;
+        }
 
         if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
 
@@ -270,6 +292,7 @@ public sealed class ReplicaSession : ClientSession
     {
         _cameraEpoch = latest.Epoch;
         _echo.Clear();
+        _prediction = null;
         if (ReplicaStart.SeatLeader(latest.Current) is not { } lead) return;
 
         var view = Camera.Current;
@@ -391,7 +414,20 @@ public sealed class ReplicaSession : ClientSession
 
         try
         {
-            if (_connection.Send(command) && SeatEcho.Echoes(command)) Echo(command);
+            MovePrediction? prediction = null;
+            if (command is MoveOrder { Queued: false } move)
+            {
+                prediction = MovePrediction.Plan(move, ServerSnapshot, _frame.Current, _echo, _walkability);
+                if (prediction is not null) command = move with { Routes = prediction.Routes };
+            }
+
+            if (!_connection.Send(command)) return;
+            if (SeatEcho.Echoes(command)) Echo(command);
+            if (command is StopCommand or OrderCommand { Queued: false })
+            {
+                _prediction = prediction is null ? null : (prediction, _connection.SendPing(), Stopwatch.GetTimestamp());
+                _shown = null;
+            }
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException or WireException)
         {

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
+using Meitou.Simulation.Navigation;
 
 namespace Meitou.Simulation.Movement;
 
@@ -7,7 +8,13 @@ namespace Meitou.Simulation.Movement;
 /// A path wanted by one character.
 /// </summary>
 public readonly record struct PathRequest(
-    long Id, CharacterId Character, Vector3 From, Vector3 To, float Radius = 0, WaterCost Water = default, float RoadPreference = 0);
+    long Id, CharacterId Character, Vector3 From, Vector3 To, float Radius = 0, WaterCost Water = default, float RoadPreference = 0)
+{
+    /// <summary>
+    /// A client route proposal for the path worker to validate against the server's mesh.
+    /// </summary>
+    internal byte[]? Route { get; init; }
+}
 
 /// <summary>
 /// The answer to a <see cref="PathRequest"/>: the path (empty when none).
@@ -66,6 +73,14 @@ public sealed class PathService : IDisposable
     /// The last request id handed out (ids count from 1), and the requests dropped as replaced.
     /// </summary>
     long _nextId, _skipped;
+    /// <summary>
+    /// Client routes the server validated and used.
+    /// </summary>
+    long _routesAccepted;
+    /// <summary>
+    /// Client routes that needed a server search instead.
+    /// </summary>
+    long _routesRejected;
     /// <summary>
     /// Requests asked and not answered or dropped yet.
     /// </summary>
@@ -132,6 +147,16 @@ public sealed class PathService : IDisposable
     public long Skipped => Interlocked.Read(ref _skipped);
 
     /// <summary>
+    /// Client proposals used in place of a path search.
+    /// </summary>
+    internal long RoutesAccepted => Interlocked.Read(ref _routesAccepted);
+
+    /// <summary>
+    /// Proposals that failed validation and fell back to a path search.
+    /// </summary>
+    internal long RoutesRejected => Interlocked.Read(ref _routesRejected);
+
+    /// <summary>
     /// Requests asked and not answered or dropped yet (queued or being searched).
     /// </summary>
     public int Pending => Volatile.Read(ref _pending);
@@ -147,10 +172,16 @@ public sealed class PathService : IDisposable
     /// only matters to a server's service, which serves owners in turn and limits each seat's requests per tick.
     /// </summary>
     public long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius = 0, WaterCost water = default,
-        float roadPreference = 0)
+        float roadPreference = 0) => Submit(character, owner, from, to, radius, water, roadPreference, null);
+
+    /// <summary>
+    /// Queues a request with an optional route to check on the same worker that would search for the path.
+    /// </summary>
+    internal long Submit(CharacterId character, int owner, Vector3 from, Vector3 to, float radius, WaterCost water, float roadPreference, byte[]? route)
     {
         long id = Interlocked.Increment(ref _nextId);
-        var request = new PathRequest(id, character, from, to, radius, water, roadPreference);
+        var request = new PathRequest(id, character, from, to, radius, water, roadPreference) { Route = route };
+
         if (IsSynchronous)
         {
             _answers.Enqueue(Answer(request));
@@ -230,11 +261,22 @@ public sealed class PathService : IDisposable
     bool IsStale(PathRequest request) => _newest.TryGetValue(request.Character, out long latest) && latest != request.Id;
 
     /// <summary>
-    /// The path for one request: through <see cref="IAgentWalkability"/> when the request has a radius, water costs or a road preference and the
-    /// surface takes them, else the plain query.
+    /// Uses a validated route when available. Otherwise searches through <see cref="IAgentWalkability"/> when the request has a radius, water costs
+    /// or a road preference and the surface takes them, else the plain query.
     /// </summary>
     PathAnswer Answer(PathRequest r)
     {
+        if (r.Route is { } route)
+        {
+            if (ClientCorridor.Validate(_walkability, r, route) is { } validated)
+            {
+                Interlocked.Increment(ref _routesAccepted);
+                return new(r.Id, r.Character, validated);
+            }
+
+            Interlocked.Increment(ref _routesRejected);
+        }
+
         bool agentQuery = r.Radius > 0 || r.Water.IsSet || r.RoadPreference > 0;
         var path = agentQuery && _walkability is IAgentWalkability agent
             ? agent.FindPath(r.From, r.To, r.Radius, r.Water, r.RoadPreference)

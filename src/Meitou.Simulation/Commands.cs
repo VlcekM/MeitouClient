@@ -40,6 +40,12 @@ public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Ta
     /// keep the way they walked. Not saved. <b>Engine</b>, not in the original.
     /// </summary>
     public IReadOnlyDictionary<CharacterId, float>? Facings { get; init; }
+
+    /// <summary>
+    /// Optional client routes for the server to validate. Only the hub's command message carries them.
+    /// </summary>
+    [Replication.WireIgnore]
+    internal IReadOnlyDictionary<CharacterId, byte[]>? Routes { get; init; }
 }
 
 /// <summary>

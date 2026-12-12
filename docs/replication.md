@@ -564,7 +564,7 @@ data load as for any game, but there is no `World`: no systems, population, save
 - **Requests**: the faction window's contracts and events (`Query` / `Reply` messages, `QueryKind.FactionInfo`; answered by `HubQueries`, asked at most
   once a second).
 - **Ground**: `ReplicaGround` puts `snapshot.TerrainPatches` and `MapPatches` in `TerrainEditLayer.Shared`; `NavStreamer.UpdateReplicaNav` streams the
-  navmesh zones round the camera and up to 12 own characters for picking, build placement and formation previews; `BuildingSync` builds the
+  navmesh zones round the camera and up to 12 own characters for picking, placement, formations and move proposals; `BuildingSync` builds the
   snapshot's sites and doors; `WeatherFeed` takes the scheduler's regions from the snapshot once per world.
 - **Host only** (refused with the `Loc.Tr` notice "Only the server's host can do this."): saving, loading (`SavesAvailable`), the level editor. The
   debug menu (F10) is an admin's ("Host and join"). The title screen is skipped; world switches and gameplay settings are the server's (their pushes do nothing).
@@ -854,9 +854,9 @@ refused, `StalledFor` grows, and once it reads the queue drains with the byte co
 64 UTF-8 bytes, no control characters, and last, optionally, the client's mod manifest hash), `Command` (`CommandWire.Encode`), `Interest` (a position, three floats), `SeatInterest` (the seat's inputs,
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, and `AdminAuth` (35; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 10
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 11
 (version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
-a faction member; the faction member `SeatSelections`). A hello of
+a faction member; the faction member `SeatSelections` and optional move routes). A hello of
 another version or schema, or with no valid id, or (where the hub checks mods) with another mod hash, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
 keyframes for a client that holds no baseline (its first, after a resync, after a
 world load); `ReplicaLink` drops frames after one it could not apply until the next `Reset` frame.
@@ -1171,8 +1171,17 @@ Code: `src/Meitou.Game/Host/Replica/` (`SeatEcho`, `ReplicaTimeline`, `ReplicaSe
 - **Held item**: the lift, the item on the cursor and the hidden source cell were already immediate (`InventoryWindows.Held`, `Lifting`). A placement is now drawn on the cells it was dropped on
   (`InventoryWindows.Placed`, an item cell named `placed-item`) until the world's held serial answers the command, where before the item was nowhere for the round trip. Only `ClientSession.Predicts` sessions
   (a replica) do; a sale or purchase is not drawn. The wait for the answer is `ClientSession.HeldWaitSeconds`: 1 s for a world, `max(1, clamp(3 x round trip + 0.5, 0.75, 4))` for a replica (it was a fixed second).
-- **Orders**: the click's sound (`InterfaceSounds.SoundForCommand`) and the movement marker (`MoveMarker.PlaceMarker`) are played at the click by the interface, before the command is sent, on every session; nothing was added.
-  A character's first step is the server's: a cosmetic lead (turning it and starting its walk) was not made, as it needs an animation the server has not chosen and a correction when the server's path differs.
+- **Orders** keep the immediate sound and marker. On loaded meshes `MovePrediction` shares a four millisecond search budget across an immediate move
+  or formation. The shown snapshot previews the path and up to two units of motion while unpaused. Server displacement, acknowledgement, timeout,
+  a replacement order, stop or world change ends the preview. The server snapshot stays untouched.
+- **Move routes** follow the hub's `MoveOrder` payload only. `MoveRoutes` bounds the count at 32 characters, each ID followed by a length and up to
+  48 one-byte polygon exits (1536 exits total). Command admission and character ownership still apply. The first path request resolves both ends
+  on the server and checks adjacency, clearance, doors, cycles and terrain cost before pulling its own waypoints. Routes costing over twice the
+  direct distance plus one door cost fall back to search. Missing and rejected routes, queued moves, retries, jobs and NPCs use server search.
+  Hub totals count validated and rejected proposals on path workers.
+  **Observed** on a mid-game SharedCoop save in the South Wetlands, 22 characters given 20 alternating moves about a second apart.
+  A Release server and replica ran without a GPU. Timing validation then ordinary search on the same worker for each proposal with Linux thread CPU time
+  gave 11.72 ms for validation plus the 11 fallbacks and 15.30 ms for 341 fresh searches. This excludes unproposed requests, networking and client work.
 - **Picture timeline** (`ReplicaTimeline`): the session keeps the newest 12 frames (`ReplicaConnection.Recent`) and shows the tick `Delay` behind the newest instead of always the newest pair. The timeline holds an
   anchor (a server tick and the time the link's fastest frames put it at; a frame sooner than the anchor says moves it at once, a later one by 5 % of its lateness; a pause, a stall or a speed change over 0.5 s
   sets it again) and reads the tick to show off it, never going back. `Delay` is the send interval (the gap between the newest two frames, or a longer gap lately fading by a tenth a frame:
@@ -1206,7 +1215,7 @@ held-item drawing (the same `DelayedConnection` and probe); after = with them.
 | move order, character drawn 0.3 units away | 0 / 100 / 200 | 132 / 225 / 327 | 125 / 258 / 338 | 101 / 230 / 321 |
 
 The selection and the dropped item are shown in the frame after the click (8 ms is one frame at 120 fps); the server's own frame follows a round trip, up to a send interval (66 ms) and a loop frame later, as before.
-A character's first step is not echoed: it is drawn 125-340 ms after the order, when the server's frame brings it, and 0-33 ms later than before on a link with jitter (the picture's margin).
+The movement measurements predate client path proposals and cover the server-driven first step.
 
 **Observed** (`latency motion 6`: a character walks 800 units, its drawn place sampled every frame at 120 fps, the mean step 0.83 units; frames that moved it less than a fifth of the mean ("stood") or more than twice it ("jumped")
 of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 563 / 539 stood and 90 / 87 / 77 jumped (the retaken frame above); after 1 / 6 / 18 stood and 1 / 9 / 17 jumped, with the picture held back 77 / 68-137 / 118-190 ms behind the newest frame
