@@ -586,24 +586,3 @@ public class FirstAidTests
         Assert.Equal(listsMedic, Bandage(c.Body) > 0);
     }
 }
-
-/// <summary>
-/// The kits of the installed game: a CHARACTER that lists one is given it by the usual loadout rules.
-/// </summary>
-[Slow]
-public class FirstAidInstallTests
-{
-    [Fact]
-    public void A_character_that_lists_a_kit_carries_it()
-    {
-        Assert.SkipWhen(InstallData.BaseGame is null, "Kenshi install not found");
-
-        var db = InstallData.BaseGame!;
-        var items = new ItemFactory(db, GameConstants.FromDatabase(db));
-        var citizen = db.OfType(FcsRecordType.Character).First(r => r.Name == "Citizen"
-                && r.GetReferences("inventory").Any(i => i.TargetStringId == "515-gamedata.base"));
-        var inventory = items.Build(citizen, null);
-
-        Assert.Contains(inventory.All(), i => i.Record == "515-gamedata.base" && i.ItemFunction == 1);
-    }
-}

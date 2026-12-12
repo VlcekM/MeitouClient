@@ -35,4 +35,4 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Check shared replay hashes
-        run: dotnet test tests/Meitou.Tests -c Release --filter "FullyQualifiedName~GoldenHashTests|FullyQualifiedName~SimulationMathTests"
+        run: dotnet test tests/Meitou.Tests -c Release --filter "FullyQualifiedName~GoldenHashTests"

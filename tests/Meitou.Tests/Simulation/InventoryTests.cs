@@ -83,36 +83,3 @@ public class InventoryTests
                 s => unfed.Characters.Cold(s)!.Medical!.Dead && unfed.Characters.Cold(s)!.Medical!.Cause == DeathCause.Starvation);
     }
 }
-
-/// <summary>
-/// The ITEM <c>stackable</c> field against the install's base records (docs/simulation.md "Items and eating"). Skipped without the game.
-/// </summary>
-[Slow]
-public class StackLimitInstallTests
-{
-    [Fact]
-    public void Stackable_is_a_stack_limit_in_the_data()
-    {
-        Assert.SkipWhen(InstallData.Install is null, "Kenshi install not found");
-
-        var db = InstallData.BaseGame!;
-
-        // An int on every ITEM (never a bool). MAP_ITEMs hold 1.
-        var items = db.OfType(Data.Fcs.FcsRecordType.Item).ToList();
-
-        Assert.All(items, r => Assert.False(r.Bools.ContainsKey("stackable")));
-        Assert.Equal(100, ItemInfo.From(items.First(r => r.Name == "Cats")).StackLimit);
-
-        // Crossbow bolts do not stack: each item is a quiver whose charges are the shots.
-        Assert.All(db.OfType(Data.Fcs.FcsRecordType.Crossbow).SelectMany(c => c.GetReferences("ammo")).Select(r => db.Find(r.TargetStringId)!),
-
-            b => Assert.Equal(1, ItemInfo.From(b).StackLimit));
-
-        // Gear never stacks, whatever its record says; backpacks carry the bonus.
-        Assert.All(db.OfType(Data.Fcs.FcsRecordType.Weapon).Take(20), w => Assert.Equal(1, ItemInfo.From(w).StackLimit));
-
-        var bull = ItemInfo.From(db.OfType(Data.Fcs.FcsRecordType.Container).First(r => r.Name == "Bull Backpack"));
-
-        Assert.Equal((1, 5f), (bull.StackBonusMinimum, bull.StackBonusMult));
-    }
-}

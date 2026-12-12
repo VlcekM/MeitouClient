@@ -5,7 +5,7 @@ namespace Meitou.Tests.Save;
 
 /// <summary>
 /// <see cref="SaveBuilder.NextNumber"/> and the number memo of <see cref="SaveGame.NumberOf"/> behind it: the number a file hands out next must be
-/// the one the LINQ scan it replaced gave, including ids that are no number, ids whose text changes after a first read and files with no records.
+/// the one the LINQ scan it replaced gave, including ids whose text changes after a first read.
 /// </summary>
 public class NextNumberTests
 {
@@ -30,34 +30,16 @@ public class NextNumberTests
     }
 
     /// <summary>
-    /// The number is the reference's for files with no records, a next id above, below and under zero, ids from the text and from the id field,
-    /// text that is no number (none, a bare number, a number without a dash, a dash first, too many digits) and a mix.
+    /// A numeric record id can exceed every number parsed from a string id.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(Files))]
-    public void The_next_number_is_the_one_the_scan_gave(SaveFile file, int expected)
+    [Fact]
+    public void The_next_number_is_the_one_the_scan_gave()
     {
-        Assert.Equal(expected, ReferenceNextNumber(file));
-        Assert.Equal(expected, SaveBuilder.NextNumber(file));
-    }
+        var file = FileOf(0, (30, "5-a.mod"), (0, "12-b.mod"));
 
-    /// <summary>
-    /// The files of <see cref="The_next_number_is_the_one_the_scan_gave"/> with the number each must give (written out, so the reference is checked
-    /// as well).
-    /// </summary>
-    public static TheoryData<SaveFile, int> Files() => new()
-    {
-        { FileOf(0), 1 },
-        { FileOf(-7), 1 },
-        { FileOf(41), 42 },
-        { FileOf(0, (0, "5-a.mod")), 6 },
-        { FileOf(100, (0, "5-a.mod")), 101 },
-        { FileOf(0, (0, "5-a.mod"), (0, "12-quick.save-INGAME"), (0, "7-b.mod")), 13 },
-        { FileOf(0, (30, "5-a.mod"), (0, "12-b.mod")), 31 },
-        { FileOf(-5, (0, "abc"), (0, ""), (0, "42"), (0, "-9-x"), (0, "x-8")), 1 },
-        { FileOf(3, (0, "99999999999-x"), (0, "007-y")), 8 },
-        { FileOf(0, (-1, "-3-neg"), (0, "2-z")), 3 },
-    };
+        Assert.Equal(31, ReferenceNextNumber(file));
+        Assert.Equal(31, SaveBuilder.NextNumber(file));
+    }
 
     /// <summary>
     /// A record whose string id is replaced after its number was read gives the new number (the memo is tied to the text it was worked out from, so

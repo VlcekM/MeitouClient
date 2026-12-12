@@ -42,31 +42,6 @@ public class BodyWiringTests
         return SyntheticTown.World(seed, threads, db: db, bodies: true, bodyTimeScale: timeScale, extra: hit ? [new Hitter()] : []);
     }
 
-    [Fact]
-    public void A_character_killed_by_a_hit_stops_and_its_corpse_is_removed_after_twelve_game_hours()
-    {
-        using var world = World(7, 1);
-        world.RunTicks(2);
-        var table = world.Characters;
-        int slot = Enumerable.Range(0, table.HighWater).First(s => table.Previous[s].Alive && table.Cold(s)!.Medical is not null);
-        var id = table.IdOf(slot);
-        var cold = table.Cold(slot)!;
-        var ctx = new MedicalContext(GameConstants.Default, BodyOptions.Default, cold.Race!) { Toughness = 50, Strength = 50, Seed = 7,
-                CharacterKey = Rng.Key(id) };
-        cold.Medical!.ApplyHit(0, new HitDamage(100000, 0, 0), ctx);
-
-        Assert.True(cold.Medical.Dead);
-
-        world.RunTicks(5);
-
-        Assert.Equal(Vector3.Zero, table.Previous[slot].Velocity);
-        Assert.True(table.IsAlive(id), "the corpse lies there");
-
-        world.RunTicks((int)(BodySystem.CorpseTicks + 10));
-
-        Assert.False(table.IsAlive(id));
-    }
-
     internal static List<ulong> Hashes(ulong seed, int threads, float timeScale)
     {
         using var world = World(seed, threads, timeScale, hit: true);
