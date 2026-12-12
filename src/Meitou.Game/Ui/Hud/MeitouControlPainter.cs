@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Gpu;
+using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Rendering.Ui;
 using Meitou.Game.Ui.Kit;
 
@@ -605,40 +606,20 @@ internal sealed class MeitouControlPainter
 
     /// <summary>
     /// Splits <paramref name="caption"/> into visual lines (wrapping by measured width when <paramref name="wrapWidth"/> &gt; 0 while
-    /// preserving inline <c>#RRGGBB</c> tags).
+    /// preserving inline <c>#RRGGBB</c> tags). A paragraph that does not fit breaks as <see cref="DebugOverlay.WrapLines"/> does: at spaces and,
+    /// in scripts written without them (CJK), between characters.
     /// </summary>
     static List<string> BuildLines(MeitouUiRenderer renderer, string caption, float wrapWidth, float px)
     {
         var result = new List<string>();
         string normalized = caption.Replace("\\n", "\n", StringComparison.Ordinal).Replace("\r\n", "\n", StringComparison.Ordinal);
         string[] paragraphs = normalized.Split('\n');
+        float Measure(string line) => renderer.MeasureText(StripTags(line), px);
 
-        for (int p = 0; p < paragraphs.Length; p++)
+        foreach (string para in paragraphs)
         {
-            string para = paragraphs[p];
-            if (wrapWidth <= 1f || renderer.MeasureText(StripTags(para), px) <= wrapWidth)
-            {
-                result.Add(para);
-                continue;
-            }
-
-            string[] words = para.Split(' ');
-            string current = "";
-            for (int w = 0; w < words.Length; w++)
-            {
-                string candidate = current.Length == 0 ? words[w] : current + " " + words[w];
-                if (current.Length > 0 && renderer.MeasureText(StripTags(candidate), px) > wrapWidth)
-                {
-                    result.Add(current);
-                    current = words[w];
-                }
-                else
-                {
-                    current = candidate;
-                }
-            }
-
-            result.Add(current);
+            if (wrapWidth <= 1f || Measure(para) <= wrapWidth) result.Add(para);
+            else result.AddRange(DebugOverlay.WrapLines(para, wrapWidth, Measure, static (line, _) => line));
         }
 
         return result;
