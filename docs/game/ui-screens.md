@@ -108,7 +108,8 @@ against French 1440-line screenshots. Every caption the code sets is the catalog
 - **Esc menu buttons** (**Verified**, `FUN_1409180e0`; source references `titlescreen.cpp:636..661` in `main.pot`): "New game", "Save game",
   "Load game", "Options", "Exit", "Resume", set over the layout's captions (its "EXIT GAME" never shows). **Observed** (issue #1684 screenshots,
   French): its Exit asks "Are you sure you want to exit?" with Yes / No; Meitou's asks main menu, quit or cancel. Meitou widens the message box
-  when a button's caption is wider than its text region (`MessageBoxFit`, both UI modes); captions that fit keep the layout's size.
+  when a button's caption is wider than its text region (`MessageBoxFit`, both UI modes); captions that fit keep the layout's size. A large
+  box (`Confirmation.Large`, Meitou's own warnings) is twice the layout's size in the Faithful UI and 720 wide with bigger text in the Meitou UI.
 - **Escape on the title** (**Verified**, key handler `FUN_14082b010`, key code 1, when no message box or edit box takes it): `FUN_140914a90` closes the start, load and import windows
   and the save-progress window; only when it closed none of them is the quit flag set (the same flag the Exit button sets, no confirmation). Hiding the credits panel
   (done last in that function) is not counted, so Escape with only the credits showing hides them and quits. Meitou: `PlayerInterface.EscapeKey`, with the title the only open screen; with a window

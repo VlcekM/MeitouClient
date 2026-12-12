@@ -8012,3 +8012,15 @@ msgstr "{1}がゲームに参加しました。"
 
 msgid "{1} left the game."
 msgstr "{1}がゲームから退出しました。"
+
+msgid "Multiplayer (experimental)"
+msgstr "マルチプレイヤー（実験的）"
+
+msgid "MULTIPLAYER (EXPERIMENTAL)"
+msgstr "マルチプレイヤー（実験的）"
+
+msgid "Multiplayer is experimental"
+msgstr "マルチプレイヤーは実験的機能です"
+
+msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
+msgstr "マルチプレイヤーは現在開発中で、多くの問題があります。\n\n同期ずれ、クラッシュ、未実装の機能、進行状況の消失が起こり得ます。ホストする前に、セーブデータを必ずバックアップしてください。"

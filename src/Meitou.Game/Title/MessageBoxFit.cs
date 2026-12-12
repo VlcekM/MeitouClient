@@ -6,7 +6,8 @@ namespace Meitou.Game.Title;
 /// <summary>
 /// Widens the message box until every button's caption fits its text region (Meitou's choice: a translated caption such as French
 /// "MENU PRINCIPAL" was cut to "MENU PRI..."; the layout's box holds only short English ones). Measured on the arranged buttons, so a box that
-/// overflows shows at its layout size for one frame, then at the width found; a box whose captions fit keeps the layout's size.
+/// overflows shows at its layout size for one frame, then at the width found; a box whose captions fit keeps the layout's size. A large box
+/// (<see cref="FrontendScreens.Confirmation.Large"/>) is the layout's size times <see cref="LargeGrowth"/> instead, so its longer text fits.
 /// </summary>
 sealed class MessageBoxFit(PlayerInterface player)
 {
@@ -14,6 +15,11 @@ sealed class MessageBoxFit(PlayerInterface player)
     /// The message box's buttons.
     /// </summary>
     static readonly string[] Buttons = ["ButtonA", "ButtonB", "ButtonC"];
+
+    /// <summary>
+    /// How many times the layout's width and height a large box is.
+    /// </summary>
+    const float LargeGrowth = 2f;
 
     /// <summary>
     /// The box the size was found for; null for none.
@@ -49,12 +55,32 @@ sealed class MessageBoxFit(PlayerInterface player)
         if (box is null || !player.CanMeasureUiText) return;
         if (controls.FirstOrDefault(c => c.Name == "Root") is not { } root) return;
 
+        if (box.Large)
+        {
+            MeasureLarge(root, box);
+            return;
+        }
+
         float growth = Overflow(controls, ClientWidth(controls, root));
         if (growth <= 0) return;
 
         _for = box;
         _viewport = Viewport;
         _size = new(MathF.Min(player.Width, MathF.Ceiling(root.Bounds.Width + growth)), root.Bounds.Height);
+    }
+
+    /// <summary>
+    /// Sizes a large box once per viewport: the arranged layout size times <see cref="LargeGrowth"/>, at most the viewport.
+    /// </summary>
+    void MeasureLarge(UiControl root, FrontendScreens.Confirmation box)
+    {
+        if (ReferenceEquals(box, _for) && _viewport == Viewport) return;
+
+        _for = box;
+        _viewport = Viewport;
+        float width = MathF.Min(player.Width, MathF.Ceiling(root.Bounds.Width * LargeGrowth));
+        float height = MathF.Min(player.Height, MathF.Ceiling(root.Bounds.Height * LargeGrowth));
+        _size = new(width, height);
     }
 
     /// <summary>

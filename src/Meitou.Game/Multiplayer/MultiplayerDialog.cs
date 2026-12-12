@@ -107,10 +107,17 @@ sealed class MultiplayerDialog(PlayerInterface player)
     #region Open and close
 
     /// <summary>
-    /// Opens the window on the page the player used last, with its boxes filled from the settings.
+    /// Opens the window on the page the player used last, with its boxes filled from the settings; the first time, after the player has read and
+    /// accepted <see cref="ShowDisclaimer"/>.
     /// </summary>
     public void Open()
     {
+        if (!Settings.DisclaimerAccepted)
+        {
+            ShowDisclaimer();
+            return;
+        }
+
         player.Frontend.RefreshSaveSlots();
         _selection = Settings.Save.Length > 0 && player.Frontend.Slots.Any(s => s.Folder == Settings.Save) ? Settings.Save : NewGameRow;
         SetStatus("", false);
@@ -120,6 +127,27 @@ sealed class MultiplayerDialog(PlayerInterface player)
         SetText(NameBox, Settings.PlayerName.Length > 0 ? Settings.PlayerName : DefaultName());
         SetText(AddressBox, Settings.Address);
         player.UpdateMenuPause();
+    }
+
+    /// <summary>
+    /// The warning that multiplayer is still in development, in the large message box; its Ok remembers it and opens the window (Esc leaves it to
+    /// show again next time).
+    /// </summary>
+    void ShowDisclaimer()
+    {
+        const string text = "Multiplayer is currently in development and will contain many issues.\n\n"
+            + "Expect desyncs, crashes, missing features and lost progress. Back up every save before you host it.";
+        player.MessageBox("Multiplayer is experimental", text, AcceptDisclaimer, large: true);
+    }
+
+    /// <summary>
+    /// Ok on <see cref="ShowDisclaimer"/>: remembers it in the settings and opens the window.
+    /// </summary>
+    void AcceptDisclaimer()
+    {
+        Settings.DisclaimerAccepted = true;
+        SaveSettings?.Invoke();
+        Open();
     }
 
     /// <summary>

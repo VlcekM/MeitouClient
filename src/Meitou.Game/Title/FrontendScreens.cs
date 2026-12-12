@@ -143,6 +143,11 @@ sealed class FrontendScreens(PlayerInterface player)
         public bool OkOnly { get; init; }
 
         /// <summary>
+        /// A warning drawn bigger: the Meitou UI's box wider with larger text, the Faithful box twice the layout's size (<see cref="MessageBoxFit"/>).
+        /// </summary>
+        public bool Large { get; init; }
+
+        /// <summary>
         /// The split stack dialog's slider in place of the text (<see cref="StackSplitDialog"/>).
         /// </summary>
         public bool SplitAmount { get; init; }

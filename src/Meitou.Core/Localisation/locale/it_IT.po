@@ -8015,3 +8015,15 @@ msgstr "{1} è entrato nella partita."
 
 msgid "{1} left the game."
 msgstr "{1} ha lasciato la partita."
+
+msgid "Multiplayer (experimental)"
+msgstr "Multigiocatore (sperimentale)"
+
+msgid "MULTIPLAYER (EXPERIMENTAL)"
+msgstr "MULTIGIOCATORE (SPERIMENTALE)"
+
+msgid "Multiplayer is experimental"
+msgstr "Il multigiocatore è sperimentale"
+
+msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
+msgstr "Il multigiocatore è in fase di sviluppo e avrà molti problemi.\n\nAspettati desincronizzazioni, crash, funzioni mancanti e progressi persi. Fai un backup di ogni salvataggio prima di ospitarlo."

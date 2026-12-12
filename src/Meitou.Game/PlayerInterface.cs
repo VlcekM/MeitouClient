@@ -584,12 +584,13 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public void Notice(string text, bool error = false, string? logText = null) => MessageRoller.QueueNotice(text, error, logText);
 
     /// <summary>
-    /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes.
+    /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes. <paramref name="large"/>: a warning drawn bigger
+    /// (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
-    internal void MessageBox(string title, string text, Action? ok = null)
+    internal void MessageBox(string title, string text, Action? ok = null, bool large = false)
     {
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), ok ?? (() => { }),
-            TitleMenu.UpperTr("Ok")) { OkOnly = true };
+            TitleMenu.UpperTr("Ok")) { OkOnly = true, Large = large };
         FaithfulScreens.Open("message");
     }
 

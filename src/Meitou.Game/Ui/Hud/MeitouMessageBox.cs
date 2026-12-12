@@ -21,6 +21,12 @@ internal sealed class MeitouMessageBox
     const float DefaultWidth = 440f, Pad = 12f, HeaderHeight = 36f, ButtonHeight = 34f, ButtonGap = 8f;
 
     /// <summary>
+    /// A large box's (<see cref="FrontendScreens.Confirmation.Large"/>) width, header height and title and body text sizes; the normal box's are
+    /// <see cref="DefaultWidth"/>, <see cref="HeaderHeight"/>, 14.5 and 13.
+    /// </summary>
+    const float LargeWidth = 720f, LargeHeaderHeight = 46f, LargeTitlePx = 20f, LargeBodyPx = 17f;
+
+    /// <summary>
     /// Last confirmation instance seen (used to auto-focus the rename input box on open).
     /// </summary>
     FrontendScreens.Confirmation? _lastConfirmation;
@@ -67,7 +73,8 @@ internal sealed class MeitouMessageBox
 
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
-        float s = Math.Clamp(MathF.Min(baseScale, (viewportW - 32f) / DefaultWidth), 0.70f, 1.40f);
+        float boxWidth = confirm.Large ? LargeWidth : DefaultWidth;
+        float s = Math.Clamp(MathF.Min(baseScale, (viewportW - 32f) / boxWidth), 0.70f, 1.40f);
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = false;
 
@@ -77,14 +84,14 @@ internal sealed class MeitouMessageBox
         // Measure buttons & wrapped body height so long messages never clip.
         var buttons = CollectButtons(confirm);
         float pad = Pad * s;
-        float headH = HeaderHeight * s;
+        float headH = (confirm.Large ? LargeHeaderHeight : HeaderHeight) * s;
         float btnH = ButtonHeight * s;
         float btnGap = ButtonGap * s;
         float minBtnRowW = buttons.Count * 110f * s + (buttons.Count - 1) * btnGap + pad * 2f;
-        float w = MathF.Min(viewportW - 32f, MathF.Max(DefaultWidth * s, minBtnRowW));
+        float w = MathF.Min(viewportW - 32f, MathF.Max(boxWidth * s, minBtnRowW));
         float innerW = w - pad * 2f;
 
-        float bodyPx = 13f * s;
+        float bodyPx = (confirm.Large ? LargeBodyPx : 13f) * s;
         float lineStep = canvas.Renderer.LineHeight(bodyPx) + 2f * s;
         var wrapped = !confirm.SplitAmount && !confirm.NameEntry
             ? canvas.Renderer.WrapText(confirm.Text, MathF.Max(80f, innerW - 24f * s), bodyPx)
@@ -104,7 +111,7 @@ internal sealed class MeitouMessageBox
         // Folded parchment header strip inside the unified rust plate.
         var headR = new UiRect(winR.X + pad, winR.Y + pad, innerW, headH);
         canvas.PaperCard(headR, 4f, dropShadow: false);
-        float titlePx = 14.5f * s;
+        float titlePx = (confirm.Large ? LargeTitlePx : 14.5f) * s;
         string title = canvas.Renderer.FitText(confirm.Title, innerW - 20f * s, titlePx, 0.6f * s, uppercase: true);
         canvas.DrawCenteredText(title, headR, titlePx, canvas.Tokens.Secondary, 0.6f * s);
 

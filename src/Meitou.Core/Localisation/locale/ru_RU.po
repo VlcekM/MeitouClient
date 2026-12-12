@@ -8018,3 +8018,15 @@ msgstr "{1} присоединился к игре."
 
 msgid "{1} left the game."
 msgstr "{1} покинул игру."
+
+msgid "Multiplayer (experimental)"
+msgstr "Сетевая игра (экспериментально)"
+
+msgid "MULTIPLAYER (EXPERIMENTAL)"
+msgstr "СЕТЕВАЯ ИГРА (ЭКСПЕРИМЕНТАЛЬНО)"
+
+msgid "Multiplayer is experimental"
+msgstr "Сетевая игра — экспериментальная функция"
+
+msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
+msgstr "Сетевая игра пока в разработке и будет содержать много ошибок.\n\nВозможны рассинхронизация, вылеты, недостающие функции и потеря прогресса. Делайте резервную копию сохранения, прежде чем запускать его на сервере."

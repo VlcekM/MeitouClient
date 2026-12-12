@@ -136,7 +136,7 @@ static class MultiplayerLayouts
         var root = title.Roots[0];
         var background = root.Children[0];
         var import = background.Children.First(w => w.Name == "ImportGameButton");
-        var added = import with { Name = TitleButton, Properties = new Dictionary<string, string>(import.Properties) { ["Caption"] = "MULTIPLAYER" } };
+        var added = import with { Name = TitleButton, Properties = new Dictionary<string, string>(import.Properties) { ["Caption"] = "MULTIPLAYER (EXPERIMENTAL)" } };
         var order = new[] { "ContinueButton", "NewGameButton", "LoadGameButton", "ImportGameButton", TitleButton, "OptionsButton", "CreditsButton", "ExitButton" };
         var buttons = background.Children.Append(added).Where(w => order.Contains(w.Name)).ToDictionary(w => w.Name);
         const double top = 0.1, bottom = 0.9;

@@ -8833,3 +8833,15 @@ msgstr "{1}加入了游戏。"
 
 msgid "{1} left the game."
 msgstr "{1}离开了游戏。"
+
+msgid "Multiplayer (experimental)"
+msgstr "多人游戏（实验性）"
+
+msgid "MULTIPLAYER (EXPERIMENTAL)"
+msgstr "多人游戏（实验性）"
+
+msgid "Multiplayer is experimental"
+msgstr "多人游戏为实验性功能"
+
+msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
+msgstr "多人游戏目前仍在开发中，会存在许多问题。\n\n可能出现不同步、崩溃、功能缺失和进度丢失。主持存档前请务必先备份。"

@@ -55,6 +55,11 @@ public sealed class MultiplayerSettings
     public string Address { get; set; } = "";
 
     /// <summary>
+    /// Whether the player has accepted the warning that multiplayer is still in development (shown before the window opens until then).
+    /// </summary>
+    public bool DisclaimerAccepted { get; set; }
+
+    /// <summary>
     /// The servers joined, the newest first (at most <see cref="MaxRecent"/>).
     /// </summary>
     public List<RecentServer> Recent { get; set; } = [];

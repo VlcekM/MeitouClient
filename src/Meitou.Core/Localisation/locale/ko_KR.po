@@ -8012,3 +8012,15 @@ msgstr "{1}이(가) 게임에 참가했습니다."
 
 msgid "{1} left the game."
 msgstr "{1}이(가) 게임을 떠났습니다."
+
+msgid "Multiplayer (experimental)"
+msgstr "멀티플레이어 (실험적)"
+
+msgid "MULTIPLAYER (EXPERIMENTAL)"
+msgstr "멀티플레이어 (실험적)"
+
+msgid "Multiplayer is experimental"
+msgstr "멀티플레이어는 실험적 기능입니다"
+
+msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
+msgstr "멀티플레이어는 현재 개발 중이며 많은 문제가 있습니다.\n\n동기화 오류, 충돌, 빠진 기능, 진행 상황 손실이 생길 수 있습니다. 호스트하기 전에 모든 저장 파일을 백업하세요."
