@@ -438,6 +438,7 @@ public sealed class CharacterDraft
     static int PickIndex(LookRow row, string? id)
     {
         if (id is null) return -1;
+
         for (int i = 0; i < row.Picks.Count; i++)
             if (row.Picks[i].Id == id) return i;
 
@@ -744,13 +745,15 @@ public sealed class CharacterDraft
 
         foreach (var now in ModControls(row.Tab))
             if (now.Mod == c.Mod && now.Kind == c.Kind && now.Row!.Key == row.Key) return now;
+
         return null;
     }
 
     /// <summary>
     /// The caption of a mod list's current choice.
     /// </summary>
-    public string ChoiceName(EditorControl c) => c.Kind != EditorControlKind.ModPick ? c.Row!.Choices[Value(c)]
+    public string ChoiceName(EditorControl c) => c.Kind != EditorControlKind.ModPick
+        ? c.Row!.Choices[Value(c)]
         : ShownPick(c)?.Caption ?? ModLooks.Id(Record, c.Mod!, c.Row!.Key) ?? "";
 
     #endregion
@@ -807,7 +810,8 @@ public sealed class CharacterDraft
         {
             if (c.Row!.Scope == LookRowScope.Character) continue;
 
-            if (c.Kind is EditorControlKind.ModSlider or EditorControlKind.ModChoice or EditorControlKind.ModToggle) record.Ints[ModKey(c)] = c.Mid;
+            if (c.Kind is EditorControlKind.ModSlider or EditorControlKind.ModChoice or EditorControlKind.ModToggle)
+                record.Ints[ModKey(c)] = c.Mid;
             else if (c.Kind == EditorControlKind.ModHue) record.Vector3S[ModKey(c)] = c.Row.DefaultColour;
             else if (c.Kind == EditorControlKind.ModPick && DefaultPick(c.Row) is { } id) record.Strings[ModKey(c)] = id;
         }
@@ -825,9 +829,9 @@ public sealed class CharacterDraft
             if (pick.Id == row.DefaultId) return pick.Id;
             first ??= pick.Id;
         }
+
         return first;
     }
-
 
     /// <summary>
     /// <see cref="Reset"/>'s values written into <paramref name="record"/>.
@@ -883,8 +887,12 @@ public sealed class CharacterDraft
         {
             switch (kind)
             {
-                case LookRowKind.Colour: Carry(Record.Vector3S, next.Vector3S, key); break;
-                case LookRowKind.Pick: Carry(Record.Strings, next.Strings, key); break;
+                case LookRowKind.Colour:
+                    Carry(Record.Vector3S, next.Vector3S, key);
+                    break;
+                case LookRowKind.Pick:
+                    Carry(Record.Strings, next.Strings, key);
+                    break;
                 default: Carry(Record.Ints, next.Ints, key); break;
             }
         }

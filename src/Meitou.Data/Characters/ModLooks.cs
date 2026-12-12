@@ -326,6 +326,7 @@ public sealed class LookRollContext
     public void SetId(string key, string? id)
     {
         string k = ModLooks.KeyOf(_mod, key);
+
         if (string.IsNullOrEmpty(id)) Look.Strings.Remove(k);
         else Look.Strings[k] = id;
     }
@@ -546,8 +547,16 @@ public static class ModLooks
         if (colon <= 0) return false;
 
         var owner = key.AsSpan(0, colon);
-        foreach (var e in s_rows) if (owner.SequenceEqual(e.Owner)) return true;
-        foreach (var e in s_rolls) if (owner.SequenceEqual(e.Owner)) return true;
+        foreach (var e in s_rows)
+        {
+            if (owner.SequenceEqual(e.Owner)) return true;
+        }
+
+        foreach (var e in s_rolls)
+        {
+            if (owner.SequenceEqual(e.Owner)) return true;
+        }
+
         return false;
     }
 
@@ -676,8 +685,10 @@ public static class ModLooks
     static string? Problem(LookRow row)
     {
         if (string.IsNullOrWhiteSpace(row.Caption)) return $"a row without a caption (key '{row.Key}')";
-        if ((row.KeepsValue || row.Key.Length > 0) && (row.Key.Length == 0 || !row.Key.All(IsKeyChar))) return $"the key '{row.Key}'";
-        if (!Enum.IsDefined(row.Tab) || !Enum.IsDefined(row.Kind) || !Enum.IsDefined(row.Scope)) return $"the row '{row.Key}''s tab, kind or scope";
+        if ((row.KeepsValue || row.Key.Length > 0) && (row.Key.Length == 0 || !row.Key.All(IsKeyChar)))
+            return $"the key '{row.Key}'";
+        if (!Enum.IsDefined(row.Tab) || !Enum.IsDefined(row.Kind) || !Enum.IsDefined(row.Scope))
+            return $"the row '{row.Key}''s tab, kind or scope";
         if (row.Kind == LookRowKind.Choice && (row.Choices.Count == 0 || row.Choices.Any(string.IsNullOrEmpty)))
             return $"the choice row '{row.Key}' without choices";
         if (row.Kind == LookRowKind.Pick) return PickProblem(row);

@@ -84,6 +84,7 @@ internal static class MedicalBarLayers
 
         if (spec.WearCapFrac > MinFrac) into[n++] = new(MedicalBarLayer.WearCap, spec.WearCapFrac);
         if (spec.IsCrushed) into[n++] = new(MedicalBarLayer.Crushed, 1f);
+
         return n;
     }
 }

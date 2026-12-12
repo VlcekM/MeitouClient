@@ -81,6 +81,7 @@ public class KitInputReleaseTests
         input.OnMouseDown(MouseButton.Left, Inside, false, false);
         Frame(input, 0.2f, drawTile: true);
         Assert.True(input.CapturesPointer);
+
         return input;
     }
 

@@ -634,16 +634,30 @@ internal sealed class KitCanvas
         var atlas = Renderer.Atlas;
         switch (fill.Layer)
         {
-            case MedicalBarLayer.Hurt: DrawBarLayer(innerR, fill.Frac, atlas.BarHurt, Tokens.BarHurt); break;
-            case MedicalBarLayer.Trail: DrawDamageTrail(innerR, fill.Frac, trail); break;
-            case MedicalBarLayer.Stunned: DrawBarLayer(innerR, fill.Frac, atlas.BarStunned, Tokens.BarStunned); break;
-            case MedicalBarLayer.Healed: DrawBarLayer(innerR, fill.Frac, atlas.BarHealed, Tokens.BarHealed); break;
-            case MedicalBarLayer.Splint: DrawBarLayer(innerR, fill.Frac, atlas.BarSplint, Tokens.BarHealed); break;
+            case MedicalBarLayer.Hurt:
+                DrawBarLayer(innerR, fill.Frac, atlas.BarHurt, Tokens.BarHurt);
+                break;
+            case MedicalBarLayer.Trail:
+                DrawDamageTrail(innerR, fill.Frac, trail);
+                break;
+            case MedicalBarLayer.Stunned:
+                DrawBarLayer(innerR, fill.Frac, atlas.BarStunned, Tokens.BarStunned);
+                break;
+            case MedicalBarLayer.Healed:
+                DrawBarLayer(innerR, fill.Frac, atlas.BarHealed, Tokens.BarHealed);
+                break;
+            case MedicalBarLayer.Splint:
+                DrawBarLayer(innerR, fill.Frac, atlas.BarSplint, Tokens.BarHealed);
+                break;
             case MedicalBarLayer.Life:
                 DrawBarLayer(innerR, fill.Frac, robot ? atlas.BarRobot : atlas.BarLife, robot ? Tokens.BarRobot : Tokens.BarLife);
                 break;
-            case MedicalBarLayer.WearCap: DrawWearCap(innerR, fill.Frac, false); break;
-            case MedicalBarLayer.Crushed: DrawCrushedOverlay(innerR); break;
+            case MedicalBarLayer.WearCap:
+                DrawWearCap(innerR, fill.Frac, false);
+                break;
+            case MedicalBarLayer.Crushed:
+                DrawCrushedOverlay(innerR);
+                break;
         }
     }
 
@@ -656,18 +670,30 @@ internal sealed class KitCanvas
     {
         switch (fill.Layer)
         {
-            case MedicalBarLayer.Hurt: Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarHurt); break;
-            case MedicalBarLayer.Trail: DrawDamageTrail(innerR, fill.Frac, trail); break;
-            case MedicalBarLayer.Stunned: Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarStunned); break;
+            case MedicalBarLayer.Hurt:
+                Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarHurt);
+                break;
+            case MedicalBarLayer.Trail:
+                DrawDamageTrail(innerR, fill.Frac, trail);
+                break;
+            case MedicalBarLayer.Stunned:
+                Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarStunned);
+                break;
             case MedicalBarLayer.Healed:
                 DrawFlatFill(innerR, fill.Frac, hungerRow ? Tokens.BarColourHunger : Tokens.BarHealed, edgeInset);
                 break;
-            case MedicalBarLayer.Splint: Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarHealed); break;
+            case MedicalBarLayer.Splint:
+                Renderer.Rect(FillRect(innerR, fill.Frac), Tokens.BarHealed);
+                break;
             case MedicalBarLayer.Life:
                 DrawFlatFill(innerR, fill.Frac, robot ? Tokens.BarColourRobot : Tokens.BarColourLife, edgeInset);
                 break;
-            case MedicalBarLayer.WearCap: DrawWearCap(innerR, fill.Frac, true); break;
-            case MedicalBarLayer.Crushed: DrawCrushedOverlay(innerR); break;
+            case MedicalBarLayer.WearCap:
+                DrawWearCap(innerR, fill.Frac, true);
+                break;
+            case MedicalBarLayer.Crushed:
+                DrawCrushedOverlay(innerR);
+                break;
         }
     }
 

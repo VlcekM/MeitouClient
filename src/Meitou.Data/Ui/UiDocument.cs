@@ -463,6 +463,7 @@ public static partial class MyGuiPresentation
             ["FontName"] = "Kenshi_PaintedTextFont_Medium",
             ["TextAlign"] = "Center"
         };
+
         if (tabControl.GetValueOrDefault("Ellipsize") == "true") props["Ellipsize"] = "true";
 
         return props;

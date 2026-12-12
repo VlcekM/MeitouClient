@@ -189,6 +189,7 @@ public sealed record UiWindowBind(UiBindings Bindings, Vector2 ScreenSize, float
     public int Tab(string tabControl)
     {
         ArgumentException.ThrowIfNullOrEmpty(tabControl);
+
         return SelectedTab?.Invoke(tabControl) ?? 0;
     }
 
@@ -199,6 +200,7 @@ public sealed record UiWindowBind(UiBindings Bindings, Vector2 ScreenSize, float
     public void SelectTab(string tabControl, int index)
     {
         ArgumentException.ThrowIfNullOrEmpty(tabControl);
+
         Select?.Invoke(tabControl, index);
     }
 
