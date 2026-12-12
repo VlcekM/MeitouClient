@@ -7467,6 +7467,9 @@ msgstr "게임에 참가할 수 없습니다: {1}"
 msgid "Connecting to {1}..."
 msgstr "{1}에 연결하는 중..."
 
+msgid "Another join or a load is still running."
+msgstr "다른 참가 또는 불러오기가 아직 진행 중입니다."
+
 msgid "The connection to the server ended: {1}"
 msgstr "서버와의 연결이 끊어졌습니다: {1}"
 

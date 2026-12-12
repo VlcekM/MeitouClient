@@ -7470,6 +7470,9 @@ msgstr "Dem Spiel konnte nicht beigetreten werden: {1}"
 msgid "Connecting to {1}..."
 msgstr "Verbindung zu {1} wird hergestellt..."
 
+msgid "Another join or a load is still running."
+msgstr "Ein anderer Beitritt oder ein Ladevorgang läuft noch."
+
 msgid "The connection to the server ended: {1}"
 msgstr "Die Verbindung zum Server wurde beendet: {1}"
 

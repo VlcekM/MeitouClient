@@ -1057,7 +1057,9 @@ Linux; `MEITOU_STEAM_CLIENT_PATH` names a file or Steam folder by hand), calls `
 `SteamMatchMaking009`, `SteamFriends018` and `SteamUtils011`. The methods are the pointers in each interface's virtual table, by the slot numbers of the SDK headers (`SteamInterface`,
 beside each call). It starts only when the process is set up as Kenshi on Steam (`SteamAppId` 233860 in the environment or `steam_appid.txt`, which the launcher's "Launch as Kenshi on
 Steam" writes: `SteamAppId.TryUseKenshi`). With no client, no user, no App ID or a client without `SteamNetworkingSockets013`, `SteamSession` logs `Steam online: not used (<reason>)` and
-the game uses TCP. A `--no-gpu` server or replica has no launcher to set the App ID: it needs `SteamAppId=233860` in its environment or `steam_appid.txt` in its working directory. The connection starts only for a multiplayer run (`--listen`, `--connect`, `+connect`, `--transport steam`; `--no-steam-online` stops it), never for a single player's game. **Verified** (Linux, a running Steam client, a signed-in user): all five interfaces come back, the user's Steam id is read with `ISteamNetworkingSockets::GetIdentity`.
+the game uses TCP. A `--no-gpu` server or replica has no launcher to set the App ID: it needs `SteamAppId=233860` in its environment or `steam_appid.txt` in its working directory. The connection starts only for a multiplayer run (`--listen`, `--connect`, `+connect`, `--transport steam`; `--no-steam-online` stops it), never for a single player's game; a
+run without it starts it when it first plays on a server joined from the title (`SteamSession.StartOnlineLate`, a session of its own when there was none, disposed at the
+end of the run). **Verified** (Linux, a running Steam client, a signed-in user): all five interfaces come back, the user's Steam id is read with `ISteamNetworkingSockets::GetIdentity`.
 
 **Callbacks.** One thread (`Meitou.Steam`) takes the callbacks of the runtime's own pipe (`Steam_BGetCallback`, `Steam_FreeLastCallback`: what `SteamAPI_RunCallbacks` calls) and the received
 messages every millisecond; handlers subscribe by callback id (`SteamCallbackPump`). It does not use `SteamAPI_RunCallbacks` of Kenshi's library, which belongs to another pipe.
@@ -1080,7 +1082,8 @@ took 1.93 s before the rate was set and 0.24 s after (3 MiB 1.5 s, 8 MiB 4.1 s a
 **Lobbies and Rich Presence** (`SteamHosting`, `SteamLobbies`, `SteamPresence`, `SteamSession.Share`). A hub that listens over Steam makes a friends-only lobby (`CreateLobby`) with the
 data `meitou_version` (`SteamLobbyData.Version`: the build's tag, else its commit), `meitou_mods_hash` (`SteamLobbyData.ModsHash`, empty until the mod parity manifest fills it in),
 `meitou_host` (its Steam id) and `meitou_vport`, sets the Rich Presence `connect` key to `+connect lobby:<id>`, and writes the invite link to `current-invite.txt` in the data folder
-(`InviteFile`; the launcher's Copy Invite Link reads it). A replica that joined shares its join the same way (the lobby, or `+connect ip:<host>:<port>` for a TCP address that is not this machine). Friends' Join Game
+(`InviteFile`; the launcher's Copy Invite Link reads it). A replica shares its join the same way once it plays on the server (the lobby, or `+connect ip:<host>:<port>` for an address that is not this machine; a
+join given up shares nothing), and the title takes it back. Friends' Join Game
 (`GameRichPresenceJoinRequested_t`, id 337) and accepted invites (`GameLobbyJoinRequested_t`, id 333) become `JoinTarget`s; a running game cannot become a replica, so
 `SteamSession.Frame` starts another Meitou with `+connect <target>` (`JoinRelaunch`; two requests for the same target within 5 s are one click). `--no-steam-online` turns the
 connection to the Steam client off.
@@ -1136,8 +1139,9 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
   its digests are the server's, and the restarted game enables it as any code mod ([modding](modding.md#what-servers-check)).
 - **Re-exec**: `ModSession.WriteModsCfg` writes `<data folder>/mp-session/mods.cfg` (the server's mods in its order, CRLF) and `Relaunch` starts the game again with this run's
   arguments, its `--mods-cfg`, `--connect` and `--player-id` replaced (`--mods-cfg <that file> --connect <address> --player-id <id>`), once this run has ended and its window is
-  closed: on Linux and macOS `execv` replaces the process (same process id, so a unit that runs the game stays up; nothing of the old memory is kept), on Windows the log is
-  closed, the memory collected and the new process started and waited for. The player's own `data/mods.cfg` is never written. A run already on the session list is not offered the
+  closed: on Linux and macOS `execve` replaces the process with .NET's view of the environment (same process id, so a unit that runs the game stays up; nothing of the old
+  memory is kept), on Windows the log is closed, the memory collected and the new process started and waited for. A refusal to a join from the title restarts with
+  `MEITOU_RETURN_TO_TITLE=1` ("Host and join"), so a failed join or lost link goes back to the title; a refused `--connect` run's restart keeps exit code 3. The player's own `data/mods.cfg` is never written. A run already on the session list is not offered the
   switch again (no loop). The restarted game joins when the manifests now match, else shows the prompt again.
 - **Translations**: the prompt's texts are in every built-in catalog (`Loc.Tr`).
 
@@ -1310,6 +1314,8 @@ notice.
   ending it after 15 s, so its port is free on the title. A `--connect` run's Main menu leaves the same way.
 - **Epochs**: every world of every session takes the next number of one process-wide counter (`SessionEpochs`), so the caches keyed on `ClientSession.Epoch` start
   over at each swap.
+- **Per server**: the F10 admin login's field, status and answer numbers start over with each connection; a join whose title world another world
+  replaced while it connected (a new game, a load) is given up; a join that cannot start says why in the window's status line.
 - **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a Steam lobby join or a live
   Steam invite (`JoinRelaunch`, "Steam"), and a mod switch or sync (`Relaunch`).
 
@@ -1322,4 +1328,7 @@ the played server brought the title with the message box; a join after it worked
 the server lacks was refused on the title with the mod prompt. Host from the window: the server listened and the game played on it as its host in about 10 s; leaving
 showed the title once the server had stopped; hosting again on the same port worked, and a join to another server afterwards had no host rights; Cancel while the server
 started ended it. `--connect` runs still exit with 2 for a bad address and 3 for no server. With `--headless`, the Faithful and (without `--low-end`) the Meitou UI each
-drew the server's world with the HUD and the title after leaving. Not tried: a windowed client, Windows and macOS (the Metal build compiles), Steam joins.
+drew the server's world with the HUD and the title after leaving. Windows (2026-12-12, the same setup as hidden processes): twenty rounds kept one process, 54-57
+threads and 541-738 handles, the live managed heap after a full collection 1086 MB at round 10 and 878 MB at round 20, private memory 1932 and 1931 MB; a wrong admin
+password on A, then on B, each showed "Wrong password." on a fresh status line; a join pending to an address that never answers was given up when the title's New game
+loaded its world. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart.

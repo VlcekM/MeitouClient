@@ -7473,6 +7473,9 @@ msgstr "Не удалось присоединиться к игре: {1}"
 msgid "Connecting to {1}..."
 msgstr "Подключение к {1}..."
 
+msgid "Another join or a load is still running."
+msgstr "Другое подключение или загрузка ещё не завершены."
+
 msgid "The connection to the server ended: {1}"
 msgstr "Соединение с сервером прервано: {1}"
 

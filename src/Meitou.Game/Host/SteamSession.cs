@@ -227,10 +227,29 @@ sealed unsafe class SteamSession : IDisposable
     public string? OnlineProblem { get; private set; }
 
     /// <summary>
+    /// Whether the connection to the Steam client was tried (<see cref="StartOnline"/>).
+    /// </summary>
+    bool _onlineTried;
+
+    /// <summary>
+    /// The connection to the Steam client for a run that started without one and now plays on a server (joined from the title): tried once in the
+    /// running session or, without a session, in one of its own (<see cref="Current"/>, which the end of the run disposes). <c>--no-steam-online</c>
+    /// keeps it off.
+    /// </summary>
+    public static void StartOnlineLate(GameInstall install, GameOptions game)
+    {
+        if (game.NoSteamOnline) return;
+
+        if (Current is null) TryStart(install, library: false, online: true);
+        else if (!Current._onlineTried) Current.StartOnline();
+    }
+
+    /// <summary>
     /// Connects to the Steam client and listens for the friends list's join requests; logs why when it cannot, and the game uses its other transports.
     /// </summary>
     void StartOnline()
     {
+        _onlineTried = true;
         try
         {
             Online = SteamRuntime.TryStart(out string? skipped);

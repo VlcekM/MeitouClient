@@ -7470,6 +7470,9 @@ msgstr "No se pudo unirse a la partida: {1}"
 msgid "Connecting to {1}..."
 msgstr "Conectando con {1}..."
 
+msgid "Another join or a load is still running."
+msgstr "Todavía hay otra conexión o una carga en curso."
+
 msgid "The connection to the server ended: {1}"
 msgstr "La conexión con el servidor terminó: {1}"
 

@@ -24,6 +24,11 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     (CancellationTokenSource Cancel, Task<ReplicaAttempt> Work)? _attempt;
 
     /// <summary>
+    /// The epoch of the title's world the attempt started over (<see cref="ClientSession.Epoch"/>): entering drops that world, never another.
+    /// </summary>
+    long _attemptWorld;
+
+    /// <summary>
     /// Why the last attempt failed, until the Multiplayer window takes it.
     /// </summary>
     string? _failure;
@@ -61,11 +66,19 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
     /// <summary>
     /// Once a frame between ticks: an attempt that ended is taken once no load runs: its server entered, its mods offered to fix
-    /// (<see cref="ModParityPrompt"/>) or its failure kept for the window.
+    /// (<see cref="ModParityPrompt"/>) or its failure kept for the window. An attempt is given up when another world replaced the title's meanwhile (a
+    /// new game or a save started), since entering would drop that game.
     /// </summary>
     internal void Step()
     {
-        if (_attempt is not { Work.IsCompleted: true } attempt || host.Transitions.ActiveSceneLoad is not null) return;
+        if (_attempt is null || host.Transitions.ActiveSceneLoad is not null) return;
+        if (host.Session.Epoch != _attemptWorld)
+        {
+            Cancel();
+            return;
+        }
+
+        if (_attempt is not { Work.IsCompleted: true } attempt) return;
 
         _attempt = null;
         attempt.Cancel.Dispose();
@@ -74,7 +87,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
             : new ReplicaAttempt(null, attempt.Work.Exception?.GetBaseException().Message, 3, null);
         if (result.Connection is { } connection)
         {
-            Enter(connection);
+            Enter(connection, result.Join);
             return;
         }
 
@@ -85,18 +98,22 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
     /// <summary>
     /// Starts an attempt on a worker; <paramref name="hostToken"/> goes only to this server: the token of the server this game started, else null.
-    /// False when an attempt cannot start now.
+    /// False, with the reason kept for the window, when an attempt cannot start now.
     /// </summary>
     bool StartAttempt(JoinRequest request, string playerId, string? hostToken)
     {
-        if (!CanJoin() || host.Scene.Database is not { } db) return false;
+        if (!CanJoin() || host.Scene.Database is not { } db)
+        {
+            _failure = Loc.Tr("Another join or a load is still running.");
+            return false;
+        }
 
         var (options, _) = GameOptions.Split([.. request.Arguments, "--player-id", playerId]);
         options.NetImpairment = host.GameOptions.NetImpairment;
         var cancel = new CancellationTokenSource();
         var levels = host.SaveLevels;
         var work = Task.Run(() => ReplicaStart.Open(host.Install, db, Records(db, levels), options, hostToken, cancel.Token));
-        (_attempt, _failure) = ((cancel, work), null);
+        (_attempt, _attemptWorld, _failure) = ((cancel, work), host.Session.Epoch, null);
         Console.WriteLine($"multiplayer  joining {request.Display} as {playerId}{(hostToken is null ? "" : " (host)")}");
         return true;
     }
@@ -127,7 +144,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     void OfferModSync(ModParityRefusal refusal)
     {
         host.Player.MultiplayerDialog.Close();
-        ModParityPrompt.Set(refusal);
+        ModParityPrompt.Set(refusal, fromTitle: true);
     }
 
     #endregion
@@ -141,9 +158,9 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
     /// <summary>
     /// Shows the server <paramref name="connection"/> is seated on, under the loading screen: the navmesh's runtime state of the title's world cleared
-    /// round the seat's characters, then the session swapped.
+    /// round the seat's characters, then the session swapped and <paramref name="join"/> shown to the friends.
     /// </summary>
-    void Enter(ReplicaConnection connection)
+    void Enter(ReplicaConnection connection, Meitou.Join.JoinTarget? join)
     {
         host.Player.MultiplayerDialog.Close();
         host.Sound.AudioGameStarts();
@@ -153,6 +170,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
             SceneTransitions.Stage("build", () =>
             {
                 SwapToServer(connection, leader);
+                ShareJoin(join);
                 return null;
             }));
         host.Transitions.SkyArrival?.ClimbAtOnce();   // from the Meitou title the flight waits to be told, as a new game's does
@@ -195,12 +213,25 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         _joined = true;
         Swap(session);
         host.BootHost.ConfigureSession();
+        host.BootHost.ConfigureLevelEditor();
         host.Player.HostMenu.Connection = connection;
         ForgetOwnWorld();
 
         if (leader is { } at) host.Session.Camera.Place(new Vector2(at.X, at.Z), view.Yaw, view.Pitch, view.Distance, at.Y);
         host.Transitions.SettleServerWorld();
         Console.WriteLine($"multiplayer  playing on {connection.Remote}");
+    }
+
+    /// <summary>
+    /// Shows the friends the server this game now plays on (Rich Presence, the invite file), the connection to the Steam client started for it when the
+    /// run has none yet; the title takes it back (<see cref="InstallTitleSession"/>).
+    /// </summary>
+    void ShareJoin(Meitou.Join.JoinTarget? join)
+    {
+        if (join is null) return;
+
+        SteamSession.StartOnlineLate(host.Install, host.GameOptions);
+        ReplicaStart.Share(join);
     }
 
     /// <summary>
@@ -270,7 +301,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
     /// <summary>
     /// The title's world session in place of the replica's: made of <paramref name="built"/>'s systems on the boot's ground, the host's link to the
-    /// server dropped.
+    /// server dropped and no longer shown to the friends.
     /// </summary>
     void InstallTitleSession(StandardSystemSet built)
     {
@@ -282,8 +313,10 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         host.Replica = null;
         host.Player.HostMenu.Connection = null;
         (_leaving, _joined) = (false, false);
+        SteamSession.Current?.Unshare();
         Swap(session);
         host.BootHost.ConfigureWorldSession();
+        host.BootHost.ConfigureLevelEditor();
         Console.WriteLine("multiplayer  left the server");
     }
 

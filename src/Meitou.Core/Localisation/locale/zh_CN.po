@@ -8288,6 +8288,9 @@ msgstr "无法加入游戏：{1}"
 msgid "Connecting to {1}..."
 msgstr "正在连接 {1}……"
 
+msgid "Another join or a load is still running."
+msgstr "另一个加入或加载仍在进行中。"
+
 msgid "The connection to the server ended: {1}"
 msgstr "与服务器的连接已结束：{1}"
 

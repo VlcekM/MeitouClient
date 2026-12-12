@@ -7467,6 +7467,9 @@ msgstr "ゲームに参加できませんでした: {1}"
 msgid "Connecting to {1}..."
 msgstr "{1} に接続中…"
 
+msgid "Another join or a load is still running."
+msgstr "別の参加処理または読み込みがまだ実行中です。"
+
 msgid "The connection to the server ended: {1}"
 msgstr "サーバーとの接続が終了しました: {1}"
 

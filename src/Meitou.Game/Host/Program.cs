@@ -46,7 +46,9 @@ static class Program
         if (args is [WorkshopSubscribeProcess.Argument, _, _, ..]) return WorkshopSubscribeProcess.RunChild(args[1..]);
 
         Relaunch.Remember(args);
-        return Relaunch.RunPending(Run(args));
+        int exitCode = Run(args);
+        SteamSession.Current?.Dispose();   // one started late, for a server joined from the title (SteamSession.StartOnlineLate)
+        return Relaunch.RunPending(exitCode);
     }
 
     /// <summary>
