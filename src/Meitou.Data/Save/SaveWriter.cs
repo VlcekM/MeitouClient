@@ -33,6 +33,7 @@ public sealed class SaveWriter(SaveGame game)
                 Directory.Move(folder, old);
             }
             beforeInstall?.Invoke();
+            File.Delete(Path.Combine(work, ClaimFile));
             Directory.Move(work, folder);
         }
         catch
@@ -46,17 +47,41 @@ public sealed class SaveWriter(SaveGame game)
     }
 
     /// <summary>
-    /// Makes the working folder <c>_current&lt;N&gt;</c> beside <paramref name="folder"/>: the first N whose folder does not exist.
+    /// The file that claims a working folder for one writer until its save is moved in (engine choice): it is made only if it does not exist yet,
+    /// so two saves written at once into folders with one parent never share a working folder.
+    /// </summary>
+    const string ClaimFile = ".meitou-claim";
+
+    /// <summary>
+    /// Makes the working folder <c>_current&lt;N&gt;</c> beside <paramref name="folder"/>: the first N whose folder does not exist and that this writer
+    /// claims (<see cref="ClaimFile"/>).
     /// </summary>
     static string CreateWorkFolder(string folder)
     {
         var parent = Path.GetDirectoryName(folder) ?? throw new ArgumentException("A save folder needs a parent folder.", nameof(folder));
         Directory.CreateDirectory(parent);
-        int n = 1;
-        string work;
-        while (Directory.Exists(work = Path.Combine(parent, "_current" + n))) n++;
+        for (int n = 1; ; n++)
+        {
+            string work = Path.Combine(parent, "_current" + n);
+            if (!Directory.Exists(work) && TryClaim(work)) return work;
+        }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="work"/> and its <see cref="ClaimFile"/>; false when another writer made the claim first (or moved the folder away).
+    /// </summary>
+    static bool TryClaim(string work)
+    {
         Directory.CreateDirectory(work);
-        return work;
+        try
+        {
+            using var claim = new FileStream(Path.Combine(work, ClaimFile), FileMode.CreateNew, FileAccess.Write);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
