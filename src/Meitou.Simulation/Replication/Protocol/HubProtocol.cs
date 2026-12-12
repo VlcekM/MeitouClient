@@ -402,9 +402,10 @@ public static class HubProtocol
     /// faction's (<see cref="WorldSnapshot.TutorialFacts"/>); the faction's seats' selections (<see cref="WorldSnapshot.SeatSelections"/>);
     /// optional routes after a move command (<see cref="MoveRoutes"/>). Version 12: the player's identity (docs/replication.md "Identity"): the
     /// hello's name and public key, the challenge and its proof, host and admin proofs that never send the secret, the seats' names apart from their
-    /// identities.
+    /// identities. Version 13: the chat (<see cref="ClientMessage.Chat"/>, <see cref="ServerMessage.Chat"/>, <see cref="ServerMessage.ChatRefused"/>) and the
+    /// seats' property offers.
     /// </summary>
-    public const int Version = 12;
+    public const int Version = 13;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
