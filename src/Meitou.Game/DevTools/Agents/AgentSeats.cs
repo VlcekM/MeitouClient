@@ -23,6 +23,11 @@ sealed class AgentSeats(GameHost host)
     AgentClans Clans => field ??= new AgentClans(host, this);
 
     /// <summary>
+    /// The property gift commands (<c>property-offer</c>, ...).
+    /// </summary>
+    AgentProperty Property => field ??= new AgentProperty(host, this, Clans);
+
+    /// <summary>
     /// The commands that join and leave a server (<c>join</c>, <c>leave</c>).
     /// </summary>
     AgentServers Servers => field ??= new AgentServers(host);
@@ -53,6 +58,7 @@ sealed class AgentSeats(GameHost host)
             ControlSeatMove);
 
         Clans.Register(add);
+        Property.Register(add);
         Servers.Register(add);
         Moderation.Register(add);
 
@@ -100,6 +106,7 @@ sealed class AgentSeats(GameHost host)
             w.WriteBoolean("replica", true);
             w.WriteString("mode", viewer.Mode.ToString());
             AgentClans.WriteInvites(w, "invites", viewer.Invites, snap.Tick);
+            AgentProperty.WriteOffers(w, "propertyOffers", viewer.PropertyOffers, snap.Tick);
             WritePlayers(w, snap);
             w.WriteStartArray("seats");
             w.WriteStartObject();
@@ -146,6 +153,7 @@ sealed class AgentSeats(GameHost host)
     {
         var players = world.Players;
         AgentClans.WriteInvites(w, "invites", players.Invites.Pending, world.Tick);
+        AgentProperty.WriteOffers(w, "propertyOffers", players.Offers.Pending, world.Tick);
         w.WriteStartArray("bindings");
         foreach (var (playerId, faction) in players.Bindings)
         {

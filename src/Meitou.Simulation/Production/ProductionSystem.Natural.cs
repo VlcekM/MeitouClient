@@ -197,6 +197,17 @@ public sealed partial class ProductionSystem
         (_naturalSites.GetValueOrDefault(id) ?? _restoredRocks.GetValueOrDefault(id)) is { } site ? (site.Owner, site.Town) : (-1, 0);
 
     /// <summary>
+    /// The sites of the worked rocks that joined player town <paramref name="town"/> and <paramref name="owner"/> works, placed or restored, in id
+    /// order: what a gift of the outpost takes along (docs/simulation.md "Property transfer").
+    /// </summary>
+    internal IEnumerable<BuildSite> RocksOf(int town, int owner) =>
+        _naturalSites.Values
+            .OfType<BuildSite>()
+            .Concat(_restoredRocks.Values)
+            .Where(s => s.Town == town && s.Owner == owner)
+            .OrderBy(s => s.Id, StringComparer.Ordinal);
+
+    /// <summary>
     /// Whether a rock restored from a save still waits for the rock source to place it: its machine is kept, not dropped as a gone site's.
     /// </summary>
     bool RockAwaited(string id) => _restoredRocks.ContainsKey(id);

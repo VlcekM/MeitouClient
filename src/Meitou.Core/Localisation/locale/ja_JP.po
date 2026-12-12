@@ -8220,6 +8220,66 @@ msgstr "{1} を {2} BANしますか？BANが終わるか解除されるまで再
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "{1} のBANを解除しますか？すぐに再参加できるようになります。"
 
+msgid "There is no other player faction to give it to."
+msgstr "譲り渡せる他のプレイヤー勢力がありません。"
+
+msgid "Offered {1} to {2}."
+msgstr "{1}を{2}に譲ると申し出ました。"
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1}が{2}を譲ると申し出ています。勢力ウィンドウで承諾または辞退してください。"
+
+msgid "There is no such offer to withdraw."
+msgstr "取り下げられる申し出がありません。"
+
+msgid "The offer of {1} was withdrawn."
+msgstr "{1}の申し出は取り下げられました。"
+
+msgid "There is no such offer to decline."
+msgstr "辞退できる申し出がありません。"
+
+msgid "The offer of {1} was declined."
+msgstr "{1}の申し出は辞退されました。"
+
+msgid "The offer is no longer open."
+msgstr "この申し出はもう有効ではありません。"
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "{1}の申し出は無効になりました。所有物が変わりました。"
+
+msgid "{1} now belongs to {2}."
+msgstr "{1}は{2}のものになりました。"
+
+msgid "Your faction cannot give that away."
+msgstr "あなたの勢力はそれを譲り渡せません。"
+
+msgid "Give outpost:"
+msgstr "拠点を譲る:"
+
+msgid "Give house:"
+msgstr "家を譲る:"
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "{1}に申し出中です。クリックで申し出を取り下げます。"
+
+msgid "Withdraw"
+msgstr "取り下げる"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "含まれるもの: 建物{1}、未完成{2}、家具{3}、アイテム{5}個を収めた倉庫{4}、採掘中の岩{6}。キャラクター、部隊、研究、お金は元の勢力に残ります。"
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "{1}を{2}に譲りますか？その勢力のプレイヤーが申し出を承諾する必要があります。"
+
+msgid "Other faction"
+msgstr "別の勢力"
+
+msgid "Offer"
+msgstr "申し出る"
+
+msgid "---Property offers---"
+msgstr "---所有物の申し出---"
+
 msgid "The host gave this faction to {1}."
 msgstr "ホストがこの勢力を{1}に渡しました。"
 

@@ -60,7 +60,7 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         if (!AgentSeats.TryCharacters(args, next, con, out var ids)) return;
 
         int before = FactionOf(seat);
-        Send(con, new ClanFoundCommand(name, ids) { Tick = seats.Tick, Seat = Math.Max(seat, 0) }, seat,
+        Send(con, new ClanFoundCommand(name, ids) { Tick = seats.Tick, Seat = Math.Max(seat, 0) },
             () => FactionOf(seat) != before ? $"seat founded faction {FactionOf(seat)}" : null, "no clan founded (see the faction's messages)");
     }
 
@@ -85,7 +85,7 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         }
 
         var command = new ClanInviteCommand(invitee) { Tick = seats.Tick, Seat = Math.Max(seat, 0) };
-        Send(con, command, seat,
+        Send(con, command,
             () => InvitesOf(seat).Any(i => i.From == SeatNumber(seat) && i.To == invitee) ? $"invited seat {invitee}" : null, "no invitation made");
     }
 
@@ -102,7 +102,7 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         if (!AgentSeats.TryCharacters(args, next, con, out var ids)) return;
 
         var invite = InvitesOf(seat).Where(i => i.To == SeatNumber(seat) && (from < 0 || i.From == from)).Cast<ClanInvite?>().FirstOrDefault();
-        Send(con, new ClanAcceptCommand(from, ids) { Tick = seats.Tick, Seat = Math.Max(seat, 0) }, seat,
+        Send(con, new ClanAcceptCommand(from, ids) { Tick = seats.Tick, Seat = Math.Max(seat, 0) },
             () => invite is { } held && FactionOf(seat) == held.Faction ? $"seat joined faction {held.Faction}" : null, "no invitation taken");
     }
 
@@ -116,7 +116,7 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
 
         int from = next < args.Count && int.TryParse(args[next], out int n) ? n : -1;
         int held = InvitesOf(seat).Count(i => i.To == SeatNumber(seat));
-        Send(con, new ClanDeclineCommand(from) { Tick = seats.Tick, Seat = Math.Max(seat, 0) }, seat,
+        Send(con, new ClanDeclineCommand(from) { Tick = seats.Tick, Seat = Math.Max(seat, 0) },
             () => InvitesOf(seat).Count(i => i.To == SeatNumber(seat)) < held ? "invitation declined" : null, "no invitation to decline");
     }
 
@@ -130,19 +130,19 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         if (!AgentSeats.TryCharacters(args, next, con, out var ids)) return;
 
         int before = FactionOf(seat);
-        Send(con, new ClanLeaveCommand(ids) { Tick = seats.Tick, Seat = Math.Max(seat, 0) }, seat,
+        Send(con, new ClanLeaveCommand(ids) { Tick = seats.Tick, Seat = Math.Max(seat, 0) },
             () => FactionOf(seat) != before ? $"seat left for faction {FactionOf(seat)}" : null, "nothing left (the seat must share its faction)");
     }
 
     /// <summary>
     /// Whether the session runs a world (the seat is the first argument) or is a replica's (the seat is its own).
     /// </summary>
-    bool InWorld => host.Session is Host.WorldSession;
+    internal bool InWorld => host.Session is Host.WorldSession;
 
     /// <summary>
     /// The seat the command is given as and where its other arguments start: the first argument in a world, none (-1) on a replica.
     /// </summary>
-    bool TrySeat(IReadOnlyList<string> args, DevConsole con, out int seat, out int next)
+    internal bool TrySeat(IReadOnlyList<string> args, DevConsole con, out int seat, out int next)
     {
         (seat, next) = (-1, 0);
         if (!InWorld) return true;
@@ -164,7 +164,7 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
     /// <summary>
     /// The faction index <paramref name="seat"/> plays now: the world's roster, or on a replica the snapshot's viewer.
     /// </summary>
-    int FactionOf(int seat) => InWorld
+    internal int FactionOf(int seat) => InWorld
         ? host.LocalSession.World.Players.Seat(seat)?.Faction.Index ?? -1
         : host.Session.CurrentSnapshot.Viewer.Faction;
 
@@ -196,11 +196,11 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
     #region Replies
 
     /// <summary>
-    /// Sends <paramref name="command"/>; the reply is <paramref name="done"/>'s text once it says the change happened (<c>null</c>: not yet), or an
-    /// error with <paramref name="hint"/>. A world replies when it applied the command (<see cref="AgentSeats.Give"/>); a replica waits up to
-    /// <see cref="WaitSeconds"/> for the snapshot.
+    /// Sends <paramref name="command"/> (a clan or property command); the reply is <paramref name="done"/>'s text once it says the change happened
+    /// (<c>null</c>: not yet), or an error with <paramref name="hint"/>. A world replies when it applied the command (<see cref="AgentSeats.Give"/>); a
+    /// replica waits up to <see cref="WaitSeconds"/> for the snapshot.
     /// </summary>
-    void Send(DevConsole con, ClanCommand command, int seat, Func<string?> done, string hint)
+    internal void Send(DevConsole con, SimCommand command, Func<string?> done, string hint)
     {
         if (InWorld)
         {

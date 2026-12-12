@@ -319,7 +319,7 @@ static class ClanMembership
     /// <summary>
     /// The name of <paramref name="faction"/>: its players' rename, else its record's.
     /// </summary>
-    static string FactionLabel(PopulationData data, PlayerFaction faction) =>
+    internal static string FactionLabel(PopulationData data, PlayerFaction faction) =>
         faction.FactionName ?? (faction.Index >= 0 && data.Relations.Knows(faction.Index) ? data.FactionRecord(faction.Index).Name : "");
 
     #endregion

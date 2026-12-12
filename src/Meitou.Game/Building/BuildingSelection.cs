@@ -38,6 +38,11 @@ sealed class BuildingSelection(PlayerInterface player)
     internal BuildingModButtons ModButtons { get; } = new(player);
 
     /// <summary>
+    /// The gift line of a building of a property the viewer's faction may give another (docs/simulation.md "Property transfer").
+    /// </summary>
+    PropertyGifts Gifts { get; } = new(player);
+
+    /// <summary>
     /// A left click on the ground ends the building's selection (Advanced settings "Click away deselects"); false: it stays, as in the game.
     /// </summary>
     public bool DeselectBuildings { get; set; } = true;
@@ -446,6 +451,7 @@ sealed class BuildingSelection(PlayerInterface player)
         (status, bad) = powerSite ? ProductionWindows.GeneratorWord(unfinished!) ?? (status, bad) : (work, workBad);
 
         AddPublicLines(focus, site, detail, mine, playerSite, stats);
+        Gifts.AddLines(focus.Instance, stats);
         if (playerSite && site is { Complete: true } && player.UiMode == Data.Ui.UiMode.Meitou) AddPriorityLines(focus, stats);
         var header = HeaderLine(focus, site, detail, rock, mine, inspected);
         return (header, [.. state], [.. stats], status, bad, [.. extended]);
@@ -1145,6 +1151,8 @@ sealed class BuildingSelection(PlayerInterface player)
     internal void BuildingAction(string action)
     {
         if (BuildingFocus() is not { } focus) return;
+        if (Gifts.Press(action, focus.Instance)) return;
+
         var detail = player.Session.CurrentSnapshot.InspectedBuilding is { } d && d.Instance == focus.Instance ? d : null;
         if (action == "building-buy" && detail?.SalePrice is { } price)
         {

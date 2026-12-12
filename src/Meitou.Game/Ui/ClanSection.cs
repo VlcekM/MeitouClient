@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meitou.Data.Ui;
 using Meitou.Simulation;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 
@@ -11,8 +12,10 @@ namespace Meitou.Game.Ui;
 /// UI draws its <see cref="Lines"/> itself and hands its presses to <see cref="Press"/>), shown while the session has
 /// more than one seat: the faction the viewer plays and its players, a name box and button to found a clan of the selected characters, the
 /// invitations the viewer holds (Accept, Decline, bringing the selected characters when ticked), the other players to invite and Leave for a faction
-/// shared with others. It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>), so it
-/// works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s; the server's world decides and posts what it refuses.
+/// shared with others; and in any mode the property offers made to or by the viewer's faction (Accept, Decline, Withdraw; docs/simulation.md
+/// "Property transfer"). It reads the snapshot (<see cref="WorldSnapshot.Players"/>, <see cref="SeatView.Mode"/>, <see cref="SeatView.Invites"/>,
+/// <see cref="SeatView.PropertyOffers"/>), so it works on a replica as in a world, and its buttons send <see cref="ClanCommand"/>s and
+/// <see cref="PropertyCommand"/>s; the server's world decides and posts what it refuses.
 /// </summary>
 sealed class ClanSection(PlayerInterface player)
 {
@@ -32,6 +35,11 @@ sealed class ClanSection(PlayerInterface player)
     /// The most other players listed to invite and the most invitations listed.
     /// </summary>
     const int MaxInviteRows = 5, MaxInvitations = 2;
+
+    /// <summary>
+    /// The most property offers listed.
+    /// </summary>
+    const int MaxOffers = 3;
 
     /// <summary>
     /// The width of a row's button, a share of the row.
@@ -93,6 +101,7 @@ sealed class ClanSection(PlayerInterface player)
         var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
         lines.Add(new(Loc.Tr("Your faction"), FactionLabel(viewer.Faction)));
         lines.Add(new(Loc.Tr("Players"), string.Join(", ", snapshot.Players.Where(p => p.Faction == viewer.Faction).Select(PlayerLabel))));
+        AddPropertyOffers(lines, snapshot);
 
         boxLine = -1;
         if (viewer.Mode != PlayerMode.FreeClans)
@@ -144,6 +153,34 @@ sealed class ClanSection(PlayerInterface player)
         }
 
         lines.Add(new(BoxLabel, Loc.Tr("Bring selected characters"), Action: ActionPrefix + "bring", ButtonWidth: 0.7f) { Switched = _bring });
+    }
+
+    /// <summary>
+    /// The property offers of the viewer's faction (docs/simulation.md "Property transfer"): one made to it with Accept and Decline, the preview of
+    /// what it includes as the tooltip; one it made with Withdraw. In any mode: a gift needs only another human faction.
+    /// </summary>
+    void AddPropertyOffers(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
+    {
+        var viewer = snapshot.Viewer;
+        var open = viewer.PropertyOffers.Where(o => o.Expires > snapshot.Tick).Take(MaxOffers).ToList();
+        if (open.Count == 0) return;
+
+        lines.Add(new(Loc.Tr("---Property offers---"), "", PlayerInterface.GreyColour));
+        foreach (var offer in open)
+        {
+            string id = offer.Id.ToString(CultureInfo.InvariantCulture);
+            string preview = Building.PropertyGifts.PreviewText(offer.Preview);
+            if (offer.To != viewer.Faction)
+            {
+                lines.Add(new(offer.Name + " > " + FactionLabel(offer.To), Loc.Tr("Withdraw"), Action: ActionPrefix + "property-cancel:" + id,
+                    ButtonWidth: 0.3f, Tooltip: preview));
+                continue;
+            }
+
+            lines.Add(new(FactionLabel(offer.From) + " | " + offer.Name, Loc.Tr("Accept"), Action: ActionPrefix + "property-accept:" + id,
+                ButtonWidth: 0.3f, Tooltip: preview));
+            lines.Add(new(BoxLabel, Loc.Tr("Decline"), Action: ActionPrefix + "property-decline:" + id, ButtonWidth: 0.3f));
+        }
     }
 
     /// <summary>
@@ -250,7 +287,9 @@ sealed class ClanSection(PlayerInterface player)
         if (!action.StartsWith(ActionPrefix, StringComparison.Ordinal)) return false;
 
         string[] parts = action[ActionPrefix.Length..].Split(':');
-        int seat = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : -1;
+
+        // The seat, or the property offer, the action names (-1: none).
+        int number = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : -1;
         long tick = player.Session.CommandTick;
         switch (parts[0])
         {
@@ -260,21 +299,43 @@ sealed class ClanSection(PlayerInterface player)
             case "leave":
                 player.Say(new ClanLeaveCommand(Selected()) { Tick = tick });
                 break;
-            case "invite" when seat >= 0:
-                player.Say(new ClanInviteCommand(seat) { Tick = tick });
+            case "invite" when number >= 0:
+                player.Say(new ClanInviteCommand(number) { Tick = tick });
                 break;
-            case "accept" when seat >= 0:
-                player.Say(new ClanAcceptCommand(seat, _bring ? Selected() : []) { Tick = tick });
+            case "accept" when number >= 0:
+                player.Say(new ClanAcceptCommand(number, _bring ? Selected() : []) { Tick = tick });
                 break;
-            case "decline" when seat >= 0:
-                player.Say(new ClanDeclineCommand(seat) { Tick = tick });
+            case "decline" when number >= 0:
+                player.Say(new ClanDeclineCommand(number) { Tick = tick });
                 break;
             case "bring":
                 _bring = !_bring;
                 break;
+            case "property-accept" when OfferOf(number) is { } offer:
+                player.Say(new PropertyAcceptCommand(offer.Id, offer.Property) { Tick = tick });
+                break;
+            case "property-decline" when number >= 0:
+                player.Say(new PropertyDeclineCommand(number) { Tick = tick });
+                break;
+            case "property-cancel" when number >= 0:
+                player.Say(new PropertyCancelCommand(number) { Tick = tick });
+                break;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The property offer numbered <paramref name="id"/> the snapshot shows the viewer, or null.
+    /// </summary>
+    PropertyOffer? OfferOf(int id)
+    {
+        foreach (var offer in player.Session.CurrentSnapshot.Viewer.PropertyOffers)
+        {
+            if (offer.Id == id) return offer;
+        }
+
+        return null;
     }
 
     /// <summary>

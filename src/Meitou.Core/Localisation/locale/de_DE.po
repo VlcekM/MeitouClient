@@ -8223,6 +8223,66 @@ msgstr "{1} für {2} bannen? Sie können erst wieder beitreten, wenn der Bann en
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Den Bann von {1} aufheben? Sie können sofort wieder beitreten."
 
+msgid "There is no other player faction to give it to."
+msgstr "Es gibt keine andere Spielerfraktion, der du es geben kannst."
+
+msgid "Offered {1} to {2}."
+msgstr "{1} an {2} angeboten."
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1} bietet dir {2} an. Nimm es im Fraktionsfenster an oder lehne es ab."
+
+msgid "There is no such offer to withdraw."
+msgstr "Es gibt kein solches Angebot zum Zurückziehen."
+
+msgid "The offer of {1} was withdrawn."
+msgstr "Das Angebot für {1} wurde zurückgezogen."
+
+msgid "There is no such offer to decline."
+msgstr "Es gibt kein solches Angebot zum Ablehnen."
+
+msgid "The offer of {1} was declined."
+msgstr "Das Angebot für {1} wurde abgelehnt."
+
+msgid "The offer is no longer open."
+msgstr "Das Angebot gilt nicht mehr."
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "Das Angebot für {1} ist ungültig: Der Besitz hat sich verändert."
+
+msgid "{1} now belongs to {2}."
+msgstr "{1} gehört jetzt {2}."
+
+msgid "Your faction cannot give that away."
+msgstr "Deine Fraktion kann das nicht verschenken."
+
+msgid "Give outpost:"
+msgstr "Außenposten übergeben:"
+
+msgid "Give house:"
+msgstr "Haus übergeben:"
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "An {1} angeboten. Klicke, um das Angebot zurückzuziehen."
+
+msgid "Withdraw"
+msgstr "Zurückziehen"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "Enthalten: {1} Gebäude, {2} unfertig, {3} Einrichtungsstücke, {4} Lager mit {5} Gegenständen, {6} abgebaute Felsen. Charaktere, Trupps, Forschung und Geld bleiben bei ihrer Fraktion."
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "{1} an {2} übergeben? Ein Spieler dieser Fraktion muss das Angebot annehmen."
+
+msgid "Other faction"
+msgstr "Andere Fraktion"
+
+msgid "Offer"
+msgstr "Anbieten"
+
+msgid "---Property offers---"
+msgstr "---Besitzangebote---"
+
 msgid "The host gave this faction to {1}."
 msgstr "Der Host hat diese Fraktion an {1} übergeben."
 

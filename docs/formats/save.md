@@ -376,6 +376,11 @@ same readers as the player's. What a clan's building holds (machines, items, int
 now has is left out with a load note, and its squads with it; a faction or town the data lacks skips that row. A missing or unreadable file
 loads as no clans (a note for the latter); nothing is restored when the load does not take the save's relations (an import).
 Seats are not saved, only the `bindings` (a seat that founds or joins another faction moves its player's binding): a restored clan is in the roster with no seat until a join with its bound player id seats it as it stands.
+A property given between the player and a clan ([property transfer](../simulation.md#property-transfer), **Engine**, only built) changes side at the
+next save: a site now a clan's leaves the zone files (`BuildingSave.Write` counts only sites of no other human faction as live, so the player's old
+entry is removed as dismantled); an outpost drops its save instance and handle (`PlayerTown.GiveTo`), so its `quick.save` entry is pruned as gone and
+the new side names it afresh; and a clan's house whose zone record a loaded save wrote as the player's gets its owner keys that name the player (the
+house's and its doors') set back to its level owner, which the sidecar names the clan over at a load.
 **Verified** by `ClanSaveTests` (round trip over the same data, two generations, no sidecar, the original's files) and `ClanSaveExtrasTests`
 (bindings, research, formation, camps, outposts, a research bench and a claimed rock, the home found again, a level building bought by a clan, slaves,
 squad memory, no sidecar without clans or bindings, nothing named in the original's files). **Observed**: a headless

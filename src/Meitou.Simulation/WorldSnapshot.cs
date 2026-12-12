@@ -1576,6 +1576,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Production.RichnessView? InspectedRichness { get; init; }
     /// <summary>
+    /// The property the building the HUD shows belongs to, as the viewer's faction may give it to another human faction, with what a gift of it
+    /// includes (docs/simulation.md "Property transfer"); null for none.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.PropertyListing? InspectedProperty { get; init; }
+    /// <summary>
     /// The power of the building the HUD shows when it is a level building of a town that draws power; null for others.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
@@ -1862,6 +1868,7 @@ public sealed record WorldSnapshot(
             InventoriesClosed = seat.InventoriesClosed,
             InspectedBuilding = seat.InspectedBuilding,
             InspectedRichness = seat.InspectedRichness,
+            InspectedProperty = seat.InspectedProperty,
             InspectedLevelPower = seat.InspectedLevelPower,
             InspectedTownMachine = seat.InspectedTownMachine,
             InspectedOwnMachine = seat.InspectedOwnMachine,
