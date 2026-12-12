@@ -5,9 +5,12 @@ using Meitou.Data.World;
 using Meitou.Simulation;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Trading;
 using static Meitou.Tests.Gameplay.EconomyTests;
 using SimWorld = Meitou.Simulation.World;
 
@@ -47,18 +50,24 @@ public class TownBuildingDamageTests
     }
 
     /// <summary>
-    /// A town of the faction <c>owner</c> with two buildings with a door: a house with a destroyed mesh and a shack without one.
+    /// A town of the faction <c>owner</c> with two buildings with a door: a house (function 19, for sale) with a destroyed mesh and a shop stock
+    /// chest, a ruin in the level file when <paramref name="levelRuin"/>, and a shack without a destroyed mesh.
     /// </summary>
-    static (PopulationData Data, TownBuilding House, TownBuilding Shack) Setup()
+    static (PopulationData Data, TownBuilding House, TownBuilding Shack) Setup(bool levelRuin = false)
     {
         var db = Db(
             Rec("204-gamedata.base", FcsRecordType.Faction, r => r.Name = "Nameless"),
             Rec("owner", FcsRecordType.Faction),
             Rec("town", FcsRecordType.Town, r => { r.Ints["type"] = 2; r.References["faction"] = [new("owner", 0, 0, 0)]; }),
+            Rec("shell", FcsRecordType.BuildingFunctionality, r => r.Ints["function"] = 19),
             Rec("house", FcsRecordType.Building, r => Building(r, "ruin.mesh")),
             Rec("shack", FcsRecordType.Building, r => Building(r, null)),
-            Rec("door", FcsRecordType.Building));
-        var house = new TownBuilding("house-1", "house", "House", new(100, 0, 100), 0, false, false, []);
+            Rec("door", FcsRecordType.Building),
+            Rec("chest", FcsRecordType.Building),
+            Rec("state", FcsRecordType.GamestateBuilding));
+        var shell = new TownBuilding("house-1", "house", "House", new(100, 0, 100), 0, true, false, [])
+        { LevelState = db.Find("state"), Destroyed = levelRuin };
+        var house = shell with { Fixtures = [Chest(shell)] };
         var shack = new TownBuilding("shack-1", "shack", "Shack", new(140, 0, 100), 0, false, false, []);
         var data = PopulationData.Create(db, [new TownPlacement("town-instance", "town", house.Position, null)],
             buildings: new Dictionary<string, List<TownBuilding>> { ["town-instance"] = [house, shack] });
@@ -72,7 +81,28 @@ public class TownBuildingDamageTests
     {
         r.Ints["build materials"] = 32;
         r.References["doors"] = [new("door", 0, 0, 0)];
-        if (destroyedMesh is not null) r.Filenames["destroyed mesh"] = destroyedMesh;
+        if (destroyedMesh is null) return;
+
+        r.Filenames["destroyed mesh"] = destroyedMesh;
+        r.References["functionality"] = [new("shell", 0, 0, 0)];
+    }
+
+    /// <summary>
+    /// A 4 x 4 shop stock chest of the building.
+    /// </summary>
+    static TownFixture Chest(TownBuilding b) => new($"{b.Key}/chest", "chest", false, b.Position, 0)
+    { Function = TownBuildings.ShopFunction, StorageWidth = 4, StorageHeight = 4 };
+
+    /// <summary>
+    /// A squad of the town living in the building and trading from its chest.
+    /// </summary>
+    static Squad Residents(SimWorld world, PopulationData data, TownBuilding b)
+    {
+        int owner = data.FactionIndex("owner");
+        var squad = new Squad { Id = world.Squads.NextId(), TemplateId = "tenant", Faction = owner, Town = 0, HomeBuilding = b };
+        squad.Shop = Shop.ForBuilding(b, new Trader(0, owner));
+        world.Squads.Add(squad);
+        return squad;
     }
 
     /// <summary>
@@ -178,5 +208,52 @@ public class TownBuildingDamageTests
         ruined.Fixtures.WriteResets(states);
         Assert.False(state.Floats.ContainsKey("meitou condition"));
         Assert.False(state.Bools["destroyed"]);   // the saved ruin stands again
+    }
+
+    [Fact]
+    public void A_ruin_a_mod_makes_sends_its_residents_and_their_shop_out()
+    {
+        var (data, house, _) = Setup();
+        using var world = World(data, new Recorder());
+        var squad = Residents(world, data, house);
+        squad.Shop!.Fills = 3;
+        Assert.NotNull(world.Fixtures.SalePrice(house.Key, world.Player.Faction));   // for sale: the house it leaves must not be its new home
+
+        Assert.True(world.Fixtures.DamageBuilding(world, house.Key, 1));
+
+        Assert.True(world.Fixtures.IsDestroyed(Current(data, house.Key)));
+        Assert.Null(squad.HomeBuilding);   // no other house of the town is for sale
+        Assert.True(squad.MovedOut);
+        Assert.Null(squad.Shop!.Building);   // a squad stock now
+        Assert.Equal(3, squad.Shop.Fills);
+    }
+
+    [Fact]
+    public void A_level_ruin_a_mod_stood_up_stands_after_a_load_until_ruined_again()
+    {
+        var (data, house, _) = Setup(levelRuin: true);
+        using var world = World(data, new Recorder());
+        Assert.True(world.Fixtures.IsDestroyed(Current(data, house.Key)));
+        Assert.True(world.Fixtures.SetRuined(world, house.Key, false));
+        var state = Rec("saved", FcsRecordType.GamestateBuilding);
+        var states = new Dictionary<string, FcsRecord> { [house.Key] = state };
+
+        world.Fixtures.WriteResets(states);
+        Assert.False(state.Bools["destroyed"]);
+        Assert.True(state.Bools["meitou stood up"]);
+
+        var (loadedData, _, _) = Setup(levelRuin: true);
+        using var loaded = World(loadedData, new Recorder(), states);
+        Assert.False(loaded.Fixtures.IsDestroyed(Current(loadedData, house.Key)));
+        Assert.Contains(loaded.Fixtures.OfBuilding(house.Key), f => f.Kind == FixtureKind.Door);
+
+        Assert.True(loaded.Fixtures.SetRuined(loaded, house.Key, true));
+        loaded.Fixtures.WriteResets(states);
+        Assert.True(state.Bools["destroyed"]);
+        Assert.False(state.Bools.ContainsKey("meitou stood up"));
+
+        var (ruinData, _, _) = Setup(levelRuin: true);
+        using var ruined = World(ruinData, new Recorder(), states);
+        Assert.True(ruined.Fixtures.IsDestroyed(Current(ruinData, house.Key)));
     }
 }
