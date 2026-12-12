@@ -2131,14 +2131,21 @@ internal sealed class CharacterContent : IDisposable
     }
 
     /// <summary>
-    /// Mode 0: attachObjectToBone at the attachment point; a bone the skeleton lacks falls back to the root. <paramref name="limbs"/>: the body's
-    /// limbs by bone, which tell a part on the head (<see cref="AssetPart.OnHead"/>).
+    /// Mode 0: attachObjectToBone at the attachment point, or held by a bone at a binding-pose placement (<see cref="CharacterPart.BindPose"/>); a
+    /// bone the skeleton lacks falls back to the root. <paramref name="limbs"/>: the body's limbs by bone, which tell a part on the head
+    /// (<see cref="AssetPart.OnHead"/>).
     /// </summary>
     static void AttachToBone(CharacterAsset asset, AssetPart ap, CharacterAppearance c, CharacterPart part, SkeletonRig rig, LimbHide? limbs)
     {
+        if (part.BindPose is { } held)
+        {
+            HoldAtBindPose(asset, ap, rig, held.Bone, held.Pose);
+            return;
+        }
+
         var point = part.Point is { } pn && c.AttachmentPoints.TryGetValue(pn, out var a) ? a : null;
         int bone = point is null ? -1 : rig.Handle(point.Bone) ?? -1;
-        if (bone < 0) bone = rig.Skeleton.Bones.FirstOrDefault(b => b.Parent is null)?.Handle ?? 0;
+        if (bone < 0) bone = RootBone(rig);
         ap.Bone = bone;
         ap.InHands = part.Point == "hands";
         ap.OnHead = limbs is not null && (uint)bone < (uint)limbs.LimbOfBone.Length && limbs.LimbOfBone[bone] == HeadLimb;
@@ -2148,6 +2155,28 @@ internal sealed class CharacterContent : IDisposable
         ap.AttachIndex = asset.AttachCount++;
         if (point is not null && part.Slot == AttachSlot.Weapon && part.Point != "hands") AddSway(asset, ap, part, bone);
     }
+
+    /// <summary>
+    /// A part held by <paramref name="boneName"/> (the root when the skeleton lacks it) where <paramref name="pose"/> puts it in the binding pose: its
+    /// offset is that placement in the bone's binding frame, its position undoing the bone's Y scale that <see cref="SkeletonRig.TagTransform"/>
+    /// applies (a carried light, posed per axis by the bone transform, undoes the scale per axis instead: <see cref="AddLights"/>).
+    /// </summary>
+    static void HoldAtBindPose(CharacterAsset asset, AssetPart ap, SkeletonRig rig, string boneName, Matrix4x4 pose)
+    {
+        int bone = rig.Handle(boneName) ?? RootBone(rig);
+        var toBone = Matrix4x4.CreateTranslation(-rig.BindPosition[bone]) * Matrix4x4.CreateFromQuaternion(rig.BindRotationInverse[bone]);
+        var offset = pose * toBone;
+        offset.Translation /= rig.BindScale[bone].Y;
+
+        ap.Bone = bone;
+        ap.Offset = offset;
+        ap.AttachIndex = asset.AttachCount++;
+    }
+
+    /// <summary>
+    /// The skeleton's root bone, where a part on a missing bone goes.
+    /// </summary>
+    static int RootBone(SkeletonRig rig) => rig.Skeleton.Bones.FirstOrDefault(b => b.Parent is null)?.Handle ?? 0;
 
     /// <summary>
     /// Puts a part hanging at a weapon point into its point's sway group (<see cref="CharacterAsset.Sways"/>), the group's lever going to its largest
@@ -2290,7 +2319,7 @@ internal sealed class CharacterContent : IDisposable
     {
         foreach (var carried in c.Lights)
         {
-            int bone = rig.Handle(carried.Bone) ?? rig.Skeleton.Bones.FirstOrDefault(b => b.Parent is null)?.Handle ?? 0;
+            int bone = rig.Handle(carried.Bone) ?? RootBone(rig);
             var local = Vector3.Transform(carried.Light.Position - rig.BindPosition[bone], rig.BindRotationInverse[bone]) / rig.BindScale[bone];
             asset.Lamps.Add((bone, Matrix4x4.CreateTranslation(local), asset.AttachCount++, carried.Light));
         }
@@ -2529,7 +2558,7 @@ internal sealed class CharacterContent : IDisposable
         var item = part.Record;
         string f = c.Female ? " female" : "";
         var m = new PartMaterial();
-        if (item.Type == FcsRecordType.Attachment) return HairMaterial(m, c, item, f);
+        if (item.Type == FcsRecordType.Attachment && part.BindPose is null) return HairMaterial(m, c, item, f);
 
         m.Shading = CharacterShaders.ShadeItem;
         bool worn = part.Mode == AttachMode.SharedSkeleton;
@@ -2542,7 +2571,8 @@ internal sealed class CharacterContent : IDisposable
         m.Sheen.W = m.ArmourMetal ? ownMetal : -1;
         m.LimbMetal = item.Type == FcsRecordType.LimbReplacement;
 
-        var spec = ClothingSpec(c, part, item);
+        // A lantern's meshes (a Garru Backpack's pole and lamp) wear their attachment's material, not their bag's clothing material.
+        var spec = part.BindPose is null ? ClothingSpec(c, part, item) : part.Material;
         if (spec is not null) return SpecMaterial(m, part, item, spec, worn);
 
         // A limb replacement without a material (the races' stumps, mesh material "default") wears the body's own material: its textures and skin
