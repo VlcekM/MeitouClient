@@ -8,7 +8,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// Seats the connections that proved who they are (docs/replication.md "Transport and fan-out", "Identity"), on the tick thread. An identity
 /// already seated gets its seat again (a reconnect: the old connection of that seat is closed and the seat is no longer <see cref="Player.PlayerSeat.Away"/>); a
 /// new one is put in by the host's own session command (<see cref="SeatJoinCommand"/>, which the world applies in its next inputs phase) and seated
-/// once the roster has it. Seat 0 is never given.
+/// once the roster has it. Seat 0 is never given. A player beyond <see cref="HubSettings.MaxPlayers"/> is refused.
 /// </summary>
 sealed class SeatJoiner(HubSettings settings, HubReplies replies)
 {
@@ -16,6 +16,11 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     /// The longest clan name a join asks for (characters of the player's name).
     /// </summary>
     const int MaxClanName = 32;
+
+    /// <summary>
+    /// The refusal of a player beyond <see cref="HubSettings.MaxPlayers"/>.
+    /// </summary>
+    const string FullRefusal = "the server is full";
 
     /// <summary>
     /// Whether <see cref="HubSettings.Mode"/> was put to the world already.
@@ -35,7 +40,9 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         SetMode(world);
         foreach (var client in clients.Where(c => c.Phase == ClientPhase.Joining).ToList())
         {
-            if (FindSeat(world, client.PlayerId!) is { } seat) Seat(world, client, seat, clients, epoch, sendTicks);
+            var seat = FindSeat(world, client.PlayerId!);
+            if (Full(client, seat, clients)) replies.Reject(client, FullRefusal);
+            else if (seat is not null) Seat(world, client, seat, clients, epoch, sendTicks);
             else AskJoin(world, client);
         }
 
@@ -51,6 +58,22 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
 
         _modeSet = true;
         if (world.Players.Mode != mode && world.Players.Seats.Count == 1) world.Commands.Enqueue(new PlayerModeCommand(mode) { Tick = world.Tick });
+    }
+
+    /// <summary>
+    /// Whether seating <paramref name="client"/> would go beyond <see cref="HubSettings.MaxPlayers"/>: the other connections' seats, its own
+    /// <paramref name="seat"/> (null for a new player) left out, already fill it. Never for the host.
+    /// </summary>
+    bool Full(HubClient client, PlayerSeat? seat, IReadOnlyList<HubClient> clients)
+    {
+        if (settings.MaxPlayers <= 0 || client.IsHost) return false;
+
+        int seated = clients
+            .Where(c => c != client && c.Phase == ClientPhase.Active && c.Seat is not null && c.Seat != seat)
+            .Select(c => c.Seat)
+            .Distinct()
+            .Count();
+        return seated >= settings.MaxPlayers;
     }
 
     /// <summary>

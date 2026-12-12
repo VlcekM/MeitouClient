@@ -117,7 +117,23 @@ public sealed record BuildModeClosed : SimCommand;
 /// The town panel's name box accepted (<c>FUN_140722d60</c>): the player's outpost <see cref="Town"/> is renamed (no uniqueness test; an empty name
 /// is ignored, engine choice).
 /// </summary>
-public sealed record RenameTown(int Town, string Name) : SimCommand;
+public sealed record RenameTown(int Town, string Name) : SimCommand
+{
+    /// <summary>
+    /// The most characters a town name keeps: the original's name box (<c>OutpostNameEditBox</c> in <c>Kenshi_MainPanel.layout</c>) sets no
+    /// <c>MaxTextLength</c>, so MyGUI's default holds.
+    /// </summary>
+    public const int MaxLength = 2048;
+
+    /// <summary>
+    /// <paramref name="name"/> as a town keeps it, what the single-line box can type: control characters dropped, cut to <see cref="MaxLength"/>.
+    /// </summary>
+    public static string Clean(string name)
+    {
+        string kept = new([.. name.Where(c => !char.IsControl(c))]);
+        return kept.Length > MaxLength ? kept[..MaxLength] : kept;
+    }
+}
 
 /// <summary>
 /// The town panel's Open to public tick on the player's outpost <see cref="Town"/> (<see cref="PlayerTown.Public"/>).
