@@ -58,7 +58,7 @@ static class HostMapAnswer
         int placed = 0;
         for (int t = 0; t < hot.Length && placed < MaxCharacters; t++)
         {
-            if (!hot[t].Alive || table.Cold(t) is not { } cold || cold.Medical is { Dead: true }) continue;
+            if (!hot[t].Alive || table.Cold(t) is not { } cold || cold.DiedTick >= 0 || cold.Medical is { Dead: true }) continue;
 
             int owner = factions.FindIndex(f => f.Includes(cold));
             if (owner < 0) continue;
