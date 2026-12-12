@@ -8058,6 +8058,21 @@ msgstr "La liste d'autorisation du serveur n'a pas pu être écrite."
 msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
 msgstr "Ajouter {1} à la liste d'autorisation ? Tant que le serveur en a une, seuls les joueurs qui y figurent peuvent rejoindre."
 
+msgid "Give a faction"
+msgstr "Donner une faction"
+
+msgid "Give"
+msgstr "Donner"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "Donner {1} à {2} ? Cette faction sera la sienne désormais ; celle qu'il joue maintenant garde ses personnages."
+
+msgid "The faction was given."
+msgstr "La faction a été donnée."
+
+msgid "The host gave this faction to {1}."
+msgstr "L'hôte a donné cette faction à {1}."
+
 msgid "{1} joined the game."
 msgstr "{1} a rejoint la partie."
 

@@ -138,6 +138,12 @@ public enum HostRequestKind : byte
     /// then on only the players it lists join.
     /// </summary>
     Allow = 5,
+
+    /// <summary>
+    /// Gives a human faction no present seat plays to a player (a lost key's faction, docs/replication.md "Identity"): the text is the player's identity, a
+    /// line break and the faction's id (<see cref="SeatFactionCommand"/>).
+    /// </summary>
+    GiveFaction = 6,
 }
 
 /// <summary>

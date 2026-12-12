@@ -8482,6 +8482,21 @@ msgstr "Não foi possível gravar a lista de permitidos do servidor."
 msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
 msgstr "Adicionar {1} à lista de permitidos? Enquanto o servidor tiver uma, só os jogadores nela poderão entrar."
 
+msgid "Give a faction"
+msgstr "Entregar uma facção"
+
+msgid "Give"
+msgstr "Entregar"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "Entregar {1} a {2}? A partir de agora será a facção dele; a facção que joga agora mantém seus personagens."
+
+msgid "The faction was given."
+msgstr "A facção foi entregue."
+
+msgid "The host gave this faction to {1}."
+msgstr "O anfitrião entregou esta facção a {1}."
+
 msgid "{1} joined the game."
 msgstr "{1} entrou no jogo."
 

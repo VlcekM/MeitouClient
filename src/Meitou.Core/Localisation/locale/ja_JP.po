@@ -8055,6 +8055,21 @@ msgstr "サーバーの許可リストを書き込めませんでした。"
 msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
 msgstr "{1}を許可リストに追加しますか？サーバーに許可リストがある間は、そこに載っているプレイヤーだけが参加できます。"
 
+msgid "Give a faction"
+msgstr "勢力を渡す"
+
+msgid "Give"
+msgstr "渡す"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "{1}を{2}に渡しますか？これからはその勢力でプレイします。今プレイしている勢力はキャラクターをそのまま残します。"
+
+msgid "The faction was given."
+msgstr "勢力を渡しました。"
+
+msgid "The host gave this faction to {1}."
+msgstr "ホストがこの勢力を{1}に渡しました。"
+
 msgid "{1} joined the game."
 msgstr "{1}がゲームに参加しました。"
 

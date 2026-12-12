@@ -111,13 +111,15 @@ static class MultiplayerLayouts
         Button("ActionButton", 0.5, 0.875, 0.24, 0.09), Button("CancelButton", 0.76, 0.875, 0.2, 0.09))));
 
     /// <summary>
-    /// The host menu: the players, the mode, the saves, and Save, Quick save, Load and Close.
+    /// The host menu: the players with Kick and Allow, the faction recovery, the mode, the saves, and Save, Quick save, Load and Close.
     /// </summary>
     public static MyGuiLayout HostMenu() => MyGuiReader.ParseLayout(Window(0.42, 0.84, string.Concat(
         Label("lbPlayers", 0.04, 0.08, 0.92, 0.035), List("PlayersList", 0.04, 0.115, 0.92, 0.2),
         Button("KickButton", 0.04, 0.325, 0.2, 0.055), Button("AllowButton", 0.26, 0.325, 0.2, 0.055), Label("KickText", 0.49, 0.325, 0.47, 0.055),
-        Label("lbMode", 0.04, 0.4, 0.22, 0.055), Button("ModeCoop", 0.27, 0.4, 0.22, 0.055), Button("ModeClans", 0.51, 0.4, 0.22, 0.055),
-        Label("lbSaves", 0.04, 0.47, 0.92, 0.035), List("SavesList", 0.04, 0.505, 0.92, 0.2),
+        Label("lbGive", 0.04, 0.39, 0.22, 0.055), Button("GivePrev", 0.27, 0.39, 0.06, 0.055), Label("GiveName", 0.34, 0.39, 0.33, 0.055, "Center"),
+        Button("GiveNext", 0.68, 0.39, 0.06, 0.055), Button("GiveButton", 0.76, 0.39, 0.2, 0.055),
+        Label("lbMode", 0.04, 0.455, 0.22, 0.055), Button("ModeCoop", 0.27, 0.455, 0.22, 0.055), Button("ModeClans", 0.51, 0.455, 0.22, 0.055),
+        Label("lbSaves", 0.04, 0.525, 0.92, 0.035), List("SavesList", 0.04, 0.56, 0.92, 0.145),
         Label("lbSaveName", 0.04, 0.72, 0.22, 0.055), Edit("SaveNameEdit", 0.27, 0.72, 0.69, 0.055, 80),
         Button("SaveButton", 0.04, 0.795, 0.2, 0.06), Button("QuickSaveButton", 0.26, 0.795, 0.26, 0.06), Button("LoadButton", 0.54, 0.795, 0.2, 0.06),
         Button("CancelButton", 0.76, 0.795, 0.2, 0.06),

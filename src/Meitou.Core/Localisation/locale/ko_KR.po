@@ -8055,6 +8055,21 @@ msgstr "서버의 허용 목록을 기록할 수 없습니다."
 msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
 msgstr "{1}을(를) 허용 목록에 추가할까요? 서버에 허용 목록이 있는 동안에는 목록에 있는 플레이어만 참가할 수 있습니다."
 
+msgid "Give a faction"
+msgstr "세력 넘겨주기"
+
+msgid "Give"
+msgstr "넘겨주기"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "{1}을(를) {2}에게 넘겨줄까요? 이제부터 그 세력으로 플레이하며, 지금 플레이하는 세력은 캐릭터를 그대로 유지합니다."
+
+msgid "The faction was given."
+msgstr "세력을 넘겨주었습니다."
+
+msgid "The host gave this faction to {1}."
+msgstr "호스트가 이 세력을 {1}에게 넘겨주었습니다."
+
 msgid "{1} joined the game."
 msgstr "{1}이(가) 게임에 참가했습니다."
 

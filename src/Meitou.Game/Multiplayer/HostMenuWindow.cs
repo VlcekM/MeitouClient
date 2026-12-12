@@ -57,6 +57,11 @@ sealed class HostMenuWindow(PlayerInterface player)
     bool _statusError;
 
     /// <summary>
+    /// The faction recovery: the unclaimed factions and the one chosen.
+    /// </summary>
+    internal FactionRecovery Recovery { get; } = new(player);
+
+    /// <summary>
     /// The serial of the last host reply shown.
     /// </summary>
     int _shownReply;
@@ -80,6 +85,11 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// The connected players as the server last answered (none before).
     /// </summary>
     internal IReadOnlyList<HostPlayer> Players => Connection?.HostPlayers ?? [];
+
+    /// <summary>
+    /// The player selected (in the list, or the Meitou menu's faction recovery); null when none or gone.
+    /// </summary>
+    internal HostPlayer? SelectedPlayer => Players.FirstOrDefault(p => p.PlayerId == _player);
 
     /// <summary>
     /// The server's saves as it last answered, the newest first.
@@ -156,6 +166,7 @@ sealed class HostMenuWindow(PlayerInterface player)
         BindMode(b);
         BindSaves(b);
         BindButtons(b);
+        BindRecovery(b);
         b.Text["StatusText"] = _status;
         if (_statusError) b.Properties["StatusText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
     }
@@ -235,13 +246,33 @@ sealed class HostMenuWindow(PlayerInterface player)
         b.Text["QuickSaveButton"] = FrontendScreens.UpperCaption("Quick save");
         b.Text["LoadButton"] = FrontendScreens.UpperCaption("Load");
         b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
-        var kickable = Connection?.HostPlayers?.FirstOrDefault(p => p.PlayerId == _player);
+        var kickable = SelectedPlayer;
         string[] live = ["QuickSaveButton", "CancelButton", "SaveButton"];
         foreach (string name in kickable is { Connected: true, IsHost: false } ? [.. live, "KickButton"] : live) Enable(b, name);
 
         if (kickable is { IsHost: false }) Enable(b, "AllowButton");
         if (_save.Length > 0) Enable(b, "LoadButton");
         b.Text["KickText"] = kickable is null ? "" : kickable.Name;
+    }
+
+    /// <summary>
+    /// The faction recovery's row: the unclaimed faction chosen and Give for the player selected; hidden while no faction is unclaimed.
+    /// </summary>
+    void BindRecovery(UiBindings b)
+    {
+        string[] row = ["lbGive", "GivePrev", "GiveName", "GiveNext", "GiveButton"];
+        if (Recovery.Chosen is null)
+        {
+            foreach (string name in row) b.Hidden.Add(name);
+            return;
+        }
+
+        b.Text["lbGive"] = Loc.Tr("Give a faction");
+        (b.Text["GivePrev"], b.Text["GiveName"], b.Text["GiveNext"]) = ("<", Recovery.ChosenName, ">");
+        b.Text["GiveButton"] = FrontendScreens.UpperCaption("Give");
+        Enable(b, "GivePrev");
+        Enable(b, "GiveNext");
+        if (SelectedPlayer is { IsHost: false }) Enable(b, "GiveButton");
     }
 
     /// <summary>
@@ -313,6 +344,7 @@ sealed class HostMenuWindow(PlayerInterface player)
             HostRequestKind.Load => Loc.Tr("Loading the save: the players join the loaded world."),
             HostRequestKind.SetMode => Loc.Tr("The players' mode is set."),
             HostRequestKind.Allow => Loc.Tr("The player is on the allowlist."),
+            HostRequestKind.GiveFaction => Loc.Tr("The faction was given."),
             _ => Loc.Tr("The player was kicked."),
         },
         HostResult.NoAllowlist => Loc.Tr("The server's allowlist could not be written."),
@@ -341,6 +373,8 @@ sealed class HostMenuWindow(PlayerInterface player)
             case "SavesList" when e.Action == "select": PickSave(e.Text); break;
             case "KickButton": Kick(_player); break;
             case "AllowButton": AllowSelected(); break;
+            case "GivePrev" or "GiveNext": Recovery.Step(e.Widget == "GiveNext" ? 1 : -1); break;
+            case "GiveButton": GiveSelected(); break;
             case "ModeCoop" or "ModeClans": SetMode(e.Widget == "ModeClans" ? PlayerMode.FreeClans : PlayerMode.SharedCoop); break;
             case "QuickSaveButton": QuickSave(); break;
             case "SaveButton": SaveAs(); break;
@@ -358,7 +392,39 @@ sealed class HostMenuWindow(PlayerInterface player)
     /// </summary>
     void AllowSelected()
     {
-        if (Connection?.HostPlayers?.FirstOrDefault(p => p.PlayerId == _player) is { } selected) ConfirmAllow(selected);
+        if (SelectedPlayer is { } selected) ConfirmAllow(selected);
+    }
+
+    /// <summary>
+    /// Give for the player selected in the list.
+    /// </summary>
+    void GiveSelected()
+    {
+        if (SelectedPlayer is { IsHost: false } selected) ConfirmGive(selected);
+    }
+
+    /// <summary>
+    /// Selects the player <paramref name="delta"/> places on among the connected ones who are not the host, round the list (the Meitou menu's
+    /// recovery: a lost key's seat stays, away, beside its player's new one).
+    /// </summary>
+    internal void StepPlayer(int delta)
+    {
+        var others = Players.Where(p => p is { IsHost: false, Connected: true }).ToList();
+        if (others.Count == 0) return;
+
+        int at = others.FindIndex(p => p.PlayerId == _player);
+        _player = others[at < 0 ? 0 : (at + delta + others.Count) % others.Count].PlayerId;
+    }
+
+    /// <summary>
+    /// Gives the faction chosen in the recovery to <paramref name="p"/>, asked first: they play it from then on.
+    /// </summary>
+    internal void ConfirmGive(HostPlayer p)
+    {
+        if (Recovery.Chosen is not { } faction) return;
+
+        string text = Loc.Tr("Give {1} to {2}? They play it from now on; the faction they play now keeps its characters.", Recovery.ChosenName, p.Name);
+        player.Confirm("Give", text, () => Request(HostRequestKind.GiveFaction, p.PlayerId + "\n" + faction.Id));
     }
 
     /// <summary>

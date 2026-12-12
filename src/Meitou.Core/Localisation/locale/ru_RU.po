@@ -8061,6 +8061,21 @@ msgstr "Не удалось записать список разрешённых
 msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
 msgstr "Добавить {1} в список разрешённых? Пока он есть у сервера, присоединиться могут только игроки из него."
 
+msgid "Give a faction"
+msgstr "Передать фракцию"
+
+msgid "Give"
+msgstr "Передать"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "Передать {1} игроку {2}? Теперь он будет играть за неё; фракция, за которую он играет сейчас, сохранит своих персонажей."
+
+msgid "The faction was given."
+msgstr "Фракция передана."
+
+msgid "The host gave this faction to {1}."
+msgstr "Хост передал эту фракцию игроку {1}."
+
 msgid "{1} joined the game."
 msgstr "{1} присоединился к игре."
 

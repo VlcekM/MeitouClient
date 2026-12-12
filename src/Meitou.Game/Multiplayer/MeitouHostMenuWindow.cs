@@ -44,7 +44,8 @@ internal sealed class MeitouHostMenuWindow
     /// </summary>
     static readonly ulong IdClose = KitMotion.Id(0x8D00u), IdPlayersScroll = KitMotion.Id(0x8D01u), IdMode = KitMotion.Id(0x8D02u),
         IdSaves = KitMotion.Id(0x8D03u), IdSaveName = KitMotion.Id(0x8D04u), IdSave = KitMotion.Id(0x8D05u), IdQuickSave = KitMotion.Id(0x8D06u),
-        IdLoad = KitMotion.Id(0x8D07u), IdCloseButton = KitMotion.Id(0x8D08u);
+        IdLoad = KitMotion.Id(0x8D07u), IdCloseButton = KitMotion.Id(0x8D08u), IdGivePlayer = KitMotion.Id(0x8D09u),
+        IdGiveFaction = KitMotion.Id(0x8D0Au), IdGive = KitMotion.Id(0x8D0Bu);
 
     /// <summary>
     /// The scopes of the players' Kick and Allow buttons and of the save rows.
@@ -161,13 +162,38 @@ internal sealed class MeitouHostMenuWindow
     #region Players and mode
 
     /// <summary>
-    /// The left column: the players over the players' mode.
+    /// The left column: the players, the faction recovery while a faction is unclaimed and a player can take it, and the players' mode.
     /// </summary>
     static void DrawLeftColumn(KitCanvas canvas, HostMenuWindow menu, UiRect r, float s)
     {
         float modeH = (LabelHeight + FieldHeight + 40f) * s;
-        DrawPlayers(canvas, menu, new UiRect(r.X, r.Y, r.Width, r.Height - modeH - 12f * s), s);
+        bool recovery = menu.Recovery.Chosen is not null && menu.Players.Any(p => p is { IsHost: false, Connected: true });
+        float recoveryH = recovery ? (LabelHeight + FieldHeight + 12f) * s : 0f;
+        DrawPlayers(canvas, menu, new UiRect(r.X, r.Y, r.Width, r.Height - modeH - recoveryH - 12f * s), s);
+        if (recovery) DrawRecovery(canvas, menu, new UiRect(r.X, r.Y + r.Height - modeH - recoveryH, r.Width, recoveryH), s);
         DrawMode(canvas, menu, new UiRect(r.X, r.Y + r.Height - modeH, r.Width, modeH), s);
+    }
+
+    /// <summary>
+    /// The faction recovery: a player who is not the host and an unclaimed faction, each a stepper, and Give (asked first).
+    /// </summary>
+    static void DrawRecovery(KitCanvas canvas, HostMenuWindow menu, UiRect r, float s)
+    {
+        var rowR = DrawLabel(canvas, Loc.Tr("Give a faction"), r, s) with { Height = FieldHeight * s };
+        float gap = 8f * s, giveW = 72f * s, playerW = 130f * s;
+        if (menu.SelectedPlayer is not { IsHost: false, Connected: true }) menu.StepPlayer(0);
+
+        var target = menu.SelectedPlayer;
+        var playerR = rowR with { Width = playerW };
+        int playerStep = canvas.StepperPill(IdGivePlayer, playerR, target?.Name ?? "", true, true, null, uppercase: false);
+        if (playerStep != 0) menu.StepPlayer(playerStep);
+
+        var factionR = new UiRect(playerR.X + playerW + gap, rowR.Y, rowR.Width - playerW - giveW - gap * 2f, rowR.Height);
+        int factionStep = canvas.StepperPill(IdGiveFaction, factionR, menu.Recovery.ChosenName, true, true, null, uppercase: false);
+        if (factionStep != 0) menu.Recovery.Step(factionStep);
+
+        var giveR = new UiRect(rowR.X + rowR.Width - giveW, rowR.Y, giveW, rowR.Height);
+        if (canvas.ForgedButton(IdGive, giveR, Loc.Tr("Give"), disabled: target is null, fontSize: 11f) && target is not null) menu.ConfirmGive(target);
     }
 
     /// <summary>

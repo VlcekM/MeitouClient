@@ -476,7 +476,7 @@ public sealed class PlayerRoster
     /// <summary>
     /// Binds <paramref name="playerId"/> to <paramref name="faction"/> in place of the faction it was bound to (a new binding when it had none).
     /// </summary>
-    void Rebind(string playerId, PlayerFaction faction)
+    internal void Rebind(string playerId, PlayerFaction faction)
     {
         int at = _bindings.FindIndex(b => b.PlayerId == playerId);
         if (at < 0) _bindings.Add((playerId, faction));

@@ -8876,6 +8876,21 @@ msgstr "无法写入服务器的允许列表。"
 msgid "Add {1} to the allowlist? While the server has one, only the players on it can join."
 msgstr "将{1}加入允许列表？只要服务器有允许列表，就只有列表中的玩家可以加入。"
 
+msgid "Give a faction"
+msgstr "移交势力"
+
+msgid "Give"
+msgstr "移交"
+
+msgid "Give {1} to {2}? They play it from now on; the faction they play now keeps its characters."
+msgstr "将{1}移交给{2}？从现在起由其操控；其当前操控的势力保留所有角色。"
+
+msgid "The faction was given."
+msgstr "势力已移交。"
+
+msgid "The host gave this faction to {1}."
+msgstr "主机已将此势力移交给{1}。"
+
 msgid "{1} joined the game."
 msgstr "{1}加入了游戏。"
 

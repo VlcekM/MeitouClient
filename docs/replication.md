@@ -1254,6 +1254,13 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   `#` and blank lines ignored; read again when the file changed; a file that cannot be read lets nobody in); the host's connection always joins. A refused player is told
   their identity to give the host. The host menu's Allow (`HostRequestKind.Allow`, a seat's identity) adds a player of the world with their name as the comment, making
   the file when there is none. A direct player's identity is their key file: a reinstall or another PC is a new identity, which the host has to allow again.
+- **Recovery** (`HostRequestKind.GiveFaction`, `SeatFactionCommand`, `FactionRecovery`): a player back with a new key (a lost file, another PC, Steam instead of
+  direct) gets a new clan, and their old one is left with the old key's seat, away. The host menu's "Give a faction" (the faction picked from the human factions no
+  present seat plays, the player from the list in the original look or a picker of the connected players in the Meitou UI; asked first) gives the faction to the
+  player: their binding moves to it and their seat onto it as it stands, its first squad's leader selected and its sleepers woken; the faction is told "The host gave
+  this faction to <name>." The faction they left keeps its characters; other identities bound to the given faction keep their binding. **Verified** (2026-12-12,
+  Windows, a `--server --no-gpu` clans game, a host client drawn `--headless` in the Meitou UI, a `--connect` player): the player's key file deleted, they rejoined as a
+  new seat on a new clan; Give put that seat on their old clan with its binding; their next connection took the seat on it again.
 - **Transport.** UDP and TCP carry everything in the clear: an eavesdropper reads the game and an on-path attacker can change it or take over a connection after its
   proof. The proofs keep the key, the host token and the admin password off the wire, and a recorded answer is no good for another challenge, but a recorded admin
   answer can be guessed against offline, so an admin password should be long. A server a player joins can pass its challenges to another server on which it then plays
@@ -1325,7 +1332,7 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   (a new game, an original Kenshi save, which is never written) a new save there, "Hosted game <date time>"; it stops when the write ended, after 60 s without it, and at
   once when there is nothing to save. The Exit and Main menu confirmations of a hosting game say so (`PlayerInterface.HostsServer`).
 - **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only; the Meitou UI draws it as `MeitouHostMenuWindow`): the players (seat, name, faction, ping, `away` for a seat with no connection), Kick,
-  the mode, the server's saves with Save (a name or the quicksave) and Load. Each button is a `HostRequest` (`Save`, `Load`, `SetMode`, `Kick` and a text) answered by a
+  Allow and "Give a faction" ("Identity"), the mode, the server's saves with Save (a name or the quicksave) and Load. Each button is a `HostRequest` (`Save`, `Load`, `SetMode`, `Kick` and a text) answered by a
   `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`, `NoSuchPlayer`); the lists are `Query` kinds `HostPlayers` and `HostSaves`, answered to the host only. A save
   name is a save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). A save or load is queued for the server's next loop frame, as F5 and F9 are;
   a load keeps the clients ("Joining"). `SetMode` is the host's seat-0 mode command. A kicked id is disconnected and its hellos are rejected (`kicked by the host`) for 10

@@ -14,7 +14,7 @@ static class SessionCommands
     /// Whether <paramref name="command"/> is a session command. The paused interface step applies them too
     /// (<see cref="PopulationSystem.ApplySessionCommands"/>), so a paused server still seats a player who joins.
     /// </summary>
-    internal static bool Is(SimCommand command) => command is SeatJoinCommand or PlayerModeCommand or TreatyCommand;
+    internal static bool Is(SimCommand command) => command is SeatJoinCommand or PlayerModeCommand or TreatyCommand or SeatFactionCommand;
 
     /// <summary>
     /// Applies <paramref name="command"/> when it is a session command of the host's.
@@ -27,6 +27,9 @@ static class SessionCommands
         {
             case SeatJoinCommand join:
                 Join(world, population, data, join);
+                break;
+            case SeatFactionCommand give:
+                Give(world, population, data, give);
                 break;
             case PlayerModeCommand mode:
                 world.Players.Mode = mode.Mode;
@@ -91,6 +94,28 @@ static class SessionCommands
         if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { } clan) return null;
 
         return world.Players.Seats.Any(seat => seat.Faction == clan) ? null : clan;
+    }
+
+    /// <summary>
+    /// Gives the faction <paramref name="give"/> names to its player when it is a human faction no present seat plays: the binding moves, and a seat of the
+    /// player's moves onto it (<see cref="PlayerRoster.MoveSeat"/>) with its sleepers woken and the faction told.
+    /// </summary>
+    static void Give(World world, PopulationSystem population, PopulationData data, SeatFactionCommand give)
+    {
+        var players = world.Players;
+        if (players.Of(data.Relations.IndexOf(give.FactionId)) is not { } faction) return;
+        if (players.Seats.Any(seat => seat.Faction == faction && !seat.Away)) return;
+
+        if (players.Seats.FirstOrDefault(s => s.PlayerId == give.PlayerId) is not { } seat)
+        {
+            players.Rebind(give.PlayerId, faction);
+            return;
+        }
+
+        players.MoveSeat(seat, faction);
+        SquadManagement.SelectLeader(world, seat);
+        population.WakeSleepers(world, faction);
+        world.Post(faction, Loc.Tr("The host gave this faction to {1}.", seat.Name));
     }
 
     /// <summary>

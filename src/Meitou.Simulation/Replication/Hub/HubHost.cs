@@ -89,6 +89,7 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         HostRequestKind.SetMode => SetMode(world, text),
         HostRequestKind.Kick => Kick(clients, text),
         HostRequestKind.Allow => Allow(world, text),
+        HostRequestKind.GiveFaction => GiveFaction(world, text),
         _ => HostResult.BadText,
     };
 
@@ -128,6 +129,22 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         return allowlist.Add(playerId, seat.Name) ? HostResult.Ok : HostResult.NoAllowlist;
     }
 
+    /// <summary>
+    /// Enqueues the host's <see cref="SeatFactionCommand"/> for <paramref name="text"/> (an identity of a seat, a line break, the id of a human faction no
+    /// present seat plays).
+    /// </summary>
+    static HostResult GiveFaction(World world, string text)
+    {
+        if (text.Split('\n') is not [var playerId, var factionId]) return HostResult.BadText;
+        if (!world.Players.Seats.Any(s => s.Id >= 1 && s.PlayerId == playerId)) return HostResult.NoSuchPlayer;
+
+        var faction = world.Snapshot.HumanFactions.FirstOrDefault(f => f.Id == factionId);
+        if (faction.Id is null || world.Players.Seats.Any(s => s.Faction.Index == faction.Index && !s.Away)) return HostResult.BadText;
+
+        world.Commands.Enqueue(new SeatFactionCommand(playerId, factionId) { Tick = world.Tick });
+        return HostResult.Ok;
+    }
+
     #endregion
 
     #region Answers
@@ -161,11 +178,20 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         foreach (var seat in world.Players.Seats.Where(s => s.Id >= 1))
         {
             var holder = clients.FirstOrDefault(c => c.Seat == seat);
-            players.Add(new HostPlayer(seat.Id, seat.PlayerId ?? "", seat.Faction.FactionName ?? "", holder?.PingMs ?? -1,
+            players.Add(new HostPlayer(seat.Id, seat.PlayerId ?? "", FactionName(world, seat.Faction), holder?.PingMs ?? -1,
                 holder?.IsHost == true, holder is not null) { Name = seat.Name });
         }
 
         return players;
+    }
+
+    /// <summary>
+    /// The name of <paramref name="faction"/> the host's list shows: its players' name for it, else its record's from the last publish.
+    /// </summary>
+    static string FactionName(World world, PlayerFaction faction)
+    {
+        var directory = world.Snapshot.FactionDirectory;
+        return faction.FactionName ?? (faction.Index >= 0 && faction.Index < directory.Count ? directory[faction.Index].Name : "");
     }
 
     #endregion
