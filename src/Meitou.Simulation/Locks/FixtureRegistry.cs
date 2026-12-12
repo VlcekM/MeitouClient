@@ -3136,7 +3136,8 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Hashes the properties, the fixtures, the count of initial door states applied, the records, the public flags and the unreachable cages.
+    /// Hashes the properties, the fixtures, the count of initial door states applied, the records, the town buildings' conditions, the public flags
+    /// and the unreachable cages.
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
@@ -3146,6 +3147,7 @@ public sealed partial class FixtureRegistry
         foreach (var f in _all) f.Hash(ref h);
         h.Add(_initialApplied.Count);
         HashRecords(ref h);
+        _conditions.Hash(ref h);
         if (_publicFlags.Count > 0)
         {
             foreach (var (b, open) in _publicFlags.OrderBy(p => p.Key, StringComparer.Ordinal))

@@ -982,8 +982,9 @@ sealed class BuildingSelection(PlayerInterface player)
     /// <summary>
     /// The medical panel's rows of a selected building (its section 4, docs/game/ui-screens.md "Selected building"): the first door's <c>Door
     /// Condition</c> (<see cref="DoorConditionRow"/>), then <c>Building Condition</c> (<c>Condition</c> without doors), the construction progress as
-    /// the number and its fraction of the target as the bar, then while unfinished a row per material, delivered over required. Meitou models no
-    /// building damage, so a finished building's progress is its target (the original's damaged state lowers it). A complete farm adds its crop bars
+    /// the number and its fraction of the target as the bar, then while unfinished a row per material, delivered over required. A finished town
+    /// building's progress is its target times the condition code mods' damage left (<c>FixtureRegistry.Condition</c>; Meitou models no other town
+    /// building damage, where the original's damaged state lowers it). A complete farm adds its crop bars
     /// after Condition, then a complete building the mods' bars (<see cref="BuildingModButtons.Rows"/>); a fuel generator's or battery's power rows
     /// come last (<see cref="AddPowerRows"/>).
     /// </summary>
@@ -999,7 +1000,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == focus.Instance);
         float? target = site?.Target ?? (focus.Record is { } record ? BuildTarget?.Invoke(record) : null);
         if (target is not { } total) return rows;
-        float progress = (site?.Destroyed ?? focus.Destroyed) ? 0 : site?.Progress ?? total;
+        float progress = (site?.Destroyed ?? focus.Destroyed) ? 0 : site?.Progress ?? total * TownCondition(focus);
         bool complete = site?.Complete ?? true;
         float fraction = total > 0 ? Math.Min(progress / total, 1) : 1;
         string tip = !complete ? Loc.Tr("The building is under construction and at {1,num}% completion.", (int)(fraction * 100))
@@ -1063,6 +1064,13 @@ sealed class BuildingSelection(PlayerInterface player)
         static PlayerInterface.MedicalRow Bar(string name, float fraction, string value, string tooltip) =>
             new(name, fraction, 0, 0, value, "", false, Loc.Tr(tooltip));
     }
+
+    /// <summary>
+    /// The condition code mods' damage left on a selected town building (<see cref="Simulation.WorldSnapshot.TownBuildingConditions"/>), 1 when
+    /// none is kept.
+    /// </summary>
+    float TownCondition(SelectedBuilding focus) =>
+        player.Session.CurrentSnapshot.TownBuildingConditions.GetValueOrDefault(focus.Instance, 1);
 
     /// <summary>
     /// The first door's <c>Door Condition</c> row (DoorStuff <c>FUN_140304120</c> section 4, <b>Verified</b>): its progress in material units as

@@ -176,6 +176,10 @@ them (`GuestResidents`); read back before any town is housed, and released at a 
 from a new player-built instance, including after completion; the loader registers its construction state when the town activates.
 No extra instance or outpost is created. **Verified** by `HouseRepairTests` against The Hub's original ruined Storm House
 and a save/read round trip. Persistent job targets use its zone-qualified identity; queued work orders are saved as the [order queue](#order-queue).
+**Building condition** (Meitou float `meitou condition` on a town building's GAMESTATE_BUILDING, absent: whole): the condition 0 to 1 code mods'
+damage left (`FixtureRegistry.Condition`, [modding](../modding.md) "Damaging town buildings"), written for every building with one below 1 and
+dropped from the others; 0 with `destroyed` true is a ruin a mod made. **Verified** by `TownBuildingDamageTests` (save/read round trip). The original
+ignores the key.
 **Taken over** (Meitou bool `meitou taken over` on a GAMESTATE_BUILDING, absent: none): a code mod gave the player the building with its contents
 (`FixtureRegistry.TakeOverBuilding`, [modding](../modding.md) "Taking over buildings"). Written with the owner, door owners, `sell home` false and a null
 `residents` link as for a bought house; the loader registers it as the player's property (any building, not only a house) and keeps its interior, where a

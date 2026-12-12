@@ -444,6 +444,7 @@ public sealed partial class World
             NestBuildingsRevision = NestBuildings.Revision,
             Ruins = Fixtures.PublishedRuins(),
             RuinsRevision = Fixtures.RuinsRevision,
+            TownBuildingConditions = Fixtures.PublishedConditions(),
             EmptiedHouses = Fixtures.PublishedEmptied(),
             EmptiedHousesRevision = Fixtures.EmptiedRevision,
             GroundItems = GroundItems.Published(),

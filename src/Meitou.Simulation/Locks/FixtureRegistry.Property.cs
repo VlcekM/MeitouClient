@@ -580,8 +580,8 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The own zone's buildings <paramref name="reset"/> lose their saved state and their residents' stamps, and are listed as reset with their level
-    /// owner.
+    /// The own zone's buildings <paramref name="reset"/> lose their saved state, their residents' stamps and the condition code mods' damage left,
+    /// and are listed as reset with their level owner.
     /// </summary>
     void ResetState(PopulationData data, int site, HashSet<string> reset)
     {
@@ -589,7 +589,11 @@ public sealed partial class FixtureRegistry
         int townFaction = data.FactionOfSite(site);
         if (Saved is { } saved && reset.Any(saved.ContainsKey))
             Saved = saved.Where(s => !reset.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
-        foreach (string key in reset) _residentStamps.Remove(key);
+        foreach (string key in reset)
+        {
+            _residentStamps.Remove(key);
+            _conditions.Set(key, 1);
+        }
 
         foreach (var b in town.Buildings)
             if (reset.Contains(b.Key)) _resetBuildings[b.Key] = (b, data, data.LevelOwnerOf(b, townFaction));
@@ -717,7 +721,8 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Writes <see cref="WriteReset"/>'s keys into the saved records of every reset building, by instance id: also those with no fixtures or whose
-    /// town was not registered, which <see cref="WriteBuilding"/> never sees.
+    /// town was not registered, which <see cref="WriteBuilding"/> never sees; then the ruins (<see cref="WriteRuins"/>) and every building's
+    /// condition (<see cref="Condition"/>).
     /// </summary>
     public void WriteResets(IReadOnlyDictionary<string, FcsRecord> states)
     {
@@ -728,6 +733,7 @@ public sealed partial class FixtureRegistry
         foreach (var building in _rebuilt)
             if (!_byBuilding.ContainsKey(building) && states.TryGetValue(building, out var state)) DropObjectState(building, state);
         WriteRuins(states);
+        _conditions.Write(states);
     }
 
     /// <summary>

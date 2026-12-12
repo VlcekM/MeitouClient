@@ -2392,6 +2392,20 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   as player-owned with `meitou taken over` ([save](formats/save.md) "Taken over"), so a load keeps the owner and the contents. **Verified** by
   `BuildingTakeOverTests` (synthetic town, a house and a shop): the chest's contents and fixture owners kept, doors opened, the squad moved out
   with its shop off the building, and a save/read round trip of owner and contents.
+- **Damaging town buildings** (engine API, not in the original; serial phases): `world.Fixtures.DamageBuilding(world, building, amount,
+  attacker)` lowers a town building's condition (its key; 0 to 1 of whole, `Condition(building)`, 1 when none is kept) by `amount` for faction
+  `attacker` (-1 none); at 0 it becomes a ruin. `SetRuined(world, building, destroyed)` ruins one at once (condition 0) or stands a ruin up whole,
+  registered again with its doors, fixtures and item slots. A ruin goes as an override's does
+  ([buildings](game/buildings-production.md#ruined-by-residents): its doors, furniture and item slots with what they hold; drawn, pathed and lit
+  as a ruin). `CanRuin(world, building)` says which they take: a
+  building of a registered town that is not the player's and has a ruin (a `destroyed mesh`, or a wall gate); the calls return false, changing
+  nothing, for any other, in a parallel phase, for a ruin (damage) or one already in that state. A registered system implementing
+  `ITownBuildingObserver` (`Meitou.Simulation.Locks`) hears `BuildingDamaged(World, in TownBuildingDamage)` (condition now, amount lost,
+  attacker) and `BuildingRuinChanged(World, in TownBuildingRuin)` for every town building that becomes a ruin or stands again once the world is
+  ready, an override's included (not a load's restored state), after the change; a throw disables both for that world. Saved: the condition
+  as `meitou condition` ([save](formats/save.md) "Building condition"), the ruin as `destroyed`; a load keeps a mod's ruin under a town
+  override. A town override resetting the zone makes its buildings whole again. The selected building's Condition bar shows the share.
+  **Verified** by `TownBuildingDamageTests` (synthetic town): refusals, damage to a ruin and back, the notices, and a save/read round trip.
 - **Placed-town lifecycle.** Register an `ITownLifecycleObserver` (`Meitou.Simulation.Population`) with `ModContext.AddSystem`.
   `TownLoaded(World, in TownSiteNotice)` sees a committed site, including a site with zero residents. `TownUnloading` sees the loaded site
   before captive or resident teardown. An unfinished or cancelled build produces neither callback. Read

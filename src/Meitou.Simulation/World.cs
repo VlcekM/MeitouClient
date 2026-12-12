@@ -276,7 +276,7 @@ public sealed partial class World : IDisposable
             CrimeObservers, BountyPaymentObservers, NeedRateFilters, HealthObservers, StateObservers, DialogueChoiceObservers,
             RemovalVetoes, ItemCreatedObservers, CombatEngageFilters, BlowReactionFilters, CombatDefenceFilters, ArrangeFilters,
             TargetScoreFilters, DitchItemFilters, BedFilters, InventoryAccessFilters, JobScoreFilters, PartMaxFilters,
-            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds,
+            GroundItemMoveObservers, ContainerSectionRules, ProductionHolds, TownBuildingObservers,
         ];
         for (int k = 0; k < this._systems.Count; k++) RegisterHooks(this._systems[k], k);
         for (int k = 0; k < this._systems.Count; k++) RegisterTasks(this._systems[k], k);
@@ -820,6 +820,10 @@ public sealed partial class World : IDisposable
     /// The systems that hear of towns changing version (<see cref="Population.ITownSwitchObserver"/>).
     /// </summary>
     internal Population.TownSwitchObservers TownSwitchObservers { get; } = new();
+    /// <summary>
+    /// The systems that hear of town buildings damaged and ruined (<see cref="Locks.ITownBuildingObserver"/>).
+    /// </summary>
+    internal Locks.TownBuildingObservers TownBuildingObservers { get; } = new();
     /// <summary>
     /// The systems hearing how raids on player towns ended (<see cref="Population.IRaidObserver"/>).
     /// </summary>
