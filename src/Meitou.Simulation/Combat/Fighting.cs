@@ -799,16 +799,18 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
             combat.UnderAttackGettingUp(world, t, tc, (ulong)(uint)a);
         }
 
-        // With its fight off it replans, unless it is getting up or is player-side and moving (docs/game/combat.md "Being targeted"): an NPC's AI
-        // thinks at the next tick, where its Self preservation takes the attacker up.
-        if (!tc.InCombat && !gettingUp && !(tc.IsPlayer && world.Characters.Next[t].Velocity.LengthSquared() > 1))
+        // AI::underMeleeAttack tests isInCombatMode(1, 1) (shooters count as in a fight) and skips a moving player-side character;
+        // AI::underRangedAttack tests melee +0x130 alone (shooters replan and break off speech) with no moving exception (docs/game/combat.md
+        // "Being targeted").
+        bool fightOff = combat.FightOff(world.Characters, world.Characters.IdOf(t), tc, ranged: !melee);
+        if (fightOff && !gettingUp && !(melee && tc.IsPlayer && world.Characters.Next[t].Velocity.LengthSquared() > 1))
         {
             DecisionSystem.Replan(tc);
         }
 
         // With its fight off its conversation breaks off (FUN_1406855c0) and a campaign it marches in may start (FUN_140999c30): under a melee
         // attack even while it gets up, under a shot only when not.
-        if (!tc.InCombat && (melee || !gettingUp)) FightOffAttacked(world, t, a);
+        if (fightOff && (melee || !gettingUp)) FightOffAttacked(world, t, a);
     }
 
     /// <summary>

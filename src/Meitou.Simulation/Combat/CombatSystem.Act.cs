@@ -471,14 +471,11 @@ public sealed partial class CombatSystem
 
         bool fighting = ReviewTarget(world, i, ref s, cold, now);
 
-        // 3b. A crossbowman fights with the crossbow or the melee weapon; with the crossbow the ranged controller runs instead of the melee
-        // attack (a blow aimed at it is still met).
+        // 3b. A crossbowman fights with the crossbow or the melee weapon; with the crossbow the ranged task runs with the melee fight off
+        // (Task_RangedAttack never calls CombatClass::go, so the shooter neither defends nor dodges while shooting).
         ChooseMode(world, i, ref s, cold, fighting);
         if (s.Ranged)
         {
-            EndReaction(world, i, ref s, now, dt);
-            if (s.ReactTech < 0 && s.AttackTech < 0) React(world, i, ref s, cold, key, now, dt, effects);
-            else if (s.ReactTech >= 0) Reconsider(world, i, ref s, cold, key, now, dt, effects);
             // its timers are seconds: a far character's step covers several ticks
             TickRanged(world, i, ref s, cold, effects, now, world.StepSeconds(i));
             return;
@@ -509,7 +506,7 @@ public sealed partial class CombatSystem
             int every = Math.Max(1, (int)MathF.Round(CombatTuning.BreakOutSeconds / dt));
             bool chance = s.StumbleClip >= 0 && now > s.StumbleStart && now >= s.BreakOutTick;
             s.ReactTech = -1;   // a hit reaction ends the defence
-            if (chance && s.ReactTech < 0 && (s.TargetSlot >= 0 || cold.InCombat))
+            if (chance && s.ReactTech < 0 && !s.Ranged && (s.TargetSlot >= 0 || cold.InCombat))
             {
                 // Due, the timer stays out until a swing is in the window, then rolls on that tick; a failed roll starts it again
                 // (FUN_1406085e0). A won roll ends the stumble and clears the no-defence timer, then starts a defence (FUN_1406085e0 -> state 3
@@ -1030,14 +1027,15 @@ public sealed partial class CombatSystem
     }
 
     /// <summary>
-    /// Whether <paramref name="t"/> would not swing back (staggered, down, not fighting, the Block order; the ask has no Passive case), so it cannot
-    /// take the initiative. A fighter that is blocking or dodging is not open: once its defence has started (+0x144) the original's answer rolls the
-    /// initiative (FUN_140666a30).
+    /// Whether <paramref name="t"/> would not swing back (staggered, down, not fighting, shooting a crossbow, the Block order; the ask has no
+    /// Passive case), so it cannot take the initiative (<see cref="HasInitiative"/> already gates on <see cref="InMeleeFight"/>, and
+    /// <see cref="HasSlot"/> reads this for circling fighters). A fighter that is blocking or dodging is not open: once its defence has started
+    /// (+0x144) the original's answer rolls the initiative (FUN_140666a30).
     /// </summary>
     bool Open(int t, CharacterCold tc, int now)
     {
         ref readonly var target = ref _read[t];
-        return now < target.StunUntil || target.Down || target.TargetSlot < 0 || tc.Fighter is not { CanAttack: true }
+        return now < target.StunUntil || target.Down || target.TargetSlot < 0 || target.Ranged || tc.Fighter is not { CanAttack: true }
             || Orders.Has(tc, CharacterOrders.Block);
     }
 

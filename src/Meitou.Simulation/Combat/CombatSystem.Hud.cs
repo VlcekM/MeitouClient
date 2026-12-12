@@ -93,6 +93,15 @@ public sealed partial class CombatSystem
     internal bool MeleeCombatMode(CharacterId id, CharacterCold cold) => cold.InCombat && !StateOf(id).Ranged;
 
     /// <summary>
+    /// Whether the attack handler's "fight is off" test passes (<c>AI::underMeleeAttack</c> <c>FUN_140999f00</c> tests
+    /// <c>isInCombatMode(1, 1)</c>, so shooters with a live target count as in a fight; <c>AI::underRangedAttack</c> <c>FUN_140999d50</c> tests
+    /// melee <c>+0x130</c> alone, so shooters count as out of a fight). The one way to ask this in <see cref="RetaliationSystem.Alert"/>,
+    /// <see cref="BlowConsequences"/> and <see cref="BoltShooterEffects"/>.
+    /// </summary>
+    internal bool FightOff(CharacterTable table, CharacterId id, CharacterCold cold, bool ranged) =>
+        ranged ? !MeleeCombatMode(id, cold) : !IsInCombatMode(table, id, cold, melee: true, ranged: true);
+
+    /// <summary>
     /// The ranged controller's <c>combatMode</c> (<c>+0x2f0 → +0x36</c>): set by every update of the shooting task (<c>Task_RangedAttack</c>) and of
     /// turret manning (<c>Task_UseTurret</c>, which ends on a broken turret), cleared when either task ends:
     /// <see cref="CharacterCold.RangedCombatMode"/> (set by each shooting tick) or manning a turret this tick.
