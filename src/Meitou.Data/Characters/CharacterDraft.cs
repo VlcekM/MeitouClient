@@ -88,6 +88,22 @@ public enum EditorControlKind
     /// A code mod's colour: its brightness (× 100).
     /// </summary>
     ModBrightness,
+    /// <summary>
+    /// A code mod's list of choices kept by id (<see cref="LookRowKind.Pick"/>): the choice's id under its key; the value is its place in the list.
+    /// </summary>
+    ModPick,
+    /// <summary>
+    /// A code mod's switch: 1 (on) or 0 (off) under its key.
+    /// </summary>
+    ModToggle,
+    /// <summary>
+    /// A code mod's heading; no value.
+    /// </summary>
+    ModHeader,
+    /// <summary>
+    /// A code mod's line of text; no value.
+    /// </summary>
+    ModText,
 }
 
 /// <summary>
@@ -118,7 +134,18 @@ public sealed record EditorControl(string Label, EditorControlKind Kind, int Min
     /// <summary>
     /// Whether the control is a picker (head, hair style, beard or a mod's choices) rather than a slider.
     /// </summary>
-    public bool IsPicker => Kind is EditorControlKind.Head or EditorControlKind.HairStyle or EditorControlKind.Beard or EditorControlKind.ModChoice;
+    public bool IsPicker => Kind is EditorControlKind.Head or EditorControlKind.HairStyle or EditorControlKind.Beard or EditorControlKind.ModChoice
+        or EditorControlKind.ModPick;
+
+    /// <summary>
+    /// Whether the control is a mod's switch (<see cref="EditorControlKind.ModToggle"/>).
+    /// </summary>
+    public bool IsToggle => Kind == EditorControlKind.ModToggle;
+
+    /// <summary>
+    /// Whether the control only shows its caption: a mod's heading or line of text, with no value to change.
+    /// </summary>
+    public bool ShowsOnly => Kind is EditorControlKind.ModHeader or EditorControlKind.ModText;
 
     /// <summary>
     /// Whether the control is the first of three colour sliders shown as one <c>Kenshi_MultiSlider</c> (the hair colour or a mod's colour).
@@ -238,13 +265,15 @@ public sealed class CharacterDraft
 
     /// <summary>
     /// IMPORT: takes a body file's whole look, race and sex included, made valid for its race (<see cref="Sanitize"/>); the draft keeps its own
-    /// record id. False (nothing changes) when the file names no known race.
+    /// record id and the code mods' values that are the character's own (<see cref="LookRowScope.Character"/>). False (nothing changes) when the
+    /// file names no known race.
     /// </summary>
     public bool Import(FcsRecord appearance)
     {
         if (RaceOf(_db, appearance) is not { } race) return false;
         var taken = Sanitize(_db, _installRoot, appearance, race);
         (taken.Type, taken.Id, taken.Name, taken.StringId, taken.Flags) = (Record.Type, Record.Id, Record.Name, Record.StringId, Record.Flags);
+        KeepCharacterValues(taken);
         Record = taken;
         Race = race;
         Limits = LimitsFor(race, Female);
@@ -370,7 +399,9 @@ public sealed class CharacterDraft
         if (_modControls is not { } cached || cached.Version != Version)
         {
             var context = new LookRowContext(Race, Female, Record, Creation);
-            var controls = ModLooks.Rows(context)
+            var rows = ModLooks.Rows(context);
+            NoteCharacterKeys(rows);
+            var controls = rows
                 .SelectMany(r => ControlsOf(r.Mod, r.Row))
                 .ToLookup(c => c.Row!.Tab);
             cached = (Version, controls);
@@ -381,19 +412,37 @@ public sealed class CharacterDraft
     }
 
     /// <summary>
-    /// A mod row's controls: one for a slider or a list, three (hue, saturation, brightness, each 0..100) for a colour.
+    /// A mod row's controls: one for a slider, a list, a pick, a switch, a heading or a line of text, three (hue, saturation, brightness, each
+    /// 0..100) for a colour. A colour's saturation and brightness are captioned as such; its hue takes the row's caption.
     /// </summary>
     static IEnumerable<EditorControl> ControlsOf(string mod, LookRow row) => row.Kind switch
     {
         LookRowKind.Slider => [new(row.Caption, EditorControlKind.ModSlider, row.Min, row.Max, row.Default) { Row = row, Mod = mod }],
         LookRowKind.Choice => [new(row.Caption, EditorControlKind.ModChoice, 0, row.Choices.Count - 1, row.Default) { Row = row, Mod = mod }],
+        LookRowKind.Pick =>
+            [new(row.Caption, EditorControlKind.ModPick, 0, row.Picks.Count - 1, PickIndex(row, row.DefaultId)) { Row = row, Mod = mod }],
+        LookRowKind.Toggle => [new(row.Caption, EditorControlKind.ModToggle, 0, 1, row.Default) { Row = row, Mod = mod }],
+        LookRowKind.Header => [new(row.Caption, EditorControlKind.ModHeader, 0, 0, 0) { Row = row, Mod = mod }],
+        LookRowKind.Text => [new(row.Caption, EditorControlKind.ModText, 0, 0, 0) { Row = row, Mod = mod }],
         _ =>
         [
             new(row.Caption, EditorControlKind.ModHue, 0, 100, Percent(row.DefaultColour.X)) { Row = row, Mod = mod },
-            new(row.Caption, EditorControlKind.ModSaturation, 0, 100, Percent(row.DefaultColour.Y)) { Row = row, Mod = mod },
-            new(row.Caption, EditorControlKind.ModBrightness, 0, 100, Percent(row.DefaultColour.Z)) { Row = row, Mod = mod },
+            new("Saturation", EditorControlKind.ModSaturation, 0, 100, Percent(row.DefaultColour.Y)) { Row = row, Mod = mod },
+            new("Brightness", EditorControlKind.ModBrightness, 0, 100, Percent(row.DefaultColour.Z)) { Row = row, Mod = mod },
         ],
     };
+
+    /// <summary>
+    /// The place of choice <paramref name="id"/> in a pick row's list, or -1.
+    /// </summary>
+    static int PickIndex(LookRow row, string? id)
+    {
+        if (id is null) return -1;
+        for (int i = 0; i < row.Picks.Count; i++)
+            if (row.Picks[i].Id == id) return i;
+
+        return -1;
+    }
 
     /// <summary>
     /// A 0..1 colour part as a slider's 0..100.
@@ -422,8 +471,11 @@ public sealed class CharacterDraft
             // A stance not in the list shows as the first, as in the original.
             case EditorControlKind.IdleStance:
                 return Math.Max(IdleStances.ToList().IndexOf(Record.Strings.GetValueOrDefault("idle stance") ?? ""), 0) + 1;
-            case EditorControlKind.ModSlider or EditorControlKind.ModChoice:
+            case EditorControlKind.ModSlider or EditorControlKind.ModChoice or EditorControlKind.ModToggle:
                 return Math.Clamp(ModLooks.Int(Record, c.Mod!, c.Row!.Key, c.Mid), c.Min, c.Max);
+            case EditorControlKind.ModPick:
+                return PickIndex(c.Row!, ModLooks.Id(Record, c.Mod!, c.Row!.Key)) is var i and >= 0 ? i : c.Mid;
+            case EditorControlKind.ModHeader or EditorControlKind.ModText: return 0;
             case EditorControlKind.ModHue or EditorControlKind.ModSaturation or EditorControlKind.ModBrightness:
                 return Percent(PartOf(ModHsb(Record, c), c.Kind));
             default: return OptionIndex(c.Kind);
@@ -450,9 +502,16 @@ public sealed class CharacterDraft
     /// </summary>
     public void Set(EditorControl c, int value)
     {
+        if (c.ShowsOnly) return;
         if (c.Kind == EditorControlKind.ModChoice)
         {
             SetChoice(c, value);
+            return;
+        }
+
+        if (c.Kind == EditorControlKind.ModPick)
+        {
+            SetPick(c, value);
             return;
         }
 
@@ -489,7 +548,7 @@ public sealed class CharacterDraft
             case EditorControlKind.HairHue: record.Floats["Hair Colour"] = value; break;
             case EditorControlKind.HairSaturation: record.Floats["Hair Saturation"] = value; break;
             case EditorControlKind.HairBrightness: record.Floats["Hair Brightness"] = value; break;
-            case EditorControlKind.ModSlider: record.Ints[ModKey(c)] = value; break;
+            case EditorControlKind.ModSlider or EditorControlKind.ModToggle: record.Ints[ModKey(c)] = value; break;
             case EditorControlKind.ModHue or EditorControlKind.ModSaturation or EditorControlKind.ModBrightness:
                 WriteModColour(record, c, value);
                 break;
@@ -615,7 +674,51 @@ public sealed class CharacterDraft
     public void Step(EditorControl c, int direction)
     {
         if (c.Kind == EditorControlKind.ModChoice) SetChoice(c, Value(c) + direction);
-        else Step(c.Kind, direction);
+        else if (c.Kind == EditorControlKind.ModPick) StepPick(c, direction);
+        else if (c.IsPicker) Step(c.Kind, direction);
+    }
+
+    /// <summary>
+    /// Picks a pick row's choice <paramref name="index"/>; refused (nothing changes) outside the list or for a choice that is unavailable.
+    /// </summary>
+    void SetPick(EditorControl c, int index)
+    {
+        if (c.Row!.Picks.ElementAtOrDefault(index) is not { Unavailable: null } choice) return;
+        if (ModLooks.Id(Record, c.Mod!, c.Row.Key) == choice.Id) return;
+
+        Record.Strings[ModKey(c)] = choice.Id;
+        Version++;
+    }
+
+    /// <summary>
+    /// Steps a pick row to the previous or next choice that can be picked, wrapping round; nothing changes when no other can.
+    /// </summary>
+    void StepPick(EditorControl c, int direction)
+    {
+        var picks = c.Row!.Picks;
+        int count = picks.Count, from = Value(c), step = Math.Sign(direction);
+        if (step == 0) return;
+
+        for (int k = 1; k < count; k++)
+        {
+            int index = (((from + step * k) % count) + count) % count;
+            if (picks[index].Unavailable is not null) continue;
+
+            SetPick(c, index);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// The choice a pick row shows: the look's, else the row's default; null when the look's id is not in the list (a data pack removed).
+    /// </summary>
+    public LookChoice? ShownPick(EditorControl c)
+    {
+        if (c.Kind != EditorControlKind.ModPick) return null;
+
+        var id = ModLooks.Id(Record, c.Mod!, c.Row!.Key) ?? c.Row.DefaultId;
+        int index = PickIndex(c.Row, id);
+        return index >= 0 ? c.Row.Picks[index] : null;
     }
 
     /// <summary>
@@ -632,9 +735,23 @@ public sealed class CharacterDraft
     }
 
     /// <summary>
+    /// <paramref name="c"/> as the draft's controls have it now. A mod's row is made again whenever the look changes, so a control kept across a
+    /// change (an open picker) is found again by its mod, key and kind; null when the row is gone. The game's own controls are as they were.
+    /// </summary>
+    public EditorControl? Current(EditorControl c)
+    {
+        if (c.Row is not { } row) return c;
+
+        foreach (var now in ModControls(row.Tab))
+            if (now.Mod == c.Mod && now.Kind == c.Kind && now.Row!.Key == row.Key) return now;
+        return null;
+    }
+
+    /// <summary>
     /// The caption of a mod list's current choice.
     /// </summary>
-    public string ChoiceName(EditorControl c) => c.Row!.Choices[Value(c)];
+    public string ChoiceName(EditorControl c) => c.Kind != EditorControlKind.ModPick ? c.Row!.Choices[Value(c)]
+        : ShownPick(c)?.Caption ?? ModLooks.Id(Record, c.Mod!, c.Row!.Key) ?? "";
 
     #endregion
 
@@ -671,7 +788,8 @@ public sealed class CharacterDraft
     /// <summary>
     /// RESET ALL: the appearance template's defaults (<c>FUN_14007a490</c>, <b>Observed</b>: hair, beard, colours, <c>Posture</c>, <c>idle stance</c>
     /// "idle_stand_normal"). The template's slider values are not traced: Meitou puts each body/face slider at its editor-limits mid, each face pose
-    /// at 0, <c>Posture</c> at 20, the skin tone at its mid colour, no hair or beard, hair colour (0, 0, 100). Race, gender and head stay.
+    /// at 0, <c>Posture</c> at 20, the skin tone at its mid colour, no hair or beard, hair colour (0, 0, 100). Race, gender and head stay, and the
+    /// code mods' values that are the character's own (<see cref="LookRowScope.Character"/>).
     /// </summary>
     public void Reset()
     {
@@ -681,16 +799,35 @@ public sealed class CharacterDraft
     }
 
     /// <summary>
-    /// The code mods' rows of every tab back at their defaults.
+    /// The code mods' rows of every tab back at their defaults, but the character's own (<see cref="LookRowScope.Character"/>), which RESET keeps.
     /// </summary>
     void ModDefaults(FcsRecord record)
     {
         foreach (var c in Enum.GetValues<EditorTab>().SelectMany(ModControls))
         {
-            if (c.Kind is EditorControlKind.ModSlider or EditorControlKind.ModChoice) record.Ints[ModKey(c)] = c.Mid;
-            else if (c.Kind == EditorControlKind.ModHue) record.Vector3S[ModKey(c)] = c.Row!.DefaultColour;
+            if (c.Row!.Scope == LookRowScope.Character) continue;
+
+            if (c.Kind is EditorControlKind.ModSlider or EditorControlKind.ModChoice or EditorControlKind.ModToggle) record.Ints[ModKey(c)] = c.Mid;
+            else if (c.Kind == EditorControlKind.ModHue) record.Vector3S[ModKey(c)] = c.Row.DefaultColour;
+            else if (c.Kind == EditorControlKind.ModPick && DefaultPick(c.Row) is { } id) record.Strings[ModKey(c)] = id;
         }
     }
+
+    /// <summary>
+    /// The choice RESET gives a pick row: its default, else its first choice that can be picked when the default cannot; null when none can.
+    /// </summary>
+    static string? DefaultPick(LookRow row)
+    {
+        string? first = null;
+        foreach (var pick in row.Picks)
+        {
+            if (pick.Unavailable is not null) continue;
+            if (pick.Id == row.DefaultId) return pick.Id;
+            first ??= pick.Id;
+        }
+        return first;
+    }
+
 
     /// <summary>
     /// <see cref="Reset"/>'s values written into <paramref name="record"/>.
@@ -711,6 +848,55 @@ public sealed class CharacterDraft
         record.Strings["hair style"] = "";
         record.Strings["beard"] = "";
         record.Strings["idle stance"] = "idle_stand_normal";
+    }
+
+    #endregion
+
+    #region The character's own values
+
+    /// <summary>
+    /// The look record's keys of the rows a mod marked the character's own (<see cref="LookRowScope.Character"/>), with the kind of value each keeps:
+    /// every one shown for this draft, so a row the source leaves out for another race or gender is still carried.
+    /// </summary>
+    readonly Dictionary<string, LookRowKind> _characterKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Notes the keys of the character's own rows among <paramref name="rows"/>.
+    /// </summary>
+    void NoteCharacterKeys(IReadOnlyList<(string Mod, LookRow Row)> rows)
+    {
+        foreach (var (mod, row) in rows)
+            if (row.Scope == LookRowScope.Character && row.KeepsValue) _characterKeys[ModLooks.KeyOf(mod, row.Key)] = row.Kind;
+    }
+
+    /// <summary>
+    /// The character's own values of the draft's look set on <paramref name="next"/> as they are: a key the look has is copied, one it lacks is
+    /// removed. What a change of race, subrace or gender and IMPORT keep (RESET leaves them alone, <see cref="ModDefaults"/>).
+    /// </summary>
+    void KeepCharacterValues(FcsRecord next)
+    {
+        if (!ModLooks.HasRows) return;
+
+        // The rows of the look as it is now, so a row first shown on it is known.
+        _ = ModControls(EditorTab.Body);
+        foreach (var (key, kind) in _characterKeys)
+        {
+            switch (kind)
+            {
+                case LookRowKind.Colour: Carry(Record.Vector3S, next.Vector3S, key); break;
+                case LookRowKind.Pick: Carry(Record.Strings, next.Strings, key); break;
+                default: Carry(Record.Ints, next.Ints, key); break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="key"/> of <paramref name="from"/> set on <paramref name="into"/>, or removed from it when <paramref name="from"/> has none.
+    /// </summary>
+    static void Carry<T>(IDictionary<string, T> from, IDictionary<string, T> into, string key)
+    {
+        if (from.TryGetValue(key, out var value)) into[key] = value;
+        else into.Remove(key);
     }
 
     #endregion
@@ -760,7 +946,7 @@ public sealed class CharacterDraft
 
     /// <summary>
     /// The look <see cref="SetRace"/> or <see cref="SetFemale"/> would give with <paramref name="seed"/>, the draft unchanged (the editor prepares
-    /// it ahead).
+    /// it ahead). The code mods' values that are the character's own (<see cref="LookRowScope.Character"/>) stay as they are.
     /// </summary>
     public FcsRecord SwitchedLook(GameRecord race, bool female, int seed)
     {
@@ -779,13 +965,27 @@ public sealed class CharacterDraft
             next.Bools["sex female"] = female;
             next.References["race"] = [new FcsReference(race.StringId, 0, 0, 0)];
             next.Floats.Clear();
-            next.Vector3S.Clear();
+            ClearGameColours(next);
             Defaults(next, LimitsFor(race, female));
+            if (ModLooks.HasRows) ModDefaults(next);
             if (Record.Strings.TryGetValue("idle stance", out var own)) next.Strings["idle stance"] = own;
             next.Strings["head"] = CharacterGenerator.HeadOptions(_db, race, next).FirstOrDefault().Item?.StringId ?? "";
             CharacterGenerator.RollHair(_db, race, null, next, MsvcRandom.FromSeed(seed));
         }
+
+        KeepCharacterValues(next);
         return next;
+    }
+
+    /// <summary>
+    /// The look's colours but the code mods' (<see cref="ModLooks.OwnsKey"/>) taken off, for a race and gender shown for the first time: the game's
+    /// are set again from its limits, a mod's look rows go back to their defaults (<see cref="ModDefaults"/>) and the character's own stay, also
+    /// those of a row not shown since the editor opened.
+    /// </summary>
+    static void ClearGameColours(FcsRecord look)
+    {
+        foreach (string key in look.Vector3S.Keys.ToList())
+            if (!ModLooks.OwnsKey(key)) look.Vector3S.Remove(key);
     }
 
     #endregion

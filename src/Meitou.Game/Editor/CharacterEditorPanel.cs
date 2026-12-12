@@ -480,11 +480,14 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 player.FaithfulScreens.Open("file");
                 return;
         }
-        // A row's bar moved (its arrows, track or thumb) or a picker's arrow was pressed; the row's widget names the control.
-        if (_editorRows.FirstOrDefault(r => r.Owner == e.Widget) is { Owner: not null } row
+        // A row's bar moved (its arrows, track or thumb), a picker's arrow was pressed or a mod's switch was clicked; the row's widget names the
+        // control (a switch's tick, the row's name with ".Tick").
+        string widget = e.Widget.EndsWith(".Tick", StringComparison.Ordinal) ? e.Widget[..^".Tick".Length] : e.Widget;
+        if (_editorRows.FirstOrDefault(r => r.Owner == widget) is { Owner: not null } row
                 && draft.Controls(s.Tab).ElementAtOrDefault(row.Control) is { } control)
         {
-            if (e.Action == "scroll" && !control.IsPicker) draft.Set(control, control.Min + (int)MathF.Round(e.Value));
+            if (control.IsToggle) draft.Set(control, 1 - draft.Value(control));
+            else if (e.Action == "scroll" && !control.IsPicker) draft.Set(control, control.Min + (int)MathF.Round(e.Value));
             else if (e.Action == "step" && control.IsPicker) draft.Step(control, (int)e.Value);
         }
     }
@@ -819,9 +822,23 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     /// </summary>
     readonly List<(string Name, float Height)> _editorRowWidgets = [];
     /// <summary>
+    /// The mod switch rows' tick and name box widgets, named once when the rows are made (they are placed every frame).
+    /// </summary>
+    readonly List<(string Tick, string NameBox)> _switchRows = [];
+    /// <summary>
     /// The scroll view widget the tab's rows are made in.
     /// </summary>
     const string EditorRowsView = "EditorRows";
+
+    /// <summary>
+    /// The heights of a mod's heading and line of text in the rows (a list row is 55).
+    /// </summary>
+    const float ModHeaderHeight = 40, ModTextHeight = 32;
+    /// <summary>
+    /// Each pick choice's tooltip, joined once ("" for none): both screens ask for it every frame. Keyed by the choice itself, so a mod's rows made
+    /// again (a new draft version) drop theirs with them.
+    /// </summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LookChoice, string> PickTooltips = [];
 
     /// <summary>
     /// The rows of a tab, as the original makes them (<c>FUN_1405f1a40</c>, <c>FUN_1405ebd50</c>; docs/characters.md "Character editor"): a
@@ -838,11 +855,21 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         EditorRowsShape = shape;
         _editorRows.Clear();
         _editorRowWidgets.Clear();
+        _switchRows.Clear();
         var rows = new List<MyGuiWidget>();
         var parts = new List<(string Row, string? Part, int Control)>();
         for (int i = 0; i < controls.Count; i++)
         {
             string name = "EditorRow" + i.ToString(CultureInfo.InvariantCulture);
+            if (ModRowWidget(controls[i], name) is { } own)
+            {
+                rows.Add(own);
+                _editorRowWidgets.Add((name, own.Position.Height));
+                if (controls[i].IsToggle) _switchRows.Add((name + ".Tick", name + ".NameBox"));
+                parts.Add((name, null, i));
+                continue;
+            }
+
             string template = controls[i].StartsMultiSlider ? "Kenshi_MultiSlider" : controls[i].IsPicker
                 ? "Kenshi_ListSlider" : "Kenshi_Slider";
             float height = player.UiResources.Templates.TryGetValue(template, out var resource)
@@ -869,9 +896,38 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         var widgets = player.FaithfulScreens.Layout("editor").Widgets.ToList();
         foreach (var (row, part, control) in parts)
         {
-            string rowOwner = part is null ? row : widgets.FirstOrDefault(w => w.Properties.GetValueOrDefault("TemplateOwner") == row
-                && w.Properties.GetValueOrDefault("TemplatePart") == part)?.Name ?? row;
+            string rowOwner = part is null ? row : TemplatePart(widgets, row, part)?.Name ?? row;
             _editorRows.Add((rowOwner, control));
+        }
+    }
+
+    /// <summary>
+    /// The widget of a mod's row the original has no row template for, built from the original's skins; null for the others. A heading is a
+    /// <c>Kenshi_TextboxPaintedText</c> line as the window's own captions (RACE, SUBRACE); a line of text a <c>Kenshi_TextboxStandardText</c> line; a
+    /// switch a <c>Kenshi_ListSlider</c>'s name box beside the window's own <c>Kenshi_TickButton1</c> (the CLOTHES switch), placed where a list's
+    /// value shows. Their parts are named after the row (<c>.ElementText</c>, <c>.Tick</c>), as a template's are.
+    /// </summary>
+    static MyGuiWidget? ModRowWidget(EditorControl c, string name)
+    {
+        var none = new Dictionary<string, string>();
+        static Dictionary<string, string> Centred() => new() { ["TextAlign"] = "Center" };
+        switch (c.Kind)
+        {
+            case EditorControlKind.ModHeader:
+                return new("TextBox", name, "Kenshi_TextboxPaintedText", "", "Left Top", new(0, 0, 455, ModHeaderHeight), false, Centred(), none, []);
+            case EditorControlKind.ModText:
+                return new("TextBox", name, "Kenshi_TextboxStandardText", "", "Left Top", new(0, 0, 455, ModTextHeight), false,
+                    new Dictionary<string, string> { ["TextAlign"] = "Left VCenter" }, none, []);
+            case EditorControlKind.ModToggle:
+                MyGuiWidget caption = new("TextBox", name + ".ElementText", "Kenshi_TextboxStandardText", "", "Stretch", new(0, 0, 1, 1), true,
+                    Centred(), none, []);
+                MyGuiWidget nameBox = new("Widget", name + ".NameBox", "Kenshi_GenericTextBoxFlatSkin", "", "Left VStretch",
+                    new(0, 5 / 55f, 144 / 455f, 45 / 55f), true, new Dictionary<string, string> { ["NeedMouse"] = "false" }, none, [caption]);
+                MyGuiWidget tick = new("Button", name + ".Tick", "Kenshi_TickButton1", "", "Left VStretch",
+                    new(255 / 455f, 14 / 55f, 29 / 455f, 26 / 55f), true, none, none, []);
+                return new("Widget", name, "PanelEmpty", "", "Left Top", new(0, 0, 455, 55), false, none, none, [nameBox, tick]);
+            default:
+                return null;
         }
     }
 
@@ -890,13 +946,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         foreach (var (owner, index) in _editorRows)
         {
             if (controls.ElementAtOrDefault(index) is not { } c) continue;
-            if (c.Kind == EditorControlKind.ModChoice)
-            {
-                b.Text[owner + ".ElementText"] = c.Label;
-                b.Text[owner + ".ElementValueText"] = draft.ChoiceName(c);
-                b.Text[owner + ".NumberText"] = $"{draft.Value(c) + 1}/{c.Max + 1}";
-                continue;
-            }
+            if (BindModRow(b, layout, draft, owner, c)) continue;
             if (c.IsPicker)
             {
                 var options = draft.Options(c.Kind);
@@ -914,8 +964,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 _ => c.Label,
             };
             b.Text[owner + ".NumberText"] = value.ToString(CultureInfo.InvariantCulture);
-            if (layout.Widgets.FirstOrDefault(w => w.Type == "ScrollBar" && w.Properties.GetValueOrDefault("TemplateOwner") == owner
-                    && w.Properties.GetValueOrDefault("TemplatePart") == "Slider") is { } bar)
+            if (TemplatePart(layout.Widgets, owner, "Slider") is { Type: "ScrollBar" } bar)
             {
                 b.Properties[bar.Name] = new Dictionary<string, string> { ["Range"] = (c.Max - c.Min + 1).ToString(CultureInfo.InvariantCulture) };
                 player.FaithfulScreens.SetScroll("editor", bar.Name, value - c.Min);
@@ -928,8 +977,7 @@ sealed class CharacterEditorPanel(PlayerInterface player)
         // it.
         var content = RealBounds(layout, "TabsPanelContent");
         float total = _editorRowWidgets.Sum(r => r.Height) * scale;
-        var scrollBar = layout.Widgets.FirstOrDefault(w => w.Properties.GetValueOrDefault("TemplateOwner") == EditorRowsView
-            && w.Properties.GetValueOrDefault("TemplatePart") == "VScroll");
+        var scrollBar = TemplatePart(layout.Widgets, EditorRowsView, "VScroll");
         float barWidth = (scrollBar?.Position.Width ?? 32) * scale;
         float width = total > content.Height ? content.Width - barWidth : content.Width;
         if (total <= 0) return;
@@ -940,7 +988,90 @@ sealed class CharacterEditorPanel(PlayerInterface player)
             if (layout.Find(name) is { } row) b.RelativePositions[row] = new(0, y / total, 1, height * scale / total);
             y += height * scale;
         }
+        foreach (var (tick, nameBox) in _switchRows) PlaceSwitch(b, layout, tick, nameBox, width, scale);
     }
+
+    /// <summary>
+    /// A mod's switch row at the row's width: its name box as a list's (144 wide at the left), its tick centred where a list's value shows (from 175
+    /// to 90 short of the right edge), both at the templates' scale.
+    /// </summary>
+    static void PlaceSwitch(UiBindings b, MyGuiLayout layout, string tick, string nameBox, float width, float scale)
+    {
+        if (layout.Find(nameBox) is { } box) b.RelativePositions[box] = new(0, 5 / 55f, 144 * scale / width, 45 / 55f);
+        float centre = (175 * scale + width - 90 * scale) / 2;
+        if (layout.Find(tick) is { } t) b.RelativePositions[t] = new((centre - 14.5f * scale) / width, 14 / 55f, 29 * scale / width, 26 / 55f);
+    }
+
+    /// <summary>
+    /// The texts of a mod's list, pick, switch, heading or line of text (false for every other control): a list or pick its caption, its choice and
+    /// "n/count", a pick's choice greyed while it cannot be picked and its description and reason as the row's tooltip; a switch its caption and
+    /// its tick; a heading its caption in capitals as the window's own; a line of text its text.
+    /// </summary>
+    static bool BindModRow(UiBindings b, MyGuiLayout layout, CharacterDraft draft, string owner, EditorControl c)
+    {
+        switch (c.Kind)
+        {
+            case EditorControlKind.ModChoice or EditorControlKind.ModPick:
+                b.Text[owner + ".ElementText"] = c.Label;
+                b.Text[owner + ".ElementValueText"] = draft.ChoiceName(c);
+                // A pick whose id is no longer listed (a data pack removed) shows the id with no place in the list.
+                var pick = draft.ShownPick(c);
+                bool unlisted = c.Kind == EditorControlKind.ModPick && pick is null;
+                string place = unlisted ? "-" : (draft.Value(c) + 1).ToString(CultureInfo.InvariantCulture);
+                b.Text[owner + ".NumberText"] = place + "/" + (c.Max + 1).ToString(CultureInfo.InvariantCulture);
+                if (pick is not null) BindPick(b, layout, owner, pick);
+                return true;
+            case EditorControlKind.ModToggle:
+                string on = draft.Value(c) == 1 ? "true" : "false";
+                b.Text[owner + ".ElementText"] = c.Label;
+                b.Properties[owner + ".Tick"] = new Dictionary<string, string> { ["Checked"] = on, ["StateSelected"] = on };
+                b.Disabled.Remove(owner + ".Tick");   // the screens start every button disabled
+                b.Actions[owner + ".Tick"] = owner + ".Tick";
+                return true;
+            case EditorControlKind.ModHeader:
+                b.Text[owner] = c.Label.ToUpperInvariant();
+                return true;
+            case EditorControlKind.ModText:
+                b.Text[owner] = c.Label;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// A pick's shown choice: its caption greyed while it cannot be picked, and its description and the reason as the row's tooltip.
+    /// </summary>
+    static void BindPick(UiBindings b, MyGuiLayout layout, string owner, LookChoice pick)
+    {
+        if (pick.Unavailable is not null && TemplatePart(layout.Widgets, owner, "ElementValueText") is { } value)
+            b.Properties[value.Name] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.GreyColour };
+
+        if (PickTooltip(pick) is { } tip)
+            b.Properties[owner] = UiTooltips.TextProperties(tip);
+    }
+
+    /// <summary>
+    /// A pick choice's tooltip: its description, then why it cannot be picked; null with neither.
+    /// </summary>
+    internal static string? PickTooltip(LookChoice pick)
+    {
+        string tip = PickTooltips.GetValue(pick, static p => JoinedTooltip(p));
+        return tip.Length > 0 ? tip : null;
+    }
+
+    /// <summary>
+    /// A pick choice's description and reason joined on separate lines; "" with neither.
+    /// </summary>
+    static string JoinedTooltip(LookChoice pick) =>
+        string.Join("\n", new[] { pick.Description, pick.Unavailable }.Where(t => !string.IsNullOrWhiteSpace(t)));
+
+    /// <summary>
+    /// The one way to find a row template's part (its <c>TemplateOwner</c> and <c>TemplatePart</c>) among the editor's widgets: a part's properties
+    /// bind by its own name, where its text binds as <c>owner.part</c>. Null when the owner has no such part.
+    /// </summary>
+    static MyGuiWidget? TemplatePart(IEnumerable<MyGuiWidget> widgets, string owner, string part) =>
+        widgets.FirstOrDefault(w => w.IsTemplatePart(owner, part));
 
     /// <summary>
     /// A widget's bounds on the screen from its layout's relative positions (the editor's panels are all <c>position_real</c>).

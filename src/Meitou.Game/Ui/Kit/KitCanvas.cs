@@ -170,6 +170,11 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
+    /// The one ink of a disabled control's text (a disabled button's, a choice that cannot be picked).
+    /// </summary>
+    public Vector4 DisabledInk => Tokens.GreyedBright with { W = 0.6f };
+
+    /// <summary>
     /// Draws the chrome and handles input for a forged 9-slice button (<c>.m-btn</c>), returning interaction state,
     /// the press-shifted interior rectangle, and the resolved foreground colour for custom button content.
     /// </summary>
@@ -187,7 +192,7 @@ internal sealed class KitCanvas
 
         ForgedPlate(drawR, rad, hover, hovered, pressed || selected, danger, disabled);
 
-        var textCol = disabled ? Tokens.GreyedBright with { W = 0.6f }
+        var textCol = disabled ? DisabledInk
             : danger ? Tokens.BadBright
             : selected || hovered ? Tokens.PaperLight
             : Tokens.Main;

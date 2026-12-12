@@ -62,7 +62,7 @@ internal sealed class MeitouCharacterEditor
     /// <summary>
     /// One selectable item in the Grid Picker dialog.
     /// </summary>
-    readonly record struct GridPickerItem(int Index, string Name, GameRecord? Race = null);
+    readonly record struct GridPickerItem(int Index, string Name, GameRecord? Race = null, string? Tooltip = null, bool Unavailable = false);
 
     /// <summary>
     /// Currently open Grid Picker kind.
@@ -623,7 +623,11 @@ internal sealed class MeitouCharacterEditor
 
             var rowR = new UiRect(wellR.X + innerPad, ry, rowW, rowH);
             var ctrl = controls[i];
-            if (ctrl.IsPicker)
+            if (ctrl.ShowsOnly)
+                DrawShownRow(canvas, ctrl, rowR, s);
+            else if (ctrl.IsToggle)
+                DrawToggleRow(canvas, draft, ctrl, i, rowR, s);
+            else if (ctrl.IsPicker)
                 DrawPickerRow(canvas, player, draft, ctrl, i, rowR, s);
             else
                 DrawSliderRow(canvas, draft, ctrl, i, rowR, s);
@@ -673,13 +677,18 @@ internal sealed class MeitouCharacterEditor
         if (canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4), leftBtnR, "<", fontSize: 12f, uppercase: false))
             draft.Step(ctrl, -1);
 
-        string shownName = ctrl.Kind == EditorControlKind.ModChoice ? draft.ChoiceName(ctrl) : draft.ShownOptionName(ctrl.Kind);
+        string shownName = ctrl.Kind is EditorControlKind.ModChoice or EditorControlKind.ModPick ? draft.ChoiceName(ctrl)
+            : draft.ShownOptionName(ctrl.Kind);
+        var pick = draft.ShownPick(ctrl);
+        bool greyed = pick?.Unavailable is not null;
+        string? tooltip = pick is null ? null : CharacterEditorPanel.PickTooltip(pick);
         bool gridActive = _gridPickerKind == GridPickerKind.Control && _gridPickerControl == ctrl;
-        var (nHov, _, nClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x7E60u, index * 4 + 1), nameR, null, focusable: false);
+        var (nHov, _, nClick, _, _) = canvas.Input.Interact(KitMotion.Id(0x7E60u, index * 4 + 1), nameR, tooltip, focusable: false);
         canvas.Renderer.Rect(nameR, nHov || gridActive ? UiTokens.Rgba(36, 30, 24, 0.94f) : UiTokens.Rgba(15, 13, 11, 0.92f),
             3f * s, gridActive ? canvas.Tokens.BrassLight : nHov ? canvas.Tokens.PaperLight with { W = 0.45f } : canvas.Tokens.MetalEdge, 1f);
         string fittedVal = canvas.Renderer.FitText(shownName, nameR.Width - 10f * s, 12.5f * s);
-        canvas.DrawCenteredText(fittedVal, nameR, 12.5f * s, gridActive || nHov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+        var valueInk = greyed ? canvas.DisabledInk : gridActive || nHov ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+        canvas.DrawCenteredText(fittedVal, nameR, 12.5f * s, valueInk);
 
         if (canvas.ForgedButton(KitMotion.Id(0x7E60u, index * 4 + 2), rightBtnR, ">", fontSize: 12f, uppercase: false))
             draft.Step(ctrl, 1);
@@ -705,6 +714,40 @@ internal sealed class MeitouCharacterEditor
         var controlR = new UiRect(rowR.X + labelW, rowR.Y + 2f * s, rowR.Width - labelW, rowR.Height - 4f * s);
         float next = canvas.SteppedSlider(KitMotion.Id(0x7E80u, index), controlR, val, ctrl.Min, ctrl.Max, 1f, FormatWhole, ctrl.Mid);
         if ((int)next != val) draft.Set(ctrl, (int)next);
+    }
+
+    /// <summary>
+    /// Draws a mod's switch row: the label, then a tick box (<see cref="KitCanvas.TickBox"/>) that turns it on or off.
+    /// </summary>
+    static void DrawToggleRow(KitCanvas canvas, CharacterDraft draft, EditorControl ctrl, int index, UiRect rowR, float s)
+    {
+        float labelW = 134f * s;
+        float px = 12.5f * s;
+        string lbl = canvas.Renderer.FitText(Loc.Tr(ctrl.Label), labelW - 6f * s, px);
+        canvas.Renderer.DrawText(lbl, rowR.X + 2f * s, rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f,
+            px, canvas.Tokens.Main);
+
+        float box = 22f * s;
+        var boxR = new UiRect(rowR.X + labelW, rowR.Y + (rowR.Height - box) * 0.5f, box, box);
+        bool on = draft.Value(ctrl) == 1;
+        if (canvas.TickBox(KitMotion.Id(0x7E90u, index), boxR, on)) draft.Set(ctrl, on ? 0 : 1);
+    }
+
+    /// <summary>
+    /// Draws a mod's heading (as the panels' own section headings) or line of text.
+    /// </summary>
+    static void DrawShownRow(KitCanvas canvas, EditorControl ctrl, UiRect rowR, float s)
+    {
+        if (ctrl.Kind == EditorControlKind.ModHeader)
+        {
+            MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr(ctrl.Label), rowR with { X = rowR.X + 2f * s, Width = rowR.Width - 2f * s }, s);
+            return;
+        }
+
+        float px = 12f * s;
+        string text = canvas.Renderer.FitText(Loc.Tr(ctrl.Label), rowR.Width - 4f * s, px);
+        float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        canvas.Renderer.DrawText(text, rowR.X + 2f * s, ty, px, canvas.Tokens.GreyedBright);
     }
 
     /// <summary>
@@ -753,6 +796,17 @@ internal sealed class MeitouCharacterEditor
     void DrawGridPickerDialog(KitCanvas canvas, PlayerInterface player, CharacterEditorPanel panel, CharacterEditorPanel.EditorSession session,
         CharacterDraft draft, UiRect rightPanelR, SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH, float s)
     {
+        // A mod's row is made again when the look changes (a pick kept open with Shift): follow it, so its choices are the current ones.
+        if (_gridPickerKind == GridPickerKind.Control && _gridPickerControl is { Row: not null } open)
+        {
+            if (draft.Current(open) is not { } now)
+            {
+                CloseGridPicker();
+                return;
+            }
+            _gridPickerControl = now;
+        }
+
         if (!TryBuildGridModel(panel, session, draft, out string title, out var items, out int selectedIdx, out bool supports3dPreview))
         {
             CloseGridPicker();
@@ -872,10 +926,10 @@ internal sealed class MeitouCharacterEditor
         float footY = tipY + tipH + 6f * s;
         float footBtnW = (innerW - 8f * s) * 0.5f;
         if (canvas.ForgedButton(KitMotion.Id(0x7EA4u), new UiRect(curX, footY, footBtnW, footerH), CharacterEditorPanel.EditorCaption("RandomiseButton"), fontSize: 12f)
-            && items.Count > 0)
+            && items.Any(i => !i.Unavailable))
         {
-            int next = Random.Shared.Next(items.Count);
-            ApplyGridSelection(panel, session, draft, items[next]);
+            var pickable = items.Where(i => !i.Unavailable).ToList();
+            ApplyGridSelection(panel, session, draft, pickable[Random.Shared.Next(pickable.Count)]);
         }
 
         if (canvas.PaperButton(KitMotion.Id(0x7EA5u), new UiRect(curX + footBtnW + 8f * s, footY, footBtnW, footerH), TitleMenu.UpperTr("Close"), fontSize: 12.5f)
@@ -894,7 +948,8 @@ internal sealed class MeitouCharacterEditor
         GridPickerItem item, UiRect cellR, bool active, bool supports3dPreview, CharacterAppearance? ownAppearance,
         SampledTexture? portraitAtlas, int portraitAtlasW, int portraitAtlasH, float s)
     {
-        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x7EB0u, item.Index), cellR, null, focusable: false);
+        var (hov, _, click, _, _) = canvas.Input.Interact(KitMotion.Id(0x7EB0u, item.Index), cellR, item.Tooltip, focusable: false);
+        if (item.Unavailable) (hov, click) = (false, false);
 
         if (active)
             canvas.PaperCard(cellR, 4f, brightness: hov ? 1.06f : 1.00f, dropShadow: false);
@@ -938,7 +993,12 @@ internal sealed class MeitouCharacterEditor
             var nameR = new UiRect(cellR.X + 5f * s, cellR.Y + 19f * s, cellR.Width - 10f * s, cellR.Height - 22f * s);
             float npx = 12f * s;
             string fitted = canvas.Renderer.FitText(item.Name, nameR.Width, npx);
-            canvas.DrawCenteredText(fitted, nameR, npx, active ? canvas.Tokens.Secondary : hov ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+            // The chosen cell's light plate keeps its dark ink, faded when the choice cannot be picked.
+            var ink = active ? canvas.Tokens.Secondary with { W = item.Unavailable ? 0.6f : 1f }
+                : item.Unavailable ? canvas.DisabledInk
+                : hov ? canvas.Tokens.PaperLight
+                : canvas.Tokens.Main;
+            canvas.DrawCenteredText(fitted, nameR, npx, ink);
         }
 
         return click;
@@ -998,7 +1058,9 @@ internal sealed class MeitouCharacterEditor
         {
             title = Loc.Tr(ctrl.Label);
             items = BuildGridItems(draft, ctrl);
-            selectedIdx = ctrl.Kind == EditorControlKind.ModChoice ? draft.Value(ctrl) : draft.OptionIndex(ctrl.Kind);
+            selectedIdx = ctrl.Kind == EditorControlKind.ModPick && draft.ShownPick(ctrl) is null ? -1
+                : ctrl.Kind is EditorControlKind.ModChoice or EditorControlKind.ModPick ? draft.Value(ctrl)
+                : draft.OptionIndex(ctrl.Kind);
             supports3dPreview = ctrl.Kind is EditorControlKind.Head or EditorControlKind.HairStyle or EditorControlKind.Beard;
             return true;
         }
@@ -1043,7 +1105,8 @@ internal sealed class MeitouCharacterEditor
         var filtered = new List<GridPickerItem>(items.Count);
         for (int i = 0; i < items.Count; i++)
         {
-            if (items[i].Name.Contains(q, StringComparison.OrdinalIgnoreCase))
+            bool tooltipMatches = items[i].Tooltip?.Contains(q, StringComparison.OrdinalIgnoreCase) == true;
+            if (items[i].Name.Contains(q, StringComparison.OrdinalIgnoreCase) || tooltipMatches)
                 filtered.Add(items[i]);
         }
 
@@ -1086,6 +1149,18 @@ internal sealed class MeitouCharacterEditor
     static List<GridPickerItem> BuildGridItems(CharacterDraft draft, EditorControl ctrl)
     {
         var list = new List<GridPickerItem>();
+        if (ctrl.Kind == EditorControlKind.ModPick && ctrl.Row is { } picks)
+        {
+            for (int i = 0; i < picks.Picks.Count; i++)
+            {
+                var choice = picks.Picks[i];
+                string? tooltip = CharacterEditorPanel.PickTooltip(choice);
+                list.Add(new GridPickerItem(i, choice.Caption, Tooltip: tooltip, Unavailable: choice.Unavailable is not null));
+            }
+
+            return list;
+        }
+
         if (ctrl.Kind == EditorControlKind.ModChoice && ctrl.Row is { } row)
         {
             for (int i = 0; i < row.Choices.Count; i++)
