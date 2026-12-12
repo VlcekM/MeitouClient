@@ -3,6 +3,7 @@ using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Simulation;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Replication.Hub;
 
 namespace Meitou.Game.Ui;
 
@@ -115,6 +116,11 @@ sealed class StealthView(PlayerInterface player)
     const string SelectorsColour = "0.6 0.8 1";
 
     /// <summary>
+    /// Ground positions shared by all nearby tag checks in one frame.
+    /// </summary>
+    readonly List<Vector2> _clanPositions = [];
+
+    /// <summary>
     /// The measured width of each name tag text, by font, text, screen height and minimum text pixels, so a tag is not measured every frame.
     /// </summary>
     readonly Dictionary<(string Font, string Text, int Height, float Minimum), float> _textWidths = [];
@@ -149,13 +155,17 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     internal void AddNameTags(List<UiControl> controls)
     {
-        float layoutWidth = player.Width * NameTagWidth, height = player.Height * 0.0296296f, scale = player.UiScale;
-        float icons = layoutWidth * (StealthIconShare + LightIconShare);
+        if (player.CharacterEditor.EditorOpen) return;
+
+        _clanPositions.Clear();
+        bool gathered = false;
         int n = 0;
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
-            if (!player.IsViewers(c) || c.Name.Length == 0 || player.CharacterEditor.EditorOpen) continue;
-            if (c.Body is { Dead: true }) continue;
+            if (!c.IsPlayer || c.Name.Length == 0 || c.Body is { Dead: true }) continue;
+
+            bool own = player.IsViewers(c);
+            if (!own && (!player.ShowNames || player.Viewer.Mode != PlayerMode.FreeClans || !IsDrawn(c.Id))) continue;
 
             // FUN_1406e8100: a carried character's position is its carrier's feet (FUN_1405ce680) and its tag is lifted by one text-box height
             // (0x1406e84fa) so it stacks above the carrier's tag (anchored at the carrier's height so incapacitated/animal loads do not drop to waist height).
@@ -164,32 +174,86 @@ sealed class StealthView(PlayerInterface player)
             var feet = player.Where(anchor);
             if (Vector3.DistanceSquared(player.Eye, feet) >= NameTagRangeSquared) continue;
             if (player.Project(TagAnchor(anchor, feet)) is not { } head) continue;
-
-            string name = player.ShownName(c, ShownPlace.Label), caption = c.Selected ? $"[{name}]" : name;
-            float width = player.ShowNames ? PanelWidth(caption, layoutWidth, icons) : layoutWidth;
-            float x = head.X - width / 2;
-
-            // The lines stack up from the anchor: a carried character's carrier's selectors line and tag, then the character's selectors line,
-            // then its tag.
-            string? selectors = player.ShowNames ? SelectorsOf(c) : null;
-            int below = (selectors is null ? 0 : 1) + (carried ? 1 + (player.ShowNames && SelectorsOf(anchor) is not null ? 1 : 0) : 0);
-            float y = head.Y - 4 * scale - height - below * height;
-            if (player.ShowNames)
-                AddNameText(controls, c, caption, n, new UiRect(x + layoutWidth * StealthIconShare, y, width - icons, height));
-            if (selectors is not null) AddSelectors(controls, selectors, n, head.X, y + height, height);
-
-            // Without the name the panel is the two icons side by side (FUN_1406e2fd0 sizes it to them), centred over the head.
-            float stealthX = player.ShowNames ? x : head.X - icons / 2;
-            float lightX = player.ShowNames ? x + width - layoutWidth * LightIconShare : stealthX + layoutWidth * StealthIconShare;
-            if (c.Stealth is { } state)
+            if (!own)
             {
-                var stealthBox = new UiRect(stealthX, y + height * 0.09375f, layoutWidth * StealthIconShare, height * 0.84375f);
-                var lightBox = new UiRect(lightX, y, layoutWidth * LightIconShare, height);
-                AddSneakIcons(controls, c, state, n, stealthBox, lightBox);
+                if (!gathered) GatherClanPositions();
+                gathered = true;
+                if (!NearClan(feet)) continue;
             }
 
-            n++;
+            AddTag(controls, c, anchor, head, own, n++);
         }
+    }
+
+    /// <summary>
+    /// Lay out one visible tag and its subtitle above the carrier's tag, if any.
+    /// </summary>
+    void AddTag(List<UiControl> controls, CharacterSnapshot c, CharacterSnapshot anchor, Vector2 head, bool own, int n)
+    {
+        float layoutWidth = player.Width * NameTagWidth, height = player.Height * 0.0296296f, scale = player.UiScale;
+        float icons = layoutWidth * (StealthIconShare + LightIconShare);
+        bool carried = !c.CarriedBy.IsNone;
+        string name = player.ShownName(c, ShownPlace.Label), caption = c.Selected ? $"[{name}]" : name;
+        float width = player.ShowNames ? PanelWidth(caption, layoutWidth, icons) : layoutWidth;
+        float x = head.X - width / 2;
+
+        // The lines stack up from the anchor: a carried character's carrier's selectors line and tag, then the character's selectors line,
+        // then its tag.
+        string? selectors = TagSubtitle(c);
+        int below = (selectors is null ? 0 : 1) + (carried ? 1 + (TagSubtitle(anchor) is null ? 0 : 1) : 0);
+        float y = head.Y - 4 * scale - height - below * height;
+        if (player.ShowNames)
+            AddNameText(controls, c, caption, n, new UiRect(x + layoutWidth * StealthIconShare, y, width - icons, height));
+        if (selectors is not null) AddSelectors(controls, selectors, n, head.X, y + height, height);
+
+        // Without the name the panel is the two icons side by side (FUN_1406e2fd0 sizes it to them), centred over the head.
+        float stealthX = player.ShowNames ? x : head.X - icons / 2;
+        float lightX = player.ShowNames ? x + width - layoutWidth * LightIconShare : stealthX + layoutWidth * StealthIconShare;
+        if (own && c.Stealth is { } state)
+        {
+            var stealthBox = new UiRect(stealthX, y + height * 0.09375f, layoutWidth * StealthIconShare, height * 0.84375f);
+            var lightBox = new UiRect(lightX, y, layoutWidth * LightIconShare, height);
+            AddSneakIcons(controls, c, state, n, stealthBox, lightBox);
+        }
+    }
+
+    /// <summary>
+    /// The viewer's living characters anchor nearby names even when the camera moves independently.
+    /// </summary>
+    void GatherClanPositions()
+    {
+        foreach (var member in player.Session.CurrentSnapshot.Characters)
+        {
+            if (!player.IsViewers(member) || member.Body is { Dead: true }) continue;
+
+            var feet = player.Where(player.Carrier(member));
+            _clanPositions.Add(new Vector2(feet.X, feet.Z));
+        }
+    }
+
+    /// <summary>
+    /// Within Local range of at least one of the viewer's characters, measured on the ground.
+    /// </summary>
+    bool NearClan(Vector3 feet)
+    {
+        var at = new Vector2(feet.X, feet.Z);
+        foreach (var position in _clanPositions)
+        {
+            if (Vector2.DistanceSquared(at, position) <= HubSettings.LocalRange * HubSettings.LocalRange) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Own characters show who selected them. Other players' characters show their faction.
+    /// </summary>
+    string? TagSubtitle(CharacterSnapshot c)
+    {
+        if (!player.ShowNames || !c.IsPlayer) return null;
+        if (player.IsViewers(c)) return SelectorsOf(c);
+
+        return player.ShownFactionName(c.Faction);
     }
 
     /// <summary>

@@ -2241,6 +2241,7 @@ sealed partial class PlayerInterface
     public bool UiScroll(Vector2 p, float steps)
     {
         if (!UiVisible) return false;
+        if (Chat.Wheel(steps)) return true;
         var controls = ArrangeUi();
         UiInput++;
         bool overPopup = PopupOverlayAt(controls, p) is not null;

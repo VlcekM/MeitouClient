@@ -32,7 +32,7 @@ public enum EditKind : byte
 /// <summary>
 /// The character editor's result for one character: its new look (a CHARACTER_APPEARANCE, normally a <see cref="CharacterDraft"/> of its current one)
 /// and name. Validated when applied (<see cref="CharacterEditing.Apply"/>): a player character (any with <see cref="AnyCharacter"/>); at creation
-/// only while the new game's editor is open (<see cref="PlayerState.InCreation"/>), in surgery only beside the <see cref="Surgeon"/> and with the
+/// only for the local start or the seat's first clan character, in surgery only beside the <see cref="Surgeon"/> and with the
 /// race and gender unchanged. A null look renames only: an animal's page in the editor offers its name and nothing else (docs/characters.md
 /// "Character editor"). Allowed in every kind: a bought animal is named through the in-play (Recruit) editor; only a creation rename needs the
 /// creation to be open.
@@ -106,16 +106,16 @@ public static class CharacterEditing
             return;
         }
 
+        if (edit.Kind == EditKind.Creation && !CanCreate(seat, cold, edit.Character))
+        {
+            world.Post(seat.Faction, "Characters can only be made at the start of a new game.");
+            return;
+        }
+
         // A name only: an animal's page (FUN_1405e9410 renames whichever character the editor shows, animals too).
         if (edit.Appearance is not { } appearance)
         {
-            if (edit.Kind == EditKind.Creation && !seat.Faction.InCreation)
-            {
-                world.Post(seat.Faction, "Characters can only be made at the start of a new game.");
-                return;
-            }
-
-            Rename(cold, edit.Name);
+            FinishEdit(world, data, seat, cold, slot, edit);
             return;
         }
 
@@ -135,7 +135,25 @@ public static class CharacterEditing
         if (!Admit(world, seat.Faction, data, edit, appearance, slot, look, proposedRace)) return;
 
         Remake(world, data, edit.Character, slot, cold, appearance, proposedRace);
+        FinishEdit(world, data, seat, cold, slot, edit);
+    }
+
+    /// <summary>
+    /// Local creation covers the whole start. A remote seat may remake only its original starter while it still owns them.
+    /// </summary>
+    static bool CanCreate(PlayerSeat seat, CharacterCold cold, CharacterId id) =>
+        seat.Id == 0 ? seat.Faction.InCreation : seat.Starter == id && cold.Faction == seat.Faction.Index && cold.Medical?.Dead != true;
+
+    /// <summary>
+    /// One accepted creation edit also confirms the remote starter. The local editor confirms its whole squad together.
+    /// </summary>
+    static void FinishEdit(World world, PopulationData data, PlayerSeat seat, CharacterCold cold, int slot, EditCharacter edit)
+    {
         Rename(cold, edit.Name);
+        if (edit.Kind != EditKind.Creation || seat.Id == 0) return;
+
+        seat.Starter = CharacterId.None;
+        ValidateEquipment(world, new CharacterAssembly(data), slot);
     }
 
     /// <summary>
@@ -156,12 +174,6 @@ public static class CharacterEditing
         bool sameSex = (appearance.Bools.TryGetValue("sex female", out var f) && f) == look.Female;
         if (edit.Kind == EditKind.Creation)
         {
-            if (!faction.InCreation)
-            {
-                world.Post(faction, "Characters can only be made at the start of a new game.");
-                return false;
-            }
-
             bool playable = PlayableRaces.Of(data.Db, faction.CreationRaces)
                 .Any(g => g.Races.Any(r => r.StringId == proposedRace.StringId));
             if (!playable && !sameRace)
@@ -314,15 +326,19 @@ public static class CharacterEditing
     {
         foreach (var id in SquadManagement.PlayerSquads(world).SelectMany(s => s.Members))
         {
-            if (!world.Characters.TryResolveNext(id, out int slot)) continue;
-            if (world.Characters.Cold(slot) is not { Inventory: { } inventory } cold || SquadRegistry.IsAnimal(cold)) continue;
-
-            int before = inventory.Items.Count;
-            Items.InventoryCommands.ValidateSections(world, slot, cold);
-            if (inventory.Items.Count != before)
-            {
-                assembly?.RefreshEquipment(cold);
-            }
+            if (world.Characters.TryResolveNext(id, out int slot)) ValidateEquipment(world, assembly, slot);
         }
+    }
+
+    /// <summary>
+    /// Remove equipment the chosen race cannot wear and refresh the character's look.
+    /// </summary>
+    static void ValidateEquipment(World world, CharacterAssembly? assembly, int slot)
+    {
+        if (world.Characters.Cold(slot) is not { Inventory: { } inventory } cold || SquadRegistry.IsAnimal(cold)) return;
+
+        int before = inventory.Items.Count;
+        Items.InventoryCommands.ValidateSections(world, slot, cold);
+        if (inventory.Items.Count != before) assembly?.RefreshEquipment(cold);
     }
 }

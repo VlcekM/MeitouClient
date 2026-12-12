@@ -81,7 +81,8 @@ static class SessionCommands
         if (Clans.Add(world, data, id, name) is not { } clan) return;
 
         var seat = players.AddSeat(clan, join.PlayerId, join.PlayerName);
-        population.StartClan(world, start, clan, seat);
+        var squad = population.StartClan(world, start, clan, seat);
+        if (join.PlayerId is not null && squad.Members.Count > 0) seat.Starter = squad.Members[0];
     }
 
     /// <summary>

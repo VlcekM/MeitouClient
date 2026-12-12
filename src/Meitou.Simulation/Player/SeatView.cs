@@ -71,6 +71,11 @@ public sealed record SeatView
     public bool InCreation { get; init; }
 
     /// <summary>
+    /// The one character this client can customize on first joining a clan, or none.
+    /// </summary>
+    public CharacterId Starter { get; init; } = CharacterId.None;
+
+    /// <summary>
     /// The races the creation offers (<see cref="PlayerFaction.CreationRaces"/>).
     /// </summary>
     public IReadOnlyList<string> CreationRaces { get; init; } = [];
@@ -140,6 +145,7 @@ public sealed record SeatView
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,
+            Starter = seat.Starter,
             CreationRaces = faction.CreationRaces,
             InstantMove = faction.InstantMove,
             StatsTo1000 = faction.StatsTo1000,

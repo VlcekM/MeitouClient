@@ -50,6 +50,11 @@ sealed class ChatLog
     public IReadOnlyList<ChatEntry> Lines => _lines;
 
     /// <summary>
+    /// Entries appended, including those that displaced an older line at capacity.
+    /// </summary>
+    internal int Received { get; private set; }
+
+    /// <summary>
     /// Once a frame: starts over when <paramref name="connection"/> is to another server (or none), then takes what it delivered.
     /// </summary>
     public void Poll(ReplicaConnection? connection)
@@ -117,6 +122,7 @@ sealed class ChatLog
     /// </summary>
     void Add(ChatEntry entry)
     {
+        Received++;
         _lines.Add(entry);
         if (_lines.Count > MaxLines) _lines.RemoveAt(0);
     }

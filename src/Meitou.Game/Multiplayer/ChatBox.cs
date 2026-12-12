@@ -9,7 +9,7 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The text chat of a game playing on a server (docs/replication.md "Chat"): its lines (<see cref="ChatLog"/>) and the message being typed. The open
 /// chat key (<see cref="InputAction.OpenChat"/>, Enter) starts typing when no modal window or text box has the keys and no window's own key took it; while typing every key is the chat's
-/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab change the channel, Esc cancels, Page Up and Page Down scroll back. <c>/ignore</c>,
+/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab change the channel, Esc cancels, the wheel and page keys scroll back. <c>/ignore</c>,
 /// <c>/unignore</c> and <c>/ignored</c> are this player's own ignores and never reach the server. Both UI styles draw it
 /// (<see cref="FaithfulChatPanel"/>, <see cref="MeitouChatPanel"/>).
 /// </summary>
@@ -109,7 +109,9 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     public void Poll()
     {
+        int before = Log.Received;
         Log.Poll(Connection);
+        if (_scroll > 0) ScrollBy(Log.Received - before);
         if (Typing && !CanType) Close();
     }
 
@@ -214,6 +216,17 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
+    /// The wheel reads history while chat owns the keyboard, without zooming the camera.
+    /// </summary>
+    internal bool Wheel(float steps)
+    {
+        if (!Typing) return false;
+
+        ScrollBy(Math.Sign(steps) * 3);
+        return true;
+    }
+
+    /// <summary>
     /// Scrolls the scrollback by <paramref name="lines"/> (back for more than 0), within the lines kept.
     /// </summary>
     void ScrollBy(int lines) => _scroll = Math.Clamp(_scroll + lines, 0, Math.Max(0, Log.Lines.Count - ChatLog.ShownLines));
@@ -231,7 +244,7 @@ sealed class ChatBox(PlayerInterface player)
     }
 
     /// <summary>
-    /// Carries out <paramref name="text"/> when it is an ignore command (<c>/ignore name</c>, <c>/unignore name</c>, <c>/ignored</c>); false when it is
+    /// Opens the roster for /players or handles an ignore command (<c>/ignore name</c>, <c>/unignore name</c>, <c>/ignored</c>); false when it is
     /// none (it is sent as a message).
     /// </summary>
     bool Command(string text)
@@ -242,6 +255,9 @@ sealed class ChatBox(PlayerInterface player)
         string name = parts.Length > 1 ? parts[1] : "";
         switch (parts[0].ToLowerInvariant())
         {
+            case "/players":
+                player.Players.Open();
+                return true;
             case "/ignore" when name.Length > 0:
                 Log.Ignore(name);
                 return true;

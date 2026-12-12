@@ -116,7 +116,12 @@ public sealed record HubSettings
     /// How far a Local chat message carries (docs/replication.md "Chat"): a player hears it when a living character of their faction stands within
     /// this horizontal distance of the speaker, in world units.
     /// </summary>
-    public float ChatLocalRadius { get; init; } = 1000;
+    public float ChatLocalRadius { get; init; } = LocalRange;
+
+    /// <summary>
+    /// Horizontal distance for nearby clan tags and the default Local chat audience, in world units.
+    /// </summary>
+    public const float LocalRange = 1000;
 
     /// <summary>
     /// The most chat messages a player may send at once before the rate holds them back (<see cref="ChatRefill"/> gives one back).

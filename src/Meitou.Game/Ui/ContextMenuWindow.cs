@@ -339,13 +339,13 @@ sealed class ContextMenuWindow(PlayerInterface player)
         }
 
         if (!target.CarriedBy.IsNone
-            && player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == target.CarriedBy) is not { IsPlayer: true })
+            && !player.Session.CurrentSnapshot.Characters.Any(c => c.Id == target.CarriedBy && player.IsViewers(c)))
         {
             return verbs;
         }
 
         if (target.Prison is { } prison) PrisonerVerbs(verbs, target, prison, selection, down);
-        else if (target.IsPlayer) OwnCharacterVerbs(verbs, target, selection, down);
+        else if (player.IsViewers(target)) OwnCharacterVerbs(verbs, target, selection, down);
         else OtherCharacterVerbs(verbs, target, selection, down);
 
         if (carriers.Length > 0) verbs.Add(PutDownVerb(carriers));
@@ -493,7 +493,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (player.Selected().LastOrDefault() is not { } lead) return false;
         if (player.Session is Host.WorldSession local) return local.World.RegardsEnemy(lead.Id, target.Id);
 
-        return !target.IsPlayer && player.PointerPanel.Hostile(target);
+        return !player.IsViewers(target) && player.PointerPanel.Hostile(target);
     }
 
     /// <summary>
@@ -509,7 +509,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (!down) AddTalkVerb(verbs, target);
 
         // 26 unless it is the player's and selected: Trade for the player's own, else Loot (a pickpocket while it is awake).
-        if (target.CanOpenInventory && !(target.IsPlayer && selected)) verbs.Add(InventoryVerb(target));
+        if (target.CanOpenInventory && !(player.IsViewers(target) && selected)) verbs.Add(InventoryVerb(target));
 
         bool ownCage = prison.CageOwner == player.Viewer.Faction;
 
@@ -598,7 +598,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         // With Shift the verb is an order on the target like any other: Trade on an own character (a character hand, not a building) falls through to
         // the TaskData lookup of order 26, so it adds the Foraging animals job like Loot does (FUN_1407fa650, Verified), not the window.
-        return (target.IsPlayer ? "Trade" : "Loot", () => player.SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id, Open));
+        return (player.IsViewers(target) ? "Trade" : "Loot", () => player.SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id, Open));
     }
 
     /// <summary>

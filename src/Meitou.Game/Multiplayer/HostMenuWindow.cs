@@ -57,12 +57,12 @@ sealed class HostMenuWindow(PlayerInterface player)
     public bool IsHost => Connection is { IsHost: true };
 
     /// <summary>
-    /// Whether the game menu offers its server button (<see cref="MultiplayerLayouts.MenuButton"/>): to the host, and to an admin (the players window).
+    /// Whether the game menu offers its server button (<see cref="MultiplayerLayouts.MenuButton"/>): to every connected player.
     /// </summary>
-    public bool Offered => Connection is { IsAdmin: true };
+    public bool Offered => Connection is not null;
 
     /// <summary>
-    /// The English caption of the game menu's server button (translated where shown): the host menu's, or the players window's for an admin.
+    /// The English caption of the game menu's server button (translated where shown): the host menu's, or the players window's for everyone else.
     /// </summary>
     internal string MenuCaption => IsHost ? "Host menu" : "Players";
 
@@ -114,7 +114,7 @@ sealed class HostMenuWindow(PlayerInterface player)
     }
 
     /// <summary>
-    /// The game menu's server button: the host menu for the host, the players window for an admin.
+    /// The game menu's server button: the host menu for the host, the players window for everyone else.
     /// </summary>
     public void OpenForRole()
     {

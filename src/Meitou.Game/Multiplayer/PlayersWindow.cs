@@ -9,8 +9,8 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The players window (docs/replication.md "Moderation"), for the host and the admins of a server: the players with their faction, whether they are
-/// connected, their ping and whether they are muted; Kick (10 minutes), Ban (with a reason, for a while or for good) and Mute for the player selected,
+/// The players window (docs/replication.md "Moderation") shows names, factions and connection status. The host and admins also see ping,
+/// mute status, Kick (10 minutes), Ban (with a reason, for a while or for good) and Mute for the player selected,
 /// and for the host also Allow and the faction recovery; the bans in force, searched, with Unban. Every button is a host request the server checks
 /// itself (<see cref="HostRequestKind"/>); the lists are queries asked while the window is open. The Faithful UI shows it in the original's widgets
 /// (<see cref="MultiplayerLayouts.Players"/>, a page each for the players and the bans); the Meitou UI draws the same state and actions itself
@@ -91,9 +91,27 @@ sealed class PlayersWindow(PlayerInterface player)
     public bool IsOpen => player.FaithfulScreens.IsOpen(MultiplayerLayouts.PlayersScreen);
 
     /// <summary>
-    /// The players as the server last answered (none before).
+    /// The moderation list for admins, otherwise the public roster in the current snapshot.
     /// </summary>
-    internal IReadOnlyList<HostPlayer> Players => Connection?.HostPlayers ?? [];
+    internal IReadOnlyList<HostPlayer> Players => MayModerate ? Connection?.HostPlayers ?? [] : PublicPlayers();
+
+    /// <summary>
+    /// Public rows use seat numbers as list keys. Seat zero runs the server and has no connected player.
+    /// </summary>
+    IReadOnlyList<HostPlayer> PublicPlayers()
+    {
+        var rows = new List<HostPlayer>();
+        foreach (var seat in player.Session.CurrentSnapshot.Players.OrderBy(p => p.Away))
+        {
+            if (seat.Seat == 0) continue;
+
+            string key = seat.Seat.ToString(CultureInfo.InvariantCulture);
+            string faction = player.ShownFactionName(seat.Faction) ?? "";
+            rows.Add(new HostPlayer(seat.Seat, key, faction, -1, false, !seat.Away) { Name = seat.Name });
+        }
+
+        return rows;
+    }
 
     /// <summary>
     /// The player selected; null when none or gone.
@@ -149,7 +167,7 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     public void Open()
     {
-        if (!MayModerate) return;
+        if (Connection is null) return;
 
         _askedAt = 0;
         (_player, _ban, _bansPage, _duration) = ("", "", false, 0);
@@ -179,6 +197,15 @@ sealed class PlayersWindow(PlayerInterface player)
     {
         Step();
         b.Text["lbTitle"] = FrontendScreens.UpperCaption("Players");
+        b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
+        Enable(b, "CancelButton");
+        if (!MayModerate)
+        {
+            BindPublic(b);
+            return;
+        }
+
+        b.Hidden.Add("PublicPlayers");
         b.Text["PlayersTab"] = FrontendScreens.UpperCaption("Players");
         b.Text["BansTab"] = FrontendScreens.UpperCaption("Bans");
         Enable(b, "PlayersTab");
@@ -188,11 +215,35 @@ sealed class PlayersWindow(PlayerInterface player)
         if (_bansPage) BindBansPage(b);
         else BindPlayersPage(b);
 
-        b.Text["CancelButton"] = FrontendScreens.UpperCaption("Close");
-        Enable(b, "CancelButton");
         var (text, error) = Status.Shown;
         b.Text["StatusText"] = text;
         if (error) b.Properties["StatusText"] = new Dictionary<string, string> { ["TextColour"] = PlayerInterface.BadColour };
+    }
+
+    /// <summary>
+    /// The public list has no moderation controls, private identifiers or ping column.
+    /// </summary>
+    void BindPublic(UiBindings b)
+    {
+        b.Hidden.UnionWith(MultiplayerLayouts.PlayersPage);
+        b.Hidden.UnionWith(MultiplayerLayouts.BansPage);
+        b.Hidden.UnionWith(["PlayersTab", "BansTab", "StatusText"]);
+        b.Columns["PublicPlayers"] =
+        [
+            new(Loc.Tr("Player"), 150 * player.UiScale, MyGuiResizingPolicy.Fill),
+            new(Loc.Tr("Faction"), 180 * player.UiScale),
+        ];
+        b.Lists["PublicPlayers"] = [.. Players.Select(PublicRow)];
+    }
+
+    /// <summary>
+    /// The same away marker as the Meitou list.
+    /// </summary>
+    static UiListItem PublicRow(HostPlayer p)
+    {
+        string name = PublicName(p);
+
+        return new(p.PlayerId, name, [name, p.Faction]);
     }
 
     /// <summary>
@@ -331,6 +382,11 @@ sealed class PlayersWindow(PlayerInterface player)
     internal static string ShownName(HostPlayer p) => p.IsHost ? Loc.Tr("{1} (host)", p.Name) : p.Name;
 
     /// <summary>
+    /// Connected seats show just their name. Disconnected seats carry the translated away label.
+    /// </summary>
+    internal static string PublicName(HostPlayer p) => p.Connected ? p.Name : Loc.Tr("{1}: {2}", p.Name, Loc.Tr("away"));
+
+    /// <summary>
     /// A player's ping as the lists show it: "away" for one who left, "-" before it is known.
     /// </summary>
     internal static string PingText(HostPlayer p) =>
@@ -381,15 +437,17 @@ sealed class PlayersWindow(PlayerInterface player)
 
     /// <summary>
     /// Once a frame while the window is open (whichever UI draws it): asks for the lists and shows the server's last answer. Closes the window when
-    /// this game may no longer moderate (it left the server).
+    /// this game leaves the server.
     /// </summary>
     internal void Step()
     {
-        if (!MayModerate)
+        if (Connection is null)
         {
             Close();
             return;
         }
+
+        if (!MayModerate) return;
 
         Ask();
         Status.Take(Connection, Describe);
@@ -416,6 +474,7 @@ sealed class PlayersWindow(PlayerInterface player)
     /// </summary>
     public void Action(MyGuiEvent e)
     {
+        if (!MayModerate && e.Widget != "CancelButton") return;
         if (e.Action != "text") player.InterfaceSounds.Sound("General_Click");
 
         switch (e.Widget)

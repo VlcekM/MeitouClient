@@ -22,6 +22,11 @@ public sealed class PlayerSeat
     public int Id { get; }
 
     /// <summary>
+    /// The single character this seat may create on joining a new clan. Consumed on confirmation and never restored from a save.
+    /// </summary>
+    internal CharacterId Starter { get; set; } = CharacterId.None;
+
+    /// <summary>
     /// The faction the seat plays.
     /// </summary>
     public PlayerFaction Faction { get; internal set; }
@@ -81,6 +86,7 @@ public sealed class PlayerSeat
     internal void Rehome(PlayerFaction faction)
     {
         Faction = faction;
+        Starter = CharacterId.None;
         Squad = -1;
         Selection.Clear();
         Inspected = CharacterId.None;

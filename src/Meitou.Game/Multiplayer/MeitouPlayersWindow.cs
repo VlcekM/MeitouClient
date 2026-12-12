@@ -97,6 +97,12 @@ internal sealed class MeitouPlayersWindow
     /// </summary>
     static void DrawBody(KitCanvas canvas, PlayersWindow window, UiRect bodyR, float s)
     {
+        if (!window.MayModerate)
+        {
+            DrawPlayers(canvas, window, bodyR, s);
+            return;
+        }
+
         float leftW = LeftWidth * s, gap = ColumnGap * s;
         DrawPlayersColumn(canvas, window, new UiRect(bodyR.X, bodyR.Y, leftW, bodyR.Height), s);
         DrawBansColumn(canvas, window, new UiRect(bodyR.X + leftW + gap, bodyR.Y, bodyR.Width - leftW - gap, bodyR.Height), s);
@@ -122,18 +128,25 @@ internal sealed class MeitouPlayersWindow
         var players = window.Players;
         var listR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Players"), r, s);
         canvas.Well(listR, 6f);
-        var selected = window.SelectedPlayer;
+        var selected = window.MayModerate ? window.SelectedPlayer : null;
         var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdPlayers, PlayerRowScope, listR, players.Count, RowHeight * s,
-            i => players[i].PlayerId == selected?.PlayerId, (i, rowR, on) => DrawPlayer(canvas, players[i], rowR, on, s), s);
+            i => players[i].PlayerId == selected?.PlayerId,
+            (i, rowR, on) => DrawPlayer(canvas, players[i], rowR, on, s, window.MayModerate), s);
 
-        if (clicked >= 0) window.SelectPlayer(players[clicked].PlayerId);
+        if (window.MayModerate && clicked >= 0) window.SelectPlayer(players[clicked].PlayerId);
     }
 
     /// <summary>
     /// One player's row.
     /// </summary>
-    static void DrawPlayer(KitCanvas canvas, HostPlayer p, UiRect rowR, bool selected, float s)
+    static void DrawPlayer(KitCanvas canvas, HostPlayer p, UiRect rowR, bool selected, float s, bool moderate)
     {
+        if (!moderate)
+        {
+            MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.PublicName(p), p.Faction, rowR, false, s);
+            return;
+        }
+
         float pingW = 80f * s;
         string faction = p.Muted ? Loc.Tr("{1} · muted", p.Faction) : p.Faction;
         MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.ShownName(p), faction, rowR with { Width = rowR.Width - pingW }, selected, s);

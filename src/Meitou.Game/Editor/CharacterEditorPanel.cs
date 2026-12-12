@@ -137,6 +137,28 @@ sealed class CharacterEditorPanel(PlayerInterface player)
     #region Editor control
 
     /// <summary>
+    /// Starter already presented, so frames still in flight after confirmation cannot reopen the editor.
+    /// </summary>
+    CharacterId _presentedStarter = CharacterId.None;
+
+    /// <summary>
+    /// Wait for the first view containing the starter and its appearance. No local loading or world pause is needed.
+    /// </summary>
+    internal void PollStarter()
+    {
+        var starter = player.Viewer.Starter;
+        if (!_presentedStarter.IsNone && starter != _presentedStarter)
+        {
+            if (Editor is { Kind: EditKind.Creation } session && session.Current == _presentedStarter) CloseEditor();
+            _presentedStarter = CharacterId.None;
+        }
+
+        if (starter.IsNone || starter == _presentedStarter || EditorOpen || player.TitleOpen || player.ModalOpen) return;
+
+        if (OpenEditor(EditKind.Creation, [starter])) _presentedStarter = starter;
+    }
+
+    /// <summary>
     /// Whether the editor's window is open with a session.
     /// </summary>
     public bool EditorOpen => Editor is not null && player.FaithfulScreens.IsOpen("editor");
@@ -625,16 +647,36 @@ sealed class CharacterEditorPanel(PlayerInterface player)
                 "There are other characters whose appearance haven't been changed. Are you sure you want to continue?", () => ConfirmEditor(true));
             return;
         }
-        long tick = player.Session.CommandTick;
+
+        SendEdits(s, player.Session.CommandTick);
+        CloseEditor();
+
+        // CONFIRM unpauses and sets the speed to Normal for every kind of editor (FUN_1405e9f40).
+        if (player.Session.PausesForWindows) player.Session.RequestSpeed(1);
+    }
+
+    /// <summary>
+    /// A remote starter always sends one edit, even when keeping the default look. Only the local squad needs a separate finish command.
+    /// </summary>
+    void SendEdits(EditorSession s, long tick)
+    {
+        bool starter = s.Kind == EditKind.Creation && player.Viewer.SeatId != 0;
         foreach (var (id, draft) in s.Drafts)
-            if (s.Kind == EditKind.Surgery || draft.Version > 0 || draft.Name != s.StartNames[id])
-                player.Say(EditOf(s, id, CharacterDraft.Copy(draft.Record), draft.Name, tick));
+        {
+            bool changed = draft.Version > 0 || draft.Name != s.StartNames[id];
+            if (!changed && !starter && s.Kind != EditKind.Surgery) continue;
+
+            var look = changed || !starter ? CharacterDraft.Copy(draft.Record) : null;
+            player.Say(EditOf(s, id, look, draft.Name, tick));
+        }
+
         // An animal's page changes its name only (FUN_1405e9410 renames whichever character is shown).
         foreach (var (id, name) in s.AnimalNames)
-            if (name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
-        if (s.Kind == EditKind.Creation) player.Say(new FinishCreation { Tick = tick });
-        CloseEditor();
-        if (player.Session.PausesForWindows) player.Session.RequestSpeed(1);   // CONFIRM unpauses and sets the speed to Normal for every kind of editor (FUN_1405e9f40)
+        {
+            if (starter || name != s.StartNames.GetValueOrDefault(id)) player.Say(EditOf(s, id, null, name, tick));
+        }
+
+        if (s.Kind == EditKind.Creation && !starter) player.Say(new FinishCreation { Tick = tick });
     }
 
     /// <summary>

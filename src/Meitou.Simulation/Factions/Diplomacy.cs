@@ -46,6 +46,19 @@ static class Diplomacy
     }
 
     /// <summary>
+    /// A successful unprovoked attack between clans declares war once, including when several attackers start together.
+    /// </summary>
+    internal static void Provoke(World world, CharacterCold attacker, CharacterCold target)
+    {
+        if (world.Players.Mode != PlayerMode.FreeClans || !attacker.IsPlayer || !target.IsPlayer) return;
+        if (world.Players.OfCharacter(attacker) is not { Exists: true } own) return;
+        if (Other(world, own, target.Faction) is not { } other) return;
+        if (world.SystemOf<PopulationSystem>() is not { Data: var data }) return;
+
+        DeclareWar(world, data, own, other, automatic: true);
+    }
+
+    /// <summary>
     /// Closes the peace offers that lapsed, and the ones between factions no longer at war (the host's treaty, a load).
     /// </summary>
     internal static void Step(World world, PopulationData data) =>
@@ -64,11 +77,11 @@ static class Diplomacy
     /// <summary>
     /// <paramref name="own"/> declares war on <paramref name="other"/>: their treaty becomes war and the offers between them close.
     /// </summary>
-    static void DeclareWar(World world, PopulationData data, PlayerFaction own, PlayerFaction other)
+    static void DeclareWar(World world, PopulationData data, PlayerFaction own, PlayerFaction other, bool automatic = false)
     {
         if (data.Relations.Treaty(own.Index, other.Index) == FactionTreaty.War)
         {
-            world.Post(own, Loc.Tr("You are already at war with {1}.", Label(data, other)));
+            if (!automatic) world.Post(own, Loc.Tr("You are already at war with {1}.", Label(data, other)));
             return;
         }
 

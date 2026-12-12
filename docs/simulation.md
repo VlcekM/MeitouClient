@@ -1127,8 +1127,7 @@ or `FreeClans` (the state hash's `player` part hashes it only when not the defau
 population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCommand(a, b, treaty)` by faction record ids, and
 `SeatJoinCommand(clanId, clanName, startId)`, which adds the next seat: in `SharedCoop` on the player faction; in `FreeClans` on a clan founded for it
 and started from the game start (`PopulationSystem.StartClan`, the Wanderer start by default) as a new game starts the player: the start's squads at
-its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the character editor, the world's
-research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
+its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the world's research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
 constructor leaves it null; on a server the player's verified identity, docs/replication.md "Identity") and a `PlayerName` (shown as the seat's `Name`,
 not saved): the seat keeps both (`PlayerSeat.PlayerId`, `PlayerName`) and the roster binds it to the faction the seat plays on its first join
 (`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
@@ -1136,6 +1135,9 @@ either mode, founding and starting nothing (the seat's active squad is the facti
 naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
+**First join** (**Observed** in `SessionCommands.JoinClan`, `CharacterEditorPanel` and `CharacterEditing`): a new clan for an identified player offers
+one character, the first member of its starting squad. The player can choose any playable race, name and appearance. The server accepts one creation edit
+for that seat's starter and checks equipment against the chosen race. Changing faction clears the offer. Loading a saved binding grants no new edit.
 Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
 once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
 (nothing is founded when none can leave).
@@ -1152,8 +1154,9 @@ server's): it stays with that player, and the seat's faction is told so (in coop
 `ClanLeaveCommand(characters)` is founding for a seat that shares its faction (alone in it there is nothing to leave: found instead). The host's seat (0) keeps faction 0: it may invite, never
 found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's faction window (`ClanSection`, shown while the
 session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Meitou UI's
-Faction tab draws the same lines in `OverviewClanSection`. Name tags and the always-shown task bars are the viewer's characters'
-(`PlayerInterface.IsViewers`, the snapshot's `PlayerFaction.Includes`): another clan's characters get no name tag and their task bar only while drawn, as an NPC's.
+Faction tab draws the same lines in `OverviewClanSection`. **Name tags** (**Observed** in `StealthView`): in clans mode, a visible living
+character of another clan shows its name and faction within 1,000 horizontal units of a living member of the viewer's faction. The camera alone
+cannot reveal a tag. Other clans' task bars appear only while drawn.
 Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.AddSelectors`;
 **Engine**); the tag is lifted by that line, and a carried character's also by its carrier's.
 A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
@@ -1212,7 +1215,9 @@ dialogue window commands are refused), the UI's messages and the snapshot (`Worl
 
 **Engine** (not in the original). Human factions set their own treaty (`Diplomacy`, `PeaceOffers` in `Factions/`; keys in docs/replication.md
 "Commands"); the host's `TreatyCommand` still sets any. A seat declares war for its faction on another started human faction alone (`DeclareWarCommand`,
-any treaty before, allied too): their treaty becomes war at once and the peace offers between them close. Peace takes both: a seat of a faction at war
+any treaty before, allied too): their treaty becomes war at once and the peace offers between them close. In clans mode, **Attack Unprovoked** also declares war when the attack starts
+against another human faction (**Observed** in `CombatSystem.Engage` and `Diplomacy.Provoke`). Queuing or cancelling before it starts has no effect on relations.
+Peace takes both: a seat of a faction at war
 offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offering it back, or declines (`DeclinePeaceCommand`); the offering side may
 withdraw (`WithdrawPeaceCommand`). One offer per direction, lapsing after 300 game seconds, closed when the two are no longer at war; runtime only, not
 saved or hashed. Peace makes them neutral (`FactionRelations.SetTreaty`) and takes out of its fight every character of either whose target is of the

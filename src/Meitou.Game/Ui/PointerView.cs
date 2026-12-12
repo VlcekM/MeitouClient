@@ -272,7 +272,7 @@ sealed class PointerView(PlayerInterface player)
     /// <summary>
     /// Another faction's hostile character on its feet (not downed, dead or carried): a target of Attack All.
     /// </summary>
-    internal bool StandingHostile(CharacterSnapshot c) => !c.IsPlayer && c.Conscious && c.HostileToPlayer;
+    internal bool StandingHostile(CharacterSnapshot c) => !player.IsViewers(c) && c.Conscious && c.HostileToPlayer;
 
     #endregion
 

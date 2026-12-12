@@ -737,6 +737,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         BiomeBanner.PollBiome();
         MessageRoller.PollNotice();
         Chat.Poll();
+        CharacterEditor.PollStarter();
         Prospecting.PollProspect();
         TutorialWindow.PollTutorials();
         StealthView.UpdateStealthArrows();
@@ -1464,7 +1465,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal (string Pointer, CharacterId Target, Action? Do)? QuickOrderFor(CharacterSnapshot c, IReadOnlyList<CharacterId> selection)
     {
         var characters = Session.CurrentSnapshot.Characters;
-        if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : o.IsPlayer) is not { } lead) return null;
+        if (NearestTo(c, characters, o => selection.Count > 0 ? selection.Contains(o.Id) : IsViewers(o)) is not { } lead) return null;
 
         // One character's order goes to the nearest selected that stands and is no animal (FUN_1407fae70). With only animals selected (the original's
         // +0x268: no human among the selection) the click gives only the attack on a standing hostile.
@@ -1475,7 +1476,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Action? Do(Action a) => give ? a : null;
         Action? One(Action a) => doer.IsNone ? null : Do(a);
         bool carried = !c.CarriedBy.IsNone;
-        if (carried && characters.FirstOrDefault(o => o.Id == c.CarriedBy) is not { IsPlayer: true }) return null;
+        if (carried && !characters.Any(o => o.Id == c.CarriedBy && IsViewers(o))) return null;
         bool dead = c.Body is { Dead: true }, down = c.Down;
         var id = c.Id;
 
@@ -1483,9 +1484,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         // the Foraging animals job on a character.
         var loot = Do(() => SquadWindows.OrderOrJob(Data.Gameplay.Ai.TaskType.LootTarget, id,
             () => Say(new Simulation.Carrying.OpenLootOrder([], id) { Tick = tick })));
-        if (!c.IsPlayer && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
+        if (!IsViewers(c) && PointerPanel.Hostile(c)) return HostileQuickOrder(c, selection, lead, doer, loot, animalsOnly);
         if (animalsOnly) return null;
-        if (c.IsPlayer)
+        if (IsViewers(c))
         {
             if (dead) return ("search", id, loot);
             if (c.Body is { NeedsAid: true })
@@ -1691,7 +1692,9 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             }
             if (hit is null && other is null && BuildingSelection.DeselectBuildings)
                 BuildingSelection.SetBuilding(null);
-            Select(hit is { } id ? new[] { id } : [], shift, toggle: true);
+            if (other is null || Viewer.Mode != Simulation.Player.PlayerMode.FreeClans)
+                Select(hit is { } id ? new[] { id } : [], shift, toggle: true);
+
             if (other is { } stranger) Inspect(stranger);
             else if (!shift || hit is not null) Inspect(CharacterId.None);
         }
@@ -1707,7 +1710,8 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// <summary>
     /// Whether the character is one of the player's that the player leads (a member of an independent squad is clicked as another faction's).
     /// </summary>
-    bool Own(CharacterId id) => !Independent(id) && Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { IsPlayer: true };
+    bool Own(CharacterId id) =>
+        !Independent(id) && Session.CurrentSnapshot.Characters.Any(c => c.Id == id && IsViewers(c));
 
     /// <summary>
     /// Whether the character is in one of the player's squads the player does not lead (<see cref="WorldSnapshot.IndependentSquads"/>).

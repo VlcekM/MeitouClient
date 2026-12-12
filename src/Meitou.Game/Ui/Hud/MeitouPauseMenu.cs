@@ -42,9 +42,9 @@ internal sealed class MeitouPauseMenu
         [.. Items[..2], (Multiplayer.MultiplayerLayouts.MenuButton, "Host menu", false, false), .. Items[2..]];
 
     /// <summary>
-    /// An admin's extra button in the same place: the players window (<see cref="Multiplayer.PlayersWindow"/>).
+    /// A connected player's button in the same place: the players window (<see cref="Multiplayer.PlayersWindow"/>).
     /// </summary>
-    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] AdminItems =
+    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] PlayerItems =
         [.. Items[..2], (Multiplayer.MultiplayerLayouts.MenuButton, "Players", false, false), .. Items[2..]];
 
     /// <summary>
@@ -171,7 +171,7 @@ internal sealed class MeitouPauseMenu
         float gap = ButtonGap * s;
         float dividerSpace = 12f * s;
         var items = player.HostMenu.IsHost ? HostItems
-            : player.HostMenu.Offered ? AdminItems
+            : player.HostMenu.Offered ? PlayerItems
             : Items;
         float totalH = pad + bannerH + 10f * s + resumeH + 10f * s
             + items.Length * btnH + (items.Length - 1) * gap + dividerSpace + pad;
