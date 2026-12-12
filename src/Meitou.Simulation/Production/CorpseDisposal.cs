@@ -172,7 +172,7 @@ public static class CorpseDisposal
         {
             if (f.Owner != cold.Faction || !table.TryResolveNext(f.Occupant, out int s)) continue;
             if (table.Cold(s) is not { Medical.Dead: true, Race.IsRobot: false } body || taken(f.Occupant) || !cageInReach(f)) continue;
-            if (!CarrySystem.CanBeLifted(world, body)) continue;
+            if (!CarrySystem.CanBeLifted(world, body, cold)) continue;
 
             float d = Vector3.DistanceSquared(at, f.Position);
             if (d < bestD) (best, bestD) = (f.Occupant, d);

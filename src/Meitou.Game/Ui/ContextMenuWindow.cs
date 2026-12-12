@@ -545,7 +545,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// standing too when it carries no one (<c>FUN_1407a6bc0</c>, <b>Observed</b>). A selected one crawling by choice gets Stand Up (28, the
     /// selection's order), then Put Down (69) when a selected character carries someone, so the carrier's portrait drops the body. A member of a squad the player does not lead (<see cref="PlayerInterface.Independent"/>, Meitou only) keeps its own
     /// inventory and carries on standing: it is picked up only while down and gets no free Trade (26); a standing one keeping a shop a code mod
-    /// gave its squad (<see cref="CharacterSnapshot.IsTrader"/>) gets the paid Trade first.
+    /// gave its squad (<see cref="CharacterSnapshot.IsTrader"/>) gets the paid Trade first. Another clan's character (not
+    /// <see cref="PlayerInterface.IsViewers"/>) is picked up only while down, as an NPC.
     /// </summary>
     void OwnCharacterVerbs(List<(string, Action)> verbs, CharacterSnapshot target, IReadOnlyList<CharacterId> selection, bool down)
     {
@@ -574,7 +575,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
             verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
 
         verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
-        if (target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent)))
+        if (target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent && player.IsViewers(target))))
             verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
         if (target.CanOpenInventory && !independent) verbs.Add(InventoryVerb(target));
     }
