@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
@@ -9,7 +8,7 @@ using Meitou.Simulation.Production;
 namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
-/// Overview Tab 3 (CRAFTING): wider 3-column top (Stations, Items, draggable Queue with Repeat toggle) and a 2-pane worn-parchment
+/// Overview Tab 3 (CRAFTING): wider 3-column top (Stations, searchable Items, grouped Queue with Repeat toggle) and a 2-pane worn-parchment
 /// Description card below.
 /// </summary>
 internal sealed class OverviewCraftTab
@@ -17,22 +16,38 @@ internal sealed class OverviewCraftTab
     #region Fields
 
     /// <summary>
-    /// Currently dragged craft queue entry index (-1 when not dragging) and expected queue revision when the drag began.
+    /// The grouped queue renderer owns its drag gesture and per-frame hover state.
     /// </summary>
-    int _dragIndex = -1;
-    long _dragRevision;
-    string? _dragStation;
-    string[]? _dragRecipes;
+    readonly OverviewCraftQueue _queue = new();
 
     /// <summary>
-    /// Index of the hovered queue entry this frame (-1 when none).
+    /// The live recipe search text.
     /// </summary>
-    int _hoveredQueueIndex = -1;
+    string _search = "";
 
     /// <summary>
-    /// Recipe key hovered in the Items column this frame (null when none).
+    /// The station last laid out; station changes reset the item and queue scroll positions.
+    /// </summary>
+    string? _shownStation;
+
+    /// <summary>
+    /// The recipe key hovered this frame.
     /// </summary>
     string? _hoveredItemKey;
+
+    /// <summary>
+    /// The persistent search field's input identity.
+    /// </summary>
+    static readonly ulong SearchId = KitMotion.Id(0x74B0u);
+
+    /// <summary>
+    /// Releases keyboard focus and queue gestures when the crafting tab closes or loses visibility.
+    /// </summary>
+    internal void Deactivate(KitCanvas canvas)
+    {
+        if (canvas.Input.EditingId == SearchId) canvas.Input.CancelEdit();
+        _queue.CancelDrag();
+    }
 
     #endregion
 
@@ -54,15 +69,14 @@ internal sealed class OverviewCraftTab
         var descR = new UiRect(r.X, r.Y + topH + gap, r.Width, MathF.Max(60f, r.Height - topH - gap));
 
         float colGap = 10f * s;
-        float col1W = MathF.Round((topR.Width - colGap * 2f) * 0.25f);
-        float col2W = MathF.Round((topR.Width - colGap * 2f) * 0.375f);
+        float col1W = MathF.Round((topR.Width - colGap * 2f) * 0.23f);
+        float col2W = MathF.Round((topR.Width - colGap * 2f) * 0.47f);
         float col3W = topR.Width - col1W - col2W - colGap * 2f;
 
         var col1R = new UiRect(topR.X, topR.Y, col1W, topR.Height);
         var col2R = new UiRect(col1R.X + col1W + colGap, topR.Y, col2W, topR.Height);
         var col3R = new UiRect(col2R.X + col2W + colGap, topR.Y, col3W, topR.Height);
 
-        _hoveredQueueIndex = -1;
         _hoveredItemKey = null;
 
         DrawStationsColumn(canvas, prod, stations, col1R, s);
@@ -73,8 +87,16 @@ internal sealed class OverviewCraftTab
             ? player.Session.CurrentSnapshot.Crafts.GetValueOrDefault(activeSite) ?? []
             : [];
 
+        if (_shownStation != activeSite)
+        {
+            canvas.Input.SetScroll(KitMotion.Id(0x7420u), 0);
+            canvas.Input.SetScroll(KitMotion.Id(0x7450u), 0);
+            _queue.CancelDrag();
+            _shownStation = activeSite;
+        }
+
         DrawItemsColumn(canvas, player, activeSite, options, col2R, s);
-        DrawQueueColumn(canvas, player, activeSite, activeMachine?.Craft, col3R, s);
+        _queue.Draw(canvas, player, activeSite, activeMachine?.Craft, col3R, s);
         DrawDescriptionCard(canvas, player, activeSite, activeMachine?.Craft, options, descR, s);
     }
 
@@ -131,10 +153,17 @@ internal sealed class OverviewCraftTab
         float headH = 18f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Items"), new UiRect(r.X, r.Y, r.Width, headH), s);
 
-        var wellR = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, r.Height - headH - 5f * s);
+        float searchHeight = 29f * s;
+        var search = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, searchHeight);
+        string query = MeitouPanelHelpers.DrawSearchBox(canvas, SearchId, KitMotion.Id(0x74B1u), search, _search, Loc.Tr("Search..."), s);
+        if (query != _search) canvas.Input.SetScroll(KitMotion.Id(0x7420u), 0);
+        _search = query;
+
+        var wellR = new UiRect(r.X, search.Y + searchHeight + 6f * s, r.Width,
+            MathF.Max(0f, r.Y + r.Height - search.Y - searchHeight - 6f * s));
         MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
 
-        var rows = options.Where(o => o.Listed).ToList();
+        var rows = options.Where(o => Matches(o, _search)).ToList();
         float pad = 6f * s;
         var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 8f * s, wellR.Height - pad * 2f);
         float rowH = 26f * s, rowGap = 4f * s;
@@ -147,6 +176,7 @@ internal sealed class OverviewCraftTab
         {
             string msg = site is null
                 ? Loc.Tr("Select a crafting station")
+                : _search.Trim().Length > 0 ? Loc.Tr("No matches")
                 : Loc.Tr("No items available to craft. You need to buy blueprints or research new items to craft them here");
             canvas.Renderer.DrawWrappedText(msg, innerR.X + 6f * s, innerR.Y + 8f * s, innerR.Width - 12f * s, 12f * s, canvas.Tokens.GreyedBright);
         }
@@ -155,29 +185,10 @@ internal sealed class OverviewCraftTab
             float y = innerR.Y - scroll;
             for (int i = 0; i < rows.Count; i++)
             {
-                var opt = rows[i];
                 var rowR = new UiRect(innerR.X, y, innerR.Width, rowH);
                 if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
                 {
-                    var hitR = rowR.Intersect(innerR);
-                    var (clicked, hovered, _, drawR, _) = hitR.Width > 0f && hitR.Height > 0f
-                        ? canvas.ForgedButtonFrame(KitMotion.Id(0x7430u, i), rowR, selected: opt.Key == player.Production.CraftFocus,
-                            danger: !opt.Unlocked)
-                        : (false, false, false, rowR, canvas.Tokens.Main);
-
-                    if (hovered) _hoveredItemKey = opt.Key;
-                    if (clicked)
-                    {
-                        player.Production.CraftFocus = opt.Key;
-                        if (opt.Unlocked)
-                            player.Say(new QueueCraft(site, opt.Key) { Tick = player.Session.CommandTick });
-                    }
-
-                    var col = !opt.Unlocked ? canvas.Tokens.BadBright : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
-                    float px = 12f * s;
-                    float ty = drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-                    string fitted = canvas.Renderer.FitText(opt.Name, drawR.Width - 14f * s, px);
-                    canvas.Renderer.DrawText(fitted, drawR.X + 8f * s, ty, px, col);
+                    DrawRecipeRow(canvas, player, site, rows[i], i, rowR, innerR, s);
                 }
 
                 y += rowH + rowGap;
@@ -189,137 +200,35 @@ internal sealed class OverviewCraftTab
     }
 
     /// <summary>
-    /// Draws Column 3 (QUEUE): draggable craft queue rows with progress bars, raise-priority, cancel, and the Repeat Queue tickbox.
+    /// Draws and picks one recipe within the list's clipping rectangle, with an equipment silhouette when applicable.
     /// </summary>
-    void DrawQueueColumn(KitCanvas canvas, PlayerInterface player, string? site, CraftView? craft, UiRect r, float s)
+    void DrawRecipeRow(KitCanvas canvas, PlayerInterface player, string site, CraftOptionView opt, int i, UiRect rowR, UiRect innerR, float s)
     {
-        float headH = 18f * s;
-        float repeatH = 26f * s;
-        float repeatGap = 6f * s;
-        MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Queue"), new UiRect(r.X, r.Y, r.Width, headH), s);
+        var hitR = rowR.Intersect(innerR);
+        bool blocked = canvas.Input.BlockedByWindow;
+        canvas.Input.BlockedByWindow |= !hitR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
+        var (clicked, hovered, _, drawR, _) = hitR.Width > 0f && hitR.Height > 0f
+            ? canvas.ForgedButtonFrame(KitMotion.Id(0x7430u, i), rowR, selected: opt.Key == player.Production.CraftFocus,
+                danger: !opt.Unlocked)
+            : (false, false, false, rowR, canvas.Tokens.Main);
+        canvas.Input.BlockedByWindow = blocked;
 
-        var wellR = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, MathF.Max(40f, r.Height - headH - 5f * s - repeatH - repeatGap));
-        var repeatR = new UiRect(r.X, wellR.Y + wellR.Height + repeatGap, r.Width, repeatH);
-        MeitouPanelHelpers.DrawWarmWell(canvas, wellR, 4f);
-
-        int count = craft?.Queue.Count ?? 0;
-        float pad = 6f * s;
-        var innerR = new UiRect(wellR.X + pad, wellR.Y + pad, wellR.Width - pad * 2f - 8f * s, wellR.Height - pad * 2f);
-        float rowH = 26f * s, rowGap = 4f * s;
-        float contentH = count * (rowH + rowGap);
-        ulong scrollId = KitMotion.Id(0x7450u);
-        float scroll = canvas.Input.Scroll(scrollId, wellR, contentH, viewHeight: innerR.Height, barPadY: 5f * s, barHitW: 14f * s);
-
-        canvas.Renderer.PushClip(innerR);
-        if (count == 0)
+        if (hovered) _hoveredItemKey = opt.Key;
+        if (clicked)
         {
-            canvas.DrawCenteredText(Loc.Tr("Queue empty"), innerR, 12f * s, canvas.Tokens.GreyedBright);
-            _dragIndex = -1;
-        }
-        else
-        {
-            float y = innerR.Y - scroll;
-            int dropTarget = -1;
-            for (int i = 0; i < count; i++)
-            {
-                var (_, name, progress, _) = craft!.Queue[i];
-                var rowR = new UiRect(innerR.X, y, innerR.Width, rowH);
-                if (rowR.Y + rowR.Height >= innerR.Y && rowR.Y <= innerR.Y + innerR.Height)
-                {
-                    bool active = i == 0;
-                    var bg = active ? UiTokens.Rgba(40, 34, 28, 0.85f) : UiTokens.Rgba(24, 20, 18, 0.72f);
-                    var border = _dragIndex == i ? canvas.Tokens.BrassLight with { W = 0.65f } : canvas.Tokens.PlateRimSoft;
-                    canvas.Renderer.Rect(rowR, bg, 3f * s, border, 1f);
-
-                    if (progress > 0.005f)
-                    {
-                        var fillR = new UiRect(rowR.X + 2f, rowR.Y + rowR.Height - 4f * s, (rowR.Width - 4f) * Math.Clamp(progress, 0f, 1f), 2.5f * s);
-                        canvas.Renderer.Rect(fillR, canvas.Tokens.Good, 1f * s);
-                    }
-
-                    var bodyHitR = new UiRect(rowR.X, rowR.Y, rowR.Width - 42f * s, rowR.Height).Intersect(innerR);
-                    var (hov, pressed, _, _, _) = bodyHitR.Width > 0f && bodyHitR.Height > 0f
-                        ? canvas.Input.Interact(KitMotion.Id(0x7460u, i), bodyHitR, silent: true)
-                        : (false, false, false, false, false);
-                    if (hov) _hoveredQueueIndex = i;
-                    if (pressed && _dragIndex < 0 && site is not null)
-                    {
-                        _dragIndex = i;
-                        BeginCraftDrag(site, craft);
-                    }
-
-                    if (_dragIndex >= 0 && rowR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y)) dropTarget = i;
-
-                    float px = 12f * s;
-                    float ty = rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
-                    string label = string.Format(CultureInfo.InvariantCulture, "{0}. {1}", i + 1, name);
-                    string fitted = canvas.Renderer.FitText(label, rowR.Width - 50f * s, px);
-                    canvas.Renderer.DrawText(fitted, rowR.X + 7f * s, ty, px, active ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
-
-                    float miniW = 18f * s, miniH = 19f * s;
-                    float my = rowR.Y + (rowR.Height - miniH) * 0.5f;
-                    if (i > 0 && site is not null)
-                    {
-                        var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
-                        if (canvas.ForgedButton(KitMotion.Id(0x7470u, i), upR, "^", fontSize: 10f, uppercase: false))
-                        {
-                            player.Say(new MoveCraft(site, i, i - 1, craft.Queue.Select(q => q.Key).ToArray())
-                            {
-                                Tick = player.Session.CommandTick,
-                                ExpectedRevision = craft.QueueRevision,
-                            });
-                        }
-                    }
-
-                    var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
-                    if (site is not null && canvas.ForgedButton(KitMotion.Id(0x7480u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false))
-                        player.Say(new CancelCraft(site, i) { Tick = player.Session.CommandTick });
-                }
-
-                y += rowH + rowGap;
-            }
-
-            if (_dragIndex >= 0 && !canvas.Input.LeftDown)
-            {
-                if (dropTarget >= 0 && dropTarget != _dragIndex && _dragStation == site && site is not null && _dragRecipes is not null)
-                {
-                    player.Say(new MoveCraft(site, _dragIndex, dropTarget, _dragRecipes)
-                    {
-                        Tick = player.Session.CommandTick,
-                        ExpectedRevision = _dragRevision,
-                    });
-                }
-
-                _dragIndex = -1;
-            }
+            player.Production.CraftFocus = opt.Key;
+            if (opt.Unlocked)
+                player.Say(new QueueCraft(site, opt.Key) { Tick = player.Session.CommandTick });
         }
 
-        canvas.Renderer.PopClip();
-        canvas.Scrollbar(scrollId, wellR, contentH, innerR.Height, insetRight: 3f, padY: 5f);
-
-        // Repeat Queue tickbox row
-        bool repeat = craft?.Repeat == true;
-        float tickSz = 18f * s;
-        var tickR = new UiRect(repeatR.X + 4f * s, repeatR.Y + (repeatR.Height - tickSz) * 0.5f, tickSz, tickSz);
-        bool rowClick = site is not null && canvas.Input.Interact(KitMotion.Id(0x7490u), repeatR, focusable: true).Clicked;
-        bool tickClick = site is not null && canvas.TickBox(KitMotion.Id(0x7491u), tickR, repeat);
-        if ((rowClick || tickClick) && site is not null)
-            player.Say(new RepeatCrafts(site, !repeat) { Tick = player.Session.CommandTick });
-
-        float rpx = 12.5f * s;
-        float rty = repeatR.Y + (repeatR.Height - canvas.Renderer.LineHeight(rpx)) * 0.5f;
-        canvas.Renderer.DrawText(Loc.Tr("Repeat Queue"), tickR.X + tickSz + 8f * s, rty, rpx,
-            site is null ? canvas.Tokens.Greyed : repeat ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
-    }
-
-    /// <summary>
-    /// Captures the station, recipe snapshot, and queue revision when starting a craft queue drag.
-    /// </summary>
-    void BeginCraftDrag(string site, CraftView craft)
-    {
-        _dragStation = site;
-        _dragRevision = craft.QueueRevision;
-        _dragRecipes = craft.Queue.Select(q => q.Key).ToArray();
+        var col = !opt.Unlocked ? canvas.Tokens.BadBright : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+        float px = 12f * s;
+        float ty = drawR.Y + (drawR.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
+        var icon = new UiRect(drawR.X + 7f * s, drawR.Y + 4f * s, 18f * s, 18f * s);
+        bool equipment = CraftEquipmentIcon.Draw(canvas, player, opt.Product?.Record, icon, canvas.Tokens.BrassLight);
+        float inset = (equipment ? 32f : 8f) * s;
+        string fitted = canvas.Renderer.FitText(opt.Name, MathF.Max(0f, drawR.Width - inset - 6f * s), px);
+        canvas.Renderer.DrawText(fitted, drawR.X + inset, ty, px, col);
     }
 
     /// <summary>
@@ -343,15 +252,21 @@ internal sealed class OverviewCraftTab
         List<PlayerInterface.HudLine>? left = null;
         List<PlayerInterface.HudLine>? right = null;
 
-        if (_hoveredQueueIndex >= 0 && craft is not null && _hoveredQueueIndex < craft.Queue.Count)
+        CraftOptionView? selected = null;
+        int hoveredQueue = _queue.HoveredIndex;
+        if (hoveredQueue >= 0 && craft is not null && hoveredQueue < craft.Queue.Count)
         {
-            (left, right) = player.Production.BuildCraftQueueLines(site, craft, _hoveredQueueIndex, options);
+            selected = options.FirstOrDefault(o => o.Key == craft.Queue[hoveredQueue].Key);
+            (left, right) = player.Production.BuildCraftQueueLines(site, craft, hoveredQueue, options);
         }
         else
         {
             string? key = _hoveredItemKey ?? player.Production.CraftFocus;
             if (key is not null && options.FirstOrDefault(o => o.Key == key && o.Listed) is { } opt)
+            {
+                selected = opt;
                 (left, right) = player.Production.BuildCraftOptionLines(site, opt);
+            }
         }
 
         if (left is null || right is null)
@@ -361,13 +276,38 @@ internal sealed class OverviewCraftTab
             return;
         }
 
-        float midX = cardR.X + cardR.Width * 0.48f;
-        var leftR = new UiRect(cardR.X, cardR.Y, midX - cardR.X - 2f * s, cardR.Height);
+        float midX = cardR.X + cardR.Width * 0.53f;
+        float previewWidth = MathF.Min(132f * s, cardR.Width * 0.17f);
+        var preview = new UiRect(cardR.X + 10f * s, cardR.Y + 12f * s, previewWidth,
+            MathF.Min(previewWidth, cardR.Height - 24f * s));
+        DrawProduct(canvas, player, selected, preview, s);
+        float textX = preview.X + preview.Width + 6f * s;
+        var leftR = new UiRect(textX, cardR.Y, MathF.Max(0f, midX - textX - 2f * s), cardR.Height);
         var rightR = new UiRect(midX + 2f * s, cardR.Y, cardR.X + cardR.Width - midX - 2f * s, cardR.Height);
         canvas.Renderer.Rect(new UiRect(midX, cardR.Y + 10f * s, 1f, cardR.Height - 20f * s), canvas.Tokens.Secondary with { W = 0.22f });
 
         MeitouPanelHelpers.DrawPaperHudLines(canvas, KitMotion.Id(0x74A0u), leftR, left, fontSize: 12f, rowHeight: 19.5f, s);
         MeitouPanelHelpers.DrawPaperHudLines(canvas, KitMotion.Id(0x74A1u), rightR, right, fontSize: 12f, rowHeight: 19.5f, s);
+    }
+
+    /// <summary>
+    /// Searches only the recipes already eligible for the list; comparison follows the current display language.
+    /// </summary>
+    internal static bool Matches(CraftOptionView option, string query) =>
+        option.Listed && option.Name.Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    /// <summary>
+    /// Shows the same record/material/colour icon as inventory, fitted without distorting long weapons or tall clothing.
+    /// </summary>
+    static void DrawProduct(KitCanvas canvas, PlayerInterface player, CraftOptionView? option, UiRect r, float s)
+    {
+        canvas.Renderer.Rect(r, canvas.Tokens.Secondary with { W = 0.1f }, 4f * s,
+            canvas.Tokens.Secondary with { W = 0.25f }, 1f);
+        if (option?.Product is not { } item) return;
+
+        var inner = new UiRect(r.X + 8f * s, r.Y + 8f * s, r.Width - 16f * s, r.Height - 16f * s);
+        if (!MeitouPanelHelpers.TryDrawItemIcon(canvas, player, item.Record, item.Material, item.Colour, inner))
+            CraftEquipmentIcon.Draw(canvas, player, item.Record, inner, canvas.Tokens.Secondary with { W = 0.45f });
     }
 
     #endregion

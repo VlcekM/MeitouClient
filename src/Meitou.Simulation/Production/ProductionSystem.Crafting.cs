@@ -115,6 +115,8 @@ public sealed partial class ProductionSystem
     void CancelCraft(World world, CancelCraft order)
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state } m || order.Index < 0 || order.Index >= state.Queue.Count) return;
+        if (order.ExpectedRevision is { } revision && state.QueueRevision != revision) return;
+
         state.Queue.RemoveAt(order.Index);
         state.QueueRevision++;
         if (state.Queue.Count > 0) Bind(world, m, state, state.Queue[0]);
@@ -130,12 +132,17 @@ public sealed partial class ProductionSystem
         if (order.ExpectedRevision is { } revision && state.QueueRevision != revision) return;
 
         var queue = state.Queue;
-        bool inRange = (uint)order.From < (uint)queue.Count && (uint)order.To < (uint)queue.Count;
-        if (order.From == order.To || !inRange || !queue.Select(job => job.Option.Key).SequenceEqual(order.Expected)) return;
+        bool inRange = (uint)order.From < (uint)queue.Count && (uint)order.To < (uint)queue.Count
+            && order.Count > 0 && order.Count <= queue.Count - order.From;
+        if (!inRange || order.To >= order.From && order.To < order.From + order.Count
+            || !queue.Select(job => job.Option.Key).SequenceEqual(order.Expected)) return;
 
-        var job = queue[order.From];
-        queue.RemoveAt(order.From);
-        queue.Insert(order.To, job);
+        var jobs = queue.GetRange(order.From, order.Count);
+        if (jobs.Any(job => job.Option.Key != jobs[0].Option.Key)) return;
+
+        int insert = order.To < order.From ? order.To : order.To - order.Count + 1;
+        queue.RemoveRange(order.From, order.Count);
+        queue.InsertRange(insert, jobs);
         state.QueueRevision++;
         Bind(world, machine, state, queue[0]);
         world.Machines.Touch();

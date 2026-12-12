@@ -109,13 +109,18 @@ internal sealed class MeitouOverviewWindow
             || player.HideHudForSettings;
         if (hidden)
         {
+            _craftTab.Deactivate(canvas);
             _dragging = false;
             _openProgress = 0f;
             return false;
         }
 
         bool isOpen = player.FaithfulScreens.IsOpen("overview");
-        if (!isOpen) _dragging = false;
+        if (!isOpen)
+        {
+            _dragging = false;
+            _craftTab.Deactivate(canvas);
+        }
 
         float dt = canvas.Motion.DeltaTime;
         _openProgress = Math.Clamp(_openProgress + dt / (isOpen ? OpenDuration : -CloseDuration), 0f, 1f);
@@ -155,6 +160,7 @@ internal sealed class MeitouOverviewWindow
 
         float contentY = ruleY + 8f * s;
         var contentR = new UiRect(bodyR.X + padX, contentY, bodyR.Width - padX * 2f, bodyR.Y + bodyR.Height - padY - contentY);
+        if (activeTab != ProductionWindows.CraftTab) _craftTab.Deactivate(canvas);
         DrawActiveTab(canvas, player, activeTab, contentR, s, portraitAtlas, portraitAtlasW, portraitAtlasH);
 
         canvas.Renderer.PopOpacity();

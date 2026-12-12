@@ -100,13 +100,25 @@ public sealed record QueueCraft(string Site, string Option, int Count = 1) : Sim
 /// <summary>
 /// Takes the craft at <paramref name="Index"/> off a bench's queue (its progress is lost, as the original).
 /// </summary>
-public sealed record CancelCraft(string Site, int Index) : SimCommand;
+public sealed record CancelCraft(string Site, int Index) : SimCommand
+{
+    /// <summary>
+    /// The queue revision shown by a grouped row; null retains the original index-only cancellation contract.
+    /// </summary>
+    public long? ExpectedRevision { get; init; }
+}
 
 /// <summary>
 /// Moves the bench job at From to To if the queue still has the revision and recipe keys seen when the player took the row.
 /// </summary>
 public sealed record MoveCraft(string Site, int From, int To, IReadOnlyList<string> Expected) : SimCommand
 {
+    /// <summary>
+    /// How many consecutive identical jobs to move together; one retains the original single-job contract. To names a target job:
+    /// the block goes before it when moving up, after it when moving down.
+    /// </summary>
+    public int Count { get; init; } = 1;
+
     /// <summary>
     /// The queue revision at the press. Null keeps the recipe-only check for callers using the original command signature.
     /// </summary>

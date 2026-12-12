@@ -235,17 +235,31 @@ internal static class MeitouPanelHelpers
         }
         else
         {
-            string mat = unlock.MaterialId ?? "";
-            if (player.ItemCells.ItemIcons?.Choose(unlock.RecordId, mat) is not { } choice) return false;
-
-            file = choice.Source == ItemIconSource.File ? choice.File : null;
-            rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(unlock.RecordId, mat, choice.Colour) : null;
+            return TryDrawItemIcon(canvas, player, unlock.RecordId, unlock.MaterialId ?? "", "", box, radius);
         }
 
         if (textures.TryGetIconSampled(file, rendered) is not { } tex) return false;
 
         var fit = FitAspect(box, tex.Width, tex.Height);
         canvas.Renderer.Texture(tex.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: tex.FlipV);
+        return true;
+    }
+
+    /// <summary>
+    /// Draws an existing item icon with its material and dye, using the inventory texture cache on Vulkan and Metal.
+    /// </summary>
+    public static bool TryDrawItemIcon(KitCanvas canvas, PlayerInterface player, string record, string material, string colour,
+        UiRect box, float radius = 0f)
+    {
+        if (player.UiTextures is not { } textures || player.ItemCells.ItemIcons?.Choose(record, material, colour) is not { } choice)
+            return false;
+
+        string? file = choice.Source == ItemIconSource.File ? choice.File : null;
+        string? rendered = choice.Source == ItemIconSource.Render ? UiPainter.RenderedIconTexture(record, material, choice.Colour) : null;
+        if (textures.TryGetIconSampled(file, rendered) is not { } texture) return false;
+
+        var fit = FitAspect(box, texture.Width, texture.Height);
+        canvas.Renderer.Texture(texture.Sampled, fit, new Vector4(0f, 0f, 1f, 1f), Vector4.One, radius: radius, flipV: texture.FlipV);
         return true;
     }
 

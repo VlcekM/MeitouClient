@@ -714,6 +714,103 @@ public class ProductionTests
     }
 
     /// <summary>
+    /// A counted row moves the existing jobs together in either direction, retaining progress, critical rolls and input binding.
+    /// </summary>
+    [Fact]
+    public void Moving_a_crafting_group_preserves_each_job_in_both_directions()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 3) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        var machine = rig.Machine(0);
+        var craft = machine.Craft!;
+        var originals = craft.Queue.ToArray();
+        originals[0].Progress = 0.4f;
+        originals[0].Critical = 1;
+        var book = new CraftJob(originals[0].Recipe with { Option = originals[0].Option with { Item = Book }, Inputs = [new(Water, 1)] });
+        craft.Queue.Add(book);
+        long revision = craft.QueueRevision;
+
+        world.Commands.Enqueue(new MoveCraft(site, 0, 3, [Gadget, Gadget, Gadget, Book])
+            { Tick = world.Tick, Count = 3, ExpectedRevision = revision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal([book, .. originals], craft.Queue);
+        Assert.Equal((Book, Water), (craft.Bound, machine.Inputs[0].Item));
+        Assert.Equal((0.4f, 1), (originals[0].Progress, (int)originals[0].Critical));
+
+        world.Commands.Enqueue(new MoveCraft(site, 1, 0, [Book, Gadget, Gadget, Gadget])
+            { Tick = world.Tick, Count = 3, ExpectedRevision = craft.QueueRevision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal([.. originals, book], craft.Queue);
+        Assert.Equal((Gadget, Crop), (craft.Bound, machine.Inputs[0].Item));
+        Assert.Equal(revision + 2, craft.QueueRevision);
+    }
+
+    /// <summary>
+    /// Group movement refuses invalid ranges, mixed recipes, a destination inside itself and revisions from before a queue mutation.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 2, 0, false)]
+    [InlineData(0, 2, -1, false)]
+    [InlineData(0, 2, 4, false)]
+    [InlineData(1, 0, 2, false)]
+    [InlineData(0, 1, 2, false)]
+    [InlineData(0, 2, 2, true)]
+    public void Invalid_or_stale_crafting_group_moves_leave_the_queue_unchanged(int from, int to, int count, bool stale)
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 2) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        var craft = rig.Machine(0).Craft!;
+        craft.Queue.Add(new(craft.Queue[0].Recipe with { Option = craft.Queue[0].Option with { Item = Book } }));
+        var before = craft.Queue.ToArray();
+        long revision = craft.QueueRevision;
+
+        world.Commands.Enqueue(new MoveCraft(site, from, to, [Gadget, Gadget, Book])
+            { Tick = world.Tick, Count = count, ExpectedRevision = revision - (stale ? 1 : 0) });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(before, craft.Queue);
+        Assert.Equal(revision, craft.QueueRevision);
+    }
+
+    /// <summary>
+    /// A grouped cancel removes only its last copy and ignores an action from the old queue, preserving the active job's work.
+    /// </summary>
+    [Fact]
+    public void Grouped_cancellation_preserves_active_work_and_rejects_a_stale_revision()
+    {
+        using var rig = new Rig(Database(), Constants, [Workshop], snapshots: true);
+        var world = rig.World;
+        world.RunTick();
+        string site = rig.Sites[0];
+        world.Commands.Enqueue(new QueueCraft(site, Gadget, 3) { Tick = world.Tick });
+        world.ApplyPausedInterfaceCommands();
+        var craft = rig.Machine(0).Craft!;
+        var active = craft.Queue[0];
+        active.Progress = 0.3f;
+        long revision = craft.QueueRevision;
+
+        world.Commands.Enqueue(new CancelCraft(site, 2) { Tick = world.Tick, ExpectedRevision = revision });
+        world.ApplyPausedInterfaceCommands();
+        world.Commands.Enqueue(new CancelCraft(site, 1) { Tick = world.Tick, ExpectedRevision = revision });
+        world.ApplyPausedInterfaceCommands();
+
+        Assert.Equal(2, craft.Queue.Count);
+        Assert.Same(active, craft.Queue[0]);
+        Assert.Equal(0.3f, active.Progress);
+        Assert.Equal(revision + 1, craft.QueueRevision);
+    }
+
+    /// <summary>
     /// A repeated identical recipe can replace the front job without changing the recipe sequence; a drag from before that completion is stale.
     /// </summary>
     [Fact]
