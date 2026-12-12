@@ -112,6 +112,48 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Whether <paramref name="faction"/> owns <paramref name="building"/> as a town house it bought or was given with its contents: what it can give
+    /// another human faction (docs/simulation.md "Property transfer").
+    /// </summary>
+    internal bool IsGivableHouse(string building, int faction) =>
+        faction >= 0 && _properties.TryGetValue(building, out var p) && p.Owner == faction && p.Taken;
+
+    /// <summary>
+    /// The name of property <paramref name="building"/>'s building; null when it is no property.
+    /// </summary>
+    internal string? PropertyName(string building) => _properties.TryGetValue(building, out var p) ? p.Building.Name : null;
+
+    /// <summary>
+    /// The rebuild site of property <paramref name="building"/>; null for none.
+    /// </summary>
+    internal BuildSite? PropertySite(string building) => _properties.TryGetValue(building, out var p) ? p.Construction : null;
+
+    /// <summary>
+    /// Gives house <paramref name="building"/> to <paramref name="faction"/> as it stands (docs/simulation.md "Property transfer"): its owner, its
+    /// rebuild site's, its own fixtures' and its item slots' (with the items lying in them), without the purchase's emptying, opening of the doors and
+    /// turning private (<see cref="TakeOver"/>'s).
+    /// </summary>
+    internal void GiveHouse(World world, string building, int faction)
+    {
+        if (!_properties.TryGetValue(building, out var p)) return;
+
+        p.Owner = faction;
+        if (p.Construction is { } site) site.Owner = faction;
+        GiveFixtures(building, faction);
+        world.ItemSlots.TransferBuilding(world, p.Building, faction);
+    }
+
+    /// <summary>
+    /// The fixtures of <paramref name="building"/> (its doors, own lock, beds, cages, containers, dummies) become <paramref name="faction"/>'s; the
+    /// lists derived from their owners are made again.
+    /// </summary>
+    internal void GiveFixtures(string building, int faction)
+    {
+        foreach (var f in OfBuilding(building)) f.Owner = faction;
+        DropDerivedLists();
+    }
+
+    /// <summary>
     /// Whether a code mod gave the building to the player with its contents (<see cref="TakeOverBuilding"/>).
     /// </summary>
     public bool IsTakenOver(string building) => _properties.TryGetValue(building, out var p) && p.TakenOver;
@@ -448,8 +490,7 @@ public sealed partial class FixtureRegistry
         string key = p.Building.Key;
         p.Owner = faction;
         bool ruin = IsDestroyed(p.Building);
-        _ownedProperties.Clear();
-        foreach (var f in OfBuilding(key)) f.Owner = p.Owner;
+        GiveFixtures(key, p.Owner);
 
         // Every door is opened (FUN_1407ad6c0 calls FUN_140297040, from closed; Verified); the sleepers leave their beds with the interior's emptying
         // below.
@@ -549,7 +590,7 @@ public sealed partial class FixtureRegistry
 
             int owner = data.LevelOwnerOf(b, townFaction);
             if (_properties.TryGetValue(b.Key, out var p)) p.Owner = owner;
-            foreach (var f in OfBuilding(b.Key)) f.Owner = owner;
+            GiveFixtures(b.Key, owner);
             world.ItemSlots.TransferBuilding(world, b, owner);
         }
     }
@@ -698,10 +739,40 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void WriteProperty(string building, FcsRecord state)
     {
+        if (!_properties.TryGetValue(building, out var p)) return;
+
         // A clan's property is not in the original's files: it is kept in the clans' sidecar (ClanProperties).
-        if (!_properties.TryGetValue(building, out var p) || p.Data.Relations.IsClan(p.Owner)) return;
+        if (p.Data.Relations.IsClan(p.Owner))
+        {
+            DropPlayerOwner(p, state);
+            return;
+        }
 
         WritePropertyKeys(building, p, state);
+    }
+
+    /// <summary>
+    /// A clan's house whose record a loaded save wrote as the player's (one the player gave the clan, docs/simulation.md "Property transfer"): its
+    /// owner keys, the house's and its doors', name the level's owner again, so the original's files never give the player a clan's house (the
+    /// clans' sidecar names the clan over them at a load).
+    /// </summary>
+    static void DropPlayerOwner(Property p, FcsRecord state)
+    {
+        var data = p.Data;
+        if (data.PlayerFaction < 0) return;
+
+        string player = data.FactionRecord(data.PlayerFaction).Id;
+        if (state.Strings.GetValueOrDefault(OwnerKey) != player) return;
+
+        int level = data.LevelOwnerOf(p.Building, data.FactionOfSite(p.Site));
+        if ((uint)level >= (uint)data.Factions.Count) return;
+
+        string owner = data.FactionRecord(level).Id;
+        var named = state.Strings
+            .Where(k => k.Key.StartsWith(OwnerKey, StringComparison.Ordinal) && k.Value == player)
+            .Select(k => k.Key)
+            .ToList();
+        foreach (string key in named) state.Strings[key] = owner;
     }
 
     /// <summary>

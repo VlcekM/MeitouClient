@@ -8181,6 +8181,66 @@ msgstr "Bannare {1} per {2}? Non potrà rientrare finché il ban non finisce o v
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Togliere il ban a {1}? Potrà rientrare subito."
 
+msgid "There is no other player faction to give it to."
+msgstr "Non c'è nessun'altra fazione di giocatori a cui darlo."
+
+msgid "Offered {1} to {2}."
+msgstr "Hai offerto {1} a {2}."
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1} ti offre {2}. Accetta o rifiuta nella finestra della fazione."
+
+msgid "There is no such offer to withdraw."
+msgstr "Non c'è nessuna offerta del genere da ritirare."
+
+msgid "The offer of {1} was withdrawn."
+msgstr "L'offerta di {1} è stata ritirata."
+
+msgid "There is no such offer to decline."
+msgstr "Non c'è nessuna offerta del genere da rifiutare."
+
+msgid "The offer of {1} was declined."
+msgstr "L'offerta di {1} è stata rifiutata."
+
+msgid "The offer is no longer open."
+msgstr "L'offerta non è più valida."
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "L'offerta di {1} è annullata: la proprietà è cambiata."
+
+msgid "{1} now belongs to {2}."
+msgstr "{1} ora appartiene a {2}."
+
+msgid "Your faction cannot give that away."
+msgstr "La tua fazione non può cederlo."
+
+msgid "Give outpost:"
+msgstr "Cedi avamposto:"
+
+msgid "Give house:"
+msgstr "Cedi casa:"
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "Offerto a {1}. Clicca per ritirare l'offerta."
+
+msgid "Withdraw"
+msgstr "Ritira"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "Incluso: {1} edifici, {2} incompiuti, {3} arredi, {4} magazzini con {5} oggetti, {6} rocce in estrazione. Personaggi, squadre, ricerca e denaro restano alla loro fazione."
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "Cedere {1} a {2}? Un giocatore di quella fazione deve accettare l'offerta."
+
+msgid "Other faction"
+msgstr "Altra fazione"
+
+msgid "Offer"
+msgstr "Offri"
+
+msgid "---Property offers---"
+msgstr "---Offerte di proprietà---"
+
 msgid "The host gave this faction to {1}."
 msgstr "L'host ha assegnato questa fazione a {1}."
 

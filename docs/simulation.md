@@ -1208,6 +1208,42 @@ each other faction's by ordinal only once it changed. Still for seat 0 only: the
 dialogue window commands are refused), the UI's messages and the snapshot (`WorldPublish`). **Verified** by `SeatStateTests` and `FactionStateTests`
 (research commands, squad memory and messages stay with their faction).
 
+#### Property transfer
+
+**Engine** (not in the original). A human faction gives a property to another (`PropertyTransfers`, `PropertyScope`, `PropertyOffers` in `Construction/`;
+keys in docs/replication.md "Commands"). Two kinds (`PropertyRef`), found by membership and parent links, never by distance:
+- **A bought house** (`FixtureRegistry.IsGivableHouse`: a town property the faction owns and bought or was given with its contents): the house (its owner,
+  its doors', own lock's and interior fixtures', its item slots and what lies in them, its rebuild site) and the sites in or on it, whose `Parent` chain
+  (`BuildingRegistry.TownRoot`) ends at the house, or whose top one is mounted on it. Its neighbours and the town around it stay.
+- **An outpost the faction built** (a `PlayerTown`, not a placed town's twin): every site the faction owns whose own `Town`, else its root building's, is the
+  outpost (buildings, walls, gates, farms, unfinished sites, furniture and fixtures in them), and the worked rocks that joined it (`ProductionSystem.RocksOf`).
+
+A gift keeps the town number and every building id and takes storages with their contents, machines and furniture; never characters, squads, research,
+money or another owner's buildings. A seat of the owning faction offers it (`PropertyOfferCommand`) to another human faction that has started and has a
+seat; else it is refused, so a shared co-op game without clans has nobody to give to. The offer (`PropertyOffer`) holds both factions' indexes and ids,
+the offering seat, the preview (`PropertyPreview`: buildings, unfinished sites, furniture, storages and their items, rocks) and a fingerprint of the
+included ids and records (`PropertyScope.Fingerprint`). One offer per property (a new one replaces it), at most 8 open per offering faction, lapsing
+after 300 game seconds; runtime only, not saved or hashed, so a load (a new `World`) drops them. A seat of the recipient faction accepts
+(`PropertyAcceptCommand`, naming the offer and its property) or declines; a seat of the offering faction withdraws (`PropertyCancelCommand`). Every
+outcome is posted to both factions. Applied in the population's inputs of a tick, not in the paused step (as the clan commands).
+
+Acceptance needs the offer open and made to the seat's faction, both factions the ones named (index and id), and the giver still owning the property
+with the same fingerprint; else the offer is void and nothing changes. `PropertyTransfers.Give` then changes all of it in that one inputs phase: the
+sites' and their fixtures' owner, the rocks', the house's property, rebuild site, fixtures and item slots (`FixtureRegistry.GiveHouse`, without the
+purchase's emptying, door opening or turning private) and the outpost's (`PlayerTown.GiveTo`); the giver's seats' container windows open on them close,
+a faction whose home was among them looks for one again (`PlayerHome`), and `BuildingRegistry.Changed` rebuilds the published buildings. Once the
+registry's revision moves, an open offer whose property no longer has its owner or fingerprint is void (`PropertyTransfers.Step`: a building put up,
+dismantled, upgraded or given away; finishing a site or moving stock is not a change). Doors, locks, beds, cages, containers and theft read the fixtures'
+owner, and jobs, hauling, production, research benches and the outpost panel the site's or town's, each time they ask, so they follow the new owner.
+
+UI, both styles: on a building of such a property the selected building panel has "Give outpost:" or "Give house:" while another human faction plays
+(`PropertyGifts`, from the snapshot's `InspectedProperty`); Give asks with the preview and the recipient (Other faction picks the next) and sends the
+offer, and while it is open the line reads Withdraw. The faction window's clan section (`ClanSection`, with two seats or more, in any mode) lists the
+offers: Accept and Decline with the preview as tooltip for one made to the viewer's faction, Withdraw for one it made. Control channel:
+docs/agent-playtest.md "Seats". Saved by the writers that split by owner ([save](formats/save.md#clans)); a clan's building contents are not kept, so
+a gift to a clan loses its machines' stock, storages' items and interiors at the next load.
+Only built: no live run and no test covers it.
+
 ### Order toggles
 
 Passive/Hold/Block/Taunt/Jobs state belongs to the character (medic and rescue are job-list entries, [job lists](#production)) and relevant

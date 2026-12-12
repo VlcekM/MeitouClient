@@ -535,7 +535,12 @@ public static class BuildingSave
     public static IReadOnlyDictionary<int, Hand> Write(SaveGame game, World world, string playerFactionId, ulong seed = 0, GameDatabase? db = null)
     {
         var reg = world.Buildings;
-        var live = reg.All.ToDictionary(s => s.Id, s => s.LevelPlacement is null ? s.Zone : (ZoneCoordinate?)null, StringComparer.Ordinal);
+
+        // A clan's placed site is the clans' sidecar's: one the player gave a clan (docs/simulation.md "Property transfer") leaves the zone files.
+        // A level house's rebuild site keeps its null entry whoever owns it.
+        var live = reg.All
+            .Where(s => s.LevelPlacement is not null || !world.Players.IsOtherHuman(s.Owner))
+            .ToDictionary(s => s.Id, s => s.LevelPlacement is null ? s.Zone : (ZoneCoordinate?)null, StringComparer.Ordinal);
         RemoveDismantled(game, playerFactionId, live);
         db ??= world.SystemOf<PopulationSystem>()?.Data.Db;
         var townHands = WriteTowns(game, world, playerFactionId, seed, db);

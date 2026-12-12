@@ -50,7 +50,7 @@ public sealed record CommandEntry(int Key, Type Type, CommandAccess Access);
 
 /// <summary>
 /// The built-in commands' keys and access, written out so that a key never moves when a type is added or renamed. A new command type takes the next
-/// unused key (a seat's in 124 to 127 while those last, then 204 and up) and <see cref="CommandWire.Undeclared"/> names a type that has none.
+/// unused key (204 and up; the seat commands' one-byte keys 9 to 127 are all taken) and <see cref="CommandWire.Undeclared"/> names a type that has none.
 /// </summary>
 public static class CommandTable
 {
@@ -201,6 +201,12 @@ public static class CommandTable
         new(121, typeof(Factions.ClanAcceptCommand), CommandAccess.Seat),
         new(122, typeof(Factions.ClanDeclineCommand), CommandAccess.Seat),
         new(123, typeof(Factions.ClanLeaveCommand), CommandAccess.Seat),
+
+        // Giving a property to another human faction
+        new(124, typeof(Construction.PropertyOfferCommand), CommandAccess.Seat),
+        new(125, typeof(Construction.PropertyAcceptCommand), CommandAccess.Seat),
+        new(126, typeof(Construction.PropertyDeclineCommand), CommandAccess.Seat),
+        new(127, typeof(Construction.PropertyCancelCommand), CommandAccess.Seat),
 
         // Session commands of the host (seat 0)
         new(128, typeof(SeatJoinCommand), CommandAccess.Host),

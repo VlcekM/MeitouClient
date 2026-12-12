@@ -44,6 +44,12 @@ public sealed record SeatView
     public IReadOnlyList<ClanInvite> Invites { get; init; } = [];
 
     /// <summary>
+    /// The pending property offers the seat's faction made or was made (<see cref="Construction.PropertyOffers.Involving"/>), oldest first; made
+    /// again only when they change.
+    /// </summary>
+    public IReadOnlyList<Construction.PropertyOffer> PropertyOffers { get; init; } = [];
+
+    /// <summary>
     /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
     /// </summary>
     public bool Exists { get; init; }
@@ -123,6 +129,7 @@ public sealed record SeatView
             FactionName = faction.FactionName,
             Mode = roster.Mode,
             Invites = roster.Invites.Involving(seat.Id),
+            PropertyOffers = roster.Offers.Involving(faction.Index),
             Exists = faction.Exists,
             Money = faction.Money,
             InCreation = faction.InCreation,

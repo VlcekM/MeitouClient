@@ -8178,6 +8178,66 @@ msgstr "{1}을(를) {2} 동안 차단할까요? 차단이 끝나거나 해제될
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "{1}의 차단을 해제할까요? 바로 다시 접속할 수 있습니다."
 
+msgid "There is no other player faction to give it to."
+msgstr "넘겨줄 다른 플레이어 세력이 없습니다."
+
+msgid "Offered {1} to {2}."
+msgstr "{1}을(를) {2}에게 넘겨주겠다고 제안했습니다."
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1}이(가) {2}을(를) 넘겨주겠다고 제안합니다. 세력 창에서 수락하거나 거절하세요."
+
+msgid "There is no such offer to withdraw."
+msgstr "철회할 수 있는 제안이 없습니다."
+
+msgid "The offer of {1} was withdrawn."
+msgstr "{1}에 대한 제안이 철회되었습니다."
+
+msgid "There is no such offer to decline."
+msgstr "거절할 수 있는 제안이 없습니다."
+
+msgid "The offer of {1} was declined."
+msgstr "{1}에 대한 제안이 거절되었습니다."
+
+msgid "The offer is no longer open."
+msgstr "이 제안은 더 이상 유효하지 않습니다."
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "{1}에 대한 제안이 무효가 되었습니다. 재산이 바뀌었습니다."
+
+msgid "{1} now belongs to {2}."
+msgstr "{1}은(는) 이제 {2}의 소유입니다."
+
+msgid "Your faction cannot give that away."
+msgstr "당신의 세력은 그것을 넘겨줄 수 없습니다."
+
+msgid "Give outpost:"
+msgstr "전초기지 넘겨주기:"
+
+msgid "Give house:"
+msgstr "집 넘겨주기:"
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "{1}에게 제안했습니다. 클릭하면 제안을 철회합니다."
+
+msgid "Withdraw"
+msgstr "철회"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "포함: 건물 {1}개, 미완성 {2}개, 가구 {3}개, 물품 {5}개가 든 저장고 {4}개, 채굴 중인 바위 {6}개. 캐릭터, 분대, 연구, 돈은 원래 세력에 남습니다."
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "{1}을(를) {2}에게 넘겨주시겠습니까? 그 세력의 플레이어가 제안을 수락해야 합니다."
+
+msgid "Other faction"
+msgstr "다른 세력"
+
+msgid "Offer"
+msgstr "제안"
+
+msgid "---Property offers---"
+msgstr "---재산 제안---"
+
 msgid "The host gave this faction to {1}."
 msgstr "호스트가 이 세력을 {1}에게 넘겨주었습니다."
 

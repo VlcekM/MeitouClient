@@ -36,6 +36,11 @@ internal static class CommandGuards
     const int MaxName = 64;
 
     /// <summary>
+    /// The longest building key a property command names.
+    /// </summary>
+    const int MaxKey = 256;
+
+    /// <summary>
     /// The most characters a clan command names (a squad's size at most).
     /// </summary>
     const int MaxMovers = 64;
@@ -74,6 +79,8 @@ internal static class CommandGuards
         Factions.ClanLeaveCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanAcceptCommand c => OwnBounded(world, seat, c.Characters) is { } own ? c with { Characters = own } : null,
         Factions.ClanInviteCommand c => (c.InviteePlayer?.Length ?? 0) <= MaxName ? c : null,
+        PropertyOfferCommand c => c.Property.Building.Length <= MaxKey ? c : null,
+        PropertyAcceptCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         _ => GuardSites(world, seat, command)
     };
 

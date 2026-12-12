@@ -8999,6 +8999,66 @@ msgstr "封禁 {1} {2}？在封禁结束或解除之前对方无法重新加入�
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "解除 {1} 的封禁？对方可以立即重新加入。"
 
+msgid "There is no other player faction to give it to."
+msgstr "没有其他玩家帮派可以接收它。"
+
+msgid "Offered {1} to {2}."
+msgstr "已将{1}提供给{2}。"
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1}向你提供{2}。请在帮派窗口中接受或拒绝。"
+
+msgid "There is no such offer to withdraw."
+msgstr "没有可撤回的此项提议。"
+
+msgid "The offer of {1} was withdrawn."
+msgstr "{1}的提议已撤回。"
+
+msgid "There is no such offer to decline."
+msgstr "没有可拒绝的此项提议。"
+
+msgid "The offer of {1} was declined."
+msgstr "{1}的提议已被拒绝。"
+
+msgid "The offer is no longer open."
+msgstr "该提议已不再有效。"
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "{1}的提议已失效：该财产已发生变化。"
+
+msgid "{1} now belongs to {2}."
+msgstr "{1}现在归{2}所有。"
+
+msgid "Your faction cannot give that away."
+msgstr "你的帮派无法赠出此物。"
+
+msgid "Give outpost:"
+msgstr "赠出据点："
+
+msgid "Give house:"
+msgstr "赠出房屋："
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "已提供给{1}。点击撤回提议。"
+
+msgid "Withdraw"
+msgstr "撤回"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "包括：建筑{1}座，未完成{2}处，家具{3}件，存放{5}件物品的仓库{4}座，开采中的岩石{6}块。角色、小队、研究和金钱仍归其原帮派所有。"
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "要将{1}赠给{2}吗？该帮派的一名玩家需要接受此提议。"
+
+msgid "Other faction"
+msgstr "其他帮派"
+
+msgid "Offer"
+msgstr "提供"
+
+msgid "---Property offers---"
+msgstr "---财产提议---"
+
 msgid "The host gave this faction to {1}."
 msgstr "主机已将此势力移交给{1}。"
 

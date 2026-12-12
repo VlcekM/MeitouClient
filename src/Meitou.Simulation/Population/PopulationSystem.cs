@@ -328,6 +328,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             .Where(r => SquadTemplate.ForceSpeedOf(r) is >= 0 and < Squad.NoForceSpeed).ToDictionary(r => r.StringId,
                 r => (byte)SquadTemplate.ForceSpeedOf(r));
         ClanMembership.Step(world);
+        Construction.PropertyTransfers.Step(world);
         foreach (var c in commands)
         {
             if (c is FocusCommand f) NoteFocus(world, f);
@@ -335,6 +336,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
+            else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
 

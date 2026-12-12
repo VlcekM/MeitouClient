@@ -8184,6 +8184,66 @@ msgstr "Забанить {1} на {2}? Игрок не сможет вернут
 msgid "Lift the ban of {1}? They can join again at once."
 msgstr "Снять бан с {1}? Игрок сможет сразу вернуться."
 
+msgid "There is no other player faction to give it to."
+msgstr "Нет другой фракции игроков, которой это можно передать."
+
+msgid "Offered {1} to {2}."
+msgstr "{1}: предложено фракции {2}."
+
+msgid "{1} offers you {2}. Accept or decline in the faction window."
+msgstr "{1} предлагает вам {2}. Примите или отклоните предложение в окне фракции."
+
+msgid "There is no such offer to withdraw."
+msgstr "Нет такого предложения, которое можно отозвать."
+
+msgid "The offer of {1} was withdrawn."
+msgstr "Предложение «{1}» отозвано."
+
+msgid "There is no such offer to decline."
+msgstr "Нет такого предложения, которое можно отклонить."
+
+msgid "The offer of {1} was declined."
+msgstr "Предложение «{1}» отклонено."
+
+msgid "The offer is no longer open."
+msgstr "Предложение больше не действует."
+
+msgid "The offer of {1} is void: the property changed."
+msgstr "Предложение «{1}» недействительно: имущество изменилось."
+
+msgid "{1} now belongs to {2}."
+msgstr "{1} теперь принадлежит фракции {2}."
+
+msgid "Your faction cannot give that away."
+msgstr "Ваша фракция не может это передать."
+
+msgid "Give outpost:"
+msgstr "Передать аванпост:"
+
+msgid "Give house:"
+msgstr "Передать дом:"
+
+msgid "Offered to {1}. Click to withdraw the offer."
+msgstr "Предложено фракции {1}. Нажмите, чтобы отозвать предложение."
+
+msgid "Withdraw"
+msgstr "Отозвать"
+
+msgid "Included: {1} buildings, {2} unfinished, {3} furniture, {4} storages holding {5} items, {6} worked rocks. Characters, squads, research and money stay with their faction."
+msgstr "Входит: зданий — {1}, недостроенных — {2}, мебели — {3}, хранилищ — {4} (в них предметов — {5}), разрабатываемых скал — {6}. Персонажи, отряды, исследования и деньги остаются у своей фракции."
+
+msgid "Give {1} to {2}? A player of that faction has to accept the offer."
+msgstr "Передать {1} фракции {2}? Игрок этой фракции должен принять предложение."
+
+msgid "Other faction"
+msgstr "Другая фракция"
+
+msgid "Offer"
+msgstr "Предложить"
+
+msgid "---Property offers---"
+msgstr "---Предложения имущества---"
+
 msgid "The host gave this faction to {1}."
 msgstr "Хост передал эту фракцию игроку {1}."
 

@@ -345,9 +345,17 @@ public sealed class PlayerTown
     /// </summary>
     public bool Twin => PlacedRadius > 0;
     /// <summary>
-    /// The owning faction, a position in the world's faction list.
+    /// The owning faction, a position in the world's faction list; changed only by a property transfer (<see cref="GiveTo"/>).
     /// </summary>
-    public int Owner { get; init; }
+    public int Owner
+    {
+        get => _owner;
+        init => _owner = value;
+    }
+    /// <summary>
+    /// <see cref="Owner"/>'s value.
+    /// </summary>
+    int _owner;
     /// <summary>
     /// The town panel's Open to public tick (the original's Town +0x380, saved as the town state's <c>public</c>; <b>Verified</b>,
     /// <c>Town::vfunc_85</c> and the panel's <c>FUN_140721e50</c>): a wandering trader in a public outpost stays as in a placed town instead of
@@ -374,6 +382,18 @@ public sealed class PlayerTown
     /// while any.
     /// </summary>
     public SortedDictionary<string, string> ModTags { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gives the outpost to <paramref name="owner"/> (<see cref="PropertyTransfers"/>): its number stays, and its save instance and handle are
+    /// dropped, since the player's are in <c>quick.save</c> and a clan's in the clans' sidecar, so the new owner's writer names it afresh and the
+    /// old side's entry is pruned at the next save.
+    /// </summary>
+    internal void GiveTo(int owner)
+    {
+        _owner = owner;
+        SaveInstance = null;
+        SaveHandle = null;
+    }
 
     /// <summary>
     /// Adds the town's state to the world's state hash.
@@ -683,7 +703,7 @@ public sealed partial class BuildingRegistry
     /// furniture stands in), else itself (<c>FUN_1400f6c20</c>, <b>Verified</b>: the town of the root object), so furniture loaded without a town of
     /// its own (a battery bank in a shack of the outpost) reads the shack's.
     /// </summary>
-    BuildSite TownRoot(BuildSite site)
+    internal BuildSite TownRoot(BuildSite site)
     {
         for (int guard = 0; guard < 64 && site.Parent is { } up && Find(up) is { } parent; guard++) site = parent;
         return site;
