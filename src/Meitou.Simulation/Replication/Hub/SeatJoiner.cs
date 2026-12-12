@@ -120,6 +120,7 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         client.NeedsResync = true;
         client.Phase = ClientPhase.Active;
         replies.Welcome(client, new Welcome(seat.Id, epoch, world.Tick, sendTicks));
+        if (!string.IsNullOrWhiteSpace(settings.Motd)) replies.Greet(client, settings.Motd);
     }
 
     /// <summary>

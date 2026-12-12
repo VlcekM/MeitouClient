@@ -66,6 +66,7 @@ sealed class ServerHubHost : IDisposable
         var settings = new HubSettings
         {
             Mode = options.PlayerMode,
+            Motd = options.Motd,
             ModParity = parity,
             HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
             AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),

@@ -861,9 +861,9 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, and `AdminAuth` (35; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 13
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 14
 (version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
-a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers).
+a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14 adds the forced camera leash to `WorldRules`).
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1328,6 +1328,18 @@ with Kick, Mute and Ban for the player and none for the host, no Allow or Give; 
 ada until <time> UTC: no reason given" and was refused again as carol; the operator's `server-ban` of the host was `Protected` and of `nonsense` `BadText`; a 1-minute ban
 refused the player with its reason and let them in after it ended; the host's Mute marked the player muted in both looks; the host's Ban for good (Meitou UI) listed the
 ban; after the host loaded an earlier autosave, a restart of the server and a rejoin the player was refused, and `server-unban` let them in. Steam is untested.
+
+## Server rules
+
+**Engine**. [Launch options](launch-options.md) or, for a game hosted from the title, keys under `multiplayer` in `meitou.user.json`.
+All are opt-in. The server checks presence at tick start. A faction is offline when no connected player holds a seat in it.
+Seat 0 belongs to the server and never counts. One connected teammate keeps a shared faction active.
+
+- `freezeOffline` suspends characters during simulation and target resolution, restoring them before publication. Construction,
+  door damage, machine work, farm growth and power consumption pause even with another player nearby.
+- `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
+- `forceCameraLeash` makes clients use the camera leash with their own faction's characters as anchors, overriding the local switch.
+- `motd` sends the new seat a greeting from Server after its welcome, including on reconnect. Blank lines are skipped and long lines split at the chat limit.
 
 ## Chat
 

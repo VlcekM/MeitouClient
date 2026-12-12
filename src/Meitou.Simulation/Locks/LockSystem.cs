@@ -268,7 +268,8 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!next[s].Alive || table.Cold(s) is not { PickingLock: { } id } c) continue;
-            if (world.Fixtures.Find(id) is not { } f || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone)
+            if (world.Fixtures.Find(id) is not { } f || world.Offline.Frozen(f.Owner)
+                || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone)
             {
                 c.PickingLock = null;
                 continue;

@@ -229,7 +229,8 @@ public static class StatusEffects
         var table = world.Characters;
         for (int slot = 0; slot < table.HighWater; slot++)
         {
-            if (table.Cold(slot)?.Stats is not { EffectsOrNull.Count: > 0 } stats) continue;
+            if (table.Cold(slot) is not { Stats: { EffectsOrNull.Count: > 0 } stats } cold) continue;
+            if (world.Offline.Frozen(cold.Faction)) continue;
 
             if (!stats.Effects.TermsSet) stats.Effects.SetTerms(world, new CharacterId(slot, table.Next[slot].Generation));
             stats.Effects.Tick(stats);

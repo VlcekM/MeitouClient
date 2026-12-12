@@ -489,7 +489,14 @@ sealed class MultiplayerDialog(PlayerInterface player)
             ? player.Frontend.Starts[Math.Clamp(player.Frontend.StartIndex, 0, player.Frontend.Starts.Count - 1)].Id : null;
         string? saveFolder = _selection == NewGameRow ? null : _selection;
         string adminPassword = Text(AdminPasswordBox);
-        var request = new HostGameRequest(saveFolder, startId, port, Settings.Mode, Settings.Transport, name) { AdminPassword = adminPassword };
+        var request = new HostGameRequest(saveFolder, startId, port, Settings.Mode, Settings.Transport, name)
+        {
+            AdminPassword = adminPassword,
+            FreezeOffline = Settings.FreezeOffline,
+            NoOfflineRaids = Settings.NoOfflineRaids,
+            ForceCameraLeash = Settings.ForceCameraLeash,
+            Motd = Settings.Motd,
+        };
         _launcher.Start(request);
         SetStatus("", false);
     }

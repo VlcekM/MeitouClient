@@ -15,6 +15,7 @@ and the world viewer.
   on `/data` must be writable by that uid. The log also goes to standard output (`docker logs`).
 - **Port**: `27015/udp` inside the container; publish it as any host port.
 - **Arguments** after the image name are added to the fixed ones, e.g. `--player-mode clans`, `--transport tcp` (then publish `27015/tcp`), `--nav-prebake`.
+  [Server rules](replication.md#server-rules) include `--freeze-offline --no-offline-raids --force-camera-leash --motd "Welcome!"`.
   Without `--new-game`, `--load` or `--continue` the entrypoint adds `--continue` when `/data/save` holds a save, else `--new-game`.
 - **Environment**: `MEITOU_ADMIN_PASSWORD` (the admin login), `MEITOU_HOST_TOKEN` (a host connection; [host and join](replication.md#host-and-join)).
 

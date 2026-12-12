@@ -1596,11 +1596,16 @@ public sealed partial class FixtureRegistry
     /// Moves every opening or closing door on by <c>door move speed</c> x <paramref name="dt"/> (the door's update, <c>FUN_140299030</c>,
     /// <b>Verified</b>): an opening one is open at 1, a closing one closed below 0, and then locked when it <c>wants lock</c> (<c>FUN_1402969f0</c>).
     /// </summary>
-    public void StepDoors(float dt)
+    public void StepDoors(float dt) => StepDoors(dt, null);
+
+    /// <summary>
+    /// Advances moving doors except those at suspended bases.
+    /// </summary>
+    internal void StepDoors(float dt, OfflineProtection? offline)
     {
         foreach (var f in _all)
         {
-            if (f.Kind != FixtureKind.Door) continue;
+            if (f.Kind != FixtureKind.Door || offline?.Frozen(f.Owner) == true) continue;
             if (f.Motion == DoorMotion.Opening)
             {
                 bool wasNavOpen = f.OpenAmount >= DoorLeaf.NavOpen;

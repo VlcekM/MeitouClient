@@ -293,7 +293,7 @@ static class ClanMembership
     /// Whether a player plays <paramref name="seat"/>: a remote seat while its client is there (not <see cref="PlayerSeat.Away"/>); the host's seat 0
     /// unless the world is a dedicated server's, where nobody plays it and its selection is the loaded save's.
     /// </summary>
-    static bool IsPlayed(World world, PlayerSeat seat) => seat.Id > 0 ? !seat.Away : world.Settings.Server is null;
+    internal static bool IsPlayed(World world, PlayerSeat seat) => seat.Id > 0 ? !seat.Away : world.Settings.Server is null;
 
     /// <summary>
     /// Lets go of what the seat has in hand from its old faction: the item on its mouse goes back where it came from, its inventory, loot and trade

@@ -1394,6 +1394,13 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     {
         foreach (var m in world.Machines.All)
         {
+            if (m.Farm is { } paused && world.Offline.FrozenSite(world, m.Site))
+            {
+                // Keep the catch-up clock current so a reconnect cannot grow a crop for the offline hours.
+                paused.LiveHours = world.GameHours;
+                continue;
+            }
+
             if (m.Farm is not { } farm || Site(world, m.Site) is not { Complete: true } site || !Live(world, m)) continue;
 
             // A farm back in a loaded zone after over an hour catches up (Verified, FarmBuilding::loadFromSerialise FUN_1400e3de0).
@@ -1492,7 +1499,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     void Operate(World world, int i, ref CharacterHot n, float dt, int[] contributions)
     {
         var cold = world.Characters.Cold(i)!;
-        if (cold.OperateSite is not { } id || Site(world, id) is not { Complete: true } site || world.Machines.Find(id) is not { } m || !Able(cold))
+        if (cold.OperateSite is not { } id || Site(world, id) is not { Complete: true } site
+            || world.Offline.Frozen(site.Owner) || world.Machines.Find(id) is not { } m || !Able(cold))
         {
             End(world, i);
             return;
@@ -1787,7 +1795,7 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// Whether a machine updates: always with <see cref="UnloadedProduction"/>, else only in an active zone (Verified, ZoneManager updates the
     /// buildings of its active zones only).
     /// </summary>
-    bool Live(World world, Machine m) => UnloadedProduction || InActiveZone(world, m);
+    bool Live(World world, Machine m) => !world.Offline.FrozenSite(world, m.Site) && (UnloadedProduction || InActiveZone(world, m));
 
     /// <summary>
     /// Whether a machine stands in an active zone (every zone counts as active when the world tracks none).
@@ -2919,6 +2927,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void PutInContainer(World world, Locks.Fixture container, CharacterCold cold, PutInMachine put)
     {
+        if (world.Offline.Frozen(container.Owner)) return;
+
         var root = cold.Inventory!;
         var storage = container.Contents!;
         var item = root.All().ElementAtOrDefault(put.Item.Index);
@@ -2978,6 +2988,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void TakeFromContainer(World world, Locks.Fixture container, CharacterCold cold, TakeFromMachine take)
     {
+        if (world.Offline.Frozen(container.Owner)) return;
+
         var storage = container.Contents!;
         if (take.Index < 0 || take.Index >= storage.Items.Count) return;
         var item = storage.Items[take.Index];
@@ -3036,6 +3048,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void Put(World world, PutInMachine put)
     {
+        if (world.Offline.FrozenSite(world, put.Site)) return;
+
         if (ContainerAccess.ContainerFor(world, put.Site, put.Character, out var holder) is { } container)
         {
             if (holder is not null && put.Slot == -1) PutInContainer(world, container, holder, put);
@@ -3101,6 +3115,8 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     void Take(World world, TakeFromMachine take)
     {
+        if (world.Offline.FrozenSite(world, take.Site)) return;
+
         if (ContainerAccess.ContainerFor(world, take.Site, take.Character, out var holder) is { } container)
         {
             if (holder is not null && take.Slot == -1) TakeFromContainer(world, container, holder, take);

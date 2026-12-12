@@ -303,7 +303,7 @@ public sealed partial class LockSystem
             if (!next[s].Alive || table.Cold(s) is not { DoorJob: { } job } c) continue;
             ref var n = ref next[s];
             if (world.Fixtures.Find(job.Door) is not { Kind: FixtureKind.Door or FixtureKind.Cage, DoorBroken: false, Lock: { } l } door
-                    || job.Lock == l.EffectivelyLocked
+                    || world.Offline.Frozen(door.Owner) || job.Lock == l.EffectivelyLocked
                 || c.Medical is { Incapacitated: true } || !c.CarriedBy.IsNone || c.IsImprisoned || c.InCombat
                         || n.Task is not ((byte)CharacterTask.Idle or (byte)CharacterTask.GoTo))
             {
@@ -377,7 +377,8 @@ public sealed partial class LockSystem
     void DoorWalkStep(World world, int s, CharacterCold c, string wanted)
     {
         var table = world.Characters;
-        if (!table.Next[s].Alive || world.Fixtures.Find(wanted) is not { DoorBroken: false } door || c.Medical is { Incapacitated: true }
+        if (!table.Next[s].Alive || world.Fixtures.Find(wanted) is not { DoorBroken: false } door
+            || world.Offline.Frozen(door.Owner) || c.Medical is { Incapacitated: true }
             || !c.CarriedBy.IsNone)
         {
             c.DoorWalk = null;
@@ -435,7 +436,7 @@ public sealed partial class LockSystem
     void Doors(World world)
     {
         SyncPlayerBuildings(world);
-        world.Fixtures.StepDoors(world.TickSeconds);
+        world.Fixtures.StepDoors(world.TickSeconds, world.Offline);
         HoldAtLeaves(world);
         DoorWalkers(world);
         if (world.Tick % WalkerEveryTicks == 0) OpenForWalkers(world);
@@ -530,7 +531,7 @@ public sealed partial class LockSystem
         foreach (var f in fixtures.All)
         {
             if (f.Kind != FixtureKind.Door || f.DoorBroken || f.Motion is DoorMotion.Open or DoorMotion.Opening) continue;
-            if (fixtures.DoorSpotOf(f) is not { } spot) continue;
+            if (world.Offline.Frozen(f.Owner) || fixtures.DoorSpotOf(f) is not { } spot) continue;
             var scan = new WalkerScan { World = world, Door = f, Spot = spot, OpenerFaction = -1, OpenerSlot = -1 };
             world.Grid.Query(spot.Centre.X, spot.Centre.Z, OpenReach + spot.HalfWidth, ref scan, static (int slot, ref WalkerScan s) =>
             {

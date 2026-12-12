@@ -811,7 +811,8 @@ public sealed partial class PopulationSystem : IStateHashed
         var candidates = all.Where(t => BiomeAt(CentreOf(world, t)) is { } b && fd.Biomes.Any(x => x.Id == b)).ToList();
         if (candidates.Count == 0) candidates = all;
 
-        candidates.RemoveAll(t => !TownActive(world, t) || !c.IsHostile && AiSystem.Occupied(world, t));
+        candidates.RemoveAll(t => !TownActive(world, t)
+            || (c.IsHostile ? world.Offline.RaidBlocked(t.Owner(world, _data)) : AiSystem.Occupied(world, t)));
         if (!c.IgnoresNogoZones && fd.NoGoZones.Count > 0)
             candidates.RemoveAll(t => BiomeAt(CentreOf(world, t)) is { } b && fd.NoGoZones.Any(x => x.Id == b));
 
@@ -916,6 +917,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     StartResult Start(World world, WarManager m, CampaignData c, CampaignTown target, CampaignTown home, double now)
     {
+        if (c.IsHostile && world.Offline.RaidBlocked(target.Owner(world, _data))) return StartResult.NoHome;
         if (home.IsNone || !Exists(world, home)) home = NearestOwnTown(m.Faction, CentreOf(world, target));
         if (home.IsNone || !Exists(world, target)) return StartResult.NoHome;
 
@@ -1652,6 +1654,12 @@ public sealed partial class PopulationSystem : IStateHashed
 
         double hours = now - inst.PhaseStart;
         if (inst.Phase == 2) return RemoveEnded(world, inst, hours);
+
+        if (c.IsHostile && world.Offline.RaidBlocked(inst.Target.Owner(world, _data)))
+        {
+            EndRaid(world, c, inst, now, RaidOutcome.Retreated);
+            return false;
+        }
 
         Redirect(world, c, inst, now);
         var leader = inst.Leader >= 0 ? world.Platoons.Find(inst.Leader) : null;

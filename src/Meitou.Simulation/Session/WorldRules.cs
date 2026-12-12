@@ -10,6 +10,11 @@ namespace Meitou.Simulation.Session;
 public sealed record WorldRules
 {
     /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; init; }
+
+    /// <summary>
     /// The rules of a world before its first publish: every switch off, no body options.
     /// </summary>
     public static readonly WorldRules Default = new();
@@ -186,6 +191,7 @@ public sealed record WorldRules
     internal static WorldRules Of(World world, BodyOptions? body) => new()
     {
         Seed = world.Seed,
+        ForceCameraLeash = world.Settings.Server?.ForceCameraLeash == true,
         BenchFacingFix = world.BenchFacingFix,
         SeatBedFix = world.SeatBedFix,
         BedNodeFix = world.BedNodeFix,

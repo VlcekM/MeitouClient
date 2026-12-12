@@ -257,6 +257,8 @@ public sealed partial class ProductionSystem
         _townLayout = layout;
         foreach (var m in world.Machines.All)
         {
+            if (world.Offline.FrozenSite(world, m.Site)) continue;
+
             // Slot 59 (isIndoors): interior furniture standing in a building; slot 164: a light building outdoors works only while it is not daytime.
             m.Indoors = IsIndoors(m.Data, Site(world, m.Site));
             m.Active = !m.Data.IsLight || m.Indoors || !world.Daytime;
@@ -293,6 +295,8 @@ public sealed partial class ProductionSystem
         ShareOneTown(world, dt);
         foreach (var m in world.Machines.All)
         {
+            if (world.Offline.FrozenSite(world, m.Site)) continue;
+
             if (m.Data.IsGenerator)
             {
                 m.Status = (byte)(m.Demand > 0 ? 2 : 0);
@@ -302,6 +306,8 @@ public sealed partial class ProductionSystem
 
         foreach (var m in world.Machines.All)
         {
+            if (world.Offline.FrozenSite(world, m.Site)) continue;
+
             var site = Site(world, m.Site);
             bool built = site is { Complete: true };
             m.Health = site is { Target: > 0 } s ? Math.Clamp(s.Progress / s.Target, 0, 1) : 1;

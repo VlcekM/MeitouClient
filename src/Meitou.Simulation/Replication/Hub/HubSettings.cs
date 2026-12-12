@@ -9,6 +9,11 @@ namespace Meitou.Simulation.Replication.Hub;
 public sealed record HubSettings
 {
     /// <summary>
+    /// The private server greeting sent on each successful join.
+    /// </summary>
+    public string? Motd { get; init; }
+
+    /// <summary>
     /// The most clients connected at once; a connection beyond it is closed at once.
     /// </summary>
     public int MaxClients { get; init; } = 256;

@@ -14,6 +14,26 @@ sealed class GameOptions
     #region Options
 
     /// <summary>
+    /// Suspend offline factions and protect their characters and buildings.
+    /// </summary>
+    public bool FreezeOffline { get; set; }
+
+    /// <summary>
+    /// Prevent hostile campaigns against offline factions.
+    /// </summary>
+    public bool NoOfflineRaids { get; set; }
+
+    /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; set; }
+
+    /// <summary>
+    /// The private server greeting sent on each successful join.
+    /// </summary>
+    public string? Motd { get; set; }
+
+    /// <summary>
     /// <c>--title-preview</c>: with <c>--screenshot</c>, a picture of the staged Meitou title scene.
     /// </summary>
     public bool TitlePreview;
@@ -365,6 +385,10 @@ sealed class GameOptions
           --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
           --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
+          --freeze-offline           Suspend offline factions and protect their characters and buildings.
+          --no-offline-raids         Prevent hostile campaigns against offline factions.
+          --force-camera-leash       Keep each client camera near its own squads.
+          --motd <text>              The private server greeting sent on each successful join.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --title-notice <text>      show this text in a message box when the title opens
@@ -591,6 +615,18 @@ sealed class GameOptions
         string Next() => NextValue(args, ref i, a);
         switch (a)
         {
+            case "--freeze-offline":
+                g.FreezeOffline = true;
+                break;
+            case "--no-offline-raids":
+                g.NoOfflineRaids = true;
+                break;
+            case "--force-camera-leash":
+                g.ForceCameraLeash = true;
+                break;
+            case "--motd":
+                g.Motd = Next();
+                break;
             case "--listen":
                 g.Listen = int.Parse(Next(), CultureInfo.InvariantCulture);
                 break;
@@ -670,6 +706,9 @@ sealed class GameOptions
         var defaults = Simulation.ServerScaling.Default;
         return defaults with
         {
+            FreezeOffline = FreezeOffline,
+            NoOfflineRaids = NoOfflineRaids,
+            ForceCameraLeash = ForceCameraLeash,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
             SendTicks = SendTicks ?? defaults.SendTicks,
