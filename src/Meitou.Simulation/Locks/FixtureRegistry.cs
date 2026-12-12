@@ -590,7 +590,7 @@ public sealed partial class FixtureRegistry
         _levelPublic.Remove(building);
         _nested.Remove(building);
         _ownedProperties.Clear();
-        world.Sight.Remove(building);
+        world.Sight.Forget(building);
     }
 
     /// <summary>
@@ -882,7 +882,11 @@ public sealed partial class FixtureRegistry
     void DropSpots(Fixture f)
     {
         if (f.Contents is not null) _containerSpots = null;
-        if (f.Kind == FixtureKind.Door) _doorPicks = null;
+        if (f.Kind == FixtureKind.Door)
+        {
+            _doorPicks = null;
+            _publishedDoorsKey = 0;
+        }
         else if (f.Kind == FixtureKind.Bed) _bedSpots = null;
         else if (f.Kind == FixtureKind.Cage) _publishedCages = null;
         else if (f.Kind == FixtureKind.Training) _dummySpots = null;

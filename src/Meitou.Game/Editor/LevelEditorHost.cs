@@ -63,6 +63,7 @@ sealed class LevelEditorHost(GameHost host)
         },
         Clear = LevelClear,
         ClearPlayerBuilding = LevelClearPlayerBuilding,
+        Move = LevelMove,
         IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
         Save = LevelSave,
     };
@@ -98,8 +99,15 @@ sealed class LevelEditorHost(GameHost host)
             }
         }
         foreach (var cleared in LevelEdits.Cleared) host.ObjectSpace?.SetCleared(cleared, false);
+        _loadedModKeys.Clear();
         LevelEdits.Forget();
     }
+
+    /// <summary>
+    /// Session-added keys that already existed in the loaded zone data (e.g. when the <see cref="LevelEdits.ModName"/> mod is active at load) and
+    /// therefore render from the static zone rather than <see cref="Rendering.Objects.IObjectSpace.AddRuntime"/>.
+    /// </summary>
+    readonly HashSet<string> _loadedModKeys = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The builder of town buildings from placements (the boot pass's own), null without the population or the database.
@@ -127,7 +135,9 @@ sealed class LevelEditorHost(GameHost host)
             {
                 bool known = LevelBuildingsByKey(objects).TryGetValue(placement.Key, out var existing) && existing.BuildingId == placement.BuildingId;
                 LevelEdits.Restore(placement);
-                if (!known)
+                if (known)
+                    _loadedModKeys.Add(placement.Key);
+                else
                     ApplyPlaced(objects, placement,
                         host.BuildingSync.BuildData().TryGetValue(placement.BuildingId, out var data) ? data.PathMode : 2, townBuilder);
                 placed++;
@@ -298,13 +308,22 @@ sealed class LevelEditorHost(GameHost host)
     /// A placement (made in the session, or read from a game save) into the level data, the renderer, the navmesh, the lights and the town
     /// simulation.
     /// </summary>
-    void ApplyPlaced(WorldObjects objects, BuildingPlacement placement, int pathMode, TownBuildingBuilder? townBuilder)
+    void ApplyPlaced(WorldObjects objects, BuildingPlacement placement, int pathMode, TownBuildingBuilder? townBuilder,
+        string? replaceNavKey = null)
     {
         objects.Levels.ApplyEdit(placement.Zone,
             LevelEdits.PlacedFile(placement, host.Scene.Database?.Find(placement.BuildingId)?.Name ?? placement.BuildingId), LevelEdits.ModName);
         host.ObjectSpace?.AddRuntime(placement);
-        if (pathMode != 0) host.Nav?.AddRuntimeBuilding(placement);
-        else host.Nav?.LevelChanged(placement.Position);
+        if (pathMode != 0)
+        {
+            if (replaceNavKey is not null) host.Nav?.UpdateRuntimeBuildings([replaceNavKey], [placement]);
+            else host.Nav?.AddRuntimeBuilding(placement);
+        }
+        else
+        {
+            if (replaceNavKey is not null) host.Nav?.RemoveRuntimeBuilding(replaceNavKey);
+            host.Nav?.LevelChanged(placement.Position);
+        }
         LightPlaced(objects, placement);
         TownPlaced(townBuilder, placement);
     }
@@ -335,6 +354,68 @@ sealed class LevelEditorHost(GameHost host)
     }
 
     /// <summary>
+    /// Removes a session-placed level building's lights, effects, and town simulation registration (and optionally its navmesh entry when not
+    /// swapped atomically into a replacement).
+    /// </summary>
+    void TearDownPlaced(BuildingPlacement placement, bool removeNav)
+    {
+        if (removeNav)
+        {
+            if (host.Nav is not null && host.Nav.Runtime.Contains(placement.Key)) host.Nav.RemoveRuntimeBuilding(placement.Key);
+            else host.Nav?.LevelChanged(placement.Position);
+        }
+
+        host.ActiveLamps?.RemoveRuntime(placement.InstanceId);
+        host.ActiveEffects?.RemoveBuildingEffects(placement.InstanceId);
+        host.Session.Enqueue(new DebugClearBuilding(placement.Key) { Tick = host.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Relocates a level building placed in this session to <paramref name="position"/> (absolute height) and <paramref name="rotation"/>: removes
+    /// its old level-data entry, renderer placement, navmesh entry, lights, effects and town registration, then re-applies it at the new transform.
+    /// Returns the resulting placement key (null if <paramref name="key"/> is not a session-placed level building).
+    /// </summary>
+    internal string? LevelMove(string key, System.Numerics.Vector3 position, System.Numerics.Quaternion rotation)
+    {
+        if (host.Scene.Objects is not { } objects) return null;
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z)) return null;
+        if (!float.IsFinite(rotation.X) || !float.IsFinite(rotation.Y) || !float.IsFinite(rotation.Z) || !float.IsFinite(rotation.W)) return null;
+        LevelEditsFollowWorld();
+
+        bool loadedFromMod = _loadedModKeys.Contains(key);
+        var rot = rotation.LengthSquared() > 1e-6f ? System.Numerics.Quaternion.Normalize(rotation) : System.Numerics.Quaternion.Identity;
+        if (LevelEdits.Move(key, position, rot, host.ActiveGround(position.X, position.Z), objects.Levels, out var previous,
+                forceNewKey: loadedFromMod) is not { } moved || previous is null)
+        {
+            return null;
+        }
+
+        if (loadedFromMod) _loadedModKeys.Remove(key);
+
+        if (loadedFromMod || moved.Zone != previous.Zone)
+        {
+            objects.Levels.ApplyEdit(previous.Zone, LevelEdits.ClearedFile(previous), LevelEdits.ModName);
+            if (loadedFromMod)
+            {
+                host.ObjectSpace?.SetCleared(previous, true);
+                host.ActiveLamps?.SetRuntime(previous.InstanceId, []);
+            }
+            else
+            {
+                host.ObjectSpace?.RemoveRuntime(previous.Key);
+            }
+        }
+
+        bool hadRuntimeNav = host.Nav is not null && host.Nav.Runtime.Contains(previous.Key);
+        TearDownPlaced(previous, removeNav: !hadRuntimeNav);
+        if (loadedFromMod) host.ActiveLamps?.SetRuntime(previous.InstanceId, []);   // keep static-zone lamps silenced
+
+        int pathMode = host.BuildingSync.BuildData().TryGetValue(moved.BuildingId, out var data) ? data.PathMode : 2;
+        ApplyPlaced(objects, moved, pathMode, MakeTownBuilder(objects), replaceNavKey: hadRuntimeNav ? previous.Key : null);
+        return moved.Key;
+    }
+
+    /// <summary>
     /// Clears the building of a key (one placed here or of the level data) from the edits, its town and the world; false when there is none.
     /// </summary>
     internal bool LevelClear(string key)
@@ -346,21 +427,17 @@ sealed class LevelEditorHost(GameHost host)
         {
             if (!LevelBuildingsByKey(objects).TryGetValue(key, out placement)) return false;
         }
+        bool loadedFromMod = _loadedModKeys.Remove(placement.Key);
         var result = LevelEdits.Clear(placement);
-        // Out of its town's list and registries.
-        if (result is not null)
-            host.Session.Enqueue(new DebugClearBuilding(placement.Key) { Tick = host.Session.CommandTick });
         switch (result)
         {
             case true:
                 // Placed in this session: it leaves the level data again (an entry with no target), the renderer and the navmesh.
                 objects.Levels.ApplyEdit(placement.Zone, LevelEdits.ClearedFile(placement), LevelEdits.ModName);
-                // The renderer's and the navmesh's runtime placements are named by the key.
-                host.ObjectSpace?.RemoveRuntime(placement.Key);
-                if (host.Nav is not null && host.Nav.Runtime.All().Any(p => p.Key == placement.Key)) host.Nav.RemoveRuntimeBuilding(placement.Key);
-                else host.Nav?.LevelChanged(placement.Position);
-                host.ActiveLamps?.RemoveRuntime(placement.InstanceId);
-                host.ActiveEffects?.RemoveBuildingEffects(placement.InstanceId);
+                if (loadedFromMod) host.ObjectSpace?.SetCleared(placement, true);
+                else host.ObjectSpace?.RemoveRuntime(placement.Key);
+                TearDownPlaced(placement, removeNav: true);
+                if (loadedFromMod) host.ActiveLamps?.SetRuntime(placement.InstanceId, []);
                 return true;
             case false:
                 // A level building: gone from the level data (the picking, the panel, the lights), hidden in the renderer, and the navmesh zones it
@@ -369,6 +446,7 @@ sealed class LevelEditorHost(GameHost host)
                 host.ObjectSpace?.SetCleared(placement, true);
                 host.Nav?.LevelChanged(placement.Position);
                 host.ActiveLamps?.SetRuntime(placement.InstanceId, []);   // replaces the world's lamps of it with none
+                host.Session.Enqueue(new DebugClearBuilding(placement.Key) { Tick = host.Session.CommandTick });
                 return true;
             default:
                 return false;

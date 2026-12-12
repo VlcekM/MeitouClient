@@ -28,6 +28,10 @@ public sealed class LevelEditorServices
     /// </summary>
     public Func<string, bool>? ClearPlayerBuilding { get; init; }
     /// <summary>
+    /// Moves a building placed in this session (by placement key) to a new world position and rotation; returns its resulting key (null on failure).
+    /// </summary>
+    public Func<string, Vector3, Quaternion, string?>? Move { get; init; }
+    /// <summary>
     /// Whether the level data building of a key was cleared.
     /// </summary>
     public required Func<string, bool> IsCleared { get; init; }
@@ -216,13 +220,62 @@ sealed class LevelEditorPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// A right click with the editor's BUILDINGS tool open: drops the queued ghost under the cursor, else clears the nearest building the ray meets
-    /// before the ground (one placed in this session or a level-data one), and a right click on nothing drops the placement choice. True: the click
-    /// is the editor's.
+    /// Picks the nearest session-placed level-editor building hit by <paramref name="ray"/> closer than <paramref name="maxT"/>, handling tilted
+    /// meshes, footprints, plots, and collisionless items alike. The one shared picker for both right-click clearing and gizmo selection.
+    /// </summary>
+    internal (Data.World.BuildingPlacement Placement, float T)? PickAddedLevelBuilding((Vector3 Origin, Vector3 Direction) ray, float maxT,
+        float? terrain = null)
+    {
+        if (Services is not { } host || player.Build.Services is not { } buildHost) return null;
+
+        float bestT = maxT;
+        Data.World.BuildingPlacement? best = null;
+        foreach (var b in host.Added())
+        {
+            var worldPos = new Vector3(b.Position.X, b.WorldY ?? (player.Ground(b.Position.X, b.Position.Z) + b.Position.Y), b.Position.Z);
+            var bounds = buildHost.Placement.Footprint(b.BuildingId);
+            float? hit;
+            if (bounds is not null && Ui.WorldPicking.Tilted(b.Rotation)
+                && player.Picking.TiltedBuildingRayT(ray, b.BuildingId, worldPos, b.Rotation) is { } tiltedT)
+            {
+                hit = tiltedT;
+            }
+            else if (bounds is { } footprint)
+            {
+                var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Building.PlacementCheck.YawOf(b.Rotation));
+                hit = player.Picking.BuildingRayT(ray, footprint.Place(worldPos, yaw), footprint.YMin, footprint.YMax, b.BuildingId, worldPos,
+                    worldPos.Y, yaw);
+            }
+            else if (buildHost.Placement.Plot(b.BuildingId) is { } plot)
+            {
+                var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Building.PlacementCheck.YawOf(b.Rotation));
+                hit = Ui.WorldPicking.PlotT(ray, plot.Place(worldPos, yaw), terrain);
+            }
+            else
+            {
+                hit = Ui.WorldPicking.RaySegment(ray.Origin, ray.Direction, worldPos, worldPos + new Vector3(0f, 16f, 0f), 12f);
+            }
+
+            if (hit is { } t && t < bestT) (bestT, best) = (t, b);
+        }
+
+        return best is null ? null : (best, bestT);
+    }
+
+    /// <summary>
+    /// A right click with the editor's BUILDINGS tool open: cancels an active gizmo drag, else drops the queued ghost under the cursor, else clears
+    /// the nearest building the ray meets before the ground (one placed in this session or a level-data one), and a right click on nothing drops the
+    /// placement choice. True: the click is the editor's.
     /// </summary>
     internal bool LevelClearAt(Vector2 p)
     {
         if (!LevelBuild || Services is not { } host || player.Ray(p) is not { } ray) return false;
+        if (player.Build.Gizmo.Dragging)
+        {
+            player.Build.Gizmo.EndDrag(player.Build, cancel: true);
+            return true;
+        }
+        var (ground, terrain) = player.Picking.PickReach(ray.Origin, ray.Direction, 6000);
         var groundPoint = player.Picking.GroundHit(ray.Origin, ray.Direction);
         if (groundPoint is { } g
                 && player.Build.BuildQueue.FindLastIndex(q => q.Hull is { } hull && Inside(hull, new Vector2(g.X, g.Z))) is >= 0 and var queued)
@@ -231,13 +284,7 @@ sealed class LevelEditorPanel(PlayerInterface player)
             player.Build.BuildQueue.RemoveAt(queued);
             return true;
         }
-        float bestT = groundPoint is { } hit ? Vector3.Distance(ray.Origin, hit) : 6000;
-        string? best = null;
-        foreach (var b in host.Added())
-            if (player.Build.Services?.Placement.Footprint(b.BuildingId) is { } footprint && b.WorldY is { } y
-                && player.Picking.BuildingRayT(ray, footprint.Place(b.Position, b.Rotation), footprint.YMin, footprint.YMax, b.BuildingId, b.Position,
-                    y, b.Rotation) is { } t && t < bestT)
-                (bestT, best) = (t, b.Key);
+        string? best = PickAddedLevelBuilding(ray, ground, terrain)?.Placement.Key;
         // Furniture selects itself; the editor clears the house it stands in (or a player-built site directly).
         if (best is null && player.BuildingSelection.PickBuilding(p) is { } picked)
         {

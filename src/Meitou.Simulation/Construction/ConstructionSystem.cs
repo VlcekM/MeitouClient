@@ -437,9 +437,20 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (placed.Count > 0) OrderBuild(world, world.Ordered(place, []), Root(reg, placed[^1]), queued: false, faction);
     }
 
+    static bool SoundRotation(Quaternion q) =>
+        float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W) && q.LengthSquared() > 1e-6f;
+
+    static void RelocateOne(World world, BuildSite site, Vector3 pos, Quaternion rot, int floor, string? parent, bool outside)
+    {
+        site.Relocate(pos, rot, floor, parent, outside);
+        if (world.Machines.Find(site.Id) is { } machine) machine.MoveTo(pos);
+        world.Fixtures.RelocateBuilding(site);
+    }
+
     /// <summary>
     /// Relocates an already-placed player building or furniture piece in place (<see cref="MoveBuilding"/>), keeping its construction progress,
-    /// machine inventory and fixture locks intact while updating the host's runtime geometry and navmesh via <see cref="BuildingRegistry.Changed"/>.
+    /// machine inventory and fixture locks intact while carrying any parented, mounted, or wall-attached child sites along by the same rigid
+    /// transform and updating the host's runtime geometry, rooms, fixtures and navmesh via <see cref="BuildingRegistry.Changed"/>.
     /// </summary>
     static void RelocateSite(World world, MoveBuilding move, int faction)
     {
@@ -447,11 +458,70 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
         if (site.Destroyed || site.Carried is not null) return;
 
-        var rot = move.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
-        site.Relocate(move.Position, rot, move.Floor, move.Parent, move.Outside);
-        if (world.Machines.Find(site.Id) is { } machine) machine.MoveTo(move.Position);
-        world.Fixtures.RelocateBuilding(site);
+        var oldPos = site.Position;
+        var oldRot = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
+        var rot = SoundRotation(move.Rotation) ? Quaternion.Normalize(move.Rotation) : Quaternion.Identity;
+        var deltaRot = Quaternion.Normalize(rot * Quaternion.Inverse(oldRot));
+
+        RelocateOne(world, site, move.Position, rot, move.Floor, move.Parent, move.Outside);
+
+        // Carry furniture, lights, turrets, and wall segments parented inside, mounted on, or attached to this building along by the same rigid
+        // transform.
+        if (move.Position != oldPos || rot != oldRot)
+            RelocateChildren(world, site.Id, oldPos, move.Position, deltaRot);
+
         world.Buildings.Changed();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="site"/> is attached to <paramref name="parentId"/> as indoor/rooftop furniture, a mounted turret, or a wall
+    /// connector/wedge segment.
+    /// </summary>
+    static bool AttachedTo(BuildSite site, string parentId) =>
+        string.Equals(site.Parent, parentId, StringComparison.Ordinal)
+        || string.Equals(site.MountedOn, parentId, StringComparison.Ordinal)
+        || string.Equals(site.WallParent, parentId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Rigid-transforms every non-level, uncarried child site parented to, mounted on, or wall-attached to <paramref name="rootId"/>
+    /// (transitively, cycle-safe), keeping its machine and fixtures aligned with its parent building's move.
+    /// </summary>
+    static void RelocateChildren(World world, string rootId, Vector3 oldRootPos, Vector3 newRootPos, Quaternion deltaRot)
+    {
+        HashSet<string>? visited = null;
+        Queue<string>? frontier = null;
+        var all = world.Buildings.All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var c = all[i];
+            if (c.LevelPlacement is not null || c.Destroyed || c.Carried is not null || !AttachedTo(c, rootId)) continue;
+
+            visited ??= new HashSet<string>(StringComparer.Ordinal) { rootId };
+            frontier ??= new Queue<string>();
+            if (visited.Add(c.Id)) frontier.Enqueue(c.Id);
+        }
+
+        if (frontier is null) return;
+
+        while (frontier.Count > 0)
+        {
+            string childId = frontier.Dequeue();
+            if (world.Buildings.Find(childId) is not { } child) continue;
+
+            var childPos = newRootPos + Vector3.Transform(child.Position - oldRootPos, deltaRot);
+            var childRot = SoundRotation(child.Rotation)
+                ? Quaternion.Normalize(deltaRot * Quaternion.Normalize(child.Rotation))
+                : deltaRot;
+            RelocateOne(world, child, childPos, childRot, child.Floor, child.Parent, child.Outside);
+
+            for (int i = 0; i < all.Count; i++)
+            {
+                var grand = all[i];
+                if (grand.LevelPlacement is not null || grand.Destroyed || grand.Carried is not null) continue;
+                if (AttachedTo(grand, child.Id) && visited!.Add(grand.Id))
+                    frontier.Enqueue(grand.Id);
+            }
+        }
     }
 
     /// <summary>

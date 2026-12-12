@@ -8851,3 +8851,18 @@ msgstr "多人游戏为实验性功能"
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "多人游戏目前仍在开发中，会存在许多问题。\n\n可能出现不同步、崩溃、功能缺失和进度丢失。主持存档前请务必先备份。"
+
+msgid "Click a placed building to move or rotate"
+msgstr "点击已放置的建筑以移动或旋转"
+
+msgid "Rotate"
+msgstr "旋转"
+
+msgid "Delete placed building"
+msgstr "删除已放置建筑"
+
+msgid "Drag to pitch (X)"
+msgstr "拖动俯仰旋转 (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "拖动翻滚旋转 (Z)"

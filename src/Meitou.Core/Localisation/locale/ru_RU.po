@@ -8036,3 +8036,18 @@ msgstr "Сетевая игра — экспериментальная функ�
 
 msgid "Multiplayer is currently in development and will contain many issues.\n\nExpect desyncs, crashes, missing features and lost progress. Back up every save before you host it."
 msgstr "Сетевая игра пока в разработке и будет содержать много ошибок.\n\nВозможны рассинхронизация, вылеты, недостающие функции и потеря прогресса. Делайте резервную копию сохранения, прежде чем запускать его на сервере."
+
+msgid "Click a placed building to move or rotate"
+msgstr "Нажмите на здание, чтобы переместить или повернуть его"
+
+msgid "Rotate"
+msgstr "Поворот"
+
+msgid "Delete placed building"
+msgstr "Удалить размещённое здание"
+
+msgid "Drag to pitch (X)"
+msgstr "Перетащите для наклона (X)"
+
+msgid "Drag to roll (Z)"
+msgstr "Перетащите для крена (Z)"

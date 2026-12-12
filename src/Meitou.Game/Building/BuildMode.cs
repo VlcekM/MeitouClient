@@ -112,10 +112,18 @@ sealed class BuildMode(PlayerInterface player)
     sealed record QueueMoveEdit(int Index, QueuedGhost Before, QueuedGhost After) : BuildEdit;
 
     /// <summary>
-    /// Relocating an already-placed player furniture piece via the gizmo.
+    /// Relocating an already-placed player building or furniture piece via the gizmo.
     /// </summary>
     sealed record SiteMoveEdit(string SiteId, Vector3 BeforePos, Quaternion BeforeRot, int BeforeFloor, string? BeforeParent, bool BeforeOutside,
         Vector3 AfterPos, Quaternion AfterRot, int AfterFloor, string? AfterParent, bool AfterOutside) : BuildEdit;
+
+    /// <summary>
+    /// Relocating a session-placed level-editor building via the gizmo (key may change if the move crossed a zone boundary).
+    /// </summary>
+    sealed record LevelMoveEdit(string InitialKey, Vector3 BeforePos, Quaternion BeforeRot, Vector3 AfterPos, Quaternion AfterRot) : BuildEdit
+    {
+        public string Key = InitialKey;
+    }
 
     /// <summary>
     /// Undo and redo history stacks for the active build session (cleared when entering, leaving, or confirming build mode).
@@ -700,9 +708,15 @@ sealed class BuildMode(PlayerInterface player)
             ? snapshot.Buildings.Where(b => !string.Equals(b.Id, ignoreSiteId, StringComparison.Ordinal)).ToList()
             : snapshot.Buildings;
 
-        // Probe downward from slightly above the dragged position for an enclosing building floor.
-        var probe = position + new Vector3(0f, 8f, 0f);
-        var on = host.Placement.FloorAlong(probe, -Vector3.UnitY, 24f)?.Floor;
+        // Only furniture or already-parented items probe for an enclosing building floor; a standalone building stays unparented and never parents
+        // onto itself.
+        GhostFloor? on = null;
+        if (BuildGizmo.IsFurnitureRecord(building, currentParent))
+        {
+            var probe = position + new Vector3(0f, 8f, 0f);
+            var hit = host.Placement.FloorAlong(probe, -Vector3.UnitY, 24f)?.Floor;
+            if (hit is not null && !string.Equals(hit.Parent, ignoreSiteId, StringComparison.Ordinal)) on = hit;
+        }
         float yaw = PlacementCheck.YawOf(rotation);
         var query = new PlacementQuery(building, position, rotation, yaw, on?.Floor ?? currentFloor, host.Parts(building.Id),
             otherQueue, snapshot.Characters, otherSites, host.Towns(), host.PlayerFactionId(), host.Placement)
@@ -750,12 +764,34 @@ sealed class BuildMode(PlayerInterface player)
     internal void RecordQueueMove(int index, QueuedGhost before, QueuedGhost after) => RecordEdit(new QueueMoveEdit(index, before, after));
 
     /// <summary>
-    /// Records a gizmo relocation of an already-placed player furniture piece for Undo / Redo.
+    /// Records a gizmo relocation of an already-placed player building or furniture piece for Undo / Redo.
     /// </summary>
     internal void RecordSiteMove(string siteId, Vector3 beforePos, Quaternion beforeRot, int beforeFloor, string? beforeParent, bool beforeOutside,
         Vector3 afterPos, Quaternion afterRot, int afterFloor, string? afterParent, bool afterOutside) =>
         RecordEdit(new SiteMoveEdit(siteId, beforePos, beforeRot, beforeFloor, beforeParent, beforeOutside,
             afterPos, afterRot, afterFloor, afterParent, afterOutside));
+
+    /// <summary>
+    /// Records a gizmo relocation of a session-placed level-editor building for Undo / Redo, updating any earlier history entries if the move
+    /// crossed a zone boundary and changed the placement key.
+    /// </summary>
+    internal void RecordLevelMove(string previousKey, string nextKey, Vector3 beforePos, Quaternion beforeRot, Vector3 afterPos, Quaternion afterRot)
+    {
+        if (!string.Equals(previousKey, nextKey, StringComparison.Ordinal)) RemapLevelMoveKeys(previousKey, nextKey);
+        RecordEdit(new LevelMoveEdit(nextKey, beforePos, beforeRot, afterPos, afterRot));
+    }
+
+    /// <summary>
+    /// Updates every <see cref="LevelMoveEdit"/> in the undo and redo stacks whose key matched <paramref name="oldKey"/> to
+    /// <paramref name="newKey"/> after a cross-zone move.
+    /// </summary>
+    void RemapLevelMoveKeys(string oldKey, string newKey)
+    {
+        foreach (var e in _undoStack)
+            if (e is LevelMoveEdit le && string.Equals(le.Key, oldKey, StringComparison.Ordinal)) le.Key = newKey;
+        foreach (var e in _redoStack)
+            if (e is LevelMoveEdit le && string.Equals(le.Key, oldKey, StringComparison.Ordinal)) le.Key = newKey;
+    }
 
     /// <summary>
     /// Handles build-mode keyboard shortcuts (<c>Ctrl+Z</c> undo, <c>Ctrl+Y</c> and <c>Ctrl+Shift+Z</c> redo); returns true when taken.
@@ -903,21 +939,28 @@ sealed class BuildMode(PlayerInterface player)
         bool precision = player.NativeMeitouHud && Gizmo.IsPrecision(player.SlowModifier);
         float speedScale = precision ? BuildGizmo.PrecisionScale : 1f;
 
-        if (!Gizmo.HasSelection || CurrentBuilding() is not null)
+        bool editingSelected = Gizmo.HasSelection && CurrentBuilding() is null;
+        if (!editingSelected)
             _ghostYaw += rotateKeys * RotateDegreesPerSecond * speedScale * MathF.PI / 180 * dt;
 
         // The height keys (FUN_1404d5420): up goes by at most the up margin, and when it cannot (or is not held) down goes by at most the down
         // margin.
-        float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
-        if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) MoveGhost(lift);
-        else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) MoveGhost(-lift);
-        if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
-
+        float heightKeys = Held(InputAction.BuildMoveUp, InputAction.BuildMoveDown);
         float tiltKeys = Held(InputAction.BuildTiltIncrease, InputAction.BuildTiltDecrease);
-        _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
+        if (!editingSelected)
+        {
+            float lift = (player.SlowModifier ? SlowMove : MoveUnitsPerSecond * speedScale) * dt;
+            if (BuildHeld(InputAction.BuildMoveUp) && _ghostMargins.Up > 0) MoveGhost(lift);
+            else if (BuildHeld(InputAction.BuildMoveDown) && _ghostMargins.Down > 0) MoveGhost(-lift);
+            if (MathF.Abs(_ghostLift) > MaxLift) _ghostLift = 0;
+
+            _ghostTilt = Math.Clamp(_ghostTilt + tiltKeys * TiltPerSecond * speedScale * dt, 0, 1);
+        }
 
         Gizmo.Update(this, dt, player.SlowModifier, player.PointerPanel.PointerOverUi,
-            CurrentBuilding() is null ? rotateKeys : 0f);
+            editingSelected ? rotateKeys : 0f,
+            editingSelected ? heightKeys : 0f,
+            editingSelected ? tiltKeys : 0f);
         return precision;
     }
 
@@ -1987,6 +2030,22 @@ sealed class BuildMode(PlayerInterface player)
                         Tick = player.Session.CommandTick,
                     });
                 break;
+
+            case LevelMoveEdit level:
+                if (player.LevelEditorPanel.Services?.Move is { } moveLevel)
+                {
+                    string oldKey = level.Key;
+                    string? nextKey = undo
+                        ? moveLevel(oldKey, level.BeforePos, level.BeforeRot)
+                        : moveLevel(oldKey, level.AfterPos, level.AfterRot);
+                    if (nextKey is not null)
+                    {
+                        if (Gizmo.SelectedLevelKey == oldKey) Gizmo.UpdateSelectedLevelKey(nextKey);
+                        if (!string.Equals(oldKey, nextKey, StringComparison.Ordinal)) RemapLevelMoveKeys(oldKey, nextKey);
+                        level.Key = nextKey;
+                    }
+                }
+                break;
         }
     }
 
@@ -2323,7 +2382,13 @@ sealed class BuildMode(PlayerInterface player)
             // The coarse cull before the floor and ray tests (no effect on the pick): a hit on a footprint's prism or collision lies within their
             // X/Z reach of the site. A site without a footprint (a plot, a sitting node, one still loading) takes the full tests.
             var bounds = host.Placement.Footprint(site.Record);
-            if (bounds is { } outline && !WorldPicking.RayPassesXz(ray, site.Position, SiteReach(host, site.Record, outline), ground)) continue;
+            if (bounds is { } outline)
+            {
+                float reach = SiteReach(host, site.Record, outline);
+                if (WorldPicking.Tilted(site.Rotation))
+                    reach = MathF.Max(reach, MathF.Max(MathF.Abs(outline.YMin), MathF.Abs(outline.YMax)));
+                if (!WorldPicking.RayPassesXz(ray, site.Position, reach, ground)) continue;
+            }
 
             // Not drawn above the viewed floor of an opened house, so not picked there, as a bed or a container (FurnitureUse).
             if (player.Furniture.SiteAboveViewedFloor(site)) continue;

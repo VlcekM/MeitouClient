@@ -76,6 +76,31 @@ public sealed class LevelEdits
     }
 
     /// <summary>
+    /// Relocates a building placed in this session to <paramref name="position"/> (absolute height) and <paramref name="rotation"/>: keeps its
+    /// instance id while it stays in the same zone (unless <paramref name="forceNewKey"/> is set for a mod-loaded placement), or allocates an id in
+    /// the target zone and records the old placement as cleared so Save Mod never leaves duplicates on disk. Returns the moved placement and sets
+    /// <paramref name="previous"/> to its old placement; null when <paramref name="key"/> is not a building placed in this session.
+    /// </summary>
+    public BuildingPlacement? Move(string key, Vector3 position, Quaternion rotation, float ground, WorldLevelData levels,
+        out BuildingPlacement? previous, bool forceNewKey = false)
+    {
+        if (!_added.TryGetValue(key, out previous)) return null;
+
+        var zone = WorldLayout.ZoneOf(position.X, position.Z);
+        var at = new Vector3(position.X, position.Y - ground, position.Z);
+        if (!forceNewKey && zone == previous.Zone)
+        {
+            var moved = previous with { Position = at, Rotation = rotation, WorldY = position.Y };
+            _added[key] = moved;
+            return moved;
+        }
+
+        _added.Remove(key);
+        _cleared.TryAdd(previous.Key, previous);
+        return Add(previous.BuildingId, position, rotation, ground, levels, previous.InteriorLayout, previous.ExteriorLayout);
+    }
+
+    /// <summary>
     /// Clears a building: one placed here is forgotten (true), a level-data one is noted for the save (false). Null when it was cleared already.
     /// </summary>
     public bool? Clear(BuildingPlacement placement)
