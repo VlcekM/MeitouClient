@@ -50,7 +50,7 @@ public sealed record CommandEntry(int Key, Type Type, CommandAccess Access);
 
 /// <summary>
 /// The built-in commands' keys and access, written out so that a key never moves when a type is added or renamed. A new command type takes the next
-/// unused key (a seat's in 124 to 127 while those last, then 202 and up) and <see cref="CommandWire.Undeclared"/> names a type that has none.
+/// unused key (a seat's in 124 to 127 while those last, then 203 and up) and <see cref="CommandWire.Undeclared"/> names a type that has none.
 /// </summary>
 public static class CommandTable
 {
@@ -287,6 +287,7 @@ public static class CommandTable
         new(199, typeof(DebugTeleport), CommandAccess.Debug),
         new(200, typeof(DebugUnlockResearch), CommandAccess.Debug),
         new(201, typeof(DebugWake), CommandAccess.Debug),
+        new(202, typeof(DebugSpawnSquad), CommandAccess.Debug),
     ];
 
     /// <summary>

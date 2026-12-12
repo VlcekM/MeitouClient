@@ -345,7 +345,7 @@ public sealed record DebugUnlockResearch : DebugCommand;
 
 /// <summary>
 /// Spawns a character of record <see cref="Record"/> (of the RACE <see cref="Race"/> when given: control channel `spawn-at --race`) at
-/// <see cref="At"/>: into the player's active squad (or a new blank squad when none exists or it is full) as a player character when
+/// <see cref="At"/>: into the player's active squad (else a led squad with room, else a new blank squad) as a player character when
 /// <see cref="Faction"/> (or the record's own faction) is the player's ("player", its id or its name), else alone in a squad of
 /// <see cref="Faction"/> (<see cref="HostileFaction"/>: the first faction hostile to the player's; else a faction id or name), else of the
 /// faction its record lists (the first hostile one for a record that lists none). <see cref="PopulationSystem"/> applies it.
@@ -361,6 +361,25 @@ public sealed record DebugSpawn(string Record, Vector2 At, string? Faction = nul
     /// <summary>
     /// The spawn must aggro: its members get the "Attack enemies" goal (16) even though their synthetic template lists no packages (the debug menu's
     /// "Spawn NPC (hostile)" row).
+    /// </summary>
+    public bool Aggro { get; init; }
+}
+
+/// <summary>
+/// The debug menu's Spawn window (docs/game/ui-input.md "Spawn window"): <see cref="Count"/> of record <see cref="Record"/> round <see cref="At"/>.
+/// A SQUAD_TEMPLATE makes that many squads of it, each as the template plans it and run by its AI; a CHARACTER or ANIMAL_CHARACTER makes one
+/// squad of that many, standing idle. <see cref="Faction"/> reads as <see cref="DebugSpawn.Faction"/> (null: the template's or record's own); in
+/// the player's faction every member joins the player's squads as <see cref="DebugSpawn"/> does. <see cref="PopulationSystem"/> applies it.
+/// </summary>
+public sealed record DebugSpawnSquad(string Record, Vector2 At, string? Faction, int Count) : DebugCommand
+{
+    /// <summary>
+    /// The most squads or characters one command makes; a larger count is cut to it.
+    /// </summary>
+    public const int MaxCount = 30;
+
+    /// <summary>
+    /// The spawn must aggro, as <see cref="DebugSpawn.Aggro"/>.
     /// </summary>
     public bool Aggro { get; init; }
 }

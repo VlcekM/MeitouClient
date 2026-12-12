@@ -295,7 +295,7 @@ sealed class DebugRelationsEditor(GameHost host)
     /// <summary>
     /// The factions worth listing (not <c>not real</c>, not the generation template), <paramref name="first"/> at the head and the rest by name.
     /// </summary>
-    static int[] ListedFactions(FactionRelations relations, int first)
+    internal static int[] ListedFactions(FactionRelations relations, int first)
     {
         return [.. Enumerable.Range(0, relations.Count)
             .Where(i => i == first || (!relations.Factions[i].NotReal && relations.Factions[i].Id != "GENERATION_TEMPLATE_FACTION"))

@@ -168,4 +168,9 @@ internal static class SeedSalts
     /// A code mod's player character (<c>PopulationSystem.SpawnIntoPlayerSquad</c>): the salt XORed into its look's key.
     /// </summary>
     public const ulong ModMember = 0x30DBUL;
+
+    /// <summary>
+    /// A squad of the debug menu's Spawn window (<c>PopulationSystem.SpawnDebugSquad</c>): the salt XORed into its key.
+    /// </summary>
+    public const ulong DebugSquad = 0xDEB50UL;
 }

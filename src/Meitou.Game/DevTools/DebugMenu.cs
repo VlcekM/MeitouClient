@@ -23,16 +23,16 @@ namespace Meitou.Game.DevTools;
 /// <summary>
 /// The debug menu (F10; Ctrl+F10 on Metal, where F10 is the settings panel; docs/game/ui-input.md "Debug menu"): cheats sent to the world as
 /// <see cref="DebugCommand"/>s. It opens only with a game loaded to the world (<see cref="DebugMenuAvailable"/>). The menu opens on its
-/// categories (<see cref="DebugCategories"/>: Characters and Items (windows of their own), Squad / Faction, World / Spawn, Combat, Cheats, then
+/// categories (<see cref="DebugCategories"/>: Characters, Items and Spawn (windows of their own), Squad / Faction, World / Spawn, Combat, Cheats, then
 /// Mods for code mods' rows ([modding](docs/modding.md)), Tools and Overlays, <see cref="DebugTools"/>); Enter or Right opens one as a sub-view,
 /// whose rows are walked by Up and Down, typed into, applied by Enter, and left by Esc. A category whose switches are on shows how many in green
 /// ("Cheats   1 active"). Values sit in one column: typed fields, and on / off for switches. Teleport and spawn use the camera's target (the
 /// middle of the screen); heal and damage the selected characters, else the inspected one. Heal keeps lost limbs; Heal fully gives them back.
 /// Characters closes the menu and opens a window of its own (<see cref="DebugCharactersWindow"/>), whose characters are picked in its list, not
-/// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>). Recruit takes the inspected character (a click on another
-/// faction's character shows it in the HUD and keeps the squad's selection), else the first selected: it adds it to the player's faction and
-/// active squad when it has a dialogue line that makes it join and the squad has room, then opens the character editor on it. The Cheats category
-/// holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the five debug switches (Gigachad mode, Auto heal,
+/// from the selection; Items opens the Items window (<see cref="DebugItemsWindow"/>), Spawn the Spawn window (<see cref="DebugSpawnWindow"/>).
+/// Recruit takes the inspected character (a click on another faction's character shows it in the HUD and keeps the squad's selection), else the
+/// first selected: it adds it to the player's faction and active squad when it has a dialogue line that makes it join and the squad has room, then
+/// opens the character editor on it. The Cheats category holds the one-time actions (Heal, Heal fully, Set hunger, Clear bounties, Give item) and the five debug switches (Gigachad mode, Auto heal,
 /// Move instantly, One-punch man mode, No stumbling; they apply to player characters, the hits they land or take, or player-issued moves) and Guard
 /// (<see cref="DebugGuard"/>: kills hostiles within 30 m of the lead and heals the player's characters; it switches itself off when a game loads).
 /// "Teleport on map" is a switch too: while on, a click on the open map sends the selected characters there. Clear bounties clears the selected
@@ -205,6 +205,7 @@ sealed class DebugMenu(GameHost host)
         {
             new("Characters", [], Open: OpenCharactersWindow),
             new("Items", [], Open: OpenItemsWindow),
+            new("Spawn", [], Open: OpenSpawnWindow),
             new("Squad / Faction", [(int)DebugRow.Recruit, (int)DebugRow.Money, (int)DebugRow.FactionRelations,
                 (int)DebugRow.UnlockResearch]),
             new("World / Spawn", [.. worldRows]),
@@ -1447,6 +1448,15 @@ sealed class DebugMenu(GameHost host)
     }
 
     /// <summary>
+    /// The Spawn entry: the menu closes and the window opens.
+    /// </summary>
+    void OpenSpawnWindow()
+    {
+        DebugMenuOpen = false;
+        host.Player.SpawnWindow.Open();
+    }
+
+    /// <summary>
     /// The console's gigachad mode, the menu's "Gigachad mode (stats 1000)" and "Auto heal" together: <paramref name="field"/> is on / off, or empty to toggle
     /// (on unless both are already on).
     /// </summary>
@@ -1469,9 +1479,9 @@ sealed class DebugMenu(GameHost host)
     /// </summary>
     internal void ApplyWhilePaused()
     {
-        if (host.Session is not WorldSession local || !local.Simulation.IsPaused || host.Transitions.Covered) return;
+        if (host.Transitions.Covered) return;
 
-        local.Step(1);
+        DebugWindowParts.ApplyWhilePaused(host.Session);
     }
 
     /// <summary>

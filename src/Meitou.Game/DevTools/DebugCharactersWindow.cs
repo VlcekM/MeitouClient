@@ -576,7 +576,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
             player.Session.Enqueue(new DebugSetModSkills([_character], skills, value) { Tick = player.Session.CommandTick });
 
         _sliding.Clear();
-        ApplyWhilePaused();
+        DebugWindowParts.ApplyWhilePaused(player.Session);
     }
 
     /// <summary>
@@ -655,7 +655,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
         player.Session.Enqueue(stat.ModSkill is { } skill
             ? new DebugSetModSkills([_character], [skill], value) { Tick = player.Session.CommandTick }
             : new DebugSetStats([_character], [stat.Stat], value) { Tick = player.Session.CommandTick });
-        ApplyWhilePaused();
+        DebugWindowParts.ApplyWhilePaused(player.Session);
     }
 
     /// <summary>
@@ -670,7 +670,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
             player.Session.Enqueue(new DebugSetModSkills([_character], [.. ModSkills.All.Select(s => s.Id)], MaxedOut) { Tick = player.Session.CommandTick });
 
         _sliding.Clear();
-        ApplyWhilePaused();
+        DebugWindowParts.ApplyWhilePaused(player.Session);
     }
 
     /// <summary>
@@ -699,16 +699,7 @@ sealed class DebugCharactersWindow(PlayerInterface player)
 
         player.Session.Enqueue(new DebugSetStatValues([_character], stats, skills) { Tick = player.Session.CommandTick });
         _sliding.Clear();
-        ApplyWhilePaused();
-    }
-
-    /// <summary>
-    /// Runs one simulation tick while the game is paused (as it is under this window), so the command just queued takes effect and the window shows it.
-    /// A server's client does not pause the shared game: the server applies the command at its next tick.
-    /// </summary>
-    void ApplyWhilePaused()
-    {
-        if (player.Session is WorldSession local && local.Simulation.IsPaused) local.Step(1);
+        DebugWindowParts.ApplyWhilePaused(player.Session);
     }
 
     /// <summary>

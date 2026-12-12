@@ -268,6 +268,10 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     internal DebugItemsWindow ItemsWindow => field ??= new(this);
     /// <summary>
+    /// The debug menu's Spawn window (docs/game/ui-input.md "Spawn window", Meitou only).
+    /// </summary>
+    internal DebugSpawnWindow SpawnWindow => field ??= new(this);
+    /// <summary>
     /// Meitou's feedback button, always at the top right in both UI modes, and the form it opens.
     /// </summary>
     internal FeedbackPanel FeedbackPanel => field ??= new(this);

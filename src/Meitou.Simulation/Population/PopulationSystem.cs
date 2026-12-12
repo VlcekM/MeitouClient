@@ -332,6 +332,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             if (c is FocusCommand f) NoteFocus(world, f);
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
+            else if (c is DebugSpawnSquad squad) SpawnDebugSquad(world, squad);
             else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;

@@ -69,17 +69,17 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// A <see cref="DebugSpawn"/>: in <see cref="DebugSpawn.Faction"/> when it names one ("player", the player faction's id or name: into the
-    /// player's active squad, or a new blank squad when none exists or it is full, as a player character so it has a portrait and can be selected and
+    /// player's active squad, else a led squad with room, else a new blank squad, as a player character so it has a portrait and can be selected and
     /// ordered; <see cref="DebugSpawn.HostileFaction">hostile</see>: the first faction hostile to the player's, whatever the record lists; else a
     /// faction id or name), else in the faction its record lists (the first hostile one for a record that lists none).
     /// </summary>
     void SpawnDebug(World world, DebugSpawn spawn)
     {
         int variant = ++_debugSpawns;
-        int faction = DebugSpawnFaction(world, spawn);
+        int faction = DebugSpawnFaction(world, spawn.Faction, spawn.Record);
         if (faction >= 0 && faction == _data.PlayerFaction)
         {
-            SpawnPlayerDebug(world, spawn, variant);
+            SpawnPlayerDebug(world, spawn.Record, spawn.At, spawn.Race, variant);
             return;
         }
 
@@ -88,11 +88,12 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The faction index a <see cref="DebugSpawn"/> spawns into, or -1 for <see cref="SandboxFaction"/>'s first hostile faction.
+    /// The faction index a debug spawn of <paramref name="record"/> goes into (<paramref name="faction"/> as <see cref="DebugSpawn.Faction"/> reads,
+    /// else the record's own), or -1 for <see cref="SandboxFaction"/>'s first hostile faction.
     /// </summary>
-    int DebugSpawnFaction(World world, DebugSpawn spawn)
+    int DebugSpawnFaction(World world, string? faction, string record)
     {
-        if (spawn.Faction is { Length: > 0 } name)
+        if (faction is { Length: > 0 } name)
         {
             if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return _data.PlayerFaction;
             if (name.Equals(DebugSpawn.HostileFaction, StringComparison.OrdinalIgnoreCase)) return -1;
@@ -107,17 +108,20 @@ public sealed partial class PopulationSystem
             if (named >= 0) return named;
         }
 
-        return _data.Db.Find(spawn.Record)
+        // A record that lists no known faction gets -1, not the int default 0 (the first faction).
+        return _data.Db.Find(record)
             ?.GetReferences("faction")
             .Select(f => _data.FactionIndex(f.TargetStringId))
-            .FirstOrDefault(i => i >= 0) ?? -1;
+            .Where(i => i >= 0)
+            .Select(i => (int?)i)
+            .FirstOrDefault() ?? -1;
     }
 
     /// <summary>
-    /// A <see cref="DebugSpawn"/> in the player's faction: joins the active led squad (or a new blank squad when none exists or it is full) as a
-    /// player character with its own rolled look.
+    /// A debug spawn of <paramref name="record"/> in the player's faction at <paramref name="at"/> (of the RACE <paramref name="race"/> when given):
+    /// joins the active led squad (else a led squad with room, else a new blank squad) as a player character with its own rolled look.
     /// </summary>
-    void SpawnPlayerDebug(World world, DebugSpawn spawn, int variant)
+    void SpawnPlayerDebug(World world, string record, Vector2 at, string? race, int variant)
     {
         if (_data.PlayerFaction < 0) throw new InvalidOperationException("the game data has no player faction (Nameless)");
 
@@ -128,17 +132,17 @@ public sealed partial class PopulationSystem
             world.Player.Selection.Clear();
         }
 
-        var squad = PlayerSpawnSquad(world, spawn.At);
-        bool animal = _data.Db.Find(spawn.Record) is { Type: FcsRecordType.AnimalCharacter };
-        var look = SandboxLook(world.Seed, spawn.Record, player: true, variant, world.Player.Faction, spawn.Race);
+        var squad = PlayerSpawnSquad(world, at);
+        bool animal = _data.Db.Find(record) is { Type: FcsRecordType.AnimalCharacter };
+        var look = SandboxLook(world.Seed, record, player: true, variant, world.Player.Faction, race);
         var role = squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1;
         var next = world.Characters.PeekNextId();
-        var member = new MemberPlan(spawn.Record, role, next.Slot, default, animal, 1);
+        var member = new MemberPlan(record, role, next.Slot, default, animal, 1);
         var template = _data.Db.Find(squad.TemplateId) is { Type: FcsRecordType.SquadTemplate } t
             ? SquadTemplate.From(t)
             : new SquadTemplate { Id = squad.TemplateId, Name = squad.Name };
         var plan = new SquadPlan(template, [member], [], []);
-        var built = new BuiltSquad(plan, spawn.At, world.Player.Faction, [new BuiltMember(member, look)]);
+        var built = new BuiltSquad(plan, at, world.Player.Faction, [new BuiltMember(member, look)]);
         using var setup = world.BeginCharacterSetup();
         var id = SpawnMember(world, built, squad, built.Members[0], !squad.Leader.IsNone, player: true, idle: true, yaw: 0, site: null);
         squad.Members.Add(id);
@@ -147,28 +151,37 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The led player squad a <see cref="DebugSpawn"/> joins: the active one (else the first led one), or a new blank squad when none exists or it
-    /// already holds <c>max squad size</c> members.
+    /// The led player squad a debug spawn joins: the active one while it has room (fewer than <c>max squad size</c> members), else the first led one
+    /// with room, else a new blank squad. The active squad is only changed when it is not a led player squad.
     /// </summary>
     Squad PlayerSpawnSquad(World world, Vector2 at)
     {
         var current = world.Squads.Find(world.Player.Squad);
-        var active = current is { Independent: false, Dead: false, PlatoonId: < 0 } && current.Faction == world.Player.Faction
+        bool led = current is { Independent: false, Dead: false, PlatoonId: < 0 } && current.Faction == world.Player.Faction;
+        var room = led && HasRoom(current!)
             ? current
-            : SquadManagement.LedSquads(world).FirstOrDefault();
-        if (active is not null && active.Members.Count < _data.Bodies.MaxSquadSize)
-        {
-            if (active != current) world.Player.Squad = active.Id;
-            return active;
-        }
+            : SquadManagement.LedSquads(world).FirstOrDefault(HasRoom);
+        var squad = room ?? NewPlayerSpawnSquad(world, at);
+        if (!led) world.Player.Squad = squad.Id;
 
+        return squad;
+    }
+
+    /// <summary>
+    /// Whether a player squad has room for one more member (<c>max squad size</c>).
+    /// </summary>
+    bool HasRoom(Squad squad) => squad.Members.Count < _data.Bodies.MaxSquadSize;
+
+    /// <summary>
+    /// A new blank player squad at <paramref name="at"/>, named for the player's faction.
+    /// </summary>
+    Squad NewPlayerSpawnSquad(World world, Vector2 at)
+    {
         string faction = _data.PlayerFaction < _data.Factions.Count && _data.FactionRecord(_data.PlayerFaction).Name is { Length: > 0 } name
             ? name
             : "Nameless";
         var spot = new Vector3(at.X, world.Walkability.GroundHeight(at.X, at.Y), at.Y);
-        var created = SquadManagement.NewSquad(world, _data.Db, spot, faction);
-        if (active is null) world.Player.Squad = created.Id;
-        return created;
+        return SquadManagement.NewSquad(world, _data.Db, spot, faction);
     }
 
     /// <summary>
@@ -222,7 +235,13 @@ public sealed partial class PopulationSystem
     /// gives <paramref name="firstVariant"/> + i, the faction as it picks one for an NPC. Before the first tick. Returns the members in order.
     /// </summary>
     public IReadOnlyList<CharacterId> SpawnSandboxSquad(
-        World world, string recordId, Vector2 at, IReadOnlyList<Vector2> offsets, float yaw, int firstVariant, int? faction)
+        World world, string recordId, Vector2 at, IReadOnlyList<Vector2> offsets, float yaw, int firstVariant, int? faction) =>
+        SandboxSquad(world, recordId, at, offsets, yaw, firstVariant, faction).Members;
+
+    /// <summary>
+    /// <see cref="SpawnSandboxSquad"/>'s squad.
+    /// </summary>
+    Squad SandboxSquad(World world, string recordId, Vector2 at, IReadOnlyList<Vector2> offsets, float yaw, int firstVariant, int? faction)
     {
         int chosen = SandboxFaction(false, faction);
         bool animal = _data.Db.Find(recordId) is { Type: Meitou.Data.Fcs.FcsRecordType.AnimalCharacter };
@@ -239,6 +258,83 @@ public sealed partial class PopulationSystem
         var squad = SpawnSquad(world, new BuiltSquad(new SquadPlan(template, members, [], []), at, chosen, [.. built]), null, 100, idle: true,
             yaw: yaw);
         setup.Complete();
-        return squad.Members;
+        return squad;
+    }
+
+    /// <summary>
+    /// The room between the squads of one <see cref="DebugSpawnSquad"/> of a squad template, in metres (engine choice).
+    /// </summary>
+    const float DebugSquadSpacing = 30;
+
+    /// <summary>
+    /// A <see cref="DebugSpawnSquad"/>: <see cref="DebugSpawnSquad.Count"/> (cut to 1 to <see cref="DebugSpawnSquad.MaxCount"/>) squads of a squad
+    /// template, or one squad of that many characters; nothing for a record of another type.
+    /// </summary>
+    void SpawnDebugSquad(World world, DebugSpawnSquad spawn)
+    {
+        var record = _data.Db.Find(spawn.Record);
+        int count = Math.Clamp(spawn.Count, 1, DebugSpawnSquad.MaxCount);
+        int faction = DebugSpawnFaction(world, spawn.Faction, spawn.Record);
+        if (SquadFactory.IsTemplate(record)) SpawnDebugTemplates(world, spawn, SquadTemplate.From(record!), faction, count);
+        else if (record is { Type: FcsRecordType.Character or FcsRecordType.AnimalCharacter }) SpawnDebugGroup(world, spawn, faction, count);
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> squads of <paramref name="template"/> in <paramref name="faction"/> (-1: <see cref="SandboxFaction"/>'s first hostile
+    /// one), each planned as the population plans it (a template gated by a world state that does not hold plans nobody) on a grid round the spot;
+    /// in the player's faction their members join the player's squads one by one.
+    /// </summary>
+    void SpawnDebugTemplates(World world, DebugSpawnSquad spawn, SquadTemplate template, int faction, int count)
+    {
+        for (int k = 0; k < count; k++)
+        {
+            var at = spawn.At + SquadFactory.Offset(k, DebugSquadSpacing);
+            ulong key = Rng.Mix(SeedSalts.DebugSquad ^ (ulong)++_debugSpawns);
+            if (faction >= 0 && faction == _data.PlayerFaction) SpawnDebugTemplateForPlayer(world, template, key, at);
+            else SpawnDebugTemplate(world, template, faction >= 0 ? faction : SandboxFaction(false, null), key, at, spawn.Aggro);
+        }
+    }
+
+    /// <summary>
+    /// One NPC squad of <paramref name="template"/> at <paramref name="at"/> in <paramref name="faction"/>, which wins over the template's own, run by
+    /// its template's AI.
+    /// </summary>
+    void SpawnDebugTemplate(World world, SquadTemplate template, int faction, ulong key, Vector2 at, bool aggro)
+    {
+        if (BuildOne(template, faction, _data.FactionRecord(faction), key, world.Seed, at) is not { } built) return;
+
+        using var setup = world.BeginCharacterSetup();
+        var squad = SpawnSquad(world, built with { Faction = faction }, null, 100);
+        squad.DebugAggro = aggro;
+        setup.Complete();
+    }
+
+    /// <summary>
+    /// The members <paramref name="template"/> plans, each made a player character at its planned spot (<see cref="SpawnPlayerDebug"/>).
+    /// </summary>
+    void SpawnDebugTemplateForPlayer(World world, SquadTemplate template, ulong key, Vector2 at)
+    {
+        var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, States);
+        foreach (var member in plan.Members) SpawnPlayerDebug(world, member.RecordId, at + member.Offset, null, ++_debugSpawns);
+    }
+
+    /// <summary>
+    /// One squad of <paramref name="count"/> characters of the spawn's record standing idle in <paramref name="faction"/> (-1: the first hostile one),
+    /// each with a look of its own; in the player's faction each joins the player's squads.
+    /// </summary>
+    void SpawnDebugGroup(World world, DebugSpawnSquad spawn, int faction, int count)
+    {
+        var offsets = Enumerable.Range(0, count)
+            .Select(i => SquadFactory.Offset(i))
+            .ToArray();
+        if (faction >= 0 && faction == _data.PlayerFaction)
+        {
+            foreach (var offset in offsets) SpawnPlayerDebug(world, spawn.Record, spawn.At + offset, null, ++_debugSpawns);
+            return;
+        }
+
+        var squad = SandboxSquad(world, spawn.Record, spawn.At, offsets, 0, _debugSpawns + 1, faction >= 0 ? faction : null);
+        _debugSpawns += count;
+        squad.DebugAggro = spawn.Aggro;
     }
 }

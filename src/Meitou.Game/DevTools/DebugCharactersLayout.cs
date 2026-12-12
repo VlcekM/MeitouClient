@@ -109,11 +109,6 @@ static class DebugCharactersLayout
     const int StatColumns = 2;
 
     /// <summary>
-    /// The light ink of text on the window's dark surface (the original's name boxes use it).
-    /// </summary>
-    const string LightInk = "0.894737 0.860072 0.811019";
-
-    /// <summary>
     /// The titles of the stat sections: the stats window's panels.
     /// </summary>
     static readonly string[] SectionTitles = ["Attributes", "Weapons", "Combat", "Thievery", "Sciences"];
@@ -167,7 +162,7 @@ static class DebugCharactersLayout
                 {ScrollView(CharacterView, "0.012 0.015 0.22 0.87", characters)}
                 {ScrollView(StatView, "0.25 0.015 0.738 0.87", stats)}
                 <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.25 0.4 0.738 0.1" name="{PickText}">
-                  <Property key="TextAlign" value="Center"/><Property key="TextColour" value="{LightInk}"/>
+                  <Property key="TextAlign" value="Center"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
                 </Widget>
                 {Button(AppearanceButton, "0.25 0.905 0.18 0.08")}
                 {Button(MaxAttributesButton, "0.46 0.905 0.14 0.08")}
@@ -216,7 +211,7 @@ static class DebugCharactersLayout
         <Widget type="Widget" skin="Kenshi_GenericTextBoxFlatSkin" position_real="0 0 1 0.1" name="{name}">
           <Property key="NeedMouse" value="false"/>
           <Widget type="TextBox" skin="Kenshi_TextboxStandardText_Large" position_real="{indent} 0 0.9 1" name="{HeadingText(name)}">
-            <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{LightInk}"/>
+            <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
           </Widget>
         </Widget>
         """;
@@ -231,10 +226,10 @@ static class DebugCharactersLayout
             <Property key="NeedMouse" value="false"/>
           </Widget>
           <Widget type="TextBox" skin="Kenshi_TextboxStandardText_Large" position_real="0.015 0 0.45 1" name="{HeadingText(SectionHeadName + section)}">
-            <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{LightInk}"/>
+            <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
           </Widget>
           <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.55 0 0.28 1" name="{SectionSetLabelName}{section}">
-            <Property key="TextAlign" value="Right VCenter"/><Property key="TextColour" value="{LightInk}"/>
+            <Property key="TextAlign" value="Right VCenter"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
           </Widget>
           <Widget type="EditBox" skin="Kenshi_EditBox" position_real="0.85 0.12 0.12 0.76" name="{SectionSetValueName}{section}">
             <Property key="MaxTextLength" value="4"/><Property key="TextAlign" value="Center"/>
@@ -330,7 +325,7 @@ static class DebugCharactersLayout
         return $"""
             <Widget type="Widget" skin="PanelEmpty" position_real="0 0 1 0.1" name="{StatRowName}{i}">
               <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.04 0.08 0.27 0.84" name="{StatLabelName}{i}">
-                <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{LightInk}"/>
+                <Property key="TextAlign" value="Left VCenter"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
               </Widget>
               <Widget type="ScrollBar" skin="Kenshi_ScrollBar" position_real="0.32 0 0.4 1" name="{StatBarName}{i}">
                 <Property key="Range" value="{SliderMax + 1}"/><Property key="MoveToClick" value="true"/><Property key="WheelPage" value="0"/>
