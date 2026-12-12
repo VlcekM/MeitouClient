@@ -122,7 +122,7 @@ public sealed class PhysicsFile
     }
 
     /// <summary>
-    /// Reads one actor of a version <paramref name="v"/> file with its shapes; its points and lights are skipped, and the angular damping is scaled
+    /// Reads one actor of a version <paramref name="v"/> file with its shapes and points; its lights are skipped, and the angular damping is scaled
     /// by 10.
     /// </summary>
     static PhysicsBodyActor ReadActor(ref Reader r, float v)
@@ -160,7 +160,7 @@ public sealed class PhysicsFile
         var actor = new PhysicsBodyActor(name, position, isStatic, mass, density, linearDamping, angularDamping,
             useCentreOfMass ? centreOfMass : null, noGravity, bone is { Length: > 0 } ? bone : null);
         for (int i = 0; i < shapes; i++) actor.Shapes.Add(ReadShape(ref r, v));
-        for (int i = 0; i < points; i++) ReadPoint(ref r);
+        for (int i = 0; i < points; i++) actor.Points.Add(ReadPoint(ref r));
         r.Skip(lights, 0x7c);
         return actor;
     }
@@ -197,13 +197,16 @@ public sealed class PhysicsFile
     }
 
     /// <summary>
-    /// Skips a point record (its fixed part, a name and a vector); nothing of it is kept.
+    /// Reads a point record: its rotation and position in model space, the mesh drawn there and its scale.
     /// </summary>
-    static void ReadPoint(ref Reader r)
+    static PhysicsAttachmentPoint ReadPoint(ref Reader r)
     {
-        r.Skip(1, 48 + 4 + 32);
-        r.String();
-        r.Vector();
+        var rotation = PhysicsAttachmentFile.FromColumns(r.Vector(), r.Vector(), r.Vector());
+        var position = r.Vector();
+        r.Skip(1, 4 + 32);
+        string mesh = r.String();
+        var scale = r.Vector();
+        return new PhysicsAttachmentPoint(position, rotation, mesh, scale);
     }
 
     /// <summary>
@@ -301,6 +304,11 @@ public sealed record PhysicsBodyActor(string Name, Vector3 Position, bool Static
     /// The actor's collision shapes in file order.
     /// </summary>
     public List<PhysicsShape> Shapes { get; } = [];
+
+    /// <summary>
+    /// The actor's points in file order: each a mesh drawn with the body (a carried lantern's lamp and pole), in model space.
+    /// </summary>
+    public List<PhysicsAttachmentPoint> Points { get; } = [];
 }
 
 /// <summary>

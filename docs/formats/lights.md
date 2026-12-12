@@ -123,8 +123,17 @@ mapping stays gated on tangents. In Hub and Stack at noon no lamp building has a
   (`vfunc_2`) a light's node takes a physics body's position and orientation.
 - **Files.** The .phs bodies are in the character's binding-pose model space (a human pelvis is at y 10.4): the belt
   lantern hangs from a spherical joint at the hip, the pack beast's at the top of a pole (y 31).
-- **Meitou** (engine choice): the light sits at the body hanging from the last spherical joint (not `root`), held rigidly
-  relative to the bone; no swing. The lantern meshes (in the .phs points) are not drawn; an animal's lantern comes from the bag it wears.
+- **Meitou** (engine choice): the bodies are held at their rest under gravity with the bone in its binding pose, rigidly
+  relative to the bone; no swing (`PhysicsRestPose`). From the `root` body outwards, a hinge turns its far side the way gravity
+  pulls until the bodies balance or its limit stops it, and a ball joint lets its far side hang plumb. The files pose them
+  elsewhere: the Garru Backpack's pole rests at its hinge's -25 degree limit, so the lamp hangs beside the hump over the saddle,
+  and the belt lantern, posed about 57 degrees forward of straight down, hangs plumb at the front of the left hip (**Observed**:
+  both match the original 1.0.68 seen from the front and the side, with the limits read as actor 0's turn relative to actor 1).
+  The light sits at the body hanging from the last spherical joint (not `root`), at its rest. The lantern's meshes are the .phs
+  actors' points (mesh, scale, placement in the binding pose: the Garru Backpack's `lantern_pole.mesh` and
+  `lantern_eletrical.mesh`, the belt lantern's `lantern_eletrical.mesh` at scale 0.505), drawn held by the attachment's `bone
+  name` with their body's rest, in the attachment's `material` (both lanterns: `Item_Atlas_ottos`, the props atlas; the meshes'
+  own material `StaticObject` has a black texture); an animal's lantern comes from the bag it wears.
 
 ## Effects on buildings
 

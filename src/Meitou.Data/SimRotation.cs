@@ -17,6 +17,22 @@ public static class SimRotation
     }
 
     /// <summary>
+    /// The one shortest rotation taking direction <paramref name="from"/> onto <paramref name="to"/> (Ogre's getRotationTo; opposite directions turn
+    /// half way round X); never hand-write the cross-product quaternion.
+    /// </summary>
+    public static Quaternion RotationTo(Vector3 from, Vector3 to)
+    {
+        from = Vector3.Normalize(from);
+        to = Vector3.Normalize(to);
+        float d = Vector3.Dot(from, to);
+        if (d >= 1 - 1e-6f) return Quaternion.Identity;
+        if (d < 1e-6f - 1) return AroundAxis(Vector3.UnitX, MathF.PI);
+        float s = MathF.Sqrt((1 + d) * 2);
+        var axis = Vector3.Cross(from, to) / s;
+        return Quaternion.Normalize(new Quaternion(axis, s * 0.5f));
+    }
+
+    /// <summary>
     /// A row-vector rotation matrix about the Y axis.
     /// </summary>
     public static Matrix4x4 AroundY(float radians)

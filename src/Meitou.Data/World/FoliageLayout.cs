@@ -354,7 +354,7 @@ public static class FoliageLayout
         {
             var up = Vector3.Transform(Vector3.UnitY, q);
             var n = ground.Normal(position.X, position.Z);
-            return RotationTo(up, n) * q;
+            return SimRotation.RotationTo(up, n) * q;
         }
         if (mesh.KeepUpright) return q;
         float noise = (float)FoliageNoise.Value((int)position.X, (int)position.Z);
@@ -362,21 +362,6 @@ public static class FoliageLayout
         int r1 = rand.Next(), r2 = rand.Next(), r3 = rand.Next();
         var axis = Vector3.Normalize(new Vector3(r3, r2, r1) + new Vector3(1e-9f));
         return SimRotation.AroundAxis(axis, noise * 360 * MathF.PI / 180);
-    }
-
-    /// <summary>
-    /// The shortest rotation taking direction <paramref name="from"/> onto <paramref name="to"/> (Ogre's getRotationTo).
-    /// </summary>
-    static Quaternion RotationTo(Vector3 from, Vector3 to)
-    {
-        from = Vector3.Normalize(from);
-        to = Vector3.Normalize(to);
-        float d = Vector3.Dot(from, to);
-        if (d >= 1 - 1e-6f) return Quaternion.Identity;
-        if (d < 1e-6f - 1) return SimRotation.AroundAxis(Vector3.UnitX, MathF.PI);
-        float s = MathF.Sqrt((1 + d) * 2);
-        var axis = Vector3.Cross(from, to) / s;
-        return Quaternion.Normalize(new Quaternion(axis, s * 0.5f));
     }
 
     /// <summary>

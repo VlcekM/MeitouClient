@@ -138,7 +138,8 @@ public sealed record CharacterPart
     public int ShownShots { get; init; }
 
     /// <summary>
-    /// The material the item was made with, if chosen (MATERIAL_SPECS_CLOTHING of clothing, MATERIAL_SPECS_WEAPON model of a weapon).
+    /// The material the item was made with, if chosen (MATERIAL_SPECS_CLOTHING of clothing, MATERIAL_SPECS_WEAPON model of a weapon); a lantern
+    /// mesh's, its physics attachment's (<see cref="CarriedLights.Meshes"/>).
     /// </summary>
     public GameRecord? Material { get; init; }
 
@@ -157,6 +158,12 @@ public sealed record CharacterPart
     /// leg's), 2 its x &lt; 0 half; 0 none.
     /// </summary>
     public int HideSide { get; init; }
+
+    /// <summary>
+    /// For <see cref="AttachMode.Bone"/> without a <see cref="Point"/>: the bone the part is held by, and its placement in the character's binding
+    /// pose (model space), kept relative to that bone (a carried lantern's meshes, <see cref="CarriedLights.Meshes"/>); null: none.
+    /// </summary>
+    public (string Bone, Matrix4x4 Pose)? BindPose { get; init; }
 }
 
 /// <summary>
@@ -913,7 +920,7 @@ public sealed class CharacterAppearance
     }
 
     /// <summary>
-    /// The lights the worn items and carried items bring, rolled with the build's seed.
+    /// The lanterns the worn items and carried items bring: their lights, rolled with the build's seed, and their meshes.
     /// </summary>
     static void AddCarriedLights(
         GameDatabase db, string installRoot, CharacterAppearance result, List<GameRecord> worn, List<GameRecord> items, Loadout? loadout,
@@ -922,7 +929,16 @@ public sealed class CharacterAppearance
         var lightRoll = new Random(loadout?.Seed ?? options.Seed ?? 0);
         foreach (var item in worn.Concat(items.Where(i => i.Type is FcsRecordType.Attachment or FcsRecordType.Container))
             .Concat(loadout?.Carried.Select(c => c.Record) ?? []))
-            if (CarriedLights.From(db, installRoot, item, female, lightRoll) is { } carried) result.Lights.Add(carried);
+            result.AddLantern(db, installRoot, item, female, lightRoll);
+    }
+
+    /// <summary>
+    /// The lantern <paramref name="item"/> carries, if any: its light and its meshes (<see cref="CarriedLights"/>).
+    /// </summary>
+    void AddLantern(GameDatabase db, string installRoot, GameRecord item, bool female, Random lightRoll)
+    {
+        if (CarriedLights.From(db, installRoot, item, female, lightRoll) is { } carried) Lights.Add(carried);
+        Parts.AddRange(CarriedLights.Meshes(db, installRoot, item, female));
     }
 
     /// <summary>
@@ -990,7 +1006,7 @@ public sealed class CharacterAppearance
 
         // The bag's mesh (Garru Backpack: pack_beast_luggage.mesh) is skinned to the animal's bones; its physics attachment holds the lantern.
         result.AddWorn(backpack, false, []);
-        if (CarriedLights.From(db, installRoot, backpack, false, new Random(0)) is { } carried) result.Lights.Add(carried);
+        result.AddLantern(db, installRoot, backpack, false, new Random(0));
         return result;
     }
 
