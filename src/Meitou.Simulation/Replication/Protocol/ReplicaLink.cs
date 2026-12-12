@@ -185,6 +185,16 @@ public sealed class ReplicaLink : IDisposable
     public event Action<AdminAnswer>? AdminAnswered;
 
     /// <summary>
+    /// Raised on the pumping thread for each chat line the server delivered (docs/replication.md "Chat").
+    /// </summary>
+    public event Action<ChatLine>? ChatReceived;
+
+    /// <summary>
+    /// Raised on the pumping thread when the server refused a chat message of this connection.
+    /// </summary>
+    public event Action<ChatRefusal>? ChatRefused;
+
+    /// <summary>
     /// The server's reason, when it refused the hello.
     /// </summary>
     public string? RejectReason { get; private set; }
@@ -316,6 +326,12 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.AdminGrant:
                     AdminGranted((AdminAnswer)_reader.ReadByte());
+                    return false;
+                case ServerMessage.Chat:
+                    ChatReceived?.Invoke(HubProtocol.ReadChatLine(_reader));
+                    return false;
+                case ServerMessage.ChatRefused:
+                    ChatRefused?.Invoke((ChatRefusal)_reader.ReadByte());
                     return false;
                 default:
                     return false;
@@ -466,6 +482,20 @@ public sealed class ReplicaLink : IDisposable
         {
             _writer.Reset();
             HubProtocol.WriteHostRequest(_writer, kind, text);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/>: the server finds who says it and who hears it (<see cref="ChatReceived"/>, or
+    /// <see cref="ChatRefused"/>).
+    /// </summary>
+    public bool SendChat(ChatChannel channel, string text)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteChat(_writer, channel, text);
             return _connection.TrySend(_writer.Written);
         }
     }

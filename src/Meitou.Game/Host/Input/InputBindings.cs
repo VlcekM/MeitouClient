@@ -339,6 +339,10 @@ public enum InputAction
     /// Meitou's own: opens or closes interactive HUD Edit Mode (unbound by default).
     /// </summary>
     EditHud,
+    /// <summary>
+    /// Meitou's own: starts typing a chat message on a server (default Enter; docs/replication.md "Chat").
+    /// </summary>
+    OpenChat,
 }
 
 /// <summary>
@@ -765,6 +769,7 @@ public sealed class InputBindings
         Set(InputAction.ToggleStats, Key.F11);
         Set(InputAction.CycleProfiler, Key.F12);
         Set(InputAction.Quit, Key.Escape);
+        Set(InputAction.OpenChat, Key.Enter);   // only on a server, with no modal window or focused text box, after a window's own Enter
     }
 
     /// <summary>

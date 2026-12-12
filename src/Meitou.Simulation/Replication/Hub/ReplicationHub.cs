@@ -56,6 +56,11 @@ public sealed class ReplicationHub : IDisposable
     readonly HubModeration _moderation;
 
     /// <summary>
+    /// The text chat.
+    /// </summary>
+    readonly HubChat _chat;
+
+    /// <summary>
     /// How clients get seats.
     /// </summary>
     readonly SeatJoiner _joiner;
@@ -88,7 +93,8 @@ public sealed class ReplicationHub : IDisposable
         _moderation = new HubModeration(_settings, _replies);
         _host = new HubHost(_settings, _replies, allowlist, _moderation);
         var admins = new HubAdmins(_settings, _replies);
-        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation);
+        _chat = new HubChat(_settings, _moderation);
+        _inbound = new HubInbound(_settings, Stats, new CommandWire(mods), _replies, _host, admins, allowlist, _moderation, _chat);
         _joiner = new SeatJoiner(_settings, _replies);
         _sender = new HubSender(Stats, new FanOut(_settings, Stats), _settings);
     }
@@ -138,6 +144,7 @@ public sealed class ReplicationHub : IDisposable
 
         _clients.Clear();
         _replies.Dispose();
+        _chat.Dispose();
     }
 
     #endregion

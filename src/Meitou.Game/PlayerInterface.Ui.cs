@@ -1341,6 +1341,7 @@ sealed partial class PlayerInterface
     {
         if (hud) TutorialWindow.AddTutorialHighlight(controls);
         if (!NativeMeitouHud) MessageRoller.AddNotice(controls);
+        if (!NativeMeitouHud) ChatPanel.Add(controls);
         InventoryWindows.AddInventoryDrag(controls);
         ItemsWindow.AddDrag(controls);
         OrdersPanel.AddJobDrag(controls);
@@ -2011,12 +2012,14 @@ sealed partial class PlayerInterface
     internal void UpdateMenuPause() => Session.MenuPauseRequested = SettingsOpen || FaithfulScreens.HasModal;
 
     /// <summary>
-    /// A key to the interface: the camera grid, Esc, an edit box, the open screens, then the window hotkeys; false when it did not take it.
+    /// A key to the interface: the chat while typing (every key), the camera grid, Esc, an edit box, the open screens, the chat's open key, then the
+    /// window hotkeys; false when it did not take it.
     /// </summary>
     public bool UiKey(Key key, bool ctrl = false, bool shift = false)
     {
         UiInput++;
         if (!UiVisible) return false;
+        if (Chat.KeyDown(key, ctrl, shift)) return true;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.KeyDown(key, ctrl, shift))
             return true;
@@ -2039,6 +2042,7 @@ sealed partial class PlayerInterface
         if (WorldMap.ModMapKey(key, ctrl, shift)) return true;
         if (GameHotkeys.Bound(InputAction.RotateItem, key) && InventoryWindows.RotateAt(Mouse)) return true;
         if (ScreenKey(key, shift) is { } screenTook) return screenTook;
+        if (Chat.Open(key)) return true;
         return WindowHotkey(key);
     }
 
@@ -2218,12 +2222,13 @@ sealed partial class PlayerInterface
     }
 
     /// <summary>
-    /// A typed character to the screens' edit box.
+    /// A typed character to the chat's message while typing, else the screens' edit box.
     /// </summary>
     public void UiText(char value)
     {
         UiInput++;
         if (!UiVisible) return;
+        if (Chat.Text(value)) return;
         if (NativeMeitouHud && (!ModalOpen || NativeFrontendDialogActive || (CharacterEditor.EditorOpen && HudComposer!.CapturesKeyboard))
             && HudComposer!.TextInput(value))
             return;
@@ -2272,9 +2277,9 @@ sealed partial class PlayerInterface
     public Action<string>? ClipboardWrite { get; set; }
 
     /// <summary>
-    /// An edit box has the keyboard: Ctrl+C and Ctrl+V are its, not the free camera's.
+    /// An edit box or the chat has the keyboard: the game's shortcuts wait, and Ctrl+C and Ctrl+V are its, not the free camera's.
     /// </summary>
-    public bool UiEditing => UiVisible && (FaithfulScreens.HasKeyboardFocus || (NativeMeitouHud && HudComposer!.CapturesKeyboard));
+    public bool UiEditing => UiVisible && (FaithfulScreens.HasKeyboardFocus || Chat.Typing || (NativeMeitouHud && HudComposer!.CapturesKeyboard));
 
     /// <summary>
     /// The edit command of a key (MyGUI's key table for Windows and Linux; Meitou uses Ctrl on every system): Ctrl+C / X / V / A / Z / Y, Ctrl+Insert

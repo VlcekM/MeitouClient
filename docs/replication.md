@@ -1300,7 +1300,8 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
 - **Ban** (text: identity, minutes with 0 for good, reason; a line break between): written to the moderation file first (a write that fails is `NoModerationFile` and
   closes nothing), then every connection of the identity is closed with the refusal a banned join gets: "banned by <name> until <yyyy-MM-dd HH:mm> UTC: <reason>"
   ("for good" in place of the date, "no reason given" for none). A ban of an identity replaces its earlier one; one that ended is dropped at the next write.
-- **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`.
+- **Mute**: kept by identity in the moderation file, shown in the players list and asked with `ReplicationHub.IsMuted`; a muted player's chat messages are
+  refused ([Chat](#chat)).
 - **Moderation file** (`ModerationFile`, `HubSettings.ModerationFile`): `<data folder>/multiplayer/moderation.json` of the server's game, apart from the saves, so
   a rename, a reconnect, a restart and a load keep it. JSON: `bans[]` (`playerId`, `name`, `reason`, `by` (the actor's identity, `server` for the operator),
   `byName`, `at`, `until`, UTC, null for good) and `mutes[]` (`playerId`, `name`, `by`, `byName`, `at`). Written through a new file moved over it; read again when it
@@ -1320,6 +1321,49 @@ with Kick, Mute and Ban for the player and none for the host, no Allow or Give; 
 ada until <time> UTC: no reason given" and was refused again as carol; the operator's `server-ban` of the host was `Protected` and of `nonsense` `BadText`; a 1-minute ban
 refused the player with its reason and let them in after it ended; the host's Mute marked the player muted in both looks; the host's Ban for good (Meitou UI) listed the
 ban; after the host loaded an earlier autosave, a restart of the server and a rejoin the player was refused, and `server-unban` let them in. Steam is untested.
+
+## Chat
+
+**Engine** (not in the original). Code: `Replication/Hub/HubChat.cs`, `Replication/Protocol/HubProtocol.cs` (`ChatChannel`, `ChatRefusal`, `ChatLine`),
+`ReplicaLink.SendChat`, `src/Meitou.Game/Multiplayer/ChatBox.cs`, `ChatLog.cs`, `FaithfulChatPanel.cs`, `MeitouChatPanel.cs`.
+
+- **Wire.** `ClientMessage.Chat` (11): a `ChatChannel` byte (0 Global, 1 Local, 2 Faction) and the text. The hub sends `ServerMessage.Chat` (7: channel,
+  sender's name, sender's tag, text) to the audience, or `ServerMessage.ChatRefused` (8: a `ChatRefusal`, 1 muted, 2 no speaker, 3 too fast, 4 bad text) to
+  the sender alone. Read and answered in the hub's message pump, apart from the frames and the world events and not a command (no `CommandTable` key), so it
+  works while the world is paused.
+- **Sender.** Taken from the connection, never the message: the seat's name (`PlayerSeat.Name`) and the identity (mute, rate). The identity never goes on the
+  wire: the line's tag is the first 8 bytes of an HMAC-SHA256 of it under a key the hub draws at start, in hex, so a player keeps one tag for the server's run
+  through renames and reconnects.
+- **Checks**, in order: an unknown channel, more than `HubProtocol.MaxChatChars` (300) UTF-16 characters, or nothing left once control characters are made
+  spaces and the ends trimmed (`HubModeration.OneLine`) is `BadText`; a muted identity (`HubModeration.IsMuted`) `Muted`; Local without a speaker `NoSpeaker`;
+  the rate `TooFast`: per identity `HubSettings.ChatBurst` (5) messages at once, one back each `ChatRefill` (2 s), kept by identity so a reconnect does not
+  refill it. A refused message spends no rate.
+- **Audience**: the seated clients (`ClientPhase.Active`), the sender among them on every channel. Global: all. Faction: those whose seat plays the sender's
+  faction (`PlayerFaction.Index`, at send time). Local: the speaker is the first character of the sender's `PlayerSeat.Selection` that lives
+  (`CharacterTable.IsAlive` and not `MedicalState.Dead`) and is of the seat's faction; each client whose seat's faction has a living player character within `HubSettings.ChatLocalRadius`
+  (1000 world units, X/Z distance, from the last publish) of the speaker gets the line once. The camera (`ViewPosition`) never counts; a client out of range
+  gets no payload. In `SharedCoop` every seat plays the player faction and the speaker is one of its characters, so Local reaches every seated player and
+  differs from Global only in needing a speaker; it separates players in `FreeClans`.
+- **Kept**: nothing on the server; a player sees what was said while seated. The server's log prints each delivered message with its channel, sender and
+  audience size.
+- **Typing** (`ChatBox`, `PlayerInterface.Chat`): shown while the game plays on a server (`HostMenu.Connection`) with the interface up, not on the title;
+  in the Meitou UI only while the HUD's docks are (`HudComposer.DocksHidden`: not in build mode, a conversation or the character editor). `OpenChat` (Meitou's
+  own input action, default Enter, rebindable) starts typing while shown and seated, with no modal window open and no text box focused, after the windows'
+  own keys (`PlayerInterface.UiKey`: a window's focused or default button still takes Enter); the open key's own character is dropped. While typing every key is the chat's and `UiEditing` is true, so the game's shortcuts, camera keys and mods' chords wait: Enter
+  sends (empty: just closes), Esc cancels, Tab / Shift+Tab cycles Global, Local, Faction (kept between messages), Page Up / Page Down scroll back, Left,
+  Right, Home, End, Backspace and Delete edit (a surrogate pair is one character), Ctrl+V pastes on one line. Typing ends when a modal window opens or the link
+  goes. Any Unicode text, at most 300 characters.
+- **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
+  ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
+- **Ignores** (this player's own, never sent): `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
+  lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
+- **Drawing**: at the left of the screen, the newest 8 lines, each full for 12 s, then fading over 3 s; while typing the panel is solid and shows the
+  scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
+  `Kenshi_TextboxStandardText`) added to the frame's controls, never taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
+  the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is; the same code on Metal.
+
+Only built (Release, and the `MeitouMetal` build): nothing above has run against a live server, in either UI style or on Metal; the control channel has no chat
+command.
 
 ## Host and join
 

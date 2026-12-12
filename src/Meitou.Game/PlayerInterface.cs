@@ -290,6 +290,16 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The players window, for the host and the admins of a server.
     /// </summary>
     internal Multiplayer.PlayersWindow Players => field ??= new(this);
+
+    /// <summary>
+    /// The text chat on a server (docs/replication.md "Chat").
+    /// </summary>
+    internal Multiplayer.ChatBox Chat => field ??= new(this);
+
+    /// <summary>
+    /// The chat's panel in the Faithful UI.
+    /// </summary>
+    internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
     /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>
@@ -716,7 +726,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
 
     /// <summary>
     /// The interface's frame before anything is drawn: its size, then what it follows each frame (sounds, the stat hover, the biome banner, the
-    /// notices, prospecting, the tutorials and the stealth arrows). A <c>--no-gpu</c> run calls it alone, then arranges the controls.
+    /// notices, the chat, prospecting, the tutorials and the stealth arrows). A <c>--no-gpu</c> run calls it alone, then arranges the controls.
     /// </summary>
     public void PollFrame(int width, int height)
     {
@@ -726,6 +736,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         Height = height;
         BiomeBanner.PollBiome();
         MessageRoller.PollNotice();
+        Chat.Poll();
         Prospecting.PollProspect();
         TutorialWindow.PollTutorials();
         StealthView.UpdateStealthArrows();

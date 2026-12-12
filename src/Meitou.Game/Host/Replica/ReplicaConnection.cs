@@ -44,6 +44,13 @@ public sealed record HostReply(HostRequestKind Kind, HostResult Result, int Seri
 public sealed record AdminReply(AdminAnswer Answer, int Serial);
 
 /// <summary>
+/// What the server said of the chat: a line it delivered, or the refusal of a message of this connection.
+/// </summary>
+/// <param name="Line">The line (null for a refusal).</param>
+/// <param name="Refusal">Why a message was refused (meaningful when <paramref name="Line"/> is null).</param>
+public readonly record struct ChatArrival(ChatLine? Line, ChatRefusal Refusal);
+
+/// <summary>
 /// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
 /// seat's replica (<see cref="ReplicaAssembler"/>) and decodes its events, and the sends the game's thread makes. The game's thread reads
 /// <see cref="Latest"/> once a frame.
@@ -141,6 +148,8 @@ public sealed class ReplicaConnection : IDisposable
         _link.ReplyReceived += OnReply;
         _link.HostAnswered += OnHostAnswered;
         _link.AdminAnswered += OnAdminAnswered;
+        _link.ChatReceived += line => _chat.Enqueue(new ChatArrival(line, default));
+        _link.ChatRefused += refusal => _chat.Enqueue(new ChatArrival(null, refusal));
         Remote = remote;
         _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -453,6 +462,25 @@ public sealed class ReplicaConnection : IDisposable
     /// An admin login was answered (receive thread).
     /// </summary>
     void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = new(answer, Interlocked.Increment(ref _adminAnswers));
+
+    #endregion
+
+    #region Chat
+
+    /// <summary>
+    /// The chat's arrivals, queued by the receive thread for the game's (docs/replication.md "Chat").
+    /// </summary>
+    readonly System.Collections.Concurrent.ConcurrentQueue<ChatArrival> _chat = new();
+
+    /// <summary>
+    /// Sends a chat message on <paramref name="channel"/>; the server's line or refusal comes back through <see cref="TryTakeChat"/>.
+    /// </summary>
+    public bool SendChat(ChatChannel channel, string text) => _link.SendChat(channel, text);
+
+    /// <summary>
+    /// Takes the oldest chat arrival not taken yet (game's thread); false when there is none.
+    /// </summary>
+    public bool TryTakeChat(out ChatArrival arrival) => _chat.TryDequeue(out arrival);
 
     #endregion
 }
