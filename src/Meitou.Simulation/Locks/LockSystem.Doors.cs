@@ -273,15 +273,13 @@ public sealed partial class LockSystem
     /// <summary>
     /// Lock or Unlock on the player's own empty cage given to a character carrying someone puts the carried one in, as Put in (108) does, and the
     /// entry leaves the cage locked whichever was chosen (<b>Observed</b>, 1.0.68: a goat and a carried person, both caged and the cage locked
-    /// after Unlock too). So a carried animal, which the menu offers no Put in for, goes in by these rows (#2365). False when it is not that case.
+    /// after Unlock too). So a carried animal, which the menu offers no Put in for, goes in by these rows (#2365). False when it is not that case,
+    /// or when the cage could not take the body (reserved, or another carrier's goal): then the lock work goes ahead.
     /// </summary>
     bool CagesCarried(World world, int slot, Fixture door, DoorLockOrder order)
     {
-        if (door.Kind != FixtureKind.Cage || world.Characters.Cold(slot)!.Carrying.IsNone || !FixtureRegistry.IsFree(world.Characters, door))
-            return false;
-
-        var point = OrderEntry.AtBuilding(world, order, door.Position);
-        return Arrests(world)?.GiveCaging(world, slot, door.Id, point, order.Queued) == true;
+        if (door.Kind != FixtureKind.Cage || Arrests(world) is not { } arrests || !arrests.CageOpenTo(world, door.Id, slot)) return false;
+        return arrests.GiveCaging(world, slot, order, door.Id);
     }
 
     /// <summary>

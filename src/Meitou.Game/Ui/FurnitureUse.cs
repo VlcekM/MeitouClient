@@ -240,7 +240,8 @@ sealed class FurnitureUse(PlayerInterface player)
     void OwnCageVerbs(List<(string, Action)> verbs, CageSpot cage, bool occupied, bool clicked)
     {
         bool locking = !cage.Locked;
-        verbs.Add((locking ? "Lock" : "Unlock", () => player.Say(new DoorLockOrder([], cage.Id, locking) { Tick = player.Session.World.Tick })));
+        verbs.Add((locking ? "Lock" : "Unlock",
+            () => player.Say(new DoorLockOrder([], cage.Id, locking) { Tick = player.Session.World.Tick, Clicked = clicked })));
 
         if (occupied)
         {
