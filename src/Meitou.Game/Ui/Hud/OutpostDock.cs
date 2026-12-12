@@ -31,6 +31,12 @@ internal sealed class OutpostDock
     /// </summary>
     public UiRect LastBounds { get; private set; }
 
+    /// <summary>
+    /// The town the meters show (<see cref="KitMotion.ShownSubject{T}"/>): its number and place, as owned-property towns share number 0, and the
+    /// world, as a load can give the same number again.
+    /// </summary>
+    KitMotion.ShownSubject<(int Number, System.Numerics.Vector3 Position, int World)> _shownTown;
+
     #endregion
 
     #region Entry Point
@@ -40,11 +46,16 @@ internal sealed class OutpostDock
     /// </summary>
     public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH, float baseScale)
     {
-        if (!placement.Visible) return;
+        if (!placement.Visible)
+        {
+            _shownTown.Hide();
+            return;
+        }
 
         var town = player.TownPanel.ActiveTown();
         if (town is null)
         {
+            _shownTown.Hide();
             LastBounds = default;
             return;
         }
@@ -90,6 +101,7 @@ internal sealed class OutpostDock
 
         if (placement.Collapsed)
         {
+            _shownTown.Hide();
             canvas.Scale = prevScale;
             return;
         }
@@ -108,25 +120,29 @@ internal sealed class OutpostDock
             canvas.TickBox(KitMotion.Id(0x404u), tickR, town.Public);
         y += checkRowH + 7f * s;
 
-        // Research meter: a research takes game hours, so the bar alone barely moves; the percentage shows it advancing.
-        var research = player.Session.CurrentSnapshot.Research.Queue;
-        float resFrac = research.Count > 0 ? Math.Clamp(research[0].Progress, 0f, 1f) : 0f;
-        string resVal = research.Count > 0
-            ? string.Format(CultureInfo.InvariantCulture, "{0}  {1:0.0}%", research[0].Name, resFrac * 100f)
-            : Loc.Tr("None");
-        DrawMeter(canvas, KitMotion.Id(0x410u, 0), x, ref y, w, Loc.Tr("Research"), resVal, resFrac, s);
+        int world = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.World);
+        using (canvas.Motion.SnapBars(_shownTown.Show((town.Number, town.Position, world))))
+        {
+            // Research meter: a research takes game hours, so the bar alone barely moves; the percentage shows it advancing.
+            var research = player.Session.CurrentSnapshot.Research.Queue;
+            float resFrac = research.Count > 0 ? Math.Clamp(research[0].Progress, 0f, 1f) : 0f;
+            string resVal = research.Count > 0
+                ? string.Format(CultureInfo.InvariantCulture, "{0}  {1:0.0}%", research[0].Name, resFrac * 100f)
+                : Loc.Tr("None");
+            DrawMeter(canvas, KitMotion.Id(0x410u, 0), x, ref y, w, Loc.Tr("Research"), resVal, resFrac, s);
 
-        // Power meter
-        var p = town.Power;
-        float powFrac = p.Demand > 0 ? Math.Clamp(p.Generated / p.Demand, 0f, 1f) : (p.Generated > 0 ? 1f : 0f);
-        string powVal = string.Format(CultureInfo.InvariantCulture, "{0}/{1}", (int)p.Generated, (int)p.Demand);
-        DrawMeter(canvas, KitMotion.Id(0x410u, 1), x, ref y, w, Loc.Tr("Power"), powVal, powFrac, s);
+            // Power meter
+            var p = town.Power;
+            float powFrac = p.Demand > 0 ? Math.Clamp(p.Generated / p.Demand, 0f, 1f) : (p.Generated > 0 ? 1f : 0f);
+            string powVal = string.Format(CultureInfo.InvariantCulture, "{0}/{1}", (int)p.Generated, (int)p.Demand);
+            DrawMeter(canvas, KitMotion.Id(0x410u, 1), x, ref y, w, Loc.Tr("Power"), powVal, powFrac, s);
 
-        // Battery charge meter
-        float batFrac = p.Capacity > 0 ? Math.Clamp(p.Charge / p.Capacity, 0f, 1f) : 0f;
-        string batCore = string.Format(CultureInfo.InvariantCulture, "{0}/{1}", (int)p.Charge, (int)p.Capacity);
-        string batVal = p.Charging > 0 ? batCore + " >>" : p.Draining > 0 ? "<< " + batCore : batCore;
-        DrawMeter(canvas, KitMotion.Id(0x410u, 2), x, ref y, w, Loc.Tr("Battery charge"), batVal, batFrac, s);
+            // Battery charge meter
+            float batFrac = p.Capacity > 0 ? Math.Clamp(p.Charge / p.Capacity, 0f, 1f) : 0f;
+            string batCore = string.Format(CultureInfo.InvariantCulture, "{0}/{1}", (int)p.Charge, (int)p.Capacity);
+            string batVal = p.Charging > 0 ? batCore + " >>" : p.Draining > 0 ? "<< " + batCore : batCore;
+            DrawMeter(canvas, KitMotion.Id(0x410u, 2), x, ref y, w, Loc.Tr("Battery charge"), batVal, batFrac, s);
+        }
 
         // Mod-added town panel lines (AddTownPanelLines)
         for (int i = 0; i < modLines.Count; i++)

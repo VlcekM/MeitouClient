@@ -345,7 +345,8 @@ internal sealed class BuildingInspector
                     track = ModBarControls(canvas, player, k, mod, track, i);
 
                 var value = new UiRect(area.X + trackW + 8f * s, y, valueW, rowH);
-                canvas.MedicalBar(KitMotion.Id(0x170u, i), track, value, spec, cleanStyle: true);
+                // Keyed by the row's name too: completion, a door or a mod changes which row sits at an index (BuildingSelection.BuildingRows).
+                canvas.MedicalBar(KitMotion.Id(0x170u, i, bars[i].Name.GetHashCode(StringComparison.Ordinal)), track, value, spec, cleanStyle: true);
             }
 
             y += rowH + rowGap;

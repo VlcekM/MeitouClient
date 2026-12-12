@@ -89,6 +89,17 @@ internal sealed class InspectorDock
     float _lastDrawerOpen, _cachedLiveTopY;
 
     /// <summary>
+    /// The character the bars show (<see cref="ShowSubject"/>): its id, whether its selected-only figures (<see cref="CharacterSnapshot.Hud"/>)
+    /// are there yet, and the world, as a load can give the same id again.
+    /// </summary>
+    KitMotion.ShownSubject<(CharacterId Lead, bool Hud, int World)> _shownLead;
+
+    /// <summary>
+    /// The building the bars show (<see cref="ShowSubject"/>): its instance and the world.
+    /// </summary>
+    KitMotion.ShownSubject<(string Instance, int World)> _shownBuilding;
+
+    /// <summary>
     /// Stable retained-slice ID for the left inspector dock.
     /// </summary>
     const ulong DockCacheId = 0xD0C1_0001UL;
@@ -105,17 +116,23 @@ internal sealed class InspectorDock
         float baseScale, bool cleanBars, bool katanaDecor, bool statHairlines = true, Action<UiRect, bool>? drawModSections = null,
         bool cacheAllowed = false, ulong themeHash = 0, bool colourBars = false)
     {
-        if (!placement.Visible) return;
+        if (!placement.Visible)
+        {
+            HideSubjects();
+            return;
+        }
 
         var building = player.BuildingSelection.BuildingFocus();
         var lead = building is null ? player.Lead() : null;
         if (building is null && lead is null)
         {
+            HideSubjects();
             LastBounds = default;
             LiveTopY = viewportH;
             return;
         }
 
+        bool fresh = ShowSubject(player, building, lead);
         float prevScale = canvas.Scale;
         float s = baseScale * placement.Scale;
         canvas.Scale = s;
@@ -152,8 +169,11 @@ internal sealed class InspectorDock
         var headR = new UiRect(bounds.X, bounds.Y, bounds.Width, headH);
         var bodyR = new UiRect(bounds.X, bounds.Y + headH + gap, bounds.Width, BodyHeight * s);
 
-        if (building is not null) _building.Draw(canvas, player, building, headR, bodyR, s, drawModSections);
-        else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, colourBars, katanaDecor, statHairlines, drawModSections);
+        using (canvas.Motion.SnapBars(fresh))
+        {
+            if (building is not null) _building.Draw(canvas, player, building, headR, bodyR, s, drawModSections);
+            else DrawCharacter(canvas, player, lead!, headR, bodyR, s, viewportH, cleanBars, colourBars, katanaDecor, statHairlines, drawModSections);
+        }
 
         if (recording)
         {
@@ -167,6 +187,32 @@ internal sealed class InspectorDock
     #endregion
 
     #region Character Mode
+
+    /// <summary>
+    /// Notes the dock's subject this frame, the building, else the lead character; true when it is newly shown, so its bars start at its own
+    /// figures (<see cref="KitMotion.SnapBars"/>). Called before the cached replay, so a replayed frame still counts as showing it.
+    /// </summary>
+    bool ShowSubject(PlayerInterface player, BuildingSelection.SelectedBuilding? building, CharacterSnapshot? lead)
+    {
+        int world = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.World);
+        if (building is not null)
+        {
+            _shownLead.Hide();
+            return _shownBuilding.Show((building.Instance, world));
+        }
+
+        _shownBuilding.Hide();
+        return _shownLead.Show((lead!.Id, lead.Hud is not null, world));
+    }
+
+    /// <summary>
+    /// Notes that the dock shows neither a character nor a building this frame.
+    /// </summary>
+    void HideSubjects()
+    {
+        _shownLead.Hide();
+        _shownBuilding.Hide();
+    }
 
     /// <summary>
     /// Draws the lead character's header, body and Stats &amp; Vitals drawer.
