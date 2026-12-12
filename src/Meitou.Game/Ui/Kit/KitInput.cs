@@ -324,6 +324,7 @@ internal sealed class KitInput
         HoveredRect = default;
         PointerOverKit = false;
         _scrollHoverId = 0;
+        _topSurface = PointerSurface.None;
     }
 
     /// <summary>
@@ -345,17 +346,13 @@ internal sealed class KitInput
         RightClickedId = 0;
         CommittedEditId = 0;
         PendingWheel = 0f;
+        KeepFrameOwner();
     }
 
     /// <summary>
     /// Registers an interactive dock or panel bounding box so <see cref="Contains"/> detects pointer hits.
     /// </summary>
-    public void RegisterHitArea(UiRect rect)
-    {
-        if (rect.Width <= 0 || rect.Height <= 0) return;
-        _hitRects.Add(rect);
-        if (!BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y)) PointerOverKit = true;
-    }
+    public void RegisterHitArea(UiRect rect) => AddHitArea(rect, PointerSurface.Dock);
 
     /// <summary>
     /// Registers an interactive floating panel bounding box drawn above <c>FaithfulScreens</c> and popup overlays.
@@ -364,7 +361,18 @@ internal sealed class KitInput
     {
         if (rect.Width <= 0 || rect.Height <= 0) return;
         _overlayHitRects.Add(rect);
-        RegisterHitArea(rect);
+        AddHitArea(rect, PointerSurface.Window);
+    }
+
+    /// <summary>
+    /// Adds a hit area of <paramref name="surface"/>'s kind; registered before its contents are drawn, it covers what was painted before it.
+    /// </summary>
+    void AddHitArea(UiRect rect, PointerSurface surface)
+    {
+        if (rect.Width <= 0 || rect.Height <= 0) return;
+        _hitRects.Add(rect);
+        if (!BlockedByWindow && rect.Contains(Pointer.X, Pointer.Y)) PointerOverKit = true;
+        Cover(rect, surface);
     }
 
     /// <summary>
@@ -386,6 +394,85 @@ internal sealed class KitInput
             if (rects[i].Contains(p.X, p.Y)) return true;
 
         return false;
+    }
+
+    #endregion
+
+    #region Pointer Owner
+
+    /// <summary>
+    /// The surface painted last under the pointer so far this frame.
+    /// </summary>
+    PointerSurface _topSurface;
+
+    /// <summary>
+    /// The surface painted last under the pointer in the last finished frame. It covers everything painted before it there, so only its own
+    /// tooltip shows (<see cref="TooltipRuntime"/>).
+    /// </summary>
+    public PointerSurface TopSurface { get; private set; }
+
+    /// <summary>
+    /// <see cref="HoveredTooltip"/> as the last finished frame ended: null when nothing set one, or a surface painted later covered its widget.
+    /// </summary>
+    public string? FrameTooltip { get; private set; }
+
+    /// <summary>
+    /// <see cref="HoveredRect"/> as the last finished frame ended: the widget <see cref="FrameTooltip"/> belongs to.
+    /// </summary>
+    public UiRect FrameTooltipRect { get; private set; }
+
+    /// <summary>
+    /// The one way to record a surface painted at <paramref name="rect"/> in paint order: over the pointer it becomes the top surface, and the
+    /// hover tooltip of whatever was painted before it there no longer shows. Hit areas call it when registered; faithful controls painted in
+    /// between call <see cref="CoverWith(UiControl)"/>.
+    /// </summary>
+    public void Cover(UiRect rect, PointerSurface surface)
+    {
+        if (!rect.Contains(Pointer.X, Pointer.Y)) return;
+
+        _topSurface = surface;
+        HoveredTooltip = null;
+        HoveredRect = default;
+    }
+
+    /// <summary>
+    /// Records faithful control <paramref name="c"/> painted now: it covers what was painted before it when it is under the pointer and takes it,
+    /// or shows a tooltip there (<see cref="FaithfulCovers"/>).
+    /// </summary>
+    public void CoverWith(UiControl c)
+    {
+        if (FaithfulCovers(c)) Cover(c.Bounds, PointerSurface.Faithful);
+    }
+
+    /// <summary>
+    /// Records faithful <paramref name="controls"/> painted now (<see cref="CoverWith(UiControl)"/>); one control that covers is enough.
+    /// </summary>
+    public void CoverWith(IReadOnlyList<UiControl> controls)
+    {
+        for (int i = 0; i < controls.Count; i++)
+        {
+            if (!FaithfulCovers(controls[i])) continue;
+
+            Cover(controls[i].Bounds, PointerSurface.Faithful);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// Whether faithful control <paramref name="c"/> owns the pointer once painted: it takes it (<see cref="MyGuiPresentation.Hits"/>), or it is a
+    /// tooltip carrier under it, which <see cref="TooltipRuntime"/> shows though the hit test skips it.
+    /// </summary>
+    bool FaithfulCovers(UiControl c) =>
+        MyGuiPresentation.Hits(c, Pointer.X, Pointer.Y) || TooltipRuntime.CarriesTooltip(c) && MyGuiPresentation.Under(c, Pointer.X, Pointer.Y);
+
+    /// <summary>
+    /// Keeps the finished frame's top surface and tooltip for the next frame's arrangement, which places the tooltip before anything is drawn.
+    /// </summary>
+    void KeepFrameOwner()
+    {
+        TopSurface = _topSurface;
+        FrameTooltip = HoveredTooltip;
+        FrameTooltipRect = HoveredRect;
     }
 
     #endregion

@@ -118,6 +118,7 @@ internal sealed class MeitouContextMenu
         canvas.Renderer.PushOffset(new Vector2(0f, popY));
 
         var winR = panel.Bounds;
+        canvas.Input.Cover(winR, PointerSurface.Faithful);
         canvas.Plate(winR, 6f, tileOffset: new Vector2(winR.X * 0.2f, winR.Y * 0.2f));
 
         // Folded worn-parchment target-name header at top of context plate.

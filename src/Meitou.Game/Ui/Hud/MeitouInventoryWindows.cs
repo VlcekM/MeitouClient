@@ -81,6 +81,7 @@ internal sealed class MeitouInventoryWindows
         var win = controls.FirstOrDefault(c => c.Type == "Window");
         if (win is null) return;
 
+        canvas.Input.CoverWith(controls);
         var winR = win.Bounds;
         var captionCtrl = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("TemplatePart") == "Caption");
         var clientCtrl = controls.FirstOrDefault(c => c.Properties.GetValueOrDefault("TemplatePart") == "Client");
