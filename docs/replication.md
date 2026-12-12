@@ -1449,8 +1449,8 @@ command.
 - **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only; the Meitou UI draws it as `MeitouHostMenuWindow`): the mode, the server's saves
   with Save (a name or the quicksave) and Load, and Players (the players window, "Moderation"). Each button is a `HostRequest` (`Save`, `Load`, `SetMode` and a text)
   answered by a `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`); the saves are the `Query` kind `HostSaves`, answered to the host only. A save name is a
-  save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). A save or load is queued for the server's next loop frame, as F5 and F9 are; a
-  load keeps the clients ("Joining"). `SetMode` is the host's seat-0 mode command.
+  save folder's name under Meitou's save folder, never a path (`SaveCatalog.SlotFolder`). The server queues saves and loads for its next loop frame. A load keeps
+  the clients ("Joining"). The quicksave and quickload shortcuts (F5 and F9 by default) work only in single player. `SetMode` is the host's seat-0 mode command.
 - **Host's map** (`HostPlayerMap`, `HostMapAnswer`): while the host's world map is drawn (both UI styles) it asks the `Query` kind `HostMap` once a second, answered
   to the host's connection only: per human faction some seat (1 or more) plays, the host's own left out (so coop shows nothing new), the faction index and name, its
   seats' names and its living characters' X and Z from the last tick (at most 2048 over all clans). Each is a `Character` marker (`map-clan-<faction>-<n>`, kind
