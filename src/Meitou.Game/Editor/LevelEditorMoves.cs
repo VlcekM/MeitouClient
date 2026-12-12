@@ -211,14 +211,15 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
 
     /// <summary>
     /// The lights and the town simulation of a building at its new transform: its lamps and effects made again there, and the building taken out of
-    /// its town and put back (sleepers leave its beds, caged ones are let out; the user's choice over moving its fixtures in place).
+    /// its town and put back (sleepers leave its beds, caged ones are let out, the goods lying in its item slots go and the slots fill afresh; the user's
+    /// choice over moving its fixtures in place).
     /// </summary>
     void Relocated(WorldObjects objects, BuildingPlacement now)
     {
         // The world's effects of a level building are named by its key (and its layout objects'), the editor's by its instance id.
         host.ActiveEffects?.RemovePlacementEffects(now.Key);
         editor.LightPlaced(objects, now);
-        host.Session.Enqueue(new DebugClearBuilding(now.Key) { Tick = host.Session.CommandTick });
+        host.Session.Enqueue(new DebugClearBuilding(now.Key) { Tick = host.Session.CommandTick, TakeSlotItems = true });
         editor.TownPlaced(editor.MakeTownBuilder(objects), now);
     }
 

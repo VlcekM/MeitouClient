@@ -24,13 +24,15 @@ static class TownEdits
     }
 
     /// <summary>
-    /// Takes the building of <paramref name="key"/> away, and removes it from the registries when its town is registered.
+    /// Takes the building of <paramref name="key"/> away, and removes it from the registries when its town is registered; with
+    /// <paramref name="takeSlotItems"/> the items lying in its item slots go too (a building the level editor moved), else they stay on the ground.
     /// </summary>
-    public static void Clear(World world, PopulationData data, string key)
+    public static void Clear(World world, PopulationData data, string key, bool takeSlotItems = false)
     {
         if (data.TakeBuilding(key) is not ( >= 0 and var site, { } taken)) return;
         if (!world.Fixtures.IsRegistered(site)) return;
         world.Fixtures.RemoveBuilding(world, key);
-        world.ItemSlots.RemoveBuilding(taken);
+        if (takeSlotItems) world.ItemSlots.EmptyBuilding(world, taken);
+        else world.ItemSlots.RemoveBuilding(taken);
     }
 }

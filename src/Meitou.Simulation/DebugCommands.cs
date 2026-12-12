@@ -459,7 +459,14 @@ public sealed record DebugPutItem(string Container, string Record, int Quantity)
 /// A building cleared in the level editor, placed or loaded: leaves its town's list and registries (<see cref="TownEdits.Clear"/>). <see cref="Key"/>
 /// is its <see cref="TownBuilding.Key"/>.
 /// </summary>
-public sealed record DebugClearBuilding(string Key) : DebugCommand;
+public sealed record DebugClearBuilding(string Key) : DebugCommand
+{
+    /// <summary>
+    /// The items lying in its item slots go with it (the level editor moved it and lays it out afresh, as a house furnished anew); else they stay on
+    /// the ground.
+    /// </summary>
+    public bool TakeSlotItems { get; init; }
+}
 
 /// <summary>
 /// The debug commands' work: the stat and heal cheats, explosions, kills, damage and the level editor's buildings.
@@ -810,7 +817,7 @@ static class DebugCheats
                 TownEdits.Place(world, data, place.Town, place.Building);
                 break;
             case DebugClearBuilding clear when data is not null:
-                TownEdits.Clear(world, data, clear.Key);
+                TownEdits.Clear(world, data, clear.Key, clear.TakeSlotItems);
                 break;
             case DebugPlaceItem lay when data is not null:
                 if (data.Items.Create(lay.Record, lay.Quantity) is not { } laid)

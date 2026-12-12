@@ -123,7 +123,8 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
   (`LevelEdits.MovedFile`; SAVE MOD and the game save write it so, without a state record), stood at its new height (`WorldLevelData.StandAt`). Its stored
   height counts from the ground at the new place when it stood on the ground (within 20 of it), else from the same reference (a parent). The renderer
   draws it from a runtime placement of its key, the navmesh builds the old and new zones again, its lamps and effects are made again there, and the
-  town simulation takes it out and puts it back (`DebugClearBuilding`, then `DebugPlaceBuilding`: sleepers leave its beds, caged ones are let out).
+  town simulation takes it out and puts it back (`DebugClearBuilding` with `TakeSlotItems`, then `DebugPlaceBuilding`: sleepers leave its beds, caged
+  ones are let out, its containers are made again empty (**Observed**: the Bar of The Hub, 14 containers), the goods lying in its item slots go and the slots fill afresh, as in a house furnished anew).
 - **Into another zone**: cleared in the old zone and placed in the new one as a session building (new id, the same record and layouts), with the
   original's message.
 - **REVERT** stands the building where the last layer before the editor's mod had it: a session move is forgotten; a move the saved mod holds becomes
@@ -131,7 +132,11 @@ decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`,
 - State lines: NEW for a session building, CHANGED for one moved in the session, else from the layers (`WorldLevelData.LayerEntries`) against
   `Meitou Level Editor`'s place in the load order (after every layer while it is not active).
 - Clearing a moved building clears it where the level data had it. A world replaced takes the moves back out of the level data, as the other edits.
-- A building whose parts have variants is laid out from its position, so a moved one can show another variant (a market stall's awning and barrels).
+- The window is a panel: Esc passes it by and closes the bar (and the window with it); its X closes it, and the next click on a building opens it.
+- Unlike the original, the furniture of the building's layouts moves with it (the renderer lays them out with the building). **Observed** in the run
+  below: a building whose parts have variants is laid out from its position, so the moved stall showed another variant (awning and barrels).
 - **Observed** (headless run, a new game's start in The Hub, camera over a market stall): a drag on the X arrow moved it 25 along X with its ghost
   shown during the drag, state CHANGED and REVERT shown; RESET twice stood it on the ground (Y 1536.8 to 1536.3) both times; REVERT put it back with
-  the state empty; a drag on the green ring turned it (yaw 137.7 to 72.5); a save and load put the move back.
+  the state empty; a drag on the green ring turned it (yaw 137.7 to 72.5); a save and load put the move back. The Bar there (1 door, 3 beds, 14
+  containers, 30 item slots) moved 42 along X: its door, beds and containers were registered at the new place, the navmesh's door areas followed,
+  its item slots held 30 items before and after.

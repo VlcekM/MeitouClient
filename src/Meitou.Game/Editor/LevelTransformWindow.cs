@@ -60,14 +60,19 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     string? _key;
 
     /// <summary>
-    /// The building selected when the window last looked: a click on another level building opens the window for it.
+    /// The selection when the window last looked: a click on a level building (which selects it anew, also the same one) opens the window for it.
     /// </summary>
-    string? _lastSelected;
+    BuildingSelection.SelectedBuilding? _lastSelected;
 
     /// <summary>
     /// What the window shows of the building, read again after every change.
     /// </summary>
     LevelTransform? _shown;
+
+    /// <summary>
+    /// The window's caption: the building's name as its selection shows it (its own name, else its record's).
+    /// </summary>
+    string _caption = "";
 
     /// <summary>
     /// ORIENTATION mode (else POSITION), and the LOCAL axis (else GLOBAL).
@@ -104,43 +109,42 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
     #region Lifetime
 
     /// <summary>
-    /// Once a frame with the editor open: a click on another level building opens the window for it (with no tool on); the window stays on its building
-    /// when the click lands on nothing.
+    /// Once a frame with the editor open: a click on a level building opens the window for it (with no tool on), also after the window was closed;
+    /// the window stays on its building when the click lands on nothing.
     /// </summary>
     internal void Update()
     {
         var selected = player.BuildingSelection.Selected;
-        if (selected is null) _lastSelected = null;
+        if (ReferenceEquals(selected, _lastSelected)) return;
+
+        _lastSelected = selected;
         if (panel.LevelBuild || selected is not { SiteId: null, Record: not null }) return;
 
         string key = BuildingSelection.HouseKeyOf(selected.Instance);
-        if (key == _lastSelected) return;
-
-        _lastSelected = key;
         if (panel.Services?.Inspect?.Invoke(key) is not { } shown) return;
 
-        (_key, _shown) = (key, shown);
+        (_key, _shown, _caption) = (key, shown, selected.Name);
         Open();
     }
 
     /// <summary>
-    /// Registers the window on first use and opens it.
+    /// Registers the window on first use and opens it. It is a panel, so Esc passes it by (the original's window stays on Esc) and closes the bar.
     /// </summary>
     void Open()
     {
-        if (!player.FaithfulScreens.IsRegistered(Screen)) player.FaithfulScreens.Register(Screen, Layout());
+        if (!player.FaithfulScreens.IsRegistered(Screen)) player.FaithfulScreens.RegisterPanel(Screen, Layout());
         if (!player.FaithfulScreens.IsOpen(Screen)) player.FaithfulScreens.Open(Screen);
         WriteFields();
     }
 
     /// <summary>
-    /// The editor closed: the window goes, and the next click opens it again.
+    /// The editor closed (or the building is gone): the window goes, and the next click on a building opens it again.
     /// </summary>
     internal void Close()
     {
         if (_gizmo.Dragging) _gizmo.Release();
         _preview = null;
-        _lastSelected = null;
+        _lastSelected = player.BuildingSelection.Selected;
         if (Shown) player.FaithfulScreens.Close(Screen);
     }
 
@@ -216,7 +220,7 @@ sealed class LevelTransformWindow(PlayerInterface player, LevelEditorPanel panel
         b.TemplateScale = scale;
         b.WindowPosition = WindowCorner * scale;
         b.Positions[Root] = new(0, 0, WindowSize.X * scale, WindowSize.Y * scale);
-        b.Text[Root] = shown.Name;
+        b.Text[Root] = _caption.Length > 0 ? _caption : shown.Name;
         BindState(b, shown.State);
         BindButtons(b, shown.CanRevert);
         b.Text[ModeButton] = _orientation ? "ORIENTATION" : "POSITION";
