@@ -1,5 +1,6 @@
 # Nightly pre-release once a day (17:00 UTC) or by hand, when there are game changes since the last v* tag: the same
 # zips as release.yml (tools/scripts/package-release.ps1), tagged v<X.Y.Z+1>-nightly.<yyyymmdd>[.<n>], never marked Latest (docs/launcher.md).
+# The dedicated server image (server-image.yml) is pushed to GHCR as :<version> and :nightly afterwards.
 name: Nightly
 
 on:
@@ -178,6 +179,17 @@ jobs:
           } else {
             Invoke-RestMethod -Uri $env:WEBHOOK -Method Post -ContentType 'application/json; charset=utf-8' -Body $bytes
           }
+
+  # The dedicated server image from the nightly's Linux zip (server-image.yml), tagged <version> and nightly.
+  server-image:
+    needs: [version, release]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      channel: nightly
 
   # Redraws the README's contributors panel (.github/scripts/contributors.mjs) after each release, Claude Haiku naming new contributors' areas;
   # committed only when it changed.

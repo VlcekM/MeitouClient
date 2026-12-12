@@ -3,6 +3,7 @@
 # v<version> and publishes a GitHub release with one Meitou-<version>-<rid>.zip per runtime (docs/launcher.md), never a pre-release (only nightlies are) and never marked Latest
 # (that is the newest full launcher release, launcher-release.yml).
 # The code-mod reference package (Meitou.References, docs/modding.md "Reference package") is pushed to nuget.org afterwards, when it built.
+# The dedicated server image (server-image.yml) is pushed to GHCR as :<version> and :latest once the release is out.
 name: Release
 
 on:
@@ -211,6 +212,17 @@ jobs:
           } else {
             Invoke-RestMethod -Uri $env:WEBHOOK -Method Post -ContentType 'application/json; charset=utf-8' -Body $bytes
           }
+
+  # The dedicated server image from the release's Linux zip (server-image.yml), tagged <version> and latest; skipped with the release.
+  server-image:
+    needs: [version, release]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      channel: latest
 
   # Pushes Meitou.References to nuget.org once the release is out; skipped when the release or the package failed, never undoing the release.
   # Full releases only: nightlies push nothing, as a nuget.org version can be unlisted but never removed. No key is stored: nuget.org's
