@@ -2199,6 +2199,9 @@ msgstr "Minutos de juego sin pausa entre guardados automáticos (el juego: 10)."
 msgid "Mod Warning"
 msgstr "Aviso de mod"
 
+msgid "Mod folder '{1}' is skipped: Kenshi loads mods/<name>/<name>.mod, and it holds {2}. Rename the folder to the .mod file's name."
+msgstr "Se omite la carpeta de mod '{1}': Kenshi carga mods/<nombre>/<nombre>.mod, y contiene {2}. Cambia el nombre de la carpeta al del archivo .mod."
+
 msgid "Mod list saved: {1} enabled."
 msgstr "Lista de mods guardada: {1} activados."
 

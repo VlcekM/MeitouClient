@@ -2199,6 +2199,9 @@ msgstr "オートセーブ間の一時停止していないプレイ時間（分
 msgid "Mod Warning"
 msgstr "MOD の警告"
 
+msgid "Mod folder '{1}' is skipped: Kenshi loads mods/<name>/<name>.mod, and it holds {2}. Rename the folder to the .mod file's name."
+msgstr "MODフォルダー「{1}」は読み込まれません。Kenshi が読み込むのは mods/<名前>/<名前>.mod で、このフォルダーにあるのは {2} です。フォルダー名を .mod ファイルの名前に変更してください。"
+
 msgid "Mod list saved: {1} enabled."
 msgstr "MOD リストを保存しました：{1} 個が有効。"
 

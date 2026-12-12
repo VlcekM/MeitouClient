@@ -2199,6 +2199,9 @@ msgstr "Минут игры без паузы между автосохране�
 msgid "Mod Warning"
 msgstr "Предупреждение мода"
 
+msgid "Mod folder '{1}' is skipped: Kenshi loads mods/<name>/<name>.mod, and it holds {2}. Rename the folder to the .mod file's name."
+msgstr "Папка мода «{1}» пропущена: Kenshi загружает mods/<имя>/<имя>.mod, а в ней лежит {2}. Переименуйте папку по имени файла .mod."
+
 msgid "Mod list saved: {1} enabled."
 msgstr "Список модов сохранён: включено {1}."
 

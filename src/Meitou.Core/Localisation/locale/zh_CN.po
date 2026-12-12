@@ -2277,6 +2277,9 @@ msgstr "无法把版本移动到 {1}：{2}"
 msgid "Could not save the mod list: {1}"
 msgstr "无法保存模组列表：{1}"
 
+msgid "Mod folder '{1}' is skipped: Kenshi loads mods/<name>/<name>.mod, and it holds {2}. Rename the folder to the .mod file's name."
+msgstr "已跳过模组文件夹“{1}”：Kenshi 只加载 mods/<名称>/<名称>.mod，而该文件夹中是 {2}。请将文件夹重命名为 .mod 文件的名称。"
+
 msgid "Mod list saved: {1} enabled."
 msgstr "模组列表已保存：已启用 {1} 个。"
 

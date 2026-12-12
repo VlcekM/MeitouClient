@@ -2176,6 +2176,9 @@ msgstr "Defina a pasta do Kenshi primeiro (Configurações)."
 msgid "Could not save the mod list: {1}"
 msgstr "Não foi possível salvar a lista de mods: {1}"
 
+msgid "Mod folder '{1}' is skipped: Kenshi loads mods/<name>/<name>.mod, and it holds {2}. Rename the folder to the .mod file's name."
+msgstr "A pasta de mod '{1}' é ignorada: o Kenshi carrega mods/<nome>/<nome>.mod, e ela contém {2}. Renomeie a pasta com o nome do arquivo .mod."
+
 msgid "Mod list saved: {1} enabled."
 msgstr "Lista de mods salva: {1} ativados."
 

@@ -5,6 +5,7 @@ Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.
 ## Unreleased
 
 - Windows and Linux: **Sync workshop** asks the running Steam client to update subscribed mods and refreshes the mod list.
+- Mods page: warns about a mods folder whose `.mod` file is named differently, which the game skips, and says to rename the folder
 
 ## v1.24.1
 

@@ -376,6 +376,8 @@ interpolated string, which no translation could match.
   time, not the download; an item updated later had only its changed files rewritten, its `.mod` keeping the earlier write time.
 - Every change to the list (a tick, a drag, a preset, Arrange, From save) and Play write `mods.cfg` (enabled `<name>.mod`, list
   order, CRLF) and `__mods.list` (every listed name, plus old names not on disk). These are the files the original game reads, so the mod list applies to it too.
+- A folder of `mods` that holds `.mod` files but no `<folder>.mod` gives no mod (the game loads `mods/<name>/<name>.mod`); a warning above
+  the list names each such folder and its `.mod` files and says to rename the folder to the file's name (`ModList.FindMisnamedFolders`).
 - Discovery and the header reads run off the UI thread while the window opens; until they finish (or when they fail) Play and the
   preset buttons refuse, and nothing is saved, so an unloaded list never overwrites `mods.cfg`.
 - The header counts the mods (and, while searching, those shown) and the enabled ones. One button ticks every shown mod, or unticks them

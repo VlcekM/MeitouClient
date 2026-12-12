@@ -1150,18 +1150,17 @@ public sealed partial class MainWindow : Window
         _mods.Clear();
         ShowModSort();
         ModsEmpty.IsVisible = false;
+        ShowMisnamedFolders([]);
         SyncWorkshopButton.IsVisible = WorkshopSync.CanSync(_install);
         var gameInstall = _install;
         if (gameInstall is not null && ModRemoval.ForgetDeleted(_config.WorkshopUnsubscribed, gameInstall)) _config.Save();
         var unsubscribed = _config.WorkshopUnsubscribed.ToHashSet();
         List<ModRow> rows;
+        List<MisnamedModFolder> misnamed;
 
         try
         {
-            rows = gameInstall is null ? [] : await Task.Run(() =>
-                ModList.LauncherOrder(gameInstall, ModList.Discover(gameInstall, unsubscribed))
-                    .Select(ReadModRow)
-                    .ToList());
+            (rows, misnamed) = gameInstall is null ? ([], []) : await Task.Run(() => ReadModRows(gameInstall, unsubscribed));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -1174,6 +1173,7 @@ public sealed partial class MainWindow : Window
         if (load != _modsLoad) return;
 
         foreach (var row in rows) _mods.Add(row);
+        ShowMisnamedFolders(misnamed);
 
         // Only a toggle changes the checks; the checks' own Notes changes must not start them again.
         foreach (var row in _mods)
@@ -1194,6 +1194,36 @@ public sealed partial class MainWindow : Window
         ShowModSort();
         OfferPorts();
     }
+
+    /// <summary>
+    /// The rows of the mods of <paramref name="install"/> in the launcher's order, and the folders of its <c>mods</c> directory whose
+    /// <c>.mod</c> file is named unlike them. File work: off the UI thread.
+    /// </summary>
+    static (List<ModRow> Rows, List<MisnamedModFolder> Misnamed) ReadModRows(GameInstall install, IReadOnlySet<ulong> unsubscribed)
+    {
+        var rows = ModList.LauncherOrder(install, ModList.Discover(install, unsubscribed))
+            .Select(ReadModRow)
+            .ToList();
+
+        return (rows, ModList.FindMisnamedFolders(install));
+    }
+
+    /// <summary>
+    /// Warns above the list of each folder of the <c>mods</c> directory that no mod is taken from because its <c>.mod</c> file is named
+    /// unlike it (docs/launcher.md "Mod list"); hidden when there is none.
+    /// </summary>
+    void ShowMisnamedFolders(IReadOnlyList<MisnamedModFolder> misnamed)
+    {
+        ModsMisnamed.Text = string.Join("\n", misnamed.Select(MisnamedFolderLine));
+        ModsMisnamed.IsVisible = misnamed.Count > 0;
+    }
+
+    /// <summary>
+    /// The warning line of the misnamed mod folder <paramref name="folder"/>, naming the <c>.mod</c> files it holds.
+    /// </summary>
+    static string MisnamedFolderLine(MisnamedModFolder folder) =>
+        Tr("Mod folder '{1}' is skipped: Kenshi loads mods/<name>/<name>.mod, and it holds {2}. Rename the folder to the .mod file's name.",
+            folder.Name, string.Join(", ", folder.ModFiles));
 
     /// <summary>
     /// Reads the header, RE_Kenshi metadata and code manifest for the row, and snapshots the file dates for sorting.

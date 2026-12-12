@@ -2199,6 +2199,9 @@ msgstr "자동 저장 사이의 일시 정지하지 않은 플레이 시간(분)
 msgid "Mod Warning"
 msgstr "모드 경고"
 
+msgid "Mod folder '{1}' is skipped: Kenshi loads mods/<name>/<name>.mod, and it holds {2}. Rename the folder to the .mod file's name."
+msgstr "모드 폴더 '{1}'을(를) 건너뜁니다. Kenshi는 mods/<이름>/<이름>.mod를 불러오는데, 이 폴더에는 {2}이(가) 있습니다. 폴더 이름을 .mod 파일 이름으로 바꾸세요."
+
 msgid "Mod list saved: {1} enabled."
 msgstr "모드 목록 저장됨: {1}개 활성화."
 
