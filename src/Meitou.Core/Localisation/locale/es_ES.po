@@ -8390,3 +8390,9 @@ msgstr "Saturación del pelo"
 
 msgid "Hair brightness"
 msgstr "Brillo del pelo"
+
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
+msgstr "¿Empezar con un clan nuevo? Todos tus personajes morirán y sus cadáveres quedarán en el mundo. La facción principal y los clanes compartidos quedan a salvo."

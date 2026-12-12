@@ -5,8 +5,8 @@ using Meitou.Simulation.Player;
 namespace Meitou.Simulation.Population;
 
 /// <summary>
-/// The host's commands that shape a session of several players (docs/simulation.md "Players", <b>Engine</b>): seats joining, the mode, treaties.
-/// Each is the host's (seat 0) alone. Inputs phase, and the paused interface step.
+/// The commands that shape a session of several players (docs/simulation.md "Players", <b>Engine</b>): seats joining, the mode, treaties.
+/// Only a restart comes from a remote seat. Inputs phase, and the paused interface step.
 /// </summary>
 static class SessionCommands
 {
@@ -14,13 +14,20 @@ static class SessionCommands
     /// Whether <paramref name="command"/> is a session command. The paused interface step applies them too
     /// (<see cref="PopulationSystem.ApplySessionCommands"/>), so a paused server still seats a player who joins.
     /// </summary>
-    internal static bool Is(SimCommand command) => command is SeatJoinCommand or PlayerModeCommand or TreatyCommand or SeatFactionCommand;
+    internal static bool Is(SimCommand command) =>
+        command is SeatJoinCommand or PlayerModeCommand or TreatyCommand or SeatFactionCommand or RestartClanCommand;
 
     /// <summary>
-    /// Applies <paramref name="command"/> when it is a session command of the host's.
+    /// Applies <paramref name="command"/> when it is a session command from an eligible seat.
     /// </summary>
     internal static void Apply(World world, PopulationSystem population, PopulationData data, SimCommand command)
     {
+        if (command is RestartClanCommand restart)
+        {
+            Restart(world, population, data, restart);
+            return;
+        }
+
         if (command.Seat != 0) return;
 
         switch (command)
@@ -81,8 +88,42 @@ static class SessionCommands
         if (Clans.Add(world, data, id, name) is not { } clan) return;
 
         var seat = players.AddSeat(clan, join.PlayerId, join.PlayerName);
-        var squad = population.StartClan(world, start, clan, seat);
-        if (join.PlayerId is not null && squad.Members.Count > 0) seat.Starter = squad.Members[0];
+        Start(world, population, start, seat);
+    }
+
+    /// <summary>
+    /// Starts a fresh clan in the same world. Other owners protect the old clan even while offline.
+    /// </summary>
+    static void Restart(World world, PopulationSystem population, PopulationData data, RestartClanCommand restart)
+    {
+        var players = world.Players;
+        if (players.Mode != PlayerMode.FreeClans || players.SeatOf(restart) is not { Id: > 0 } seat) return;
+
+        var old = seat.Faction;
+        if (old.Index != restart.Faction) return;
+        if (StartOf(data, restart.StartId) is not { } start || start.Id != restart.StartId) return;
+
+        string name = ClanMembership.FreeName(world, data, seat.Name);
+        if (Clans.Add(world, data, ClanMembership.FreeId(data), name) is not { } clan) return;
+
+        players.MoveSeat(seat, clan);
+        Start(world, population, start, seat);
+
+        if (old == players.Factions[0] || players.SeatsOf(old) != 0 || players.Bindings.Any(b => b.Faction == old)) return;
+
+        var members = SquadManagement.PlayerSquads(world, old)
+            .SelectMany(s => s.Members)
+            .Where(id => world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot)?.Faction == old.Index);
+        Bodies.Deaths.Kill(world, members);
+    }
+
+    /// <summary>
+    /// Gives a joining or restarting player the start's squads and opens creation for the first character.
+    /// </summary>
+    static void Start(World world, PopulationSystem population, NewGameStart start, PlayerSeat seat)
+    {
+        var squad = population.StartClan(world, start, seat.Faction, seat);
+        if (seat.PlayerId is not null && squad.Members.Count > 0) seat.Starter = squad.Members[0];
     }
 
     /// <summary>

@@ -149,6 +149,7 @@ internal sealed class MeitouNewGameDialog
         bool isOpen = player.UiVisible && player.FaithfulScreens.IsOpen("new-game");
         if (isOpen && !_wasOpen)
         {
+            if (player.Frontend.Restarting) _customChosen = false;
             _searchQuery = "";
             _hoveredOption = -1;
         }
@@ -229,7 +230,7 @@ internal sealed class MeitouNewGameDialog
         _searchQuery = MeitouDialogWidgets.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _searchQuery,
             Loc.Tr("Search starts..."), s);
 
-        FilterStarts(starts);
+        FilterStarts(starts, !player.Frontend.Restarting);
 
         float countY = searchR.Y + searchH + 5f * s;
         float countPx = 10.5f * s;
@@ -307,6 +308,12 @@ internal sealed class MeitouNewGameDialog
         NewGameStart? start = starts.Count > 0
             ? starts[Math.Clamp(player.Frontend.StartIndex, 0, starts.Count - 1)]
             : null;
+
+        if (player.Frontend.Restarting)
+        {
+            DrawStartDetail(canvas, start, r, s);
+            return;
+        }
 
         float detailH = 188f * s;
         var detailR = new UiRect(r.X, r.Y, r.Width, detailH);
@@ -412,7 +419,7 @@ internal sealed class MeitouNewGameDialog
         float footY = winR.Y + winR.Height - footH;
         canvas.Rule(winR.X + 1f, footY, winR.Width - 2f);
 
-        if (MeitouDialogWidgets.HasCustomDifficulty(player.AdvancedOptions.NewGameOptions))
+        if (!player.Frontend.Restarting && MeitouDialogWidgets.HasCustomDifficulty(player.AdvancedOptions.NewGameOptions))
         {
             float notePx = 11.5f * s;
             canvas.Renderer.DrawText(Loc.Tr("Custom difficulty settings active"), winR.X + Pad * s,
@@ -431,7 +438,8 @@ internal sealed class MeitouNewGameDialog
         if (canvas.ForgedButton(IdCancel, cancelR, Loc.Tr("Cancel"), fontSize: 12f))
             Close(player);
 
-        if (canvas.PaperButton(IdBegin, beginR, Loc.Tr("Begin"), disabled: player.Frontend.Starts.Count == 0, fontSize: 13f))
+        string begin = player.Frontend.Restarting ? Loc.Tr("Restart") : Loc.Tr("Begin");
+        if (canvas.PaperButton(IdBegin, beginR, begin, disabled: player.Frontend.Starts.Count == 0, fontSize: 13f))
             BeginSelected(player);
     }
 
@@ -442,11 +450,12 @@ internal sealed class MeitouNewGameDialog
     /// <summary>
     /// Populates <see cref="_filtered"/> with indices of starts matching <see cref="_searchQuery"/>.
     /// </summary>
-    void FilterStarts(IReadOnlyList<NewGameStart> starts)
+    void FilterStarts(IReadOnlyList<NewGameStart> starts, bool allowCustom)
     {
         _filtered.Clear();
         string q = _searchQuery.Trim();
-        if (q.Length == 0 || Loc.Tr("Custom start").Contains(q, StringComparison.OrdinalIgnoreCase)) _filtered.Add(CustomRow);
+        if (allowCustom && (q.Length == 0 || Loc.Tr("Custom start").Contains(q, StringComparison.OrdinalIgnoreCase)))
+            _filtered.Add(CustomRow);
 
         for (int i = 0; i < starts.Count; i++)
         {

@@ -8387,3 +8387,9 @@ msgstr "머리 채도"
 
 msgid "Hair brightness"
 msgstr "머리 명도"
+
+msgid "Restart"
+msgstr "다시 시작"
+
+msgid "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared."
+msgstr "새 클랜으로 시작하시겠습니까? 내 캐릭터가 모두 죽고 그 자리에 시체가 남습니다. 주 세력과 다른 플레이어와 함께하는 클랜에는 영향이 없습니다."

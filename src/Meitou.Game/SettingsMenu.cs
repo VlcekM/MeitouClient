@@ -2340,10 +2340,13 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     /// </summary>
     void DrawGameMenuActions(bool interactive)
     {
-        const float rowH = 34, step = 38;
         bool host = Player.HostMenu.Offered;
         bool local = Player.Frontend.CanUseLocalSaves();
-        float baseY = FooterTop - step * ((local ? 5 : 3) + (host ? 1 : 0)) - 12;
+        bool restart = Player.Frontend.CanRestart;
+        int rows = (local ? 5 : 3) + (host ? 1 : 0) + (restart ? 1 : 0);
+        float step = Math.Min(38, (FooterTop - TitleTop - Pages.Length * 26 - 24) / rows);
+        float rowH = step - 4;
+        float baseY = FooterTop - step * rows - 12;
         float Row(int index) => baseY + step * index;
         Canvas.Rect(Canvas.R(12, baseY - 10, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.16f });
 
@@ -2376,7 +2379,24 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
         }, interactive: interactive);
-        Canvas.SidebarAction("Main menu", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+        if (restart)
+        {
+            Canvas.SidebarAction("Restart", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            {
+                Visible = false;
+                Player.Frontend.HandleFrontendAction(new("menu", "RestartButton", "restart"));
+            }, danger: true, interactive: interactive);
+        }
+
+        DrawExitActions(Row(next), step, rowH, interactive);
+    }
+
+    /// <summary>
+    /// The two ways to leave the current game, each with a confirmation.
+    /// </summary>
+    void DrawExitActions(float y, float step, float rowH, bool interactive)
+    {
+        Canvas.SidebarAction("Main menu", Canvas.R(10, y, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Return to main menu?";
             Confirmation = Player.HostsServer
@@ -2391,7 +2411,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             ActiveChoice = null;
             Focus = -1;
         }, interactive: interactive);
-        Canvas.SidebarAction("Exit game", Canvas.R(10, Row(next), SidebarWidth - 20, rowH), () =>
+        Canvas.SidebarAction("Exit game", Canvas.R(10, y + step, SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Exit game";
             Confirmation = Player.HostsServer

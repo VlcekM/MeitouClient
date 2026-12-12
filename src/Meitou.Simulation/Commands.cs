@@ -158,6 +158,11 @@ public sealed class CommandQueue
 }
 
 /// <summary>
+/// Restarts the issuing seat in a new clan. The faction at confirmation guards against stale and duplicate requests.
+/// </summary>
+public sealed record RestartClanCommand(int Faction, string StartId) : SimCommand;
+
+/// <summary>
 /// A player joins the session as a new seat, numbered after the last (docs/simulation.md "Players"; <b>Engine</b>). Given by the host (seat 0) for
 /// them. In <see cref="PlayerMode.SharedCoop"/> the seat plays the player faction; in <see cref="PlayerMode.FreeClans"/> it founds the clan
 /// <paramref name="ClanId"/> (null: a free <c>clan_&lt;n&gt;</c>) named <paramref name="ClanName"/> and starts it from the game start <paramref name="StartId"/> (its record id or

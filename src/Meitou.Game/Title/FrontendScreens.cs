@@ -39,6 +39,16 @@ sealed class FrontendScreens(PlayerInterface player)
     internal NewGameStart? PendingCustomStart;
 
     /// <summary>
+    /// Whether this player can start a new clan without replacing the world.
+    /// </summary>
+    internal bool CanRestart => player.Viewer is { SeatId: > 0, Mode: Simulation.Player.PlayerMode.FreeClans } && _starts.Count > 0;
+
+    /// <summary>
+    /// The start picker is choosing a new clan in the current world.
+    /// </summary>
+    internal bool Restarting { get; private set; }
+
+    /// <summary>
     /// Lists the save folders (<see cref="ConfigureFrontend"/>).
     /// </summary>
     Func<IReadOnlyList<SaveSlot>> _saveSlots = () => [];
@@ -439,12 +449,38 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     internal void BeginNewGame(NewGameStart start)
     {
+        if (Restarting)
+        {
+            ConfirmRestart(start);
+            return;
+        }
+
         void Start() => player.RaiseScreenAction(new("new-game", "BeginButton", "new-game", start.Id));
 
         if (player.Viewer.Exists)
             player.Confirm("NEW GAME", "Start a new game? Unsaved progress will be lost.", Start);
         else
             Start();
+    }
+
+    /// <summary>
+    /// Confirms against the faction shown now so a later seat change cannot kill the new faction.
+    /// </summary>
+    void ConfirmRestart(NewGameStart start)
+    {
+        if (!CanRestart) return;
+
+        int faction = player.Viewer.Faction;
+        player.Confirm("Restart", "Start a new clan? All your characters will die and leave corpses. The main faction and shared clans are spared.",
+            Restart, "Restart");
+
+        void Restart()
+        {
+            player.Say(new Simulation.RestartClanCommand(faction, start.Id) { Tick = player.Session.CommandTick });
+            player.FaithfulScreens.Close("new-game");
+            player.FaithfulScreens.Close("menu");
+            player.UpdateMenuPause();
+        }
     }
 
     /// <summary>
@@ -565,7 +601,7 @@ sealed class FrontendScreens(PlayerInterface player)
         {
             "LoadGameButton" => "load",
             "ImportGameButton" => "import",
-            "NewGameButton" => "new-game",
+            "NewGameButton" or "RestartButton" => "new-game",
             _ => "",
         };
         bool wasOpen = player.FaithfulScreens.IsOpen(window);
@@ -574,9 +610,11 @@ sealed class FrontendScreens(PlayerInterface player)
         switch (e.Widget)
         {
             case "ResumeButton": player.FaithfulScreens.Close("menu"); break;
+            case "RestartButton" when !title && CanRestart:
             case "NewGameButton":
                 if (!wasOpen)
                 {
+                    Restarting = e.Widget == "RestartButton";
                     player.AdvancedOptions.AdvancedOpen = false;
                     player.FaithfulScreens.Open("new-game");
                 }
@@ -875,6 +913,13 @@ sealed class FrontendScreens(PlayerInterface player)
 
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
 
+            if (CanRestart)
+            {
+                Enable(b, "RestartButton");
+                b.Text["RestartButton"] = UpperCaption("Restart");
+            }
+            else b.Hidden.Add("RestartButton");
+
             BindHostMenuButton(b);
             return;
         }
@@ -941,10 +986,12 @@ sealed class FrontendScreens(PlayerInterface player)
     void BindNewGame(UiBindings b)
     {
         player.AdvancedOptions.BindNewGamePanels(b);
-        Enable(b, "CancelButton", "AdvancedButton");
+        Enable(b, "CancelButton");
+        if (Restarting) b.Hidden.Add("AdvancedButton");
+        else Enable(b, "AdvancedButton");
         b.Text["lbChooseBeginning"] = UpperCaption("Choose your beginning");
         b.Text["AdvancedButton"] = UpperCaption("Advanced options");
-        b.Text["BeginButton"] = UpperCaption("Begin");
+        b.Text["BeginButton"] = UpperCaption(Restarting ? "Restart" : "Begin");
         b.Text["CancelButton"] = UpperCaption("Cancel");
         b.Text["DescriptionPanel"] = "";
 

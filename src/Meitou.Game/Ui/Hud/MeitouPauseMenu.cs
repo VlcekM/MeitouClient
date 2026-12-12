@@ -36,16 +36,16 @@ internal sealed class MeitouPauseMenu
     ];
 
     /// <summary>
-    /// The host's extra button after Load game, as the original-style menu shows it (<see cref="Multiplayer.MultiplayerLayouts.WithMenuButton"/>).
+    /// The server menu button opens the host menu or the players window according to the connection's role.
     /// </summary>
-    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] HostItems =
-        [.. Items[..2], (Multiplayer.MultiplayerLayouts.MenuButton, "Host menu", false, false), .. Items[2..]];
+    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] ServerItems =
+        [.. Items[..2], (Multiplayer.MultiplayerLayouts.MenuButton, "", false, false), .. Items[2..]];
 
     /// <summary>
-    /// A connected player's button in the same place: the players window (<see cref="Multiplayer.PlayersWindow"/>).
+    /// Clan players can restart even with no living characters.
     /// </summary>
-    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] PlayerItems =
-        [.. Items[..2], (Multiplayer.MultiplayerLayouts.MenuButton, "Players", false, false), .. Items[2..]];
+    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] RestartItems =
+        [.. ServerItems[..4], ("RestartButton", "Restart", true, false), .. ServerItems[4..]];
 
     /// <summary>
     /// Current open/close animation progress (<c>0..1</c>) for the Escape menu.
@@ -154,7 +154,8 @@ internal sealed class MeitouPauseMenu
         float ease = 1f - MathF.Pow(1f - _openProgress, 3f);
         float prevScale = canvas.Scale;
         bool prevBlocked = canvas.Input.BlockedByWindow;
-        float s = Math.Clamp(MathF.Min(baseScale, MathF.Min((viewportW - 32f) / MenuWidth, (viewportH - 32f) / 410f)), 0.65f, 1.45f);
+        float height = player.Frontend.CanRestart ? 460f : 410f;
+        float s = Math.Clamp(MathF.Min(baseScale, MathF.Min((viewportW - 32f) / MenuWidth, (viewportH - 32f) / height)), 0.65f, 1.45f);
         canvas.Scale = s;
         canvas.Input.BlockedByWindow = !isOpen || player.FaithfulScreens.IsOpen("message");
 
@@ -170,8 +171,8 @@ internal sealed class MeitouPauseMenu
         float btnH = ButtonHeight * s;
         float gap = ButtonGap * s;
         float dividerSpace = 12f * s;
-        var items = player.HostMenu.IsHost ? HostItems
-            : player.HostMenu.Offered ? PlayerItems
+        var items = player.Frontend.CanRestart ? RestartItems
+            : player.HostMenu.Offered ? ServerItems
             : Items;
         // Save and Load are the first two entries in every menu.
         int first = player.Frontend.CanUseLocalSaves() ? 0 : 2;
@@ -203,6 +204,8 @@ internal sealed class MeitouPauseMenu
         for (int i = first; i < items.Length; i++)
         {
             var (widget, label, danger, dividerBefore) = items[i];
+            if (widget == Multiplayer.MultiplayerLayouts.MenuButton) label = player.HostMenu.MenuCaption;
+
             if (dividerBefore)
             {
                 canvas.Rule(winR.X + pad, y + 3f * s, innerW, soft: false);

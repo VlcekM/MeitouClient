@@ -89,6 +89,23 @@ public interface ICharacterDeathObserver : ITickSystem
 public static class Deaths
 {
     /// <summary>
+    /// Kills each character in place, leaving its body and inventory for the normal death handling.
+    /// </summary>
+    internal static void Kill(World world, IEnumerable<CharacterId> characters)
+    {
+        var table = world.Characters;
+        foreach (var id in characters)
+        {
+            if (!table.TryResolveNext(id, out int slot)) continue;
+            if (table.Cold(slot) is not { Medical: { Dead: false } medical, Race: not null }) continue;
+
+            medical.Kill();
+            Movement.MovementSystem.Stop(table, slot);
+            table.Next[slot].Velocity = System.Numerics.Vector3.Zero;
+        }
+    }
+
+    /// <summary>
     /// Reports the death of <paramref name="victim"/> to the death observers at once, naming <paramref name="killer"/> (none: nobody) and
     /// <paramref name="site"/>, when the character is in the world, dead and its death not reported yet; otherwise nothing (a death is told once,
     /// and the world's sweep tells an unreported one with no killer). Serial phases or between ticks; throws in a parallel phase.

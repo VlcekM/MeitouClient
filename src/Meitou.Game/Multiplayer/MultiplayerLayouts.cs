@@ -204,7 +204,7 @@ static class MultiplayerLayouts
     }
 
     /// <summary>
-    /// The game menu layout with <see cref="MenuButton"/> after Load game: the panel is taller by a button and the buttons are spaced again.
+    /// The game menu layout with <see cref="MenuButton"/> after Load game: and room for Restart.
     /// </summary>
     public static MyGuiLayout WithMenuButton(MyGuiLayout menu)
     {
@@ -212,10 +212,17 @@ static class MultiplayerLayouts
         var panel = root.Children.First(w => w.Name == "MainMenuPopupPanel");
         var load = panel.Children.First(w => w.Name == "LoadGameButton");
         var host = load with { Name = MenuButton, Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "HOST MENU" } };
-        var ordered = panel.Children.TakeWhile(w => w.Name != "OptionsButton").Append(host).Concat(panel.Children.SkipWhile(w => w.Name != "OptionsButton")).ToList();
+        var restart = load with { Name = "RestartButton", Properties = new Dictionary<string, string>(load.Properties) { ["Caption"] = "RESTART" } };
+        var ordered = panel.Children
+            .TakeWhile(w => w.Name != "OptionsButton")
+            .Append(host)
+            .Append(restart)
+            .Concat(panel.Children.SkipWhile(w => w.Name != "OptionsButton"))
+            .ToList();
 
-        // One more button in the same panel: the panel grows by a seventh and the buttons share the height, the last (Resume) set apart as before.
-        const double growth = 7.0 / 6.0, unit = 0.1, gap = 0.0235, apart = 0.06, margin = 0.043;
+        // Keep Resume set apart below the other buttons.
+        const double growth = 8.0 / 6.0, gap = 0.02, apart = 0.05, margin = 0.04;
+        double unit = (1 - 2 * margin - apart - (ordered.Count - 1) * gap) / ordered.Count;
         double y = margin;
         var spaced = new List<MyGuiWidget>();
         for (int i = 0; i < ordered.Count; i++)

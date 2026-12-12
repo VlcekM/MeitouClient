@@ -625,7 +625,7 @@ static class DebugCheats
             victims.Add(table.IdOf(s));
         }
 
-        if (victims.Count > 0) Kill(world, data, victims);
+        if (victims.Count > 0) Deaths.Kill(world, victims);
     }
 
     /// <summary>
@@ -797,22 +797,6 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Kills each of <paramref name="characters"/> with a medical state and race; one that died stops where it is.
-    /// </summary>
-    static void Kill(World world, PopulationData data, IEnumerable<CharacterId> characters)
-    {
-        var table = world.Characters;
-        var deaths = new List<MedicalEvent>();
-        foreach (var id in characters)
-        {
-            if (Body(world, data, id) is not ({ } medical, _) || !table.TryResolveNext(id, out int slot)) continue;
-            deaths.Clear();
-            medical.Kill(deaths);
-            if (deaths.Count > 0) { MovementSystem.Stop(table, slot); table.Next[slot].Velocity = Vector3.Zero; }
-        }
-    }
-
-    /// <summary>
     /// Carries out one debug command; one that needs the population data does nothing without it.
     /// </summary>
     public static void Apply(World world, PopulationData? data, CharacterAssembly? assembly, DebugCommand command)
@@ -900,7 +884,7 @@ static class DebugCheats
                 world.Post(clear, $"Bounties cleared: {ClearBounties(world, clear)}.");
                 break;
             case DebugKill kill when data is not null:
-                Kill(world, data, kill.Characters);
+                Deaths.Kill(world, kill.Characters);
                 break;
             case DebugKnockOut knock:
                 KnockOut(world, knock);
