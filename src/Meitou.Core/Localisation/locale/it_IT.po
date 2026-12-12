@@ -8381,3 +8381,12 @@ msgstr "Offri la pace"
 
 msgid "Allied"
 msgstr "Alleati"
+
+msgid "Hair style"
+msgstr "Acconciatura"
+
+msgid "Hair saturation"
+msgstr "Saturazione dei capelli"
+
+msgid "Hair brightness"
+msgstr "Luminosità dei capelli"

@@ -8805,3 +8805,12 @@ msgstr "Oferecer a paz"
 
 msgid "Allied"
 msgstr "Aliados"
+
+msgid "Hair style"
+msgstr "Penteado"
+
+msgid "Hair saturation"
+msgstr "Saturação do cabelo"
+
+msgid "Hair brightness"
+msgstr "Brilho do cabelo"

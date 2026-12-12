@@ -8381,3 +8381,12 @@ msgstr "Frieden anbieten"
 
 msgid "Allied"
 msgstr "Verbündet"
+
+msgid "Hair style"
+msgstr "Frisur"
+
+msgid "Hair saturation"
+msgstr "Haarsättigung"
+
+msgid "Hair brightness"
+msgstr "Haarhelligkeit"

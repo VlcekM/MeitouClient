@@ -8378,3 +8378,12 @@ msgstr "평화 제안"
 
 msgid "Allied"
 msgstr "동맹"
+
+msgid "Hair style"
+msgstr "머리 모양"
+
+msgid "Hair saturation"
+msgstr "머리 채도"
+
+msgid "Hair brightness"
+msgstr "머리 명도"

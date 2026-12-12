@@ -8384,3 +8384,12 @@ msgstr "Предложить мир"
 
 msgid "Allied"
 msgstr "Союзники"
+
+msgid "Hair style"
+msgstr "Причёска"
+
+msgid "Hair saturation"
+msgstr "Насыщенность волос"
+
+msgid "Hair brightness"
+msgstr "Яркость волос"

@@ -368,6 +368,8 @@ public sealed class CharacterDraft
             list.Add(new("Idle stance", EditorControlKind.IdleStance, 1, IdleStances.Count, 1));
         if (tab == EditorTab.Hair)
         {
+            // "Hair style", "Hair saturation" and "Hair brightness" are Meitou's texts (the game's catalog has none of them): the Meitou editor
+            // shows them through Loc.Tr, so every built-in .po carries them.
             if (Options(EditorControlKind.HairStyle).Count > 1)
                 list.Add(new("Hair style", EditorControlKind.HairStyle, 0, 0, 0));
             if (!Female && Options(EditorControlKind.Beard).Count > 1)

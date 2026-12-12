@@ -8378,3 +8378,12 @@ msgstr "和平を申し出る"
 
 msgid "Allied"
 msgstr "同盟"
+
+msgid "Hair style"
+msgstr "髪型"
+
+msgid "Hair saturation"
+msgstr "髪の彩度"
+
+msgid "Hair brightness"
+msgstr "髪の明るさ"

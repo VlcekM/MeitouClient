@@ -9199,3 +9199,12 @@ msgstr "提议和平"
 
 msgid "Allied"
 msgstr "同盟"
+
+msgid "Hair style"
+msgstr "发型"
+
+msgid "Hair saturation"
+msgstr "发色饱和度"
+
+msgid "Hair brightness"
+msgstr "发色亮度"
