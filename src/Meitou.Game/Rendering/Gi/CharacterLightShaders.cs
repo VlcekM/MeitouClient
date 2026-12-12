@@ -39,6 +39,13 @@ static class CharacterLightShaders
     public const int MinSeenRays = 4;
 
     /// <summary>
+    /// World units: a ray meeting a character nearer than the first says nothing of the surfel's light, from the second it counts in full. Such
+    /// occlusion (a scabbard on the back, a garment's own folds, a belt on the trousers) is finer than the surfels, which spread it over their whole
+    /// share as dark patches moving with the gait (seen in a shaded run); the screen's occlusion draws it per pixel.
+    /// </summary>
+    public const float ContactStart = 0.1f, ContactEnd = 0.25f;
+
+    /// <summary>
     /// Where a traced vertex holds its light (four halves: rgb the light, a the share of it known): bytes 12 to 19, free in both layouts
     /// (<see cref="TracedCharacters"/>' unique vertices, Metal's corners).
     /// </summary>
@@ -510,6 +517,8 @@ static class CharacterLightShaders
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
                 Geometry g = geometries[record];
                 if (g.kind == {{GeometryRecord.Character}}u && t < {{GiShaders.F(CoverDistance)}}) covering = 1.0;
+                // A character met within contact range counts for that share of the ray alone (ContactStart): finer than the surfels.
+                if (g.kind == {{GeometryRecord.Character}}u) sees = smoothstep({{GiShaders.F(ContactStart)}}, {{GiShaders.F(ContactEnd)}}, t);
                 // The back of a body's or a garment's face (hair cards have two sides): the ray left from inside that piece (an animal's leg sunk
                 // into its body, a garment's layer), so it says nothing of the light there and the surfel is buried that way. It counts as covering.
                 bool inside = g.kind == {{GeometryRecord.Character}}u && (g.charTint >> 24) != 0u && !rayQueryGetIntersectionFrontFaceEXT(rq, true);
@@ -518,7 +527,7 @@ static class CharacterLightShaders
                     covering = 1.0;
                     sees = 0.0;
                 }
-                else
+                else if (sees > 0.0)
                 {
                     moverDraw = fract(float(i) * 0.7548776662 + 0.11);
         {{GiShaders.HitShadeAt("3.0", bounce: true)}}
@@ -533,7 +542,7 @@ static class CharacterLightShaders
                 }
             }
 
-            sums[i] = vec4(brought, covering);
+            sums[i] = vec4(brought * sees, covering);
             seen[i] = sees;
             barrier();
             for (uint width = {{Rays / 2}}u; width > 0u; width >>= 1u)
