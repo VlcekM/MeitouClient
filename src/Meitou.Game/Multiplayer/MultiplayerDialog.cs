@@ -11,7 +11,7 @@ namespace Meitou.Game.Multiplayer;
 /// The Multiplayer window of the title (docs/replication.md "Host and join"): a Host page (a save or a new game, the port, how the players share the
 /// world, the transport) and a Join page (an address, an invite or a recent server), and the player's name on both. Host starts a server of this game's
 /// own executable (<see cref="HostLauncher"/>) and, once it listens, joins it in this game as its host; Join connects in this game
-/// (<see cref="Joins"/>), a Steam lobby leaving for a game that connects.
+/// (<see cref="Joins"/>), a Steam lobby too.
 /// The Faithful UI shows it in the original's own widgets (<see cref="MultiplayerLayouts.Dialog"/>); the Meitou UI draws the same state and actions
 /// itself (<see cref="MeitouMultiplayerWindow"/>), its boxes' texts kept in the same screen.
 /// </summary>
@@ -62,11 +62,6 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// Whether <see cref="_status"/> is an error.
     /// </summary>
     bool _statusError;
-
-    /// <summary>
-    /// Whether this game has left for the game it started for a Steam lobby (so it asks for it once).
-    /// </summary>
-    bool _left;
 
     /// <summary>
     /// Starts the server of the Host page.
@@ -473,7 +468,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     internal void Go()
     {
-        if (Starting || _left) return;
+        if (Starting) return;
 
         if (_hostPage) StartHosting();
         else StartJoining();
@@ -509,8 +504,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// Join: checks the boxes, remembers the server and connects to it in this game (<see cref="Joins"/>), or starts this game again as its client
-    /// (a Steam lobby, which needs a multiplayer run's connection to Steam).
+    /// Join: checks the boxes, remembers the server and connects to it in this game (<see cref="Joins"/>).
     /// </summary>
     void StartJoining()
     {
@@ -526,20 +520,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Settings.Address = typed.Trim();
         Settings.Remember(request.Display);
         SaveSettings?.Invoke();
-        if (Joins is { } joins)
-        {
-            if (joins.Start(request, name)) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
-            return;
-        }
-
-        if (GameRelaunch.Start([.. request.Arguments, "--player-id", name], GameRelaunch.FromTitle()) is not { } game)
-        {
-            SetStatus(Loc.Tr("The game could not be started again."), true);
-            return;
-        }
-
-        game.Dispose();
-        Leave();
+        if (Joins?.Start(request, name) == true) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
     }
 
     /// <summary>
@@ -581,16 +562,6 @@ sealed class MultiplayerDialog(PlayerInterface player)
         string address = HostTransports.LocalAddress(request.Transport, request.Port);
         if (joins.StartHosted(new(["--connect", address], address), request.PlayerId, server, token))
             SetStatus(Loc.Tr("Starting the game..."), false);
-    }
-
-    /// <summary>
-    /// The game that joins a Steam lobby is starting: this one ends.
-    /// </summary>
-    void Leave()
-    {
-        _left = true;
-        SetStatus(Loc.Tr("Starting the game..."), false);
-        player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
     }
 
     /// <summary>

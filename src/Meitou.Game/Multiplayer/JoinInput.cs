@@ -12,7 +12,7 @@ namespace Meitou.Game.Multiplayer;
 public sealed record JoinRequest(string[] Arguments, string Display)
 {
     /// <summary>
-    /// Whether the request joins a Steam lobby (<c>+connect lobby:&lt;id&gt;</c>), which needs the game started as a multiplayer run (docs/replication.md
+    /// Whether the request joins a Steam lobby (<c>+connect lobby:&lt;id&gt;</c>), which needs the connection to the Steam client (docs/replication.md
     /// "Steam").
     /// </summary>
     public bool IsLobby => Arguments is [JoinParser.ConnectSwitch, ..];

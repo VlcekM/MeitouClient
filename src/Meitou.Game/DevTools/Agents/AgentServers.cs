@@ -14,8 +14,9 @@ sealed class AgentServers(GameHost host)
     internal void Register(Action<string, string, string, Action<IReadOnlyList<string>, DevConsole>> add)
     {
         add("join", "join [<address> [--name <player id>] | --cancel]", "joins a server in this game as the Multiplayer window's Join does (an "
-            + "address, an invite link or a +connect text; not a Steam lobby); `state` shows the world once seated. --cancel gives the attempt up "
-            + "as the window's Cancel does. Without an address: whether a join is connecting, the server played on (and whether as its host) and the last failure",
+            + "address, an invite link, a +connect text or a Steam lobby); `state` shows the world once seated. --cancel gives the attempt up as the "
+            + "window's Cancel does, or stops a reconnect after a lost link. Without an address: whether a join is connecting or reconnecting, the "
+            + "server played on (and whether as its host) and the last failure",
             ControlJoin);
 
         add("leave", "leave", "leaves the server or the game for the title, as the game menu's Main menu does", ControlLeave);

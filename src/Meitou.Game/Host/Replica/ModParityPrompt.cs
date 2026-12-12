@@ -110,6 +110,7 @@ static class ModParityPrompt
     /// </summary>
     static void Join(PlayerInterface player, ModParityRefusal refusal)
     {
+        ModSession.RememberPlayerList(ModList.ModsCfgOverride);
         string modsCfg = ModSession.WriteModsCfg(refusal.Server);
         if (s_fromTitle) Environment.SetEnvironmentVariable(GameRelaunch.ReturnToTitleVariable, "1");   // the relaunch passes .NET's environment
 

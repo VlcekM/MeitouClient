@@ -616,6 +616,12 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// </summary>
     internal void AwaitHostedServerAtExit()
     {
+        if (DropAttempt())
+        {
+            EndHostedServer();   // still joining: nothing to save, and a server waiting for its host would keep the game for minutes
+            return;
+        }
+
         if (AwaitHostedServer() is not { } stop) return;
 
         Console.WriteLine("multiplayer  waiting for the hosted server to save and stop");

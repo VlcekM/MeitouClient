@@ -1066,7 +1066,7 @@ end of the run). **Verified** (Linux, a running Steam client, a signed-in user):
 **Callbacks.** One thread (`Meitou.Steam`) takes the callbacks of the runtime's own pipe (`Steam_BGetCallback`, `Steam_FreeLastCallback`: what `SteamAPI_RunCallbacks` calls) and the received
 messages every millisecond; handlers subscribe by callback id (`SteamCallbackPump`). It does not use `SteamAPI_RunCallbacks` of Kenshi's library, which belongs to another pipe.
 `SteamSession.Frame` runs on the game's thread each frame in the windowed, Metal and `--no-gpu` loops and only hands the join requests the Steam thread took to the game
-(`JoinRelaunch`). The callbacks' structs are packed to 4 bytes on Linux and macOS and to 8 on Windows (`SteamPacking`): the connection callback is read only for its handle, the rest from
+(`SteamSession.JoinHandler`, else `JoinRelaunch`). The callbacks' structs are packed to 4 bytes on Linux and macOS and to 8 on Windows (`SteamPacking`): the connection callback is read only for its handle, the rest from
 `GetConnectionInfo`; the lobby results are read at the offsets of the platform (`LobbyCreated_t` 12 or 16 bytes, `LobbyEnter_t` 20 or 24). Shutdown calls `ReleaseUser` before
 `BReleaseSteamPipe`: **Observed** (Linux) without it the client asserts at process exit ("still have sockets open") and uploads a mini dump; with it, none.
 
@@ -1239,9 +1239,10 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   player's name on both, which is the id the server seats by. The choices are kept in `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):
   the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
   connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
-  `GameRelaunch` starts the game again where a game must (this run's options without the ones that choose a world, a script or a join; `Start` closes `log.txt` first so the new run can
-  open it on Windows, reopening it if starting fails, while `StartServer` keeps it, the server writing `server.log`); a game so started that cannot connect starts the
-  title again with the reason in a message box (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
+  `GameRelaunch` starts the game's executable for the hosted server (`StartServer`: this run's options a server needs; it keeps `log.txt`, the server writing
+  `server.log`) and for the title a `--connect` game with `MEITOU_RETURN_TO_TITLE` (the restart of a mod switch from the title) opens with the reason in a message box
+  when it cannot connect or its link ends (`StartTitle`: this run's options without the ones that choose a world, a script or a join; it closes `log.txt` first so the
+  new run can open it on Windows, reopening it if starting fails).
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
   a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). Every join connects in this process.
 - **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
@@ -1333,7 +1334,8 @@ notice.
   replaced while it connected (a new game, a load) is given up; a join that cannot start says why in the window's status line.
 - **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a mod switch or sync (`Relaunch`). A title
   that restart's failed join or lost link starts (`GameRelaunch.StartTitle`) drops the session's `--mods-cfg` (`ModSession.IsSessionList`) and plays the player's own
-  list; its Main menu, in the same process, keeps the server's mods until the game is started again.
+  list (the `--mods-cfg` noted in `mp-session/player-mods-cfg.txt` when the switch was made, `ModSession.RememberPlayerList`, else the default); its Main menu, in
+  the same process, keeps the server's mods until the game is started again.
 
 **Verified** (2026-12-12, two `--server --no-gpu --new-game --listen` servers and one client from the title, `--no-gpu --low-end --texture-quality 4`, systemd user units,
 loopback UDP, driven through the control channel's `join` and `leave`): the window's Join seated the client in about 2 s; ten rounds of server A, title, server B, title
@@ -1355,7 +1357,10 @@ the seat arrived: the game entered, then left for the title with the message box
 Reconnect (a server on a save, the client joined from the title): the server killed and started again on the same port and save, the client joined again about 23 s
 after the kill on its seat with its selection and the camera where it was, the box closed; a server `quit` ("closed by the peer") and a second process taking the
 same id ("replaced by a new connection") each went to the title without an attempt; `join --cancel` during the waits went to the title and no attempt followed; with
-the server gone for good, the fifth failed attempt went to the title 70 s after the kill. A lobby join from the title without a Steam App ID failed in the status
-line ("Steam lobbies are not available") with no restart. Not tried: a windowed client, macOS (the Metal build compiles), a Steam lobby join and a friend's invite
+the server gone for good, the fifth failed attempt went to the title 70 s after the kill. Over TCP (Windows) a killed server ended the link with a reset
+("forcibly closed by the remote host"), which is a loss: the client joined again; a `quit` server ended it with the end of the stream: no attempt. The box's Cancel
+during the waits went to the title. The hosted server killed while its host played: the title, no attempt, no server left. The Meitou UI (`--headless`) drew the
+box with its CANCEL button. Window Join, leave, Host, leave and a new game then ran in one process. A lobby join from the title without a Steam App ID failed in the status
+line ("Steam lobbies are not available") with no restart. Not tried: a windowed client, closing the window while hosting, macOS (the Metal build compiles), a Steam lobby join and a friend's invite
 against a real lobby, Rich Presence, the Linux `execve` restart, a loss
-during the seat wait itself, the reconnect box's own Cancel button.
+during the seat wait itself, the hosted Exit and Main menu confirmations on screen.

@@ -181,7 +181,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `seat-move` | `seat-move <seat> <x> <z> <id...>` |
 | `seat-select` | `seat-select <seat> <id...> \| seat-select <seat> --none` |
 | `seats` | `seats` |
-| `join` | `join [<address> [--name <player id>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only; `state` shows the world once seated; `--cancel` gives the attempt up; without an address: connecting, the server played on (and whether as its host), the last failure) |
+| `join` | `join [<address> [--name <player id>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only: an address, an invite link, a `+connect` text or a Steam lobby; `state` shows the world once seated; `--cancel` gives the attempt up, or stops a reconnect after a lost link; without an address: connecting, reconnecting, the server played on (and whether as its host), the last failure) |
 | `leave` | `leave` (the game menu's Main menu: leaves the server or the game for the title) |
 | `select` | `select <id...> \| select --squad \| select --none  [--add]` |
 | `spawn` | `spawn "<character record>"` |
