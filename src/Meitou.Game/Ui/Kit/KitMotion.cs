@@ -38,6 +38,11 @@ internal sealed class KitMotion
     readonly Dictionary<ulong, float> _trails = new(32);
 
     /// <summary>
+    /// Whether the bars drawn now take their figures at once (<see cref="SnapBars"/>).
+    /// </summary>
+    bool _snapBars;
+
+    /// <summary>
     /// Accumulated animation clock in seconds (for pulses and glow oscillations).
     /// </summary>
     public float Time { get; private set; }
@@ -92,9 +97,9 @@ internal sealed class KitMotion
     public (float Fill, float Trail) BarWithTrail(ulong id, float target)
     {
         target = Math.Clamp(target, 0f, 1f);
-        float fill = Approach(id, target, BarTau);
+        float fill = Bar(id, target);
 
-        if (!_trails.TryGetValue(id, out float trail))
+        if (_snapBars || !_trails.TryGetValue(id, out float trail))
         {
             _trails[id] = target;
             return (fill, target);
@@ -114,6 +119,68 @@ internal sealed class KitMotion
 
         _trails[id] = trail;
         return (fill, MathF.Max(fill, trail));
+    }
+
+    /// <summary>
+    /// Smooths a bar fill fraction as <see cref="Approach"/> does with <see cref="BarTau"/>, or takes it at once inside <see cref="SnapBars"/>.
+    /// </summary>
+    public float Bar(ulong id, float target) => _snapBars ? _values[id] = target : Approach(id, target, BarTau);
+
+    /// <summary>
+    /// The bars drawn inside the returned scope take their figures at once when <paramref name="fresh"/> (a character, building or outpost newly
+    /// shown, <see cref="ShownSubject{T}"/>), rather than easing with a damage trail from what the same rows showed before (#2346). Hover
+    /// glows, drawers and other eased values keep easing.
+    /// </summary>
+    public SnapScope SnapBars(bool fresh)
+    {
+        _snapBars = fresh;
+        return new SnapScope(this);
+    }
+
+    /// <summary>
+    /// Ends <see cref="SnapBars"/> when disposed, also when drawing throws.
+    /// </summary>
+    public readonly ref struct SnapScope(KitMotion motion)
+    {
+        /// <summary>
+        /// Lets bars ease again.
+        /// </summary>
+        public void Dispose() => motion._snapBars = false;
+    }
+
+    /// <summary>
+    /// The one way a dock tracks the subject its bars show (a character, a building, an outpost) for <see cref="SnapBars"/>: <see cref="Show"/>
+    /// on every frame the dock shows it, cached replays included, and <see cref="Hide"/> on every frame it shows something else or nothing, so
+    /// a subject shown again after a gap starts at its own figures too. Never key a subject's bars by the subject instead: one shown again would
+    /// ease from figures gone stale.
+    /// </summary>
+    public struct ShownSubject<T>
+    {
+        /// <summary>
+        /// The subject shown last, while <see cref="_shown"/>.
+        /// </summary>
+        T _last;
+
+        /// <summary>
+        /// Whether the dock showed <see cref="_last"/> on its last frame.
+        /// </summary>
+        bool _shown;
+
+        /// <summary>
+        /// Notes that the dock shows <paramref name="subject"/> this frame; true when it is newly shown.
+        /// </summary>
+        public bool Show(T subject)
+        {
+            bool fresh = !_shown || !EqualityComparer<T>.Default.Equals(_last, subject);
+            _last = subject;
+            _shown = true;
+            return fresh;
+        }
+
+        /// <summary>
+        /// Notes that the dock shows something else or nothing this frame.
+        /// </summary>
+        public void Hide() => _shown = false;
     }
 
     /// <summary>

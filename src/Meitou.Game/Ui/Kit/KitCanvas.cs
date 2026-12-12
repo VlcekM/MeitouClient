@@ -431,7 +431,7 @@ internal sealed class KitCanvas
     /// </summary>
     public void ProgressBar(ulong id, UiRect r, float fraction, bool smooth = true)
     {
-        float f = smooth ? Motion.Approach(id, Math.Clamp(fraction, 0f, 1f), KitMotion.BarTau) : Math.Clamp(fraction, 0f, 1f);
+        float f = smooth ? Motion.Bar(id, Math.Clamp(fraction, 0f, 1f)) : Math.Clamp(fraction, 0f, 1f);
         float rad = Tokens.RadiusBar * Scale;
         var atlas = Renderer.Atlas;
 
