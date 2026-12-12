@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.Ogre;
 using Meitou.Data.World;
+using Meitou.Game.Host.WorldSync;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Gpu;
 using Meitou.Game.Rendering.Sky;
@@ -410,9 +411,9 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     }
 
     /// <summary>
-    /// While the eye is inside a mask mesh's bounds, leaves only the buildings whose masks hold it in <see cref="_near"/>
-    /// (docs/render-interior-cut.md "Meitou"): another building's mask behind the room's wall would put its near face into R and start the cut
-    /// there instead of at the eye, so the room's dust showed in that building's outline (#1449).
+    /// While the eye is inside a building with a mask (<see cref="HoldsEye"/>), leaves only the buildings whose masks hold it in
+    /// <see cref="_near"/> (docs/render-interior-cut.md "Meitou"): another building's mask behind the room's wall would put its near face into R
+    /// and start the cut there instead of at the eye, so the room's dust showed in that building's outline (#1449).
     /// </summary>
     void KeepMasksHoldingEye(Vector3 eye)
     {
@@ -446,11 +447,15 @@ public sealed unsafe class InteriorMaskRenderer : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="eye"/> lies within the bounds of one of <paramref name="volume"/>'s mask meshes, in the building's space.
+    /// Whether <paramref name="eye"/> is inside <paramref name="volume"/>: in its indoor space as the interior view takes a point to be
+    /// (<see cref="InteriorVolume.Contains"/> by <see cref="InteriorView.InsideMargin"/>, the trigger's shapes) and within the bounds of one of
+    /// its mask meshes, in the building's space. The bounds alone are no test: a Y-House's mask box takes in the street between its arms, and an
+    /// eye there dropped the masks of the buildings beside it, so their terrain came through their floors (#2343). Not the mask mesh itself:
+    /// most are open (the Storm House's has 3 open edges), so a count of its faces above the eye is no test either.
     /// </summary>
     bool HoldsEye(InteriorVolume volume, Vector3 eye)
     {
-        if (!Matrix4x4.Invert(volume.Node, out var toBox)) return false;
+        if (!volume.Contains(eye, InteriorView.InsideMargin) || !Matrix4x4.Invert(volume.Node, out var toBox)) return false;
 
         var p = Vector3.Transform(eye, toBox);
         foreach (var path in volume.MaskMeshes)
