@@ -972,6 +972,7 @@ sealed unsafe class TracedCharacters : IDisposable
                 List = map.ListAddress,
                 Count = map.CountAddress,
                 Light = entry.LightAt[i],
+                Members = map.MembersAddress,
                 Bound = (uint)map.Slots,
                 BoneBase = c.BoneBase,
                 MorphBase = part.MorphBase,

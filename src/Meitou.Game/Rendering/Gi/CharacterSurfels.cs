@@ -82,6 +82,11 @@ sealed unsafe class CharacterSurfels : IDisposable
         /// The vertices' entries' address.
         /// </summary>
         public ulong EntriesAddress => Address + (ulong)MapBase * 4;
+
+        /// <summary>
+        /// The surfels' members' address.
+        /// </summary>
+        public ulong MembersAddress => Address + (ulong)CharacterLightShaders.MembersBase(MapBase, Vertices) * 4;
     }
 
     /// <summary>

@@ -172,7 +172,7 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
     /// The occlusion over the scene (blend dst - src; red, green and blue): on a character's pixel, the ambient light its fragment took (its albedo
     /// times the probes' irradiance, or the sky's where it reads none: <c>kenshiLight</c>'s in-shader branch) times what the rays found blocked and
     /// the haze's transmittance. The ambient alone: the sun and the lamps have their own shadows, and the whole pixel darkened looked painted. The
-    /// gathered light is the pixel's own (<see cref="CharacterLightShaders.Pixels"/>), its neighbours' where it has none.
+    /// gathered light is the pixel's ambient times its own share of it (<see cref="CharacterLightShaders.Pixels"/>), its neighbours' where it has none.
     /// </summary>
     public static readonly string Apply = GiShaders.Relocating("#version 330 core\n" + AtmosphereShaders.Functions + GiResolveShaders.Reconstruct
         + GiResolveShaders.TermLuminances + $$"""
@@ -191,9 +191,10 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
             if ((surface.w & 524288u) == 0u) discard;
             float z = depthAt(px);
             if (z <= 0.0) discard;
-            // The pixel's own light, read at the traced triangle under it; where its ray found none (a silhouette's edge), its neighbours' on the same surface.
+            // The pixel's own light over its open ambient, read at the traced triangle under it; where its ray found none (a silhouette's edge), its
+            // neighbours' on the same surface.
             vec4 own = texelFetch(uTraced, px, 0);
-            vec3 gathered = own.rgb;
+            vec3 share = own.rgb;
             if (own.a <= 0.0)
             {
                 vec3 sum = vec3(0.0);
@@ -208,7 +209,7 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
                         count += traced.a;
                     }
                 if (count <= 0.0) discard;
-                gathered = sum / count;
+                share = sum / count;
             }
 
             vec3 p = positionAt(px, z);
@@ -221,6 +222,9 @@ sealed unsafe class CharacterOcclusionPass : IDisposable
                 gi.rgb = giSurfaceIrradiance(gi.rgb, ambient, interior);
                 ambient = mix(ambient, gi.rgb, giWeight(gi.a, interior));
             }
+            // The gathered light: that share of the pixel's own ambient, which follows its normal across a fold and its normal map (the surfels' own
+            // light, the same over a patch of folds, left the folds' shading in blotches).
+            vec3 gathered = ambient * share;
             vec3 transmittance = atmoTransmittance(uGiEye, p);
             vec3 albedo = vec3(float(surface.z & 255u), float((surface.z >> 8) & 255u), float(surface.w & 255u)) / 255.0;
             albedo *= albedo;

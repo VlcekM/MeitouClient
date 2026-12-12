@@ -339,6 +339,13 @@ static class GiShaders
             vec4 t = textureLod(uAtmoIrradiance, n, {{F(Meitou.Data.World.KenshiLighting.IrradianceLevel)}});
             return atmoShaped(t.rgb * t.a * 4.0, n, skyShape.xyz);
         }
+        // The ambient a ray's hit takes from the probes' irradiance there (probes: rgb, a their share; giTrust: read just after that lookup): the
+        // share the probes do not cover is the sky's (sky) outdoors. An interior takes what probes it has in full, and nothing where it has none: a
+        // room's dense grid is short and its coarse probes sit in the walls, and the sky's ambient on the upper walls lit the whole room with it, cold.
+        vec3 giHitAmbient(vec3 sky, vec4 probes, bool interior)
+        {
+            return mix(sky, interior ? probes.rgb * giTrust() : probes.rgb, interior ? 1.0 : probes.a);
+        }
         // The light arriving from dir out of irradiances (cosine sums over a hemisphere: the sky's cube, the probes): the irradiance towards dir taken
         // as that light sums the cosine twice and mixes in the far side of the hemisphere (the ground under a ray just above the horizon). In the first
         // two spherical-harmonic bands E(d) = a0 + 2/3 a1.d, so the light a0 + a1.d is 1.25 E(d) - 0.25 E(-d), and the cosine sum of it gives E back
@@ -444,9 +451,7 @@ static class GiShaders
                 if (sun.r + sun.g + sun.b > 0.0) sun *= SUN_MOVER_SHADOW(hit, n, l);
             }
             vec4 bounce = giIrradiance(hit, n, -dir, HIT_INTERIOR);
-            // The share the probes do not cover is the sky's ambient outdoors. A hit on an interior takes what probes it has in full, and nothing where it has
-            // none: a room's dense grid is short and its coarse probes sit in the walls, and the sky's ambient on the upper walls lit the whole room with it, cold.
-            vec3 ambient = mix(skyIrradiance(n) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env, HIT_INTERIOR ? bounce.rgb * giTrust() : bounce.rgb, HIT_INTERIOR ? 1.0 : bounce.a);
+            vec3 ambient = giHitAmbient(skyIrradiance(n) * {{F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * amHit.rgb * env, bounce, HIT_INTERIOR);
             // The lamps around the hit; indoor sources are visibility-tested so occluded lamp light cannot bounce through walls.
             vec3 lamps = vec3(0.0), lampSpecular = vec3(0.0);
             if (uLightGrid.w > 0.5) lampLight(hit, n, -dir, 1.0, 1.0, lamps, lampSpecular);

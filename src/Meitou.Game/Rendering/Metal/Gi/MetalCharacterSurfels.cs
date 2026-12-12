@@ -77,6 +77,11 @@ sealed unsafe class MetalCharacterSurfels(MetalContext ctx) : IDisposable
         /// The vertices' entries' address.
         /// </summary>
         public ulong EntriesAddress => Buffer.GpuAddress + (ulong)MapBase * 4;
+
+        /// <summary>
+        /// The surfels' members' address.
+        /// </summary>
+        public ulong MembersAddress => Buffer.GpuAddress + (ulong)CharacterLightShaders.MembersBase(MapBase, Vertices) * 4;
     }
 
     /// <summary>
