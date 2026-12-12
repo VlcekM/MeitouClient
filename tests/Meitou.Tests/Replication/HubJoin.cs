@@ -67,6 +67,15 @@ static class HubJoin
     }
 
     /// <summary>
+    /// Answers challenge <paramref name="nonce"/> as the host: the proof of <paramref name="token"/>, then <paramref name="key"/>'s signature.
+    /// </summary>
+    internal static void SendHostProof(IConnection connection, PlayerKey key, string token, byte[] nonce)
+    {
+        SendAnswer(connection, ClientMessage.HostAuth, JoinProof.HostAnswer(token, nonce));
+        SendProof(connection, key.Sign(nonce));
+    }
+
+    /// <summary>
     /// Sends the host request <paramref name="kind"/> with <paramref name="text"/>.
     /// </summary>
     internal static void SendHostRequest(IConnection connection, HostRequestKind kind, string text)

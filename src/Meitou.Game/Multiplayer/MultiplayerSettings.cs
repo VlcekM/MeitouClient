@@ -63,6 +63,11 @@ public sealed class MultiplayerSettings
     public string Transport { get; set; } = HostTransports.Udp;
 
     /// <summary>
+    /// The most players the host's server seats at once, the host among them (the server's <c>--max-players</c>); 0: no limit.
+    /// </summary>
+    public int MaxPlayers { get; set; }
+
+    /// <summary>
     /// The save the Host page had selected (its folder name); empty: a new game.
     /// </summary>
     public string Save { get; set; } = "";

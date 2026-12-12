@@ -111,6 +111,15 @@ sealed class GameOptions
     /// </summary>
     public bool StopWithHost;
     /// <summary>
+    /// <c>--max-players</c>: with <c>--listen</c>, the most players seated at once, the host among them (<see cref="Simulation.Replication.Hub.HubSettings.MaxPlayers"/>);
+    /// 0: no limit.
+    /// </summary>
+    public int MaxPlayers;
+    /// <summary>
+    /// <c>--pause-when-empty</c>: with <c>--listen</c>, the server's clock stops while no player is connected and runs again when one joins.
+    /// </summary>
+    public bool PauseWhenEmpty;
+    /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>
     public string? TitleNotice;
@@ -367,6 +376,8 @@ sealed class GameOptions
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
+          --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
+          --pause-when-empty         with --listen: stop the clock while no player is connected
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
@@ -532,6 +543,8 @@ sealed class GameOptions
         if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
             throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
+        if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
+            throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
         CheckTransport(g);
@@ -602,6 +615,12 @@ sealed class GameOptions
                 break;
             case "--stop-with-host":
                 g.StopWithHost = true;
+                break;
+            case "--max-players":
+                g.MaxPlayers = Math.Clamp(int.Parse(Next(), CultureInfo.InvariantCulture), 0, Simulation.Replication.Hub.HubSettings.MostPlayers);
+                break;
+            case "--pause-when-empty":
+                g.PauseWhenEmpty = true;
                 break;
             case "--title-notice":
                 g.TitleNotice = Next();

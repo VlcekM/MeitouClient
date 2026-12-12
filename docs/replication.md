@@ -559,7 +559,8 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
 - **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
   `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests: in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` requests are refused and the clock is
-  fixed at 1x. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,
+  fixed at 1x. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
+  (`PlayerRoster.AnyPresent`) and runs again at its last speed when one is, in either mode. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,
   speed): the speed buttons of both HUDs count the players asking for each and name them in the tooltip, and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
@@ -873,7 +874,7 @@ world load); `ReplicaLink` drops frames after one it could not apply until the n
 **Joining** (`SeatJoiner`, on the tick thread in `ReplicationHub.Frame`). A proven connection has an identity ("Identity"). A remote seat (1 and up; seat 0 is never given) that holds the identity
 is the client's: a reconnect, any other connection on that seat is closed, and the seat takes the name the hello gave now. Otherwise the hub enqueues the host's own `SeatJoinCommand` with that
 `PlayerId` and `PlayerName` (clan id a free `clan_<n>`, clan name the name cut to 32 characters, the Wanderer start) as seat 0 (docs/simulation.md "Players": in `SharedCoop` the seat plays the player faction, in `FreeClans` a clan is founded and started for it), and seats the client once the roster has it,
-replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s) is rejected. With `HubSettings.MaxPlayers` above 0, a client other than the host's is rejected
+replying with the `Welcome`. A client not seated within `JoinTimeout` (15 s) is rejected. With `HubSettings.MaxPlayers` above 0 (`--max-players`, the Host window's *Max players*, at most `MostPlayers` 200), a client other than the host's is rejected
 ("the server is full") when that many other players (identities seated, or joining with their seat asked for) are already in, its own identity left out: a reconnect
 takes its seat back while its dropped connection still holds it, and two new players in one pump cannot both take the last place. The replica shows the refusal and does not
 retry. `MaxClients` (256) caps the connections before any hello. `HubSettings.Mode` (`--player-mode`) puts the roster in a mode before the first join while the host holds

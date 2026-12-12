@@ -8315,3 +8315,12 @@ msgstr "ドラッグでピッチ回転 (X)"
 
 msgid "Drag to roll (Z)"
 msgstr "ドラッグでロール回転 (Z)"
+
+msgid "Max players"
+msgstr "最大プレイヤー数"
+
+msgid "No limit"
+msgstr "制限なし"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "プレイヤー数の上限は 0(制限なし)から {1} までの数です。"

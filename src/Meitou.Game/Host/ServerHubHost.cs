@@ -71,11 +71,12 @@ sealed class ServerHubHost : IDisposable
             AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),
             AllowlistFile = Multiplayer.ServerFiles.Allowlist,
             ModerationFile = Multiplayer.ServerFiles.Moderation,
+            MaxPlayers = options.MaxPlayers,
         };
         _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
         Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
-        if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port);
+        if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port, options.MaxPlayers);
     }
 
     /// <summary>
@@ -85,6 +86,7 @@ sealed class ServerHubHost : IDisposable
     {
         string note = settings.HostToken is { Length: > 0 } ? ", host token set" : "";
         if (settings.AdminPassword is { Length: > 0 }) note += ", admin password set";
+        if (settings.MaxPlayers > 0) note += $", at most {settings.MaxPlayers} players";
         return File.Exists(settings.AllowlistFile) ? note + $", only the players listed in {settings.AllowlistFile} join" : note;
     }
 

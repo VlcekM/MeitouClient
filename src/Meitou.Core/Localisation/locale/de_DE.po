@@ -8318,3 +8318,12 @@ msgstr "Ziehen zum Neigen (X)"
 
 msgid "Drag to roll (Z)"
 msgstr "Ziehen zum Rollen (Z)"
+
+msgid "Max players"
+msgstr "Max. Spieler"
+
+msgid "No limit"
+msgstr "Kein Limit"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "Das Spielerlimit ist eine Zahl von 0 (kein Limit) bis {1}."

@@ -84,6 +84,49 @@ public class PlayerIdentityTests
     }
 
     /// <summary>
+    /// With a limit of one player and alice seated, a new player is refused as the server being full, alice back on a new connection while her old
+    /// one is still open gets her seat again, and the host is seated past the limit. Catches a limit that counts a reconnect against itself, or
+    /// refuses the host.
+    /// </summary>
+    [Fact]
+    public void The_player_limit_refuses_newcomers_only()
+    {
+        var (world, _, _, _) = ServerTown.Started(ServerScaling.Default);
+        using var worldScope = world;
+        using var listener = new LoopbackListener();
+        using var hub = new ReplicationHub(listener, new HubSettings { MaxPlayers = 1, HostToken = "token" });
+        using var alice = PlayerKey.Create();
+        using var bob = PlayerKey.Create();
+        using var hostKey = PlayerKey.Create();
+
+        var (first, firstAnswers) = Join(world, hub, listener, "alice", alice);
+        var (refused, refusedAnswers) = Challenged(world, hub, listener, bob);
+        HubJoin.SendProof(refused, bob.Sign(refusedAnswers.Challenges[0]));
+        Pump(world, hub, () =>
+        {
+            HubJoin.Take(refused, refusedAnswers, null);
+            return refusedAnswers.Rejected is not null;
+        });
+        Assert.Equal("the server is full", refusedAnswers.Rejected);
+
+        var (back, backAnswers) = Join(world, hub, listener, "alice", alice);
+        Assert.Equal(firstAnswers.Seat, backAnswers.Seat);
+
+        var (host, hostAnswers) = Challenged(world, hub, listener, hostKey);
+        HubJoin.SendHostProof(host, hostKey, "token", hostAnswers.Challenges[0]);
+        Pump(world, hub, () =>
+        {
+            HubJoin.Take(host, hostAnswers, null);
+            return hostAnswers.Seat is not null || hostAnswers.Rejected is not null;
+        });
+        Assert.Null(hostAnswers.Rejected);
+        host.Dispose();
+        back.Dispose();
+        refused.Dispose();
+        first.Dispose();
+    }
+
+    /// <summary>
     /// Connects as <paramref name="name"/> holding <paramref name="key"/> and runs the world and the hub until the welcome came.
     /// </summary>
     static (LoopbackConnection Connection, HubJoin.Answers Answers) Join(SimWorld world, ReplicationHub hub, LoopbackListener listener, string name,

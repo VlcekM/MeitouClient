@@ -21,6 +21,12 @@ public sealed record HubSettings
     public int MaxPlayers { get; init; }
 
     /// <summary>
+    /// The highest <see cref="MaxPlayers"/> a server is given (<c>--max-players</c>, the Host window): room is left under <see cref="MaxClients"/>
+    /// for connections still saying hello.
+    /// </summary>
+    public const int MostPlayers = 200;
+
+    /// <summary>
     /// When a client's connection has this many bytes queued (beyond the last whole-view frame's), the hub holds its frames until it drains; the frame
     /// that follows is a delta from the last send the client was sent, so nothing is restarted.
     /// </summary>

@@ -8318,3 +8318,12 @@ msgstr "Arrastra para inclinar (X)"
 
 msgid "Drag to roll (Z)"
 msgstr "Arrastra para ladear (Z)"
+
+msgid "Max players"
+msgstr "Máx. jugadores"
+
+msgid "No limit"
+msgstr "Sin límite"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "El límite de jugadores es un número de 0 (sin límite) a {1}."

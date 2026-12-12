@@ -101,6 +101,11 @@ public sealed class PlayerRoster
     }
 
     /// <summary>
+    /// Whether any remote seat (1 and up) is not <see cref="PlayerSeat.Away"/>: a player is connected to the server.
+    /// </summary>
+    public bool AnyPresent() => _seats.Any(seat => seat.Id > 0 && !seat.Away);
+
+    /// <summary>
     /// How many seats play <paramref name="faction"/> and are not <see cref="PlayerSeat.Away"/>: what keeps a server's faction awake
     /// (<see cref="Population.OfflineSleepers"/>).
     /// </summary>

@@ -8318,3 +8318,12 @@ msgstr "Glisser pour incliner (X)"
 
 msgid "Drag to roll (Z)"
 msgstr "Glisser pour rouler (Z)"
+
+msgid "Max players"
+msgstr "Joueurs max."
+
+msgid "No limit"
+msgstr "Aucune limite"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "La limite de joueurs est un nombre de 0 (aucune limite) à {1}."

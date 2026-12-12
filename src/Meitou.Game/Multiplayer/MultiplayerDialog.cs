@@ -25,9 +25,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
     internal const string NewGameRow = ":new-game";
 
     /// <summary>
-    /// The edit boxes' widget names: the port, the admin password, the player's name and the address to join.
+    /// The edit boxes' widget names: the port, the admin password, the player's name, the address to join and the player limit.
     /// </summary>
-    internal const string PortBox = "PortEdit", AdminPasswordBox = "AdminPasswordEdit", NameBox = "NameEdit", AddressBox = "AddressEdit";
+    internal const string PortBox = "PortEdit", AdminPasswordBox = "AdminPasswordEdit", NameBox = "NameEdit", AddressBox = "AddressEdit",
+        MaxPlayersBox = "MaxPlayersEdit";
 
     /// <summary>
     /// The widgets only the Host page shows, and only the Join page shows.
@@ -35,7 +36,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     static readonly string[] HostWidgets =
     [
         "lbSaves", "HostSaves", "lbStart", "StartPrev", "StartName", "StartNext", "lbPort", PortBox, "lbMode", "ModeCoop", "ModeClans",
-        "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox,
+        "lbTransport", "TransportButton", "lbAdminPassword", AdminPasswordBox, "lbMaxPlayers", MaxPlayersBox,
     ], JoinWidgets = ["lbAddress", AddressBox, "lbAddressHint", "lbRecent", "RecentList"];
 
     /// <summary>
@@ -125,6 +126,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         var screens = player.FaithfulScreens;
         screens.Open(MultiplayerLayouts.DialogScreen);
         SetText(PortBox, Settings.Port.ToString(CultureInfo.InvariantCulture));
+        SetText(MaxPlayersBox, Settings.MaxPlayers > 0 ? Settings.MaxPlayers.ToString(CultureInfo.InvariantCulture) : "");
         SetText(NameBox, Settings.PlayerId);
         SetText(AddressBox, Settings.Address);
         player.UpdateMenuPause();
@@ -255,6 +257,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         b.Text["lbMode"] = Loc.Tr("Players");
         b.Text["lbTransport"] = Loc.Tr("Connection");
         b.Text["lbAdminPassword"] = Loc.Tr("Admin password");
+        b.Text["lbMaxPlayers"] = Loc.Tr("Max players");
         b.Text["ModeCoop"] = FrontendScreens.UpperCaption("Co-op");
         b.Text["ModeClans"] = FrontendScreens.UpperCaption("Clans");
         BindGames(b);
@@ -474,7 +477,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     /// </summary>
     void StartHosting()
     {
-        if (!TakeName(out string name)) return;
+        if (!TakeName(out string name) || !TakeMaxPlayers()) return;
 
         if (!int.TryParse(Text(PortBox).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1 or > 65535)
         {
@@ -489,7 +492,11 @@ sealed class MultiplayerDialog(PlayerInterface player)
             ? player.Frontend.Starts[Math.Clamp(player.Frontend.StartIndex, 0, player.Frontend.Starts.Count - 1)].Id : null;
         string? saveFolder = _selection == NewGameRow ? null : _selection;
         string adminPassword = Text(AdminPasswordBox);
-        var request = new HostGameRequest(saveFolder, startId, port, Settings.Mode, Settings.Transport, name) { AdminPassword = adminPassword };
+        var request = new HostGameRequest(saveFolder, startId, port, Settings.Mode, Settings.Transport, name)
+        {
+            AdminPassword = adminPassword,
+            MaxPlayers = Settings.MaxPlayers,
+        };
         _launcher.Start(request);
         SetStatus("", false);
     }
@@ -512,6 +519,29 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Settings.Remember(request.Display);
         SaveSettings?.Invoke();
         if (Joins?.Start(request, name) == true) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
+    }
+
+    /// <summary>
+    /// The player limit box as <see cref="MultiplayerSettings.MaxPlayers"/> (empty: no limit); false, with the reason shown, for one out of range.
+    /// </summary>
+    bool TakeMaxPlayers()
+    {
+        string typed = Text(MaxPlayersBox).Trim();
+        int most = Simulation.Replication.Hub.HubSettings.MostPlayers;
+        if (typed.Length == 0)
+        {
+            Settings.MaxPlayers = 0;
+            return true;
+        }
+
+        if (!int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out int max) || max > most)
+        {
+            SetStatus(Loc.Tr("The player limit is a number from 0 (no limit) to {1}.", most), true);
+            return false;
+        }
+
+        Settings.MaxPlayers = max;
+        return true;
     }
 
     /// <summary>

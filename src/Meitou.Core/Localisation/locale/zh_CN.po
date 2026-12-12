@@ -9136,3 +9136,12 @@ msgstr "拖动俯仰旋转 (X)"
 
 msgid "Drag to roll (Z)"
 msgstr "拖动翻滚旋转 (Z)"
+
+msgid "Max players"
+msgstr "最大玩家数"
+
+msgid "No limit"
+msgstr "无限制"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "玩家上限是 0(无限制)到 {1} 之间的数字。"

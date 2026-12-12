@@ -8318,3 +8318,12 @@ msgstr "Trascina per inclinare (X)"
 
 msgid "Drag to roll (Z)"
 msgstr "Trascina per ruotare lateralmente (Z)"
+
+msgid "Max players"
+msgstr "Giocatori max"
+
+msgid "No limit"
+msgstr "Nessun limite"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "Il limite di giocatori è un numero da 0 (nessun limite) a {1}."

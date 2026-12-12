@@ -126,7 +126,8 @@ static class MultiplayerLayouts
         Label("lbAddress", 0.04, 0.165, 0.92, 0.04), Edit(MultiplayerDialog.AddressBox, 0.04, 0.205, 0.92, 0.06, 512),
         Label("lbAddressHint", 0.04, 0.27, 0.92, 0.05),
         Label("lbRecent", 0.04, 0.33, 0.92, 0.04), List("RecentList", 0.04, 0.37, 0.92, 0.27),
-        Label("lbName", 0.04, 0.685, 0.2, 0.05), Edit(MultiplayerDialog.NameBox, 0.26, 0.683, 0.5, 0.052, 64),
+        Label("lbName", 0.04, 0.685, 0.2, 0.05), Edit(MultiplayerDialog.NameBox, 0.26, 0.683, 0.34, 0.052, 64),
+        Label("lbMaxPlayers", 0.6, 0.685, 0.22, 0.05, "Right VCenter"), Edit(MultiplayerDialog.MaxPlayersBox, 0.84, 0.683, 0.12, 0.052, 3),
         Label("StatusText", 0.04, 0.745, 0.92, 0.1),
         Button("ActionButton", 0.5, 0.875, 0.24, 0.09), Button("CancelButton", 0.76, 0.875, 0.2, 0.09))));
 

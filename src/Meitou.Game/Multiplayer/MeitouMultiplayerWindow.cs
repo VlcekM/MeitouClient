@@ -37,7 +37,7 @@ internal sealed class MeitouMultiplayerWindow
     static readonly ulong IdClose = KitMotion.Id(0x8C00u), IdPages = KitMotion.Id(0x8C01u), IdGames = KitMotion.Id(0x8C02u),
         IdStart = KitMotion.Id(0x8C03u), IdPort = KitMotion.Id(0x8C04u), IdMode = KitMotion.Id(0x8C05u), IdTransport = KitMotion.Id(0x8C06u),
         IdPassword = KitMotion.Id(0x8C07u), IdAddress = KitMotion.Id(0x8C08u), IdRecent = KitMotion.Id(0x8C09u), IdName = KitMotion.Id(0x8C0Au),
-        IdCancel = KitMotion.Id(0x8C0Bu), IdGo = KitMotion.Id(0x8C0Cu);
+        IdCancel = KitMotion.Id(0x8C0Bu), IdGo = KitMotion.Id(0x8C0Cu), IdMaxPlayers = KitMotion.Id(0x8C0Du);
 
     /// <summary>
     /// The row scopes of the two lists.
@@ -50,7 +50,7 @@ internal sealed class MeitouMultiplayerWindow
     static readonly (ulong Id, string Box)[] Boxes =
     [
         (IdPort, MultiplayerDialog.PortBox), (IdPassword, MultiplayerDialog.AdminPasswordBox), (IdAddress, MultiplayerDialog.AddressBox),
-        (IdName, MultiplayerDialog.NameBox),
+        (IdName, MultiplayerDialog.NameBox), (IdMaxPlayers, MultiplayerDialog.MaxPlayersBox),
     ];
 
     /// <summary>
@@ -255,8 +255,8 @@ internal sealed class MeitouMultiplayerWindow
     }
 
     /// <summary>
-    /// The server's settings stacked: the new game's start (only for a new game), the port, the players' mode, the connection (only with a
-    /// choice) and the admin password.
+    /// The server's settings stacked: the new game's start (only for a new game), the port and the player limit, the players' mode, the connection
+    /// (only with a choice) and the admin password.
     /// </summary>
     static void DrawHostSettings(KitCanvas canvas, PlayerInterface player, MultiplayerDialog dialog, UiRect r, float s)
     {
@@ -269,6 +269,8 @@ internal sealed class MeitouMultiplayerWindow
         }
 
         DrawBox(canvas, dialog, IdPort, MultiplayerDialog.PortBox, Loc.Tr("Port"), "", rowR with { Width = 140f * s }, s);
+        var limitR = rowR with { X = rowR.X + 160f * s, Width = 140f * s };
+        DrawBox(canvas, dialog, IdMaxPlayers, MultiplayerDialog.MaxPlayersBox, Loc.Tr("Max players"), Loc.Tr("No limit"), limitR, s);
         rowR = rowR with { Y = rowR.Y + step };
         DrawModeChoice(canvas, dialog, rowR, s);
         rowR = rowR with { Y = rowR.Y + step };

@@ -15,14 +15,14 @@ static class GameRelaunch
     static readonly HashSet<string> DroppedWithValue =
     [
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--exec", "--setup", "--quit-after",
-        "--screenshot", "--screenshot-after", "--screenshot-out", "--send-ticks", "--bots", "--bot-order", "--transport",
+        "--screenshot", "--screenshot-after", "--screenshot-out", "--send-ticks", "--bots", "--bot-order", "--transport", "--max-players",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
     ];
 
     /// <summary>
     /// The options of this run that choose what is played, without a value: they stay behind.
     /// </summary>
-    static readonly HashSet<string> Dropped = ["--continue", "--server", "--stop-with-host", "--title-preview"];
+    static readonly HashSet<string> Dropped = ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty"];
 
     /// <summary>
     /// The options a hosted server takes over from this run: the plain flags, and the ones with a value.

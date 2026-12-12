@@ -19,6 +19,11 @@ public sealed record HostGameRequest(string? SaveFolder, string? StartName, int 
     /// The server's admin password (<see cref="ServerHubHost.AdminPasswordVariable"/>); empty: the one in this game's environment, if any.
     /// </summary>
     public string AdminPassword { get; init; } = "";
+
+    /// <summary>
+    /// The most players the server seats at once, the host among them (<c>--max-players</c>); 0: no limit.
+    /// </summary>
+    public int MaxPlayers { get; init; }
 }
 
 /// <summary>
@@ -185,6 +190,7 @@ sealed class HostLauncher
     {
         List<string> args = ["--server", "--no-gpu", "--listen", request.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--player-mode", request.Mode, "--stop-with-host", .. HostTransports.ServerArguments(request.Transport)];
+        if (request.MaxPlayers > 0) args.AddRange(["--max-players", request.MaxPlayers.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (request.SaveFolder is { } folder) args.AddRange(["--load", folder]);
         else args.AddRange(request.StartName is { Length: > 0 } start ? ["--new-game", start] : ["--new-game"]);
 

@@ -166,9 +166,7 @@ public sealed class ModerationTests : IDisposable
             return answers.Challenges.Count > 0;
         });
 
-        byte[] nonce = answers.Challenges[0];
-        HubJoin.SendAnswer(connection, ClientMessage.HostAuth, JoinProof.HostAnswer(token, nonce));
-        HubJoin.SendProof(connection, key.Sign(nonce));
+        HubJoin.SendHostProof(connection, key, token, answers.Challenges[0]);
         Pump(world, hub, () =>
         {
             HubJoin.Take(connection, answers, null);

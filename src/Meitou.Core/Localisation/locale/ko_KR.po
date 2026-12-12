@@ -8315,3 +8315,12 @@ msgstr "드래그하여 피치 회전 (X)"
 
 msgid "Drag to roll (Z)"
 msgstr "드래그하여 롤 회전 (Z)"
+
+msgid "Max players"
+msgstr "최대 플레이어 수"
+
+msgid "No limit"
+msgstr "제한 없음"
+
+msgid "The player limit is a number from 0 (no limit) to {1}."
+msgstr "플레이어 수 제한은 0(제한 없음)부터 {1}까지의 숫자입니다."

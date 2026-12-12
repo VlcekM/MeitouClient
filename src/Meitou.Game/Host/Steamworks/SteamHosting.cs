@@ -31,10 +31,10 @@ sealed class SteamHosting : IDisposable
     /// <summary>
     /// Opens the lobby and publishes it.
     /// </summary>
-    SteamHosting(SteamRuntime runtime, int virtualPort)
+    SteamHosting(SteamRuntime runtime, int virtualPort, int maxPlayers)
     {
         _runtime = runtime;
-        _lobby = CreateLobby(runtime, virtualPort);
+        _lobby = CreateLobby(runtime, virtualPort, maxPlayers);
         if (_lobby == 0) return;
 
         Target = JoinTarget.ForLobby(_lobby);
@@ -50,17 +50,18 @@ sealed class SteamHosting : IDisposable
     public JoinTarget? Target { get; }
 
     /// <summary>
-    /// Starts hosting on virtual port <paramref name="virtualPort"/>; null when the session has no Steam connection.
+    /// Starts hosting on virtual port <paramref name="virtualPort"/> with a lobby for <paramref name="maxPlayers"/> (0: no limit of the server's);
+    /// null when the session has no Steam connection.
     /// </summary>
-    public static SteamHosting? Start(int virtualPort) =>
-        SteamSession.Current?.Online is { } runtime ? new SteamHosting(runtime, virtualPort) : null;
+    public static SteamHosting? Start(int virtualPort, int maxPlayers) =>
+        SteamSession.Current?.Online is { } runtime ? new SteamHosting(runtime, virtualPort, maxPlayers) : null;
 
     /// <summary>
-    /// Makes the lobby and sets its data; 0, with the reason logged, when it cannot.
+    /// Makes the lobby, as large as the server's player limit when it has one, and sets its data; 0, with the reason logged, when it cannot.
     /// </summary>
-    static ulong CreateLobby(SteamRuntime runtime, int virtualPort)
+    static ulong CreateLobby(SteamRuntime runtime, int virtualPort, int maxPlayers)
     {
-        var made = runtime.Lobbies.CreateAsync(MaxLobbyMembers);
+        var made = runtime.Lobbies.CreateAsync(maxPlayers > 0 ? Math.Min(maxPlayers, MaxLobbyMembers) : MaxLobbyMembers);
         ulong lobby = made.Wait(CreateTimeout) ? made.Result : 0;
         if (lobby == 0)
         {

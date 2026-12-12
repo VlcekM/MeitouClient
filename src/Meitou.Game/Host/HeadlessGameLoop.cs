@@ -95,7 +95,7 @@ sealed class HeadlessGameLoop(GameHost host)
         ConnectPlayBench();
         _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], ServerParity, new Multiplayer.ServerHostActions(host));
         host.ServerHub = _hub;
-        if (_hub is not null) _clockPolicy = new ServerClockPolicy();
+        if (_hub is not null) _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty);
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
             + $"control tick {host.Session.Ticks.TickRate:0} Hz, world tick {SimulationClock.TickRate:0} per game second");
