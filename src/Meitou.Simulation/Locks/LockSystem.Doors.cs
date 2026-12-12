@@ -437,13 +437,16 @@ public sealed partial class LockSystem
 
         // An upgraded or downgraded building keeps its doors while it is built, and gets the new record's: their state carries over by door index.
         var carried = new Dictionary<string, Fixture[]>(StringComparer.Ordinal);
+        var data = world.Systems.OfType<PopulationSystem>().FirstOrDefault()?.Data;
         foreach (var b in fixtures.Buildings.ToArray())
         {
             if (fixtures.OfBuilding(b) is [{ Site: -1, Nest: false, Wild: < 0 } first, ..] list)
             {
                 var site = reg.Find(b);
-                // A building a carrier carries has none meanwhile, and gets them again where it stands once it is let go.
-                if (site is { Destroyed: false, Stowed: false, Carried: null } && Standing(site) && first.HostRecordId == site.Record) continue;
+                // A building a carrier carries has none meanwhile, and gets them again where it stands once it is let go. One without doors
+                // that is stowed keeps them (a bed is still lain in on a closed floor; the carrier's mod moves them, RelocateBuilding).
+                bool kept = site is { Stowed: false, Carried: null } || site is { Stowed: true } && fixtures.Doorless(data, site);
+                if (kept && site is { Destroyed: false } && Standing(site) && first.HostRecordId == site.Record) continue;
                 if (site is { Destroyed: false, Upgrading: true } or { Destroyed: false, Complete: true })
                     carried[b] = [.. list];
 
@@ -451,10 +454,10 @@ public sealed partial class LockSystem
             }
         }
 
-        if (reg.Count == 0 || world.Systems.OfType<PopulationSystem>().FirstOrDefault()?.Data is not { } data) return;
+        if (reg.Count == 0 || data is null) return;
         foreach (var site in reg.All)
         {
-            if (Standing(site) && !site.Destroyed && !site.Stowed)
+            if (Standing(site) && !site.Destroyed && (!site.Stowed || fixtures.Doorless(data, site)))
             {
                 fixtures.RegisterPlayerBuilding(world, data, site);
                 if (carried.Remove(site.Id, out var old)) fixtures.CarryDoors(site.Id, old);

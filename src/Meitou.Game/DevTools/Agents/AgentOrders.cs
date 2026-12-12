@@ -1153,6 +1153,7 @@ sealed class AgentOrders(PlayerInterface player)
             position = new Vector3(x, surface, z);
             var shot = player.Session.CurrentSnapshot;
             var floor = BuildMode.FloorUnder(shot, position);
+            rotation = BuildMode.FloorTurn(shot, position, yawDegrees * MathF.PI / 180) ?? rotation;
             return new PlacementQuery(data, position, rotation, yawDegrees * MathF.PI / 180, 0, host.Parts(data.Id), [], shot.Characters,
                 shot.Buildings, host.Towns(), host.PlayerFactionId(), host.Placement) { Surface = surface, Carrier = floor };
         }

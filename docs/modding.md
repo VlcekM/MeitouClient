@@ -1500,13 +1500,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
     `MovementSystem.FailWalk` and `FinishWalk` end a walk the mod gives as a failed or finished path.
   - `BuildSite.Carried = new CarriedSite(carrier, local, turn)` and `Stowed`: a carried building. `BuildingRegistry.Move` and
     `Machine.MoveTo` move it, and `CombatSystem.MoveTurret` moves its turret. A stowed one has no doors and is left out of the drawn world
-    (the mod draws it). Its machines wait, but its storage and its turret, manned from its floor's height, are still used.
-    `BuildingSnapshot.Carrier`, `CarriedAt`, `CarriedTurn` and `Stowed` publish it.
+    (the mod draws it). Its machines wait, but its storage, its turret and its seat, used from its floor's height, and its bed are still
+    used; one without doors keeps its fixtures (a bed), which the mod moves with it by `FixtureRegistry.RelocateBuilding(site)`, and whoever
+    lies in the bed is the mod's to carry.
+    `BuildingSnapshot.Carrier`, `CarriedAt`, `CarriedTurn` and `Stowed` publish it. A building placed on a carrier's open floor founds and
+    joins no town, and a carried one is adopted by none and is on no town's power frame: its machines get no power but what the mod
+    gives them after the production step. `ConstructionSystem.LeaveTown(world, site)` takes one that was in an outpost before it
+    was carried out of it.
   - `World.CarrierSpaces` (`CarrierSpaces`): a mod publishes plain data after its step, in place of its last, and the engine reads it the
     next tick. `SetFloors(owner, floors)` gives its carriers' floors where they are: `CarrierFloor(carrier, position, rotation, height,
     areas) { Closed, Nodes }`, rectangles (`FloorArea`) at one height in the carrier's space. A walk to a point over a `Closed` floor fails as
     one without a path. A body getting up within 20 of a floor's height stands where it lies. An open floor is the player's own ground
-    wherever it stands (no town's; within 10 of its height), and build mode places ghosts on it: interior furniture may stand there, and a
+    wherever it stands (no town's; within 10 of its height), and build mode places ghosts on it, square to the floor as it leans:
+    interior furniture may stand there, and a
     turret on a floor with `Nodes` (`FloorNode`) of its type snaps to one. `SetLanes(owner, lanes)` gives the lanes its moving carriers sweep
     (`CarrierLane(position, rotation, half, way, reach) { SideMargin, HeightReach }`): a character in one, ahead of the body, steps out
     sideways at its top speed. `owner` is `CarrierId.OwnerOf(modId)`. `WorldSnapshot.CarrierFloors` publishes the floors.
@@ -1571,11 +1577,18 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
 - <a id="moving-meshes"></a>**Moving meshes:** `context.Meshes` (host thread, from the mod's frame) shows meshes drawn this frame.
   `Draw(key, meshes, tint)` takes `ModMesh(file, transform)`. `DrawBuilding(key, record, transform, turret)` draws a building record
   (FCS type BUILDING) whole: its parts and materials as the game builds them. The game's turrets are such records, so a mod can draw one it
-  carries; `turret` (optional) is the simulation's key for that turret, and the barrel is turned to where it aims. A key not drawn in a frame is gone. The meshes are real objects with motion vectors, drawn as loose
+  carries; `turret` (optional) is the simulation's key for that turret, and the barrel is turned to where it aims. A key not drawn in a
+  frame is gone. `Lamps(lamps)` shows `WorldLight`s (world space) this frame as moving lamps, in the list the characters' lanterns are
+  in: each is lit by its own `Rule` (a `Night` lamp only by night), counts toward the renderer's lamp limit and casts the traced lamp
+  shadows; lamps not shown again in a frame are gone, and nothing of them reaches the simulation. The meshes are real objects with
+  motion vectors, drawn as loose
   pieces where the object renderer is off. `ModFrame.PreviousSnapshot` and `Alpha` let a mod draw between ticks. `Draw(key, meshes, tint,
   carrier)` and `DrawBuilding(key, record, transform, turret, carrier)` draw them standing on a [carrier](#carriers): while it is in
   `HiddenCarriers` ([interior view and camera](#interior-view-and-camera)) they are not drawn nor picked, as a building's floor above the
-  viewed one, and still cast their shadows (as loose pieces they are left out). Cost: once a frame a carrier test per key.
+  viewed one, and still cast their shadows (as loose pieces they are left out). `DrawBuilding(key, record, transform, turret, carrier, site)` draws
+  it as the building site `site` the mod draws in the engine's place (a stowed one): its parts that turn by themselves turn as that site's,
+  by its machine's output and by the wind where it is drawn, a wind head in the drawn frame, and its lamps burn where it is drawn at the
+  power its machine gives them, under the night rule of a building's lights outdoors. Cost: once a frame a carrier test per key.
 - <a id="generated-sounds"></a>**Generated sounds:** `context.Streams.Play(stream, rate, at, volumeDb, reach)` plays an `ISampleStream`
   (mono, made on the audio thread) on a sound object of its own, heard to `reach` times the Sound range setting. `Move` and `Stop(fade)` act
   on it; `HeardDistanceSquared` measures from the ears. The main menu stops every stream (`ModStream.Alive` turns false).

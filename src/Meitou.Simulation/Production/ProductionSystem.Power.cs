@@ -204,6 +204,7 @@ public sealed partial class ProductionSystem
     /// </summary>
     int PowerTown(World world, BuildSite site)
     {
+        if (site.Carried is not null) return NoPowerTown;   // Meitou: a carried building is on no town's frame (docs/modding.md "Carriers")
         if (site.Town != 0) return site.Town;
         if (site.InNoTown) return NoPowerTown;
         if (_powerTowns.TryGetValue(site.Id, out var known) && known.Layout == _townLayout) return known.Town;

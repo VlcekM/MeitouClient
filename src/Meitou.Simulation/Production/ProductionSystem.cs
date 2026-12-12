@@ -905,14 +905,15 @@ public sealed partial class ProductionSystem : ITickSystem, ITaskOwner, ITaskHan
     /// </summary>
     bool AtSite(World world, in CharacterHot n, BuildSite site, Machine m)
     {
-        // Stowed in a carrier's closed space (Meitou, docs/modding.md "Carriers"): only a turret is used, manned from within its use range
-        // of where it stands now and on the deck's floor (a floor's height limit: with the open ground's, a gunner standing on the ground under
-        // the deck manned it); the other machines wait for the deck to open.
+        // Stowed in a carrier's closed space (Meitou, docs/modding.md "Carriers"): only a turret and a seat are used, from within their use
+        // range of where they stand now and on the deck's floor (a floor's height limit: with the open ground's, a gunner standing on the
+        // ground under the deck manned it); the other machines wait for the deck to open.
         if (site.Stowed)
         {
-            if (m.Data.Function != Meitou.Data.World.ObjectRanges.TurretFunction || TurretPostOf(site) is not { } carried) return false;
-
-            return SiteReach.Within(n, Gap(n.Position, site.Position), carried.UseRange)
+            float? reach = IsSeat(m) ? m.Data.UseRange
+                : m.Data.Function == Meitou.Data.World.ObjectRanges.TurretFunction ? TurretPostOf(site)?.UseRange
+                : null;
+            return reach is { } range && SiteReach.Within(n, Gap(n.Position, site.Position), range)
                 && MathF.Abs(n.Position.Y - site.Position.Y) < SiteReach.HeightLimit(door: false, inBuilding: true);
         }
 
