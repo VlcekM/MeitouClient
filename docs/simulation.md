@@ -1144,7 +1144,8 @@ once, and the named living player characters of the giving seat's faction leave 
 Seats moving between factions (**Engine**, `ClanMembership`, from any seat in `FreeClans`; `SharedCoop` refuses them with a message to the seat's faction): `ClanFoundCommand(name, characters)` founds a
 clan of the seat's own living player characters (none named: its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
 its selection becomes those characters, its active squad their new squad, its mouse item goes back and its windows close, its player's binding moves, the invitations it gave lapse); the clan keeps
-the research the old faction had finished (`Clans.Settle`). Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes the player's name (numbered when taken). The faction
+the old faction's completed research and known factions at the split (`Clans.Settle`). Later encounters belong to each faction separately.
+Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes the player's name (numbered when taken). The faction
 left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
 the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, and a repeat replaces it. `ClanAcceptCommand(from, characters)` moves the invited seat
 to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters (none named: none) into a new squad there, as many as the faction's character cap

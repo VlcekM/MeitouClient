@@ -27,12 +27,13 @@ static class Clans
     }
 
     /// <summary>
-    /// Starts the new clan <paramref name="clan"/> of <paramref name="movers"/> from <paramref name="from"/>: it keeps what its founders' faction had
-    /// finished of the research, and they move into a squad of it named <paramref name="name"/> (<see cref="Join"/>); the squad.
+    /// The new clan keeps the founding faction's completed research and known factions. Returns the founders' new squad.
     /// </summary>
     internal static Squad Settle(World world, PopulationData data, PlayerFaction from, PlayerFaction clan, string name, List<CharacterId> movers)
     {
         clan.Research.Set(data.Db, from.Research.Completed);
+        clan.KnownFactions = from.KnownFactions;
+
         return Join(world, data, clan, name, movers);
     }
 
