@@ -419,6 +419,19 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         || _content.Textures.AwaitedCount > 0 || _content.Textures.UnresidentUsedCount > 0;
 
     /// <summary>
+    /// Whether the last draw list holds a character under <paramref name="key"/> (its own instance, not a hidden one listed beside it). With
+    /// <see cref="ContentPending"/> false, a listed character's look is prepared or waits for the loading screen to lift (<see cref="Deferred"/>):
+    /// what a loading screen waiting for particular characters asks, so it reads the look and place they are drawn with.
+    /// </summary>
+    public bool Lists(long key)
+    {
+        foreach (var c in Draws.Items)
+            if (c.Key == key) return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// While set (a game's loading screen): only the characters within <see cref="LoadingReach"/> of this point (x, z) are prepared and counted by
     /// <see cref="ContentPending"/>; the rest wait until it is cleared. The original's loaded zones (the camera's 3 x 3 block) can hold hundreds of
     /// NPCs, and preparing every one of their meshes (their generated levels: up to seconds each) kept the screen up two minutes for a view that
