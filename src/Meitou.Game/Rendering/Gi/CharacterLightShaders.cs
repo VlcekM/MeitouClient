@@ -26,11 +26,23 @@ static class CharacterLightShaders
     public const int Spread = 4;
 
     /// <summary>
-    /// A surfel is covered (a garment over skin, a layer under another) when at least <see cref="CoverShare"/> of its rays meet a character within
-    /// <see cref="CoverDistance"/> units: it keeps no light, so the vertices round it take their visible surfels' alone (a covered one's darkness
-    /// spread onto the skin beside a hem in patches).
+    /// A surfel is covered (a garment over skin, a layer under another, the inside of a thigh against the other) when at least
+    /// <see cref="CoverShare"/> of its rays meet a character within <see cref="CoverDistance"/> units: it keeps its light at
+    /// <see cref="CoveredShare"/>, so the vertices round it take their open surfels' (a covered one's darkness spread onto the skin beside a hem
+    /// in patches), and a surface covered all over (a seat, a belt's pouch) still has its own. Kept at none, such surfaces took the probes' light
+    /// in patches with hard edges.
     /// </summary>
     public const float CoverDistance = 0.5f, CoverShare = 0.6f;
+
+    /// <summary>
+    /// The share of its light a covered surfel keeps (<see cref="CoverShare"/>).
+    /// </summary>
+    public const float CoveredShare = 1f / 32;
+
+    /// <summary>
+    /// The share of a light below which it is not known (a vertex whose surfels keep none): above every covered surfel's.
+    /// </summary>
+    public const float KnownShare = 1e-4f;
 
     /// <summary>
     /// A surfel whose rays leave it on fewer than this many (the rest start inside another piece of the character: the back of its face is met)
@@ -39,9 +51,10 @@ static class CharacterLightShaders
     public const int MinSeenRays = 4;
 
     /// <summary>
-    /// World units: a ray meeting a character nearer than the first says nothing of the surfel's light, from the second it counts in full. Such
-    /// occlusion (a scabbard on the back, a garment's own folds, a belt on the trousers) is finer than the surfels, which spread it over their whole
-    /// share as dark patches moving with the gait (seen in a shaded run); the screen's occlusion draws it per pixel.
+    /// World units: a ray meeting a character nearer than the first weighs nothing in the surfel's mean, from the second in full. Such occlusion
+    /// (a scabbard on the back, a garment's own folds, a belt on the trousers) is finer than the surfels, which spread it over their whole share as
+    /// dark patches moving with the gait; the screen's occlusion draws it per pixel. A surfel whose rays nearly all meet such contact takes the
+    /// mean of every ray that left it.
     /// </summary>
     public const float ContactStart = 0.1f, ContactEnd = 0.25f;
 
@@ -457,8 +470,21 @@ static class CharacterLightShaders
         {{TracedCharacters.SkinVertex}}
         {{LightAt}}
 
+        // Per ray: the light weighed by its contact weight and whether it covers; the light of a ray that left the surfel and 1; the weight.
         shared vec4 sums[{{Rays}}];
-        shared float seen[{{Rays}}];
+        shared vec4 seen[{{Rays}}];
+        shared float kept[{{Rays}}];
+
+        // The surfel's light, premultiplied by its share known: the mean of its rays weighed by contact, or where that weight is too little, of
+        // every ray that left it. One left on too few rays (the rest start inside another piece) is buried and keeps none. A covered one keeps its
+        // light at a small share, so its neighbours' stand in where they have any and it lights the vertices that have nothing else.
+        uvec2 surfelLight(vec4 sums, vec4 seen, float kept)
+        {
+            if (seen.a < {{MinSeenRays}}.0) return uvec2(0u);
+            vec3 light = kept >= {{MinSeenRays}}.0 ? sums.rgb / kept : seen.rgb / seen.a;
+            float share = sums.a >= {{GiShaders.F(CoverShare * Rays)}} ? {{GiShaders.F(CoveredShare)}} : 1.0;
+            return uvec2(packHalf2x16(light.rg * share), packHalf2x16(vec2(light.b * share, share)));
+        }
 
         void main()
         {
@@ -508,7 +534,7 @@ static class CharacterLightShaders
             rayQueryInitializeEXT(rq, uScene, gl_RayFlagsCullBackFacingTrianglesEXT, {{TracedSunShaders.GiMask | TracedSunShaders.Characters}}, world - origin.xyz, {{TracedSunShaders.BodyContactText}}, dir, rayLength.x);
             TRACE(rq)
             vec3 brought = vec3(0.0);
-            float covering = 0.0, sees = 1.0;
+            float covering = 0.0, sees = 1.0, weight = 1.0;
             if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
                 brought = gatherFill(skyIrradiance(dir) * {{GiShaders.F(1 - Meitou.Data.World.KenshiLighting.DielectricSpecular)}} * ambientMap(at).rgb * env, fill);
             else
@@ -517,8 +543,8 @@ static class CharacterLightShaders
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
                 Geometry g = geometries[record];
                 if (g.kind == {{GeometryRecord.Character}}u && t < {{GiShaders.F(CoverDistance)}}) covering = 1.0;
-                // A character met within contact range counts for that share of the ray alone (ContactStart): finer than the surfels.
-                if (g.kind == {{GeometryRecord.Character}}u) sees = smoothstep({{GiShaders.F(ContactStart)}}, {{GiShaders.F(ContactEnd)}}, t);
+                // A character met within contact range weighs that share of the ray alone in the mean (ContactStart): finer than the surfels.
+                if (g.kind == {{GeometryRecord.Character}}u) weight = smoothstep({{GiShaders.F(ContactStart)}}, {{GiShaders.F(ContactEnd)}}, t);
                 // The back of a body's or a garment's face (hair cards have two sides): the ray left from inside that piece (an animal's leg sunk
                 // into its body, a garment's layer), so it says nothing of the light there and the surfel is buried that way. It counts as covering.
                 bool inside = g.kind == {{GeometryRecord.Character}}u && (g.charTint >> 24) != 0u && !rayQueryGetIntersectionFrontFaceEXT(rq, true);
@@ -527,7 +553,7 @@ static class CharacterLightShaders
                     covering = 1.0;
                     sees = 0.0;
                 }
-                else if (sees > 0.0)
+                else
                 {
                     moverDraw = fract(float(i) * 0.7548776662 + 0.11);
         {{GiShaders.HitShadeAt("3.0", bounce: true)}}
@@ -535,15 +561,17 @@ static class CharacterLightShaders
                     if (g.kind == {{GeometryRecord.Character}}u)
                     {
                         vec4 there = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
-                        if (there.a > 0.01) ambient = there.rgb / there.a;
+                        if (there.a > {{GiShaders.F(KnownShare)}}) ambient = there.rgb / there.a;
                         brought = colour * (sun + ambient + lamps);
                     }
                     else brought = gatherFill(colour * (sun + ambient + lamps), fill);
                 }
             }
 
-            sums[i] = vec4(brought * sees, covering);
-            seen[i] = sees;
+            weight *= sees;
+            sums[i] = vec4(brought * weight, covering);
+            seen[i] = vec4(brought * sees, sees);
+            kept[i] = weight;
             barrier();
             for (uint width = {{Rays / 2}}u; width > 0u; width >>= 1u)
             {
@@ -551,16 +579,11 @@ static class CharacterLightShaders
                 {
                     sums[i] += sums[i + width];
                     seen[i] += seen[i + width];
+                    kept[i] += kept[i + width];
                 }
                 barrier();
             }
-            if (i == 0u)
-            {
-                // The light is the mean of the rays that saw out of the surfel; one seeing out on too few keeps none (its neighbours' stand in).
-                vec3 light = sums[0].rgb / max(seen[0], 1.0);
-                bool covered = sums[0].a >= {{GiShaders.F(CoverShare * Rays)}} || seen[0] < {{MinSeenRays}}.0;
-                SurfelLight(offsetBy(job.light, s * 8u)).v = covered ? uvec2(0u) : uvec2(packHalf2x16(light.rg), packHalf2x16(vec2(light.b, 1.0)));
-            }
+            if (i == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = surfelLight(sums[0], seen[0], kept[0]);
         }
         """;
 
@@ -673,7 +696,7 @@ static class CharacterLightShaders
                 uvec3 tri = Triangle(offsetBy(g.indices, uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)) * 12u)).v;
                 light = characterLightAt(g, tri, rayQueryGetIntersectionBarycentricsEXT(rq, true));
             }
-            imageStore(uHit, px, light.a > 0.01 ? vec4(light.rgb / light.a, 1.0) : vec4(0.0));
+            imageStore(uHit, px, light.a > {{GiShaders.F(KnownShare)}} ? vec4(light.rgb / light.a, 1.0) : vec4(0.0));
         }
         """;
 
