@@ -404,8 +404,9 @@ public static class HubProtocol
     /// hello's name and public key, the challenge and its proof, host and admin proofs that never send the secret, the seats' names apart from their
     /// identities. Version 13: the chat (<see cref="ClientMessage.Chat"/>, <see cref="ServerMessage.Chat"/>, <see cref="ServerMessage.ChatRefused"/>) and the
     /// seats' property offers. Version 14: war and peace between human factions (<see cref="Factions.DiplomacyCommand"/>, the seats' peace offers).
+    /// Version 15 adds the forced camera leash to the replicated world rules.
     /// </summary>
-    public const int Version = 14;
+    public const int Version = 15;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

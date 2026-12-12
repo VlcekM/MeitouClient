@@ -14,6 +14,26 @@ public sealed record RecentServer(string Address, DateTime UsedUtc);
 public sealed class MultiplayerSettings
 {
     /// <summary>
+    /// Suspend offline factions and protect their characters and buildings.
+    /// </summary>
+    public bool FreezeOffline { get; set; }
+
+    /// <summary>
+    /// Prevent hostile campaigns against offline factions.
+    /// </summary>
+    public bool NoOfflineRaids { get; set; }
+
+    /// <summary>
+    /// Keep each client camera near its own squads.
+    /// </summary>
+    public bool ForceCameraLeash { get; set; }
+
+    /// <summary>
+    /// The private server greeting sent on each successful join.
+    /// </summary>
+    public string? Motd { get; set; }
+
+    /// <summary>
     /// The port a server listens on when none is chosen.
     /// </summary>
     public const int DefaultPort = 27015;

@@ -348,14 +348,14 @@ most half a step off). The measured errors are over 2 million random values (**O
 | world position X and Z (`WritePosition`; the world is 294912 wide, `WorldLayout`) | 24 each | 0.0176 | 0.0088, plus the rounding of the float it is read into (half its spacing: 0.0078 at the world's far edge; measured 0.0156 in all) |
 | world position Y (-1024 to 11264) | 20 | 0.0117 | 0.0059 |
 | a position | 68 bits = 8.5 bytes (12 as floats) | | |
-| yaw (`WriteYaw`, radians, any turn; read back in [-π, π)) | 12 by default | 0.088° | 0.044° (8 bits: 0.70°, 10: 0.176°) |
-| rotation (`WriteRotation`, smallest-three: 2 bits for the dropped largest component, 3 components over ±1/√2) | 10 each by default, 8 to 16 | | 32 bits; at most 0.25° of angle (measured 0.244°) |
+| yaw (`WriteYaw`, radians, any turn; read back in [-Ï€, Ï€)) | 12 by default | 0.088Â° | 0.044Â° (8 bits: 0.70Â°, 10: 0.176Â°) |
+| rotation (`WriteRotation`, smallest-three: 2 bits for the dropped largest component, 3 components over Â±1/âˆš2) | 10 each by default, 8 to 16 | | 32 bits; at most 0.25Â° of angle (measured 0.244Â°) |
 
 Quantisation is opt-in per member (`[WireQuantised(min, max, bits)]`, `[WirePosition]`, `[WireYaw(bits)]`, `[WireRotation(bits)]`, also on a collection of them for each
 element); a member without one is written whole. No view type has one yet (each is a tier of its own measurement).
 
 **Strings.** `WriteInterned` keeps a table of the strings written since the last `Reset` or `ClearStrings`: a new string costs what `WriteString` does (code =
-(bytes + 1) × 2, even) and enters the table when it has at least 2 UTF-8 bytes (at most 65,536 entries); a repeat is a back-reference (code = index × 2 + 1), 1
+(bytes + 1) Ã— 2, even) and enters the table when it has at least 2 UTF-8 bytes (at most 65,536 entries); a repeat is a back-reference (code = index Ã— 2 + 1), 1
 byte up to index 63 (**Observed**: a 9-character id costs 10 bytes the first time and 1 after). The table belongs to one buffer: a chunk that is read on its own
 starts with an empty table on both sides (`ClearStrings`). `WireStringPool` makes strings read twice one object across packets (bounded: 65,536 strings of at most
 256 bytes; one pool for each reader). The generic codec writes every string interned.
@@ -399,7 +399,7 @@ member list (**Observed**; includes `WorldSnapshot` and `CharacterSnapshot`). Wh
 replicated), on `CharacterSnapshot.Layers` (the buffer `Animations` points into) and on `CarrierFloor.Radius` (a cache); `ModifierTarget` got two internal accessors for its
 codec. No view holds a `GameRecord` made by `GameRecord.Synthetic` (only the Game's mod-mesh drawing makes them): one that is not in the reader's game data cannot be read. The one difference
 from the source is `BuildingPlacement`'s lazy key, which is made again on the reader's side. `TerrainPatch` and `MapPatch` round-trip with their owned marks (**Observed**: `WireReader.BitsLeft` counts the bits of the byte being read too).
-**Observed** generic cost of `CharacterSnapshot` with its default members and two animations: 161 bytes, about 4 µs to write and 5 µs to read; with every member filled
+**Observed** generic cost of `CharacterSnapshot` with its default members and two animations: 161 bytes, about 4 Âµs to write and 5 Âµs to read; with every member filled
 (appearance, health, inventory) 4,120 bytes; 300 character ids 859 bytes. The hand-written hot-path codec of `CharacterSnapshot` replaces it where that matters.
 
 ## Commands
@@ -865,9 +865,10 @@ most 64 UTF-8 bytes, no control characters, the client's mod manifest hash or nu
 "Replica session"), `Query` (a question with a kind), `Ping` (a token and the client's round trip; "Responsiveness"), `KeepAlive`, `Resync`, `Bye`, from kind 33 the host's: `HostAuth`, `HostRequest`, and `AdminAuth` (35; "Host and join"). Server to client: `Welcome` (seat, epoch, tick, `SendTicks`), `Frame` (the frame of
 "Wire format" and the zone sections, after the kind byte), `Reject` (a reason; the link closes after it), `Reply` (an answer to a `Query`), `Pong` (the ping's token and the world's tick), `Challenge`
 (6: 32 random bytes; "Identity"), `ModManifest`
-(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 14
+(kind 16: the server's mod manifest, before the `Reject` of a client whose mods differ: "Mod parity"), from kind 33 `HostGrant`, `HostResult`, and `AdminGrant` (35; "Host and join"). The protocol is version 15
 (version 3's frames; `Ping`, `Pong`, `ModManifest`, the host's messages, the admin login and a character's `StoredSkills` detail added; `TutorialFacts`
 a faction member; the faction member `SeatSelections` and optional move routes; the identity: the hello's name and key, `Challenge`, `Proof`, host and admin proofs, the seats' names, no identity in the seat views; moderation: `Ban`, `Unban`, `Mute`, `Unmute`, `HostBans`; version 13: the chat messages and the seats' property offers; version 14: the war and peace commands and the seats' peace offers).
+Version 15 adds the forced camera leash to `WorldRules`.
 The version is the hello's first field after the magic, so a hub reads it from a hello of any version and rejects another with which side is older ("the game is older than the server's
 (protocol 11, the server's 12): update the game to the server's version"). A hello of another schema, or with no valid name, or (where the hub checks mods) with another mod hash, or with
 no key, is rejected. The frame header's flags byte (`FrameFlags`) has one bit, `Reset`: the frame is made of
@@ -1115,11 +1116,11 @@ code 2: unknown kinds, non-digit or zero ids, ids that are not lobbies, ports ou
 with `--connect`. An address join sets `--connect host:port`; a lobby join enters the lobby (20 s), reads the host's id, port and version (a different version is refused), leaves the
 lobby and connects with `--transport steam` (exit code 3 when it cannot). `--connect`, `--transport` and the join options are in [launch options](launch-options.md).
 
-**Launcher** (`JoinLinkHandler`). Settings → **Join links** registers the launcher as the handler of `meitou://` for the user, on request only: Windows under
+**Launcher** (`JoinLinkHandler`). Settings â†’ **Join links** registers the launcher as the handler of `meitou://` for the user, on request only: Windows under
 `HKEY_CURRENT_USER\Software\Classes\meitou`; Linux as `wiki.kenshi.meitou.join.desktop` in the user's applications folder with `MimeType=x-scheme-handler/meitou;` and `xdg-mime default`
 (Unregister removes the file and its `mimeapps.list` line). The launcher is started with the link as its argument and starts the game with `+connect` and the target's canonical text
 (`JoinTarget.ConnectValue`), never the link's own text; a malformed link starts nothing. **Verified** (Linux, a script as the handler): after Register, `xdg-open meitou://join/ip/example.org:27015`
-ran the handler with exactly that argument; Unregister left `mimeapps.list` as it was. Settings → **Copy invite link** copies the link in `current-invite.txt`. macOS is not registered: the
+ran the handler with exactly that argument; Unregister left `mimeapps.list` as it was. Settings â†’ **Copy invite link** copies the link in `current-invite.txt`. macOS is not registered: the
 scheme comes from the app bundle's `Info.plist`, which the packaging makes.
 
 ## Mod parity
@@ -1334,6 +1335,18 @@ ada until <time> UTC: no reason given" and was refused again as carol; the opera
 refused the player with its reason and let them in after it ended; the host's Mute marked the player muted in both looks; the host's Ban for good (Meitou UI) listed the
 ban; after the host loaded an earlier autosave, a restart of the server and a rejoin the player was refused, and `server-unban` let them in. Steam is untested.
 
+## Server rules
+
+**Engine**. [Launch options](launch-options.md) or, for a game hosted from the title, keys under `multiplayer` in `meitou.user.json`.
+All are opt-in. The server checks presence at tick start. A faction is offline when no connected player holds a seat in it.
+Seat 0 belongs to the server and never counts. One connected teammate keeps a shared faction active.
+
+- `freezeOffline` suspends characters during simulation and target resolution, restoring them before publication. Construction,
+  door damage, machine work, farm growth and power consumption pause even with another player nearby.
+- `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
+- `forceCameraLeash` makes clients use the camera leash with their own faction's characters as anchors, overriding the local switch.
+- `motd` sends the new seat a greeting from Server after its welcome, including on reconnect. Blank lines are skipped and long lines split at the chat limit.
+
 ## Chat
 
 **Engine** (not in the original). Code: `Replication/Hub/HubChat.cs`, `Replication/Protocol/HubProtocol.cs` (`ChatChannel`, `ChatRefusal`, `ChatLine`),
@@ -1381,7 +1394,7 @@ command.
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/` (the window, the launcher, the host menu), `Replication/Hub/HubHost.cs`, `Replication/Protocol/HostAnswers.cs`.
 
-- **Window** (`MultiplayerDialog`, title → Multiplayer (experimental); the Meitou UI draws it as `MeitouMultiplayerWindow`): until its Ok is pressed once
+- **Window** (`MultiplayerDialog`, title â†’ Multiplayer (experimental); the Meitou UI draws it as `MeitouMultiplayerWindow`): until its Ok is pressed once
   (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. Then a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
   transport, UDP by default or TCP, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
   player's name on both, which the other players see (the player's key, not the name, decides the seat: "Identity"). The choices are kept in `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):

@@ -1984,6 +1984,20 @@ public sealed class CharacterTable
     internal void SetDormant(int slot, bool dormant) => _previous[slot].Dormant = dormant;
 
     /// <summary>
+    /// Excludes an occupied slot from scheduling, spatial queries and handle resolution without freeing it. BeginTick copies the mask into Next.
+    /// </summary>
+    internal void Suspend(int slot) => _previous[slot].Alive = false;
+
+    /// <summary>
+    /// Returns the original state before observers, squad maintenance, saves and snapshots see the table.
+    /// </summary>
+    internal void Resume(int slot)
+    {
+        _previous[slot].Alive = true;
+        _next[slot] = _previous[slot];
+    }
+
+    /// <summary>
     /// Starts a tick: the state being computed becomes a copy of the last one.
     /// </summary>
     internal void BeginTick()

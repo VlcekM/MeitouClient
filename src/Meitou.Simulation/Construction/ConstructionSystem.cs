@@ -1922,6 +1922,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void BuildStep(World world, int slot, CharacterCold cold, BuildSite site, float dt)
     {
+        if (world.Offline.Frozen(site.Owner)) return;
+
         var table = world.Characters;
         Touch(world, site);
         if (!site.NeedsWork)
@@ -2025,6 +2027,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     static void Ruin(World world, BuildSite site)
     {
+        if (world.Offline.Frozen(site.Owner)) return;
+
         site.Complete = false;
         site.Ruined = true;
         site.Progress = 0.4f * site.Target;
@@ -2146,6 +2150,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void DoorStep(World world, int slot, CharacterCold cold, Locks.Fixture door, float dt)
     {
+        if (world.Offline.Frozen(door.Owner)) return;
+
         var table = world.Characters;
         ref var n = ref table.Next[slot];
         if (!Able(cold) || !DoorNeedsWork(door) || n.Task != (byte)CharacterTask.Build) return;   // Schedule ends it
@@ -2534,6 +2540,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void DeliverStep(World world, int slot, CharacterCold cold, BuildSite site, float dt)
     {
+        if (world.Offline.Frozen(site.Owner)) return;
+
         var table = world.Characters;
         Touch(world, site);
         cold.BuildBar += dt * BarRate;
@@ -2604,6 +2612,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void DismantleStep(World world, int slot, CharacterCold cold, BuildSite site, float dt)
     {
+        if (world.Offline.Frozen(site.Owner)) return;
+
         if (site.Complete)
         {
             // A complete building drops to target - 1 first and stops being complete.
@@ -2650,6 +2660,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// </summary>
     void DismantleAtOnce(World world, BuildSite site)
     {
+        if (world.Offline.Frozen(site.Owner)) return;
+
         var reg = world.Buildings;
         var children = reg.All.Where(o => o.Container == site.Id).ToList();
         if (children.Any(o => Data(o.Record) is not ({ IsInteriorFurniture: true } or { IsNode: true })))

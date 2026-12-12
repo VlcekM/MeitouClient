@@ -280,11 +280,12 @@ public class FoliageGpuCullTests
                     chunks.Add(new FoliageCullChunk
                     {
                         First = FoliageGpuCull.FirstOf(g.Arena) + (uint)at,
-                                Count = (uint)Math.Min(FoliageShaders.CullChunk, g.Records.Length - at),
+                        Count = (uint)Math.Min(FoliageShaders.CullChunk, g.Records.Length - at),
                         Range = g.Range.Range, RangeSquared = g.Range.RangeSquared, InverseBand = g.Range.InverseBand,
-                                Flags = batches[b].Flags,
+                        Gain = g.Range.Gain,
+                        Flags = batches[b].Flags,
                         Transition = batches[b].Flags == 0 ? 0 : g.Range.Transition,
-                                InverseTransitionBand = batches[b].Flags == 0 ? 0 : g.Range.InverseTransitionBand,
+                        InverseTransitionBand = batches[b].Flags == 0 ? 0 : g.Range.InverseTransitionBand,
                     });
             foreach (var indexCount in batches[b].IndexCounts)
                 draws.Add(new FoliageCullDraw { IndexCount = indexCount, ChunkStart = (uint)starts[b], ChunkEnd = (uint)chunks.Count });
@@ -524,6 +525,7 @@ public class FoliageGpuCullTests
                 First = FoliageGpuCull.FirstOf(group.Arena) + (uint)at2,
                         Count = (uint)Math.Min(FoliageShaders.CullChunk, group.Records.Length - at2),
                 Range = group.Range.Range, RangeSquared = group.Range.RangeSquared, InverseBand = group.Range.InverseBand,
+                Gain = group.Range.Gain,
             });
         return chunks;
     }

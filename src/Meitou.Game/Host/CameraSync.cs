@@ -123,7 +123,8 @@ sealed class CameraSync(GameHost host)
     {
         var leash = host.Session.Camera.Leash;
         leash.Anchors ??= LeashAnchors;
-        leash.Enabled = host.Config.CameraLeash && !held && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
+        leash.Enabled = host.Session.CurrentSnapshot.Rules.ForceCameraLeash
+            || host.Config.CameraLeash && !held && !host.TitleScreen.TitleVisible && host.Session.Camera.Free.Photo is null
             && host.GameOptions.PlayBench is null;
     }
 
@@ -134,7 +135,8 @@ sealed class CameraSync(GameHost host)
     {
         var anchors = new List<Vector3>();
         foreach (var c in host.Session.CurrentSnapshot.Characters)
-            if (c.IsPlayer) anchors.Add(host.Characters.Tracked(c).Position);
+            if (c.IsPlayer && (!host.Session.CurrentSnapshot.Rules.ForceCameraLeash || host.Player.IsViewers(c)))
+                anchors.Add(host.Characters.Tracked(c).Position);
 
         return anchors;
     }

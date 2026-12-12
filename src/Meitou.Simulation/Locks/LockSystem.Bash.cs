@@ -137,7 +137,8 @@ public sealed partial class LockSystem
 
         // The task itself ends on a broken door or one open or opening and reads no lock (FUN_140348c10); a planner NPC's plan is dropped once
         // its door is unlocked and the planner would open it (72) instead (see PlanDropped).
-        if (door is null || door.DoorBroken || door.Motion is DoorMotion.Open or DoorMotion.Opening || PlanDropped(world, door, c)
+        if (door is null || world.Offline.Frozen(door.Owner) || door.DoorBroken
+            || door.Motion is DoorMotion.Open or DoorMotion.Opening || PlanDropped(world, door, c)
                 || c.Medical is { Incapacitated: true } || (!c.BashOrdered && !c.BashErrand && next[s].Task != (byte)CharacterTask.Attack)
                         || world.Fixtures.DoorSpotOf(door) is not { } spot)
         {
@@ -321,7 +322,7 @@ public sealed partial class LockSystem
     /// </summary>
     static bool Damage(World world, Fixture door, float damage)
     {
-        if (door.Kind != FixtureKind.Door || door.DoorBroken) return false;
+        if (door.Kind != FixtureKind.Door || door.DoorBroken || world.Offline.Frozen(door.Owner)) return false;
 
         // the damage number at the door (FUN_14029d2b0); queued only while the host shows floaters
         world.Floaters?.Enqueue(Floater.BuildingHit(door.Position, (int)damage));

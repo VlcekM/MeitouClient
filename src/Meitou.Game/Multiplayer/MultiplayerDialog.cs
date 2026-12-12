@@ -496,6 +496,10 @@ sealed class MultiplayerDialog(PlayerInterface player)
         {
             AdminPassword = adminPassword,
             MaxPlayers = Settings.MaxPlayers,
+            FreezeOffline = Settings.FreezeOffline,
+            NoOfflineRaids = Settings.NoOfflineRaids,
+            ForceCameraLeash = Settings.ForceCameraLeash,
+            Motd = Settings.Motd,
         };
         _launcher.Start(request);
         SetStatus("", false);

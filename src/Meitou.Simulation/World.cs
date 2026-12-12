@@ -1088,6 +1088,7 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Items.StoragePriority StorageRank(CharacterId who, string storage, Items.StorageUse use, string? record)
     {
+        if (Offline.FrozenSite(this, storage)) return Items.StoragePriority.Forbidden;
         if (!StorageHooks.Allows(this, who, storage, use, record)) return Items.StoragePriority.Forbidden;
 
         var own = OwnStorageLevels && Machines.Find(storage) is { } m ? m.PriorityFor(use) : Items.StoragePriority.Normal;
@@ -1440,6 +1441,11 @@ public sealed partial class World : IDisposable
     }
 
     /// <summary>
+    /// Factions protected for the current tick.
+    /// </summary>
+    internal OfflineProtection Offline { get; } = new();
+
+    /// <summary>
     /// Called after each serial step of a tick with its name (inputs, schedule, think move and act, commit, slow world), so
     /// <c>meitou-tools mod-check</c> can hash the world part way through the tick that two runs first differ in; null in play.
     /// </summary>
@@ -1455,6 +1461,25 @@ public sealed partial class World : IDisposable
         var table = Characters;
         var prof = Profile.Enabled ? Profile : null;
         prof?.Begin(_systems.Count);
+
+        try
+        {
+            Offline.Begin(this);
+            AdvanceSystems(table, prof);
+        }
+        finally
+        {
+            Offline.Restore(table);
+        }
+
+        FinishTick(table, prof, publish, views);
+    }
+
+    /// <summary>
+    /// Runs the simulation phases while suspended slots are excluded from targeting and scheduling.
+    /// </summary>
+    void AdvanceSystems(CharacterTable table, TickProfile? prof)
+    {
         table.BeginTick();
         ModFaults.Settle();
         Walkability.TickStarts(Tick, TickSeconds);
@@ -1479,6 +1504,13 @@ public sealed partial class World : IDisposable
         // 7. Slow world (serial), then the deaths of the commit and the slow world that no site reported, then the code mods' status effects
         // lose a tick (nothing without registered effects).
         RunSlowWorld(prof);
+    }
+
+    /// <summary>
+    /// Updates observers and publishes the complete roster, including suspended characters.
+    /// </summary>
+    void FinishTick(CharacterTable table, TickProfile? prof, bool publish, bool views)
+    {
         DeathObservers.Sweep(this);
         HealthObservers.Tell(this);
         StateObservers.Tell(this);
