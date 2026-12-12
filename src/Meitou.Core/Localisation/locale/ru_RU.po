@@ -8163,6 +8163,48 @@ msgstr "Игрок заглушён."
 msgid "The player can chat again."
 msgstr "Игрок снова может писать в чат."
 
+msgid "Global"
+msgstr "Общий"
+
+msgid "Local"
+msgstr "Рядом"
+
+msgid "You are muted on this server."
+msgstr "Вы заглушены на этом сервере."
+
+msgid "Select one of your characters to speak in Local chat."
+msgstr "Выберите одного из своих персонажей, чтобы говорить в чате «Рядом»."
+
+msgid "You are sending messages too fast."
+msgstr "Вы отправляете сообщения слишком часто."
+
+msgid "The message could not be sent."
+msgstr "Не удалось отправить сообщение."
+
+msgid "No one named {1} has written in the chat."
+msgstr "Никто по имени {1} не писал в чат."
+
+msgid "You ignore {1}."
+msgstr "Вы игнорируете {1}."
+
+msgid "You no longer ignore {1}."
+msgstr "Вы больше не игнорируете {1}."
+
+msgid "You do not ignore {1}."
+msgstr "Вы не игнорируете {1}."
+
+msgid "Ignored: {1}"
+msgstr "Игнорируются: {1}"
+
+msgid "You ignore no one."
+msgstr "Вы никого не игнорируете."
+
+msgid "Enter sends, Tab changes the channel, Esc cancels."
+msgstr "Enter — отправить, Tab — сменить канал, Esc — отмена."
+
+msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgstr "На сервере: начать писать сообщение в чат (Enter — отправить, Tab — сменить канал, Esc — отмена)."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "Это могут только хост сервера и его администраторы."
 

@@ -62,6 +62,12 @@ public enum ClientMessage : byte
     Proof = 10,
 
     /// <summary>
+    /// A chat message (docs/replication.md "Chat"): a <see cref="ChatChannel"/>, then the text (at most <see cref="HubProtocol.MaxChatChars"/>
+    /// characters). The hub finds the sender, the speaker and the audience itself and answers a refusal with a <see cref="ServerMessage.ChatRefused"/>.
+    /// </summary>
+    Chat = 11,
+
+    /// <summary>
     /// The host's proof, sent after the <see cref="Proof"/>: the challenge hashed with the session's host token (<see cref="JoinProof.HostAnswer"/>; a
     /// length, then its bytes), never the token. The hub marks the connection as the host's when it is right and answers with a
     /// <see cref="ServerMessage.HostGrant"/>.
@@ -287,6 +293,16 @@ public enum ServerMessage : byte
     Challenge = 6,
 
     /// <summary>
+    /// A chat line the hub delivers to this connection (<see cref="ChatLine"/>, <see cref="HubProtocol.WriteChatLine"/>).
+    /// </summary>
+    Chat = 7,
+
+    /// <summary>
+    /// A chat message of this connection the hub refused: a <see cref="ChatRefusal"/>.
+    /// </summary>
+    ChatRefused = 8,
+
+    /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
     /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
     /// </summary>
@@ -307,6 +323,62 @@ public enum ServerMessage : byte
     /// </summary>
     AdminGrant = 35,
 }
+
+/// <summary>
+/// Who a chat message reaches (docs/replication.md "Chat"). Keys are append-only.
+/// </summary>
+public enum ChatChannel : byte
+{
+    /// <summary>
+    /// Every seated player.
+    /// </summary>
+    Global = 0,
+
+    /// <summary>
+    /// The players with a character of their faction near the sender's speaker (the sender's selected character).
+    /// </summary>
+    Local = 1,
+
+    /// <summary>
+    /// The seated players of the sender's faction.
+    /// </summary>
+    Faction = 2,
+}
+
+/// <summary>
+/// Why the hub refused a chat message (<see cref="ServerMessage.ChatRefused"/>). Keys are append-only.
+/// </summary>
+public enum ChatRefusal : byte
+{
+    /// <summary>
+    /// The sender is muted on the server (docs/replication.md "Moderation").
+    /// </summary>
+    Muted = 1,
+
+    /// <summary>
+    /// A Local message whose sender has no selected living character of their faction to speak.
+    /// </summary>
+    NoSpeaker = 2,
+
+    /// <summary>
+    /// The sender sent more messages than the hub's rate allows.
+    /// </summary>
+    TooFast = 3,
+
+    /// <summary>
+    /// The text is empty, too long, or the channel unknown.
+    /// </summary>
+    BadText = 4,
+}
+
+/// <summary>
+/// A chat line as the hub delivers it.
+/// </summary>
+/// <param name="Channel">Where it was said.</param>
+/// <param name="Sender">The sender's name (shown only; not who they are).</param>
+/// <param name="SenderTag">A tag the hub gives the sender's identity for this run of the server (never the identity), for personal ignores.</param>
+/// <param name="Text">The message, one line of plain text.</param>
+public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderTag, string Text);
 
 /// <summary>
 /// What the hub tells a joined client.
@@ -353,6 +425,11 @@ public static class HubProtocol
     /// The longest manifest a client reads from a refusal (bytes).
     /// </summary>
     public const int MaxManifestBytes = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// The longest chat message (UTF-16 characters) the hub takes and a client sends.
+    /// </summary>
+    public const int MaxChatChars = 300;
 
     /// <summary>
     /// Writes a hello for the player named <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it)
@@ -567,6 +644,48 @@ public static class HubProtocol
     }
 
     /// <summary>
+    /// Writes a chat message of the player on <paramref name="channel"/>.
+    /// </summary>
+    public static void WriteChat(WireWriter writer, ChatChannel channel, string text)
+    {
+        writer.WriteByte((byte)ClientMessage.Chat);
+        writer.WriteByte((byte)channel);
+        writer.WriteString(text);
+    }
+
+    /// <summary>
+    /// Reads a chat message (the kind byte already taken): its channel and text (empty for none).
+    /// </summary>
+    public static (ChatChannel Channel, string Text) ReadChat(WireReader reader) => ((ChatChannel)reader.ReadByte(), reader.ReadString() ?? "");
+
+    /// <summary>
+    /// Writes a chat line the hub delivers.
+    /// </summary>
+    public static void WriteChatLine(WireWriter writer, ChatLine line)
+    {
+        writer.WriteByte((byte)ServerMessage.Chat);
+        writer.WriteByte((byte)line.Channel);
+        writer.WriteString(line.Sender);
+        writer.WriteString(line.SenderTag);
+        writer.WriteString(line.Text);
+    }
+
+    /// <summary>
+    /// Reads a chat line (the kind byte already taken).
+    /// </summary>
+    public static ChatLine ReadChatLine(WireReader reader) =>
+        new((ChatChannel)reader.ReadByte(), reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
+
+    /// <summary>
+    /// Writes the refusal of a chat message.
+    /// </summary>
+    public static void WriteChatRefused(WireWriter writer, ChatRefusal refusal)
+    {
+        writer.WriteByte((byte)ServerMessage.ChatRefused);
+        writer.WriteByte((byte)refusal);
+    }
+
+    /// <summary>
     /// Writes a message of a kind with no fields (<see cref="ClientMessage.KeepAlive"/>, <see cref="ClientMessage.Resync"/>,
     /// <see cref="ClientMessage.Bye"/>).
     /// </summary>
@@ -619,6 +738,11 @@ public static class HubProtocol
 
         return reader.ReadBytes((int)length).ToArray();
     }
+
+    /// <summary>
+    /// <paramref name="text"/> with each control character (a line break, a tab) made a space: one line of plain text (a chat message, a ban's reason).
+    /// </summary>
+    public static string Flatten(string text) => string.Concat(text.Select(c => char.IsControl(c) ? ' ' : c));
 
     /// <summary>
     /// Whether <paramref name="id"/> is an id a hello may carry: not empty, at most <see cref="MaxPlayerIdBytes"/> bytes, no control characters.

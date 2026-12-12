@@ -1,0 +1,46 @@
+using Meitou.Simulation.Replication.Protocol;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// The chat's colours in both UI styles, as MyGUI "r g b" strings: a channel's tag, the sender's name, the text, a notice and the typing hint.
+/// </summary>
+static class ChatInk
+{
+    /// <summary>
+    /// The sender's name.
+    /// </summary>
+    public const string Name = "0.851 0.808 0.722";
+
+    /// <summary>
+    /// The typing hint shown while the draft is empty.
+    /// </summary>
+    public const string Hint = "0.62 0.584 0.522";
+
+    /// <summary>
+    /// The Faction channel's tag (the dialogue log's system colour).
+    /// </summary>
+    const string FactionTag = "0.776 0.675 0.416";
+
+    /// <summary>
+    /// The colour of a line of <paramref name="channel"/>'s tag: the palette's Main for Global, Good for Local, gold for Faction; a notice's
+    /// (<paramref name="channel"/> null) is the palette's BadBright.
+    /// </summary>
+    public static string Tag(ChatChannel? channel) => channel switch
+    {
+        null => PlayerInterface.BadBrightColour,
+        ChatChannel.Local => PlayerInterface.GoodColour,
+        ChatChannel.Faction => FactionTag,
+        _ => PlayerInterface.MainColour,
+    };
+
+    /// <summary>
+    /// The text of a message.
+    /// </summary>
+    public static string Text => PlayerInterface.MainColour;
+
+    /// <summary>
+    /// The tag that opens a line of <paramref name="channel"/>: its name in brackets.
+    /// </summary>
+    public static string Prefix(ChatChannel channel) => "[" + ChatLog.ChannelName(channel) + "] ";
+}

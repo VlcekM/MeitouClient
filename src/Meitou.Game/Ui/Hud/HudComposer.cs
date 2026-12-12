@@ -121,6 +121,11 @@ internal sealed class HudComposer : IDisposable
     readonly Multiplayer.MeitouPlayersWindow _playersWindow = new();
 
     /// <summary>
+    /// The text chat on a server, drawn natively in the dock pass.
+    /// </summary>
+    readonly Multiplayer.MeitouChatPanel _chat = new();
+
+    /// <summary>
     /// Native Meitou Escape Pause Menu (<c>"menu"</c>) and gameplay <c>PAUSED</c> top banner.
     /// </summary>
     readonly MeitouPauseMenu _pauseMenu = new();
@@ -399,6 +404,21 @@ internal sealed class HudComposer : IDisposable
     }
 
     /// <summary>
+    /// Whether the dock pass draws nothing: the interface hidden, the title, the character editor, a conversation, the settings over the HUD.
+    /// </summary>
+    static bool HardHidden(PlayerInterface player) =>
+        !player.UiVisible
+        || player.TitleOpen
+        || player.CharacterEditor.EditorOpen
+        || player.DialogueWindow.ConversationShown
+        || player.HideHudForSettings;
+
+    /// <summary>
+    /// Whether the HUD's docks (and what is drawn among them, the chat) are hidden: <see cref="HardHidden"/>, or build mode's bar in their place.
+    /// </summary>
+    internal static bool DocksHidden(PlayerInterface player) => HardHidden(player) || player.Build.Active;
+
+    /// <summary>
     /// Draws the base native Meitou HUD layer (vignette + built-in docks + mod docks) into <paramref name="target"/>.
     /// Called before <c>FaithfulScreens</c> floating windows so Inventory/Stats/Map/Build windows layer cleanly on top.
     /// </summary>
@@ -419,13 +439,7 @@ internal sealed class HudComposer : IDisposable
         if (beginFrame) _renderer.BeginFrame(width, height);
         _renderer.FontScale = ComputeFontScale(player.FontSize);
 
-        bool hardHidden = !player.UiVisible
-            || player.TitleOpen
-            || player.CharacterEditor.EditorOpen
-            || player.DialogueWindow.ConversationShown
-            || player.HideHudForSettings;
-
-        if (hardHidden && !EditOverlay.Active)
+        if (HardHidden(player) && !EditOverlay.Active)
         {
             _squad.ForgetTiles();
             _buildTransition = player.Build.Active ? 1f : 0f;
@@ -509,6 +523,7 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale, editPreview: EditOverlay.Active);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
             pausedDrawn ? _pauseMenu.LastBannerBounds : default);
+        _chat.Draw(_canvas, player, width, height, baseScale);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);

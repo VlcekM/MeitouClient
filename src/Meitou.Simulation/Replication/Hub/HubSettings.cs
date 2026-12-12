@@ -93,4 +93,20 @@ public sealed record HubSettings
     /// The server's moderation file, a JSON file of its bans and mutes (docs/replication.md "Moderation"); null keeps them in memory for the run.
     /// </summary>
     public string? ModerationFile { get; init; }
+
+    /// <summary>
+    /// How far a Local chat message carries (docs/replication.md "Chat"): a player hears it when a living character of their faction stands within
+    /// this horizontal distance of the speaker, in world units.
+    /// </summary>
+    public float ChatLocalRadius { get; init; } = 1000;
+
+    /// <summary>
+    /// The most chat messages a player may send at once before the rate holds them back (<see cref="ChatRefill"/> gives one back).
+    /// </summary>
+    public int ChatBurst { get; init; } = 5;
+
+    /// <summary>
+    /// How long a player waits for each chat message the rate gives back after a burst.
+    /// </summary>
+    public TimeSpan ChatRefill { get; init; } = TimeSpan.FromSeconds(2);
 }

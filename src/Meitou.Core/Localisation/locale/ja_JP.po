@@ -8157,6 +8157,48 @@ msgstr "プレイヤーをミュートしました。"
 msgid "The player can chat again."
 msgstr "プレイヤーは再びチャットできます。"
 
+msgid "Global"
+msgstr "全体"
+
+msgid "Local"
+msgstr "近く"
+
+msgid "You are muted on this server."
+msgstr "このサーバーではミュートされています。"
+
+msgid "Select one of your characters to speak in Local chat."
+msgstr "近くのチャットで話すには、自分のキャラクターを選択してください。"
+
+msgid "You are sending messages too fast."
+msgstr "メッセージの送信が速すぎます。"
+
+msgid "The message could not be sent."
+msgstr "メッセージを送信できませんでした。"
+
+msgid "No one named {1} has written in the chat."
+msgstr "{1} という名前の人はチャットに書き込んでいません。"
+
+msgid "You ignore {1}."
+msgstr "{1} を無視しています。"
+
+msgid "You no longer ignore {1}."
+msgstr "{1} の無視をやめました。"
+
+msgid "You do not ignore {1}."
+msgstr "{1} を無視していません。"
+
+msgid "Ignored: {1}"
+msgstr "無視中: {1}"
+
+msgid "You ignore no one."
+msgstr "誰も無視していません。"
+
+msgid "Enter sends, Tab changes the channel, Esc cancels."
+msgstr "Enterで送信、Tabでチャンネル切替、Escで取り消し。"
+
+msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgstr "サーバーで: チャットメッセージを入力する（Enterで送信、Tabでチャンネル切替、Escで取り消し）。"
+
 msgid "Only the server's host and its admins can do this."
 msgstr "これはサーバーのホストと管理者だけが行えます。"
 

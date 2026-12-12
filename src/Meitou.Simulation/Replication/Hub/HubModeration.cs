@@ -157,7 +157,7 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
 
         var now = DateTime.UtcNow;
         DateTime? until = minutes > 0 ? now.AddMinutes(minutes) : null;
-        var ban = new BanRecord(playerId, NameOf(world, clients, playerId), Clean(reason), actor.Identity, actor.Name, now, until);
+        var ban = new BanRecord(playerId, NameOf(world, clients, playerId), OneLine(reason, MaxReason), actor.Identity, actor.Name, now, until);
         if (!_file.Ban(ban)) return HostResult.NoModerationFile;
 
         Disconnect(clients, playerId, BanRefusal(ban));
@@ -237,12 +237,13 @@ sealed class HubModeration(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// <paramref name="reason"/> on one line, trimmed and cut to <see cref="MaxReason"/>.
+    /// <paramref name="text"/> on one line (control characters made spaces), trimmed and cut to <paramref name="max"/> characters: a ban's reason, a
+    /// chat message.
     /// </summary>
-    static string Clean(string reason)
+    internal static string OneLine(string text, int max)
     {
-        string line = string.Concat(reason.Select(c => char.IsControl(c) ? ' ' : c)).Trim();
-        return line.Length > MaxReason ? line[..MaxReason] : line;
+        string line = HubProtocol.Flatten(text).Trim();
+        return line.Length > max ? line[..max] : line;
     }
 
     #endregion

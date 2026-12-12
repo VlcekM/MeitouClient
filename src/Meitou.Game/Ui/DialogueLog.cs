@@ -93,6 +93,6 @@ sealed class DialogueLog(PlayerInterface player)
         string normal = player.UiMode == UiMode.Meitou ? PlayerInterface.Tag(PlayerInterface.MainColour) : "#000000";
         string own = PlayerInterface.Tag(MyGuiColours.Named("DialogueTextOption", "b3b3b3"));
         return string.Join('\n', _uiMessages.Select(m => (m.Tone switch { MessageTone.Player => own, MessageTone.System => "#c6ac6a", _ => normal })
-            + m.Text.Replace("#", "##", StringComparison.Ordinal)));
+            + MyGuiColours.Literal(m.Text)));
     }
 }

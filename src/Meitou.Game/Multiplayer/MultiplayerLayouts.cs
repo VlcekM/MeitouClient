@@ -4,7 +4,7 @@ using Meitou.Data.Ui;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The layouts of the Multiplayer window, the Host menu and the players window, written in the original's own widgets (the skins of its windows, as the
+/// The layouts of the Multiplayer window, the Host menu, the players window and the chat panel, written in the original's own widgets (the skins of its windows, as the
 /// feedback form's is), so the control channel's <c>ui-tree</c> lists them: the Host menu and the players window are open in both UI modes (the Meitou
 /// UI draws them itself), the Multiplayer window shows in the Faithful one (the Meitou UI draws it as <see cref="MeitouMultiplayerWindow"/>); and the two
 /// buttons added to the title and the game menu.
@@ -157,6 +157,25 @@ static class MultiplayerLayouts
         Label("lbSearch", 0.04, 0.16, 0.2, 0.055), Edit(PlayersWindow.SearchBox, 0.26, 0.16, 0.7, 0.055, 64),
         List("BansList", 0.04, 0.23, 0.92, 0.43), Button("UnbanButton", 0.04, 0.68, 0.22, 0.055),
         Label("StatusText", 0.04, 0.75, 0.92, 0.1), Button("CancelButton", 0.76, 0.875, 0.2, 0.08))));
+
+    /// <summary>
+    /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel at the left of the screen with the lines over the message being typed. It is
+    /// no window: it never takes the mouse.
+    /// </summary>
+    public static MyGuiLayout Chat()
+    {
+        const string text = "Kenshi_TextboxStandardText";
+        string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.04, 0.94, 0.76, "TextAlign", "Left Bottom", "WordWrap", "true");
+        string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
+        return MyGuiReader.ParseLayout($"""
+            <MyGUI type="Layout">
+              <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.40 0.30 0.28" layer="Middle" name="{FaithfulChatPanel.RootName}">
+                {lines}
+                {input}
+              </Widget>
+            </MyGUI>
+            """);
+    }
 
     #endregion
 

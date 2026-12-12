@@ -8160,6 +8160,48 @@ msgstr "Der Spieler wurde stummgeschaltet."
 msgid "The player can chat again."
 msgstr "Der Spieler kann wieder chatten."
 
+msgid "Global"
+msgstr "Global"
+
+msgid "Local"
+msgstr "Lokal"
+
+msgid "You are muted on this server."
+msgstr "Du bist auf diesem Server stummgeschaltet."
+
+msgid "Select one of your characters to speak in Local chat."
+msgstr "Wähle eine deiner Figuren aus, um im lokalen Chat zu sprechen."
+
+msgid "You are sending messages too fast."
+msgstr "Du sendest Nachrichten zu schnell."
+
+msgid "The message could not be sent."
+msgstr "Die Nachricht konnte nicht gesendet werden."
+
+msgid "No one named {1} has written in the chat."
+msgstr "Niemand namens {1} hat im Chat geschrieben."
+
+msgid "You ignore {1}."
+msgstr "Du ignorierst {1}."
+
+msgid "You no longer ignore {1}."
+msgstr "Du ignorierst {1} nicht mehr."
+
+msgid "You do not ignore {1}."
+msgstr "Du ignorierst {1} nicht."
+
+msgid "Ignored: {1}"
+msgstr "Ignoriert: {1}"
+
+msgid "You ignore no one."
+msgstr "Du ignorierst niemanden."
+
+msgid "Enter sends, Tab changes the channel, Esc cancels."
+msgstr "Enter sendet, Tab wechselt den Kanal, Esc bricht ab."
+
+msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgstr "Auf einem Server: eine Chatnachricht schreiben (Enter sendet sie, Tab wechselt den Kanal, Esc bricht ab)."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "Das können nur der Host des Servers und seine Admins."
 

@@ -1,0 +1,329 @@
+using System.Text;
+using Meitou.Game.Host.Input;
+using Meitou.Game.Host.Replica;
+using Meitou.Simulation.Replication.Protocol;
+using EngineKey = Meitou.Game.Host.Input.Key;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// The text chat of a game playing on a server (docs/replication.md "Chat"): its lines (<see cref="ChatLog"/>) and the message being typed. The open
+/// chat key (<see cref="InputAction.OpenChat"/>, Enter) starts typing when no modal window or text box has the keys and no window's own key took it; while typing every key is the chat's
+/// (the game's shortcuts wait): Enter sends, Tab and Shift+Tab change the channel, Esc cancels, Page Up and Page Down scroll back. <c>/ignore</c>,
+/// <c>/unignore</c> and <c>/ignored</c> are this player's own ignores and never reach the server. Both UI styles draw it
+/// (<see cref="FaithfulChatPanel"/>, <see cref="MeitouChatPanel"/>).
+/// </summary>
+sealed class ChatBox(PlayerInterface player)
+{
+    #region Typing
+
+    /// <summary>
+    /// The message being typed.
+    /// </summary>
+    readonly StringBuilder _draft = new();
+
+    /// <summary>
+    /// Where the caret is in the draft (a UTF-16 index, never inside a surrogate pair).
+    /// </summary>
+    int _caret;
+
+    /// <summary>
+    /// Whether the next typed character is the open key's own (a letter bound to open the chat) and is dropped; any key clears it.
+    /// </summary>
+    bool _swallowChar;
+
+    /// <summary>
+    /// How many lines back from the newest the scrollback shows.
+    /// </summary>
+    int _scroll;
+
+    /// <summary>
+    /// The high half of a surrogate pair typed, waiting for its low half; null when none.
+    /// </summary>
+    char? _high;
+
+    /// <summary>
+    /// The lines.
+    /// </summary>
+    public ChatLog Log { get; } = new();
+
+    /// <summary>
+    /// Whether the player is typing a message (the chat has the keys).
+    /// </summary>
+    public bool Typing { get; private set; }
+
+    /// <summary>
+    /// The channel the next message goes to; kept between messages.
+    /// </summary>
+    public ChatChannel Channel { get; private set; } = ChatChannel.Global;
+
+    /// <summary>
+    /// The message being typed.
+    /// </summary>
+    public string Draft => _draft.ToString();
+
+    /// <summary>
+    /// Where the caret is in <see cref="Draft"/>.
+    /// </summary>
+    public int Caret => _caret;
+
+    /// <summary>
+    /// Whether the chat is shown: the game plays on a server with its interface up, not on the title; in the Meitou UI only while the HUD's docks are
+    /// (not in build mode, a conversation or the character editor).
+    /// </summary>
+    public bool Shown => Connection is not null
+        && (player.NativeMeitouHud ? !Ui.Hud.HudComposer.DocksHidden(player) : player.UiVisible && !player.TitleOpen);
+
+    /// <summary>
+    /// What the typing line says while the draft is empty.
+    /// </summary>
+    public static string Hint => Loc.Tr("Enter sends, Tab changes the channel, Esc cancels.");
+
+    /// <summary>
+    /// The lines to draw now, the oldest first: the scrollback while typing, else the newest that have not faded.
+    /// </summary>
+    public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll) : Log.Recent();
+
+    /// <summary>
+    /// The server's connection (the host menu's); null when the game plays no server.
+    /// </summary>
+    ReplicaConnection? Connection => player.HostMenu.Connection;
+
+    /// <summary>
+    /// Whether a message can be typed now: the chat is shown, the game seated on its server and no modal window open.
+    /// </summary>
+    bool CanType => Shown && Connection is { State: LinkState.Seated } && !player.ModalOpen;
+
+    /// <summary>
+    /// How strongly <paramref name="entry"/> is drawn: fully while typing, else as it fades.
+    /// </summary>
+    public float AlphaOf(ChatEntry entry) => Typing ? 1f : ChatLog.AlphaOf(entry);
+
+    /// <summary>
+    /// Once a frame: the lines the server delivered; typing ends when it no longer can (a window opened, the link went).
+    /// </summary>
+    public void Poll()
+    {
+        Log.Poll(Connection);
+        if (Typing && !CanType) Close();
+    }
+
+    /// <summary>
+    /// A key while typing: every key is the chat's. False when not typing.
+    /// </summary>
+    public bool KeyDown(EngineKey key, bool ctrl, bool shift)
+    {
+        if (!Typing) return false;
+
+        _swallowChar = false;
+        Edit(key, ctrl, shift);
+        return true;
+    }
+
+    /// <summary>
+    /// A typed character: into the draft while typing (control characters and lone surrogates dropped; a pair's halves inserted together). True when
+    /// taken.
+    /// </summary>
+    public bool Text(char value)
+    {
+        if (!Typing) return false;
+
+        if (_swallowChar) _swallowChar = false;
+        else Type(value);
+
+        return true;
+    }
+
+    /// <summary>
+    /// A character typed into the draft: a high surrogate waits for its low half.
+    /// </summary>
+    void Type(char value)
+    {
+        var high = _high;
+        _high = char.IsHighSurrogate(value) ? value : null;
+        if (char.IsHighSurrogate(value) || char.IsControl(value)) return;
+
+        if (!char.IsLowSurrogate(value)) Insert(value.ToString());
+        else if (high is { } first) Insert(string.Concat(first, value));
+    }
+
+    /// <summary>
+    /// Starts typing when <paramref name="key"/> is the open chat key and nothing before the chat in the interface took it (asked after the windows'
+    /// own keys: Enter still presses a window's button). True when taken.
+    /// </summary>
+    public bool Open(EngineKey key)
+    {
+        if (!CanType || player.UiEditing || !player.GameHotkeys.Bound(InputAction.OpenChat, key)) return false;
+
+        (Typing, _scroll, _swallowChar, _high) = (true, 0, key != EngineKey.Enter, null);
+        return true;
+    }
+
+    /// <summary>
+    /// Ends typing and drops the draft.
+    /// </summary>
+    void Close()
+    {
+        (Typing, _scroll, _caret) = (false, 0, 0);
+        _draft.Clear();
+    }
+
+    /// <summary>
+    /// A key while typing.
+    /// </summary>
+    void Edit(EngineKey key, bool ctrl, bool shift)
+    {
+        switch (key)
+        {
+            case EngineKey.Escape:
+                Close();
+                break;
+            case EngineKey.Enter:
+                Submit();
+                break;
+            case EngineKey.Tab:
+                Cycle(shift);
+                break;
+            case EngineKey.PageUp:
+                ScrollBy(ChatLog.ShownLines - 1);
+                break;
+            case EngineKey.PageDown:
+                ScrollBy(1 - ChatLog.ShownLines);
+                break;
+            case EngineKey.V when ctrl:
+                Paste();
+                break;
+            default:
+                MoveOrErase(key);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The next channel (the one before with <paramref name="backwards"/>): Global, Local, Faction.
+    /// </summary>
+    void Cycle(bool backwards)
+    {
+        const int channels = 3;
+        Channel = (ChatChannel)(((int)Channel + (backwards ? channels - 1 : 1)) % channels);
+    }
+
+    /// <summary>
+    /// Scrolls the scrollback by <paramref name="lines"/> (back for more than 0), within the lines kept.
+    /// </summary>
+    void ScrollBy(int lines) => _scroll = Math.Clamp(_scroll + lines, 0, Math.Max(0, Log.Lines.Count - ChatLog.ShownLines));
+
+    /// <summary>
+    /// Sends the draft on the channel and ends typing; an empty draft just ends it, and an ignore command is the player's own.
+    /// </summary>
+    void Submit()
+    {
+        string text = Draft.Trim();
+        Close();
+        if (text.Length == 0 || Command(text)) return;
+
+        Connection?.SendChat(Channel, text);
+    }
+
+    /// <summary>
+    /// Carries out <paramref name="text"/> when it is an ignore command (<c>/ignore name</c>, <c>/unignore name</c>, <c>/ignored</c>); false when it is
+    /// none (it is sent as a message).
+    /// </summary>
+    bool Command(string text)
+    {
+        if (!text.StartsWith('/')) return false;
+
+        var parts = text.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        string name = parts.Length > 1 ? parts[1] : "";
+        switch (parts[0].ToLowerInvariant())
+        {
+            case "/ignore" when name.Length > 0:
+                Log.Ignore(name);
+                return true;
+            case "/unignore" when name.Length > 0:
+                Log.Unignore(name);
+                return true;
+            case "/ignore" or "/ignored":
+                Log.ListIgnored();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    #endregion
+
+    #region Draft editing
+
+    /// <summary>
+    /// A caret or erase key: Left, Right, Home, End, Backspace, Delete; any other key does nothing.
+    /// </summary>
+    void MoveOrErase(EngineKey key)
+    {
+        switch (key)
+        {
+            case EngineKey.Left:
+                _caret = Step(_caret, -1);
+                break;
+            case EngineKey.Right:
+                _caret = Step(_caret, 1);
+                break;
+            case EngineKey.Home:
+                _caret = 0;
+                break;
+            case EngineKey.End:
+                _caret = _draft.Length;
+                break;
+            case EngineKey.Backspace:
+                Erase(Step(_caret, -1), _caret);
+                break;
+            case EngineKey.Delete:
+                Erase(_caret, Step(_caret, 1));
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The place one character from <paramref name="from"/> in <paramref name="direction"/>, a surrogate pair counting as one.
+    /// </summary>
+    int Step(int from, int direction)
+    {
+        int to = Math.Clamp(from + direction, 0, _draft.Length);
+        bool insidePair = to > 0 && to < _draft.Length && char.IsHighSurrogate(_draft[to - 1]) && char.IsLowSurrogate(_draft[to]);
+        return insidePair ? to + direction : to;
+    }
+
+    /// <summary>
+    /// Removes the draft from <paramref name="start"/> to <paramref name="end"/> and puts the caret there.
+    /// </summary>
+    void Erase(int start, int end)
+    {
+        _draft.Remove(start, end - start);
+        _caret = start;
+    }
+
+    /// <summary>
+    /// Inserts <paramref name="text"/> at the caret, as much as fits in <see cref="HubProtocol.MaxChatChars"/> without splitting a surrogate pair.
+    /// </summary>
+    void Insert(string text)
+    {
+        int take = Math.Min(text.Length, HubProtocol.MaxChatChars - _draft.Length);
+        if (take > 0 && take < text.Length && char.IsHighSurrogate(text[take - 1])) take--;
+        if (take <= 0) return;
+
+        _draft.Insert(_caret, text.AsSpan(0, take));
+        _caret += take;
+    }
+
+    /// <summary>
+    /// Ctrl+V: the clipboard's text at the caret, on one line.
+    /// </summary>
+    void Paste()
+    {
+        if (player.ClipboardRead?.Invoke() is not { Length: > 0 } text) return;
+
+        Insert(HubProtocol.Flatten(text));
+    }
+
+    #endregion
+}

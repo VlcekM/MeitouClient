@@ -85,6 +85,11 @@ public static class MyGuiColours
         return string.Join(' ', n.Select(f => f.ToString("0.###", CultureInfo.InvariantCulture)));
     }
 
+    /// <summary>
+    /// <paramref name="text"/> as a caption shows it literally: each <c>#</c> doubled, so a name or a player's text never starts a colour tag.
+    /// </summary>
+    public static string Literal(string text) => text.Replace("#", "##", StringComparison.Ordinal);
+
     #endregion
 
     #region Template ink

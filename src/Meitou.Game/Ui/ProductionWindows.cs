@@ -1883,7 +1883,7 @@ sealed class ProductionWindows(PlayerInterface player)
 
         static string Requirement((string Name, bool Finished, bool Queued) r) =>
             PlayerInterface.Tag(r.Finished ? PlayerInterface.GreyColour : r.Queued ? PlayerInterface.GoodColour : PlayerInterface.BadColour)
-            + r.Name.Replace("#", "##", StringComparison.Ordinal);
+            + MyGuiColours.Literal(r.Name);
 
         var required = option.Requirements;
         lines.Add(new(Loc.Tr("Requirements:"), required.Count == 0 ? "-" : Requirement(required[0]) + (required.Count > 1 ? ", " : "")));
@@ -2216,7 +2216,7 @@ sealed class ProductionWindows(PlayerInterface player)
                 ? ""
                 : PlayerInterface.Tag(PlayerInterface.BadColour) + " (" + Loc.Format("{1,num=fix,p=0}", -smith.Penalty) + ")"
                     + PlayerInterface.Tag(MyGuiColours.InkText);
-            rows.Add(new(Loc.Tr("-Current Smith:"), smith.Name.Replace("#", "##", StringComparison.Ordinal) + Loc.Tr(" (skill: {1,num}{2})",
+            rows.Add(new(Loc.Tr("-Current Smith:"), MyGuiColours.Literal(smith.Name) + Loc.Tr(" (skill: {1,num}{2})",
                 smith.Skill, penalty)));
 
             if (index < smith.Entries.Count)
@@ -2226,8 +2226,7 @@ sealed class ProductionWindows(PlayerInterface player)
                 {
                     rows.Add(new(Loc.Tr("-Material Costs:"), Loc.Format("{1,num}", guess.MaterialCost)));
                     rows.Add(new(Loc.Tr("-Predicted Result:"),
-                        PlayerInterface.Tag(guess.ModelChanged ? PlayerInterface.BadColour : PlayerInterface.MainColour) + guess.Model.Replace("#",
-                            "##", StringComparison.Ordinal)));
+                        PlayerInterface.Tag(guess.ModelChanged ? PlayerInterface.BadColour : PlayerInterface.MainColour) + MyGuiColours.Literal(guess.Model)));
                 }
                 else if (guess.Quality >= 0)
                 {

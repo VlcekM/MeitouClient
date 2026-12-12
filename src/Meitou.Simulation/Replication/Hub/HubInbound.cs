@@ -8,11 +8,11 @@ namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
 /// Everything the hub takes from its clients, on the tick thread (docs/replication.md "Transport and fan-out"): new connections, the hello, commands
-/// (read with the connection's seat, through <see cref="CommandGate"/>, enqueued), interest messages (set the seat's view), and the drop of
-/// connections that closed, stalled or went quiet.
+/// (read with the connection's seat, through <see cref="CommandGate"/>, enqueued), interest messages (set the seat's view), chat messages (to
+/// <see cref="HubChat"/>), and the drop of connections that closed, stalled or went quiet.
 /// </summary>
 sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
-    HubAllowlist allowlist, HubModeration moderation)
+    HubAllowlist allowlist, HubModeration moderation, HubChat chat)
 {
     #region Connections
 
@@ -216,6 +216,9 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
             case ClientMessage.Ping:
                 Ping(world, client);
                 break;
+            case ClientMessage.Chat:
+                Chat(world, client);
+                break;
             case ClientMessage.KeepAlive:
                 break;
             default:
@@ -402,6 +405,15 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         seat.FormationDrag = message.FormationDrag;
         seat.SquadFormations = message.SquadFormations;
         client.WantedStreams = message.Wanted;
+    }
+
+    /// <summary>
+    /// A chat message: checked and delivered at once by the chat (a client not seated yet is ignored there).
+    /// </summary>
+    void Chat(World world, HubClient client)
+    {
+        var (channel, text) = HubProtocol.ReadChat(_reader);
+        chat.Receive(world, client, _clients, channel, text);
     }
 
     /// <summary>

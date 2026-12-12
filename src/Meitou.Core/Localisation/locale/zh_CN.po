@@ -8978,6 +8978,48 @@ msgstr "已禁言该玩家。"
 msgid "The player can chat again."
 msgstr "该玩家可以再次聊天。"
 
+msgid "Global"
+msgstr "全体"
+
+msgid "Local"
+msgstr "附近"
+
+msgid "You are muted on this server."
+msgstr "你在此服务器上已被禁言。"
+
+msgid "Select one of your characters to speak in Local chat."
+msgstr "请选中你的一个角色，才能在附近频道发言。"
+
+msgid "You are sending messages too fast."
+msgstr "你发送消息太快了。"
+
+msgid "The message could not be sent."
+msgstr "消息无法发送。"
+
+msgid "No one named {1} has written in the chat."
+msgstr "没有名为 {1} 的人在聊天中发过言。"
+
+msgid "You ignore {1}."
+msgstr "你屏蔽了 {1}。"
+
+msgid "You no longer ignore {1}."
+msgstr "你不再屏蔽 {1}。"
+
+msgid "You do not ignore {1}."
+msgstr "你没有屏蔽 {1}。"
+
+msgid "Ignored: {1}"
+msgstr "已屏蔽：{1}"
+
+msgid "You ignore no one."
+msgstr "你没有屏蔽任何人。"
+
+msgid "Enter sends, Tab changes the channel, Esc cancels."
+msgstr "Enter 发送，Tab 切换频道，Esc 取消。"
+
+msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
+msgstr "在服务器上：开始输入聊天消息（Enter 发送，Tab 切换频道，Esc 取消）。"
+
 msgid "Only the server's host and its admins can do this."
 msgstr "只有服务器的主机和管理员才能这样做。"
 
