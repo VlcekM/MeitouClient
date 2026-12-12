@@ -11,7 +11,7 @@ namespace Meitou.Game.Ui;
 sealed class ModWindows(PlayerInterface player)
 {
     /// <summary>
-    /// Opens a mod's window centred, its combo boxes' choices cleared; false when no mod has it.
+    /// Opens a mod's window centred, its combo boxes' choices cleared and its tab controls on their first tab; false when no mod has it.
     /// </summary>
     internal bool Open(string screen)
     {
@@ -21,6 +21,7 @@ sealed class ModWindows(PlayerInterface player)
         if (!screens.IsRegistered(screen)) screens.Register(screen, window.Layout);
 
         foreach (var combo in window.Layout.Widgets.Where(w => w.Type == "ComboBox")) screens.ClearSelection(screen, combo.Name);
+        foreach (var tabs in window.Layout.Widgets.Where(w => w.Type == "TabControl")) screens.SetTab(screen, tabs.Name, 0);
         screens.Open(screen);
         screens.SetOffset(screen, Vector2.Zero);
         return true;
@@ -52,6 +53,8 @@ sealed class ModWindows(PlayerInterface player)
             {
                 ItemCell = player.InventoryCell / player.UiScale,
                 Measure = player.ModWindowSlots.Measure,
+                SelectedTab = tabs => player.FaithfulScreens.GetTab(screen, tabs),
+                Select = (tabs, index) => player.FaithfulScreens.SetTab(screen, tabs, index),
             };
             window.Bind(bind);
             player.ModWindowSlots.Declare(screen, bind.Slots, bind.Lines);

@@ -446,14 +446,26 @@ public static partial class MyGuiPresentation
                 captions?[i] ?? bindings.Coded(w.Name + "@tab" + i)
                     ?? (pages[i].Properties.GetValueOrDefault("Caption") is { Length: > 0 } tabText ? Loc.TrCaption(tabText) : null)
                     ?? pages[i].Name, $"mygui:tab:{w.Name}:{i}", "Kenshi_SquadTabButton1Skin", enabled,
-                new Dictionary<string, string>
-                {
-                    ["Checked"] = i == selected ? "true" : "false",
-                    ["FontName"] = "Kenshi_PaintedTextFont_Medium",
-                    ["TextAlign"] = "Center"
-                },
+                TabButtonProperties(props, i == selected),
                 default, Clip: clip));
         }
+    }
+
+    /// <summary>
+    /// A tab button's properties: checked when it is the selected tab, and its caption shortened with "..." rather than cropped where it does not
+    /// fit when the tab control asks for that (<c>Ellipsize</c>; MyGUI crops it, so the game's own tab controls don't).
+    /// </summary>
+    static Dictionary<string, string> TabButtonProperties(Dictionary<string, string> tabControl, bool selected)
+    {
+        var props = new Dictionary<string, string>
+        {
+            ["Checked"] = selected ? "true" : "false",
+            ["FontName"] = "Kenshi_PaintedTextFont_Medium",
+            ["TextAlign"] = "Center"
+        };
+        if (tabControl.GetValueOrDefault("Ellipsize") == "true") props["Ellipsize"] = "true";
+
+        return props;
     }
 
     /// <summary>
