@@ -48,7 +48,7 @@ public static class JoinInput
     /// The request an invite's <paramref name="target"/> makes: the lobby through <c>+connect</c>, an address through <c>--connect</c> (the default
     /// transport, which the invite's server listens on).
     /// </summary>
-    static JoinRequest FromInvite(JoinTarget target) =>
+    internal static JoinRequest FromInvite(JoinTarget target) =>
         target.IsLobby
             ? new([JoinParser.ConnectSwitch, target.ConnectValue], target.ConnectValue)
             : new(["--connect", target.HostAndPort], target.HostAndPort);

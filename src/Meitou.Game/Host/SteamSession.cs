@@ -300,8 +300,14 @@ sealed unsafe class SteamSession : IDisposable
     }
 
     /// <summary>
-    /// The game's frame: starts the join a friend asked for. A running game cannot become a replica, so the join starts another Meitou
-    /// (<see cref="JoinRelaunch"/>); a request repeated within <see cref="SameJoinWindow"/> is the same click.
+    /// What the game does with a friend's join (set by the game: it joins in its own process, <c>Multiplayer.ServerSessions</c>); null: another Meitou
+    /// starts for it (<see cref="JoinRelaunch"/>).
+    /// </summary>
+    public static Action<JoinTarget>? JoinHandler { get; set; }
+
+    /// <summary>
+    /// The game's frame: hands the join a friend asked for to <see cref="JoinHandler"/>, else starts another Meitou for it; a request repeated within
+    /// <see cref="SameJoinWindow"/> is the same click.
     /// </summary>
     public void Frame()
     {
@@ -310,6 +316,13 @@ sealed unsafe class SteamSession : IDisposable
             if (_lastJoin is { } last && last.Target == target && System.Diagnostics.Stopwatch.GetElapsedTime(last.At) < SameJoinWindow) continue;
 
             _lastJoin = (target, System.Diagnostics.Stopwatch.GetTimestamp());
+            if (JoinHandler is { } handler)
+            {
+                Console.WriteLine($"steam     join requested: {target.ConnectValue}");
+                handler(target);
+                continue;
+            }
+
             Console.WriteLine($"steam     join requested: {target.ConnectValue}; {(JoinRelaunch.Start(target) ? "started another Meitou" : "could not start it")}");
         }
     }

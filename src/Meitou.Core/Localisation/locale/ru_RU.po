@@ -7476,6 +7476,15 @@ msgstr "Подключение к {1}..."
 msgid "Another join or a load is still running."
 msgstr "Другое подключение или загрузка ещё не завершены."
 
+msgid "Join a friend's game"
+msgstr "Присоединиться к игре друга"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "Покинуть текущую игру, чтобы присоединиться к {1}? Несохранённый прогресс будет потерян."
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "Покинуть текущую игру, чтобы присоединиться к {1}? Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
 msgid "Connection lost"
 msgstr "Соединение потеряно"
 

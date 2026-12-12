@@ -1086,8 +1086,10 @@ data `meitou_version` (`SteamLobbyData.Version`: the build's tag, else its commi
 `meitou_host` (its Steam id) and `meitou_vport`, sets the Rich Presence `connect` key to `+connect lobby:<id>`, and writes the invite link to `current-invite.txt` in the data folder
 (`InviteFile`; the launcher's Copy Invite Link reads it). A replica shares its join the same way once it plays on the server (the lobby, or `+connect ip:<host>:<port>` for an address that is not this machine; a
 join given up shares nothing), and the title takes it back. Friends' Join Game
-(`GameRichPresenceJoinRequested_t`, id 337) and accepted invites (`GameLobbyJoinRequested_t`, id 333) become `JoinTarget`s; a running game cannot become a replica, so
-`SteamSession.Frame` starts another Meitou with `+connect <target>` (`JoinRelaunch`; two requests for the same target within 5 s are one click). `--no-steam-online` turns the
+(`GameRichPresenceJoinRequested_t`, id 337) and accepted invites (`GameLobbyJoinRequested_t`, id 333) become `JoinTarget`s; `SteamSession.Frame` hands each to the game
+(`SteamSession.JoinHandler`, `ServerSessions.JoinFriend`; two requests for the same target within 5 s are one click): at the title the join starts in the Multiplayer window;
+in a game "Join a friend's game" asks to leave it (the hosting wording when the game hosts its server), then the join starts once the title is back (dropped after 2
+minutes without it). A server, which has no handler, starts another Meitou with `+connect <target>` (`JoinRelaunch`). `--no-steam-online` turns the
 connection to the Steam client off.
 
 **Joining** (`JoinTarget`, `JoinParser`; `GameOptions`). A join is `lobby:<id>` (a Steam lobby id: the public universe and the chat account type) or `ip:<host>:<port>` (a host name
@@ -1235,13 +1237,13 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   (`Multiplayer.DisclaimerAccepted`), a large message box warning that multiplayer is in development opens instead. Then a Host page (the saves and **New game**, the port, default 27015, the players' mode, `coop` or `clans`, the
   transport, UDP by default or TCP, and the admin password, typed as stars and not kept) and a Join page (an address box and the ten servers joined last), and the
   player's name on both, which is the id the server seats by. The choices are kept in `meitou.user.json` (`Multiplayer`). Both pages play in this process ("Same process"):
-  the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A Steam lobby still ends this run and
-  starts the game again (`GameRelaunch`: this run's options without the ones that choose a world, a script or a join; `Start` closes `log.txt` first so the new run can
+  the status line says "Connecting to <server>..." and then why a join failed; Cancel or closing the window gives the attempt up. A lobby join starts the
+  connection to the Steam client first (`SteamSession.StartOnlineLate`) and resolves the lobby on the worker (`ReplicaStart.ResolveLobby`, as a cold `+connect` does).
+  `GameRelaunch` starts the game again where a game must (this run's options without the ones that choose a world, a script or a join; `Start` closes `log.txt` first so the new run can
   open it on Windows, reopening it if starting fails, while `StartServer` keeps it, the server writing `server.log`); a game so started that cannot connect starts the
   title again with the reason in a message box (`MEITOU_RETURN_TO_TITLE`, `--title-notice`) instead of ending.
 - **Join**: the box takes an invite link, a `+connect` text or a connect value (`JoinParser`: a Steam lobby or `ip:host:port`), or an address: `host`, `host:port`, `[ipv6]:port`,
-  a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). A lobby starts the game with `+connect lobby:<id>`, anything
-  else connects in this process.
+  a bare IPv6 address, each with an optional `udp://` or `tcp://` (the default port 27015 and UDP where none is given). Every join connects in this process.
 - **Host** (`HostLauncher`): starts the game's own executable as a server (`--server --no-gpu --listen <port> --player-mode <mode> --stop-with-host`, `--transport tcp`
   for TCP, `--load <save>` or `--new-game`, and this run's `--low-end`, `--utf8-names`, `--texture-quality` and `--mods-cfg`), with a host token (24 random bytes, hex) in
   `MEITOU_HOST_TOKEN`, the Host page's admin password in `MEITOU_ADMIN_PASSWORD` (left empty: the server inherits this game's), and its log in `server.log` next to the
@@ -1329,8 +1331,8 @@ notice.
   the title with the reason (a mod refusal with the mod prompt). The control channel's `join` shows `reconnecting`, `join --cancel` stops it.
 - **Per server**: the F10 admin login's field, status and answer numbers start over with each connection; a join whose title world another world
   replaced while it connected (a new game, a load) is given up; a join that cannot start says why in the window's status line.
-- **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a Steam lobby join or a live
-  Steam invite (`JoinRelaunch`, "Steam"), and a mod switch or sync (`Relaunch`).
+- **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a mod switch or sync (`Relaunch`), whose
+  restart keeps the session's `--mods-cfg`, also at a title it returns to.
 
 **Verified** (2026-12-12, two `--server --no-gpu --new-game --listen` servers and one client from the title, `--no-gpu --low-end --texture-quality 4`, systemd user units,
 loopback UDP, driven through the control channel's `join` and `leave`): the window's Join seated the client in about 2 s; ten rounds of server A, title, server B, title
@@ -1352,5 +1354,7 @@ the seat arrived: the game entered, then left for the title with the message box
 Reconnect (a server on a save, the client joined from the title): the server killed and started again on the same port and save, the client joined again about 23 s
 after the kill on its seat with its selection and the camera where it was, the box closed; a server `quit` ("closed by the peer") and a second process taking the
 same id ("replaced by a new connection") each went to the title without an attempt; `join --cancel` during the waits went to the title and no attempt followed; with
-the server gone for good, the fifth failed attempt went to the title 70 s after the kill. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart, a loss
+the server gone for good, the fifth failed attempt went to the title 70 s after the kill. A lobby join from the title without a Steam App ID failed in the status
+line ("Steam lobbies are not available") with no restart. Not tried: a windowed client, macOS (the Metal build compiles), a Steam lobby join and a friend's invite
+against a real lobby, Rich Presence, the Linux `execve` restart, a loss
 during the seat wait itself, the reconnect box's own Cancel button.

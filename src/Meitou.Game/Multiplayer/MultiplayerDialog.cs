@@ -157,6 +157,24 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
+    /// The player id a join uses: the name chosen on the window, else the default (<see cref="DefaultName"/>).
+    /// </summary>
+    internal string PlayerId => Settings.PlayerName.Length > 0 ? Settings.PlayerName : DefaultName();
+
+    /// <summary>
+    /// A join started outside the window (a friend's invite): the window opens on the Join page with it connecting and its Cancel (the first time, the
+    /// warning opens instead).
+    /// </summary>
+    internal void ShowJoining(string display)
+    {
+        Open();
+        if (!IsOpen) return;
+
+        _hostPage = false;
+        SetStatus(Loc.Tr("Connecting to {1}...", display), false);
+    }
+
+    /// <summary>
     /// Closes the window (a title button was pressed), ending a server that is starting.
     /// </summary>
     public void Dismiss()
@@ -508,7 +526,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         Settings.Address = typed.Trim();
         Settings.Remember(request.Display);
         SaveSettings?.Invoke();
-        if (!request.IsLobby && Joins is { } joins)
+        if (Joins is { } joins)
         {
             if (joins.Start(request, name)) SetStatus(Loc.Tr("Connecting to {1}...", request.Display), false);
             return;

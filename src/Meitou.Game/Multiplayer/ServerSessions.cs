@@ -84,6 +84,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         if (host.Transitions.ActiveSceneLoad is not null) return;
 
         StepReconnect();
+        StepFriendJoin();
         if (_attempt is null) return;
         if (host.Session.Epoch != _attemptWorld)
         {
@@ -141,9 +142,21 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         options.NetImpairment = host.GameOptions.NetImpairment;
         var cancel = new CancellationTokenSource();
         var levels = host.SaveLevels;
-        var work = Task.Run(() => ReplicaStart.Open(host.Install, db, Records(db, levels), options, join.HostToken, cancel.Token));
+        if (options.Join is { IsLobby: true }) SteamSession.StartOnlineLate(host.Install, host.GameOptions);   // the lobby and its transport
+
+        var work = Task.Run(() => Open(db, levels, options, join.HostToken, cancel.Token));
         (_attempt, _attemptWorld, _failure) = ((cancel, work, join), host.Session.Epoch, null);
         Console.WriteLine($"multiplayer  joining {join.Request.Display} as {join.PlayerId}{(join.HostToken is null ? "" : " (host)")}");
+    }
+
+    /// <summary>
+    /// The attempt's work, on the worker: a Steam lobby resolved to its host, then the connection made and seated (<see cref="ReplicaStart.Open"/>).
+    /// </summary>
+    ReplicaAttempt Open(Data.GameDatabase db, WorldLevelData? levels, GameOptions options, string? hostToken, CancellationToken cancel)
+    {
+        if (ReplicaStart.ResolveLobby(options) is { } problem) return new(null, problem, 3, null);
+
+        return ReplicaStart.Open(host.Install, db, Records(db, levels), options, hostToken, cancel);
     }
 
     /// <summary>
@@ -478,6 +491,79 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// The clock <paramref name="wait"/> from now.
     /// </summary>
     static long Due(TimeSpan wait) => Stopwatch.GetTimestamp() + (long)(wait.TotalSeconds * Stopwatch.Frequency);
+
+    #endregion
+
+    #region Friends' joins
+
+    /// <summary>
+    /// How long a friend's join waits for the title after the player left the game in play for it.
+    /// </summary>
+    static readonly TimeSpan FriendJoinWait = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// The friend's join waiting for the title (the game in play is being left for it), and the clock when it was asked; null when none.
+    /// </summary>
+    (PlayedJoin Join, long At)? _friendJoin;
+
+    /// <summary>
+    /// A friend's Join Game or an accepted invite (<see cref="SteamSession.JoinHandler"/>): at the title the join starts in the Multiplayer window; in a
+    /// game the player is asked first, and the join starts once that game was left for the title. Ignored while a join or a load runs.
+    /// </summary>
+    internal void JoinFriend(Meitou.Join.JoinTarget target)
+    {
+        var request = JoinInput.FromInvite(target);
+        var join = new PlayedJoin(request, host.Player.MultiplayerDialog.PlayerId, null);
+        if (CanJoin())
+        {
+            StartFriendJoin(join);
+            return;
+        }
+
+        if (_attempt is not null || _reconnect is not null || host.Transitions.ActiveSceneLoad is not null) return;
+
+        string text = host.Player.HostsServer
+            ? Loc.Tr("Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected.", request.Display)
+            : Loc.Tr("Leave the game in play to join {1}? Unsaved progress will be lost.", request.Display);
+        host.Player.Confirm("Join a friend's game", text, () => LeaveFor(join), "Join");
+    }
+
+    /// <summary>
+    /// The player's yes: the game in play is left for the title (a server's as Main menu leaves it), where <see cref="StepFriendJoin"/> joins.
+    /// </summary>
+    void LeaveFor(PlayedJoin join)
+    {
+        _friendJoin = (join, Stopwatch.GetTimestamp());
+        if (host.Replica is not null) Leave(notice: null);
+        else host.NewGame.MainMenuRequested = true;
+    }
+
+    /// <summary>
+    /// Once the title is back, the friend's join starts; one the title did not come back for in <see cref="FriendJoinWait"/> is dropped.
+    /// </summary>
+    void StepFriendJoin()
+    {
+        if (_friendJoin is not { } pending) return;
+        if (Stopwatch.GetElapsedTime(pending.At) > FriendJoinWait)
+        {
+            _friendJoin = null;
+            return;
+        }
+
+        if (!CanJoin()) return;
+
+        _friendJoin = null;
+        StartFriendJoin(pending.Join);
+    }
+
+    /// <summary>
+    /// Starts the friend's join and shows it in the Multiplayer window.
+    /// </summary>
+    void StartFriendJoin(PlayedJoin join)
+    {
+        Launch(join);
+        host.Player.MultiplayerDialog.ShowJoining(join.Request.Display);
+    }
 
     #endregion
 

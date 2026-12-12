@@ -7473,6 +7473,15 @@ msgstr "Connexion à {1}…"
 msgid "Another join or a load is still running."
 msgstr "Une autre connexion ou un chargement est encore en cours."
 
+msgid "Join a friend's game"
+msgstr "Rejoindre la partie d'un ami"
+
+msgid "Leave the game in play to join {1}? Unsaved progress will be lost."
+msgstr "Quitter la partie en cours pour rejoindre {1} ? La progression non sauvegardée sera perdue."
+
+msgid "Leave the game in play to join {1}? The server saves the game and stops, and the other players are disconnected."
+msgstr "Quitter la partie en cours pour rejoindre {1} ? Le serveur sauvegarde la partie et s'arrête, et les autres joueurs sont déconnectés."
+
 msgid "Connection lost"
 msgstr "Connexion perdue"
 

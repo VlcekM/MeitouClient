@@ -353,6 +353,7 @@ sealed partial class GameHost(
         Saves = new(this);
         Modding = new(this);
         Servers = new(this);
+        if (!GameOptions.Server) SteamSession.JoinHandler = Servers.JoinFriend;   // a friend's join plays in this game
         Battle = new(this);
         Duel = new(this);
         Sandbox = new(this);

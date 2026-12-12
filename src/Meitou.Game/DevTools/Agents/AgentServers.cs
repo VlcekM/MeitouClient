@@ -43,9 +43,9 @@ sealed class AgentServers(GameHost host)
         }
 
         string name = args is [_, "--name", var given] ? given : "player-" + Environment.UserName;
-        if (args.Count is not (1 or 3) || !JoinInput.TryParse(args[0], out var request) || request.IsLobby)
+        if (args.Count is not (1 or 3) || !JoinInput.TryParse(args[0], out var request))
         {
-            con.Error("usage: join [<address> [--name <player id>] | --cancel] (not a Steam lobby)");
+            con.Error("usage: join [<address> [--name <player id>] | --cancel]");
             return;
         }
 

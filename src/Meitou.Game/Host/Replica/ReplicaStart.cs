@@ -93,6 +93,19 @@ static class ReplicaStart
     }
 
     /// <summary>
+    /// A Steam lobby join (<c>+connect lobby:&lt;id&gt;</c>, docs/replication.md "Steam"): the lobby's host becomes <c>--connect</c> over the Steam
+    /// transport. Why not when Steam lets nobody in; null for that and for any other join. Blocks while Steam answers (up to 20 s).
+    /// </summary>
+    internal static string? ResolveLobby(GameOptions game)
+    {
+        if (game.Join is not { IsLobby: true } lobby) return null;
+
+        game.Connect = SteamLobbyJoin.Resolve(lobby.LobbyId, out string? problem);
+        game.Transport = SteamTransports.Name;
+        return game.Connect is null ? $"cannot join the lobby {lobby.LobbyId}: {problem}" : null;
+    }
+
+    /// <summary>
     /// Whether <c>--connect</c> is an address over the transport <paramref name="game"/> names (a Steam id is taken as it is, with a default address).
     /// </summary>
     static bool TryAddress(GameOptions game, out TransportAddress address)

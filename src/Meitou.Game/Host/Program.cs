@@ -134,16 +134,10 @@ static class Program
     /// </summary>
     static int? CheckSteamTransport(GameOptions game)
     {
-        string? problem = null;
-        if (game.Join is { IsLobby: true } lobby)
+        if (Replica.ReplicaStart.ResolveLobby(game) is { } lobbyProblem)
         {
-            game.Connect = SteamLobbyJoin.Resolve(lobby.LobbyId, out problem);
-            game.Transport = SteamTransports.Name;
-            if (game.Connect is null)
-            {
-                Console.Error.WriteLine($"cannot join the lobby {lobby.LobbyId}: {problem}");
-                return 3;
-            }
+            Console.Error.WriteLine(lobbyProblem);
+            return 3;
         }
 
         if (!SteamTransports.Wanted(game) || SteamSession.Current?.Online is not null) return null;
