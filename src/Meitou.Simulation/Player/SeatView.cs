@@ -1,0 +1,141 @@
+namespace Meitou.Simulation.Player;
+
+/// <summary>
+/// The viewer's own identity and standing as its interface shows them (<see cref="WorldSnapshot.Viewer"/>): its seat, the faction it plays (index, id,
+/// shown name), whether a game has started for it, its money, the creation races and the debug switches the interface reads. Made again each publish
+/// and kept as the same object while nothing in it moves.
+/// </summary>
+public sealed record SeatView
+{
+    /// <summary>
+    /// What a viewer with no seat and no faction has: no game started, nothing owned.
+    /// </summary>
+    public static readonly SeatView None = new();
+
+    /// <summary>
+    /// The seat's number (<see cref="PlayerSeat.Id"/>; 0: the host's).
+    /// </summary>
+    public int SeatId { get; init; }
+
+    /// <summary>
+    /// The faction's place in the world's faction list (<see cref="PlayerFaction.Index"/>, -1 before a game starts): what an owner is compared with.
+    /// </summary>
+    public int Faction { get; init; } = -1;
+
+    /// <summary>
+    /// The faction's string id (a FACTION record's, a clan's own); "" without one: what placement rules take (<c>PlacementRules.TownBlock</c>).
+    /// </summary>
+    public string FactionId { get; init; } = "";
+
+    /// <summary>
+    /// The name its players gave the faction (<see cref="PlayerFaction.FactionName"/>); null for the record's.
+    /// </summary>
+    public string? FactionName { get; init; }
+
+    /// <summary>
+    /// How the session's seats share the world (<see cref="PlayerRoster.Mode"/>): the clan section of the faction window works in
+    /// <see cref="PlayerMode.FreeClans"/>.
+    /// </summary>
+    public PlayerMode Mode { get; init; }
+
+    /// <summary>
+    /// The pending invitations the seat gave or was given (<see cref="ClanInvites.Involving"/>), oldest first; made again only when they change.
+    /// </summary>
+    public IReadOnlyList<ClanInvite> Invites { get; init; } = [];
+
+    /// <summary>
+    /// Whether a game has started for the faction (<see cref="PlayerFaction.Exists"/>).
+    /// </summary>
+    public bool Exists { get; init; }
+
+    /// <summary>
+    /// The faction's money (cats).
+    /// </summary>
+    public long Money { get; init; }
+
+    /// <summary>
+    /// The faction is in the character editor's creation (<see cref="PlayerFaction.InCreation"/>).
+    /// </summary>
+    public bool InCreation { get; init; }
+
+    /// <summary>
+    /// The races the creation offers (<see cref="PlayerFaction.CreationRaces"/>).
+    /// </summary>
+    public IReadOnlyList<string> CreationRaces { get; init; } = [];
+
+    /// <summary>
+    /// Debug: a left click teleports the selection (<see cref="PlayerFaction.InstantMove"/>).
+    /// </summary>
+    public bool InstantMove { get; init; }
+
+    /// <summary>
+    /// Debug: stats at 1000 (<see cref="PlayerFaction.StatsTo1000"/>).
+    /// </summary>
+    public bool StatsTo1000 { get; init; }
+
+    /// <summary>
+    /// Debug: wounds heal at once (<see cref="PlayerFaction.AutoHeal"/>).
+    /// </summary>
+    public bool AutoHeal { get; init; }
+
+    /// <summary>
+    /// Debug: one punch kills (<see cref="PlayerFaction.OnePunch"/>).
+    /// </summary>
+    public bool OnePunch { get; init; }
+
+    /// <summary>
+    /// Debug: no stumbling (<see cref="PlayerFaction.NoStumble"/>).
+    /// </summary>
+    public bool NoStumble { get; init; }
+
+    /// <summary>
+    /// Debug: guard mode (<see cref="PlayerFaction.Guard"/>), its radius and whether it guards animals.
+    /// </summary>
+    public bool Guard { get; init; }
+
+    /// <summary>
+    /// The guard radius (see <see cref="Guard"/>).
+    /// </summary>
+    public float GuardRadius { get; init; } = 30;
+
+    /// <summary>
+    /// Guard mode guards animals too (see <see cref="Guard"/>).
+    /// </summary>
+    public bool GuardAnimals { get; init; }
+
+    /// <summary>
+    /// Whether the faction's bandits loot the dead (<see cref="PlayerFaction.BanditsLoot"/>).
+    /// </summary>
+    public bool BanditsLoot { get; init; } = true;
+
+    /// <summary>
+    /// The view of <paramref name="seat"/> and its faction in <paramref name="roster"/>; <paramref name="factionId"/> is the faction's string id.
+    /// </summary>
+    internal static SeatView Of(PlayerSeat seat, string factionId, PlayerRoster roster)
+    {
+        var faction = seat.Faction;
+
+        return new SeatView
+        {
+            SeatId = seat.Id,
+            Faction = faction.Index,
+            FactionId = factionId,
+            FactionName = faction.FactionName,
+            Mode = roster.Mode,
+            Invites = roster.Invites.Involving(seat.Id),
+            Exists = faction.Exists,
+            Money = faction.Money,
+            InCreation = faction.InCreation,
+            CreationRaces = faction.CreationRaces,
+            InstantMove = faction.InstantMove,
+            StatsTo1000 = faction.StatsTo1000,
+            AutoHeal = faction.AutoHeal,
+            OnePunch = faction.OnePunch,
+            NoStumble = faction.NoStumble,
+            Guard = faction.Guard,
+            GuardRadius = faction.GuardRadius,
+            GuardAnimals = faction.GuardAnimals,
+            BanditsLoot = faction.BanditsLoot,
+        };
+    }
+}

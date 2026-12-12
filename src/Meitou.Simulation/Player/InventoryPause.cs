@@ -60,21 +60,21 @@ public static class InventoryPause
     #region Focus
 
     /// <summary>
-    /// A window opened for the player's character in <paramref name="slot"/>: it alone is selected and its squad is shown, as a click on it.
+    /// A window opened for <paramref name="seat"/>'s character in <paramref name="slot"/>: it alone is selected and its squad is shown, as a click on
+    /// it.
     /// </summary>
-    internal static void Focus(World world, int slot)
+    internal static void Focus(World world, PlayerSeat seat, int slot)
     {
         var table = world.Characters;
         var cold = table.Cold(slot)!;
-        var player = world.Player;
 
         if (!cold.IsPlayer || world.Squads.IsIndependent(cold.SquadId)) return;
 
-        player.Inspected = CharacterId.None;
-        player.Selection.Clear();
-        player.Selection.Add(table.IdOf(slot));
+        seat.Inspected = CharacterId.None;
+        seat.Selection.Clear();
+        seat.Selection.Add(table.IdOf(slot));
 
-        if (world.Squads.Find(cold.SquadId) is { } squad && squad.Faction == player.Faction) player.Squad = squad.Id;
+        if (world.Squads.Find(cold.SquadId) is { } squad && squad.Faction == seat.Faction.Index) seat.Squad = squad.Id;
     }
 
     #endregion

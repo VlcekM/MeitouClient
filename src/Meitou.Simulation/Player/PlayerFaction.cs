@@ -1,0 +1,338 @@
+using Meitou.Simulation.Ai;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Combat;
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Movement;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Player;
+
+
+/// <summary>
+/// A human player's faction (docs/simulation.md "Players"): what its players share, its money, its options, its map and the factions it met. One
+/// per human faction in <see cref="World.Players"/>; the first is <see cref="World.Player"/>'s.
+/// </summary>
+public sealed class PlayerFaction
+{
+    #region Faction and options
+
+    /// <summary>
+    /// The faction's position in the world's faction list (<see cref="Index"/>).
+    /// </summary>
+    int _index = -1;
+
+    /// <summary>
+    /// The faction, a position in the world's faction list (-1 before a game starts).
+    /// </summary>
+    public int Index
+    {
+        get => _index;
+        set
+        {
+            _index = value;
+            Roster?.Reindex();
+        }
+    }
+
+    /// <summary>
+    /// Whether a game has started (the player has a faction).
+    /// </summary>
+    public bool Exists => Index >= 0;
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is of this faction's side: one of its characters (the original's <c>isWithThePlayer</c>, <c>FUN_140856bc0</c>; its
+    /// owner path, a slave's or a pet's, is not modelled). A player character (<see cref="CharacterCold.IsPlayer"/>) is of its human faction (in a
+    /// game always: **Observed** on four saves, at load and 300 ticks on); one whose faction no human faction plays counts for the first, as it always
+    /// has in a single player's game, and another human faction's characters are never this one's. False for none.
+    /// </summary>
+    public bool Includes(CharacterCold? c)
+    {
+        if (c is null) return false;
+        if (Index >= 0 && c.Faction == Index) return true;
+
+        return c.IsPlayer && Roster is { } roster && roster.Factions[0] == this && roster.Of(c.Faction) is null;
+    }
+
+    /// <summary>
+    /// The roster the faction plays in (<see cref="PlayerRoster"/> sets it); null before.
+    /// </summary>
+    internal PlayerRoster? Roster { get; set; }
+
+    /// <summary>
+    /// The player faction's name once renamed (the faction tab's name box, <see cref="RenameFactionCommand"/>; docs/game/ui-screens.md "Faction
+    /// tab"); null: the faction's own name from the data ("Nameless"). Saved as the CAMERA string <c>pfaction name</c>, the GAMESTATE_FACTION name
+    /// and the player platoons' faction name. Hashed only while set.
+    /// </summary>
+    public string? FactionName { get; set; }
+
+    /// <summary>
+    /// Money in cats (NEW_GAME_STARTOFF <c>money</c>; how it is spent is the economy stage).
+    /// </summary>
+    public long Money { get; set; }
+
+    /// <summary>
+    /// The key of the player faction's home building (the faction Ownerships' home hand, <c>+0x38</c>, which a player character's
+    /// <c>getOwnerships</c> <c>FUN_1407956a0</c> reads; docs/game/factions-squads-towns.md "The player's home"), or null while it has none. Set by
+    /// <see cref="PlayerHome"/>; it keeps naming a building that is gone. Hashed only while set; not saved: every load finds it again.
+    /// </summary>
+    public string? Home { get; set; }
+
+    /// <summary>
+    /// The squad AI options of the overview's AI tab that Meitou runs (<see cref="Meitou.Simulation.Player.SquadAi"/>); saved as CAMERA bools
+    /// (<see cref="SquadAiKeys"/>).
+    /// </summary>
+    public SquadAi SquadAi { get; set; } = SquadAi.Defaults;
+
+    /// <summary>
+    /// The new-game option "Bandits loot the player" (global <c>142133598</c>, CAMERA bool <c>bl</c>, default on; docs/game/carry-loot.md "NPC
+    /// looting"): off, NPCs loot none of the player's downed living characters. Not hashed: it changes only with a load.
+    /// </summary>
+    public bool BanditsLoot { get; set; } = true;
+
+    #endregion
+
+    #region Research and messages
+
+    /// <summary>
+    /// The faction's research: finished, queued and paid (docs/simulation.md "Players"). Each human faction has its own; a research bench works
+    /// for its owner's, and <see cref="World.Research"/> is the first faction's.
+    /// </summary>
+    public ResearchState Research { get; } = new();
+
+    /// <summary>
+    /// The faction's messages (<see cref="World.Post(PlayerFaction, string)"/>), taken by the host that shows them.
+    /// </summary>
+    internal FactionMessages Messages { get; } = new();
+
+    /// <summary>
+    /// The formation of a clan's squads (<c>SquadFormation</c>); null: not set (random). The game data's factions' formations are
+    /// <see cref="World.FactionFormations"/>', which has no entry for a clan; saved in the clans' sidecar.
+    /// </summary>
+    public int? Formation { get; set; }
+
+    /// <summary>
+    /// The faction's position in <see cref="PlayerRoster.Factions"/> (0 for the first): what the per-faction tables of the simulation are keyed by,
+    /// stable for a game, where <see cref="Index"/> is the world's faction list place.
+    /// </summary>
+    public int Ordinal { get; internal set; }
+
+    #endregion
+
+    #region Debug cheats
+
+    /// <summary>
+    /// The debug "Set stats to 1000" is on: every living player character has all stats at 1000. Not saved and not hashed: a loaded game starts with
+    /// it off and the saved (original) stats.
+    /// </summary>
+    public bool StatsTo1000 { get; set; }
+
+    /// <summary>
+    /// The debug "Auto heal" is on: every living player character is healed five times a second. Not saved and not hashed: a loaded game starts with
+    /// it off.
+    /// </summary>
+    public bool AutoHeal { get; set; }
+
+    /// <summary>
+    /// The debug "Move instantly" is on: a player-issued move (a right click on the ground or the map) teleports the selected characters instead of
+    /// walking them. Not saved and not hashed: a loaded game starts with it off.
+    /// </summary>
+    public bool InstantMove { get; set; }
+
+    /// <summary>
+    /// The debug "One-punch man mode" is on: every hit landed by a player character kills. Not saved and not hashed: a loaded game starts with it
+    /// off.
+    /// </summary>
+    public bool OnePunch { get; set; }
+
+    /// <summary>
+    /// The debug "No stumbling" is on: a hit no longer staggers a player character (its swing, reaction and task go on). Not saved and not hashed: a
+    /// loaded game starts with it off.
+    /// </summary>
+    public bool NoStumble { get; set; }
+
+    /// <summary>
+    /// The debug guard is on (<see cref="DebugGuard"/>): kills hostiles within <see cref="GuardRadius"/> of the lead and heals the player's
+    /// characters. Not saved: a loaded game starts with it off.
+    /// </summary>
+    public bool Guard { get; set; }
+
+    /// <summary>
+    /// The guard's radius in metres.
+    /// </summary>
+    public float GuardRadius { get; set; } = 30;
+
+    /// <summary>
+    /// The guard also kills animals that do not attack a player character.
+    /// </summary>
+    public bool GuardAnimals { get; set; }
+
+    #endregion
+
+    #region Character creation
+
+    /// <summary>
+    /// The new game's character editor is open: the start's characters may still be remade, race and gender too
+    /// (<see cref="Editing.EditCharacter"/>). Not saved.
+    /// </summary>
+    public bool InCreation { get; set; }
+
+    /// <summary>
+    /// The start's <c>force race</c> RACE ids the creation is limited to (empty: every playable race).
+    /// </summary>
+    public IReadOnlyList<string> CreationRaces { get; set; } = [];
+
+    #endregion
+
+    #region Map and factions met
+
+    /// <summary>
+    /// What the player knows of each placed town (<see cref="PopulationData.Sites"/> order): discovered, explored, recently discovered
+    /// (docs/game/ui-screens.md "Map"). Replaced, never changed in place, so a snapshot may hold it. Not hashed: it follows from positions and
+    /// nothing in the simulation reads it.
+    /// </summary>
+    public TownKnowledge[] Towns { get; private set; } = [];
+
+    /// <summary>
+    /// Adds <paramref name="flags"/> to a town's knowledge; true when that changed it.
+    /// </summary>
+    public bool Know(int site, TownKnowledge flags)
+    {
+        if (site < 0) return false;
+        if (site < Towns.Length && (Towns[site] & flags) == flags) return false;
+        var next = new TownKnowledge[Math.Max(Towns.Length, site + 1)];
+        Towns.CopyTo(next, 0);
+        next[site] |= flags;
+        Towns = next;
+        return true;
+    }
+
+    /// <summary>
+    /// The camps and nests known (<see cref="CampView"/>), by wild site. Replaced, never changed in place.
+    /// </summary>
+    public IReadOnlyList<CampView> Camps { get; private set; } = [];
+
+    /// <summary>
+    /// Adds <paramref name="flags"/> to a camp's knowledge (adding the camp when new) and fills in its position when it has none; true when that
+    /// changed it.
+    /// </summary>
+    public bool KnowCamp(CampView camp, TownKnowledge flags)
+    {
+        int i = -1;
+        for (int k = 0; k < Camps.Count; k++) if (Camps[k].Site == camp.Site) { i = k; break; }
+        var old = i >= 0 ? Camps[i] : null;
+        var next = (old ?? camp) with { Known = (old?.Known ?? 0) | flags, Position = old?.Position ?? camp.Position };
+        if (next == old) return false;
+        var list = Camps.ToList();
+        if (i >= 0) list[i] = next;
+        else list.Add(next);
+        Camps = list;
+        return true;
+    }
+
+    /// <summary>
+    /// The factions the player has met (positions in the world's faction list; docs/game/factions-squads-towns.md "Factions met"): only these are
+    /// listed in the faction tab. Replaced, never changed in place. Not hashed: nothing in the simulation reads it. Saved as the player
+    /// GAMESTATE_FACTION's <c>known</c> list.
+    /// </summary>
+    public IReadOnlySet<int> KnownFactions { get; set; } = new HashSet<int>();
+
+    /// <summary>
+    /// Adds a faction to <see cref="KnownFactions"/> (none for a negative one); true when it was not known.
+    /// </summary>
+    public bool Meet(int faction)
+    {
+        if (faction < 0 || KnownFactions.Contains(faction)) return false;
+        KnownFactions = new HashSet<int>(KnownFactions) { faction };
+        return true;
+    }
+
+    /// <summary>
+    /// The map was opened: no town or camp is recently discovered any more.
+    /// </summary>
+    internal void SeeDiscoveries()
+    {
+        if (Towns.Any(t => (t & TownKnowledge.Recent) != 0)) Towns = [.. Towns.Select(t => t & ~TownKnowledge.Recent)];
+        if (Camps.Any(c => (c.Known & TownKnowledge.Recent) != 0))
+            Camps = [.. Camps.Select(c => c with { Known = c.Known & ~TownKnowledge.Recent })];
+    }
+
+    #endregion
+
+    #region State hash
+
+    /// <summary>
+    /// Adds the faction and the money: the first of the faction's hashed fields (<see cref="PlayerState.Hash"/> puts the seat's squad after them).
+    /// </summary>
+    internal void HashIdentity(ref StateHasher h)
+    {
+        h.Add(Index);
+        h.Add(Money);
+    }
+
+    /// <summary>
+    /// Adds the rest of the faction's hashed fields: a changed squad AI, the rename and the home.
+    /// </summary>
+    internal void HashOptions(ref StateHasher h)
+    {
+        if (SquadAi != SquadAi.Defaults) h.Add(0x53714169 + (int)SquadAi);
+        if (FactionName is { } renamed)
+        {
+            h.Add(0x464E616D);
+            h.Add(Rng.StableHash(renamed));
+        }
+        if (Home is { } home)
+        {
+            h.Add(0x486f6d65);
+            h.Add(Rng.StableHash(home));
+        }
+    }
+
+    #endregion
+}
+
+
+/// <summary>
+/// What the player knows of a town (the GAMESTATE_TOWN bools <c>discovered</c>, <c>explored</c>, <c>recently discovered</c>; docs/game/ui-screens.md
+/// "Map").
+/// </summary>
+[Flags]
+public enum TownKnowledge : byte
+{
+    /// <summary>
+    /// The player knows nothing of the town.
+    /// </summary>
+    None = 0,
+    /// <summary>
+    /// On the map.
+    /// </summary>
+    Discovered = 1,
+    /// <summary>
+    /// Visited: the map names it and shows its faction's colour.
+    /// </summary>
+    Explored = 2,
+    /// <summary>
+    /// Found but the map not yet opened since: the map marks it as new.
+    /// </summary>
+    Recent = 4,
+}
+
+/// <summary>
+/// A camp or nest the player knows (a wild nest, docs/game/ui-screens.md "Map"): its wild site, TOWN record, name, owner faction, whether that
+/// faction is <c>not real</c> (the map calls it a nest, else a camp), where it is (null until it has loaded once) and what is known.
+/// </summary>
+public sealed record CampView(
+    int Site,
+    string TownId,
+    string Name,
+    string FactionId,
+    bool Wildlife,
+    System.Numerics.Vector3? Position,
+    TownKnowledge Known)
+{
+    /// <summary>
+    /// <see cref="Name"/> as the mods' text sources show it (<see cref="ShownText.Record"/>, the TOWN record's name), for the map. Display only:
+    /// the saved camp keeps <see cref="Name"/>.
+    /// </summary>
+    public string ShownName() => ShownText.Record(TownId, Name);
+}

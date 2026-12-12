@@ -1382,6 +1382,9 @@ weighting their parameters by the opposite perpendicular distances, clamped to `
 expanded on average and how many ran to `NavQuery.MaxIterations`. **Observed** (save with five player characters apart, ~1,400 characters loaded, 75 s of
 flights between them): ~12,000 searches of ~11,000 polygons each, under 1 % at the limit; the search was 77 % of the simulation's busy CPU.
 
+**Observed** (`NavQuery.Relax`, `Portal`): closed destinations skip geometry until reopened. A mesh remembers direct neighbour edges whose
+overlap spans the whole edge. Split and cross-zone links still resolve their own overlaps. Door and clearance checks remain per search.
+
 A polygon keeps one entry point (engine choice). Of two entries the one kept has the lower cost so far plus the straight way on to the goal at
 the polygon's own cost factor, not the lower cost so far: across a large water polygon the cheaper entry can lie much farther from the goal, and
 the heuristic (the lowest factor, 1 with land about) does not show it. **Observed** (#607, zones 24.18/24.19, `meitou-tools navmesh --path`

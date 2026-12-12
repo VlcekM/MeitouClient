@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Game.Host;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
@@ -57,7 +58,9 @@ sealed class AgentCombatWatch(PlayerInterface player)
     /// </summary>
     public void ControlCombatSample()
     {
-        var world = player.Session.World;
+        if (player.Session is not WorldSession local) return;
+
+        var world = local.World;
         if (!ReferenceEquals(_combatWorld, world))
         {
             _combatWorld = world;
@@ -117,7 +120,7 @@ sealed class AgentCombatWatch(PlayerInterface player)
     /// </summary>
     internal CombatReport? CombatFor(CharacterSnapshot c)
     {
-        var world = player.Session.World;
+        var world = player.LocalSession.World;
         ControlCombatSample();
         long tick = world.Tick;
         _combatTracks.TryGetValue(c.Id, out var t);
@@ -175,7 +178,8 @@ sealed class AgentCombatWatch(PlayerInterface player)
     }
 
     /// <summary>
-    /// The one-line summary for <c>observe --brief</c>.
+    /// The one-line summary for <c>observe --brief</c>; "n/a" on a replica, whose combat check (the world's systems) is the host's.
     /// </summary>
-    internal string ControlCombatLine(CharacterSnapshot lead) => CombatFor(lead)?.Line ?? "n/a";
+    internal string ControlCombatLine(CharacterSnapshot lead) =>
+        player.Session is not Host.WorldSession ? "n/a" : CombatFor(lead)?.Line ?? "n/a";
 }

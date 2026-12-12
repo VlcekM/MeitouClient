@@ -845,15 +845,15 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             try
             {
-                host.PlayerSquad = host.Population.StartPlayer(host.Session.World, start);
-                host.Session.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));
-                var lead = host.Session.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
+                host.PlayerSquad = host.Population.StartPlayer(host.LocalSession.World, start);
+                host.LocalSession.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));
+                var lead = host.LocalSession.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position;
                 _startTarget = lead;
                 Console.WriteLine($"metal     player squad: {host.PlayerSquad.Members.Count} characters, leader at {lead.X:0}, {lead.Z:0}");
                 // --new-game is a shortcut past the menus: the rolled characters are kept (the menu's New game opens the editor);
                 // a still keeps creation open for the showcase's editor pictures.
                 if (host.WorldOptions.Screenshot is null)
-                    host.Session.World.Commands.Enqueue(new Meitou.Simulation.Editing.FinishCreation { Tick = host.Session.World.Tick });
+                    host.Session.Enqueue(new Meitou.Simulation.Editing.FinishCreation { Tick = host.Session.CommandTick });
             }
             catch (InvalidOperationException e)
             {
@@ -875,7 +875,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             if (host.StartSave is not null && _overlay is not null) return;   // OpenStartSave seeds the save's runtime buildings before loading zones
 
             var around = host.PlayerSquad is not null
-                ? host.Session.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position
+                ? host.LocalSession.World.Characters.Previous[host.PlayerSquad.Leader.Slot].Position
                 : host.Session.Focus;
             var zones = Meitou.Simulation.Population.ZoneActivation.ZonesAround(around, 0);
             var watch = Stopwatch.StartNew();
@@ -1688,6 +1688,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void SaveSettings()
     {
+        host.Modding.FlushLuaSettings();
         host.Config.VSync = _display.VSync;
         host.Config.FpsLimit = _fpsLimit;
         host.Config.FullScreen = _display.FullScreen;
@@ -2694,8 +2695,9 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool Frame()
     {
         Rendering.Frame.FrameTick.Advance();
+        SteamSession.Current?.Frame();
         RepeatMenuKey();
-        if (host.DevConsoleHost.ControlQuit) return false;
+        if (host.RunStopping()) return false;
         double now = _clock.Elapsed.TotalSeconds, frameStart = now, dt = now - _last;
         _last = now;
         TraceFrame(now, dt);
@@ -2856,6 +2858,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         {
             _fpsText = string.Create(CultureInfo.InvariantCulture,
                 $"{_fpsFrames / _fpsWindow:0} fps  ({_fpsWindow * 1000 / _fpsFrames:0.0} ms)");
+            if (host.Session.NetStatusText is { } net) _fpsText += "  " + net;
             _fpsWindow = 0;
             _fpsFrames = 0;
         }
@@ -2884,6 +2887,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             _hud.GroundItemPicks.HighlightFocus = highlighting ? host.Camera.Target : null;
         }
         if (_objects is not null) _objects.HighlightSigns = highlighting;
+        host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
         UpdateWorldViews(dt);
         return highlighting;
     }
@@ -2905,6 +2909,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
         if (_hud is not null)
         {
             host.News.Pump();
+            host.FeedbackCapture.HandleFeedback();
             host.Saves.HandleSaves(dt);
             host.NewGame.HandleNewGame();
             host.NewGame.HandleMainMenu();
@@ -2919,7 +2924,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     /// </summary>
     void AdvanceTicks(double dt)
     {
-        host.Session.World.Profile.Enabled = _bench.Active || host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off };
+        if (host.LocalWorld is { } world) world.Profile.Enabled = _bench.Active || host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off };
         long started = Stopwatch.GetTimestamp();
 
         host.CameraSync.UpdateLoadingPause();

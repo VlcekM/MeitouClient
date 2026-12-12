@@ -38,6 +38,22 @@ sealed class LookCensus
     public List<int> PlayerSlots { get; } = [];
 
     /// <summary>
+    /// The player's characters this tick by faction, in slot order, kept only when the census is taken by clan (<see cref="Begin"/>): a human
+    /// player's character senses its own clan as kin (<see cref="ServerScaling.ClanKinLooks"/>).
+    /// </summary>
+    readonly Dictionary<int, List<int>> _clans = [];
+
+    /// <summary>
+    /// No characters (a faction with no player character).
+    /// </summary>
+    static readonly List<int> NoSlots = [];
+
+    /// <summary>
+    /// The census keeps the player's characters by faction (<see cref="PlayerSlotsOf"/>).
+    /// </summary>
+    bool _byClan;
+
+    /// <summary>
     /// The characters in a fight this tick: sensed within reach whatever the caps (<c>VisitFighters</c>).
     /// </summary>
     public List<int> FighterSlots { get; } = [];
@@ -58,10 +74,21 @@ sealed class LookCensus
     public bool HasEnemy(int faction) => _hasEnemy[faction];
 
     /// <summary>
-    /// Starts a census for <paramref name="factions"/> factions: nobody counted yet.
+    /// The characters a human player's character of <paramref name="faction"/> senses as kin besides its squad: its clan's (a census by clan), else
+    /// every player's character.
     /// </summary>
-    public void Begin(int factions)
+    public List<int> PlayerSlotsOf(int faction) =>
+        !_byClan ? PlayerSlots : _clans.TryGetValue(faction, out var clan) ? clan : NoSlots;
+
+    /// <summary>
+    /// Starts a census for <paramref name="factions"/> factions: nobody counted yet. <paramref name="byClan"/>: the player's characters are also kept
+    /// by faction.
+    /// </summary>
+    public void Begin(int factions, bool byClan = false)
     {
+        _byClan = byClan;
+        foreach (var clan in _clans.Values) clan.Clear();
+
         if (_present.Length != factions)
         {
             _present = new bool[factions];
@@ -81,16 +108,28 @@ sealed class LookCensus
     {
         if (table.Cold(i) is { } pc)
         {
-            if (pc.IsPlayer) PlayerSlots.Add(i);
+            if (pc.IsPlayer) AddPlayer(i, pc.Faction);
             if (pc.InCombat) FighterSlots.Add(i);
         }
 
-        if (table.Cold(i) is { Medical: not null } c && relations.Contains(c.Faction))
+        if (table.Cold(i) is { Medical: not null } c && relations.Knows(c.Faction))
         {
             _present[c.Faction] = true;
             if ((c.Orders & CharacterOrders.Sneak) != 0 && !c.Medical.Incapacitated)
                 _sneakers.Add(table.Next[i].Position);
         }
+    }
+
+    /// <summary>
+    /// Counts the player's character in <paramref name="slot"/>, of <paramref name="faction"/>.
+    /// </summary>
+    void AddPlayer(int slot, int faction)
+    {
+        PlayerSlots.Add(slot);
+        if (!_byClan) return;
+
+        if (!_clans.TryGetValue(faction, out var clan)) _clans[faction] = clan = [];
+        clan.Add(slot);
     }
 
     /// <summary>

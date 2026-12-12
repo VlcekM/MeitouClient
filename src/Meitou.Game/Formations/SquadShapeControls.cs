@@ -121,7 +121,7 @@ sealed class SquadShapeControls(PlayerInterface player)
         if (Squad(action, LeadAction) is not { } led) return false;
 
         bool ahead = player.Session.CurrentSnapshot.PlayerSquads.FirstOrDefault(s => s.Id == led)?.LeaderAhead ?? false;
-        player.Say(new SquadShapeCommand(led, LeaderAhead: !ahead) { Tick = player.Session.World.Tick });
+        player.Say(new SquadShapeCommand(led, LeaderAhead: !ahead) { Tick = player.Session.CommandTick });
         return true;
     }
 
@@ -136,7 +136,7 @@ sealed class SquadShapeControls(PlayerInterface player)
         if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)) return;
 
         var shape = (FormationShape)value;
-        if (Enum.IsDefined(shape)) player.Say(new SquadShapeCommand(squad, Shape: shape) { Tick = player.Session.World.Tick });
+        if (Enum.IsDefined(shape)) player.Say(new SquadShapeCommand(squad, Shape: shape) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

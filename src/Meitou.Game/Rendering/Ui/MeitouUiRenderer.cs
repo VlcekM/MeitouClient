@@ -1236,11 +1236,34 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// <paramref name="r"/> with each edge, once offset, rounded to the nearest whole framebuffer pixel. The shader's coverage reaches zero only half
+    /// a pixel outside a shape, but a quad draws no pixel whose centre lies outside it, so an unsnapped fractional edge (any HUD scale but 1)
+    /// draws part-transparent, and two pieces meeting there leave a see-through line. Rounding the edges, not the size, keeps shared edges shared; a side
+    /// that was not empty stays at least one pixel.
+    /// </summary>
+    UiRect SnapToPixels(UiRect r)
+    {
+        float left = MathF.Round(r.X + _offset.X);
+        float top = MathF.Round(r.Y + _offset.Y);
+        float right = MathF.Max(MathF.Round(r.X + r.Width + _offset.X), left + 1f);
+        float bottom = MathF.Max(MathF.Round(r.Y + r.Height + _offset.Y), top + 1f);
+        return new UiRect(left - _offset.X, top - _offset.Y, right - left, bottom - top);
+    }
+
+    /// <summary>
     /// Emits a general SDF quad (6 vertices) into the pooled vertex buffer and coalesces its run.
     /// </summary>
     void EmitQuad(SampledTexture texture, UiRect quad, UiRect sdfBox, Vector4 uv, Vector4 color, Vector4 color2, Vector4 parms, Vector4 rectUv)
     {
         if (_opacity <= 0.001f) return;
+
+        // A shape drawn in its own box is snapped; a shadow's soft fringe reaches past its box and needs no whole pixels.
+        if (quad == sdfBox)
+        {
+            quad = SnapToPixels(quad);
+            sdfBox = quad;
+        }
+
         var scissor = ActiveScissor(quad);
         if (scissor.Width == 0 || scissor.Height == 0) return;
         FlushDeferredGlyphsIfOverlaps(quad);
@@ -1288,6 +1311,8 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         float radius, Vector4? border, float borderWidth, float bottomFade = 0f, float sideFade = 0f, float topFade = 0f)
     {
         if (_opacity <= 0.001f) return;
+
+        r = SnapToPixels(r);
         var scissor = ActiveScissor(r);
         if (scissor.Width == 0 || scissor.Height == 0) return;
         FlushDeferredGlyphsIfOverlaps(r);

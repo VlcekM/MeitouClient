@@ -36,7 +36,7 @@ public sealed partial class DialogueSystem
         _bailAfter = null;
         var table = world.Characters;
         if (!table.TryResolveNext(b.Npc, out int n) || !Awake(table, n)) return;
-        var offers = Arrests.BailOffers(world, b.Npc);
+        var offers = Arrests.BailOffers(world, b.Npc, b.Player);
         var c = new Conversation
         {
             Npc = b.Npc,
@@ -52,9 +52,9 @@ public sealed partial class DialogueSystem
             c.Choices.Add((null, name + cost, ShownText.Any ? world.ShownName(prisoner, ShownPlace.Dialogue) + cost : null));
         }
         c.Choices.Add((null, LeaveChoice, null));
-        if (offers.Count == 0) world.Post(Loc.Tr("Nobody here to bail out."));
+        if (offers.Count == 0) world.PostAbout(Cold(world, b.Player), Loc.Tr("Nobody here to bail out."));
         _bailList = [.. offers.Select(o => o.Prisoner)];
-        _open = c;
+        _opens[c.Seat] = c;
     }
 
     /// <summary>
@@ -81,7 +81,7 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// Whether <paramref name="npc"/> is saying a line, is in the open conversation or is on its order 102 (walking up to talk, DA 2).
     /// </summary>
-    public bool Engages(CharacterId npc) => _open?.Npc == npc || BubbleOf(npc) || _npcApproaches.Has(npc);
+    public bool Engages(CharacterId npc) => OpenWithNpc(npc) is not null || BubbleOf(npc) || _npcApproaches.Has(npc);
 
     #endregion
 }

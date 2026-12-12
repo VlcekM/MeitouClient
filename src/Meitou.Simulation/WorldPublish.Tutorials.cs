@@ -1,11 +1,12 @@
 using Meitou.Data.Gameplay;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation;
 
 /// <summary>
-/// What the tutorial triggers ask of the player's characters beyond the character snapshots (docs/game/ui-screens.md "Tutorials"): one of them in an
-/// outpost or town, with stolen goods, a faction uniform or a blueprint (or, as the original's inverted test reads, any backpack), and imprisoned by
+/// What the tutorial triggers ask of one human faction's characters beyond the character snapshots (docs/game/ui-screens.md "Tutorials"): one of them
+/// in an outpost or town, with stolen goods, a faction uniform or a blueprint (or, as the original's inverted test reads, any backpack), and imprisoned by
 /// another faction or by the Cannibals.
 /// </summary>
 public readonly record struct TutorialFacts(bool InTown, bool Stolen, bool Uniform, bool Blueprint, bool InPrison, bool InCannibalCage);
@@ -25,23 +26,24 @@ public sealed partial class World
     const int BlueprintFunction = 11;
 
     /// <summary>
-    /// The towns one of the player's characters can stand in this publish (<see cref="GatherTownsNearPlayers"/>); a field for its storage only.
+    /// The towns one of a faction's characters can stand in this publish (<see cref="GatherTownsNear"/>); a field for its storage only.
     /// </summary>
     readonly List<TownSite> _tutorialTowns = [];
 
     /// <summary>
-    /// What the tutorial triggers read this tick (<see cref="TutorialFacts"/>). A fact already found is not looked for again, and the walk ends once
-    /// every one is found.
+    /// What the tutorial triggers of <paramref name="faction"/>'s players read this tick (<see cref="TutorialFacts"/>): its own characters only
+    /// (<see cref="PlayerFaction.Includes"/>), so another human faction's never set them. A fact already found is not looked for again, and the walk
+    /// ends once every one is found.
     /// </summary>
-    TutorialFacts PublishTutorialFacts(PopulationData? population)
+    TutorialFacts PublishTutorialFacts(PlayerFaction faction, PopulationData? population)
     {
         var facts = new TutorialFacts();
         var table = Characters;
-        if (population is not null) GatherTownsNearPlayers(population);
+        if (population is not null) GatherTownsNear(faction, population);
 
         for (int i = 0; i < table.HighWater && !AllFound(facts); i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true } c) continue;
+            if (TutorialCharacter(i, faction) is not { } c) continue;
             if (!facts.InTown && population is not null && InTown(_tutorialTowns, table.Next[i].Position))
                 facts = facts with { InTown = true };
 
@@ -54,11 +56,17 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// Fills <see cref="_tutorialTowns"/> with the towns whose radius reaches the box around the player's characters, in the order of
+    /// The living player character in <paramref name="slot"/> when it is one of <paramref name="faction"/>'s, else null.
+    /// </summary>
+    CharacterCold? TutorialCharacter(int slot, PlayerFaction faction) =>
+        Characters.Next[slot].Alive && Characters.Cold(slot) is { IsPlayer: true } c && faction.Includes(c) ? c : null;
+
+    /// <summary>
+    /// Fills <see cref="_tutorialTowns"/> with the towns whose radius reaches the box around <paramref name="faction"/>'s characters, in the order of
     /// <see cref="PopulationData.Sites"/>: the only towns one of them can stand in, so each character is tested against these few and not against
     /// every town of the world (a base of 160 characters outside any town walked all of them for each character, every tick).
     /// </summary>
-    void GatherTownsNearPlayers(PopulationData population)
+    void GatherTownsNear(PlayerFaction faction, PopulationData population)
     {
         _tutorialTowns.Clear();
         var table = Characters;
@@ -67,7 +75,7 @@ public sealed partial class World
         // Compared, not Math.Min: a position that is not a number leaves the box as it is.
         for (int i = 0; i < table.HighWater; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true }) continue;
+            if (TutorialCharacter(i, faction) is null) continue;
 
             var p = table.Next[i].Position;
             if (p.X < minX) minX = p.X;
@@ -130,7 +138,7 @@ public sealed partial class World
     TutorialFacts PrisonFacts(TutorialFacts facts, string held, PopulationData? population)
     {
         int owner = Fixtures.Find(held)?.Owner ?? -1;
-        bool cannibal = population is not null && (uint)owner < (uint)population.Factions.Count && population.Factions[owner].Id == CannibalFaction;
+        bool cannibal = population is not null && (uint)owner < (uint)population.Factions.Count && population.FactionRecord(owner).Id == CannibalFaction;
         return cannibal ? facts with { InCannibalCage = true } : facts with { InPrison = true };
     }
 

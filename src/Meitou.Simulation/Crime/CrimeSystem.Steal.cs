@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Movement;
 
@@ -202,7 +203,7 @@ public sealed partial class CrimeSystem
         if (container.Owner < 0 || container.Owner == faction || !IsStealing(world, container)) return -1;
 
         int found = OwnerCharacter(world, container);
-        if (found < 0 || world.Characters.Cold(found) is not { } o || o.Faction == world.Player.Faction) return -1;
+        if (found < 0 || world.Characters.Cold(found) is not { } o || world.Players.IsPlayed(o.Faction)) return -1;
 
         return found;
     }
@@ -215,18 +216,17 @@ public sealed partial class CrimeSystem
     public static IReadOnlySet<string> TheftContainers(World world)
     {
         var theft = new HashSet<string>(StringComparer.Ordinal);
-        int player = world.Player.Faction;
         Dictionary<string, Factions.Squad>? residents = null;
         foreach (var f in world.Fixtures.All)
         {
-            if (f.Contents is null || f.Owner < 0 || f.Owner == player) continue;
+            if (f.Contents is null || f.Owner < 0 || world.Players.IsPlayed(f.Owner)) continue;
 
             var source = StealSource.Of(f);
             if (source.StandsIn is not { } building || !IsStealing(world, source) || !IsInteriorFurniture(world, source)) continue;
 
             residents ??= ResidentSquads(world);
             if (residents.TryGetValue(building, out var squad) && LeaderOf(world, squad) is >= 0 and var leader
-                && world.Characters.Cold(leader) is { } o && o.Faction != player)
+                && world.Characters.Cold(leader) is { } o && !world.Players.IsPlayed(o.Faction))
             {
                 theft.Add(f.Id);
             }
@@ -335,7 +335,7 @@ public sealed partial class CrimeSystem
     public static float? StealChanceOf(World world, int thief, StealSource container)
     {
         if (world.Characters.Cold(thief) is not { } c || container.Owner < 0 || container.Owner == c.Faction
-            || container.Owner == world.Player.Faction || !IsStealing(world, container))
+            || world.Players.IsPlayed(container.Owner) || !IsStealing(world, container))
         {
             return null;
         }
@@ -547,7 +547,7 @@ public sealed partial class CrimeSystem
                 if (c.IsPlayer)
                 {
                     // the original's item moves close every inventory window with result 8 (FUN_140713d20, FUN_140715560, FUN_140712490)
-                    world.Post("Got caught stealing.");
+                    world.PostAbout(c, "Got caught stealing.");
                     world.CloseInventories();
                 }
 

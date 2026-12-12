@@ -51,16 +51,23 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
                 MovementSystem.GoToFloor(world, slot, MovementSystem.FloorApproach(world, request.Point), MoveStart.Start(walker));
             return;
         }
-        var player = world.Player;
+        var seat = WalkSeat(world, walker, request.Site);
         walker.PickingLock = null;
         walker.Shackles = null;
         walker.PickingUpItem = null;
-        player.OpenContainer = null;
-        player.OpeningContainer = request.Site;
-        player.ContainerWalker = table.IdOf(slot);
+        seat.OpenContainer = null;
+        seat.OpeningContainer = request.Site;
+        seat.ContainerWalker = table.IdOf(slot);
         if (request.Task == CharacterTask.GoTo)
             MovementSystem.GoToFloor(world, slot, request.Point, MoveStart.Start(walker));
     }
+
+    /// <summary>
+    /// The seat a walk of <paramref name="walker"/> to open the container <paramref name="site"/> is for: the seat that gave the order it is on, else
+    /// the first seat of its faction (a goal's walk, which no seat gave).
+    /// </summary>
+    static PlayerSeat WalkSeat(World world, CharacterCold walker, string? site) =>
+        walker.OrderQueue.StartedAt(site) is { } order && world.Players.Seat(order.Seat) is { } given ? given : world.Players.SeatOrFirst(walker);
 
     /// <summary>
     /// A pick-up or a walk to a container that another task replaces or the Stop order ends is given up.
@@ -69,8 +76,10 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     {
         var table = world.Characters;
         table.Cold(slot)!.PickingUpItem = null;
-        if (world.Player.OpeningContainer is not null && world.Player.ContainerWalker == table.IdOf(slot))
-            world.Player.OpeningContainer = null;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.OpeningContainer is not null && seat.ContainerWalker == table.IdOf(slot)) seat.OpeningContainer = null;
+        }
     }
 
     /// <summary>
@@ -82,8 +91,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
         var table = world.Characters;
         if (table.Next[slot].Task != (byte)task) return true;
         return task == CharacterTask.Idle && table.Cold(slot)!.PickingUpItem is null
-                && !(world.Player.OpeningContainer is not null && world.Player.ContainerWalker == table.IdOf(slot))
-                && !(world.Player.OpenContainer is { } open && ContainerAccess.Holds(world, slot, open));
+                && !ContainerAccess.Walks(world, slot) && !ContainerAccess.HoldsAny(world, slot);
     }
 
     /// <summary>
@@ -131,13 +139,13 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
     /// </summary>
     internal void PickUpInput(World world, Items.PickUpItemOrder order)
     {
-        if (world.GroundItems.Find(order.Item) is not { } item) return;
+        if (world.Players.SeatOf(order) is not { } seat || world.GroundItems.Find(order.Item) is not { } item) return;
         var table = world.Characters;
-        bool walkOnly = !order.Alt && item.OwnedBy >= 0 && item.OwnedBy != world.Player.Faction;
-        if (walkOnly) world.Post("Hold down the ALT key to steal items");
+        bool walkOnly = !order.Alt && item.OwnedBy >= 0 && item.OwnedBy != seat.Faction.Index;
+        if (walkOnly) world.Post(order, "Hold down the ALT key to steal items");
         int best = -1;
         float bestDistance = float.MaxValue;
-        foreach (var id in order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s)
                     || table.Cold(s) is not { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } c
@@ -267,7 +275,7 @@ public sealed class PickUps : ITaskHandler, IOrderOwner
 
                 // The notice is for the player's own characters (engine choice): an NPC or animal whose goal keeps trying an item it has no
                 // room for (ground food, a weapon while unarmed) would post it at every try (#683).
-                if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)}: Not enough room in my inventory");
+                if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)}: Not enough room in my inventory");
             }
         }
     }

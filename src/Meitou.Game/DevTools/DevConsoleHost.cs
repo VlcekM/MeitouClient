@@ -48,7 +48,7 @@ sealed class DevConsoleHost(GameHost host)
         _pendingVersionSay = null;
         if (host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == pending.Speaker) is not { } speaker || speaker.Body is { Dead: true })
             return;
-        host.Session.World.Commands.Enqueue(new DebugSay(pending.Speaker, pending.Text) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugSay(pending.Speaker, pending.Text) { Tick = host.Session.CommandTick });
     }
 
     /// <summary>
@@ -268,7 +268,7 @@ sealed class DevConsoleHost(GameHost host)
         others = [];
         if (host.Transitions.Covered || host.Player.TitleOpen) return null;
 
-        return TownReport.Find(host.Session.World, host.PopData, typed, out others);
+        return TownReport.Find(host.LocalSession.World, host.PopData, typed, out others);
     }
 
     /// <summary>
@@ -317,7 +317,7 @@ sealed class DevConsoleHost(GameHost host)
     /// <summary>
     /// Queues a simulation command stamped with the current tick.
     /// </summary>
-    void Send(Func<long, SimCommand> command) => host.Session.World.Commands.Enqueue(command(host.Session.World.Tick));
+    void Send(Func<long, SimCommand> command) => host.Session.Enqueue(command(host.Session.CommandTick));
 
     /// <summary>
     /// The argument count is within min..max; else prints the command's usage and returns false.
@@ -404,7 +404,8 @@ sealed class DevConsoleHost(GameHost host)
     {
         // Every command that the F10 menu also has runs the menu's own DebugApply / DebugGive (DebugMenu), so there is one implementation; only kill
         // is the console's.
-        Add("money", "money <delta>", "add (or with a minus take away) cats; never below 0", ConsoleMoney);
+        Add("money", "money [<delta>]", "add (or with a minus take away) cats; never below 0; without a number, print the purse (also on a replica, from the "
+            + "snapshot)", ConsoleMoney);
 
         Add("heal", "heal", "heal the selected characters fully (else the inspected one)", ConsoleHeal);
 
@@ -462,6 +463,9 @@ sealed class DevConsoleHost(GameHost host)
             + "--radius kills every living character within <m> metres (max 2000) of X Z, or of the selected (else first) squad member, "
             + "in one command; never the player's squad or faction, animals only with --animals", ConsoleKill);
 
+        Add("world-events", "world-events [on|off|reset|stats]", "takes the session's world events (sounds, blood, sparks, floaters, hits) itself and prints how many it "
+            + "took since it was turned on; turn it on only where nothing else plays them (--no-gpu); stats (a replica): the event bytes and counts by origin", (args, con) => host.AgentEvents.Run(args, con));
+
         Add("weather-sim", "weather-sim <none|dust|acid|off>", "what the simulation reads as the weather everywhere (affect type only; the sky keeps "
             + "its own weather); off = the schedule's", ConsoleWeatherSim);
 
@@ -495,7 +499,7 @@ sealed class DevConsoleHost(GameHost host)
         var names = d.Sites
             .Where(s => s.Town.Type is not (TownType.NestMarker or TownType.Null))
             .Select(s => s.Town.Name);
-        if (!host.Transitions.Covered && !host.Player.TitleOpen) names = names.Concat(host.Session.World.Buildings.Towns.Select(t => t.Name));
+        if (!host.Transitions.Covered && !host.Player.TitleOpen) names = names.Concat(host.LocalSession.World.Buildings.Towns.Select(t => t.Name));
 
         var unique = names
             .Where(n => n.Length > 0)
@@ -601,7 +605,19 @@ sealed class DevConsoleHost(GameHost host)
     /// </summary>
     void ConsoleMoney(IReadOnlyList<string> args, DevConsole con)
     {
-        if (!Need(args, 1, 1, Self("money"))) return;
+        if (!Need(args, 0, 1, Self("money"))) return;
+        if (args.Count == 0)
+        {
+            con.Print($"money {host.Player.Viewer.Money}");
+            return;
+        }
+
+        if (host.Session is not Host.WorldSession)
+        {
+            con.Error("money: the cheat is the server's host's; a replica can only read the purse (money)");
+            return;
+        }
+
         Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Money, args[0]));
     }
 
@@ -612,7 +628,7 @@ sealed class DevConsoleHost(GameHost host)
     void ConsoleRelation(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Need(args, 2, 3, Self("relation"))) return;
-        if (host.PopData?.Relations is not { } relations || host.Session.World.Player.Faction < 0)
+        if (host.PopData?.Relations is not { } relations || host.Player.Viewer.Faction < 0)
         {
             con.Error("relation: no game loaded");
             return;
@@ -640,7 +656,7 @@ sealed class DevConsoleHost(GameHost host)
         }
 
         var inv = CultureInfo.InvariantCulture;
-        con.Print($"{relations.Factions[a].Name} -> {relations.Factions[other].Name}: {relations.Get(a, other).ToString("0.#", inv)}, "
+        con.Print($"{relations.Record(a).Name} -> {relations.Record(other).Name}: {relations.Get(a, other).ToString("0.#", inv)}, "
             + $"back: {relations.Get(other, a).ToString("0.#", inv)}");
     }
 
@@ -658,20 +674,21 @@ sealed class DevConsoleHost(GameHost host)
 
         Send(tick => new DebugSetRelation(a, b, value) { Tick = tick });
         host.DebugMenu.ApplyWhilePaused();
-        string whom = b is { } other ? relations.Factions[other].Name : "every faction";
-        con.Print($"{relations.Factions[a].Name} and {whom}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
+        string whom = b is { } other ? relations.Record(other).Name : "every faction";
+        con.Print($"{relations.Record(a).Name} and {whom}: {value.ToString("0.#", CultureInfo.InvariantCulture)}");
     }
 
     /// <summary>
-    /// The faction a <c>relation</c> argument names (<c>player</c>, a record id or a name, any case); else prints the error and returns null.
+    /// The faction a <c>relation</c> argument names (<c>player</c>, a record id or a name, any case; a clan's too); else prints the error and
+    /// returns null.
     /// </summary>
     int? RelationFaction(FactionRelations relations, string name, DevConsole con)
     {
-        if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Session.World.Player.Faction;
+        if (name.Equals("player", StringComparison.OrdinalIgnoreCase)) return host.Player.Viewer.Faction;
 
-        for (int i = 0; i < relations.Count; i++)
+        for (int i = 0; i < relations.Total; i++)
         {
-            var f = relations.Factions[i];
+            var f = relations.Record(i);
             if (f.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return i;
         }
 
@@ -975,9 +992,9 @@ sealed class DevConsoleHost(GameHost host)
         {
             if (c.Body is not { Dead: true }) continue;
 
-            var w = host.Session.World.Weather?.At(c.Position.X, c.Position.Z);
-            var died = host.Session.World.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
-            con.Print($"{c.Id} at {c.Position.X:0},{c.Position.Z:0} died={died} now={host.Session.World.Tick} flies={c.HasFlies} "
+            var w = host.LocalSession.World.Weather?.At(c.Position.X, c.Position.Z);
+            var died = host.LocalSession.World.Characters.Cold(c.Id.Slot)?.DiedTick ?? -2;
+            con.Print($"{c.Id} at {c.Position.X:0},{c.Position.Z:0} died={died} now={host.Session.CommandTick} flies={c.HasFlies} "
                 + $"shown={host.CorpseFlies.IsShown(c.Id)} weather={(w is { } h ? $"{h.Affect}/{h.Strength:0.##}" : "none")}");
         }
 

@@ -164,10 +164,18 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         if (table.Cold(slot)!.InSomething == Locks.HeldState.Bed) world.Fixtures.LeaveBed(world, table.IdOf(slot));
 
-        TaskStart.Start(world, slot, order.IsMove
+        var result = TaskStart.Start(world, slot, order.IsMove
             ? new TaskRequest(CharacterTask.GoTo, TaskType.MoveCusOrdered, TaskSource.Order) { Point = order.Point }
             : new TaskRequest(CharacterTask.Follow, order.Row, TaskSource.Order) { Target = order.Target });
-        if (order.IsMove) return;
+
+        if (order.IsMove)
+        {
+            var cold = table.Cold(slot)!;
+            if (result == StartResult.Started && cold.OrderMove) cold.MoveRoute = order.MoveRoute;
+
+            order.MoveRoute = null;
+            return;
+        }
 
         var foe = FollowDefence.Foe(world, slot, order.Row, order.Target);
         if (!foe.IsNone) FollowDefence.Start(world, slot, foe, order.Row, TaskSource.Order);
@@ -288,6 +296,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         ref var n = ref table.Next[slot];
         var cold = table.Cold(slot)!;
         cold.OrderMove = false;
+        cold.MoveRoute = null;
         cold.ArrivalFacing = null;
         cold.ArriveWithin = 0;
         cold.BlockedRepaths = 0;
@@ -334,7 +343,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         if (!table.TryResolveNext(order.Target, out int led)) return;
 
-        foreach (var id in order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || s == led
                 || table.Cold(s) is not { IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } cold)
@@ -405,6 +414,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         n.PathCursor = 0;
         var cold = table.Cold(slot)!;
         cold.PathRequest = 0;
+        cold.MoveRoute = null;
         cold.FollowHeading = Vector2.Zero;
         cold.WalkEnd = WalkEnd.None;   // stopped from outside: neither arrived nor failed
     }
@@ -470,10 +480,11 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (!table.TryResolveNext(follow.Target, out int led)) return;
 
         var slots = new List<int>();
-        foreach (var id in follow.Characters.Count > 0 ? follow.Characters : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(follow, follow.Characters))
             if (table.TryResolveNext(id, out int s)) slots.Add(s);
 
-        if (!follow.Guard && world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
+        if (!follow.Guard && world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(follow) is { } seat)
+            Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
 
         var row = follow.Guard ? TaskType.Bodyguard : TaskType.StayCloseToTarget;
         foreach (int s in slots)
@@ -491,7 +502,8 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         // An empty list orders the selection (the UI sends orders for whatever is selected when the click happens), the last selected first: the
         // original's order loop (FUN_1407f9e20) walks PlayerInterface's selectedCharacters set from its head, where each new one goes, so the
         // clicked point goes to the last one selected (docs/game/pathfinding.md "Speed and orders").
-        var who = order.Characters.Count > 0 ? order.Characters : Enumerable.Reverse(world.Player.Selection).ToArray();
+        var who = world.Ordered(order, order.Characters);
+        if (order.Characters.Count == 0) who = [.. Enumerable.Reverse(who)];
         var slots = new List<int>();
         var own = new List<Vector3?>();
         var facings = new List<float?>();
@@ -508,8 +520,16 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
 
         var points = MovePoints(world, slots, order.Target, own);
 
-        if (world.SystemOf<Player.PlayerSystem>() is null) Player.OrderGiver.AssignSpeedGroup(world, slots);
-        for (int k = 0; k < slots.Count; k++) GiveMoveTo(world, slots[k], points[k], order.Queued, facings[k]);
+        if (world.SystemOf<Player.PlayerSystem>() is null && world.Players.SeatOf(order) is { } seat)
+            Player.OrderGiver.AssignSpeedGroup(world, seat, slots);
+
+        var routes = world.Settings.Server is not null && order.Seat > 0 && !order.Queued ? order.Routes : null;
+        for (int k = 0; k < slots.Count; k++)
+        {
+            int slot = slots[k];
+            var route = routes?.GetValueOrDefault(new CharacterId(slot, table.Next[slot].Generation));
+            GiveMoveTo(world, slot, points[k], order.Queued, facings[k], route);
+        }
     }
 
     /// <summary>
@@ -548,17 +568,17 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// The move to <paramref name="point"/> (shift + right click: after the order in hand), turning to <paramref name="facing"/> there when given;
     /// the character follows no one from then.
     /// </summary>
-    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null)
+    OrderCheck GiveMoveTo(World world, int slot, Vector3 point, bool queued, float? facing = null, byte[]? route = null)
     {
         world.Characters.Cold(slot)!.FollowOrder = CharacterId.None;
-        return PlayerOrders.Give(world, slot, MoveEntry(point, facing), queued);
+        return PlayerOrders.Give(world, slot, MoveEntry(point, facing, route), queued);
     }
 
     /// <summary>
     /// A move order's entry: the point is both its goal and its task point; <paramref name="facing"/> the yaw it turns to there.
     /// </summary>
-    OrderEntry MoveEntry(Vector3 point, float? facing = null) =>
-        new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point, Facing = facing };
+    OrderEntry MoveEntry(Vector3 point, float? facing = null, byte[]? route = null) =>
+        new(TaskType.MoveCusOrdered, this) { Point = point, TaskPoint = point, Facing = facing, MoveRoute = route };
 
     /// <summary>
     /// The characters' points of a move order (order 0x1d in <c>FUN_1407f9e20</c>, <b>Verified</b>): an animal that the building the order is on
@@ -610,9 +630,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         squad.ForceSpeed = world.ForcedSpeeds is { } forced && forced.TryGetValue(squad.TemplateId, out byte force) ? force : Squad.NoForceSpeed;
         var head = FormationHead(table, squad);
-        int type = squad.Faction >= 0 && world.FactionFormations is { } formations && squad.Faction < formations.Count
-            ? formations[squad.Faction]
-            : (int)SquadFormation.Random;
+        int type = SquadAiKeys.FormationOf(world, squad.Faction, null);
         ulong key = Rng.Mix((ulong)type ^ Rng.Key(head) << 2 ^ squad.ModFormationVersion << 40);
         foreach (var m in squad.Members) key = Rng.Mix(key ^ Rng.Key(m) ^ (ulong)(table.IsAlive(m) ? table.Cold(m.Slot)!.Role : 7) << 56);
         if (owned is not null) foreach (var o in owned) key = Rng.Mix(key ^ Rng.Key(o) ^ 8UL << 56);
@@ -662,14 +680,15 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     /// </summary>
     static (FormationShape Shape, bool Ahead, float Gap)? ShapeFollow(World world, Squad squad)
     {
-        if (!world.FormationDrag || squad.Faction != world.Player.Faction || squad.Faction < 0) return null;
+        if (squad.Faction < 0 || !world.FormationDragFor(squad.Faction) || !world.Players.IsPlayed(squad.Faction)) return null;
 
-        bool own = world.SquadFormations && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
+        bool advanced = world.SquadFormationsFor(squad.Faction);
+        bool own = advanced && (squad.Shape != FormationShape.Line || squad.LeaderAhead);
         if (!own && squad.FormationGap < 0) return null;
 
-        var shape = world.SquadFormations ? squad.Shape : FormationShape.Line;
+        var shape = advanced ? squad.Shape : FormationShape.Line;
         float gap = squad.FormationGap >= 0 ? Math.Min(squad.FormationGap, SquadSpacing.MaxGap) : FollowSlots.Gap;
-        return (shape, world.SquadFormations && squad.LeaderAhead, gap);
+        return (shape, advanced && squad.LeaderAhead, gap);
     }
 
     /// <summary>
@@ -866,6 +885,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         var table = world.Characters;
         var next = table.Next;
         _groupSpeeds.Gather(world);
+        Paths.BeginTick(world.Settings.Server);
         _ = world.Fixtures.DoorPicks;   // the door spots and the doors by building, for the followers of a leader shut in (Think reads them)
         _ = world.Fixtures.DoorsByBuilding;
 
@@ -883,23 +903,43 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
                 continue;
             }
 
-            // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
-            // follow goal on its level).
-            bool onFloor = cold.GoalHeightAt == next[i].Goal && !float.IsNaN(cold.GoalHeight);
-            float nearY = onFloor ? cold.GoalHeight : next[i].Position.Y;
-            var splice = SpliceTarget(next[i], cold);
-            var to = splice ?? new Vector3(next[i].Goal.X, GoalHeight(world.Walkability, next[i].Goal, nearY, onFloor), next[i].Goal.Y);
-            cold.PathRequest = Paths.Submit(new CharacterId(i, next[i].Generation), next[i].Position, to, CombatSteering.Radius(cold),
-                WaterCost.Of(cold), cold.RoadPreference);
-            if (splice is null) cold.SplicePath = null;
-            else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
-
-            next[i].Flags = (ushort)((next[i].Flags & ~(ushort)MoveFlags.NeedPath) | (ushort)MoveFlags.Pending);
+            SubmitPath(world, i, ref next[i], cold);
         }
 
         // The synchronous service has the answers already.
         if (Paths.IsSynchronous) ApplyAnswers(world);
     }
+
+    /// <summary>
+    /// Submits the first request with the order's route if it still goes to that goal. A splice or retry needs its own search.
+    /// </summary>
+    void SubmitPath(World world, int slot, ref CharacterHot next, CharacterCold cold)
+    {
+        // The goal's floor: the height the order was given at (a follower's leader on another storey), else the character's own (a wander or
+        // follow goal on its level).
+        bool onFloor = cold.GoalHeightAt == next.Goal && !float.IsNaN(cold.GoalHeight);
+        float nearY = onFloor ? cold.GoalHeight : next.Position.Y;
+        var splice = SpliceTarget(next, cold);
+        var to = splice ?? new Vector3(next.Goal.X, GoalHeight(world.Walkability, next.Goal, nearY, onFloor), next.Goal.Y);
+
+        var route = splice is null && cold.OrderMove && next.Task == (byte)CharacterTask.GoTo ? cold.MoveRoute : null;
+        cold.MoveRoute = null;
+
+        cold.PathRequest = Paths.Submit(new CharacterId(slot, next.Generation), PathOwner(world, cold), next.Position, to,
+            CombatSteering.Radius(cold), WaterCost.Of(cold), cold.RoadPreference, route);
+
+        if (splice is null) cold.SplicePath = null;
+        else cold.SpliceRequest = cold.LastSplice = cold.PathRequest;
+
+        next.Flags = (ushort)((next.Flags & ~(ushort)MoveFlags.NeedPath) | (ushort)MoveFlags.Pending);
+    }
+
+    /// <summary>
+    /// Whose turn a character's path request takes in a server's queue: its seat's number, or the shared NPC turn (a single player's world has
+    /// no turns, so it does not look).
+    /// </summary>
+    static int PathOwner(World world, CharacterCold cold) =>
+        world.Settings.Server is null ? PathService.NpcOwner : world.Players.SeatFor(cold)?.Id ?? PathService.NpcOwner;
 
     /// <summary>
     /// The height a path is asked to: the surface at the goal on the floor <paramref name="nearY"/> is on. For a goal given with its floor
@@ -1527,7 +1567,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
         if (lead.Task == (byte)CharacterTask.Follow || table.Cold(leader) is not { } leaderCold) return;
 
         bool sneak = (leaderCold.Orders & CharacterOrders.Sneak) != 0 && !leaderCold.InCombat
-            && (leaderCold.Faction == cold.Faction || Fights?.Relations is { } rel && rel.Contains(cold.Faction) && rel.Contains(leaderCold.Faction)
+            && (leaderCold.Faction == cold.Faction || Fights?.Relations is { } rel && rel.Knows(cold.Faction) && rel.Knows(leaderCold.Faction)
                 && rel.IsAlly(cold.Faction, leaderCold.Faction));
 
         if (sneak)

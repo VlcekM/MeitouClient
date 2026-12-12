@@ -650,7 +650,7 @@ internal sealed class OverviewTechTreeTab
         if (dbl && node.State == ResearchTreeNodeState.Available)
         {
             player.Production.ResearchFocus = node.Id;
-            player.Say(new QueueResearch(node.Id) { Tick = player.Session.World.Tick });
+            player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
         }
 
         float alpha = onLineage ? 1f : 0.42f;
@@ -733,7 +733,7 @@ internal sealed class OverviewTechTreeTab
             {
                 _selectedId = node.Id;
                 player.Production.ResearchFocus = node.Id;
-                player.Say(new QueueResearch(node.Id) { Tick = player.Session.World.Tick });
+                player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
             }
         }
 
@@ -1052,12 +1052,12 @@ internal sealed class OverviewTechTreeTab
                 {
                     var upR = new UiRect(rowR.X + rowR.Width - miniW * 2f - 5f * s, my, miniW, miniH);
                     if (canvas.ForgedButton(KitMotion.Id(0x78E0u, i), upR, "^", fontSize: 10f, uppercase: false))
-                        player.Say(new MoveResearch(qid, research.Queue[i - 1].Id) { Tick = player.Session.World.Tick });
+                        player.Say(new MoveResearch(qid, research.Queue[i - 1].Id) { Tick = player.Session.CommandTick });
                 }
 
                 var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
                 if (canvas.ForgedButton(KitMotion.Id(0x78F0u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false))
-                    player.Say(new CancelResearch(qid) { Tick = player.Session.World.Tick });
+                    player.Say(new CancelResearch(qid) { Tick = player.Session.CommandTick });
             }
 
             y += rowH + rowGap;
@@ -1066,7 +1066,7 @@ internal sealed class OverviewTechTreeTab
         if (_dragQueueIndex >= 0 && !canvas.Input.LeftDown)
         {
             if (dropTarget >= 0 && dropTarget != _dragQueueIndex && _dragQueueIndex < count && dropTarget < count)
-                player.Say(new MoveResearch(research.Queue[_dragQueueIndex].Id, research.Queue[dropTarget].Id) { Tick = player.Session.World.Tick });
+                player.Say(new MoveResearch(research.Queue[_dragQueueIndex].Id, research.Queue[dropTarget].Id) { Tick = player.Session.CommandTick });
             _dragQueueIndex = -1;
         }
 
@@ -1265,14 +1265,14 @@ internal sealed class OverviewTechTreeTab
         if (node.State == ResearchTreeNodeState.Queued)
         {
             if (canvas.ForgedButton(KitMotion.Id(0x7950u), actionR, Loc.Tr("Cancel research"), danger: true, fontSize: 11.5f))
-                player.Say(new CancelResearch(node.Id) { Tick = player.Session.World.Tick });
+                player.Say(new CancelResearch(node.Id) { Tick = player.Session.CommandTick });
         }
         else if (node.State == ResearchTreeNodeState.Available)
         {
             if (canvas.ForgedButton(KitMotion.Id(0x7950u), actionR, Loc.Tr("Queue research"), fontSize: 11.5f))
             {
                 player.Production.ResearchFocus = node.Id;
-                player.Say(new QueueResearch(node.Id) { Tick = player.Session.World.Tick });
+                player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
             }
         }
         else
@@ -1489,7 +1489,7 @@ internal sealed class OverviewTechTreeTab
         if (dbl && isAvailable)
         {
             player.Production.ResearchFocus = node.Id;
-            player.Say(new QueueResearch(node.Id) { Tick = player.Session.World.Tick });
+            player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
         }
 
         var (fill, rim) = node.State switch
@@ -1531,7 +1531,7 @@ internal sealed class OverviewTechTreeTab
             {
                 _selectedId = node.Id;
                 player.Production.ResearchFocus = node.Id;
-                player.Say(new QueueResearch(node.Id) { Tick = player.Session.World.Tick });
+                player.Say(new QueueResearch(node.Id) { Tick = player.Session.CommandTick });
             }
 
             rightEdge = qR.X - 8f * s;

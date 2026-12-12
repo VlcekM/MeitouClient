@@ -4,6 +4,7 @@ using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Ai;
 
@@ -252,7 +253,7 @@ public static class RowStates
     /// (<c>FUN_140643cd0</c>, the float at <c>0x14168a25c</c>). The planner asks the same.
     /// </summary>
     public static bool FullyRested(World world, CharacterCold c) =>
-        world.Player.Includes(c) && c is { Medical: { } medical, Race: { } race } && medical.RestedLevel(race) > RestedPast;
+        world.Players.OfCharacter(c) is not null && c is { Medical: { } medical, Race: { } race } && medical.RestedLevel(race) > RestedPast;
 
     /// <summary>
     /// 16 isAggressionTowards (<c>FUN_14059de10</c>, <b>Observed</b>) of a character target: its immediate-threat flag (+0x2b0, a melee attacker within

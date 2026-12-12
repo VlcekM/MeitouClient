@@ -130,7 +130,7 @@ public sealed partial class CaptiveSystem
     {
         if (site < 0 || data.Sites[site].Town.Type is not (TownType.Town or TownType.Outpost)) return false;
         int owner = data.FactionOfSite(site);
-        return owner < 0 || !(owner == world.Player.Faction || owner < data.Factions.Count && data.Factions[owner].AntiSlavery)
+        return owner < 0 || !(world.Players.IsPlayed(owner) || owner < data.Factions.Count && data.FactionRecord(owner).AntiSlavery)
                 || Allied(cold.Faction, owner);
     }
 
@@ -141,7 +141,7 @@ public sealed partial class CaptiveSystem
     /// </summary>
     internal IEnumerable<Fixture> NearbyCages(World world, int site, Vector3 at, int faction)
     {
-        IEnumerable<Fixture> all = site >= 0 ? CagesOf(world, site) : world.Fixtures.All.Where(f => f.Kind == FixtureKind.Cage);
+        IEnumerable<Fixture> all = site >= 0 ? CagesOf(world, site) : world.Fixtures.Cages;
         foreach (var f in all)
         {
             if (f.Owner == faction && WorldLayout.WithinOneZone(at.X, at.Z, f.Position.X, f.Position.Z)) yield return f;
@@ -161,7 +161,7 @@ public sealed partial class CaptiveSystem
         float bestD = float.MaxValue;
         foreach (var f in cages)
         {
-            if (f.Owner == world.Player.Faction && world.Player.Faction >= 0 || !GatherCage(world, slot, cold, f, type, out var c))
+            if (world.Players.Of(f.Owner) is not null || !GatherCage(world, slot, cold, f, type, out var c))
                 continue;
 
             if (type == TaskType.GatherSlavesFromCagesIfFemaleOrBeast) return f;

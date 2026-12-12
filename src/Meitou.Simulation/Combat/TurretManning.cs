@@ -260,7 +260,7 @@ sealed class TurretManning
         float e = 1;
         if (gun.IsConsumer) e = world.Machines.Find(id) is { } m ? m.HasPower ? m.Power : 0 : 0;
 
-        float research = world.Research.Upgrade(site.Record).ProductionMult;
+        float research = world.Players.ResearchOf(site.Owner).Upgrade(site.Record).ProductionMult;
         return new Post(site.Id, site.Record, site.Position, TownBuildings.YawOf(site.Rotation), e, research, MountedOn: site.Container);
     }
 

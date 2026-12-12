@@ -1,0 +1,159 @@
+using System.Numerics;
+using Meitou.Data.Gameplay;
+
+namespace Meitou.Simulation.Population;
+
+/// <summary>
+/// The placed towns that count as a town (not a nest marker or a null one) in a grid of cells, for the nearest-town question that
+/// <c>AiSystem.TownAt</c> asks for every character's look: the answer of a scan of every site, found by walking the cells outward from the point.
+/// Made for one state of the sites (<see cref="Version"/>: a replacement changes a site's type); derived, not saved or hashed.
+/// </summary>
+internal sealed class TownSiteIndex
+{
+    #region Build
+
+    /// <summary>
+    /// The side of a cell, in world units.
+    /// </summary>
+    const float CellSize = 2000;
+
+    /// <summary>
+    /// The state of the sites it was made for (<see cref="PopulationData"/> counts the replacements).
+    /// </summary>
+    public int Version { get; }
+
+    /// <summary>
+    /// The site positions in the sites list of each cell (ascending), by column then row from the first cell; null for an empty cell.
+    /// </summary>
+    readonly int[]?[] _cells;
+
+    /// <summary>
+    /// The ground-plane centre of each site, by its position in the sites list.
+    /// </summary>
+    readonly Vector2[] _centres;
+
+    /// <summary>
+    /// The first cell's column and row, and the columns and rows of the grid.
+    /// </summary>
+    readonly int _minX, _minY, _columns, _rows;
+
+    /// <summary>
+    /// Indexes the sites that are towns, as <paramref name="version"/> stands.
+    /// </summary>
+    public TownSiteIndex(IReadOnlyList<TownSite> sites, int version)
+    {
+        Version = version;
+        _centres = new Vector2[sites.Count];
+        var eligible = new List<int>();
+        for (int i = 0; i < sites.Count; i++)
+        {
+            _centres[i] = new Vector2(sites[i].Position.X, sites[i].Position.Z);
+            if (sites[i].Town.Type is not (TownType.NestMarker or TownType.Null)) eligible.Add(i);
+        }
+
+        if (eligible.Count == 0)
+        {
+            _cells = [];
+            return;
+        }
+
+        _minX = eligible.Min(i => CellOf(_centres[i].X));
+        _minY = eligible.Min(i => CellOf(_centres[i].Y));
+        _columns = eligible.Max(i => CellOf(_centres[i].X)) - _minX + 1;
+        _rows = eligible.Max(i => CellOf(_centres[i].Y)) - _minY + 1;
+        _cells = Fill(eligible);
+    }
+
+    /// <summary>
+    /// The cells with their sites: each list in the order of the sites list.
+    /// </summary>
+    int[]?[] Fill(List<int> eligible)
+    {
+        var lists = new List<int>?[_columns * _rows];
+        foreach (int i in eligible)
+        {
+            int cell = (CellOf(_centres[i].X) - _minX) * _rows + CellOf(_centres[i].Y) - _minY;
+            (lists[cell] ??= []).Add(i);
+        }
+
+        return [.. lists.Select(list => list?.ToArray())];
+    }
+
+    /// <summary>
+    /// The column or row a coordinate falls in.
+    /// </summary>
+    static int CellOf(float v) => (int)MathF.Floor(v / CellSize);
+
+    #endregion
+
+    #region Nearest
+
+    /// <summary>
+    /// The site nearest <paramref name="at"/> by its centre's squared distance: its position in the sites list (the lowest of equal ones, as a scan
+    /// that keeps the first strictly nearer would find) and the distance; -1 when no site is a town.
+    /// </summary>
+    public (int Position, float D2) Nearest(Vector2 at)
+    {
+        if (_cells.Length == 0) return (-1, float.MaxValue);
+
+        int cx = CellOf(at.X), cy = CellOf(at.Y);
+        int first = Math.Max(Math.Max(_minX - cx, cx - (_minX + _columns - 1)), Math.Max(_minY - cy, cy - (_minY + _rows - 1)));
+        int last = Math.Max(Math.Max(Math.Abs(cx - _minX), Math.Abs(cx - (_minX + _columns - 1))),
+            Math.Max(Math.Abs(cy - _minY), Math.Abs(cy - (_minY + _rows - 1))));
+        var best = (Position: -1, D2: float.MaxValue);
+
+        for (int ring = Math.Max(0, first); ring <= last; ring++)
+        {
+            if (best.Position >= 0 && RingBound(ring) > best.D2) break;
+
+            ScanRing(at, cx, cy, ring, ref best);
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The least squared distance from the point to a site in a cell <paramref name="ring"/> cells (by the larger of the column and row steps) from
+    /// its own: a whole cell lies between them for each ring past the first (less a unit for rounding).
+    /// </summary>
+    static float RingBound(int ring)
+    {
+        if (ring <= 1) return 0;
+
+        float gap = (ring - 1) * CellSize - 1;
+        return gap * gap;
+    }
+
+    /// <summary>
+    /// Looks at the sites in the cells of one ring round (<paramref name="cx"/>, <paramref name="cy"/>) that lie in the grid.
+    /// </summary>
+    void ScanRing(Vector2 at, int cx, int cy, int ring, ref (int Position, float D2) best)
+    {
+        int x0 = Math.Max(cx - ring, _minX), x1 = Math.Min(cx + ring, _minX + _columns - 1);
+        int y0 = Math.Max(cy - ring, _minY), y1 = Math.Min(cy + ring, _minY + _rows - 1);
+        for (int x = x0; x <= x1; x++)
+        {
+            bool edgeColumn = Math.Abs(x - cx) == ring;
+            for (int y = y0; y <= y1; y++)
+            {
+                if (edgeColumn || Math.Abs(y - cy) == ring) Visit(at, (x - _minX) * _rows + y - _minY, ref best);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes the sites of one cell that are nearer than the best so far, or as near with a lower position.
+    /// </summary>
+    void Visit(Vector2 at, int cell, ref (int Position, float D2) best)
+    {
+        if (_cells[cell] is not { } sites) return;
+
+        foreach (int i in sites)
+        {
+            float d2 = Vector2.DistanceSquared(at, _centres[i]);
+            if (d2 < best.D2 || d2 == best.D2 && i < best.Position) best = (i, d2);
+        }
+    }
+
+    #endregion
+}

@@ -1,5 +1,6 @@
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Player;
 using TownBuilding = Meitou.Data.World.TownBuilding;
 
 namespace Meitou.Simulation.Trading;
@@ -58,7 +59,7 @@ public static class NpcTrade
         var table = world.Characters;
         if (table.Cold(buyer) is not { } cold) return NpcSale.NoItem;
 
-        foreach (var (stock, owner, playerCounter, site) in Sellers(world, building, playerFaction))
+        foreach (var (stock, owner, counter, site) in Sellers(world, building, playerFaction))
         {
             int count = 0;
             foreach (var item in stock.Items)
@@ -79,31 +80,32 @@ public static class NpcTrade
 
             if (chosen is null) continue;
 
-            bool player = playerFaction >= 0 && cold.Faction == playerFaction;
+            bool player = playerFaction >= 0 && (cold.Faction == playerFaction || world.Players.Of(cold.Faction) is not null);
 
             // A player squad a code mod gave its own purse pays from it, as an NPC squad does (Squad.OwnPurse).
             var squad = world.Squads.Find(cold.SquadId);
             bool shared = player && squad is not { OwnPurse: true };
             var purse = shared ? null : squad;
             var unit = chosen.WithQuantity(1);
-            int seller = playerCounter ? playerFaction : owner?.Faction ?? -1;
+            int seller = counter ?? owner?.Faction ?? -1;
             long price = market.StackPrice(unit, player, Trader.None, seller);
             if (world.TradePriceFilters.Active)
             {
                 var deal = new TradeDeal(world.Tick, unit.Record, 1, false, table.IdOf(buyer), owner?.Id ?? -1) { Item = unit };
                 price = world.TradePriceFilters.Pass(world, deal, price);
             }
-            if ((shared ? world.Player.Money : purse?.Money ?? 0) < price) return NpcSale.Failed;
+            var buyerPurse = Purse(world, cold.Faction);
+            if ((shared ? buyerPurse.Money : purse?.Money ?? 0) < price) return NpcSale.Failed;
 
-            bool toBuyer = seller >= 0 && seller == playerFaction || Rng.Float(Rng.Mix(roll)) <= KeepChance;
+            bool toBuyer = seller >= 0 && (seller == playerFaction || world.Players.Of(seller) is not null) || Rng.Float(Rng.Mix(roll)) <= KeepChance;
             if (toBuyer && (cold.Inventory is null || TradeSystem.Place(cold.Inventory, unit, 1) == 0))
                 return NpcSale.Failed;
 
             TradeSystem.Take(stock, chosen, 1);
-            if (shared) world.Player.Money -= price;
+            if (shared) buyerPurse.Money -= price;
             else if (purse is not null) purse.Money -= price;
 
-            if (playerCounter) world.Player.Money += price;
+            if (counter is { } counterFaction) Purse(world, counterFaction).Money += price;
             else if (owner is not null) owner.Money += price;
 
             if (world.TradeObservers.Active) Report(world, buyer, unit.Record, price, owner?.Id ?? -1, seller, site, toBuyer);
@@ -116,6 +118,12 @@ public static class NpcTrade
 
         return NpcSale.NoItem;
     }
+
+    /// <summary>
+    /// The purse of the human faction at <paramref name="faction"/>; the first player's for any other (<paramref name="faction"/> is then the game
+    /// data's player faction, which a world with no game started has no human faction on).
+    /// </summary>
+    static PlayerFaction Purse(World world, int faction) => world.Players.Of(faction) ?? world.Players.Factions[0];
 
     /// <summary>
     /// Tells the trade observers of the sale (<see cref="ITradeObserver"/>): one unit from the stock of <paramref name="site"/>, owned by
@@ -146,10 +154,11 @@ public static class NpcTrade
     /// <summary>
     /// The building's shop counters in its order (<see cref="Meitou.Data.World.TownFixture.SellsToShoppers"/>), each with the squad that owns what
     /// it holds: the squad with a building shop living in it, else the first squad living in it (none: the money goes nowhere; the original pays the
-    /// owner faction); then the shop counters the player built in it, which pay the player (<paramref name="playerFaction"/>). Each with its site id
-    /// (the counter's fixture or the player's counter's site).
+    /// owner faction); then the shop counters the player built in it, which pay the faction that built them: <paramref name="playerFaction"/>'s, then
+    /// the other human factions'. Each with its site id (the counter's fixture or the player's counter's site) and, for a player's counter, the index
+    /// of the faction it pays (else null).
     /// </summary>
-    static IEnumerable<(Inventory Stock, Squad? Owner, bool Player, string Site)> Sellers(World world, TownBuilding building, int playerFaction)
+    static IEnumerable<(Inventory Stock, Squad? Owner, int? Counter, string Site)> Sellers(World world, TownBuilding building, int playerFaction)
     {
         Squad? resident = null, shop = null;
 
@@ -163,9 +172,15 @@ public static class NpcTrade
 
         foreach (var f in building.Fixtures)
         {
-            if (f.SellsToShoppers && world.Fixtures.Find(f.Id)?.Contents is { } box) yield return (box, shop ?? resident, false, f.Id);
+            if (f.SellsToShoppers && world.Fixtures.Find(f.Id)?.Contents is { } box) yield return (box, shop ?? resident, null, f.Id);
         }
 
-        foreach (var (site, counter) in PlayerShops.Counters(world, building, playerFaction)) yield return (counter, null, true, site);
+        foreach (var (site, counter) in PlayerShops.Counters(world, building, playerFaction)) yield return (counter, null, playerFaction, site);
+        foreach (var played in world.Players.Factions)
+        {
+            if (played.Index == playerFaction || !played.Exists) continue;
+
+            foreach (var (site, counter) in PlayerShops.Counters(world, building, played.Index)) yield return (counter, null, played.Index, site);
+        }
     }
 }

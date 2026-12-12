@@ -1,0 +1,434 @@
+using System.Diagnostics;
+using Meitou.Simulation;
+using Meitou.Simulation.Replication;
+using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Replication.Transport;
+
+namespace Meitou.Game.Host.Replica;
+
+/// <summary>
+/// The shown pair of a replica: the snapshot of the newest frame applied and the one before it, with the clock times they came at. One object per
+/// applied frame, handed from the receive thread to the game's thread whole.
+/// </summary>
+/// <param name="Previous">The snapshot of the frame before (the newest again for the first).</param>
+/// <param name="Current">The snapshot of the newest frame.</param>
+/// <param name="Epoch">The epoch of this process's session of that world (never repeated, never 0).</param>
+/// <param name="ArrivedAt">The <see cref="Stopwatch.GetTimestamp"/> the newest frame was applied at.</param>
+/// <param name="Interval">The smoothed seconds between the frames.</param>
+public sealed record ReplicaFrame(WorldSnapshot Previous, WorldSnapshot Current, long Epoch, long ArrivedAt, double Interval)
+{
+    /// <summary>
+    /// The server tick of <see cref="Current"/>.
+    /// </summary>
+    public long Tick => Current.Tick;
+
+    /// <summary>
+    /// Which frame of the connection this is: 1 for the first applied, one more for each next (0 for a pair made elsewhere).
+    /// </summary>
+    public long Sequence { get; init; }
+}
+
+/// <summary>
+/// How a host request ended, as the server answered it.
+/// </summary>
+/// <param name="Kind">The request.</param>
+/// <param name="Result">How it ended.</param>
+/// <param name="Serial">Which answer this is (1 for the first of the connection), so a reader notices a new one of the same kind.</param>
+public sealed record HostReply(HostRequestKind Kind, HostResult Result, int Serial);
+
+/// <summary>
+/// How an admin login ended, as the server answered it.
+/// </summary>
+/// <param name="Answer">How it ended.</param>
+/// <param name="Serial">Which answer this is (1 for the first of the connection), so the login shows each once.</param>
+public sealed record AdminReply(AdminAnswer Answer, int Serial);
+
+/// <summary>
+/// A replica's connection to a server (docs/replication.md "Replica session"): the link (UDP or TCP), the receive thread that applies each frame to the
+/// seat's replica (<see cref="ReplicaAssembler"/>) and decodes its events, and the sends the game's thread makes. The game's thread reads
+/// <see cref="Latest"/> once a frame.
+/// </summary>
+public sealed class ReplicaConnection : IDisposable
+{
+    #region Connection
+
+    /// <summary>
+    /// The seconds between the keep-alives (the server drops a client that is silent for a minute).
+    /// </summary>
+    const double KeepAliveEvery = 5;
+
+    /// <summary>
+    /// The seconds between the pings that measure the round trip (<see cref="Pings"/>).
+    /// </summary>
+    const double PingEvery = 0.5;
+
+    /// <summary>
+    /// The epochs handed out in the process: another per world a session shows, so a cache keyed on one never meets a repeat.
+    /// </summary>
+    static long s_epochs;
+
+    /// <summary>
+    /// The link; its receiving side is the receive thread's.
+    /// </summary>
+    readonly ReplicaLink _link;
+
+    /// <summary>
+    /// Reads the events segments.
+    /// </summary>
+    readonly WorldEventDecoder _decoder;
+
+    /// <summary>
+    /// The receive thread.
+    /// </summary>
+    readonly Thread _thread;
+
+    /// <summary>
+    /// Ends the thread.
+    /// </summary>
+    volatile bool _stopping;
+
+    /// <summary>
+    /// Connects to <paramref name="address"/> as player <paramref name="playerId"/> and starts receiving. Throws when the server cannot be reached
+    /// (<see cref="Transports.IsConnectFailure"/>).
+    /// </summary>
+    public ReplicaConnection(TransportAddress address, string playerId, IWireRecords records, IModSoundAssets? assets = null)
+        : this(Transports.ConnectAsync(address).GetAwaiter().GetResult(), address.ToString(), playerId, records, assets)
+    {
+    }
+
+    /// <summary>
+    /// Connects to <paramref name="host"/>:<paramref name="port"/> over the default transport (UDP) as player <paramref name="playerId"/> and starts
+    /// receiving; kept for callers that give a host and a port.
+    /// </summary>
+    public ReplicaConnection(string host, int port, string playerId, IWireRecords records, IModSoundAssets? assets = null)
+        : this(new TransportAddress(TransportKind.Udp, host, port), playerId, records, assets)
+    {
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/>, a link already made to the server at <paramref name="remote"/> (whichever transport made it), as player
+    /// <paramref name="playerId"/>, and starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets = null)
+        : this(connection, remote, playerId, records, assets, null)
+    {
+    }
+
+    /// <summary>
+    /// Connects to <paramref name="address"/> as player <paramref name="playerId"/> and, with a <paramref name="hostToken"/>, proves itself the host's
+    /// (<see cref="IsHost"/>); starts receiving. Throws when the server cannot be reached.
+    /// </summary>
+    public ReplicaConnection(TransportAddress address, string playerId, IWireRecords records, IModSoundAssets? assets, string? hostToken)
+        : this(Transports.ConnectAsync(address).GetAwaiter().GetResult(), address.ToString(), playerId, records, assets, hostToken)
+    {
+    }
+
+    /// <summary>
+    /// Plays over <paramref name="connection"/> to the server at <paramref name="remote"/> as player <paramref name="playerId"/> and, with a
+    /// <paramref name="hostToken"/>, proves itself the host's; starts receiving.
+    /// </summary>
+    public ReplicaConnection(IConnection connection, string remote, string playerId, IWireRecords records, IModSoundAssets? assets, string? hostToken)
+    {
+        _link = new ReplicaLink(connection, playerId, records, null, hostToken);
+        _decoder = new WorldEventDecoder(assets);
+        _link.FrameApplied += OnFrame;
+        _link.ReplyReceived += OnReply;
+        _link.HostAnswered += OnHostAnswered;
+        _link.AdminAnswered += OnAdminAnswered;
+        Remote = remote;
+        _thread = new Thread(Receive) { IsBackground = true, Name = "Meitou.Replica", Priority = ThreadPriority.AboveNormal };
+        _thread.Start();
+    }
+
+    /// <summary>
+    /// The server's address as given.
+    /// </summary>
+    public string Remote { get; }
+
+    /// <summary>
+    /// Where the link is (the seat comes with <see cref="LinkState.Seated"/>).
+    /// </summary>
+    public LinkState State => _link.State;
+
+    /// <summary>
+    /// The server's reason when it refused the hello.
+    /// </summary>
+    public string? RejectReason => _link.RejectReason;
+
+    /// <summary>
+    /// Whether the link has ended: the server closed it or refused this client (a kick), or the network lost it.
+    /// </summary>
+    public bool Ended => State is LinkState.Closed or LinkState.Rejected;
+
+    /// <summary>
+    /// Why the link ended, as the log and the title say it (meaningful once <see cref="Ended"/>).
+    /// </summary>
+    public string EndReason => State == LinkState.Rejected
+        ? $"the server refused: {RejectReason}"
+        : $"the connection closed: {Link.CloseReason}{(Link.LastFailure is { } failure ? "; " + failure : "")}";
+
+    /// <summary>
+    /// The server's mod manifest (<c>ModParityManifest.Encode</c>'s bytes) when it refused the hello for this client's mods; null otherwise.
+    /// </summary>
+    public byte[]? ServerManifest => _link.ServerManifest;
+
+    /// <summary>
+    /// What the welcome said (null before it).
+    /// </summary>
+    public Welcome? Welcome => _link.Welcome;
+
+    /// <summary>
+    /// Whether the server took this connection for the host's (the host token matched): the host menu and the host-only commands are for it.
+    /// </summary>
+    public bool IsHost => _link.IsHost;
+
+    /// <summary>
+    /// Whether this connection may send the debug commands (it logged in as an admin, or is the host's): the F10 menu's cheats are for it.
+    /// </summary>
+    public bool IsAdmin => _link.IsAdmin;
+
+    /// <summary>
+    /// The link's counters, for the log.
+    /// </summary>
+    public ReplicaLink Link => _link;
+
+    /// <summary>
+    /// Says goodbye and closes the connection.
+    /// </summary>
+    public void Dispose()
+    {
+        _stopping = true;
+        _thread.Join(TimeSpan.FromSeconds(2));
+        _link.Dispose();
+    }
+
+    #endregion
+
+    #region Receiving
+
+    /// <summary>
+    /// The newest pair, replaced whole by the receive thread (null before the first frame).
+    /// </summary>
+    ReplicaFrame? _latest;
+
+    /// <summary>
+    /// The server's epoch of the frames shown, and the process epoch given to it.
+    /// </summary>
+    (int Server, long Local) _epoch;
+
+    /// <summary>
+    /// The tick of the last frame applied: a frame of a new server epoch at the same tick is the world published again (a paused world does, as its
+    /// interface changes), not another world.
+    /// </summary>
+    long _tick;
+
+    /// <summary>
+    /// The clock of the last applied frame (<see cref="Stopwatch.GetTimestamp"/>), 0 before the first.
+    /// </summary>
+    long _lastArrival;
+
+    /// <summary>
+    /// The smoothed seconds between frames.
+    /// </summary>
+    double _interval = 1.0 / 15;
+
+    /// <summary>
+    /// The newest pair of frames the receive thread applied; null before the first.
+    /// </summary>
+    public ReplicaFrame? Latest => Volatile.Read(ref _latest);
+
+    /// <summary>
+    /// How many of the newest frames <see cref="Recent"/> holds.
+    /// </summary>
+    const int RecentFrames = 12;
+
+    /// <summary>
+    /// The newest frames of the current world, the oldest first, replaced whole by the receive thread: what the picture is chosen from
+    /// (<see cref="ReplicaTimeline"/>). Empty before the first frame.
+    /// </summary>
+    public IReadOnlyList<ReplicaFrame> Recent => Volatile.Read(ref _recent);
+
+    /// <summary>
+    /// The frames <see cref="Recent"/> holds.
+    /// </summary>
+    ReplicaFrame[] _recent = [];
+
+    /// <summary>
+    /// The sequence number of the last frame applied.
+    /// </summary>
+    long _sequence;
+
+    /// <summary>
+    /// The bytes of the Events segments received so far.
+    /// </summary>
+    long _eventBytes;
+
+    /// <summary>
+    /// The bytes of the Events segments received so far, for the statistics.
+    /// </summary>
+    public long EventBytes => Interlocked.Read(ref _eventBytes);
+
+    /// <summary>
+    /// Where the events of each frame go (set by the session before frames are shown).
+    /// </summary>
+    public Action<IReadOnlyList<WorldEvent>>? Events { get; set; }
+
+    /// <summary>
+    /// Takes what arrives until the connection is disposed; sends the keep-alive.
+    /// </summary>
+    void Receive()
+    {
+        long keepAliveAt = Stopwatch.GetTimestamp(), pingAt = keepAliveAt;
+        while (!_stopping)
+        {
+            int frames = _link.Pump(64);
+            if (_link.State is LinkState.Closed or LinkState.Rejected) return;
+
+            if (_link.State == LinkState.Seated && Stopwatch.GetElapsedTime(pingAt).TotalSeconds >= PingEvery)
+            {
+                _link.SendPing();
+                pingAt = Stopwatch.GetTimestamp();
+            }
+
+            if (Stopwatch.GetElapsedTime(keepAliveAt).TotalSeconds >= KeepAliveEvery)
+            {
+                _link.SendKeepAlive();
+                keepAliveAt = Stopwatch.GetTimestamp();
+            }
+
+            if (frames == 0) Thread.Sleep(1);
+        }
+    }
+
+    /// <summary>
+    /// A frame was applied: its events are decoded and handed on, and its snapshot becomes the newest with the one before it.
+    /// </summary>
+    void OnFrame(WorldSnapshot snapshot, long tick, int epoch, IReadOnlyList<ReadOnlyMemory<byte>> events)
+    {
+        foreach (var segment in events)
+        {
+            Interlocked.Add(ref _eventBytes, segment.Length);
+            var decoded = _decoder.Decode(segment);
+            if (decoded.Count > 0) Events?.Invoke(decoded);
+        }
+
+        long now = Stopwatch.GetTimestamp();
+        if (_lastArrival != 0) _interval += (Math.Clamp(Stopwatch.GetElapsedTime(_lastArrival, now).TotalSeconds, 0.005, 0.5) - _interval) * 0.2;
+
+        _lastArrival = now;
+        bool newWorld = _latest is null || (epoch != _epoch.Server && tick != _tick);
+        _epoch = newWorld ? (epoch, Interlocked.Increment(ref s_epochs)) : (epoch, _epoch.Local);
+        _tick = tick;
+
+        var previous = newWorld ? snapshot : _latest!.Current;
+        var frame = new ReplicaFrame(previous, snapshot, _epoch.Local, now, _interval) { Sequence = ++_sequence };
+        Volatile.Write(ref _recent, newWorld ? [frame] : [.. _recent.TakeLast(RecentFrames - 1), frame]);
+        Volatile.Write(ref _latest, frame);
+    }
+
+    #endregion
+
+    #region Sending
+
+    /// <summary>
+    /// The answer to the last Faction tab query (the lines of its two lists), or null before one came.
+    /// </summary>
+    public (IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events)? FactionInfo { get; private set; }
+
+    /// <summary>
+    /// Sends a command (the server stamps it with this seat).
+    /// </summary>
+    public bool Send(SimCommand command) => _link.SendCommand(command);
+
+    /// <summary>
+    /// The round trip the pings measured (<see cref="PingEvery"/> apart, and one after each command the replica echoes).
+    /// </summary>
+    public ReplicaPings Pings => _link.Pings;
+
+    /// <summary>
+    /// Sends a ping now; its token (0: not queued) names the answer in <see cref="Pings"/>.
+    /// </summary>
+    public uint SendPing() => _link.SendPing();
+
+    /// <summary>
+    /// Sends the seat's interest message.
+    /// </summary>
+    public bool Send(SeatInterestMessage message) => _link.SendSeatInterest(message);
+
+    /// <summary>
+    /// Asks the Faction tab's contracts and events; the answer lands in <see cref="FactionInfo"/>.
+    /// </summary>
+    public void AskFactionInfo() => _link.SendQuery(QueryKind.FactionInfo);
+
+    /// <summary>
+    /// The host's last players list (null before one came; only the host's connection is answered).
+    /// </summary>
+    public IReadOnlyList<HostPlayer>? HostPlayers { get; private set; }
+
+    /// <summary>
+    /// The host's last saves list (null before one came).
+    /// </summary>
+    public IReadOnlyList<HostSave>? HostSaves { get; private set; }
+
+    /// <summary>
+    /// How the last host request ended (null before one was answered).
+    /// </summary>
+    public HostReply? LastHostReply { get; private set; }
+
+    /// <summary>
+    /// The host replies so far, which numbers each (<see cref="HostReply.Serial"/>).
+    /// </summary>
+    int _hostReplies;
+
+    /// <summary>
+    /// Asks the host's players list; the answer lands in <see cref="HostPlayers"/>.
+    /// </summary>
+    public void AskHostPlayers() => _link.SendQuery(QueryKind.HostPlayers);
+
+    /// <summary>
+    /// Asks the host's saves list; the answer lands in <see cref="HostSaves"/>.
+    /// </summary>
+    public void AskHostSaves() => _link.SendQuery(QueryKind.HostSaves);
+
+    /// <summary>
+    /// Asks the server to carry out a host request (refused unless <see cref="IsHost"/>); the answer lands in <see cref="LastHostReply"/>.
+    /// </summary>
+    public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
+
+    /// <summary>
+    /// An answer arrived (receive thread).
+    /// </summary>
+    void OnReply(uint id, QueryKind kind, WireReader answer)
+    {
+        if (kind == QueryKind.FactionInfo) FactionInfo = QueryAnswers.ReadFactionInfo(answer);
+        else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
+        else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
+    }
+
+    /// <summary>
+    /// A host request was answered (receive thread).
+    /// </summary>
+    void OnHostAnswered(HostRequestKind kind, HostResult result) => LastHostReply = new(kind, result, Interlocked.Increment(ref _hostReplies));
+
+    /// <summary>
+    /// How the last admin login ended (null before one was answered).
+    /// </summary>
+    public AdminReply? LastAdminAnswer { get; private set; }
+
+    /// <summary>
+    /// The admin logins answered so far.
+    /// </summary>
+    int _adminAnswers;
+
+    /// <summary>
+    /// Logs in with the admin password the player typed; the answer lands in <see cref="LastAdminAnswer"/>.
+    /// </summary>
+    public bool SendAdminLogin(string password) => _link.SendAdminLogin(password);
+
+    /// <summary>
+    /// An admin login was answered (receive thread).
+    /// </summary>
+    void OnAdminAnswered(AdminAnswer answer) => LastAdminAnswer = new(answer, Interlocked.Increment(ref _adminAnswers));
+
+    #endregion
+}

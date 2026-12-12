@@ -1,5 +1,7 @@
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Player;
 
 namespace Meitou.Simulation.Production;
 
@@ -20,9 +22,10 @@ public sealed partial class ProductionSystem
     HashSet<(CraftKind, string)>? _everEnabled;
 
     /// <summary>
-    /// The benches' published craft options (<see cref="CraftsView"/>).
+    /// The benches' published craft options (<see cref="CraftsView(World, PlayerFaction)"/>), one cache per human faction by
+    /// <see cref="PlayerFaction.Ordinal"/> (the unlocks are the faction's).
     /// </summary>
-    readonly CraftOptionsCache _craftOptions;
+    readonly List<CraftOptionsCache> _craftOptions = [];
 
     /// <summary>
     /// The benches' published smiths (<see cref="SmithsView"/>).
@@ -30,9 +33,10 @@ public sealed partial class ProductionSystem
     readonly SmithViewCache _smiths;
 
     /// <summary>
-    /// The crafting stations last published (<see cref="CraftStationsView"/>), handed out again while unchanged.
+    /// The crafting stations last published to each human faction (<see cref="CraftStationsView(World, PlayerFaction)"/>) by
+    /// <see cref="PlayerFaction.Ordinal"/>, handed out again while unchanged.
     /// </summary>
-    IReadOnlyList<CraftStationView> _craftStations = [];
+    readonly List<IReadOnlyList<CraftStationView>> _craftStations = [];
 
     /// <summary>
     /// The crafts some research can unlock; a record no research enables is never offered (<see cref="EverOffered"/>).
@@ -49,7 +53,7 @@ public sealed partial class ProductionSystem
     /// unlocked (<c>FUN_1402bbd20</c> -> <c>FUN_1402ca390</c> over <c>FUN_14082f1b0</c>, <b>Verified</b> by disassembly), so a record no research enables
     /// (the Thief Arm and the Stable Arm, #1338) is never made.
     /// </summary>
-    static bool Unlocked(World world, CraftKind kind, string id) => world.Research.UnlockedCrafts.Contains((kind, id));
+    static bool Unlocked(ResearchState research, CraftKind kind, string id) => research.UnlockedCrafts.Contains((kind, id));
 
     /// <summary>
     /// Whether the player can queue an option now: its record (and a weapon's model) unlocked, and its level within the bench's tech level. A
@@ -57,15 +61,20 @@ public sealed partial class ProductionSystem
     /// and MATERIAL_SPECS_WEAPON records its <c>weapon crafts</c> hold (<c>FUN_1402bbd20</c> over <c>FUN_14082f1b0</c>, <b>Verified</b>), so a
     /// model no research enables (Edge Type 2 and 3) is never made to order (#1227).
     /// </summary>
-    public bool CanCraft(World world, CraftBench bench, CraftOption option) =>
-        (option.Kind == CraftKind.Weapon ? Researched(world, option.Item) : Unlocked(world, option.Kind, option.Item))
-            && (option.Model is null || Researched(world, option.Model))
+    public bool CanCraft(World world, CraftBench bench, CraftOption option) => CanCraft(world.Research, bench, option);
+
+    /// <summary>
+    /// <see cref="CanCraft(World, CraftBench, CraftOption)"/> by the research <paramref name="research"/>.
+    /// </summary>
+    public bool CanCraft(ResearchState research, CraftBench bench, CraftOption option) =>
+        (option.Kind == CraftKind.Weapon ? Researched(research, option.Item) : Unlocked(research, option.Kind, option.Item))
+            && (option.Model is null || Researched(research, option.Model))
             && option.Level <= bench.TechLevel;
 
     /// <summary>
     /// Whether a finished research has enabled the weapon type or model <paramref name="id"/>.
     /// </summary>
-    static bool Researched(World world, string id) => world.Research.UnlockedCrafts.Contains((CraftKind.Weapon, id));
+    static bool Researched(ResearchState research, string id) => research.UnlockedCrafts.Contains((CraftKind.Weapon, id));
 
     /// <summary>
     /// Whether some research could enable the option: its record (a weapon's type and model each) is in a research's enable lists. The original's
@@ -81,13 +90,19 @@ public sealed partial class ProductionSystem
     CraftRecipe RecipeOf(Machine m, CraftOption option) => m.Data.Craft!.Recipe(_db, _constants, option, m.Data.Inputs);
 
     /// <summary>
+    /// The research of the human faction that owns the machine's building, the first's for a machine of none: what its crafts are unlocked by.
+    /// </summary>
+    ResearchState BenchOwnerResearch(World world, Machine m) => world.Players.ResearchOf(Site(world, m.Site)?.Owner ?? -1);
+
+    /// <summary>
     /// Queues a craft (its count, up to <see cref="MaxCraftQueue"/>) when the bench offers it and the player can craft it, and binds the sections to
     /// the first job.
     /// </summary>
     void QueueCraft(World world, QueueCraft order)
     {
         if (world.Machines.Find(order.Site) is not { Craft: { } state, Data.Craft: { } bench } m) return;
-        if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(world, bench, option)) return;
+        var research = BenchOwnerResearch(world, m);
+        if (bench.Options.FirstOrDefault(o => o.Key == order.Option) is not { } option || !CanCraft(research, bench, option)) return;
         for (int i = 0; i < Math.Max(1, order.Count) && state.Queue.Count < MaxCraftQueue; i++) state.Queue.Add(new CraftJob(RecipeOf(m, option)));
         state.QueueRevision++;
         Bind(world, m, state, state.Queue[0]);
@@ -454,37 +469,60 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// Every crafting bench's options by site: one list per bench record, made again when research unlocks change (<see cref="CraftOptionsCache"/>).
     /// </summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> CraftsView(World world) => _craftOptions.Of(world);
+    public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> CraftsView(World world) => CraftsView(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <see cref="CraftsView(World)"/> for the options <paramref name="faction"/>'s research unlocked.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> CraftsView(World world, PlayerFaction faction) =>
+        CraftOptionsOf(faction).Of(world, faction.Research);
 
     /// <summary>
     /// What a bench can craft, for its Craft tab: every option with its recipe and whether it can be queued now.
     /// </summary>
-    public IReadOnlyList<CraftOptionView> CraftOptions(World world, string site) => _craftOptions.Of(world, site);
+    public IReadOnlyList<CraftOptionView> CraftOptions(World world, string site) =>
+        CraftOptionsOf(world.Players.Factions[0]).Of(world, world.Research, site);
+
+    /// <summary>
+    /// The craft options cache of <paramref name="faction"/>.
+    /// </summary>
+    CraftOptionsCache CraftOptionsOf(PlayerFaction faction)
+    {
+        while (_craftOptions.Count <= faction.Ordinal) _craftOptions.Add(new CraftOptionsCache(BuildCraftOptions));
+
+        return _craftOptions[faction.Ordinal];
+    }
 
     /// <summary>
     /// The crafting stations the overview's Craft tab lists, in the machines' order: the original's STATIONS (<c>FUN_1402bed80</c>, <b>Verified</b>,
     /// decompile) collects the loaded buildings of crafting functionality whose faction is the player's or an ally of it (<c>FUN_1406b2630</c>), so a
     /// town's bench of another faction is left out (#1445). The same list while unchanged.
     /// </summary>
-    public IReadOnlyList<CraftStationView> CraftStationsView(World world)
+    public IReadOnlyList<CraftStationView> CraftStationsView(World world) => CraftStationsView(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <see cref="CraftStationsView(World)"/> for <paramref name="faction"/>: its own stations and its allies'.
+    /// </summary>
+    public IReadOnlyList<CraftStationView> CraftStationsView(World world, PlayerFaction faction)
     {
         var fresh = world.Machines.All
             .Where(m => m.Craft is not null)
-            .Select(m => CraftStationOf(world, m))
+            .Select(m => CraftStationOf(world, faction, m))
             .OfType<CraftStationView>()
             .ToArray();
-        if (fresh.SequenceEqual(_craftStations)) return _craftStations;
+        while (_craftStations.Count <= faction.Ordinal) _craftStations.Add([]);
+        if (fresh.SequenceEqual(_craftStations[faction.Ordinal])) return _craftStations[faction.Ordinal];
 
-        return _craftStations = fresh;
+        return _craftStations[faction.Ordinal] = fresh;
     }
 
     /// <summary>
     /// A crafting machine's station when its site stands and is the player's faction's or an ally's, named by its site, else its record; null for
     /// any other.
     /// </summary>
-    CraftStationView? CraftStationOf(World world, Machine m)
+    CraftStationView? CraftStationOf(World world, PlayerFaction faction, Machine m)
     {
-        if (Site(world, m.Site) is not { } site || !PlayerOrAlly(world, site.Owner)) return null;
+        if (Site(world, m.Site) is not { } site || !PlayerOrAlly(world, faction, site.Owner)) return null;
         if (IsTownWork(m.Site) && TownBuildingOf(m.Site[TownWorkPrefix.Length..]) is { } found && world.Fixtures.IsDestroyed(found.Building))
             return null;
 
@@ -497,16 +535,28 @@ public sealed partial class ProductionSystem
     string RecordName(string record) => _db.Find(record) is { } r ? ShownText.Record(record, r.Name) : record;
 
     /// <summary>
-    /// Whether <paramref name="owner"/> is the player's faction or one it regards as an ally (relation 50 or more, <c>FUN_1406b2630</c>).
+    /// Whether <paramref name="owner"/> is <paramref name="faction"/> (a human player's) or one it regards as an ally (relation 50 or more,
+    /// <c>FUN_1406b2630</c>).
     /// </summary>
-    bool PlayerOrAlly(World world, int owner)
+    bool PlayerOrAlly(World world, PlayerFaction faction, int owner)
     {
-        int player = world.Player.Faction;
+        int player = faction.Index;
         if (player < 0 || owner < 0) return false;
         if (owner == player) return true;
 
         return _towns?.Relations is { } r && r.Contains(player) && r.Contains(owner) && r.IsAlly(player, owner);
     }
+
+    /// <summary>
+    /// The faction that owns the building the machine at <paramref name="site"/> belongs to (-1: none or unknown).
+    /// </summary>
+    internal int OwnerOfSite(World world, string site) => Site(world, site)?.Owner ?? -1;
+
+    /// <summary>
+    /// Whether a building of faction <paramref name="owner"/> is <paramref name="faction"/>'s or an ally's (<see cref="PlayerOrAlly"/>): the buildings
+    /// whose machines the faction's windows list.
+    /// </summary>
+    internal bool IsFriendlyOwner(World world, PlayerFaction faction, int owner) => PlayerOrAlly(world, faction, owner);
 
     /// <summary>
     /// Every option of a crafting machine's bench with its recipe, whether it can be queued now and whether the ITEMS list shows it
@@ -515,19 +565,19 @@ public sealed partial class ProductionSystem
     /// bench list's order, each weapon type's models best first. The original takes the weapon types in the order of the research manager's
     /// unlocked list, which it fills by walking a hash set of record addresses (<c>FUN_1408333b0</c>), so no data gives it; Meitou sorts them by name.
     /// </summary>
-    IReadOnlyList<CraftOptionView> BuildCraftOptions(World world, Machine m)
+    IReadOnlyList<CraftOptionView> BuildCraftOptions(World world, ResearchState research, Machine m)
     {
         if (m.Data.Craft is not { } bench) return [];
 
-        var listed = ListedModels(world, bench);
+        var listed = ListedModels(research, bench);
         return [.. bench.Options
             .Where(EverOffered)
             .OrderBy(o => CraftBench.ListBlock(o.Kind))
             .ThenBy(o => o.Kind == CraftKind.Weapon ? RecordName(o.Item) : "", StringComparer.Ordinal)
             .ThenByDescending(o => o.Kind == CraftKind.Weapon ? o.Level : 0)
-            .Select(o => OptionView(world, m, bench, o) with
+            .Select(o => OptionView(research, m, bench, o) with
             {
-                Listed = Unlocked(world, o.Kind, o.Item) && (o.Model is null || listed.Contains(o.Model)),
+                Listed = Unlocked(research, o.Kind, o.Item) && (o.Model is null || listed.Contains(o.Model)),
             })];
     }
 
@@ -537,10 +587,10 @@ public sealed partial class ProductionSystem
     /// maker's <c>overall level</c>, the same for every model) and every one whose record has <c>craft list fixed</c>. Meitou takes the first in the
     /// maker's list of models tied for the highest.
     /// </summary>
-    HashSet<string> ListedModels(World world, CraftBench bench)
+    HashSet<string> ListedModels(ResearchState research, CraftBench bench)
     {
         var unlocked = bench.Options
-            .Where(o => o.Kind == CraftKind.Weapon && o.Model is not null && Researched(world, o.Model))
+            .Where(o => o.Kind == CraftKind.Weapon && o.Model is not null && Researched(research, o.Model))
             .DistinctBy(o => o.Model)
             .ToList();
         var listed = unlocked
@@ -555,11 +605,11 @@ public sealed partial class ProductionSystem
     /// <summary>
     /// One option of a bench as its Craft tab shows it.
     /// </summary>
-    CraftOptionView OptionView(World world, Machine m, CraftBench bench, CraftOption option)
+    CraftOptionView OptionView(ResearchState research, Machine m, CraftBench bench, CraftOption option)
     {
         var recipe = RecipeOf(m, option);
         var inputs = recipe.Inputs.Select(i => (ShownItemName(i.Item), i.PerItem)).ToArray();
-        bool can = CanCraft(world, bench, option);
+        bool can = CanCraft(research, bench, option);
         var view = new CraftOptionView(option.Key, recipe.ShownName(_db), option.Kind, option.Level, recipe.Hours, inputs, can)
         {
             Product = Product(option) is { } made ? InventoryItemView.Of(0, made) : null,

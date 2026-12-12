@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Game;
 using Meitou.Game.DevTools;
@@ -9,6 +8,7 @@ using Meitou.Game.Rendering.Sky;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Replication;
 
 namespace Meitou.Modding;
 
@@ -28,6 +28,10 @@ sealed class GameMods(GameHost host)
     /// </summary>
     internal LuaMods? Lua;
     /// <summary>
+    /// What the worlds are built with when only Lua mods add to them (their step); null otherwise.
+    /// </summary>
+    SimulationExtensions? _luaOnly;
+    /// <summary>
     /// The notices of the mods whose settings Meitou took into its own features at this start (<see cref="BuiltInMods.Adopt"/>).
     /// </summary>
     List<string> _builtInNotices = [];
@@ -37,29 +41,25 @@ sealed class GameMods(GameHost host)
     /// </summary>
     bool _warmupAfterMods;
     /// <summary>
-    /// The world whose combat hit feed is <see cref="_hitFeed"/>; a new world gets a new queue.
+    /// The epoch of the world whose combat hits are taken from the session's events; a new world starts its feed afresh.
     /// </summary>
-    World? _hitsFor;
-    /// <summary>
-    /// The queue the current world publishes its combat hits to.
-    /// </summary>
-    ConcurrentQueue<CombatHit> _hitFeed = new();
+    long _hitsFor;
     /// <summary>
     /// This frame's hits handed to the mods' feeds, kept to avoid allocating.
     /// </summary>
     readonly List<CombatHit> _frameHits = [];
     /// <summary>
-    /// The world the mods' effects were queued for; a new world drops them.
+    /// The epoch of the world the mods' effects were queued for; a new world drops them.
     /// </summary>
-    World? _effectsFor;
+    long _effectsFor;
     /// <summary>
     /// Plays the mods' effects; made with the first one.
     /// </summary>
     ModEffectPlayer? _effectPlayer;
     /// <summary>
-    /// The world the mods' glows were set for and its game second at the last frame; a new world drops them.
+    /// The epoch of the world the mods' glows were set for and its game second at the last frame; a new world drops them.
     /// </summary>
-    (World? World, double Seconds) _glowsFor;
+    (long Epoch, double Seconds) _glowsFor;
     /// <summary>
     /// This frame's glows, kept to avoid allocating.
     /// </summary>
@@ -69,17 +69,17 @@ sealed class GameMods(GameHost host)
     /// </summary>
     readonly ProjectileWatch _bolts = new();
     /// <summary>
-    /// The world and snapshot tick <see cref="_bolts"/> last looked at.
+    /// The epoch of the world and the snapshot tick <see cref="_bolts"/> last looked at.
     /// </summary>
-    (World? World, long Tick) _boltsAt = (null, long.MinValue);
+    (long Epoch, long Tick) _boltsAt = (0, long.MinValue);
     /// <summary>
     /// This frame's bolt changes, kept to avoid allocating.
     /// </summary>
     readonly List<ProjectileEvent> _frameBolts = [];
     /// <summary>
-    /// The world the mods' trails were kept for; a new world drops them.
+    /// The epoch of the world the mods' trails were kept for; a new world drops them.
     /// </summary>
-    World? _trailsFor;
+    long _trailsFor;
 
     /// <summary>
     /// The enabled mods' names and folders, in load order, read once (<see cref="EnabledModFolders"/>).
@@ -245,6 +245,28 @@ sealed class GameMods(GameHost host)
             .ToHashSet(StringComparer.Ordinal);
         LuaSettingsStore luaSettings = new(host.Config, KeepLuaSettings, NoteSettingsChanged);
         Lua = LuaMods.TryStart(host.Install, db, data.Relations, replaced, luaSettings);
+        AddLuaStep();
+    }
+
+    /// <summary>
+    /// The Lua mods' setting changes into the config (<see cref="LuaSettingsStore.Flush"/>): each frame, and before the settings are saved.
+    /// </summary>
+    internal void FlushLuaSettings() => Lua?.Settings.Flush();
+
+    /// <summary>
+    /// What every world is built with: the code mods' additions and the Lua mods' step; null when neither adds anything.
+    /// </summary>
+    internal SimulationExtensions? WorldExtensions => Mods?.Simulation ?? _luaOnly;
+
+    /// <summary>
+    /// The Lua mods' step joins every world built from now on, beside the code mods' systems (docs/simulation.md "Lua in the tick").
+    /// </summary>
+    void AddLuaStep()
+    {
+        if (Lua is null) return;
+
+        if (Mods is not null) Mods.AddWorldSystem(Lua.System);
+        else (_luaOnly = new()).Systems.Add(Lua.System);
     }
 
     /// <summary>
@@ -361,7 +383,7 @@ sealed class GameMods(GameHost host)
     /// </summary>
     ModHostOptions Options(IReadOnlyList<Content.ModInfo> enabled, Data.GameDatabase db, PopulationData data,
         IReadOnlyList<Content.ModInfo>? disabled = null) =>
-        new(enabled, db, data, () => host.Session?.World, SavedSettings, RunningVersion(), disabled);
+        new(enabled, db, data, () => (host.Session as WorldSession)?.World, SavedSettings, RunningVersion(), disabled) { Session = () => host.Session };
 
     /// <summary>
     /// The player's saved settings of a mod by its id, or null.
@@ -392,6 +414,7 @@ sealed class GameMods(GameHost host)
     /// </summary>
     internal void UpdateModsFrame()
     {
+        FlushLuaSettings();
         UpdateModHits();
         UpdateModFrames();
         UpdateModProjectiles();
@@ -411,18 +434,18 @@ sealed class GameMods(GameHost host)
         bool wantsCode = Mods is { WantsCombatHits: true };
         bool wantsLua = Lua is { HasRunningMods: true };
         if (!wantsCode && !wantsLua) return;
-        var world = host.Session.World;
-        if (!ReferenceEquals(_hitsFor, world))
+        var events = host.Session.Events;
+        if (_hitsFor != host.Session.Epoch)
         {
-            _hitsFor = world;
-            _hitFeed = new();
-            world.CombatHitFeed = _hitFeed;
+            _hitsFor = host.Session.Epoch;
+            events.Clear(EventStreams.Hits);
+            events.Want(EventStreams.Hits, true);
             return;
         }
         _frameHits.Clear();
-        while (_hitFeed.TryDequeue(out var hit)) _frameHits.Add(hit);
+        while (events.TryTakeCombatHit(out var hit)) _frameHits.Add(hit);
         if (wantsCode) Mods!.DeliverCombatHits(_frameHits);
-        if (wantsLua) Lua!.RecordCombatHits(world, _frameHits);
+        if (wantsLua && host.Session is WorldSession local) Lua!.RecordCombatHits(local.World, _frameHits);
     }
 
     /// <summary>
@@ -433,11 +456,10 @@ sealed class GameMods(GameHost host)
     {
         if (Mods is not { WantsProjectiles: true } || host.Session?.CurrentSnapshot is not { } snapshot) return;
 
-        var world = host.Session.World;
-        if (!ReferenceEquals(_boltsAt.World, world))
+        if (_boltsAt.Epoch != host.Session.Epoch)
         {
             _bolts.Reset(snapshot.Projectiles);
-            _boltsAt = (world, snapshot.Tick);
+            _boltsAt = (host.Session.Epoch, snapshot.Tick);
             return;
         }
         if (snapshot.Tick == _boltsAt.Tick) return;
@@ -461,10 +483,10 @@ sealed class GameMods(GameHost host)
         effects.Resolve ??= _effectPlayer.Resolve;
         effects.Exists ??= _effectPlayer.Exists;
         effects.Locate ??= _effectPlayer.Place;
-        var world = host.Session?.World;
-        if (!ReferenceEquals(_effectsFor, world))
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_effectsFor != epoch)
         {
-            _effectsFor = world;
+            _effectsFor = epoch;
             effects.Clear();
         }
         if (!effects.Idle) _effectPlayer.Advance(effects);
@@ -479,10 +501,10 @@ sealed class GameMods(GameHost host)
         if (Mods is null) return;
 
         var trails = Mods.Trails;
-        var world = host.Session?.World;
-        if (!ReferenceEquals(_trailsFor, world))
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_trailsFor != epoch)
         {
-            _trailsFor = world;
+            _trailsFor = epoch;
             trails.Clear();
         }
         if (host.Gpu?.Particles is not { } particles) return;
@@ -500,11 +522,11 @@ sealed class GameMods(GameHost host)
         if (Mods is null) return;
 
         var glows = Mods.Glows;
-        var world = host.Session?.World;
+        long epoch = host.Session?.Epoch ?? 0;
         double now = host.Session?.Clock.GameSeconds ?? 0;
-        if (!ReferenceEquals(_glowsFor.World, world))
+        if (_glowsFor.Epoch != epoch)
         {
-            _glowsFor = (world, now);
+            _glowsFor = (epoch, now);
             glows.Clear();
         }
         glows.Advance((float)Math.Clamp(now - _glowsFor.Seconds, 0, 1));
@@ -541,9 +563,9 @@ sealed class GameMods(GameHost host)
         if (Mods is null) return;
 
         while (Content.CodeModFaults.TryTakeNotice(out var outdated)) Notice(outdated);
-        if (host.Session?.World is not { } world) return;
+        if (host.Session is not { } session) return;
 
-        while (world.TryTakeModFaultNotice(out var notice)) Notice(notice);
+        while (session.Events.TryTakeModFaultNotice(out var notice)) Notice(notice);
     }
 
     /// <summary>
@@ -606,7 +628,7 @@ sealed class GameMods(GameHost host)
     /// <summary>
     /// Once a frame, after the hits: the mods' per-frame callbacks get what the host shows (docs/modding.md "Frame") and the frame's meshes are
     /// drawn (the formation drag's figures, the mods'). Nothing over the title (no world shown). The built-in KenshiLua mods (<see cref="Lua"/>)
-    /// step first, whether or not code mods want frames.
+    /// get the frame's view first, whether or not code mods want frames; they run in the world's tick.
     /// </summary>
     void UpdateModFrames()
     {
@@ -621,6 +643,7 @@ sealed class GameMods(GameHost host)
         if (Mods is { WantsFrames: true } mods)
         {
             mods.Navigation.Nav ??= () => host.Nav;
+            if (host.Session is WorldSession local) local.World.NavShapes = mods.Navigation;
             (_frame ??= new ModFrame(host)).Advance();
             mods.DeliverFrame(_frame);
         }
@@ -766,8 +789,8 @@ sealed class GameMods(GameHost host)
         var input = host.Session.Input;
         bool Held(Game.Host.Input.Key left, Game.Host.Input.Key right) => input.IsHeld(left) || input.IsHeld(right);
 
-        return new Game.Host.Input.ModKeyContext(host.Session.CurrentSnapshot, host.Player.SelectedIds(), host.Session.World.Tick,
-            host.Session.World.Commands.Enqueue)
+        return new Game.Host.Input.ModKeyContext(host.Session.CurrentSnapshot, host.Player.SelectedIds(), host.Session.CommandTick,
+            host.Session.Enqueue)
         {
             Frame = _frame ??= new ModFrame(host),
             Ctrl = Held(Game.Host.Input.Key.LeftControl, Game.Host.Input.Key.RightControl),
@@ -794,8 +817,8 @@ sealed class GameMods(GameHost host)
     {
         var snapshot = host.Session.CurrentSnapshot;
         var selected = snapshot.Characters.Where(c => c.Selected).Select(c => c.Id).ToArray();
-        var world = host.Session.World;
-        var context = new ConsoleCommandContext(words, selected, host.Session.Camera.Current.Target, snapshot, world.Tick, world.Commands.Enqueue);
+        var context = new ConsoleCommandContext(words, selected, host.Session.Camera.Current.Target, snapshot, host.Session.CommandTick,
+            host.Session.Enqueue);
         try
         {
             if (command.Run(context) is { Length: > 0 } text) console.Print(text);
@@ -837,7 +860,7 @@ sealed class GameMods(GameHost host)
     internal string ModDebugApply(int row, string field, CharacterId[] selected, Vector3 here, long tick)
     {
         var command = ModDebugRows[row];
-        var context = new DebugCommandContext(field, selected, here, tick, host.Session.World.Commands.Enqueue);
+        var context = new DebugCommandContext(field, selected, here, tick, host.Session.Enqueue);
         try
         {
             return command.Run(context) ?? "";

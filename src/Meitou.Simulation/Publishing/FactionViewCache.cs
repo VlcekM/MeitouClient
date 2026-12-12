@@ -1,0 +1,245 @@
+using Meitou.Data.Gameplay;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Publishing;
+
+/// <summary>
+/// The faction views of a world as its publish shows them: the human factions and treaties (<see cref="WorldSnapshot.HumanFactions"/>,
+/// <see cref="WorldSnapshot.Treaties"/>, one revision for both) and each human faction's standing to every faction
+/// (<see cref="WorldSnapshot.Standings"/>, a revision for each). Each is checked against what it was last time without building a list, and made
+/// again only when it differs.
+/// </summary>
+internal sealed class FactionViewCache(World world)
+{
+    #region Human factions and treaties
+
+    /// <summary>
+    /// The human factions as last published.
+    /// </summary>
+    IReadOnlyList<HumanFactionView> _humans = [];
+
+    /// <summary>
+    /// The treaties as last published.
+    /// </summary>
+    IReadOnlyList<TreatyView> _treaties = [];
+
+    /// <summary>
+    /// How often the human factions or the treaties changed (<see cref="WorldSnapshot.FactionsRevision"/>).
+    /// </summary>
+    public long FactionsRevision { get; private set; }
+
+    /// <summary>
+    /// The human factions now, the list last published while they are the same.
+    /// </summary>
+    public IReadOnlyList<HumanFactionView> Humans(PopulationData? population)
+    {
+        var relations = population?.Relations;
+        var roster = world.Players;
+        if (HumansMatch(roster, relations) && TreatiesMatch(relations)) return _humans;
+
+        _humans = [.. roster.Factions.Select(f => HumanOf(roster, f, relations))];
+        _treaties = relations is null ? [] : [.. relations.Treaties.Select(static t => new TreatyView(t.Key.Item1, t.Key.Item2, t.Value))];
+        FactionsRevision++;
+        return _humans;
+    }
+
+    /// <summary>
+    /// The seats as last published.
+    /// </summary>
+    IReadOnlyList<SeatListing> _seats = [];
+
+    /// <summary>
+    /// The seats now and the faction each plays, the list last published while they are the same.
+    /// </summary>
+    public IReadOnlyList<SeatListing> Players()
+    {
+        var seats = world.Players.Seats;
+        if (SeatsMatch(seats)) return _seats;
+
+        return _seats = [.. seats.Select(SeatOf)];
+    }
+
+    /// <summary>
+    /// The listing of <paramref name="seat"/>.
+    /// </summary>
+    static SeatListing SeatOf(PlayerSeat seat) => new(seat.Id, seat.Faction.Index, seat.PlayerId, seat.Away);
+
+    /// <summary>
+    /// Whether <see cref="_seats"/> still says who the seats are.
+    /// </summary>
+    bool SeatsMatch(IReadOnlyList<PlayerSeat> seats)
+    {
+        if (seats.Count != _seats.Count) return false;
+
+        for (int i = 0; i < seats.Count; i++)
+        {
+            if (_seats[i] != SeatOf(seats[i])) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The factions of the world's list as last published.
+    /// </summary>
+    IReadOnlyList<FactionEntry> _directory = [];
+
+    /// <summary>
+    /// The relations <see cref="_directory"/> was made from.
+    /// </summary>
+    FactionRelations? _directoryOf;
+
+    /// <summary>
+    /// Every faction of the world's list, clans founded since the start included: the same list while the relations are the same table with as many
+    /// factions (a faction's record does not change after it is made).
+    /// </summary>
+    public IReadOnlyList<FactionEntry> Directory(PopulationData? population)
+    {
+        var relations = population?.Relations;
+        if (relations is null || ReferenceEquals(relations, _directoryOf) && relations.Total == _directory.Count) return _directory;
+
+        _directoryOf = relations;
+        return _directory = [.. Enumerable.Range(0, relations.Total).Select(i => relations.FactionOf(i)).Select(static f => f is null
+            ? new FactionEntry("", "", true) : new FactionEntry(f.Id, f.Name, f.NotReal))];
+    }
+
+    /// <summary>
+    /// The treaties now (made with <see cref="Humans"/>, so call it after).
+    /// </summary>
+    public IReadOnlyList<TreatyView> Treaties => _treaties;
+
+    /// <summary>
+    /// The view of the human faction <paramref name="faction"/>.
+    /// </summary>
+    static HumanFactionView HumanOf(PlayerRoster roster, PlayerFaction faction, FactionRelations? relations) =>
+        new(faction.Index, relations?.FactionOf(faction.Index)?.Id ?? "", faction.FactionName, roster.IsOtherHuman(faction.Index));
+
+    /// <summary>
+    /// Whether <see cref="_humans"/> still says who the roster's factions are.
+    /// </summary>
+    bool HumansMatch(PlayerRoster roster, FactionRelations? relations)
+    {
+        var factions = roster.Factions;
+        if (factions.Count != _humans.Count) return false;
+
+        for (int i = 0; i < factions.Count; i++)
+        {
+            if (_humans[i] != HumanOf(roster, factions[i], relations)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <see cref="_treaties"/> still says what the relations' treaties are.
+    /// </summary>
+    bool TreatiesMatch(FactionRelations? relations)
+    {
+        if (relations is null) return _treaties.Count == 0;
+        if (relations.Treaties.Count != _treaties.Count) return false;
+
+        int i = 0;
+        foreach (var (pair, treaty) in relations.Treaties)
+        {
+            if (_treaties[i++] != new TreatyView(pair.Item1, pair.Item2, treaty)) return false;
+        }
+
+        return true;
+    }
+
+    #endregion
+
+    #region Standings
+
+    /// <summary>
+    /// One faction's row of standings and what it was made from.
+    /// </summary>
+    sealed class Row
+    {
+        /// <summary>
+        /// The relations' change count the row was made at.
+        /// </summary>
+        public long Changes = -1;
+
+        /// <summary>
+        /// The factions the row covers.
+        /// </summary>
+        public int Total = -1;
+
+        /// <summary>
+        /// The standings, by faction index.
+        /// </summary>
+        public IReadOnlyList<FactionStanding> Standings = [];
+
+        /// <summary>
+        /// How often the standings changed.
+        /// </summary>
+        public long Revision;
+
+        /// <summary>
+        /// The relations' change count and size <see cref="Hostile"/> was made at.
+        /// </summary>
+        public (long Changes, int Total) HostileAt = (-1, -1);
+
+        /// <summary>
+        /// Whether the faction's relation to each faction of the table is hostile (<see cref="FactionRelations.IsHostile"/>).
+        /// </summary>
+        public IReadOnlyList<bool> Hostile = [];
+    }
+
+    /// <summary>
+    /// The rows made so far, by human faction index.
+    /// </summary>
+    readonly Dictionary<int, Row> _rows = [];
+
+    /// <summary>
+    /// The standings of <paramref name="faction"/> to every faction of the table now and how often they changed; the row last published while the
+    /// relations did not change since, or changed without changing it.
+    /// </summary>
+    public (IReadOnlyList<FactionStanding> Standings, long Revision) StandingsOf(PlayerFaction faction, FactionRelations? relations)
+    {
+        if (relations is null || !relations.Knows(faction.Index)) return ([], 0);
+
+        if (!_rows.TryGetValue(faction.Index, out var row)) _rows[faction.Index] = row = new Row();
+        if (row.Changes == relations.Changes && row.Total == relations.Total) return (row.Standings, row.Revision);
+
+        var fresh = StandingsRow(faction.Index, relations);
+        (row.Changes, row.Total) = (relations.Changes, relations.Total);
+        if (row.Standings.SequenceEqual(fresh)) return (row.Standings, row.Revision);
+
+        row.Standings = fresh;
+        return (fresh, ++row.Revision);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/>'s relation to each faction of the table is hostile, the row last made while the relations did not change
+    /// since (a replication part asks every send; the row is as long as the table).
+    /// </summary>
+    public IReadOnlyList<bool> HostileRowOf(PlayerFaction faction, FactionRelations relations)
+    {
+        if (!_rows.TryGetValue(faction.Index, out var row)) _rows[faction.Index] = row = new Row();
+        if (row.HostileAt == (relations.Changes, relations.Total)) return row.Hostile;
+
+        row.HostileAt = (relations.Changes, relations.Total);
+        return row.Hostile = [.. Enumerable.Range(0, relations.Total).Select(f => relations.IsHostile(faction.Index, f))];
+    }
+
+    /// <summary>
+    /// <paramref name="from"/>'s standing to each faction of the table.
+    /// </summary>
+    static FactionStanding[] StandingsRow(int from, FactionRelations relations)
+    {
+        var row = new FactionStanding[relations.Total];
+
+        for (int to = 0; to < row.Length; to++)
+        {
+            row[to] = new FactionStanding(relations.Get(from, to), relations.IsAlly(from, to), relations.IsHostile(from, to));
+        }
+
+        return row;
+    }
+
+    #endregion
+}

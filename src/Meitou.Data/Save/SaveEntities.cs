@@ -257,6 +257,11 @@ public sealed class SaveCharacter(SavePlatoon platoon, FcsInstance instance)
     public Hand Handle { get => GameState is null ? Hand.Null : Hand.Read(GameState, "handle"); set => value.Write(GameState!, "handle"); }
 
     /// <summary>
+    /// The slot of the state's <c>handle</c> (<c>Handle.I</c>); 0 without a state.
+    /// </summary>
+    public int Slot => GameState is null ? 0 : Hand.SlotOf(GameState, "handle");
+
+    /// <summary>
     /// The state's <c>is leader</c>: the character leads its squad.
     /// </summary>
     public bool IsLeader => GameState?.Bools.GetValueOrDefault("is leader") ?? false;

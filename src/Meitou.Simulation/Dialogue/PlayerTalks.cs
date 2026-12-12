@@ -81,7 +81,7 @@ sealed class PlayerTalks(DialogueSystem dialogue)
             return;
         }
 
-        if (dialogue.InConversation) return;
+        if (dialogue.WindowBusy(SeatOf(world, world.Characters.Cold(p)!, talk.Target).Id, talk.Target)) return;
 
         if (DialogueSystem.InTalkRange(world, p, n))
         {
@@ -99,6 +99,7 @@ sealed class PlayerTalks(DialogueSystem dialogue)
     void Arrive(World world, Talk talk, int p)
     {
         var cold = world.Characters.Cold(p)!;
+        var seat = SeatOf(world, cold, talk.Target);
         DialogueOrders.Halt(world.Characters, p);
         cold.OrderQueue.Clear();
         PlayerOrders.ClearSecond(cold);
@@ -108,9 +109,22 @@ sealed class PlayerTalks(DialogueSystem dialogue)
         bool trades = talk.Trade
             && (!world.Characters.TryResolveNext(talk.Target, out int targetSlot) || dialogue.OpensTrade(world, targetSlot, talk.Talker));
 
-        if (trades) world.SystemOf<Trading.TradeSystem>()?.OpenAt(world, talk.Talker, talk.Target);
+        if (trades) world.SystemOf<Trading.TradeSystem>()?.OpenAt(world, seat, talk.Talker, talk.Target);
         else
-            dialogue.Start(world, talk.Target, talk.Talker, DialogueEvents.PlayerTalkToMe, playerStarted: true);
+            dialogue.Start(world, talk.Target, talk.Talker, DialogueEvents.PlayerTalkToMe, playerStarted: true, seat: seat.Id);
+    }
+
+    /// <summary>
+    /// The seat the window of <paramref name="talker"/>'s order 12 on <paramref name="target"/> is for: the seat that gave the order
+    /// (<see cref="OrderEntry.Seat"/>, which only a seat other than the host's sets), else the first seat of the talker's faction.
+    /// </summary>
+    static PlayerSeat SeatOf(World world, CharacterCold talker, CharacterId target)
+    {
+        var order = talker.OrderQueue.Front is { Started: true } front && front.Row == TaskType.PlayerTalkTo && front.Target == target
+            ? front
+            : talker.SecondList.Find(e => e.Started && e.Row == TaskType.PlayerTalkTo && e.Target == target);
+
+        return world.Players.Seat(order?.Seat ?? 0) is { Id: not 0 } given ? given : world.Players.SeatOrFirst(talker);
     }
 
     /// <summary>

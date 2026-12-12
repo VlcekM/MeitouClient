@@ -199,9 +199,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
     void AddTalkVerb(List<(string, Action)> verbs, CharacterSnapshot target)
     {
         var id = target.Id;
-        if (Customer(target) is not { } talker || !player.Session.World.CanTalk(id, talker.Id)) return;
+        if (!target.CanTalkAsCustomer || Customer(target) is not { } talker) return;
 
-        verbs.Add(("Talk To", () => player.Say(new Simulation.Dialogue.TalkOrder(talker.Id, id) { Tick = player.Session.World.Tick })));
+        verbs.Add(("Talk To", () => player.Say(new Simulation.Dialogue.TalkOrder(talker.Id, id) { Tick = player.Session.CommandTick })));
     }
 
     /// <summary>
@@ -352,19 +352,19 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         // The medic verbs, unless it is dead or standing while the lead (the last selected) regards it as an enemy (FUN_1407a6bc0: the lead's slot
         // 125, vtable +0x3e8, with the disguise flag set).
-        bool leadsEnemy = player.Selected().LastOrDefault() is { } lead && player.Session.World.RegardsEnemy(lead.Id, id);
+        bool leadsEnemy = LeadRegardsEnemy(target);
         if (target.Body is { Dead: false } && (down || !leadsEnemy))
         {
             // Repairs (60, the robot kit's need) and First Aid (25, the organic need) are separate tests (FUN_1407a6bc0 calls FUN_1407c05a0 with kind
             // 1 then 0); one order serves both kits.
             if (target.Body is { NeedsRepairs: true })
-                verbs.Add(("Repairs", () => player.Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = player.Session.World.Tick, Robot = true })));
+                verbs.Add(("Repairs", () => player.Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = player.Session.CommandTick, Robot = true })));
             if (target.Body is { NeedsOrganicAid: true })
-                verbs.Add(("First Aid", () => player.Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = player.Session.World.Tick })));
+                verbs.Add(("First Aid", () => player.Say(new Simulation.FirstAid.TreatOrder(selection, id) { Tick = player.Session.CommandTick })));
             if (target.Body is { NeedsSplint: true })
             {
                 verbs.Add(("Splint Injuries",
-                    () => player.Say(new Simulation.FirstAid.SplintOrder(selection, id) { Tick = player.Session.World.Tick })));
+                    () => player.Say(new Simulation.FirstAid.SplintOrder(selection, id) { Tick = player.Session.CommandTick })));
             }
         }
 
@@ -374,10 +374,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
         {
             verbs.Add((UnlockShacklesCaption(target), () =>
             {
-                player.Say(new ShackleOrder(Workers(), id, ShackleWork.Pick) { Tick = player.Session.World.Tick });
+                player.Say(new ShackleOrder(Workers(), id, ShackleWork.Pick) { Tick = player.Session.CommandTick });
             }));
-            verbs.Add(("Use Tools", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Cut) { Tick = player.Session.World.Tick })));
-            verbs.Add(("Use Strength", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Break) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Use Tools", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Cut) { Tick = player.Session.CommandTick })));
+            verbs.Add(("Use Strength", () => player.Say(new ShackleOrder(Workers(), id, ShackleWork.Break) { Tick = player.Session.CommandTick })));
 
             // The wearer works its own shackles when it is selected, else the selection.
             IReadOnlyList<CharacterId> Workers() => selection.Contains(id) ? [id] : selection;
@@ -390,14 +390,14 @@ sealed class ContextMenuWindow(PlayerInterface player)
             verbs.Add(("Put on Shackles", () =>
             {
                 var carriers = player.Selected().Where(c => c.CarriesShackles).Select(c => c.Id).ToArray();
-                player.Say(new PutShacklesOrder(carriers, id) { Tick = player.Session.World.Tick });
+                player.Say(new PutShacklesOrder(carriers, id) { Tick = player.Session.CommandTick });
             }));
         }
 
         // Meitou stand-in for dragging open shackles out of the player's own character's boots or armour slot: they go into its inventory, else onto
         // the ground, and the Slave overlay goes with them.
         if (target.ShacklesOpen && target.Body is not { Dead: true })
-            verbs.Add(("Take off Shackles", () => player.Say(new TakeOffShacklesOrder(id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Take off Shackles", () => player.Say(new TakeOffShacklesOrder(id) { Tick = player.Session.CommandTick })));
 
         // Shift turns an order into a job (SquadPanel); a medic verb no selected character has the kit for is unavailable.
         List<(string, Action)> rows = [.. verbs.Select(v => KitVerb(v.Item1, player.SquadWindows.JobOrOrder(v.Item1, id, v.Item2)))];
@@ -485,6 +485,18 @@ sealed class ContextMenuWindow(PlayerInterface player)
         IsUnavailable(give) ? UnavailableInk : give.Target is InkedVerb inked ? inked.Ink : ink;
 
     /// <summary>
+    /// Whether the lead (the last selected) regards <paramref name="target"/> as an enemy (<see cref="World.RegardsEnemy"/>). A replica has no world
+    /// to ask, so it takes the interface's Hostile of a character not of the player's instead.
+    /// </summary>
+    bool LeadRegardsEnemy(CharacterSnapshot target)
+    {
+        if (player.Selected().LastOrDefault() is not { } lead) return false;
+        if (player.Session is Host.WorldSession local) return local.World.RegardsEnemy(lead.Id, target.Id);
+
+        return !target.IsPlayer && player.PointerPanel.Hostile(target);
+    }
+
+    /// <summary>
     /// A caged character's own rows (<c>FUN_1407a6bc0</c>'s imprisoned branch; the cage's lock, pick, force and site rows are its cage's menu beside
     /// these, <see cref="CharacterMenu"/>): Talk To (12) and Loot (26); once the cage is open Escape (207, the selected prisoner), else Set Free (110)
     /// out of the player's own cage (locked too) and Pick Up (225, a mate lifts it out; out of another faction's cage a crime, locks.md "Cages and
@@ -499,16 +511,16 @@ sealed class ContextMenuWindow(PlayerInterface player)
         // 26 unless it is the player's and selected: Trade for the player's own, else Loot (a pickpocket while it is awake).
         if (target.CanOpenInventory && !(target.IsPlayer && selected)) verbs.Add(InventoryVerb(target));
 
-        bool ownCage = prison.CageOwner == player.Session.World.Player.Faction;
+        bool ownCage = prison.CageOwner == player.Viewer.Faction;
 
         // Set Free is the occupant's row only in the player's own cage (another faction's has it in the cage's menu); never for a dead or knocked-out
         // one (Set Free wants a conscious target, precondition 125). The own cage frees its prisoner while locked too (the release unlocks it).
         if (ownCage && !selected && !down && target.CarriedBy.IsNone)
-            verbs.Add(("Set Free", () => player.Say(new SetFreeOrder([], id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Set Free", () => player.Say(new SetFreeOrder([], id) { Tick = player.Session.CommandTick })));
 
         // Once the cage is open: Escape for the selected prisoner (every selected one, FUN_1407f9e20), else a mate lifts it out.
         if (!prison.Locked && selected && !down)
-            verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Escape", () => player.Say(new GetOutOrder(player.SelectedIds()) { Tick = player.Session.CommandTick })));
         if (!prison.Locked && !selected && target.CarriedBy.IsNone) verbs.Add(PickUpVerb(target));
 
         // 228 when neither the prisoner nor its cage is the player's (FUN_1407a6bc0's imprisoned row), so a Rebirth pole's slave too (#757).
@@ -524,7 +536,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (target.StealthKoChance is not { } chance) return;
 
         var id = target.Id;
-        verbs.Add((WithChance("Stealth KO", chance), () => player.Say(new StealthKoOrder(selection, id) { Tick = player.Session.World.Tick })));
+        verbs.Add((WithChance("Stealth KO", chance), () => player.Say(new StealthKoOrder(selection, id) { Tick = player.Session.CommandTick })));
     }
 
     /// <summary>
@@ -543,7 +555,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (selection.Contains(id))
         {
             if (target.StayingLow)
-                verbs.Add(("Stand Up", () => player.Say(new StandUpCommand(selection) { Tick = player.Session.World.Tick })));
+                verbs.Add(("Stand Up", () => player.Say(new StandUpCommand(selection) { Tick = player.Session.CommandTick })));
 
             var carriers = player.Selected().Where(c => !c.Carrying.IsNone).Select(c => c.Id).ToArray();
             if (carriers.Length > 0 && target.CarriedBy.IsNone) verbs.Add(PutDownVerb(carriers));
@@ -554,16 +566,16 @@ sealed class ContextMenuWindow(PlayerInterface player)
         // A member of an independent squad keeping a shop a code mod gave it (Meitou only): the paid Trade, sent by the selected standing character
         // nearest it, as an NPC trader's.
         if (independent && target.IsTrader && !down && Customer(target) is { } customer)
-            verbs.Add(("Trade", () => player.Say(new Simulation.Trading.OpenTrade(customer.Id, id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Trade", () => player.Say(new Simulation.Trading.OpenTrade(customer.Id, id) { Tick = player.Session.CommandTick })));
 
         // Bodyguard (45): follows and defends the target; with Shift it is the Bodyguard job (SquadPanel). Not for a down one, carried or not
         // (docs/game/ui-input.md "Context menu verbs").
         if (!down)
-            verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.World.Tick })));
+            verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
 
-        verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.World.Tick })));
+        verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
         if (target.CarriedBy.IsNone && (down || (target.Carrying.IsNone && !independent)))
-            verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
         if (target.CanOpenInventory && !independent) verbs.Add(InventoryVerb(target));
     }
 
@@ -571,7 +583,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// Put Down (69): the selected characters carrying the target set it down.
     /// </summary>
     (string, Action) PutDownVerb(CharacterId[] carriers) =>
-        ("Put Down", () => player.Say(new PutDownOrder(carriers) { Tick = player.Session.World.Tick }));
+        ("Put Down", () => player.Say(new PutDownOrder(carriers) { Tick = player.Session.CommandTick }));
 
     /// <summary>
     /// Loot (26), or Trade for the player's own character: opens the target's inventory beside the selection's. Offered when
@@ -581,7 +593,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     {
         var id = target.Id;
 
-        void Open() => player.Say(new OpenLootOrder([], id) { Tick = player.Session.World.Tick });
+        void Open() => player.Say(new OpenLootOrder([], id) { Tick = player.Session.CommandTick });
 
         // With Shift the verb is an order on the target like any other: Trade on an own character (a character hand, not a building) falls through to
         // the TaskData lookup of order 26, so it adds the Foraging animals job like Loot does (FUN_1407fa650, Verified), not the window.
@@ -598,14 +610,14 @@ sealed class ContextMenuWindow(PlayerInterface player)
     {
         var id = target.Id;
 
-        if (player.Selected().LastOrDefault() is { } lead && player.Session.World.VerbFactsOf(lead.Id, id) is { Town: TownOwnership.Player } facts)
+        if (player.Session.CurrentSnapshot.VerbFactsOf(id) is { Town: TownOwnership.Player } facts)
         {
             if (facts.InsideWalls && !facts.LeadRegards)
             {
                 verbs.Add(("Throw out of town", () =>
                 {
                     var throwOut = Data.Gameplay.Ai.TaskType.PickupIntrudersTown;
-                    player.Say(new Simulation.Production.AddOrderJob(selection, throwOut, id) { Tick = player.Session.World.Tick });
+                    player.Say(new Simulation.Production.AddOrderJob(selection, throwOut, id) { Tick = player.Session.CommandTick });
                 }));
             }
 
@@ -617,7 +629,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         verbs.Add(("Throw out of home", () =>
         {
             var throwOut = Data.Gameplay.Ai.TaskType.PickupIntruders;
-            player.Say(new Simulation.Production.AddOrderJob(selection, throwOut, id) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Production.AddOrderJob(selection, throwOut, id) { Tick = player.Session.CommandTick });
         }));
     }
 
@@ -667,8 +679,8 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (player.PointerPanel.Hostile(target)) return;
 
         verbs.Add(("Attack Unprovoked",
-            () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.World.Tick, Picked = true, Unprovoked = true })));
-        verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.World.Tick })));
+            () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, Picked = true, Unprovoked = true })));
+        verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
         AddTalkVerb(verbs, target);
     }
 
@@ -685,7 +697,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
 
         // The customer is the selected character nearest the trader that stands (as the quick order's lead), not the first selected.
         if (target.IsTrader && !hostile && Customer(target) is { } customer)
-            verbs.Add(("Trade", () => player.Say(new Simulation.Trading.OpenTrade(customer.Id, id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Trade", () => player.Say(new Simulation.Trading.OpenTrade(customer.Id, id) { Tick = player.Session.CommandTick })));
 
         // A standing character only a mod's inventory access filter opens (a slave or resident the player manages, a pickpocket target).
         if (target.ModOpensInventory) verbs.Add(InventoryVerb(target));
@@ -694,7 +706,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         {
             // The lead mans a turret: the attacks give way to Shoot At (235), given to every selected character with its queue cleared
             // (FUN_1407f9e20); one on no turret holds it blocked.
-            verbs.Add(("Shoot At", () => player.Say(new ShootAtOrder(player.SelectedIds(), id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Shoot At", () => player.Say(new ShootAtOrder(player.SelectedIds(), id) { Tick = player.Session.CommandTick })));
             return;
         }
 
@@ -705,7 +717,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
             // Fighting back at someone attacking the squad is defence, not an assault on its faction (as the quick order).
             verbs.Add(("Attack All", () => AttackAll(selection, target)));
             verbs.Add(("Attack Target",
-                () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.World.Tick, Picked = true, Defensive = target.FightsPlayer })));
+                () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, Picked = true, Defensive = target.FightsPlayer })));
             return;
         }
 
@@ -719,14 +731,13 @@ sealed class ContextMenuWindow(PlayerInterface player)
     {
         var id = target.Id;
         verbs.Add(("Attack Unprovoked",
-            () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.World.Tick, Picked = true, Unprovoked = true })));
-        verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.World.Tick })));
-        verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.World.Tick })));
-        if (!target.IsDiplomat && player.Selected().LastOrDefault() is { } lead
-            && player.Session.World.VerbFactsOf(lead.Id, id) is { RegardsLead: true })
+            () => player.Say(new AttackOrder(selection, id) { Tick = player.Session.CommandTick, Picked = true, Unprovoked = true })));
+        verbs.Add(("Bodyguard", () => player.Say(new FollowOrder(selection, id) { Guard = true, Tick = player.Session.CommandTick })));
+        verbs.Add(("Follow", () => player.Say(new FollowOrder(selection, id) { Tick = player.Session.CommandTick })));
+        if (!target.IsDiplomat && player.Session.CurrentSnapshot.VerbFactsOf(id) is { RegardsLead: true })
         {
             // A plain 225 here: never Kidnap (FUN_1407a6bc0).
-            verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick })));
         }
     }
 
@@ -762,7 +773,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         foreach (var (foeId, attackers) in groups)
         {
             bool defensive = foes.First(f => f.Id == foeId).FightsPlayer;
-            player.Say(new AttackOrder(attackers, foeId) { Tick = player.Session.World.Tick, Defensive = defensive });
+            player.Say(new AttackOrder(attackers, foeId) { Tick = player.Session.CommandTick, Defensive = defensive });
         }
     }
 
@@ -779,10 +790,10 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (target.Prison is null && player.Selected().LastOrDefault() is { } lead && KidnapOffered(lead, target))
         {
             return (WithChance("Kidnap", target.KidnapChance ?? 100),
-                () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick, Kidnap = true }));
+                () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick, Kidnap = true }));
         }
 
-        return ("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.World.Tick }));
+        return ("Pick Up", () => player.Say(new PickUpOrder([], id) { Tick = player.Session.CommandTick }));
     }
 
     /// <summary>
@@ -790,7 +801,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     /// </summary>
     bool KidnapOffered(CharacterSnapshot lead, CharacterSnapshot target)
     {
-        if (target.Faction == lead.Faction || player.Session.World.VerbFactsOf(lead.Id, target.Id) is not { } facts)
+        if (target.Faction == lead.Faction || player.Session.CurrentSnapshot.VerbFactsOf(target.Id) is not { } facts)
             return false;
         if (facts.Town != TownOwnership.Other || facts.NotReal) return false;
         if (facts.RegardsLead && !facts.SquadTrader && !target.IsDiplomat) return false;
@@ -820,7 +831,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         var verbs = new List<(string, Action)>();
         if (player.SelectedIds().Count == 0) return verbs;
 
-        bool own = container.Owner == player.Session.World.Player.Faction;
+        bool own = container.Owner == player.Viewer.Faction;
 
         if (!container.Locked) verbs.Add((own ? "Inventory" : "Loot", () => OpenContainer(container.Id, true)));
         else
@@ -828,9 +839,9 @@ sealed class ContextMenuWindow(PlayerInterface player)
             if (!own) verbs.Add((PickLockCaption(container.Position, container.Level, true), () => OpenContainer(container.Id, true)));
 
             verbs.Add(("Use Tools",
-                () => player.Say(new ForceLockOrder([], container.Id, LockForce.Tools) { Tick = player.Session.World.Tick })));
+                () => player.Say(new ForceLockOrder([], container.Id, LockForce.Tools) { Tick = player.Session.CommandTick })));
             verbs.Add(("Use Strength",
-                () => player.Say(new ForceLockOrder([], container.Id, LockForce.Strength) { Tick = player.Session.World.Tick })));
+                () => player.Say(new ForceLockOrder([], container.Id, LockForce.Strength) { Tick = player.Session.CommandTick })));
         }
 
         return verbs;
@@ -843,7 +854,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
     {
         // A container whose window was closed opens again when it is asked for (the sim may not have dropped it yet, e.g. while paused).
         player.Production.ClosedMachine = null;
-        player.Say(new Simulation.Items.OpenContainerOrder([], id, alt) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Items.OpenContainerOrder([], id, alt) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -870,7 +881,7 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (player.SelectedIds().Count == 0) return verbs;
 
         var door = pick.Door;
-        bool own = door.Owner == player.Session.World.Player.Faction;
+        bool own = door.Owner == player.Viewer.Faction;
 
         // A broken door is repaired (95, the building branch of FUN_1407fc6e0); with Shift the Engineer job (125) too.
         if (player.Furniture.DoorBroken(door))
@@ -889,25 +900,25 @@ sealed class ContextMenuWindow(PlayerInterface player)
         if (pick.Locked)
         {
             if (own)
-                verbs.Add(("Unlock", () => player.Say(new DoorLockOrder([], door.Id, false) { Tick = player.Session.World.Tick })));
+                verbs.Add(("Unlock", () => player.Say(new DoorLockOrder([], door.Id, false) { Tick = player.Session.CommandTick })));
             else
             {
                 int level = player.Session.CurrentSnapshot.Doors.GetValueOrDefault((door.Building, door.Door)).Level;
                 verbs.Add((PickLockCaption(door.Position, level, true),
-                    () => player.Say(new DoorOrder([], door.Id, true) { Tick = player.Session.World.Tick })));
+                    () => player.Say(new DoorOrder([], door.Id, true) { Tick = player.Session.CommandTick })));
             }
 
-            verbs.Add(("Use Tools", () => player.Say(new ForceLockOrder([], door.Id, LockForce.Tools) { Tick = player.Session.World.Tick })));
-            verbs.Add(("Use Strength", () => player.Say(new ForceLockOrder([], door.Id, LockForce.Strength) { Tick = player.Session.World.Tick })));
-            verbs.Add(("Smash", () => player.Say(new ForceLockOrder([], door.Id, LockForce.Smash) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Use Tools", () => player.Say(new ForceLockOrder([], door.Id, LockForce.Tools) { Tick = player.Session.CommandTick })));
+            verbs.Add(("Use Strength", () => player.Say(new ForceLockOrder([], door.Id, LockForce.Strength) { Tick = player.Session.CommandTick })));
+            verbs.Add(("Smash", () => player.Say(new ForceLockOrder([], door.Id, LockForce.Smash) { Tick = player.Session.CommandTick })));
             return verbs;
         }
 
         if (own)
-            verbs.Add(("Lock", () => player.Say(new DoorLockOrder([], door.Id, true) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Lock", () => player.Say(new DoorLockOrder([], door.Id, true) { Tick = player.Session.CommandTick })));
 
         bool open = player.Session.CurrentSnapshot.Doors.GetValueOrDefault((door.Building, door.Door)).Motion is DoorMotion.Open or DoorMotion.Opening;
-        verbs.Add((open ? "Close" : "Open", () => player.Say(new DoorOrder([], door.Id) { Tick = player.Session.World.Tick })));
+        verbs.Add((open ? "Close" : "Open", () => player.Say(new DoorOrder([], door.Id) { Tick = player.Session.CommandTick })));
         return verbs;
     }
 

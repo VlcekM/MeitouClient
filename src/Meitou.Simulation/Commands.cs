@@ -15,6 +15,13 @@ public abstract record SimCommand
     /// The simulation tick the command applies at; a command for a tick already run applies at the next one.
     /// </summary>
     public required long Tick { get; init; }
+
+    /// <summary>
+    /// The seat that gave the command (<see cref="Player.PlayerRoster.Seats"/>): 0 for the host's own and the world's (docs/simulation.md "Players").
+    /// The machine that receives a command from another stamps it with the seat of the connection it came over, never from the payload.
+    /// </summary>
+    [Replication.WireIgnore]
+    public int Seat { get; init; }
 }
 
 /// <summary>
@@ -33,6 +40,12 @@ public sealed record MoveOrder(IReadOnlyList<CharacterId> Characters, Vector3 Ta
     /// keep the way they walked. Not saved. <b>Engine</b>, not in the original.
     /// </summary>
     public IReadOnlyDictionary<CharacterId, float>? Facings { get; init; }
+
+    /// <summary>
+    /// Optional client routes for the server to validate. Only the hub's command message carries them.
+    /// </summary>
+    [Replication.WireIgnore]
+    internal IReadOnlyDictionary<CharacterId, byte[]>? Routes { get; init; }
 }
 
 /// <summary>
@@ -143,6 +156,48 @@ public sealed class CommandQueue
         }
     }
 }
+
+/// <summary>
+/// A player joins the session as a new seat, numbered after the last (docs/simulation.md "Players"; <b>Engine</b>). Given by the host (seat 0) for
+/// them. In <see cref="PlayerMode.SharedCoop"/> the seat plays the player faction; in <see cref="PlayerMode.FreeClans"/> it founds the clan
+/// <paramref name="ClanId"/> named <paramref name="ClanName"/> and starts it from the game start <paramref name="StartId"/> (its record id or
+/// name; null: the Wanderer start), as a new game starts the player; a clan already in the game that no seat plays (a loaded one) is seated as it
+/// stands.
+/// </summary>
+public sealed record SeatJoinCommand(string? ClanId = null, string? ClanName = null, string? StartId = null) : SimCommand
+{
+    /// <summary>
+    /// An opaque id of the joining player (<see cref="PlayerSeat.PlayerId"/>); null: none. A player id the roster already binds to a faction
+    /// (<see cref="PlayerRoster.Bindings"/>, kept in a save) is seated on that faction as it stands, in either mode, without founding or starting
+    /// anything; the first join of an id binds it to the faction it is seated on.
+    /// </summary>
+    public string? PlayerId { get; init; }
+}
+
+/// <summary>
+/// A seat asks for the game's clock (docs/replication.md "Replica session"; <b>Engine</b>): <paramref name="Paused"/> holds the game paused for as
+/// long as the seat is present, <paramref name="Speed"/> is the speed it runs at (the speed buttons' 1, 2, 5). In <see cref="PlayerMode.SharedCoop"/>
+/// the world runs at the slowest speed any present seat asks and pauses while any holds a pause; in <see cref="PlayerMode.FreeClans"/> the clock is
+/// fixed at 1x and the request is refused. Sent by a replica client; a single player's session sets its own clock directly.
+/// </summary>
+public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
+{
+    /// <summary>
+    /// The seat takes back what it asked (its speed button pressed again): it asks for nothing, and the others' requests set the clock.
+    /// </summary>
+    public bool Withdraw { get; init; }
+}
+
+/// <summary>
+/// The host sets how the seats share the world (<see cref="PlayerRoster.Mode"/>; <b>Engine</b>).
+/// </summary>
+public sealed record PlayerModeCommand(PlayerMode Mode) : SimCommand;
+
+/// <summary>
+/// The host sets the treaty between the human factions <paramref name="A"/> and <paramref name="B"/> (record ids) both ways
+/// (<see cref="Meitou.Data.Gameplay.FactionRelations.SetTreaty"/>; <b>Engine</b>).
+/// </summary>
+public sealed record TreatyCommand(string A, string B, Meitou.Data.Gameplay.FactionTreaty Treaty) : SimCommand;
 
 /// <summary>
 /// Tells the world where the player is looking (the camera focus), which zones to keep active and whose town residents to load

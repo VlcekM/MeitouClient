@@ -1,4 +1,5 @@
 using System.Numerics;
+using Meitou.Data;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Simulation;
@@ -40,17 +41,23 @@ internal sealed class LuaWorldScanner
     readonly FactionRelations? _relations;
 
     /// <summary>
+    /// The records the race ids are read from; null in headless tests.
+    /// </summary>
+    readonly GameDatabase? _database;
+
+    /// <summary>
     /// The last published snapshot's interface Hostile (<see cref="CharacterSnapshot.HostileToPlayer"/>) by slot, with the generation it was for;
     /// refilled by each scan.
     /// </summary>
     readonly Dictionary<int, (int Generation, bool Hostile)> _hostile = [];
 
     /// <summary>
-    /// Creates a scanner reading ally and enemy status from <paramref name="relations"/>.
+    /// Creates a scanner reading ally and enemy status from <paramref name="relations"/> and race names from <paramref name="database"/>.
     /// </summary>
-    public LuaWorldScanner(FactionRelations? relations)
+    public LuaWorldScanner(FactionRelations? relations, GameDatabase? database = null)
     {
         _relations = relations;
+        _database = database;
     }
 
     /// <summary>
@@ -154,7 +161,17 @@ internal sealed class LuaWorldScanner
             TemplateId: cold.RecordId ?? "",
             IsAnimal: cold.Animal is not null,
             Age: float.IsFinite(cold.Age) ? cold.Age : 1.0,
-            RaceId: cold.Race?.Name ?? "");
+            RaceId: RaceName(cold.Race));
+    }
+
+    /// <summary>
+    /// The race's name as the data files give it (<see cref="GameRecord.BaseName"/>), the same in every language; "" without a race.
+    /// </summary>
+    string RaceName(RaceData? race)
+    {
+        if (race is null) return "";
+
+        return _database?.Find(race.StringId)?.BaseName ?? race.Name;
     }
 
     /// <summary>

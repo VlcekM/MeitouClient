@@ -3,12 +3,14 @@ using Meitou.Content;
 using Meitou.Data.Ogre;
 using Meitou.Game.DevTools;
 using Meitou.Game.DevTools.Benchmark;
+using Meitou.Game.Host.Steamworks;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Terrain;
 using Meitou.Game.Scenarios;
 using Meitou.Game.Settings;
 using Meitou.Game.Title;
 using Meitou.Modding;
+using Meitou.Steam;
 
 namespace Meitou.Game.Host;
 
@@ -36,10 +38,22 @@ static class Program
     }
 
     /// <summary>
+    /// The entry: the mod sync's child process, else <see cref="Run"/> and, once it ended, the relaunch it asked for (<see cref="Relaunch"/>).
+    /// </summary>
+    static int Main(string[] args)
+    {
+        // The mod sync's child (Meitou.Steam.WorkshopSubscribeProcess): only subscribes to Workshop items, no log, window or game files.
+        if (args is [WorkshopSubscribeProcess.Argument, _, _, ..]) return WorkshopSubscribeProcess.RunChild(args[1..]);
+
+        Relaunch.Remember(args);
+        return Relaunch.RunPending(Run(args));
+    }
+
+    /// <summary>
     /// Runs the game from the command line: the launcher's settings schema and hardware probe first, then the options, the install, the data check
     /// and the other one-shot modes, then the window and the game loop; returns the process's exit code (2 for bad options, 1 without an install).
     /// </summary>
-    static int Main(string[] args)
+    static int Run(string[] args)
     {
         GameConsole.AttachToParent();
         // The launcher's settings description (package-release.ps1): no log, window or game files.
@@ -69,6 +83,7 @@ static class Program
             Console.WriteLine(GameOptions.Usage);
             return 2;
         }
+        if (game.Utf8Names) GameNameEncoding.UseUtf8();
         if (CheckScreenshotOptions(game, world) is { } screenshotExit) return screenshotExit;
         if (CheckNoGpuOptions(game, world) is { } noGpuExit) return noGpuExit;
         if (StartBenchmark(game, world) is { } benchmarkExit) return benchmarkExit;
@@ -79,10 +94,12 @@ static class Program
         if (UseModsCfg(game) is { } modsExit) return modsExit;
         if (game.WikiExport is { } wikiDir) return WikiExport.Run(wikiDir, install, game.WikiFactsOnly);
         if (game.DataCheck) return CheckData(install);
+        if (game.Bots > 0) return BotMode.Run(install, game);
 
         // Steamworks must start before Vulkan creates its device so Steam can hook the renderer for Shift+Tab. Not for pictures or a
         // listing: those must not count as Kenshi play time or get the overlay.
-        using var steam = world.Screenshot is null && !game.ListStarts && !world.Headless ? SteamSession.TryStart(install) : null;
+        using var steam = StartSteam(install, game, world);
+        if (CheckSteamTransport(game) is { } steamExit) return steamExit;
         // A native splash at once, until the game window draws (docs/engine.md "Loading"); not for pictures, a listing or a hidden window.
         bool showSplash = world.Screenshot is null && !game.ListStarts && !world.HiddenWindow && !world.Headless;
         using var splash = showSplash ? SplashWindow.Show(install.DataDirectory) : null;
@@ -93,6 +110,44 @@ static class Program
         Rendering.Ui.UiFontFallbacks.UseInstall(install.Root);   // Meitou mode draws Chinese, Japanese and Korean mod text (docs/formats/mygui.md)
         RestoreTextureQuality(args, game, world, config);
         return RunGame(install, game, rest, world, config, splash);
+    }
+
+    /// <summary>
+    /// Steamworks for the run (docs/replication.md "## Steam"): Kenshi's own library for a game that draws a window, and the connection to the Steam
+    /// client for a multiplayer run (a hub, a replica, the Steam transport, a lobby join; in any window mode). Not for pictures or a listing. Null when
+    /// none starts.
+    /// </summary>
+    static SteamSession? StartSteam(GameInstall install, GameOptions game, WorldOptions world)
+    {
+        if (world.Screenshot is not null || game.ListStarts) return null;
+
+        bool library = !world.Headless;
+        bool online = !game.NoSteamOnline && game.WantsSteamNetwork;
+        return library || online ? SteamSession.TryStart(install, library, online) : null;
+    }
+
+    /// <summary>
+    /// What a Steam transport or a lobby join needs from Steam (docs/replication.md "## Steam"): a lobby is turned into its host's address, and the Steam
+    /// transport needs the connection to the Steam client. The exit code (3) when it is not there or the lobby cannot be joined, else null.
+    /// </summary>
+    static int? CheckSteamTransport(GameOptions game)
+    {
+        string? problem = null;
+        if (game.Join is { IsLobby: true } lobby)
+        {
+            game.Connect = SteamLobbyJoin.Resolve(lobby.LobbyId, out problem);
+            game.Transport = SteamTransports.Name;
+            if (game.Connect is null)
+            {
+                Console.Error.WriteLine($"cannot join the lobby {lobby.LobbyId}: {problem}");
+                return 3;
+            }
+        }
+
+        if (!SteamTransports.Wanted(game) || SteamSession.Current?.Online is not null) return null;
+
+        Console.Error.WriteLine($"--transport steam needs the Steam client: {SteamSession.Current?.OnlineProblem ?? "Steam did not start (see Steamworks lines above)"}");
+        return 3;
     }
 
     /// <summary>
@@ -135,10 +190,16 @@ static class Program
     }
 
     /// <summary>
-    /// The options that need a picture, refused with <c>--no-gpu</c>: an exit code when one is given with it.
+    /// The options that need a picture, refused with <c>--no-gpu</c>, and <c>--listen</c>, which needs it: an exit code when one is wrong.
     /// </summary>
     static int? CheckNoGpuOptions(GameOptions game, WorldOptions world)
     {
+        if (game.Listen is not null && !world.NoGpu)
+        {
+            Console.Error.WriteLine("--listen runs in the headless loop: add --no-gpu.");
+            return 2;
+        }
+
         if (!world.NoGpu) return null;
 
         string? needsPicture = world.Screenshot is not null ? "--screenshot" : game.Benchmark is not null ? "--benchmark" : null;
@@ -155,7 +216,7 @@ static class Program
     {
         // Booting to the Meitou title: the world is loaded round the title's view, which it shows first (docs/engine.md).
         bool toTitle = game.TitlePreview || world.Screenshot is null && !game.NewGame && game.Load is null && !game.Continue && game.Sandbox == 0
-            && !game.Duel && game.Battle is null && !game.NoPopulation;
+            && !game.Duel && game.Battle is null && !game.NoPopulation && (game.Connect is null || game.Bots > 0);
         game.BootsToTitle = toTitle && world.Screenshot is null;
         if (world.X is null && world.Zone is null && world.Town is null && toTitle) (world.X, world.Z) = TitleComposition.Focus;
         if (world.X is null && world.Zone is null && world.Town is null) world.Town = "The Hub";
@@ -304,20 +365,36 @@ static class Program
         if ((game.ListStarts || game.NewGame) && PrepareNewGame(install, dataPhase, game, rest, world, out db, out start) is { } startExit)
             return startExit;
         if (LoadStartSave(game, world, out var save) is { } loadExit) return loadExit;
+        Replica.ReplicaConnection? replica = null;
+        if (game.Connect is not null && Replica.ReplicaStart.Connect(install, game, dataPhase, world, out db, out replica) is { } connectExit)
+            return Multiplayer.GameRelaunch.ReturnToTitle(connectExit, Replica.ReplicaStart.Failure);
 
         // Interactive: the host reads the world behind its loading screen (docs/engine.md "Loading"); a picture reads it first.
         if (world.Screenshot is null)
         {
             var sceneHost = new GameHost(install, null!, new AssetLocator(install), world, game, config, start)
             {
-                StartSave = save, Splash = splash, DataPhase = dataPhase,
+                StartSave = save, Splash = splash, DataPhase = dataPhase, Replica = replica,
                 LoadScene = () => WorldFrame.Load(install, world, db, dataPhase.LoadData),
             };
-            return sceneHost.Run();
+            return RunGame(sceneHost);
         }
         using var scene = WorldFrame.Load(install, world, db, dataPhase.LoadData);
         if (scene is null) return 1;
-        return new GameHost(install, scene, new AssetLocator(install), world, game, config, start) { StartSave = save, DataPhase = dataPhase }.Run();
+        return RunGame(new GameHost(install, scene, new AssetLocator(install), world, game, config, start)
+        {
+            StartSave = save, DataPhase = dataPhase, Replica = replica,
+        });
+    }
+
+    /// <summary>
+    /// Runs the game; its exit code, or, when a replica's server connection ended it, the title with the reason (<see cref="GameHost.ReplicaEndReason"/>,
+    /// exit code 3 where the title is not started).
+    /// </summary>
+    static int RunGame(GameHost host)
+    {
+        int exitCode = host.Run();
+        return host.ReplicaEndReason is { } reason ? Multiplayer.GameRelaunch.ReturnToTitleAfterPlay(3, reason) : exitCode;
     }
 
     /// <summary>

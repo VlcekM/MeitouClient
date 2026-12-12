@@ -105,9 +105,19 @@ sealed class StealthView(PlayerInterface player)
     const string NameTagFont = "Kenshi_StandardFont_Large";
 
     /// <summary>
-    /// The measured width of each name tag caption, by caption, screen height and minimum text pixels, so a tag is not measured every frame.
+    /// The font of the line under a name tag that names the other players who select the character (<b>engine</b>, multiplayer).
     /// </summary>
-    readonly Dictionary<(string Caption, int Height, float Minimum), float> _nameWidths = [];
+    const string SelectorsFont = "Kenshi_StandardFont_Medium";
+
+    /// <summary>
+    /// The colour of that line: a pale blue, apart from the name's white and grey.
+    /// </summary>
+    const string SelectorsColour = "0.6 0.8 1";
+
+    /// <summary>
+    /// The measured width of each name tag text, by font, text, screen height and minimum text pixels, so a tag is not measured every frame.
+    /// </summary>
+    readonly Dictionary<(string Font, string Text, int Height, float Minimum), float> _textWidths = [];
 
     /// <summary>
     /// The frames of the <c>LightLevel</c> icon in <c>Kenshi_CharacterNameTags</c> (Verified, kenshi_images.xml).
@@ -126,14 +136,16 @@ sealed class StealthView(PlayerInterface player)
     public Func<CharacterId, Vector3?>? DrawnHead { get; set; }
 
     /// <summary>
-    /// The name tag over each of the player's characters within the original's range: the <c>Kenshi_CharacterNamePanel</c> layout (<b>Verified</b>),
+    /// The name tag over each of the viewer's characters (<see cref="PlayerInterface.IsViewers"/>: in multiplayer not another clan's) within the
+    /// original's range: the <c>Kenshi_CharacterNamePanel</c> layout (<b>Verified</b>),
     /// 0.1057 x 0.0296 of the screen, the name centred in <c>Kenshi_StandardFont_Large</c> with a shadow in the middle 0.655, and while the character
     /// sneaks the <c>Stealth</c> icon on the left in the state's tag colour. The name is white and in square brackets when the character is selected,
     /// grey and bare otherwise (<c>NameTagSelected</c> / <c>NameTagUnselected</c>, the brackets from a screenshot of the original; <b>Observed</b>);
     /// while it sneaks, also the <c>LightLevel</c> icon on the right from its light level. The panel stands on the head like a speech bubble does
     /// (<see cref="TagAnchor"/>). A name too long for the layout's box widens the panel (<see cref="PanelWidth"/>). A dead character has
     /// none, as in the original (<b>Observed</b>, docs/game/perception.md). One left undrawn above the viewed floor or in a closed building
-    /// keeps its tag (<b>Verified</b>, decompile; docs/game/perception.md).
+    /// keeps its tag (<b>Verified</b>, decompile; docs/game/perception.md). In multiplayer the names of the other players who select the character
+    /// stand under the tag, which is lifted by that line (<see cref="AddSelectors"/>, <b>engine</b>).
     /// </summary>
     internal void AddNameTags(List<UiControl> controls)
     {
@@ -142,7 +154,7 @@ sealed class StealthView(PlayerInterface player)
         int n = 0;
         foreach (var c in player.Session.CurrentSnapshot.Characters)
         {
-            if (!c.IsPlayer || c.Name.Length == 0 || player.CharacterEditor.EditorOpen) continue;
+            if (!player.IsViewers(c) || c.Name.Length == 0 || player.CharacterEditor.EditorOpen) continue;
             if (c.Body is { Dead: true }) continue;
 
             // FUN_1406e8100: a carried character's position is its carrier's feet (FUN_1405ce680) and its tag is lifted by one text-box height
@@ -156,9 +168,15 @@ sealed class StealthView(PlayerInterface player)
             string name = player.ShownName(c, ShownPlace.Label), caption = c.Selected ? $"[{name}]" : name;
             float width = player.ShowNames ? PanelWidth(caption, layoutWidth, icons) : layoutWidth;
             float x = head.X - width / 2;
-            float y = head.Y - 4 * scale - height - (carried ? height : 0);
+
+            // The lines stack up from the anchor: a carried character's carrier's selectors line and tag, then the character's selectors line,
+            // then its tag.
+            string? selectors = player.ShowNames ? SelectorsOf(c) : null;
+            int below = (selectors is null ? 0 : 1) + (carried ? 1 + (player.ShowNames && SelectorsOf(anchor) is not null ? 1 : 0) : 0);
+            float y = head.Y - 4 * scale - height - below * height;
             if (player.ShowNames)
                 AddNameText(controls, c, caption, n, new UiRect(x + layoutWidth * StealthIconShare, y, width - icons, height));
+            if (selectors is not null) AddSelectors(controls, selectors, n, head.X, y + height, height);
 
             // Without the name the panel is the two icons side by side (FUN_1406e2fd0 sizes it to them), centred over the head.
             float stealthX = player.ShowNames ? x : head.X - icons / 2;
@@ -182,13 +200,62 @@ sealed class StealthView(PlayerInterface player)
     /// </summary>
     float PanelWidth(string caption, float layoutWidth, float icons)
     {
-        if (!player.CanMeasureUiText) return layoutWidth;
-
-        var key = (caption, player.Height, player.StandardPixels);
-        if (!_nameWidths.TryGetValue(key, out float text))
-            _nameWidths[key] = text = player.MeasureUiText(NameTagFont, caption, 0, player.StandardPixels)!.Value.Width;
+        if (TextWidth(NameTagFont, caption) is not { } text) return layoutWidth;
 
         return MathF.Max(layoutWidth, MathF.Ceiling(text) + 1 + icons);
+    }
+
+    /// <summary>
+    /// The width <paramref name="text"/> takes in <paramref name="font"/> (kept, <see cref="_textWidths"/>); null where text cannot be measured.
+    /// </summary>
+    float? TextWidth(string font, string text)
+    {
+        if (!player.CanMeasureUiText) return null;
+
+        var key = (font, text, player.Height, player.StandardPixels);
+        if (!_textWidths.TryGetValue(key, out float width))
+            _textWidths[key] = width = player.MeasureUiText(font, text, 0, player.StandardPixels)!.Value.Width;
+
+        return width;
+    }
+
+    /// <summary>
+    /// The names of the other players who select <paramref name="c"/> (<see cref="WorldSnapshot.SeatSelections"/>, the viewer's own seat left
+    /// out: the brackets show its selection), joined by commas; null when none does.
+    /// </summary>
+    string? SelectorsOf(CharacterSnapshot c)
+    {
+        var seats = player.Session.CurrentSnapshot.SeatSelections;
+        if (seats.Count == 0) return null;
+
+        List<string>? names = null;
+        foreach (var seat in seats)
+        {
+            if (seat.Seat == player.Viewer.SeatId || !seat.Selected.Contains(c.Id)) continue;
+
+            names ??= [];
+            names.Add(seat.Name);
+        }
+
+        return names is null ? null : string.Join(", ", names);
+    }
+
+    /// <summary>
+    /// The line naming the other players who select a character (<paramref name="names"/>), centred on <paramref name="centreX"/> under its tag, as
+    /// wide as the names need (<b>engine</b>, multiplayer).
+    /// </summary>
+    void AddSelectors(List<UiControl> controls, string names, int n, float centreX, float top, float height)
+    {
+        float width = MathF.Ceiling(TextWidth(SelectorsFont, names) ?? player.Width * NameTagWidth) + 1;
+        var style = new Dictionary<string, string>
+        {
+            ["FontName"] = SelectorsFont,
+            ["TextAlign"] = "Center",
+            ["TextShadow"] = "true",
+            ["TextColour"] = SelectorsColour,
+        };
+        var box = new UiRect(centreX - width / 2, top, width, height);
+        controls.Add(new($"nametag-selectors-{n}", "TextBox", box, names, "", "", true, style, Vector4.Zero, Pickable: false));
     }
 
     /// <summary>
@@ -278,7 +345,7 @@ sealed class StealthView(PlayerInterface player)
         {
             var c = all[i];
             if (c.Bar is not { } bar || c.CarriedBy != CharacterId.None) continue;
-            if (!c.IsPlayer && !IsDrawn(c.Id)) continue;
+            if (!player.IsViewers(c) && !IsDrawn(c.Id)) continue;
 
             var feet = player.Where(c);
             if (Vector3.DistanceSquared(player.Eye, feet) >= NameTagRangeSquared) continue;

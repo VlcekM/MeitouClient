@@ -5,6 +5,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Dialogue;
@@ -152,7 +153,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     public static long PurchasePrice(World world, CharacterCold c, int priceOverride)
     {
         long price = priceOverride > 0 ? priceOverride : SlaveValue(c);
-        return world.Player.Faction >= 0 && c.Faction == world.Player.Faction ? price * 2 : price;
+        return world.Players.Of(c.Faction) is not null ? price * 2 : price;
     }
 
     /// <summary>
@@ -306,7 +307,7 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     /// player's when buying.
     /// </summary>
     long BuyerMoney(World world, CharacterTrade t) =>
-        t.Kind != CharacterTradeKind.SlaveSelling ? world.Player.Money
+        t.Kind != CharacterTradeKind.SlaveSelling ? CustomerFaction(world, t).Money
         : world.Characters.TryResolveNext(t.Slaver, out int s) && world.Squads.Find(world.Characters.Cold(s)!.SquadId) is { } squad ? squad.Money : 0;
 
     /// <summary>
@@ -364,9 +365,16 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             if (t.Kind == CharacterTradeKind.SlaveBuying) BuyFree(world, slot, c, sc, t.Player);
             else Sell(world, c, sc, t.Player);
         }
-        if (t.Kind == CharacterTradeKind.SlaveSelling) world.Player.Money += total;   // the slaver's purse is not touched
-        else if (world.Player.Money >= total) world.Player.Money -= total;
+        var customer = CustomerFaction(world, t);
+        if (t.Kind == CharacterTradeKind.SlaveSelling) customer.Money += total;   // the slaver's purse is not touched
+        else if (customer.Money >= total) customer.Money -= total;
     }
+
+    /// <summary>
+    /// The human faction of the window's customer, whose money the window shows and trades with (the first's when the customer is gone).
+    /// </summary>
+    static PlayerFaction CustomerFaction(World world, CharacterTrade t) =>
+        world.Players.OfOrFirst(world.Characters.TryResolveNext(t.Player, out int p) ? world.Characters.Cold(p) : null);
 
     /// <summary>
     /// One slave bought free (<c>FUN_1406add20</c>): no longer owned (a member of type slave becomes a plain member,
@@ -410,11 +418,12 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     void BuyAnimals(World world, CharacterTrade t, int seller, List<(int Slot, CharacterCold Cold, long Price)> chosen, long total)
     {
         var table = world.Characters;
-        int free = data.Bodies.MaxFactionSize - Factions.SquadManagement.CappedHeads(world);
+        var customerFaction = CustomerFaction(world, t);
+        int free = SquadManagement.HeadCap(world, customerFaction, data.Bodies.MaxFactionSize) - SquadManagement.CappedHeads(world, customerFaction);
         if (chosen.Count > free)
         {
             _characterTrade = t;   // the original returns before closing
-            world.Post(free <= 0 ? Loc.Tr("You cannot hire any more characters")
+            world.Post(CustomerFaction(world, t), free <= 0 ? Loc.Tr("You cannot hire any more characters")
                 : free == 1 ? Loc.Tr("You can only hire {1} more character", free) : Loc.Tr("You can only hire {1} more characters", free));
             return;
         }
@@ -431,7 +440,8 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
             foreach (var item in packed) GiveBack(world, sellerSquad, item);
             bought.Add(table.IdOf(slot));
         }
-        if (world.Player.Money >= total) world.Player.Money -= total;
+        var customer = CustomerFaction(world, t);
+        if (customer.Money >= total) customer.Money -= total;
         system.OpenAnimalEditor(t.Slaver, bought);
     }
 
@@ -468,12 +478,13 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     void Chain(CharacterCold c) => (_chainAssembly ??= new CharacterAssembly(data)).Chain(c);
 
     /// <summary>
-    /// Changes <paramref name="faction"/>'s relation toward the player's faction by the amount (not for the player's own faction or an unknown one);
-    /// <paramref name="actor"/> is the player's character who traded.
+    /// Changes <paramref name="faction"/>'s relation toward the faction of the player's character <paramref name="actor"/> who traded by the amount
+    /// (not for that faction itself or an unknown one).
     /// </summary>
     void ChangeTowardPlayer(World world, int faction, int amount, CharacterId actor)
     {
-        if (world.Player.Faction < 0 || faction == world.Player.Faction || !data.Relations.Contains(faction)) return;
-        system.ChangeRelation(world, faction, world.Player.Faction, amount, new(RelationCauseType.Trade, actor));
+        var player = world.Players.OfOrFirst(DialogueSystem.Cold(world, actor));
+        if (!player.Exists || faction == player.Index || !data.Relations.Knows(faction)) return;
+        system.ChangeRelation(world, faction, player.Index, amount, new(RelationCauseType.Trade, actor));
     }
 }

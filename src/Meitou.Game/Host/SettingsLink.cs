@@ -38,7 +38,10 @@ static class SettingsLink
         menu.ArmOutKickChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.ArmOutKickFix = on);
         menu.TurretAssaultChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.TurretAssault = on);
         menu.IndoorShotsChanged = on => EachSystem<Simulation.Combat.CombatSystem>(host, combat => combat.IndoorTargetsNeedSight = on);
-        menu.WorldSwitchChanged = (s, on) => s.Set(host.Session.World, on);
+        menu.WorldSwitchChanged = (s, on) =>
+        {
+            if (host.LocalWorld is { } world) s.Set(world, on);
+        };
         menu.TimeSpeedsChanged = () => host.Session.Simulation.SetFastSpeeds(host.Config.FastSpeed, host.Config.FastestSpeed);
         menu.AnimalsPickUpChanged = on => EachSystem<Simulation.Player.PlayerSystem>(host, players => players.AnimalsPickUp = on);
         menu.OffscreenChanged = () => ApplyOffscreenSettings(host);
@@ -50,7 +53,7 @@ static class SettingsLink
     /// </summary>
     static void EachSystem<T>(GameHost host, Action<T> act)
     {
-        foreach (var system in host.Session.World.Systems.OfType<T>()) act(system);
+        foreach (var system in host.LocalWorld?.Systems.OfType<T>() ?? []) act(system);
     }
 
     /// <summary>
@@ -58,7 +61,7 @@ static class SettingsLink
     /// </summary>
     static void ApplyOffscreenSettings(GameHost host)
     {
-        foreach (var population in host.Session.World.Systems.OfType<Simulation.Population.PopulationSystem>())
+        foreach (var population in host.LocalWorld?.Systems.OfType<Simulation.Population.PopulationSystem>() ?? [])
         {
             (population.KeepRoamers, population.OffscreenFights, population.OffscreenHealing) =
                 (host.Config.KeepRoamers, host.Config.OffscreenFights, host.Config.OffscreenHealing);
@@ -68,7 +71,7 @@ static class SettingsLink
             population.KeepDowned = host.Config.KeepDowned;
         }
 
-        foreach (var production in host.Session.World.Systems.OfType<Simulation.Production.ProductionSystem>())
+        foreach (var production in host.LocalWorld?.Systems.OfType<Simulation.Production.ProductionSystem>() ?? [])
             production.UnloadedProduction = host.Config.UnloadedProduction;
     }
 

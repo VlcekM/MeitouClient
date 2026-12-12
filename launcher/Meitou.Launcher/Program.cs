@@ -1,4 +1,5 @@
 using Avalonia;
+using Meitou.Steam;
 
 namespace Meitou.Launcher;
 
@@ -9,8 +10,8 @@ static class Program
 {
     /// <summary>
     /// Runs Velopack's hooks, loads the native libraries and starts the Avalonia app; with <see cref="WorkshopSyncChild.Argument"/> it only
-    /// does a Workshop sync, with <see cref="WorkshopSubscribeChild.Argument"/> it only subscribes to Workshop items and with
-    /// <see cref="WorkshopSubscribeChild.UnsubscribeArgument"/> it only unsubscribes from them, all without a window.
+    /// does a Workshop sync, with <see cref="WorkshopSubscribeProcess.Argument"/> it only subscribes to Workshop items and with
+    /// <see cref="WorkshopSubscribeProcess.UnsubscribeArgument"/> it only unsubscribes from them, all without a window.
     /// </summary>
     [STAThread]
     public static void Main(string[] args)
@@ -21,15 +22,15 @@ static class Program
             return;
         }
 
-        if (args is [WorkshopSubscribeChild.Argument, _, _, ..])
+        if (args is [WorkshopSubscribeProcess.Argument, _, _, ..])
         {
-            WorkshopSubscribeChild.Run(args[1..], unsubscribe: false);
+            WorkshopSubscribeProcess.RunChild(args[1..]);
             return;
         }
 
-        if (args is [WorkshopSubscribeChild.UnsubscribeArgument, _, _, ..])
+        if (args is [WorkshopSubscribeProcess.UnsubscribeArgument, _, _, ..])
         {
-            WorkshopSubscribeChild.Run(args[1..], unsubscribe: true);
+            WorkshopSubscribeProcess.RunChild(args[1..], unsubscribe: true);
             return;
         }
 

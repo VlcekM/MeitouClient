@@ -71,6 +71,12 @@ internal static class MeitouPanelHelpers
     }
 
     /// <summary>
+    /// Whether <paramref name="c"/> is wholly outside its clip (a row scrolled out of its view): the arranger's clip is then empty, which means
+    /// nothing shows, not "unclipped".
+    /// </summary>
+    public static bool ClippedAway(UiControl c) => c.Clip is { } clip && (clip.Width <= 0f || clip.Height <= 0f);
+
+    /// <summary>
     /// Draws a weathered dark iron-umber recessed well (warmer and more legible than flat pitch black).
     /// </summary>
     public static void DrawWarmWell(KitCanvas canvas, UiRect r, float radius = 4f)
@@ -101,6 +107,23 @@ internal static class MeitouPanelHelpers
             return tokens.GreyedBright;
 
         return MyGuiColours.Parse(colour, tokens.Main);
+    }
+
+    /// <summary>
+    /// Draws a HUD line's text across <paramref name="width"/> from <paramref name="x"/>: the label on the left, fitted to what the value leaves,
+    /// and the value on the right, fitted to 65 % of the width.
+    /// </summary>
+    public static void DrawLabelValue(KitCanvas canvas, string label, string value, Vector4 labelCol, Vector4 valueCol, float x, float width, float ty,
+        float px, float s)
+    {
+        float valW = value.Length > 0 ? canvas.Renderer.MeasureText(value, px) : 0f;
+        float maxLblW = valW > 0f ? MathF.Max(10f, width - valW - 8f * s) : width;
+        if (label.Length > 0) canvas.Renderer.DrawText(canvas.Renderer.FitText(label, maxLblW, px), x, ty, px, labelCol);
+        if (value.Length == 0) return;
+
+        string fittedVal = canvas.Renderer.FitText(value, width * 0.65f, px);
+        float drawW = canvas.Renderer.MeasureText(fittedVal, px);
+        canvas.Renderer.DrawText(fittedVal, x + width - drawW, ty, px, valueCol);
     }
 
     /// <summary>
@@ -177,20 +200,7 @@ internal static class MeitouPanelHelpers
                 }
                 else
                 {
-                    float valW = cleanValue.Length > 0 ? canvas.Renderer.MeasureText(cleanValue, px) : 0f;
-                    float maxLblW = valW > 0f ? MathF.Max(10f, innerR.Width - valW - 8f * s) : innerR.Width;
-                    if (cleanLabel.Length > 0)
-                    {
-                        string fitted = canvas.Renderer.FitText(cleanLabel, maxLblW, px);
-                        canvas.Renderer.DrawText(fitted, innerR.X, ty, px, labelCol);
-                    }
-
-                    if (cleanValue.Length > 0)
-                    {
-                        string fittedVal = canvas.Renderer.FitText(cleanValue, innerR.Width * 0.65f, px);
-                        float drawW = canvas.Renderer.MeasureText(fittedVal, px);
-                        canvas.Renderer.DrawText(fittedVal, innerR.X + innerR.Width - drawW, ty, px, valueCol);
-                    }
+                    DrawLabelValue(canvas, cleanLabel, cleanValue, labelCol, valueCol, innerR.X, innerR.Width, ty, px, s);
                 }
 
                 var rowR = new UiRect(innerR.X, y, innerR.Width, step);

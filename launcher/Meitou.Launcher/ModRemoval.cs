@@ -1,11 +1,12 @@
 using System.Globalization;
 using Meitou.Content;
+using Meitou.Steam;
 
 namespace Meitou.Launcher;
 
 /// <summary>
 /// Removes mods from disk for the Mods page (docs/launcher.md "Removing mods"): a workshop mod is unsubscribed through Steam
-/// (<see cref="WorkshopSubscribeRunner"/>), which then deletes its folder, and a local mod's folder is deleted. Dropping the mods from the load
+/// (<see cref="WorkshopSubscribeProcess"/>), which then deletes its folder, and a local mod's folder is deleted. Dropping the mods from the load
 /// order is the page's.
 /// </summary>
 static class ModRemoval
@@ -70,7 +71,7 @@ static class ModRemoval
             if (CoveredMods.WorkshopId(mod) is { } id) items.Add((mod, id));
         if (items.Count == 0 || library is null) return [];
 
-        var result = await WorkshopSubscribeRunner.UnsubscribeAsync(library, [.. items.Select(entry => entry.Id)]);
+        var result = await WorkshopSubscribeProcess.UnsubscribeAsync(library, [.. items.Select(entry => entry.Id)]);
         List<ModInfo> unsubscribed = [];
         foreach (var (mod, id) in items)
         {

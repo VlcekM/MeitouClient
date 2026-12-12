@@ -81,8 +81,8 @@ sealed class CameraSync(GameHost host)
     {
         if (host.Battle.IsBattle || host.Duel.IsDuel) return;
         var (fieldOfView, aspect) = host.Camera.CullCone(ViewAspect);
-        host.Session.World.Commands.Enqueue(new CameraViewCommand(host.Camera.Eye, host.Camera.Forward, fieldOfView, aspect,
-            NpcRange) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new CameraViewCommand(host.Camera.Eye, host.Camera.Forward, fieldOfView, aspect,
+            NpcRange) { Tick = host.Session.CommandTick, FarClip = host.Camera.ViewDistance });
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ sealed class CameraSync(GameHost host)
             return;
         var target = at ?? current.Target;   // the cinema's camera while it holds the view
         if (_sentFocus && Vector3.DistanceSquared(target, _lastFocus) < 50 * 50) return;
-        host.Session.World.Commands.Enqueue(new FocusCommand(target) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new FocusCommand(target) { Tick = host.Session.CommandTick });
         _lastFocus = target;
         _sentFocus = true;
     }
@@ -109,10 +109,11 @@ sealed class CameraSync(GameHost host)
 
     /// <summary>
     /// Switches the loading pause for the frame (<see cref="WorldSession.LoadingPause"/>): on with its setting, except on the title and in the play
-    /// benchmark, which have no original counterpart to hold.
+    /// benchmark, which have no original counterpart to hold, and on a <c>--server</c>, whose world one camera's load must not hold.
     /// </summary>
     internal void UpdateLoadingPause() =>
-        host.Session.LoadingPause = host.Config.LoadingPause && !host.TitleScreen.TitleVisible && host.GameOptions.PlayBench is null;
+        host.Session.LoadingPause = host.Config.LoadingPause && !host.TitleScreen.TitleVisible && host.GameOptions.PlayBench is null
+            && !host.GameOptions.Server;
 
     /// <summary>
     /// Switches the camera leash for the frame: on with its setting, except while <paramref name="held"/> (a flight or the cinematic camera has

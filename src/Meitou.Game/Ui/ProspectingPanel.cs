@@ -9,16 +9,16 @@ namespace Meitou.Game.Ui;
 
 /// <summary>
 /// The Prospect button and the Prospecting Results window (docs/game/ui-screens.md "Prospecting"): the button gives the selected character nearest
-/// the camera the prospecting task, the window shows what <see cref="World.Prospected"/> found, with its map.
+/// the camera the prospecting task, the window shows what <see cref="Simulation.WorldSnapshot.Prospected"/> found, with its map.
 /// </summary>
 sealed class ProspectingPanel(PlayerInterface player)
 {
     #region State
 
     /// <summary>
-    /// The world the last report belongs to (a new one only takes the baseline).
+    /// The epoch of the world the last report belongs to (a new one only takes the baseline).
     /// </summary>
-    object? _prospectWorld;
+    long _prospectWorld;
 
     /// <summary>
     /// The serial of the last report seen.
@@ -103,7 +103,7 @@ sealed class ProspectingPanel(PlayerInterface player)
 
         if (nearest is null || nearest.Task == CharacterTask.Prospect) return;
 
-        player.Say(new ProspectOrder(nearest.Id) { Tick = player.Session.World.Tick });
+        player.Say(new ProspectOrder(nearest.Id) { Tick = player.Session.CommandTick });
         player.InterfaceSounds.Sound("Prospect_Click");
     }
 
@@ -113,17 +113,17 @@ sealed class ProspectingPanel(PlayerInterface player)
     /// </summary>
     internal void PollProspect()
     {
-        var world = player.Session.World;
-        if (!ReferenceEquals(_prospectWorld, world))
+        var snapshot = player.Session.CurrentSnapshot;
+        if (_prospectWorld != player.Session.Epoch)
         {
-            _prospectWorld = world;
-            _prospectSerial = world.Prospected?.Serial ?? 0;
+            _prospectWorld = player.Session.Epoch;
+            _prospectSerial = snapshot.Prospected?.Serial ?? 0;
             _prospectReport = null;
             _prospectMapDrawn = -1;
             player.FaithfulScreens.Close("prospect");
         }
 
-        if (world.Prospected is not { } report || report.Serial == _prospectSerial) return;
+        if (snapshot.Prospected is not { } report || report.Serial == _prospectSerial) return;
 
         _prospectSerial = report.Serial;
         _prospectReport = report;

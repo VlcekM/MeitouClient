@@ -377,9 +377,9 @@ sealed class BuildMode(PlayerInterface player)
             FollowChoiceInLists(category: true);
             player.ContextMenuWindow.CloseContextMenu();
             // a player pause: the speed buttons and the pause key resume it
-            if (player.Session.Simulation.Speed != 0)
+            if (player.Session.PausesForWindows && player.Session.Simulation.Speed != 0)
             {
-                player.Session.Simulation.Pause();
+                player.Session.RequestPause();
                 _buildPausedGame = true;
             }
         }
@@ -393,11 +393,11 @@ sealed class BuildMode(PlayerInterface player)
             ShowGhosts();
             // Confirm, Esc and the window's close all clear the request (FUN_1404d1870 -> FUN_140787d40(0)); a game that was paused before stays
             // paused.
-            if (_buildPausedGame && player.Session.Simulation.Speed == 0) player.Session.Simulation.TogglePause();
+            if (_buildPausedGame && player.Session.Simulation.Speed == 0) player.Session.RequestTogglePause();
             _buildPausedGame = false;
 
             // ... and recalculate the level of the player's town nearest the camera's focus (FUN_1404d1870).
-            player.Say(new BuildModeClosed { Tick = player.Session.World.Tick });
+            player.Say(new BuildModeClosed { Tick = player.Session.CommandTick });
         }
     }
 
@@ -1218,7 +1218,7 @@ sealed class BuildMode(PlayerInterface player)
         _nodeTargets.Clear();
         _snapHostSeen.Clear();
         bool levelBuild = player.LevelEditorPanel.LevelBuild;
-        int playerFaction = player.Session.World.Player.Faction;
+        int playerFaction = player.Viewer.Faction;
         var sites = player.Session.CurrentSnapshot.Buildings;
         float maxDistSq = radius * radius;
         foreach (var s in sites)
@@ -1953,11 +1953,11 @@ sealed class BuildMode(PlayerInterface player)
                 player.Say(undo
                     ? new MoveBuilding(site.SiteId, site.BeforePos, site.BeforeRot, site.BeforeFloor, site.BeforeParent, site.BeforeOutside)
                     {
-                        Tick = player.Session.World.Tick,
+                        Tick = player.Session.CommandTick,
                     }
                     : new MoveBuilding(site.SiteId, site.AfterPos, site.AfterRot, site.AfterFloor, site.AfterParent, site.AfterOutside)
                     {
-                        Tick = player.Session.World.Tick,
+                        Tick = player.Session.CommandTick,
                     });
                 break;
         }
@@ -1979,7 +1979,7 @@ sealed class BuildMode(PlayerInterface player)
         player.InterfaceSounds.Sound("Building_Confirm");
         var planned = BuildQueue.Select(q =>
             new PlannedBuilding(q.Building.Id, q.Position, q.Rotation, q.Floor, q.Parent, GhostBoundsSize(q.Building), q.Outside));
-        player.Say(new PlaceBuildings([.. planned]) { Tick = player.Session.World.Tick });
+        player.Say(new PlaceBuildings([.. planned]) { Tick = player.Session.CommandTick });
         BuildQueue.Clear();
         _undoStack.Clear();
         _redoStack.Clear();
@@ -2479,16 +2479,16 @@ sealed class BuildMode(PlayerInterface player)
         if (selection.Count == 0) return verbs;
         // Build is offered on any standing unfinished building, whoever owns it (FUN_1407a6bc0, ui-input.md); Repair and the other verbs are
         // the owner's.
-        bool own = site.Owner == player.Session.World.Player.Faction;
+        bool own = site.Owner == player.Viewer.Faction;
         if (own && (site.Destroyed || site.Complete && site.NeedsWork)) verbs.Add(("Repair", () => OrderConstruction(site, selection)));
         else if (!site.Complete && !site.Destroyed) verbs.Add(("Build", () => OrderConstruction(site, selection)));
         player.Production.AddMachineVerb(verbs, site, selection);
         if (site.Complete && player.Production.Machine(site.Id) is { } machine) AddMachineVerbs(verbs, site, selection, machine, own);
 
         if (own && site.LevelPlacement is null)
-            verbs.Add(("Dismantle", () => player.Say(new DismantleOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Dismantle", () => player.Say(new DismantleOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
         if (site.LevelPlacement is null && !site.Complete && site.Progress <= 0 && site.Materials.All(m => m.Delivered <= 0))
-            verbs.Add(("Cancel Construction", () => player.Say(new CancelSite(site.Id) { Tick = player.Session.World.Tick })));
+            verbs.Add(("Cancel Construction", () => player.Say(new CancelSite(site.Id) { Tick = player.Session.CommandTick })));
         AddDoorVerbs(verbs, site);
         var target = new UiMenuTarget(UiMenuTargetKind.Building, SiteName(site), site.Position) { Id = site.Id, Record = site.Record };
         verbs.AddRange(player.ModTargetVerbs(target));
@@ -2507,8 +2507,8 @@ sealed class BuildMode(PlayerInterface player)
             // Order 124: one haul trip, with Shift the Hauling to job (FUN_1407fa650).
             verbs.Add(("Auto-Haul", () => player.Say(player.SlowModifier
                 ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
-                    { Tick = player.Session.World.Tick }
-                : new Simulation.Production.OperateOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
+                    { Tick = player.Session.CommandTick }
+                : new Simulation.Production.OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
 
         // With Shift the dispatch turns Inventory (26) on a storage into Hauling to (124) and Man Turret (146) into Turret guard (234)
         // (FUN_1407fa650, docs/game/ui-input.md "Click").
@@ -2519,7 +2519,7 @@ sealed class BuildMode(PlayerInterface player)
                 // With Shift on a function 13 storage the dispatch gives no order (FUN_1407fa650 rebuilds the menu).
                 if (player.SlowModifier && machine.IsStorageBuilding)
                     player.Say(new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.OperateStorage, site.Id)
-                        { Tick = player.Session.World.Tick });
+                        { Tick = player.Session.CommandTick });
                 else if (!player.SlowModifier)
                     OpenStorage(site);
             }));
@@ -2534,13 +2534,13 @@ sealed class BuildMode(PlayerInterface player)
         if (own && machine.Function == TownBuildings.CorpseDisposalFunction)
             verbs.Add(("Corpse Disposal", () => player.Say(player.SlowModifier
                 ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.FeedCorpseIntoMachine, site.Id)
-                    { Tick = player.Session.World.Tick }
-                : new Simulation.Production.DisposeCorpseOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
+                    { Tick = player.Session.CommandTick }
+                : new Simulation.Production.DisposeCorpseOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
         if (machine.Function == ObjectRanges.TurretFunction)
             verbs.Add(("Man Turret", () => player.Say(player.SlowModifier
                 ? (SimCommand)new Simulation.Production.AddJob(selection, Data.Gameplay.Ai.TaskType.UseTurret, site.Id)
-                    { Tick = player.Session.World.Tick }
-                : new Simulation.Production.UseTurretOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
+                    { Tick = player.Session.CommandTick }
+                : new Simulation.Production.UseTurretOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
     }
 
     /// <summary>
@@ -2563,7 +2563,7 @@ sealed class BuildMode(PlayerInterface player)
         var rows = new List<(string, Action)>();
         if (!site.Complete) return rows;
 
-        int faction = player.Session.World.Player.Faction;
+        int faction = player.Viewer.Faction;
         var selected = player.Selected();
         var selection = player.SelectedIds();
         foreach (var offer in JobOffers())
@@ -2580,17 +2580,14 @@ sealed class BuildMode(PlayerInterface player)
     /// Sends the command that gives the selection an offered job on a site (<see cref="OfferedJobs"/>).
     /// </summary>
     void GiveOffered(IReadOnlyList<CharacterId> selection, Simulation.Production.ModJobOffer offer, BuildingSnapshot site) =>
-        player.Say(new Simulation.Production.AddJob(selection, offer.Type, site.Id) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Production.AddJob(selection, offer.Type, site.Id) { Tick = player.Session.CommandTick });
 
     /// <summary>
     /// The code mods' job offers in registration order (docs/modding.md "Mod jobs"); none without mods.
     /// </summary>
     IReadOnlyList<Simulation.Production.ModJobOffer> JobOffers()
     {
-        IReadOnlyList<Simulation.Production.ModJobOffer>? offers = player.Session.World.Systems
-            .OfType<Simulation.Player.PlayerSystem>()
-            .FirstOrDefault()?.Extensions?.JobOffers;
-        return offers ?? [];
+        return player.ModExtensions?.Invoke()?.JobOffers ?? [];
     }
 
     /// <summary>
@@ -2604,13 +2601,13 @@ sealed class BuildMode(PlayerInterface player)
         {
             bool open = doors.Any(d => d.Motion == Simulation.Locks.DoorMotion.Open);
             verbs.Add((open ? "Close Doors" : "Open Doors",
-                () => player.Say(new Simulation.Locks.ToggleDoorsOrder(site.Id) { Tick = player.Session.World.Tick })));
+                () => player.Say(new Simulation.Locks.ToggleDoorsOrder(site.Id) { Tick = player.Session.CommandTick })));
             // The Security button's sound (FUN_140547060): Build_Lock is the state being left.
             bool locked = doors.All(d => d.WantsLock);
             verbs.Add((locked ? "Unlock Doors" : "Lock Doors", () =>
             {
                 player.InterfaceSounds.Sound("Building_Lock_Unlock", "Build_Lock", locked ? "Lock_Building" : "Unlock_Building");
-                player.Say(new Simulation.Locks.ToggleDoorLocksOrder(site.Id) { Tick = player.Session.World.Tick });
+                player.Say(new Simulation.Locks.ToggleDoorLocksOrder(site.Id) { Tick = player.Session.CommandTick });
             }
             ));
         }
@@ -2621,11 +2618,11 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     void OrderConstruction(BuildingSnapshot site, IReadOnlyList<CharacterId> selection)
     {
-        player.Say(new BuildOrder(selection, site.Id) { Tick = player.Session.World.Tick });
+        player.Say(new BuildOrder(selection, site.Id) { Tick = player.Session.CommandTick });
         if (player.SlowModifier)
         {
             var type = site.Destroyed || site.Complete ? Data.Gameplay.Ai.TaskType.Repair : Data.Gameplay.Ai.TaskType.Build;
-            player.Say(new Simulation.Production.AddJob(selection, type, site.Id) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Production.AddJob(selection, type, site.Id) { Tick = player.Session.CommandTick });
         }
     }
 
@@ -2667,7 +2664,7 @@ sealed class BuildMode(PlayerInterface player)
                 : job.Function is TownBuildings.ChairFunction or TownBuildings.ThroneFunction ? Data.Gameplay.Ai.TaskType.OperateMachinery
                 : job.Operable ? (job.IsAutomatic ? Data.Gameplay.Ai.TaskType.OperateAutomaticMachinery : Data.Gameplay.Ai.TaskType.OperateMachinery)
                 : Data.Gameplay.Ai.TaskType.OperateStorage;
-            player.Say(new Simulation.Production.AddJob(player.SelectedIds(), type, pending.Site.Id) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Production.AddJob(player.SelectedIds(), type, pending.Site.Id) { Tick = player.Session.CommandTick });
             return;
         }
 
@@ -2678,7 +2675,7 @@ sealed class BuildMode(PlayerInterface player)
             // the original's order 136 FEED_CORPSE_INTO_MACHINE for every selected character (FUN_1407fc6e0 → FUN_1407fa650 with 0)
             var dispose = new Simulation.Production.DisposeCorpseOrder(player.SelectedIds(), pending.Site.Id)
             {
-                Tick = player.Session.World.Tick, Clicked = true,
+                Tick = player.Session.CommandTick, Clicked = true,
             };
             player.Say(dispose);
         }
@@ -2687,7 +2684,7 @@ sealed class BuildMode(PlayerInterface player)
         {
             var operate = new Simulation.Production.OperateOrder(player.SelectedIds(), pending.Site.Id)
             {
-                Tick = player.Session.World.Tick, Clicked = true,
+                Tick = player.Session.CommandTick, Clicked = true,
             };
             player.Say(operate);
         }
@@ -2696,7 +2693,7 @@ sealed class BuildMode(PlayerInterface player)
             // the original's order 146 USE_TURRET
             var turret = new Simulation.Production.UseTurretOrder(player.SelectedIds(), pending.Site.Id)
             {
-                Tick = player.Session.World.Tick, Clicked = true,
+                Tick = player.Session.CommandTick, Clicked = true,
             };
             player.Say(turret);
         }
@@ -2737,7 +2734,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void OpenMachineWindow(string id, BuildingSelection.SelectedBuilding selection)
     {
-        player.Say(new Simulation.Items.OpenContainerOrder([], id) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Items.OpenContainerOrder([], id) { Tick = player.Session.CommandTick });
         _storageOpening = (id, selection);
     }
 
@@ -2747,7 +2744,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     internal void CloseInWorld(string site)
     {
-        player.Say(new Simulation.Items.CloseContainer { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Items.CloseContainer { Tick = player.Session.CommandTick });
         _closingStorage = (site, player.Session.CurrentSnapshot.ContainerOpenings);
     }
 

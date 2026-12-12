@@ -1,0 +1,528 @@
+using System.Numerics;
+using Meitou.Simulation.Replication.Transport;
+
+namespace Meitou.Simulation.Replication.Protocol;
+
+/// <summary>
+/// Where a <see cref="ReplicaLink"/> is.
+/// </summary>
+public enum LinkState
+{
+    /// <summary>
+    /// The hello is sent; the welcome has not come.
+    /// </summary>
+    Joining,
+
+    /// <summary>
+    /// Seated: frames arrive and commands can be sent.
+    /// </summary>
+    Seated,
+
+    /// <summary>
+    /// The server refused the hello (<see cref="ReplicaLink.RejectReason"/>).
+    /// </summary>
+    Rejected,
+
+    /// <summary>
+    /// The connection closed.
+    /// </summary>
+    Closed,
+}
+
+/// <summary>
+/// Called after a frame was applied (<see cref="ReplicaLink.FrameApplied"/>).
+/// </summary>
+/// <param name="Snapshot">The snapshot the frame made.</param>
+/// <param name="Tick">The frame's tick.</param>
+/// <param name="Epoch">The frame's epoch.</param>
+/// <param name="Events">The frame's event segments (see <see cref="WorldEventDecoder.Decode"/>).</param>
+public delegate void FrameHandler(WorldSnapshot snapshot, long tick, int epoch, IReadOnlyList<ReadOnlyMemory<byte>> events);
+
+/// <summary>
+/// Called for an answer to a query (<see cref="ReplicaLink.ReplyReceived"/>).
+/// </summary>
+public delegate void ReplyHandler(uint id, QueryKind kind, WireReader answer);
+
+/// <summary>
+/// The client end of the hub's protocol (docs/replication.md "Transport and fan-out"): says hello, takes the welcome, feeds each frame to a
+/// <see cref="ReplicaAssembler"/> and sends commands, the view and keep-alives. <see cref="Pump"/> (and so the assembler and the events below) is one
+/// thread's; the <c>Send</c> members may be called from any thread. It does no I/O of its own beyond the connection's queues.
+/// </summary>
+public sealed class ReplicaLink : IDisposable
+{
+    #region Link
+
+    /// <summary>
+    /// How many frames in a row may fail to apply before the link gives up.
+    /// </summary>
+    const int MaxFailedFrames = 8;
+
+    /// <summary>
+    /// The connection.
+    /// </summary>
+    readonly IConnection _connection;
+
+    /// <summary>
+    /// The game data the assembler reads records from.
+    /// </summary>
+    readonly IWireRecords _records;
+
+    /// <summary>
+    /// Reads messages.
+    /// </summary>
+    readonly WireReader _reader = new();
+
+    /// <summary>
+    /// Builds messages.
+    /// </summary>
+    readonly WireWriter _writer = new(512);
+
+    /// <summary>
+    /// Encodes the commands.
+    /// </summary>
+    readonly CommandWire _wire;
+
+    /// <summary>
+    /// Guards <see cref="_writer"/>: the sends come from the game's thread, a failed frame's resync from the pumping thread.
+    /// </summary>
+    readonly Lock _sendGate = new();
+
+    /// <summary>
+    /// Frames that failed to apply since one applied.
+    /// </summary>
+    int _failedFrames;
+
+    /// <summary>
+    /// Whether a frame failed and the replica was made again: frames are dropped until the hub's restart arrives (<see cref="FrameFlags.Reset"/>).
+    /// </summary>
+    bool _awaitingReset;
+
+    /// <summary>
+    /// A link over <paramref name="connection"/> that says hello for <paramref name="playerId"/> at once, with the hash of this process's mod manifest
+    /// (<see cref="Data.Parity.ModParity.Hash"/>; none before the process made it, which a server that checks mods refuses).
+    /// </summary>
+    public ReplicaLink(IConnection connection, string playerId, IWireRecords records, CommandWire? wire = null)
+        : this(connection, playerId, records, wire, null)
+    {
+    }
+
+    /// <summary>
+    /// A link over <paramref name="connection"/> that says hello for <paramref name="playerId"/> at once and, with a <paramref name="hostToken"/>,
+    /// proves itself the host's right behind it (<see cref="IsHost"/> says whether the server took it).
+    /// </summary>
+    public ReplicaLink(IConnection connection, string playerId, IWireRecords records, CommandWire? wire, string? hostToken)
+    {
+        _connection = connection;
+        _records = records;
+        _wire = wire ?? new CommandWire();
+        PlayerId = playerId;
+        _writer.Reset();
+        HubProtocol.WriteHello(_writer, playerId, Data.Parity.ModParity.Hash);
+        _connection.TrySend(_writer.Written);
+        if (hostToken is not { Length: > 0 }) return;
+
+        _writer.Reset();
+        HubProtocol.WriteHostAuth(_writer, hostToken);
+        _connection.TrySend(_writer.Written);
+    }
+
+    /// <summary>
+    /// The player id the hello gave.
+    /// </summary>
+    public string PlayerId { get; }
+
+    /// <summary>
+    /// Where the link is.
+    /// </summary>
+    public LinkState State { get; private set; } = LinkState.Joining;
+
+    /// <summary>
+    /// What the welcome said (null before it).
+    /// </summary>
+    public Welcome? Welcome { get; private set; }
+
+    /// <summary>
+    /// The seat's replica (null before the welcome).
+    /// </summary>
+    public ReplicaAssembler? Assembler { get; private set; }
+
+    /// <summary>
+    /// Whether the server took the host token: this connection is the host's (<see cref="HostRequestKind"/>s are carried out for it).
+    /// </summary>
+    public bool IsHost => Volatile.Read(ref _isHost);
+
+    /// <summary>
+    /// <see cref="IsHost"/>'s value.
+    /// </summary>
+    bool _isHost;
+
+    /// <summary>
+    /// Raised on the pumping thread when the server answered a host request: its kind and how it ended.
+    /// </summary>
+    public event Action<HostRequestKind, HostResult>? HostAnswered;
+
+    /// <summary>
+    /// Whether this connection may send the debug commands (cheats): it logged in with the admin password, or is the host's.
+    /// </summary>
+    public bool IsAdmin => Volatile.Read(ref _adminGranted) || IsHost;
+
+    /// <summary>
+    /// Whether the server took an admin login of this connection.
+    /// </summary>
+    bool _adminGranted;
+
+    /// <summary>
+    /// Raised on the pumping thread when the server answered an admin login.
+    /// </summary>
+    public event Action<AdminAnswer>? AdminAnswered;
+
+    /// <summary>
+    /// The server's reason, when it refused the hello.
+    /// </summary>
+    public string? RejectReason { get; private set; }
+
+    /// <summary>
+    /// The server's mod manifest (<c>ModParityManifest.Encode</c>'s bytes), when it refused the hello because the client's mods are not its own; null
+    /// otherwise. It comes before the <see cref="RejectReason"/>.
+    /// </summary>
+    public byte[]? ServerManifest { get; private set; }
+
+    /// <summary>
+    /// Frames applied.
+    /// </summary>
+    public long FramesApplied { get; private set; }
+
+    /// <summary>
+    /// Frames that could not be applied (each asked the server for keyframes).
+    /// </summary>
+    public long FramesFailed { get; private set; }
+
+    /// <summary>
+    /// What the last frame that did not apply said (null: none failed).
+    /// </summary>
+    public string? LastFailure { get; private set; }
+
+    /// <summary>
+    /// Raised on the pumping thread after each applied frame, with the snapshot it made, its tick and epoch and the event segments it carried (their
+    /// bytes are valid only during the call: decode them there).
+    /// </summary>
+    public event FrameHandler? FrameApplied;
+
+    /// <summary>
+    /// Raised on the pumping thread for each answer to a <see cref="SendQuery"/>: the request id, the kind and the reader at the answer's fields (valid
+    /// only during the call).
+    /// </summary>
+    public event ReplyHandler? ReplyReceived;
+
+    /// <summary>
+    /// The milliseconds the assembler took to apply the frames (the replica's CPU cost).
+    /// </summary>
+    public double ApplyMs { get; private set; }
+
+    /// <summary>
+    /// Why the connection closed (null while it is open).
+    /// </summary>
+    public string? CloseReason => _connection.CloseReason;
+
+    /// <summary>
+    /// Message bytes received.
+    /// </summary>
+    public long BytesReceived => _connection.BytesReceived;
+
+    /// <summary>
+    /// Closes the connection (a goodbye first) and gives the buffers back.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_connection.IsOpen) SendBare(ClientMessage.Bye);
+
+        _connection.Close("left");
+        _connection.Dispose();
+        _writer.Dispose();
+    }
+
+    #endregion
+
+    #region Receiving
+
+    /// <summary>
+    /// Takes up to <paramref name="maxMessages"/> received messages: the welcome or refusal, and frames to the assembler. Returns the frames applied.
+    /// </summary>
+    public int Pump(int maxMessages = int.MaxValue)
+    {
+        int frames = 0;
+        for (int i = 0; i < maxMessages && _connection.TryReceive(out var message); i++)
+        {
+            using (message) frames += Handle(message) ? 1 : 0;
+        }
+
+        if (State is LinkState.Joining or LinkState.Seated && !_connection.IsOpen) State = LinkState.Closed;
+        return frames;
+    }
+
+    /// <summary>
+    /// Acts on one message; true when it was a frame that applied.
+    /// </summary>
+    bool Handle(PooledMessage message)
+    {
+        if (message.Length == 0) return false;
+
+        var kind = (ServerMessage)message.Span[0];
+        _reader.Reset(message.Memory[1..]);
+        try
+        {
+            switch (kind)
+            {
+                case ServerMessage.Welcome:
+                    Seat(HubProtocol.ReadWelcome(_reader));
+                    return false;
+                case ServerMessage.Reject:
+                    RejectReason = _reader.ReadString();
+                    State = LinkState.Rejected;
+                    return false;
+                case ServerMessage.Frame:
+                    return ApplyFrame(message.Memory[1..]);
+                case ServerMessage.Reply:
+                    Reply();
+                    return false;
+                case ServerMessage.ModManifest:
+                    ServerManifest = HubProtocol.ReadModManifest(_reader);
+                    return false;
+                case ServerMessage.Pong:
+                    Pings.Answered((uint)_reader.ReadVarUInt(), (long)_reader.ReadVarUInt());
+                    return false;
+                case ServerMessage.HostGrant:
+                    Volatile.Write(ref _isHost, _reader.ReadByte() != 0);
+                    return false;
+                case ServerMessage.HostResult:
+                    HostAnswered?.Invoke((HostRequestKind)_reader.ReadByte(), (HostResult)_reader.ReadByte());
+                    return false;
+                case ServerMessage.AdminGrant:
+                    AdminGranted((AdminAnswer)_reader.ReadByte());
+                    return false;
+                default:
+                    return false;
+            }
+        }
+        catch (WireException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// An answer to a query: handed to <see cref="ReplyReceived"/> with the reader at its fields.
+    /// </summary>
+    void Reply()
+    {
+        uint id = (uint)_reader.ReadVarUInt();
+        var kind = (QueryKind)_reader.ReadByte();
+        ReplyReceived?.Invoke(id, kind, _reader);
+    }
+
+    /// <summary>
+    /// The welcome: the replica of the seat is made.
+    /// </summary>
+    void Seat(Welcome welcome)
+    {
+        Welcome = welcome;
+        Assembler = new ReplicaAssembler(welcome.Seat, _records);
+        State = LinkState.Seated;
+    }
+
+    /// <summary>
+    /// Applies a frame to the replica. One that fails makes the replica anew and asks the server for keyframes; frames are dropped until the restart
+    /// comes, and too many failed restarts in a row close the link.
+    /// </summary>
+    bool ApplyFrame(ReadOnlyMemory<byte> frame)
+    {
+        if (Assembler is null) return false;
+
+        bool restart = frame.Length > 2 && (frame.Span[2] & (byte)FrameFlags.Reset) != 0;
+        if (_awaitingReset && !restart) return false;
+
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            Assembler.Apply(frame.Span);
+        }
+        catch (Exception e) when (e is WireException or InvalidOperationException or ArgumentException or KeyNotFoundException)
+        {
+            Fail(e);
+            return false;
+        }
+
+        ApplyMs += System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        (_failedFrames, _awaitingReset) = (0, false);
+        FramesApplied++;
+        TellApplied(Assembler);
+        return true;
+    }
+
+    /// <summary>
+    /// Hands the applied frame to <see cref="FrameApplied"/> with its event segments.
+    /// </summary>
+    void TellApplied(ReplicaAssembler assembler)
+    {
+        if (FrameApplied is not { } handler) return;
+
+        handler(assembler.Current!, assembler.Tick, assembler.Epoch, assembler.CopyEventSegments());
+    }
+
+    /// <summary>
+    /// A frame did not apply: the replica starts over and the server is asked to restart the streams.
+    /// </summary>
+    void Fail(Exception e)
+    {
+        FramesFailed++;
+        LastFailure = e.ToString();
+        Assembler = new ReplicaAssembler(Welcome!.Value.Seat, _records);
+        _awaitingReset = true;
+        SendBare(ClientMessage.Resync);
+        if (++_failedFrames > MaxFailedFrames) _connection.Close($"frames do not apply: {e.Message}");
+    }
+
+    #endregion
+
+    #region Sending
+
+    /// <summary>
+    /// Sends <paramref name="command"/> to the server, which stamps it with this connection's seat.
+    /// </summary>
+    public bool SendCommand(SimCommand command)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteCommand(_writer, _wire, command);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Tells the server where the player looks, which sets what the server sends.
+    /// </summary>
+    public bool SendInterest(Vector3 view)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteInterest(_writer, view);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Tells the server what the player looks at and wants (the view, the pointer, the open windows, the near radii, the event streams).
+    /// </summary>
+    public bool SendSeatInterest(SeatInterestMessage message)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteSeatInterest(_writer, message);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Asks the server a question; the answer comes to <see cref="ReplyReceived"/> with the id this returns (0: the message was not queued).
+    /// </summary>
+    public uint SendQuery(QueryKind kind)
+    {
+        uint id = (uint)Interlocked.Increment(ref _queryIds);
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteQuery(_writer, id, kind);
+            return _connection.TrySend(_writer.Written) ? id : 0;
+        }
+    }
+
+    /// <summary>
+    /// Asks the server to carry out a host request (the server refuses it unless <see cref="IsHost"/>); the answer comes to <see cref="HostAnswered"/>.
+    /// </summary>
+    public bool SendHostRequest(HostRequestKind kind, string text)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteHostRequest(_writer, kind, text);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// Logs in with the admin password the player typed (the server answers to <see cref="AdminAnswered"/>; <see cref="IsAdmin"/> once it took it).
+    /// </summary>
+    public bool SendAdminLogin(string password)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteAdminAuth(_writer, password);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    /// <summary>
+    /// The server answered an admin login (pumping thread).
+    /// </summary>
+    void AdminGranted(AdminAnswer answer)
+    {
+        if (answer == AdminAnswer.Granted) Volatile.Write(ref _adminGranted, true);
+
+        AdminAnswered?.Invoke(answer);
+    }
+
+    /// <summary>
+    /// The last query id handed out.
+    /// </summary>
+    int _queryIds;
+
+    /// <summary>
+    /// The pings sent and the round trip they measured.
+    /// </summary>
+    public ReplicaPings Pings { get; } = new();
+
+    /// <summary>
+    /// Sends a ping with the round trip measured so far (the server's host list shows it) and returns its token (<see cref="ReplicaPings.TickOf"/>
+    /// has the answer's tick once it came); 0 when it was not queued.
+    /// </summary>
+    public uint SendPing()
+    {
+        int roundTripMs = Pings.Samples > 0 ? (int)Math.Round(Pings.Rtt * 1000) : -1;
+        uint token = Pings.Sent();
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WritePing(_writer, token, roundTripMs);
+            return _connection.TrySend(_writer.Written) ? token : 0;
+        }
+    }
+
+    /// <summary>
+    /// Tells the server the connection is alive (a client that sends commands or its view often needs not).
+    /// </summary>
+    public bool SendKeepAlive() => SendBare(ClientMessage.KeepAlive);
+
+    /// <summary>
+    /// Asks the server for every stream's keyframe.
+    /// </summary>
+    public bool RequestResync() => SendBare(ClientMessage.Resync);
+
+    /// <summary>
+    /// Sends a message of <paramref name="kind"/> with no fields.
+    /// </summary>
+    bool SendBare(ClientMessage kind)
+    {
+        lock (_sendGate)
+        {
+            _writer.Reset();
+            HubProtocol.WriteBare(_writer, kind);
+            return _connection.TrySend(_writer.Written);
+        }
+    }
+
+    #endregion
+}

@@ -141,17 +141,25 @@ public static class SquadAiKeys
     public static void SetFormation(World world, int faction, int formation, IReadOnlyList<Data.Gameplay.FactionData>? factions)
     {
         var list = world.FactionFormations?.ToArray() ?? factions?.Select(f => f.SquadFormation).ToArray();
-        if (list is null || (uint)faction >= (uint)list.Length) return;
-        list[faction] = formation;
-        world.FactionFormations = list;
+        if (list is not null && (uint)faction < (uint)list.Length)
+        {
+            list[faction] = formation;
+            world.FactionFormations = list;
+        }
+        else if (world.Players.Of(faction) is { } clan) clan.Formation = formation;   // a clan has no place in the game data's list
     }
 
     /// <summary>
-    /// The player faction's formation as the AI tab and the save see it: the population's list, else the data's value, else RANDOM.
+    /// The faction's formation as the AI tab, the save and the squads' movement see it: the population's list, else a clan's own
+    /// (<see cref="PlayerFaction.Formation"/>), else the data's value, else RANDOM.
     /// </summary>
-    public static int FormationOf(World world, int faction, IReadOnlyList<Data.Gameplay.FactionData>? factions) =>
-        world.FactionFormations is { } list && (uint)faction < (uint)list.Count ? list[faction]
-        : factions is not null && (uint)faction < (uint)factions.Count ? factions[faction].SquadFormation : (int)SquadFormation.Random;
+    public static int FormationOf(World world, int faction, IReadOnlyList<Data.Gameplay.FactionData>? factions)
+    {
+        if (world.FactionFormations is { } list && (uint)faction < (uint)list.Count) return list[faction];
+        if (world.Players.Of(faction) is { Formation: { } own }) return own;
+
+        return factions is not null && (uint)faction < (uint)factions.Count ? factions[faction].SquadFormation : (int)SquadFormation.Random;
+    }
 }
 
 /// <summary>
@@ -167,17 +175,18 @@ public static class SquadAiRules
 
     /// <summary>
     /// The squad AI options <paramref name="cold"/> follows: its squad's own (<see cref="Factions.Squad.OwnOptions"/>, which a code mod sets with
-    /// <see cref="Factions.SetSquadOptions"/>), else the player's faction-wide ones, as the original reads for everyone. One squad lookup.
+    /// <see cref="Factions.SetSquadOptions"/>), else its human faction's faction-wide ones (the first player's for a character of none), as the
+    /// original reads for everyone. One squad lookup.
     /// </summary>
     public static SquadAi For(World world, CharacterCold cold) =>
-        world.Squads.Find(cold.SquadId)?.OwnOptions ?? world.Player.SquadAi;
+        world.Squads.Find(cold.SquadId)?.OwnOptions ?? world.Players.SquadAiOf(cold);
 
     /// <summary>
-    /// Whether anyone follows <paramref name="option"/>: the player's options hold it or a squad's own do
+    /// Whether anyone follows <paramref name="option"/>: a human faction's options hold it or a squad's own do
     /// (<see cref="Factions.Squads.AnyOwnOptions"/>: a bit test in a game where no mod set any).
     /// </summary>
     public static bool AnyFollow(World world, SquadAi option) =>
-        (world.Player.SquadAi & option) != 0 || world.Squads.AnyOwnOptions(option);
+        world.Players.AnySquadAi(option) || world.Squads.AnyOwnOptions(option);
 
     /// <summary>
     /// Whether a player turret gunner with <see cref="SquadAi.ShootFirst"/> may take a sensed non-enemy of a faction whose fundamental type is

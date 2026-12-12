@@ -23,7 +23,7 @@ public sealed partial class DialogueSystem
     void FlagFrom(World world, CharacterCold mc, CharacterId me, CharacterId who, CharacterCold wc, int tag)
     {
         if (tag == MemoryTag.TempEnemy
-            && (_data.Relations.Contains(mc.Faction) && _data.Relations.Contains(wc.Faction) && _data.Relations.IsAlly(mc.Faction, wc.Faction)
+            && (_data.Relations.Knows(mc.Faction) && _data.Relations.Knows(wc.Faction) && _data.Relations.IsAlly(mc.Faction, wc.Faction)
             || RegardsFriendly(world, me, mc, who, wc))) return;
         Memory.Flag(world, mc.SquadId, who, tag);
     }
@@ -52,7 +52,7 @@ public sealed partial class DialogueSystem
         // One memory lookup each way (A's squad on B, B's on A) for all the tag tests.
         var (ab, abEntry) = Memory.Read(world, ac.SquadId, b);
         if (Has(ab, MemoryTag.TempEnemy)) return false;
-        if (ac.IsPlayer || ac.Faction == world.Player.Faction)
+        if (world.Players.IsHumanSide(ac))
         {
             var (ba, _) = Memory.Read(world, bc.SquadId, a);
             if (Has(ba, MemoryTag.TempEnemy)) return false;
@@ -61,7 +61,7 @@ public sealed partial class DialogueSystem
         if (Has(ab, MemoryTag.TempAlly) || (abEntry?.Long & MemoryTag.LoveMask) is > 0) return true;
 
         int seen = disguise ? Crime.ArrestSystem.SeenFaction(bc) : bc.Faction;
-        return _data.Relations.Contains(ac.Faction) && _data.Relations.Contains(seen) && _data.Relations.IsAlly(ac.Faction, seen);
+        return _data.Relations.Knows(ac.Faction) && _data.Relations.Knows(seen) && _data.Relations.IsAlly(ac.Faction, seen);
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public sealed partial class DialogueSystem
     /// Whether factions <paramref name="a"/> and <paramref name="b"/> are the same or allied (false for a missing one).
     /// </summary>
     bool AlliedFactions(int a, int b) =>
-        a >= 0 && b >= 0 && (a == b || _data.Relations.Contains(a) && _data.Relations.Contains(b) && _data.Relations.IsAlly(a, b));
+        a >= 0 && b >= 0 && (a == b || _data.Relations.Knows(a) && _data.Relations.Knows(b) && _data.Relations.IsAlly(a, b));
 
     /// <summary>
     /// Event 13 UNLOCK_MY_CAGE_OR_SHACKLES fired by a freed prisoner at its liberator (<c>FUN_140684990</c>, <b>Observed</b>): unless the speaker's
@@ -379,8 +379,8 @@ public sealed partial class DialogueSystem
         Squad squad;
         if (c.IsPlayer)
         {
-            squad = SquadManagement.NewSquad(world, _data.Db, at,
-                _data.Relations.Contains(c.Faction) && _data.Factions[c.Faction].Name is { Length: > 0 } f ? f : "Nameless");
+            var faction = world.Players.OfOrFirst(c);
+            squad = SquadManagement.NewSquad(world, faction, _data.Db, at, SquadManagement.FactionName(faction, _data));
         }
         else
         {

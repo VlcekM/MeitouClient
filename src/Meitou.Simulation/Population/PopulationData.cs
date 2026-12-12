@@ -10,6 +10,7 @@ using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Perception;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Population;
@@ -408,7 +409,7 @@ public sealed class PopulationData
     /// sources show it, asked with the faction's record (<see cref="GameDatabase.ShownName"/>); display only.
     /// </summary>
     public string ShownFactionName(int faction, string? name = null) =>
-        Db.ShownName("faction", Factions[faction].Id, name ?? Factions[faction].Name);
+        Db.ShownName("faction", FactionRecord(faction).Id, name ?? FactionRecord(faction).Name);
 
     /// <summary>
     /// Rolls the characters' looks; null leaves them without (headless tests, markers only).
@@ -424,6 +425,97 @@ public sealed class PopulationData
     /// The player's faction (FACTION <see cref="FactionData.PlayerId"/>, Nameless), a position in <see cref="Factions"/>; -1 when there is none.
     /// </summary>
     public int PlayerFaction { get; init; } = -1;
+
+    /// <summary>
+    /// The player faction of <paramref name="world"/>: seat 0's once a game has started, else the game data's <see cref="PlayerFaction"/> (-1: none).
+    /// The one place that answers "the player's faction" for code that has no character or town to take the faction from.
+    /// </summary>
+    public int PlayerFactionOf(World world) => world.Player.Faction >= 0 ? world.Player.Faction : PlayerFaction;
+
+    /// <summary>
+    /// Every faction a human plays in <paramref name="world"/>, the first player's first; before a game starts the game data's
+    /// <see cref="PlayerFaction"/> alone (-1: none), as <see cref="PlayerFactionOf"/> answers.
+    /// </summary>
+    public int[] PlayerFactionsOf(World world)
+    {
+        if (!world.Player.Exists) return [PlayerFaction];
+
+        return [.. world.Players.Factions.Where(f => f.Exists).Select(f => f.Index)];
+    }
+
+    /// <summary>
+    /// The keys of town <paramref name="site"/>'s buildings any human faction owns (<see cref="Locks.FixtureRegistry.PlayerOwnedIn"/> of each).
+    /// </summary>
+    public HashSet<string> PlayerOwnedIn(World world, int site)
+    {
+        var factions = PlayerFactionsOf(world);
+        var owned = world.Fixtures.PlayerOwnedIn(this, site, factions[0]);
+
+        for (int i = 1; i < factions.Length; i++) owned.UnionWith(world.Fixtures.PlayerOwnedIn(this, site, factions[i]));
+        return owned;
+    }
+
+    /// <summary>
+    /// Whether any human faction's ownership keeps a resident of another faction out of building <paramref name="key"/> of town
+    /// <paramref name="site"/> (<see cref="Locks.FixtureRegistry.KeepsResidentsOut"/> for each).
+    /// </summary>
+    public bool KeepsResidentsOut(World world, int site, string key)
+    {
+        foreach (int player in PlayerFactionsOf(world))
+        {
+            if (world.Fixtures.KeepsResidentsOut(this, site, key, player)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The human faction that owns the placed town <paramref name="site"/>, else the player's (<see cref="PlayerFactionOf"/>): the faction whose
+    /// town rules (its residents, its guests) apply there.
+    /// </summary>
+    public int PlayerFactionAt(World world, int site)
+    {
+        int owner = (uint)site < (uint)_siteFactions.Length ? _siteFactions[site] : -1;
+        return owner >= 0 && world.Players.Of(owner) is not null ? owner : PlayerFactionOf(world);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is the player's (<see cref="PlayerFactionOf"/>) or one a human plays (<see cref="PlayerRoster.Of"/>).
+    /// Unguarded like the comparison it replaces: an unset faction (-1) is the player's while no game has started and the data names none.
+    /// </summary>
+    public bool IsPlayerFaction(World world, int faction) => faction == PlayerFactionOf(world) || world.Players.Of(faction) is not null;
+
+    /// <summary>
+    /// Whether a town's <paramref name="owner"/> is <paramref name="faction"/>, or (with a <paramref name="world"/>) a faction a human plays.
+    /// </summary>
+    public bool OwnedBy(World? world, int owner, int faction) => owner == faction || world is not null && IsPlayerFaction(world, owner);
+
+    /// <summary>
+    /// The positions in <see cref="Sites"/>, ascending, of the towns <see cref="OwnedBy"/> <paramref name="faction"/> or a human faction: the few a
+    /// nearest-town search of the player's side need look at, not every town for every character (a server's hundreds of clans made that scan the
+    /// slow world's largest cost). Remade when a town's faction or a human faction's index moves. The parallel phases may ask, and so may two worlds
+    /// sharing the data: each answer is the list its own call made or found current, never another's.
+    /// </summary>
+    internal int[] PlacedSitesOwnedBy(World world, int faction)
+    {
+        var roster = world.Players;
+        var made = _ownedSites;
+        if (made is not null && made.Roster == roster && made.RosterVersion == roster.Version && made.SiteVersion == _siteFactionsVersion
+            && made.Faction == faction)
+            return made.Positions;
+
+        var positions = new List<int>();
+        for (int i = 0; i < Sites.Count; i++)
+        {
+            int index = Sites[i].Index;
+            if (index < _siteFactions.Length && OwnedBy(world, _siteFactions[index], faction)) positions.Add(i);
+        }
+
+        var owned = new OwnedSites(roster, roster.Version, _siteFactionsVersion, faction, [.. positions]);
+        _ownedSites = owned;
+
+        return owned.Positions;
+    }
 
     /// <summary>
     /// The live relation table of the game (who is hostile to whom: roaming squads avoid hostile towns, <see cref="AggroSystem"/> starts fights by
@@ -443,6 +535,41 @@ public sealed class PopulationData
     int[] _siteFactions = [];
 
     /// <summary>
+    /// How many times a site's faction was set (<see cref="SetReplacement"/>): what <see cref="_ownedSites"/> is checked against.
+    /// </summary>
+    int _siteFactionsVersion;
+
+    /// <summary>
+    /// The placed towns in a grid for the nearest-town question (<see cref="TownSiteIndex"/>), made again when a site's town was replaced. The parallel
+    /// phases may ask: two threads at worst make it twice.
+    /// </summary>
+    internal TownSiteIndex TownIndex
+    {
+        get
+        {
+            var made = _townIndex;
+            if (made is not null && made.Version == _siteFactionsVersion) return made;
+
+            return _townIndex = new TownSiteIndex(Sites, _siteFactionsVersion);
+        }
+    }
+
+    /// <summary>
+    /// The last <see cref="TownIndex"/>.
+    /// </summary>
+    TownSiteIndex? _townIndex;
+
+    /// <summary>
+    /// The last answer of <see cref="PlacedSitesOwnedBy"/>.
+    /// </summary>
+    OwnedSites? _ownedSites;
+
+    /// <summary>
+    /// The positions in <see cref="Sites"/> of the towns one side owns, made for one roster, faction and state of the site factions and the roster.
+    /// </summary>
+    sealed record OwnedSites(PlayerRoster Roster, int RosterVersion, int SiteVersion, int Faction, int[] Positions);
+
+    /// <summary>
     /// The faction (a position in <see cref="Factions"/>) whose town site <paramref name="site"/> is (<see cref="SiteFactions"/>); -1 for none
     /// and for a site out of range.
     /// </summary>
@@ -457,6 +584,7 @@ public sealed class PopulationData
         var s = Sites[site];
         s.Replace(replacement);
         if (site < _siteFactions.Length) _siteFactions[site] = s.Town.Faction is { } fid ? FactionIndex(fid) : -1;
+        _siteFactionsVersion++;
     }
 
     /// <summary>
@@ -749,7 +877,8 @@ public sealed class PopulationData
     /// <summary>
     /// FACTION <c>road preference</c> of a position in <see cref="Factions"/>; 0 (never the roads) for none.
     /// </summary>
-    public float RoadPreferenceOf(int faction) => faction >= 0 && faction < Factions.Count ? Factions[faction].RoadPreference : 0;
+    public float RoadPreferenceOf(int faction) =>
+        (uint)faction < (uint)Factions.Count || Relations.IsClan(faction) ? FactionRecord(faction).RoadPreference : 0;
 
     /// <summary>
     /// The faction owning a town building before any saved owner (docs/game/factions-squads-towns.md "Building owner after populate"): the player's
@@ -789,8 +918,14 @@ public sealed class PopulationData
     public int FactionIndex(string id)
     {
         var index = LazyInitializer.EnsureInitialized(ref _factionIndex, () => BuildFactionIndex(Factions));
-        return index.GetValueOrDefault(id, -1);
+        return index.TryGetValue(id, out int f) ? f : Relations.IndexOf(id);
     }
+
+    /// <summary>
+    /// The record of faction <paramref name="f"/>: <see cref="Factions"/>' entry, or a clan's (<see cref="FactionRelations.AddClan"/>); throws for
+    /// a number that is neither.
+    /// </summary>
+    public FactionData FactionRecord(int f) => (uint)f < (uint)Factions.Count ? Factions[f] : Relations.Record(f);
 
     /// <summary>
     /// The FACTION record id at position <paramref name="index"/> of <see cref="Factions"/>; null for one outside it.

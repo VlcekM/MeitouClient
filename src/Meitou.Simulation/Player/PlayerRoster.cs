@@ -1,0 +1,526 @@
+using Meitou.Simulation.Construction;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Items;
+
+namespace Meitou.Simulation.Player;
+
+/// <summary>
+/// The world's human players (docs/simulation.md "Players"): their seats and the factions they play, each in the order they joined. Seat 0 and its
+/// faction are <see cref="World.Player"/>; a single-player game has only them.
+/// </summary>
+public sealed class PlayerRoster
+{
+    /// <summary>
+    /// The seats, by <see cref="PlayerSeat.Id"/>.
+    /// </summary>
+    readonly List<PlayerSeat> _seats;
+
+    /// <summary>
+    /// The human factions, in the order they were added.
+    /// </summary>
+    readonly List<PlayerFaction> _factions;
+
+    /// <summary>
+    /// The human factions by their <see cref="PlayerFaction.Index"/>, the first added where two share one: what <see cref="Of"/> reads once a roster
+    /// is past <see cref="ScanLimit"/> factions (a scan of hundreds of clans on every town and character test costs a server milliseconds a tick).
+    /// Rebuilt by <see cref="Reindex"/> when a faction is added or moves, both in serial phases, so the parallel phases only read it.
+    /// </summary>
+    Dictionary<int, PlayerFaction>? _byIndex;
+
+    /// <summary>
+    /// The most factions <see cref="Of"/> still finds by a scan (cheaper than a lookup for a single player's game or a few clans).
+    /// </summary>
+    const int ScanLimit = 8;
+
+    /// <summary>
+    /// The player ids bound to a faction (<see cref="Bind"/>), in the order bound.
+    /// </summary>
+    readonly List<(string PlayerId, PlayerFaction Faction)> _bindings = [];
+
+    /// <summary>
+    /// The <see cref="PlayerState"/> of each seat, by <see cref="PlayerSeat.Id"/> (<see cref="ViewOf"/>); the first is <see cref="World.Player"/>.
+    /// </summary>
+    readonly List<PlayerState> _views;
+
+    /// <summary>
+    /// The roster of <paramref name="first"/>'s seat and faction.
+    /// </summary>
+    internal PlayerRoster(PlayerState first)
+    {
+        _views = [first];
+        _seats = [first.Seat];
+        _factions = [first.Seat.Faction];
+        first.Seat.Faction.Roster = this;
+    }
+
+    /// <summary>
+    /// How the seats share the world: one faction, or a clan each (<see cref="SeatJoinCommand"/>, <see cref="Factions.FoundClanCommand"/>).
+    /// </summary>
+    public PlayerMode Mode { get; set; }
+
+    /// <summary>
+    /// The seats, by <see cref="PlayerSeat.Id"/>.
+    /// </summary>
+    public IReadOnlyList<PlayerSeat> Seats => _seats;
+
+    /// <summary>
+    /// The clock requests of the present seats that made one (<see cref="PlayerSeat.TimeRequest"/>), in seat order: what a server's clock follows
+    /// and its snapshots show; a seat that is away asks for nothing.
+    /// </summary>
+    public IEnumerable<(PlayerSeat Seat, PlayerSeat.ClockRequest Request)> ClockRequests()
+    {
+        foreach (var seat in _seats)
+        {
+            if (!seat.Away && seat.TimeRequest is { } request) yield return (seat, request);
+        }
+    }
+
+    /// <summary>
+    /// The human factions, in the order they were added.
+    /// </summary>
+    public IReadOnlyList<PlayerFaction> Factions => _factions;
+
+    /// <summary>
+    /// The <see cref="PlayerState"/> over <paramref name="seat"/> and its faction, the one object per seat (seat 0's is <see cref="World.Player"/>):
+    /// what a publish for that seat reads instead of the world's player.
+    /// </summary>
+    public PlayerState ViewOf(PlayerSeat seat) => _views[seat.Id];
+
+    /// <summary>
+    /// How many seats play <paramref name="faction"/> (0 for a loaded clan no one has taken up again).
+    /// </summary>
+    public int SeatsOf(PlayerFaction faction)
+    {
+        int seats = 0;
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction) seats++;
+        }
+
+        return seats;
+    }
+
+    /// <summary>
+    /// How many seats play <paramref name="faction"/> and are not <see cref="PlayerSeat.Away"/>: what keeps a server's faction awake
+    /// (<see cref="Population.OfflineSleepers"/>).
+    /// </summary>
+    public int PresentSeatsOf(PlayerFaction faction)
+    {
+        int seats = 0;
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction && !seat.Away) seats++;
+        }
+
+        return seats;
+    }
+
+    /// <summary>
+    /// The seat numbered <paramref name="id"/>, or null when there is none.
+    /// </summary>
+    public PlayerSeat? Seat(int id) => id >= 0 && id < _seats.Count ? _seats[id] : null;
+
+    /// <summary>
+    /// The seat that gave <paramref name="command"/>, or null for a seat not at the world.
+    /// </summary>
+    public PlayerSeat? SeatOf(SimCommand command) => Seat(command.Seat);
+
+    /// <summary>
+    /// The characters <paramref name="command"/> orders: the ones it names (<paramref name="named"/>), else its seat's selection (a copy, so the
+    /// order may change the selection). Seat 0 (the host's and the world's own commands) orders anybody but another human faction's characters (a
+    /// single player's game: anybody); another seat only its faction's characters (<see cref="PlayerSeat.MayOrder"/>). None for a seat not at the
+    /// world.
+    /// </summary>
+    internal IReadOnlyList<CharacterId> Ordered(CharacterTable table, SimCommand command, IReadOnlyList<CharacterId> named)
+    {
+        if (SeatOf(command) is not { } seat) return [];
+
+        var who = named.Count > 0 ? named : seat.Selection.ToArray();
+        if (seat.Id != 0) return [.. who.Where(id => seat.MayOrder(table, id))];
+        if (_factions.Count == 1) return who;
+
+        return [.. who.Where(id => !OfOtherHuman(table, seat, id))];
+    }
+
+    /// <summary>
+    /// Whether the character in <paramref name="id"/>'s slot is of a human faction other than <paramref name="seat"/>'s: seat 0, the host and the
+    /// world, orders anybody else (NPCs, animals; debug and mod orders), never another player's characters.
+    /// </summary>
+    bool OfOtherHuman(CharacterTable table, PlayerSeat seat, CharacterId id) =>
+        id.Slot >= 0 && id.Slot < table.HighWater && OfCharacter(table.Cold(id.Slot)) is { } side && side != seat.Faction;
+
+    /// <summary>
+    /// The human faction at <paramref name="faction"/> in the world's faction list, or null when that faction is not played (none for a negative one).
+    /// </summary>
+    public PlayerFaction? Of(int faction)
+    {
+        if (faction < 0) return null;
+        if (_byIndex is not null) return _byIndex.GetValueOrDefault(faction);
+
+        foreach (var played in _factions)
+        {
+            if (played.Index == faction) return played;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// How many times a faction was added or moved (<see cref="Reindex"/>): a cache of who the human factions are checks it.
+    /// </summary>
+    internal int Version { get; private set; }
+
+    /// <summary>
+    /// Remakes the lookup of <see cref="Of"/> after a faction was added or its <see cref="PlayerFaction.Index"/> changed; none while the roster is
+    /// small.
+    /// </summary>
+    internal void Reindex()
+    {
+        Version++;
+        if (_factions.Count <= ScanLimit)
+        {
+            _byIndex = null;
+            return;
+        }
+
+        var byIndex = new Dictionary<int, PlayerFaction>(_factions.Count);
+        foreach (var played in _factions) byIndex.TryAdd(played.Index, played);
+
+        _byIndex = byIndex;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is a human faction other than the first (the player faction): a clan. What the original's files hold is the
+    /// first's; a clan's is never written into them (docs/formats/save.md "Clans").
+    /// </summary>
+    internal bool IsOtherHuman(int faction) => Of(faction) is { } played && played != _factions[0];
+
+    /// <summary>
+    /// The human faction at <paramref name="faction"/>, or the first when that is its index: a single player's game compared faction indexes with the
+    /// player's, so a character of no faction (-1) was "the player's" while no game had started. Use it where that comparison stood; null for none.
+    /// </summary>
+    internal PlayerFaction? Played(int faction) => Of(faction) ?? (faction == _factions[0].Index ? _factions[0] : null);
+
+    /// <summary>
+    /// Whether <paramref name="faction"/> is a played one (<see cref="Played"/>).
+    /// </summary>
+    internal bool IsPlayed(int faction) => Played(faction) is not null;
+
+    /// <summary>
+    /// The human faction <paramref name="c"/> is of: the one at its faction index, else (a player character of no played faction, which tests make)
+    /// the first, as <see cref="PlayerFaction.Includes"/> counts it; null for none and for a character that is of no human faction.
+    /// </summary>
+    internal PlayerFaction? OfCharacter(CharacterCold? c)
+    {
+        if (c is null) return null;
+
+        return Of(c.Faction) ?? (c.IsPlayer ? _factions[0] : null);
+    }
+
+    /// <summary>
+    /// The human faction a player character of <paramref name="faction"/> is of (<see cref="OfCharacter"/> without the character: a projectile
+    /// keeps its shooter's faction and flag); null for none.
+    /// </summary>
+    internal PlayerFaction? OfCharacter(int faction, bool isPlayer) => Of(faction) ?? (isPlayer ? _factions[0] : null);
+
+    /// <summary>
+    /// <see cref="OfCharacter"/>, or the first human faction for a character of none (an NPC the single player's game answered for as its own).
+    /// </summary>
+    internal PlayerFaction OfOrFirst(CharacterCold? c) => OfCharacter(c) ?? _factions[0];
+
+    /// <summary>
+    /// The human faction at <paramref name="faction"/>, or the first for any other (an owner the single player's game answered for as its own).
+    /// </summary>
+    internal PlayerFaction OfOrFirst(int faction) => Of(faction) ?? _factions[0];
+
+    /// <summary>
+    /// The research of the human faction at <paramref name="faction"/>, or the first's for any other (an owner the single player's game answered
+    /// for with its one research).
+    /// </summary>
+    internal ResearchState ResearchOf(int faction) => OfOrFirst(faction).Research;
+
+    /// <summary>
+    /// The research improvements of <paramref name="building"/> owned by <paramref name="owner"/>: only a human faction's buildings have any, by
+    /// that faction's own research (<b>Verified</b>, <c>FUN_14082ec70</c>); the default for any other owner.
+    /// </summary>
+    internal BuildingUpgrade UpgradeOf(string building, int owner) =>
+        Of(owner) is { } faction ? faction.Research.Upgrade(building) : BuildingUpgrade.None;
+
+    /// <summary>
+    /// The research of the human faction <paramref name="c"/> is of, or the first's for a character of none.
+    /// </summary>
+    internal ResearchState ResearchOf(CharacterCold? c) => OfOrFirst(c).Research;
+
+    /// <summary>
+    /// Whether a human faction plays <paramref name="faction"/> (none for -1).
+    /// </summary>
+    internal bool IsHuman(int faction) => Of(faction) is not null;
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is on a human side: a player character, or of a played faction (<see cref="IsPlayed"/>).
+    /// </summary>
+    internal bool IsHumanSide(CharacterCold c) => c.IsPlayer || IsPlayed(c.Faction);
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s side owns something owned by <paramref name="owner"/>: of a human faction, that one; else (an NPC working for
+    /// the player, as a single player's game counted it) any played owner.
+    /// </summary>
+    internal bool SideOwns(CharacterCold c, int owner) => OfCharacter(c) is { } side ? side.Index == owner : IsPlayed(owner);
+
+    /// <summary>
+    /// The faction index of the seat that gave <paramref name="command"/>, or <see cref="int.MinValue"/> (matching no owner) for a seat not at the
+    /// world.
+    /// </summary>
+    internal int FactionIndexOf(SimCommand command) => SeatOf(command)?.Faction.Index ?? int.MinValue;
+
+    /// <summary>
+    /// Whether any seat has the character <paramref name="id"/> selected.
+    /// </summary>
+    internal bool Selects(CharacterId id)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Selection.Contains(id)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The first seat playing <paramref name="faction"/>, or seat 0 when it has none.
+    /// </summary>
+    internal PlayerSeat SeatOrFirst(PlayerFaction faction)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction) return seat;
+        }
+        return _seats[0];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is of a human faction's side (<see cref="OfCharacter"/>).
+    /// </summary>
+    internal bool Includes(CharacterCold? c) => OfCharacter(c) is not null;
+
+    /// <summary>
+    /// The first seat playing the faction <paramref name="c"/> is of, or null when it is of none or its faction has no seat.
+    /// </summary>
+    internal PlayerSeat? SeatFor(CharacterCold? c)
+    {
+        var faction = OfCharacter(c);
+        if (faction is null) return null;
+
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction) return seat;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// <see cref="SeatFor"/>, or seat 0 for a character no seat plays (an NPC at a window, as a single player's game gave it the one seat).
+    /// </summary>
+    internal PlayerSeat SeatOrFirst(CharacterCold? c) => SeatFor(c) ?? _seats[0];
+
+    /// <summary>
+    /// The squad AI options the faction of <paramref name="c"/> follows: its human faction's, or the first one's for a character of none (the
+    /// original reads the player's options for everyone, <see cref="SquadAiRules.For"/>).
+    /// </summary>
+    internal SquadAi SquadAiOf(CharacterCold? c) => OfOrFirst(c).SquadAi;
+
+    /// <summary>
+    /// Whether any human faction's options hold <paramref name="option"/>.
+    /// </summary>
+    internal bool AnySquadAi(SquadAi option)
+    {
+        for (int i = 0; i < _factions.Count; i++)
+        {
+            if ((_factions[i].SquadAi & option) != 0) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The weight of <paramref name="inventory"/>'s content (<see cref="Inventory.ContentWeight(bool)"/>) with the item on any seat's mouse that was
+    /// lifted from it (<see cref="Inventory.ContentWeight(HeldItem?, bool)"/>: the original keeps counting a held item in the section it came from).
+    /// </summary>
+    internal float WeightOf(Inventory inventory, bool skipDeath)
+    {
+        float weight = inventory.ContentWeight(skipDeath);
+        foreach (var seat in _seats)
+        {
+            weight += inventory.HeldWeight(seat.Held, skipDeath);
+        }
+        return weight;
+    }
+
+    /// <summary>
+    /// Whether any seat inspects the character <paramref name="id"/> (<see cref="PlayerSeat.Inspected"/>).
+    /// </summary>
+    internal bool Inspects(CharacterId id)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.Inspected == id) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Adds a human faction playing <paramref name="faction"/> of the world's faction list.
+    /// </summary>
+    internal PlayerFaction AddFaction(int faction)
+    {
+        var added = new PlayerFaction { Index = faction, Roster = this, Ordinal = _factions.Count };
+        _factions.Add(added);
+        Reindex();
+        return added;
+    }
+
+    /// <summary>
+    /// Adds a seat playing <paramref name="faction"/>, numbered after the last.
+    /// </summary>
+    internal PlayerSeat AddSeat(PlayerFaction faction) => AddSeat(faction, null);
+
+    /// <summary>
+    /// Adds a seat playing <paramref name="faction"/> for the player <paramref name="playerId"/> (null: none), numbered after the last. A player id
+    /// not bound yet is bound to the faction (<see cref="Bind"/>).
+    /// </summary>
+    internal PlayerSeat AddSeat(PlayerFaction faction, string? playerId)
+    {
+        var added = new PlayerSeat(_seats.Count, faction) { PlayerId = playerId };
+        _seats.Add(added);
+        _views.Add(new PlayerState(added));
+        if (playerId is not null) Bind(playerId, faction);
+
+        return added;
+    }
+
+    /// <summary>
+    /// The player ids bound to a faction and the faction each is bound to, in the order bound. A player id keeps its faction across saves
+    /// (docs/formats/save.md "Clans"), so the player is seated on it again when they join again.
+    /// </summary>
+    public IReadOnlyList<(string PlayerId, PlayerFaction Faction)> Bindings => _bindings;
+
+    /// <summary>
+    /// The faction <paramref name="playerId"/> is bound to, or null for an id not bound (or none).
+    /// </summary>
+    public PlayerFaction? FactionOfPlayer(string? playerId)
+    {
+        if (playerId is null) return null;
+
+        foreach (var (id, faction) in _bindings)
+        {
+            if (id == playerId) return faction;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Binds <paramref name="playerId"/> to <paramref name="faction"/> unless it is bound already; true when it was bound now.
+    /// </summary>
+    internal bool Bind(string playerId, PlayerFaction faction)
+    {
+        if (FactionOfPlayer(playerId) is not null) return false;
+
+        _bindings.Add((playerId, faction));
+        return true;
+    }
+
+    /// <summary>
+    /// The invitations seats gave each other to play a faction (docs/simulation.md "Players"): runtime only, not saved.
+    /// </summary>
+    public ClanInvites Invites { get; } = new();
+
+    /// <summary>
+    /// Seats <paramref name="seat"/> on <paramref name="faction"/>, which it did not play (a clan it founded, or the one it accepted): its
+    /// <see cref="PlayerSeat.Rehome"/>, its player's binding follows, and the invitations it gave lapse (they named its old faction). The faction it
+    /// left keeps its characters and sleeps when no present seat plays it (<see cref="PresentSeatsOf"/>).
+    /// </summary>
+    internal void MoveSeat(PlayerSeat seat, PlayerFaction faction)
+    {
+        seat.Rehome(faction);
+        Invites.RemoveGivenBy(seat.Id);
+        if (seat.PlayerId is { } playerId) Rebind(playerId, faction);
+    }
+
+    /// <summary>
+    /// Binds <paramref name="playerId"/> to <paramref name="faction"/> in place of the faction it was bound to (a new binding when it had none).
+    /// </summary>
+    void Rebind(string playerId, PlayerFaction faction)
+    {
+        int at = _bindings.FindIndex(b => b.PlayerId == playerId);
+        if (at < 0) _bindings.Add((playerId, faction));
+        else _bindings[at] = (playerId, faction);
+    }
+
+    /// <summary>
+    /// Whether a seat is held by the player <paramref name="playerId"/>.
+    /// </summary>
+    internal bool IsSeated(string playerId)
+    {
+        foreach (var seat in _seats)
+        {
+            if (seat.PlayerId == playerId) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Prunes every seat (<see cref="PlayerSeat.Prune"/>; serial phases, after the commit).
+    /// </summary>
+    internal void Prune(CharacterTable table, SquadRegistry squads)
+    {
+        foreach (var seat in _seats)
+        {
+            seat.Prune(table, squads);
+        }
+    }
+
+    /// <summary>
+    /// Adds the research of the factions that changed it in play: the first's as a single player's game hashes it, then each other faction's
+    /// after its ordinal.
+    /// </summary>
+    internal void HashResearch(ref StateHasher h)
+    {
+        if (_factions[0].Research.Changed) _factions[0].Research.Hash(ref h);
+
+        for (int i = 1; i < _factions.Count; i++)
+        {
+            if (!_factions[i].Research.Changed) continue;
+
+            h.Add(i);
+            _factions[i].Research.Hash(ref h);
+        }
+    }
+
+    /// <summary>
+    /// Adds the hashed state: seat 0 and its faction as a single player's game hashes them (<see cref="PlayerState.Hash(ref StateHasher, PlayerSeat)"/>),
+    /// then every other faction and seat, so a single-player game hashes as it always has.
+    /// </summary>
+    internal void Hash(ref StateHasher h)
+    {
+        var first = _seats[0];
+        PlayerState.Hash(ref h, first);
+        if (Mode != PlayerMode.SharedCoop) h.Add((byte)Mode);   // a single player's game hashes as before the modes
+
+        foreach (var faction in _factions)
+        {
+            if (faction == first.Faction) continue;
+            faction.HashIdentity(ref h);
+            faction.HashOptions(ref h);
+        }
+        for (int i = 1; i < _seats.Count; i++)
+        {
+            var seat = _seats[i];
+            h.Add(_factions.IndexOf(seat.Faction));
+            seat.HashSquad(ref h);
+            seat.HashHands(ref h);
+        }
+
+        foreach (var (playerId, faction) in _bindings)
+        {
+            h.Add(Rng.StableHash(playerId));
+            h.Add(_factions.IndexOf(faction));
+        }
+    }
+}

@@ -111,14 +111,22 @@ sealed class FactionWindow(PlayerInterface player)
     /// </summary>
     void AddFactionInfo(List<UiControl> controls, UiControl info, float scale)
     {
+        float clanHeight = Clans.AddContent(controls, info, scale);
+
         // The contracts clear the panel before their rows (FUN_1404927f0), so the Active Contracts heading written before them never shows.
         var (contracts, events) = FactionInfo?.Invoke() ?? ([], []);
         var lines = contracts.Select(InfoLine).ToList();
         lines.Add(new(Loc.Tr("---Upcoming Events---"), "", PlayerInterface.GreyColour));
         lines.AddRange(events.Select(InfoLine));
         // A DatapanelGUI's rows start 0.03 of its height down (AddDatapanel).
-        player.AddLines(controls, "FactionInfoPanel", lines, 20 * scale, player.StandardPixels, top: 0.03f * info.Bounds.Height);
+        player.AddLines(controls, "FactionInfoPanel", lines, 20 * scale, player.StandardPixels, top: 0.03f * info.Bounds.Height + clanHeight);
     }
+
+    /// <summary>
+    /// The clan section above the contracts: the viewer's faction and players, founding, inviting, accepting and leaving (a session of several players
+    /// only).
+    /// </summary>
+    internal ClanSection Clans { get; } = new(player);
 
     /// <summary>
     /// The relations list: a line per faction, by name (or as the mods arrange it), on the scroll view's client.
@@ -234,7 +242,7 @@ sealed class FactionWindow(PlayerInterface player)
     /// </summary>
     internal void BindFactionTab(UiBindings b)
     {
-        string name = player.FactionName?.Invoke(player.Session.World.Player.Faction) ?? "Nameless";
+        string name = player.FactionName?.Invoke(player.Viewer.Faction) ?? "Nameless";
         if (player.FaithfulScreens.Focus is not { Screen: "overview", Widget: FactionNameBox })
             player.FaithfulScreens.SetText("overview", FactionNameBox, name);
         b.Text[FactionNameBox] = name;
@@ -246,6 +254,7 @@ sealed class FactionWindow(PlayerInterface player)
     internal void FactionAction(MyGuiEvent e)
     {
         if (e.Widget == FactionNameBox && e.Action == "text") _factionDraft = e.Text;
+        else Clans.Action(e);
     }
 
     /// <summary>
@@ -259,7 +268,7 @@ sealed class FactionWindow(PlayerInterface player)
             return;
         }
 
-        player.Say(new RenameFactionCommand(draft) { Tick = player.Session.World.Tick });
+        player.Say(new RenameFactionCommand(draft) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

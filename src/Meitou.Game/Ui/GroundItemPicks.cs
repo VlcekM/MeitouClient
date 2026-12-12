@@ -151,7 +151,7 @@ sealed class GroundItemPicks(PlayerInterface player)
         if (player.SelectedIds().Count == 0 || PickGroundItem(p) is not { } item) return false;
 
         bool alt = player.AltHeld;
-        void PickUp() => player.Say(new Simulation.Items.PickUpItemOrder([], item) { Tick = player.Session.World.Tick, Alt = alt });
+        void PickUp() => player.Say(new Simulation.Items.PickUpItemOrder([], item) { Tick = player.Session.CommandTick, Alt = alt });
         if (!MenuPress(p, item, PickUp)) PickUp();
         return true;
     }
@@ -183,7 +183,7 @@ sealed class GroundItemPicks(PlayerInterface player)
         if (!g.HasInventory) return [("Pick Up", pickUp), .. player.ModTargetVerbs(target)];
 
         int id = g.Id;
-        void Take() => player.Say(new Simulation.Items.PickUpItemOrder([], id) { Tick = player.Session.World.Tick, Alt = true });
+        void Take() => player.Say(new Simulation.Items.PickUpItemOrder([], id) { Tick = player.Session.CommandTick, Alt = true });
         void Loot() => player.ContextMenuWindow.OpenContainer(Simulation.Items.GroundBags.Key(id), true);
         return [(Stealing(g) ? "Steal" : "Pick Up", Take), ("Loot", Loot), .. player.ModTargetVerbs(target)];
     }
@@ -200,7 +200,7 @@ sealed class GroundItemPicks(PlayerInterface player)
     /// <summary>
     /// Picking the item up would be stealing it: its owner's faction (<see cref="Meitou.Simulation.Items.GroundItem.OwnedBy"/>) is not the player's.
     /// </summary>
-    bool Stealing(Simulation.Items.GroundItemSnapshot g) => g.OwnedBy >= 0 && g.OwnedBy != player.Session.World.Player.Faction;
+    bool Stealing(Simulation.Items.GroundItemSnapshot g) => g.OwnedBy >= 0 && g.OwnedBy != player.Viewer.Faction;
 
     #endregion
 
@@ -265,7 +265,7 @@ sealed class GroundItemPicks(PlayerInterface player)
     {
         if (player.SelectedIds().Count == 0) return;
 
-        player.Say(new Simulation.Items.PickUpItemOrder([], item) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Items.PickUpItemOrder([], item) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

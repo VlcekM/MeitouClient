@@ -1,6 +1,8 @@
 using System.Globalization;
 using Meitou.Game.DevTools;
 using Meitou.Game.Scenarios;
+using Meitou.Join;
+using Meitou.Simulation.Replication.Transport;
 
 namespace Meitou.Game.Host;
 
@@ -61,6 +63,97 @@ sealed class GameOptions
     /// <c>--mods-cfg</c>: read the enabled mods from this file instead of <c>data/mods.cfg</c> (also <c>MEITOU_MODS_CFG</c>; the option wins).
     /// </summary>
     public string? ModsCfg;
+    /// <summary>
+    /// <c>--utf8-names</c>: file and mod names as UTF-8 on Windows too (<see cref="Content.GameNameEncoding.UseUtf8"/>), so the names, and the record
+    /// and instance ids made from them, are the same bytes on every system of a multiplayer session.
+    /// </summary>
+    public bool Utf8Names;
+    /// <summary>
+    /// <c>--server</c>: the world scales as a dedicated server's (<see cref="Simulation.ServerScaling"/>, docs/simulation.md "Server scaling").
+    /// </summary>
+    public bool Server;
+    /// <summary>
+    /// <c>--nav-prebake</c>: with <c>--server</c>, the zones whose navmesh is built or loaded at boot (<see cref="Simulation.ServerScaling.NavPrebake"/>);
+    /// null: the server settings' default.
+    /// </summary>
+    public Simulation.Navigation.NavPrebakeSet? NavPrebake;
+    /// <summary>
+    /// <c>--nav-prebake-radius</c>: with <c>--nav-prebake towns</c>, how many land zones round the towns' zones are pre-baked too
+    /// (<see cref="Simulation.ServerScaling.NavPrebakeTownRadius"/>); null: the server settings' default.
+    /// </summary>
+    public int? NavPrebakeRadius;
+    /// <summary>
+    /// <c>--ragdoll-proxy</c>: with <c>--server</c>, whether a whole-body ragdoll is a root proxy on the server (<see cref="Simulation.ServerScaling.RootProxy"/>);
+    /// null: the server settings' default.
+    /// </summary>
+    public bool? RagdollProxy;
+    /// <summary>
+    /// <c>--listen</c>: with <c>--server</c>, the port the replication hub accepts clients on (docs/replication.md "Transport and fan-out"); null: none.
+    /// </summary>
+    public int? Listen;
+    /// <summary>
+    /// The kind of socket link a hub listens on and a client connects over (docs/launch-options.md <c>--transport</c>): TCP for <c>tcp</c>, else UDP (the
+    /// default; <c>steam</c> has links of its own). A <c>--connect</c> address with a scheme names its own.
+    /// </summary>
+    public TransportKind EffectiveTransport =>
+        Transport == "tcp" ? TransportKind.Tcp : TransportKind.Udp;
+    /// <summary>
+    /// <c>--send-ticks</c>: with <c>--listen</c>, the ticks between the hub's sends (<see cref="Simulation.ServerScaling.SendTicks"/>); null: the default.
+    /// </summary>
+    public int? SendTicks;
+    /// <summary>
+    /// <c>--player-mode</c>: with <c>--listen</c>, the mode the roster is put in before the first remote seat joins; null: as it is.
+    /// </summary>
+    public Simulation.Player.PlayerMode? PlayerMode;
+    /// <summary>
+    /// <c>--stop-with-host</c>: with <c>--listen</c> and a host token (<c>MEITOU_HOST_TOKEN</c>), the server ends when its host's connection has been gone
+    /// a few seconds, and when no host came in three minutes (the game's Host menu starts its server this way).
+    /// </summary>
+    public bool StopWithHost;
+    /// <summary>
+    /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
+    /// </summary>
+    public string? TitleNotice;
+    /// <summary>
+    /// <c>--connect</c>: the address of a replication hub to connect to: <c>host:port</c> (over <see cref="EffectiveTransport"/>), <c>udp://host:port</c> or <c>tcp://host:port</c>.
+    /// </summary>
+    public string? Connect;
+    /// <summary>
+    /// <c>--transport</c>: the links the hub and the replica use, <c>udp</c> (null: the default), <c>tcp</c> or <c>steam</c> (peer-to-peer over Steam Datagram Relay,
+    /// docs/replication.md "## Steam"); the value is kept as written and checked by <see cref="CheckTransport"/>.
+    /// </summary>
+    public string? Transport;
+    /// <summary>
+    /// The join a <c>+connect</c> argument, <c>+connect_lobby</c> or a <c>meitou://join/</c> link gave (docs/replication.md "## Steam"): an address is already
+    /// in <see cref="Connect"/>; a lobby is read in <see cref="Connect"/> as <c>lobby:&lt;id&gt;</c> until Steam says who hosts it.
+    /// </summary>
+    public JoinTarget? Join;
+    /// <summary>
+    /// Whether the run is a multiplayer one that uses the Steam client's networking: a hub (<c>--listen</c>), a replica (<c>--connect</c>, a join) or the
+    /// Steam transport.
+    /// </summary>
+    public bool WantsSteamNetwork => Listen is not null || Connect is not null || Transport == Steamworks.SteamTransports.Name;
+    /// <summary>
+    /// <c>--no-steam-online</c>: do not connect to the Steam client for multiplayer (lobbies, Rich Presence, join requests, the Steam transport).
+    /// </summary>
+    public bool NoSteamOnline;
+    /// <summary>
+    /// <c>--player-id</c>: with <c>--connect</c>, the id the server knows the player by (the same id gets the same seat again); null: the user's name.
+    /// </summary>
+    public string? PlayerId;
+    /// <summary>
+    /// <c>--net-delay</c>, <c>--net-jitter</c>, <c>--net-loss</c>: with <c>--connect</c>, the latency, jitter and loss the replica's link is made to have
+    /// (a test aid, <see cref="Simulation.Replication.Transport.DelayedConnection"/>); null: the link as it is.
+    /// </summary>
+    public Simulation.Replication.Transport.NetImpairment? NetImpairment;
+    /// <summary>
+    /// <c>--bots</c>: with <c>--connect</c>, how many headless bot clients to run in this process instead of the game (0: none).
+    /// </summary>
+    public int Bots;
+    /// <summary>
+    /// <c>--bot-order</c>: with <c>--bots</c>, the mean seconds between a bot's orders.
+    /// </summary>
+    public double BotOrderSeconds = 6;
     /// <summary>
     /// <c>--ui-showcase</c>: with <c>--screenshot</c>, pictures of the HUD, inventory, stats, map, menus, a trade and a conversation.
     /// </summary>
@@ -268,6 +361,26 @@ sealed class GameOptions
           --vsync / --no-vsync       vsync (default off)
           --seed <n>                 the world seed (default 0)
           --mods-cfg <file>          read the enabled mods from this file instead of data/mods.cfg (also MEITOU_MODS_CFG); the launcher still writes the real one
+          --utf8-names               file and mod names as UTF-8 on Windows too, as on Linux and macOS (multiplayer sessions across systems)
+          --server                   the world scales as a dedicated server's for many players (with --no-gpu; docs/simulation.md "Server scaling")
+          --listen <port>            with --server --no-gpu: accept replica clients on this port, over UDP unless --transport says otherwise (docs/replication.md "Transport and fan-out")
+          --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
+          --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
+          --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
+          --title-notice <text>      show this text in a message box when the title opens
+          --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
+          --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
+          --no-steam-online          do not connect to the Steam client for multiplayer (lobbies, Rich Presence, Join Game, --transport steam)
+          +connect <target>          join a game: lobby:<id> (a Steam lobby) or ip:<host:port>; also +connect_lobby <id> and a meitou://join/... link
+          --player-id <id>           with --connect: the id the server knows you by (the same id gets the same seat again; default: your user name)
+          --net-delay <ms>           with --connect: test aid, adds ms to the link's round trip (half each way)
+          --net-jitter <ms>          with --connect: test aid, moves each message's delay by up to ms either way
+          --net-loss <percent>       with --connect: test aid, holds that share of the messages back by a retransmission timeout
+          --bots <n>                 with --connect: run n bot clients in this process, no world, no window (they move and select their characters)
+          --bot-order <seconds>      with --bots: mean seconds between a bot's orders (default 6)
+          --nav-prebake <set>        with --server: build or load the navmesh of none, towns (the towns' zones) or all zones with land at boot (default towns)
+          --nav-prebake-radius <n>   with --nav-prebake towns: also the land zones within n zones of a town's (default 0)
+          --ragdoll-proxy <on|off>   with --server: a whole-body ragdoll is one root body on the server, limbs and carried bodies are the replicas' own (default on)
           --ui <faithful|meitou>      UI mode, independent of graphics; also available in the settings (default meitou; --low-end: faithful)
           --ui-showcase              with --screenshot: capture HUD, inventory, stats, map, menus, a trade with the nearest trader and a conversation in either UI mode
           --ui-panel <name>          with --screenshot: open one HUD/panel for the picture (hud, hud-expanded, inventory, stats, overview, menu, title, ...)
@@ -354,7 +467,7 @@ sealed class GameOptions
             string a = args[i];
             if (ParseScreenOption(g, a, args, ref i) || ParseStartOption(g, a, args, ref i) || ParseRunOption(g, a, args, ref i)
                 || ParseAgentOption(g, a, args, ref i) || ParseSandboxOption(g, a, args, ref i) || ParseBattleOption(g, a, args, ref i)
-                || ParseSceneOption(g, a, args, ref i))
+                || ParseSceneOption(g, a, args, ref i) || ParseNetworkOption(g, a, args, ref i))
                 continue;
 
             switch (a)
@@ -378,6 +491,7 @@ sealed class GameOptions
             g.MeitouMainMenu = false;
         }
         CheckBenchmark(g);
+        CheckNetwork(g);
         return (g, rest.ToArray());
     }
 
@@ -408,6 +522,181 @@ sealed class GameOptions
         g.SceneNpc = DefaultSceneNpc;
         if (scenario.Save is null) (g.NewGame, g.NewGameName, g.Seed, g.SeedGiven) = (true, null, 0, true);
     }
+
+    /// <summary>
+    /// The network options: <c>--listen</c> needs <c>--server</c>, <c>--bots</c> needs <c>--connect</c>, and the options that tune either need it.
+    /// </summary>
+    static void CheckNetwork(GameOptions g)
+    {
+        if (g.Listen is not null && !g.Server) throw new ArgumentException("--listen needs --server");
+        if (g.Listen is null && (g.SendTicks is not null || g.PlayerMode is not null))
+            throw new ArgumentException("--send-ticks and --player-mode need --listen <port>");
+        if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
+        if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
+        if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
+        CheckTransport(g);
+        if (g.NetImpairment is not null && (g.Connect is null || g.Bots > 0))
+            throw new ArgumentException("--net-delay, --net-jitter and --net-loss need --connect <host:port> without --bots");
+        if (g.Connect is not null && g.Bots == 0 && (g.Server || g.NewGame || g.Load is not null || g.Continue || g.Sandbox > 0 || g.Duel || g.Battle is not null))
+            throw new ArgumentException("--connect plays on the server's world: drop --server, --new-game, --load, --continue, --sandbox, --duel and --battle");
+    }
+
+    /// <summary>
+    /// The transports <c>--transport</c> names; <c>udp</c> is the default.
+    /// </summary>
+    static readonly string[] TransportNames = ["udp", "tcp", Steamworks.SteamTransports.Name];
+
+    /// <summary>
+    /// <c>--transport</c>: a known name, with <c>--listen</c> or <c>--connect</c> to use it on, not contradicting the scheme of a <c>--connect</c> address, and not
+    /// <c>steam</c> with the bots (which connect over a socket).
+    /// </summary>
+    static void CheckTransport(GameOptions g)
+    {
+        if (g.Transport is null) return;
+
+        if (!TransportNames.Contains(g.Transport)) throw new ArgumentException($"--transport must be {string.Join(" or ", TransportNames)}");
+        if (g.Listen is null && g.Connect is null) throw new ArgumentException("--transport needs --listen <port> or --connect <address>");
+        if (g.Transport == Steamworks.SteamTransports.Name && g.Bots > 0) throw new ArgumentException("--bots connect over udp or tcp: drop --transport steam");
+        if (g.Connect is { } address && TransportConflicts(g.Transport, address)) throw new ArgumentException($"--transport {g.Transport} contradicts the scheme of --connect {address}");
+    }
+
+    /// <summary>
+    /// <c>+connect &lt;target&gt;</c>, <c>+connect_lobby &lt;id&gt;</c> and a <c>meitou://join/</c> argument (the forms Steam's Join Game, the launcher and the
+    /// invite links start the game with): the join is kept, and <see cref="Connect"/> is set to what it names (an address, or the lobby until it is
+    /// resolved). False when <paramref name="a"/> is none of them; an <see cref="ArgumentException"/> for a malformed or doubled one.
+    /// </summary>
+    static bool ParseJoinOption(GameOptions g, string a, string[] args, ref int index)
+    {
+        bool link = JoinParser.IsLink(a);
+        if (!link && a is not (JoinParser.ConnectSwitch or JoinParser.ConnectLobbySwitch)) return false;
+
+        int count = link ? 1 : 2;
+        var target = JoinParser.FromCommandLine(args.Skip(index).Take(count).ToArray(), out _, out string? problem);
+        if (target is not { } join) throw new ArgumentException(problem ?? $"{a} needs a value");
+        if (g.Join is not null || g.Connect is not null) throw new ArgumentException("give one join: +connect, +connect_lobby, a meitou:// link or --connect");
+
+        g.Join = join;
+        g.Connect = join.IsLobby ? join.ConnectValue : join.HostAndPort;
+        index += count - 1;
+        return true;
+    }
+
+    /// <summary>
+    /// The replication options (<c>--listen</c>, <c>--send-ticks</c>, <c>--player-mode</c>, <c>--connect</c>, <c>--bots</c>, <c>--bot-order</c>); false
+    /// when <paramref name="a"/> is none of them.
+    /// </summary>
+    static bool ParseNetworkOption(GameOptions g, string a, string[] args, ref int index)
+    {
+        int i = index;
+        string Next() => NextValue(args, ref i, a);
+        switch (a)
+        {
+            case "--listen":
+                g.Listen = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--send-ticks":
+                g.SendTicks = Math.Max(1, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--player-mode":
+                g.PlayerMode = ParsePlayerMode(Next());
+                break;
+            case "--stop-with-host":
+                g.StopWithHost = true;
+                break;
+            case "--title-notice":
+                g.TitleNotice = Next();
+                break;
+            case "--connect":
+                if (g.Join is not null) throw new ArgumentException("give one join: +connect, +connect_lobby, a meitou:// link or --connect");
+                g.Connect = Next();
+                break;
+            case "--transport":
+                g.Transport = Next();
+                break;
+            case "--no-steam-online":
+                g.NoSteamOnline = true;
+                break;
+            case "--player-id":
+                g.PlayerId = Next();
+                break;
+            case "--net-delay":
+                g.NetImpairment = (g.NetImpairment ?? new(0)) with { RoundTripMs = Math.Max(0, double.Parse(Next(), CultureInfo.InvariantCulture)) };
+                break;
+            case "--net-jitter":
+                g.NetImpairment = (g.NetImpairment ?? new(0)) with { JitterMs = Math.Max(0, double.Parse(Next(), CultureInfo.InvariantCulture)) };
+                break;
+            case "--net-loss":
+                g.NetImpairment = (g.NetImpairment ?? new(0)) with { LossPercent = Math.Clamp(double.Parse(Next(), CultureInfo.InvariantCulture), 0, 90) };
+                break;
+            case "--bots":
+                g.Bots = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--bot-order":
+                g.BotOrderSeconds = Math.Max(0.5, double.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            default:
+                if (!ParseJoinOption(g, a, args, ref i)) return false;
+                break;
+        }
+
+        index = i;
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the <c>--connect</c> <paramref name="address"/> has a scheme other than the socket transport <paramref name="transport"/> (<c>udp</c> or
+    /// <c>tcp</c>; <c>steam</c> has none to contradict).
+    /// </summary>
+    static bool TransportConflicts(string transport, string address) =>
+        TransportAddress.TryParseKind(transport, out var kind) && TransportAddress.NamesOther(address, kind);
+
+    /// <summary>
+    /// The mode of <c>--player-mode</c> <paramref name="value"/>.
+    /// </summary>
+    static Simulation.Player.PlayerMode ParsePlayerMode(string value) => value switch
+    {
+        "coop" => Simulation.Player.PlayerMode.SharedCoop,
+        "clans" => Simulation.Player.PlayerMode.FreeClans,
+        _ => throw new ArgumentException("--player-mode must be coop or clans"),
+    };
+
+    /// <summary>
+    /// The server settings of a <c>--server</c> run with its options applied; null without <c>--server</c>.
+    /// </summary>
+    public Simulation.ServerScaling? ServerSettings()
+    {
+        if (!Server) return null;
+
+        var defaults = Simulation.ServerScaling.Default;
+        return defaults with
+        {
+            NavPrebake = NavPrebake ?? defaults.NavPrebake,
+            NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,
+            SendTicks = SendTicks ?? defaults.SendTicks,
+            RootProxy = RagdollProxy ?? defaults.RootProxy,
+        };
+    }
+
+    /// <summary>
+    /// The switch of <paramref name="option"/> <paramref name="value"/>: <c>on</c> or <c>off</c>.
+    /// </summary>
+    static bool ParseOnOff(string value, string option) => value switch
+    {
+        "on" => true,
+        "off" => false,
+        _ => throw new ArgumentException($"{option} must be on or off"),
+    };
+
+    /// <summary>
+    /// The set of <c>--nav-prebake</c> <paramref name="value"/>.
+    /// </summary>
+    static Simulation.Navigation.NavPrebakeSet ParseNavPrebake(string value) => value switch
+    {
+        "none" => Simulation.Navigation.NavPrebakeSet.None,
+        "towns" => Simulation.Navigation.NavPrebakeSet.Towns,
+        "all" => Simulation.Navigation.NavPrebakeSet.All,
+        _ => throw new ArgumentException("--nav-prebake must be none, towns or all"),
+    };
 
     /// <summary>
     /// The value after option <paramref name="a"/> (at <paramref name="i"/>), which steps past it; an error when the command line ends.
@@ -493,6 +782,21 @@ sealed class GameOptions
                 break;
             case "--mods-cfg":
                 g.ModsCfg = Next();
+                break;
+            case "--utf8-names":
+                g.Utf8Names = true;
+                break;
+            case "--server":
+                g.Server = true;
+                break;
+            case "--nav-prebake":
+                g.NavPrebake = ParseNavPrebake(Next());
+                break;
+            case "--nav-prebake-radius":
+                g.NavPrebakeRadius = Math.Max(0, int.Parse(Next(), CultureInfo.InvariantCulture));
+                break;
+            case "--ragdoll-proxy":
+                g.RagdollProxy = ParseOnOff(Next(), "--ragdoll-proxy");
                 break;
             default:
                 return false;

@@ -40,9 +40,10 @@ public static class MemoryTag
 /// The squads' memories of characters (the original's <c>platoon+0x98</c>, docs/game/dialogue.md "Squad memory"): per squad and character a time and
 /// two tag sets. A player-faction character's long-term tags and time live in one entry the squad keeps for the whole player faction
 /// (<c>FUN_140671840</c>); its short-term tags stay per character, and the squad's temporary ally flag for the player is one bool (<c>platoon memory
-/// +0x28</c>). Times are game hours. Hashed by the dialogue system; saved on the squad's platoon (the original's keys, <c>taglong</c> /
-/// <c>tagshort</c> / <c>tagtime</c>; <see cref="Saving.MemorySave"/>) and kept by the platoon while its squad is out of the world
-/// (<see cref="Take"/>, <see cref="Restore"/>).
+/// +0x28</c>). Each human faction (<see cref="Player.PlayerFaction.Ordinal"/>) has its own such entry and flag; the first's are the original's, the
+/// others' are Meitou's and saved in the clans' sidecar (docs/formats/save.md "Clans"). Times are game hours. Hashed by the dialogue system; saved
+/// on the squad's platoon (the original's keys, <c>taglong</c> / <c>tagshort</c> / <c>tagtime</c>; <see cref="Saving.MemorySave"/>) and kept by the
+/// platoon while its squad is out of the world (<see cref="Take"/>, <see cref="Restore"/>).
 /// </summary>
 public sealed class SquadMemory
 {
@@ -77,13 +78,14 @@ public sealed class SquadMemory
     /// </summary>
     readonly Dictionary<(int Squad, CharacterId Who), Entry> _index = [];
     /// <summary>
-    /// Per squad: its entry for the whole player faction (long-term tags and time).
+    /// Per human faction (by <see cref="Player.PlayerFaction.Ordinal"/>) and squad: the squad's entry for the whole faction (long-term tags and
+    /// time). Ordered by faction first, so the first faction's entries come in the squads' order alone, as they always did.
     /// </summary>
-    readonly SortedDictionary<int, Entry> _player = [];
+    readonly SortedDictionary<(int Faction, int Squad), Entry> _player = [];
     /// <summary>
-    /// The squads with the TEMP_ALLY flag for the player.
+    /// The (faction, squad) pairs with the TEMP_ALLY flag for that human faction.
     /// </summary>
-    readonly SortedSet<int> _tempPlayerAlly = [];
+    readonly SortedSet<(int Faction, int Squad)> _tempPlayerAlly = [];
     /// <summary>
     /// Squads holding a TEMP_ENEMY tag on someone: the aggro scan's gate (a derived index, not hashed).
     /// </summary>
@@ -110,9 +112,9 @@ public sealed class SquadMemory
         if (squad < 0 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return (0, null);
         _index.TryGetValue((squad, who), out var own);
         uint tags = own?.Short ?? 0;
-        if (!world.Player.Includes(c)) return (tags, own);
-        tags = tags & ~(1u << MemoryTag.TempAlly) | (_tempPlayerAlly.Contains(squad) ? 1u << MemoryTag.TempAlly : 0);
-        return (tags, _player.GetValueOrDefault(squad));
+        if (world.Players.OfCharacter(c) is not { } human) return (tags, own);
+        tags = tags & ~(1u << MemoryTag.TempAlly) | (_tempPlayerAlly.Contains((human.Ordinal, squad)) ? 1u << MemoryTag.TempAlly : 0);
+        return (tags, _player.GetValueOrDefault((human.Ordinal, squad)));
     }
 
     /// <summary>
@@ -122,7 +124,7 @@ public sealed class SquadMemory
     public void Remember(World world, int squad, CharacterId who, int tag)
     {
         if (squad < 0 || (uint)tag > 31 || !world.Characters.TryResolveNext(who, out int s) || world.Characters.Cold(s) is not { } c) return;
-        var e = world.Player.Includes(c) ? Get(_player, squad) : Own(squad, who);
+        var e = world.Players.OfCharacter(c) is { } human ? Get(_player, (human.Ordinal, squad)) : Own(squad, who);
         e.Long |= 1u << tag;
         e.Time = world.GameHours;
     }
@@ -139,9 +141,9 @@ public sealed class SquadMemory
         e.Short |= 1u << tag;
         e.Time = world.GameHours;
         if (tag == MemoryTag.TempEnemy) _tempEnemySquads.Add(squad);
-        if (!world.Player.Includes(c)) return;
-        if (tag == MemoryTag.TempAlly) _tempPlayerAlly.Add(squad);
-        if (_player.TryGetValue(squad, out var p)) p.Time = world.GameHours;
+        if (world.Players.OfCharacter(c) is not { } human) return;
+        if (tag == MemoryTag.TempAlly) _tempPlayerAlly.Add((human.Ordinal, squad));
+        if (_player.TryGetValue((human.Ordinal, squad), out var p)) p.Time = world.GameHours;
     }
 
     /// <summary>
@@ -162,8 +164,8 @@ public sealed class SquadMemory
     /// </summary>
     public void ClearTempAlly(World world, int squad, CharacterId who)
     {
-        if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s) is { } c && world.Player.Includes(c))
-            _tempPlayerAlly.Remove(squad);
+        if (world.Characters.TryResolveNext(who, out int s) && world.Characters.Cold(s) is { } c && world.Players.OfCharacter(c) is { } human)
+            _tempPlayerAlly.Remove((human.Ordinal, squad));
         ClearShort(squad, who, MemoryTag.TempAlly);
     }
 
@@ -204,8 +206,9 @@ public sealed class SquadMemory
     {
         foreach (var ((squad, who), e) in _entries.Where(kv => kv.Key.Squad == from).ToArray())
             _entries[(to, who)] = _index[(to, who)] = new Entry { Time = e.Time, Long = e.Long, Short = e.Short };
-        if (_player.TryGetValue(from, out var p)) _player[to] = new Entry { Time = p.Time, Long = p.Long, Short = p.Short };
-        if (_tempPlayerAlly.Contains(from)) _tempPlayerAlly.Add(to);
+        foreach (var ((faction, squad), p) in _player.Where(kv => kv.Key.Squad == from).ToArray())
+            _player[(faction, to)] = new Entry { Time = p.Time, Long = p.Long, Short = p.Short };
+        foreach (var (faction, _) in _tempPlayerAlly.Where(f => f.Squad == from).ToArray()) _tempPlayerAlly.Add((faction, to));
         if (_tempEnemySquads.Contains(from)) _tempEnemySquads.Add(to);
     }
 
@@ -249,7 +252,7 @@ public sealed class SquadMemory
         {
             if (counts[squad] <= ForgetAbove || (int)(world.GameHours - e.Time) <= ForgetAfterHours) continue;
             bool player = world.Characters.TryResolveNext(who, out int slot) && world.Characters.Cold(slot) is { } c
-                && c.Faction == world.Player.Faction;
+                && world.Players.IsPlayed(c.Faction);
             if (!player) (gone ??= []).Add((squad, who));
         }
         if (gone is null) return;
@@ -276,9 +279,31 @@ public sealed class SquadMemory
         SquadMemoryData? data = null;
         foreach (var ((q, who), e) in _entries)
             if (q == squad) (data ??= new()).Entries.Add(new SquadMemoryData.Item(who, e.Time, e.Long, e.Short));
-        if (_player.TryGetValue(squad, out var p)) (data ??= new()).Player = new SquadMemoryData.Item(CharacterId.None, p.Time, p.Long, p.Short);
-        if (_tempPlayerAlly.Contains(squad)) (data ??= new()).TempAlly = true;
+        foreach (int faction in FactionsOf(squad))
+        {
+            var held = _player.GetValueOrDefault((faction, squad)) is { } e
+                ? new SquadMemoryData.Item(CharacterId.None, e.Time, e.Long, e.Short)
+                : (SquadMemoryData.Item?)null;
+            bool tempAlly = _tempPlayerAlly.Contains((faction, squad));
+            if (faction == 0)
+            {
+                if (held is not null) (data ??= new()).Player = held;
+                if (tempAlly) (data ??= new()).TempAlly = true;
+            }
+            else (data ??= new()).Others.Add(new SquadMemoryData.FactionItem(faction, held, tempAlly));
+        }
+
         return data;
+    }
+
+    /// <summary>
+    /// The human factions (by ordinal, in order) that hold an entry or a TEMP_ALLY flag for <paramref name="squad"/>.
+    /// </summary>
+    IEnumerable<int> FactionsOf(int squad)
+    {
+        var withEntry = _player.Keys.Where(k => k.Squad == squad).Select(k => k.Faction);
+        var withFlag = _tempPlayerAlly.Where(k => k.Squad == squad).Select(k => k.Faction);
+        return withEntry.Union(withFlag).Order();
     }
 
     /// <summary>
@@ -293,8 +318,8 @@ public sealed class SquadMemory
             _entries.Remove((squad, item.Who));
             _index.Remove((squad, item.Who));
         }
-        _player.Remove(squad);
-        _tempPlayerAlly.Remove(squad);
+        foreach (var key in _player.Keys.Where(k => k.Squad == squad).ToArray()) _player.Remove(key);
+        _tempPlayerAlly.RemoveWhere(k => k.Squad == squad);
         _tempEnemySquads.Remove(squad);
         return data;
     }
@@ -310,8 +335,13 @@ public sealed class SquadMemory
             _entries[(squad, item.Who)] = _index[(squad, item.Who)] = new Entry { Time = item.Time, Long = item.Long, Short = item.Short };
             if ((item.Short >> MemoryTag.TempEnemy & 1) != 0) _tempEnemySquads.Add(squad);
         }
-        if (data.Player is { } p) _player[squad] = new Entry { Time = p.Time, Long = p.Long, Short = p.Short };
-        if (data.TempAlly) _tempPlayerAlly.Add(squad);
+        if (data.Player is { } p) _player[(0, squad)] = new Entry { Time = p.Time, Long = p.Long, Short = p.Short };
+        if (data.TempAlly) _tempPlayerAlly.Add((0, squad));
+        foreach (var other in data.Others)
+        {
+            if (other.Entry is { } e) _player[(other.Faction, squad)] = new Entry { Time = e.Time, Long = e.Long, Short = e.Short };
+            if (other.TempAlly) _tempPlayerAlly.Add((other.Faction, squad));
+        }
     }
 
     /// <summary>
@@ -347,14 +377,45 @@ public sealed class SquadMemory
             hasher.Add((ulong)e.Long);
             hasher.Add((ulong)e.Short);
         }
-        foreach (var (squad, e) in _player)
+        foreach (var ((faction, squad), e) in _player)
         {
+            if (faction != 0) continue;
+
             hasher.Add(squad);
             hasher.Add(e.Time);
             hasher.Add((ulong)e.Long);
             hasher.Add((ulong)e.Short);
         }
-        foreach (int squad in _tempPlayerAlly) hasher.Add(squad);
+        foreach (var (faction, squad) in _tempPlayerAlly)
+        {
+            if (faction == 0) hasher.Add(squad);
+        }
+
+        HashOtherFactions(ref hasher);
+    }
+
+    /// <summary>
+    /// Adds the entries and TEMP_ALLY flags of the human factions after the first, each after its ordinal (nothing for a single player's game).
+    /// </summary>
+    void HashOtherFactions(ref StateHasher hasher)
+    {
+        foreach (var ((faction, squad), e) in _player)
+        {
+            if (faction == 0) continue;
+
+            hasher.Add(faction);
+            hasher.Add(squad);
+            hasher.Add(e.Time);
+            hasher.Add((ulong)e.Long);
+            hasher.Add((ulong)e.Short);
+        }
+        foreach (var (faction, squad) in _tempPlayerAlly)
+        {
+            if (faction == 0) continue;
+
+            hasher.Add(faction);
+            hasher.Add(squad);
+        }
     }
 }
 
@@ -382,4 +443,26 @@ public sealed class SquadMemoryData
     /// The squad's TEMP_ALLY flag for the player.
     /// </summary>
     public bool TempAlly { get; set; }
+
+    /// <summary>
+    /// What the squad keeps for one human faction after the first (<see cref="SquadMemory"/>): the faction's ordinal, its entry (null: none) and its
+    /// TEMP_ALLY flag. <see cref="Player"/> and <see cref="TempAlly"/> are the first faction's.
+    /// </summary>
+    public readonly record struct FactionItem(int Faction, Item? Entry, bool TempAlly);
+
+    /// <summary>
+    /// The entry and flag the squad keeps for each human faction after the first.
+    /// </summary>
+    public List<FactionItem> Others { get; } = [];
+
+    /// <summary>
+    /// A copy that shares nothing with this one (the items are values).
+    /// </summary>
+    public SquadMemoryData Copy()
+    {
+        var copy = new SquadMemoryData { Player = Player, TempAlly = TempAlly };
+        copy.Entries.AddRange(Entries);
+        copy.Others.AddRange(Others);
+        return copy;
+    }
 }

@@ -247,7 +247,7 @@ sealed class WorldMap(PlayerInterface player)
     {
         if (!player.HasModMapInput || ModView is not { } view) return false;
 
-        return player.ModMapInput(new UiMapInput(UiMapInputKind.Press, view, player.Session.CurrentSnapshot, () => player.Session.World.Tick,
+        return player.ModMapInput(new UiMapInput(UiMapInputKind.Press, view, player.Session.CurrentSnapshot, () => player.Session.CommandTick,
             player.Say)
         {
             Button = button, Point = p, Shift = player.SlowModifier, Ctrl = player.CtrlHeld, Alt = player.AltHeld,
@@ -262,7 +262,7 @@ sealed class WorldMap(PlayerInterface player)
     {
         if (!player.HasModMapInput || !MapTabOpen || ModView is not { } view) return false;
 
-        return player.ModMapInput(new UiMapInput(UiMapInputKind.Key, view, player.Session.CurrentSnapshot, () => player.Session.World.Tick, player.Say)
+        return player.ModMapInput(new UiMapInput(UiMapInputKind.Key, view, player.Session.CurrentSnapshot, () => player.Session.CommandTick, player.Say)
         {
             Key = key, Point = player.Mouse, Shift = shift, Ctrl = ctrl, Alt = player.AltHeld, Typing = player.FaithfulScreens.HasKeyboardFocus,
         });
@@ -276,7 +276,7 @@ sealed class WorldMap(PlayerInterface player)
         ModView = null;
         if (!player.HasModMapInput) return;
 
-        player.ModMapInput(new UiMapInput(UiMapInputKind.Closed, null, player.Session.CurrentSnapshot, () => player.Session.World.Tick, player.Say));
+        player.ModMapInput(new UiMapInput(UiMapInputKind.Closed, null, player.Session.CurrentSnapshot, () => player.Session.CommandTick, player.Say));
     }
 
     /// <summary>
@@ -353,7 +353,7 @@ sealed class WorldMap(PlayerInterface player)
         if (!shown && MapShown && !player.FaithfulScreens.IsOpen("overview")
             && player.Session.CurrentSnapshot.Towns.Any(t => (t & TownKnowledge.Recent) != 0))
         {
-            player.Say(new SeenDiscoveriesCommand { Tick = player.Session.World.Tick });
+            player.Say(new SeenDiscoveriesCommand { Tick = player.Session.CommandTick });
         }
 
         if (!shown && MapShown) ModMapClosed();
@@ -961,7 +961,7 @@ sealed class WorldMap(PlayerInterface player)
 
             player.Say(new BuyItem(stock.Token, shift ? stock.Quantity : 1)
             {
-                Tick = player.Session.World.Tick,
+                Tick = player.Session.CommandTick,
                 Equip = true,
                 IntoBag = !into.IsNone && player.InventoryWindows.BagShown(into),
                 Into = into,
@@ -993,13 +993,13 @@ sealed class WorldMap(PlayerInterface player)
             if (!InventoryCommands.IsMovableSection(item.Section)) return false;
 
             bool otherBag = player.InventoryWindows.BagShown(other);
-            player.Say(new QuickMoveItem(lead.Id, token, shift, false) { Tick = player.Session.World.Tick, Into = other, IntoBag = otherBag });
+            player.Say(new QuickMoveItem(lead.Id, token, shift, false) { Tick = player.Session.CommandTick, Into = other, IntoBag = otherBag });
             return true;
         }
 
         if (MapItemTowns?.Invoke(item.Record) is not null)
-            player.Say(new ReadMapItem(lead.Id, token) { Tick = player.Session.World.Tick });
-        else player.Say(new QuickMoveItem(lead.Id, token, shift, player.InventoryWindows.BagShown(lead.Id)) { Tick = player.Session.World.Tick });
+            player.Say(new ReadMapItem(lead.Id, token) { Tick = player.Session.CommandTick });
+        else player.Say(new QuickMoveItem(lead.Id, token, shift, player.InventoryWindows.BagShown(lead.Id)) { Tick = player.Session.CommandTick });
 
         return true;
     }
@@ -1054,7 +1054,7 @@ sealed class WorldMap(PlayerInterface player)
             int code = int.Parse(raw, CultureInfo.InvariantCulture);
             player.Say(new TakeFromMachine(lead.Id, machine.Site, code >= 1000 ? -1 : code - 10, Math.Max(0, code - 1000), Count: count)
             {
-                Tick = player.Session.World.Tick,
+                Tick = player.Session.CommandTick,
                 BagFirst = player.FaithfulScreens.IsOpen("bag"),
             });
             return true;
@@ -1071,7 +1071,7 @@ sealed class WorldMap(PlayerInterface player)
 
             player.Say(new TakeLootItem(Token(looted))
             {
-                Tick = player.Session.World.Tick,
+                Tick = player.Session.CommandTick,
                 Receiver = lead.Id == looter ? CharacterId.None : lead.Id,
                 Count = count,
                 BagFirst = player.FaithfulScreens.IsOpen("bag"),
@@ -1090,7 +1090,7 @@ sealed class WorldMap(PlayerInterface player)
         {
             player.Say(new PutLootItem(lead.Id, Token(item))
             {
-                Tick = player.Session.World.Tick,
+                Tick = player.Session.CommandTick,
                 Count = count,
                 BagFirst = player.FaithfulScreens.IsOpen("loot-bag"),
             });
@@ -1103,7 +1103,7 @@ sealed class WorldMap(PlayerInterface player)
         int slot = inputs ? machine.Inputs.ToList().FindIndex(i => i.Item == item.Record) : -1;
         if (inputs && slot < 0) return true;   // no input takes it
 
-        player.Say(new PutInMachine(lead.Id, Token(item), machine.Site, slot, -1, 0, count) { Tick = player.Session.World.Tick });
+        player.Say(new PutInMachine(lead.Id, Token(item), machine.Site, slot, -1, 0, count) { Tick = player.Session.CommandTick });
         return true;
 
         static InventoryItemToken Token(InventoryItemView i) => InventoryItemToken.Of(i);

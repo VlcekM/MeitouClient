@@ -37,7 +37,7 @@ public sealed partial class AiSystem
         int designation = world.Fixtures.RecordOf(home.Key)?.Designation is > 0 and var d
             ? d : TemplateOf(mind.Squad.TemplateId).Template?.BuildingDesignation ?? 0;
         if (designation is not (DesignationShop or DesignationHq or DesignationBar) || me.Faction < 0
-            || Relations.Factions[me.Faction].NotReal) return 0.5f;
+            || Relations.Record(me.Faction).NotReal) return 0.5f;
 
         const SenseTag excluded = SenseTag.Ally | SenseTag.Ko | SenseTag.Imprisoned;
         var strangers = new List<Vector3>();

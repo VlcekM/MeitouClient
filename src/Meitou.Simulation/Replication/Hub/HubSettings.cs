@@ -1,0 +1,85 @@
+using Meitou.Data.Parity;
+using Meitou.Simulation.Player;
+
+namespace Meitou.Simulation.Replication.Hub;
+
+/// <summary>
+/// What bounds the replication hub (docs/replication.md "Transport and fan-out"). How often it sends is <see cref="ServerScaling.SendTicks"/>.
+/// </summary>
+public sealed record HubSettings
+{
+    /// <summary>
+    /// The most clients connected at once; a connection beyond it is closed at once.
+    /// </summary>
+    public int MaxClients { get; init; } = 256;
+
+    /// <summary>
+    /// When a client's connection has this many bytes queued (beyond the last whole-view frame's), the hub holds its frames until it drains; the frame
+    /// that follows is a delta from the last send the client was sent, so nothing is restarted.
+    /// </summary>
+    public int MaxQueuedBytes { get; init; } = 256 * 1024;
+
+    /// <summary>
+    /// A client held this long without a frame is restarted from keyframes once its queue has drained to a quarter of <see cref="MaxQueuedBytes"/>,
+    /// which lets go of the old send its deltas would be made from (the last resort of the pacing).
+    /// </summary>
+    public TimeSpan MaxHeld { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// A client whose queued bytes have waited this long without the socket taking any is dropped.
+    /// </summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// A client that sends no message (not even <see cref="Protocol.ClientMessage.KeepAlive"/>) for this long is dropped.
+    /// </summary>
+    public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// A connection that has not said hello, or has no seat yet, after this long is dropped.
+    /// </summary>
+    public TimeSpan JoinTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// The most messages taken from one client in a frame of the host's loop; the rest wait for the next (a flood is slowed, not dropped).
+    /// </summary>
+    public int MaxMessagesPerPump { get; init; } = 64;
+
+    /// <summary>
+    /// A client that sends this many messages the hub cannot read is dropped.
+    /// </summary>
+    public int MaxBadMessages { get; init; } = 16;
+
+    /// <summary>
+    /// The threads that build the clients' frames of one send (1 builds them on one).
+    /// </summary>
+    public int FanOutThreads { get; init; } = Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
+
+    /// <summary>
+    /// The threads a send's encode runs on beside the world's ticks (1 encodes on one).
+    /// </summary>
+    public int EncodeThreads { get; init; } = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
+    /// <summary>
+    /// The mode the roster is put in before the first remote seat joins (null: left as it is). Applied only while the host holds the only seat.
+    /// </summary>
+    public PlayerMode? Mode { get; init; }
+
+    /// <summary>
+    /// The mods this server runs (docs/replication.md "Mod parity"): a hello whose mod manifest hash is not this one's is refused with the manifest, so
+    /// the client can show what differs. Null (the default: tests, the bots' own hub) checks nothing.
+    /// </summary>
+    public ModParityManifest? ModParity { get; init; }
+
+    /// <summary>
+    /// The host token: the connection that proves it with <see cref="Protocol.ClientMessage.HostAuth"/> is the host's (saves, loads, the mode, kicks).
+    /// Null or empty: the server has no host and refuses every host request.
+    /// </summary>
+    public string? HostToken { get; init; }
+
+    /// <summary>
+    /// The admin password: a connection that sends it with <see cref="Protocol.ClientMessage.AdminAuth"/> is an admin's and may send the debug
+    /// commands (cheats). Null or empty: nobody logs in as an admin (the host's connection still is one).
+    /// </summary>
+    public string? AdminPassword { get; init; }
+}

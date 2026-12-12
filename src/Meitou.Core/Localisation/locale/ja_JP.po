@@ -7,6 +7,66 @@ msgstr ""
 "Language: ja_JP\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Syncing mods"
+msgstr "Modを同期中"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "Steamに{1}個のワークショップアイテムのダウンロードを依頼しています。インストールが終わると、ゲームは再起動して参加します。"
+
+msgid "Could not sync: {1}"
+msgstr "同期できませんでした: {1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "ダウンロード後も、これらはサーバーのコピーと一致しません: {1}"
+
+msgid "Mods differ from the server's"
+msgstr "Modがサーバーと異なります"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "Steamワークショップから同期して参加"
+
+msgid "Use the server's mods and join"
+msgstr "サーバーのModを使って参加"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1} はあなたと異なるModで動作しています。参加するには次を一致させてください:"
+
+msgid "And {1} more."
+msgstr "ほか{1}件。"
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Steamワークショップのアイテムは、Steam経由でのみ取得されます。次は自分でインストールしてください: {1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1}(コードMod: お使いのコンピューター上でプログラムを実行します)"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "サーバーは別のバージョンのゲームで動作しています({1}、あなたは{2})。"
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}: サーバーは{2}、あなたは{3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "コードModによるゲームデータの変更が異なります。"
+
+msgid "Missing: {1}"
+msgstr "不足: {1}"
+
+msgid "Not on the server: {1}"
+msgstr "サーバーにありません: {1}"
+
+msgid "Out of date: {1}"
+msgstr "古い: {1}"
+
+msgid "The load order is different."
+msgstr "読み込み順が異なります。"
+
+msgid "Steam's library was not found: {1}"
+msgstr "Steamのライブラリが見つかりません: {1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "Steamはまだアイテムをダウンロード中です。しばらくしてからもう一度お試しください。"
+
 msgid " (Vulkan loader missing)"
 msgstr " （Vulkan ローダーがありません）"
 
@@ -7230,6 +7290,303 @@ msgstr "配置済みの家具を削除"
 msgid "Days"
 msgstr "日数"
 
+msgid "Only the server's host can do this."
+msgstr "これはサーバーのホストだけが行えます。"
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "クランは、各プレイヤーが自分の勢力を持っている間のみ利用できます。"
+
+msgid "The host's seat keeps its faction."
+msgstr "ホストの席は自分の勢力にとどまります。"
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "クランを設立するには、自分の勢力のキャラクターを選択してください。"
+
+msgid "A faction named {1} exists already."
+msgstr "{1}という名前の勢力は既に存在します。"
+
+msgid "{1} founded the clan {2}."
+msgstr "{1}がクラン{2}を設立しました。"
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1}はクラン{2}を設立するために去りました。"
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "あなたは勢力の唯一のプレイヤーです。代わりに、その一部のキャラクターでクランを設立してください。"
+
+msgid "There is no such player to invite."
+msgstr "招待できるそのようなプレイヤーはいません。"
+
+msgid "{1} cannot join your faction."
+msgstr "{1}はあなたの勢力に加われません。"
+
+msgid "Invited {1} to play {2}."
+msgstr "{1}に{2}でのプレイを招待しました。"
+
+msgid "{1} invited you to play {2}."
+msgstr "{1}があなたを{2}でのプレイに招待しました。"
+
+msgid "There is no invitation to accept."
+msgstr "承諾できる招待はありません。"
+
+msgid "The invitation is no longer open."
+msgstr "この招待はもう有効ではありません。"
+
+msgid "{1} joined {2}."
+msgstr "{1}が{2}に加わりました。"
+
+msgid "Not every character could join {1}."
+msgstr "一部のキャラクターは{1}に加われませんでした。"
+
+msgid "Characters another player of your faction has selected stay behind."
+msgstr "同じ勢力の他のプレイヤーが選択しているキャラクターは残ります。"
+
+msgid "Player {1}"
+msgstr "プレイヤー{1}"
+
+msgid "---Clan---"
+msgstr "---クラン---"
+
+msgid "Your faction"
+msgstr "あなたの勢力"
+
+msgid "Players"
+msgstr "プレイヤー"
+
+msgid "Clans need the free clans mode."
+msgstr "クランにはフリークランモードが必要です。"
+
+msgid "Clan name"
+msgstr "クラン名"
+
+msgid "Found clan"
+msgstr "クランを設立"
+
+msgid "Leave faction"
+msgstr "勢力を離れる"
+
+msgid "Accept"
+msgstr "承諾"
+
+msgid "Decline"
+msgstr "辞退"
+
+msgid "Invite"
+msgstr "招待"
+
+msgid "Invited"
+msgstr "招待済み"
+
+msgid "Bring selected characters"
+msgstr "選択したキャラクターを連れて行く"
+
+msgid "---Invitations---"
+msgstr "---招待---"
+
+msgid "---Invite a player---"
+msgstr "---プレイヤーを招待---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "選択したキャラクターでクランを設立し、そのクランでプレイします。"
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "この勢力を離れ、選択したキャラクターでクランを設立します。"
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "今後はこの勢力でプレイします。チェックしていれば選択したキャラクターも連れて行きます。"
+
+msgid "Join links"
+msgstr "参加リンク"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "meitou://join/ リンク（フレンド、Discord、Webページなど）をMeitouで開きます。ゲームを起動して参加します。"
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "meitou://join/ リンクはMeitouで開き、ゲームを起動して参加します。"
+
+msgid "Register"
+msgstr "登録"
+
+msgid "Unregister"
+msgstr "登録解除"
+
+msgid "Join links now open in Meitou."
+msgstr "参加リンクをMeitouで開くようになりました。"
+
+msgid "Join links no longer open in Meitou."
+msgstr "参加リンクをMeitouで開かなくなりました。"
+
+msgid "Could not change the join link handler: {1}"
+msgstr "参加リンクのハンドラーを変更できませんでした: {1}"
+
+msgid "Invite link"
+msgstr "招待リンク"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "現在ホストしているゲームのリンクをコピーします。リンクを開いたフレンドがあなたのゲームに参加します。"
+
+msgid "Copy invite link"
+msgstr "招待リンクをコピー"
+
+msgid "No game is hosting right now."
+msgstr "現在ホストしているゲームはありません。"
+
+msgid "Copied the invite link {1}."
+msgstr "招待リンク {1} をコピーしました。"
+
+msgid " Joining {1}."
+msgstr " {1} に参加します。"
+
+msgid "That join link is not valid, so no game was started."
+msgstr "その参加リンクは無効なため、ゲームは起動しませんでした。"
+
+msgid "{1} (host)"
+msgstr "{1}（ホスト）"
+
+msgid "{1} ms"
+msgstr "{1} ms"
+
+msgid "Address"
+msgstr "アドレス"
+
+msgid "An address (host:port), an invite link or a +connect text."
+msgstr "アドレス（ホスト:ポート）、招待リンク、または +connect の文字列。"
+
+msgid "away"
+msgstr "離席中"
+
+msgid "Connection"
+msgstr "接続"
+
+msgid "Could not join the game: {1}"
+msgstr "ゲームに参加できませんでした: {1}"
+
+msgid "The connection to the server ended: {1}"
+msgstr "サーバーとの接続が終了しました: {1}"
+
+msgid "Game to host"
+msgstr "ホストするゲーム"
+
+msgid "Host menu"
+msgstr "ホストメニュー"
+
+msgid "Joined"
+msgstr "参加日時"
+
+msgid "Loading the save: the players join the loaded world."
+msgstr "セーブを読み込み中です。プレイヤーは読み込まれたワールドに参加します。"
+
+msgid "Mode"
+msgstr "モード"
+
+msgid "Multiplayer"
+msgstr "マルチプレイヤー"
+
+msgid "MULTIPLAYER"
+msgstr "マルチプレイヤー"
+
+msgid "Ping"
+msgstr "Ping"
+
+msgid "Player"
+msgstr "プレイヤー"
+
+msgid "Port"
+msgstr "ポート"
+
+msgid "Recent servers"
+msgstr "最近のサーバー"
+
+msgid "Save name"
+msgstr "セーブ名"
+
+msgid "Saves"
+msgstr "セーブデータ"
+
+msgid "Saving the game."
+msgstr "ゲームをセーブしています。"
+
+msgid "Server address"
+msgstr "サーバーのアドレス"
+
+msgid "Starting the game..."
+msgstr "ゲームを起動しています..."
+
+msgid "Starting the server: loading the world ({1} s)..."
+msgstr "サーバーを起動中: ワールドを読み込んでいます（{1} 秒）..."
+
+msgid "That is not an address. Use host:port, an invite link or a +connect text."
+msgstr "アドレスではありません。ホスト:ポート、招待リンク、または +connect の文字列を使ってください。"
+
+msgid "That name cannot be used."
+msgstr "その名前は使用できません。"
+
+msgid "That player is not connected."
+msgstr "そのプレイヤーは接続していません。"
+
+msgid "The game could not be started again."
+msgstr "ゲームを再起動できませんでした。"
+
+msgid "The name has 1 to 64 characters and no control characters."
+msgstr "名前は1〜64文字で、制御文字は使えません。"
+
+msgid "The players' mode is set."
+msgstr "プレイヤーのモードを設定しました。"
+
+msgid "The player was kicked."
+msgstr "プレイヤーをキックしました。"
+
+msgid "The port is a number from 1 to 65535."
+msgstr "ポートは1〜65535の数値です。"
+
+msgid "There is no such save."
+msgstr "そのセーブデータはありません。"
+
+msgid "The request could not be sent."
+msgstr "リクエストを送信できませんでした。"
+
+msgid "The server did not start listening in time."
+msgstr "サーバーが時間内に接続の待ち受けを開始しませんでした。"
+
+msgid "The server is busy saving or loading."
+msgstr "サーバーはセーブまたはロード中です。"
+
+msgid "The server stopped with exit code {1}; server.log says why."
+msgstr "サーバーが終了コード {1} で停止しました。理由は server.log を参照してください。"
+
+msgid "Your name"
+msgstr "あなたの名前"
+
+msgid "Load this save for every player? Unsaved progress will be lost."
+msgstr "このセーブをすべてのプレイヤーに読み込みますか？ セーブしていない進行状況は失われます。"
+
+msgid "Debug: admin login"
+msgstr "デバッグ: 管理者ログイン"
+
+msgid "Admin password"
+msgstr "管理者パスワード"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "パスワードを入力   Enter ログイン   Esc/{1} 閉じる"
+
+msgid "Type the server's admin password."
+msgstr "サーバーの管理者パスワードを入力してください。"
+
+msgid "Logging in..."
+msgstr "ログイン中..."
+
+msgid "The connection to the server is down."
+msgstr "サーバーとの接続が切れています。"
+
+msgid "Wrong password."
+msgstr "パスワードが違います。"
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "このサーバーには管理者パスワードがありません。誰もログインできません。"
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "パスワードの誤りが多すぎます。数分後にもう一度お試しください。"
+
 msgid "Shop restock clears all containers"
 msgstr "店の在庫補充ですべての収納を空にする"
 
@@ -7325,9 +7682,6 @@ msgstr "利用可能な研究はありません"
 
 msgid "No research queued. Double-click an available parchment node or use Queue Research."
 msgstr "研究キューは空です。研究可能な羊皮紙ノードをダブルクリックするか、研究を追加してください。"
-
-msgid "Player"
-msgstr "自勢力"
 
 msgid "Queue"
 msgstr "キュー"
@@ -7601,3 +7955,60 @@ msgstr "残り物が投入口をふさいでいます。"
 
 msgid "There is no one to follow."
 msgstr "ついて行く相手がいません。"
+
+msgid "Paused by {1}"
+msgstr "一時停止中: {1}"
+
+msgid "Asked for by {1}"
+msgstr "希望者: {1}"
+
+msgid "Host game"
+msgstr "ゲームをホスト"
+
+msgid "Join game"
+msgstr "ゲームに参加"
+
+msgid "Co-op"
+msgstr "協力"
+
+msgid "Clans"
+msgstr "クラン"
+
+msgid "Host"
+msgstr "ホスト"
+
+msgid "Join"
+msgstr "参加"
+
+msgid "No servers joined yet."
+msgstr "まだ参加したサーバーはありません。"
+
+msgid "Joined {1}"
+msgstr "参加日時 {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "F10メニューで入力したプレイヤーはチートを使えます。ホストのあなたは管理者です。"
+
+msgid "Kick"
+msgstr "キック"
+
+msgid "Quick save"
+msgstr "クイックセーブ"
+
+msgid "No saves yet."
+msgstr "まだセーブはありません。"
+
+msgid "Each player can found a clan of their own; the clock stays at 1x."
+msgstr "各プレイヤーが自分のクランを結成できます。時間は1倍のままです。"
+
+msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
+msgstr "全員が一つの勢力を操作します。ゲームは誰かが選んだ最も遅い速度で進みます。"
+
+msgid "Kick {1}? They cannot rejoin for 10 minutes."
+msgstr "{1}をキックしますか？10分間は再参加できません。"
+
+msgid "{1} joined the game."
+msgstr "{1}がゲームに参加しました。"
+
+msgid "{1} left the game."
+msgstr "{1}がゲームから退出しました。"

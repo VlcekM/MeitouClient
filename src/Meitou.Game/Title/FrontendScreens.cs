@@ -203,6 +203,23 @@ sealed class FrontendScreens(PlayerInterface player)
         RefreshSlots();
         player.UpdateMenuPause();
         ShowLoadErrors();
+        ShowStartNotice();
+    }
+
+    /// <summary>
+    /// The text the game was started with to show on the title (<c>--title-notice</c>, a connection that failed), shown once in a message box.
+    /// </summary>
+    internal string? StartNotice { get; set; }
+
+    /// <summary>
+    /// Shows <see cref="StartNotice"/> once.
+    /// </summary>
+    void ShowStartNotice()
+    {
+        if (StartNotice is not { } notice) return;
+
+        StartNotice = null;
+        player.MessageBox("MULTIPLAYER", notice);
     }
 
     /// <summary>
@@ -414,7 +431,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         void Start() => player.RaiseScreenAction(new("new-game", "BeginButton", "new-game", start.Id));
 
-        if (player.Session.World.Player.Exists)
+        if (player.Viewer.Exists)
             player.Confirm("NEW GAME", "Start a new game? Unsaved progress will be lost.", Start);
         else
             Start();
@@ -564,6 +581,11 @@ sealed class FrontendScreens(PlayerInterface player)
 
                 break;
             case "OptionsButton": player.RaiseScreenAction(e); break;
+            case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
+            case Multiplayer.MultiplayerLayouts.MenuButton:
+                player.FaithfulScreens.Close("menu");
+                player.HostMenu.Open();
+                break;
             case "CreditsButton":
                 ShowCredits = true;
                 _creditsStart = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -576,7 +598,7 @@ sealed class FrontendScreens(PlayerInterface player)
                 break;
             // In play the Esc menu's Exit offers the main menu as well (engine choice: the original asks only "Are you sure you want to exit?").
             case "ExitGameButton":
-                player.Confirm("EXIT", player.Session.World.Player.Exists
+                player.Confirm("EXIT", player.Viewer.Exists
                         ? "Return to the main menu or quit the game? Unsaved progress will be lost."
                         : "Return to the main menu or quit the game?",
                     () => player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu")), "MAIN MENU",
@@ -676,7 +698,7 @@ sealed class FrontendScreens(PlayerInterface player)
 
         if (!_slotReadable)
             player.Notice("This save file is invalid", true);   // the original's message box for a save whose row reads ERROR
-        else if (player.Session.World.Player.Exists)
+        else if (player.Viewer.Exists)
             player.Confirm("IMPORT GAME", "Import this save into a new game? Unsaved progress will be lost.", Import);
         else
             Import();
@@ -702,7 +724,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         void Load() => player.RaiseScreenAction(new("load", "LoadButton", "load", loadSlot.Folder));
 
-        if (player.Session.World.Player.Exists)
+        if (player.Viewer.Exists)
             player.Confirm("LOAD GAME", "Load this save? Unsaved progress will be lost.", Load);
         else
             Load();
@@ -761,6 +783,7 @@ sealed class FrontendScreens(PlayerInterface player)
     {
         foreach (string id in new[] { "new-game", "load", "import" }) player.FaithfulScreens.Close(id);
 
+        player.MultiplayerDialog.Dismiss();
         player.AdvancedOptions.AdvancedOpen = false;
         ShowCredits = false;
     }
@@ -829,13 +852,14 @@ sealed class FrontendScreens(PlayerInterface player)
         if (id == "menu")
         {
             Enable(b, "ExitGameButton", "ResumeButton");
-            if (player.Session.World.Player.Exists) Enable(b, "SaveGameButton");
+            if (player.Viewer.Exists) Enable(b, "SaveGameButton");
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
 
+            BindHostMenuButton(b);
             return;
         }
 
-        Enable(b, "ExitButton", "CreditsButton");
+        Enable(b, "ExitButton", "CreditsButton", Multiplayer.MultiplayerLayouts.TitleButton);
         if (player.MeitouMainMenu)
         {
             // Import game is merged into the reworked Meitou Load Game dialog.
@@ -860,6 +884,17 @@ sealed class FrontendScreens(PlayerInterface player)
         if (ShowCredits) BindCredits(b);
 
         b.Text["VersionText"] = player.UiMode == UiMode.Meitou ? "Meitou" : "Meitou - Faithful UI";
+    }
+
+    /// <summary>
+    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server.
+    /// </summary>
+    void BindHostMenuButton(UiBindings b)
+    {
+        string button = Multiplayer.MultiplayerLayouts.MenuButton;
+        b.Text[button] = UpperCaption("Host menu");
+        if (player.HostMenu.IsHost) Enable(b, button);
+        else b.Hidden.Add(button);
     }
 
     /// <summary>

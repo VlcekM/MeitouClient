@@ -137,7 +137,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
                             || AidNeed(patientCold, false) <= MedicalState.AidNeedFloor && AidNeed(patientCold, true) > MedicalState.AidNeedFloor
                         ? TaskType.FirstAidRobot
                         : TaskType.FirstAidOrder;
-                    foreach (var id in Who(world, order.Medics))
+                    foreach (var id in world.Ordered(order, order.Medics))
                     {
                         if (table.TryResolveNext(id, out int slot))
                             PlayerOrders.Give(world, slot, new OrderEntry(row, this) { Target = order.Patient }, order.Queued);
@@ -148,7 +148,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
                     if (!table.TryResolveNext(splint.Patient, out int splinted) || table.Cold(splinted)!.Medical is not { Dead: false })
                         break;
 
-                    foreach (var id in Who(world, splint.Medics))
+                    foreach (var id in world.Ordered(splint, splint.Medics))
                     {
                         if (table.TryResolveNext(id, out int slot))
                             PlayerOrders.Give(world, slot, new OrderEntry(TaskType.SplintOrder, this) { Target = splint.Patient }, splint.Queued);
@@ -156,7 +156,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
 
                     break;
                 case RestOrder rest:
-                    foreach (var id in Who(world, rest.Characters))
+                    foreach (var id in world.Ordered(rest, rest.Characters))
                     {
                         if (table.TryResolveNext(id, out int slot))
                             PlayerOrders.Give(world, slot, new OrderEntry(TaskType.Rest, this), rest.Queued);
@@ -181,7 +181,7 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
     {
         var table = world.Characters;
         bool robotics = SquadNeedsRobotics(world);
-        foreach (var id in Who(world, job.Characters))
+        foreach (var id in world.Ordered(job, job.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
             if (!job.Job)
@@ -305,10 +305,6 @@ public sealed partial class FirstAidSystem(GameConstants constants, BodyOptions 
         return pick >= 0 && table.IdOf(pick) != look.Last;
     }
 
-    /// <summary>
-    /// The characters an order names, else the player's selection.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
 
     /// <summary>
     /// A character that can be ordered to treat or rest: it has a medical state, is awake and not carried. Orders outrank Self preservation and First

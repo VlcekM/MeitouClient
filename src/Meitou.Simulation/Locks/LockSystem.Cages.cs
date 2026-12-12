@@ -6,6 +6,7 @@ using Meitou.Simulation.Crime;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -39,7 +40,7 @@ public sealed partial class LockSystem
             return;
 
         if (!Conscious(pc)) return;
-        int best = NearestWorker(world, order.Characters, cage, TaskType.ReleasePrisoner);
+        int best = NearestWorker(world, order, order.Characters, cage, TaskType.ReleasePrisoner);
         if (best >= 0)
             StartWork(world, best, CharacterTask.GoTo, TaskType.ReleasePrisoner, cage.Id, order.Prisoner, queued: order.Queued);
     }
@@ -58,7 +59,7 @@ public sealed partial class LockSystem
         if (world.Fixtures.Find(order.Cage) is not { Kind: FixtureKind.Cage } cage || !FixtureRegistry.IsFree(table, cage))
             return;
 
-        int best = NearestWorker(world, order.Characters, cage, TaskType.UseCage);
+        int best = NearestWorker(world, order, order.Characters, cage, TaskType.UseCage);
         if (best < 0 || !table.Cold(best)!.Carrying.IsNone) return;
         var point = OrderEntry.AtBuilding(world, order, cage.Position);
         StartWork(world, best, CharacterTask.GoTo, TaskType.UseCage, cage.Id, queued: order.Queued, point: point);
@@ -66,14 +67,14 @@ public sealed partial class LockSystem
 
     /// <summary>
     /// The slot of the player's free, awake, uncarried character whose repertoire has <paramref name="row"/> nearest <paramref name="where"/> among
-    /// <paramref name="who"/> (the selection when empty); -1 when none.
+    /// <paramref name="who"/> (the selection of <paramref name="order"/>'s seat when empty); -1 when none.
     /// </summary>
-    static int NearestWorker(World world, IReadOnlyList<CharacterId> who, Fixture where, TaskType row)
+    static int NearestWorker(World world, SimCommand order, IReadOnlyList<CharacterId> who, Fixture where, TaskType row)
     {
         var table = world.Characters;
         int best = -1;
         float bestDistance = float.MaxValue;
-        foreach (var id in Who(world, who))
+        foreach (var id in world.Ordered(order, who))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c
                     || !c.CarriedBy.IsNone
@@ -232,7 +233,7 @@ public sealed partial class LockSystem
         world.Fixtures.NoteHeld(world, prisoner, HeldCause.Released, releaser);
 
         var talk = world.SystemOf<Dialogue.DialogueSystem>();
-        if (faction == world.Player.Faction && world.FreedSlaveFix && world.Characters.Cold(p) is { IsPlayer: false, SlaveState: 1 } slave)
+        if (world.Players.IsPlayed(faction) && world.FreedSlaveFix && world.Characters.Cold(p) is { IsPlayer: false, SlaveState: 1 } slave)
             StayFree(world, talk, prisoner, slave);
 
         // The release message goes with Create_Character on the interface, for a player-faction prisoner with no slave state.
@@ -247,11 +248,11 @@ public sealed partial class LockSystem
 
         if (books)
             world.Defer(new Dialogue.DialogueEvent(releaser, prisoner, PrisonerFreeToGo) { Tick = world.Tick + 1 });
-        else if (faction == world.Player.Faction)
+        else if (world.Players.IsPlayed(faction))
             world.Defer(new Dialogue.DialogueEvent(prisoner, releaser, UnlockMyCageOrShackles) { Tick = world.Tick + 1 });
 
         // In those two cases the prisoner is also ordered 133 (queue cleared); the hold is cleared already, so its leave finds no cage.
-        if (books || faction == world.Player.Faction) FreedPrisoner.Give(world, p);
+        if (books || world.Players.IsPlayed(faction)) FreedPrisoner.Give(world, p);
 
         return true;
     }

@@ -116,13 +116,13 @@ sealed class Debris(GameHost host)
     /// <summary>
     /// Moves the pieces by <paramref name="dt"/> seconds of game time and hands the renderer this frame's list; those older than a corpse go.
     /// </summary>
-    internal void UpdateDebris(World world, float dt)
+    internal void UpdateDebris(float tickSeconds, float dt)
     {
-        Pieces.RemoveAll(p => world.Tick - p.Born >= BodySystem.CorpseTicksOf(world));
+        Pieces.RemoveAll(p => host.Session.CommandTick - p.Born >= BodySystem.CorpseTicksAt(tickSeconds));
         host.Gpu.DebrisPieces.Clear();
         AddBolts();
-        AddTracers(world);
-        UpdateFalls(world);
+        AddTracers(tickSeconds);
+        UpdateFalls(tickSeconds);
         AddRestingLimbs();
         if (Pieces.Count == 0) return;
         int steps = Math.Clamp((int)MathF.Ceiling(dt * 60), 1, 8);
@@ -137,7 +137,7 @@ sealed class Debris(GameHost host)
     /// <summary>
     /// A burst: blood all round and the pieces thrown.
     /// </summary>
-    internal void Burst(in BloodMark m, World world)
+    internal void Burst(in BloodMark m)
     {
         bool bleeds = m.Amount > 0;
         var blow = m.Direction.LengthSquared() > 1e-6f ? Vector2.Normalize(m.Direction) : Vector2.Zero;
@@ -197,7 +197,7 @@ sealed class Debris(GameHost host)
                 Scale = scale,
                 Extent = extent,
                 Floor = floor,
-                Born = world.Tick,
+                Born = host.Session.CommandTick,
                 Colour = bleeds ? 0xFF000000 | BloodDecals.Abgr(m.Colour) : 0,
                 Recolour = BloodDecals.BloodRecolour(m.Colour),
                 Flesh = flesh,
@@ -371,10 +371,10 @@ sealed class Debris(GameHost host)
     /// its character is drawn; with no stump drawn after <see cref="FallUnsampledSeconds"/> the item is set at rest. Landed, it becomes a ground
     /// item's placement; with no placement layer (the animation sandbox) the piece stays drawn.
     /// </summary>
-    internal void UpdateFalls(World world)
+    internal void UpdateFalls(float tickSeconds)
     {
         double clock = host.Session.ShownTick + host.Session.SimulationAlpha;
-        float tick = world.TickSeconds;
+        float tick = tickSeconds;
         for (int i = Falls.Count - 1; i >= 0; i--)
         {
             var f = Falls[i];
@@ -541,7 +541,7 @@ sealed class Debris(GameHost host)
     /// cref="TracerSeconds"/> of its flight long but never reaching back past the muzzle, so it grows out of the crossbow. When the bolt sticks or
     /// goes, the tail flies on into where it stopped and the streak shrinks away; timed by the shown game time, so a paused game keeps its tracers.
     /// </summary>
-    internal void AddTracers(World world)
+    internal void AddTracers(float tickSeconds)
     {
         if (host.Gpu.Particles is not { } particles) return;
         particles.Tracers.Clear();
@@ -555,7 +555,7 @@ sealed class Debris(GameHost host)
             _trails.Clear();
             return;
         }
-        double clock = (host.Session.ShownTick + host.Session.SimulationAlpha) * world.TickSeconds;
+        double clock = (host.Session.ShownTick + host.Session.SimulationAlpha) * tickSeconds;
         foreach (var p in host.Session.CurrentSnapshot.Projectiles)
         {
             if (p.Stuck)

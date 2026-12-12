@@ -7,6 +7,66 @@ msgstr ""
 "Language: es_ES\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Syncing mods"
+msgstr "Sincronizando mods"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "Pidiendo a Steam que descargue {1} elemento(s) del Workshop. El juego se reiniciará para unirse cuando estén instalados."
+
+msgid "Could not sync: {1}"
+msgstr "No se pudo sincronizar: {1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "Tras la descarga, estas no son las copias del servidor: {1}"
+
+msgid "Mods differ from the server's"
+msgstr "Los mods difieren de los del servidor"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "Sincronizar desde el Workshop de Steam y unirse"
+
+msgid "Use the server's mods and join"
+msgstr "Usar los mods del servidor y unirse"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1} usa otros mods distintos de los tuyos. Para unirte, deben coincidir:"
+
+msgid "And {1} more."
+msgstr "Y {1} más."
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Los elementos del Workshop de Steam se descargan solo a través de Steam. Instala estos por tu cuenta: {1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1} (mod de código: ejecuta programas en tu ordenador)"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "El servidor usa otra versión del juego ({1}; tú usas {2})."
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}: el servidor tiene {2}, tú tienes {3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "Los mods de código modificaron los datos del juego de otra manera."
+
+msgid "Missing: {1}"
+msgstr "Falta: {1}"
+
+msgid "Not on the server: {1}"
+msgstr "No está en el servidor: {1}"
+
+msgid "Out of date: {1}"
+msgstr "Desactualizado: {1}"
+
+msgid "The load order is different."
+msgstr "El orden de carga es distinto."
+
+msgid "Steam's library was not found: {1}"
+msgstr "No se encontró la biblioteca de Steam: {1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "Steam sigue descargando los elementos. Inténtalo de nuevo en un momento."
+
 msgid " (Vulkan loader missing)"
 msgstr " (falta el cargador de Vulkan)"
 
@@ -7233,6 +7293,303 @@ msgstr "Eliminar mueble colocado"
 msgid "Days"
 msgstr "Días"
 
+msgid "Only the server's host can do this."
+msgstr "Solo el anfitrión del servidor puede hacerlo."
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "Los clanes solo están disponibles mientras cada jugador tenga su propia facción."
+
+msgid "The host's seat keeps its faction."
+msgstr "El asiento del anfitrión conserva su facción."
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "Selecciona personajes de tu facción para fundar un clan."
+
+msgid "A faction named {1} exists already."
+msgstr "Ya existe una facción llamada {1}."
+
+msgid "{1} founded the clan {2}."
+msgstr "{1} fundó el clan {2}."
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1} se marchó para fundar el clan {2}."
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "Eres el único jugador de tu facción. Funda en su lugar un clan con algunos de sus personajes."
+
+msgid "There is no such player to invite."
+msgstr "No existe ese jugador al que invitar."
+
+msgid "{1} cannot join your faction."
+msgstr "{1} no puede unirse a tu facción."
+
+msgid "Invited {1} to play {2}."
+msgstr "Has invitado a {1} a jugar con {2}."
+
+msgid "{1} invited you to play {2}."
+msgstr "{1} te ha invitado a jugar con {2}."
+
+msgid "There is no invitation to accept."
+msgstr "No hay ninguna invitación que aceptar."
+
+msgid "The invitation is no longer open."
+msgstr "La invitación ya no está disponible."
+
+msgid "{1} joined {2}."
+msgstr "{1} se unió a {2}."
+
+msgid "Not every character could join {1}."
+msgstr "No todos los personajes pudieron unirse a {1}."
+
+msgid "Characters another player of your faction has selected stay behind."
+msgstr "Los personajes que otro jugador de tu facción tiene seleccionados se quedan atrás."
+
+msgid "Player {1}"
+msgstr "Jugador {1}"
+
+msgid "---Clan---"
+msgstr "---Clan---"
+
+msgid "Your faction"
+msgstr "Tu facción"
+
+msgid "Players"
+msgstr "Jugadores"
+
+msgid "Clans need the free clans mode."
+msgstr "Los clanes requieren el modo de clanes libres."
+
+msgid "Clan name"
+msgstr "Nombre del clan"
+
+msgid "Found clan"
+msgstr "Fundar clan"
+
+msgid "Leave faction"
+msgstr "Dejar la facción"
+
+msgid "Accept"
+msgstr "Aceptar"
+
+msgid "Decline"
+msgstr "Rechazar"
+
+msgid "Invite"
+msgstr "Invitar"
+
+msgid "Invited"
+msgstr "Invitado"
+
+msgid "Bring selected characters"
+msgstr "Llevar los personajes seleccionados"
+
+msgid "---Invitations---"
+msgstr "---Invitaciones---"
+
+msgid "---Invite a player---"
+msgstr "---Invitar a un jugador---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "Funda un clan con los personajes seleccionados y juega con él."
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "Deja esta facción y funda un clan con los personajes seleccionados."
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "Jugar con esta facción desde ahora, con los personajes seleccionados si está marcado."
+
+msgid "Join links"
+msgstr "Enlaces de unión"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "Abre los enlaces meitou://join/ (de un amigo, Discord o una página web) en Meitou: inicia el juego y se une."
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "Los enlaces meitou://join/ se abren en Meitou, que inicia el juego y se une."
+
+msgid "Register"
+msgstr "Registrar"
+
+msgid "Unregister"
+msgstr "Anular registro"
+
+msgid "Join links now open in Meitou."
+msgstr "Los enlaces de unión ahora se abren en Meitou."
+
+msgid "Join links no longer open in Meitou."
+msgstr "Los enlaces de unión ya no se abren en Meitou."
+
+msgid "Could not change the join link handler: {1}"
+msgstr "No se pudo cambiar el gestor de enlaces de unión: {1}"
+
+msgid "Invite link"
+msgstr "Enlace de invitación"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "Copia el enlace de la partida que estás alojando ahora. Los amigos que lo abran se unirán a tu partida."
+
+msgid "Copy invite link"
+msgstr "Copiar enlace de invitación"
+
+msgid "No game is hosting right now."
+msgstr "Ninguna partida se está alojando ahora."
+
+msgid "Copied the invite link {1}."
+msgstr "Enlace de invitación {1} copiado."
+
+msgid " Joining {1}."
+msgstr " Uniéndose a {1}."
+
+msgid "That join link is not valid, so no game was started."
+msgstr "Ese enlace de unión no es válido, así que no se inició ninguna partida."
+
+msgid "{1} (host)"
+msgstr "{1} (anfitrión)"
+
+msgid "{1} ms"
+msgstr "{1} ms"
+
+msgid "Address"
+msgstr "Dirección"
+
+msgid "An address (host:port), an invite link or a +connect text."
+msgstr "Una dirección (host:puerto), un enlace de invitación o un texto +connect."
+
+msgid "away"
+msgstr "ausente"
+
+msgid "Connection"
+msgstr "Conexión"
+
+msgid "Could not join the game: {1}"
+msgstr "No se pudo unirse a la partida: {1}"
+
+msgid "The connection to the server ended: {1}"
+msgstr "La conexión con el servidor terminó: {1}"
+
+msgid "Game to host"
+msgstr "Partida a alojar"
+
+msgid "Host menu"
+msgstr "Menú del anfitrión"
+
+msgid "Joined"
+msgstr "Unido"
+
+msgid "Loading the save: the players join the loaded world."
+msgstr "Cargando la partida: los jugadores se unen al mundo cargado."
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Multiplayer"
+msgstr "Multijugador"
+
+msgid "MULTIPLAYER"
+msgstr "MULTIJUGADOR"
+
+msgid "Ping"
+msgstr "Ping"
+
+msgid "Player"
+msgstr "Jugador"
+
+msgid "Port"
+msgstr "Puerto"
+
+msgid "Recent servers"
+msgstr "Servidores recientes"
+
+msgid "Save name"
+msgstr "Nombre de la partida"
+
+msgid "Saves"
+msgstr "Partidas guardadas"
+
+msgid "Saving the game."
+msgstr "Guardando la partida."
+
+msgid "Server address"
+msgstr "Dirección del servidor"
+
+msgid "Starting the game..."
+msgstr "Iniciando el juego..."
+
+msgid "Starting the server: loading the world ({1} s)..."
+msgstr "Iniciando el servidor: cargando el mundo ({1} s)..."
+
+msgid "That is not an address. Use host:port, an invite link or a +connect text."
+msgstr "Eso no es una dirección. Usa host:puerto, un enlace de invitación o un texto +connect."
+
+msgid "That name cannot be used."
+msgstr "Ese nombre no se puede usar."
+
+msgid "That player is not connected."
+msgstr "Ese jugador no está conectado."
+
+msgid "The game could not be started again."
+msgstr "No se pudo volver a iniciar el juego."
+
+msgid "The name has 1 to 64 characters and no control characters."
+msgstr "El nombre tiene de 1 a 64 caracteres y ningún carácter de control."
+
+msgid "The players' mode is set."
+msgstr "Se ha establecido el modo de los jugadores."
+
+msgid "The player was kicked."
+msgstr "Se expulsó al jugador."
+
+msgid "The port is a number from 1 to 65535."
+msgstr "El puerto es un número de 1 a 65535."
+
+msgid "There is no such save."
+msgstr "No existe esa partida guardada."
+
+msgid "The request could not be sent."
+msgstr "No se pudo enviar la solicitud."
+
+msgid "The server did not start listening in time."
+msgstr "El servidor no empezó a escuchar a tiempo."
+
+msgid "The server is busy saving or loading."
+msgstr "El servidor está ocupado guardando o cargando."
+
+msgid "The server stopped with exit code {1}; server.log says why."
+msgstr "El servidor se detuvo con el código de salida {1}; server.log explica el motivo."
+
+msgid "Your name"
+msgstr "Tu nombre"
+
+msgid "Load this save for every player? Unsaved progress will be lost."
+msgstr "¿Cargar esta partida para todos los jugadores? Se perderá el progreso sin guardar."
+
+msgid "Debug: admin login"
+msgstr "Depuración: inicio de sesión de administrador"
+
+msgid "Admin password"
+msgstr "Contraseña de administrador"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "Escribe la contraseña   Enter iniciar sesión   Esc/{1} cerrar"
+
+msgid "Type the server's admin password."
+msgstr "Escribe la contraseña de administrador del servidor."
+
+msgid "Logging in..."
+msgstr "Iniciando sesión..."
+
+msgid "The connection to the server is down."
+msgstr "La conexión con el servidor está caída."
+
+msgid "Wrong password."
+msgstr "Contraseña incorrecta."
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "Este servidor no tiene contraseña de administrador: nadie puede iniciar sesión."
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "Demasiadas contraseñas incorrectas: inténtalo de nuevo en unos minutos."
+
 msgid "Shop restock clears all containers"
 msgstr "La reposición de tiendas vacía todos los contenedores"
 
@@ -7328,9 +7685,6 @@ msgstr "No hay investigaciones disponibles"
 
 msgid "No research queued. Double-click an available parchment node or use Queue Research."
 msgstr "No hay investigaciones en cola. Haz doble clic en un nodo de pergamino disponible o usa Añadir investigación."
-
-msgid "Player"
-msgstr "Jugador"
 
 msgid "Queue"
 msgstr "Cola"
@@ -7604,3 +7958,60 @@ msgstr "Los restos bloquean una entrada."
 
 msgid "There is no one to follow."
 msgstr "No hay nadie a quien seguir."
+
+msgid "Paused by {1}"
+msgstr "Pausado por {1}"
+
+msgid "Asked for by {1}"
+msgstr "Pedido por {1}"
+
+msgid "Host game"
+msgstr "Alojar partida"
+
+msgid "Join game"
+msgstr "Unirse a partida"
+
+msgid "Co-op"
+msgstr "Cooperativo"
+
+msgid "Clans"
+msgstr "Clanes"
+
+msgid "Host"
+msgstr "Alojar"
+
+msgid "Join"
+msgstr "Unirse"
+
+msgid "No servers joined yet."
+msgstr "Aún no te has unido a ningún servidor."
+
+msgid "Joined {1}"
+msgstr "Unido el {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "Los jugadores que la escriban en el menú F10 pueden usar los trucos. Como anfitrión, eres administrador."
+
+msgid "Kick"
+msgstr "Expulsar"
+
+msgid "Quick save"
+msgstr "Guardado rápido"
+
+msgid "No saves yet."
+msgstr "Aún no hay partidas guardadas."
+
+msgid "Each player can found a clan of their own; the clock stays at 1x."
+msgstr "Cada jugador puede fundar su propio clan; el reloj se queda en 1x."
+
+msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
+msgstr "Todos juegan una misma facción; la partida va a la velocidad más lenta que alguien elija."
+
+msgid "Kick {1}? They cannot rejoin for 10 minutes."
+msgstr "¿Expulsar a {1}? No podrá volver a unirse durante 10 minutos."
+
+msgid "{1} joined the game."
+msgstr "{1} se unió a la partida."
+
+msgid "{1} left the game."
+msgstr "{1} abandonó la partida."

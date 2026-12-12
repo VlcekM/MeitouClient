@@ -63,7 +63,7 @@ sealed class BuildingSelection(PlayerInterface player)
         // building picks it anew and sounds again.
         if (building?.Record is { } record) player.InterfaceSounds.Sound("Building_Click", building: record);
 
-        player.Say(new InspectBuildingCommand(building?.Instance) { Tick = player.Session.World.Tick });
+        player.Say(new InspectBuildingCommand(building?.Instance) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -102,7 +102,7 @@ sealed class BuildingSelection(PlayerInterface player)
     internal SelectedBuilding SiteBuilding(Simulation.Construction.BuildingSnapshot site)
     {
         var name = player.Build.ShownSiteName(site);
-        var owner = player.ShownFactionName(player.Session.World.Player.Faction);
+        var owner = player.ShownFactionName(player.Viewer.Faction);
         var footprint = player.Build.Services?.Placement.Footprint(site.Record) ?? player.Build.Services?.Placement.Plot(site.Record);
         var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, PlacementCheck.YawOf(site.Rotation));
         var hull = footprint is { } f ? f.Place(site.Position, rotation) : null;
@@ -485,7 +485,7 @@ sealed class BuildingSelection(PlayerInterface player)
         // The construction buttons (Building slot 117, FUN_1402fea10): Dismantle in BadBright, and while unfinished PAUSE CONSTRUCTION,
         // captioned [PAUSED] in #777777 while paused.
         if (playerSite && site is { LevelPlacement: null })
-            AddConstructionButtons(site, site.Owner == player.Session.World.Player.Faction, state);
+            AddConstructionButtons(site, site.Owner == player.Viewer.Faction, state);
         return inspected;
     }
 
@@ -682,7 +682,7 @@ sealed class BuildingSelection(PlayerInterface player)
 
         // A site's name is read each frame, so a rename shows at once.
         var name = detail?.Bed?.Name ?? (site is not null ? player.Build.ShownSiteName(site) : focus.Name);
-        var value = mine ? player.ShownFactionName(player.Session.World.Player.Faction) ?? "" : owner ?? "";
+        var value = mine ? player.ShownFactionName(player.Viewer.Faction) ?? "" : owner ?? "";
         return new PlayerInterface.HudLine(name, value, PlayerInterface.TitleColour, PlayerInterface.TitleColour);
     }
 
@@ -1151,7 +1151,7 @@ sealed class BuildingSelection(PlayerInterface player)
             string instance = focus.Instance;
             player.InterfaceSounds.Sound("General_Click");
             player.Confirm(focus.Name, Loc.Tr("Do you want to buy this building for c.{1,num}?", price),
-                () => player.Say(new Simulation.Locks.BuyBuilding(instance, price) { Tick = player.Session.World.Tick }), yes: "Yes", cancel: "No");
+                () => player.Say(new Simulation.Locks.BuyBuilding(instance, price) { Tick = player.Session.CommandTick }), yes: "Yes", cancel: "No");
             return;
         }
 
@@ -1174,17 +1174,17 @@ sealed class BuildingSelection(PlayerInterface player)
     {
         if (action == "building-doors")
         {
-            player.Say(new Simulation.Locks.ToggleDoorsOrder(focus.Instance) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Locks.ToggleDoorsOrder(focus.Instance) { Tick = player.Session.CommandTick });
         }
         else if (action == "building-locks")
         {
-            player.Say(new Simulation.Locks.ToggleDoorLocksOrder(focus.Instance) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Locks.ToggleDoorLocksOrder(focus.Instance) { Tick = player.Session.CommandTick });
         }
         else if (action == "building-public")
         {
             player.InterfaceSounds.Sound("General_Click");
             var nowPublic = !PublicOf(focus, null, detail);
-            player.Say(new Simulation.Construction.SetBuildingPublic(focus.Instance, nowPublic) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Construction.SetBuildingPublic(focus.Instance, nowPublic) { Tick = player.Session.CommandTick });
         }
     }
 
@@ -1194,12 +1194,12 @@ sealed class BuildingSelection(PlayerInterface player)
     void SiteAction(string id, string action)
     {
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == id);
-        if (action == "building-upgrade") player.Say(new Simulation.Construction.UpgradeSite(id) { Tick = player.Session.World.Tick });
-        else if (action == "building-downgrade") player.Say(new Simulation.Construction.DowngradeSite(id) { Tick = player.Session.World.Tick });
+        if (action == "building-upgrade") player.Say(new Simulation.Construction.UpgradeSite(id) { Tick = player.Session.CommandTick });
+        else if (action == "building-downgrade") player.Say(new Simulation.Construction.DowngradeSite(id) { Tick = player.Session.CommandTick });
         else if (action == "building-public" && site is not null)
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.Say(new Simulation.Construction.SetBuildingPublic(id, !site.Public) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Construction.SetBuildingPublic(id, !site.Public) { Tick = player.Session.CommandTick });
         }
 
         if (action == "building-rename" && site is { LevelPlacement: null })
@@ -1214,7 +1214,7 @@ sealed class BuildingSelection(PlayerInterface player)
             bool furnished = player.Session.CurrentSnapshot.Buildings.Any(b => b.Parent == id);
             var warning = furnished ? "Dismantling this building will destroy all furniture.\nDo you want to continue?" : "Are you sure?";
             player.Confirm("Dismantle", warning,
-                () => player.Say(new Simulation.Construction.ConfirmDismantle(id) { Tick = player.Session.World.Tick }));
+                () => player.Say(new Simulation.Construction.ConfirmDismantle(id) { Tick = player.Session.CommandTick }));
         }
         else if (action is "machine-power" or "machine-battery" && player.Production.Machine(id) is { Power: { } pw } machine)
         {
@@ -1222,16 +1222,16 @@ sealed class BuildingSelection(PlayerInterface player)
             bool on = action == "machine-power" ? !(machine.Wind?.PowerOn ?? pw.PowerOn) : !pw.GetsBattery;
             player.InterfaceSounds.Sound("UI_Generator", "Generator", on ? "On" : "Off");
             player.Say(action == "machine-power"
-                ? new Simulation.Production.SetMachinePower(id, PowerOn: on) { Tick = player.Session.World.Tick }
-                : new Simulation.Production.SetMachinePower(id, GetsBattery: on) { Tick = player.Session.World.Tick });
+                ? new Simulation.Production.SetMachinePower(id, PowerOn: on) { Tick = player.Session.CommandTick }
+                : new Simulation.Production.SetMachinePower(id, GetsBattery: on) { Tick = player.Session.CommandTick });
         }
         else if (action == "machine-incinerate") player.Production.Incinerate(id);
         else if (action is "building-put-priority" or "building-take-priority" && player.Production.Machine(id) is { IsStorage: true } storage)
             SetPriority(id, storage, action == "building-put-priority", player.SlowModifier);
         else if (action == "building-pause" && site is { Complete: false })
-            player.Say(new Simulation.Construction.PauseSite(id, !site.Paused) { Tick = player.Session.World.Tick });
-        else if (action == "building-doors") player.Say(new Simulation.Locks.ToggleDoorsOrder(id) { Tick = player.Session.World.Tick });
-        else if (action == "building-locks") player.Say(new Simulation.Locks.ToggleDoorLocksOrder(id) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Construction.PauseSite(id, !site.Paused) { Tick = player.Session.CommandTick });
+        else if (action == "building-doors") player.Say(new Simulation.Locks.ToggleDoorsOrder(id) { Tick = player.Session.CommandTick });
+        else if (action == "building-locks") player.Say(new Simulation.Locks.ToggleDoorLocksOrder(id) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -1256,7 +1256,7 @@ sealed class BuildingSelection(PlayerInterface player)
         var use = put ? Simulation.Items.StorageUse.Put : Simulation.Items.StorageUse.Take;
         var level = NextPriority(put ? storage.PutPriority : storage.TakePriority, down);
         player.InterfaceSounds.Sound("General_Click");
-        player.Say(new Simulation.Production.SetStoragePriority(id, use, level) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Production.SetStoragePriority(id, use, level) { Tick = player.Session.CommandTick });
     }
 
     #endregion

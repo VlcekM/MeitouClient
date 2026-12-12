@@ -29,8 +29,13 @@ public sealed class WorldVariables
     /// <summary>
     /// The variable's current value: the one set, else its record's <c>value</c> (0 for a record without one).
     /// </summary>
-    public int Value(GameDatabase db, string variable) =>
-        _values.TryGetValue(variable, out int value) ? value : db.Find(variable)?.GetInt("value") ?? 0;
+    public int Value(GameDatabase db, string variable) => Snapshot().Value(db, variable);
+
+    /// <summary>
+    /// The values as they are now, which later changes leave alone (the values are an immutable map): what a save capture's last part reads on a
+    /// worker.
+    /// </summary>
+    public VariableValues Snapshot() => new(_values);
 
     /// <summary>
     /// <c>set variable</c> and a save's value: the variable becomes <paramref name="value"/>.
@@ -59,4 +64,26 @@ public sealed class WorldVariables
             h.Add(value);
         }
     }
+}
+
+/// <summary>
+/// The variables' values at one moment (<see cref="WorldVariables.Snapshot"/>).
+/// </summary>
+public readonly struct VariableValues
+{
+    /// <summary>
+    /// The values set, in string id order.
+    /// </summary>
+    readonly ImmutableSortedDictionary<string, int> _values;
+
+    /// <summary>
+    /// Holds <paramref name="values"/>.
+    /// </summary>
+    internal VariableValues(ImmutableSortedDictionary<string, int> values) => _values = values;
+
+    /// <summary>
+    /// The variable's value: the one set, else its record's <c>value</c> (0 for a record without one).
+    /// </summary>
+    public int Value(GameDatabase db, string variable) =>
+        _values.TryGetValue(variable, out int value) ? value : db.Find(variable)?.GetInt("value") ?? 0;
 }

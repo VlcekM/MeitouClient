@@ -151,7 +151,7 @@ internal sealed class OverviewSquadsTab
 
         var addR = new UiRect(badgeR.X - gap - addW, r.Y, addW, r.Height);
         if (canvas.ForgedButton(KitMotion.Id(0x7500u), addR, Loc.Tr("ADD SQUAD"), fontSize: 12f))
-            player.Say(new NewSquadCommand(player.Session.Camera.Current.Target) { Tick = player.Session.World.Tick });
+            player.Say(new NewSquadCommand(player.Session.Camera.Current.Target) { Tick = player.Session.CommandTick });
 
         float rightLimit = addR.X - gap;
         if (squads.Count > 1)
@@ -344,7 +344,7 @@ internal sealed class OverviewSquadsTab
         float delW = 64f * s;
         var delR = new UiRect(headerR.X + headerR.Width - delW - 5f * s, by, delW, chevSz);
         if (canvas.ForgedButton(KitMotion.Id(0x7520u, squad.Id), delR, Loc.Tr("Delete"), danger: true, fontSize: 10.5f))
-            player.Say(new RemoveSquadCommand(squad.Id) { Tick = player.Session.World.Tick });
+            player.Say(new RemoveSquadCommand(squad.Id) { Tick = player.Session.CommandTick });
 
         float countW = 48f * s;
         var countR = new UiRect(delR.X - countW - 5f * s, headerR.Y, countW, headerR.Height);
@@ -364,7 +364,7 @@ internal sealed class OverviewSquadsTab
             var leadR = new UiRect(rightLimit - tickSz, headerR.Y + (headerR.Height - tickSz) * 0.5f, tickSz, tickSz);
             if (canvas.TickBox(KitMotion.Id(0x7530u, squad.Id), leadR, squad.LeaderAhead,
                 Loc.Tr("Leader in front: when the squad follows its leader, the leader walks alone ahead and the formation follows behind.")))
-                player.Say(new SquadShapeCommand(squad.Id, LeaderAhead: !squad.LeaderAhead) { Tick = player.Session.World.Tick });
+                player.Say(new SquadShapeCommand(squad.Id, LeaderAhead: !squad.LeaderAhead) { Tick = player.Session.CommandTick });
 
             float shapeW = 128f * s;
             var shapeR = new UiRect(leadR.X - shapeW - 6f * s, by, shapeW, chevSz);
@@ -382,7 +382,7 @@ internal sealed class OverviewSquadsTab
                     if (canvas.ForgedButton(KitMotion.Id(0x7550u, squadIndex * 16 + k), chipR, SquadShapeControls.Name(shapes[k]),
                         selected: shapes[k] == squad.Shape, fontSize: 9.5f))
                     {
-                        player.Say(new SquadShapeCommand(squad.Id, Shape: shapes[k]) { Tick = player.Session.World.Tick });
+                        player.Say(new SquadShapeCommand(squad.Id, Shape: shapes[k]) { Tick = player.Session.CommandTick });
                         _openShapeSquad = null;
                     }
                 }
@@ -399,7 +399,7 @@ internal sealed class OverviewSquadsTab
             colour: canvas.Tokens.Secondary) is { } renamed)
         {
             string trimmed = renamed.Length > SquadManagement.NameLength ? renamed[..SquadManagement.NameLength] : renamed;
-            player.Say(new RenameSquadCommand(squad.Id, trimmed) { Tick = player.Session.World.Tick });
+            player.Say(new RenameSquadCommand(squad.Id, trimmed) { Tick = player.Session.CommandTick });
         }
 
         // Blank parchment header zone acts as a drag handle to reorder squads
@@ -558,7 +558,7 @@ internal sealed class OverviewSquadsTab
             {
                 player.Say(new MoveToSquadCommand(pd.Character, dropSquad, dropMemberIndex, canvas.Input.ShiftHeld)
                 {
-                    Tick = player.Session.World.Tick,
+                    Tick = player.Session.CommandTick,
                 });
             }
         }
@@ -572,7 +572,7 @@ internal sealed class OverviewSquadsTab
                 for (int i = 0; i < squads.Count; i++)
                     if (squads[i].Id == dropSquad) { targetIdx = i; break; }
                 if (targetIdx >= 0)
-                    player.Say(new ReorderSquadCommand(sd.SquadId, targetIdx) { Tick = player.Session.World.Tick });
+                    player.Say(new ReorderSquadCommand(sd.SquadId, targetIdx) { Tick = player.Session.CommandTick });
             }
         }
     }

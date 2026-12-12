@@ -120,7 +120,7 @@ public sealed partial class LockSystem
     {
         var table = world.Characters;
         if (!table.TryResolveNext(order.Wearer, out int w) || WornShackles(table.Cold(w)) is null) return;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
                     || !c.CarriedBy.IsNone)
@@ -174,7 +174,7 @@ public sealed partial class LockSystem
         if (!table.TryResolveNext(order.Wearer, out int w) || !CanBeShackled(table.Cold(w), table.Next[w].Alive))
             return;
 
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (id == order.Wearer || !table.TryResolveNext(id, out int s)
                     || table.Cold(s) is not { Medical.Incapacitated: false, IsImprisoned: false } c || !c.CarriedBy.IsNone)
@@ -185,7 +185,7 @@ public sealed partial class LockSystem
             return;
         }
 
-        world.Post("No one selected carries shackles.");
+        world.Post(order, "No one selected carries shackles.");
     }
 
     /// <summary>
@@ -303,12 +303,12 @@ public sealed partial class LockSystem
                     if (c.IsPlayer)
                     {
                         string putterName = world.ShownName(c, ShownPlace.Notice), wearerName = world.ShownName(wearer, ShownPlace.Notice);
-                        world.Post(Loc.Tr("{1} put {2} on {3}", putterName, item.ShownName(), wearerName));
+                        world.PostAbout(c, Loc.Tr("{1} put {2} on {3}", putterName, item.ShownName(), wearerName));
                         world.EmitSound(SoundKind.ShacklesOn, s, next[s].Position, item.Record);
                     }
                 }
                 else if (c.IsPlayer)
-                    world.Post(Loc.Tr("{1} already wears something in that slot", world.ShownName(wearer, ShownPlace.Notice)));
+                    world.PostAbout(c, Loc.Tr("{1} already wears something in that slot", world.ShownName(wearer, ShownPlace.Notice)));
                 break;
             case ShackleWork.Pick:
                 switch (PickShackles(world, s, c, job.Wearer, item))

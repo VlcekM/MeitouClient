@@ -58,7 +58,7 @@ sealed class AgentSpawns(GameHost host)
             return;
         }
 
-        var walk = host.Session.World.Walkability;
+        var walk = host.LocalSession.World.Walkability;
         var lines = rows.Select(r =>
         {
             float h = walk.TerrainHeight(r.X, r.Z);

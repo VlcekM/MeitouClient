@@ -150,6 +150,6 @@ sealed class RenameBuildingDialog(PlayerInterface player)
     void Rename(string site)
     {
         player.InterfaceSounds.Sound("General_Click");
-        player.Say(new RenameSite(site, _name) { Tick = player.Session.World.Tick });
+        player.Say(new RenameSite(site, _name) { Tick = player.Session.CommandTick });
     }
 }

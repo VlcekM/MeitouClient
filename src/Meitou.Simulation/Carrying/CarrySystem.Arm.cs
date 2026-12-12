@@ -23,20 +23,42 @@ public sealed partial class CarrySystem
     public const float FindWeaponRange = 100;
 
     /// <summary>
+    /// The finder of the characters walking to a ground item (<see cref="IsPickingUp"/>).
+    /// </summary>
+    readonly SlotFinder _picking = new();
+
+    /// <summary>
     /// The ground items characters are walking to pick up.
     /// </summary>
     internal static HashSet<int> Claimed(CharacterTable table)
     {
         var claimed = new HashSet<int>();
         for (int i = 0; i < table.HighWater; i++)
-            if (table.Next[i].Alive && table.Cold(i)?.PickingUpItem is { } id) claimed.Add(id);
+            if (IsPickingUp(table, i)) claimed.Add(table.Cold(i)!.PickingUpItem!.Value);
         return claimed;
     }
 
     /// <summary>
+    /// <see cref="Claimed(CharacterTable)"/> with the characters found by a finder on the workers: a world of thousands is asked at every pick-up
+    /// that starts.
+    /// </summary>
+    internal HashSet<int> Claimed(World world)
+    {
+        var table = world.Characters;
+        var claimed = new HashSet<int>();
+        foreach (int i in _picking.Find(world, IsPickingUp)) claimed.Add(table.Cold(i)!.PickingUpItem!.Value);
+        return claimed;
+    }
+
+    /// <summary>
+    /// Whether the character at <paramref name="i"/> is alive and walking to a ground item to pick up.
+    /// </summary>
+    static bool IsPickingUp(CharacterTable table, int i) => table.Next[i].Alive && table.Cold(i)?.PickingUpItem is not null;
+
+    /// <summary>
     /// <c>AI::findWeapon</c> (<c>FUN_14099b1d0</c>, docs/game/ai-tasks.md), first pass with a match wins, each within <see cref="FindWeaponRange"/>:
     /// the nearest free weapon on the ground (in a town only one nobody owns or an enemy of the looter does); else a dead body with a weapon; else a
-    /// downed living one not of an allied faction, not of the player's side unless <see cref="PlayerState.BanditsLoot"/>, that it does not love.
+    /// downed living one not of an allied faction, not of the player's side unless <see cref="PlayerFaction.BanditsLoot"/>, that it does not love.
     /// Engine choices: the nearest of the body passes (the original takes its sensed-list order); the accessibility tests are left to the walk. (-1,
     /// -1): none.
     /// </summary>
@@ -60,7 +82,7 @@ public sealed partial class CarrySystem
             // (FUN_14099b1d0).
             if (inTown && (sight.PlaceAt(g.Position) != sight.PlaceOf(slot)
                 || g.OwnedBy >= 0
-                    && !(data.Relations.Contains(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, g.OwnedBy))))
+                    && !(data.Relations.Knows(cold.Faction) && AggroSystem.IsEnemy(data.Relations, cold.Faction, g.OwnedBy))))
                 continue;
             (item, best) = (g.Id, d2);
         }
@@ -79,7 +101,7 @@ public sealed partial class CarrySystem
                 if (d2 <= dead2) (dead, dead2) = (s, d2);
                 continue;
             }
-            if (d2 > down2 || Friendly(cold, body) || world.Player.Includes(body) && !world.Player.BanditsLoot) continue;
+            if (d2 > down2 || Friendly(cold, body) || KeptFromBandits(world, body)) continue;
             if (memory?.Find(world, cold.SquadId, table.IdOf(s)) is { } known && (known.Long & Dialogue.MemoryTag.LoveMask) != 0) continue;
             (down, down2) = (s, d2);
         }
@@ -96,7 +118,7 @@ public sealed partial class CarrySystem
         if (world.SystemOf<PopulationSystem>() is not { } population) return (-1, -1);
 
         var table = world.Characters;
-        var (item, body) = FindWeapon(world, population.Data, table, slot, cold, Looting(table), Claimed(table));
+        var (item, body) = FindWeapon(world, population.Data, table, slot, cold, Looting(table), Claimed(world));
         return cold.IsPlayer ? (item, -1) : (item, body);
     }
 

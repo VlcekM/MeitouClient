@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -150,17 +151,17 @@ sealed class DoorPlan : IPlanWorld
         if (cold.NpcClass == FundamentalType.Bandit) return BanditDesire;
         int owner = world.Fixtures.DoorOwner(building);
         if (owner < 0 && world.Buildings.Find(building) is { } site) owner = site.Owner;
-        if (world.Player.Faction >= 0 && cold.Faction == world.Player.Faction) return PlayerAggression(combat?.Relations, cold, owner);
-        if (combat?.Relations is not { } relations || !relations.Contains(cold.Faction))
+        if (world.Players.IsHuman(cold.Faction)) return PlayerAggression(combat?.Relations, cold, owner);
+        if (combat?.Relations is not { } relations || !relations.Knows(cold.Faction))
             return owner == cold.Faction ? 0 : 1;
 
-        if (relations.Contains(owner))
+        if (relations.Knows(owner))
         {
             if (relations.Get(cold.Faction, owner) >= FactionRelations.AllyThreshold) return 0;
             if (relations.IsHostile(cold.Faction, owner)) return 1;
         }
 
-        return relations.Factions[cold.Faction].FundamentalType is FundamentalType.Trader or FundamentalType.Civilian or FundamentalType.Diplomat
+        return relations.Record(cold.Faction).FundamentalType is FundamentalType.Trader or FundamentalType.Civilian or FundamentalType.Diplomat
                 or FundamentalType.Adventurer ? 0 : 1;
     }
 
@@ -172,9 +173,9 @@ sealed class DoorPlan : IPlanWorld
     static float PlayerAggression(FactionRelations? relations, CharacterCold cold, int owner)
     {
         if (Ai.TaskAggression.OfGoal(cold) + Ai.TaskAggression.OfTask(cold) > 0) return BanditDesire;
-        if (relations is null || !relations.Contains(owner)) return 0;
+        if (relations is null || !relations.Knows(owner)) return 0;
 
-        return relations.Factions[owner].NotReal || relations.Contains(cold.Faction) && relations.IsHostile(cold.Faction, owner) ? BanditDesire : 0;
+        return relations.Record(owner).NotReal || relations.Knows(cold.Faction) && relations.IsHostile(cold.Faction, owner) ? BanditDesire : 0;
     }
 
     /// <summary>

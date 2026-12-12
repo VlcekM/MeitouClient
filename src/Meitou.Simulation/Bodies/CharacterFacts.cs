@@ -122,7 +122,7 @@ public static class CharacterFacts
     /// reading of the original's enemy test (docs/game/ui-input.md "Context menu verbs").
     /// </summary>
     public static bool HostileToPlayer(FactionRelations? relations, int player, int faction, bool fightsPlayer) =>
-        fightsPlayer || relations is null || player < 0 || !relations.Contains(faction) || relations.IsHostile(player, faction);
+        fightsPlayer || relations is null || player < 0 || !relations.Knows(faction) || relations.IsHostile(player, faction);
 
     /// <summary>
     /// The one place the interface's Hostile is answered (<c>FUN_14079cbe0</c>, <b>Verified</b> by decompile, docs/game/ui-input.md "Quick right
@@ -130,24 +130,32 @@ public static class CharacterFacts
     /// (<see cref="HostileToPlayer(FactionRelations?, int, int, bool)"/>), or the character in <paramref name="i"/> senses one of the player's
     /// characters, not tagged ally, neutral or knocked out, that it regards as an enemy (<see cref="RegardsEnemy(World, SquadMemory?,
     /// FactionRelations?, int, CharacterCold, int, CharacterCold, bool)"/>, disguise flag set). Never test the faction part alone for "hostile to
-    /// the player". Cost: the faction part, then one walk of the character's sense list asking only its entries of the player's faction.
+    /// the player". Cost: the faction part, then one walk of the character's sense list asking only its entries of the player's faction. The
+    /// player is <paramref name="player"/>, the human faction asked about.
     /// </summary>
     public static bool HostileToPlayer(
-        World world, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold, bool fightsPlayer)
+        World world, int player, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold, bool fightsPlayer)
     {
-        int player = world.Player.Faction;
         if (cold.Faction == player) return false;
         if (HostileToPlayer(relations, player, cold.Faction, fightsPlayer)) return true;
 
-        return SensesPlayerEnemy(world, memory, relations, senses, i, cold);
+        return SensesPlayerEnemy(world, player, memory, relations, senses, i, cold);
     }
 
     /// <summary>
-    /// The senses step of <see cref="HostileToPlayer(World, SquadMemory?, FactionRelations?, SenseBlock?, int, CharacterCold, bool)"/>.
+    /// <see cref="HostileToPlayer(World, int, SquadMemory?, FactionRelations?, SenseBlock?, int, CharacterCold, bool)"/> for the first seat's
+    /// faction, kept for built mods.
     /// </summary>
-    static bool SensesPlayerEnemy(World world, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold)
+    public static bool HostileToPlayer(
+        World world, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold, bool fightsPlayer) =>
+        HostileToPlayer(world, world.Player.Faction, memory, relations, senses, i, cold, fightsPlayer);
+
+    /// <summary>
+    /// The senses step of <see cref="HostileToPlayer(World, int, SquadMemory?, FactionRelations?, SenseBlock?, int, CharacterCold, bool)"/>.
+    /// </summary>
+    static bool SensesPlayerEnemy(
+        World world, int player, SquadMemory? memory, FactionRelations? relations, SenseBlock? senses, int i, CharacterCold cold)
     {
-        int player = world.Player.Faction;
         if (player < 0 || senses is null) return false;
 
         var table = world.Characters;
@@ -248,7 +256,7 @@ public static class CharacterFacts
     static bool FactionPartEnemy(
         World world, SquadMemory? memory, FactionRelations relations, CharacterCold ac, int b, CharacterCold bc, bool disguise)
     {
-        if (!relations.Contains(ac.Faction)) return false;
+        if (!relations.Knows(ac.Faction)) return false;
 
         int seen = bc.Faction;
         if (disguise && Crime.ArrestSystem.WorkingDisguise(bc)) seen = bc.DisguiseFaction;
@@ -263,7 +271,7 @@ public static class CharacterFacts
             return false;
         }
 
-        if (ac.Freed || bc.Freed && !(relations.Factions[ac.Faction] is { } own && (own.NotReal || own.DefaultRelation < AggroSystem.FreedHostility)))
+        if (ac.Freed || bc.Freed && !(relations.FactionOf(ac.Faction) is { } own && (own.NotReal || own.DefaultRelation < AggroSystem.FreedHostility)))
             return false;
 
         return FactionEnemy(relations, ac.Faction, seen);
@@ -276,7 +284,7 @@ public static class CharacterFacts
     /// ways, is <see cref="RegardsEnemy(FactionRelations?, int, int)"/>.
     /// </summary>
     public static bool FactionEnemy(FactionRelations relations, int mine, int theirs) =>
-        relations.Contains(mine) && relations.Contains(theirs) && relations.IsHostile(mine, theirs);
+        relations.Knows(mine) && relations.Knows(theirs) && relations.IsHostile(mine, theirs);
 
     /// <summary>
     /// The faction of the town <paramref name="cold"/>'s squad occupies (<c>FUN_1407956a0</c> then <c>FUN_140621390</c>, <b>Verified</b>: the
@@ -315,7 +323,7 @@ public static class CharacterFacts
         var aId = table.IdOf(a);
         var bId = table.IdOf(b);
         if (memory.AnyTempEnemy(ac.SquadId) && memory.HasShort(world, ac.SquadId, bId, MemoryTag.TempEnemy)) return true;
-        if (ac.Faction == world.Player.Faction && memory.AnyTempEnemy(bc.SquadId) && memory.HasShort(world, bc.SquadId, aId, MemoryTag.TempEnemy))
+        if (world.Players.IsPlayed(ac.Faction) && memory.AnyTempEnemy(bc.SquadId) && memory.HasShort(world, bc.SquadId, aId, MemoryTag.TempEnemy))
             return true;
 
         if (ac.SquadId >= 0 && memory.HasShort(world, ac.SquadId, bId, MemoryTag.TempAlly)) return false;

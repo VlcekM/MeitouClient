@@ -347,7 +347,7 @@ sealed partial class InteriorView(GameHost host)
     /// </summary>
     void CollectOwnedIds(WorldSnapshot snapshot, Vector3 centre, float radius)
     {
-        int faction = host.Session.World.Player.Faction;
+        int faction = host.Session.CurrentSnapshot.Viewer.Faction;
         _furnishIds.Clear();
         foreach (var b in snapshot.Buildings)
         {
@@ -492,8 +492,7 @@ sealed partial class InteriorView(GameHost host)
     {
         _held.Clear();
         _expired.Clear();
-        var world = host.Session.World;
-        double now = world.Tick * (double)world.TickSeconds;
+        double now = host.Session.CommandTick * host.Session.Simulation.TickSeconds;
         foreach (var b in _viewed) _keepOpen[b.PlacementId] = (b, now);
         foreach (var (id, open) in _keepOpen)
         {

@@ -1,0 +1,109 @@
+using Meitou.Data.Gameplay;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Player;
+
+namespace Meitou.Simulation.Population;
+
+/// <summary>
+/// The host's commands that shape a session of several players (docs/simulation.md "Players", <b>Engine</b>): seats joining, the mode, treaties.
+/// Each is the host's (seat 0) alone. Inputs phase, and the paused interface step.
+/// </summary>
+static class SessionCommands
+{
+    /// <summary>
+    /// Whether <paramref name="command"/> is a session command. The paused interface step applies them too
+    /// (<see cref="PopulationSystem.ApplySessionCommands"/>), so a paused server still seats a player who joins.
+    /// </summary>
+    internal static bool Is(SimCommand command) => command is SeatJoinCommand or PlayerModeCommand or TreatyCommand;
+
+    /// <summary>
+    /// Applies <paramref name="command"/> when it is a session command of the host's.
+    /// </summary>
+    internal static void Apply(World world, PopulationSystem population, PopulationData data, SimCommand command)
+    {
+        if (command.Seat != 0) return;
+
+        switch (command)
+        {
+            case SeatJoinCommand join:
+                Join(world, population, data, join);
+                break;
+            case PlayerModeCommand mode:
+                world.Players.Mode = mode.Mode;
+                break;
+            case TreatyCommand treaty:
+                SetTreaty(data, treaty);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Adds the seat <paramref name="join"/> asks for: on the faction its player id is bound to, as that stands; else as the roster's mode has it,
+    /// on the player faction or on a clan founded and started for it.
+    /// </summary>
+    static void Join(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
+    {
+        var players = world.Players;
+        if (join.PlayerId is { } playerId && players.IsSeated(playerId)) return;
+
+        if (players.FactionOfPlayer(join.PlayerId) is { } bound)
+        {
+            SquadManagement.SelectLeader(world, players.AddSeat(bound, join.PlayerId));
+            population.WakeSleepers(world, bound);
+            return;
+        }
+
+        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId);
+        else JoinClan(world, population, data, join);
+    }
+
+    /// <summary>
+    /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
+    /// loaded game's, as it stands), else on a clan founded and started for it.
+    /// </summary>
+    static void JoinClan(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
+    {
+        var players = world.Players;
+        if (Unseated(world, data, join.ClanId) is { } existing)
+        {
+            // A loaded clan: seats are not saved, so its player takes it up again as it stands.
+            SquadManagement.SelectLeader(world, players.AddSeat(existing, join.PlayerId));
+            population.WakeSleepers(world, existing);
+            return;
+        }
+
+        if (StartOf(data, join.StartId) is not { } start) return;
+        if (Clans.Add(world, data, join.ClanId, join.ClanName) is not { } clan) return;
+
+        var seat = players.AddSeat(clan, join.PlayerId);
+        population.StartClan(world, start, clan, seat);
+    }
+
+    /// <summary>
+    /// The clan <paramref name="id"/> when it is in the game and no seat plays it (a loaded game's), else null.
+    /// </summary>
+    static PlayerFaction? Unseated(World world, PopulationData data, string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+
+        int index = data.Relations.IndexOf(id);
+        if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { } clan) return null;
+
+        return world.Players.Seats.Any(seat => seat.Faction == clan) ? null : clan;
+    }
+
+    /// <summary>
+    /// The game start named by record id or name <paramref name="id"/> (null: the Wanderer start), or null when the game data has none.
+    /// </summary>
+    static NewGameStart? StartOf(PopulationData data, string? id) =>
+        NewGameStart.Find(NewGameStart.LoadAll(data.Db), id ?? NewGameStart.DefaultName);
+
+    /// <summary>
+    /// Sets the treaty between the two human factions <paramref name="treaty"/> names by record id (nothing for one that is not human).
+    /// </summary>
+    static void SetTreaty(PopulationData data, TreatyCommand treaty)
+    {
+        var relations = data.Relations;
+        relations.SetTreaty(relations.IndexOf(treaty.A), relations.IndexOf(treaty.B), treaty.Treaty);
+    }
+}

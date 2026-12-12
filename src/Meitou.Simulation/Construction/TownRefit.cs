@@ -1,5 +1,6 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Construction;
 
@@ -42,10 +43,10 @@ static class TownRefit
     }
 
     /// <summary>
-    /// The player-faction outposts a reassessment refits and merges: all but the twins.
+    /// The human factions' outposts a reassessment refits and merges: all but the twins.
     /// </summary>
     static IEnumerable<PlayerTown> Refittable(World world) =>
-        world.Buildings.Towns.Where(t => t.Owner == world.Player.Faction && !t.Twin);
+        world.Buildings.Towns.Where(t => world.Players.IsPlayed(t.Owner) && !t.Twin);
 
     /// <summary>
     /// Moves the town's centre to its buildings and sizes its radius to them: the centre is the mean of the houses and wall gates (weight 4) and the
@@ -122,12 +123,12 @@ static class TownRefit
     }
 
     /// <summary>
-    /// Merges the first overlapping player-faction outpost into the larger town, retaining this town on ties and reassessing the survivor.
+    /// Merges the first overlapping outpost of the same human faction into the larger town, retaining this town on ties and reassessing the survivor.
     /// </summary>
     static void Merge(World world, PlayerTown town, ConstructionSystem? kinds)
     {
         var other = Refittable(world)
-            .FirstOrDefault(t => t != town &&
+            .FirstOrDefault(t => t != town && (t.Owner == town.Owner || !world.Players.IsPlayed(town.Owner)) &&
                 ConstructionSystem.DistanceXzSquared(t.Position, town.Position) < (t.Radius + town.Radius) * (t.Radius + town.Radius));
         if (other is null) return;
 

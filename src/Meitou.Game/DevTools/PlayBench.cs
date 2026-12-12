@@ -329,11 +329,11 @@ sealed class PlayBench(GameHost host)
         }
         _benchScript[_benchSegment].Frame?.Invoke(t, dt);
         _benchCurrent = new BenchFrame { Segment = _benchSegment, T = _benchClock, FrameMs = dt * 1000,
-            Characters = host.Session.CurrentSnapshot.Characters.Count, Far = host.Session.World.FarSkipped, StartMs = _benchGc?.NowMs ?? 0 };
+            Characters = host.Session.CurrentSnapshot.Characters.Count, Far = host.LocalSession.World.FarSkipped, StartMs = _benchGc?.NowMs ?? 0 };
         if (profiler is not null) profiler.Tag = _benchFrames.Count;
-        host.Session.World.Profile.Clear();
+        host.LocalSession.World.Profile.Clear();
         (host.Session.CameraMs, host.Session.HandlersMs) = (0, 0);
-        _benchTickAt = host.Session.World.Tick;
+        _benchTickAt = host.Session.CommandTick;
         return true;
     }
 
@@ -356,10 +356,10 @@ sealed class PlayBench(GameHost host)
         if (_benchCurrent is not { } f) return;
         f.UpdateMs = ms;
         (f.CameraMs, f.HandlersMs) = (host.Session.CameraMs, host.Session.HandlersMs);
-        f.Ticks = (int)(host.Session.World.Tick - _benchTickAt);
-        var profile = host.Session.World.Profile;
+        f.Ticks = (int)(host.Session.CommandTick - _benchTickAt);
+        var profile = host.LocalSession.World.Profile;
         Array.Copy(profile.PhaseMs, f.Steps, f.Steps.Length);
-        var systems = host.Session.World.Systems;
+        var systems = host.LocalSession.World.Systems;
         for (int k = 0; k < profile.SystemMs.Length && k < systems.Count; k++)
         {
             string system = systems[k].GetType().Name;

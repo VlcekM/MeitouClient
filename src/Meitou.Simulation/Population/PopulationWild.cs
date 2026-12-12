@@ -307,7 +307,7 @@ public sealed partial class PopulationSystem
                 | (state.Bools.GetValueOrDefault("explored") ? TownKnowledge.Explored : 0)
                 | (state.Bools.GetValueOrDefault("recently discovered") ? TownKnowledge.Recent : 0);
             if (flags == 0 || !byInstance.TryGetValue(nest.Instance, out int site) || _wildSites[site].Nest is not { } town) continue;
-            var faction = _wildSites[site].Faction >= 0 ? _data.Factions[_wildSites[site].Faction] : null;
+            var faction = _wildSites[site].Faction >= 0 ? _data.FactionRecord(_wildSites[site].Faction) : null;
             world.Player.KnowCamp(new CampView(site, town.Id, town.Name, faction?.Id ?? town.Faction ?? "", faction?.NotReal ?? false, nest.Position,
                 flags), flags);
         }
@@ -1234,7 +1234,7 @@ public sealed partial class PopulationSystem
             var template = SquadTemplate.From(_data.Db.Find(group.HomelessSpawns[e].Id)!);
             int faction = _data.SpawnFactionOf(template);
             if (PlaceInSector(minX, minZ, maxX, maxZ, faction, seed, key, walk, regions, players, spawn: true) is not { } spot) continue;
-            var owner = faction >= 0 ? _data.Factions[faction] : null;
+            var owner = faction >= 0 ? _data.FactionRecord(faction) : null;
             if (BuildOne(template, faction, owner, key, seed, spot) is { } one) squads.Add(one with { Grounded = true });
         }
 
@@ -1476,7 +1476,7 @@ public sealed partial class PopulationSystem
             }
 
             if (spot is null) continue;
-            if (BuildOne(template, faction, faction >= 0 ? _data.Factions[faction] : null, key, seed, spot.Value) is not { } one) continue;
+            if (BuildOne(template, faction, faction >= 0 ? _data.FactionRecord(faction) : null, key, seed, spot.Value) is not { } one) continue;
             squads.Add(one with { Grounded = true });
             members += one.Plan.TotalMembers;
         }

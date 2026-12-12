@@ -137,7 +137,7 @@ public static class OrderGiver
         changed = false;
         if (Ordered(command) is not { } named || named.Count == 0 && selectionChanged) return command;
 
-        var who = named.Count > 0 ? named : world.Player.Selection;
+        var who = world.Ordered(command, named);
         if (!who.Any(id => GettingUp(world, id))) return command;
 
         changed = true;
@@ -160,25 +160,28 @@ public static class OrderGiver
 
     /// <summary>
     /// <c>PlayerInterface::assignSpeedGroup</c> (<c>FUN_1407f97c0</c>), run at the start of every right-click order (<c>FUN_1407f9e20</c>;
-    /// docs/game/pathfinding.md "Speed groups"): resolves <paramref name="ordered"/> (or the selection when empty) to the player's characters and
-    /// regroups them.
+    /// docs/game/pathfinding.md "Speed groups"): resolves <paramref name="ordered"/> (or the selection of <paramref name="command"/>'s seat when
+    /// empty) to the player's characters and regroups them.
     /// </summary>
-    internal static void AssignSpeedGroup(World world, IReadOnlyList<CharacterId> ordered)
+    internal static void AssignSpeedGroup(World world, SimCommand command, IReadOnlyList<CharacterId> ordered)
     {
+        if (world.Players.SeatOf(command) is not { } seat) return;
+
         var table = world.Characters;
         var slots = new List<int>();
-        foreach (var id in ordered.Count > 0 ? ordered : world.Player.Selection)
+        foreach (var id in world.Ordered(command, ordered))
             if (table.TryResolveNext(id, out int s) && table.Cold(s) is { IsPlayer: true }) slots.Add(s);
 
-        AssignSpeedGroup(world, slots);
+        AssignSpeedGroup(world, seat, slots);
     }
 
     /// <summary>
-    /// <c>PlayerInterface::assignSpeedGroup</c> for the player's characters in <paramref name="slots"/>: when one is in Group speed or already in
-    /// a group, they keep their group if they already share one and hold all its members, else they leave their groups for one new group (or none
-    /// when fewer than two are ordered and none had a group), so a character ordered alone goes at its own pace, not its old group's slowest.
+    /// <c>PlayerInterface::assignSpeedGroup</c> of <paramref name="seat"/> for the player's characters in <paramref name="slots"/>: when one is in
+    /// Group speed or already in a group, they keep their group if they already share one and hold all its members, else they leave their groups
+    /// for one new group (or none when fewer than two are ordered and none had a group), so a character ordered alone goes at its own pace, not its
+    /// old group's slowest.
     /// </summary>
-    internal static void AssignSpeedGroup(World world, List<int> slots)
+    internal static void AssignSpeedGroup(World world, PlayerSeat seat, List<int> slots)
     {
         var table = world.Characters;
         int players = 0;
@@ -202,7 +205,7 @@ public static class OrderGiver
         if (shared >= 0 && SpeedGroupMembers(table, shared) == players) return;
         if (players < 2 && !anyGroup) return;
 
-        int key = world.Player.NextSpeedGroup++;
+        int key = seat.TakeSpeedGroup();
         foreach (int s in slots)
             if (table.Cold(s) is { IsPlayer: true } c) c.SpeedGroup = key;
     }

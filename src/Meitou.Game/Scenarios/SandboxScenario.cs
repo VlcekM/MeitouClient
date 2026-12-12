@@ -147,7 +147,7 @@ sealed class SandboxScenario(GameHost host)
     /// </summary>
     internal Vector3 SandboxSpawn()
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         string record = SandboxRecord(host.Scene.Database!);
         float half = host.GameOptions.Sandbox >= 2 ? 15 : 0;
         SandboxHero = host.Population!.SpawnSandbox(world, record, new Vector2(-half, 0), player: true, yaw: MathF.PI / 2);
@@ -240,7 +240,7 @@ sealed class SandboxScenario(GameHost host)
     /// </summary>
     internal void SpawnCrowd(Vector3 around, int count)
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         string record = SandboxRecord(host.Scene.Database!);
         int placed = 0;
         for (int ring = 1; placed < count && ring < 200; ring++)
@@ -264,7 +264,7 @@ sealed class SandboxScenario(GameHost host)
     void SandboxSendMovement()
     {
         if (SandboxHero.IsNone) return;
-        host.Session.World.Commands.Enqueue(new SandboxMovement(SandboxHero, _sandboxMode, _sandboxSpeed) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new SandboxMovement(SandboxHero, _sandboxMode, _sandboxSpeed) { Tick = host.Session.CommandTick });
     }
 
     /// <summary>
@@ -275,7 +275,7 @@ sealed class SandboxScenario(GameHost host)
         _sandboxPatrol = !_sandboxPatrol;
         if (!_sandboxPatrol)
         {
-            host.Session.World.Commands.Enqueue(new StopCommand([SandboxHero]) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new StopCommand([SandboxHero]) { Tick = host.Session.CommandTick });
             return;
         }
         float x = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == SandboxHero)?.Position.X ?? 0;
@@ -292,12 +292,12 @@ sealed class SandboxScenario(GameHost host)
         if (!_sandboxPatrol || SandboxHero.IsNone) return;
         var hero = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == SandboxHero);
         if (hero is null) return;
-        long tick = host.Session.World.Tick;
+        long tick = host.Session.CommandTick;
         bool arrived = _patrolIssued >= 0 && Math.Abs(hero.Position.X - _patrolTarget) < 12;
         if (arrived) _patrolTarget = -_patrolTarget;
         if (_patrolIssued < 0 || arrived || tick - _patrolIssued > 30 * 30)
         {
-            host.Session.World.Commands.Enqueue(new MoveOrder([SandboxHero], new Vector3(_patrolTarget, 0, 0)) { Tick = tick });
+            host.Session.Enqueue(new MoveOrder([SandboxHero], new Vector3(_patrolTarget, 0, 0)) { Tick = tick });
             _patrolIssued = tick;
         }
     }
@@ -326,8 +326,8 @@ sealed class SandboxScenario(GameHost host)
                 _sandboxFollow = !_sandboxFollow;
                 break;
             case EngineKey.G when !SandboxFoe.IsNone:
-                host.Session.World.Commands.Enqueue(new Simulation.Combat.AttackOrder([SandboxHero], SandboxFoe) { Tick = host.Session.World.Tick });
-                host.Session.World.Commands.Enqueue(new Simulation.Combat.AttackOrder([SandboxFoe], SandboxHero) { Tick = host.Session.World.Tick });
+                host.Session.Enqueue(new Simulation.Combat.AttackOrder([SandboxHero], SandboxFoe) { Tick = host.Session.CommandTick });
+                host.Session.Enqueue(new Simulation.Combat.AttackOrder([SandboxFoe], SandboxHero) { Tick = host.Session.CommandTick });
                 break;
         }
     }
@@ -439,7 +439,7 @@ sealed class SandboxScenario(GameHost host)
     /// </summary>
     void AddCharacter(string label, CharacterId id, Action<string, Vector4?> add, Vector4 heading, bool detailed)
     {
-        var table = host.Session.World.Characters;
+        var table = host.LocalSession.World.Characters;
         var snapshot = host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id);
         if (snapshot is null || !table.IsAlive(id))
         {

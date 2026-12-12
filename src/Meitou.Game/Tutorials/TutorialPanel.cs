@@ -156,7 +156,7 @@ sealed class TutorialPanel(PlayerInterface player)
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         float dt = _tutorialClock == 0 ? 0 : MathF.Min((float)System.Diagnostics.Stopwatch.GetElapsedTime(_tutorialClock, now).TotalSeconds, 0.25f);
         _tutorialClock = now;
-        if (_tutorials is not { } manager || player.TitleOpen || !player.Session.World.Player.Exists) return;
+        if (_tutorials is not { } manager || player.TitleOpen || !player.Viewer.Exists) return;
         if (!manager.Enabled)
         {
             TutorialShown = null;
@@ -222,7 +222,7 @@ sealed class TutorialPanel(PlayerInterface player)
                     _tutorialZoomed |= view.Distance != _tutorialCameraDistance;
                     return _tutorialSeen && _tutorialZoomed && Wait();
                 }
-            case TutorialAdvance.CharSelection or TutorialAdvance.SelectCharacter: return lead is { IsPlayer: true };
+            case TutorialAdvance.CharSelection or TutorialAdvance.SelectCharacter: return lead is not null && player.IsViewers(lead);
             case TutorialAdvance.CharMovement:
                 {
                     if (lead is null) return false;
@@ -238,23 +238,24 @@ sealed class TutorialPanel(PlayerInterface player)
                 _tutorialSeen |= player.AltHeld;
                 return _tutorialSeen && Wait();
             case TutorialAdvance.Medkiting:
-                _tutorialSeen |= snap.Characters.Any(c => c.IsPlayer && c.Task == CharacterTask.Treat);
+                _tutorialSeen |= snap.Characters.Any(c => player.IsViewers(c) && c.Task == CharacterTask.Treat);
                 return _tutorialSeen && Wait();
             case TutorialAdvance.RecruitSelect: return _tutorials!.Recruit is not { } recruit || lead?.Id == recruit;
             case TutorialAdvance.RecruitStats: return player.FaithfulScreens.IsOpen("stats");
             case TutorialAdvance.SquadArrange: return Tab(4);
-            case TutorialAdvance.SelectUnconscious: return lead is { IsPlayer: true, Body: { Unconscious: true, PlayingDead: false } };
+            case TutorialAdvance.SelectUnconscious:
+                return lead is { Body: { Unconscious: true, PlayingDead: false } } && player.IsViewers(lead);
             case TutorialAdvance.Lockpicking:
-                if (!_tutorialSeen && snap.Characters.Any(c => c.IsPlayer && c.PickingLock))
+                if (!_tutorialSeen && snap.Characters.Any(c => player.IsViewers(c) && c.PickingLock))
                 {
                     _tutorialSeen = true;
                     if (_tutorialPrisoners.Count == 0)
                         foreach (var c in snap.Characters)
-                            if (c.IsPlayer && c.Imprisoned) _tutorialPrisoners.Add(c.Id);
+                            if (player.IsViewers(c) && c.Imprisoned) _tutorialPrisoners.Add(c.Id);
                 }
                 return _tutorialSeen && Wait();
             // A prisoner of the set still in their cage, its lock open.
-            case TutorialAdvance.LockpickingSuccessful: return snap.Characters.Any(c => _tutorialPrisoners.Contains(c.Id) && c.IsPlayer && c.CageOpen);
+            case TutorialAdvance.LockpickingSuccessful: return snap.Characters.Any(c => _tutorialPrisoners.Contains(c.Id) && player.IsViewers(c) && c.CageOpen);
             case TutorialAdvance.CraftButton: return Tab(2) || Tab(3);
             case TutorialAdvance.CraftTab: return Tab(3);
             case TutorialAdvance.ProductionSelection:
@@ -327,7 +328,7 @@ sealed class TutorialPanel(PlayerInterface player)
     internal void AddTutorialPanel(List<UiControl> controls)
     {
         if (_tutorials is not { Enabled: true } manager || TutorialLineLayout is null || TutorialPanelLayout is null
-            || !player.Session.World.Player.Exists || player.CharacterEditor.EditorOpen)
+            || !player.Viewer.Exists || player.CharacterEditor.EditorOpen)
             return;
 
         AddTutorialLines(controls, manager.Active);
@@ -609,21 +610,81 @@ sealed class TutorialPanel(PlayerInterface player)
     }
 
     /// <summary>
+    /// What the tutorial triggers ask of the viewer's own living characters (<see cref="TutorialPanel.PolledCharacters"/>).
+    /// </summary>
+    readonly record struct PcFacts(
+        List<CharacterId> Ids, bool Unsettled, bool Aid, bool Attack, bool Ko, bool Awake, bool Sneak, bool Hungry, bool PlayingDead, bool Slave);
+
+    /// <summary>
+    /// What the tutorial triggers ask of the viewer's buildings and their machines (<see cref="TutorialPanel.PolledBuildings"/>).
+    /// </summary>
+    readonly record struct BuildingFacts(bool Production, bool Full, bool Built, bool Crafting, bool Research, bool Unstarted);
+
+    /// <summary>
     /// The player's characters, buildings, selection and windows as the triggers ask for them.
     /// </summary>
     internal TutorialPoll TutorialPoll(bool loading)
     {
         var snap = player.Session.CurrentSnapshot;
-        int faction = player.Session.World.Player.Faction;
+        var pcs = PolledCharacters(snap);
+        var buildings = PolledBuildings(snap);
+        var inspected = snap.Characters.FirstOrDefault(c => c.Inspected);
+        var facts = snap.TutorialFacts;
+
+        return new TutorialPoll
+        {
+            EditorOrLoading = player.CharacterEditor.EditorOpen || loading,
+            Unsettled = pcs.Unsettled || facts.InPrison || facts.InCannibalCage,
+            InTown = facts.InTown,
+            NeedsFirstAid = pcs.Aid,
+            UnderAttack = pcs.Attack,
+            PcCount = pcs.Ids.Count,
+            Pcs = pcs.Ids,
+            Stolen = facts.Stolen,
+            AnyUnconscious = pcs.Ko,
+            AnyConscious = pcs.Awake,
+            InPrison = facts.InPrison,
+            InCannibalCage = facts.InCannibalCage,
+            Sneaking = pcs.Sneak,
+            // The steal pointer (cursor 0x15): a selection over another faction's ground item.
+            StealCursor = player.SelectedIds().Count > 0 && !player.PointerPanel.PointerOverUi
+                && player.GroundItemPicks.StealsGroundItem(player.Mouse),
+            SelectedHasBounty = inspected is { IsPlayer: false, Bounties.Count: > 0 },
+            Hungry = pcs.Hungry,
+            PlayingDead = pcs.PlayingDead,
+            HasProductionBuilding = buildings.Production,
+            Slave = pcs.Slave,
+            Uniform = facts.Uniform,
+            MachineFull = buildings.Full,
+            SelectedForSale = snap.InspectedBuilding?.SalePrice is not null,
+            ProductionComplete = buildings.Built,
+            Placing = player.Build.BuildModeOn && player.Build.CurrentBuilding() is not null,
+            CraftingComplete = buildings.Crafting,
+            ResearchComplete = buildings.Research,
+            ManagementTab = player.FaithfulScreens.IsOpen("overview") ? player.FaithfulScreens.GetTab("overview", "TabsMain") : -1,
+            Blueprint = facts.Blueprint,
+            UnstartedConstruction = buildings.Unstarted,
+            Prospecting = player.FaithfulScreens.IsOpen("prospect"),
+            SelectedStump = (player.Selected().FirstOrDefault() ?? inspected) is { } who
+                && Enumerable.Range(0, 4).Any(k => ((who.LimbBits >> (2 * k)) & 3) == (int)LimbState.Stump),
+        };
+    }
+
+    /// <summary>
+    /// The viewer's own living characters as the triggers ask for them: only those (<see cref="PlayerInterface.IsViewers"/>), so in multiplayer
+    /// another faction's characters never trigger a tip.
+    /// </summary>
+    PcFacts PolledCharacters(WorldSnapshot snap)
+    {
         bool unsettled = false, aid = false, attack = false, ko = false, awake = false;
         bool sneak = false, hungry = false, playingDead = false, slave = false;
-        int pcs = 0;
-        var pcIds = new List<CharacterId>();
+        var ids = new List<CharacterId>();
+
         foreach (var c in snap.Characters)
         {
-            if (!c.IsPlayer || c.Body is { Dead: true }) continue;
-            pcs++;
-            pcIds.Add(c.Id);
+            if (!player.IsViewers(c) || c.Body is { Dead: true }) continue;
+
+            ids.Add(c.Id);
             bool down = c.Body is { Unconscious: true };
             unsettled |= c.CombatMode || down || c.InBed;
             aid |= c.Body is { NeedsAid: true };
@@ -635,12 +696,23 @@ sealed class TutorialPanel(PlayerInterface player)
             playingDead |= c.Body is { PlayingDead: true };
             slave |= c.Slave is not null;
         }
-        var inspected = snap.Characters.FirstOrDefault(c => c.Inspected);
+
+        return new PcFacts(ids, unsettled, aid, attack, ko, awake, sneak, hungry, playingDead, slave);
+    }
+
+    /// <summary>
+    /// The viewer's faction's buildings and their machines as the triggers ask for them.
+    /// </summary>
+    BuildingFacts PolledBuildings(WorldSnapshot snap)
+    {
+        int faction = player.Viewer.Faction;
         bool production = false, full = false, built = false, crafting = false, research = false, unstarted = false;
         var sites = snap.Buildings.Where(b => b.Owner == faction && faction >= 0).ToDictionary(b => b.Id, StringComparer.Ordinal);
+
         foreach (var m in snap.Machines)
         {
             if (!sites.TryGetValue(m.Site, out var site) || m.Output is null && m.Farm is null && m.Craft is null) continue;
+
             production = true;
             full |= m.Status == 1 || m.Farm is { Status: Simulation.Production.FarmStatus.OutputFull };
             built |= site.Complete && m.Output is not null;
@@ -650,43 +722,7 @@ sealed class TutorialPanel(PlayerInterface player)
         foreach (var m in snap.Machines)
             if (m.TechLevel > 0 && sites.TryGetValue(m.Site, out var bench) && bench.Complete) research = true;
         foreach (var site in sites.Values) unstarted |= !site.Complete && site.Progress == 0;
-        var facts = snap.TutorialFacts;
-        return new TutorialPoll
-        {
-            EditorOrLoading = player.CharacterEditor.EditorOpen || loading,
-            Unsettled = unsettled || facts.InPrison || facts.InCannibalCage,
-            InTown = facts.InTown,
-            NeedsFirstAid = aid,
-            UnderAttack = attack,
-            PcCount = pcs,
-            Pcs = pcIds,
-            Stolen = facts.Stolen,
-            AnyUnconscious = ko,
-            AnyConscious = awake,
-            InPrison = facts.InPrison,
-            InCannibalCage = facts.InCannibalCage,
-            Sneaking = sneak,
-            // The steal pointer (cursor 0x15): a selection over another faction's ground item.
-            StealCursor = player.SelectedIds().Count > 0 && !player.PointerPanel.PointerOverUi
-                && player.GroundItemPicks.StealsGroundItem(player.Mouse),
-            SelectedHasBounty = inspected is { IsPlayer: false, Bounties.Count: > 0 },
-            Hungry = hungry,
-            PlayingDead = playingDead,
-            HasProductionBuilding = production,
-            Slave = slave,
-            Uniform = facts.Uniform,
-            MachineFull = full,
-            SelectedForSale = snap.InspectedBuilding?.SalePrice is not null,
-            ProductionComplete = built,
-            Placing = player.Build.BuildModeOn && player.Build.CurrentBuilding() is not null,
-            CraftingComplete = crafting,
-            ResearchComplete = research,
-            ManagementTab = player.FaithfulScreens.IsOpen("overview") ? player.FaithfulScreens.GetTab("overview", "TabsMain") : -1,
-            Blueprint = facts.Blueprint,
-            UnstartedConstruction = unstarted,
-            Prospecting = player.FaithfulScreens.IsOpen("prospect"),
-            SelectedStump = (player.Selected().FirstOrDefault() ?? inspected) is { } who
-                && Enumerable.Range(0, 4).Any(k => ((who.LimbBits >> (2 * k)) & 3) == (int)LimbState.Stump),
-        };
+
+        return new BuildingFacts(production, full, built, crafting, research, unstarted);
     }
 }

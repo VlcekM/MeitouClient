@@ -60,6 +60,13 @@ public sealed record ActiveSquadCommand(int Squad) : SquadCommand;
 public sealed record DismissCommand(CharacterId Character) : SquadCommand;
 
 /// <summary>
+/// Founds a clan, a human faction beyond the game data's (<see cref="Clans"/>; <b>Engine</b>), known as <paramref name="Id"/> and named
+/// <paramref name="Name"/>; the giving seat's faction's <paramref name="Characters"/> (none: its selection) leave for a squad of the clan. Nothing
+/// is founded when none of them can leave.
+/// </summary>
+public sealed record FoundClanCommand(string Id, string Name, IReadOnlyList<CharacterId> Characters) : SquadCommand;
+
+/// <summary>
 /// A code mod keeps a squad of the player's faction out of the faction size count (<paramref name="On"/>) or counts it again
 /// (<see cref="Squad.Uncounted"/>). <paramref name="Owner"/>: the mod's manifest id, so a load without the mod counts the squad again (one that
 /// names none keeps the noted one). Meitou only.
@@ -112,23 +119,39 @@ public static class SquadManagement
     /// <summary>
     /// The player's own squads in order: of the player's faction, not a platoon's active half and not the squad of the dead.
     /// </summary>
-    public static List<Squad> PlayerSquads(World world)
+    public static List<Squad> PlayerSquads(World world) => PlayerSquads(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <see cref="PlayerSquads(World)"/> of the human faction <paramref name="faction"/>.
+    /// </summary>
+    public static List<Squad> PlayerSquads(World world, PlayerFaction faction)
     {
         var list = new List<Squad>();
-        if (!world.Player.Exists) return list;
+        if (!faction.Exists) return list;
         foreach (var s in world.Squads.All)
-            if (Mine(world, s)) list.Add(s);
-        list.Sort((a, b) => a.Index != b.Index ? a.Index.CompareTo(b.Index) : a.Id.CompareTo(b.Id));
+            if (Mine(faction, s)) list.Add(s);
+        InOrder(list);
         return list;
     }
+
+    /// <summary>
+    /// Puts squads in the player's order: by their place in it, then by id.
+    /// </summary>
+    internal static void InOrder(List<Squad> squads) =>
+        squads.Sort(static (a, b) => a.Index != b.Index ? a.Index.CompareTo(b.Index) : a.Id.CompareTo(b.Id));
 
     /// <summary>
     /// The player's squads the player leads, in order (<see cref="PlayerSquads"/> without the <see cref="Squad.Independent"/> ones): the squad tabs,
     /// the squads screen, Tab and the squad commands, and what <c>max squads</c> counts.
     /// </summary>
-    public static List<Squad> LedSquads(World world)
+    public static List<Squad> LedSquads(World world) => LedSquads(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <see cref="LedSquads(World)"/> of the human faction <paramref name="faction"/>.
+    /// </summary>
+    public static List<Squad> LedSquads(World world, PlayerFaction faction)
     {
-        var list = PlayerSquads(world);
+        var list = PlayerSquads(world, faction);
         list.RemoveAll(s => s.Independent);
         return list;
     }
@@ -136,42 +159,86 @@ public static class SquadManagement
     /// <summary>
     /// The player's characters alive, every one (the dismiss rule's count).
     /// </summary>
-    public static int FactionHeads(World world)
+    public static int FactionHeads(World world) => FactionHeads(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <see cref="FactionHeads(World)"/> of the human faction <paramref name="faction"/>.
+    /// </summary>
+    public static int FactionHeads(World world, PlayerFaction faction)
     {
         var table = world.Characters;
         int heads = 0;
         for (int i = 0; i < table.Next.Length; i++)
-            if (table.Next[i].Alive && table.Cold(i) is { IsPlayer: true, DiedTick: < 0 }) heads++;
+            if (HeadOf(world, i, out _) == faction) heads++;
         return heads;
+    }
+
+    /// <summary>
+    /// The human faction the living player character in <paramref name="slot"/> is counted for by <see cref="FactionHeads(World, PlayerFaction)"/>
+    /// (null: none, not alive, or not a player's); <paramref name="cold"/> is its row.
+    /// </summary>
+    internal static PlayerFaction? HeadOf(World world, int slot, out CharacterCold? cold)
+    {
+        var table = world.Characters;
+        cold = null;
+        if (!table.Next[slot].Alive || table.Cold(slot) is not { IsPlayer: true, DiedTick: < 0 } row) return null;
+
+        cold = row;
+        return world.Players.OfCharacter(row);
     }
 
     /// <summary>
     /// The player's characters alive that CONSTANTS <c>max faction size</c> counts: <see cref="FactionHeads"/> without the members of squads a code
     /// mod keeps out of it (<see cref="Squad.Uncounted"/>; with none, the two are the same).
     /// </summary>
-    public static int CappedHeads(World world)
+    public static int CappedHeads(World world) => CappedHeads(world, world.Players.Factions[0]);
+
+    /// <summary>
+    /// <see cref="CappedHeads(World)"/> of the human faction <paramref name="faction"/>.
+    /// </summary>
+    public static int CappedHeads(World world, PlayerFaction faction)
     {
         var table = world.Characters;
         int heads = 0;
         for (int i = 0; i < table.Next.Length; i++)
         {
-            if (!table.Next[i].Alive || table.Cold(i) is not { IsPlayer: true, DiedTick: < 0 } cold) continue;
-            if (world.Squads.Find(cold.SquadId) is not { Uncounted: true }) heads++;
+            if (HeadOf(world, i, out var cold) != faction) continue;
+
+            if (IsCapped(world, cold!)) heads++;
         }
 
         return heads;
     }
 
     /// <summary>
+    /// Whether the head <paramref name="cold"/> counts under the faction size cap (its squad is not <see cref="Squad.Uncounted"/>).
+    /// </summary>
+    internal static bool IsCapped(World world, CharacterCold cold) => world.Squads.Find(cold.SquadId) is not { Uncounted: true };
+
+    /// <summary>
+    /// The most characters the human faction <paramref name="faction"/> may hold (what <see cref="CappedHeads(World, PlayerFaction)"/> is held under):
+    /// CONSTANTS <c>max faction size</c> (<paramref name="maxFactionSize"/>), or on a server (<see cref="WorldSettings.Server"/>) the faction's own cap,
+    /// which replaces it (<see cref="ServerScaling.CharacterCap"/>: a clan's with several seats, else a solo seat's).
+    /// </summary>
+    public static int HeadCap(World world, PlayerFaction faction, int maxFactionSize) =>
+        world.Settings.Server is { } server ? server.CharacterCap(world.Players.SeatsOf(faction)) : maxFactionSize;
+
+    /// <summary>
     /// A new, empty squad of the player's faction at <paramref name="at"/>, of the SQUAD_TEMPLATE "blank squad" (the original's <c>FUN_1407f4420</c>
     /// with no template; <paramref name="templateId"/>: that template), last in the order and named like the original's platoons, the faction's name
     /// and a number (<c>Nameless_1</c>).
     /// </summary>
-    public static Squad NewSquad(World world, GameDatabase db, Vector3 at, string factionName, string? templateId = null)
+    public static Squad NewSquad(World world, GameDatabase db, Vector3 at, string factionName, string? templateId = null) =>
+        NewSquad(world, world.Players.Factions[0], db, at, factionName, templateId);
+
+    /// <summary>
+    /// <see cref="NewSquad(World, GameDatabase, Vector3, string, string?)"/> for the human faction <paramref name="faction"/>.
+    /// </summary>
+    public static Squad NewSquad(World world, PlayerFaction faction, GameDatabase db, Vector3 at, string factionName, string? templateId = null)
     {
         var template = templateId is not null ? db.Find(templateId)
                 : db.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
-        var squads = PlayerSquads(world);
+        var squads = PlayerSquads(world, faction);
         int n = squads.Count;
         while (squads.Any(s => s.Name == $"{factionName}_{n}")) n++;
         var squad = new Squad
@@ -180,7 +247,7 @@ public static class SquadManagement
             TemplateId = template?.StringId ?? "blank squad",
             Name = $"{factionName}_{n}",
             Index = squads.Count == 0 ? 0 : squads[^1].Index + 1,
-            Faction = world.Player.Faction,
+            Faction = faction.Index,
             Position = at,
             HomeCentre = new Vector2(at.X, at.Z),
             HomeRadius = 100,
@@ -190,103 +257,174 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// Keeps the active squad one of the player's with members: when it is gone, or has none, the first in order with members (the squad tab refresh,
-    /// <c>FUN_140416140</c>, <b>Verified</b>); when no squad has members the active one stays, or the first when it is gone.
+    /// Keeps every seat's active squad one of its faction's (<see cref="KeepActive(World, PlayerSeat)"/>).
     /// </summary>
     internal static void KeepActive(World world)
     {
-        if (!world.Player.Exists) return;
-        var active = Own(world, world.Player.Squad);
-        if (active is { Members.Count: > 0 }) return;
-        var squads = LedSquads(world);
-        var next = squads.FirstOrDefault(q => q.Members.Count > 0);
-        if (next is not null || active is null) world.Player.Squad = (next ?? squads.FirstOrDefault())?.Id ?? -1;
+        foreach (var seat in world.Players.Seats) KeepActive(world, seat);
     }
 
     /// <summary>
-    /// Applies a player's squad command: new, rename, remove, move to, reorder, make active, or dismiss.
+    /// Puts a seat that came to a faction as it stands (a loaded game's clan, a seat joining again) on the faction's active squad, its first member
+    /// the one selected; a seat that already selects somebody keeps its selection.
+    /// </summary>
+    internal static void SelectLeader(World world, PlayerSeat seat)
+    {
+        KeepActive(world, seat);
+        if (seat.Selection.Count > 0 || Own(world, seat.Faction, seat.Squad) is not { Members.Count: > 0 } squad) return;
+
+        seat.Selection.Add(squad.Members[0]);
+    }
+
+    /// <summary>
+    /// Keeps the seat's active squad one of its faction's with members: when it is gone, or has none, the first in order with members (the squad
+    /// tab refresh, <c>FUN_140416140</c>, <b>Verified</b>); when no squad has members the active one stays, or the first when it is gone.
+    /// </summary>
+    static void KeepActive(World world, PlayerSeat seat)
+    {
+        var faction = seat.Faction;
+        if (!faction.Exists) return;
+
+        var active = Own(world, faction, seat.Squad);
+        if (active is { Members.Count: > 0 }) return;
+
+        var squads = LedSquads(world, faction);
+        var next = squads.FirstOrDefault(q => q.Members.Count > 0);
+        if (next is not null || active is null) seat.Squad = (next ?? squads.FirstOrDefault())?.Id ?? -1;
+    }
+
+    /// <summary>
+    /// Applies a squad command of the seat that gave it, on its faction's squads: new, rename, remove, move to, reorder, make active, dismiss, or a
+    /// code mod's squad setting.
     /// </summary>
     internal static void Apply(World world, PopulationData? data, SquadCommand command)
     {
-        if (!world.Player.Exists) return;
-        var bodies = data?.Bodies;
+        if (world.Players.SeatOf(command) is not { Faction.Exists: true } seat) return;
+
         switch (command)
         {
             case NewSquadCommand create:
-                if (data is null) return;
-
-                // The original counts the squad boxes against `max squads` (FUN_140491b50).
-                if (LedSquads(world).Count >= bodies!.MaxSquads)
-                {
-                    world.Post("Maximum number of squads reached.");
-                    return;
-                }
-                NewSquad(world, data.Db, create.At, FactionName(world, data));
+                if (data is not null) Create(world, data, seat.Faction, create);
                 break;
             case RenameSquadCommand rename:
-                if (Own(world, rename.Squad) is { } named)
+                if (Own(world, seat.Faction, rename.Squad) is { } named)
                     named.Name = rename.Name.Length > NameLength ? rename.Name[..NameLength] : rename.Name;
                 break;
             case SquadShapeCommand shape:
-                if (Own(world, shape.Squad) is not { } shaped) return;
-
-                if (shape.Shape is { } chosen && Enum.IsDefined(chosen)) shaped.Shape = chosen;
-                if (shape.LeaderAhead is { } ahead) shaped.LeaderAhead = ahead;
-                if (shape.Gap is { } gap && float.IsFinite(gap)) shaped.FormationGap = Math.Clamp(gap, 0, Movement.Formations.SquadSpacing.MaxGap);
+                Reshape(world, seat.Faction, shape);
                 break;
             case RemoveSquadCommand remove:
-                if (Own(world, remove.Squad) is not { } doomed) return;
-
-                // FUN_140491d20: an empty squad only, and never the last.
-                if (doomed.Members.Count > 0)
-                {
-                    world.Post("The squad needs to be empty before it can be removed.");
-                    return;
-                }
-                if (LedSquads(world).Count == 1)
-                {
-                    world.Post("You must have at least one squad.");
-                    return;
-                }
-                // A shop a code mod gave it leaves its goods on the ground where it was made (it has no members); a purse goes to the player's money.
-                if (Trading.TradeSystem.GiveBack(world, doomed) is > 0 and var dropped)
-                    world.Post(Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));
-                EndPurse(world, doomed);
-                world.Squads.Remove(doomed.Id);
-                world.SystemOf<PopulationSystem>()?.ForgetSquad(doomed.Id);
-                Renumber(PlayerSquads(world));
-                KeepActive(world);
+                Remove(world, seat.Faction, remove);
                 break;
             case MoveToSquadCommand move:
-                Move(world, bodies?.MaxSquadSize ?? int.MaxValue, move);
+                Move(world, seat.Faction, data?.Bodies.MaxSquadSize ?? int.MaxValue, move);
                 break;
             case ReorderSquadCommand reorder:
-                if (Own(world, reorder.Squad) is not { } moved) return;
-                var order = LedSquads(world);
-                order.Remove(moved);
-                order.Insert(reorder.Index < 0 || reorder.Index > order.Count ? order.Count : reorder.Index, moved);
-                Renumber(order);
+                Reorder(world, seat.Faction, reorder);
                 break;
             case ActiveSquadCommand active:
-                if (active.Squad >= 0) { if (Own(world, active.Squad) is { } shown) world.Player.Squad = shown.Id; }
-                else NextSquad(world);
+                if (active.Squad < 0) NextSquad(world, seat);
+                else if (Own(world, seat.Faction, active.Squad) is { } shown) seat.Squad = shown.Id;
                 break;
             case DismissCommand dismiss:
-                if (data is not null) Dismiss(world, data, dismiss.Character);
+                if (data is not null) Dismiss(world, seat.Faction, data, dismiss.Character);
                 break;
-            case SetSquadUncounted uncounted:
-                SetUncounted(world, uncounted);
+            case FoundClanCommand found:
+                if (data is not null) Clans.Found(world, data, seat, found);
                 break;
-            case SetSquadOptions options:
-                SetOptions(world, options);
-                break;
-            case SetSquadPurse purse:
-                SetPurse(world, purse);
-                break;
-            case SetSquadDormant dormant:
-                SetDormant(world, dormant);
+            default:
+                ApplyModSetting(world, seat, command);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A code mod's squad setting (uncounted, own options, own purse, dormant).
+    /// </summary>
+    static void ApplyModSetting(World world, PlayerSeat seat, SquadCommand command)
+    {
+        switch (command)
+        {
+            case SetSquadUncounted uncounted:
+                SetUncounted(world, seat, uncounted);
+                break;
+            case SetSquadOptions options:
+                SetOptions(world, seat, options);
+                break;
+            case SetSquadPurse purse:
+                SetPurse(world, seat, purse);
+                break;
+            case SetSquadDormant dormant:
+                SetDormant(world, seat, dormant);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// NEW SQUAD: refused at the faction's <c>max squads</c> (the original counts the squad boxes against it, <c>FUN_140491b50</c>).
+    /// </summary>
+    static void Create(World world, PopulationData data, PlayerFaction faction, NewSquadCommand create)
+    {
+        if (LedSquads(world, faction).Count >= data.Bodies.MaxSquads)
+        {
+            world.Post(faction, "Maximum number of squads reached.");
+            return;
+        }
+
+        NewSquad(world, faction, data.Db, create.At, FactionName(faction, data));
+    }
+
+    /// <summary>
+    /// Sets a squad's formation: its shape, whether its leader walks ahead and the gap between bodies (null leaves that part).
+    /// </summary>
+    static void Reshape(World world, PlayerFaction faction, SquadShapeCommand shape)
+    {
+        if (Own(world, faction, shape.Squad) is not { } shaped) return;
+
+        if (shape.Shape is { } chosen && Enum.IsDefined(chosen)) shaped.Shape = chosen;
+        if (shape.LeaderAhead is { } ahead) shaped.LeaderAhead = ahead;
+        if (shape.Gap is { } gap && float.IsFinite(gap)) shaped.FormationGap = Math.Clamp(gap, 0, Movement.Formations.SquadSpacing.MaxGap);
+    }
+
+    /// <summary>
+    /// DELETE (<c>FUN_140491d20</c>): an empty squad only, and never the faction's last.
+    /// </summary>
+    static void Remove(World world, PlayerFaction faction, RemoveSquadCommand remove)
+    {
+        if (Own(world, faction, remove.Squad) is not { } doomed) return;
+
+        if (doomed.Members.Count > 0)
+        {
+            world.Post(faction, "The squad needs to be empty before it can be removed.");
+            return;
+        }
+        if (LedSquads(world, faction).Count == 1)
+        {
+            world.Post(faction, "You must have at least one squad.");
+            return;
+        }
+
+        // A shop a code mod gave it leaves its goods on the ground where it was made (it has no members); a purse goes to the faction's money.
+        if (Trading.TradeSystem.GiveBack(world, doomed) is > 0 and var dropped)
+            world.Post(faction, Loc.Tr("{1} item stack(s) of a closed shop were left on the ground.", dropped));
+        EndPurse(world, doomed);
+        world.Squads.Remove(doomed.Id);
+        world.SystemOf<PopulationSystem>()?.ForgetSquad(doomed.Id);
+        Renumber(PlayerSquads(world, faction));
+        KeepActive(world);
+    }
+
+    /// <summary>
+    /// A squad box dropped in the squads list: the squad takes the place in the faction's order.
+    /// </summary>
+    static void Reorder(World world, PlayerFaction faction, ReorderSquadCommand reorder)
+    {
+        if (Own(world, faction, reorder.Squad) is not { } moved) return;
+
+        var order = LedSquads(world, faction);
+        order.Remove(moved);
+        order.Insert(reorder.Index < 0 || reorder.Index > order.Count ? order.Count : reorder.Index, moved);
+        Renumber(order);
     }
 
     /// <summary>
@@ -296,11 +434,18 @@ public static class SquadManagement
     internal static bool MayChange(string? owner, string? named) => owner is null || named is not { Length: > 0 } || named == owner;
 
     /// <summary>
+    /// Whether the seat's squad command may change <paramref name="squad"/>: one of its faction's squads, or any human faction's for seat 0, which
+    /// is the world's own and the code mods' seat.
+    /// </summary>
+    static bool Governs(World world, PlayerSeat seat, Squad squad) =>
+        squad.Faction == seat.Faction.Index || seat.Id == 0 && world.Players.IsPlayed(squad.Faction);
+
+    /// <summary>
     /// Sets or clears <see cref="Squad.Uncounted"/> on a squad of the player's faction, noting the mod that set it.
     /// </summary>
-    static void SetUncounted(World world, SetSquadUncounted command)
+    static void SetUncounted(World world, PlayerSeat seat, SetSquadUncounted command)
     {
-        if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != world.Player.Faction) return;
+        if (world.Squads.Find(command.Squad) is not { } squad || !Governs(world, seat, squad)) return;
         if (!MayChange(squad.UncountedOwner, command.Owner)) return;
 
         squad.Uncounted = command.On;
@@ -311,9 +456,9 @@ public static class SquadManagement
     /// <summary>
     /// Gives a squad of the player's faction its own squad AI options or gives it the player's again, noting the mod that set them.
     /// </summary>
-    static void SetOptions(World world, SetSquadOptions command)
+    static void SetOptions(World world, PlayerSeat seat, SetSquadOptions command)
     {
-        if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != world.Player.Faction) return;
+        if (world.Squads.Find(command.Squad) is not { } squad || !Governs(world, seat, squad)) return;
         if (!MayChange(squad.OptionsOwner, command.Owner)) return;
 
         squad.OwnOptions = command.Options;
@@ -325,9 +470,9 @@ public static class SquadManagement
     /// <summary>
     /// Gives a squad of the player's faction its own purse or ends it (its money into the player's), noting the mod that set it.
     /// </summary>
-    static void SetPurse(World world, SetSquadPurse command)
+    static void SetPurse(World world, PlayerSeat seat, SetSquadPurse command)
     {
-        if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != world.Player.Faction) return;
+        if (world.Squads.Find(command.Squad) is not { } squad || !Governs(world, seat, squad)) return;
         if (!MayChange(squad.PurseOwner, command.Owner)) return;
 
         if (!command.Own)
@@ -341,13 +486,13 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// Ends a squad's own purse: what is left goes into the player's money.
+    /// Ends a squad's own purse: what is left goes into its faction's money.
     /// </summary>
     static void EndPurse(World world, Squad squad)
     {
         if (squad.OwnPurse)
         {
-            world.Player.Money += squad.Money;
+            world.Players.OfOrFirst(squad.Faction).Money += squad.Money;
             squad.Money = 0;
         }
 
@@ -376,9 +521,9 @@ public static class SquadManagement
     /// <summary>
     /// Puts a squad of the player's faction to sleep or wakes it, noting the mod that set it.
     /// </summary>
-    static void SetDormant(World world, SetSquadDormant command)
+    static void SetDormant(World world, PlayerSeat seat, SetSquadDormant command)
     {
-        if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != world.Player.Faction) return;
+        if (world.Squads.Find(command.Squad) is not { } squad || !Governs(world, seat, squad)) return;
         if (!MayChange(squad.DormantOwner, command.Owner)) return;
 
         squad.Dormant = command.On;
@@ -444,14 +589,14 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// The player's squad of id <paramref name="id"/> that the player leads; null when there is none.
+    /// The squad of id <paramref name="id"/> that the faction's players lead; null when there is none.
     /// </summary>
-    static Squad? Own(World world, int id) => world.Squads.Find(id) is { Independent: false } s && Mine(world, s) ? s : null;
+    static Squad? Own(World world, PlayerFaction faction, int id) => world.Squads.Find(id) is { Independent: false } s && Mine(faction, s) ? s : null;
 
     /// <summary>
-    /// Whether a squad is the player's: of the player's faction, no platoon's and not the squad of the dead.
+    /// Whether a squad is the faction's: of its faction, no platoon's and not the squad of the dead.
     /// </summary>
-    static bool Mine(World world, Squad s) => s.Faction == world.Player.Faction && s.PlatoonId < 0 && !s.Dead;
+    internal static bool Mine(PlayerFaction faction, Squad s) => s.Faction == faction.Index && s.PlatoonId < 0 && !s.Dead;
 
     /// <summary>
     /// The death handler's player rule (<c>FUN_1407a6200</c>): a character of the player's faction that has died leaves its squad (the next member
@@ -461,23 +606,32 @@ public static class SquadManagement
     /// </summary>
     internal static void BuryDead(World world, GameDatabase? db, bool announce)
     {
-        if (!world.Player.Exists) return;
+        foreach (var faction in world.Players.Factions) BuryDead(world, db, faction, announce);
+    }
+
+    /// <summary>
+    /// <see cref="BuryDead(World, GameDatabase?, bool)"/> for one human faction: its characters that died leave for its squad of the dead.
+    /// </summary>
+    static void BuryDead(World world, GameDatabase? db, PlayerFaction faction, bool announce)
+    {
+        if (!faction.Exists) return;
+
         var table = world.Characters;
         Squad? dead = null;
-        foreach (var squad in PlayerSquads(world))
+        foreach (var squad in PlayerSquads(world, faction))
         {
             bool moved = false;
             for (int i = squad.Members.Count - 1; i >= 0; i--)
             {
                 var id = squad.Members[i];
                 if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { DiedTick: >= 0 } cold
-                    || !cold.IsPlayer && cold.Faction != world.Player.Faction) continue;
-                dead ??= DeadSquad(world, db, table.Next[slot].Position);
+                    || !cold.IsPlayer && cold.Faction != faction.Index) continue;
+                dead ??= DeadSquad(world, faction, db, table.Next[slot].Position);
                 squad.Members.RemoveAt(i);
                 dead.Members.Add(id);
                 cold.SquadId = dead.Id;
                 moved = true;
-                if (announce) world.Post(DeathMessage(cold, world.ShownName(cold, ShownPlace.Notice)));
+                if (announce) world.Post(faction, DeathMessage(cold, world.ShownName(cold, ShownPlace.Notice)));
             }
             if (moved) Relead(table, squad);
         }
@@ -499,12 +653,12 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// The player faction's squad of the dead, made at <paramref name="at"/> the first time.
+    /// The faction's squad of the dead, made at <paramref name="at"/> the first time.
     /// </summary>
-    static Squad DeadSquad(World world, GameDatabase? db, Vector3 at)
+    static Squad DeadSquad(World world, PlayerFaction faction, GameDatabase? db, Vector3 at)
     {
         foreach (var s in world.Squads.All)
-            if (s.Dead && s.Faction == world.Player.Faction) return s;
+            if (s.Dead && s.Faction == faction.Index) return s;
         var template = db?.OfType(FcsRecordType.SquadTemplate).FirstOrDefault(r => r.BaseName == "blank squad");
         var squad = new Squad
         {
@@ -512,7 +666,7 @@ public static class SquadManagement
             TemplateId = template?.StringId ?? "blank squad",
             Name = DeadSquadName,
             Dead = true,
-            Faction = world.Player.Faction,
+            Faction = faction.Index,
             Position = at,
             HomeCentre = new Vector2(at.X, at.Z),
             HomeRadius = 100,
@@ -522,10 +676,10 @@ public static class SquadManagement
     }
 
     /// <summary>
-    /// The player faction's name; <c>Nameless</c> when it has none.
+    /// The human faction's name in the game data; <c>Nameless</c> when it has none.
     /// </summary>
-    static string FactionName(World world, PopulationData data) =>
-        world.Player.Faction < data.Factions.Count && data.Factions[world.Player.Faction].Name is { Length: > 0 } name ? name : "Nameless";
+    internal static string FactionName(PlayerFaction faction, PopulationData data) =>
+        faction.Index < data.Factions.Count && data.FactionRecord(faction.Index).Name is { Length: > 0 } name ? name : "Nameless";
 
     /// <summary>
     /// Numbers the squads' <see cref="Squad.Index"/> in the list's order.
@@ -539,17 +693,17 @@ public static class SquadManagement
     /// change_squad (<c>FUN_1407f6380</c>): with more than one squad, the next one after the active in order (wrapping) that has members; none:
     /// unchanged.
     /// </summary>
-    static void NextSquad(World world)
+    static void NextSquad(World world, PlayerSeat seat)
     {
-        var squads = LedSquads(world);
+        var squads = LedSquads(world, seat.Faction);
         if (squads.Count < 2) return;
-        int at = squads.FindIndex(s => s.Id == world.Player.Squad);
+        int at = squads.FindIndex(s => s.Id == seat.Squad);
         for (int k = 1; k < squads.Count; k++)
         {
             var next = squads[(at + k + squads.Count) % squads.Count];
             if (next.Members.Count > 0)
             {
-                world.Player.Squad = next.Id;
+                seat.Squad = next.Id;
                 return;
             }
         }
@@ -560,12 +714,12 @@ public static class SquadManagement
     /// member the two swap places (<c>FUN_140792e60</c> within a squad); else the character is put in at the place (<c>FUN_140796620</c>, the end
     /// when none).
     /// </summary>
-    static void Move(World world, int maxSize, MoveToSquadCommand move)
+    static void Move(World world, PlayerFaction faction, int maxSize, MoveToSquadCommand move)
     {
         var table = world.Characters;
-        if (Own(world, move.Squad) is not { } target || !table.TryResolveNext(move.Character, out int slot)
+        if (Own(world, faction, move.Squad) is not { } target || !table.TryResolveNext(move.Character, out int slot)
                 || table.Cold(slot) is not { IsPlayer: true } cold
-            || Own(world, cold.SquadId) is not { } source) return;
+            || Own(world, faction, cold.SquadId) is not { } source) return;
         int from = source.Members.IndexOf(move.Character);
         if (from < 0) return;
         bool atMember = move.Index >= 0 && move.Index < target.Members.Count;
@@ -606,7 +760,7 @@ public static class SquadManagement
     /// <summary>
     /// Makes a character a member of <paramref name="squad"/>: its squad and no stop order left from the old one.
     /// </summary>
-    static void Join(CharacterTable table, CharacterId id, Squad squad)
+    internal static void Join(CharacterTable table, CharacterId id, Squad squad)
     {
         if (!table.TryResolveNext(id, out int slot)) return;
         var cold = table.Cold(slot)!;
@@ -643,7 +797,7 @@ public static class SquadManagement
     /// <c>FUN_140792e60</c>), so a Squad2 or Slave member dropped there, and whoever shifted behind it, becomes a plain member. Place 0 is left to
     /// <see cref="Relead"/>.
     /// </summary>
-    static void ResetRoles(CharacterTable table, Squad squad, int first, int last)
+    internal static void ResetRoles(CharacterTable table, Squad squad, int first, int last)
     {
         for (int i = Math.Max(first, 1); i <= last && i < squad.Members.Count; i++)
             if (table.TryResolveNext(squad.Members[i], out int slot)) table.Cold(slot)!.Role = (int)SquadRole.Squad1;
@@ -653,7 +807,7 @@ public static class SquadManagement
     /// The first member leads (role 2), the one that led before goes back to role 0 (<c>FUN_140796620</c> / <c>FUN_140792e60</c>: index 0 is made the
     /// leader).
     /// </summary>
-    static void Relead(CharacterTable table, Squad squad)
+    internal static void Relead(CharacterTable table, Squad squad)
     {
         squad.Leader = squad.Members.Count > 0 ? squad.Members[0] : CharacterId.None;
         for (int i = 0; i < squad.Members.Count; i++)
@@ -671,13 +825,13 @@ public static class SquadManagement
     /// of the "Wandering Squad" template, whose AI packages then run it. Its jobs go (<c>FUN_140507280</c>), its order queue stays, the front to be
     /// planned again (<b>Verified</b>, <c>FUN_14048fa30</c>).
     /// </summary>
-    static void Dismiss(World world, PopulationData data, CharacterId id)
+    static void Dismiss(World world, PlayerFaction player, PopulationData data, CharacterId id)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) return;
-        if (FactionHeads(world) <= 1)
+        if (FactionHeads(world, player) <= 1)
         {
-            world.Post("Cannot dismiss the only remaining character in the faction.");
+            world.Post(player, "Cannot dismiss the only remaining character in the faction.");
             return;
         }
         int faction = data.FactionIndex(DismissFaction);
@@ -688,10 +842,11 @@ public static class SquadManagement
         if (world.Squads.Find(cold.SquadId) is { } old)
         {
             old.Members.Remove(id);
-            if (Own(world, old.Id) is not null) Relead(table, old);
+            if (Own(world, player, old.Id) is not null) Relead(table, old);
             else if (old.Leader == id) old.Leader = SquadRegistry.Successor(old.Members, table);
         }
-        world.Player.Selection.Remove(id);
+        foreach (var seat in world.Players.Seats) seat.Selection.Remove(id);
+
         var at = table.Next[slot].Position;
         var template = data.Db.Find(DismissTemplate);
         var squad = new Squad

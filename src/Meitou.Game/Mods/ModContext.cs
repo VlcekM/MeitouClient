@@ -25,6 +25,10 @@ public sealed class ModContext
     /// </summary>
     readonly Func<World?> _world;
     /// <summary>
+    /// The running session, if the host has one; it takes the tick and the command queue before <see cref="_world"/> does.
+    /// </summary>
+    readonly Func<Game.Host.ISessionView?>? _session;
+    /// <summary>
     /// The mod's saved setting values (key to text), applied by <see cref="AddSettings"/>; null when none were saved.
     /// </summary>
     readonly IReadOnlyDictionary<string, string>? _savedSettings;
@@ -37,11 +41,12 @@ public sealed class ModContext
     /// Made by the host for one mod before its <see cref="IMod.Initialize"/>; its random purpose comes from the manifest id.
     /// </summary>
     internal ModContext(LoadedMod mod, ModRegistry registry, GameDatabase data, PopulationData population, Func<World?> world,
-        IReadOnlyDictionary<string, string>? savedSettings = null)
+        IReadOnlyDictionary<string, string>? savedSettings = null, Func<Game.Host.ISessionView?>? session = null)
     {
         Mod = mod;
         this._registry = registry;
         this._world = world;
+        this._session = session;
         this._savedSettings = savedSettings;
         Data = data;
         Population = population;
@@ -136,7 +141,7 @@ public sealed class ModContext
     /// <summary>
     /// The running world's tick, for a command's <see cref="SimCommand.Tick"/>; 0 before the first world.
     /// </summary>
-    public long Tick => _world()?.Tick ?? 0;
+    public long Tick => _session?.Invoke()?.CommandTick ?? _world()?.Tick ?? 0;
 
     /// <summary>
     /// Queues a command for the running world (any thread); its <see cref="SimCommand.Tick"/> says when it applies. Dropped (and logged) before the
@@ -145,7 +150,8 @@ public sealed class ModContext
     public void Enqueue(SimCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (_world() is { } w) w.Commands.Enqueue(command);
+        if (_session?.Invoke() is { } session) session.Enqueue(command);
+        else if (_world() is { } w) w.Commands.Enqueue(command);
         else Log($"no world yet: dropped {command.GetType().Name}");
     }
 
@@ -939,6 +945,24 @@ public sealed class ModContext
         var entry = ModCommandType.Of(Id, name, codec, allow);
         _registry.CheckCommandFree(entry, Pending);
         Pending.Commands.Add(entry);
+    }
+
+    /// <summary>
+    /// A snapshot extra type of the mod's that crosses from a server to a replica (docs/modding.md "Networked snapshot extras"): what its
+    /// <see cref="ISnapshotSource"/> publishes into <see cref="WorldSnapshot.Extras"/>, which <paramref name="codec"/> writes and reads. Known
+    /// everywhere as <c>id:name</c>; <paramref name="name"/> is letters, digits, dots, dashes and underscores, unique within the mod, and a type
+    /// belongs to one mod. An extra of a type with no codec stays on the machine that published it.
+    /// </summary>
+    public void RegisterSnapshotExtra<T>(string name, ISnapshotExtraCodec<T> codec) where T : class
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(codec);
+        if (string.IsNullOrEmpty(name) || name.Length > 64 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
+            throw new ArgumentException("A snapshot extra's name is 1 to 64 letters, digits, dots, dashes and underscores.", nameof(name));
+
+        var entry = ModExtraType.Of(Id, name, codec);
+        _registry.CheckSnapshotExtraFree(entry, Pending);
+        Pending.SnapshotExtras.Add(entry);
     }
 
     /// <summary>

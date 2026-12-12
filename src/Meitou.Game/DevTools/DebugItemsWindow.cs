@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using Meitou.Data;
 using Meitou.Data.Ui;
+using Meitou.Game.Host;
 using Meitou.Game.Ui;
 using Meitou.Simulation;
 using Meitou.Simulation.Items;
@@ -766,7 +767,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
         var actor = player.InventoryWindows.InventoryOwner()?.Id ?? CharacterId.None;
         var hold = new DebugHoldItem(actor, cell.Entry.Id, quantity, cell.Quality?.Quality ?? 0)
         {
-            Tick = player.Session.World.Tick,
+            Tick = player.Session.CommandTick,
             Exact = cell.Quality?.Exact,
         };
         var view = HeldItemView.Of(new HeldItem { Item = item, From = ItemOwner.Nowhere, Section = "" }) with { Quantity = quantity };
@@ -813,9 +814,10 @@ sealed class DebugItemsWindow(PlayerInterface player)
 
         if (player.OverHud(p)) return;
 
+        // The world in hand gives the ground's exact height; a server's client has none and takes the camera's target, which rests on the ground.
         var target = player.Session.Camera.Current.Target;
-        var world = player.Session.World;
-        PlaceOnGround(cell, new Vector3(target.X, world.Walkability.GroundHeight(target.X, target.Z, target.Y), target.Z), quantity);
+        float ground = player.Session is WorldSession local ? local.World.Walkability.GroundHeight(target.X, target.Z, target.Y) : target.Y;
+        PlaceOnGround(cell, new Vector3(target.X, ground, target.Z), quantity);
     }
 
     /// <summary>
@@ -823,11 +825,10 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// </summary>
     void Give(StockCell cell, CharacterId to, int quantity)
     {
-        var world = player.Session.World;
         for (int i = 0; i < quantity; i++)
         {
-            var give = new DebugGiveItem(to, cell.Entry.Id, 1, cell.Quality?.Quality ?? 0) { Tick = world.Tick, Exact = cell.Quality?.Exact };
-            world.Commands.Enqueue(give);
+            var give = new DebugGiveItem(to, cell.Entry.Id, 1, cell.Quality?.Quality ?? 0) { Tick = player.Session.CommandTick, Exact = cell.Quality?.Exact };
+            player.Session.Enqueue(give);
         }
 
         ApplyWhilePaused();
@@ -838,14 +839,13 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// </summary>
     void PlaceOnGround(StockCell cell, Vector3 at, int quantity)
     {
-        var world = player.Session.World;
         for (int i = 0; i < quantity; i++)
         {
             float turn = i * MathF.Tau / quantity;
             var spot = i == 0 ? at : at + new Vector3(MathF.Cos(turn), 0, MathF.Sin(turn)) * 0.6f;
-            world.Commands.Enqueue(new DebugPlaceItem(cell.Entry.Id, 1, spot, 0)
+            player.Session.Enqueue(new DebugPlaceItem(cell.Entry.Id, 1, spot, 0)
             {
-                Tick = world.Tick,
+                Tick = player.Session.CommandTick,
                 Quality = cell.Quality?.Quality,
                 Exact = cell.Quality?.Exact,
             });
@@ -859,7 +859,7 @@ sealed class DebugItemsWindow(PlayerInterface player)
     /// </summary>
     void ApplyWhilePaused()
     {
-        if (player.Session.Simulation.IsPaused) player.Session.Step(1);
+        if (player.Session is WorldSession local && local.Simulation.IsPaused) local.Step(1);
     }
 
     #endregion

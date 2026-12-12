@@ -1,14 +1,67 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Meitou.Content;
+using Meitou.Game.Host.Steamworks;
+using Meitou.Join;
 using Meitou.Localisation;
 
 namespace Meitou.Game.Host;
 
 /// <summary>
-/// Optional Steamworks lifetime for the Steam copy of Kenshi, from the Steam API library <see cref="SteamApiLibrary"/> finds.
+/// Optional Steamworks lifetime for the Steam copy of Kenshi, in two independent parts: Kenshi's own Steam API library (<see cref="SteamApiLibrary"/> finds it)
+/// for the overlay and the language, and Meitou's connection to the running Steam client (<see cref="SteamRuntime"/>) for the multiplayer transport,
+/// lobbies, Rich Presence and the join requests of the friends list (docs/replication.md "## Steam"). Either may be missing; the session exists while one runs.
 /// </summary>
 sealed unsafe class SteamSession : IDisposable
 {
+    #region Session
+
+    /// <summary>
+    /// The running session; null without one.
+    /// </summary>
+    public static SteamSession? Current { get; private set; }
+
+    /// <summary>
+    /// Only <see cref="TryStart"/> makes one.
+    /// </summary>
+    SteamSession() { }
+
+    /// <summary>
+    /// Starts Steamworks: with <paramref name="library"/> Kenshi's own library (<see cref="SteamApiLibrary"/>, Windows and Linux), with
+    /// <paramref name="online"/> the connection to the Steam client that multiplayer uses. Null, with the reasons logged, when none starts.
+    /// </summary>
+    public static SteamSession? TryStart(GameInstall install, bool library, bool online)
+    {
+        var session = new SteamSession();
+        if (library) session.StartLibrary(install);
+        if (online) session.StartOnline();
+        if (session._library == 0 && session.Online is null) return null;
+
+        Current = session;
+        return session;
+    }
+
+    /// <summary>
+    /// Shuts Steamworks down and frees the library; once only.
+    /// </summary>
+    public void Dispose()
+    {
+        if (Current == this) Current = null;
+
+        Unshare();
+        Online?.Dispose();
+        Online = null;
+        if (_library == 0) return;
+
+        _shutdown();
+        NativeLibrary.Free(_library);
+        _library = 0;
+    }
+
+    #endregion
+
+    #region Kenshi's Steam API library
+
     /// <summary>
     /// Kenshi's Steam App ID.
     /// </summary>
@@ -23,79 +76,87 @@ sealed unsafe class SteamSession : IDisposable
     delegate* unmanaged[Cdecl]<void> _shutdown;
 
     /// <summary>
-    /// Only <see cref="TryStart"/> makes one.
+    /// Starts Steamworks from the Steam API library: nothing, with the reason logged, when the library is missing, another App ID is configured or its
+    /// init fails.
     /// </summary>
-    SteamSession() { }
-
-    /// <summary>
-    /// Starts Steamworks from the Steam API library (<see cref="SteamApiLibrary"/>, Windows and Linux): null, with the reason logged, when the
-    /// library is missing, another App ID is configured or its init fails.
-    /// </summary>
-    public static SteamSession? TryStart(GameInstall install)
+    void StartLibrary(GameInstall install)
     {
         if (SteamApiLibrary.Find(install, out string? skipped) is not { } path)
         {
             Console.WriteLine($"Steamworks: skipped ({skipped}).");
-            return null;
+            return;
         }
 
-        try
-        {
-            string? fileAppId = File.Exists("steam_appid.txt") ? File.ReadAllText("steam_appid.txt").Trim() : null;
-            string? processAppId = Environment.GetEnvironmentVariable("SteamAppId");
-            if (fileAppId is not null && fileAppId != KenshiAppId.ToString() ||
-                processAppId is not null && processAppId != KenshiAppId.ToString())
-            {
-                Console.WriteLine("Steamworks: skipped (a different Steam App ID is configured).");
-                return null;
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Console.WriteLine($"Steamworks: could not read steam_appid.txt ({e.Message}).");
-            return null;
-        }
+        if (!AppIdIsKenshis()) return;
 
         nint library = 0;
         try
         {
             library = NativeLibrary.Load(path);
             var stop = (delegate* unmanaged[Cdecl]<void>)NativeLibrary.GetExport(library, "SteamAPI_Shutdown");
-            if (NativeLibrary.TryGetExport(library, "SteamAPI_InitFlat", out nint initFlatAddress))
-            {
-                byte* error = stackalloc byte[1024];
-                int result = ((delegate* unmanaged[Cdecl]<byte*, int>)initFlatAddress)(error);
-                if (result != 0)
-                {
-                    string? message = Marshal.PtrToStringUTF8((nint)error);
-                    string reason = string.IsNullOrEmpty(message) ? $"SteamAPI_InitFlat returned {result}" : message;
-                    NativeLibrary.Free(library);
-                    Console.WriteLine($"Steamworks: {reason}");
-                    return null;
-                }
-            }
-            else
-            {
-                // A C++ bool: one byte in AL, so not marshalled as a 4-byte BOOL.
-                var init = (delegate* unmanaged[Cdecl]<byte>)NativeLibrary.GetExport(library, "SteamAPI_Init");
-                if (init() == 0)
-                {
-                    NativeLibrary.Free(library);
-                    Console.WriteLine("Steamworks: SteamAPI_Init failed (this Kenshi Steam API has no detailed init error).");
-                    return null;
-                }
-            }
-            var session = new SteamSession { _library = library, _shutdown = stop };
+            if (!Initialize(library)) return;
+
+            _library = library;
+            _shutdown = stop;
             GameLanguage.SteamClientLanguage = ReadGameLanguage(library);
             Console.WriteLine($"Steamworks: initialized for Kenshi (233860), language {GameLanguage.SteamClientLanguage ?? "unknown"}.");
-            return session;
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or FileLoadException)
         {
             if (library != 0) NativeLibrary.Free(library);
             Console.WriteLine($"Steamworks: could not load the Steam API ({e.Message}).");
-            return null;
         }
+    }
+
+    /// <summary>
+    /// Whether no other App ID than Kenshi's is configured (<c>steam_appid.txt</c> in the working directory, <c>SteamAppId</c>); logs it when one is.
+    /// </summary>
+    static bool AppIdIsKenshis()
+    {
+        try
+        {
+            string? fileAppId = File.Exists("steam_appid.txt") ? File.ReadAllText("steam_appid.txt").Trim() : null;
+            string? processAppId = Environment.GetEnvironmentVariable("SteamAppId");
+            if (fileAppId is not null && fileAppId != KenshiAppId.ToString() || processAppId is not null && processAppId != KenshiAppId.ToString())
+            {
+                Console.WriteLine("Steamworks: skipped (a different Steam App ID is configured).");
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"Steamworks: could not read steam_appid.txt ({e.Message}).");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Initializes the loaded <paramref name="library"/>: <c>SteamAPI_InitFlat</c> where it has one (it says why it failed), else <c>SteamAPI_Init</c>. On a
+    /// failure the library is freed, the reason logged and false returned.
+    /// </summary>
+    static bool Initialize(nint library)
+    {
+        if (NativeLibrary.TryGetExport(library, "SteamAPI_InitFlat", out nint initFlatAddress))
+        {
+            byte* error = stackalloc byte[1024];
+            int result = ((delegate* unmanaged[Cdecl]<byte*, int>)initFlatAddress)(error);
+            if (result == 0) return true;
+
+            string? message = Marshal.PtrToStringUTF8((nint)error);
+            Console.WriteLine($"Steamworks: {(string.IsNullOrEmpty(message) ? $"SteamAPI_InitFlat returned {result}" : message)}");
+            NativeLibrary.Free(library);
+            return false;
+        }
+
+        // A C++ bool: one byte in AL, so not marshalled as a 4-byte BOOL.
+        var init = (delegate* unmanaged[Cdecl]<byte>)NativeLibrary.GetExport(library, "SteamAPI_Init");
+        if (init() != 0) return true;
+
+        NativeLibrary.Free(library);
+        Console.WriteLine("Steamworks: SteamAPI_Init failed (this Kenshi Steam API has no detailed init error).");
+        return false;
     }
 
     /// <summary>
@@ -136,14 +197,103 @@ sealed unsafe class SteamSession : IDisposable
             return ((delegate* unmanaged[Cdecl]<nint, int, int, byte*, nint>)getApps)(steamClient, steamUser, steamPipe, version);
     }
 
+    #endregion
+
+    #region The Steam client
+
     /// <summary>
-    /// Shuts Steamworks down and frees the library; once only.
+    /// How soon a second request for the same join counts as the same request (Steam raises both a lobby and a Rich Presence request for one click).
     /// </summary>
-    public void Dispose()
+    static readonly TimeSpan SameJoinWindow = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The join requests the Steam thread took, for the game's thread (<see cref="Frame"/>).
+    /// </summary>
+    readonly ConcurrentQueue<JoinTarget> _joinRequests = new();
+
+    /// <summary>
+    /// The join last started, and when.
+    /// </summary>
+    (JoinTarget Target, long At)? _lastJoin;
+
+    /// <summary>
+    /// Meitou's connection to the Steam client; null when it could not be made (<see cref="OnlineProblem"/>) or was not asked for.
+    /// </summary>
+    public SteamRuntime? Online { get; private set; }
+
+    /// <summary>
+    /// Why <see cref="Online"/> is null (null when it is not or was not asked for).
+    /// </summary>
+    public string? OnlineProblem { get; private set; }
+
+    /// <summary>
+    /// Connects to the Steam client and listens for the friends list's join requests; logs why when it cannot, and the game uses its other transports.
+    /// </summary>
+    void StartOnline()
     {
-        if (_library == 0) return;
-        _shutdown();
-        NativeLibrary.Free(_library);
-        _library = 0;
+        try
+        {
+            Online = SteamRuntime.TryStart(out string? skipped);
+            OnlineProblem = skipped;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            OnlineProblem = e.Message;
+        }
+
+        if (Online is null)
+        {
+            Console.WriteLine($"Steam online: not used ({OnlineProblem}).");
+            return;
+        }
+
+        Online.Presence.JoinRequested += _joinRequests.Enqueue;
+        Console.WriteLine($"Steam online: connected to the Steam client ({SteamSockets.Version}).");
     }
+
+    /// <summary>
+    /// The join this game shows its friends (Rich Presence and the invite file); null when none.
+    /// </summary>
+    public JoinTarget? Shared { get; private set; }
+
+    /// <summary>
+    /// Shows <paramref name="target"/> to the friends: the <c>connect</c> Rich Presence key (their Join Game) and the invite file (the launcher's Copy Invite
+    /// Link). It stays until <see cref="Unshare"/> or the end of the session.
+    /// </summary>
+    public void Share(JoinTarget target)
+    {
+        if (Online is { } online && !online.Presence.Publish(target)) Console.WriteLine("steam     Rich Presence was refused");
+
+        InviteFile.Write(target);
+        Shared = target;
+    }
+
+    /// <summary>
+    /// Takes back what <see cref="Share"/> showed.
+    /// </summary>
+    public void Unshare()
+    {
+        if (Shared is null) return;
+
+        Online?.Presence.Clear();
+        InviteFile.Clear(Shared.Value);
+        Shared = null;
+    }
+
+    /// <summary>
+    /// The game's frame: starts the join a friend asked for. A running game cannot become a replica, so the join starts another Meitou
+    /// (<see cref="JoinRelaunch"/>); a request repeated within <see cref="SameJoinWindow"/> is the same click.
+    /// </summary>
+    public void Frame()
+    {
+        while (_joinRequests.TryDequeue(out var target))
+        {
+            if (_lastJoin is { } last && last.Target == target && System.Diagnostics.Stopwatch.GetElapsedTime(last.At) < SameJoinWindow) continue;
+
+            _lastJoin = (target, System.Diagnostics.Stopwatch.GetTimestamp());
+            Console.WriteLine($"steam     join requested: {target.ConnectValue}; {(JoinRelaunch.Start(target) ? "started another Meitou" : "could not start it")}");
+        }
+    }
+
+    #endregion
 }

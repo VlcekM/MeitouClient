@@ -8,7 +8,8 @@ namespace Meitou.Data.Gameplay;
 /// <b>Observed</b>: "player towards X" is answered by X's table about the player, "player towards player" is 100 with the allied flag). With
 /// <see cref="PlayerFaction"/> set every query of the player's row is answered that way; the row itself is still built by the same rule (callers that
 /// count NPC pairs leave it out) but is then never read. This is the live table of a game: <see cref="Event"/> applies the section 3.4 changes and
-/// counts them in <see cref="Changes"/>.
+/// counts them in <see cref="Changes"/>. Human factions beyond the game data's (clans, <see cref="AddClan"/>) have rows of their own beyond
+/// <see cref="Count"/>, and two human factions answer each other by their treaty (<see cref="Treaty"/>); both are <b>Engine</b>.
 /// </summary>
 public sealed class FactionRelations
 {
@@ -75,12 +76,26 @@ public sealed class FactionRelations
     /// <summary>
     /// The position of a faction id in <see cref="Factions"/>, or -1.
     /// </summary>
-    public int IndexOf(string id) => _index.GetValueOrDefault(id, -1);
+    public int IndexOf(string id)
+    {
+        if (_index.TryGetValue(id, out int f)) return f;
+
+        for (int k = 0; k < _clans.Length; k++)
+        {
+            if (_clans[k].Data.Id == id) return Count + k;
+        }
+        return -1;
+    }
 
     /// <summary>
-    /// Whether <paramref name="f"/> is a faction of this table.
+    /// Whether <paramref name="f"/> is a faction of the game data (<see cref="Factions"/>; a clan is not).
     /// </summary>
     public bool Contains(int f) => (uint)f < (uint)Count;
+
+    /// <summary>
+    /// Whether <paramref name="f"/> is a faction the table answers for: one of the game data's or a clan (<see cref="Contains"/> with the clans).
+    /// </summary>
+    public bool Knows(int f) => (uint)f < (uint)Total;
 
     /// <summary>
     /// The start table of <paramref name="factions"/> (their positions are the faction numbers).
@@ -111,9 +126,7 @@ public sealed class FactionRelations
         {
             for (int b = 0; b < n; b++)
             {
-                relation[a * n + b] = a == b ? 100
-                    : factions[a].Relations.TryGetValue(factions[b].Id, out int explicitValue) ? explicitValue
-                    : Math.Min(factions[a].DefaultRelation, factions[b].DefaultRelation);
+                relation[a * n + b] = a == b ? 100 : StartRelation(factions[a], factions[b]);
             }
             foreach (string other in factions[a].Coexistence)
                 if (index.TryGetValue(other, out int b)) coexist[a * n + b] = true;
@@ -121,11 +134,19 @@ public sealed class FactionRelations
     }
 
     /// <summary>
+    /// The start relation of <paramref name="a"/> towards another faction <paramref name="b"/>: b's value in a's <c>relations</c> list, else the
+    /// smaller <c>default relation</c> (the class summary).
+    /// </summary>
+    static float StartRelation(FactionData a, FactionData b) =>
+        a.Relations.TryGetValue(b.Id, out int explicitValue) ? explicitValue : Math.Min(a.DefaultRelation, b.DefaultRelation);
+
+    /// <summary>
     /// Back to the FACTION records' start values: every relation, no war flag, every rank and global trust 0 (a new game, and an imported game that
-    /// does not take the save's relations, docs/formats/save.md "Importing a game").
+    /// does not take the save's relations, docs/formats/save.md "Importing a game"); no clan and no treaty.
     /// </summary>
     public void Reset()
     {
+        DropClans();
         Array.Clear(_coexist);
         Defaults(Factions, _index, _relation, _coexist);
         Array.Clear(_war);
@@ -136,9 +157,14 @@ public sealed class FactionRelations
 
     /// <summary>
     /// Starts <see cref="Changes"/> again from 0 and keeps the values (a save loaded into the table: the count is the loaded game's, not the
-    /// previous game's of the session, which shares this table through the data).
+    /// previous game's of the session, which shares this table through the data). The previous game's clans and treaties go: the table is shared
+    /// by the session's worlds, and the loaded game brings its own.
     /// </summary>
-    public void RestartChanges() => Changes = 0;
+    public void RestartChanges()
+    {
+        DropClans();
+        Changes = 0;
+    }
 
     #region Relations
 
@@ -148,9 +174,13 @@ public sealed class FactionRelations
     /// </summary>
     public float Get(int a, int b)
     {
-        if (!Contains(a) || !Contains(b)) return 0;
-        if (a == PlayerFaction) return a == b ? 100 : _relation[b * Count + a];
-        return _relation[a * Count + b];
+        if (!Knows(a) || !Knows(b)) return 0;
+
+        bool humanA = IsHuman(a);
+        if (humanA && IsHuman(b)) return a == b ? 100 : TreatyRelation(Treaty(a, b));
+        if (humanA) return RelationRef(b, a);
+
+        return RelationRef(a, b);
     }
 
     /// <summary>
@@ -163,9 +193,9 @@ public sealed class FactionRelations
     /// </summary>
     public (float Before, float After) Event(int a, int b, RelationEventKind kind, float x)
     {
-        if (!Contains(a) || !Contains(b)) return (0, 0);
+        if (!Knows(a) || !Knows(b)) return (0, 0);
         float before = Get(a, b);
-        if (a == b || a == PlayerFaction || Factions[a].NotReal) return (before, before);
+        if (a == b || IsHuman(a) || Factions[a].NotReal) return (before, before);
         (float delta, float floor, float ceiling) = kind switch
         {
             RelationEventKind.Hit => (-0.05f * x, -20f, 100f),
@@ -182,7 +212,7 @@ public sealed class FactionRelations
             after = Math.Clamp(before + delta, -100, 100);
         if (after != before)
         {
-            _relation[a * Count + b] = after;
+            RelationRef(a, b) = after;
             Changes++;
         }
         return (before, after);
@@ -191,17 +221,17 @@ public sealed class FactionRelations
     /// <summary>
     /// Adds <paramref name="delta"/> to <paramref name="a"/>'s relation towards <paramref name="b"/>, clamped to [-100, 100] (dialogue's <c>change
     /// relations</c> and DA_AFFECT_RELATIONS, docs/game/dialogue.md "Effects"); a change asked of the player's row goes to the other side's table, as
-    /// in <see cref="Event"/>. Returns the value before and after.
+    /// in <see cref="Event"/>. Two human factions keep their treaty (<b>Engine</b>). Returns the value before and after.
     /// </summary>
     public (float Before, float After) Add(int a, int b, float delta)
     {
-        if (a == PlayerFaction && a >= 0) (a, b) = (b, a);
+        if (IsHuman(a) && !IsHuman(b)) (a, b) = (b, a);
         float before = Get(a, b);
-        if (a == b || !Contains(a) || !Contains(b)) return (before, before);
+        if (a == b || !Knows(a) || !Knows(b) || IsHuman(a)) return (before, before);
         float after = Math.Clamp(before + delta, -100, 100);
         if (after != before)
         {
-            _relation[a * Count + b] = after;
+            RelationRef(a, b) = after;
             Changes++;
         }
         return (before, after);
@@ -214,6 +244,7 @@ public sealed class FactionRelations
     public void Set(int a, int b, float value)
     {
         if (Contains(a) && Contains(b)) _relation[a * Count + b] = value;
+        else if (Contains(a) && IsClan(b)) RelationRef(a, b) = value;
     }
 
     /// <summary>
@@ -233,9 +264,12 @@ public sealed class FactionRelations
     public bool Coexists(int a, int b)
     {
         if (a == b) return true;
-        if (!Contains(a) || !Contains(b)) return false;
+        if (!Knows(a) || !Knows(b)) return false;
 
-        return a == PlayerFaction ? _coexist[b * Count + a] : _coexist[a * Count + b];
+        bool humanA = IsHuman(a);
+        if (humanA && IsHuman(b)) return false;
+
+        return humanA ? CoexistOf(b, a) : CoexistOf(a, b);
     }
 
     #endregion
@@ -260,13 +294,16 @@ public sealed class FactionRelations
     /// </summary>
     public (float Before, float After, bool Started) DeclareWar(int a, int b)
     {
-        if (a == PlayerFaction && a >= 0) (a, b) = (b, a);
-        if (a == b || !Contains(a) || !Contains(b)) return (0, 0, false);
+        if (IsHuman(a) && !IsHuman(b)) (a, b) = (b, a);
+        if (a == b || !Knows(a) || !Knows(b)) return (0, 0, false);
+        if (IsHuman(a)) return DeclareTreatyWar(a, b);
+
         float before = Get(a, b);
         if (before < HostileThreshold) return (before, before, false);
-        bool started = !_war[a * Count + b];
-        _war[a * Count + b] = true;
-        if (before >= WarRelation) _relation[a * Count + b] = WarRelation;
+        ref bool war = ref WarRef(a, b);
+        bool started = !war;
+        war = true;
+        if (before >= WarRelation) RelationRef(a, b) = WarRelation;
         Changes++;
         return (before, Get(a, b), started);
     }
@@ -277,11 +314,18 @@ public sealed class FactionRelations
     /// </summary>
     public (float Before, float After) EndWar(int a, int b)
     {
-        if (a == PlayerFaction && a >= 0) (a, b) = (b, a);
-        if (a == b || !Contains(a) || !Contains(b)) return (0, 0);
+        if (IsHuman(a) && !IsHuman(b)) (a, b) = (b, a);
+        if (a == b || !Knows(a) || !Knows(b)) return (0, 0);
+
         float before = Get(a, b);
-        _war[a * Count + b] = false;
-        if (before <= PeaceRelation) _relation[a * Count + b] = PeaceRelation;
+        if (IsHuman(a))
+        {
+            if (Treaty(a, b) == FactionTreaty.War) SetTreaty(a, b, FactionTreaty.Neutral);
+            return (before, Get(a, b));
+        }
+
+        WarRef(a, b) = false;
+        if (before <= PeaceRelation) RelationRef(a, b) = PeaceRelation;
         Changes++;
         return (before, Get(a, b));
     }
@@ -293,8 +337,11 @@ public sealed class FactionRelations
     /// </summary>
     public bool AtWar(int a, int b)
     {
-        if (a == PlayerFaction && a >= 0) (a, b) = (b, a);
-        return a != b && Contains(a) && Contains(b) && _war[a * Count + b];
+        if (IsHuman(a) && !IsHuman(b)) (a, b) = (b, a);
+        if (a == b || !Knows(a) || !Knows(b)) return false;
+        if (IsHuman(a)) return Treaty(a, b) == FactionTreaty.War;
+
+        return WarRef(a, b);
     }
 
     /// <summary>
@@ -303,6 +350,7 @@ public sealed class FactionRelations
     public void SetWar(int a, int b, bool value)
     {
         if (a != b && Contains(a) && Contains(b)) _war[a * Count + b] = value;
+        else if (Contains(a) && IsClan(b)) WarRef(a, b) = value;
     }
 
     #endregion
@@ -341,6 +389,34 @@ public sealed class FactionRelations
         if (Contains(f)) _trust[f] = value;
     }
 
+    /// <summary>
+    /// Faction <paramref name="f"/>'s global trust as human faction <paramref name="human"/> has earned it: the faction's own
+    /// (<see cref="GlobalTrust(int)"/>) for the game data's player faction, a clan's row for a clan (<b>Engine</b>).
+    /// </summary>
+    public float GlobalTrustOf(int human, int f) => ClanOf(human) is { } clan ? Contains(f) ? clan.Trust[f] : 0 : GlobalTrust(f);
+
+    /// <summary>
+    /// DA_AFFECT_REPUTATION for <paramref name="human"/> (<see cref="GlobalTrustOf"/>). Returns the value after.
+    /// </summary>
+    public float AddGlobalTrustOf(int human, int f, float delta)
+    {
+        if (ClanOf(human) is not { } clan) return AddGlobalTrust(f, delta);
+        if (!Contains(f)) return 0;
+
+        clan.Trust[f] += delta;
+        if (delta != 0) Changes++;
+        return clan.Trust[f];
+    }
+
+    /// <summary>
+    /// Sets faction <paramref name="f"/>'s global trust for <paramref name="human"/> (a loaded game does this).
+    /// </summary>
+    public void SetGlobalTrustOf(int human, int f, float value)
+    {
+        if (ClanOf(human) is not { } clan) SetGlobalTrust(f, value);
+        else if (Contains(f)) clan.Trust[f] = value;
+    }
+
     #endregion
 
     #region Rank
@@ -375,7 +451,224 @@ public sealed class FactionRelations
         if (Contains(f)) _rank[f] = value;
     }
 
+    /// <summary>
+    /// Human faction <paramref name="human"/>'s rank in faction <paramref name="f"/>: <see cref="Rank(int)"/> for the game data's player faction, a
+    /// clan's row for a clan (<b>Engine</b>).
+    /// </summary>
+    public int RankOf(int human, int f) => ClanOf(human) is { } clan ? Contains(f) ? clan.Rank[f] : 0 : Rank(f);
+
+    /// <summary>
+    /// DA_INCREASE_FACTION_RANK for <paramref name="human"/> (<see cref="RankOf"/>). Returns whether it rose.
+    /// </summary>
+    public bool RaiseRankOf(int human, int f, int cap)
+    {
+        if (ClanOf(human) is not { } clan) return RaiseRank(f, cap);
+        if (!Contains(f) || (cap != 0 && clan.Rank[f] >= cap)) return false;
+
+        clan.Rank[f]++;
+        Changes++;
+        return true;
+    }
+
+    /// <summary>
+    /// Sets <paramref name="human"/>'s rank in faction <paramref name="f"/> (a loaded game does this).
+    /// </summary>
+    public void SetRankOf(int human, int f, int value)
+    {
+        if (ClanOf(human) is not { } clan) SetRank(f, value);
+        else if (Contains(f)) clan.Rank[f] = value;
+    }
+
     #endregion
+
+    #region Clans
+
+    /// <summary>
+    /// A clan's rows: the game data's factions' view of it, their war flags and coexistence with it, and its global trust and rank with each of
+    /// them (all by the faction's number).
+    /// </summary>
+    sealed record Clan(FactionData Data, float[] Relation, bool[] War, bool[] Coexist, float[] Trust, int[] Rank);
+
+    /// <summary>
+    /// The clans, numbered from <see cref="Count"/> in the order they were added; replaced, never changed in place.
+    /// </summary>
+    Clan[] _clans = [];
+
+    /// <summary>
+    /// How many clans the table has.
+    /// </summary>
+    public int ClanCount => _clans.Length;
+
+    /// <summary>
+    /// How many factions the table answers for: the game data's and the clans.
+    /// </summary>
+    public int Total => Count + _clans.Length;
+
+    /// <summary>
+    /// Whether <paramref name="f"/> is a clan of the table.
+    /// </summary>
+    public bool IsClan(int f) => f >= Count && f < Total;
+
+    /// <summary>
+    /// Whether <paramref name="f"/> is a human faction: the game data's player faction (<see cref="PlayerFaction"/>) or a clan. Human factions have
+    /// no table: the other side's view answers for them, and two of them answer each other by their <see cref="Treaty"/>.
+    /// </summary>
+    public bool IsHuman(int f) => f >= 0 && (f == PlayerFaction || IsClan(f));
+
+    /// <summary>
+    /// The record of faction <paramref name="f"/>: the game data's (<see cref="Factions"/>) or a clan's; null for neither.
+    /// </summary>
+    public FactionData? FactionOf(int f) => Contains(f) ? Factions[f] : IsClan(f) ? _clans[f - Count].Data : null;
+
+    /// <summary>
+    /// The record of faction <paramref name="f"/> (<see cref="FactionOf"/>); throws for a number that is neither the game data's nor a clan's.
+    /// </summary>
+    public FactionData Record(int f) => FactionOf(f) ?? throw new ArgumentOutOfRangeException(nameof(f), f, "Not a faction of the table.");
+
+    /// <summary>
+    /// Adds a clan, a human faction beyond the game data's (FreeClans, docs/simulation.md "Players"; <b>Engine</b>), with the player faction's
+    /// record renamed (<paramref name="id"/>, <paramref name="name"/>) and its start values: every faction's view of it and coexistence with it as
+    /// of the player faction by the record rule, no war, trust or rank. Its number is <see cref="Count"/> plus the clans before it; never reused
+    /// while the game lasts. Throws while the table has no player faction. In the inputs phase.
+    /// </summary>
+    public int AddClan(string id, string name)
+    {
+        if (!Contains(PlayerFaction)) throw new InvalidOperationException("A clan is made of the player faction's record, and the table has none.");
+
+        var template = Factions[PlayerFaction];
+        int n = Count;
+        var relation = new float[n];
+        var coexist = new bool[n];
+        for (int x = 0; x < n; x++)
+        {
+            relation[x] = StartRelation(Factions[x], template);
+            coexist[x] = Factions[x].Coexistence.Contains(template.Id);
+        }
+
+        var clan = new Clan(template with { Id = id, Name = name }, relation, new bool[n], coexist, new float[n], new int[n]);
+        _clans = [.. _clans, clan];
+        Changes++;
+        return Total - 1;
+    }
+
+    /// <summary>
+    /// Removes every clan and treaty (a new game or a load: the previous game's; <see cref="Reset"/> and <see cref="RestartChanges"/> do it too).
+    /// </summary>
+    public void DropClans()
+    {
+        _clans = [];
+        _treaties = new Dictionary<(int, int), FactionTreaty>();
+    }
+
+    /// <summary>
+    /// The clan numbered <paramref name="f"/>, or null.
+    /// </summary>
+    Clan? ClanOf(int f) => IsClan(f) ? _clans[f - Count] : null;
+
+    /// <summary>
+    /// The slot of game data faction <paramref name="a"/>'s view of <paramref name="b"/> (one of the game data's or a clan).
+    /// </summary>
+    ref float RelationRef(int a, int b)
+    {
+        if (ClanOf(b) is { } clan) return ref clan.Relation[a];
+        return ref _relation[a * Count + b];
+    }
+
+    /// <summary>
+    /// The slot of game data faction <paramref name="a"/>'s war flag towards <paramref name="b"/>.
+    /// </summary>
+    ref bool WarRef(int a, int b)
+    {
+        if (ClanOf(b) is { } clan) return ref clan.War[a];
+        return ref _war[a * Count + b];
+    }
+
+    /// <summary>
+    /// Whether game data faction <paramref name="a"/> lists <paramref name="b"/> in <c>coexistence</c> (a clan as the player faction).
+    /// </summary>
+    bool CoexistOf(int a, int b) => ClanOf(b) is { } clan ? clan.Coexist[a] : _coexist[a * Count + b];
+
+    #endregion
+
+    #region Treaties
+
+    /// <summary>
+    /// The treaties between two human factions that are not neutral, by the pair (smaller number first); replaced, never changed in place.
+    /// </summary>
+    Dictionary<(int, int), FactionTreaty> _treaties = [];
+
+    /// <summary>
+    /// The relation two human factions answer each other with under each treaty (<b>Engine</b>): allies at 100, neutral at 0, at war at -100.
+    /// </summary>
+    public static float TreatyRelation(FactionTreaty treaty) => treaty switch
+    {
+        FactionTreaty.Allied => 100,
+        FactionTreaty.War => -100,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The treaties that are not neutral, by the pair of human factions (smaller number first).
+    /// </summary>
+    public IReadOnlyDictionary<(int, int), FactionTreaty> Treaties => _treaties;
+
+    /// <summary>
+    /// The treaty between human factions <paramref name="a"/> and <paramref name="b"/>, the same both ways: <see cref="FactionTreaty.Neutral"/>
+    /// unless set.
+    /// </summary>
+    public FactionTreaty Treaty(int a, int b) => _treaties.GetValueOrDefault(Pair(a, b));
+
+    /// <summary>
+    /// Sets the treaty between two different human factions, both ways (<b>Engine</b>); nothing for a faction that is not human. In the inputs
+    /// phase.
+    /// </summary>
+    public void SetTreaty(int a, int b, FactionTreaty treaty)
+    {
+        if (a == b || !IsHuman(a) || !IsHuman(b) || Treaty(a, b) == treaty) return;
+
+        var next = new Dictionary<(int, int), FactionTreaty>(_treaties);
+        if (treaty == FactionTreaty.Neutral) next.Remove(Pair(a, b));
+        else next[Pair(a, b)] = treaty;
+        _treaties = next;
+        Changes++;
+    }
+
+    /// <summary>
+    /// <see cref="DeclareWar"/> between two human factions: their treaty becomes war (<b>Engine</b>).
+    /// </summary>
+    (float Before, float After, bool Started) DeclareTreatyWar(int a, int b)
+    {
+        float before = Get(a, b);
+        bool started = Treaty(a, b) != FactionTreaty.War;
+        SetTreaty(a, b, FactionTreaty.War);
+        return (before, Get(a, b), started);
+    }
+
+    /// <summary>
+    /// The treaty key of a pair: the smaller number first.
+    /// </summary>
+    static (int, int) Pair(int a, int b) => a < b ? (a, b) : (b, a);
+
+    #endregion
+}
+
+/// <summary>
+/// The standing between two human factions (<see cref="FactionRelations.Treaty"/>; <b>Engine</b>, the original has one human faction).
+/// </summary>
+public enum FactionTreaty : byte
+{
+    /// <summary>
+    /// Neither allied nor at war (relation 0).
+    /// </summary>
+    Neutral,
+    /// <summary>
+    /// Allies (relation 100).
+    /// </summary>
+    Allied,
+    /// <summary>
+    /// At war (relation -100).
+    /// </summary>
+    War,
 }
 
 /// <summary>

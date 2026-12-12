@@ -1,4 +1,5 @@
 ﻿using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Fcs;
 using Meitou.Data.World;
 
@@ -52,7 +53,7 @@ public sealed class SaveBuilder
     }
 
     /// <summary>
-    /// Adds to an existing save (a loaded one): containers and numbers continue after the highest in use.
+    /// Adds to an existing save (a loaded one): containers and numbers continue after the highest in use, the clans' platoons' too.
     /// </summary>
     public SaveBuilder(SaveGame game, ulong seed = 0)
     {
@@ -63,9 +64,10 @@ public sealed class SaveBuilder
         FactionCollectionPlayer = collections.FirstOrDefault(c => player is not null && c.Instances.Any(i => i.Target == player.Record.StringId))
             ?? Quick(FcsRecordType.InstanceCollection);
         FactionCollectionOthers = collections.FirstOrDefault(c => c != FactionCollectionPlayer) ?? Quick(FcsRecordType.InstanceCollection);
-        _nextContainer = game.Platoons.Select(p => p.Handle.C).DefaultIfEmpty(0).Max() + 1;
+        var clanPlatoons = game.Clans?.Platoons ?? [];
+        _nextContainer = game.Platoons.Concat(clanPlatoons).Select(p => p.Handle.C).DefaultIfEmpty(0).Max() + 1;
         _nextTownContainer = game.Towns.Select(t => t.Handle.C).DefaultIfEmpty(0).Max() + 1;
-        _nextSerial = game.Platoons.Count;
+        _nextSerial = game.Platoons.Count + clanPlatoons.Count;
     }
 
     /// <summary>
@@ -88,10 +90,16 @@ public sealed class SaveBuilder
     /// <summary>
     /// The next number of a file: one more than the highest numeric id in it.
     /// </summary>
-    public static int NextNumber(SaveFile file) =>
-        file.Records.Count == 0
-            ? Math.Max(file.Data.NextId, 0) + 1
-            : Math.Max(file.Data.NextId, file.Records.Max(r => Math.Max(r.Id, SaveGame.NumberOf(r)))) + 1;
+    public static int NextNumber(SaveFile file)
+    {
+        var records = CollectionsMarshal.AsSpan(file.Records);
+        if (records.Length == 0) return Math.Max(file.Data.NextId, 0) + 1;
+
+        int highest = file.Data.NextId;
+        foreach (var record in records) highest = Math.Max(highest, Math.Max(record.Id, SaveGame.NumberOf(record)));
+
+        return highest + 1;
+    }
 
     /// <summary>
     /// The id of record <paramref name="n"/> in <c>quick.save</c>: <c>&lt;n&gt;-quick.save-INGAME</c>.
@@ -262,6 +270,66 @@ public sealed class SaveBuilder
 
     #endregion
 
+    #region Platoon names
+
+    /// <summary>
+    /// How many platoons carry each name, for <see cref="IsPlatoonNameTaken"/>; null until first asked. Kept in step by <see cref="AddPlatoon"/> and
+    /// <see cref="RemovePlatoon"/>, the only places a capture adds or removes a platoon.
+    /// </summary>
+    Dictionary<string, int>? _platoonNames;
+
+    /// <summary>
+    /// How many platoons <see cref="_platoonNames"/> was last made from or kept in step with: a platoon list changed any other way is noticed here and
+    /// the index is made again.
+    /// </summary>
+    int _platoonNamesCount;
+
+    /// <summary>
+    /// Whether a platoon of the save has <paramref name="name"/>: a lookup, where a scan of every platoon for each new platoon's name made a capture
+    /// quadratic in its platoons.
+    /// </summary>
+    public bool IsPlatoonNameTaken(string name)
+    {
+        if (_platoonNames is null || _platoonNamesCount != Game.Platoons.Count) IndexPlatoonNames();
+
+        return _platoonNames!.ContainsKey(name);
+    }
+
+    /// <summary>
+    /// Makes <see cref="_platoonNames"/> from the save's platoons.
+    /// </summary>
+    void IndexPlatoonNames()
+    {
+        _platoonNames = new Dictionary<string, int>(Game.Platoons.Count * 2, StringComparer.Ordinal);
+        foreach (var platoon in Game.Platoons) CountPlatoonName(platoon.Name, 1);
+
+        _platoonNamesCount = Game.Platoons.Count;
+    }
+
+    /// <summary>
+    /// Adds <paramref name="by"/> to the platoons named <paramref name="name"/>; a name no platoon has leaves the index.
+    /// </summary>
+    void CountPlatoonName(string name, int by)
+    {
+        var names = _platoonNames!;
+        int count = names.GetValueOrDefault(name) + by;
+        if (count > 0) names[name] = count;
+        else names.Remove(name);
+    }
+
+    /// <summary>
+    /// Keeps the index in step when a platoon is added (<paramref name="by"/> 1) or removed (-1) through the builder.
+    /// </summary>
+    void NotePlatoon(SavePlatoon platoon, int by)
+    {
+        if (_platoonNames is null || _platoonNamesCount != Game.Platoons.Count - by) return;
+
+        CountPlatoonName(platoon.Name, by);
+        _platoonNamesCount += by;
+    }
+
+    #endregion
+
     #region Platoons and characters
 
     /// <summary>
@@ -272,6 +340,7 @@ public sealed class SaveBuilder
         int squadIndex = 0)
     {
         var r = new FcsRecord { Type = (int)FcsRecordType.Platoon, Name = name, StringId = name, Id = NextNumber(Game.Quick) };
+        r.Reserve(ints: 60, floats: 3, bools: 12, strings: 12);
         Game.Quick.Records.Add(r);
         Game.Quick.Data.NextId = Math.Max(Game.Quick.Data.NextId, r.Id);
         // `persistent` with `sqt` 1 (every sqt-1 platoon of the samples is persistent): a caller writing another pool sets both.
@@ -304,6 +373,7 @@ public sealed class SaveBuilder
         var platoon = new SavePlatoon(r, null);
         GiveFile(platoon);
         Game.Platoons.Add(platoon);
+        NotePlatoon(platoon, 1);
         return platoon;
     }
 
@@ -367,10 +437,26 @@ public sealed class SaveBuilder
     static FcsRecord AddState(SaveFile file, FcsInstance instance, FcsRecordType type, string recordName = "0")
     {
         var r = new FcsRecord { Type = (int)type, Name = recordName };
+        ReserveState(r, type);
         AssignId(file, r, "");
         file.Records.Add(r);
         instance.States.Add(r.StringId);
         return r;
+    }
+
+    /// <summary>
+    /// Room for the keys a character's state record of <paramref name="type"/> ends up with (the averages of a server's save), so filling it does
+    /// not resize its tables again and again.
+    /// </summary>
+    static void ReserveState(FcsRecord r, FcsRecordType type)
+    {
+        switch (type)
+        {
+            case FcsRecordType.GamestateCharacter: r.Reserve(ints: 40, floats: 5, bools: 8, strings: 3); break;
+            case FcsRecordType.MedicalState: r.Reserve(ints: 2, floats: 56, bools: 5, strings: 8); break;
+            case FcsRecordType.Stats: r.Reserve(floats: 42); break;
+            case FcsRecordType.CharacterAppearance: r.Reserve(floats: 44, bools: 2, strings: 5); break;
+        }
     }
 
     /// <summary>
@@ -397,6 +483,20 @@ public sealed class SaveBuilder
     }
 
     /// <summary>
+    /// The next free slot of a platoon's container: one past its highest, from 1.
+    /// </summary>
+    static int NextSlot(SavePlatoon platoon)
+    {
+        var characters = platoon.Characters;
+        if (characters.Count == 0) return 1;
+
+        int highest = characters[0].Slot;
+        for (int i = 1; i < characters.Count; i++) highest = Math.Max(highest, characters[i].Slot);
+
+        return highest + 1;
+    }
+
+    /// <summary>
     /// Gives the character its handle (the platoon's container and serial, the next free slot from 1) and its instance a number, and adds it to the
     /// platoon file's collection and the platoon.
     /// </summary>
@@ -404,7 +504,7 @@ public sealed class SaveBuilder
     {
         var instance = c.Instance;
         var collection = platoon.Collection ?? throw new InvalidOperationException("The platoon file has no collection.");
-        int slot = platoon.Characters.Count == 0 ? 1 : platoon.Characters.Max(x => x.Handle.I) + 1;
+        int slot = NextSlot(platoon);
         var ph = platoon.Handle;
         new Hand((int)FcsRecordType.Character, ph.C, ph.Cs, slot, Serial()).Write(g, "handle");
 
@@ -424,7 +524,7 @@ public sealed class SaveBuilder
     public void RemovePlatoon(SavePlatoon platoon)
     {
         Game.Quick.Records.Remove(platoon.Record);
-        Game.Platoons.Remove(platoon);
+        if (Game.Platoons.Remove(platoon)) NotePlatoon(platoon, -1);
     }
 
     /// <summary>

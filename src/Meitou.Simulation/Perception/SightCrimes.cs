@@ -31,7 +31,7 @@ static class SightCrimes
         if (Slaves(world, talk, data, w, lc, t, tc)) return true;
 
         var crimes = world.SystemOf<CrimeSystem>();
-        if (OfPlayerFaction(world, tc) && crimes?.Trespasses(world, w, t) == true)
+        if (SightSystem.OfPlayerFaction(world, tc) && crimes?.Trespasses(world, w, t) == true)
         {
             crimes.SetPending(world, t, CrimeCode.Trespassing, lc.Faction, world.Characters.IdOf(w), CrimeSystem.MinTimer);
             Intruder(world, talk, w, t, lc);
@@ -72,8 +72,8 @@ static class SightCrimes
             ? town.Owner(world, data)
             : town.Site >= 0 && town.Site < data.SiteFactions.Count
                 ? data.SiteFactions[town.Site]
-                : world.Player.Faction;
-        bool banditTown = data.Relations.Contains(owner) && data.Relations.Factions[owner].FundamentalType == FundamentalType.Bandit;
+                : world.Players.OfOrFirst(world.Buildings.FindTown(town.PlayerTown)?.Owner ?? -1).Index;
+        bool banditTown = data.Relations.Knows(owner) && data.Relations.Record(owner).FundamentalType == FundamentalType.Bandit;
         return banditTown && lc.Faction == owner || arrest.Crimes.IsPoliceLike(world, lc);
     }
 
@@ -97,8 +97,8 @@ static class SightCrimes
     /// </summary>
     static bool Slaves(World world, DialogueSystem talk, PopulationData data, int w, CharacterCold lc, int t, CharacterCold tc)
     {
-        if (SquadRegistry.IsAnimal(lc) || lc.Faction == world.Player.Faction || tc.IsImprisoned) return false;
-        if (!data.Relations.Contains(lc.Faction) || data.Factions[lc.Faction].AntiSlavery) return false;
+        if (SquadRegistry.IsAnimal(lc) || world.Players.IsPlayed(lc.Faction) || tc.IsImprisoned) return false;
+        if (!data.Relations.Knows(lc.Faction) || data.FactionRecord(lc.Faction).AntiSlavery) return false;
         if (world.SystemOf<ArrestSystem>() is not { } arrest) return false;
 
         bool ownOrNone = tc.SlaveOwner < 0 || tc.SlaveOwner == lc.Faction;
@@ -148,11 +148,6 @@ static class SightCrimes
         if (world.Sight.BuildingOf(t) != home || CrimeSystem.ChainedTo(world, world.Characters.IdOf(w), tc)) return false;
         if (talk.RegardsFriendly(world, w, t) || SquadRegistry.IsAnimal(tc) || tc.InSomething != HeldState.None) return false;
 
-        return OfPlayerFaction(world, tc) && !world.Fixtures.IsPublic(home);
+        return SightSystem.OfPlayerFaction(world, tc) && !world.Fixtures.IsPublic(home);
     }
-
-    /// <summary>
-    /// Of the player's faction (the faction's <c>+0x250</c>).
-    /// </summary>
-    static bool OfPlayerFaction(World world, CharacterCold c) => world.Player.Faction >= 0 && c.Faction == world.Player.Faction;
 }

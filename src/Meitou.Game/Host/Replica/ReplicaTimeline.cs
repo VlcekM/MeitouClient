@@ -1,0 +1,227 @@
+using System.Diagnostics;
+
+namespace Meitou.Game.Host.Replica;
+
+/// <summary>
+/// Where in the server's ticks a replica's picture is (docs/replication.md "Responsiveness"). The frames arrive at the times the network gives them; the
+/// picture is made smooth by showing a tick a little behind the newest one: a send interval (the frame it interpolates towards must have come) and a
+/// margin that follows how late frames come (their jitter), so a late frame does not leave the picture standing. The timeline keeps an anchor, a server
+/// tick and the clock time the link's fastest frames put it at, and reads the tick to show off it.
+/// </summary>
+sealed class ReplicaTimeline
+{
+    /// <summary>
+    /// How many ticks the world runs in a second at speed 1.
+    /// </summary>
+    public const double TicksPerSecond = 30;
+
+    /// <summary>
+    /// The seconds a frame may come before or after its place on the anchor without the anchor being set again (a pause or a stall moves it more).
+    /// </summary>
+    const double Rebase = 0.5;
+
+    /// <summary>
+    /// How much of a frame's lateness the anchor takes: it follows the fastest frames at once and drifts towards slower ones slowly, so it stays on
+    /// what the link can do rather than on its average.
+    /// </summary>
+    const double LateDrift = 0.05;
+
+    /// <summary>
+    /// The ticks over which the anchor's progress corrects the seconds a tick takes (a server that cannot keep up with its speed).
+    /// </summary>
+    const long RateWindow = 90;
+
+    /// <summary>
+    /// The longest margin (seconds) the jitter may ask for.
+    /// </summary>
+    const double MaxMargin = 0.3;
+
+    /// <summary>
+    /// The margin never exceeds the round trip, but may always be this long (seconds).
+    /// </summary>
+    const double MinCap = 0.05;
+
+    /// <summary>
+    /// The lateness the margin ignores (seconds): a frame this late is a frame of the picture's time at most, and the server's own loop and the
+    /// scheduler make that much of it on any link.
+    /// </summary>
+    const double Deadband = 0.02;
+
+    /// <summary>
+    /// The share of the jitter above the deadband the margin asks for, and what is left of the peak after each frame (it decays about by a fifth a
+    /// second).
+    /// </summary>
+    const double MarginOverPeak = 1.1, PeakKept = 0.985;
+
+    /// <summary>
+    /// How fast the margin moves towards what it wants: up at once, down slowly.
+    /// </summary>
+    const double MarginRises = 0.3, MarginFalls = 0.02;
+
+    /// <summary>
+    /// How fast <see cref="Interval"/> falls towards a shorter gap between frames, a share a frame (it rises to a longer one at once): a server that
+    /// sends this client every 2nd or 3rd send by turns (docs/replication.md "Pacing") leaves gaps of either length, and the picture must wait for the
+    /// longer.
+    /// </summary>
+    const double IntervalFalls = 0.1;
+
+    /// <summary>
+    /// The server tick the anchor is at.
+    /// </summary>
+    long _tickRef;
+
+    /// <summary>
+    /// The clock time (<see cref="Stopwatch.GetTimestamp"/> in seconds) the frame of <see cref="_tickRef"/> would have come at over the link's fastest
+    /// course.
+    /// </summary>
+    double _wallRef;
+
+    /// <summary>
+    /// Whether a frame has set the anchor since the last <see cref="Reset"/>.
+    /// </summary>
+    bool _anchored;
+
+    /// <summary>
+    /// The world speed the frames last said.
+    /// </summary>
+    double _speed;
+
+    /// <summary>
+    /// The seconds a server tick takes to come at that speed.
+    /// </summary>
+    double _secondsPerTick = 1.0 / TicksPerSecond;
+
+    /// <summary>
+    /// The tick and clock time the rate window began at.
+    /// </summary>
+    (long Tick, double At) _rateStart;
+
+    /// <summary>
+    /// The tick of the frame before the newest, to measure the send interval.
+    /// </summary>
+    long _lastTick;
+
+    /// <summary>
+    /// How late the newest frame was against the anchor (seconds).
+    /// </summary>
+    double _late;
+
+    /// <summary>
+    /// The tick last shown (a fraction), which the picture never goes back from within one world.
+    /// </summary>
+    double _shownTick = double.NegativeInfinity;
+
+    /// <summary>
+    /// How late frames come (seconds): the worst lateness lately, fading by <see cref="PeakKept"/> a frame.
+    /// </summary>
+    public double Jitter { get; private set; }
+
+    /// <summary>
+    /// The seconds the picture is held back beyond the send interval to ride out the jitter.
+    /// </summary>
+    public double Margin { get; private set; }
+
+    /// <summary>
+    /// The seconds between frames: the gap between the newest two, or more while a longer gap lately is fading (<see cref="IntervalFalls"/>).
+    /// </summary>
+    public double Interval { get; private set; } = 2.0 / TicksPerSecond;
+
+    /// <summary>
+    /// How far behind the newest frame the picture is (seconds): a send interval and the margin.
+    /// </summary>
+    public double Delay => Interval + Margin;
+
+    /// <summary>
+    /// Forgets the anchor (the server's world is another one).
+    /// </summary>
+    public void Reset()
+    {
+        (_anchored, _lastTick, _shownTick, _speed) = (false, 0, double.NegativeInfinity, 0);
+        (Jitter, Margin, _late) = (0, 0, 0);
+        _secondsPerTick = 1.0 / TicksPerSecond;
+    }
+
+    /// <summary>
+    /// A frame of server tick <paramref name="tick"/> came at <paramref name="arrivedAt"/> (<see cref="Stopwatch.GetTimestamp"/>); <paramref name="speed"/>
+    /// is the world's speed it says (0 paused), <paramref name="rtt"/> the link's round trip in seconds (0 before it is known).
+    /// </summary>
+    public void Arrived(long tick, long arrivedAt, double speed, double rtt)
+    {
+        double at = arrivedAt / (double)Stopwatch.Frequency;
+        if (speed > 0 && Math.Abs(speed - _speed) > 1e-6)
+        {
+            (_speed, _secondsPerTick) = (speed, 1.0 / (TicksPerSecond * speed));
+            Anchor(tick, at);
+            return;
+        }
+
+        double early = at - (_wallRef + (tick - _tickRef) * _secondsPerTick);
+        if (!_anchored || tick <= _tickRef || Math.Abs(early) > Rebase)
+        {
+            Anchor(tick, at);
+            return;
+        }
+
+        Follow(tick, early);
+        TakeInterval((tick - _lastTick) * _secondsPerTick);
+        _lastTick = tick;
+        TakeMargin(rtt);
+    }
+
+    /// <summary>
+    /// The server tick (a fraction) to show at clock time <paramref name="now"/> (<see cref="Stopwatch.GetTimestamp"/>); infinite before the first
+    /// frame, so the newest is shown.
+    /// </summary>
+    public double TickAt(long now)
+    {
+        if (!_anchored) return double.PositiveInfinity;
+
+        double at = now / (double)Stopwatch.Frequency;
+        double tick = _tickRef + (at - _wallRef - Delay) / _secondsPerTick;
+        return _shownTick = Math.Max(_shownTick, tick);
+    }
+
+    /// <summary>
+    /// Puts the anchor at the frame itself.
+    /// </summary>
+    void Anchor(long tick, double at)
+    {
+        (_tickRef, _wallRef, _anchored, _lastTick, _late) = (tick, at, true, tick, 0);
+        _rateStart = (tick, at);
+        Interval = 2 * _secondsPerTick;
+        _shownTick = Math.Min(_shownTick, tick);
+    }
+
+    /// <summary>
+    /// Moves the anchor to the frame's tick: at once when the frame came sooner than the anchor said, by <see cref="LateDrift"/> of the lateness when
+    /// later (<paramref name="early"/> above zero is the lateness <see cref="Jitter"/> follows), and corrects the tick's length over a window.
+    /// </summary>
+    void Follow(long tick, double early)
+    {
+        _late = Math.Max(0, early);
+        _wallRef += (tick - _tickRef) * _secondsPerTick + (early < 0 ? early : early * LateDrift);
+        _tickRef = tick;
+        if (tick - _rateStart.Tick < RateWindow) return;
+
+        double measured = (_wallRef - _rateStart.At) / (tick - _rateStart.Tick);
+        _secondsPerTick = Math.Clamp((_secondsPerTick + measured) / 2, 1.0 / (TicksPerSecond * 16), 1.0 / (TicksPerSecond * 0.1));
+        _rateStart = (tick, _wallRef);
+    }
+
+    /// <summary>
+    /// Moves <see cref="Interval"/> to the newest gap between frames: up at once, down by <see cref="IntervalFalls"/>.
+    /// </summary>
+    void TakeInterval(double gap) => Interval = gap >= Interval ? gap : Interval + (gap - Interval) * IntervalFalls;
+
+    /// <summary>
+    /// Folds the newest frame's lateness into <see cref="Jitter"/> and moves <see cref="Margin"/> towards what it asks (the jitter above the
+    /// <see cref="Deadband"/>), but not past a round trip.
+    /// </summary>
+    void TakeMargin(double rtt)
+    {
+        Jitter = Math.Max(_late, Jitter * PeakKept);
+        double cap = Math.Clamp(rtt, MinCap, MaxMargin);
+        double wanted = Math.Min(Math.Max(0, Jitter - Deadband) * MarginOverPeak, cap);
+        Margin += (wanted - Margin) * (wanted > Margin ? MarginRises : MarginFalls);
+    }
+}

@@ -58,6 +58,23 @@ public sealed partial class SaveFolder
     public const string LastingIdsName = ModDataDirectory + "/character-ids.json";
 
     /// <summary>
+    /// Meitou's folder of the clans (docs/formats/save.md "Clans", <see cref="SaveClans"/>): the human factions beyond the game data's, their treaties
+    /// and the squads they hold, which the original's files never name. Not <see cref="ModDataDirectory"/>: that is per code mod. The original ignores it.
+    /// </summary>
+    public const string ClansDirectory = "meitou-factions";
+
+    /// <summary>
+    /// The clans' JSON file (<see cref="SaveClans.WriteJson"/>); written only while the game has a clan.
+    /// </summary>
+    public const string ClansName = ClansDirectory + "/factions.json";
+
+    /// <summary>
+    /// The clans' PLATOON records, a save file of their own beside <see cref="ClansName"/> (outside <c>quick.save</c>); their platoon files are in
+    /// <c>platoon/</c> under <see cref="ClansDirectory"/>.
+    /// </summary>
+    public const string ClansSquadsName = ClansDirectory + "/squads.save";
+
+    /// <summary>
     /// Meitou's own folder of the level editor's session edits (docs/game/level-editor.md "In the game save"); the original ignores it.
     /// </summary>
     public const string LevelEditsDirectory = "meitou-level-edits";

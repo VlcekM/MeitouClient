@@ -46,11 +46,16 @@ public sealed partial class CarrySystem
     static readonly string[] WeaponSections = ["back", "hip"];
 
     /// <summary>
+    /// The finder of <see cref="LootableBodies"/>.
+    /// </summary>
+    readonly SlotFinder _lootable = new();
+
+    /// <summary>
     /// Goal 177's finder (<c>FUN_14099ae10(ai, 0)</c>): within <see cref="ScavengeRange"/> in 3D (<c>FUN_14099ae10</c> :42, :88), not carried, not
     /// worked by a squad mate (the squad's goal list) and not tagged <see cref="MemoryTag.Looted"/> by the looter's squad; first the dead, then the
-    /// downed living of factions neither its own nor allied (the kidnap finder's masks), not of the player's faction unless
-    /// <see cref="PlayerState.BanditsLoot"/>, whom <see cref="ScrewsOver"/> allows. Engine choices: the nearest of each pass (the original takes its
-    /// sensed-list order); the dead pass has no faction test, so a body of the looter's own faction is looted too (Verified). -1: none.
+    /// downed living of factions neither its own nor allied (the kidnap finder's masks), not of a player's faction unless
+    /// <see cref="PlayerFaction.BanditsLoot"/>, whom <see cref="ScrewsOver"/> allows. Engine choices: the nearest of each pass (the original takes
+    /// its sensed-list order); the dead pass has no faction test, so a body of the looter's own faction is looted too (Verified). -1: none.
     /// </summary>
     internal int LootTarget(World world, CharacterTable table, int slot, CharacterCold cold, SquadGoals goals, List<int> bodies, SquadMemory? memory)
     {
@@ -72,7 +77,7 @@ public sealed partial class CarrySystem
                 if (d2 <= dead2 && Reachable(world, slot, s)) (dead, dead2) = (s, d2);
                 continue;
             }
-            if (d2 > down2 || world.Player.Includes(body) && !world.Player.BanditsLoot || !Reachable(world, slot, s)
+            if (d2 > down2 || KeptFromBandits(world, body) || !Reachable(world, slot, s)
                 || !ScrewsOver(world, slot, cold, s, body, memory))
                 continue;
             (down, down2) = (s, d2);
@@ -96,13 +101,12 @@ public sealed partial class CarrySystem
     /// The lootable characters (carried ones too: a looter that starts may drop its load), in slot order: what <see cref="LootTarget"/> tests,
     /// collected once a pass.
     /// </summary>
-    internal static List<int> LootableBodies(CharacterTable table)
-    {
-        var bodies = new List<int>();
-        for (int s = 0; s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s) is { } body && CanBeLooted(body)) bodies.Add(s);
-        return bodies;
-    }
+    internal List<int> LootableBodies(World world) => [.. _lootable.Find(world, IsLootable)];
+
+    /// <summary>
+    /// Whether the character at <paramref name="s"/> is alive in the table and lootable (<see cref="CanBeLooted"/>).
+    /// </summary>
+    static bool IsLootable(CharacterTable table, int s) => table.Next[s].Alive && table.Cold(s) is { } body && CanBeLooted(body);
 
     /// <summary>
     /// Whether the looter at <paramref name="slot"/> stands where its loot of the body at <paramref name="body"/> takes (the loot's reach,
@@ -167,8 +171,9 @@ public sealed partial class CarrySystem
             cold.LiftTime = 0;
             var start = cold.LootFlags = LootStartFlags(world, cold, victim);
             Crimes?.NpcLooting(world, i, t, (start & (LootStart.NotPlayerSide | LootStart.FoodOnly)) != 0, (start & LootStart.WantsWeapon) != 0);
-            if ((start & LootStart.Animal) != 0 && world.Player.Includes(victim))
-                world.Post($"{world.ShownName(cold, ShownPlace.Notice)} is butchering {world.ShownName(victim, ShownPlace.Notice)} for meat!!");
+            if ((start & LootStart.Animal) != 0 && world.Players.Includes(victim))
+                world.PostAbout(victim,
+                    $"{world.ShownName(cold, ShownPlace.Notice)} is butchering {world.ShownName(victim, ShownPlace.Notice)} for meat!!");
         }
         var flags = cold.LootFlags;
         bool animal = (flags & LootStart.Animal) != 0;
@@ -211,7 +216,7 @@ public sealed partial class CarrySystem
         if (victim.Fighter?.IsAnimal ?? victim.Appearance?.Animal is not null) flags |= LootStart.Animal;
         if (!HasWeapon(looter) && HasWeapon(victim)) flags |= LootStart.WantsWeapon;
         if (Crimes?.IsPoliceLike(world, looter) == true) return flags | LootStart.Police;
-        if (!world.Player.Includes(victim) || victim.Medical!.Dead) flags |= LootStart.NotPlayerSide;
+        if (!world.Players.Includes(victim) || victim.Medical!.Dead) flags |= LootStart.NotPlayerSide;
         if (looter.NpcClass == FundamentalType.Bandit
             || looter.Medical is { } own && world.SystemOf<BodySystem>() is { } bodies && bodies.HungerFloor(world, looter, own) < FoodOnlyFloor)
             flags |= LootStart.FoodOnly;

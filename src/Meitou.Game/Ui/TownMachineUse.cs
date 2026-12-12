@@ -105,8 +105,8 @@ sealed class TownMachineUse(PlayerInterface player)
     /// The selection operates the machine (with Shift as the Operating machine job); <paramref name="clicked"/>: a quick right click gave it.
     /// </summary>
     void Use(string site, bool clicked = false) => player.Say(player.SlowModifier
-        ? new AddJob(player.SelectedIds(), TaskType.OperateMachinery, site) { Tick = player.Session.World.Tick }
-        : new OperateOrder(player.SelectedIds(), site) { Tick = player.Session.World.Tick, Clicked = clicked });
+        ? new AddJob(player.SelectedIds(), TaskType.OperateMachinery, site) { Tick = player.Session.CommandTick }
+        : new OperateOrder(player.SelectedIds(), site) { Tick = player.Session.CommandTick, Clicked = clicked });
 
     /// <summary>
     /// The selection walks to the machine, whose window then opens beside the character's inventory, the town building selected as its machine.

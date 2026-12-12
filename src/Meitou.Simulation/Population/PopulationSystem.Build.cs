@@ -64,7 +64,7 @@ public sealed partial class PopulationSystem
 
         var town = site.Town;
         int factionIndex = town.Faction is { } fid ? _data.FactionIndex(fid) : -1;
-        var faction = factionIndex >= 0 ? _data.Factions[factionIndex] : null;
+        var faction = factionIndex >= 0 ? _data.FactionRecord(factionIndex) : null;
         var squads = new List<BuiltSquad>();
         var homes = new List<(TownBuilding, SquadTemplate)>();
         var entries = ResidentHomes.Entries(town, faction);
@@ -179,7 +179,7 @@ public sealed partial class PopulationSystem
         // The squad's own faction (its template's) wins over the town's (section 4); its members' races are drawn from it, not from the town's
         // (createRandomSquad hands every member the squad's faction, docs/characters.md; #1050).
         int squadFaction = template.Faction is { } tf && _data.FactionIndex(tf) is var ti and >= 0 ? ti : townFactionIndex;
-        string? lookFaction = squadFaction == townFactionIndex ? townFaction?.Id : _data.Factions[squadFaction].Id;
+        string? lookFaction = squadFaction == townFactionIndex ? townFaction?.Id : _data.FactionRecord(squadFaction).Id;
         var members = new List<BuiltMember>();
         int n = 0;
         foreach (var m in plan.Members)

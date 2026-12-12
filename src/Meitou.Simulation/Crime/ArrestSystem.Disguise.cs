@@ -98,11 +98,10 @@ public sealed partial class ArrestSystem
     {
         var table = world.Characters;
         var next = table.Next;
-        int player = world.Player.Faction;
         var seen = new HashSet<(CharacterId, CharacterId)>();
         for (int s = 0; s < table.HighWater; s++)
         {
-            if (!next[s].Alive || table.Cold(s) is not { } c || c.Faction != player || player < 0) continue;
+            if (!next[s].Alive || table.Cold(s) is not { } c || world.Players.Of(c.Faction) is null) continue;
             (c.DisguiseLevel, c.DisguiseFaction) = c.Medical is { Dead: true } ? (0, -1) : DisguiseOf(c.Inventory);
             if (c.DisguiseMarks is { } marks) for (int m = 0; m < marks.Length; m++) marks[m] = MathF.Max(0, marks[m] - seconds);
             if (c.DisguiseFaction < 0 || c.DisguiseLevel <= DisguiseWorks || c.RecentlyWanted > 0 || !Spottable(world, s)) continue;
@@ -113,7 +112,7 @@ public sealed partial class ArrestSystem
             {
                 if (w == s || !next[w].Alive || next[w].Task == (byte)CharacterTask.Rest) continue;
                 if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } wc
-                    || wc.Faction == player || !Crimes.Relations.Contains(wc.Faction) || SquadRegistry.IsAnimal(wc))
+                    || world.Players.Of(wc.Faction) is not null || !Crimes.Relations.Knows(wc.Faction) || SquadRegistry.IsAnimal(wc))
                 {
                     continue;
                 }
@@ -224,8 +223,8 @@ public sealed partial class ArrestSystem
         if (town.Site < 0 || data.Sites[town.Site].Town.Type == TownType.Nest) return false;
         int owner = data.FactionOfSite(town.Site);
         var relations = Crimes.Relations;
-        if (!relations.Contains(owner) || owner == world.Player.Faction || relations.Factions[owner].NotReal) return false;
-        return owner == faction || !relations.Contains(faction) || !relations.IsHostile(faction, owner);
+        if (!relations.Knows(owner) || world.Players.Of(owner) is not null || relations.Record(owner).NotReal) return false;
+        return owner == faction || !relations.Knows(faction) || !relations.IsHostile(faction, owner);
     }
 
     /// <summary>

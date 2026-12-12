@@ -393,13 +393,15 @@ public static class Orders
     /// </summary>
     internal static void Apply(World world, SimCommand command)
     {
+        if (world.Players.SeatOf(command) is not { } seat) return;
+
         var table = world.Characters;
         switch (command)
         {
             case OrdersCommand set:
                 // A toggle sets the whole selection to the opposite of the first character's state, so a mixed selection ends up all on or all off.
                 bool? on = set.On;
-                foreach (var id in set.Characters.Count > 0 ? set.Characters : world.Player.Selection.ToArray())
+                foreach (var id in world.Ordered(set, set.Characters))
                 {
                     if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
                     on ??= (cold.Orders & set.Order) == 0;
@@ -415,7 +417,7 @@ public static class Orders
             case RunSpeedCommand speed:
                 int? mode = null;
                 int group = -1;
-                var targets = speed.Characters.Count > 0 ? speed.Characters : world.Player.Selection.ToArray();
+                var targets = world.Ordered(speed, speed.Characters);
                 // The arrows do not step while anyone selected is staying low (posture 1, FUN_1407f3a20): the lead's displayed mode is applied to
                 // everyone as it is.
                 int step = speed.Step;
@@ -434,17 +436,17 @@ public static class Orders
                     if (cold.Medical is { StayingLow: true, Crawling: false } low && low.Prone)
                     {
                         low.StayingLow = false;
-                        if (mode == SpeedMode.Group) cold.SpeedGroup = GroupKey(world, ref group);
+                        if (mode == SpeedMode.Group) cold.SpeedGroup = GroupKey(seat, ref group);
                         continue;
                     }
                     SetRunSpeed(table, slot, cold, (byte)mode.Value);
-                    cold.SpeedGroup = mode == SpeedMode.Group ? GroupKey(world, ref group) : -1;
+                    cold.SpeedGroup = mode == SpeedMode.Group ? GroupKey(seat, ref group) : -1;
                 }
                 break;
             case ManoeuvreCommand manoeuvre:
                 // setStandingOrder 8 / 9 (Verified): FAR is ROAM_FAR and clears the centre of movement, NEAR is STAY_CLOSE with the centre at the
                 // character's position.
-                foreach (var id in manoeuvre.Characters.Count > 0 ? manoeuvre.Characters : world.Player.Selection.ToArray())
+                foreach (var id in world.Ordered(manoeuvre, manoeuvre.Characters))
                 {
                     if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { IsPlayer: true } cold) continue;
                     cold.Manoeuvre = manoeuvre.Mode;
@@ -464,9 +466,9 @@ public static class Orders
     /// characters set together get a new speed group of their own, one character alone included (PlayerInterface::assignSpeedGroup,
     /// docs/game/pathfinding.md "Speed groups").
     /// </summary>
-    static int GroupKey(World world, ref int group)
+    static int GroupKey(PlayerSeat seat, ref int group)
     {
-        if (group < 0) group = world.Player.NextSpeedGroup++;
+        if (group < 0) group = seat.TakeSpeedGroup();
         return group;
     }
 

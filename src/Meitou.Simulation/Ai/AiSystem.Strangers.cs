@@ -40,8 +40,9 @@ public sealed partial class AiSystem
     /// in <paramref name="home"/>, up (<see cref="CharacterFacts.Down"/>) and not a chained slave of the resident's faction; then, for a resident not of
     /// the player's faction, the player's characters in the home (the lowest slot first) that are up, not such a slave, not imprisoned, and either not
     /// sneaking (<see cref="CharacterFacts.StealthMode"/>) or known to the resident (any sense entry, <see cref="SenseBlock.Knows"/>), whatever their
-    /// faction. Characters a shoo errand already holds (<paramref name="shooed"/>) are passed over (engine: each shooer takes its own stranger).
-    /// None: none.
+    /// faction. With several human factions, a resident of one finds only another one's characters (<see cref="PlayerStranger"/>); before a game
+    /// starts, no player character is a stranger. Characters a shoo errand already holds (<paramref name="shooed"/>) are passed over (engine: each
+    /// shooer takes its own stranger). None: none.
     /// </summary>
     internal static CharacterId Stranger(World world, AggroSystem? aggro, TownBuilding home, int slot, IReadOnlyList<TownDuty>? shooed = null)
     {
@@ -67,19 +68,21 @@ public sealed partial class AiSystem
             }
         }
 
-        if (me.Faction == world.Player.Faction) return CharacterId.None;
+        if (!world.Player.Exists) return CharacterId.None;
+
+        int side = world.Players.Of(me.Faction)?.Index ?? -1;
 
         // The player's characters in the home: the grid out to the interior's farthest spot (plus 10, at least 30) prefilters, the building the
         // sight map puts a character in decides.
         float reach = 30;
         foreach (var s in home.Spots) reach = MathF.Max(reach, Vector2.Distance(Flat(s.Position), Flat(home.Position)) + 10);
-        var scan = new PlayerScan { World = world, Senses = senses, Me = me, Home = home.Key, Shooed = shooed, Found = -1 };
+        var scan = new PlayerScan { World = world, Senses = senses, Me = me, Home = home.Key, Side = side, Shooed = shooed, Found = -1 };
         world.Grid.Query(home.Position.X, home.Position.Z, reach * 1.5f, ref scan, static (int other, ref PlayerScan st) =>
         {
             var table = st.World.Characters;
             var prev = table.Previous;
             if (st.Found >= 0 && other >= st.Found || (uint)other >= (uint)prev.Length || !prev[other].Alive
-                || table.Cold(other) is not { IsPlayer: true } c
+                || table.Cold(other) is not { IsPlayer: true } c || !PlayerStranger(st.World, st.Side, c)
                 || st.World.Sight.BuildingOf(other) != st.Home
                 || CharacterFacts.Down(c) || FirstAid.FirstAidSystem.OwnedChained(st.Me, c) || c.IsImprisoned)
                 return;
@@ -112,6 +115,10 @@ public sealed partial class AiSystem
         /// </summary>
         public string Home;
         /// <summary>
+        /// The faction a human plays that the resident is of (-1: none).
+        /// </summary>
+        public int Side;
+        /// <summary>
         /// The characters another shoo holds (null: none).
         /// </summary>
         public IReadOnlyList<TownDuty>? Shooed;
@@ -120,6 +127,12 @@ public sealed partial class AiSystem
         /// </summary>
         public int Found;
     }
+
+    /// <summary>
+    /// Whether the player character <paramref name="c"/> is a stranger to a resident of the human faction <paramref name="side"/> (-1: none plays
+    /// it): any to a resident no human plays, only another human faction's to one that is.
+    /// </summary>
+    static bool PlayerStranger(World world, int side, CharacterCold c) => side < 0 || c.Faction != side && world.Players.Of(c.Faction) is not null;
 
     /// <summary>
     /// Whether a shoo errand already holds <paramref name="id"/>.

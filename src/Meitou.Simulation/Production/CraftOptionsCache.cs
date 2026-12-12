@@ -1,4 +1,5 @@
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Construction;
 
 namespace Meitou.Simulation.Production;
 
@@ -6,8 +7,9 @@ namespace Meitou.Simulation.Production;
 /// The benches' craft options as the host shows them (<see cref="ProductionSystem.CraftsView"/>, docs/simulation.md "Snapshots"): one option list
 /// per bench record, shared by every bench of that record and kept until research unlocks change; the site map is made again only when the benches
 /// or the unlocks changed. Exact: an option reads only its bench record (its options, tech level and inputs), the static game data and the unlocks.
+/// One cache per human faction: the unlocks are its research's.
 /// </summary>
-sealed class CraftOptionsCache(Func<World, Machine, IReadOnlyList<CraftOptionView>> build)
+sealed class CraftOptionsCache(Func<World, ResearchState, Machine, IReadOnlyList<CraftOptionView>> build)
 {
     /// <summary>
     /// The site map last published (null: made again).
@@ -41,35 +43,35 @@ sealed class CraftOptionsCache(Func<World, Machine, IReadOnlyList<CraftOptionVie
     /// <summary>
     /// Every crafting bench's options by site (an empty list for a bench record without crafts).
     /// </summary>
-    public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> Of(World world)
+    public IReadOnlyDictionary<string, IReadOnlyList<CraftOptionView>> Of(World world, ResearchState research)
     {
-        Sync(world);
+        Sync(research);
         if (_published is not null && SameBenches(world)) return _published;
 
         _benches = [.. world.Machines.All.Where(m => m.Craft is not null)];
         var map = new Dictionary<string, IReadOnlyList<CraftOptionView>>(StringComparer.Ordinal);
-        foreach (var m in _benches) map[m.Site] = ListOf(world, m);
+        foreach (var m in _benches) map[m.Site] = ListOf(world, research, m);
         return _published = map;
     }
 
     /// <summary>
     /// The options of the machine of site <paramref name="site"/> (empty: no crafting bench there).
     /// </summary>
-    public IReadOnlyList<CraftOptionView> Of(World world, string site)
+    public IReadOnlyList<CraftOptionView> Of(World world, ResearchState research, string site)
     {
-        Sync(world);
-        return world.Machines.Find(site) is { } m ? ListOf(world, m) : [];
+        Sync(research);
+        return world.Machines.Find(site) is { } m ? ListOf(world, research, m) : [];
     }
 
     /// <summary>
     /// Drops the option lists and the site map when the unlocks are not the ones they were made with, or the shown text changed (their names are
     /// shown text).
     /// </summary>
-    void Sync(World world)
+    void Sync(ResearchState research)
     {
-        if (ReferenceEquals(_unlocked, world.Research.UnlockedCrafts) && _shownRevision == ShownText.Revision) return;
+        if (ReferenceEquals(_unlocked, research.UnlockedCrafts) && _shownRevision == ShownText.Revision) return;
 
-        _unlocked = world.Research.UnlockedCrafts;
+        _unlocked = research.UnlockedCrafts;
         _shownRevision = ShownText.Revision;
         _lists.Clear();
         _published = null;
@@ -94,10 +96,10 @@ sealed class CraftOptionsCache(Func<World, Machine, IReadOnlyList<CraftOptionVie
     /// <summary>
     /// The option list of the machine's record, made on first use since the unlocks last changed.
     /// </summary>
-    IReadOnlyList<CraftOptionView> ListOf(World world, Machine m)
+    IReadOnlyList<CraftOptionView> ListOf(World world, ResearchState research, Machine m)
     {
         if (m.Data.Craft is null) return [];
         if (_lists.TryGetValue(m.Data, out var list)) return list;
-        return _lists[m.Data] = build(world, m);
+        return _lists[m.Data] = build(world, research, m);
     }
 }

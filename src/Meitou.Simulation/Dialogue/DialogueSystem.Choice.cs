@@ -382,7 +382,7 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// The record id of <paramref name="faction"/>, empty for a missing one.
     /// </summary>
-    string FactionId(int faction) => _data.Relations.Contains(faction) ? _data.Factions[faction].Id : "";
+    string FactionId(int faction) => _data.Relations.Knows(faction) ? _data.FactionRecord(faction).Id : "";
 
     /// <summary>
     /// The placed town whose radius holds <paramref name="at"/> (the game's position lookup, <see cref="PopulationData.TownAt"/>: the town status of

@@ -466,40 +466,61 @@ static class DebugCheats
     public const float OnePunchDamage = 10000;
 
     /// <summary>
-    /// The "Set stats to 1000" upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick): raises the stats of each living player character that is
-    /// not yet raised. A character that is dead, no longer a player character or met while the cheat is off gets its own stats back, so nothing
-    /// raised outlives the cheat, a death or a squad change; the save writes the kept values (<see cref="CharacterStats.WriteSave"/>).
+    /// The "Set stats to 1000" upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick): raises the stats of each living player character of a
+    /// faction with the cheat on that is not yet raised. A character that is dead, no longer a player character or met while its faction's cheat is off
+    /// gets its own stats back, so nothing raised outlives the cheat, a death or a squad change; the save writes the kept values
+    /// (<see cref="CharacterStats.WriteSave"/>).
     /// </summary>
     public static void StatsTick(World world, bool force = false)
     {
         var table = world.Characters;
-        bool on = world.Player.StatsTo1000;
-        if (!on && !force) return;
+        if (!force && !AnyFaction(world, static f => f.StatsTo1000)) return;
+
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { Stats: { } stats } cold) continue;
-            bool wanted = on && cold.IsPlayer && cold.Medical is { Dead: false };
+            bool wanted = cold.IsPlayer && cold.Medical is { Dead: false } && world.Players.OfCharacter(cold) is { StatsTo1000: true };
             if (wanted) stats.Boost(Stat1000);
             else stats.Unboost();
         }
     }
 
     /// <summary>
-    /// The "Auto heal" upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick; heals on its cadence): heals each living player character
-    /// (<see cref="MedicalState.Heal"/>: parts, blood, wounds and bleeding, knock-out; stumps and crushed limbs come back; hunger refilled).
+    /// The "Auto heal" upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick; heals on its cadence): heals each living player character of a
+    /// faction with the cheat on (<see cref="MedicalState.Heal"/>: parts, blood, wounds and bleeding, knock-out; stumps and crushed limbs come back;
+    /// hunger refilled).
     /// </summary>
     public static void HealTick(World world, PopulationData? data, CharacterAssembly? assembly, bool force = false)
     {
-        if (!world.Player.AutoHeal) return;
+        if (!AnyFaction(world, static f => f.AutoHeal)) return;
         int cadence = (int)Math.Max(1, MathF.Round(1 / (world.TickSeconds * HealPerSecond)));
         if (!force && world.Tick % cadence != 0) return;
         var table = world.Characters;
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { IsPlayer: true, Medical: { Dead: false } medical } cold) continue;
-            HealPlayer(world, data, assembly, table, s, cold, medical);
+            if (world.Players.OfCharacter(cold) is { AutoHeal: true }) HealPlayer(world, data, assembly, table, s, cold, medical);
         }
     }
+
+    /// <summary>
+    /// Whether any human faction has the cheat <paramref name="on"/> says is on.
+    /// </summary>
+    static bool AnyFaction(World world, Func<PlayerFaction, bool> on)
+    {
+        foreach (var faction in world.Players.Factions)
+        {
+            if (on(faction)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The human faction of the seat that gave <paramref name="command"/>: what a cheat's switches, money, research and recruits belong to. The first
+    /// faction for a seat not at the world (the gate admits none from a remote seat).
+    /// </summary>
+    static PlayerFaction FactionOf(World world, SimCommand command) => world.Players.SeatOf(command)?.Faction ?? world.Players.Factions[0];
 
     /// <summary>
     /// The heal of one living player character, shared by "Auto heal" and the guard: parts, limbs, blood, wounds, knock-out, hunger.
@@ -518,25 +539,34 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// The guard's upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick; acts on its cadence): kills the hostile characters near the lead (the
-    /// selected player character, else the first) through the same <see cref="DebugKillArea"/> test and kill as <c>kill --radius</c>, then heals
-    /// every living player character. A hostile animal that does not attack a player character is spared without <c>--animals</c>.
+    /// The guard's upkeep (<see cref="PlayerSystem.SlowWorld"/>, every tick; acts on its cadence), for each human faction with its guard on.
     /// </summary>
     public static void GuardTick(World world, PopulationData? data, CharacterAssembly? assembly)
     {
-        var player = world.Player;
-        if (!player.Guard || data is null) return;
-        var table = world.Characters;
+        if (data is null || !AnyFaction(world, static f => f.Guard)) return;
+
         int cadence = (int)Math.Max(1, MathF.Round(1 / (world.TickSeconds * GuardPerSecond)));
         if (world.Tick % cadence != 0) return;
-        int lead = -1;
-        foreach (var picked in player.Selection)
-            if (table.TryResolveNext(picked, out int s) && table.Cold(s) is { IsPlayer: true, Medical: { Dead: false } }) { lead = s; break; }
-        for (int s = 0; lead < 0 && s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true, Medical: { Dead: false } }) lead = s;
+
+        foreach (var faction in world.Players.Factions)
+        {
+            if (faction.Guard) Guard(world, data, assembly, faction);
+        }
+    }
+
+    /// <summary>
+    /// One faction's guard: kills the hostile characters near its lead (<see cref="GuardLead"/>) through the same <see cref="DebugKillArea"/> test
+    /// and kill as <c>kill --radius</c>, then heals the faction's living characters. A hostile animal that does not attack one of the faction's
+    /// characters is spared without <c>--animals</c>.
+    /// </summary>
+    static void Guard(World world, PopulationData data, CharacterAssembly? assembly, PlayerFaction faction)
+    {
+        var table = world.Characters;
+        int lead = GuardLead(world, faction);
         if (lead < 0) return;
+
         var centre = table.Next[lead].Position;
-        float r2 = player.GuardRadius * player.GuardRadius;
+        float r2 = faction.GuardRadius * faction.GuardRadius;
         var combat = world.SystemOf<Combat.CombatSystem>();
         var aggro = world.SystemOf<Aggro.AggroSystem>();
         var memory = world.SystemOf<Dialogue.DialogueSystem>()?.Memory;
@@ -546,23 +576,55 @@ static class DebugCheats
             if (!table.Next[s].Alive || table.Cold(s) is not { } cold) continue;
             if (cold.IsPlayer)
             {
-                if (cold.Medical is { Dead: false } medical) HealPlayer(world, data, assembly, table, s, cold, medical);
+                bool ours = world.Players.OfCharacter(cold) == faction;
+                if (ours && cold.Medical is { Dead: false } medical) HealPlayer(world, data, assembly, table, s, cold, medical);
                 continue;
             }
 
             bool animal = CharacterFacts.Animal(cold);
-            if (!DebugKillArea.Hits(false, cold.Faction, player.Faction, animal, cold.Medical is { Dead: true }, player.GuardAnimals)) continue;
+            if (!DebugKillArea.Hits(false, cold.Faction, faction.Index, animal, cold.Medical is { Dead: true }, faction.GuardAnimals)) continue;
             float dx = table.Next[s].Position.X - centre.X, dz = table.Next[s].Position.Z - centre.Z;
             if (dx * dx + dz * dz > r2) continue;
-            bool fightsPlayer = cold.InCombat && combat?.StateOf(table.IdOf(s)) is { TargetSlot: >= 0 and var fought } fight
+            bool fightsUs = cold.InCombat && combat?.StateOf(table.IdOf(s)) is { TargetSlot: >= 0 and var fought } fight
                 && fought < table.HighWater && table.Next[fought].Alive && table.Next[fought].Generation == fight.TargetGeneration
-                && table.Cold(fought) is { IsPlayer: true };
-            if (!CharacterFacts.HostileToPlayer(world, memory, data.Relations, aggro?.SensesOf(s), s, cold, fightsPlayer)) continue;
+                && table.Cold(fought) is { IsPlayer: true } target && world.Players.OfCharacter(target) == faction;
+            if (!CharacterFacts.HostileToPlayer(world, faction.Index, memory, data.Relations, aggro?.SensesOf(s), s, cold, fightsUs)) continue;
             victims.Add(table.IdOf(s));
         }
 
         if (victims.Count > 0) Kill(world, data, victims);
     }
+
+    /// <summary>
+    /// The slot of the guard's lead: the first living character of the faction a seat playing it has selected, else its first living character; -1
+    /// when it has none.
+    /// </summary>
+    static int GuardLead(World world, PlayerFaction faction)
+    {
+        var table = world.Characters;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Faction != faction) continue;
+
+            foreach (var picked in seat.Selection)
+            {
+                if (table.TryResolveNext(picked, out int s) && IsLivingMember(world, table.Cold(s), faction)) return s;
+            }
+        }
+
+        for (int s = 0; s < table.HighWater; s++)
+        {
+            if (table.Next[s].Alive && IsLivingMember(world, table.Cold(s), faction)) return s;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="cold"/> is a living character of <paramref name="faction"/>.
+    /// </summary>
+    static bool IsLivingMember(World world, CharacterCold? cold, PlayerFaction faction) =>
+        cold is { IsPlayer: true, Medical: { Dead: false } } && world.Players.OfCharacter(cold) == faction;
 
     /// <summary>
     /// One cut of damage to a character (a body part chosen as a blow's, or the named one); what a hit does only on its events is done here.
@@ -619,6 +681,7 @@ static class DebugCheats
 
         var table = world.Characters;
         var combat = world.SystemOf<Combat.CombatSystem>();
+        int own = FactionOf(world, blast).Index;   // the giving seat's faction is spared without --squad
         float radius = MathF.Max(blast.Radius, 0.01f);
         int hit = 0, knocked = 0, thrown = 0, killed = 0;
         var events = new List<MedicalEvent>();
@@ -628,7 +691,7 @@ static class DebugCheats
         for (int s = 0; s < table.HighWater; s++)
         {
             if (!table.Next[s].Alive || table.Cold(s) is not { } cold || cold.Medical is null) continue;
-            if (!blast.Squad && !DebugKillArea.Hits(cold.IsPlayer, cold.Faction, world.Player.Faction, false, false, true))
+            if (!blast.Squad && !DebugKillArea.Hits(cold.IsPlayer, cold.Faction, own, false, false, true))
             {
                 if (Vector2.Distance(new Vector2(table.Next[s].Position.X, table.Next[s].Position.Z), blast.At) <= radius) squadNear++;
                 continue;
@@ -669,14 +732,14 @@ static class DebugCheats
             + $"{ExplodeLevels.Label(blast.Level)}";
         if (hit == 0 && thrown == 0)
         {
-            world.Post(squadNear > 0
+            world.Post(blast, squadNear > 0
                 ? $"Explode at {where}: nobody to hit; only your own squad ({squadNear}) is in range (--squad includes it)"
                 : $"Explode at {where}: nobody in range{(nearest < float.MaxValue ? $" (nearest living character {nearest:0} m away)" : "")}; "
                     + "--squad includes your own");
         }
         else
         {
-            world.Post($"Explode at {where}: {hit} hit ({bands[0]} within r/3, {bands[1]} within 2r/3, {bands[2]} outer), {knocked} knocked out, "
+            world.Post(blast, $"Explode at {where}: {hit} hit ({bands[0]} within r/3, {bands[1]} within 2r/3, {bands[2]} outer), {knocked} knocked out, "
                 + $"{thrown} thrown, {killed} killed.");
         }
 
@@ -733,29 +796,30 @@ static class DebugCheats
             case DebugPlaceItem lay when data is not null:
                 if (data.Items.Create(lay.Record, lay.Quantity) is not { } laid)
                 {
-                    world.Post($"No item record {lay.Record}.");
+                    world.Post(lay, $"No item record {lay.Record}.");
                     break;
                 }
 
                 if (lay.Quality is { } layQuality)
                 {
-                    if (!SetQuality(world, data, lay.Exact, layQuality, laid)) break;
+                    if (!SetQuality(world, lay, data, lay.Exact, layQuality, laid)) break;
                 }
                 else if (lay.Exact?.Apply(data.Db, laid, out string bad) == false)
                 {
-                    world.Post(bad);
+                    world.Post(lay, bad);
                     break;
                 }
 
                 world.GroundItems.Place(laid, lay.At, lay.Yaw, null, -1);
                 break;
             case DebugPutItem put when data is not null:
-                if (world.Fixtures.Find(put.Container) is not { Contents: { } box }) world.Post($"No container {put.Container}.");
-                else if (data.Items.Create(put.Record, put.Quantity) is not { } stored) world.Post($"No item record {put.Record}.");
-                else if (!box.Add(stored)) world.Post($"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
+                if (world.Fixtures.Find(put.Container) is not { Contents: { } box }) world.Post(put, $"No container {put.Container}.");
+                else if (data.Items.Create(put.Record, put.Quantity) is not { } stored) world.Post(put, $"No item record {put.Record}.");
+                else if (!box.Add(stored)) world.Post(put, $"{put.Quantity} x {stored.Name} did not fit into {put.Container}.");
                 break;
             case DebugMoney money:
-                world.Player.Money = Math.Max(0, world.Player.Money + money.Delta);
+                var payee = FactionOf(world, money);
+                payee.Money = Math.Max(0, payee.Money + money.Delta);
                 break;
             case DebugTeleport teleport:
                 Teleport(world, teleport);
@@ -800,7 +864,7 @@ static class DebugCheats
                 SetRelation(world, data.Relations, relation);
                 break;
             case DebugClearBounties clear:
-                world.Post($"Bounties cleared: {ClearBounties(world, clear)}.");
+                world.Post(clear, $"Bounties cleared: {ClearBounties(world, clear)}.");
                 break;
             case DebugKill kill when data is not null:
                 Kill(world, data, kill.Characters);
@@ -814,8 +878,8 @@ static class DebugCheats
             case DebugSay say:
                 if (table.TryResolveNext(say.Speaker, out _)) world.Bark(say.Speaker, say.Text);
                 break;
-            case DebugUnlockResearch when data is not null:
-                world.Post($"Research unlocked: {world.Research.CompleteAll(data.Db)} finished.");
+            case DebugUnlockResearch unlock when data is not null:
+                world.Post(unlock, $"Research unlocked: {FactionOf(world, unlock).Research.CompleteAll(data.Db)} finished.");
                 break;
             case DebugStripItems strip:
                 Strip(world, assembly, strip);
@@ -830,57 +894,59 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// Applies the debug menu's player-wide switches (stats 1000, auto heal, instant move, one punch, no stumbling, gigachadmode, guard); other
-    /// commands are left alone.
+    /// Applies the debug menu's faction-wide switches (stats 1000, auto heal, instant move, one punch, no stumbling, gigachadmode, guard) to the
+    /// giving seat's faction; other commands are left alone.
     /// </summary>
     private static void ApplyPlayerSwitch(World world, PopulationData? data, CharacterAssembly? assembly, DebugCommand command)
     {
+        var faction = FactionOf(world, command);
         switch (command)
         {
             case DebugStats1000 stats:
-                world.Player.StatsTo1000 = stats.On;
+                faction.StatsTo1000 = stats.On;
                 StatsTick(world, force: true);   // on: boosted at once; off: every raised character gets its stats back
                 break;
             case DebugAutoHeal autoHeal:
-                world.Player.AutoHeal = autoHeal.On;
+                faction.AutoHeal = autoHeal.On;
                 HealTick(world, data, assembly, force: true);   // on: healed at once
                 break;
             case DebugInstantMove instant:
-                world.Player.InstantMove = instant.On;
+                faction.InstantMove = instant.On;
                 break;
             case DebugOnePunch onePunch:
-                world.Player.OnePunch = onePunch.On;
+                faction.OnePunch = onePunch.On;
                 break;
             case DebugNoStumble noStumble:
-                world.Player.NoStumble = noStumble.On;
+                faction.NoStumble = noStumble.On;
                 break;
             case DebugGigachadmode chad:
-                (world.Player.StatsTo1000, world.Player.AutoHeal) = (chad.On, chad.On);
+                (faction.StatsTo1000, faction.AutoHeal) = (chad.On, chad.On);
                 StatsTick(world, force: true);   // on: boosted and healed at once; off: every raised character gets its stats back
                 HealTick(world, data, assembly, force: true);
                 break;
             case DebugGuard guard:
-                (world.Player.Guard, world.Player.GuardRadius, world.Player.GuardAnimals) = (guard.On, guard.Radius, guard.Animals);
+                (faction.Guard, faction.GuardRadius, faction.GuardAnimals) = (guard.On, guard.Radius, guard.Animals);
                 break;
         }
     }
 
     /// <summary>
-    /// The debug menu's Recruit row: the character joins the player's faction and active squad when <see cref="DialogueSystem.RecruitRefusal"/>
-    /// allows it, and the result reaches the message log.
+    /// The debug menu's Recruit row: the character joins the giving seat's faction and active squad when <see cref="DialogueSystem.RecruitRefusal"/>
+    /// allows it, and the result reaches that faction's message log.
     /// </summary>
     static void Recruit(World world, PopulationData data, DebugRecruit recruit)
     {
         var table = world.Characters;
-        if (!table.TryResolveNext(recruit.Character, out int slot)) return;
-        if (DialogueSystem.RecruitRefusal(world, data, recruit.Character) is { } refusal)
+        if (!table.TryResolveNext(recruit.Character, out int slot) || world.Players.SeatOf(recruit) is not { } seat) return;
+
+        if (DialogueSystem.RecruitRefusal(world, data, recruit.Character, seat) is { } refusal)
         {
-            world.Post(refusal);
+            world.Post(recruit, refusal);
             return;
         }
 
-        if (DialogueSystem.JoinPlayer(world, data, slot))
-            world.Post($"{table.Cold(slot)!.Name} joined your squad.");
+        if (DialogueSystem.JoinPlayer(world, data, slot, seat))
+            world.Post(recruit, $"{table.Cold(slot)!.Name} joined your squad.");
     }
 
     /// <summary>
@@ -889,7 +955,7 @@ static class DebugCheats
     static void Teleport(World world, DebugTeleport teleport)
     {
         var table = world.Characters;
-        var who = teleport.Characters.Count > 0 ? teleport.Characters : world.Player.Selection.ToArray();
+        var who = world.Ordered(teleport, teleport.Characters);
         int k = 0;
         foreach (var id in who)
         {
@@ -940,7 +1006,7 @@ static class DebugCheats
     {
         if (command.Age is { } value && (!float.IsFinite(value) || value < 0 || value > 1.5f))
         {
-            world.Post("animalage: age must be a fraction from 0 to 1.5 (adult = 1)");
+            world.Post(command, "animalage: age must be a fraction from 0 to 1.5 (adult = 1)");
             return;
         }
 
@@ -949,24 +1015,24 @@ static class DebugCheats
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold)
             {
-                world.Post($"animalage: no character c:{id.Slot}.{id.Generation}");
+                world.Post(command, $"animalage: no character c:{id.Slot}.{id.Generation}");
                 continue;
             }
             if (cold.Animal is null)
             {
-                world.Post($"animalage: {cold.Name}: skipped (not an animal)");
+                world.Post(command, $"animalage: {cold.Name}: skipped (not an animal)");
                 continue;
             }
             if (cold.Stats is null || cold.Medical is null)
             {
-                world.Post($"animalage: {cold.Name}: skipped (animal body unavailable)");
+                world.Post(command, $"animalage: {cold.Name}: skipped (animal body unavailable)");
                 continue;
             }
 
             if (command.Age is { } age) BodySystem.SetAnimalAge(cold, age, refreshLook: true);
             string word = Loc.Tr(AnimalData.AgeWord(cold.Age));
             string number = ((int)(cold.Age * 100)).ToString(CultureInfo.InvariantCulture);
-            world.Post($"animalage: {cold.Name}: {word} ({number})");
+            world.Post(command, $"animalage: {cold.Name}: {word} ({number})");
         }
     }
 
@@ -1073,7 +1139,7 @@ static class DebugCheats
             ? i.Section == "backpack_attach"
             : !Items.InventoryCommands.IsLimbSection(i.Section) && !i.LockedOn);
         assembly?.RefreshEquipment(table.Cold(stripped)!);
-        world.Post(strip.BackpackOnly
+        world.Post(strip, strip.BackpackOnly
             ? (gone > 0 ? "Backpack removed and destroyed with its contents (nothing dropped)." : "No backpack worn.")
             : $"Inventory cleared: {gone} items destroyed (nothing dropped).");
     }
@@ -1088,17 +1154,17 @@ static class DebugCheats
         if (!table.TryResolveNext(give.Character, out int owner) || table.Cold(owner)?.Inventory is not { } inventory) return;
         if (data.Items.Create(give.Record, give.Quantity) is not { } item)
         {
-            world.Post($"No item record {give.Record}.");
+            world.Post(give, $"No item record {give.Record}.");
             return;
         }
 
-        if (!SetQuality(world, data, give.Exact, give.Quality, item)) return;
+        if (!SetQuality(world, give, data, give.Exact, give.Quality, item)) return;
 
         var wearer = table.Cold(owner);
         bool shut = Items.InventoryCommands.MainClosed(wearer);
         if (give.Equip && item.Type == FcsRecordType.Container && item.Contents is not null)
         {
-            WearBackpack(world, assembly, inventory, item, wearer);
+            WearBackpack(world, give, assembly, inventory, item, wearer);
             return;
         }
 
@@ -1112,12 +1178,12 @@ static class DebugCheats
             // changes and nothing is dropped.
             if (!inventory.HasRoomFor(displaced, shut))
             {
-                world.Post($"{item.Name} not worn: the worn {displaced.Name} has no room in the grids (strip the inventory first); "
+                world.Post(give, $"{item.Name} not worn: the worn {displaced.Name} has no room in the grids (strip the inventory first); "
                     + "nothing dropped.");
                 return;
             }
 
-            worn = SwapWorn(world, inventory, item, displaced, wearer, shut);
+            worn = SwapWorn(world, give, inventory, item, displaced, wearer, shut);
         }
 
         if (worn)
@@ -1131,23 +1197,23 @@ static class DebugCheats
         if (inventory.Add(item, shut)) return;
         if (give.Equip)
         {
-            world.Post($"{item.Quantity} x {item.Name} did not fit; not given (nothing dropped).");
+            world.Post(give, $"{item.Quantity} x {item.Name} did not fit; not given (nothing dropped).");
             return;
         }
 
         world.GroundItems.Drop(item, table.Next[owner].Position, 0);
-        world.Post($"{item.Quantity} x {item.Name} did not fit; dropped on the ground.");
+        world.Post(give, $"{item.Quantity} x {item.Name} did not fit; dropped on the ground.");
     }
 
     /// <summary>
     /// The given quality: an armour's quality and level, a weapon's grade (model and level), another graded item's level; a weapon or crossbow
     /// given an exact grade takes that instead. False (the reason posted) when the exact grade names a record that is not there.
     /// </summary>
-    static bool SetQuality(World world, PopulationData data, DebugWeaponGrade? exact, int quality, Items.ItemInstance item)
+    static bool SetQuality(World world, SimCommand command, PopulationData data, DebugWeaponGrade? exact, int quality, Items.ItemInstance item)
     {
         if (ApplyQuality(data, exact, quality, item, out string bad)) return true;
 
-        world.Post(bad);
+        world.Post(command, bad);
         return false;
     }
 
@@ -1172,11 +1238,12 @@ static class DebugCheats
     /// <summary>
     /// A backpack: worn in the attach slot when it is free (strip or `unequip backpack` first); never put into the grids or dropped.
     /// </summary>
-    static void WearBackpack(World world, CharacterAssembly? assembly, Items.Inventory inventory, Items.ItemInstance item, CharacterCold? wearer)
+    static void WearBackpack(World world, SimCommand command, CharacterAssembly? assembly, Items.Inventory inventory, Items.ItemInstance item,
+        CharacterCold? wearer)
     {
         if (inventory.Backpack is not null)
         {
-            world.Post($"{item.Name} not worn: a backpack is already worn (remove it first); nothing dropped.");
+            world.Post(command, $"{item.Name} not worn: a backpack is already worn (remove it first); nothing dropped.");
             return;
         }
 
@@ -1189,14 +1256,14 @@ static class DebugCheats
     /// Takes the worn item off its slot and wears the new one; the old one goes back when the new one does not fit, else to the grids (destroyed
     /// when it does not fit them; only the bag when the main grid is <paramref name="shut"/>). Returns whether the new one is worn.
     /// </summary>
-    static bool SwapWorn(World world, Items.Inventory inventory, Items.ItemInstance item, Items.ItemInstance displaced, CharacterCold? wearer,
-        bool shut)
+    static bool SwapWorn(World world, SimCommand command, Items.Inventory inventory, Items.ItemInstance item, Items.ItemInstance displaced,
+        CharacterCold? wearer, bool shut)
     {
         inventory.Items.Remove(displaced);
         bool worn = Items.InventoryCommands.TryEquip(inventory, item.WithQuantity(1), wearer);
         if (!worn) inventory.Items.Add(displaced);
         else if (!inventory.Add(displaced, shut))
-            world.Post($"{displaced.Name} came off and did not fit the inventory; destroyed (nothing dropped).");
+            world.Post(command, $"{displaced.Name} came off and did not fit the inventory; destroyed (nothing dropped).");
 
         return worn;
     }
@@ -1223,7 +1290,7 @@ static class DebugCheats
     static int ClearBounties(World world, DebugClearBounties clear)
     {
         int removed = 0;
-        foreach (var (slot, c) in BountyTargets(world, clear.Characters))
+        foreach (var (slot, c) in BountyTargets(world, clear.Characters, FactionOf(world, clear)))
         {
             if (c.Bounties is not { } ledger) continue;
             for (int k = ledger.Count - 1; k >= 0; k--)
@@ -1243,9 +1310,9 @@ static class DebugCheats
     }
 
     /// <summary>
-    /// The characters <paramref name="ids"/> names, else every player character.
+    /// The characters <paramref name="ids"/> names, else every character of <paramref name="faction"/> (the giving seat's).
     /// </summary>
-    static IEnumerable<(int Slot, CharacterCold Cold)> BountyTargets(World world, IReadOnlyList<CharacterId> ids)
+    static IEnumerable<(int Slot, CharacterCold Cold)> BountyTargets(World world, IReadOnlyList<CharacterId> ids, PlayerFaction faction)
     {
         var table = world.Characters;
         if (ids.Count > 0)
@@ -1256,7 +1323,7 @@ static class DebugCheats
         }
 
         for (int s = 0; s < table.HighWater; s++)
-            if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true } c) yield return (s, c);
+            if (table.Next[s].Alive && table.Cold(s) is { IsPlayer: true } c && world.Players.OfCharacter(c) == faction) yield return (s, c);
     }
 
     /// <summary>

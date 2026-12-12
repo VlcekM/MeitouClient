@@ -56,12 +56,12 @@ public static class SpawnBounties
         {
             if (listed < 0 || listed >= data.Factions.Count) return;
 
-            var fd = data.Factions[listed];
+            var fd = data.FactionRecord(listed);
             int faction = fd.LegalSystem is { } legal ? data.FactionIndex(legal) : -1;
             if (faction < 0) faction = fd.BooksBounties ? listed : -1;
             if (faction < 0) return;
 
-            var entry = (ledger ??= new BountyLedger()).Get(faction, data.Factions[faction].Name);
+            var entry = (ledger ??= new BountyLedger()).Get(faction, data.FactionRecord(faction).Name);
             entry.Amount += value;
             entry.RaisedTick = tick;
         }

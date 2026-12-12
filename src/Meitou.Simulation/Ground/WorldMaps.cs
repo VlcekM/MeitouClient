@@ -31,7 +31,20 @@ public sealed class WorldMaps
     /// <summary>
     /// The patches in force over every map.
     /// </summary>
-    public GroundMaps Patches { get; private set; } = GroundMaps.Empty;
+    public GroundMaps Patches
+    {
+        get;
+        private set
+        {
+            field = value;
+            Revision++;
+        }
+    } = GroundMaps.Empty;
+
+    /// <summary>
+    /// How often <see cref="Patches"/> was replaced (a patch set or removed, a save loaded): the snapshot's revision of the patches.
+    /// </summary>
+    public long Revision { get; private set; }
 
     /// <summary>
     /// The layer the patches are published to, or null while the world is not the one in play.

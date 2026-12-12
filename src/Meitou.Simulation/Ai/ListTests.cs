@@ -1,6 +1,7 @@
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Kidnap;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
 using Meitou.Simulation.Production;
 
 namespace Meitou.Simulation.Ai;
@@ -76,7 +77,7 @@ public static class ListTests
         if (TaskDataTable.Of(type) is not { } row || RowStates.FirstUnmet(world, slot, row, target) is not { } unmet) return false;
 
         var cold = world.Characters.Cold(slot)!;
-        bool restricted = !cold.SecondList.Contains(order) || !world.Player.Includes(cold);
+        bool restricted = !cold.SecondList.Contains(order) || world.Players.OfCharacter(cold) is null;
         var search = new ProviderSearch(world, slot, Repertoire.Of(world, cold), restricted, target);
         if (search.Provided(unmet, [type])) return false;
 

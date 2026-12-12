@@ -105,7 +105,7 @@ sealed class FightLog
     static string Relation(World world, int faction, int targetFaction)
     {
         if (faction == targetFaction || EventLog.Relations(world) is not { } relations) return "";
-        if (!relations.Contains(faction) || !relations.Contains(targetFaction)) return "";
+        if (!relations.Knows(faction) || !relations.Knows(targetFaction)) return "";
 
         float value = relations.Get(faction, targetFaction);
         string standing = "";

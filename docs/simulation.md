@@ -40,7 +40,9 @@ one update a frame covers frame time x speed ([game loop](game/game-loop.md#fram
 publish) into a set none of `Snapshot`, `PreviousSnapshot` and the one before them uses, so the shown pair stays untouched while ticks run ahead and publish twice. A
 paused publish and loading keep `PreviousSnapshot`'s set out of the ring with it. Contract: a published snapshot's characters stay as they are until
 two more snapshots are published; hold them across frames, not across ticks (the host's per-id index and the HUD's selection are rebuilt when the
-snapshot object changes). `WorldSnapshot` itself is new on each publish.
+snapshot object changes). `WorldSnapshot` itself is new on each publish. A set is filled again by the publish `World.SnapshotSets` (4) after its own, while
+`World.PublishSerial` still counts the one before, so a replication send reads its capture's characters beside later ticks only while the counter is at most
+`SnapshotSets - 2` past the capture's ([replication](replication.md#transport-and-fan-out), "Capture and encode").
 Its outposts, speech bubbles and projectiles are the last publish's list (never changed once published) while unchanged (**engine choice**), so the
 host's reference checks hold (the foliage towns are given again only when an outpost moves or changes hands).
 A frame's second-to-last tick publishes a motion snapshot (**engine choice**, `World.MotionOf`): its characters and projectiles are the tick's, every
@@ -58,6 +60,14 @@ research views (they also read characters) refresh on.
 Smith and craft views (**engine choice**): `SmithViewCache` keeps a bench's `CraftSmithView` while its machine, smith, name, effective level (by bits),
 penalty and queued options are unchanged, and the map while every bench's is. `CraftOptionsCache` keeps one option list per bench record (shared by
 its benches) until research replaces `UnlockedCrafts`, and the site map until the crafting machines (compared by reference, in order) change.
+
+Viewer (**engine choice**): the publish builds the snapshot for a viewer, a `PlayerState` over any seat (`PlayerRoster.ViewOf(seat)`; `World.Player` for the
+host's own publish), and every read of the player in it, in the systems' publish helpers too, reads that viewer. A character is filled public members first, then
+its faction's and its seat's; a world snapshot is the public views with the faction's and the seat's put on top (`WorldSnapshot.WithViewer`). What a server hands
+each seat is [replication](replication.md#snapshot-members) (`World.PublishedParts`); the single player's snapshot has the same values as before the split
+(**Verified** by digesting every member of the first player's snapshot every 50 ticks of a headless run from a mid-game save, before and after, with and without
+a founded clan: equal). The per-faction caches of the production views (research, craft options, craft stations, owned towns, the owned buildings) hold one entry
+per human faction. A server's world keeps the machines' view cache for views with no storage shown and builds each seat's shown storages beside it.
 
 Item grids (**engine choice**, `World.GridShown`): of the selection, the first by slot (the inventory window's default), the lead and the selected
 loot or container opener get a `CharacterSnapshot.ItemGrid`. The open loot's body, the trade's held customer and characters with pinned windows
@@ -97,7 +107,9 @@ Each tick, after the grid (serial, from the last tick's positions), every charac
 the character renderer's draw distance plus its reach margin of 2000 at each tick's start (`WorldSession.NearReach`), so every drawn character steps every
 tick: the NPC View Range of the install's `settings.cfg`, 3250 without one, then wherever its slider is moved; in a `--no-gpu` run, without a renderer, the reach it would have at that View Range. A
 gigantic race, drawn 7 times further, has its own radius, `World.GiganticNearRadius`, the draw distance times 7 plus the margin), a player character the player leads, or
-within `World.PlayerNearRadius` (1500) of one. A player squad the player does not lead (`Squad.Independent`) or a code mod put to sleep (`Squad.Dormant`)
+within `World.PlayerNearRadius` (1500) of one (the "within" tests are one lookup in a grid of the discs, `ProximityGrid`: cells as wide as the largest radius, a point checks its cell and the eight round it, so it answers exactly what a scan of every led character would, and a point with no disc near is turned away by one lookup). A player squad the player does not lead (`Squad.Independent`) or a code mod put to sleep (`Squad.Dormant`)
+
+within `World.PlayerNearRadius` (1500) of one. A player squad the player does not lead (`Squad.Independent`) or put to sleep (`Squad.Dormant`: a code mod's, or on a server a faction no seat plays, [server scaling](#server-scaling))
 counts as NPCs do; a sleeping one also gets no far step, so away from the camera and the led characters it stands still, and it asks for no zones round it. A far character steps once in `FarTickPeriod` ticks, on its slot's turn (`(Tick + slot) % period`), and its step covers the
 ticks since its last (`World.StepTicks`, at most the period), so one that crosses the boundary loses no time. `World.Steps(slot)` is honoured by the parallel
 per-character loops (AI think, movement think and move, combat body step, act and approach, first aid, body, animation), the ragdoll setup loop (a moving ragdoll steps
@@ -110,9 +122,279 @@ spread sweeps (AI think, aggro look, first aid, crime, captive, town duty, kidna
 cadence skipped the last publish's snapshot object again (`WorldPublish.Fresh`: a buffer fills only an object no other buffer of the ring shows, as the render
 thread may be reading it; a paused or loading publish fills everyone). Contract: `NearRadius` must cover the renderer's reach, else a drawn character moves at
 7.5 Hz. Known edge: a near fighter against a far one has an
-opponent that reacts up to the period late. **Observed** (headless flight probe, ~1,150 loaded, 470-590 skipped a tick): the publish 0.8-1.0 -> 0.6-0.7 ms a
+opponent that reacts up to the period late (not on a server: [Server scaling](#server-scaling) keeps both near). **Observed** (headless flight probe, ~1,150 loaded, 470-590 skipped a tick): the publish 0.8-1.0 -> 0.6-0.7 ms a
 tick; the spread sweeps unchanged (their cost is per tick: town duty's scan of every slot, first aid's treated list); the ragdoll system is 0.6-2.9 ms of the
 slow world's 1.5-4.9 (its physics step 0.4-0.5 ms with one moving ragdoll, its setup 50-70 us a moving whole body). Numbers: [bench](bench.md) "character flights".
+
+### Server scaling
+
+**Engine** (not in the original): `WorldSettings.Server` (`ServerScaling`, set by `--server`) is how a dedicated server's world scales to many players.
+It is null in a single player's game, whose state hash and saves it leaves unchanged.
+`SendTicks` (default 2: every second tick, 15 Hz at the 30 Hz tick) is how often the replication hub sends its clients the world ([replication](replication.md#transport-and-fan-out)); nothing else reads it.
+
+**Path requests** (`PathService`, `PathQueue`; `ServerScaling.PathThreads`, `PathRequestsPerSeatPerTick`): a single player's service is one first-in-first-out queue
+per lane on 2-4 threads. A server's service queues each request under its owner (`MovementSystem.PathOwner`: the seat whose human faction the character
+belongs to, `World.Players.SeatFor`; every NPC shares one owner) and a thread takes, in this order: the next owner's short request (straight distance
+up to 1000, so a fighter's way to its target or a follower's to its slot), else (unless it is one of the short-only threads) the next owner's long one.
+The owners' turns go round in the order they first asked, one request a turn, so a seat that orders 30 characters across the continent has one long
+search running per turn, not 30 in a row; within an owner and lane the order is first-in-first-out. A seat has at most `PathRequestsPerSeatPerTick`
+(default 16) requests taken up per tick: the others wait in the seat's own queue, short ones released first, in order, at the start of the next tick
+(`PathService.BeginTick`, called by `MovementSystem.Schedule`); one a character has replaced meanwhile is dropped when its turn comes without using the
+limit, none is dropped otherwise. `PathThreads` (default half the cores, 4 to 12, never above the cores) threads take any request, and a quarter of that,
+at least one, take only short ones (`PathService.NearOnlyThreads`). The threads start at the world's first tick (`BeginTick`), when the world's settings
+are known. Determinism is the rule above, unchanged: the queue, the limit and the owners' turns only decide when a search runs, never how its answer
+enters, and a synchronous server world answers inside `Submit` with no queue, so its state hash is the same as before. **Observed** (headless probe, 12
+cores, async paths with a search made to take 5 ms + 0.03 ms a unit, ticks paced at 30 Hz, 60 clan seats of one character each and one seat given 30,
+whose 30 characters are ordered 8,000-9,000 units away at once while 4 seats order 2,500 away and 26 seats 300 away every 10 ticks for 150 ticks;
+latency is from the order to the end of the search, two runs each, old FIFO then 6+1 threads and K 16, then the old 3+1 threads with the new queue):
+a short order's median was 183 / 163 ms, p95 359 / 249 ms, max 422 / 316 ms; 133 / 132, 251 / 249, 294 / 295; 153 / 156, 282 / 259, 324 / 337. A
+2,500-unit order of another seat: FIFO answered 47 and 22 of 60, the rest replaced by the next order before a thread reached them (median 289 / 262 ms); the
+new queue answered all 60 (median 128 / 207 ms, p95 366 / 369 ms), with 3+1 threads 59 (median 345 / 327 ms). The 30 far orders took median 1.7 / 1.8 s, max
+3.0 / 3.1 s on FIFO, 0.98 s and 1.9 s on 6+1 threads, 2.7 / 3.3 s and 6.1 / 5.1 s on 3+1 threads (the other seats' searches are now done in between). With the 30
+characters ordered 800 away (the short lane itself flooded): short median 151 / 149 ms, p95 197 / 194 ms on FIFO, 112 / 110 and 153 / 154 on the new queue.
+The short orders were not starved on FIFO either (the short lane and its own thread already existed), so the gain there is small: the queue's effect is on the
+long and medium requests of the other seats.
+
+**Far cadence tiers** (`ServerScaling.MidRadius`, `MidTicks`, `FarTicks`; **Engine**, not in the original): with `Settings.Server` set the cadence runs without a
+`World.ViewPosition` and has three tiers instead of near and far (`WorldSettings.FarTickPeriod` is not read). **Near**, every tick: a led character of any human
+faction, anyone within `World.PlayerNearRadius` of one, anyone within `World.NearRadius` (`GiganticNearRadius` for a gigantic race) of a view, and anyone in a
+fight or fought (`CharacterCold.InCombat`, or a target in the combat system's state from the last tick, so a fighter and its opponent both step at full rate; a manned turret's gunner and its target count too).
+A view is `World.ViewPosition` and each seat's `PlayerSeat.ViewPosition` (set by the network layer, any thread; an input like `ViewPosition`: not hashed, not saved;
+read once a tick into `SeatEyes`, which the in-view flag reads too: [game loop](game/game-loop.md#update-time-off-screen)).
+**Middle**, once in `MidTicks` ticks (default 3, 10 Hz at the 30 Hz tick): within `MidRadius` (4000) of a led character, or inside the radius (`TownData.Radius`) of
+a loaded town (`SiteStatus.Loaded`). **Far**, once in `FarTicks` ticks (default 8, 3.75 Hz): everyone else. Tiers use the same machinery as the single player's
+cadence (`World.StepTicks`, `World.Turn`, the slot's turn `(Tick + slot) % period`), so every system that honours the far cadence honours the tiers; a step
+covers the ticks since the last, at most the far period plus the middle one less a tick (a far character promoted to middle just before its far turn waits for its next middle turn), so a character promoted from far to middle or near loses no time. A sleeping squad's member gets no turn as before.
+Periods of 1 or less in both turn the tiers off; the settings are at most 255 ticks. The zones are gathered once a tick (serial) from the last tick's state in
+`CadenceZones`. **Observed** (probe bench, 20 clan seats each in its own town, 6 threads, 600 ticks after 32, ~175 characters, shared machine): on average 77 near, 28 middle, 75 far.
+Ms a tick, tiers on against `MidTicks = FarTicks = 1`, back to back (every run): off 13.8, 13.1, 24.2, 23.0, 14.1, 14.7, 14.5 against on 12.7, 14.8, 22.7, 13.0, 12.6,
+12.7, 31.9, 16.2, 27.0, 13.1: within the noise, no gain measured at this size. A view on the fixture start (300 ticks, ~210 characters) turned 74 near, 22 middle, 72 far
+into 116, 14, 38: a seat's view is honoured. The default far period of 8 is twice the longest step the single player's cadence makes (4); the bench ran it without a fault.
+
+**Cores, status towns, ragdoll limbs** (engine choice). *Threads*: `ServerScaling.Threads` (default none) is the simulation thread count; without it a
+server takes all cores but `ReservedCores` (2), at most `MaxAutoThreads` (16), at least 1 (`ThreadsFor`); a single player's game keeps half the cores, 1 to 8. The user
+config's `simThreads` still wins. The worker pool, the partitions (`Threads x PartitionsPerThread` buffers, at least `MinPartitionSize` slots each) and the
+ragdoll dispatcher take any count, and the result never depends on it. **Observed** (shared 12-core machine at load 11-21, 100 players, 3,000 added bare
+characters, 200 ticks, Debug): 6 threads 27.8 and 57.2 ms a tick, 10 threads 46.2 and 59.8 ms, too noisy to rank them; the 16 cap is a ceiling, not a measurement.
+*Status towns*: the largest cost of a loaded server's slow world was `ArrestSystem.UpdateStatusTowns` (every 15 ticks, every character): `StatusTownAt` asks of
+each town whether a human plays its faction, and `PlayerRoster.Of` scanned all factions, so a clan per player made it players x towns x characters. Two exact
+speed-ups, for every world: `Of` reads a dictionary by faction index once a roster passes 8 factions (`PlayerRoster.Reindex`, remade when a faction is added or
+moves; the first of two equal indexes wins, as the scan did), and the nearest town of the player's side looks only at the towns a human faction owns
+(`PopulationData.PlacedSitesOwnedBy`, remade when a town's faction or the roster changes; the same towns in the same order, ties to the lowest index).
+**Verified**: the probe's state hash every 100 ticks is the same before and after at 20 players (600 ticks) and at 100 players with 3,000 added characters (300
+ticks), and the single-player and clan probes' hashes, part hashes and re-saved files are unchanged. **Observed** (fixture save, 20 players on 6 threads, 600
+ticks, Debug, two runs each, before / after): average 17.9 and 17.0 -> 9.9 and 10.0 ms a tick, worst 88.6 and 63.9 -> 32.6 and 32.9; the slow world 3.9 and
+3.7 -> 2.0 and 2.0 ms, Arrest's 1.2 and 1.0 -> 0.17, the schedule phase 4.5 and 4.1 -> 0.75 (`Of` is asked all through the AI). With 100 players and about 300
+characters: the schedule 29.8 -> 5.8 ms, `UpdateStatusTowns` 3.9 -> 0.8. With 20,000 added bare characters (Release, one run each): the slow world 40.0 -> 19.6
+ms, Arrest's 24.5 -> 6.6.
+*Slot sweeps*: the per-slot sweeps of the slow world stay full scans of `0..HighWater`. Each tests state on the character's cold record that many places write (a
+task, a request flag, a fleeing or picking-lock flag), so an active set would have to see every writer, and one it misses changes a result. **Observed** (Release,
+20,000 added bare characters, ms a tick): town duty 3.6-4.2 (its look 3.3: a mind test, then 11 pick-table removals per slot, or the finders and a `TownAt` over all
+towns for a character with a mind), Lock 1.1-1.5, Carry 1.1-1.3, Population 1.0-1.1, Production 0.9-1.0, first aid 0.6-0.8, Flee 0.7, Aggro 0.6-0.7, Body 0.6-0.7,
+Combat 0.4-0.6, Captive 0.4-0.5.
+*Ragdoll limbs*: a server has no camera, so `RagdollSystem.LimbReach` (300, 330 once dangling) is measured from the nearest living character of a human faction
+(`LimbAnchors`, a grid of those positions made once a tick, on the first limb that asks; `PlayerRoster.IsHumanSide`) instead of `World.ViewPosition`, which a
+server ignores here. A crippled limb of a character not near one follows the animation and has no Bepu body, as in play far from the camera; with no human
+character in the world none dangles. The server keeps every whole-body and carried ragdoll (the root's position, water and carriers are unchanged) and the limb
+bodies near a player; only far limbs, a pose only a client draws, are dropped. With the root proxy (`ServerScaling.RootProxy`, on by default; [Ragdolls](#ragdolls)) the server keeps no limb or carried body at all: each whole-body ragdoll is a single point, and limbs and a carried body's swing are what a replica runs, so this cull is only for `--ragdoll-proxy off`. **Observed** (ragdoll probe on open ground with the install's rigs: 47 non-player characters with a crippled arm, 44 within 300 of the player squad, 120 ticks,
+Debug; the ragdoll system's look, setup, step and poses a tick): without the cull 47 limb ragdolls moving, 3.3 ms (4.5 with the squad moved 650 away); on a server
+with the squad beside them 44 moving, 3.1 ms; with the squad moved 650 away 0 moving, 0.6 ms.
+
+**Anchors, caps and sleepers** (**Engine**; `ZoneAnchors`, `SeatCameras`, `OfflineSleepers`; settings on `ServerScaling`). *Anchors:* the population already asks for the box
+(`ZoneActivation.Box`) round every character of every human faction (`CharacterCold.IsPlayer`), clans included and whether or not seat 0 has characters, so
+towns, wild sites, roamers and the navmesh load round each of them with no camera; a server's look asks once for each distinct area (`ZoneAnchors`), a
+platoon of a sleeping faction asks for none, and a squad that sleeps (`Squad.Dormant`) asks for none. A `FocusCommand` carries its seat, and a server keeps each seat's last focus
+(`SeatCameras`; `PopulationSystem.Focus` and the seat-0-only readers are seat 0's alone). A seat's camera counts only within `CameraLeash` (default 2250, the original's own
+pull-in reach, `FUN_1406ae990`) of a character of that seat's own faction: it then asks for the 3 x 3 block round its centre zone (a centre per seat, recentred as the
+original's, `ZoneActivation.Recentres`) and the sector under it is neither refilled nor given a nest top-up within 35 units of it (`InView`, `FocusBlocksNest`: every counting
+camera, where a single player's world has one); beyond the leash it loads and spawns nothing. Still seat 0's alone: build-mode level recalculation, campaign announcements, discovery's
+focus viewer and research costs (`ProductionSystem`). The dialogue's camera range is the conversation's seat's own camera (`PopulationSystem.FocusOf`). `--server` switches the loading pause off (one camera's load must not hold the world).
+*Host:* `NavStreamer` loads the navmesh for `PopulationSystem.ActiveZones` and the building collision follows the requested zones (`HoldZones`), so the zones of every anchor load with no
+second set; a load of a save with `--server` also waits for the navmesh round every human faction's characters (the player's and the clans'), not the first one's.
+*Caps:* a human faction holds at most `SoloCharacterCap` (12) characters, or `ClanCharacterCap` (40) when several seats play it (`SquadManagement.HeadCap`), in place of CONSTANTS
+`max faction size`, at: the recruit dialogue (`DialogueSystem.Recruit`, `IsRecruitable`, `ExtraSquadAtTheCap`), buying animals (`CharacterTrading.BuyAnimals`) and a code mod's
+`SpawnIntoPlayerSquad` / `JoinPlayerSquad` (`PlayerSquadFull`, now the squad's own faction's count, and the join goes to the squad's own faction). Not capped: the debug menu's recruit,
+a mod's spawn with `IgnoreCaps`, the start squads of `StartClan` and the characters `FoundClanCommand` moves between factions. *Sleepers:* a human faction no seat plays (a loaded
+clan nobody has taken up again), or whose every seat is `PlayerSeat.Away` (the replication hub sets it when the seat's client disconnects, [replication](replication.md#transport-and-fan-out); no path removes a seat), is put to sleep after `OfflineSleepSeconds` (300 game seconds; 0 turns it off): each squad
+of it becomes `Dormant` with `DormantOwner` `meitou:server-sleep`, so its zones are not asked for and, once nobody else's box covers them, its characters are not stepped; a `SeatJoinCommand` that seats the faction wakes it at once,
+and a squad a mod put to sleep stays that mod's. A load wakes them (`DropUnownedDormant`: no mod runs under that name) and the time starts again.
+**Observed** (headless probe on a mid-game save, 20 clan seats each moved to a different town, 6 threads, 600 ticks, `FarTickPeriod` 4; the machine was loaded, so ms per tick
+only compare within a pair): 23 towns and 59 zones loaded and about 2,300 characters alive with no camera but seat 0's, the same before and after the merged boxes (the
+character count is the same: the population already followed every human faction; only a bench that stamps the seat on its teleports, as `DebugTeleport` of another seat's characters
+needs, shows it); 10 of 20 seats' cameras inside the leash and 10 beyond it: 124 zones, 28 towns and about 2,900 characters, against
+59, 23 and 2,372 before (the last focus sent won); a seatless clan with 5 s of sleep: its squad `Dormant` and its zone and town released (62 to 59 zones, 24 to 23 towns) once no awake
+human stood in them. Headless `--server --load` of the same save with `seat-join --clan`: the clan, about 80 km from the host, had its zones' navmesh loaded (307 faces round it)
+and the town's NPCs around it in `world`. ms per tick, 20 seats, 6 threads, before / after: 318 and 175 / 197 and 213 (no cameras), 306 and 273 / 181 and 203 (cameras: 22 % more
+characters).
+
+**Save capture** (**Engine**; no setting: a server saves through the single player's path, `GameSaves.QuickSaveNow`). **Observed** (probe bench, Release, 20 clan seats, 6 threads,
+shared 12-core machine at load 7-20, so only back-to-back runs compare; `CaptureState` with its base made ahead, ms; the first round of each run, JIT and caches cold, left out):
+~2,200 characters 360-580 ms and 167 MiB allocated, of which NPC platoons 220-365, buildings (zones, locks, interiors, machines, ground items) 58-133, player and clan squads 7-25,
+wild squads 16-55, towns and factions 5-10, memories 4-15, the clans' sidecar 4-8 and the rest under 2; then `UpdateDerived` 10-40 and the write 150-300 on the worker. With 10,000
+characters added to the seats' squads of 8 (about 12,200 in all): 3,600-4,700 ms and 1.78 GiB, 2,900-3,800 of it the player and clan squads. That part was quadratic:
+`FreshName` tested each candidate platoon name, counting up from the faction's counter, against every platoon of the save, so a new platoon of a faction whose counter lagged cost
+its candidates times the platoons of the save. It asks `SaveBuilder.IsPlatoonNameTaken` now, a count of every platoon name that `AddPlatoon` and `RemovePlatoon` keep in step (made
+again when the platoon list is not the length it was made at), so a name costs a lookup (the names chosen are the same).
+`SaveBuilder.NextNumber` (a scan of the file's records, called for every record added to `quick.save`) parses each record's id once (`FcsRecord.NumberMemo`), `BuildingSave` and the wild
+writer call it instead of their own copies, and the state records of a character and the platoon record are sized when made, so filling them does not resize their key tables
+(allocation down 20 %). After: ~2,200 characters 326-490 ms and 134 MiB; about 12,200 characters 860-2,000 ms and 403 MiB (two runs of five rounds; the second ran with the machine
+about twice as slow, as its base copy shows). **Verified**: the single player and clan probes' state hashes, part hashes and re-saved files are unchanged.
+
+A server's capture is split (`SaveCapture.BeginState`, `PendingCapture.Finish`; stages are counted from the end of the write order, because record numbers and
+handle serials follow it, so only a tail can move). Stage 1, the tail, is converted: the squads' memories, carry links, slaves' owners, order and job targets,
+items' owners, the variables and the clans' sidecar are built by `Finish` on the write worker, from values `BeginState` froze (the clan model, the variables' map,
+the clan-owned slave rows, the slave-list flags, copies of the squads' memories). **Observed** (same bench, steady rounds 5-7 of one run; the tick thread's pause
+before / after, ms): about 2,200 characters 236-242 / 231-236 (the tail is 5.5-6 ms, the freeze 0.5-1.5), about 12,200 characters 743-775 / 718-745 (tail 25-30, freeze
+1-2.5). Where the pause goes (same rounds): about 2,200 characters buildings 44, NPC platoons 155, player and clan squads 6, wild 2, wars 0.5 (up to 20 and 40 at
+load); about 12,200 characters buildings 50-70, NPC platoons 165-170, player and clan squads 470-505, wild 4-14, wars 9-20. Stage 2 (wars, wild) and the stages before it
+are not converted: the wild squads, NPC platoons and player squads write characters from live `CharacterCold` state (stats, medical state, inventory, bounties, jobs,
+orders, held and carry state), the world's sight map and fixtures, and none of those types has a copy; a copy is 16-18 ms for the shallow `CharacterCold` alone
+at 12,200 characters. **Verified** (probe `EQ`, a check of the probe, not a repo test): the files written (SHA of each, 650 files at 2,200 characters, 1,900 at
+12,200, 109 for the single-player fixture) are identical between a synchronous capture at tick T and a capture frozen at T whose `Finish` ran after 40 more ticks
+and after the probe changed the relations, money, variables, slave marks, names, memories and founded a clan (strict), and with `Finish` running on a worker while
+the world ticked (live); the control, a synchronous capture after the same changes, differs (21 clans against 20, other money).
+
+The stages that stay on the tick thread (everything but the tail) were made cheaper by allocating less and doing each per-character step once; no byte changes. The pause is
+memory-bound, not a single hot spot: a capture of about 12,200 characters allocated 403 MiB (16 KiB per character in `SaveBuilder.AddCharacter` alone), all of it live
+until the write, and the game's runtime settings (Server GC, no tiered JIT: `Meitou.Game.csproj`) run no GC in that, while the probe's defaults (workstation GC, tiered JIT) ran 24 gen0
+and 22 gen1 GCs, 250-460 ms of pause per capture, which is what the 718-745 ms above included. `FcsRecord` makes each of its tables (`Ints`, `Floats`, ...) when first asked for (an
+empty record 760 B, now 150 B; most records use three or four of nine); `Hand` makes the five key names of a prefix once; `MedicalState.WriteSave` the key names of each part; the
+next slot of a platoon reads one int, not the whole handle of every character before it; the warrior spirit of a character record is looked up once per capture; a squad of
+another faction is passed over without building a list of its members (every clan's pass walks every squad); the appearance copy sizes its tables first; the ragdoll, dialogue and
+population systems come from `World.SystemOf`. **Observed** (probe bench, Release, 20 clan seats, 6 threads, `Server GC` and no tiered JIT as the game runs, steady rounds 3-8 of a
+run, median, two runs back to back on a machine at load 9-10; ms of the tick thread's pause, before / after): about 2,200
+characters 137 / 109 (buildings 45 / 41, NPC platoons 71 / 49, player and clan squads 6.5 / 6, wild 1.9 / 1.4, allocated 133 / 90 MiB); about 12,200 characters 466 / 306 and 641 / 333
+(buildings 46 / 43, NPC platoons 120 / 58, player and clan squads 267 / 174 and 368 / 184, allocated 403 / 255 MiB). With the probe's workstation GC and tiered JIT the same worlds:
+about 2,200 characters 266 / 264 and 285 / 246, about 12,200 characters 585 / 442 and 1,044 / 454 (GC pause 246 / 192 and 464 / 212 ms). A server with a larger live heap than the
+probe's may run a gen0 GC inside a capture; its cost follows the allocated bytes. **Verified** (probe, not a repo test): the single-player and clan probes' state hashes, part hashes
+and re-saved files are unchanged (empty diffs), and one-thread worlds of 4,178 and 12,178 characters (the bench world with `CROWD` 2,000 and 10,000, whose 6-thread state is not
+repeatable across processes) captured by the build before and the build after write 899 and 1,899 files with the same SHA each.
+
+
+**Navmesh on a server** (`NavStreamer`, `NavPrebaker`, `NavPrebakeZones`, `ZoneKeptSolver`, `NavTileReuse`; `ServerScaling.NavPrebake`, `NavPrebakeTownRadius`,
+`NavTileReuseZones`; `--nav-prebake`, `--nav-prebake-radius`; **Engine**, not in the original): a single player's game keeps a left zone's mesh `NavCacheSeconds`
+(120), at most `NavCacheZones` (60) zones, and drops the rest in one republish of the whole mesh. With `Settings.Server` set a zone loaded is never dropped
+(`NavStreamer.DropStaleZones`), whatever zones are wanted: the streamer still loads those the population has active and the long routes lead into, and
+nothing here reads the camera. **Pre-bake**: from the first frame `NavPrebaker` asks the builder for the zones of `NavPrebake` three at a time, each from the
+cache file or built: `None`; `Towns` (default), the zones of each town (`WorldLevelData.TownZones` and the town's own zone) and, with `NavPrebakeTownRadius`
+(default 0), the land zones that many rings round them; `All`, those first, then every zone with land. The builder takes a zone a player's characters need
+before them (`NavBuildQueue`), so a pre-bake delays one by at most the three in flight; nothing is waited for at boot. A zone is land when any heightmap
+sample of it is at or above the water surface (`NavPrebakeZones.LandZones`; engine choice). **Observed** (2026-12-10, Ryzen 5600X, install's data): 2,982 land
+zones (the install has navtiles for 3,995, `seeds.def` seeds for 563), 388 town zones, 1,926 with radius 1, 2,772 with radius 2. **Observed** (headless
+`--server --new-game`, Release, `--nav-prebake towns`, 388 zones): from an empty cache 598 s (383 built, 1.5 s a zone) and 6.5 GB resident; again from the cache 21 s
+(54 ms a zone) and 4.6 GB resident, against 1.9 GB with `--nav-prebake none`: 7.1 MB a zone (7.8 MB heap a zone in a probe loading 60 and 210 cached zones;
+a mesh alone 6.0 MB for 3,700 polygons, a cache file 5.5-6.3 MB; a cold build leaves ~1.9 GB more in the gatherer's caches and unreclaimed garbage). So 1,926 zones
+are ~14-15 GB and all land ~21-23 GB; `Towns` with radius 0 is the default and `All` needs a machine with that memory. What a pre-bake covers is never built
+on the hot path. **Gate codes** (`NavStreamer.UpdateGateRegions`) flood every loaded mesh, **Observed** 100 ms
+with 60 zones loaded and 450 ms with 210 on a pool thread; on a server a labelling starts at most every 10 s (`ServerRelabelSeconds`), not after every batch of zones
+gone live or change. **Republish** (`NavMeshService`): a publish holds `_publishLock`, which `KeepAt` (path threads) waits for. It works out the kept sets of the cluster of zones the
+change reaches (`ZoneKeptSolver`, see "Navmesh"; before the branch point of this work, of every loaded zone), republishes only the zones whose kept set changed,
+`KeepAt` tries its point on a fork of the solver, and `NavWorld.With` keeps link tables per zone slot and makes only the zone's and its neighbours' (before: every
+link copied). The published world is the same one: **Observed** (210 cached zones, then 30 calls of `KeepAt` and unloading every other zone, base and new code):
+identical zone slots, polygon counts, kept counts and link lists; `KeepAt`'s accepting path did not run. **Observed** (same machine, Release, cached zones, back to
+back twice): a cached rebuild with 210 zones loaded 260-300 ms before, 25-140 ms after; loading 210 zones 30.5-33.4 s before, 13.0-14.4 s after. The cluster is
+large on the game's own meshes: replacing or removing a zone re-solved 103-112 of 220 loaded zones on average (40 operations of each kind), 256 ms an operation against
+971 ms for a full resolve (Debug probe, loaded machine), so the cost still grows with the zones loaded, at about a quarter of the rate.
+**Incremental rebuild** (`NavTileReuse`, `NavTileKey`,
+`NavTileStates`, `NavSystem.TileReuseZones`, default `NavTileReuseZones` 64): a zone that was rebuilt keeps its tiles' meshes and height samples (~12 MB for a zone of
+7,600 polygons); its next build hashes each tile's inputs (triangles with areas, the carvers, painters, solids and mesh solids touching it, the zone's ground and the build
+settings), builds only the tiles whose key changed and runs the stitch, heights, doors and pruning as any build does. **Observed**: the mesh is byte-identical to a
+build from scratch in 5 steps (a building added twice, removed twice, nothing changed) in a zone with 21 interiors, 60-64 of 64 tiles taken, 0.31-0.63 s against
+1.05-1.5 s on an idle machine (tiles 0.74-0.98 s of the scratch build; the stitch ~70 ms and the interiors ~200 ms are built every time); through `NavSystem` 0.17-0.44 s
+against 0.58-0.90 s in a zone without interiors. The zone's first change builds every tile (the state is kept after a rebuild, not by a first build or a cache load);
+the gather and the interiors are always built whole.
+
+**Server profile** (`World.Profile`, probe bench; **Engine** and **Observed**). A bench must give the world the game's in-memory ground (`GroundHeights`, a window
+and the whole-world grid): a probe that reads the heightmap file for every `HeightAt` (one lock, one seek per sample) costs 3 times the tick, 51 ms against 16 ms
+median at 20 seats and ~2,300 characters, and holds the parallel phases back on the lock. **Observed** (12 cores shared with other work, 20 clan seats in 20 towns,
+6 threads, Release, ~2,300 characters, ticks 300-900, in-memory ground, load noise of up to 2x between runs; ms a tick, phases):
+inputs 0.2, grid 0.2, sight 0.5, schedule 2.2, think 1.5, move 0.4, act 2.0, commit 0.2, slow world 9.4 (serial), publish 3.7; median 16-19, p99 38-49, worst 55-90 after
+the first 300 ticks. The parallel phases keep 4-5 of the 6 threads busy (think cpu 6.5 ms and act cpu 8.5 ms a tick against 1.5 and 2.0 wall); the serial slow world
+and the publish are two thirds of the tick, so they bound the scale-out. Per system, slow world: Ai 2.4 (of it ~0.5 a tick on average is the package cadence), TownDuty
+2.0, Arrest 1.3, FirstAid 1.0, Production 0.9, Lock 0.8, Captive 0.6. **Worst ticks:** every 30th tick (`AiSystem.PackageEveryTicks`, `SlowWorld`) is 25-35 ms
+over the others: `TownPlaceIndex.Refresh` (rebuilds every looked-at town's places) 9-18 ms, `TownPlaceClaims.Reserve` 6-8 ms, `UpdateSquad` of every squad 10-14 ms;
+a collection lands in about one tick in 14 (~1.8 MB allocated a tick, ~270 gen0 and ~120 gen1 collections in 900 ticks on workstation GC, 1.3-2.5 s pause
+process-wide; server GC, which the game runs, collected 7 times less often in one back-to-back run); the first ~130 ticks after seats teleport (the zones load, squads attach, JIT) peak at 200-500 ms,
+and the first tick of 10,000 added characters is 3.7 s (their first looks all at once). **Fixed** (all exactly behaviour-equivalent; the probe's single-player and clan
+digests are unchanged): `TownPlaceIndex` works out a building's ownership only for the few with a shop counter (`FixtureRegistry.PlayerOwns`; the whole town's, a pass
+per human faction, took half the refresh); `PopulationSystem.MeetFactions` finds the characters round a player character through the grid (it scanned every slot twice
+per character on its turn) and meets in slot order as before; `TownDutySystem` asks `HumanOwnsPropertyIn` in one pass over the properties, not one per human faction;
+`AggroSystem.Insert` replaces an entry of a full block with one shift between the two places, not a removal and an insertion. **Observed** (the same machine, back to
+back): 250 clan seats of ~32 characters in 27 towns (10,979 characters, 8,277 human, cap 40 a clan respected): slow world 115 -> 51 ms, TownDuty alone 71 -> 8,
+Population 18 -> 11; 20 seats with `CROWD=10000` (12,178 characters, 10,047 human, 500 a clan, over the cap, all within 11 units): tick median 351 -> 217 ms, slow world 69 -> 40,
+act phase 246 -> 128; at 20 seats and 2,300 characters the median is within the noise (19.3 -> 19.0), p99 49 -> 38. **Remains**, with the factor each needs
+for 15,000 characters in 25 ms on 16-32 cores: (1) the serial slow world, which grows with the characters (TownDuty, Arrest, FirstAid, Production, Lock, Captive each 1-2 ms at 2,300, 7-13 ms at 15,000): 4x, by partitioning their looks
+(each reads and writes by member) or keeping their candidate sets incrementally; (2) the publish (3.7 ms, 8 at 11,000 characters): serial `SnapshotOf` and the list
+gather, 3x by filling them per chunk; (3) the allocation (1.8 MB a tick): pooled sense lists and effect buffers, then the collections stop being a tail.
+
+**Looks and the package cadence** (`ServerScaling.ClanKinLooks`, `SharedPerLook`, `PackageSpread`; **Engine**). *Every world, behaviour unchanged* (refactors): the look's census hands a looker its list
+(the whole player list in a single player's world), `TownPlaceIndex.Refresh` is made of steps the sliced refresh shares, and `PackageCadence` decides which of the cadence's work a
+tick does (all of it on the beat). *Server only* (a server's world): (a) **kin**: a human
+player's look (`AggroSystem.VisitKin`) senses its squad mates and, as the single player's does for its one side, every other character of the player; on a server
+that was every human character in the world (8,277 at 250 seats), each one sensed as kin ahead of strangers, so a town of 9 clans turned the look's block of 40 over
+~160 times a look. A server's look takes its own clan's characters (`LookCensus.PlayerSlotsOf`, a census by faction, slot order), skipping those past the farthest
+any sense of it reaches (the larger of the looker's sight range, the shared sightings' twice that and `PlayerHearRange` 1000: nothing beyond is sensed, so that cut loses
+nothing) and its squad mates, whom the squad pass visited; other clans' characters are sensed as strangers (the gather's caps). (b) **Shared sightings**: a player squad's
+seen set (`SharedSightings`) held ~136 characters in a crowded town, each sensed, tagged and fitted into the full block at every look of every member; a server's look
+takes in at most `SharedPerLook` (20) of those it holds no entry for, in slot order from a start that moves with the tick and the looker (a full block refuses a
+stranger that is no enemy, so a fixed start would sense the same ones at every look). (c) **Package cadence** (`PackageCadence`): the AI's package pass every 30 ticks did the
+claims' reservation (`TownPlaceClaims.Reserve`), the rebuild of every looked-at town's places (`TownPlaceIndex.Refresh`) and `UpdateSquad` of every squad on one tick. With
+`PackageSpread` (default on) the reservation stays on the beat, the places are found again a slice of the towns a tick (`TownPlaceIndex.RefreshSlice`: on slice 0 what no
+town owns, the outposts, shop counters and homes; on slice k the towns whose site number is k modulo 30 that a squad looks at, dropping the unlooked) and a squad is updated
+on the tick of its own offset from the beat (its id modulo 30), still once a period; a squad that appears is updated at once as before, and its town's places are found
+alone (`TownPlaceIndex.AddTown`), not all towns'. A town's places are then as old as its slice and the claims' sets as old as the beat (at most a period, as before),
+and the reservation of a seat a player's order took after the beat is not seen until the next. The squads now claim one at a time over the period, so the turrets the others
+hold are reserved on the beat as seats and posts are (`TownPlaceClaims.ReserveTurrets`), a squad gives its own up before it claims again, and the turret goes by offset, not
+squad order, to the squad that claims first. Beds are the squad's own, work is counted as held and the gate and town posts are reserved on the beat. **Observed** (probe bench, 6 threads, Release, in-memory ground, the machine
+shared at load 6-12, back to back, before / after, two runs each, 400 ticks, 100 warm-up; ms a tick). 250 clan seats, `CROWD=8000` (11,156 characters, 8,277 human,
+~32 a clan): act phase 116.0 and 86.5 -> 17.0 and 12.9, commit 7.0 and 5.8 -> 2.9 and 2.5, tick median 211 and 164 -> 93 and 82, p99 442 and 205 -> 230 and 218
+(the slow world, 45 and 39 -> 50 and 46, is the other systems' and the p99 follows it: an earlier pair of runs of the same pass gave act 113 and 150 -> 12 and 15 and p99 420 and 624
+-> 143 and 169); the cadence's cost on a tick (claims + places + squads) peaked at 36 and 31 -> 19 and 18 (about halved), with 10 -> 5 ticks
+over 5 ms and about the same total (0.8 and 0.7 -> 1.2 and 1.1 a tick). Of the remaining peak, a few beats take 14-24 ms of wall time in `claims` (also before; on ticks with and
+without a collection), where the same pass is ~2 ms of thread CPU time on the beats without one (probe with `Part` measured in `CLOCK_THREAD_CPUTIME_ID`).
+20 seats, `CROWD=10000` (12,355 characters, 500 a clan, over the cap): act 202 and 139 -> 56 and 35, tick median 281 and 217 -> 202 and 104.
+20 seats, 2,300 characters (ticks 300-900): median 20.3 and 18.0 -> 17.2 and 19.5 (noise), p99 50 and 34 -> 37 and 30, cadence peak 52 and 24 -> 17 and 18,
+ticks over 5 ms 20 -> 2-3. Counted per look at 250 seats before the shared cap (130 us a look on the loaded machine): 35 entries sensed again, 204 `SenseOne` and 159 insertions, 157 of them
+into a full block, 136 of them shared sightings, 337 candidates handed by the gather's grid query. Warm, `Reserve` is 0.7 ms and a full `Refresh` 3.3 ms at 250 seats (679 AI squads), the 30 slices 3.9 ms
+together (slice 0 0.6): spreading costs nothing in total. The probe's state hash of the single player's 300 ticks and the clan run's digests are unchanged.
+
+**Serial slow world** (`FactionsMet`, `SlotFinder`, `TownSiteIndex`, `FixtureRegistry.Cages`; every change **exactly** behaviour-equivalent and always on: no `ServerScaling`
+setting, the probe's single-player and clan digests, the bench's state hashes and the `known` digests at 20 seats are unchanged). The slow world's passes were full scans
+of the character table (each a cache miss on `Cold(slot)`) or of every fixture, run again by each system. **Fixed:** the factions-met look of
+`PopulationSystem` runs on the workers (a gather of positions and factions, then 32 characters a job, then the serial meetings in character and slot order); the
+nearest-town query of the package cadence (`AiSystem.TownAt`) uses a grid of the town sites (`PopulationData.TownIndex`, ring search with a distance bound, ties by site
+order); the cages are kept as their own derived list (`FixtureRegistry.Cages`, dropped with the others) and `FindCage`, `AnyCage`, `CageSpots`, the warden, captive and
+first-aid cage checks and the arrest goals walk it, not every fixture, with `FindCage` skipping a cage whose weight cannot beat the best; the corpse look of `TownDutySystem`
+(fetch, ditch and census) gathers the bodies and cages once a pass (`CorpseCandidates`), and `ArrestGoals.Consider` tests the distance before the wanted check; the characters that pass a flag test
+(a downed body for the body, kidnap and carry systems, a lootable body, a pick-up claim) are found by `SlotFinder` (from 4,096 slots, blocks of 512 on the workers, found
+slots handed back in ascending order; below that the caller scans inline, `World.ParallelFromJobs` = 8 jobs), and the system then works them serially exactly as its loop
+did; the first-aid needs of all characters are listed in a parallel pass. **Observed** (12 cores shared with other work, back to back, two runs each, base b4875ebee
+against this change; ms a tick of the slow world, median, p10 in brackets): 20 seats on 6 threads with `CROWD=10000` (12,178 characters): total 38-41 (31) -> 17 (13), Population
+15 (11.5) -> 1.1 (0.9), TownDuty 7.6 (5.6) -> 2.9 (2.4), Arrest 3.1 (2.5) -> 2.1 (1.8), FirstAid 2.35 (1.9) -> 1.3 (1.0), Body 0.37 -> 0.12; 250 seats on 8 threads (10,979
+characters, one run): 43 (35) -> 27 (20); 20 seats without the crowd (2,300 characters, two runs): 9.4 (7.4) -> 6-8.8 (4.7-6.1) with TownDuty 2.2 -> 1.0 and Arrest 1.15 -> 0.6. A
+factor of 2.3-2.5 at 12,000 characters, short of the 4 aimed at. **Remains** in the slow world at 12,000 characters (median ms): TownDuty 2.4, Arrest 1.8, FirstAid 1.0,
+Production 1.0, Lock 0.8, Captive 0.6, Player 0.6 and Population 0.9. Production, Lock and Captive grow with the machines and fixtures, not the characters; the rest is the
+per-character goal look (`TownGoals.Look`, `ArrestGoals.Consider`), which reads a character's neighbours and writes its goal, so partitioning it needs its candidate sets
+kept incrementally. The p99 is the package cadence (`AiSystem`, 28-34 ms every 30th tick), not touched here; `DecisionSystem.Look`, serial in the schedule phase, is the next paragraph's.
+
+**Serial decision look** (`DecisionSystem.Look`, `MachineRegistry.Seats`, `ProductionSystem.OperatorsOfLook`, the medic finder's `Unplaced`; every change **exactly**
+behaviour-equivalent and always on: no `ServerScaling` setting; the probe's single-player and clan digests and the bench's state hashes every 100 ticks at 20 seats
+are unchanged). **Observed** (instrumented run, 20 seats with `CROWD=10000`, 12,300 characters, 6 threads, Release, loaded machine; ms a tick): the look visits ~11,500 slots,
+9,300 of them concern a source, and makes ~790 rows (a human's think turn once in 15 ticks and ~170 asked at once: a replan bit, a job, an order); it costs 6.5: the gate
+(`Concerns`, `Asked`, `Turn` over the slots, ~110 ns a slot) 1.3, the order pops and second list 0.1, the sources' `CanRun` 5.1. Of the sources, the implicit
+jobs cost 2.5 (the chair search of `ImplicitPick` tested every one of the ~500 machines of the registry for each row, 2.1; ~23 are seats) and the job list 2.6 (12 robotics
+medics a tick 1.4: each tests ~450 candidates of the grid and scanned the whole table for the characters the grid cannot place; the operator count of a machine, 250 us, walks every
+character). **Fixed:** the chair search walks `MachineRegistry.Seats` (the registry's seats in its order, made again at each change of the set), the medic finder lists the slots the grid cannot
+place with a `SlotFinder`, and a job's operator count (`Blocked`, asked in the serial look and starts only) is counted on the workers. **Observed** (the same machine quiet, back to back, two runs
+each, base 384db4aa1 against this change; ms a tick): the `decision look` part of the profile (mean over the measured ticks) at 12,300 characters 4.04 / 4.11 -> 3.17 / 3.12, at 2,300 characters
+0.72 / 0.79 -> 0.80 / 0.78; the schedule phase (median, p99) at 12,300 characters 7.88 / 7.97, 10.7 / 11.3 -> 7.37 / 7.34, 10.9 / 9.2, at 2,300 characters 1.76 / 1.76, 3.8 / 4.4 -> 1.88 / 1.89,
+3.1 / 3.1; the tick (median, p99), within the noise, at 12,300 characters 163.0 / 162.3, 199 / 194 -> 165.0 / 162.2, 192 / 189, at 2,300 characters 18.2 / 16.2, 53 / 46 -> 17.7 / 16.0, 46 / 44.
+**Left serial:** the ask is not split onto the workers, because the sources are not thread-safe. The job contributors keep a pick in a field (`JobSource`, `ImplicitJobs`,
+`CarryJobs`, `MedicJobs`; each start asks again first, so the look's value is never used), the patient finder fills one shared candidate list, `ProductionSystem.Site` makes its seat, dummy and rock
+sites on the first look, and code mods' job contributors, desire filters and bed filters run inside the call. The writes of a character's look (a front order's pops, a stumble's end, a second
+list's ends) change what a later character's source reads (who operates a machine, a patient's task), so a split would also need the asks to wait for each such character. The gate stays serial:
+it reads other characters (`FollowDefence.Due` reads the followed one) and runs between the writes of the characters before it. **Remains** at 12,300 characters (~3.1 ms): the gate 1.3 and the medic
+finders 1.2 (a loop over ~450 candidates, one record fetch each).
 
 ## Threading
 
@@ -134,11 +416,18 @@ only in serial phases after consumers finish; generation IDs prevent stale slot 
 Combat has separate double buffers swapped at the end of its SlowWorld, not at global publish. Its checks round a target (who swings at
 it, who yields, attack slots, joining, fighters at it) walk `AttackerIndex`, the per-target attacker lists rebuilt in Pursuit's and Combat's
 Schedule, filtered to the grid cells a search would cover, in the grid's order. Ragdoll physics steps on `Threads` workers (Bepu deterministic mode).
+`Threads` is half the cores (1 to 8) in play and all but 2 (at most 16) on a `--server` ([server scaling](#server-scaling)).
 SlowWorld systems run serially in system order; inside one, a pass over independent items may fan out on the workers (`World.ParallelFor`) when
 each item only reads shared state and writes its own entry, and everything order-dependent (budgets, registries, events, RNG keys, physics
 bodies) stays in a serial pass in the original order. So far: the roaming stand-ins ([population](#population)) and the ragdoll
 look (`RagdollSystem.PrepareAll`, 32 slots a job: each slot's wanted parts, a carried body's hang from its carrier's animation, and the pins'
-animated pose of a ragdoll keeping its mask), whose builds, budgets, pins and tiles then run serially in slot order.
+animated pose of a ragdoll keeping its mask), whose builds, budgets, pins and tiles then run serially in slot order; the factions-met look
+(`FactionsMet`: a pass gathering every slot's position and faction, then 32 characters on their turn a job, each listing the factions its side
+does not know yet; the sides meet them serially in character and slot order); the first-aid needs of every character (`FirstAidSystem.BeginSweep`,
+256 slots a job, then the needy listed in slot order); and the flag sweeps that look at one test of every character and work the few that pass
+(`SlotFinder`: from 4,096 slots the test runs in blocks of 512 on the workers, and the caller works the slots found serially in slot order; the
+test only reads, and the work is the old loop's body, so the result is the scan's); the same finder serves the serial decision look: the slots a medic's finder cannot place from the grid, and the characters that operate
+a machine a list job tests (`OperatorsOfLook`, not for a parallel phase: the pool is not reentrant). The look itself stays serial ([server scaling](#server-scaling), "Serial decision look").
 
 Effects sort by `(target,source,system,sequence)`; spatial-neighbour iteration order is fixed.
 Commands apply by tick and queue order. Simplification: the original drains a character's command deque from its head each frame; the head is accepted or refused by `FUN_1405d0db0` and a refusal blocks everything behind it and is retried every frame (`FUN_1405d2c30`:15-41, **Verified**), while Meitou's `CommandQueue.TakeDue` removes every due command and a consumer that does not apply one drops it. In-tick orders use serial `World.Defer`; deferred orders
@@ -164,7 +453,7 @@ navmesh forgets a goal found unreachable after `UnreachableSeconds` (10) of game
 Determinism tests use synchronous services; the headless probes' building collision too
 (`RagdollGeometry.Synchronous`): with zones gathered on a worker, whether a zone was in by a tick depended on the machine's load, and a sight ray it
 blocks changed the look (**Observed**, #803's save, 300 + 1500 ticks: 2 runs in 48 under load ended on the hash every synchronous run gives). `PathService` runs 2-4 threads (a quarter of the cores) taking requests within 1000 units first, plus one taking only those, and drops a
-request its character replaced before a thread took it up; F12's sim rows show the requests waiting.
+request its character replaced before a thread took it up; F12's sim rows show the requests waiting. A server's service queues per owner ([server scaling](#server-scaling)).
 
 `StateHash` is ordered, includes slot/generation/free-list and hashed subsystem state, normalizes
 negative zero, and is a diagnostic rather than gameplay work. Golden scenarios must agree at
@@ -441,7 +730,7 @@ phases, no source ever called from the think:
   concerns (a player character, a player-faction mind, an order or a job list) and that is due (its think turn, `ThinkEveryTicks` anchored at tick + slot, for a player
   character only while `TurnAsks`; its replan bit, used up here; its mind's; an order that held it; a front not tried, ended or leaving now) gets a `ChooserRow`: the order
   pops (`PlayerOrders.Prepare`), then each source's `CanRun` and a goal source's score. A character of the player's faction (`DecisionSystem.Decides`: `IsPlayer` or a
-  player-faction mind) is asked every source, any other the order step and the job passes.
+  player-faction mind) is asked every source, any other the order step and the job passes. Serial because the sources keep scratch and caches ([server scaling](#server-scaling)).
 - **Think** (parallel, `AiSystem.Think`, or `DecisionSystem.ThinkWithoutMind` for a row with no mind): the ladder over the row; writes only its own row and mind.
 - **Starts** (`DecisionSystem.Run`, serial, slot order, the slow world right after the last of retaliation, aggro and flight): the order step asked again (an order given or
   ended since the look still wins), the sources the ladder went past passed, the pick asked again next to its `Start`. A start's own asks are dropped; a character downed since its
@@ -537,7 +826,7 @@ FirstAid, NPC looting, Captive (`SweepEveryTicks` 30, the goals' look), the town
 ## Population
 
 `PopulationSystem`, `SquadFactory`, `CharacterAssembly`, `GeneratedAppearances`: activate the loaded zones
-(the camera's 3 x 3 block and the box round the player's characters, [corpses](game/character-stats.md#corpses)), gate spawning on navmesh readiness, create residents/bar/roaming/wild/nest squads,
+(the camera's 3 x 3 block and the box round the player's characters, [corpses](game/character-stats.md#corpses); a server's world has a camera for each seat and keeps the characters' boxes merged by area: [server scaling](#server-scaling)), gate spawning on navmesh readiness, create residents/bar/roaming/wild/nest squads,
 and assemble race appearance, gear, stats and bodies. Counts, roles, offsets, caps, spawn weights
 and world-state gating follow [population research](game/factions-squads-towns.md).
 Missing references become `SquadPlan.Problems`; world states are answered live (`WorldStates`, see Campaigns under the off-screen tier). Residents are housed by the original's building rules with housemates and
@@ -803,13 +1092,120 @@ the player has one and stands in it; requests (victory/loss chains, ally help) c
 ## Player
 
 `PlayerSystem` / Orders: selection, stop, move/queued move, attack, treat/rest/medic, carry/rescue,
-loot, stances and squad toggles are commands. Resolve empty-ID orders against current selection.
+loot, stances and squad toggles are commands. Resolve empty-ID orders against the giving seat's selection (`World.Ordered`).
 New-game start data seeds squad/appearance/gear/money; the start's characters are then remade in the
 character editor while `PlayerState.InCreation` ([characters](characters.md#character-editor)); original start
 relation/research semantics remain partly unknown. Picking/HUD are host responsibilities, never simulation input.
 Squads: `SquadManagement` orders the player's squads (`Squad.Index`), keeps `PlayerState.Squad` the active one and applies the squads screen's
 commands with the original's limits ([Squads tab](game/ui-screens.md#squads-tab)); the snapshot's `PlayerSquads` lists the ones the player leads for
 the UI ([independent squads](#autonomous-player-squads) are in `IndependentSquads`).
+
+### Players
+
+`World.Players` (`PlayerRoster`) lists the human players: seats (`PlayerSeat`, numbered by `Id`) and the factions they play (`PlayerFaction`,
+`Index` their place in the faction list). A seat holds what one person has in hand: selection, active squad, inspected and pointed characters, open
+windows, the held item. A faction holds what its players share: money, rename, home, squad AI options, map knowledge, factions met, the debug
+cheats and the character creation. `Of(index)` finds the played faction at a faction list place (none for a negative one). `World.Player`
+(`PlayerState`) is seat 0 and its faction as one object, which every single-player path and the mod API use. The state hash's `player` part hashes
+seat 0 and its faction in the order they were hashed as one object, then the other factions and seats, so a single player's hash is unchanged.
+Every command carries the `Seat` that gave it: 0 for the host's own and the world's commands; a machine receiving one from another stamps the
+seat of the connection (`ModCommands.TryDecode`), never the payload's. `World.Ordered(command, named)` is the characters an order acts on: the
+named ones, else the seat's selection. Seat 0 orders anybody but another human faction's characters (debug and mod orders reach NPCs and
+animals as in a single player's game); another seat only its faction's characters,
+and a `SelectCommand` fills the giving seat's selection with its faction's characters only. **Verified** by `SeatCommandTests`.
+Relations (**Engine**): the relation table (`FactionRelations`) answers for clans, human factions beyond the game data's (`AddClan(id, name)`):
+numbered from `Count` in the order added (`Total`, `IsClan`, `IsHuman`, `FactionOf`), each a copy of the player faction's record renamed with rows of
+its own, every faction's view of it, war flag and coexistence started as of the player faction by the record rule, and its own global trust and
+rank (`GlobalTrustOf`, `RankOf` and their add, raise and set). A human faction's row is asked of the other side, as the player faction's always
+is. Two human factions answer each other by their treaty (`Treaty`, `SetTreaty`; `FactionTreaty` Neutral 0, Allied 100, War -100, the same both
+ways): `DeclareWar` and `EndWar` between them set and clear war, `Add` and `Event` change nothing. Adding a clan or changing a treaty counts as a
+change (the state hash's relation part then hashes the clans and treaties); `Reset` and `RestartChanges` (a new game, a load) drop them, since the
+session's worlds share the table; a load then restores the saved game's clans ([save](formats/save.md#clans)). `Contains` stays the game data's
+factions and the original's files keep only those. **Verified** by `FactionClanTests`.
+Modes and joining (**Engine**): `PlayerRoster.Mode` is how seats share the world, `SharedCoop` (the default: every seat plays the player faction)
+or `FreeClans` (the state hash's `player` part hashes it only when not the default). The host's session commands (`SessionCommands`, applied in the
+population's inputs; another seat's are refused): `PlayerModeCommand`, `TreatyCommand(a, b, treaty)` by faction record ids, and
+`SeatJoinCommand(clanId, clanName, startId)`, which adds the next seat: in `SharedCoop` on the player faction; in `FreeClans` on a clan founded for it
+and started from the game start (`PopulationSystem.StartClan`, the Wanderer start by default) as a new game starts the player: the start's squads at
+its place, its money, known factions and relations towards the clan, its first squad active on the seat, without the character editor, the world's
+research or a relation reset. Two clans of one start draw different looks. A join may carry an opaque `PlayerId` (a string; the old
+constructor leaves it null): the seat keeps it (`PlayerSeat.PlayerId`) and the roster binds it to the faction the seat plays on its first join
+(`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
+either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
+naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
+([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
+and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").
+Clans are founded by `FoundClanCommand(id, name, characters)` in `FreeClans` once a game has started (`Clans.Found`): the relation table and the roster get the clan at
+once, and the named living player characters of the giving seat's faction leave their squads and the seats' selections for a new squad of the clan
+(nothing is founded when none can leave).
+Seats moving between factions (**Engine**, `ClanMembership`, from any seat in `FreeClans`; `SharedCoop` refuses them with a message to the seat's faction): `ClanFoundCommand(name, characters)` founds a
+clan of the seat's own living player characters (none named: its selection; at most a squad's size; one stays behind when other seats play the faction) and the seat plays it (`PlayerRoster.MoveSeat`:
+its selection becomes those characters, its active squad their new squad, its mouse item goes back and its windows close, its player's binding moves, the invitations it gave lapse); the clan keeps
+the research the old faction had finished (`Clans.Settle`). Its id is `clan_<player id>_<n>`; a typed name another faction has is refused, no name takes the player's id (numbered when taken). The faction
+left keeps its characters and sleeps once no present seat plays it. `ClanInviteCommand(seat | player id)` asks another seat (not seat 0, not one of the faction) to play the inviting seat's faction:
+the invitation lives on the roster (`PlayerRoster.Invites`), lapses after 180 game seconds, is not saved or hashed, and a repeat replaces it. `ClanAcceptCommand(from, characters)` moves the invited seat
+to the inviting faction (refused without an invitation, or once the inviter has moved), bringing the named characters (none named: none) into a new squad there, as many as the faction's character cap
+(`SquadManagement.HeadCap`), the squad limit and a squad's size take; a seat that came without characters can leave only with ones it is given or the faction shares. `ClanDeclineCommand` closes one.
+Founding, leaving and accepting never take a character another played seat of the faction has selected (a remote seat not away; seat 0 unless the world is a
+server's): it stays with that player, and the seat's faction is told so (in coop every seat selects from the one squad).
+`ClanLeaveCommand(characters)` is founding for a seat that shares its faction (alone in it there is nothing to leave: found instead). The host's seat (0) keeps faction 0: it may invite, never
+found, accept or leave. The snapshot carries the seats (`WorldSnapshot.Players`) and, in `Viewer`, the mode and the seat's invitations, so a replica's faction window (`ClanSection`, shown while the
+session has more than one seat) works from it. **Verified** live (docs/replication.md "Replica session"); the clan commands are not covered by a test. The Meitou UI's
+Faction tab draws the same lines in `OverviewClanSection`. Name tags and the always-shown task bars are the viewer's characters'
+(`PlayerInterface.IsViewers`, the snapshot's `PlayerFaction.Includes`): another clan's characters get no name tag and their task bar only while drawn, as an NPC's.
+Under a name tag, a pale-blue line names the faction's other present players who select that character (`WorldSnapshot.SeatSelections`, `StealthView.AddSelectors`;
+**Engine**); the tag is lifted by that line, and a carried character's also by its carrier's.
+A faction's record is `PopulationData.FactionRecord(f)` / `FactionRelations.Record(f)`, clans included; `Knows(f)` is `Contains` with the clans
+(the aggro census is sized by `Total`); the crime type arrays (booking, hunters, bandit) stay the game data's, so a clan is lawless there. A load drops
+the previous game's clans, then restores the saved game's (`ClanSave`, below). The original's files never name a clan (the factions met are written for
+the game data's only). **Verified** by `ClanTests`.
+Clans in a save (**Engine**, [format](formats/save.md#clans)): the `meitou-factions` sidecar holds the players' mode, the clans in the order founded,
+their treaties and their squads. A capture writes a clan's squads and characters with the platoon writer the player's use (same handles, same
+unmodelled keys carried on), then files them out of `quick.save` and `platoon/` (`SaveGame.ShelveClanPlatoons`); the player side never takes a clan's
+character (`IsPlayer` is true for it too), so a founder leaves its old platoon slot. A handle in one side's file naming a character of the other is
+written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. The sidecar also keeps a
+clan's research, formation, camps, outposts, buildings, level buildings and claimed rocks, the slaves it owns, what squads remember of it and the
+player ids bound to factions, none of which the original's files can name. The load restores the mode and the clans right after the relation table
+drops its own (before any faction id is resolved), through `Clans.Add` as founding does, then their state, their squads and the player faction's met
+clans; a clan's loaded faction is in the roster with no seat until a join with its bound id seats it. A clan's home is not saved: `PlayerHome` finds
+it again for every human faction from the buildings the load made, as for the player (**Verified** by `ClanSaveExtrasTests`). Not saved: what a
+clan's building holds (machine stock, items, interior contents). **Verified** by `ClanSaveTests` and `ClanSaveExtrasTests`.
+Human factions against each other (**Engine**, inert with one human faction): two human factions are on one side when the same or allied by treaty.
+A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does), and player characters keep
+spot meters on sneakers only while two human factions on different sides play (`AggroSystem`, worked out once per tick). Attack on sight, turret
+targets and fights follow the relation table as for NPCs, so they fight only at war; no crime or bounty comes of a fight between human factions. A
+squad's shared sightings stop ageing once a member leaves, as in the original, so the squad a clan's founders left keeps seeing them.
+**Verified** by `PvpTests` (spotting, attack on sight, a turret aiming at a clan only at war, no bounty).
+Who "the player" is (**Engine**): `CharacterCold.IsPlayer` means "of a human faction" (it always equals "of the player's faction" in a game,
+**Observed** on four saves at load and 300 ticks on). Faction state and identity are found from the character or thing concerned through the
+roster (`OfCharacter`, `IsPlayed`, `SideOwns`, `OfOrFirst`): money paid or earned, cheats, squad AI options, map knowledge, recruits (they join the
+faction of the conversation's player-side character), bounties, bail and thefts (never between two human factions), buildings, doors, beds, cages,
+machines and turrets (their owner's faction), assault campaigns (rolled per human faction). Debug commands (cheats) act for the giving seat's faction: its switches, money, research, recruits, messages, the bounties cleared when no
+character is named, and the faction an explosion spares; the stats, heal and guard upkeep run per faction with the switch on, the guard's lead
+being a character of the faction a seat playing it selected (**Verified** for money and stats by `SeatStateTests`). Seat state is the command's seat's: held item, open
+container and loot windows (one per seat), inspection, the active squad, speed-group keys (seat 0 the old counter, others `Id << 24 | counter`).
+A character or owner of no human faction answers as the first faction, as a single player's game always did. Still for seat 0 only: the character
+trading window (slaves, animals), the bail list and the character editor requests that end a conversation, `SquadMemory`'s one player entry per squad,
+research, `world.Post` messages and the snapshot (`WorldPublish`, which shows seat 0's trade and conversation). **Verified** by `SeatStateTests`.
+Trade and dialogue windows (**Engine**): each seat has its own trade session (`TradeWindow`: customer, trader, buy-back receipts) and its own conversation
+window (`DialogueSystem`'s open conversations, by seat), and its trade, talk, choice and close commands act on the giving seat's. The seat travels from the
+command through the order it gives (`OrderEntry.Seat`) to the window its talker's arrival opens, never from the character's faction (in coop two seats play
+one faction). A seat other than the host's gives a Talk or Trade order only to its faction's characters, and trades only for them. A trade pays from and
+into the human faction of its customer (`PlayerFaction.Money`). Busy rules: a shop (the trader's squad's) that one seat trades with is busy for the other
+seats, whose open is refused until it closes, so its stock is in one session only; an NPC in one seat's conversation window is busy for the others, whose
+conversation does not open and whose talker waits at it until it ends. Ambient and NPC-to-NPC dialogue is unchanged, and a conversation of seat 0
+is hashed as before (other seats' open conversations after it). **Verified** by `SeatSessionTests`.
+
+A character or owner of no human faction answers as the first faction, as a single player's game always did. Per human faction (`PlayerFaction`):
+research (`Research`, resolved by `PlayerRoster.ResearchOf` from a faction, a character or a building owner: a research command acts for the giving
+seat's faction, a bench researches for its owner's, buildings are unlocked by their placer's, and `World.Research` is the first faction's view), the
+squads' memory (`SquadMemory` keeps one player entry and TEMP_ALLY flag per squad and faction ordinal; the first's are the original's keys, the others'
+are Meitou's), the clan's formation (`PlayerFaction.Formation`; the first faction's is `FactionFormations`) and the messages (`World.Post(string)` is
+the first faction's, `Post(faction, text)` and `PostAbout(character or faction, text)` go to the faction concerned and `PostAll` to every human
+faction; `TakeMessages()` is the first faction's, the one the UI shows). The state hash covers the first faction's research as before and appends
+each other faction's by ordinal only once it changed. Still for seat 0 only: the open trade and the dialogue window (another seat's trade and
+dialogue window commands are refused), the UI's messages and the snapshot (`WorldPublish`). **Verified** by `SeatStateTests` and `FactionStateTests`
+(research commands, squad memory and messages stay with their faction).
 
 ### Order toggles
 
@@ -853,6 +1249,36 @@ the window is open.
 - The player closing the window (`CloseContainer`) ends the pause, and the opener's jobs wait 0.5 s (`ResumeSeconds`, 15 ticks;
   `CharacterCold.JobsWaitUntil`, both job steps answer "an inventory window just closed"); the decision step asks it again when the wait is over.
 
+### Lua in the tick
+
+**Engine** (Meitou only): the KenshiLua mods run in the world's tick, not the host's frame. `LuaSimulationStep` adds `LuaTickSystem` at the
+end of every world's systems (owner `kenshilua`, isolated as a mod's system; `GameMods.WorldExtensions`). Its schedule phase (serial, ticks
+only) reads the world into the bridge (hours, cats, the scan, the camera), runs the scripts one step of the tick's game seconds (1/30) with
+the combat hits recorded since the last step, and turns what they queued into [script commands](#script-commands) for the next tick. The
+interface's keys and clicks on the mods' buttons are `LuaUiCommand`s (`LuaKeyDown`, `LuaHudClick`; `IPausedCommand`), handed to the scripts
+in the inputs phase of a tick or of the paused step, their actions turned into commands at once. One lock holds every call into the
+scripts, so they never run on two threads (the tick may run on the tick-ahead thread). Each frame the host hands the bridge what it shows:
+the view size, the camera, the selection and the held keys (`input.isKeyDown` reads that snapshot). While paused the scripts get only the
+interface's keys and clicks: their frame events, coroutines and HUD updates wait for the next tick. **Verified** by `LuaTickTests` (one step a
+tick, a change applied the next tick, a key handed over in the paused step without a step). **Observed** (2026-12-09, Linux, `--no-gpu
+--new-game`, a scratch Lua mod alone in `--mods-cfg`): its step count equalled the world's tick (607 at tick 607), stood still while paused,
+and `step 60` moved it by exactly 60.
+
+### Script commands
+
+**Engine** (Meitou only): what a KenshiLua mod changes in the world (`item.give`, `item.remove`, `medical.amputate`, `medical.set_blood`,
+`medical.add_fed`) reaches it as `Scripting.ScriptCommand`s (`ScriptGiveItems`, `ScriptRemoveItems`, `ScriptAmputate`, `ScriptSetBlood`,
+`ScriptAddFed`), queued by `LuaActionApplier` from the scripts' step ([Lua in the tick](#lua-in-the-tick)) and applied by `PlayerSystem` in the next
+tick's inputs phase, and while paused with the interface's commands; the door actions queue `ToggleDoorsOrder` / `ToggleDoorLocksOrder`.
+`ScriptCommandRules` holds the bounds whoever sends one: at most 20 items given (grade 0 to 100; made by the session's item factory, into the main
+grid unless it is closed as a live animal's, then the backpack, stopping at the first that does not fit) and 50 removed, blood -200..200, a fed step
+of -10..10 kept within 0..100, limbs 0 to 3 (left arm, right arm, left leg, right leg, matched in the parts' string ids); a gone character or a
+non-finite value does nothing. An item to remove, and `world.gamedata:getDataByName`, match a record's string id or untranslated name
+(`GameRecord.BaseName`) before its shown name, and a character's `race_id` is its race's untranslated name, so a script finds the same records in
+every language. **Observed** (2026-12-09, Linux, `--no-gpu --new-game`, a scratch Lua mod): `giveItem` of Hashish x2 and `medical.blood = 42` on the
+start's character put two Hashish in its main grid and its blood at 42 at the tick after the script ran. **Verified** by `ScriptCommandTests` (main
+grid, the untranslated name, the bounds, the next tick).
+
 ## Movement and paths
 
 `MovementSystem`, `PursuitSystem`, `IAgentWalkability`: schedule/query asynchronously, publish at
@@ -864,6 +1290,10 @@ Heights use the character's (or clicked) Y to pick stacked floors; long paths ha
 A character out of the camera's view steps on twice the tick time, as the original's off-screen update time does
 ([game loop](game/game-loop.md#update-time-off-screen)); without a camera (`World.View` null) the time is the tick's.
 A walk's end is `CharacterCold.WalkEnd`: `Finished` (the path followed to its last point), `Failed` (no path, blocked past the limit, stopped at a locked door) or `None` (still walking, or another system stopped it); the AI's arrival reads it ([isAtLocation](game/ai-tasks.md#planner)).
+Path requests (`PathService`, `PathQueue`): an answer is taken in at the start of the next tick (`MovementSystem.Inputs`, by request id), and a synchronous
+service (tests, probes, duels) answers inside `Submit`, so its order never depends on a thread. Asynchronously, a request the same character has
+replaced is dropped, and the queue gives short requests (straight distance up to 1000, the near lane) to any thread before long ones, plus a thread of
+their own. A server's world serves the owners in turn within each lane ([server scaling](#server-scaling)).
 Squad followers follow the original ([squads travelling together](game/pathfinding.md#squads-travelling-together)): `Formation.Layout` gives each
 member a slot by its faction's `squad formation` (`World.FactionFormations`, RANDOM without data), kept in `Squad.FormationSlots` and rebuilt in
 `MovementSystem.Inputs` (serial) when the formation, head or members change; the draws are keyed by squad and that key. A squad mate aims at its slot
@@ -924,6 +1354,16 @@ records, adjacency lists and compact span builder. DotRecast builds the contours
 29-30 GB -> 0.3), gen0 collections 658-679 -> 269-272, gen0+gen1 pauses 2.2 -> 1.6-1.7 s, frames and segment times within the runs' spread.
 Zone cache files from cold runs of both versions are byte-identical, except zones 28,29 and 49,14, which come out in one of two versions from
 run to run with either version.
+
+A change to the player's buildings (`NavSystem.AddRuntimeBuilding`, `UpdateRuntimeBuildings`, `RemoveRuntimeBuilding`; the host calls them when a site
+is complete, moves or goes) rebuilds the zones the building reaches (`NavRuntimeBuildings.ZonesReached`: its own and the neighbours within `Reach` of it, one for a
+building in the middle of a zone), and only those loaded (`NavMeshService.Rebuild`; the others are built with the buildings when first asked for). The worker takes
+the zone's cache file when its building hash is the one in it, else gathers the whole zone and builds all its tiles and interiors; the new mesh replaces the old one
+in one publish (`NavWorld.With`: the zone's border links and its neighbours' are made again, the other zones' link tables are shared). The kept sets
+(`ZoneKeptSolver`) are worked out again only for what the change reaches: the zone, its neighbours, and each zone that grew past its own pruning from one of them
+(`_fedBy`); the result is the one `ZoneKeptClosure.Resolve` gives for all loaded zones (**Observed**: equal after each of 370-380 random adds, removals,
+replacements and standing points on 210-220 zones of the base game's cached meshes, their own kept sets thinned at random or not; the server's gains are in
+[Server scaling](#server-scaling)).
 
 ## Animation
 
@@ -1185,6 +1625,8 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   when its last contact on a dynamic body is removed with one on a kinematic body, which big battles hit at the default 64). Bodies and joints come from the race's ragdoll `.phs`
   (`RagdollDefinition`, scaled by the animal size); revolute → hinge + twist limit, spherical →
   ball socket + swing + twist limits, fixed → weld. Joined pairs do not collide.
+- **Limb reach**: a crippled limb of a standing character dangles only within `LimbReach` of the camera; a `--server` has none and measures from the
+  characters of the human factions ([server scaling](#server-scaling)).
 - **Parts**: `Whole` when incapacitated, `CarryMode` when carried, a human's downed limbs by their
   LOCATIONAL_DAMAGE `collapse part` (not robotic ones). Bodies outside the mask are kinematic, driven
   by velocity to the animated pose. Animation holds its layers while the whole body is a ragdoll.
@@ -1228,6 +1670,26 @@ when the host passes `CharacterRigs` (the game does; tests and goldens do not). 
   foot on a slope; 4% of starts) is lifted as one to 0.25 above it (up to 8 units); speed is capped at 200 units/s and
   spin at 30 rad/s and the contact margin is 8 units (Bepu, 30 Hz ticks: a thin limb moving more than its radius per tick
   tunnels); a dynamic body that crosses from above the terrain to more than 1 unit under it is put back on it.
+- **Server root proxy** (**Engine**; `Ragdolls/RootProxies`, `ServerScaling.RootProxy` on by default, `--ragdoll-proxy off` for the articulated bodies on a
+  server): on a `--server` a whole-body ragdoll is one point, the root body, and Bepu builds nothing for it, so `CharacterSnapshot.Ragdoll` is always null there
+  (a replica runs the articulated ragdoll, [replication](replication.md#ragdolls-on-a-replica)). The proxy starts at the animated pose's root with the blow's
+  velocity (`RagdollSystem.BlowOf`, a moving box's strike, a saved ragdoll's root, a `Launch`; the get-up is `RagdollSystem.StandUp`, the same as the articulated
+  body's) and each tick has: gravity; walls (`SolidHits.BuildingHit`, 0.2 of the flat speed rebounds); the floor under it (terrain, a building's floor by a ray, a
+  carrier's deck by `MovingObstacles.DeckUnder`) at the rest height of the root over it, climbing at most 4 units a tick; a touchdown keeping 0.45 of the flat speed
+  and a bounce of 0.15 of a fall faster than 20 units/s; the ground's `SlideDrag`; a slide down a slope steeper than 2 (rise over run: the articulated bodies'
+  contact friction holds them on any ground below about 60 degrees); in water buoyancy and drag for a swimmer (`Afloat`). It freezes once landed and still at 2.15 s
+  of age (at the latest `FreezeEarliest` + 5 s), a body on a deck by `SettlesOnDeck`, and an unloaded zone freezes and thaws it as the articulated ones. A frozen proxy rides
+  its carrier (`Ride`) and is woken by a jolt or a tilt of it (`Shaken`, `Wake`) or a `Launch`. Client-only on a server: the limbs' dangle, a carried body's forearm and head
+  swing, the bones and joints, and the collision between ragdolls (a proxy meets only the ground, buildings and decks). A server's save holds no ragdoll pose
+  (`RagdollSystem.SaveState` has no body for a proxy), so a downed character loaded on a server falls again from where it lies; a loaded save's ragdoll pose still
+  starts a proxy at its root when the server loads one.
+  **Observed** (a probe over a mid-game save's terrain: 56 dust bandits knocked down on a 14-unit grid, blows of 0, 12.5, 25, 50 and 100 units/s in turning directions;
+  the articulated body against the proxy from the same starts): the freeze at 61-65 ticks (2.0-2.2 s) for both (the articulated mean 64, with a tail to 113 ticks for
+  bodies that rolled; the proxy always 65); the root's height over the ground 2.28 (articulated) against 1.89 (proxy, the rest height); the flat displacement
+  74.5 against 76.5 at 100 units/s, 30.3 against 31.5 at 50, 14.8 against 14.1 at 25, 11.3 against 6.6 at 12.5 and 7.8 against 0.1 from rest (the articulated body slumps up to
+  8 units from where it stood) and sideways of the blow 4.5 against 0.1: all within the 10-unit tether slack of a replica. A crowd of 60 knocked down at once (Release, one thread,
+  shared machine): `rag step` 2.87 -> 0.14 ms a tick over the active ticks, the ragdoll system's parts 3.6 -> 0.65 ms, the ticks with a ragdoll moving 141 -> 65, the worst tick
+  112 -> 63 ms (the bodies' setup). With `Server` unset nothing of the proxy runs: the probe's state hashes (3 rounds of 7 knockdowns, and the 114 of the larger single-player run) are bit-identical to a build without it.
 - **Hash**: mask, frozen, age, blend and body poses in system order.
 
 - **Save** (Meitou key, [ragdolls](game/ragdolls.md#saves)): a whole-body ragdoll's body poses, frozen flag and age (`Saving/RagdollSave`); the loaded
@@ -2799,6 +3261,16 @@ Code map:
 - **Capture.** `SaveCapture.PrepareBase` clones the loaded `SaveGame` on a worker (else builds a fresh one with `SaveBuilder`). The frame overlays
   live state and host fields. Characters from the loaded save keep their records and unmodelled keys. The write worker updates slot lists, record
   counters and other derived fields. Synchronous callers use `SaveCapture.Capture`, which updates those fields before returning.
+- **Threads and cost.** The world waits for the capture (frame thread, between ticks): `PrepareBase` is made ahead on a worker, and
+  `UpdateDerived` and the file write run on the write worker, so a save's pause is the capture alone. The capture reads the live tables of every system it
+  saves, so it stays on that thread: a mod's `CaptureModData` is called on it by contract, the weather, decals and level edits it adds are frame-thread
+  stores, and the character writers hold live `CharacterCold`, `StoredMember` and `SavedMember` objects until the held-back writes (`ColdHandles` is
+  keyed by their identity). `SaveCapture.CaptureState` is `BeginState` then `PendingCapture.Finish`. `BeginState` writes everything up to the last
+  character and freezes what the rest reads of the world; `Finish` reads nothing of it (the squads' memories, carry links, slaves' owners, order and
+  job targets, items' owners, the variables, the clans' sidecar), so a world with `WorldSettings.Server` set (`GameSaves.CaptureSave`) runs it on the
+  write worker while the world ticks on; any other world finishes it at once, as before. Record numbers and handle serials follow write order, so
+  only a tail of the capture can move; the stages before it read characters' stats, medical state, inventories and orders live and stay on the
+  tick thread. Numbers: [Server scaling](#server-scaling), "Save capture".
 - **Host hooks.** `GameSaves.CaptureOptions` supplies the strategy camera view. `GameSaves.SwapInSave` restores the camera and weather after
   `SaveLoader.Load`.
 - **Load.** `SaveLoader.Load` makes characters before the first tick. The character table copies its previous state over the next one at

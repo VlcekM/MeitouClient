@@ -119,7 +119,7 @@ static class ContainerSections
         var (at, box) = (table.Next[slot].Position, spot.Fixture.Position);
         if (Vector2.Distance(new(at.X, at.Z), new(box.X, box.Z)) <= ContainerAccess.TradingRange) return true;
 
-        world.Post("Out of trading range.");
+        world.PostAbout(table.Cold(slot), "Out of trading range.");
         return false;
     }
 
@@ -148,12 +148,17 @@ static class ContainerSections
         new(world.Tick, spot.Site, spot.Section, item, actor, use, null) { Preview = preview };
 
     /// <summary>
-    /// The shown containers' sections (<see cref="Player.PlayerState.ShownContainers"/>) for the snapshot: each with its item and whether it
-    /// takes the item on the mouse. Empty while none is shown.
+    /// The shown containers' sections (<see cref="Player.PlayerSeat.ShownContainers"/>) of the first seat, the local player's, for the snapshot.
     /// </summary>
-    internal static IReadOnlyList<ContainerView> Published(World world)
+    internal static IReadOnlyList<ContainerView> Published(World world) => Published(world, world.Players.Seats[0]);
+
+    /// <summary>
+    /// The shown containers' sections (<see cref="Player.PlayerSeat.ShownContainers"/>) of <paramref name="seat"/> for a snapshot: each with its
+    /// item and whether it takes the item on the seat's mouse. Empty while none is shown.
+    /// </summary>
+    internal static IReadOnlyList<ContainerView> Published(World world, Player.PlayerSeat seat)
     {
-        var shown = world.Player.ShownContainers;
+        var shown = seat.ShownContainers;
         if (shown.Count == 0) return [];
 
         var views = new List<ContainerView>(shown.Count);
@@ -162,7 +167,7 @@ static class ContainerSections
             var sections = Of(world, site, out var fixture);
             if (fixture is null) continue;
 
-            views.Add(new(site, [.. sections.Where(Valid).Select(s => View(world, new(site, fixture, s)))]));
+            views.Add(new(site, [.. sections.Where(Valid).Select(s => View(world, seat, new(site, fixture, s)))]));
         }
 
         return views;
@@ -171,7 +176,7 @@ static class ContainerSections
     /// <summary>
     /// One section's view: its item, stolen for the container's owner faction as a storage's.
     /// </summary>
-    static ContainerSectionView View(World world, ContainerSpot spot)
+    static ContainerSectionView View(World world, Player.PlayerSeat seat, ContainerSpot spot)
     {
         var items = spot.Grid.Items;
         int index = items.FindIndex(i => i.Section == spot.Section.Name);
@@ -179,7 +184,7 @@ static class ContainerSections
         var view = index < 0 ? null
             : world.WithStolenMark(InventoryItemView.Of(index, items[index]), items[index], spot.Fixture.Owner, population);
 
-        bool takes = world.Player.Held is not { } held || PutRefusal(world, spot, held.Item, held.Actor, preview: true) is null;
+        bool takes = seat.Held is not { } held || PutRefusal(world, spot, held.Item, held.Actor, preview: true) is null;
         return new(spot.Section, view, takes);
     }
 }

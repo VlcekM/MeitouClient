@@ -235,7 +235,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// The sight pass's gates (<c>FUN_140859680</c>, <c>FUN_1408529c0</c>, <b>Verified</b>): an animal looker needs a line for event 3; a target in no
     /// squad (no platoon, slot 72) is passed over; a looker in a bed or cage (<c>+0x2f8</c>), down (slot 6) or a slave (state 1) reacts to nobody;
     /// and a looker out of view reacts only to a target in view or of the player's side (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>;
-    /// <c>FUN_140856bc0</c>, <see cref="Player.PlayerState.Includes"/>).
+    /// <c>FUN_140856bc0</c>, <see cref="Player.PlayerFaction.Includes"/>).
     /// </summary>
     static bool Gates(World world, DialogueSystem talk, int slot, CharacterCold lc, int t, CharacterCold tc)
     {
@@ -244,7 +244,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         if (lc.InSomething != Locks.HeldState.None || CharacterFacts.Down(lc) || lc.SlaveState == 1) return false;
 
         var table = world.Characters;
-        return MedicalClock.InView(world, slot, lc, table.Next[slot].Position) || world.Player.Includes(tc)
+        return MedicalClock.InView(world, slot, lc, table.Next[slot].Position) || world.Players.Includes(tc)
             || MedicalClock.InView(world, t, tc, table.Next[t].Position);
     }
 
@@ -343,7 +343,7 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     void BookImposter(World world, int slot, CharacterCold lc, int t, CharacterCold tc)
     {
-        if (data.Relations.Contains(lc.Faction) && data.Relations.Factions[lc.Faction].NotReal) return;
+        if (data.Relations.Knows(lc.Faction) && data.Relations.Record(lc.Faction).NotReal) return;
 
         tc.RecentlyWanted = Crime.CrimeSystem.RecentlyWantedSeconds;
         world.SystemOf<Crime.CrimeSystem>()?.SetPending(world, t, Crime.CrimeCode.UniformTheft, lc.Faction, world.Characters.IdOf(slot),
@@ -355,9 +355,9 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
     /// </summary>
     bool WearsUniformOf(int faction, CharacterCold c)
     {
-        if (c.Inventory is not { } inv || !data.Relations.Contains(faction)) return false;
+        if (c.Inventory is not { } inv || !data.Relations.Knows(faction)) return false;
 
-        string id = data.Factions[faction].Id;
+        string id = data.FactionRecord(faction).Id;
         foreach (var item in inv.Items)
         {
             bool worn = item.Section is not ("shirt" or "boots") && Items.InventoryCommands.IsEquipmentSection(item.Section);
@@ -373,20 +373,20 @@ public sealed class SightSystem(PopulationData data) : ITickSystem, IStateHashed
         c.SquadId >= 0 && world.Squads.Find(c.SquadId) is { PlatoonId: >= 0 } squad && world.Platoons.Find(squad.PlatoonId)?.Campaign is not null;
 
     /// <summary>
-    /// Of the player's faction (the faction's <c>+0x250</c>).
+    /// Of a human faction (the faction's <c>+0x250</c>, its player flag).
     /// </summary>
-    internal static bool OfPlayerFaction(World world, CharacterCold c) => world.Player.Faction >= 0 && c.Faction == world.Player.Faction;
+    internal static bool OfPlayerFaction(World world, CharacterCold c) => world.Players.Of(c.Faction) is not null;
 
     /// <summary>
     /// The same faction, or allied ones (<c>FUN_1406b2630</c>).
     /// </summary>
-    bool Allied(int a, int b) => a == b || data.Relations.Contains(a) && data.Relations.Contains(b) && data.Relations.IsAlly(a, b);
+    bool Allied(int a, int b) => a == b || data.Relations.Knows(a) && data.Relations.Knows(b) && data.Relations.IsAlly(a, b);
 
     /// <summary>
     /// A target of the player's faction whose faction the looker's is hostile to (<c>FUN_1406b26d0</c>).
     /// </summary>
     bool HostilePlayer(World world, CharacterCold lc, CharacterCold tc) =>
-        OfPlayerFaction(world, tc) && data.Relations.Contains(lc.Faction) && data.Relations.Contains(tc.Faction)
+        OfPlayerFaction(world, tc) && data.Relations.Knows(lc.Faction) && data.Relations.Knows(tc.Faction)
         && data.Relations.IsHostile(lc.Faction, tc.Faction);
 
     #endregion

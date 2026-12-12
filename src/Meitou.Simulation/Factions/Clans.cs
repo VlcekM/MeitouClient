@@ -1,0 +1,99 @@
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Factions;
+
+/// <summary>
+/// Clans: human factions beyond the game data's (docs/simulation.md "Players"; <b>Engine</b>). One founded here is in the relation table
+/// (<see cref="Meitou.Data.Gameplay.FactionRelations.AddClan"/>) and in the roster (<see cref="PlayerRoster.AddFaction"/>) at once, so the two always
+/// agree. The relation table drops its clans on a new game or a load, so a clan is founded once a game has started.
+/// </summary>
+static class Clans
+{
+    /// <summary>
+    /// Founds the clan of <paramref name="found"/> (only in <see cref="PlayerMode.FreeClans"/>; <see cref="Add"/>) and moves the named characters
+    /// of <paramref name="seat"/>'s faction into a new squad of it; nothing when none of them can move. Inputs phase.
+    /// </summary>
+    internal static void Found(World world, PopulationData data, PlayerSeat seat, FoundClanCommand found)
+    {
+        if (world.Players.Mode != PlayerMode.FreeClans) return;
+
+        var table = world.Characters;
+        var movers = world.Ordered(found, found.Characters).Where(id => Movable(table, seat, id)).ToList();
+        if (movers.Count == 0) return;   // a clan with nobody comes only of a seat join (SessionCommands)
+        if (Add(world, data, found.Id, found.Name) is not { } clan) return;
+
+        Settle(world, data, seat.Faction, clan, found.Name, movers);
+    }
+
+    /// <summary>
+    /// Starts the new clan <paramref name="clan"/> of <paramref name="movers"/> from <paramref name="from"/>: it keeps what its founders' faction had
+    /// finished of the research, and they move into a squad of it named <paramref name="name"/> (<see cref="Join"/>); the squad.
+    /// </summary>
+    internal static Squad Settle(World world, PopulationData data, PlayerFaction from, PlayerFaction clan, string name, List<CharacterId> movers)
+    {
+        clan.Research.Set(data.Db, from.Research.Completed);
+        return Join(world, data, clan, name, movers);
+    }
+
+    /// <summary>
+    /// Adds the clan <paramref name="id"/> named <paramref name="name"/> to the relation table and the roster; null (nothing added) while the game
+    /// has no player faction, for an empty id or name, or for an id a faction already has.
+    /// </summary>
+    internal static PlayerFaction? Add(World world, PopulationData data, string? id, string? name)
+    {
+        var relations = data.Relations;
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name)) return null;
+        if (!relations.Contains(relations.PlayerFaction) || relations.IndexOf(id) >= 0) return null;
+
+        int index = relations.AddClan(id, name);
+        return world.Players.AddFaction(index);
+    }
+
+    /// <summary>
+    /// Moves <paramref name="movers"/> (living characters of the founding seat's faction, <see cref="Movable"/>) into a new squad of
+    /// <paramref name="clan"/> named <paramref name="name"/> at the first one's place; they leave every seat's selection. The squad.
+    /// </summary>
+    internal static Squad Join(World world, PopulationData data, PlayerFaction clan, string name, List<CharacterId> movers)
+    {
+        var table = world.Characters;
+        var at = table.Next[movers[0].Slot].Position;
+        var squad = SquadManagement.NewSquad(world, clan, data.Db, at, name);
+        foreach (var id in movers)
+        {
+            Leave(world, id);
+            squad.Members.Add(id);
+            SquadManagement.Join(table, id, squad);
+            var cold = table.Cold(id.Slot)!;
+            cold.Faction = clan.Index;
+            cold.RoadPreference = data.RoadPreferenceOf(clan.Index);
+        }
+        SquadManagement.ResetRoles(table, squad, 0, squad.Members.Count - 1);
+        SquadManagement.Relead(table, squad);
+
+        return squad;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is a living player character of <paramref name="seat"/>'s faction.
+    /// </summary>
+    internal static bool Movable(CharacterTable table, PlayerSeat seat, CharacterId id) =>
+        table.TryResolveNext(id, out int slot) && table.Cold(slot) is { IsPlayer: true, DiedTick: < 0 } cold && seat.Faction.Includes(cold);
+
+    /// <summary>
+    /// Takes <paramref name="id"/> out of its squad (a new leader leads it) and out of every seat's selection.
+    /// </summary>
+    static void Leave(World world, CharacterId id)
+    {
+        var table = world.Characters;
+        if (world.Squads.Find(table.Cold(id.Slot)!.SquadId) is { } old)
+        {
+            old.Members.Remove(id);
+            SquadManagement.Relead(table, old);
+        }
+        foreach (var seat in world.Players.Seats)
+        {
+            seat.Selection.Remove(id);
+        }
+    }
+}

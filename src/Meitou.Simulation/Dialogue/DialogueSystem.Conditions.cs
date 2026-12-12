@@ -6,6 +6,7 @@ using Meitou.Data.Gameplay.Dialogue;
 using Meitou.Data.Gameplay.Economy;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
@@ -31,7 +32,7 @@ public sealed partial class DialogueSystem
 
         // A missing target (who != 0) becomes the player's nearest selected character, else the active squad's first, for this and the later
         // conditions and as the conversation's target.
-        if (s is null && dc.Who != 0 && SubjectFallback(world, me) is { } found)
+        if (s is null && dc.Who != 0 && SubjectFallback(world, c, me) is { } found)
         {
             if (!c.DryRun) c.Player = found;
             other = subjectId = found;
@@ -46,24 +47,24 @@ public sealed partial class DialogueSystem
 
         if (dc.Condition >= SimulationExtensions.FirstModCode) return ModCondition(world, me, s is null ? CharacterId.None : subjectId, dc);
 
-        // the research manager's tech level (*(*(game + 0x38) + 8), FUN_140676950), whatever the subject
-        if (dc.Condition == 12) return Num3(dc, world.Research.TechLevel);
-        if (s is null) return FactionLevelCondition(world, dc, mc);
+        // the research manager's tech level (*(*(game + 0x38) + 8), FUN_140676950), whatever the subject: that of the conversation's player's faction
+        if (dc.Condition == 12) return Num3(dc, world.Players.ResearchOf(Cold(world, c.Player)).TechLevel);
+        if (s is null) return FactionLevelCondition(world, c, dc, mc);
         if (dc.Condition == 10) return Num3(dc, _data.Relations.Rank(mc.Faction));   // the speaker's faction's rank, whatever `who` says
         int meF = mc.Faction, sF = s.Faction;
         return dc.Condition switch
         {
             6 or 15 or 34 or 51 => true,
-            1 or 2 or 3 or 24 or 25 or 36 => RelationCondition(world, dc, s, meF, sF),
+            1 or 2 or 3 or 24 or 25 or 36 => RelationCondition(world, c, dc, s, meF, sF),
             21 or 22 or 32 or 39 or 48 or 56 or 67 => FightCondition(world, dc, me, subjectId, s),
             4 or 5 or 7 or 8 or 14 or 33 or 40 or 46 or 47 or 63 or 66 => LawCondition(world, dc, me, other, subjectId, s, meF),
             69 => Num2(dc, HasIllegalItem(world, c, me, mc, subjectId) ? 1 : 0),
             9 or 19 or 35 or 37 or 38 or 43 or 72 => SquadCondition(world, dc, subjectId, s),
             18 or 20 or 50 or 52 or 53 or 54 or 55 or 78 => SpeakerSquadCondition(world, dc, me, mc, subjectId, s),
             27 or 28 or 29 or 30 or 41 or 42 or 44 or 45 or 71 or 79 => BodyCondition(dc, s),
-            11 or 16 or 17 or 31 or 49 or 57 or 58 or 60 or 68 or 70 or 73 or 74 or 75 => PlaceCondition(world, dc, me, mc, other, subjectId, sF),
+            11 or 16 or 17 or 31 or 49 or 57 or 58 or 60 or 68 or 70 or 73 or 74 or 75 => PlaceCondition(world, c, dc, me, mc, other, subjectId, sF),
             59 or 61 or 62 or 64 or 65 => KindCondition(dc, mc, s, meF),
-            77 => Bool(dc, IsRecruitable(world, s)),
+            77 => Bool(dc, IsRecruitable(world, PlayerSide(world, c), s)),
             _ => true,
         };
     }
@@ -107,15 +108,16 @@ public sealed partial class DialogueSystem
     /// A condition with no player character at all: the faction-level test (<c>FUN_140671530</c>) against the player's faction; everything else
     /// passes; DC 11 is the speaker's own squad's.
     /// </summary>
-    bool FactionLevelCondition(World world, DialogueCondition dc, CharacterCold mc)
+    bool FactionLevelCondition(World world, Conversation c, DialogueCondition dc, CharacterCold mc)
     {
         var relations = _data.Relations;
-        int player = world.Player.Faction;
+        var side = PlayerSide(world, c);
+        int player = side.Index;
         return dc.Condition switch
         {
             1 => Num2(dc, player == mc.Faction ? 100
-                : relations.Contains(mc.Faction) && relations.Contains(player) ? (int)relations.Get(mc.Faction, player) : 0),
-            2 => Num2(dc, world.Player.Money),
+                : relations.Knows(mc.Faction) && relations.Knows(player) ? (int)relations.Get(mc.Faction, player) : 0),
+            2 => Num2(dc, side.Money),
             3 => Num2(dc, (int)relations.GlobalTrust(player)),
             11 => Bool(dc, HouseLocked(world, mc)),
             _ => true,
@@ -125,17 +127,17 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// The faction conditions on S: relation, the player's money, global trust, allied, hostile, of the player's faction.
     /// </summary>
-    bool RelationCondition(World world, DialogueCondition dc, CharacterCold s, int meF, int sF)
+    bool RelationCondition(World world, Conversation c, DialogueCondition dc, CharacterCold s, int meF, int sF)
     {
         var relations = _data.Relations;
         switch (dc.Condition)
         {
-            case 1: return Num2(dc, sF == meF ? 100 : relations.Contains(meF) && relations.Contains(sF) ? (int)relations.Get(meF, sF) : 0);
-            case 2: return Num2(dc, world.Player.Money);
+            case 1: return Num2(dc, sF == meF ? 100 : relations.Knows(meF) && relations.Knows(sF) ? (int)relations.Get(meF, sF) : 0);
+            case 2: return Num2(dc, PlayerSide(world, c).Money);
             case 3: return Num2(dc, (int)relations.GlobalTrust(sF));   // S's faction's global trust (FactionRelations +0x18, FUN_140671530)
-            case 24: return Bool(dc, relations.Contains(meF) && relations.Contains(sF) && relations.IsAlly(meF, sF));
-            case 25: return Bool(dc, relations.Contains(meF) && relations.Contains(sF) && relations.IsHostile(meF, sF));
-            case 36: return Bool(dc, s.IsPlayer || (world.Player.Faction >= 0 && sF == world.Player.Faction));
+            case 24: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsAlly(meF, sF));
+            case 25: return Bool(dc, relations.Knows(meF) && relations.Knows(sF) && relations.IsHostile(meF, sF));
+            case 36: return Bool(dc, s.IsPlayer || world.Players.Of(sF) is not null);
             default: return Bool(dc, false);
         }
     }
@@ -203,7 +205,7 @@ public sealed partial class DialogueSystem
                 : b && CanOfferBody(world, me, s.Carrying, carried);
             case 47: return Num2(dc, s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0);
             case 63: return Bool(dc, s.IsImprisoned && s.InWhat is { } cage && world.Fixtures.Find(cage)?.Lock is { EffectivelyLocked: true });
-            case 66: return Bool(dc, s.IsPlayer && world.Player.Money >= (s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0));
+            case 66: return Bool(dc, s.IsPlayer && world.Players.OfOrFirst(s).Money >= (s.Bounties?.BookedAmount(_data.Relations, meF) ?? 0));
             default: return Bool(dc, false);
         }
     }
@@ -306,9 +308,11 @@ public sealed partial class DialogueSystem
 
     /// <summary>
     /// The place conditions: the speaker's house locked, near, in its building, in a foreign town, a town with gates, within walls, a town locked
-    /// up, near a town of S's faction, indoors, on the speaker's faction's training dummy, the player's town levels, in a player town.
+    /// up, near a town of S's faction, indoors, on the speaker's faction's training dummy, the player's town levels, in a player town (of any
+    /// human faction).
     /// </summary>
-    bool PlaceCondition(World world, DialogueCondition dc, CharacterId me, CharacterCold mc, CharacterId other, CharacterId subjectId, int sF)
+    bool PlaceCondition(
+        World world, Conversation c, DialogueCondition dc, CharacterId me, CharacterCold mc, CharacterId other, CharacterId subjectId, int sF)
     {
         switch (dc.Condition)
         {
@@ -336,8 +340,8 @@ public sealed partial class DialogueSystem
                 // The speaker's current town when it is of the player's faction: that town's level (Town +0x388); false otherwise, whatever the
                 // value. Engine reading of "current town": the placed town whose radius holds the speaker, else the player outpost whose centre is
                 // within the player-town extent of the speaker.
-                return Position(world, me) is { } standing && OwnTownLevel(world, standing) is { } level && Num3(dc, level);
-            case 74: return Num3(dc, PlayersBestTownLevel(world));
+                return Position(world, me) is { } standing && OwnTownLevel(world, PlayerSide(world, c), standing) is { } level && Num3(dc, level);
+            case 74: return Num3(dc, PlayersBestTownLevel(world, PlayerSide(world, c)));
             case 75: return Bool(dc, InPlayerTown(world, subjectId));
             default: return Bool(dc, false);
         }
@@ -368,13 +372,13 @@ public sealed partial class DialogueSystem
     const float RecruitableLevelLimit = 25;
 
     /// <summary>
-    /// DC 77 IS_RECRUITABLE (<c>FUN_140676950</c> case 0x4d, <b>Verified</b> decompile): no while the player's faction holds CONSTANTS
-    /// <c>max faction size</c> characters, for a subject of combat level 25 or more (<see cref="CombatLevel"/>) or of the law, military, trader or
-    /// diplomat classes; yes otherwise.
+    /// DC 77 IS_RECRUITABLE (<c>FUN_140676950</c> case 0x4d, <b>Verified</b> decompile): no while the player's faction (the conversation's,
+    /// <paramref name="recruiter"/>) holds CONSTANTS <c>max faction size</c> characters, for a subject of combat level 25 or more
+    /// (<see cref="CombatLevel"/>) or of the law, military, trader or diplomat classes; yes otherwise.
     /// </summary>
-    bool IsRecruitable(World world, CharacterCold s)
+    bool IsRecruitable(World world, PlayerFaction recruiter, CharacterCold s)
     {
-        if (Factions.SquadManagement.CappedHeads(world) >= _data.Bodies.MaxFactionSize) return false;
+        if (SquadManagement.CappedHeads(world, recruiter) >= SquadManagement.HeadCap(world, recruiter, _data.Bodies.MaxFactionSize)) return false;
         if (s.Stats is { } stats && CombatLevel(stats) >= RecruitableLevelLimit) return false;
 
         return s.NpcClass is not (FundamentalType.LawEnforcement or FundamentalType.Military or FundamentalType.Trader or FundamentalType.Diplomat);
@@ -404,16 +408,18 @@ public sealed partial class DialogueSystem
     /// <summary>
     /// The subject a condition about a missing target takes (<c>FUN_140676950</c>): the character the player has selected that is nearest to
     /// <paramref name="me"/> (<c>FUN_1407f4ba0</c>: squared distance, no cap, the first of equals), else the first member of the player's active
-    /// squad (<c>FUN_1407f5710</c>, <see cref="ActiveSquad"/>); none when the player has neither.
+    /// squad (<c>FUN_1407f5710</c>, <see cref="ActiveSquad(World, PlayerSeat)"/>); none when the player has neither. The player is the seat of the
+    /// conversation's player-side character's faction, seat 0 when it has none.
     /// </summary>
-    CharacterId? SubjectFallback(World world, CharacterId me)
+    CharacterId? SubjectFallback(World world, Conversation c, CharacterId me)
     {
         var table = world.Characters;
+        var seat = world.Players.SeatOrFirst(PlayerSide(world, c));
         if (Position(world, me) is { } at)
         {
             CharacterId? best = null;
             float bestD = float.MaxValue;
-            foreach (var id in world.Player.Selection)
+            foreach (var id in seat.Selection)
             {
                 if (!table.TryResolveNext(id, out int s) || !table.Next[s].Alive) continue;
                 float d = Vector3.DistanceSquared(table.Next[s].Position, at);
@@ -421,7 +427,7 @@ public sealed partial class DialogueSystem
             }
             if (best is not null) return best;
         }
-        if (ActiveSquad(world) is { } squad)
+        if (ActiveSquad(world, seat) is { } squad)
             foreach (var id in squad.Members)
                 if (table.TryResolveNext(id, out int s) && table.Next[s].Alive) return id;
         return null;
@@ -504,13 +510,13 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// Whether the town is the player's faction's: a player outpost the player owns, or a placed town whose faction is the player's.
+    /// Whether the town is a human faction's: an outpost one owns, or a placed town whose faction is one played.
     /// </summary>
     bool PlayerOwned(World world, CampaignTown town)
     {
-        if (town.Site < 0) return world.Buildings.FindTown(town.PlayerTown) is { } built && built.Owner == world.Player.Faction;
+        if (town.Site < 0) return world.Buildings.FindTown(town.PlayerTown) is { } built && world.Players.IsPlayed(built.Owner);
 
-        return world.Player.Faction >= 0 && town.Site < _data.SiteFactions.Count && _data.SiteFactions[town.Site] == world.Player.Faction;
+        return town.Site < _data.SiteFactions.Count && world.Players.Of(_data.SiteFactions[town.Site]) is not null;
     }
 
     /// <summary>
@@ -544,15 +550,15 @@ public sealed partial class DialogueSystem
     bool IsGateway(string record) => _data.Db.Find(record) is { } r && Locks.LockSystem.InGateSet(r);
 
     /// <summary>
-    /// The player's nearest outpost whose radius holds <paramref name="at"/>, or null.
+    /// The nearest outpost of <paramref name="owner"/> (any human faction's when null) whose radius holds <paramref name="at"/>, or null.
     /// </summary>
-    Construction.PlayerTown? PlayerTownAt(World world, Vector3 at)
+    Construction.PlayerTown? PlayerTownAt(World world, Vector3 at, PlayerFaction? owner = null)
     {
         Construction.PlayerTown? best = null;
         float bestD = float.MaxValue;
         foreach (var town in world.Buildings.Towns)
         {
-            if (town.Owner != world.Player.Faction) continue;
+            if (owner is null ? !world.Players.IsPlayed(town.Owner) : town.Owner != owner.Index) continue;
             float d = Vector2.DistanceSquared(new(at.X, at.Z), new(town.Position.X, town.Position.Z));
             if (d <= town.Radius * town.Radius && d < bestD) (best, bestD) = (town, d);
         }
@@ -563,35 +569,50 @@ public sealed partial class DialogueSystem
     /// DC 73's town level at <paramref name="at"/>: of the placed town there when it is of the player's faction, else of the player's outpost there
     /// (<see cref="PopulationSystem.LevelOf"/>); null in neither.
     /// </summary>
-    int? OwnTownLevel(World world, Vector3 at)
+    int? OwnTownLevel(World world, PlayerFaction player, Vector3 at)
     {
         if (_population is null) return null;
-        if (TownAt(at) is >= 0 and var site && _population.OfPlayerFaction(world, CampaignTown.OfSite(site)))
+        if (TownAt(at) is >= 0 and var site && SiteOwnedBy(player, site))
             return _population.LevelOf(world, CampaignTown.OfSite(site));
 
-        return PlayerTownAt(world, at) is { } outpost ? _population.TownLevel(world, outpost.Number) : null;
+        return PlayerTownAt(world, at, player) is { } outpost ? _population.TownLevel(world, outpost.Number) : null;
     }
+
+    /// <summary>
+    /// Whether the placed town <paramref name="site"/> is of <paramref name="player"/>'s faction, as <see cref="PopulationSystem.OfPlayerFaction"/>
+    /// answers for the first one (the faction the game data's player faction stands in for while no game has started).
+    /// </summary>
+    bool SiteOwnedBy(PlayerFaction player, int site)
+    {
+        int owner = player.Index >= 0 ? player.Index : _data.PlayerFaction;
+        return owner >= 0 && site < _data.SiteFactions.Count && _data.SiteFactions[site] == owner;
+    }
+
+    /// <summary>
+    /// The human faction "the player" means for the conversation <paramref name="c"/>'s conditions and effects: the one of its player-side
+    /// character, the first's when that is no player's (an NPC's bubble, no one at all).
+    /// </summary>
+    static PlayerFaction PlayerSide(World world, Conversation c) => world.Players.OfOrFirst(Cold(world, c.Player));
 
     /// <summary>
     /// DC_PLAYERS_BEST_TOWN_LEVEL (<c>FUN_140676950</c>): the highest level over the player faction's towns, placed towns and outposts (Town +0x388,
     /// <see cref="PopulationSystem.LevelOf"/>; an outpost standing for a placed town is that town, <see cref="TownTwins"/>); -1
     /// with none.
     /// </summary>
-    int PlayersBestTownLevel(World world)
+    int PlayersBestTownLevel(World world, PlayerFaction player)
     {
         int best = -1;
         if (_population is null) return best;
 
         foreach (var town in world.Buildings.Towns)
         {
-            if (town.Owner == world.Player.Faction && TownTwins.SiteOf(_data, town) < 0)
+            if (town.Owner == player.Index && TownTwins.SiteOf(_data, town) < 0)
                 best = Math.Max(best, _population.TownLevel(world, town.Number));
         }
 
         for (int site = 0; site < _data.Sites.Count; site++)
         {
-            var t = CampaignTown.OfSite(site);
-            if (_population.OfPlayerFaction(world, t)) best = Math.Max(best, _population.LevelOf(world, t));
+            if (SiteOwnedBy(player, site)) best = Math.Max(best, _population.LevelOf(world, CampaignTown.OfSite(site)));
         }
 
         return best;

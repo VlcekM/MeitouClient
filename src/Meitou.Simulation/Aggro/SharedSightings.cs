@@ -1,4 +1,5 @@
 using Meitou.Simulation.Factions;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Aggro;
 
@@ -42,7 +43,7 @@ sealed class SharedSightings
     /// <summary>
     /// Whether <paramref name="squad"/> shares its sightings: a squad of the player's faction.
     /// </summary>
-    public static bool Shares(World world, Squad? squad) => squad is not null && squad.Faction == world.Player.Faction;
+    public static bool Shares(World world, Squad? squad) => squad is not null && world.Players.IsPlayed(squad.Faction);
 
     /// <summary>
     /// Whether <paramref name="target"/> is in the squad's seen set at a member's look: in it and not dropped by the ageing that look runs first

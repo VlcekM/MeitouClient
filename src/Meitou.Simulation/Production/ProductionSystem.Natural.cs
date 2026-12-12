@@ -231,7 +231,7 @@ public sealed partial class ProductionSystem
             Owner = site.Owner,
             TownName = TownNameOf(world, site),
             Efficiency = new(0, data.PowerOperators, 1, 1, data.IsConsumer,
-            data.OutputRate * world.Research.Upgrade(world, data.Id, site.Owner).ProductionMult, y)
+            data.OutputRate * world.Players.UpgradeOf(data.Id, site.Owner).ProductionMult, y)
         };
     }
 

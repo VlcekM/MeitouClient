@@ -79,7 +79,7 @@ internal sealed class OverviewAiTab
                 var (option, caption, tip) = SquadAiTab.AiOptionRows[i];
                 bool ticked = ((flags & option) != 0) != ((SquadAiTab.InvertedOptions & option) != 0);
                 if (DrawAiRow(canvas, KitMotion.Id(0x7710u, i), rowR, innerR, Loc.Tr(caption), Loc.Tr(tip), ticked, s))
-                    player.Say(new SquadAiCommand(option, (flags & option) == 0) { Tick = player.Session.World.Tick });
+                    player.Say(new SquadAiCommand(option, (flags & option) == 0) { Tick = player.Session.CommandTick });
             }
             else
             {
@@ -145,7 +145,7 @@ internal sealed class OverviewAiTab
         float ty = r.Y + (r.Height - canvas.Renderer.LineHeight(px)) * 0.5f;
         canvas.Renderer.DrawText(Loc.Tr("Follow Formation"), r.X + padX, ty, px, canvas.Tokens.BrassLight);
 
-        int current = SquadAiKeys.FormationOf(player.Session.World, player.Session.World.Player.Faction, null);
+        int current = player.Session.CurrentSnapshot.FactionFormation;
         int selectedIdx = Array.FindIndex(SquadAiTab.FormationItems, f => (int)f.Formation == current);
         if (selectedIdx < 0) selectedIdx = 0;
 
@@ -159,7 +159,7 @@ internal sealed class OverviewAiTab
         ];
         int next = canvas.SegmentedSwitch(KitMotion.Id(0x7780u), segR, labels, selectedIdx);
         if (next != selectedIdx && next >= 0 && next < SquadAiTab.FormationItems.Length)
-            player.Say(new SquadFormationCommand(SquadAiTab.FormationItems[next].Formation) { Tick = player.Session.World.Tick });
+            player.Say(new SquadFormationCommand(SquadAiTab.FormationItems[next].Formation) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>

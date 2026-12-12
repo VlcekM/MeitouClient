@@ -101,6 +101,16 @@ A workshop DLL is arbitrary code running as the user, as with RE_Kenshi. No sand
 is the consent, as in RimWorld: the game loads every enabled code mod's code, with no allow list or question. An older game's
 `trustedCodeMods` in `meitou.user.json` is no longer read.
 
+## What servers check
+
+A `--server --listen` server and its clients must run the same mods: each side hashes its load order into a manifest, and a hello whose hash is not
+the server's is refused with the server's manifest, so the client can show what differs ([replication](replication.md#mod-parity)). What counts, per mod:
+its `.mod` file, the `leveldata` folder, `.xml` collision files, every `*.lua` script and, for a code mod, its `meitou.json` and root-level DLLs
+(`.so`, `.dylib`), each by SHA-256 of the bytes; plus the load order, the game's build, the settings the replica's own data depends on and the
+fingerprints of what the code mods' data phases changed. A code mod is therefore the same code on both sides, not merely the same name. The client
+only ever fetches Workshop items by id through Steam, and a mod's code runs only after its files were checked against the server's digests; a server
+never makes a client download or run a DLL. A mod that wants to differ between server and client must not change the simulation's data or code.
+
 ## Loading
 
 - One non-collectible `AssemblyLoadContext` per mod (`ModLoadContext`), loaded once at startup; no unload or hot reload.
@@ -132,9 +142,10 @@ The namespace `Meitou.Modding` spans two assemblies. `Meitou.Simulation.dll` hol
 `ModApi`, `IModDataPhase` and `ModDataContext`, `IModSaveData`, `IModDependents`, the settings (`SettingAttribute`, `SettingsTabAttribute`,
 `GraphicsTab`, `ModSetting`, `ModSettingKind`, `ModSettingsGroup`), `ModTerrain`, `ModMaps`, `ModNavigation`, `PlacementRule` and `PlacementAsk`.
 `MeitouClient.dll` holds `IMod`, `ModContext` and the rest, whose members name the interface, input and renderer types, and forwards each moved
-type to `Meitou.Simulation.dll` (`[TypeForwardedTo]`, `AssemblyInfo.cs`), so a mod built when they were in the game binds unchanged.
-Registration records into the mod's pending set only, so a mod's interface and GPU calls in `Initialize` (`MeitouUi`, `AddUi`,
-`AddPostPass`, `AddWindow`, `AddKeyAction`) succeed under `--no-gpu` as well ([launch options](launch-options.md#without-a-gpu)).
+type to `Meitou.Simulation.dll` (`[TypeForwardedTo]`, `AssemblyInfo.cs`), so a mod built when they were in the game binds unchanged
+(**Verified** by `ModContractForwardTests`).
+Registration records into the mod's pending set only, so a mod's interface and GPU calls in `Initialize` succeed under `--no-gpu` as well
+([launch options](launch-options.md#without-a-gpu); observed below for `MeitouUi`, `AddPostPass` and `AddKeyAction`).
 **Observed** (2026-12-09, Linux, `--no-gpu --new-game`, scratch mods outside the repo): a mod built against the `Meitou.References` 0.26.2
 reference set (data phase, `AddSettings`, `Terrain`, `Navigation`, `Lighting`, `Graphics`, `AddPostPass`, `AddKeyAction`) loads, and its
 settings, terrain and navigation types resolve in `Meitou.Simulation`; a mod built against this build calling `MeitouUi.AddUtilityPill` and
@@ -1479,9 +1490,19 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   and reads them back for a given tick; `allow(world, command)` (optional) decides whether a world takes one received from another machine.
   The type is known everywhere as `<mod id>:<name>` (name: 1 to 64 letters, digits, dots, dashes, underscores); a key or type registered twice
   refuses the mod. `SimulationExtensions.Commands` (`ModCommands`) holds them: `Encode` gives the key, the tick (little-endian `Int64`) and
-  the payload (`BinaryWriter`, UTF-8 strings), `TryDecode` reads them back (false for an unknown key or unreadable bytes, a codec's throw
-  logged under its mod), `Allows` runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
-  any command. Engine API, not in the original.
+  the payload (`BinaryWriter`, UTF-8 strings), `TryDecode(bytes, seat)` reads them back stamped with the seat of the connection they came over
+  (`SimCommand.Seat`, never taken from the payload; false for an unknown key or unreadable bytes, a codec's throw logged under its mod), `Allows`
+  refuses a seat not at the world and runs the check between ticks or in the inputs phase (a throw refuses). Queuing locally is `Enqueue` as for
+  any command. Engine API, not in the original. **Verified** by `ModCommandsTests`.
+- <a id="networked-snapshot-extras"></a>**Networked snapshot extras:** `RegisterSnapshotExtra<T>(name, codec)` (API 9) names a type a mod's
+  `ISnapshotSource` publishes into `WorldSnapshot.Extras` for one that crosses from a server to a replica. `codec`
+  (`Meitou.Simulation.Network.ISnapshotExtraCodec<T>`, `T` a class) writes the extra and reads it back (`BinaryWriter`/`BinaryReader`, UTF-8
+  strings); the type is known everywhere as `<mod id>:<name>` (name as for commands), a key or type registered twice refuses the mod.
+  `SimulationExtensions.SnapshotExtras` (`ModSnapshotExtras`) holds them: `Encode(extras)` gives a `ModExtraBlob` (key, payload) for each extra
+  whose type has a codec (an extra without one stays on the machine that published it; a codec's throw leaves its extra out, logged under its mod),
+  `Decode(blobs)` makes the extras again on the replica, which fills `WorldSnapshot.Extras` from `WorldSnapshot.ModExtras`. A server's world
+  encodes them at every publish (`WorldSnapshot.ModExtras`); a single player's world makes none. The extra is the same for every seat (the source
+  publishes from the world, not for a seat). No manifest change, so no new API version. Engine API, not in the original.
 - <a id="carriers"></a>**Carriers** (`Meitou.Simulation.Carriers`; engine API, not in the original): moving things a mod simulates that carry
   characters, bodies and buildings (a vehicle, a ship, a lift). A carrier's id is a `CarrierId`: the owning mod and the mod's own number,
   made by `context.Carrier(number)` or `CarrierId.Of(modId, number)`, so two mods' carriers never share one. Every hook is inert while no mod
@@ -1968,8 +1989,10 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   `VisibleWhen`, `SubGroup`, `Tab` or `Look`); a declared key is set as its row sets it (a number clamped and snapped). It answers `true` or
   `false` and why; a second call (a hot reload) replaces the group, keeping the values. `get` of a declared key gives its value; of another, the
   kept value or `default`. Also `camera.worldToScreen(x, y, z)` (viewport pixels and whether the point is on screen; nil without a camera or
-  behind it) and `input.isKeyDown(name)` (a `Key` name such as `LeftShift`, read-only; false for another name or while a text box or the
-  console has the keyboard). None of them touches the simulation. Engine API, not in KenshiLua.
+  behind it) and `input.isKeyDown(name)` (a `Key` name such as `LeftShift`, held at the host's last frame, read-only; false for another name or
+  while a text box or the console has the keyboard). None of them touches the simulation. The scripts run in the world's tick
+  ([Lua in the tick](simulation.md#lua-in-the-tick)): the store keeps the values under a lock and copies changes into the config on the
+  interface's thread each frame and before the settings are saved. Engine API, not in KenshiLua.
 - **Feature rows:** `Header = true` on a `bool` or a list with a `SubGroup` makes it that sub-group's header row
   (`ModSettingsRows.AddModSubGroup`): its label, hint and control on the header's line and the sub-group's other settings folded under it,
   as a feature's switch on the game's own pages; no arrow while nothing under it is visible (a `VisibleWhen` on the others hides them while
@@ -2786,7 +2809,8 @@ come back. Last, it runs the game without mods: if that differs too, the fault i
   objects](#world-objects), [windows](#mod-windows) and [console commands](#console-commands). 5 added the [terrain
   patches](#terrain-patches). 6 added the [map patches](#map-patches). 7 added the native HUD's `ModContext.MeitouUi`
   ([meitou-ui-modding](meitou-ui-modding.md)). 8 added [container sections](#container-sections), [item slots](#item-slots) in mod windows, [item
-  picker categories](#item-picker-categories) and the production holds (`IProductionHold`). 9 added [networked commands](#networked-commands).
+  picker categories](#item-picker-categories) and the production holds (`IProductionHold`). 9 added [networked commands](#networked-commands) and
+  [networked snapshot extras](#networked-snapshot-extras).
   An API 1 or 2 mod loads unchanged; one that uses a removed member gets the notice above. `gameVersion` ties a mod to the engine releases it was built against. The
   [data phase](#data-phase) (`IModDataPhase`) adds no manifest key; a mod using it names the releases that have it in `gameVersion`.
 - Harmony patches non-public members; compiling against them takes the [reference package](#reference-package)'s publicized set, or a

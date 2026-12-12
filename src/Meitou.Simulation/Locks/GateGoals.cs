@@ -123,7 +123,7 @@ internal sealed class GateGoals(LockSystem locks)
         world.Characters.Cold(slot) is { Ai.Squad.Ai: { } board } && GateOf(board) is { } gate ? new IgnoreKey(gate.Key, default) : null;
 
     /// <summary>
-    /// The guard's gate when it is shut and the guard may open it: not the player's, its first door closed or closing (DOOR_IS_OPEN,
+    /// The guard's gate when it is shut and the guard may open it: not a human faction's, its first door closed or closing (DOOR_IS_OPEN,
     /// <c>FUN_1405a3ad0</c>, holds for an open door or one opening past 0.8; an opening one gets there by itself), unlocked or locked by the guard's own
     /// faction, and no other round works it. The unlock round of its doors, started; null for none.
     /// </summary>
@@ -131,7 +131,7 @@ internal sealed class GateGoals(LockSystem locks)
     {
         var table = world.Characters;
         if (table.Cold(slot) is not { Ai.Squad.Ai: { } board } cold || GateOf(board) is not { } gate) return null;
-        if (world.Fixtures.OwnsBuilding(gate.Key, world.Player.Faction) || _locks.Targeted(gate.Key)) return null;
+        if (world.Fixtures.OwnedByHuman(world, gate.Key) || _locks.Targeted(gate.Key)) return null;
 
         var door = LockSystem.FirstDoor(world, gate.Key);
         if (door is null || door.DoorBroken || door.Motion is not (DoorMotion.Closed or DoorMotion.Closing)) return null;

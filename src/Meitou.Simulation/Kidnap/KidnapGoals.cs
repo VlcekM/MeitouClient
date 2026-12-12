@@ -75,7 +75,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
             return;
         }
 
-        scratch.Downed ??= Downed(table);
+        scratch.Downed ??= Downed(world);
         scratch.Claimed ??= Claimed(table);
         int victim = Nearest(world, s, cold, scratch.Downed, scratch.Claimed);
         if (victim < 0)
@@ -89,20 +89,21 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
     }
 
     /// <summary>
+    /// The finder of <see cref="Downed"/>.
+    /// </summary>
+    readonly SlotFinder _downedFinder = new();
+
+    /// <summary>
     /// The slots of the living downed of a carriable race that nobody carries or cages, and of those lying in a bed.
     /// </summary>
-    static List<int> Downed(CharacterTable table)
-    {
-        var downed = new List<int>();
-        for (int s = 0; s < table.HighWater; s++)
-        {
-            if (table.Next[s].Alive && table.Cold(s) is { Medical.Dead: false, Race.Carriable: true, IsImprisoned: false } c && c.CarriedBy.IsNone
-                && (c.Medical.Incapacitated || c.InSomething == HeldState.Bed))
-                downed.Add(s);
-        }
+    List<int> Downed(World world) => [.. _downedFinder.Find(world, IsDowned)];
 
-        return downed;
-    }
+    /// <summary>
+    /// Whether the character at <paramref name="s"/> is a living downed of a carriable race that nobody carries or cages, or one lying in a bed.
+    /// </summary>
+    static bool IsDowned(CharacterTable table, int s) =>
+        table.Next[s].Alive && table.Cold(s) is { Medical.Dead: false, Race.Carriable: true, IsImprisoned: false } c && c.CarriedBy.IsNone
+        && (c.Medical.Incapacitated || c.InSomething == HeldState.Bed);
 
     /// <summary>
     /// The characters someone is picking up now (a running pick-up's target) or lifts for 254.
@@ -443,7 +444,7 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
 
         kidnap.Note(world, KidnapEventKind.Lifted, act.Id, act.Victim, carrier.Faction);
         if (table.TryResolveNext(act.Victim, out int v) && table.Cold(v) is { IsPlayer: true } victim)
-            world.Post($"{world.ShownName(carrier, ShownPlace.Notice)} is carrying {world.ShownName(victim, ShownPlace.Notice)} away");
+            world.PostAbout(victim, $"{world.ShownName(carrier, ShownPlace.Notice)} is carrying {world.ShownName(victim, ShownPlace.Notice)} away");
 
         _lifts[slot] = new Lift(act.Id, act.Victim, carrier.Faction);
     }
@@ -483,7 +484,8 @@ internal sealed class KidnapGoals(KidnapSystem kidnap, CarrySystem carry, Popula
 
         victim.Kidnapped = cage.Owner == lift.Faction;
         if (victim.IsPlayer)
-            world.Post($"{world.ShownName(victim, ShownPlace.Notice)} has been kidnapped by {World.ShownName(data.Factions[lift.Faction])}");
+            world.PostAbout(victim,
+                $"{world.ShownName(victim, ShownPlace.Notice)} has been kidnapped by {World.ShownName(data.FactionRecord(lift.Faction))}");
         kidnap.Note(world, KidnapEventKind.Caged, lift.Carrier, lift.Victim, lift.Faction);
     }
 

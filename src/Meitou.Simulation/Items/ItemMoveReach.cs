@@ -32,25 +32,30 @@ static class ItemMoveReach
     {
         var table = world.Characters;
         Vector3 from = table.Next[source].Position, to = table.Next[taker].Position;
-        bool flagged = Imprisoned(table.Cold(source)) || Imprisoned(table.Cold(taker)) || Restricts(towns, world, from);
+        int player = world.Players.OfOrFirst(table.Cold(source)).Index;
+        bool flagged = Imprisoned(table.Cold(source)) || Imprisoned(table.Cold(taker)) || Restricts(towns, world, from, player);
         float reach = flagged ? ContainerAccess.TradingRange : Range;
         if (Vector2.Distance(new(from.X, from.Z), new(to.X, to.Z)) <= reach) return true;
 
-        world.Post("Out of trading range.");
+        world.Post(world.Players.OfOrFirst(table.Cold(source)), "Out of trading range.");
         return false;
     }
 
     /// <summary>
     /// Whether the town at <paramref name="at"/> flags an item move whose source stands there (Town slot 0x260 <c>FUN_140926fc0</c>, <b>Verified</b>):
-    /// none when its faction is the player's or an ally (relation 50 or more); else a public town (<c>is public</c>) not hostile (relation above -30)
-    /// only when it is a prison, any other town always. No town: none.
+    /// none when its faction is the first player's or an ally (relation 50 or more); else a public town (<c>is public</c>) not hostile (relation
+    /// above -30) only when it is a prison, any other town always. No town: none.
     /// </summary>
-    internal static bool Restricts(PopulationData? towns, World world, Vector3 at)
+    internal static bool Restricts(PopulationData? towns, World world, Vector3 at) => Restricts(towns, world, at, world.Players.Factions[0].Index);
+
+    /// <summary>
+    /// <see cref="Restricts(PopulationData?, World, Vector3)"/> for the move of the player faction at index <paramref name="player"/>.
+    /// </summary>
+    internal static bool Restricts(PopulationData? towns, World world, Vector3 at, int player)
     {
         if (towns is not { } data || AiSystem.TownAt(data, world, at) is not { Site: >= 0 } town || town.Site >= data.SiteFactions.Count)
             return false;
 
-        int player = world.Player.Faction;
         int faction = data.SiteFactions[town.Site];
         if (faction < 0 || player < 0) return true;
         if (faction == player) return false;

@@ -154,7 +154,7 @@ sealed class OrdersPanel(PlayerInterface player)
             if (job.Type == Data.Gameplay.Ai.TaskType.SlaveObedience && ObedienceJob < 0) ObedienceJob = i;
 
             string id = "job:" + i.ToString(CultureInfo.InvariantCulture);
-            if (!switchedOn && !Simulation.Production.PermaJobs.IgnoresSwitch(player.Session.World, job.Type)) _dimmedJobs.Add(id);
+            if (!switchedOn && !Simulation.Production.PermaJobs.IgnoresSwitch(job.Type, player.Session.CurrentSnapshot.Rules.AnimalStayCloseFix)) _dimmedJobs.Add(id);
 
             jobs.Add(new(id, (i + 1).ToString(CultureInfo.InvariantCulture) + ": " + JobRowText(job)));
         }
@@ -245,9 +245,7 @@ sealed class OrdersPanel(PlayerInterface player)
     /// </summary>
     string? ModJobName(Data.Gameplay.Ai.TaskType type)
     {
-        string? name = player.Session.World.Systems
-            .OfType<Simulation.Player.PlayerSystem>()
-            .FirstOrDefault()?.Extensions?.JobTypes.GetValueOrDefault(type);
+        string? name = player.ModExtensions?.Invoke()?.JobTypes.GetValueOrDefault(type);
         if (name is null || JobTypeTexts?.GetValueOrDefault(type) is not { } texts) return name;
 
         return texts.Text(name);
@@ -481,7 +479,7 @@ sealed class OrdersPanel(PlayerInterface player)
         if (JobRowAt(player.ArrangeUi(), p) is not { } to || to == from) return;
         if ((player.Selected().FirstOrDefault() ?? player.Lead()) is not { IsPlayer: true } lead) return;
 
-        player.Say(new Simulation.Production.MoveJob(lead.Id, from, to) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Production.MoveJob(lead.Id, from, to) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -493,7 +491,7 @@ sealed class OrdersPanel(PlayerInterface player)
         if (!job.StartsWith("job:", StringComparison.Ordinal)) return;
         if (!int.TryParse(job.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out int index)) return;
 
-        player.Say(new Simulation.Production.RemoveJob(lead.Id, index) { Tick = player.Session.World.Tick });
+        player.Say(new Simulation.Production.RemoveJob(lead.Id, index) { Tick = player.Session.CommandTick });
     }
 
     #endregion

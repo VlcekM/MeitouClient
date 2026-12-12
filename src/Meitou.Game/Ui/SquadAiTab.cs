@@ -164,13 +164,13 @@ sealed class SquadAiTab(PlayerInterface player)
     }
 
     /// <summary>
-    /// The combo's items and the player faction's formation (<see cref="SquadAiKeys.FormationOf"/>), once the combo is in the layout.
+    /// The combo's items and the player faction's formation (<see cref="Meitou.Simulation.WorldSnapshot.FactionFormation"/>), once the combo is in the layout.
     /// </summary>
     internal void BindFormation(UiBindings b)
     {
         if (_formationComboPlace is null) return;
 
-        int current = SquadAiKeys.FormationOf(player.Session.World, player.Session.World.Player.Faction, null);
+        int current = player.Session.CurrentSnapshot.FactionFormation;
         b.Lists[FormationCombo] =
             [.. FormationItems.Select(f => new UiListItem(((int)f.Formation).ToString(CultureInfo.InvariantCulture), Loc.Tr(f.Caption)))];
         b.SelectedItems[FormationCombo] = Array.FindIndex(FormationItems, f => (int)f.Formation == current);
@@ -185,7 +185,7 @@ sealed class SquadAiTab(PlayerInterface player)
         if (e.Widget == FormationCombo && e.Action == "select")
         {
             if (int.TryParse(e.Text, CultureInfo.InvariantCulture, out int formation) && Enum.IsDefined((SquadFormation)formation))
-                player.Say(new SquadFormationCommand((SquadFormation)formation) { Tick = player.Session.World.Tick });
+                player.Say(new SquadFormationCommand((SquadFormation)formation) { Tick = player.Session.CommandTick });
 
             return;
         }
@@ -205,6 +205,6 @@ sealed class SquadAiTab(PlayerInterface player)
         }
 
         var option = AiOptionRows[i].Option;
-        player.Say(new SquadAiCommand(option, (player.Session.CurrentSnapshot.SquadAi & option) == 0) { Tick = player.Session.World.Tick });
+        player.Say(new SquadAiCommand(option, (player.Session.CurrentSnapshot.SquadAi & option) == 0) { Tick = player.Session.CommandTick });
     }
 }

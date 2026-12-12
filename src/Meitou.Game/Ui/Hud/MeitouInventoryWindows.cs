@@ -112,10 +112,11 @@ internal sealed class MeitouInventoryWindows
             if (c.Type == "Window" || IsWindowChrome(c)) continue;
             if (progressBars is not null && IsProgressBarPart(c, progressBars)) continue;
             if (c.Bounds.Width <= 0.5f || c.Bounds.Height <= 0.5f) continue;
+            if (MeitouPanelHelpers.ClippedAway(c)) continue;
 
             // Clip to the control's clip rect when set
             bool pushedClip = false;
-            if (c.Clip is { Width: > 0f, Height: > 0f } clip)
+            if (c.Clip is { } clip)
             {
                 canvas.Renderer.PushClip(clip);
                 pushedClip = true;
@@ -410,7 +411,9 @@ internal sealed class MeitouInventoryWindows
     static void DrawMiniForgedButton(KitCanvas canvas, UiRect r, string glyph, bool isPin, bool selected, bool hovered, bool danger, float s)
     {
         float rad = 3f * s;
-        var rim = hovered ? canvas.Tokens.PaperLight with { W = 0.36f } : canvas.Tokens.Main with { W = 0.20f };
+        var rim = selected ? canvas.Tokens.PaperLight with { W = 0.34f }
+            : hovered ? canvas.Tokens.PaperLight with { W = 0.36f }
+            : canvas.Tokens.Main with { W = 0.20f };
 
         var atlas = canvas.Renderer.Atlas;
         if (!isPin && glyph == "x" && atlas.HasAtlas && atlas.CloseNormal.Valid)
@@ -420,22 +423,16 @@ internal sealed class MeitouInventoryWindows
             return;
         }
 
-        // A pinned pin takes every choice's selected look; otherwise the raised skin, brighter under the pointer.
-        if (selected)
-        {
-            canvas.SelectedPlate(r, rad);
-        }
+        // A pinned pin is sunk like a pressed button; otherwise the raised skin, brighter under the pointer.
+        float bright = selected || hovered ? 0.94f : 0.78f;
+        var tint = danger ? new Vector4(bright * 1.05f, bright * 0.82f, bright * 0.80f, 1f) : new Vector4(bright, bright, bright, 1f);
+        var skin = selected ? atlas.ButtonPressed : atlas.ButtonRaised;
+        if (atlas.HasAtlas && skin.Valid)
+            canvas.Renderer.NineSlice(skin, r, 5f * s, 5f * s, rad, tint, rim, 1f, selected ? 0f : 0.08f);
         else
-        {
-            float bright = hovered ? 0.94f : 0.78f;
-            var tint = danger ? new Vector4(bright * 1.05f, bright * 0.82f, bright * 0.80f, 1f) : new Vector4(bright, bright, bright, 1f);
-            if (atlas.HasAtlas && atlas.ButtonRaised.Valid)
-                canvas.Renderer.NineSlice(atlas.ButtonRaised, r, 5f * s, 5f * s, rad, tint, rim, 1f, 0.08f);
-            else
-                canvas.Renderer.Rect(r, canvas.Tokens.Plate, rad, rim, 1f);
-        }
+            canvas.Renderer.Rect(r, canvas.Tokens.Plate, rad, rim, 1f);
 
-        var ink = selected ? canvas.Tokens.SelectedInk : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
+        var ink = selected || hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
         if (isPin)
         {
             float cx = r.X + r.Width * 0.5f;

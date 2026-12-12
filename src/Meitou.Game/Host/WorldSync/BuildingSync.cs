@@ -8,6 +8,7 @@ using Meitou.Simulation;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Publishing;
 
 namespace Meitou.Game.Host.WorldSync;
 
@@ -23,9 +24,9 @@ sealed class BuildingSync(GameHost host)
     #region Site overlays
 
     /// <summary>
-    /// The world the shown sites belong to: a new one (a loaded save, a new game) drops them all first (<see cref="ForgetBuildings"/>).
+    /// The epoch of the world the shown sites belong to: a new one (a loaded save, a new game) drops them all first (<see cref="ForgetBuildings"/>).
     /// </summary>
-    World? _buildingsWorld;
+    long _buildingsWorld;
     /// <summary>
     /// A world whose navmesh runtime overlay was already seeded before its swap (<see cref="AdoptPreparedNav"/>), so <see cref="ForgetBuildings"/>
     /// keeps <c>Nav.Runtime</c> intact instead of tearing down and rebuilding it.
@@ -81,13 +82,13 @@ sealed class BuildingSync(GameHost host)
         // staging the runtime overlay already belongs to the incoming world.
         if (host.Transitions.ActiveSceneLoad is not null) return;
 
-        if (!ReferenceEquals(_buildingsWorld, host.Session.World))
+        if (_buildingsWorld != host.Session.Epoch)
         {
             // A new world (a loaded save, a new game): the old world's sites go, the new one's first snapshot carries all of its own.
-            bool keepNav = ReferenceEquals(_navPreparedFor, host.Session.World);
+            bool keepNav = ReferenceEquals(_navPreparedFor, (host.Session as WorldSession)?.World);
             _navPreparedFor = null;
             ForgetBuildings(keepNav);
-            _buildingsWorld = host.Session.World;
+            _buildingsWorld = host.Session.Epoch;
             // The old world's level edits leave the level data, the loaded save's own (if any) are put back.
             host.LevelEditorHost.LevelEditsFollowWorld();
             if (host.LevelEditorHost.PendingLevelEdits is { Count: > 0 } edits) host.LevelEditorHost.ReplayLevelEdits(edits);
@@ -167,7 +168,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     void UpdateNavFoliageTowns(Simulation.Navigation.NavSystem nav, Meitou.Data.GameDatabase db, WorldSnapshot snapshot)
     {
-        int player = host.Session.World.Player.Faction;
+        int player = snapshot.Viewer.Faction;
         var key = (nav, db, db.Version, player);
         bool sameKey = key == _foliageKey;
         if (sameKey && ReferenceEquals(snapshot.Outposts, _foliageOutposts)) return;
@@ -368,7 +369,7 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     BuildingPlacement Placement(BuildingSnapshot site)
     {
-        bool mine = site.Owner == host.Session.World.Player.Faction;
+        bool mine = site.Owner == host.Session.CurrentSnapshot.Viewer.Faction;
         if (site.LevelPlacement is { } level)
             return level with { Key = site.Id, WorldY = site.Position.Y, DestroyedOverride = site.Destroyed, PlayerOwned = mine };
 
@@ -429,14 +430,22 @@ sealed class BuildingSync(GameHost host)
     #region Build services
 
     /// <summary>
-    /// A level building's instance id, owning faction id (its state's owner, else its town's faction) and town building, by placement key; made on
-    /// first use.
+    /// A level building's instance id, owning faction id (its state's owner, else its town's faction) and whether its town building is destroyed, by
+    /// placement key; made on first use.
     /// </summary>
-    Dictionary<string, (string Instance, string? Owner, TownBuilding Building)>? _levelOwners;
+    Dictionary<string, (string Instance, string? Owner, bool Destroyed)>? _levelOwners;
     /// <summary>
     /// The <see cref="Meitou.Simulation.Population.PopulationData.BuildingsRevision"/> <see cref="_levelOwners"/> was made for.
     /// </summary>
     int _levelOwnersRevision = -1;
+    /// <summary>
+    /// The <see cref="WorldSnapshot.LevelBuildingsRevision"/> a replica's <see cref="_levelOwners"/> was made for.
+    /// </summary>
+    long _replicaOwnersRevision = -1;
+    /// <summary>
+    /// The snapshot's level building states by key (<see cref="SavedLevelDestroyed"/>), with the list they were made from.
+    /// </summary>
+    (IReadOnlyList<LevelBuildingState>? List, Dictionary<string, LevelBuildingState> ByKey) _levelStates = (null, []);
 
     /// <summary>
     /// The towns <see cref="PlacementTowns"/> last gave, with the population data and the snapshot's outpost list they were made from.
@@ -479,10 +488,53 @@ sealed class BuildingSync(GameHost host)
             Placement = MakePlacementServices(db, footprints),
             WorldInfo = MakeWorldInfo(db),
             Towns = PlacementTowns,
-            PlayerFactionId = () => host.PopData is { } d && d.PlayerFaction is >= 0 and var mine && mine < d.Factions.Count ? d.Factions[mine].Id
-                : "",
+            PlayerFactionId = PlayerFactionId,
             DrawGhosts = draws => host.ActiveObjects?.SetGhosts(draws),
         };
+    }
+
+    /// <summary>
+    /// The ids of the real factions (not <c>not real</c>) in the snapshot's faction directory, with the list they were made from.
+    /// </summary>
+    (IReadOnlyList<Simulation.Factions.FactionEntry>? List, HashSet<string> Real) _replicaReal = (null, []);
+
+    /// <summary>
+    /// Whether <paramref name="owner"/> is the id of a faction that is real (not <c>not real</c>); false for none.
+    /// </summary>
+    bool IsRealFaction(string? owner)
+    {
+        if (owner is null) return false;
+
+        return host.PopData is { } pop
+            ? pop.Factions.FirstOrDefault(f => f.Id == owner) is { NotReal: false }
+            : ReplicaRealFactions().Contains(owner);
+    }
+
+    /// <summary>
+    /// A replica's (no population data) set of real faction ids, made from the snapshot's faction directory, again when that is a new list.
+    /// </summary>
+    HashSet<string> ReplicaRealFactions()
+    {
+        var directory = host.Session.CurrentSnapshot.FactionDirectory;
+        if (ReferenceEquals(directory, _replicaReal.List)) return _replicaReal.Real;
+
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var f in directory) if (!f.NotReal) set.Add(f.Id);
+        _replicaReal = (directory, set);
+        return set;
+    }
+
+    /// <summary>
+    /// The string id of the player's faction; "" without one. A replica (no population data) takes its seat's faction from the snapshot's faction
+    /// directory.
+    /// </summary>
+    string PlayerFactionId()
+    {
+        if (host.PopData is { } d) return d.PlayerFaction is >= 0 and var mine && mine < d.Factions.Count ? d.Factions[mine].Id : "";
+
+        var snapshot = host.Session.CurrentSnapshot;
+        int own = snapshot.Viewer.Faction;
+        return (uint)own < (uint)snapshot.FactionDirectory.Count ? snapshot.FactionDirectory[own].Id : "";
     }
 
     /// <summary>
@@ -495,7 +547,7 @@ sealed class BuildingSync(GameHost host)
         var outposts = host.Session.CurrentSnapshot.Outposts;
         if (ReferenceEquals(data, _placementTowns.Data) && ReferenceEquals(outposts, _placementTowns.Outposts)) return _placementTowns.Towns;
 
-        int player = host.Session.World.Player.Faction;
+        int player = host.Session.CurrentSnapshot.Viewer.Faction;
         var towns = new List<PlacementTown>();
         foreach (var outpost in outposts)
             towns.Add(PlacementTown.Outpost(new Vector2(outpost.Position.X, outpost.Position.Z), outpost.Radius, outpost.Owner == player));
@@ -545,7 +597,7 @@ sealed class BuildingSync(GameHost host)
         (PopulationData Data, HashSet<string> Real)? realFactions = null;
         HashSet<string>? RealFactions()
         {
-            if (host.PopData is not { } d) return null;
+            if (host.PopData is not { } d) return ReplicaRealFactions();
             if (realFactions is { } cached && ReferenceEquals(cached.Data, d)) return cached.Real;
             var set = new HashSet<string>(StringComparer.Ordinal);
             foreach (var f in d.Factions) if (!f.NotReal) set.Add(f.Id);
@@ -558,7 +610,7 @@ sealed class BuildingSync(GameHost host)
         {
             snapHostsScratch.Clear();
             var owners = LevelOwners();
-            string player = host.PopData is { } p && p.PlayerFaction is >= 0 and var mine && mine < p.Factions.Count ? p.Factions[mine].Id : "";
+            string player = PlayerFactionId();
             var ownedTown = host.Session.CurrentSnapshot.OwnedTownBuildings;
             var real = RealFactions();
             bool RecordMatches(string record)
@@ -574,7 +626,7 @@ sealed class BuildingSync(GameHost host)
                 {
                     bool owned = ownedTown.Contains(b.Key) || player.Length > 0 && level.Owner == player;
                     bool destroyed = host.TownChanges.ShownRuins.TryGetValue(b.Key, out var ruin) ? ruin.Destroyed
-                        : host.Session.World.Fixtures.SavedDestroyed(level.Building);
+                        : SavedLevelDestroyed(b.Key, level.Destroyed);
                     bool ownerNotReal = level.Owner is not { } owner || real is null || !real.Contains(owner);
                     snapHostsScratch.Add((b.Key, b.Record, b.Position, b.Rotation,
                         new Building.SnapHost(b.Key, level.Instance, true, owned, destroyed, ownerNotReal)));
@@ -687,13 +739,14 @@ sealed class BuildingSync(GameHost host)
             var state = levels is not null && placement.StateId is { } stateId && levels.Zones.TryGetValue(zone, out var zoneDb)
                 ? zoneDb.Find(stateId) : null;
             var info = townOf is not null && townOf.TryGetValue((zone, instance), out var found) ? found
-                : default((string Town, int Owner, int Site, int Index)?);
+                : host.PopData is null ? ReplicaTownOf(placement.Key) : default((string Town, int Owner, int Site, int Index)?);
+            var published = host.PopData is null && LevelStates().TryGetValue(placement.Key, out var level) ? level : null;
             var building = info is { } at && host.PopData is { } live && at.Site < live.Sites.Count
                 && at.Index < live.Sites[at.Site].Buildings.Count
                 ? live.Sites[at.Site].Buildings[at.Index] : null;
-            var saved = host.Session.World.Fixtures.Saved?.GetValueOrDefault(placement.Key);
+            var saved = (host.Session as WorldSession)?.World.Fixtures.Saved?.GetValueOrDefault(placement.Key);
             var own = building?.Key == placement.Key ? building : null;
-            var (name, type) = WorldBuildingName(db, placement, state, saved, own);
+            var (name, type) = WorldBuildingName(db, placement, state, saved, own, published);
             var (town, owner) = info is { } t ? (ShownTown(t.Town, t.Site), OwnerName(t.Owner, new FixtureTown(t.Site, -1))) : (null, null);
             bool destroyed = host.TownChanges.ShownRuins.TryGetValue(placement.Key, out var ruin) ? ruin.Destroyed
                 : placement.DestroyedOverride ?? state?.GetBool("destroyed") ?? false;
@@ -702,6 +755,18 @@ sealed class BuildingSync(GameHost host)
             return new(name, type, town, owner, state?.GetBool("is public day") ?? false, state?.GetBool("is public night") ?? false,
                 destroyed, own?.Turret is not null, pieces, machine);
         };
+    }
+
+    /// <summary>
+    /// A replica's (no population data) town and owner of the level building <paramref name="key"/>, from the snapshot's states and town list; null
+    /// when the building is no town's.
+    /// </summary>
+    (string Town, int Owner, int Site, int Index)? ReplicaTownOf(string key)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        if (!LevelStates().TryGetValue(key, out var state) || (uint)state.Site >= (uint)snapshot.Sites.Count) return null;
+
+        return (snapshot.Sites[state.Site].Name, state.Owner, state.Site, -1);
     }
 
     /// <summary>
@@ -748,12 +813,14 @@ sealed class BuildingSync(GameHost host)
     /// The owner a building's name bar shows (Building slot 113, <c>FUN_1402fdea0</c>, <b>Verified</b> decompile): the player's faction always (as
     /// renamed); another faction only while the building's <paramref name="town"/> (a town site, or the nest whose camp stood it up) is explored
     /// (town slot 0x340, the same for a nest) and not <c>is secret</c> (+0x111, read by the TownBase constructor <c>FUN_140931090</c>); else none,
-    /// as for a building of no town. The name as the mods' text sources show it: display only.
+    /// as for a building of no town. Another human faction's (a clan's, <b>Engine</b>) shows like the player's. The name as the mods' text sources
+    /// show it: display only.
     /// </summary>
     internal string? OwnerName(int owner, FixtureTown town)
     {
-        if (host.PopData is not { } d || owner < 0 || owner >= d.Factions.Count) return null;
-        if (owner == host.Session.World.Player.Faction)
+        if (host.PopData is not { } d) return ReplicaOwnerName(owner, town);
+        if (!d.Relations.Knows(owner)) return null;
+        if (host.InterfaceServices.HumanFactionOf(owner) is not null)
             return host.InterfaceServices.FactionNameOf(owner) is { } own ? d.ShownFactionName(owner, own) : null;
 
         var snapshot = host.Session.CurrentSnapshot;
@@ -769,16 +836,46 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
+    /// The name or squad template a server published for a level building (what its town override or its save gave it); null for none or another key.
+    /// A replica has neither the override nor the save.
+    /// </summary>
+    static string? PublishedText(LevelBuildingState? published, string key) =>
+        (key == ResidentRuins.NameKey ? published?.Name : key == ResidentRuins.SquadTemplateKey ? published?.SquadTemplate : null) is { Length: > 0 } text
+            ? text : null;
+
+    /// <summary>
+    /// <see cref="OwnerName"/> of a replica (no population data): the same rules over the snapshot's faction directory, town list and the player's
+    /// knowledge of the towns and camps.
+    /// </summary>
+    string? ReplicaOwnerName(int owner, FixtureTown town)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        var directory = snapshot.FactionDirectory;
+        if ((uint)owner >= (uint)directory.Count) return null;
+        if (host.InterfaceServices.HumanFactionOf(owner) is not null) return host.InterfaceServices.FactionNameOf(owner);
+
+        bool shown = town switch
+        {
+            { Site: >= 0 and var site } => site < snapshot.Sites.Count && site < snapshot.Towns.Count
+                && (snapshot.Towns[site] & Simulation.Player.TownKnowledge.Explored) != 0 && !snapshot.Sites[site].Secret,
+            { Wild: >= 0 and var wild } => snapshot.Camps.FirstOrDefault(c => c.Site == wild) is { } camp
+                && (camp.Known & Simulation.Player.TownKnowledge.Explored) != 0 && host.Scene.Database?.Find(camp.TownId)?.GetBool("is secret") != true,
+            _ => false,
+        };
+        return shown ? directory[owner].Name : null;
+    }
+
+    /// <summary>
     /// A world building's name and its <c>Type:</c> (the record's name when that differs), as the game names it in both UI modes: read from the
     /// naming a town override's housing gave <paramref name="building"/>, else <paramref name="saved"/>, a loaded save's state, else <paramref
     /// name="state"/>, the level state the boot's housing named (ResidentRuins). Both as the mods' text sources show them: display only.
     /// </summary>
     static (string Name, string? Type) WorldBuildingName(Data.GameDatabase db, BuildingPlacement placement,
-        Data.GameRecord? state, Data.Fcs.FcsRecord? saved, TownBuilding? building)
+        Data.GameRecord? state, Data.Fcs.FcsRecord? saved, TownBuilding? building, LevelBuildingState? published = null)
     {
         string StateText(string key) => building?.Naming is { } naming && key is ResidentRuins.NameKey or ResidentRuins.SquadTemplateKey
             ? key == ResidentRuins.NameKey ? naming.Name : naming.SquadTemplate
-            : saved is not null && saved.Strings.TryGetValue(key, out var text) ? text : state?.GetString(key) ?? "";
+            : saved is not null && saved.Strings.TryGetValue(key, out var text) ? text : PublishedText(published, key) ?? state?.GetString(key) ?? "";
         var record = db.Find(placement.BuildingId);
         string recordName = record?.Name ?? placement.BuildingId;
 
@@ -814,13 +911,13 @@ sealed class BuildingSync(GameHost host)
         if (LevelOwners()?.TryGetValue(room.PlacementId, out var level) != true)
             return new(room.PlacementId, room.Footprint, floor, room.PlacementId) { OwnerNotReal = true };
 
-        string player = host.PopData is { } p && p.PlayerFaction is >= 0 and var mine && mine < p.Factions.Count ? p.Factions[mine].Id : "";
+        string player = PlayerFactionId();
         bool owned = host.Session.CurrentSnapshot.OwnedTownBuildings.Contains(room.PlacementId) || player.Length > 0 && level.Owner == player;
         return new(room.PlacementId, room.Footprint, floor, level.Instance, owned)
         {
             Destroyed = host.TownChanges.ShownRuins.TryGetValue(room.PlacementId, out var ruin) ? ruin.Destroyed
-                : host.Session.World.Fixtures.SavedDestroyed(level.Building),
-            OwnerNotReal = level.Owner is not { } owner || host.PopData?.Factions.FirstOrDefault(f => f.Id == owner) is not { NotReal: false },
+                : SavedLevelDestroyed(room.PlacementId, level.Destroyed),
+            OwnerNotReal = !IsRealFaction(level.Owner),
         };
     }
 
@@ -828,9 +925,10 @@ sealed class BuildingSync(GameHost host)
     /// The level buildings' instances, owners and town buildings (<see cref="_levelOwners"/>), made again when the population's buildings revision
     /// changes; null without population data.
     /// </summary>
-    Dictionary<string, (string Instance, string? Owner, TownBuilding Building)>? LevelOwners()
+    Dictionary<string, (string Instance, string? Owner, bool Destroyed)>? LevelOwners()
     {
-        if (host.PopData is not { } d || _levelOwners is not null && _levelOwnersRevision == d.BuildingsRevision) return _levelOwners;
+        if (host.PopData is not { } d) return ReplicaLevelOwners();
+        if (_levelOwners is not null && _levelOwnersRevision == d.BuildingsRevision) return _levelOwners;
 
         _levelOwnersRevision = d.BuildingsRevision;
         _levelOwners = new(StringComparer.Ordinal);
@@ -838,9 +936,53 @@ sealed class BuildingSync(GameHost host)
         {
             string? townOwner = site.Index < d.SiteFactions.Count && d.SiteFactions[site.Index] is >= 0 and var f && f < d.Factions.Count
                 ? d.Factions[f].Id : null;
-            foreach (var b in site.Buildings) _levelOwners[b.Key] = (b.InstanceId, b.OwnerFactionId ?? townOwner, b);
+            foreach (var b in site.Buildings) _levelOwners[b.Key] = (b.InstanceId, b.OwnerFactionId ?? townOwner, b.Destroyed);
         }
         return _levelOwners;
+    }
+
+    /// <summary>
+    /// <see cref="LevelOwners"/> of a replica (no population data): from the snapshot's level building states and faction directory, made again when
+    /// <see cref="WorldSnapshot.LevelBuildingsRevision"/> changes.
+    /// </summary>
+    Dictionary<string, (string Instance, string? Owner, bool Destroyed)>? ReplicaLevelOwners()
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        if (_levelOwners is not null && _replicaOwnersRevision == snapshot.LevelBuildingsRevision) return _levelOwners;
+
+        _replicaOwnersRevision = snapshot.LevelBuildingsRevision;
+        var directory = snapshot.FactionDirectory;
+        _levelOwners = new(StringComparer.Ordinal);
+        foreach (var state in snapshot.LevelBuildings)
+        {
+            string? owner = (uint)state.Owner < (uint)directory.Count ? directory[state.Owner].Id : null;
+            _levelOwners[state.Key] = (state.Key[(state.Key.IndexOf(':') + 1)..], owner, state.Destroyed);
+        }
+
+        return _levelOwners;
+    }
+
+    /// <summary>
+    /// Whether the loaded save says the level building <paramref name="key"/> is destroyed, as the snapshot's level building state has it (the
+    /// world's <c>Fixtures.SavedDestroyed</c>); <paramref name="destroyed"/>, the building's own flag, while the snapshot has no state of it (no save).
+    /// </summary>
+    bool SavedLevelDestroyed(string key, bool destroyed) =>
+        LevelStates().TryGetValue(key, out var state) ? state.Destroyed : destroyed;
+
+    /// <summary>
+    /// The snapshot's level building states by key (the last of a repeated key, as <see cref="LevelOwners"/> keeps), made again when the snapshot
+    /// publishes another list.
+    /// </summary>
+    Dictionary<string, LevelBuildingState> LevelStates()
+    {
+        var list = host.Session.CurrentSnapshot.LevelBuildings;
+        if (ReferenceEquals(list, _levelStates.List)) return _levelStates.ByKey;
+
+        var byKey = new Dictionary<string, LevelBuildingState>(list.Count, StringComparer.Ordinal);
+        foreach (var state in list) byKey[state.Key] = state;
+
+        _levelStates = (list, byKey);
+        return byKey;
     }
 
     #endregion
@@ -954,9 +1096,9 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     readonly HashSet<string> _turretPoseMissing = new(StringComparer.Ordinal);
     /// <summary>
-    /// The world the turret poses belong to: a new one drops them.
+    /// The epoch of the world the turret poses belong to: a new one drops them.
     /// </summary>
-    World? _turretPosesWorld;
+    long _turretPosesWorld;
 
     /// <summary>
     /// Once a frame, with the buildings.
@@ -964,9 +1106,9 @@ sealed class BuildingSync(GameHost host)
     internal void UpdateTurretPoses(WorldSnapshot snapshot)
     {
         if (host.Gpu?.Objects is not { } objects || host.Scene.Database is not { } db) return;
-        if (!ReferenceEquals(_turretPosesWorld, host.Session.World))
+        if (_turretPosesWorld != host.Session.Epoch)
         {
-            _turretPosesWorld = host.Session.World;
+            _turretPosesWorld = host.Session.Epoch;
             _turretPoses.Clear();
             _turretPoseMissing.Clear();
             objects.Joints.Turrets = null;

@@ -23,7 +23,7 @@ internal static class ItemOwnership
         int place = world.Sight.PlaceAt(g.Position);
         if (place < 0) return true;
 
-        return world.Buildings.Find(world.Sight.PlaceKey(place)) is { } building && building.Owner == world.Player.Faction;
+        return world.Buildings.Find(world.Sight.PlaceKey(place)) is { } building && world.Players.Of(building.Owner) is not null;
     }
 
     /// <summary>
@@ -32,11 +32,9 @@ internal static class ItemOwnership
     /// </summary>
     static bool InPlayerTown(World world, PopulationData data, Vector3 at, CharacterCold cold)
     {
-        if (world.Player.Faction < 0) return false;
-
         var town = Ai.AiSystem.StatusTownAt(data, world, at, cold.StatusTown);
-        if (town.Site >= 0) return town.Site < data.SiteFactions.Count && data.SiteFactions[town.Site] == world.Player.Faction;
+        if (town.Site >= 0) return town.Site < data.SiteFactions.Count && world.Players.Of(data.SiteFactions[town.Site]) is not null;
 
-        return town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } built && built.Owner == world.Player.Faction;
+        return town.PlayerTown > 0 && world.Buildings.FindTown(town.PlayerTown) is { } built && world.Players.Of(built.Owner) is not null;
     }
 }

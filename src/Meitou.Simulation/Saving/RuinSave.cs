@@ -75,7 +75,7 @@ public static class RuinSave
     /// </summary>
     static HashSet<(int C, int I)> Ruins(World world, PopulationData data, IReadOnlyDictionary<string, FcsRecord> states)
     {
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         var ruins = new HashSet<(int C, int I)>();
         foreach (var site in data.Sites)
         {

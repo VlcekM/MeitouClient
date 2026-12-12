@@ -134,12 +134,35 @@ public static class ZoneActivation
     /// </summary>
     public static void AddZonesAround(Vector3 p, int ring, HashSet<ZoneCoordinate> set)
     {
-        var lo = WorldLayout.ZoneOf(p.X - Box, p.Z - Box);
-        var hi = WorldLayout.ZoneOf(p.X + Box, p.Z + Box);
+        var (lo, hi) = AreaAround(p);
+        AddZones(lo, hi, ring, set);
+    }
+
+    /// <summary>
+    /// The corner zones of the block <see cref="AddZonesAround"/> adds for <paramref name="p"/> (before its ring): two points with the same area ask for
+    /// the same zones.
+    /// </summary>
+    public static (ZoneCoordinate Lo, ZoneCoordinate Hi) AreaAround(Vector3 p) =>
+        (WorldLayout.ZoneOf(p.X - Box, p.Z - Box), WorldLayout.ZoneOf(p.X + Box, p.Z + Box));
+
+    /// <summary>
+    /// Adds every zone from <paramref name="lo"/> to <paramref name="hi"/> (an <see cref="AreaAround"/>), plus <paramref name="ring"/> more on each side.
+    /// </summary>
+    public static void AddZones(ZoneCoordinate lo, ZoneCoordinate hi, int ring, HashSet<ZoneCoordinate> set)
+    {
         for (int x = lo.X - ring; x <= hi.X + ring; x++)
         {
             for (int y = lo.Y - ring; y <= hi.Y + ring; y++)
                 set.Add(new ZoneCoordinate(x, y));
         }
     }
+
+    /// <summary>
+    /// Whether the loaded block moves for a camera at <paramref name="camera"/>: it has no centre zone yet, or the camera is more than
+    /// <see cref="RecentreDistance"/> from the centre zone's middle on either axis (<c>FUN_140a0f820</c>, <b>Verified</b>).
+    /// </summary>
+    public static bool Recentres(ZoneCoordinate? centre, Vector3 camera) =>
+        centre is not { } c
+            || MathF.Abs(camera.X - CentreOf(c).X) > RecentreDistance
+            || MathF.Abs(camera.Z - CentreOf(c).Y) > RecentreDistance;
 }

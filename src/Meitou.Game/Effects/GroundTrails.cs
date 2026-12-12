@@ -41,9 +41,9 @@ sealed class GroundTrails(GameHost host)
     GroundSoftness? _groundSoftness;
 
     /// <summary>
-    /// The world the trails were last pressed in; a new world clears them.
+    /// The epoch of the world the trails were last pressed in; a new world clears them.
     /// </summary>
-    World? _trailsFor;
+    long _trailsFor;
 
     /// <summary>
     /// The count of frames the trails were updated in, which tells a walker seen last frame from one that was not.
@@ -133,9 +133,9 @@ sealed class GroundTrails(GameHost host)
 
         var trails = marks ? host.Gpu.Trails ??= new TerrainTrailRenderer(_trailContext!) : null;
         var ground = host.Sound.GroundSurfacesOf(db);
-        if (!ReferenceEquals(_trailsFor, host.Session.World))
+        if (_trailsFor != host.Session.Epoch)
         {
-            _trailsFor = host.Session.World;
+            _trailsFor = host.Session.Epoch;
             trails?.Clear();
             _walkers.Clear();
         }
@@ -227,7 +227,7 @@ sealed class GroundTrails(GameHost host)
         if (trails is null) return;
 
         float height = host.Gpu.Terrain.HeightAt(stamp.Centre.X, stamp.Centre.Y);
-        if (at.Y - height > MarkAboveGround || height < WorldWater.Height || host.Session.World.Sight.InsideCutRoom(at))
+        if (at.Y - height > MarkAboveGround || height < WorldWater.Height || host.Session.InsideCutRoom(at))
             return;
 
         var (type, texture) = ground.LayerAt(stamp.Centre.X, stamp.Centre.Y);

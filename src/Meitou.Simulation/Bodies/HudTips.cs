@@ -512,6 +512,11 @@ static class HudTips
         stats is null ? capacity : Encumbrance.Modified(capacity, stats.CarryModifiersOrNull, stats.Terms);
 
     /// <summary>
+    /// The rows <see cref="StatsWindow"/> holds in all (the dictionary starts with room for them, instead of growing four times).
+    /// </summary>
+    const int StatsWindowRows = 24;
+
+    /// <summary>
     /// The Strength and Toughness readouts of <see cref="StatsWindow"/>.
     /// </summary>
     static Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>> AttributeReadouts(
@@ -551,7 +556,7 @@ static class HudTips
         strength.Add(new("Strength XP rate (combat):", Loc.Tr("{1,num}%", combatRate)));
 
         if (hc is { } s) toughness.Add(new("Amount of damage it takes to stagger you:", Int(s.Stagger)));
-        return new Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>>
+        return new Dictionary<StatsEnumerated, IReadOnlyList<StatReadout>>(StatsWindowRows)
         {
             [StatsEnumerated.Strength] = strength,
             [StatsEnumerated.Toughness] = toughness,

@@ -12,15 +12,17 @@ using Meitou.Simulation.Combat;
 namespace Meitou.Modding;
 
 /// <summary>
-/// Hosts built-in KenshiLua-compatible mods (<c>scripts/init/*.lua</c>) discovered from the enabled mod list.
-/// Remains completely idle (null) when no enabled mod contains Lua scripts, leaving vanilla determinism untouched.
+/// Hosts built-in KenshiLua-compatible mods (<c>scripts/init/*.lua</c>) discovered from the enabled mod list. The scripts run in the world's tick
+/// (<see cref="LuaSimulationStep"/>, docs/simulation.md "Lua in the tick"); each frame this hands them what the host shows (the view, the camera,
+/// the selection, the held keys) and sends the interface's keys and clicks as commands. Remains completely idle (null) when no enabled mod
+/// contains Lua scripts, leaving vanilla determinism untouched.
 /// </summary>
 sealed class LuaMods
 {
     /// <summary>
-    /// The most combat hit events forwarded to Lua in a single frame.
+    /// Every key, for the held keys' snapshot.
     /// </summary>
-    const int MaxHitsPerFrame = 64;
+    static readonly Key[] AllKeys = Enum.GetValues<Key>();
 
     /// <summary>
     /// The bridge the Lua mods read the simulation through and queue their actions on.
@@ -38,19 +40,9 @@ sealed class LuaMods
     readonly LuaHudOverlay _overlay;
 
     /// <summary>
-    /// The KenshiLua host running the mods.
+    /// The mods' step in the world's tick.
     /// </summary>
-    readonly KenshiLuaHost _host;
-
-    /// <summary>
-    /// Combat hit events collected since the last frame tick, cleared after dispatch.
-    /// </summary>
-    readonly List<LuaGameEvent> _pendingEvents = [];
-
-    /// <summary>
-    /// The world the bridge last stepped.
-    /// </summary>
-    World? _lastWorld;
+    readonly LuaSimulationStep _step;
 
     /// <summary>
     /// Where the mods' <c>settings</c> values live, and the groups their declared settings are shown in.
@@ -58,20 +50,25 @@ sealed class LuaMods
     internal LuaSettingsStore Settings { get; }
 
     /// <summary>
-    /// The game host of the frame being run; null before the first frame. <c>input.isKeyDown</c> reads its key state.
+    /// The game host of the frame being run; null before the first frame. The interface's keys and clicks go to its world.
     /// </summary>
     GameHost? _frameHost;
 
     /// <summary>
-    /// Wraps the started <paramref name="host"/> with its bridge, HUD state and overlay.
+    /// The keys held at the last frame, empty while the player types; <c>input.isKeyDown</c> reads it from the tick.
+    /// </summary>
+    volatile IReadOnlySet<Key> _held = new HashSet<Key>();
+
+    /// <summary>
+    /// Wraps the started <paramref name="host"/> with its bridge, HUD state, overlay and step.
     /// </summary>
     LuaMods(SimulationLuaBridge bridge, LuaHudState hud, KenshiLuaHost host, LuaSettingsStore settings)
     {
         Settings = settings;
         _bridge = bridge;
         _hud = hud;
-        _host = host;
-        _overlay = new LuaHudOverlay(hud, host.DispatchHudClick);
+        _step = new LuaSimulationStep(host, bridge);
+        _overlay = new LuaHudOverlay(hud, (owner, button) => Send(new LuaHudClick(owner, button) { Tick = 0 }));
         bridge.SetKeyQuery(IsKeyHeld);
     }
 
@@ -81,9 +78,14 @@ sealed class LuaMods
     public LuaHudState Hud => _hud;
 
     /// <summary>
+    /// The extra system the worlds step the mods with.
+    /// </summary>
+    public SystemFactory System => _step.Factory;
+
+    /// <summary>
     /// Whether at least one KenshiLua mod is currently running.
     /// </summary>
-    public bool HasRunningMods => _host.HasRunningMods;
+    public bool HasRunningMods => _step.HasRunningMods;
 
     /// <summary>
     /// Discovers and starts enabled mods that contain <c>scripts/init/*.lua</c>.
@@ -124,42 +126,31 @@ sealed class LuaMods
     }
 
     /// <summary>
-    /// Queues resolved combat hits from the current frame so <see cref="UpdateFrame"/> dispatches them as <c>onCombatHit</c>.
+    /// Records the frame's resolved combat hits for the mods' next step, as <c>onCombatHit</c>. A tick may be in flight: the payload names only
+    /// characters the world's tables hold.
     /// </summary>
     public void RecordCombatHits(World world, IReadOnlyList<CombatHit> hits)
     {
-        if (!_host.HasRunningMods || hits.Count == 0) return;
+        if (!_step.HasRunningMods) return;
 
-        int take = Math.Min(hits.Count, MaxHitsPerFrame - _pendingEvents.Count);
-        for (int i = 0; i < take; i++)
-        {
-            _pendingEvents.Add(BuildCombatHitEvent(world, hits[i]));
-        }
+        foreach (var hit in hits) _step.Record(BuildCombatHitEvent(world, hit));
     }
 
     /// <summary>
-    /// Steps the simulation bridge (when a world is active) and dispatches per-frame Lua callbacks.
+    /// Once a frame: hands the mods' next step what the host shows (the view size, the camera, the selection, the held keys) and shows the HUD
+    /// screen they opened.
     /// </summary>
     public void UpdateFrame(GameHost host)
     {
-        if (!_host.HasRunningMods) return;
+        if (!_step.HasRunningMods) return;
 
         _frameHost = host;
-        StepWorld(host);
-        IReadOnlyList<LuaGameEvent>? events = _pendingEvents.Count > 0 ? _pendingEvents : null;
-
-        if (host.Player is not { } ui)
-        {
-            _host.Tick(events);
-            _pendingEvents.Clear();
-            return;
-        }
+        _held = HeldKeys(host);
+        if (host.Player is not { } ui) return;
 
         _bridge.SetViewSize(ui.Width, ui.Height);
         if (host.Camera is { } cam) _bridge.SetCamera(CaptureCamera(cam, ui.Width, ui.Height));
         _bridge.SetSelectedName(SelectedName(ui, host));
-        _host.Tick(events);
-        _pendingEvents.Clear();
         _overlay.SyncOpen(ui.FaithfulScreens);
     }
 
@@ -244,14 +235,20 @@ sealed class LuaMods
     }
 
     /// <summary>
-    /// Forwards a non-typing key-down virtual key code to running Lua mods.
-    /// </summary>
-    public void NotifyKeyDown(int vk) => _host.NotifyKeyDown(vk);
-
-    /// <summary>
     /// Stops all running Lua mods, disposes hot-reload watchers, and clears all HUD overlay widgets.
     /// </summary>
-    public void StopAll() => _host.Dispose();
+    public void StopAll() => _step.Dispose();
+
+    /// <summary>
+    /// Sends <paramref name="command"/> to the frame's world for its next inputs phase (a tick's, or the paused step's); dropped before a frame or
+    /// a session.
+    /// </summary>
+    void Send(LuaUiCommand command)
+    {
+        if (_frameHost?.Session is not { } session) return;
+
+        session.Enqueue(command with { Tick = session.CommandTick });
+    }
 
     /// <summary>
     /// The mods on disk by name; null when the mod folder cannot be listed.
@@ -291,54 +288,48 @@ sealed class LuaMods
     }
 
     /// <summary>
-    /// Steps the bridge on the session's world, when there is one.
-    /// </summary>
-    void StepWorld(GameHost host)
-    {
-        if (host.Session?.World is not { } world) return;
-
-        if (!ReferenceEquals(_lastWorld, world))
-        {
-            _lastWorld = world;
-            _pendingEvents.Clear();
-        }
-        _bridge.StepWorld(world);
-    }
-
-    /// <summary>
     /// The name of the first selected character, or null when none is selected or it is gone.
     /// </summary>
     static string? SelectedName(PlayerInterface ui, GameHost host)
     {
         IReadOnlyList<CharacterId> selected = ui.SelectedIds();
         if (selected.Count == 0) return null;
-        if (host.Session?.World is not { } w) return null;
-        if (!w.Characters.TryResolveNext(selected[0], out int slot)) return null;
-
-        return w.Characters.Cold(slot)?.Name;
+        return host.Session?.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == selected[0])?.Name;
     }
 
     /// <summary>
-    /// Whether the key named <paramref name="keyName"/> (a <see cref="Key"/> name, any case) is held; false for another name, while the
-    /// player types in a text box or the console, and before a frame or a session. Reads only the input state: never changes it.
+    /// Whether the key named <paramref name="keyName"/> (a <see cref="Key"/> name, any case) was held at the last frame; false for another name,
+    /// while the player types in a text box or the console, and before a frame or a session. Any thread.
     /// </summary>
     bool IsKeyHeld(string keyName)
     {
-        if (_frameHost is not { } host || host.Player is not { } ui) return false;
-        if (ui.UiEditing || host.DevConsoleHost.ConsoleOpen || host.Session is not { } session) return false;
         if (keyName.Length == 0 || !char.IsLetter(keyName[0])) return false;
         if (!Enum.TryParse(keyName, ignoreCase: true, out Key key) || !Enum.IsDefined(key)) return false;
 
-        return session.Input.IsHeld(Binding.Of(key));
+        return _held.Contains(key);
     }
 
     /// <summary>
-    /// Forwards a key the interface did not give to a text field to the Lua mods, when it maps to a virtual key code.
+    /// The keys <paramref name="host"/>'s input holds now; none while the player types in a text box or the console, or without a session.
+    /// Reads only the input state: never changes it.
+    /// </summary>
+    static HashSet<Key> HeldKeys(GameHost host)
+    {
+        HashSet<Key> held = [];
+        if (host.Player is not { } ui || ui.UiEditing || host.DevConsoleHost.ConsoleOpen || host.Session is not { } session) return held;
+
+        foreach (Key key in AllKeys)
+            if (session.Input.IsHeld(Binding.Of(key))) held.Add(key);
+        return held;
+    }
+
+    /// <summary>
+    /// Sends a key the interface did not give to a text field to the Lua mods, when it maps to a virtual key code.
     /// </summary>
     void ForwardKeyDown(Key k)
     {
         int vk = MapVirtualKey(k);
-        if (vk != 0) _host.NotifyKeyDown(vk);
+        if (vk != 0) Send(new LuaKeyDown(vk) { Tick = 0 });
     }
 
     /// <summary>

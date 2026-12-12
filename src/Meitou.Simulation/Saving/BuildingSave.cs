@@ -125,60 +125,74 @@ public static class BuildingSave
 
                 if (db.Find(instance.Target) is not { Type: FcsRecordType.Building } record) continue;
 
-                var data = BuildingBuildData.From(record);
-                var materials = new MaterialSlot[data.Materials.Count];
-                for (int k = 0; k < materials.Length; k++)
-                {
-                    var material = data.Materials[k];
-                    materials[k] = new MaterialSlot(material.Item, material.Required)
-                    {
-                        Delivered = state.Floats.GetValueOrDefault($"{k}construction mats")
-                    };
-                }
-
-                float target = data.Target;
-                bool complete = state.Bools.GetValueOrDefault("is complete", true);   // absent means complete
                 string? parent = state.Strings.GetValueOrDefault(MeitouParent) is { Length: > 0 } own
                     ? own
                     : state.Bools.GetValueOrDefault("is inside building") && handles.Building(Hand.Read(state, "isInsideBuilding")) is { } building
                         ? idOf.GetValueOrDefault(building)
                         : null;
                 string? mount = handles.Building(Hand.Read(state, "mounted")) is { } stoodOn ? idOf.GetValueOrDefault(stoodOn) : null;
-                float y = state.Floats.TryGetValue("world Y pos", out float absolute) ? absolute : instance.Position.Y;
                 var townHand = Hand.Read(state, "town");
                 int town = townHand.IsNull ? 0 : townOf.GetValueOrDefault((townHand.C, CS: townHand.Cs));
                 bool live = town == 0 && !townHand.IsNull && foreign.TryGetValue((townHand.C, townHand.Cs), out _);
-                reg.Add(new BuildSite
-                {
-                    Id = instance.Id,
-                    Record = data.Id,
-                    Name = data.Name,
-                    Position = new Vector3(instance.Position.X, y, instance.Position.Z),
-                    Rotation = instance.Rotation,
-                    Floor = state.Ints.GetValueOrDefault("floornum"),
-                    Parent = parent,
-                    Outside = parent is not null
-                        && (state.Ints.TryGetValue("flags", out int flags) ? (flags & 1) != 0 : state.Bools.GetValueOrDefault("is outside")),
-                    MountedOn = mount,
-                    Town = town,
-                    ForeignTown = live ? townHand : null,
-                    InNoTown = live && foreign[(townHand.C, townHand.Cs)],
-                    Owner = playerIndex,
-                    Materials = materials,
-                    Target = target,
-                    Rate = data.Rate,
-                    Progress = complete ? target : MathF.Min(state.Floats.GetValueOrDefault("construction progress"), target),
-                    Complete = complete,
-                    Paused = state.Bools.GetValueOrDefault("pause"),
-                    Public = state.Bools.GetValueOrDefault("is public day", true),
-                    Destroyed = state.Bools.GetValueOrDefault("destroyed"),
-                    CustomName = Construction.RenameSite.Clean(state.Strings.GetValueOrDefault(CustomNameKey)),
-                });
+                var links = new SiteLinks(parent, mount, town, live ? townHand : null, live && foreign[(townHand.C, townHand.Cs)]);
+                reg.Add(SiteFrom(instance.Id, record, instance.Position, instance.Rotation, state, playerIndex, links));
                 made++;
             }
         }
 
         return made;
+    }
+
+    /// <summary>
+    /// What a site is linked to, resolved by the caller: its parent building's and mount's ids, its outpost's number, and the other town (a level
+    /// town's handle) it stands in.
+    /// </summary>
+    internal readonly record struct SiteLinks(string? Parent, string? MountedOn, int Town, Hand? ForeignTown, bool InNoTown);
+
+    /// <summary>
+    /// The site a building state describes (the original's keys, <see cref="WriteSiteKeys"/>), placed at <paramref name="position"/> and
+    /// <paramref name="rotation"/> (its Y is the state's <c>world Y pos</c> when it has one) for <paramref name="owner"/>.
+    /// </summary>
+    internal static BuildSite SiteFrom(string id, GameRecord record, Vector3 position, Quaternion rotation, FcsRecord state, int owner,
+        SiteLinks links)
+    {
+        var data = BuildingBuildData.From(record);
+        var materials = new MaterialSlot[data.Materials.Count];
+        for (int k = 0; k < materials.Length; k++)
+        {
+            var material = data.Materials[k];
+            materials[k] = new MaterialSlot(material.Item, material.Required) { Delivered = state.Floats.GetValueOrDefault($"{k}construction mats") };
+        }
+
+        float target = data.Target;
+        bool complete = state.Bools.GetValueOrDefault("is complete", true);   // absent means complete
+        float y = state.Floats.TryGetValue("world Y pos", out float absolute) ? absolute : position.Y;
+        return new BuildSite
+        {
+            Id = id,
+            Record = data.Id,
+            Name = data.Name,
+            Position = new Vector3(position.X, y, position.Z),
+            Rotation = rotation,
+            Floor = state.Ints.GetValueOrDefault("floornum"),
+            Parent = links.Parent,
+            Outside = links.Parent is not null
+                && (state.Ints.TryGetValue("flags", out int flags) ? (flags & 1) != 0 : state.Bools.GetValueOrDefault("is outside")),
+            MountedOn = links.MountedOn,
+            Town = links.Town,
+            ForeignTown = links.ForeignTown,
+            InNoTown = links.InNoTown,
+            Owner = owner,
+            Materials = materials,
+            Target = target,
+            Rate = data.Rate,
+            Progress = complete ? target : MathF.Min(state.Floats.GetValueOrDefault("construction progress"), target),
+            Complete = complete,
+            Paused = state.Bools.GetValueOrDefault("pause"),
+            Public = state.Bools.GetValueOrDefault("is public day", true),
+            Destroyed = state.Bools.GetValueOrDefault("destroyed"),
+            CustomName = Construction.RenameSite.Clean(state.Strings.GetValueOrDefault(CustomNameKey)),
+        };
     }
 
     /// <summary>
@@ -233,7 +247,7 @@ public static class BuildingSave
     /// <summary>
     /// Attaches the wall subsections to the sites. The save holds no wall links; zone load rebuilds them.
     /// </summary>
-    static void AttachWalls(World world, GameDatabase db)
+    internal static void AttachWalls(World world, GameDatabase db)
     {
         // Wall subsection links are not saved; zone load rebuilds them (docs/game/buildings-production.md "Walls").
         var reg = world.Buildings;
@@ -307,7 +321,7 @@ public static class BuildingSave
     /// A town state as the original applies it: the state, whether its owner was the player at that point and the TOWN template's
     /// <c>is public</c> (what a foreign owner's application leaves <c>public</c> as).
     /// </summary>
-    readonly record struct AppliedState(FcsRecord Record, bool Player, bool TemplatePublic);
+    internal readonly record struct AppliedState(FcsRecord Record, bool Player, bool TemplatePublic);
 
     /// <summary>
     /// Applies the attached state, then the full runtime states in save order, returning them (with the owner at each) only if the final owner is
@@ -397,7 +411,7 @@ public static class BuildingSave
     /// <summary>
     /// Combines linked town properties in save order, restoring runtime names and keeping the first nonnull handle.
     /// </summary>
-    static void ApplyTownStates(PlayerTown town, string instanceId, Vector3 position, IEnumerable<AppliedState> states)
+    internal static void ApplyTownStates(PlayerTown town, string instanceId, Vector3 position, IEnumerable<AppliedState> states)
     {
         town.SaveInstance = instanceId;
         town.Position = position;
@@ -539,7 +553,7 @@ public static class BuildingSave
         GameDatabase? db)
     {
         var zones = new Dictionary<ZoneCoordinate, SiteRecords>();
-        foreach (var site in world.Buildings.All.Where(s => s.LevelPlacement is null))
+        foreach (var site in world.Buildings.All.Where(s => s.LevelPlacement is null && !world.Players.IsOtherHuman(s.Owner)))
         {
             if (!zones.TryGetValue(site.Zone, out var records))
             {
@@ -774,7 +788,7 @@ public static class BuildingSave
     /// <summary>
     /// Writes a site's keys into its state record.
     /// </summary>
-    static void WriteSiteKeys(FcsRecord state, BuildSite site, string playerFactionId, Hand hand, Hand town)
+    internal static void WriteSiteKeys(FcsRecord state, BuildSite site, string playerFactionId, Hand hand, Hand town)
     {
         state.Floats["world Y pos"] = site.Position.Y;
         state.Floats["construction progress"] = site.Progress;
@@ -807,7 +821,7 @@ public static class BuildingSave
     /// Writes a site's doors, the same keys as a town building's (docs/game/locks.md "Save keys"): a standing building's registered doors, else
     /// (an unfinished one, whose doors the original has from its placement) whole doors, so the original does not load them at 0.
     /// </summary>
-    static void WriteDoors(FcsRecord state, BuildSite site, Locks.FixtureRegistry fixtures, GameDatabase? db)
+    internal static void WriteDoors(FcsRecord state, BuildSite site, Locks.FixtureRegistry fixtures, GameDatabase? db)
     {
         if (fixtures.WriteBuilding(site.Id, state) || site.Destroyed || db is null) return;
 
@@ -822,7 +836,7 @@ public static class BuildingSave
     static Dictionary<int, Hand> WriteTowns(SaveGame game, World world, string playerFactionId, ulong seed, GameDatabase? db)
     {
         var hands = new Dictionary<int, Hand>();
-        var towns = world.Buildings.Towns;
+        var towns = world.Buildings.Towns.Where(t => !world.Players.IsOtherHuman(t.Owner)).ToList();
         var quick = game.Quick;
         var byId = new Dictionary<string, FcsRecord>(StringComparer.Ordinal);
         foreach (var r in quick.Records) byId[r.StringId] = r;
@@ -883,7 +897,7 @@ public static class BuildingSave
     /// <summary>
     /// Writes the same live town properties to each linked runtime state so neither load pass can restore stale values.
     /// </summary>
-    static void WriteTownState(World world, PlayerTown town, string instanceId, FcsRecord state, Hand hand, string playerFactionId)
+    internal static void WriteTownState(World world, PlayerTown town, string instanceId, FcsRecord state, Hand hand, string playerFactionId)
     {
         state.Name = TownStatePrefix + town.Name;
         state.Strings["name"] = town.Name;
@@ -981,7 +995,7 @@ public static class BuildingSave
     /// </summary>
     static int NextQuick(SaveFile file)
     {
-        int n = Math.Max(file.Data.NextId, file.Records.Count == 0 ? 0 : file.Records.Max(r => Math.Max(r.Id, SaveGame.NumberOf(r)))) + 1;
+        int n = SaveBuilder.NextNumber(file);
         file.Data.NextId = n;
         return n;
     }

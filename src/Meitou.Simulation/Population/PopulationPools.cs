@@ -158,7 +158,7 @@ public sealed partial class PopulationSystem
     /// </summary>
     public void Died(World world, in CharacterDeath death)
     {
-        if (death.OffScreen || death.Faction == PlayerFactionOf(world)) return;
+        if (death.OffScreen || _data.IsPlayerFaction(world, death.Faction)) return;
         if (!world.Characters.TryResolveNext(death.Victim, out int slot) || world.Characters.Cold(slot) is not { } cold) return;
         if (world.Squads.Find(cold.SquadId) is not { } squad) return;
 
@@ -461,9 +461,9 @@ public sealed partial class PopulationSystem
     {
         if (p.Origin != site || p.Dead || p.Wild || p.Guest || p.Campaign is not null) return false;
 
-        int player = PlayerFactionOf(world);
-        bool playerTown = player >= 0 && _data.SiteFactions[site] == player;
-        if ((player >= 0 && p.Faction == player) != playerTown) return false;
+        bool humans = _data.PlayerFactionOf(world) >= 0;
+        bool playerTown = humans && _data.IsPlayerFaction(world, _data.SiteFactions[site]);
+        if ((humans && _data.IsPlayerFaction(world, p.Faction)) != playerTown) return false;
 
         return PoolOf(p) == (residents ? 1 : 2);
     }
@@ -836,11 +836,31 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Whether the camera focus (none: no test) is within sqrt(<see cref="NestFocusBlockSquared"/>) of the nest centre in 3D, the centre taken on
-    /// the ground.
+    /// the ground. A server's world tests every camera that counts (<see cref="SeatCameras"/>).
     /// </summary>
-    bool FocusBlocksNest(World world, Vector2 centre) =>
-        _focus is { } f
-        && Vector3.DistanceSquared(f, new Vector3(centre.X, world.Walkability.GroundHeight(centre.X, centre.Y), centre.Y)) < NestFocusBlockSquared;
+    bool FocusBlocksNest(World world, Vector2 centre)
+    {
+        if (world.Settings.Server is not null) return CameraBlocksNest(world, centre);
+
+        return _focus is { } f
+            && Vector3.DistanceSquared(f, new Vector3(centre.X, world.Walkability.GroundHeight(centre.X, centre.Y), centre.Y)) < NestFocusBlockSquared;
+    }
+
+    /// <summary>
+    /// <see cref="FocusBlocksNest"/> for a server's cameras: whether any that counts is that near the nest centre.
+    /// </summary>
+    bool CameraBlocksNest(World world, Vector2 centre)
+    {
+        if (_cameras.Counting.Count == 0) return false;
+
+        var ground = new Vector3(centre.X, world.Walkability.GroundHeight(centre.X, centre.Y), centre.Y);
+        foreach (var camera in _cameras.Counting)
+        {
+            if (Vector3.DistanceSquared(camera, ground) < NestFocusBlockSquared) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// One nest a tick, in turn over every nest (<c>TownList::vfunc_4</c>'s nest cursor, <b>Verified</b>; the original's frame is the tick here):
@@ -949,7 +969,7 @@ public sealed partial class PopulationSystem
         pools.Ded = true;
         pools.DiedAt = (float)Hours(world);
         var nest = site.Nest!;
-        world.Post(Loc.Tr("{1} has been wiped out", nest.ShownName()));
+        world.PostAll(Loc.Tr("{1} has been wiped out", nest.ShownName()));
         if (_townLog.Count >= 256) _townLog.RemoveAt(0);
         _townLog.Add($"{nest.Name} (wild site {site.Index}) wiped out");
     }

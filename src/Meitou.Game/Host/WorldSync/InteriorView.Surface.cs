@@ -22,9 +22,9 @@ sealed partial class InteriorView
     readonly List<(string Mod, CameraBounds Bounds)> _cameraHolds = [];
 
     /// <summary>
-    /// The world the current holds belong to: a swap to another world clears them.
+    /// The epoch of the world the current holds belong to: a swap to another world clears them.
     /// </summary>
-    World? _holdsWorld;
+    long _holdsWorld;
 
     /// <summary>
     /// The building in the view whose surroundings are hidden this frame, or null.
@@ -122,10 +122,10 @@ sealed partial class InteriorView
     /// </summary>
     void SyncHoldsWorld()
     {
-        var world = host.Session?.World;
-        if (ReferenceEquals(_holdsWorld, world)) return;
+        long epoch = host.Session?.Epoch ?? 0;
+        if (_holdsWorld == epoch) return;
 
-        _holdsWorld = world;
+        _holdsWorld = epoch;
         _surfaceHolds.Clear();
         _cameraHolds.Clear();
         Carriers.Clear();

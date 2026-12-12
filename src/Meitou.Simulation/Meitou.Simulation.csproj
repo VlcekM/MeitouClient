@@ -22,5 +22,7 @@
     <PackageReference Include="BepuPhysics" Version="2.4.0" />
     <PackageReference Include="DotRecast.Core" Version="2026.3.1" />
     <PackageReference Include="DotRecast.Recast" Version="2026.3.1" />
+    <!-- The UDP replication transport (Replication/Transport/Udp*): reliable ordered channels over UDP; MIT, THIRD_PARTY_NOTICES.md. -->
+    <PackageReference Include="LiteNetLib" Version="2.1.5" />
   </ItemGroup>
 </Project>

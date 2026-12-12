@@ -69,6 +69,11 @@ Meitou (`GameNameEncoding`, `ModList`, `ModHeader`, `GameDatabase`): on Windows 
 dependencies and references, and the names the loader uses; a references string over 2048 bytes keeps 2048 (the launcher leaves its last
 byte unset there and reads on past the buffer). Elsewhere UTF-8 (Meitou choice: no such code page exists there).
 
+`--utf8-names` (`GameNameEncoding.UseUtf8`, Meitou choice) takes UTF-8 on Windows too, so systems with different code pages in one
+multiplayer session read the same names and make the same ids from them (the loader's `<number>-<mod name>` instance ids and `-INGAME` ids
+embed the name's bytes); a `mods.cfg` written in a non-UTF-8 code page then misreads its non-ASCII names, so it goes with a mod list written
+for the session.
+
 FCS differs: `InheritFiles` fixes gamedata.base, Newwworld.mod, Dialogue.mod, coltontown.mod,
 Nizu.mod, Mohamad.mod, rebirth.mod and also searches cfg entries under `data/`.
 

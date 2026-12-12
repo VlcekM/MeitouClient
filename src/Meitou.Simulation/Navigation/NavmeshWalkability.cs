@@ -38,6 +38,11 @@ public sealed partial class NavmeshWalkability : IWalkability
     }
 
     /// <summary>
+    /// The navmesh walkability behind <paramref name="walk"/> (the simulation holds it through <see cref="NavAdapter"/>); null for a stand-in.
+    /// </summary>
+    internal static NavmeshWalkability? Of(IWalkability walk) => walk switch { NavmeshWalkability n => n, NavAdapter a => a.Navmesh, _ => null };
+
+    /// <summary>
     /// The doors' run-time state; shared with every query made through this object.
     /// </summary>
     public NavDoors Doors { get; } = new();
@@ -832,7 +837,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// point of the mesh, which it walks to first (Observed: zone 22.10, a walker on the terrain beside the Old Storm House's door stair dropped the
     /// step onto the stair's foot and walked up its side).
     /// </summary>
-    PathResult FromWalker(Vector3 from, PathResult found)
+    internal PathResult FromWalker(Vector3 from, PathResult found)
     {
         var points = new List<Vector3>(found.Points.Count + 1);
         if (Vector2.Distance(new(from.X, from.Z), new(found.Points[0].X, found.Points[0].Z)) > OffMeshStart)
@@ -861,7 +866,7 @@ public sealed partial class NavmeshWalkability : IWalkability
     /// own: a walker on the ground under a ramp's slope 12.4 above (save "butt", -56098,1079,-12942) started its paths on the slope and walked
     /// into the ramp for good.
     /// </summary>
-    static bool IsOnMesh(NavWorld w, Vector3 p)
+    internal static bool IsOnMesh(NavWorld w, Vector3 p)
     {
         var heights = s_scratch ??= [];
         heights.Clear();

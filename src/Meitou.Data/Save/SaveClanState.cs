@@ -1,0 +1,597 @@
+using System.Numerics;
+using System.Text.Json;
+using Meitou.Data.Fcs;
+
+namespace Meitou.Data.Save;
+
+/// <summary>
+/// The keys of one GAMESTATE record kept as plain data (<see cref="Ints"/>, <see cref="Floats"/>, <see cref="Bools"/>, <see cref="Strings"/>):
+/// how the clans' sidecar holds a state the original's files hold as a record, so the writer and reader of the original's record serve both
+/// (docs/formats/save.md "Clans").
+/// </summary>
+public sealed class SaveKeys
+{
+    /// <summary>
+    /// The int keys.
+    /// </summary>
+    public SortedDictionary<string, int> Ints { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The float keys.
+    /// </summary>
+    public SortedDictionary<string, float> Floats { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The bool keys.
+    /// </summary>
+    public SortedDictionary<string, bool> Bools { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The string keys.
+    /// </summary>
+    public SortedDictionary<string, string> Strings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether no key is held.
+    /// </summary>
+    public bool IsEmpty => Ints.Count == 0 && Floats.Count == 0 && Bools.Count == 0 && Strings.Count == 0;
+
+    /// <summary>
+    /// The keys of <paramref name="record"/>.
+    /// </summary>
+    public static SaveKeys Of(FcsRecord record)
+    {
+        var keys = new SaveKeys();
+        foreach (var (k, v) in record.Ints) keys.Ints[k] = v;
+        foreach (var (k, v) in record.Floats) keys.Floats[k] = v;
+        foreach (var (k, v) in record.Bools) keys.Bools[k] = v;
+        foreach (var (k, v) in record.Strings) keys.Strings[k] = v;
+        return keys;
+    }
+
+    /// <summary>
+    /// A record of <paramref name="type"/> holding these keys.
+    /// </summary>
+    public FcsRecord ToRecord(FcsRecordType type, string stringId)
+    {
+        var record = new FcsRecord { Type = (int)type, Name = "0", StringId = stringId };
+        foreach (var (k, v) in Ints) record.Ints[k] = v;
+        foreach (var (k, v) in Floats) record.Floats[k] = v;
+        foreach (var (k, v) in Bools) record.Bools[k] = v;
+        foreach (var (k, v) in Strings) record.Strings[k] = v;
+        return record;
+    }
+}
+
+/// <summary>
+/// A player id bound to the faction it plays (<c>PlayerRoster.Bindings</c>): the player is seated on that faction again when they join again.
+/// </summary>
+public readonly record struct SaveBinding(string PlayerId, string Faction);
+
+/// <summary>
+/// A clan-owned slave: the slave's handle, the clan that owns it and the handle of the owner character (null: none). The original's files cannot name
+/// the clan or its character, so a slave's owner is kept here.
+/// </summary>
+public readonly record struct SaveClanSlave(Hand Slave, string Clan, Hand Slaver);
+
+/// <summary>
+/// What a squad keeps for one clan (<c>SquadMemory</c>): the platoon's record id in the original's or the clans' files, the clan, the squad's
+/// entry for the whole clan (null: none) and its TEMP_ALLY flag for it. Times are game hours.
+/// </summary>
+public readonly record struct SaveClanMemory(string Platoon, string Clan, bool HasEntry, double Time, uint Long, uint Short, bool TempAlly);
+
+/// <summary>
+/// A camp or nest a clan knows: its wild site, TOWN record and the knowledge flags (<c>TownKnowledge</c>).
+/// </summary>
+public readonly record struct SaveClanCamp(int Site, string Town, int Flags);
+
+/// <summary>
+/// A clan's research as the original's research record lists it: the finished ids, the queue with its seconds and the paid ids (a repeated
+/// research's repetition j under <c>&lt;id&gt;.&lt;j+1&gt;</c>).
+/// </summary>
+public sealed class SaveClanResearch
+{
+    /// <summary>
+    /// The finished ids in order.
+    /// </summary>
+    public List<string> Finished { get; } = [];
+
+    /// <summary>
+    /// The queued ids with the seconds put into each.
+    /// </summary>
+    public List<(string Id, float Seconds)> Queue { get; } = [];
+
+    /// <summary>
+    /// The ids already paid for.
+    /// </summary>
+    public List<string> Paid { get; } = [];
+
+    /// <summary>
+    /// Whether it holds nothing.
+    /// </summary>
+    public bool IsEmpty => Finished.Count == 0 && Queue.Count == 0 && Paid.Count == 0;
+}
+
+/// <summary>
+/// An outpost of a clan: the instance id and TOWN record it is saved as, its place and the keys of its GAMESTATE_TOWN (the original's writer's).
+/// </summary>
+public sealed class SaveClanOutpost
+{
+    /// <summary>
+    /// The town instance id.
+    /// </summary>
+    public required string Instance { get; init; }
+
+    /// <summary>
+    /// The TOWN record the outpost is made from.
+    /// </summary>
+    public required string Target { get; init; }
+
+    /// <summary>
+    /// The outpost's place.
+    /// </summary>
+    public Vector3 Position { get; init; }
+
+    /// <summary>
+    /// The keys of its GAMESTATE_TOWN.
+    /// </summary>
+    public SaveKeys State { get; init; } = new();
+}
+
+/// <summary>
+/// A building a clan built: the instance id and BUILDING record, its place and the keys of its GAMESTATE_BUILDING (the original's writer's).
+/// </summary>
+public sealed class SaveClanSite
+{
+    /// <summary>
+    /// The instance id.
+    /// </summary>
+    public required string Id { get; init; }
+
+    /// <summary>
+    /// The BUILDING record.
+    /// </summary>
+    public required string Target { get; init; }
+
+    /// <summary>
+    /// The building's place.
+    /// </summary>
+    public Vector3 Position { get; init; }
+
+    /// <summary>
+    /// The building's rotation.
+    /// </summary>
+    public Quaternion Rotation { get; init; } = Quaternion.Identity;
+
+    /// <summary>
+    /// The keys of its GAMESTATE_BUILDING.
+    /// </summary>
+    public SaveKeys State { get; init; } = new();
+}
+
+/// <summary>
+/// A level building a clan owns (bought or taken over): its key and the keys of the building state the original writes for the player's.
+/// </summary>
+public sealed class SaveClanProperty
+{
+    /// <summary>
+    /// The building's key (<c>BuildingKey</c>).
+    /// </summary>
+    public required string Building { get; init; }
+
+    /// <summary>
+    /// The keys of its building state.
+    /// </summary>
+    public SaveKeys State { get; init; } = new();
+}
+
+/// <summary>
+/// The JSON of the parts of the clans' sidecar that hold the clans' further state (docs/formats/save.md "Clans"): every key is optional and omitted
+/// when empty, so a sidecar that holds none reads as before.
+/// </summary>
+static class ClanStateJson
+{
+    #region Writing
+
+    /// <summary>
+    /// A hand as an array of its five ints.
+    /// </summary>
+    static void WriteHand(Utf8JsonWriter w, string name, Hand hand)
+    {
+        w.WriteStartArray(name);
+        w.WriteNumberValue(hand.Type);
+        w.WriteNumberValue(hand.C);
+        w.WriteNumberValue(hand.Cs);
+        w.WriteNumberValue(hand.I);
+        w.WriteNumberValue(hand.S);
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A record's keys as an object of four objects (only the ones that hold a key).
+    /// </summary>
+    public static void WriteKeys(Utf8JsonWriter w, string name, SaveKeys keys)
+    {
+        w.WriteStartObject(name);
+        WriteMap(w, "ints", keys.Ints, (wr, k, v) => wr.WriteNumber(k, v));
+        WriteMap(w, "floats", keys.Floats, (wr, k, v) => wr.WriteNumber(k, v));
+        WriteMap(w, "bools", keys.Bools, (wr, k, v) => wr.WriteBoolean(k, v));
+        WriteMap(w, "strings", keys.Strings, (wr, k, v) => wr.WriteString(k, v));
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// One kind of key as an object; nothing for none.
+    /// </summary>
+    static void WriteMap<T>(Utf8JsonWriter w, string name, SortedDictionary<string, T> map, Action<Utf8JsonWriter, string, T> write)
+    {
+        if (map.Count == 0) return;
+
+        w.WriteStartObject(name);
+        foreach (var (key, value) in map) write(w, key, value);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// The player bindings, clan-owned slaves and squad memories of the whole sidecar (each only when it has some).
+    /// </summary>
+    public static void WriteTop(Utf8JsonWriter w, SaveClans clans)
+    {
+        if (clans.Bindings.Count > 0)
+        {
+            w.WriteStartArray("bindings");
+            foreach (var b in clans.Bindings)
+            {
+                w.WriteStartObject();
+                w.WriteString("player", b.PlayerId);
+                w.WriteString("faction", b.Faction);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+
+        if (clans.SlaveOwners.Count > 0)
+        {
+            w.WriteStartArray("slaveOwners");
+            foreach (var s in clans.SlaveOwners)
+            {
+                w.WriteStartObject();
+                WriteHand(w, "slave", s.Slave);
+                w.WriteString("clan", s.Clan);
+                if (!s.Slaver.IsNull) WriteHand(w, "slaver", s.Slaver);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+
+        if (clans.Memory.Count > 0) WriteMemory(w, clans.Memory);
+    }
+
+    /// <summary>
+    /// The squads' memories of the clans.
+    /// </summary>
+    static void WriteMemory(Utf8JsonWriter w, List<SaveClanMemory> memory)
+    {
+        w.WriteStartArray("memory");
+        foreach (var m in memory)
+        {
+            w.WriteStartObject();
+            w.WriteString("platoon", m.Platoon);
+            w.WriteString("clan", m.Clan);
+            if (m.HasEntry)
+            {
+                w.WriteNumber("time", m.Time);
+                w.WriteNumber("long", m.Long);
+                w.WriteNumber("short", m.Short);
+            }
+
+            if (m.TempAlly) w.WriteBoolean("tempAlly", true);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A clan's research, formation, camps and buildings (each only when it has some).
+    /// </summary>
+    public static void WriteClan(Utf8JsonWriter w, SaveClan clan)
+    {
+        if (clan.Research is { IsEmpty: false } research) WriteResearch(w, research);
+        if (clan.Formation is { } formation) w.WriteNumber("formation", formation);
+        if (clan.Camps.Count > 0) WriteCamps(w, clan.Camps);
+        if (clan.Outposts.Count > 0) WriteOutposts(w, clan.Outposts);
+        if (clan.Sites.Count > 0) WriteSites(w, clan.Sites);
+        if (clan.Properties.Count > 0) WriteProperties(w, clan.Properties);
+        if (clan.Rocks is { IsEmpty: false } rocks) WriteKeys(w, "rocks", rocks);
+    }
+
+    /// <summary>
+    /// A clan's research.
+    /// </summary>
+    static void WriteResearch(Utf8JsonWriter w, SaveClanResearch research)
+    {
+        w.WriteStartObject("research");
+        w.WriteStartArray("finished");
+        foreach (string id in research.Finished) w.WriteStringValue(id);
+        w.WriteEndArray();
+        w.WriteStartArray("queue");
+        foreach (var (id, seconds) in research.Queue)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", id);
+            w.WriteNumber("seconds", seconds);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("paid");
+        foreach (string id in research.Paid) w.WriteStringValue(id);
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// A clan's camps.
+    /// </summary>
+    static void WriteCamps(Utf8JsonWriter w, List<SaveClanCamp> camps)
+    {
+        w.WriteStartArray("camps");
+        foreach (var camp in camps)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("site", camp.Site);
+            w.WriteString("town", camp.Town);
+            w.WriteNumber("flags", camp.Flags);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A clan's outposts.
+    /// </summary>
+    static void WriteOutposts(Utf8JsonWriter w, List<SaveClanOutpost> outposts)
+    {
+        w.WriteStartArray("outposts");
+        foreach (var outpost in outposts)
+        {
+            w.WriteStartObject();
+            w.WriteString("instance", outpost.Instance);
+            w.WriteString("target", outpost.Target);
+            WriteVector(w, "position", outpost.Position);
+            WriteKeys(w, "state", outpost.State);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A clan's buildings.
+    /// </summary>
+    static void WriteSites(Utf8JsonWriter w, List<SaveClanSite> sites)
+    {
+        w.WriteStartArray("sites");
+        foreach (var site in sites)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", site.Id);
+            w.WriteString("target", site.Target);
+            WriteVector(w, "position", site.Position);
+            w.WriteStartArray("rotation");
+            w.WriteNumberValue(site.Rotation.X);
+            w.WriteNumberValue(site.Rotation.Y);
+            w.WriteNumberValue(site.Rotation.Z);
+            w.WriteNumberValue(site.Rotation.W);
+            w.WriteEndArray();
+            WriteKeys(w, "state", site.State);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A clan's level buildings.
+    /// </summary>
+    static void WriteProperties(Utf8JsonWriter w, List<SaveClanProperty> properties)
+    {
+        w.WriteStartArray("properties");
+        foreach (var property in properties)
+        {
+            w.WriteStartObject();
+            w.WriteString("building", property.Building);
+            WriteKeys(w, "state", property.State);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// A vector as an array of its three floats.
+    /// </summary>
+    static void WriteVector(Utf8JsonWriter w, string name, Vector3 v)
+    {
+        w.WriteStartArray(name);
+        w.WriteNumberValue(v.X);
+        w.WriteNumberValue(v.Y);
+        w.WriteNumberValue(v.Z);
+        w.WriteEndArray();
+    }
+
+    #endregion
+
+    #region Reading
+
+    /// <summary>
+    /// Reads the bindings, clan-owned slaves and memories of the sidecar's root into <paramref name="clans"/>; a malformed one is dropped alone.
+    /// </summary>
+    public static void ReadTop(JsonElement root, SaveClans clans)
+    {
+        foreach (var item in SaveClans.Items(root, "bindings"))
+        {
+            if (SaveClans.Text(item, "player") is { Length: > 0 } player && SaveClans.Text(item, "faction") is { Length: > 0 } faction)
+                clans.Bindings.Add(new SaveBinding(player, faction));
+        }
+
+        foreach (var item in SaveClans.Items(root, "slaveOwners"))
+        {
+            if (ReadHand(item, "slave") is { } slave && SaveClans.Text(item, "clan") is { Length: > 0 } clan)
+                clans.SlaveOwners.Add(new SaveClanSlave(slave, clan, ReadHand(item, "slaver") ?? Hand.Null));
+        }
+
+        foreach (var item in SaveClans.Items(root, "memory"))
+        {
+            if (SaveClans.Text(item, "platoon") is not { Length: > 0 } platoon || SaveClans.Text(item, "clan") is not { Length: > 0 } clan) continue;
+
+            bool entry = item.TryGetProperty("time", out _);
+            bool tempAlly = item.TryGetProperty("tempAlly", out var ally) && ally.ValueKind == JsonValueKind.True;
+            clans.Memory.Add(new SaveClanMemory(platoon, clan, entry, Double(item, "time"), unchecked((uint)SaveClans.Long(item, "long")),
+                unchecked((uint)SaveClans.Long(item, "short")), tempAlly));
+        }
+    }
+
+    /// <summary>
+    /// A clan's research, formation, camps and buildings from its object; what is missing stays empty.
+    /// </summary>
+    public static void ReadClan(JsonElement item, SaveClan clan)
+    {
+        clan.Research = ReadResearch(item);
+        clan.Formation = SaveClans.Int(item, "formation");
+        foreach (var camp in SaveClans.Items(item, "camps"))
+        {
+            if (SaveClans.Text(camp, "town") is { } town && SaveClans.Int(camp, "site") is { } site)
+                clan.Camps.Add(new SaveClanCamp(site, town, SaveClans.Int(camp, "flags") ?? 0));
+        }
+
+        foreach (var outpost in SaveClans.Items(item, "outposts")) ReadOutpost(outpost, clan);
+        foreach (var site in SaveClans.Items(item, "sites")) ReadSite(site, clan);
+        foreach (var property in SaveClans.Items(item, "properties"))
+        {
+            if (SaveClans.Text(property, "building") is not { Length: > 0 } building) continue;
+
+            var read = new SaveClanProperty { Building = building };
+            ReadKeys(property, "state", read.State);
+            clan.Properties.Add(read);
+        }
+
+        if (item.TryGetProperty("rocks", out var rocks) && rocks.ValueKind == JsonValueKind.Object)
+        {
+            clan.Rocks = new SaveKeys();
+            ReadKeys(item, "rocks", clan.Rocks);
+        }
+    }
+
+    /// <summary>
+    /// A clan's research; null when the object has none.
+    /// </summary>
+    static SaveClanResearch? ReadResearch(JsonElement item)
+    {
+        if (!item.TryGetProperty("research", out var element) || element.ValueKind != JsonValueKind.Object) return null;
+
+        var research = new SaveClanResearch();
+        research.Finished.AddRange(SaveClans.Strings(element, "finished"));
+        research.Paid.AddRange(SaveClans.Strings(element, "paid"));
+        foreach (var queued in SaveClans.Items(element, "queue"))
+        {
+            if (SaveClans.Text(queued, "id") is { Length: > 0 } id) research.Queue.Add((id, SaveClans.Float(queued, "seconds")));
+        }
+
+        return research;
+    }
+
+    /// <summary>
+    /// One outpost into <paramref name="clan"/>; a malformed one is dropped.
+    /// </summary>
+    static void ReadOutpost(JsonElement item, SaveClan clan)
+    {
+        if (SaveClans.Text(item, "instance") is not { Length: > 0 } instance || SaveClans.Text(item, "target") is not { Length: > 0 } target) return;
+
+        var outpost = new SaveClanOutpost { Instance = instance, Target = target, Position = ReadVector(item, "position") };
+        ReadKeys(item, "state", outpost.State);
+        clan.Outposts.Add(outpost);
+    }
+
+    /// <summary>
+    /// One building into <paramref name="clan"/>; a malformed one is dropped.
+    /// </summary>
+    static void ReadSite(JsonElement item, SaveClan clan)
+    {
+        if (SaveClans.Text(item, "id") is not { Length: > 0 } id || SaveClans.Text(item, "target") is not { Length: > 0 } target) return;
+
+        var site = new SaveClanSite { Id = id, Target = target, Position = ReadVector(item, "position"), Rotation = ReadRotation(item) };
+        ReadKeys(item, "state", site.State);
+        clan.Sites.Add(site);
+    }
+
+    /// <summary>
+    /// The keys of the object <paramref name="name"/> into <paramref name="keys"/>.
+    /// </summary>
+    static void ReadKeys(JsonElement parent, string name, SaveKeys keys)
+    {
+        if (!parent.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.Object) return;
+
+        foreach (var (key, value) in Properties(element, "ints", JsonValueKind.Number))
+            if (value.TryGetInt32(out int v)) keys.Ints[key] = v;
+        foreach (var (key, value) in Properties(element, "floats", JsonValueKind.Number))
+            if (value.TryGetSingle(out float v)) keys.Floats[key] = v;
+        foreach (var (key, value) in Properties(element, "bools", JsonValueKind.True)) keys.Bools[key] = true;
+        foreach (var (key, value) in Properties(element, "bools", JsonValueKind.False)) keys.Bools[key] = false;
+        foreach (var (key, value) in Properties(element, "strings", JsonValueKind.String)) keys.Strings[key] = value.GetString() ?? "";
+    }
+
+    /// <summary>
+    /// The properties of the object <paramref name="name"/> whose value is of <paramref name="kind"/>.
+    /// </summary>
+    static IEnumerable<(string Key, JsonElement Value)> Properties(JsonElement parent, string name, JsonValueKind kind)
+    {
+        if (!parent.TryGetProperty(name, out var map) || map.ValueKind != JsonValueKind.Object) yield break;
+
+        foreach (var property in map.EnumerateObject())
+        {
+            if (property.Value.ValueKind == kind) yield return (property.Name, property.Value);
+        }
+    }
+
+    /// <summary>
+    /// The hand of an array property; null when it is not five ints.
+    /// </summary>
+    static Hand? ReadHand(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var e) || e.ValueKind != JsonValueKind.Array) return null;
+
+        var ints = e.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number && x.TryGetInt32(out _)).Select(x => x.GetInt32()).ToArray();
+        return ints.Length == 5 ? new Hand(ints[0], ints[1], ints[2], ints[3], ints[4]) : null;
+    }
+
+    /// <summary>
+    /// A vector property; zero when it is not three numbers.
+    /// </summary>
+    static Vector3 ReadVector(JsonElement parent, string name)
+    {
+        var floats = Floats(parent, name);
+        return floats.Length == 3 ? new Vector3(floats[0], floats[1], floats[2]) : Vector3.Zero;
+    }
+
+    /// <summary>
+    /// A quaternion property; the identity when it is not four numbers.
+    /// </summary>
+    static Quaternion ReadRotation(JsonElement parent)
+    {
+        var floats = Floats(parent, "rotation");
+        return floats.Length == 4 ? new Quaternion(floats[0], floats[1], floats[2], floats[3]) : Quaternion.Identity;
+    }
+
+    /// <summary>
+    /// The numbers of an array property as floats.
+    /// </summary>
+    static float[] Floats(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Array
+            ? [.. e.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Number && x.TryGetSingle(out _)).Select(x => x.GetSingle())]
+            : [];
+
+    /// <summary>
+    /// The number property <paramref name="name"/> as a double (0 when it is not there).
+    /// </summary>
+    static double Double(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out double v) ? v : 0;
+
+    #endregion
+}

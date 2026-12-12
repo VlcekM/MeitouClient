@@ -416,7 +416,7 @@ lists only those ([ui-screens](ui-screens.md#faction-tab)). `FUN_1407f7e90` adds
 
 Meitou: `PlayerState.KnownFactions`, saved as `known` in faction order after the ids the game data lacks (kept, where a load drops them: **engine
 choice**). A new game starts from the `known` list of the level data's player faction state when there is one, the only field of it read
-(`PopulationData.KnownAtNewGame`). `PopulationSystem.MeetFactions` runs each player character's update every 15 ticks by slot and counts a
+(`PopulationData.KnownAtNewGame`). `FactionsMet` (run by `PopulationSystem.MeetFactions`) runs each player character's update every 15 ticks by slot and counts a
 character's current faction and the fight target while there is one; a shot at one that senses meets the shooter's at once (`CombatSystem.ShotAt`,
 crossbows and turrets); inside town walls is Meitou's gate code above 0 at the character's position now, not a kept value (all **engine choice**). The sight range is
 perception's R ([perception](perception.md#summary)): 500 inside town walls, else 1500 x race `vision range mult`, both x lerp(daylight, 0.5, 1) and x weather.

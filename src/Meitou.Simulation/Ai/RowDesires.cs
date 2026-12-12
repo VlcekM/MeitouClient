@@ -150,7 +150,7 @@ internal sealed class RowDesires(AiSystem ai)
         ([TaskType.EatFoodOnGround], static (_, w, _, a) => Items.FeedSystem.EatDesire(w, a.Slot, a.Cold)),
         ([TaskType.CollectOutputResource], static (r, w, p, a) => r.CollectDesire(w, p, a)),
         ([TaskType.CollectOutputResourceBuildMats], static (r, _, _, a) => r.RoomDesire(a)),
-        ([TaskType.UnlockDoorHere], static (_, w, _, a) => w.Player.Includes(a.Cold) ? 0 : 1),
+        ([TaskType.UnlockDoorHere], static (_, w, _, a) => w.Players.OfCharacter(a.Cold) is not null ? 0 : 1),
         ([TaskType.BashDoor, TaskType.BashDoorHere], static (_, w, _, a) => BashDesire(w, a)),
         ([TaskType.BashGate, TaskType.SmashBuilding], static (_, w, _, a) => GateBashDesire(BashDesire(w, a), MatesBashing(w, a))),
         ([TaskType.AssaultFortificationsPreferGates], static (r, w, _, a) => r.AssaultTownDesire(w, a)),
@@ -295,7 +295,7 @@ internal sealed class RowDesires(AiSystem ai)
         bool block = Orders.Has(cold, CharacterOrders.Block) && CharacterFacts.PostureZero(cold);
         if (block || Orders.Holding(cold)) return CrippledStance;
         bool unique = _ai.Data.Db.Find(cold.RecordId)?.GetBool("unique") == true;
-        return world.Player.Includes(cold) || unique ? SelfPreservation.CrippledAttack : 0;
+        return world.Players.OfCharacter(cold) is not null || unique ? SelfPreservation.CrippledAttack : 0;
     }
 
     /// <summary>
@@ -446,11 +446,10 @@ internal sealed class RowDesires(AiSystem ai)
         if (town.IsNone) return 0;
 
         int owner = town.Owner(world, _ai.Data);
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : _ai.Data.PlayerFaction;
-        if (owner < 0 || owner != player) return 0;
+        if (owner < 0 || !_ai.Data.IsPlayerFaction(world, owner)) return 0;
 
         var relations = _ai.Data.Relations;
-        bool ally = ask.Cold.Faction >= 0 && relations.Contains(ask.Cold.Faction) && relations.IsAlly(ask.Cold.Faction, owner);
+        bool ally = ask.Cold.Faction >= 0 && relations.Knows(ask.Cold.Faction) && relations.IsAlly(ask.Cold.Faction, owner);
         return ally ? 0 : 1;
     }
 

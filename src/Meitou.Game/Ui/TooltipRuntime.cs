@@ -1331,8 +1331,8 @@ sealed class TooltipRuntime(PlayerInterface player)
         if (t.Uniform.Length == 0 || player.PopulationOf?.Invoke() is not { } d || d.FactionIndex(t.Uniform) is not (>= 0 and var faction))
             return null;
 
-        int mine = player.Session.World.Player.Faction;
-        var tone = mine >= 0 && d.Relations.IsAlly(mine, faction) ? TooltipTone.Ink : TooltipTone.Bad;
+        int mine = player.Viewer.Faction;
+        var tone = mine >= 0 && player.StandingTo(faction).Ally ? TooltipTone.Ink : TooltipTone.Bad;
         return new("Faction Uniform:", player.ShownFactionName(faction) ?? "", TooltipTone.Bad, tone);
     }
 

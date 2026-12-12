@@ -123,7 +123,7 @@ sealed class SquadPanel(PlayerInterface player)
         }
 
         var tabs = SquadTabSquads();
-        if (i < tabs.Count) player.Say(new ActiveSquadCommand(tabs[i].Id) { Tick = player.Session.World.Tick });
+        if (i < tabs.Count) player.Say(new ActiveSquadCommand(tabs[i].Id) { Tick = player.Session.CommandTick });
 
         return true;
     }
@@ -158,7 +158,7 @@ sealed class SquadPanel(PlayerInterface player)
         int maxSize = limits?.MaxSquadSize ?? 20;
         var cells = player.PortraitBar.MemberCellsById();
 
-        var byId = snapshot.Characters.Where(c => c.IsPlayer).ToDictionary(c => c.Id);
+        var byId = snapshot.Characters.Where(player.IsViewers).ToDictionary(c => c.Id);
         var area = panel.Bounds;
         var clip = panel.Clip is { } outer ? area.Intersect(outer) : area;
         float boxHeight = area.Height * SquadBoxShare, boxWidth = area.Width - SquadScrollBar * player.UiScale;
@@ -510,12 +510,12 @@ sealed class SquadPanel(PlayerInterface player)
                 index = int.Parse(place, CultureInfo.InvariantCulture);
             if (index >= 0 && PortraitAt(target.Properties["SquadPortrait"]) == drag.Character) return;
 
-            player.Say(new MoveToSquadCommand(drag.Character, into, index, shift) { Tick = player.Session.World.Tick });
+            player.Say(new MoveToSquadCommand(drag.Character, into, index, shift) { Tick = player.Session.CommandTick });
         }
         else if (box is { } moved && targetSquad is { } onto && onto != moved.Squad && Vector2.Distance(moved.From, p) >= PlayerInterface.DragThreshold)
         {
             int index = player.Session.CurrentSnapshot.PlayerSquads.ToList().FindIndex(q => q.Id == onto);
-            player.Say(new ReorderSquadCommand(moved.Squad, index) { Tick = player.Session.World.Tick });
+            player.Say(new ReorderSquadCommand(moved.Squad, index) { Tick = player.Session.CommandTick });
         }
     }
 
@@ -543,7 +543,7 @@ sealed class SquadPanel(PlayerInterface player)
         var who = player.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id);
         string name = who is null ? "" : player.ShownName(who, ShownPlace.Window);
         player.Confirm("Dismiss character", Loc.Tr("Dismiss character '{1}'?", name),
-            () => player.Say(new DismissCommand(id) { Tick = player.Session.World.Tick }));
+            () => player.Say(new DismissCommand(id) { Tick = player.Session.CommandTick }));
     }
 
     /// <summary>
@@ -592,12 +592,12 @@ sealed class SquadPanel(PlayerInterface player)
         if (e.Action == "squad-new" || e.Widget == "NewSquadButton")
         {
             var view = player.Session.Camera.Current;
-            player.Say(new NewSquadCommand(view.Target) { Tick = player.Session.World.Tick });
+            player.Say(new NewSquadCommand(view.Target) { Tick = player.Session.CommandTick });
         }
         else if (e.Action.StartsWith("squad-remove:", StringComparison.Ordinal)
             && int.TryParse(e.Action.AsSpan(13), NumberStyles.None, CultureInfo.InvariantCulture, out int doomed))
         {
-            player.Say(new RemoveSquadCommand(doomed) { Tick = player.Session.World.Tick });
+            player.Say(new RemoveSquadCommand(doomed) { Tick = player.Session.CommandTick });
         }
         else if (e.Action == "text" && e.Widget.StartsWith("squad-name-", StringComparison.Ordinal)
             && int.TryParse(e.Widget.AsSpan(11), NumberStyles.None, CultureInfo.InvariantCulture, out int named))
@@ -605,7 +605,7 @@ sealed class SquadPanel(PlayerInterface player)
             string text = e.Text.Length > SquadManagement.NameLength ? e.Text[..SquadManagement.NameLength] : e.Text;
             if (text != e.Text) player.FaithfulScreens.SetText("overview", e.Widget, text);
 
-            player.Say(new RenameSquadCommand(named, text) { Tick = player.Session.World.Tick });
+            player.Say(new RenameSquadCommand(named, text) { Tick = player.Session.CommandTick });
         }
     }
 
@@ -637,7 +637,7 @@ sealed class SquadPanel(PlayerInterface player)
     internal void OrderOrJob(Data.Gameplay.Ai.TaskType ordered, CharacterId target, Action order)
     {
         if ((player.SlowModifier || ordered == Data.Gameplay.Ai.TaskType.Bodyguard) && Simulation.Production.PermaJobs.JobOf(ordered) is not null)
-            player.Say(new Simulation.Production.AddOrderJob(player.SelectedIds(), ordered, target) { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Production.AddOrderJob(player.SelectedIds(), ordered, target) { Tick = player.Session.CommandTick });
         else order();
     }
 

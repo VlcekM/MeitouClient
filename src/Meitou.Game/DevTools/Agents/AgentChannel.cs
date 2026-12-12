@@ -151,9 +151,9 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     void WantSelectionGrids()
     {
-        if (host.Session?.World is not { } world) return;
+        if (host.Session is not { } session) return;
 
-        world.Player.AllSelectedGrids = ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
+        session.AllSelectedGrids = ControlDir is not null || host.GameOptions.Exec is not null || host.DevConsoleHost.ConsoleOpen;
     }
 
     /// <summary>
@@ -170,6 +170,7 @@ sealed class AgentChannel(GameHost host)
                 _execQueue.Enqueue(part);
         }
         PumpExec();
+        host.AgentLatency.Frame();
         if (host.GameOptions.ShotAfter is { } shotDelay && !_autoShotTimer && !_autoShotAsked && ExecPending is null && _execQueue.Count == 0
             && _execWaitingFor is null && ControlExitCode == 0 && SetupSettled())
         {
@@ -300,7 +301,7 @@ sealed class AgentChannel(GameHost host)
 
         if (_setupLoadedAt == 0) _setupLoadedAt = Stopwatch.GetTimestamp();
         if (!host.Session.Simulation.IsPaused && host.Session.ShownTick < 1) return false;
-        return host.Session.World.Player.Selection.Any() || Stopwatch.GetElapsedTime(_setupLoadedAt).TotalSeconds >= 3;
+        return host.Player.SelectedIds().Count > 0 || Stopwatch.GetElapsedTime(_setupLoadedAt).TotalSeconds >= 3;
     }
 
     /// <summary>
@@ -374,7 +375,7 @@ sealed class AgentChannel(GameHost host)
     {
         bool loaded = !host.Transitions.Covered && !host.Player.TitleOpen;
         return new ControlSnap(string.Join(',', ControlScreenSet()), ControlScreen(), SettingsPanel is { Visible: true } p ? p.PageName : "", loaded,
-            host.Player.UiMode.ToString(), loaded ? host.Session.World.Player.Selection.Count() : 0);
+            host.Player.UiMode.ToString(), loaded ? host.Player.SelectedIds().Count : 0);
     }
 
     /// <summary>
@@ -390,6 +391,7 @@ sealed class AgentChannel(GameHost host)
             host.Player.AgentOrders.Combat.ControlCombatSample();
             host.AgentPlay.ControlSpawnPoll();
             host.AgentPlay.ControlMoveWaitPoll();
+            host.AgentSeats.ControlSeatPoll();
         }
 
         if (_lastSnap is { } old && ControlEvents && old != now)
@@ -620,7 +622,8 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// The state JSON: the screens, UI mode, console, settings page, the world's state when loaded, pause, speed and the save read.
+    /// The state JSON: the screens, UI mode, console, settings page, the world's state when loaded, pause, speed, the players' clock votes and the
+    /// save read.
     /// </summary>
     string ControlState()
     {
@@ -639,6 +642,7 @@ sealed class AgentChannel(GameHost host)
             if (!host.Transitions.Covered && !host.Player.TitleOpen) WriteWorldState(w);
             w.WriteBoolean("paused", host.Session.Simulation.IsPaused);
             w.WriteNumber("speed", host.Session.Simulation.Speed);
+            WriteClockVotes(w);
             w.WriteString("save", string.IsNullOrEmpty(host.Saves.ReadingFolder) ? null : Path.GetFileName(host.Saves.ReadingFolder.TrimEnd('/',
                 '\\')));
             w.WriteEndObject();
@@ -647,12 +651,32 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
+    /// Writes <c>votes[]</c>, what each present player of a shared game asks of the clock (seat, player, paused, speed;
+    /// <see cref="Meitou.Simulation.Session.ClockView.Votes"/>); empty in a game of one's own.
+    /// </summary>
+    void WriteClockVotes(Utf8JsonWriter w)
+    {
+        w.WriteStartArray("votes");
+        foreach (var vote in host.Session.CurrentSnapshot.Clock.Votes)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("seat", vote.Seat);
+            w.WriteString("player", vote.PlayerId);
+            w.WriteBoolean("paused", vote.Paused);
+            w.WriteNumber("speed", vote.Speed);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+    }
+
+    /// <summary>
     /// Writes the world's state: the selection count, the shown tick, the first selected character's id and position, and the camera's target.
     /// </summary>
     void WriteWorldState(Utf8JsonWriter w)
     {
         var snapshot = host.Session.CurrentSnapshot;
-        var selected = host.Session.World.Player.Selection.ToArray();
+        var selected = host.Player.SelectedIds().ToArray();
         var first = selected.Length > 0 ? snapshot.Characters.FirstOrDefault(c => c.Id == selected[0]) : null;
         w.WriteNumber("selected", selected.Length);
         w.WriteNumber("tick", host.Session.ShownTick);   // wait-ready --world: the world has run

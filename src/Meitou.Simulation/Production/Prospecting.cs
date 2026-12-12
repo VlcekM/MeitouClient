@@ -38,7 +38,14 @@ public readonly record struct ProspectLine(string Name, float Value)
 /// <param name="WindSpeed">The current wind of the spot's weather region in units/s, 0 without one (the window shows it times 0.22369362
 /// as mph).</param>
 public sealed record ProspectReport(long Serial, Vector3 Position, string Prospector, int Skill, string Zone, int Altitude, int AreaMetres,
-    IReadOnlyList<ProspectLine> Environment, IReadOnlyList<ProspectLine> Resources, ProspectMap? Map = null, float WindSpeed = 0);
+    IReadOnlyList<ProspectLine> Environment, IReadOnlyList<ProspectLine> Resources, ProspectMap? Map = null, float WindSpeed = 0)
+{
+    /// <summary>
+    /// The human faction the prospector plays for (<see cref="Player.PlayerRoster.OfOrFirst(CharacterCold?)"/>'s index; -1 unknown): the report is
+    /// shown to that faction's seats.
+    /// </summary>
+    public int Faction { get; init; } = -1;
+}
 
 /// <summary>
 /// The ground under the results window's map (<b>Verified</b>, <c>FUN_14049d850</c> / <c>FUN_14049cd60</c>, docs/game/ui-screens.md "Prospecting"):

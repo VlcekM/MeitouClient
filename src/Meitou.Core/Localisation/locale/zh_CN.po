@@ -11,6 +11,66 @@ msgstr ""
 msgid "Frames per second while vertical sync is off."
 msgstr "关闭垂直同步时的每秒帧数。"
 
+msgid "Syncing mods"
+msgstr "正在同步模组"
+
+msgid "Asking Steam to download {1} Workshop item(s). The game restarts to join once they are installed."
+msgstr "正在请求 Steam 下载 {1} 个创意工坊物品。安装完成后游戏将重新启动并加入。"
+
+msgid "Could not sync: {1}"
+msgstr "无法同步：{1}"
+
+msgid "These are not the server's copies after the download: {1}"
+msgstr "下载后，以下模组与服务器的副本不一致：{1}"
+
+msgid "Mods differ from the server's"
+msgstr "模组与服务器不一致"
+
+msgid "Sync from Steam Workshop and join"
+msgstr "从 Steam 创意工坊同步并加入"
+
+msgid "Use the server's mods and join"
+msgstr "使用服务器的模组并加入"
+
+msgid "{1} runs other mods than you. To join, these must match:"
+msgstr "{1} 使用的模组与你的不同。要加入，以下内容必须一致："
+
+msgid "And {1} more."
+msgstr "另有 {1} 项。"
+
+msgid "Steam Workshop items are fetched through Steam only. Install these yourself: {1}"
+msgstr "Steam 创意工坊物品只通过 Steam 获取。请自行安装这些模组：{1}"
+
+msgid "{1} (code mod: it runs programs on your computer)"
+msgstr "{1}（代码模组：会在你的电脑上运行程序）"
+
+msgid "The server runs another version of the game ({1}, you run {2})."
+msgstr "服务器运行的游戏版本不同（{1}，你的是 {2}）。"
+
+msgid "{1}: the server has {2}, you have {3}"
+msgstr "{1}：服务器为 {2}，你为 {3}"
+
+msgid "Code mods changed the game data differently."
+msgstr "代码模组对游戏数据的修改不同。"
+
+msgid "Missing: {1}"
+msgstr "缺少：{1}"
+
+msgid "Not on the server: {1}"
+msgstr "服务器上没有：{1}"
+
+msgid "Out of date: {1}"
+msgstr "已过期：{1}"
+
+msgid "The load order is different."
+msgstr "加载顺序不同。"
+
+msgid "Steam's library was not found: {1}"
+msgstr "未找到 Steam 库：{1}"
+
+msgid "Steam is still downloading the items. Try again in a moment."
+msgstr "Steam 仍在下载这些物品。请稍后再试。"
+
 msgid "Minimise"
 msgstr "最小化"
 
@@ -8051,6 +8111,303 @@ msgstr "删除已放置家具"
 msgid "Days"
 msgstr "天数"
 
+msgid "Only the server's host can do this."
+msgstr "只有服务器主机才能执行此操作。"
+
+msgid "Clans are only available while every player has a faction of their own."
+msgstr "只有在每位玩家各有自己的帮派时，才能使用氏族。"
+
+msgid "The host's seat keeps its faction."
+msgstr "主机玩家的席位保持在自己的帮派中。"
+
+msgid "Select characters of your faction to found a clan with."
+msgstr "请选择你所在帮派的角色来创建氏族。"
+
+msgid "A faction named {1} exists already."
+msgstr "名为{1}的帮派已经存在。"
+
+msgid "{1} founded the clan {2}."
+msgstr "{1}创建了氏族{2}。"
+
+msgid "{1} left to found the clan {2}."
+msgstr "{1}离开去创建氏族{2}。"
+
+msgid "You are the only player of your faction. Found a clan with some of its characters instead."
+msgstr "你是所在帮派唯一的玩家。请改为用其中一部分角色创建氏族。"
+
+msgid "There is no such player to invite."
+msgstr "没有可邀请的这名玩家。"
+
+msgid "{1} cannot join your faction."
+msgstr "{1}无法加入你的帮派。"
+
+msgid "Invited {1} to play {2}."
+msgstr "已邀请{1}加入{2}。"
+
+msgid "{1} invited you to play {2}."
+msgstr "{1}邀请你加入{2}。"
+
+msgid "There is no invitation to accept."
+msgstr "没有可接受的邀请。"
+
+msgid "The invitation is no longer open."
+msgstr "该邀请已不再有效。"
+
+msgid "{1} joined {2}."
+msgstr "{1}加入了{2}。"
+
+msgid "Not every character could join {1}."
+msgstr "并非所有角色都能加入{1}。"
+
+msgid "Characters another player of your faction has selected stay behind."
+msgstr "本势力其他玩家选中的角色会留下。"
+
+msgid "Player {1}"
+msgstr "玩家{1}"
+
+msgid "---Clan---"
+msgstr "---氏族---"
+
+msgid "Your faction"
+msgstr "你的帮派"
+
+msgid "Players"
+msgstr "玩家"
+
+msgid "Clans need the free clans mode."
+msgstr "氏族需要自由氏族模式。"
+
+msgid "Clan name"
+msgstr "氏族名称"
+
+msgid "Found clan"
+msgstr "创建氏族"
+
+msgid "Leave faction"
+msgstr "离开帮派"
+
+msgid "Accept"
+msgstr "接受"
+
+msgid "Decline"
+msgstr "拒绝"
+
+msgid "Invite"
+msgstr "邀请"
+
+msgid "Invited"
+msgstr "已邀请"
+
+msgid "Bring selected characters"
+msgstr "带上选中的角色"
+
+msgid "---Invitations---"
+msgstr "---邀请---"
+
+msgid "---Invite a player---"
+msgstr "---邀请玩家---"
+
+msgid "Found a clan of the selected characters and play it."
+msgstr "用选中的角色创建氏族，并以其身份游玩。"
+
+msgid "Leave this faction and found a clan of the selected characters."
+msgstr "离开此帮派，并用选中的角色创建氏族。"
+
+msgid "Play this faction from now on, with the selected characters if ticked."
+msgstr "从现在起使用此帮派游玩；勾选后会带上选中的角色。"
+
+msgid "Join links"
+msgstr "加入链接"
+
+msgid "Open meitou://join/ links (from a friend, Discord or a web page) in Meitou: it starts the game and joins."
+msgstr "在 Meitou 中打开 meitou://join/ 链接（来自好友、Discord 或网页）：它会启动游戏并加入。"
+
+msgid "meitou://join/ links open in Meitou, which starts the game and joins."
+msgstr "meitou://join/ 链接会在 Meitou 中打开，启动游戏并加入。"
+
+msgid "Register"
+msgstr "注册"
+
+msgid "Unregister"
+msgstr "取消注册"
+
+msgid "Join links now open in Meitou."
+msgstr "加入链接现在会在 Meitou 中打开。"
+
+msgid "Join links no longer open in Meitou."
+msgstr "加入链接不再在 Meitou 中打开。"
+
+msgid "Could not change the join link handler: {1}"
+msgstr "无法更改加入链接处理程序：{1}"
+
+msgid "Invite link"
+msgstr "邀请链接"
+
+msgid "Copy the link of the game you are hosting now. Friends who open it join your game."
+msgstr "复制你当前正在主持的游戏的链接。打开该链接的好友将加入你的游戏。"
+
+msgid "Copy invite link"
+msgstr "复制邀请链接"
+
+msgid "No game is hosting right now."
+msgstr "当前没有正在主持的游戏。"
+
+msgid "Copied the invite link {1}."
+msgstr "已复制邀请链接 {1}。"
+
+msgid " Joining {1}."
+msgstr " 正在加入 {1}。"
+
+msgid "That join link is not valid, so no game was started."
+msgstr "该加入链接无效，因此没有启动游戏。"
+
+msgid "{1} (host)"
+msgstr "{1}（主机）"
+
+msgid "{1} ms"
+msgstr "{1} 毫秒"
+
+msgid "Address"
+msgstr "地址"
+
+msgid "An address (host:port), an invite link or a +connect text."
+msgstr "地址（主机:端口）、邀请链接或 +connect 文本。"
+
+msgid "away"
+msgstr "离开"
+
+msgid "Connection"
+msgstr "连接"
+
+msgid "Could not join the game: {1}"
+msgstr "无法加入游戏：{1}"
+
+msgid "The connection to the server ended: {1}"
+msgstr "与服务器的连接已结束：{1}"
+
+msgid "Game to host"
+msgstr "要主持的游戏"
+
+msgid "Host menu"
+msgstr "主机菜单"
+
+msgid "Joined"
+msgstr "加入时间"
+
+msgid "Loading the save: the players join the loaded world."
+msgstr "正在读取存档：玩家将加入读取后的世界。"
+
+msgid "Mode"
+msgstr "模式"
+
+msgid "Multiplayer"
+msgstr "多人游戏"
+
+msgid "MULTIPLAYER"
+msgstr "多人游戏"
+
+msgid "Ping"
+msgstr "延迟"
+
+msgid "Player"
+msgstr "玩家"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Recent servers"
+msgstr "最近的服务器"
+
+msgid "Save name"
+msgstr "存档名称"
+
+msgid "Saves"
+msgstr "存档"
+
+msgid "Saving the game."
+msgstr "正在保存游戏。"
+
+msgid "Server address"
+msgstr "服务器地址"
+
+msgid "Starting the game..."
+msgstr "正在启动游戏……"
+
+msgid "Starting the server: loading the world ({1} s)..."
+msgstr "正在启动服务器：正在载入世界（{1} 秒）……"
+
+msgid "That is not an address. Use host:port, an invite link or a +connect text."
+msgstr "这不是有效地址。请使用 主机:端口、邀请链接或 +connect 文本。"
+
+msgid "That name cannot be used."
+msgstr "无法使用该名称。"
+
+msgid "That player is not connected."
+msgstr "该玩家未连接。"
+
+msgid "The game could not be started again."
+msgstr "无法重新启动游戏。"
+
+msgid "The name has 1 to 64 characters and no control characters."
+msgstr "名称为 1 到 64 个字符，不能包含控制字符。"
+
+msgid "The players' mode is set."
+msgstr "已设置玩家模式。"
+
+msgid "The player was kicked."
+msgstr "已踢出该玩家。"
+
+msgid "The port is a number from 1 to 65535."
+msgstr "端口是 1 到 65535 之间的数字。"
+
+msgid "There is no such save."
+msgstr "没有这个存档。"
+
+msgid "The request could not be sent."
+msgstr "无法发送请求。"
+
+msgid "The server did not start listening in time."
+msgstr "服务器未能及时开始监听。"
+
+msgid "The server is busy saving or loading."
+msgstr "服务器正忙于保存或读取。"
+
+msgid "The server stopped with exit code {1}; server.log says why."
+msgstr "服务器已停止，退出代码为 {1}；原因见 server.log。"
+
+msgid "Your name"
+msgstr "你的名称"
+
+msgid "Load this save for every player? Unsaved progress will be lost."
+msgstr "为所有玩家读取此存档？未保存的进度将会丢失。"
+
+msgid "Debug: admin login"
+msgstr "调试：管理员登录"
+
+msgid "Admin password"
+msgstr "管理员密码"
+
+msgid "Type the password   Enter log in   Esc/{1} close"
+msgstr "输入密码   Enter 登录   Esc/{1} 关闭"
+
+msgid "Type the server's admin password."
+msgstr "请输入服务器的管理员密码。"
+
+msgid "Logging in..."
+msgstr "正在登录..."
+
+msgid "The connection to the server is down."
+msgstr "与服务器的连接已断开。"
+
+msgid "Wrong password."
+msgstr "密码错误。"
+
+msgid "This server has no admin password: nobody can log in."
+msgstr "此服务器没有管理员密码：任何人都无法登录。"
+
+msgid "Too many wrong passwords: try again in a few minutes."
+msgstr "密码错误次数过多：请几分钟后再试。"
+
 msgid "Shop restock clears all containers"
 msgstr "商店补货清空所有容器"
 
@@ -8146,9 +8503,6 @@ msgstr "暂无可用研究"
 
 msgid "No research queued. Double-click an available parchment node or use Queue Research."
 msgstr "研究队列为空。双击可研究的羊皮纸节点或点击加入研究队列。"
-
-msgid "Player"
-msgstr "玩家"
 
 msgid "Queue"
 msgstr "队列"
@@ -8422,3 +8776,60 @@ msgstr "残留物堵住了投料口。"
 
 msgid "There is no one to follow."
 msgstr "没有可跟随的人。"
+
+msgid "Paused by {1}"
+msgstr "暂停者：{1}"
+
+msgid "Asked for by {1}"
+msgstr "选择者：{1}"
+
+msgid "Host game"
+msgstr "主持游戏"
+
+msgid "Join game"
+msgstr "加入游戏"
+
+msgid "Co-op"
+msgstr "合作"
+
+msgid "Clans"
+msgstr "氏族"
+
+msgid "Host"
+msgstr "主持"
+
+msgid "Join"
+msgstr "加入"
+
+msgid "No servers joined yet."
+msgstr "尚未加入过服务器。"
+
+msgid "Joined {1}"
+msgstr "加入于 {1}"
+
+msgid "Players who type it in the F10 menu may use the cheats. You are admin as the host."
+msgstr "在 F10 菜单中输入该密码的玩家可以使用作弊。作为主机，你是管理员。"
+
+msgid "Kick"
+msgstr "踢出"
+
+msgid "Quick save"
+msgstr "快速存档"
+
+msgid "No saves yet."
+msgstr "还没有存档。"
+
+msgid "Each player can found a clan of their own; the clock stays at 1x."
+msgstr "每位玩家都可以创建自己的氏族；时间固定为 1 倍速。"
+
+msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
+msgstr "所有人共同操控一个派系；游戏以任何人所选的最慢速度运行。"
+
+msgid "Kick {1}? They cannot rejoin for 10 minutes."
+msgstr "要踢出 {1} 吗？10 分钟内无法重新加入。"
+
+msgid "{1} joined the game."
+msgstr "{1}加入了游戏。"
+
+msgid "{1} left the game."
+msgstr "{1}离开了游戏。"

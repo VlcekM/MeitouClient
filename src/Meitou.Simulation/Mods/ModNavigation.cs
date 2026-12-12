@@ -46,9 +46,10 @@ public sealed class ModNavigation
 }
 
 /// <summary>
-/// The code mods' navmesh shapes on the host (<see cref="ModNavigation"/>), dropped with the navmesh's buildings (<see cref="Forget"/>).
+/// The code mods' navmesh shapes on the host (<see cref="ModNavigation"/>), dropped with the navmesh's buildings (<see cref="Forget"/>). It is also
+/// what the world publishes the shapes from (<see cref="Meitou.Simulation.Publishing.INavShapeSource"/>).
 /// </summary>
-sealed class ModNavigationHost
+sealed class ModNavigationHost : Meitou.Simulation.Publishing.INavShapeSource
 {
     /// <summary>
     /// The game host's navmesh, which takes the shapes (set when the mods' frames first run); it is made again with each world.
@@ -56,14 +57,36 @@ sealed class ModNavigationHost
     internal Func<NavSystem?>? Nav { get; set; }
 
     /// <summary>
-    /// The keys of the shapes in the navmesh.
+    /// Guards the shapes below: the mods' frames change them, the world's publish reads them.
     /// </summary>
-    readonly HashSet<string> _keys = new(StringComparer.Ordinal);
+    readonly Lock _gate = new();
+
+    /// <summary>
+    /// The shapes in the navmesh, by full key.
+    /// </summary>
+    readonly SortedDictionary<string, NavRuntimeShape> _shapes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The shapes as a list, made when asked after a change (null: none made since).
+    /// </summary>
+    IReadOnlyList<NavRuntimeShape>? _list = [];
 
     /// <summary>
     /// The count of resets.
     /// </summary>
     internal int Generation { get; private set; }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<NavRuntimeShape> Shapes
+    {
+        get
+        {
+            lock (_gate) return _list ??= [.. _shapes.Values];
+        }
+    }
+
+    /// <inheritdoc/>
+    public long Revision { get; private set; }
 
     /// <summary>
     /// A shape in, by its full key.
@@ -73,7 +96,12 @@ sealed class ModNavigationHost
         if (Nav?.Invoke() is not { } nav) return false;
 
         nav.AddRuntimeShape(shape);
-        _keys.Add(shape.Key);
+        lock (_gate)
+        {
+            _shapes[shape.Key] = shape;
+            (_list, Revision) = (null, Revision + 1);
+        }
+
         return true;
     }
 
@@ -82,7 +110,14 @@ sealed class ModNavigationHost
     /// </summary>
     internal void Remove(string key)
     {
-        if (_keys.Remove(key)) Nav?.Invoke()?.RemoveRuntimeShape(key);
+        lock (_gate)
+        {
+            if (!_shapes.Remove(key)) return;
+
+            (_list, Revision) = (null, Revision + 1);
+        }
+
+        Nav?.Invoke()?.RemoveRuntimeShape(key);
     }
 
     /// <summary>
@@ -90,8 +125,15 @@ sealed class ModNavigationHost
     /// </summary>
     internal void Forget()
     {
-        foreach (var key in _keys) Nav?.Invoke()?.RemoveRuntimeShape(key);
-        _keys.Clear();
+        string[] keys;
+        lock (_gate)
+        {
+            keys = [.. _shapes.Keys];
+            _shapes.Clear();
+            (_list, Revision) = (null, Revision + 1);
+        }
+
+        foreach (var key in keys) Nav?.Invoke()?.RemoveRuntimeShape(key);
         Generation++;
     }
 }

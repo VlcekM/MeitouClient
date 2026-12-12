@@ -304,11 +304,6 @@ public sealed partial class PopulationSystem : IStateHashed
     public CampaignData? CampaignOf(string id) => (_campaignDb ??= new CampaignDatabase(_data.Db)).Find(id, !CampaignAncestorsOnce);
 
     /// <summary>
-    /// The player's faction: the world's, else the data's.
-    /// </summary>
-    int PlayerFactionOf(World world) => world.Player.Faction >= 0 ? world.Player.Faction : _data.PlayerFaction;
-
-    /// <summary>
     /// The managers, made once: each faction's <c>campaigns</c> list known, the first roll 6 h on; then a loaded save's war states over them, and
     /// the squads of the campaign platoons it links whose package already started take the start's copies (<see cref="Ai.AiSystem.WarLinked"/>).
     /// </summary>
@@ -320,7 +315,7 @@ public sealed partial class PopulationSystem : IStateHashed
         for (int f = 0; f < _wars.Length; f++)
         {
             var m = _wars[f] = new WarManager { Faction = f, UpdateTime = world.GameHours + RollEveryHours };
-            foreach (var link in _data.Factions[f].Campaigns)
+            foreach (var link in _data.FactionRecord(f).Campaigns)
                 if (CampaignOf(link.Id) is not null) m.Know(link.Id);
         }
 
@@ -372,7 +367,7 @@ public sealed partial class PopulationSystem : IStateHashed
         _prosperityTick = world.Tick;
         var values = new double[_data.Factions.Count];
         for (int f = 0; f < values.Length; f++)
-            values[f] = world.Saved?.Prosperity.TryGetValue(_data.Factions[f].Id, out float saved) == true ? saved : _data.Factions[f].MaxProsperity;
+            values[f] = world.Saved?.Prosperity.TryGetValue(_data.FactionRecord(f).Id, out float saved) == true ? saved : _data.FactionRecord(f).MaxProsperity;
 
         return _prosperity = values;
     }
@@ -407,7 +402,7 @@ public sealed partial class PopulationSystem : IStateHashed
         double seconds = (world.Tick - _prosperityTick) * (double)world.TickSeconds;
         _prosperityTick = world.Tick;
         for (int f = 0; f < values.Length; f++)
-            if (values[f] < _data.Factions[f].MaxProsperity) values[f] += seconds * ProsperityPerSecond;
+            if (values[f] < _data.FactionRecord(f).MaxProsperity) values[f] += seconds * ProsperityPerSecond;
     }
 
     #endregion
@@ -491,7 +486,7 @@ public sealed partial class PopulationSystem : IStateHashed
         string? name = world.Buildings.FindTown(t.PlayerTown)?.Name;
         if (name is not null) return name;
 
-        return PlayerFactionOf(world) is >= 0 and var pf ? _data.Factions[pf].Name : "";
+        return _data.PlayerFactionOf(world) is >= 0 and var pf ? _data.FactionRecord(pf).Name : "";
     }
 
     /// <summary>
@@ -503,7 +498,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (t.Site >= 0) return _data.Sites[t.Site].Town.ShownName();
         if (world.Buildings.FindTown(t.PlayerTown) is { } town) return world.ShownName(town);
 
-        return PlayerFactionOf(world) is >= 0 and var pf ? World.ShownName(_data.Factions[pf]) : "";
+        return _data.PlayerFactionOf(world) is >= 0 and var pf ? World.ShownName(_data.FactionRecord(pf)) : "";
     }
 
     /// <summary>
@@ -522,11 +517,10 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     internal bool OfPlayerFaction(World world, CampaignTown t)
     {
-        int player = PlayerFactionOf(world);
-        if (player < 0 || t.Nest > 0) return false;
-        if (t.Site >= 0) return t.Site < _data.SiteFactions.Count && _data.SiteFactions[t.Site] == player;
+        if (_data.PlayerFactionOf(world) < 0 || t.Nest > 0) return false;
+        if (t.Site >= 0) return t.Site < _data.SiteFactions.Count && _data.IsPlayerFaction(world, _data.SiteFactions[t.Site]);
 
-        return world.Buildings.FindTown(t.PlayerTown)?.Owner == player;
+        return world.Buildings.FindTown(t.PlayerTown) is { } outpost && _data.IsPlayerFaction(world, outpost.Owner);
     }
 
     /// <summary>
@@ -571,7 +565,7 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     void RecalculateLevelAtFocus(World world)
     {
-        if (_focus is not { } focus || PlayerFactionOf(world) is not (>= 0 and var player)) return;
+        if (_focus is not { } focus || _data.PlayerFactionOf(world) is not (>= 0 and var player)) return;   // the camera's: the first player's
 
         var owned = world.Fixtures.OwnedProperties(player);
         bool Bought(TownSite site) => owned.Count > 0 && site.Buildings.Any(b => owned.Contains(b.Key));
@@ -651,11 +645,21 @@ public sealed partial class PopulationSystem : IStateHashed
     /// </summary>
     void Roll(World world, WarManager m, double at, double now)
     {
-        int player = PlayerFactionOf(world);
-        if (player < 0) return;
+        var humans = _data.PlayerFactionsOf(world);
+        for (int k = 0; k < humans.Length; k++)
+        {
+            if (humans[k] >= 0) RollAgainst(world, m, at, now, humans[k], k);
+        }
+    }
 
+    /// <summary>
+    /// <see cref="Roll"/> of the campaigns that target faction <paramref name="player"/>, the <paramref name="k"/>th a human plays: the first's
+    /// rolls are keyed as a single player's always were, the others' by their faction as well.
+    /// </summary>
+    void RollAgainst(World world, WarManager m, double at, double now, int player, int k)
+    {
         int living = -1;
-        ulong time = BitConverter.DoubleToUInt64Bits(at);
+        ulong time = BitConverter.DoubleToUInt64Bits(at) ^ (k == 0 ? 0UL : Rng.Mix((ulong)player));
         var passers = new List<(CampaignData C, CampaignTown Target, CampaignTown Home, float Chance)>();
         for (int i = 0; i < m.Known.Count; i++)
         {
@@ -663,7 +667,7 @@ public sealed partial class PopulationSystem : IStateHashed
             if (CampaignOf(known.Id) is not { TerritorialTriggers: true } c) continue;
             if (!FindTarget(world, m.Faction, c, player, out var target, out var home)) continue;
 
-            if (living < 0) living = PlayerLiving(world);
+            if (living < 0) living = PlayerLiving(world, player);
             float chance = Chance(world, m, c, known, target, now, living);
             if (chance <= 0) continue;
 
@@ -689,14 +693,14 @@ public sealed partial class PopulationSystem : IStateHashed
     }
 
     /// <summary>
-    /// The player's living characters (the population gate counts them).
+    /// The living characters of human faction <paramref name="faction"/> (the population gate counts them).
     /// </summary>
-    static int PlayerLiving(World world)
+    static int PlayerLiving(World world, int faction)
     {
         int n = 0;
         var prev = world.Characters.Previous;
         for (int i = 0; i < prev.Length; i++)
-            if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true, DiedTick: < 0 }) n++;
+            if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true, DiedTick: < 0 } cold && world.Players.OfCharacter(cold)?.Index == faction) n++;
 
         return n;
     }
@@ -750,7 +754,7 @@ public sealed partial class PopulationSystem : IStateHashed
         var candidates = ActiveCandidates(world, faction, c, EnemyTowns(world, enemy));
         if (candidates.Count == 0) return false;
 
-        bool strict = _data.Factions[faction].BooksBounties;
+        bool strict = _data.FactionRecord(faction).BooksBounties;
         foreach (var site in _data.Sites)
         {
             if (_data.SiteFactions[site.Index] != faction) continue;
@@ -787,7 +791,7 @@ public sealed partial class PopulationSystem : IStateHashed
             all.Add(CampaignTown.OfSite(site.Index));
         }
 
-        if (enemy != PlayerFactionOf(world)) return all;
+        if (!_data.IsPlayerFaction(world, enemy)) return all;
 
         foreach (var town in world.Buildings.Towns)
             if (town.Owner == enemy && TownTwins.SiteOf(_data, town) < 0) all.Add(CampaignTown.OfPlayer(town.Number));
@@ -803,7 +807,7 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         if (all.Count == 0) return all;
 
-        var fd = _data.Factions[faction];
+        var fd = _data.FactionRecord(faction);
         var candidates = all.Where(t => BiomeAt(CentreOf(world, t)) is { } b && fd.Biomes.Any(x => x.Id == b)).ToList();
         if (candidates.Count == 0) candidates = all;
 
@@ -826,7 +830,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (t.Site >= 0)
         {
             if (!_active.Contains(_data.Sites[t.Site].Zone)) return false;
-            if (PlayerFactionOf(world) is not (>= 0 and var player) || _data.SiteFactions[t.Site] != player)
+            if (_data.PlayerFactionOf(world) < 0 || !_data.IsPlayerFaction(world, _data.SiteFactions[t.Site]))
                 return true;
         }
 
@@ -856,9 +860,9 @@ public sealed partial class PopulationSystem : IStateHashed
         var town = world.Buildings.FindTown(number);
         if (town is not null && TownTwins.SiteOf(_data, town) is >= 0 and var site) return _levels.Of(world, site);
 
-        int player = PlayerFactionOf(world);
+        int owner = town is not null && _data.IsPlayerFaction(world, town.Owner) ? town.Owner : _data.PlayerFactionOf(world);
         return TownLevels.Level(_data.Db, world.Buildings.All
-            .Where(b => b.Town == number && b.Owner == player)
+            .Where(b => b.Town == number && b.Owner == owner)
             .Select(static b => b.Record));
     }
 
@@ -926,32 +930,32 @@ public sealed partial class PopulationSystem : IStateHashed
             PhaseStart = now,
             Required = (int)(c.NumForces * _settings.RaidSizeMult),
         };
-        int player = PlayerFactionOf(world);
         Gather(world, m, c, inst);
         if (inst.Men <= inst.Required)
         {
-            if (inst.Enemy == player && player >= 0)
-                world.Post(Loc.Tr("Assault to {1} canceled due to faction weakness", Shown(c)));
+            if (inst.Enemy >= 0 && _data.IsPlayerFaction(world, inst.Enemy))
+                world.PostAbout(inst.Enemy, Loc.Tr("Assault to {1} canceled due to faction weakness", Shown(c)));
             _drafting.Clear();
             Disband(world, inst);
-            Log($"{_data.Factions[m.Faction].Name}: {c.Name} against {NameOf(world, target)} canceled ({inst.Men} of {inst.Required} men)");
+            Log($"{_data.FactionRecord(m.Faction).Name}: {c.Name} against {NameOf(world, target)} canceled ({inst.Men} of {inst.Required} men)");
             return StartResult.Weak;
         }
 
         EnlistDrafted(world);
         m.Actives.Add(inst);
-        if (inst.Enemy == player && player >= 0)
+        if (inst.Enemy >= 0 && _data.IsPlayerFaction(world, inst.Enemy))
         {
             string targetName = ShownNameOf(world, target);
-            world.Post(c.IsHostile
+            world.PostAbout(inst.Enemy, c.IsHostile
                 ? Loc.Tr("Warning: {1} moving towards {2}", Shown(c), targetName)
                 : Loc.Tr("{1} on the way to {2}", Shown(c), targetName));
         }
 
         m.Know(c.Id).LastStart = now;
-        string factionName = _data.Factions[m.Faction].Name;
+        string factionName = _data.FactionRecord(m.Faction).Name;
         string homeName = NameOf(world, home);
         Log($"{factionName}: {c.Name} against {NameOf(world, target)} from {homeName}, {inst.Platoons.Count} squad(s), {inst.Men} men");
+        int player = _data.IsPlayerFaction(world, inst.Enemy) ? inst.Enemy : _data.PlayerFactionOf(world);   // the faction the campaign went for
         foreach (var allyId in c.TriggerPlayerAlly)
         {
             if (CampaignOf(allyId) is not { FactionOverride: { } fo } ally || _data.FactionIndex(fo) is not (>= 0 and var af) || player < 0) continue;
@@ -1494,8 +1498,8 @@ public sealed partial class PopulationSystem : IStateHashed
         // Without a (resolvable) target the town is the speaker's current one; a resolved target replaces it, also with none
         // (a platoon without an origin).
         var town = tc is null ? TownAt(world, at) : CampaignTown.None;
-        if (tc is not null && (tc.IsPlayer || tc.Faction == world.Player.Faction))
-            town = NearestPlayerFactionTown(world, world.Player.Faction, at, static _ => false);
+        if (tc is not null && (tc.IsPlayer || world.Players.IsPlayed(tc.Faction)))
+            town = NearestPlayerFactionTown(world, world.Players.OfCharacter(tc)?.Index ?? world.Player.Faction, at, static _ => false);
         else if (tc is { SquadId: >= 0 }
             && world.Platoons.All.FirstOrDefault(p => p.SquadId == tc.SquadId && p.State == PlatoonState.Loaded) is { Origin: >= 0 } tp)
         {
@@ -1621,7 +1625,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (FindTarget(world, inst.Faction, c, inst.Enemy, out var target, out _) && target != inst.Target)
         {
             inst.Target = target;
-            world.Post(Loc.Tr("{1} has redirected to {2}", Shown(c), ShownNameOf(world, target)));
+            world.PostAbout(inst.Enemy, Loc.Tr("{1} has redirected to {2}", Shown(c), ShownNameOf(world, target)));
         }
 
         inst.RedirectStart = now;
@@ -1713,7 +1717,7 @@ public sealed partial class PopulationSystem : IStateHashed
         {
             if (!LeaderDelivered(world, leader)) return false;
         }
-        else world.Post(Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
+        else world.PostAbout(inst.Enemy, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
         if (!c.HasPt2) EndRaid(world, c, inst, now, RaidOutcome.NoAssault);
         else
@@ -1896,9 +1900,9 @@ public sealed partial class PopulationSystem : IStateHashed
     void Victory(World world, WarManager m, CampaignData c, CampaignInstance inst, double now, RaidOutcome outcome)
     {
         EndRaid(world, c, inst, now, outcome);
-        if (c.IsHostile) world.Post(Loc.Tr("{1} against {2} has ended", Shown(c), ShownNameOf(world, inst.Target)));
+        if (c.IsHostile) world.PostAbout(inst.Enemy, Loc.Tr("{1} against {2} has ended", Shown(c), ShownNameOf(world, inst.Target)));
 
-        Log($"{_data.Factions[m.Faction].Name}: {c.Name} against {NameOf(world, inst.Target)} won");
+        Log($"{_data.FactionRecord(m.Faction).Name}: {c.Name} against {NameOf(world, inst.Target)} won");
         FollowUp(world, m, c.VictoryTriggers, inst, now, 1);
     }
 
@@ -1913,8 +1917,8 @@ public sealed partial class PopulationSystem : IStateHashed
         string message = !c.IsHostile ? Loc.Tr("{1} was defeated on their way to {2}", Shown(c), shown)
             : inst.FoughtPlayer ? Loc.Tr("{1} against {2} has been defeated", Shown(c), shown)
             : Loc.Tr("{1} to {2} has failed", Shown(c), shown);
-        world.Post(message);
-        Log($"{_data.Factions[m.Faction].Name}: {c.Name} against {target} lost");
+        world.PostAbout(inst.Enemy, message);
+        Log($"{_data.FactionRecord(m.Faction).Name}: {c.Name} against {target} lost");
         if (c.IsHostile && inst.Reached || inst.FoughtPlayer) FollowUp(world, m, c.LossTriggers, inst, now, 2);
         else if (c.IsHostile)
         {
@@ -2140,11 +2144,10 @@ public sealed partial class PopulationSystem : IStateHashed
     {
         if (_wars is null) return false;   // no war manager made yet (the AI can ask before the population's first check)
 
-        int player = PlayerFactionOf(world);
         foreach (var m in _wars)
         {
             foreach (var a in m.Actives)
-                if (a.Phase != 2 && a.Enemy == player && CampaignOf(a.CampaignId) is { IsHostile: true }) return true;
+                if (a.Phase != 2 && _data.IsPlayerFaction(world, a.Enemy) && CampaignOf(a.CampaignId) is { IsHostile: true }) return true;
         }
 
         return false;
@@ -2247,7 +2250,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (world.Platoons.Find(squad.PlatoonId) is not { Campaign: { } inst } || CampaignOf(inst.CampaignId) is not { } c) return false;
 
         if (arrival && inst.Target is { IsNone: false, Nest: 0 })
-            world.Post(Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
+            world.PostAbout(inst.Enemy, Loc.Tr("{1} has arrived at {2}", Shown(c), ShownNameOf(world, inst.Target)));
 
         return TryAnnounce(world, inst, c, speaker, table.Next[s].Position);
     }
@@ -2421,7 +2424,7 @@ public sealed partial class PopulationSystem : IStateHashed
         {
             for (int f = 0; f < _prosperity.Length; f++)
             {
-                if (_prosperity[f] < _data.Factions[f].MaxProsperity)
+                if (_prosperity[f] < _data.FactionRecord(f).MaxProsperity)
                 {
                     h.Add(f);
                     h.Add(_prosperity[f]);

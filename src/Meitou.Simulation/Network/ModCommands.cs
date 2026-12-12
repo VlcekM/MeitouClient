@@ -108,10 +108,11 @@ public sealed class ModCommands
     }
 
     /// <summary>
-    /// Reads a command <see cref="Encode"/> wrote; false (and null) for an unknown key, bytes that cannot be read, or a command of another type
-    /// than its key's. A codec that throws is logged under its mod. Any thread.
+    /// Reads a command <see cref="Encode"/> wrote, stamped with <paramref name="seat"/> (<see cref="SimCommand.Seat"/>: the seat of the connection
+    /// it came over, whatever the payload says); false (and null) for an unknown key, bytes that cannot be read, or a command of another type than
+    /// its key's. A codec that throws is logged under its mod. Any thread.
     /// </summary>
-    public bool TryDecode(byte[] bytes, out SimCommand? command)
+    public bool TryDecode(byte[] bytes, int seat, out SimCommand? command)
     {
         command = null;
         using var reader = new BinaryReader(new MemoryStream(bytes, writable: false), System.Text.Encoding.UTF8);
@@ -124,7 +125,7 @@ public sealed class ModCommands
             var read = entry.Read(reader, tick);
             if (read?.GetType() != entry.Type) return false;
 
-            command = read;
+            command = read with { Seat = seat };
             return true;
         }
         catch (Exception e)
@@ -139,11 +140,12 @@ public sealed class ModCommands
 
     /// <summary>
     /// Whether <paramref name="world"/> takes <paramref name="command"/> from another machine: its mod's check, if it gave one (a check that
-    /// throws refuses, logged under its mod); a type no mod registered is refused. Between ticks or in the inputs phase.
+    /// throws refuses, logged under its mod); a type no mod registered, or a seat not at the world, is refused. Between ticks or in the inputs phase.
     /// </summary>
     public bool Allows(World world, SimCommand command)
     {
         if (Of(command.GetType()) is not { } entry) return false;
+        if (world.Players.SeatOf(command) is null) return false;
         if (entry.Allow is not { } allow) return true;
 
         try

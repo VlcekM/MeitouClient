@@ -66,7 +66,7 @@ sealed class TradeWindows(PlayerInterface player)
 
         if (!player.FaithfulScreens.IsOpen("trader") && !_tradeCloseSent)
         {
-            player.Say(new CloseTrade { Tick = player.Session.World.Tick });
+            player.Say(new CloseTrade { Tick = player.Session.CommandTick });
             _tradeCloseSent = true;
             UnlinkTrade();
         }
@@ -366,7 +366,7 @@ sealed class TradeWindows(PlayerInterface player)
     /// </summary>
     internal void Sell(TradeView trade, CharacterId seller, InventoryItemToken token, int quantity, int? x, int y)
     {
-        var sale = new SellItem(token, quantity) { Tick = player.Session.World.Tick, X = x, Y = y, From = seller };
+        var sale = new SellItem(token, quantity) { Tick = player.Session.CommandTick, X = x, Y = y, From = seller };
 
         if (!trade.GoodsOf.TryGetValue(seller, out var goods) || goods.FirstOrDefault(g => g.Index == token.Index) is not { FenceOdds: { } odds })
         {
@@ -374,7 +374,7 @@ sealed class TradeWindows(PlayerInterface player)
             return;
         }
 
-        player.Confirm("FENCING ITEM", FenceQuestion(odds), () => player.Say(sale with { Tick = player.Session.World.Tick }));
+        player.Confirm("FENCING ITEM", FenceQuestion(odds), () => player.Say(sale with { Tick = player.Session.CommandTick }));
         player.UpdateMenuPause();
     }
 
@@ -465,7 +465,7 @@ sealed class TradeWindows(PlayerInterface player)
 
         if (!player.FaithfulScreens.IsOpen(CharacterTradeScreen) && !_characterTradeCloseSent)
         {
-            player.Say(new CloseCharacterTrade { Tick = player.Session.World.Tick });
+            player.Say(new CloseCharacterTrade { Tick = player.Session.CommandTick });
             _characterTradeCloseSent = true;
         }
     }
@@ -616,7 +616,7 @@ sealed class TradeWindows(PlayerInterface player)
 
             player.Say(new ConfirmCharacterTrade([.. trade.Rows.Select(r => r.Character).Where(_characterTradeTicked.Contains)])
             {
-                Tick = player.Session.World.Tick,
+                Tick = player.Session.CommandTick,
             });
             _characterTradeCloseSent = true;
             player.FaithfulScreens.Close(CharacterTradeScreen);
@@ -739,7 +739,7 @@ sealed class TradeWindows(PlayerInterface player)
 
         if (!_shownLoot.IsNone && _shownLoot == open && !player.FaithfulScreens.IsOpen("loot"))
         {
-            player.Say(new CloseContainer { Tick = player.Session.World.Tick });
+            player.Say(new CloseContainer { Tick = player.Session.CommandTick });
             LootWindowGone();
             (_closedLoot, _shownLoot) = (open, CharacterId.None);
             return;

@@ -50,7 +50,7 @@ public sealed partial class DialogueSystem
             _interrupts[me] = interrupt;
             world.DialogueLines.Line(world, "interrupt", $"{EventLog.Who(world, me)}: next talk opens {interrupt}");
         }
-        RunRelationChanges(world, line, me);
+        RunRelationChanges(world, line, me, PlayerSide(world, c));
         CrowdTrigger(world, c, line, me);
         var target = c.Player;
         var tc = Cold(world, target);
@@ -72,18 +72,18 @@ public sealed partial class DialogueSystem
     }
 
     /// <summary>
-    /// The line's <c>change relations</c>: each listed faction's relation with the player's faction changed by the amount, and the change posted;
-    /// <paramref name="speaker"/> is the line's NPC-side speaker.
+    /// The line's <c>change relations</c>: each listed faction's relation with the player's faction (the conversation's, <paramref name="player"/>)
+    /// changed by the amount, and the change posted; <paramref name="speaker"/> is the line's NPC-side speaker.
     /// </summary>
-    void RunRelationChanges(World world, DialogueNode line, CharacterId speaker)
+    void RunRelationChanges(World world, DialogueNode line, CharacterId speaker, PlayerFaction player)
     {
         foreach (var (factionId, amount) in line.ChangeRelations)
         {
             int f = _data.Relations.IndexOf(factionId);
-            if (f < 0 || amount == 0 || world.Player.Faction < 0) continue;
-            ChangeRelation(world, f, world.Player.Faction, amount, new(RelationCauseType.Dialogue, speaker));
-            string name = World.ShownName(_data.Factions[f]);
-            world.Post(amount > 0
+            if (f < 0 || amount == 0 || !player.Exists) continue;
+            ChangeRelation(world, f, player.Index, amount, new(RelationCauseType.Dialogue, speaker));
+            string name = World.ShownName(_data.FactionRecord(f));
+            world.Post(player, amount > 0
                 ? Loc.Tr("Relations with {1} improved by {2}", name, amount)
                 : Loc.Tr("Relations with {1} decreased by {2}", name, -amount));
         }
@@ -153,7 +153,7 @@ public sealed partial class DialogueSystem
     /// </summary>
     static void RunAiChanges(World world, DialogueNode line, CharacterCold? mc, CharacterId target)
     {
-        if (mc is not { SquadId: >= 0 } || mc.Faction == world.Player.Faction || mc.IsPlayer) return;
+        if (mc is not { SquadId: >= 0 } || world.Players.IsHumanSide(mc)) return;
         if (line.ChangeAi is { } package) world.Defer(new ChangeAi(mc.SquadId, package) { Tick = world.Tick + 1 });
         if (line.AiContract is { } contract)
             world.Defer(new StartContract(mc.SquadId, contract.Package, contract.Hours, target.IsNone ? null : target) { Tick = world.Tick + 1 });
@@ -171,13 +171,16 @@ public sealed partial class DialogueSystem
                 // The window opens whatever the speaker's squad stocks (FUN_1409524f0 tests no stock); a squad with none trades from an empty one
                 // (TradeSystem.StockFor). It opens where the conversation stands, with no order (FUN_140791830 only queues the window).
                 c.Ended = true;
-                if (mc is { SquadId: >= 0 }) world.Defer(new Trading.OpenTradeNow(target, me) { Tick = world.Tick + 1 });
+                if (mc is { SquadId: >= 0 })
+                    world.Defer(new Trading.OpenTradeNow(target, me) { Tick = world.Tick + 1, Seat = SeatOf(world, c, target) });
+
                 return true;
-            case DialogueActions.CharacterEditor:
+            case DialogueActions.CharacterEditor when c.Seat == 0:
                 c.Ended = true;
                 _request = new DialogueRequest(++_requestId, DialogueRequestKind.CharacterEditor, target, me);
                 return true;
-            case DialogueActions.ChooseSlavesSelling or DialogueActions.ChooseSlavesBuying or DialogueActions.ChooseAnimalsBuying when target != me:
+            case DialogueActions.ChooseSlavesSelling or DialogueActions.ChooseSlavesBuying or DialogueActions.ChooseAnimalsBuying
+                when target != me && c.Seat == 0:
                 // The character trading window opens as the conversation closes (OpenCharacterTrade), a speech bubble's at once; val0 is the
                 // price override.
                 _characterTrading.OpenAfter(effect.Action switch
@@ -186,7 +189,7 @@ public sealed partial class DialogueSystem
                     DialogueActions.ChooseSlavesBuying => CharacterTradeKind.SlaveBuying,
                     _ => CharacterTradeKind.AnimalBuying,
                 }, me, target, effect.Value);
-                if (!ReferenceEquals(_open, c))
+                if (!IsOpen(c))
                 {
                     _characterTrading.OpenCharacterTrade(world);
                     return false;
@@ -194,7 +197,7 @@ public sealed partial class DialogueSystem
 
                 c.Ended = true;
                 return true;
-            case ChoosePrisonerBail when Arrests is not null:
+            case ChoosePrisonerBail when Arrests is not null && c.Seat == 0:
                 c.Ended = true;
                 _bailAfter = (me, target);   // the bail list opens as the conversation closes (OpenBail)
                 return true;
@@ -225,12 +228,12 @@ public sealed partial class DialogueSystem
             case DialogueActions.AssaultPhase or DialogueActions.RetreatPhase:
                 _population?.SetCampaignPhase(world, me, effect.Action == DialogueActions.AssaultPhase);
                 break;
-            case DialogueActions.DeclareWar when mc is not null && tc is not null && _data.Relations.Contains(mc.Faction)
-                && _data.Relations.Contains(tc.Faction):
+            case DialogueActions.DeclareWar when mc is not null && tc is not null && _data.Relations.Knows(mc.Faction)
+                && _data.Relations.Knows(tc.Faction):
                 PlayerRelations.DeclareWar(world, _data.Relations, mc.Faction, tc.Faction, me);
                 break;
-            case DialogueActions.EndWar when mc is not null && tc is not null && _data.Relations.Contains(mc.Faction)
-                && _data.Relations.Contains(tc.Faction):
+            case DialogueActions.EndWar when mc is not null && tc is not null && _data.Relations.Knows(mc.Faction)
+                && _data.Relations.Knows(tc.Faction):
                 PlayerRelations.EndWar(world, _data.Relations, mc.Faction, tc.Faction, me);
                 break;
         }
@@ -275,7 +278,7 @@ public sealed partial class DialogueSystem
             case DialogueActions.TakeMoney when tc is not null:
                 long before = Balance();
                 Pay(world, tc, -effect.Value);
-                world.Post(effect.Value > 100000
+                world.PostAbout(tc, effect.Value > 100000
                     ? Loc.Tr("Paid c.{1}k", effect.Value / 1000) : Loc.Tr("Paid c.{1}", effect.Value.ToString("N0", CultureInfo.InvariantCulture)));
                 return effect.Value > 0 && before - Balance() == effect.Value;
             case DialogueActions.GiveMoney when tc is not null:
@@ -286,8 +289,8 @@ public sealed partial class DialogueSystem
 
         long Balance() => tc is null
             ? 0
-            : tc.IsPlayer || tc.Faction == world.Player.Faction
-                ? world.Player.Money
+            : world.Players.IsHumanSide(tc)
+                ? world.Players.OfOrFirst(tc).Money
                 : world.Squads.Find(tc.SquadId)?.Money ?? 0;
     }
 
@@ -300,7 +303,7 @@ public sealed partial class DialogueSystem
     {
         switch (effect.Action)
         {
-            case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value > 0 && _data.Relations.Contains(mc.Faction):
+            case DialogueActions.AssignBounty when tc is not null && mc is not null && effect.Value > 0 && _data.Relations.Knows(mc.Faction):
                 AssignBounty(world, effect.Value, me, mc, target, tc);
                 break;
             // Without an amount only a speaker whose CHARACTER has `assigns bounties` books the target's pending crime
@@ -348,7 +351,7 @@ public sealed partial class DialogueSystem
         if (tc.Pending is { } pending) pending.Booked = true;
         if (Crime.CrimeFactions.BookingKey(_data.Relations, mc.Faction) is not (var key and >= 0)) return;
 
-        var entry = Crime.CrimeSystem.Raise(world, tc, key, _data.Factions[key].Name, amount);
+        var entry = Crime.CrimeSystem.Raise(world, tc, key, _data.FactionRecord(key).Name, amount);
         if (!world.Characters.TryResolveNext(target, out int culprit)) return;
 
         var code = tc.Pending?.Code ?? Crime.CrimeCode.None;
@@ -447,7 +450,7 @@ public sealed partial class DialogueSystem
                 world.Characters.Next[runner].Mode = SpeedMode.Free;
                 break;
             case DialogueActions.SeparateToMyOwnSquad when mc is not null:
-                Separate(world, mc.IsPlayer || mc.Faction == world.Player.Faction ? target : me);
+                Separate(world, world.Players.IsHumanSide(mc) ? target : me);
                 break;
             case DialogueActions.SummonMySquad:
                 Summon(world, me);
@@ -469,7 +472,7 @@ public sealed partial class DialogueSystem
             if (_data.Items.Create(id, count is >= 2 and <= 49 ? count : 1) is not { } item) continue;
             string name = item.ShownName();
             if (tc.Inventory?.Add(item) != true && Position(world, target) is { } at) world.GroundItems.Drop(item, at, 0);
-            world.Post($"{Loc.Tr("Received")} {name}");
+            world.PostAbout(tc, $"{Loc.Tr("Received")} {name}");
         }
     }
 
@@ -507,11 +510,11 @@ public sealed partial class DialogueSystem
     /// </summary>
     void TalkToLeader(World world, Conversation c, CharacterCold mc, CharacterId target, CharacterCold tc)
     {
-        if ((tc.Faction != world.Player.Faction && !tc.IsPlayer) || mc.SquadId < 0) return;
+        if (!world.Players.IsHumanSide(tc) || mc.SquadId < 0) return;
         if (world.Squads.Find(mc.SquadId) is not { Leader: { IsNone: false } leader }) return;
 
         string who = $"{EventLog.Who(world, leader)} to {EventLog.Who(world, target)}";
-        if (_open?.Npc == leader)
+        if (OpenWithNpc(leader) is not null)
         {
             world.DialogueLines.Line(world, "walkup", $"{who}: DA 2 ignored, already talking");
             return;
@@ -549,7 +552,11 @@ public sealed partial class DialogueSystem
     /// </summary>
     static void Pay(World world, CharacterCold who, long amount)
     {
-        if (who.IsPlayer || who.Faction == world.Player.Faction) world.Player.Money = Math.Max(0, world.Player.Money + amount);
+        if (world.Players.IsHumanSide(who))
+        {
+            var purse = world.Players.OfOrFirst(who);
+            purse.Money = Math.Max(0, purse.Money + amount);
+        }
         else if (who.SquadId >= 0 && world.Squads.Find(who.SquadId) is { } squad) squad.Money = Math.Max(0, squad.Money + amount);
     }
 
@@ -565,7 +572,7 @@ public sealed partial class DialogueSystem
         if (mc is null || !table.TryResolveNext(target, out _) || !table.TryResolveNext(me, out int s)) return;
 
         StopSpeaker(world, me);
-        if ((mc.IsPlayer || mc.Faction == world.Player.Faction) && PlayerOrders.Holds(world, s)) return;
+        if (world.Players.IsHumanSide(mc) && PlayerOrders.Holds(world, s)) return;
 
         Order(world, me, nearHome ? TaskType.DefeatSquadLimitChaseRange : TaskType.DefeatSquad, target);
     }
@@ -655,7 +662,7 @@ public sealed partial class DialogueSystem
     {
         if (Cold(world, id) is not { } cold) return DialogueParty.None;
 
-        string faction = (uint)cold.Faction < (uint)_data.Factions.Count ? _data.Factions[cold.Faction].Id : "";
+        string faction = (uint)cold.Faction < (uint)_data.Factions.Count ? _data.FactionRecord(cold.Faction).Id : "";
         return new(cold.LastingId.Value, cold.RecordId, cold.Race?.StringId ?? "", faction, cold.IsPlayer);
     }
 
@@ -842,13 +849,14 @@ public sealed partial class DialogueSystem
                 if (showing) swapped = world.ShownName(you, ShownPlace.Dialogue);
                 return you.Name;
             case "TARGETFACTION":
-                if (Cold(world, other) is not { } o || !_data.Relations.Contains(o.Faction)) return "you";
-                if (showing) swapped = World.ShownName(_data.Factions[o.Faction]);
-                return _data.Factions[o.Faction].Name;
+                if (Cold(world, other) is not { } o || !_data.Relations.Knows(o.Faction)) return "you";
+                if (showing) swapped = World.ShownName(_data.FactionRecord(o.Faction));
+                return _data.FactionRecord(o.Faction).Name;
             default:
-                if (!_data.Relations.Contains(world.Player.Faction)) return "";
-                if (showing) swapped = World.ShownName(_data.Factions[world.Player.Faction]);
-                return _data.Factions[world.Player.Faction].Name;
+                int player = world.Players.OfOrFirst(Cold(world, other)).Index;
+                if (!_data.Relations.Knows(player)) return "";
+                if (showing) swapped = World.ShownName(_data.FactionRecord(player));
+                return _data.FactionRecord(player).Name;
         }
     }
 

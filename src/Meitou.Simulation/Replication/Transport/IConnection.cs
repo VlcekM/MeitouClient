@@ -1,0 +1,86 @@
+namespace Meitou.Simulation.Replication.Transport;
+
+/// <summary>
+/// One end of a reliable, ordered, message-oriented link between a server and a client (docs/replication.md "Transport and fan-out"). A message
+/// is a byte sequence of at most <see cref="MaxMessageBytes"/>, delivered whole and in the order sent; sending never blocks.
+/// </summary>
+public interface IConnection : IDisposable
+{
+    /// <summary>
+    /// The largest message either end sends or accepts (a longer one closes the link).
+    /// </summary>
+    public const int MaxMessageBytes = 8 * 1024 * 1024;
+
+    /// <summary>
+    /// A number unique among the connections of this process.
+    /// </summary>
+    int Id { get; }
+
+    /// <summary>
+    /// Where the other end is (an address, or "loopback").
+    /// </summary>
+    string Remote { get; }
+
+    /// <summary>
+    /// Whether the link is up: false once either end closed it or it failed (messages the other end sent before may still be received).
+    /// </summary>
+    bool IsOpen { get; }
+
+    /// <summary>
+    /// Why the link closed (null while it is open).
+    /// </summary>
+    string? CloseReason { get; }
+
+    /// <summary>
+    /// The bytes of messages sent and not yet taken by the other end (written to its socket, or read by its reader).
+    /// </summary>
+    int QueuedBytes { get; }
+
+    /// <summary>
+    /// How long the sent messages have waited without any being taken (zero when none wait): a stalled peer.
+    /// </summary>
+    TimeSpan StalledFor { get; }
+
+    /// <summary>
+    /// Message bytes taken by the other end so far (the framing's length prefixes not counted).
+    /// </summary>
+    long BytesSent { get; }
+
+    /// <summary>
+    /// Message bytes received so far.
+    /// </summary>
+    long BytesReceived { get; }
+
+    /// <summary>
+    /// Queues a copy of <paramref name="message"/>; false (nothing queued) when the link is closed or its queue is full: a sender that must not
+    /// lose a message in a sequence treats it as having to resend a keyframe.
+    /// </summary>
+    bool TrySend(ReadOnlySpan<byte> message);
+
+    /// <summary>
+    /// Takes the oldest received message; false when none is waiting. The caller disposes it. Messages received before the link closed can still be
+    /// taken.
+    /// </summary>
+    bool TryReceive(out PooledMessage message);
+
+    /// <summary>
+    /// Closes the link (a reason for the log).
+    /// </summary>
+    void Close(string reason);
+}
+
+/// <summary>
+/// The accepting end of a transport: connections made to it come out of <see cref="TryAccept"/>.
+/// </summary>
+public interface IListener : IDisposable
+{
+    /// <summary>
+    /// Where clients connect (a port, or "loopback").
+    /// </summary>
+    string Endpoint { get; }
+
+    /// <summary>
+    /// Takes the next connection that was made; false when none waits.
+    /// </summary>
+    bool TryAccept(out IConnection connection);
+}

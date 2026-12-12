@@ -196,6 +196,12 @@ public sealed class GameClock
     public void HoldHourOfDay(double hour) => StartHour = ((hour % 24) + 24) % 24 - HoursSinceStart;
 
     /// <summary>
+    /// Puts the clock at <paramref name="totalHours"/> (<see cref="TotalHours"/>: <c>day x 24 + time of day</c>), as a replica session follows the
+    /// server's game time.
+    /// </summary>
+    public void SetTotalHours(double totalHours) => GameSeconds = (totalHours - StartDay * 24.0 - StartHour) * SecondsPerGameHour;
+
+    /// <summary>
     /// Sets the time of day, keeping the day count.
     /// </summary>
     public void SetHourOfDay(double hour)

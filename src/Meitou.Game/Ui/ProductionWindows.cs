@@ -153,12 +153,12 @@ sealed class ProductionWindows(PlayerInterface player)
     /// </summary>
     internal void ShareShownMachines()
     {
-        var state = player.Session.World.Player;
-        var shown = state.ShownMachines;
+        var session = player.Session;
+        var shown = session.ShownMachines;
         bool same = shown.Count == Count(ShownMachine) + Count(OwnMachine) && Listed(shown, ShownMachine) && Listed(shown, OwnMachine);
         if (same) return;
 
-        state.ShownMachines = new[] { ShownMachine, OwnMachine }.OfType<string>().ToArray();
+        session.ShownMachines = new[] { ShownMachine, OwnMachine }.OfType<string>().ToArray();
 
         static int Count(string? site) => site is null ? 0 : 1;
         static bool Listed(IReadOnlyList<string> list, string? site) => site is null || list.Contains(site);
@@ -326,7 +326,7 @@ sealed class ProductionWindows(PlayerInterface player)
     /// </summary>
     void ShownMachineClosed(MachineSnapshot shown)
     {
-        if (shown.IsContainer) player.Say(new CloseContainer { Tick = player.Session.World.Tick });
+        if (shown.IsContainer) player.Say(new CloseContainer { Tick = player.Session.CommandTick });
         else CloseOpenedMachine(shown.Site);
         if (_machineLinked) player.InventoryWindows.CloseInventory();
 
@@ -940,7 +940,7 @@ sealed class ProductionWindows(PlayerInterface player)
             player.FaithfulScreens.SetTab("overview", "TabsMain", TutorialPanel.ResearchTab);
         }
         else if (kind is "bench" or "storage" && e.Widget == "ArrangeButton" && site is not null)
-            player.Say(new ArrangeMachine(site) { Tick = player.Session.World.Tick });
+            player.Say(new ArrangeMachine(site) { Tick = player.Session.CommandTick });
         else if (kind == "building" && e.Widget == "QueueButton" && site is not null)
             OpenCraftTab(site);
         else if (e.Action == "meitou:machine-incinerate" && site is not null) Incinerate(site);
@@ -954,7 +954,7 @@ sealed class ProductionWindows(PlayerInterface player)
         if (Machine(site) is not { Furnace: not null }) return;
 
         player.InterfaceSounds.Sound("General_Click");
-        player.Say(new IncinerateFurnace(site) { Tick = player.Session.World.Tick });
+        player.Say(new IncinerateFurnace(site) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -969,23 +969,23 @@ sealed class ProductionWindows(PlayerInterface player)
         if (site.Complete && Machine(site.Id) is { Operable: true, IsAutomatic: true })
         {
             verbs.Add(("Auto-Haul", () => player.Say(player.SlowModifier
-                ? (SimCommand)new AddJob(selection, Data.Gameplay.Ai.TaskType.OperateAutomaticMachinery, site.Id) { Tick = player.Session.World.Tick }
-                : new OperateOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
+                ? (SimCommand)new AddJob(selection, Data.Gameplay.Ai.TaskType.OperateAutomaticMachinery, site.Id) { Tick = player.Session.CommandTick }
+                : new OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
         }
         else if (site.Complete
             && Machine(site.Id) is { Operable: true }
                 or { Function: Data.World.TownBuildings.ChairFunction or Data.World.TownBuildings.ThroneFunction })
         {
             verbs.Add(("Use", () => player.Say(player.SlowModifier
-                ? (SimCommand)new AddJob(selection, Data.Gameplay.Ai.TaskType.OperateMachinery, site.Id) { Tick = player.Session.World.Tick }
-                : new OperateOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
+                ? (SimCommand)new AddJob(selection, Data.Gameplay.Ai.TaskType.OperateMachinery, site.Id) { Tick = player.Session.CommandTick }
+                : new OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
         }
         // A training dummy: Training (97 USE_TRAINING_DUMMY, UseableStuff slot 131 for function 7), which Shift turns into the Training job.
         else if (site.Complete && Machine(site.Id) is { Function: Data.Gameplay.Construction.MachineData.TrainingFunction })
         {
             verbs.Add(("Training", () => player.Say(player.SlowModifier
-                ? (SimCommand)new AddJob(selection, Data.Gameplay.Ai.TaskType.UseTrainingDummy, site.Id) { Tick = player.Session.World.Tick }
-                : new OperateOrder(selection, site.Id) { Tick = player.Session.World.Tick })));
+                ? (SimCommand)new AddJob(selection, Data.Gameplay.Ai.TaskType.UseTrainingDummy, site.Id) { Tick = player.Session.CommandTick }
+                : new OperateOrder(selection, site.Id) { Tick = player.Session.CommandTick })));
         }
     }
 
@@ -1565,7 +1565,7 @@ sealed class ProductionWindows(PlayerInterface player)
         }
 
         int tab = screens.GetTab(OverviewScreen, "TabsMain");
-        long tick = player.Session.World.Tick;
+        long tick = player.Session.CommandTick;
         if (press.Site is { } site && site == _craftStation && tab == CraftTab && press.Recipes is { } recipes
                 && CraftQueueIndex(press.Action, out int from) && CraftQueueIndex(target.Action, out int to))
         {
@@ -1656,10 +1656,10 @@ sealed class ProductionWindows(PlayerInterface player)
         else if (e.Action.StartsWith("research-queue:", StringComparison.Ordinal))
         {
             ResearchFocus = e.Action[15..];
-            player.Say(new QueueResearch(ResearchFocus) { Tick = player.Session.World.Tick });
+            player.Say(new QueueResearch(ResearchFocus) { Tick = player.Session.CommandTick });
         }
         else if (e.Action.StartsWith(ResearchCancelAction, StringComparison.Ordinal))
-            player.Say(new CancelResearch(e.Action[ResearchCancelAction.Length..]) { Tick = player.Session.World.Tick });
+            player.Say(new CancelResearch(e.Action[ResearchCancelAction.Length..]) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -2031,17 +2031,17 @@ sealed class ProductionWindows(PlayerInterface player)
             ClearQueueScroll();
         }
         else if (e.Widget == "QueueRepeat" && _craftStation is not null && Machine(_craftStation)?.Craft is { } craft)
-            player.Say(new RepeatCrafts(_craftStation, !craft.Repeat) { Tick = player.Session.World.Tick });
+            player.Say(new RepeatCrafts(_craftStation, !craft.Repeat) { Tick = player.Session.CommandTick });
         else if (e.Action.StartsWith("craft-queue:", StringComparison.Ordinal) && _craftStation is not null)
         {
             _craftFocus = e.Action[12..];
-            player.Say(new QueueCraft(_craftStation, _craftFocus) { Tick = player.Session.World.Tick });
+            player.Say(new QueueCraft(_craftStation, _craftFocus) { Tick = player.Session.CommandTick });
         }
         else if (e.Action.StartsWith("craft-focus:", StringComparison.Ordinal)) _craftFocus = e.Action[12..];
         else if (e.Action.StartsWith("craft-cancel:", StringComparison.Ordinal) && _craftStation is not null)
         {
             int cancelled = int.Parse(e.Action.AsSpan(13), CultureInfo.InvariantCulture);
-            player.Say(new CancelCraft(_craftStation, cancelled) { Tick = player.Session.World.Tick });
+            player.Say(new CancelCraft(_craftStation, cancelled) { Tick = player.Session.CommandTick });
         }
     }
 

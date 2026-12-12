@@ -310,6 +310,11 @@ public sealed record MachineData
     public bool IsTraining => Function == TrainingFunction && Stat > 0;
 
     /// <summary>
+    /// A chair or a throne (BF_CHAIR and BF_THRONE, functions 17 and 24; docs/game/ai-tasks.md "Town goals"): a seat a character sits on.
+    /// </summary>
+    public bool IsSeat => Function is Meitou.Data.World.TownBuildings.ChairFunction or Meitou.Data.World.TownBuildings.ThroneFunction;
+
+    /// <summary>
     /// A mine, well or refinery: inputs (if any) into one output (functions 1, 4 and 27, <b>Verified</b> enum; the stone and ore processors are 4).
     /// </summary>
     public bool IsProducer =>

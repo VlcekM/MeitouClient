@@ -1,0 +1,113 @@
+using Meitou.Data.World;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Publishing;
+
+/// <summary>
+/// What the world holds of one town building of the level data that the game's own files do not say (<see cref="WorldSnapshot.LevelBuildings"/>):
+/// its town, who owns it by the housing's rule, whether its save says it is destroyed, and the name and squad template a save or a town override gave it.
+/// </summary>
+/// <param name="Key">The building's key (<see cref="TownBuilding.Key"/>).</param>
+/// <param name="Site">The town's index in the population's sites.</param>
+/// <param name="Owner">The faction owning it before any purchase (<see cref="PopulationData.LevelOwnerOf"/> of the town's faction now).</param>
+/// <param name="Destroyed">Its saved state says it is destroyed (<see cref="Locks.FixtureRegistry.SavedDestroyed"/>).</param>
+/// <param name="Name">The name its town override or its save gave it ("" none).</param>
+/// <param name="SquadTemplate">The squad template that runs it by the same ("" none).</param>
+public sealed record LevelBuildingState(string Key, int Site, int Owner, bool Destroyed, string Name, string SquadTemplate);
+
+/// <summary>
+/// A placed town of the world as the interface names it (<see cref="WorldSnapshot.Sites"/>, <see cref="LevelBuildingState.Site"/> is its place in
+/// the list).
+/// </summary>
+/// <param name="Id">The TOWN record's string id.</param>
+/// <param name="Name">The town's name (its replacement's when it has one).</param>
+/// <param name="Position">Where the town is.</param>
+/// <param name="Secret">The town is <c>secret</c>: its owner is not shown before it is explored.</param>
+public readonly record struct SiteView(string Id, string Name, System.Numerics.Vector3 Position, bool Secret);
+
+/// <summary>
+/// The level buildings' state of a world as its publish shows it: made again when what it is made from changes (the towns' building lists, the
+/// towns' factions, the loaded save's states), the same list otherwise.
+/// </summary>
+internal sealed class LevelViews(World world)
+{
+    /// <summary>
+    /// What the list was made from: the population's building revision, the saved states, a hash of the towns' factions.
+    /// </summary>
+    (PopulationData? Data, int Buildings, object? Saved, int SiteFactions) _made = (null, -1, null, 0);
+
+    /// <summary>
+    /// The list as last made.
+    /// </summary>
+    IReadOnlyList<LevelBuildingState> _states = [];
+
+    /// <summary>
+    /// The placed towns as last made, with <see cref="_states"/>.
+    /// </summary>
+    IReadOnlyList<SiteView> _sites = [];
+
+    /// <summary>
+    /// The placed towns (made with <see cref="States"/>, so call it first); the same list while the states are.
+    /// </summary>
+    public IReadOnlyList<SiteView> Sites => _sites;
+
+    /// <summary>
+    /// How often the list changed (<see cref="WorldSnapshot.LevelBuildingsRevision"/>).
+    /// </summary>
+    public long Revision { get; private set; }
+
+    /// <summary>
+    /// The state of every town building of <paramref name="data"/> now.
+    /// </summary>
+    public IReadOnlyList<LevelBuildingState> States(PopulationData? data)
+    {
+        if (data is null) return _states;
+
+        var made = (data, data.BuildingsRevision, (object?)world.Fixtures.Saved, SiteFactionsHash(data));
+        if (made == _made) return _states;
+
+        _made = made;
+        Revision++;
+        _sites = [.. data.Sites.Select(static s => new SiteView(s.Town.Id, s.Town.Name, s.Position, s.Town.IsSecret))];
+        return _states = Make(data);
+    }
+
+    /// <summary>
+    /// A number that changes when a town changes hands.
+    /// </summary>
+    static int SiteFactionsHash(PopulationData data)
+    {
+        var hash = new HashCode();
+        foreach (int faction in data.SiteFactions) hash.Add(faction);
+
+        return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// The states of the town buildings, town by town.
+    /// </summary>
+    IReadOnlyList<LevelBuildingState> Make(PopulationData data)
+    {
+        var states = new List<LevelBuildingState>();
+
+        foreach (var site in data.Sites)
+        {
+            int townFaction = data.FactionOfSite(site.Index);
+            foreach (var b in site.Buildings) states.Add(StateOf(data, site.Index, townFaction, b));
+        }
+
+        return states;
+    }
+
+    /// <summary>
+    /// The state of the building <paramref name="b"/> of town <paramref name="site"/>, <paramref name="townFaction"/>'s.
+    /// </summary>
+    LevelBuildingState StateOf(PopulationData data, int site, int townFaction, TownBuilding b)
+    {
+        var saved = world.Fixtures.Saved?.GetValueOrDefault(b.Key);
+        string name = b.Naming?.Name ?? saved?.Strings.GetValueOrDefault(ResidentRuins.NameKey) ?? "";
+        string template = b.Naming?.SquadTemplate ?? saved?.Strings.GetValueOrDefault(ResidentRuins.SquadTemplateKey) ?? "";
+
+        return new LevelBuildingState(b.Key, site, data.LevelOwnerOf(b, townFaction), world.Fixtures.SavedDestroyed(b), name, template);
+    }
+}

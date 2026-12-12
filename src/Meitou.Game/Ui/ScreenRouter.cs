@@ -37,6 +37,8 @@ sealed class ScreenRouter(PlayerInterface player)
         if (e.Screen == "editor") player.CharacterEditor.EditorAction(e);
         else if (e.Screen == "file") player.CharacterEditor.Files.FileDialogAction(e);
         else if (e.Screen == FeedbackPanel.FeedbackScreen) player.FeedbackPanel.FeedbackFormAction(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.DialogScreen) player.MultiplayerDialog.Action(e);
+        else if (e.Screen == Multiplayer.MultiplayerLayouts.HostScreen) player.HostMenu.Action(e);
         else if (e.Screen == DebugCharactersLayout.Screen) player.CharactersWindow.Action(e);
         else if (e.Screen == DebugItemsLayout.Screen) player.ItemsWindow.Action(e);
         else if (player.ModWindows.Action(e)) { }
@@ -64,7 +66,7 @@ sealed class ScreenRouter(PlayerInterface player)
         else if (e.Screen == "loot" && e.Widget == "OpenBagButton") player.TradeWindows.LootBagOpen = !player.TradeWindows.LootBagOpen;
         else if (e.Screen == "loot" && e.Widget == "LimbsButton") player.InventoryWindows.ToggleLimbs(player.TradeWindows.LootBody());
         else if (e.Screen == "trader" && e.Widget == "ArrangeButton")
-            player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.World.Tick });
+            player.Say(new Simulation.Trading.ArrangeStock { Tick = player.Session.CommandTick });
         else if (InventoryWindows.ScreenKind(e.Screen) is "inventory" or "bag")
         {
             if (e.Widget == "OpenBagButton") player.InventoryWindows.ToggleBag(player.InventoryWindows.WindowCharacter(e.Screen));
@@ -72,7 +74,7 @@ sealed class ScreenRouter(PlayerInterface player)
             else if (e.Widget == "ArrangeButton" && player.InventoryWindows.WindowCharacter(e.Screen) is { } lead)
             {
                 bool bag = InventoryWindows.ScreenKind(e.Screen) == "bag";
-                player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.World.Tick });
+                player.Say(new Simulation.Items.ArrangeInventory(lead.Id, bag) { Tick = player.Session.CommandTick });
             }
         }
     }
@@ -104,6 +106,18 @@ sealed class ScreenRouter(PlayerInterface player)
         if (id == FeedbackPanel.FeedbackScreen)
         {
             player.FeedbackPanel.BindFeedbackScreen(b);
+            return b;
+        }
+
+        if (id == Multiplayer.MultiplayerLayouts.DialogScreen)
+        {
+            player.MultiplayerDialog.Bind(b);
+            return b;
+        }
+
+        if (id == Multiplayer.MultiplayerLayouts.HostScreen)
+        {
+            player.HostMenu.Bind(b);
             return b;
         }
 

@@ -280,7 +280,7 @@ public sealed class FleeSystem(FactionRelations relations, CombatSystem combat, 
     /// </summary>
     void Consider(World world, CharacterTable table, Squad squad)
     {
-        if (!Relations.Contains(squad.Faction)) return;
+        if (!Relations.Knows(squad.Faction)) return;
         int size = 0, able = 0;
         bool fighting = false, home = SquadIntact.PersistentHome(squad);
         _standing.Clear();

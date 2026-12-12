@@ -621,6 +621,18 @@ public sealed class CharacterCold
     public Vector3 Knockdown { get; set; }
 
     /// <summary>
+    /// What a replica needs to run its ragdoll (<see cref="Ragdolls.RagdollView"/>): the parts it wants ragdolled, set each tick by
+    /// <see cref="Ragdolls.RagdollSystem"/> and the last knockdown (<c>CombatSystem.Knockdown</c>); null: none. Published, not hashed, not saved.
+    /// </summary>
+    public Ragdolls.RagdollView? RagdollView { get; set; }
+
+    /// <summary>
+    /// A replica's shadow of a character (<see cref="Replication.ReplicaRagdolls"/>): the server's answers the ragdoll system takes in place of this
+    /// character's own state (<see cref="Ragdolls.RagdollRemote"/>); null for a character a world simulates. Not hashed, not saved.
+    /// </summary>
+    public Ragdolls.RagdollRemote? Remote { get; set; }
+
+    /// <summary>
     /// What it carries (null for anything without a race; an animal's grid is its <c>inventory w</c> x <c>inventory h</c>, its luggage on the
     /// backpack slot):<see cref="Meitou.Simulation.Items.FeedSystem"/> eats from it, <see cref="BodySystem"/> weighs it.
     /// </summary>
@@ -1190,6 +1202,10 @@ public sealed class CharacterCold
     /// set for tasks 29 and 40 only): cleared by any other <see cref="MovementSystem.GoTo"/>. Runtime only.
     /// </summary>
     public bool OrderMove { get; set; }
+    /// <summary>
+    /// The client's proposed route until the move's first path request. Runtime only.
+    /// </summary>
+    internal byte[]? MoveRoute { get; set; }
     /// <summary>
     /// The yaw the running order walk turns to at its end (<see cref="MoveOrder.Facings"/>), kept here when the order step pops the move within 12 of
     /// its point while the walk goes on (<see cref="PlayerOrders.Arrived"/>); null: none. Cleared by any other walk. <b>Engine</b>, runtime only.

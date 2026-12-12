@@ -32,7 +32,7 @@ sealed class QuickMoves(PopulationData? data)
         if (!Clickable(root, item, quick.Item, out var holder)) return;
         if (item!.LockedOn)
         {
-            world.Post(HeldItems.LockedText);
+            world.Post(quick, HeldItems.LockedText);
             return;
         }
         if (quick.Into != CharacterId.None)
@@ -40,13 +40,14 @@ sealed class QuickMoves(PopulationData? data)
             QuickMoveInto(world, quick, s, cold, holder, item);
             return;
         }
-        if (item.ItemFunction == PlayerSystem.MoneyFunction && cold.Faction == world.Player.Faction)
+        var faction = world.Players.Played(cold.Faction);
+        if (item.ItemFunction == PlayerSystem.MoneyFunction && faction is not null)
         {
-            PlayerSystem.Cash(world, data, item, item.Quantity);
+            PlayerSystem.Cash(world, data, faction, item, item.Quantity);
             holder.Items.Remove(item);
             return;
         }
-        if (item.Type == FcsRecordType.Blueprint && cold.Faction == world.Player.Faction)
+        if (item.Type == FcsRecordType.Blueprint && faction is not null)
         {
             // One read whatever Shift says: a second unit would only say "Research already known".
             if (world.SystemOf<Production.ProductionSystem>()?.Learn(world, item) != true) return;
@@ -178,7 +179,7 @@ sealed class QuickMoves(PopulationData? data)
         if (InventoryCommands.MoveInto(holder, item, InventoryCommands.ClickCount(item, quick.All ? 0 : 1), into, quick.IntoBag, out bool wear,
                 taker) == 0)
         {
-            world.Post($"{world.ShownName(taker, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            world.Post(quick, $"{world.ShownName(taker, ShownPlace.Notice)} has no room for {item.ShownName()}.");
             return;
         }
         if (worn) _assembly?.RefreshEquipment(from);

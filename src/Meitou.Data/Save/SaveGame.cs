@@ -129,6 +129,13 @@ public sealed class SaveGame
     public byte[]? LastingIds { get; set; }
 
     /// <summary>
+    /// The clans (<c>meitou-factions/</c>, docs/formats/save.md "Clans"): the human factions beyond the game data's, their treaties and their squads;
+    /// null when the save has none (every older save, the original's). Their platoons are never in <see cref="Platoons"/> or <c>quick.save</c>
+    /// except while a capture writes them (<see cref="AdoptClanPlatoons"/>, <see cref="ShelveClanPlatoons"/>).
+    /// </summary>
+    public SaveClans? Clans { get; set; }
+
+    /// <summary>
     /// The bytes of <c>meitou-terrain.dat</c> (the terrain patches in force, <see cref="SaveTerrainPatches"/>); null when the save has none.
     /// </summary>
     public byte[]? TerrainPatches { get; set; }
@@ -214,7 +221,7 @@ public sealed class SaveGame
 
     /// <summary>
     /// The files beside the record files: the portraits and Meitou's own (mod data, mod environment, level edits, weapon blood, lasting ids, terrain
-    /// patches).
+    /// patches, the clans).
     /// </summary>
     void ReadSidecars(SaveFolder folder)
     {
@@ -226,6 +233,7 @@ public sealed class SaveGame
         if (folder.Exists(SaveFolder.LastingIdsName)) LastingIds = folder.ReadAllBytes(SaveFolder.LastingIdsName);
         if (folder.Exists(SaveFolder.TerrainPatchesName)) TerrainPatches = folder.ReadAllBytes(SaveFolder.TerrainPatchesName);
         if (folder.Exists(SaveFolder.MapPatchesName)) MapPatches = folder.ReadAllBytes(SaveFolder.MapPatchesName);
+        Clans = SaveClans.Read(folder, Problems);
     }
 
     /// <summary>
@@ -413,10 +421,46 @@ public sealed class SaveGame
         copy.LastingIds = LastingIds?.ToArray();
         copy.TerrainPatches = TerrainPatches?.ToArray();
         copy.MapPatches = MapPatches?.ToArray();
+        copy.Clans = Clans?.Clone();
         foreach (var (name, bytes) in RejectedFiles) copy.RejectedFiles[name] = bytes.ToArray();
         copy.Reindex();
         copy.Problems.AddRange(Problems);
         return copy;
+    }
+
+    /// <summary>
+    /// Moves the clans' platoons (<see cref="SaveClans.Platoons"/>) into <c>quick.save</c> and <see cref="Platoons"/>, where a capture finds them as it
+    /// finds the player's own, and gives them handles that no other platoon has. A capture ends with <see cref="ShelveClanPlatoons"/>.
+    /// </summary>
+    public void AdoptClanPlatoons()
+    {
+        if (Clans is not { Platoons.Count: > 0 } clans) return;
+
+        foreach (var platoon in clans.Platoons)
+        {
+            platoon.Record.Id = SaveBuilder.NextNumber(Quick);
+            Quick.Records.Add(platoon.Record);
+            Quick.Data.NextId = Math.Max(Quick.Data.NextId, platoon.Record.Id);
+            Platoons.Add(platoon);
+        }
+
+        clans.Platoons.Clear();
+    }
+
+    /// <summary>
+    /// Takes the platoons of the clans <paramref name="clanIds"/> out of <c>quick.save</c> and <see cref="Platoons"/> into <see cref="Clans"/>, so the
+    /// original's files hold none of them. Nothing for a save with no <see cref="Clans"/>.
+    /// </summary>
+    public void ShelveClanPlatoons(IReadOnlySet<string> clanIds)
+    {
+        if (Clans is not { } clans) return;
+
+        foreach (var platoon in Platoons.Where(p => clanIds.Contains(p.FactionId)).ToList())
+        {
+            Quick.Records.Remove(platoon.Record);
+            Platoons.Remove(platoon);
+            clans.Platoons.Add(platoon);
+        }
     }
 
     #endregion
@@ -463,7 +507,7 @@ public sealed class SaveGame
     /// </summary>
     void UpdatePlatoonCounts()
     {
-        foreach (var p in Platoons)
+        foreach (var p in Platoons.Concat(Clans?.Platoons ?? []))
         {
             // A platoon with no file has no characters to count: its count is the save's (the town pool counts it while the platoon is not active).
             if (p.File is not null) p.CharCount = p.Characters.Count;
@@ -527,7 +571,7 @@ public sealed class SaveGame
     /// </summary>
     void UpdateFileCounters()
     {
-        foreach (var (name, file) in AllFiles().Select(f => (f.Name, f.File)))
+        foreach (var (name, file) in AllFiles().Concat(Clans?.PlatoonFiles() ?? []))
         {
             // A file the mod editor saved (type 17, numeric ids 0, real byte sizes) is left as it is.
             if (file.Data.FileType != FcsFileType.V15) continue;
@@ -602,7 +646,21 @@ public sealed class SaveGame
     /// </summary>
     public static int NumberOf(FcsRecord r)
     {
-        ReadOnlySpan<char> id = r.StringId;
+        string stringId = r.StringId;
+        if (ReferenceEquals(Volatile.Read(ref r.NumberMemoFor), stringId)) return r.NumberMemo;
+
+        int number = ParseNumber(stringId);
+        r.NumberMemo = number;
+        Volatile.Write(ref r.NumberMemoFor, stringId);
+        return number;
+    }
+
+    /// <summary>
+    /// <see cref="NumberOf"/> of a string id.
+    /// </summary>
+    static int ParseNumber(string stringId)
+    {
+        ReadOnlySpan<char> id = stringId;
         int digits = 0;
         while (digits < id.Length && char.IsAsciiDigit(id[digits])) digits++;
 

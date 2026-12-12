@@ -39,9 +39,9 @@ sealed class InterfaceSounds(PlayerInterface player)
     string? _soundHover;
 
     /// <summary>
-    /// The world the research and building baselines belong to.
+    /// The epoch of the world the research and building baselines belong to.
     /// </summary>
-    object? _soundWorld;
+    long _soundWorld;
 
     /// <summary>
     /// The last running game speed.
@@ -200,7 +200,7 @@ sealed class InterfaceSounds(PlayerInterface player)
     /// </summary>
     void SoundFinishedResearch()
     {
-        if (!ReferenceEquals(_soundWorld, player.Session.World)) _soundUnlocked = -1;
+        if (_soundWorld != player.Session.Epoch) _soundUnlocked = -1;
         int unlocked = player.Session.CurrentSnapshot.UnlockedBuildings.Count + player.Session.CurrentSnapshot.Research.Finished;
         if (_soundUnlocked >= 0 && unlocked > _soundUnlocked) Sound("Notifications", "Notifications", "Thing_Complete");
         _soundUnlocked = unlocked;
@@ -212,9 +212,9 @@ sealed class InterfaceSounds(PlayerInterface player)
     void SoundFinishedBuildings()
     {
         var snapshot = player.Session.CurrentSnapshot;
-        if (!ReferenceEquals(_soundWorld, player.Session.World))
+        if (_soundWorld != player.Session.Epoch)
         {
-            _soundWorld = player.Session.World;
+            _soundWorld = player.Session.Epoch;
             _soundBuildingsRevision = -1;
             _soundBuildings.Clear();
             _soundUnlocked = -1;

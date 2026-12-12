@@ -112,7 +112,7 @@ internal sealed class LootGoals
         }
 
         scratch.Goals ??= SquadGoals.Of(world);
-        scratch.Bodies ??= CarrySystem.LootableBodies(table);
+        scratch.Bodies ??= carry.LootableBodies(world);
         var memory = world.SystemOf<DialogueSystem>()?.Memory;
         int body = carry.LootTarget(world, table, slot, cold, scratch.Goals, scratch.Bodies, memory);
         if (body < 0) _bodies.Remove(slot);
@@ -133,7 +133,7 @@ internal sealed class LootGoals
         }
 
         scratch.Looted ??= CarrySystem.Looting(table);
-        scratch.Claimed ??= CarrySystem.Claimed(table);
+        scratch.Claimed ??= carry.Claimed(world);
         var (item, body) = carry.FindWeapon(world, population.Data, table, slot, cold, scratch.Looted, scratch.Claimed);
         var id = table.IdOf(slot);
         if (item >= 0) _weapons[slot] = new Pick(id, CharacterId.None, item, world.GroundItems.Find(item)!.Position);

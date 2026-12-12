@@ -261,6 +261,9 @@ sealed class AgentWorld(GameHost host)
         RegisterControlBaseCommands(Add);
         host.AgentPlay.RegisterControlPlayCommands(Add);
         host.AgentTowns.RegisterControlTownCommands(Add);
+        host.AgentDialogue.RegisterControlDialogueCommands(Add);
+        host.AgentSeats.RegisterControlSeatCommands(Add);
+        host.AgentLatency.Register(Add);
         RegisterControlNavCommands(Add);
         host.AgentGraphics.RegisterControlGraphicsCommands(Add);
         host.AgentInterior.RegisterControlInteriorCommands(Add);
@@ -276,7 +279,7 @@ sealed class AgentWorld(GameHost host)
         Add("doors", "doors [building key]", "list the door fixtures (id, position, motion, lock) of one building instance, "
             + "or the count over every building when none is given", ControlDoors);
 
-        Add("pause", "pause", "stop the game clock (speed 0)", (_, con) => { host.Session.Simulation.SetSpeed(0); con.Print("paused"); });
+        Add("pause", "pause", "stop the game clock (speed 0)", (_, con) => { host.Session.RequestSpeed(0); con.Print("paused"); });
         Add("resume", "resume", "run the game clock again at the last speed", ControlResume);
         Add("hud", "hud hide|show", "hide or show the whole interface (what F7 does) for filming; the control channel keeps working, "
             + "ui-tree may be empty while hidden", ControlHud);
@@ -797,9 +800,9 @@ sealed class AgentWorld(GameHost host)
             else con.Print(message);
         }
         else if (sub == "turret" && args.Count == 2)
-            Say(con, new Simulation.Production.UseTurretOrder([], args[1]) { Tick = host.Session.World.Tick }, "turret issued");
+            Say(con, new Simulation.Production.UseTurretOrder([], args[1]) { Tick = host.Session.CommandTick }, "turret issued");
         else if (sub == "open" && args.Count == 2)
-            Say(con, new Simulation.Items.OpenContainerOrder([], args[1]) { Tick = host.Session.World.Tick }, "open issued");
+            Say(con, new Simulation.Items.OpenContainerOrder([], args[1]) { Tick = host.Session.CommandTick }, "open issued");
         else
         {
             con.Error("usage: order move <x> <z> [--queue] [--top] [--wait <s> [--stuck <s>]] | order attack <id> | order open <container> | order "
@@ -812,7 +815,7 @@ sealed class AgentWorld(GameHost host)
     /// </summary>
     void Say(DevConsole con, Simulation.SimCommand command, string text)
     {
-        host.Session.World.Commands.Enqueue(command);
+        host.Session.Enqueue(command);
         con.Print(text);
     }
 
@@ -1102,11 +1105,28 @@ sealed class AgentWorld(GameHost host)
     }
 
     /// <summary>
+    /// <c>doors</c> on a replica, which has no world: the snapshot's door states, of one building when named.
+    /// </summary>
+    void PrintDoorsOfSnapshot(DevConsole con, IReadOnlyList<string> args)
+    {
+        var doors = host.Session.CurrentSnapshot.Doors.Where(d => args.Count == 0 || d.Key.Building == args[0]).ToList();
+        string scope = args.Count == 0 ? "the snapshot" : args[0];
+        con.Print($"{doors.Count} doors in {doors.Select(d => d.Key.Building).Distinct().Count()} buildings of {scope}, "
+            + $"{doors.Count(d => d.Value.Locked)} locked, {doors.Count(d => d.Value.Open > 0.5f)} open");
+    }
+
+    /// <summary>
     /// The <c>doors</c> command (usage and help at its registration in <see cref="RegisterControlWorldCommands"/>).
     /// </summary>
     void ControlDoors(IReadOnlyList<string> args, DevConsole con)
     {
-        var reg = host.Session.World.Fixtures;
+        if (host.Session is not Host.WorldSession)
+        {
+            PrintDoorsOfSnapshot(con, args);
+            return;
+        }
+
+        var reg = host.LocalSession.World.Fixtures;
         if (args.Count == 0)
         {
             con.Print($"{reg.All.Count(f => f.Kind == FixtureKind.Door)} doors in {reg.All.Select(f => f.Building).Distinct().Count()} buildings");
@@ -1167,8 +1187,8 @@ sealed class AgentWorld(GameHost host)
     /// </summary>
     void ControlResume(IReadOnlyList<string> args, DevConsole con)
     {
-        host.Session.Simulation.SetSpeed(host.Session.Simulation.LastNonZeroSpeed);
-        con.Print($"speed {host.Session.Simulation.Speed}");
+        host.Session.RequestSpeed(host.Session.Simulation.LastNonZeroSpeed);
+        con.Print($"speed {host.Session.Simulation.LastNonZeroSpeed}");
     }
 
     /// <summary>
@@ -1198,7 +1218,7 @@ sealed class AgentWorld(GameHost host)
             con.Error($"usage: speed <0|{string.Join('|', speeds.Select(s => s.ToString(CultureInfo.InvariantCulture)))}>");
             return;
         }
-        host.Session.Simulation.SetSpeed(v);
+        host.Session.RequestSpeed(v);
         con.Print($"speed {v}");
     }
 
@@ -1213,7 +1233,7 @@ sealed class AgentWorld(GameHost host)
             case "camera-settled": return CameraSettled == !value.Equals("false", StringComparison.OrdinalIgnoreCase);
             case "selected":
                 return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && !host.Transitions.Covered && !host.Player.TitleOpen
-                    && host.Session.World.Player.Selection.Count() == n;
+                    && host.Player.SelectedIds().Count == n;
             case "pos-near":
                 {
                     string[] p = value.Split(',');
@@ -1392,7 +1412,7 @@ sealed class AgentWorld(GameHost host)
     void ControlDoor(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Loaded(con)) return;
-        var reg = host.Session.World.Fixtures;
+        var reg = host.LocalSession.World.Fixtures;
         Fixture? door = null;
         var flags = new List<string>();
         var rest = new List<string>();
@@ -1560,7 +1580,7 @@ sealed class AgentWorld(GameHost host)
             string building = ids[di];
             if (!walk.Doors.IsClosed(building)) continue;
             if (result.Any(r => r.Item2 == building)) continue;
-            result.Add(($"{poly.Zone}.{poly.Polygon}", building, host.Session.World.Fixtures.OfBuilding(building)
+            result.Add(($"{poly.Zone}.{poly.Polygon}", building, host.LocalSession.World.Fixtures.OfBuilding(building)
                 .Where(f => f.Kind == FixtureKind.Door)
                 .ToList()));
         }
@@ -1685,7 +1705,7 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         var fixtures = world.Fixtures.OfBuilding(args[0]);
         var (slots, filled) = world.ItemSlots.OfBuilding(args[0]);
         int lying = world.GroundItems.All.Count(g => g.Slot is { } s && s.StartsWith(args[0] + "/item", StringComparison.Ordinal));
@@ -1712,14 +1732,32 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
-        var near = host.Session.World.GroundItems.All.Where(g => Vector2.Distance(new Vector2(g.Position.X, g.Position.Z),
+        if (host.Session is not Host.WorldSession)
+        {
+            PrintGroundItemsOfSnapshot(con, x, z, r);
+            return;
+        }
+
+        var near = host.LocalSession.World.GroundItems.All.Where(g => Vector2.Distance(new Vector2(g.Position.X, g.Position.Z),
             new Vector2(x, z)) <= r).ToList();
-        con.Print($"{near.Count} items within {r:F0} of {x:F0} {z:F0} (all {host.Session.World.GroundItems.Count} in the world)");
+        con.Print($"{near.Count} items within {r:F0} of {x:F0} {z:F0} (all {host.LocalSession.World.GroundItems.Count} in the world)");
         foreach (var g in near.Take(30))
         {
             con.Print($"item {g.Id} {g.Item.Record} {g.Item.Name} x{g.Item.Quantity} "
                 + $"at {g.Position.X:F1} {g.Position.Y:F1} {g.Position.Z:F1}{(g.Slot is null ? "" : " slot " + g.Slot)}");
         }
+    }
+
+    /// <summary>
+    /// <c>ground-items</c> on a replica, which has no world: the loose items of the shown snapshot (those the replica's zones carry).
+    /// </summary>
+    void PrintGroundItemsOfSnapshot(DevConsole con, float x, float z, float r)
+    {
+        var all = host.Session.CurrentSnapshot.GroundItems;
+        var near = all.Where(g => Vector2.Distance(new Vector2(g.Position.X, g.Position.Z), new Vector2(x, z)) <= r).ToList();
+        con.Print($"{near.Count} items within {r:F0} of {x:F0} {z:F0} (all {all.Count} in the snapshot)");
+        foreach (var g in near.Take(30))
+            con.Print($"item {g.Id} {g.Record} {g.Name} at {g.Position.X:F1} {g.Position.Y:F1} {g.Position.Z:F1}");
     }
 
     /// <summary>
@@ -1743,8 +1781,8 @@ sealed class AgentWorld(GameHost host)
         }
 
         if (float.IsNaN(y)) y = host.ActiveGround(x, z);
-        host.Session.World.Commands.Enqueue(new DebugPlaceItem(item.Id, Math.Clamp((int)q, 1, 1000), new Vector3(x, y, z),
-            yaw * MathF.PI / 180f) { Tick = host.Session.World.Tick, Exact = exact });
+        host.Session.Enqueue(new DebugPlaceItem(item.Id, Math.Clamp((int)q, 1, 1000), new Vector3(x, y, z),
+            yaw * MathF.PI / 180f) { Tick = host.Session.CommandTick, Exact = exact });
         con.Print($"placed {item.Name} ({item.Id}) at {x:F1} {y:F1} {z:F1}");
     }
 
@@ -1761,7 +1799,7 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
-        if (host.Session.World.Fixtures.Find(args[0]) is not { Contents: not null })
+        if (host.LocalSession.World.Fixtures.Find(args[0]) is not { Contents: not null })
         {
             con.Error($"no container '{args[0]}' (building-info lists them)");
             return;
@@ -1773,7 +1811,7 @@ sealed class AgentWorld(GameHost host)
             return;
         }
 
-        host.Session.World.Commands.Enqueue(new DebugPutItem(args[0], item.Id, Math.Clamp(qty, 1, 1000)) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugPutItem(args[0], item.Id, Math.Clamp(qty, 1, 1000)) { Tick = host.Session.CommandTick });
         con.Print($"queued {qty} x {item.Name} into {args[0]}");
     }
 

@@ -24,6 +24,12 @@ public sealed class GameDatabase
     readonly HashSet<string> _translationOnly = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// Whether the records this database makes are local (<see cref="GameRecord.IsLocal"/>): it is a level file's own database, whose records no
+    /// other copy of the game data has by string id.
+    /// </summary>
+    public bool LocalRecords { get; init; }
+
+    /// <summary>
     /// Every loaded record by string id.
     /// </summary>
     public IReadOnlyDictionary<string, GameRecord> Records => _records;
@@ -386,15 +392,7 @@ public sealed class GameDatabase
     void Apply(FcsRecord source, string fileName, bool translation = false)
     {
         var record = EnsureRecord(source, fileName, translation);
-        Merge(record.BoolTable, source.Bools);
-        Merge(record.FloatTable, source.Floats);
-        Merge(record.IntTable, source.Ints);
-        Merge(record.Vector3Table, source.Vector3S);
-        Merge(record.Vector4Table, source.Vector4S);
-        Merge(record.StringTable, source.Strings);
-        Merge(record.FilenameTable, source.Filenames);
-        MergeReferences(record, source);
-        MergeInstances(record, source);
+        CopyFields(source, record);
 
         // Checked on the merged record after each change: true takes the record out, so a later file that
         // lists the id starts a fresh record.
@@ -416,7 +414,7 @@ public sealed class GameDatabase
             if (source.IsModified && !translation)
                 Issue(GameDataIssueKind.ModifiedRecordNotFound, fileName, source.StringId,
                     $"changes record '{source.Name}', which no earlier file defines; created from the change");
-            record = new GameRecord(source.StringId, source.RecordType, source.Name, fileName);
+            record = new GameRecord(source.StringId, source.RecordType, source.Name, fileName) { IsLocal = LocalRecords };
             _records.Add(source.StringId, record);
             return record;
         }
@@ -434,6 +432,22 @@ public sealed class GameDatabase
         }
         record.ModifiedBy.Add(fileName);
         return record;
+    }
+
+    /// <summary>
+    /// Merges every value table, the references and the instances of <paramref name="source"/> into <paramref name="record"/>.
+    /// </summary>
+    internal static void CopyFields(FcsRecord source, GameRecord record)
+    {
+        Merge(record.BoolTable, source.Bools);
+        Merge(record.FloatTable, source.Floats);
+        Merge(record.IntTable, source.Ints);
+        Merge(record.Vector3Table, source.Vector3S);
+        Merge(record.Vector4Table, source.Vector4S);
+        Merge(record.StringTable, source.Strings);
+        Merge(record.FilenameTable, source.Filenames);
+        MergeReferences(record, source);
+        MergeInstances(record, source);
     }
 
     /// <summary>

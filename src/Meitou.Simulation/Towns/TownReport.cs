@@ -203,8 +203,8 @@ public static class TownReport
         w.WriteString("name", e.Name);
 
         int owner = e.Outpost?.Owner ?? data?.SiteFactions.ElementAtOrDefault(e.Placed!.Index) ?? -1;
-        w.WriteString("owner", data is not null && owner >= 0 && owner < data.Factions.Count ? data.Factions[owner].Name : null);
-        w.WriteBoolean("playerOwned", owner >= 0 && owner == world.Player.Faction);
+        w.WriteString("owner", data is not null && owner >= 0 && owner < data.Factions.Count ? data.FactionRecord(owner).Name : null);
+        w.WriteBoolean("playerOwned", world.Players.IsHuman(owner));
         w.WriteNumber("x", R2(e.Position.X));
         w.WriteNumber("z", R2(e.Position.Z));
         w.WriteNumber("radius", R2(e.Radius));

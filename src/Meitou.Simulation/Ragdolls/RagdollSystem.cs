@@ -165,7 +165,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// the air by the ground ray (upstream #1574), one at the top of its arc by the still share. Past this age the original's rules alone decide, so
     /// a body caught on something <see cref="Rests"/> misses still freezes.
     /// </summary>
-    const float MidAirLimit = 30;
+    internal const float MidAirLimit = 30;
     /// <summary>
     /// A body rests when its centre is at most its own reach (<see cref="Reach"/>) and this much more above the terrain or a building's collision
     /// under it (<see cref="Rests"/>).
@@ -179,7 +179,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// Meitou (<b>engine choice</b>): a collapsed limb of a character still up dangles only within this of the camera
     /// (<see cref="World.ViewPosition"/>; about where the human body's first reduced mesh level starts), and one already dangling until 10 % farther;
     /// beyond, the limb follows the animation and the physics need not step for it. The original dangles them at any distance (docs/game/ragdolls.md
-    /// "Sleep and limits").
+    /// "Sleep and limits"). A dedicated server measures from the characters of the human factions (<see cref="LimbAnchors"/>).
     /// </summary>
     public const float LimbReach = 300;
     /// <summary>
@@ -212,6 +212,10 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// The other simulations' boxes in the scene (a carrier's body, <see cref="MovingObstacles"/>); made at the first.
     /// </summary>
     MovingObstacles? _obstacles;
+    /// <summary>
+    /// A dedicated server's stand-ins for the whole-body ragdolls (<see cref="ServerScaling.RootProxy"/>); made on the first tick of a world that has them.
+    /// </summary>
+    RootProxies? _proxies;
     /// <summary>
     /// The ragdolls by character.
     /// </summary>
@@ -274,11 +278,15 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <summary>
     /// Ragdolls in play (frozen ones included) and how many are moving.
     /// </summary>
-    public int Count => _ragdolls.Count;
+    public int Count => _ragdolls.Count + (_proxies?.Count ?? 0);
     /// <summary>
-    /// The ragdolls moving.
+    /// The articulated ragdolls moving (a server's root proxies are <see cref="MovingProxies"/>).
     /// </summary>
     public int Moving { get; private set; }
+    /// <summary>
+    /// The root proxies moving (<see cref="ServerScaling.RootProxy"/>).
+    /// </summary>
+    public int MovingProxies => _proxies?.Moving ?? 0;
     /// <summary>
     /// The moving ones by kind: carried, whole-body (falling or settling) and limbs only (a collapsed arm or leg of a character still up).
     /// </summary>
@@ -467,7 +475,20 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <summary>
     /// Whether the character's ragdoll is a whole-body one.
     /// </summary>
-    public bool WasWhole(CharacterId id) => _ragdolls.TryGetValue(id, out var r) && (r.Mask & RagdollPart.Whole) != 0;
+    public bool WasWhole(CharacterId id) =>
+        _ragdolls.TryGetValue(id, out var r) && (r.Mask & RagdollPart.Whole) != 0 || _proxies?.IsWhole(id) == true;
+
+    /// <summary>
+    /// Whether the character has a ragdoll in play, frozen, blending out of or a root proxy (a replica's shadow world drops a shadow once it has
+    /// none).
+    /// </summary>
+    internal bool InPlay(CharacterId id) => _ragdolls.ContainsKey(id) || _proxies?.IsWhole(id) == true;
+
+    /// <summary>
+    /// Where the character's whole-body ragdoll has its root (the character's position while it is down); null without one.
+    /// </summary>
+    internal Vector3? RootOf(CharacterId id) =>
+        _ragdolls.TryGetValue(id, out var r) && (r.Mask & RagdollPart.Whole) != 0 && r.Pose.Length > 0 ? r.Definition.RootAt(r.Pose) : null;
 
     /// <summary>
     /// Debug (the console's <c>ragdoll-dump</c>): the character's bodies in world space and each joint's twist angle against its limits, one line
@@ -475,6 +496,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     public string? Describe(CharacterId id)
     {
+        if (_proxies?.Describe(id) is { } proxy) return proxy;
         if (!_ragdolls.TryGetValue(id, out var r) || r.Pose.Length != r.Definition.Bodies.Length) return null;
 
         var sb = new System.Text.StringBuilder();
@@ -615,6 +637,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     Prepared[] _prepared = [];
 
     /// <summary>
+    /// A dedicated server's stand-in for the camera of the limb cull (<see cref="BeyondLimbReach"/>).
+    /// </summary>
+    readonly LimbAnchors _limbAnchors = new();
+
+    /// <summary>
     /// <c>Character::isRagdoll</c> (<c>FUN_1407d1440</c>): carried or whole-body ragdolled, the WHOLE or CARRY_MODE parts of <see cref="Wanted"/>;
     /// the simulation's rule, whether or not the host has the rig to show it (the original needs a visual or death to ragdoll).
     /// </summary>
@@ -625,6 +652,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     static RagdollPart Wanted(CharacterCold cold)
     {
+        // A replica's shadow of a character: what the server says it wants.
+        if (cold.Remote is { } remote) return remote.Parts;
+
         // In a bed or a cage: no ragdoll ("on" requests are refused in furniture, and using it releases all).
         if (cold.InSomething != Locks.HeldState.None) return RagdollPart.None;
         bool carried = !cold.CarriedBy.IsNone;
@@ -653,6 +683,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         _animations ??= world.Systems.OfType<IAnimationSource>().FirstOrDefault();
         var table = world.Characters;
         var env = _environment ??= new WalkabilityEnvironment(world.Walkability);
+        if (world.Settings.Server is { RootProxy: true }) _proxies ??= new RootProxies(ProxyStartOf);
         float dt = world.TickSeconds, stepDt = RagdollPhysics.StepOf(dt, world.PhysicsSpeed);   // the timers run in game time, the physics in real time
         long tick = world.Tick;
 
@@ -674,6 +705,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // 2. The step.
         Step(world, dt, stepDt);
         world.Profile.Part("rag step");
+        _proxies?.Step(world, env, dt, stepDt, _obstacles);
+        if (_proxies is not null) world.Profile.Part("rag proxy");
 
         // 3. Poses back, the whole body's position, freezing, publishing.
         PosesBack(world, env, dt);
@@ -709,10 +742,11 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
         // The far cadence (World.Steps): a far character skipped this tick is left as it is, unless its ragdoll is moving (its pins follow the
         // animation every physics step).
-        _ragdolls.TryGetValue(table.IdOf(i), out var r);
-        if (!world.Steps(i) && !(r is { Frozen: false } && r.Mask != RagdollPart.None)) return default;
+        var id = table.IdOf(i);
+        _ragdolls.TryGetValue(id, out var r);
+        if (!world.Steps(i) && !(r is { Frozen: false } && r.Mask != RagdollPart.None) && _proxies?.IsMoving(id) != true) return default;
 
-        var attach = cold.CarriedBy.IsNone ? null : AttachOf(table, cold);
+        var attach = cold.CarriedBy.IsNone ? null : cold.Remote is { } remote ? remote.Carry : AttachOf(table, cold);
         var wanted = WantedNear(world, i, cold, r);
         return new Prepared(true, wanted, attach, PinPose(r, cold, attach, next[i], wanted));
     }
@@ -737,6 +771,14 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         var prepared = _prepared[i];
         _prepared[i] = default;
         if (!prepared.Ready) return;
+
+        // A server's whole body is a root proxy; its limbs' and the carried body's ragdolls are the replicas' alone.
+        if (_proxies is { } proxies)
+        {
+            if (proxies.SetUp(world, i, prepared.Wanted, _options is { AdvancedRagdolls: true })) return;
+
+            prepared = prepared with { Wanted = RagdollPart.None };
+        }
 
         var table = world.Characters;
         var next = table.Next;
@@ -803,7 +845,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// The start of a new whole-body ragdoll: a strike's (<see cref="CharacterCold.Strike"/>, whatever the options) on the character's motion of the
     /// last tick, <paramref name="motion"/>; else, with advanced ragdolls, the blow that put it down or that motion; else at rest.
     /// </summary>
-    static RagdollBlow BlowOf(CharacterCold cold, Vector3 motion, bool advanced)
+    internal static RagdollBlow BlowOf(CharacterCold cold, Vector3 motion, bool advanced)
     {
         if (cold.Strike is { } strike) return new RagdollBlow(motion, Vector3.Zero, null) { Strike = strike };
 
@@ -839,11 +881,9 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // The look's ragdoll file asked only of a character that wants one (two cache lookups per standing character every tick were most of this
         // loop in a big battle).
         var wanted = cold.Appearance is null ? RagdollPart.None : Wanted(cold);
-        if (wanted != RagdollPart.None && (wanted & ~RagdollPart.Limbs) == 0 && world.ViewPosition is { } eye)
-        {
-            float reach = r is { Mask: not RagdollPart.None } ? LimbReach * 1.1f : LimbReach;
-            if (Vector3.DistanceSquared(next[i].Position, eye) > reach * reach) wanted = RagdollPart.None;
-        }
+        cold.RagdollView = RagdollView.Wanting(cold.RagdollView, wanted);   // what a replica runs its own ragdoll for: before the cull and the file
+        bool limbsOnly = wanted != RagdollPart.None && (wanted & ~RagdollPart.Limbs) == 0;
+        if (limbsOnly && _proxies is null && BeyondLimbReach(world, next[i].Position, r)) wanted = RagdollPart.None;
 
         if (wanted != RagdollPart.None && !HasRagdoll(cold)) wanted = RagdollPart.None;
 
@@ -851,9 +891,22 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
+    /// Whether a limb at <paramref name="at"/> is too far to dangle (<see cref="LimbReach"/>, 10 % more for one already dangling): from the
+    /// camera (<see cref="World.ViewPosition"/>; never without one), on a dedicated server (<see cref="WorldSettings.Server"/>) from the nearest
+    /// character of a human faction, as it has no camera of its own to see from.
+    /// </summary>
+    bool BeyondLimbReach(World world, Vector3 at, Ragdoll? r)
+    {
+        float reach = r is { Mask: not RagdollPart.None } ? LimbReach * 1.1f : LimbReach;
+        if (world.Settings.Server is not null) return !_limbAnchors.Within(world, at, reach);
+
+        return world.ViewPosition is { } eye && Vector3.DistanceSquared(at, eye) > reach * reach;
+    }
+
+    /// <summary>
     /// Whether <paramref name="at"/> lies in a loaded zone (always true when the world has no active-zone filter).
     /// </summary>
-    static bool ZoneLoaded(World world, Vector3 at) =>
+    internal static bool ZoneLoaded(World world, Vector3 at) =>
         world.ActiveZones is not { } loaded || loaded.Contains(Data.World.WorldLayout.ZoneOf(at.X, at.Z));
 
     /// <summary>
@@ -904,6 +957,23 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     }
 
     /// <summary>
+    /// Where a root proxy starts (<see cref="RootProxies"/>): the root body's centre in the character's animated pose at its place, as a new
+    /// ragdoll's bodies would start, and how high the root rests over a surface; null when its look has no ragdoll definition.
+    /// </summary>
+    RootProxies.ProxyStart? ProxyStartOf(CharacterCold cold, CharacterHot hot)
+    {
+        if (cold.Appearance is not { } look || _rigs.For(look) is not { } setup) return null;
+
+        float scale = ScaleOf(cold);
+        if (DefinitionOf(look, setup.Rig, scale) is not { } definition) return null;
+
+        var detached = new Ragdoll { Id = cold.Id, Definition = definition, Setup = setup, Scale = scale };
+        var animated = Animated(detached, cold, Placement(detached, true, null, hot));
+
+        return new RootProxies.ProxyStart(definition.RootAt(animated), Reach(definition.Bodies[definition.Root]), definition);
+    }
+
+    /// <summary>
     /// A new ragdoll for the character, registered; null when its look has no ragdoll definition.
     /// </summary>
     Ragdoll? NewRagdoll(CharacterId id, CharacterCold cold, float scale)
@@ -934,7 +1004,8 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
         // through the floor (#327).
         bool letGo = (r.Mask & RagdollPart.CarryMode) != 0 && (wanted & RagdollPart.CarryMode) == 0;
         var animated = Animated(r, cold, letGo && r.HungIn is { } hung ? hung : placement);
-        bool restored = restore is not null && Fits(r, restore, hot.Position);
+        if (cold.Remote is { StartAtRoot: true } remote && (wanted & RagdollPart.Whole) != 0 && !r.InScene) animated = AtRoot(r, animated, remote.Position);
+        bool restored = restore is not null && Fits(r.Definition, restore, hot.Position);
         if (!r.InScene) r.Insert = InsertOf(placement);
         Rebuild(r, wanted, restored ? restore!.Pose : animated, restored ? default : blow, advanced, world.Seed);
         if (restored)
@@ -1055,6 +1126,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             ref var hot = ref table.Next[slot];
             var cold = table.Cold(slot)!;
             FrozenByObstacles(world, r, ref hot);
+            if (cold.Remote is { } remote) Tether(r, remote, cold);
             if (r.Mask != RagdollPart.None && !r.Frozen)
             {
                 Surface(r, env);
@@ -1086,7 +1158,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
             if (r.BlendLeft > 0) r.BlendLeft = MathF.Max(0, r.BlendLeft - dt);
             if (r.Mask == RagdollPart.None && r.BlendLeft <= 0) { Destroy(r); continue; }
-            var placement = Placement(r, cold, hot);
+            var placement = cold.Remote is { } shown ? RemotePlacement(r, cold, shown) : Placement(r, cold, hot);
             if (!r.Frozen || r.BlendLeft > 0 || r.Published is null || placement != r.PublishedIn)
                 (r.Published, r.PublishedIn) = (Build(r, placement), placement);
         }
@@ -1099,7 +1171,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// building floor near the body, as <see cref="IRagdollEnvironment"/> answers; the original's indoor/outdoor ray masks are folded into it). A
     /// carried body takes its carrier's state instead (<see cref="WeatherSystem"/>).
     /// </summary>
-    static void StandOn(CharacterCold cold, float ground)
+    internal static void StandOn(CharacterCold cold, float ground)
     {
         if (ground > 0) cold.StandHeight = ground;
         if (cold.Race is { } race && cold.StandHeight > 0) cold.WaterState = (byte)Bodies.Speed.WaterState(cold.StandHeight, 1, race.Swims);
@@ -1183,7 +1255,18 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <summary>
     /// The ragdoll's size: an animal's age-lerped size, 1 for a person.
     /// </summary>
-    static float ScaleOf(CharacterCold cold) => cold is { Fighter.IsAnimal: true, Medical: { } size } ? size.ScaleK : 1;
+    static float ScaleOf(CharacterCold cold) =>
+        cold.Remote is { } remote ? remote.Scale : cold is { Fighter.IsAnimal: true, Medical: { } size } ? size.ScaleK : 1;
+
+    /// <summary>
+    /// The animation layers playing on the character: the animation system's, or those a replica's shadow of it was given.
+    /// </summary>
+    IReadOnlyList<AnimationLayer> LayersOf(CharacterCold cold)
+    {
+        if (cold.Remote is { } remote) return remote.Layers;
+
+        return cold.Animation is { } animation && _animations is not null ? _animations.Publish(animation, []) : [];
+    }
 
     /// <summary>
     /// Poses <paramref name="scratch"/> as the character's animation and its fixed posture layers do now (model space).
@@ -1191,13 +1274,10 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     void PoseDerived(PoseScratch scratch, CharacterPoseSetup setup, CharacterCold cold)
     {
         var layers = new List<ActiveLayer>();
-        if (cold.Animation is { } animation && _animations is not null)
+        foreach (var layer in LayersOf(cold))
         {
-            foreach (var layer in _animations.Publish(animation, []))
-            {
-                if (setup.Rig.Layer(_rigs.Database, layer.Name, setup.Animal) is { } def)
-                    layers.Add(new ActiveLayer(def, MathF.Max(layer.Time, 0), layer.Weight));
-            }
+            if (setup.Rig.Layer(_rigs.Database, layer.Name, setup.Animal) is { } def)
+                layers.Add(new ActiveLayer(def, MathF.Max(layer.Time, 0), layer.Weight));
         }
 
         foreach (var (def, time) in setup.Fixed) layers.Add(new ActiveLayer(def, time, 1));
@@ -1208,10 +1288,10 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// Whether a saved ragdoll belongs to this one: a pose for each body, its root where the character stands (a platoon that travelled since moves
     /// its characters). Saves made before the root followed the actor's origin hold the root shape's centre as the character's place; either fits.
     /// </summary>
-    static bool Fits(Ragdoll r, SavedRagdoll saved, Vector3 at)
+    internal static bool Fits(RagdollDefinition definition, SavedRagdoll saved, Vector3 at)
     {
-        if (saved.Pose.Length != r.Definition.Bodies.Length) return false;
-        return Near(r.Definition.RootAt(saved.Pose), at) || Near(saved.Pose[r.Definition.Root].Position, at);
+        if (saved.Pose.Length != definition.Bodies.Length) return false;
+        return Near(definition.RootAt(saved.Pose), at) || Near(saved.Pose[definition.Root].Position, at);
     }
 
     /// <summary>
@@ -1608,9 +1688,13 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// The tone of a whole or carried ragdoll; none for a conscious character's collapsed limbs (a broken limb hangs loose) or without advanced
     /// ragdolls.
     /// </summary>
-    static Tone ToneOf(CharacterCold cold, RagdollPart mask, bool advanced) =>
-        !advanced || (mask & (RagdollPart.Whole | RagdollPart.CarryMode)) == 0 || cold.Medical is not { Incapacitated: true } medical ? Tone.None
-        : medical.Dead ? Tone.Dead : Tone.Unconscious;
+    static Tone ToneOf(CharacterCold cold, RagdollPart mask, bool advanced)
+    {
+        if (!advanced || (mask & (RagdollPart.Whole | RagdollPart.CarryMode)) == 0) return Tone.None;
+        if (cold.Remote is { } remote) return remote.Dead ? Tone.Dead : Tone.Unconscious;
+
+        return cold.Medical is not { Incapacitated: true } medical ? Tone.None : medical.Dead ? Tone.Dead : Tone.Unconscious;
+    }
 
     /// <summary>
     /// Sets the relaxed pull: a weak, capped servo on each joint's twist (the hinge angle) towards its relaxed angle (<see cref="RelaxedShare"/> of a
@@ -1696,7 +1780,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// <summary>
     /// Drag of a slide (per second) and the flat speed below which it stops: a 30 u/s throw goes about 10 units.
     /// </summary>
-    const float SlideDrag = 3, SlideStop = 0.5f;
+    internal const float SlideDrag = 3, SlideStop = 0.5f;
 
     /// <summary>
     /// Distance (world units) past which a carried animal's pinned body teleports instead of sweeping over the physics step.
@@ -1858,7 +1942,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     static bool Afloat(World world, Ragdoll r) =>
         r.Pose.Length > 0 && r.Definition.RootAt(r.Pose).Y <= Data.World.WorldWater.Height
-        && world.Characters.TryResolveNext(r.Id, out int slot) && world.Characters.Cold(slot)?.Race is { Swims: true };
+        && world.Characters.TryResolveNext(r.Id, out int slot) && world.Characters.Cold(slot) is { } cold && (cold.Race?.Swims == true || cold.Remote?.Swims == true);
 
     /// <summary>
     /// Buoyancy (<b>Observed</b>, the ragdoll update): while <see cref="Afloat"/>, each simulated body under the water level gets an upward
@@ -2029,14 +2113,18 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     #region Bodies on moving obstacles
 
     /// <summary>
-    /// The jolt (g) and the tilt (degrees) under which a moving obstacle is calm for the bodies on it, and the seconds it must stay calm before one
-    /// freezes onto it (Meitou, docs/modding.md "Carriers").
+    /// The jolt (g) under which a moving obstacle is calm for the bodies on it (with a tilt under <see cref="SlideDegrees"/>), and below the seconds it
+    /// must stay calm before one freezes onto it (Meitou, docs/modding.md "Carriers").
     /// </summary>
-    const float CalmJolt = 1, CalmSeconds = 1.5f;
+    const float CalmJolt = 1;
+    /// <summary>
+    /// The seconds an obstacle must stay calm before a body freezes onto it.
+    /// </summary>
+    internal const float CalmSeconds = 1.5f;
     /// <summary>
     /// The jolt (g) and the tilt (degrees) past which a body frozen onto an obstacle wakes: a bump, a crash, a slope it would slide down.
     /// </summary>
-    const float WakeJolt = 1.5f, SlideDegrees = 20;
+    internal const float WakeJolt = 1.5f, SlideDegrees = 20;
     /// <summary>
     /// The ticks a ragdoll passes through the obstacle that struck its character (0.4 s; engine choice): the thrown body clears it.
     /// </summary>
@@ -2099,7 +2187,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// Whether a moving obstacle is calm for those lying on it: under <see cref="CalmJolt"/>, tilted under <see cref="SlideDegrees"/>, no part
     /// of it shifting.
     /// </summary>
-    static bool Calm(MovingObstacles.Unrest unrest) =>
+    internal static bool Calm(MovingObstacles.Unrest unrest) =>
         unrest.Jolt < CalmJolt && unrest.UpY >= StrictMathF.Cos(SlideDegrees * MathF.PI / 180) && !unrest.Shifting;
 
     /// <summary>
@@ -2224,12 +2312,20 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
             if (toward.X * toward.X + toward.Z * toward.Z > 1e-4f) hot.Yaw = StrictMathF.Atan2(toward.X, toward.Z);
         }
 
-        // Meitou: also a root still in the air (a stun knock-out worn off within ticks, the body still falling, #2118) or against a moving
-        // obstacle stands on the ground under it, not where the root hangs; only over a carrier's floor (which takes it aboard) it stays.
+        StandUp(world, root, ref hot);
+        r.BlendLeft = GetUpBlend;
+    }
+
+    /// <summary>
+    /// Puts a character getting up on the ground under its ragdoll's <paramref name="root"/>. Meitou: also a root still in the air (a stun knock-out
+    /// worn off within ticks, the body still falling, #2118) or against a moving obstacle stands on the ground under it, not where the root hangs;
+    /// only over a carrier's floor (which takes it aboard) it stays.
+    /// </summary>
+    internal static void StandUp(World world, Vector3 root, ref CharacterHot hot)
+    {
         var walk = world.Walkability;
         if (walk.IsWalkable(root.X, root.Z, root.Y) || !world.CarrierSpaces.Over(root))
             hot.Position = new Vector3(root.X, walk.GroundHeight(root.X, root.Z, root.Y), root.Z);
-        r.BlendLeft = GetUpBlend;
     }
 
     /// <summary>
@@ -2326,6 +2422,60 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
 
     #endregion
 
+    #region A replica's shadow of a character
+
+    /// <summary>
+    /// How far (units, 1 m) a whole body's root may be from the server's position before it is pulled back (docs/replication.md "Ragdolls on a
+    /// replica"; engine choice).
+    /// </summary>
+    public const float TetherSlack = 10;
+    /// <summary>
+    /// The share of what the root is past the slack that a tick pulls it back by, and the most it moves in one tick (units).
+    /// </summary>
+    const float TetherPull = 0.25f, TetherMaxStep = 8;
+
+    /// <summary>
+    /// The placement a shadow's bones are published in: where the replica draws the model (<see cref="RagdollRemote.Position"/>), not where the
+    /// local ragdoll's root lies, so the offset of a body from the server's place shows in the pose.
+    /// </summary>
+    static Matrix4x4 RemotePlacement(Ragdoll r, CharacterCold cold, RagdollRemote remote) =>
+        Placement(r, cold.CarriedBy.IsNone, cold.CarryAttach, new CharacterHot { Position = remote.Position, Yaw = remote.Yaw });
+
+    /// <summary>
+    /// The animated pose moved so that its root body is at <paramref name="root"/>.
+    /// </summary>
+    static RigidTransform[] AtRoot(Ragdoll r, RigidTransform[] animated, Vector3 root)
+    {
+        var by = root - r.Definition.RootAt(animated);
+        return [.. animated.Select(p => p with { Position = p.Position + by })];
+    }
+
+    /// <summary>
+    /// Pulls a whole body's root towards the server's position (<see cref="RagdollRemote.Position"/>) once it is more than <see cref="TetherSlack"/>
+    /// from it: every body moves by <see cref="TetherPull"/> of the excess a tick, speeds kept, so the body slides to it while it falls or lies. A
+    /// carried body or limbs are the carrier's and the animation's, and never tethered.
+    /// </summary>
+    void Tether(Ragdoll r, RagdollRemote remote, CharacterCold cold)
+    {
+        if ((r.Mask & RagdollPart.Whole) == 0 || (r.Mask & RagdollPart.CarryMode) != 0 || !cold.CarriedBy.IsNone || r.Bodies.Length == 0) return;
+
+        var error = remote.Position - r.Definition.RootAt(r.Pose);
+        float distance = error.Length();
+        if (distance <= TetherSlack || !float.IsFinite(distance)) return;
+
+        var by = error / distance * MathF.Min((distance - TetherSlack) * TetherPull, TetherMaxStep);
+        foreach (var handle in r.Bodies)
+        {
+            if (handle is { } body) _physics.Simulation.Bodies.GetBodyReference(body).Pose.Position += by;
+        }
+
+        if (r.Anchor is { } anchor) _physics.Simulation.Bodies.GetBodyReference(anchor).Pose.Position += by;
+        r.Insert = r.Insert with { Position = r.Insert.Position + by };
+        ReadBack(r);
+    }
+
+    #endregion
+
     #region Removal and the hash
 
     /// <summary>
@@ -2359,6 +2509,7 @@ public sealed class RagdollSystem : ITickSystem, IStateHashed, IRagdollState, IR
     /// </summary>
     public void Hash(ref StateHasher hasher)
     {
+        _proxies?.Hash(ref hasher);
         if (_ragdolls.Count == 0) return;
         hasher.Add(0x52616764);
         foreach (var id in _order)

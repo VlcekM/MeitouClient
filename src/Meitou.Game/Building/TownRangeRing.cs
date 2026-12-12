@@ -69,7 +69,7 @@ sealed class TownRangeRing(GameHost host)
     /// </summary>
     (int, Vector3, float)[] PlayerTowns()
     {
-        int player = host.Session.World.Player.Faction;
+        int player = host.Session.CurrentSnapshot.Viewer.Faction;
         return
         [
             .. host.Session.CurrentSnapshot.Outposts

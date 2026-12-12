@@ -443,14 +443,20 @@ public sealed class KenshiLuaHost : IDisposable
     sealed record FrameInput(double Dt, LuaWorldSnapshot Snap, string? SelectedName, IReadOnlyList<LuaGameEvent>? Events);
 
     /// <summary>
-    /// Advances all running Lua mods by one UI frame and dispatches any narrow game events.
+    /// Advances all running Lua mods by one frame, its length read from the wall clock, and dispatches any narrow game events.
     /// </summary>
-    public void Tick(IReadOnlyList<LuaGameEvent>? events = null)
+    public void Tick(IReadOnlyList<LuaGameEvent>? events = null) => Tick(events, FrameSeconds());
+
+    /// <summary>
+    /// Advances all running Lua mods by one step of <paramref name="seconds"/> (the world's tick, <see cref="LuaSimulationStep"/>) and dispatches any
+    /// narrow game events.
+    /// </summary>
+    public void Tick(IReadOnlyList<LuaGameEvent>? events, double seconds)
     {
         PollHotReload();
         if (!HasRunningMods) return;
 
-        FrameInput frame = BeginFrame(events);
+        FrameInput frame = BeginFrame(events, seconds);
         long used = 0;
         foreach (ModRuntime m in _mods.Values.OrderBy(x => x.Info.ModId, StringComparer.OrdinalIgnoreCase))
         {
@@ -497,18 +503,25 @@ public sealed class KenshiLuaHost : IDisposable
     }
 
     /// <summary>
-    /// Reads the frame time, the world scan and the selection that every mod is given this frame.
+    /// The step's length, the world scan and the selection that every mod is given this step.
     /// </summary>
-    FrameInput BeginFrame(IReadOnlyList<LuaGameEvent>? events)
+    FrameInput BeginFrame(IReadOnlyList<LuaGameEvent>? events, double seconds)
+    {
+        LuaWorldSnapshot snap = _bridge.Scan;
+        string? selName = _bridge.SelectedName;
+
+        return new FrameInput(seconds, snap, selName, events);
+    }
+
+    /// <summary>
+    /// The wall-clock seconds since the last call, clamped to 0.001..0.1; 0.016 the first time.
+    /// </summary>
+    double FrameSeconds()
     {
         double nowSec = _frameClock.Elapsed.TotalSeconds;
         double dt = _lastFrameSec > 0 ? Math.Clamp(nowSec - _lastFrameSec, 0.001, 0.1) : 0.016;
         _lastFrameSec = nowSec;
-
-        LuaWorldSnapshot snap = _bridge.Scan;
-        string? selName = _bridge.SelectedName;
-
-        return new FrameInput(dt, snap, selName, events);
+        return dt;
     }
 
     /// <summary>

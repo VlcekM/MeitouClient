@@ -5,6 +5,7 @@ using Meitou.Simulation.Ai;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -140,10 +141,6 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     /// </summary>
     public void SetRentPaid(string bed, double hours) => _paid[bed] = hours;
 
-    /// <summary>
-    /// The characters an order names, else the player's selection.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
 
     /// <summary>
     /// The bed orders: use a bed, put someone in a bed.
@@ -160,7 +157,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                     // are refused there.
                     if (world.Fixtures.Find(use.Bed) is not { Kind: FixtureKind.Bed } bed) break;
                     var point = OrderEntry.AtBuilding(world, use, bed.Position);
-                    foreach (var id in Who(world, use.Characters))
+                    foreach (var id in world.Ordered(use, use.Characters))
                     {
                         if (table.TryResolveNext(id, out int s))
                             PlayerOrders.Give(world, s, new OrderEntry(TaskType.UseBed, this) { Site = bed.Id, TaskPoint = point }, use.Queued);
@@ -171,7 +168,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                     var putPoint = put.Bed is { } named && world.Fixtures.Find(named) is { } target
                         ? OrderEntry.AtBuilding(world, put, target.Position)
                         : default;
-                    foreach (var id in Who(world, put.Carriers))
+                    foreach (var id in world.Ordered(put, put.Carriers))
                     {
                         if (table.TryResolveNext(id, out int s) && table.Cold(s) is { Carrying.IsNone: false })
                         {
@@ -434,7 +431,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
                 if (c.IsPlayer)
                 {
                     string sleeperName = world.ShownName(c, ShownPlace.Notice);
-                    world.Post(carrying ? $"{sleeperName}: no free bed nearby" : $"{sleeperName}: the bed is taken");
+                    world.PostAbout(c, carrying ? $"{sleeperName}: no free bed nearby" : $"{sleeperName}: the bed is taken");
                 }
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
@@ -465,7 +462,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
             {
                 world.Fixtures.MarkUnreachable(world, bed, c.Faction);
                 FixtureRegistry.MarkBadNode(world, bed, n.Position);
-                if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)} cannot get to the bed");
+                if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)} cannot get to the bed");
                 if (!carrying) TaskStart.Stand(table, s);
                 return false;
             }
@@ -518,7 +515,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         if (world.Machines.Find(bed.Building) is not { Data.IsConsumer: true, HasPower: false } && !Unpowered(world, bed)) return true;
 
-        if (user.IsPlayer) world.Post(Loc.Tr("This bed needs power to operate."));
+        if (user.IsPlayer) world.PostAbout(user, Loc.Tr("This bed needs power to operate."));
         return false;
     }
 
@@ -532,7 +529,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!table.TryResolveNext(body, out int b) || table.Cold(b) is not { } bc) return false;
         if (!FixtureRegistry.IsFree(table, bed))
         {
-            if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
+            if (c.IsPlayer) world.PostAbout(c, $"{world.ShownName(c, ShownPlace.Notice)}: no free bed nearby");
             return false;
         }
 
@@ -543,7 +540,9 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         if (!Pay(world, s, bed, cost)) return Refused(world, c, bed);
         Carry!.LetGo(world, s);
         if (world.Fixtures.EnterBed(world, body, bed)) world.Fixtures.NoteHeld(world, body, HeldCause.LaidIn, table.IdOf(s));
-        else if (c.IsPlayer) world.Post($"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
+        else if (c.IsPlayer)
+            world.PostAbout(c,
+                $"{world.ShownName(c, ShownPlace.Notice)} could not put {world.ShownName(bc, ShownPlace.Notice)} in the bed");
 
         return false;
     }
@@ -578,11 +577,11 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         int owner = bed.Owner;
         if (owner < 0 || owner == faction || !bed.Indoors) return 0;
-        if (owner < data.Factions.Count && data.Factions[owner].NotReal) return 0;
-        if (data.Relations.Contains(owner) && data.Relations.Contains(faction) && data.Relations.IsAlly(owner, faction))
+        if (owner < data.Factions.Count && data.FactionRecord(owner).NotReal) return 0;
+        if (data.Relations.Knows(owner) && data.Relations.Knows(faction) && data.Relations.IsAlly(owner, faction))
             return 0;
 
-        if (owner < data.Factions.Count && data.Factions[owner].FundamentalType == FundamentalType.Bandit) return 0;
+        if (owner < data.Factions.Count && data.FactionRecord(owner).FundamentalType == FundamentalType.Bandit) return 0;
         if (bed.Site >= 0 && bed.Site < data.Sites.Count && data.Sites[bed.Site].Town.Type is TownType.Nest or TownType.Ruins
                 or TownType.PointOfInterest)
             return 0;
@@ -625,17 +624,17 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     {
         int owner = bed.Owner;
         if (faction < 0) return true;
-        if (data.Relations.Contains(owner) && data.Relations.Contains(faction) && data.Relations.IsHostile(faction, owner))
+        if (data.Relations.Knows(owner) && data.Relations.Knows(faction) && data.Relations.IsHostile(faction, owner))
             return false;
 
-        return world.Fixtures.PublicFlagOf(bed.Building) != false && !(faction < data.Factions.Count && data.Factions[faction].NotReal);
+        return world.Fixtures.PublicFlagOf(bed.Building) != false && !(faction < data.Factions.Count && data.FactionRecord(faction).NotReal);
     }
 
     /// <summary>
     /// The panel data of a town bed: its name, town, cost and healing bonus; null for none or a player-built bed (a machine site keeps the
-    /// machine's panel).
+    /// machine's panel). <paramref name="viewerFaction"/> is the faction whose panel it is (its ownership and rent).
     /// </summary>
-    internal BuildingDetail? DetailOf(World world, string? instance)
+    internal BuildingDetail? DetailOf(World world, string? instance, int viewerFaction)
     {
         // Town beds only: a bed the player built is a machine site (Site -1) and keeps the machine's panel.
         if (instance is null || world.Fixtures.Find(instance) is not { Kind: FixtureKind.Bed, Site: >= 0 } bed
@@ -644,22 +643,22 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
 
         string? town = bed.Site >= 0 && bed.Site < data.Sites.Count ? data.Sites[bed.Site].Town.ShownName() : null;
         float healing = Data.Gameplay.Construction.MachineData.From(data.Db, record)?.OutputValue ?? 1;
-        return new BuildingDetail(instance, [], bed.Owner == world.Player.Faction)
+        return new BuildingDetail(instance, [], bed.Owner == viewerFaction)
         {
-            Bed = new(record.ShownName(), town, Cost(world, bed, world.Player.Faction), healing),
+            Bed = new(record.ShownName(), town, Cost(world, bed, viewerFaction), healing),
         };
     }
 
     /// <summary>
     /// The rent paid by the character in <paramref name="slot"/> (the original's <c>FUN_1403576c0</c>, <b>Observed</b>); only the player's characters
-    /// pay. -1: "This isn't mine", refused. Above 0: free when the player's faction paid for this bed less than <see cref="BedSettings.RentHours"/>
-    /// ago; else "Can't afford c.{1} for bed rental." and refused, or the money is paid with "Paid c.{1} for bed rental.". True when the bed may be
-    /// used.
+    /// pay, from their faction's money. -1: "This isn't mine", refused. Above 0: free when the player's faction paid for this bed less than
+    /// <see cref="BedSettings.RentHours"/> ago; else "Can't afford c.{1} for bed rental." and refused, or the money is paid with "Paid c.{1} for bed
+    /// rental.". True when the bed may be used.
     /// </summary>
     public bool Pay(World world, int slot, Fixture bed, int cost)
     {
         var table = world.Characters;
-        if (table.Cold(slot) is not { IsPlayer: true } || cost == 0) return true;
+        if (table.Cold(slot) is not { IsPlayer: true } payer || cost == 0) return true;
         if (cost < 0)
         {
             world.Bark(table.IdOf(slot), Loc.Tr("This isn't mine"));
@@ -667,15 +666,16 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
         }
 
         if (_paid.TryGetValue(bed.Id, out double when) && world.GameHours - when < Settings.RentHours) return true;
-        if (world.Player.Money < cost)
+        var purse = world.Players.OfCharacter(payer)!;
+        if (purse.Money < cost)
         {
-            world.Post(Loc.Tr("Can't afford c.{1} for bed rental.", cost));
+            world.Post(purse, Loc.Tr("Can't afford c.{1} for bed rental.", cost));
             return false;
         }
 
-        world.Player.Money -= cost;
+        purse.Money -= cost;
         _paid[bed.Id] = world.GameHours;
-        world.Post(Loc.Tr("Paid c.{1} for bed rental.", cost));
+        world.Post(purse, Loc.Tr("Paid c.{1} for bed rental.", cost));
         return true;
     }
 
@@ -794,7 +794,7 @@ public sealed class BedSystem(PopulationData data, BedSettings? settings = null)
     bool PutsIn(World world, int slot, CharacterCold c, int b)
     {
         if (world.Characters.Cold(b) is not { } bc || bc.Fighter is { IsAnimal: true }) return false;
-        if (data.Relations.Contains(bc.Faction) && data.Relations.Contains(c.Faction) && data.Relations.IsHostile(bc.Faction, c.Faction))
+        if (data.Relations.Knows(bc.Faction) && data.Relations.Knows(c.Faction) && data.Relations.IsHostile(bc.Faction, c.Faction))
             return false;
 
         return WantsToPutIn(world, slot, c, b, bc);

@@ -1,4 +1,5 @@
 using Meitou.Data.Gameplay;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Factions;
@@ -17,7 +18,7 @@ public static class PlayerRelations
     public static void Event(World world, FactionRelations relations, int faction, RelationEventKind kind, float x = 1)
     {
         int player = relations.PlayerFaction;
-        if (player < 0 || faction == player || !relations.Contains(faction)) return;
+        if (player < 0 || faction == player || !relations.Knows(faction)) return;
         Event(world, relations, faction, player, kind, x, CharacterId.None, CharacterId.None);
     }
 
@@ -65,7 +66,11 @@ public static class PlayerRelations
     {
         var (before, after, started) = relations.DeclareWar(a, b);
         if (started)
-            world.Post(Loc.Tr("War breaks out between {1} and {2}", World.ShownName(relations.Factions[a]), World.ShownName(relations.Factions[b])));
+        {
+            world.PostAll(Loc.Tr("War breaks out between {1} and {2}", World.ShownName(relations.FactionOf(a)!),
+                World.ShownName(relations.FactionOf(b)!)));
+        }
+
         if (before != after) Posted(world, relations, a, b, before, after);
         if (started || before != after) Observed(world, relations, a, b, before, after, new(RelationCauseType.WarDeclared, speaker));
         if (before != after) Logged(world, relations, a, b, before, after, "war declared (dialogue)");
@@ -92,7 +97,7 @@ public static class PlayerRelations
     {
         string crossing = Crossing(before, after);
         string text = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{relations.Factions[a].Name} towards {relations.Factions[b].Name}: {before:0.##} -> {after:0.##}{crossing}; {cause}");
+            $"{relations.FactionOf(a)!.Name} towards {relations.FactionOf(b)!.Name}: {before:0.##} -> {after:0.##}{crossing}; {cause}");
         world.Events.Line(world, "relation", text);
     }
 
@@ -126,14 +131,29 @@ public static class PlayerRelations
     }
 
     /// <summary>
-    /// Posts the threshold message of a relation change between the player's faction and another (<see cref="Notice"/>).
+    /// Posts the threshold message of a relation change between a human faction (the player's, or a clan) and another faction to that human faction
+    /// (<see cref="Notice"/>).
     /// </summary>
     static void Posted(World world, FactionRelations relations, int a, int b, float before, float after)
     {
-        // The player's row is kept in the other faction's table: either way round the other faction names the message.
-        int other = a == relations.PlayerFaction ? b : b == relations.PlayerFaction ? a : -1;
-        if (other >= 0 && Notice(World.ShownName(relations.Factions[other]), before, after) is { } text)
-            world.Post(text);
+        // The human faction's row is kept in the other faction's table: either way round the other faction names the message.
+        var (human, other) = HumanSide(world, relations, a, b);
+        if (human is not null && other >= 0 && Notice(World.ShownName(relations.FactionOf(other)!), before, after) is { } text)
+            world.Post(human, text);
+    }
+
+    /// <summary>
+    /// The human faction among <paramref name="a"/> and <paramref name="b"/> and the other faction: the player's faction first (as the relation
+    /// table has it), else a clan against a faction no human plays; none for any other pair.
+    /// </summary>
+    static (PlayerFaction? Human, int Other) HumanSide(World world, FactionRelations relations, int a, int b)
+    {
+        if (a == relations.PlayerFaction) return (world.Players.Factions[0], b);
+        if (b == relations.PlayerFaction) return (world.Players.Factions[0], a);
+        if (relations.IsClan(a) && !relations.IsHuman(b)) return (world.Players.Of(a), b);
+        if (relations.IsClan(b) && !relations.IsHuman(a)) return (world.Players.Of(b), a);
+
+        return (null, -1);
     }
 
     /// <summary>
@@ -141,7 +161,7 @@ public static class PlayerRelations
     /// </summary>
     static void Observed(World world, FactionRelations relations, int a, int b, float before, float after, RelationCause cause)
     {
-        if (a == relations.PlayerFaction && a >= 0) (a, b) = (b, a);
+        if (a >= 0 && (a == relations.PlayerFaction || relations.IsHuman(a) && !relations.IsHuman(b))) (a, b) = (b, a);
         world.RelationObservers.Observe(world, new RelationChange(world.Tick, a, b, before, after, cause));
     }
 
@@ -185,8 +205,8 @@ public sealed class FactionDeeds(FactionRelations relations, PopulationData? dat
         if (data is not null && data.TownAt(world.Characters.Next[victim].Position) is >= 0 and var town)
         {
             if (v.SquadId >= 0 && world.Squads.Find(v.SquadId) is { Town: var home } && home == town) w = 1;
-            else if (town < data.SiteFactions.Count && data.SiteFactions[town] is >= 0 and var owner && Relations.Contains(owner)
-                && Relations.Contains(v.Faction)
+            else if (town < data.SiteFactions.Count && data.SiteFactions[town] is >= 0 and var owner && Relations.Knows(owner)
+                && Relations.Knows(v.Faction)
                 && Relations.IsAlly(owner, v.Faction)) w = 0.6f;
         }
         return w * v.FactionImportance;

@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Aggro;
 using Meitou.Simulation.Ai;
+using Meitou.Simulation.Factions;
 using Meitou.Simulation.Locks;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
@@ -140,14 +141,14 @@ public sealed partial class CaptiveSystem
     /// 0.3 for one of the player's squads over age 0.4; 0 for the player's adults (over 0.95). Any desire above 0 plays (it beats IDLE's 0.1).
     /// </summary>
     internal static float PlayDesire(World world, CharacterCold c) =>
-        c.Mouth is null || world.Player.Includes(c) && c.Age > 0.95f ? 0 : world.Player.Includes(c) && c.Age > 0.4f ? 0.3f : 1.1f;
+        c.Mouth is null || world.Players.Includes(c) && c.Age > 0.95f ? 0 : world.Players.Includes(c) && c.Age > 0.4f ? 0.3f : 1.1f;
 
     /// <summary>
     /// 279's desire (<c>AI::scoreDogPlayingChase</c>): 1.2 for an NPC animal; of the player's squads 0 for an adult (over 0.95), 0.3 over 0.2, 0.6
     /// younger.
     /// </summary>
     internal static float ChaseDesire(World world, CharacterCold c) =>
-        !world.Player.Includes(c) ? 1.2f
+        !world.Players.Includes(c) ? 1.2f
         : c.Age > 0.95f ? 0
         : c.Age > 0.2f ? 0.3f
         : 0.6f;

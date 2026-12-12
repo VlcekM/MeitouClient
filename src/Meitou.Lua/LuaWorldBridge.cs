@@ -211,7 +211,7 @@ public interface ILuaWorldBridge
 
 /// <summary>
 /// Direct <see cref="World"/> + <see cref="GameDatabase"/> + <see cref="FactionRelations"/> bridge
-/// for built-in <c>Meitou.Lua</c>. Captures snapshots and applies queued actions deterministically on the simulation tick.
+/// for built-in <c>Meitou.Lua</c>. Captures snapshots and turns queued actions into commands in the world's tick (<see cref="LuaSimulationStep"/>).
 /// </summary>
 public sealed class SimulationLuaBridge : ILuaWorldBridge
 {
@@ -292,7 +292,7 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     {
         _database = database;
         _relations = relations;
-        _scanner = new LuaWorldScanner(relations);
+        _scanner = new LuaWorldScanner(relations, database);
     }
 
     /// <inheritdoc />
@@ -367,39 +367,43 @@ public sealed class SimulationLuaBridge : ILuaWorldBridge
     }
 
     /// <summary>
-    /// Runs on the simulation tick: applies queued Lua actions through <see cref="World.Commands"/>
-    /// and publishes a fresh immutable snapshot for UI-thread Lua scripts.
+    /// Reads what the scripts see of <paramref name="world"/>: the hours, the player's cats, a fresh immutable scan and the camera. A serial phase of
+    /// the tick (<see cref="LuaSimulationStep"/>) or between ticks.
     /// </summary>
-    public void StepWorld(World world)
+    public void Observe(World world)
     {
         _world = world;
         _hours = world.GameHours;
         _cats = world.Player.Exists ? world.Player.Money : null;
 
-        ApplyQueuedActions(world);
         _scan = _scanner.CaptureScan(world);
         if (LuaWorldScanner.CaptureCamera(world) is { } camera) _camera = camera;
     }
 
     /// <summary>
-    /// The first FCS record whose name or string id equals <paramref name="name"/> (ignoring case); null when there is none.
+    /// The first FCS record whose string id or untranslated name (<see cref="GameRecord.BaseName"/>) equals <paramref name="name"/> (ignoring
+    /// case), so a script finds the same record in every language; failing that, the first whose shown name does.
     /// </summary>
     static LuaGameDataRecord? FindRecord(GameDatabase database, string name)
     {
+        GameRecord? shown = null;
         foreach (GameRecord rec in database.Records.Values)
         {
-            bool named = string.Equals(rec.Name, name, StringComparison.OrdinalIgnoreCase)
+            bool named = string.Equals(rec.BaseName, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rec.StringId, name, StringComparison.OrdinalIgnoreCase);
             if (named) return new LuaGameDataRecord(rec.StringId, rec.Name, (int)rec.Type);
+
+            if (shown is null && string.Equals(rec.Name, name, StringComparison.OrdinalIgnoreCase)) shown = rec;
         }
 
-        return null;
+        return shown is null ? null : new LuaGameDataRecord(shown.StringId, shown.Name, (int)shown.Type);
     }
 
     /// <summary>
-    /// Applies up to <see cref="MaxQueuedActions"/> queued actions; a failing action never faults the tick.
+    /// Turns up to <see cref="MaxQueuedActions"/> queued actions into <paramref name="world"/>'s commands (<see cref="LuaActionApplier"/>); a
+    /// failing action never faults the tick. After each run of the scripts, in the same serial phase.
     /// </summary>
-    void ApplyQueuedActions(World world)
+    public void ApplyQueuedActions(World world)
     {
         int processed = 0;
         long tick = world.Tick;

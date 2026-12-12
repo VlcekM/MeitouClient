@@ -1,0 +1,264 @@
+using System.Runtime.CompilerServices;
+using Meitou.Data.Characters;
+
+namespace Meitou.Simulation.Replication;
+
+/// <summary>
+/// The units of a character's public members (<see cref="SnapshotBucket.Public"/>) and the two non-public values a character has for every viewer
+/// that does not single it out: an NPC's <see cref="CharacterSnapshot.IsTrader"/> and a human character's <see cref="CharacterSnapshot.Activity"/>
+/// (<see cref="CharacterSnapshot.CloneNeutral"/>). The hot ones are written by hand: position, yaw, animations, the flags as bits and the record id by
+/// the string table; the others go through the generic codec of their type.
+/// </summary>
+internal static class PublicUnits
+{
+    #region Table
+
+    /// <summary>
+    /// The units, in wire order.
+    /// </summary>
+    public static readonly UnitTable Table = new(Build());
+
+    /// <summary>
+    /// The range animation times are quantised over (seconds) and its bits: a step of 4 ms.
+    /// </summary>
+    const float AnimationTimeMax = 256f;
+
+    /// <summary>
+    /// The bits of an animation time.
+    /// </summary>
+    const int AnimationTimeBits = 16;
+
+    /// <summary>
+    /// The range animation weights are quantised over, and its bits: a step of 2 ms.
+    /// </summary>
+    const float AnimationWeightMax = 2f;
+
+    /// <summary>
+    /// The bits of an animation weight.
+    /// </summary>
+    const int AnimationWeightBits = 10;
+
+    /// <summary>
+    /// The units of the public members.
+    /// </summary>
+    static CharacterUnit[] Build() =>
+    [
+        Hot("Position", static (w, c, _) => w.WritePosition(c.Position), static (r, c, _) => c.Position = r.ReadPosition(),
+            static (from, to) => to.Position = from.Position),
+        Hot("Yaw", static (w, c, _) => w.WriteYaw(c.Yaw), static (r, c, _) => c.Yaw = r.ReadYaw(), static (from, to) => to.Yaw = from.Yaw),
+        Hot("DrawYaw", WriteDrawYaw, ReadDrawYaw, static (from, to) => to.DrawYaw = from.DrawYaw),
+        Hot("Animations", WriteAnimations, ReadAnimations, static (from, to) => to.Animations = from.Animations),
+        CharacterUnit.Flags("Flags", Flags()),
+        Hot("Name", static (w, c, _) => w.WriteString(c.Name), static (r, c, _) => c.Name = r.ReadString() ?? "",
+            static (from, to) => to.Name = from.Name),
+        Hot("RecordId", static (w, c, t) => w.WriteVarUInt((ulong)t.StringId(c.RecordId)),
+            static (r, c, t) => c.RecordId = t.StringAt((int)r.ReadVarUInt()) ?? "",
+            static (from, to) => to.RecordId = from.RecordId),
+        AppearanceUnit(),
+        ..Generic(),
+    ];
+
+    /// <summary>
+    /// A hand-written unit of one member.
+    /// </summary>
+    static CharacterUnit Hot(string name, Action<WireWriter, CharacterSnapshot, WireTables> write, Action<WireReader, CharacterSnapshot, WireTables> read,
+        Action<CharacterSnapshot, CharacterSnapshot> copy) =>
+        new() { Name = name, Members = [name], Write = write, Read = read, Copy = copy };
+
+    #endregion
+
+    #region Hand-written units
+
+    /// <summary>
+    /// The facing the body is drawn at: a presence bit (NaN: none yet) and a yaw.
+    /// </summary>
+    static void WriteDrawYaw(WireWriter w, CharacterSnapshot c, WireTables tables)
+    {
+        w.WriteBit(!float.IsNaN(c.DrawYaw));
+        if (!float.IsNaN(c.DrawYaw)) w.WriteYaw(c.DrawYaw);
+    }
+
+    /// <summary>
+    /// Reads <see cref="WriteDrawYaw"/>.
+    /// </summary>
+    static void ReadDrawYaw(WireReader r, CharacterSnapshot c, WireTables tables) => c.DrawYaw = r.ReadBit() ? r.ReadYaw() : float.NaN;
+
+    /// <summary>
+    /// The animation layers: a count, then each layer's clip (a table id), its time and its weight, quantised.
+    /// </summary>
+    static void WriteAnimations(WireWriter w, CharacterSnapshot c, WireTables tables)
+    {
+        var layers = c.Animations;
+        w.WriteVarUInt((ulong)layers.Count);
+
+        for (int i = 0; i < layers.Count; i++)
+        {
+            var layer = layers[i];
+            w.WriteVarUInt((ulong)tables.ClipId(layer));
+            w.WriteQuantised(layer.Time, 0, AnimationTimeMax, AnimationTimeBits);
+            w.WriteQuantised(layer.Weight, 0, AnimationWeightMax, AnimationWeightBits);
+        }
+    }
+
+    /// <summary>
+    /// Reads <see cref="WriteAnimations"/>.
+    /// </summary>
+    static void ReadAnimations(WireReader r, CharacterSnapshot c, WireTables tables)
+    {
+        int count = r.ReadCount(1 + AnimationTimeBits + AnimationWeightBits);
+        var layers = new AnimationLayer[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            var clip = tables.ClipAt((int)r.ReadVarUInt());
+            float time = r.ReadQuantised(0, AnimationTimeMax, AnimationTimeBits);
+            float weight = r.ReadQuantised(0, AnimationWeightMax, AnimationWeightBits);
+            layers[i] = clip with { Time = time, Weight = weight };
+        }
+
+        c.Animations = layers;
+    }
+
+    /// <summary>
+    /// The boolean members as bits. A faction shop's trader flag is the faction's, so only an NPC's is public
+    /// (<see cref="CharacterSnapshot.CloneNeutral"/>).
+    /// </summary>
+    static FlagBit[] Flags() =>
+    [
+        new("WeaponDrawn", static c => c.WeaponDrawn, static (c, v) => c.WeaponDrawn = v),
+        new("RangedDrawn", static c => c.RangedDrawn, static (c, v) => c.RangedDrawn = v),
+        new("BackDrawn", static c => c.BackDrawn, static (c, v) => c.BackDrawn = v),
+        new("HasFlies", static c => c.HasFlies, static (c, v) => c.HasFlies = v),
+        new("IsPlayer", static c => c.IsPlayer, static (c, v) => c.IsPlayer = v),
+        new("IsTrader", static c => c.IsTrader && !c.IsPlayer, static (c, v) => c.IsTrader = v),
+        new("IsDiplomat", static c => c.IsDiplomat, static (c, v) => c.IsDiplomat = v),
+        new("PickingLock", static c => c.PickingLock, static (c, v) => c.PickingLock = v),
+        new("WorkingShackles", static c => c.WorkingShackles, static (c, v) => c.WorkingShackles = v),
+        new("Engineering", static c => c.Engineering, static (c, v) => c.Engineering = v),
+        new("InBed", static c => c.InBed, static (c, v) => c.InBed = v),
+        new("Imprisoned", static c => c.Imprisoned, static (c, v) => c.Imprisoned = v),
+        new("CageOpen", static c => c.CageOpen, static (c, v) => c.CageOpen = v),
+        new("StayingLow", static c => c.StayingLow, static (c, v) => c.StayingLow = v),
+        new("InCombat", static c => c.InCombat, static (c, v) => c.InCombat = v),
+        new("Threatened", static c => c.Threatened, static (c, v) => c.Threatened = v),
+        new("Attacking", static c => c.Attacking, static (c, v) => c.Attacking = v),
+        new("CombatMode", static c => c.CombatMode, static (c, v) => c.CombatMode = v),
+        new("FightsPlayer", static c => c.FightsPlayer, static (c, v) => c.FightsPlayer = v),
+        new("NoLootGuilt", static c => c.NoLootGuilt, static (c, v) => c.NoLootGuilt = v),
+        new("Shackled", static c => c.Shackled, static (c, v) => c.Shackled = v),
+        new("Asleep", static c => c.Asleep, static (c, v) => c.Asleep = v),
+        new("Down", static c => c.Down, static (c, v) => c.Down = v),
+        new("Conscious", static c => c.Conscious, static (c, v) => c.Conscious = v),
+        new("Standing", static c => c.Standing, static (c, v) => c.Standing = v),
+        new("Animal", static c => c.Animal, static (c, v) => c.Animal = v),
+        new("WantsToTalk", static c => c.WantsToTalk, static (c, v) => c.WantsToTalk = v),
+        new("CanOpenInventory", static c => c.CanOpenInventory, static (c, v) => c.CanOpenInventory = v),
+        new("ModOpensInventory", static c => c.ModOpensInventory, static (c, v) => c.ModOpensInventory = v),
+    ];
+
+    #endregion
+
+    #region Appearance
+
+    /// <summary>
+    /// The encoded appearances, by the object (<see cref="CharacterAppearance"/> is built once for a look and never changed: a character gets a new
+    /// one when its looks change), so the 3 KB an appearance takes are written once however many sends hold it.
+    /// </summary>
+    static readonly ConditionalWeakTable<CharacterAppearance, byte[]> Appearances = [];
+
+    /// <summary>
+    /// What no appearance is: a presence bit of 0.
+    /// </summary>
+    static readonly byte[] NoAppearance = [0];
+
+    /// <summary>
+    /// The unit of the look: a presence bit and the appearance, shared between the sends that hold it.
+    /// </summary>
+    static CharacterUnit AppearanceUnit()
+    {
+        var codec = WireCodecs.For<CharacterAppearance>();
+
+        return new CharacterUnit
+        {
+            Name = "Appearance",
+            Members = ["Appearance"],
+            Write = (_, _, _) => throw new InvalidOperationException("The appearance's bytes are shared, not written."),
+            Read = (r, c, _) => c.Appearance = r.ReadBit() ? codec.Read(r) : null,
+            Copy = static (from, to) => to.Appearance = from.Appearance,
+            Shared = static c => c.Appearance is { } look ? Appearances.GetValue(look, EncodeAppearance) : NoAppearance,
+        };
+    }
+
+    /// <summary>
+    /// The bytes of an appearance: a presence bit and the generic codec's record.
+    /// </summary>
+    static byte[] EncodeAppearance(CharacterAppearance look)
+    {
+        using var w = new WireWriter(4096);
+        w.WriteBit(true);
+        WireCodecs.For<CharacterAppearance>().Write(w, look);
+        return w.ToArray();
+    }
+
+    /// <summary>
+    /// Whether two looks cross the wire as the same bytes (a replica's two decodes of one look; each one's bytes are kept with it).
+    /// </summary>
+    internal static bool SameLook(CharacterAppearance a, CharacterAppearance b) =>
+        Appearances.GetValue(a, EncodeAppearance).AsSpan().SequenceEqual(Appearances.GetValue(b, EncodeAppearance));
+
+    #endregion
+
+    #region Generic units
+
+    /// <summary>
+    /// The units of the other public members, each through the generic codec of its type.
+    /// </summary>
+    static CharacterUnit[] Generic() =>
+    [
+        CharacterUnit.Value("Faction", static c => c.Faction, static (c, v) => c.Faction = v),
+        CharacterUnit.Value("SquadId", static c => c.SquadId, static (c, v) => c.SquadId = v),
+        CharacterUnit.Value("Orders", static c => c.Orders, static (c, v) => c.Orders = v),
+        CharacterUnit.Value("RunSpeed", static c => c.RunSpeed, static (c, v) => c.RunSpeed = v),
+        CharacterUnit.Value("CrossbowShots", static c => c.CrossbowShots, static (c, v) => c.CrossbowShots = v),
+        CharacterUnit.Value("StuckBolts", static c => c.StuckBolts, static (c, v) => c.StuckBolts = v),
+        CharacterUnit.Value("Jobs", static c => c.Jobs, static (c, v) => c.Jobs = v),
+        CharacterUnit.Value("Body", static c => c.Body, static (c, v) => c.Body = v),
+        CharacterUnit.Value("Build", static c => c.Build, static (c, v) => c.Build = v),
+        CharacterUnit.Value("Slave", static c => c.Slave, static (c, v) => c.Slave = v),
+        CharacterUnit.Value("LimbBits", static c => c.LimbBits, static (c, v) => c.LimbBits = v),
+        CharacterUnit.Value("BloodAmounts", static c => c.BloodAmounts, static (c, v) => c.BloodAmounts = v),
+        CharacterUnit.Value("Knockdown", static c => c.Knockdown, static (c, v) => c.Knockdown = v),
+        CharacterUnit.Value("CarriedBy", static c => c.CarriedBy, static (c, v) => c.CarriedBy = v),
+        CharacterUnit.Value("HeldBy", static c => c.HeldBy, static (c, v) => c.HeldBy = v),
+        CharacterUnit.Value("Carry", static c => c.Carry, static (c, v) => c.Carry = v),
+        CharacterUnit.Value("Lean", static c => c.Lean, static (c, v) => c.Lean = v),
+        CharacterUnit.Value("Anchor", static c => c.Anchor, static (c, v) => c.Anchor = v),
+        CharacterUnit.Value("BoneMeshes", static c => c.BoneMeshes, static (c, v) => c.BoneMeshes = v),
+        CharacterUnit.Value("HeldTool", static c => c.HeldTool, static (c, v) => c.HeldTool = v),
+        CharacterUnit.Value("Mouth", static c => c.Mouth, static (c, v) => c.Mouth = v),
+        CharacterUnit.Value("MouthTone", static c => c.MouthTone, static (c, v) => c.MouthTone = v),
+        CharacterUnit.Value("WorkEvents", static c => c.WorkEvents, static (c, v) => c.WorkEvents = v),
+        CharacterUnit.Value("Scale", static c => c.Scale, static (c, v) => c.Scale = v),
+        CharacterUnit.Value("TagHeight", static c => c.TagHeight, static (c, v) => c.TagHeight = v),
+        CharacterUnit.Value("DrawDistanceScale", static c => c.DrawDistanceScale, static (c, v) => c.DrawDistanceScale = v),
+        CharacterUnit.Value("Task", static c => c.Task, static (c, v) => c.Task = v),
+        CharacterUnit.Value("LookAt", static c => c.LookAt, static (c, v) => c.LookAt = v),
+        CharacterUnit.Value("PortraitSerial", static c => c.PortraitSerial, static (c, v) => c.PortraitSerial = v),
+        CharacterUnit.Value("LastingId", static c => c.LastingId, static (c, v) => c.LastingId = v),
+        CharacterUnit.Value("Carrying", static c => c.Carrying, static (c, v) => c.Carrying = v),
+        CharacterUnit.Value("WeatherNotice", static c => c.WeatherNotice, static (c, v) => c.WeatherNotice = v),
+        CharacterUnit.Value("WeatherNoticeProtection", static c => c.WeatherNoticeProtection, static (c, v) => c.WeatherNoticeProtection = v),
+        CharacterUnit.Value("Stealth", static c => c.Stealth, static (c, v) => c.Stealth = v),
+        CharacterUnit.Value("Light", static c => c.Light, static (c, v) => c.Light = v),
+        CharacterUnit.Value("Bar", static c => c.Bar, static (c, v) => c.Bar = v),
+        CharacterUnit.Value("LockpickSkill", static c => c.LockpickSkill, static (c, v) => c.LockpickSkill = v),
+        CharacterUnit.Value("Prison", static c => c.Prison, static (c, v) => c.Prison = v),
+        CharacterUnit.Reference("Turret", static c => c.Turret, static (c, v) => c.Turret = v),
+        CharacterUnit.Value("Watchers", static c => c.Watchers, static (c, v) => c.Watchers = v),
+        CharacterUnit.Reference("Ragdoll", static c => c.Ragdoll, static (c, v) => c.Ragdoll = v),
+        CharacterUnit.Reference("RagdollInfo", static c => c.RagdollInfo, static (c, v) => c.RagdollInfo = v),
+        CharacterUnit.Value("Activity", static c => c.IsPlayer ? c.Activity : null, static (c, v) => c.Activity = v),
+    ];
+
+    #endregion
+}

@@ -53,7 +53,7 @@ public sealed partial class LockSystem
         var table = world.Characters;
         int best = -1;
         float bestDistance = float.MaxValue;
-        foreach (var id in Who(world, order.Characters))
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
                     || c.IsImprisoned && !PrisonerReaches(world, c, fixture, table.Next[s].Position) || !c.CarriedBy.IsNone
@@ -69,13 +69,13 @@ public sealed partial class LockSystem
         switch (order.Force)
         {
             case LockForce.Tools when Lockpicking.BestTool(walker) is null:
-                world.Post($"{world.ShownName(walker, ShownPlace.Notice)}: I don't have any tools");
+                world.Post(order, $"{world.ShownName(walker, ShownPlace.Notice)}: I don't have any tools");
                 return;
             case LockForce.Smash:
                 // Task_BashDoor needs a weapon (an animal's natural one counts); a door without a published spot cannot be struck.
                 if (walker.Fighter is not { } fighter || !fighter.IsAnimal && fighter.Unarmed)
                 {
-                    world.Post($"{world.ShownName(walker, ShownPlace.Notice)}: I need a weapon to smash that");
+                    world.Post(order, $"{world.ShownName(walker, ShownPlace.Notice)}: I need a weapon to smash that");
                     return;
                 }
 

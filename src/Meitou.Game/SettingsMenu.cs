@@ -2341,28 +2341,40 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     void DrawGameMenuActions(bool interactive)
     {
         const float rowH = 34, step = 38;
-        float baseY = FooterTop - step * 5 - 12;
+        bool host = Player.HostMenu.IsHost;
+        float baseY = FooterTop - step * (host ? 6 : 5) - 12;
+        float Row(int index) => baseY + step * index;
         Canvas.Rect(Canvas.R(12, baseY - 10, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.16f });
 
-        Canvas.SidebarAction("Save game", Canvas.R(10, baseY, SidebarWidth - 20, rowH), () =>
+        Canvas.SidebarAction("Save game", Canvas.R(10, Row(0), SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "SaveGameButton", "save-menu"));
         }, interactive: interactive);
-        Canvas.SidebarAction("Load game", Canvas.R(10, baseY + step, SidebarWidth - 20, rowH), () =>
+        Canvas.SidebarAction("Load game", Canvas.R(10, Row(1), SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
         }, interactive: interactive);
-        Canvas.SidebarAction("New game", Canvas.R(10, baseY + step * 2, SidebarWidth - 20, rowH), () =>
+        int next = 2;
+        if (host)
+        {
+            Canvas.SidebarAction("Host menu", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            {
+                Visible = false;
+                Player.HostMenu.Open();
+            }, interactive: interactive);
+        }
+
+        Canvas.SidebarAction("New game", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
         {
             Visible = false;
             Player.Frontend.HandleFrontendAction(new("menu", "NewGameButton", "new-game"));
         }, interactive: interactive);
-        Canvas.SidebarAction("Main menu", Canvas.R(10, baseY + step * 3, SidebarWidth - 20, rowH), () =>
+        Canvas.SidebarAction("Main menu", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Return to main menu?";
-            Confirmation = Player.Session.World.Player.Exists ? "Unsaved progress will be lost." : "";
+            Confirmation = Player.Viewer.Exists ? "Unsaved progress will be lost." : "";
             PendingAction = () =>
             {
                 Visible = false;
@@ -2372,10 +2384,10 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
             ActiveChoice = null;
             Focus = -1;
         }, interactive: interactive);
-        Canvas.SidebarAction("Exit game", Canvas.R(10, baseY + step * 4, SidebarWidth - 20, rowH), () =>
+        Canvas.SidebarAction("Exit game", Canvas.R(10, Row(next), SidebarWidth - 20, rowH), () =>
         {
             ConfirmTitle = "Exit game";
-            Confirmation = Player.Session.World.Player.Exists
+            Confirmation = Player.Viewer.Exists
                 ? "Are you sure you want to exit? Unsaved progress will be lost."
                 : "Are you sure you want to exit?";
             PendingAction = () =>

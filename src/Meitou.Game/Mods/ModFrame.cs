@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Numerics;
 using Meitou.Game.Host.Input;
 using Meitou.Simulation;
@@ -18,14 +17,6 @@ public sealed partial class ModFrame
     /// The host the reads come from.
     /// </summary>
     readonly Game.GameHost _host;
-    /// <summary>
-    /// The numbers handed to worlds (<see cref="WorldNumber"/>).
-    /// </summary>
-    static readonly ConditionalWeakTable<World, StrongBox<int>> Worlds = new();
-    /// <summary>
-    /// The last world number handed out.
-    /// </summary>
-    static int s_lastWorld;
     /// <summary>
     /// The clock of the last frame (<see cref="Seconds"/>).
     /// </summary>
@@ -65,7 +56,7 @@ public sealed partial class ModFrame
     /// <summary>
     /// The number of the world on screen: another once a save is loaded or a new game starts (a mod forgets what it drew of the old one).
     /// </summary>
-    public int WorldNumber => Worlds.GetValue(_host.Session.World, _ => new StrongBox<int>(Interlocked.Increment(ref s_lastWorld))).Value;
+    public int WorldNumber => (int)_host.Session.Epoch;
 
     /// <summary>
     /// A new frame: <see cref="Seconds"/> since the last one.
@@ -90,7 +81,7 @@ public sealed partial class ModFrame
     /// <summary>
     /// The tick the next command is due at.
     /// </summary>
-    public long Tick => _host.Session.World.Tick;
+    public long Tick => _host.Session.CommandTick;
 
     /// <summary>
     /// The selected characters, the first the lead.
@@ -105,7 +96,7 @@ public sealed partial class ModFrame
     /// <summary>
     /// The character under the pointer as the last pick found it; null for none.
     /// </summary>
-    public CharacterId? Hovered => _host.Session.World.Player.Pointed is { IsNone: false } id ? id : null;
+    public CharacterId? Hovered => _host.Session.Pointed is { IsNone: false } id ? id : null;
 
     /// <summary>
     /// The pointer in screen pixels.

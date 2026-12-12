@@ -2,6 +2,7 @@ using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Items;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Production;
 
@@ -598,7 +599,7 @@ public sealed partial class ProductionSystem
             : StoragePriority.Forbidden;
         bool Made(BuildSite s, Machine m) => !m.Data.IsStorage && Fetchable(s, m) && (OutputHolds(m, record) || BenchOffers(m, record));
 
-        return BestStore(world, from.Position, IsStore, Stored) ?? NearestSite(world, from.Position, float.MaxValue, IsMaker, Made);
+        return BestStore(world, fetcher, from.Position, IsStore, Stored) ?? NearestSite(world, fetcher, from.Position, float.MaxValue, IsMaker, Made);
     }
 
     /// <summary>
@@ -647,7 +648,8 @@ public sealed partial class ProductionSystem
     /// side (<c>FUN_140856bc0</c>: the player's faction, or a squad whose AI contract the player's faction runs), of the player's faction.
     /// </summary>
     static bool StoresFor(World world, CharacterCold by, BuildSite storage) =>
-        storage.Owner == by.Faction || storage.Owner == world.Player.Faction && world.Player.Faction >= 0 && Ai.DecisionSystem.Decides(by);
+        storage.Owner == by.Faction
+        || world.Players.IsHuman(storage.Owner) && world.Players.SideOwns(by, storage.Owner) && Ai.DecisionSystem.Decides(by);
 
     /// <summary>
     /// Whether two points are within the squared 3D distance the original's storage and fill finders take in the default ROAM_FAR range mode
@@ -668,7 +670,7 @@ public sealed partial class ProductionSystem
     {
         if (!Enum.IsDefined(set.Level) || !Enum.IsDefined(set.Use)) return;
         if (world.Machines.Find(set.Site) is not { Data.IsStorage: true, Storage: not null } storage) return;
-        if (Site(world, set.Site) is not { Complete: true } site || site.Owner != world.Player.Faction) return;
+        if (Site(world, set.Site) is not { Complete: true } site || site.Owner != world.Players.FactionIndexOf(set)) return;
 
         world.Machines.SetPriority(storage, set.Use, set.Level);
     }

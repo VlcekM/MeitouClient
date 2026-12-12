@@ -68,7 +68,7 @@ static class SquadIntact
             if (!table.TryResolveNext(m, out int s) || table.Cold(s) is not { } c) continue;
             if (c.IsImprisoned) return true;
             if (!c.CarriedBy.IsNone && table.TryResolveNext(c.CarriedBy, out int k) && table.Cold(k) is { } carrier && carrier.Faction != c.Faction
-                && !(relations.Contains(c.Faction) && relations.Contains(carrier.Faction) && relations.IsAlly(c.Faction, carrier.Faction)))
+                && !(relations.Knows(c.Faction) && relations.Knows(carrier.Faction) && relations.IsAlly(c.Faction, carrier.Faction)))
                 return true;
         }
 

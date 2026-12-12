@@ -15,29 +15,53 @@ namespace Meitou.Simulation.Player;
 internal sealed class PlayerHome
 {
     /// <summary>
-    /// The building registry's revision at the last search that found no home (-1: none yet).
+    /// What a faction's last search that found no home looked at: the building registry's revision (-1: none yet) and how many town houses the
+    /// faction owned.
     /// </summary>
-    long _searched = -1;
-    /// <summary>
-    /// How many town houses the player owned at that search.
-    /// </summary>
-    int _houses = -1;
+    sealed class Search
+    {
+        /// <summary>
+        /// The building registry's revision at the search.
+        /// </summary>
+        public long Revision = -1;
+
+        /// <summary>
+        /// How many town houses the faction owned at the search.
+        /// </summary>
+        public int Houses = -1;
+    }
 
     /// <summary>
-    /// Takes the home while the player has none: the first building of the player's faction that <see cref="Accepts"/>. Serial. The original
+    /// The last search of each human faction that has no home.
+    /// </summary>
+    readonly Dictionary<PlayerFaction, Search> _searches = [];
+
+    /// <summary>
+    /// Takes the home of each human faction that has none: the first building of the faction that <see cref="Accepts"/>. Serial. The original
     /// takes them in the order its zones make their buildings; Meitou takes the town houses first, by key, then the placed buildings in the
     /// registry's order (engine choice: a zone's level buildings come before the ones built in it).
     /// </summary>
     public void Find(World world, ConstructionSystem construction)
     {
-        var player = world.Player;
-        if (player.Home is not null || !player.Exists) return;
+        foreach (var faction in world.Players.Factions)
+        {
+            FindFor(world, construction, faction);
+        }
+    }
 
-        int houses = world.Fixtures.OwnedProperties(player.Faction).Count;
-        if (_searched == world.Buildings.Revision && _houses == houses) return;
+    /// <summary>
+    /// The home of <paramref name="faction"/> while it has none, searched again only once the buildings or its town houses changed.
+    /// </summary>
+    void FindFor(World world, ConstructionSystem construction, PlayerFaction faction)
+    {
+        if (faction.Home is not null || !faction.Exists) return;
 
-        (_searched, _houses) = (world.Buildings.Revision, houses);
-        player.Home = world.Fixtures.FirstHome(player.Faction) ?? FirstSite(world, construction, player.Faction);
+        int houses = world.Fixtures.OwnedProperties(faction.Index).Count;
+        if (!_searches.TryGetValue(faction, out var searched)) _searches[faction] = searched = new();
+        if (searched.Revision == world.Buildings.Revision && searched.Houses == houses) return;
+
+        (searched.Revision, searched.Houses) = (world.Buildings.Revision, houses);
+        faction.Home = world.Fixtures.FirstHome(faction.Index) ?? FirstSite(world, construction, faction.Index);
     }
 
     /// <summary>

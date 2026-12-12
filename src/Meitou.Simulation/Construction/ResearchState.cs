@@ -1,6 +1,7 @@
 using Meitou.Data;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Construction;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Construction;
 
@@ -20,8 +21,8 @@ public sealed class ResearchItem(string id, float seconds)
 }
 
 /// <summary>
-/// The player's research (docs/game/buildings-production.md "Research", docs/simulation.md "Production"): the finished RESEARCH ids and the buildings
-/// they unlock, the queue, the ids already paid for and the progress of ones taken off the queue. Set at a new game
+/// A human faction's research (docs/game/buildings-production.md "Research", docs/simulation.md "Production"): the finished RESEARCH ids and the
+/// buildings they unlock, the queue, the ids already paid for and the progress of ones taken off the queue. Set at a new game
 /// (<see cref="ResearchGate.StartResearch"/>) and when a save loads. <see cref="Unlocked"/> is replaced, never changed in place, so a snapshot may
 /// hold it. Hashed only once something changed in play (<see cref="Changed"/>), so worlds without research hash as before.
 /// </summary>
@@ -258,11 +259,11 @@ public sealed class ResearchState
     /// </summary>
     public BuildingUpgrade Upgrade(string building) => Upgrades.GetValueOrDefault(building, BuildingUpgrade.None);
     /// <summary>
-    /// The upgrade of a building owned by <paramref name="owner"/>: only the player's buildings have one, others the default (<b>Verified</b>,
-    /// <c>FUN_14082ec70</c>).
+    /// The upgrade of a building owned by <paramref name="owner"/>: only a human faction's buildings have one, by that faction's own research (not
+    /// necessarily this state), others the default (<b>Verified</b>, <c>FUN_14082ec70</c>).
     /// </summary>
     public BuildingUpgrade Upgrade(World world, string building, int owner) =>
-        owner >= 0 && owner == world.Player.Faction ? Upgrade(building) : BuildingUpgrade.None;
+        world.Players.UpgradeOf(building, owner);
 
     /// <summary>
     /// The crafts the finished research unlocks (kind and record; a weapon type or model by its own id).

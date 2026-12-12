@@ -64,7 +64,7 @@ internal sealed class ArrestGoals(ArrestSystem arrests)
         var id = table.IdOf(s);
         var target = ActOf(s, id) is { } act ? act.Target : Target(world, s, cold);
         var at = table.TryResolveNext(target, out int t) ? table.Next[t].Position : default;
-        _picks[s] = new Pick(id, target, at, arrests.GuardCage(world, s, null) is not null, ArrestsHere(world, s, cold));
+        _picks[s] = new Pick(id, target, at, arrests.HasGuardCage(world, s, null), ArrestsHere(world, s, cold));
     }
 
     /// <summary>
@@ -90,10 +90,12 @@ internal sealed class ArrestGoals(ArrestSystem arrests)
     {
         var table = st.World.Characters;
         if (v == st.Self || !table.Next[v].Alive || table.Cold(v) is not { Medical.Dead: false } tc || !Findable(tc)) return;
-        if (!WantedBy(st.World, st.Self, st.Guard, v, tc)) return;
 
+        // The tests are pure, so the cheap one that most candidates fail goes first: one no nearer than the best so far is not asked about.
         float d2 = Vector3.DistanceSquared(table.Next[st.Self].Position, table.Next[v].Position);
         if (d2 > st.BestD2 || d2 == st.BestD2 && v > st.Best) return;
+        if (!WantedBy(st.World, st.Self, st.Guard, v, tc)) return;
+
         if (arrests.SeesSuspect(st.World, st.Self, v, tc, st.Range)) (st.Best, st.BestD2) = (v, d2);
     }
 

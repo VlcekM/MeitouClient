@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Ai;
 using Meitou.Simulation.Bodies;
@@ -138,6 +139,12 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     readonly SharedSightings _shared = new();
 
     /// <summary>
+    /// Two human factions that are not allies play this tick (<see cref="Schedule"/>): then player characters keep spot meters on sneakers too
+    /// (<see cref="Watches"/>; <b>Engine</b>, the original has one human faction).
+    /// </summary>
+    bool _humanRivals;
+
+    /// <summary>
     /// The settings (the defaults when none were given).
     /// </summary>
     public AggroSettings Settings { get; } = settings ?? new AggroSettings();
@@ -179,20 +186,50 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     public void Schedule(World world)
     {
-        Sync(world.Characters);
+        Sync(world);
         _shared.Prune(world);
+        _humanRivals = HumanRivals(world.Players);
     }
+
+    /// <summary>
+    /// Whether two of the roster's human factions are on different sides (<see cref="SameSide(PlayerFaction?, PlayerFaction?)"/>).
+    /// </summary>
+    bool HumanRivals(PlayerRoster players)
+    {
+        var factions = players.Factions;
+        for (int a = 0; a < factions.Count; a++)
+        {
+            for (int b = a + 1; b < factions.Count; b++)
+            {
+                if (!SameSide(factions[a], factions[b])) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether two human factions are on one side (<b>Engine</b>): the same faction, or allies by treaty
+    /// (<see cref="FactionRelations.Treaty"/>).
+    /// </summary>
+    bool SameSide(PlayerFaction? a, PlayerFaction? b) =>
+        a is not null && b is not null && (a == b || Relations.Treaty(a.Index, b.Index) == FactionTreaty.Allied);
+
+    /// <summary>
+    /// Whether a human player's character looks for its own clan only (<see cref="ServerScaling.ClanKinLooks"/>; a server's world).
+    /// </summary>
+    static bool ClanKin(World world) => world.Settings.Server is { ClanKinLooks: true };
 
     /// <summary>
     /// Brings the slots up to the table (a new or gone character's slot starts again) and takes the tick's census for the looks.
     /// </summary>
-    void Sync(CharacterTable table)
+    void Sync(World world)
     {
+        var table = world.Characters;
         int n = table.HighWater;
         GrowSlots(n);
         _size = Math.Max(_size, n);
         var next = table.Next;
-        _census.Begin(Relations.Count);
+        _census.Begin(Relations.Total, ClanKin(world));
 
         for (int i = 0; i < n; i++)
         {
@@ -353,7 +390,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         ref readonly var other = ref table.Previous[target];
         var tc = table.Cold(target);
         float d2 = Vector3.DistanceSquared(me.Position, other.Position);
-        if (world.Player.Includes(table.Cold(listener)) && world.Player.Includes(tc))
+        if (world.Players.OfCharacter(table.Cold(listener)) is { } side && side == world.Players.OfCharacter(tc))
             return d2 < PlayerHearRange * PlayerHearRange;
 
         float speed = new Vector2(other.Velocity.X, other.Velocity.Z).Length();
@@ -410,7 +447,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (Rng.Float(roll) >= p) return false;
         if (!asleep || Rng.Float(Rng.Mix(roll + 1)) >= 0.5f) return true;
-        if (stealth >= 0 && world.Player.Includes(table.Cold(target))) effects.Emit(listener, target, AlmostWokeEffect, 0);
+        if (stealth >= 0 && world.Players.OfCharacter(table.Cold(target)) is not null) effects.Emit(listener, target, AlmostWokeEffect, 0);
 
         return false;
     }
@@ -721,6 +758,22 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public CharacterCold? Cold;
         /// <summary>
+        /// The looker is of a human side (<see cref="Player.PlayerRoster.OfCharacter(CharacterCold?)"/>), for the tests that ask it of every sensed one.
+        /// </summary>
+        public bool Human;
+        /// <summary>
+        /// The looker's faction is one a human plays (<see cref="Player.PlayerRoster.IsPlayed"/>): the squads it fights beside tag it in their memory.
+        /// </summary>
+        public bool PlayerFaction;
+        /// <summary>
+        /// The looker's human side (<see cref="Player.PlayerRoster.OfCharacter(CharacterCold?)"/>), or null.
+        /// </summary>
+        public PlayerFaction? Side;
+        /// <summary>
+        /// The system looking, for its side rules (<see cref="SameSide"/>).
+        /// </summary>
+        public AggroSystem Aggro;
+        /// <summary>
         /// The farthest the looker can see anyone (<see cref="SightMap.MaxRange"/>).
         /// </summary>
         public float Range;
@@ -849,6 +902,15 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public List<int>? PlayerSlots;
         /// <summary>
+        /// How many more of the squad's shared sightings this look may take in (<see cref="ServerScaling.SharedPerLook"/>; no bound in a single player's
+        /// world).
+        /// </summary>
+        public int SharedBudget;
+        /// <summary>
+        /// <see cref="PlayerSlots"/> are the looker's clan's (<see cref="ServerScaling.ClanKinLooks"/>), visited only within the reach of its senses.
+        /// </summary>
+        public bool ClanKin;
+        /// <summary>
         /// The characters in a fight this tick (<see cref="VisitFighters"/>); null for a forced sense.
         /// </summary>
         public List<int>? FighterSlots;
@@ -938,7 +1000,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         bool looks = Settings.AttackOnSight && !Busy(cold, task)
             && cold is { InCombat: false, Fleeing: false, IsImprisoned: false, SlaveState: not 1, Fighter.CanAttack: true,
                 Medical.Incapacitated: false }
-            && Relations.Contains(cold.Faction) && (_census.HasEnemy(cold.Faction) || war.IsSet || (Memory?.AnyTempEnemy(cold.SquadId) ?? false));
+            && Relations.Knows(cold.Faction) && (_census.HasEnemy(cold.Faction) || war.IsSet || (Memory?.AnyTempEnemy(cold.SquadId) ?? false));
 
         // The player's characters attack on sight with the job or Hold's goal (offered to the decision step); an NPC decides by its own goals in
         // the chooser.
@@ -958,7 +1020,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // Every awake NPC keeps spot meters on the sneakers it sees, not only those it would fight (the original's per-looker SpottingPeopleMgr):
         // they feed the crime witnesses, the stealth knock-out and the sneaker's arrows.
         bool picks = targets || looks && cold.Ai is not null;
-        scan.Meters = _census.AnySneakers && (picks || Watches(cold, task) && _census.SneakerWithin(prev[i].Position, scan.Range));
+        scan.Meters = _census.AnySneakers && (picks || Watches(cold, task, _humanRivals) && _census.SneakerWithin(prev[i].Position, scan.Range));
         scan.Sightings!.Clear();
         scan.FullTags = (world.Tick / every + i) % FarLooks == 0;
         scan.Far = picks || cold.InCombat || scan.FullTags;
@@ -1001,10 +1063,11 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// An NPC that keeps spot meters without picking fights: awake, not held (carried, caged, in bed or asleep), not treating. A fighter keeps
     /// them too: the sight test puts a sneaking enemy through the meter whatever the looker's own fight (<c>FUN_140857b10</c> →
     /// <c>FUN_140856cb0</c>, <b>Verified</b>), so a failed stealth knock-out's target that fights the attacker spots it when the stagger restarts
-    /// the order, and the task ends (#1792).
+    /// the order, and the task ends (#1792). A player character keeps them only while <paramref name="humanRivals"/> (another human faction not
+    /// allied to it may sneak about; <b>Engine</b>).
     /// </summary>
-    static bool Watches(CharacterCold c, byte task) =>
-        c is { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
+    static bool Watches(CharacterCold c, byte task, bool humanRivals) =>
+        (!c.IsPlayer || humanRivals) && c is { IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
             && c.InSomething != Locks.HeldState.Bed
         && c.Ai is not { Behaviour: AiBehaviour.Sleep } && task != (byte)CharacterTask.Treat;
 
@@ -1036,6 +1099,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         FoeFinder finder = FoeFinder.Enemies)
     {
         var prev = world.Characters.Previous;
+        var side = world.Players.OfCharacter(cold);
         var scan = new Scan
         {
             Table = world.Characters,
@@ -1047,6 +1111,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Squad = cold.SquadId,
             Eye = prev[i].Position,
             Cold = cold,
+            Side = side,
+            Human = side is not null,
+            Aggro = this,
+            PlayerFaction = world.Players.IsPlayed(cold.Faction),
             Range = world.Sight.MaxRange(i, outdoor),
             Outdoor = outdoor,
             Sight = world.Sight,
@@ -1068,7 +1136,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Finder = finder,
             War = war,
             Towns = Towns,
-            PlayerSlots = _census.PlayerSlots,
+            PlayerSlots = _census.PlayerSlotsOf(cold.Faction),
+            ClanKin = ClanKin(world),
+            SharedBudget = world.Settings.Server?.SharedPerLook ?? int.MaxValue,
             FighterSlots = _census.FighterSlots,
             Employer = EmployerOf(world, cold, out bool allies, out bool defending),
             EmployerAllies = allies,
@@ -1422,7 +1492,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         Force(world, l, t);
-        if (watcher.Faction == sneaker.Faction || !sneaker.IsPlayer && !(world.Player.Faction >= 0 && sneaker.Faction == world.Player.Faction))
+        if (watcher.Faction == sneaker.Faction || !sneaker.IsPlayer && world.Players.Of(sneaker.Faction) is null)
             return;
 
         Watch(world, sneaker, looker, StealthExposure.Detected);
@@ -1468,8 +1538,30 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (s.Squad >= 0 && s.World.Squads.Find(s.Squad) is { } squad)
             foreach (var m in squad.Members) VisitKin(ref s, m.Slot, m.Generation, out _);
-        if (s.Player && s.PlayerSlots is { } players)
-            foreach (int slot in players) VisitKin(ref s, slot, s.Table.Previous[slot].Generation, out _);
+        if (!s.Player || s.PlayerSlots is not { } players) return;
+
+        if (s.ClanKin) VisitClanKin(ref s, players);
+        else foreach (int slot in players) VisitKin(ref s, slot, s.Table.Previous[slot].Generation, out _);
+    }
+
+    /// <summary>
+    /// The clan of a look (<see cref="ServerScaling.ClanKinLooks"/>), in slot order: those beyond the reach of the looker's senses (its sight, the
+    /// shared sightings' twice that, and the players' hearing, <see cref="PlayerHearRange"/>) are not sensed whatever is done with them, so they are
+    /// passed by; so are the squad mates, which were visited with the squad.
+    /// </summary>
+    static void VisitClanKin(ref Scan s, List<int> clan)
+    {
+        var prev = s.Table.Previous;
+        float reach = MathF.Max(MathF.Max(s.Range, s.SharedReach), PlayerHearRange);
+        float reach2 = reach * reach;
+
+        foreach (int slot in clan)
+        {
+            if (Vector3.DistanceSquared(prev[slot].Position, s.Eye) > reach2) continue;
+            if (s.Squad >= 0 && s.Table.Cold(slot) is { } c && c.SquadId == s.Squad) continue;
+
+            VisitKin(ref s, slot, prev[slot].Generation, out _);
+        }
     }
 
     /// <summary>
@@ -1486,6 +1578,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         var list = s.Block.EntryList;
         int at = s.Block.LowerBound(slot);
         if (at < list.Count && list[at].Target == slot) return false;
+        if (!kin && s.SharedBudget-- <= 0) return false;
         if (s.Table.Cold(slot) is not { } c || !SenseOne(ref s, slot, c, out bool seen, out bool heard)) return false;
 
         var e = new SenseEntry { Target = slot, Generation = generation };
@@ -1513,7 +1606,17 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         var list = s_shared ??= [];
         s.Shared.Gather(squad, s.SharedAges, list);
-        foreach (var id in list) VisitKin(ref s, id.Slot, id.Generation, out _, kin: false);
+
+        // With a budget short of the list (a server's look, <see cref="ServerScaling.SharedPerLook"/>) the list is taken from a start that moves with
+        // the tick and the looker, so the same few characters do not use it up at every look and the rest are never sensed.
+        int count = list.Count;
+        int first = s.SharedBudget < count ? (int)((s.Tick + (ulong)s.Self) % (ulong)count) : 0;
+
+        for (int k = 0; k < count; k++)
+        {
+            var id = list[(first + k) % count];
+            VisitKin(ref s, id.Slot, id.Generation, out _, kin: false);
+        }
     }
 
     /// <summary>
@@ -1557,12 +1660,32 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             int room = Room(list, e, tick, eye, kin);
             if (room < 0) return false;
 
-            list.RemoveAt(room);
-            if (room < at) at--;
+            Replace(list, room, at, e);
+            return true;
         }
 
         list.Insert(at, e);
         return true;
+    }
+
+    /// <summary>
+    /// What <c>list.RemoveAt(room)</c> then <c>list.Insert(at, e)</c> (<paramref name="at"/> counted before the removal) leave, in one shift of only
+    /// the entries between the two places: the full block takes a new entry in the place of another.
+    /// </summary>
+    static void Replace(List<SenseEntry> list, int room, int at, in SenseEntry e)
+    {
+        var span = CollectionsMarshal.AsSpan(list);
+
+        if (room < at)
+        {
+            span.Slice(room + 1, at - room - 1).CopyTo(span.Slice(room, at - room - 1));
+            span[at - 1] = e;
+        }
+        else
+        {
+            span.Slice(at, room - at).CopyTo(span.Slice(at + 1, room - at));
+            span[at] = e;
+        }
     }
 
     /// <summary>
@@ -1649,7 +1772,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         // place test, the cone, the spot meter and the ray (FUN_140857b10, Verified).
         if (s.SharedSquad is { } squad && s.Shared.Holds(squad, new CharacterId(slot, other.Generation), s.SharedAges))
             seen = Vector3.Distance(s.Eye, other.Position) < s.SharedReach;
-        else if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer))
+        else if (sneaking && c.Faction != s.Faction && !(s.Player && c.IsPlayer && s.Aggro.SameSide(s.Side, s.World.Players.OfCharacter(c))))
         {
             float v = s.Sight.Sees(s.Self, slot, s.Eye, other.Position, s.Outdoor, stealth);
             if (v > 0 && !SightRay.Clear(s.World, s.Fights?.Buildings, s.Self, s.Eye, other.Position)) v = 0;
@@ -1795,7 +1918,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (s.World.View is null) return true;
 
-        return s.World.Player.Includes(tc)
+        return s.World.Players.OfCharacter(tc) is not null
             || s.Cold is { } me && MedicalClock.InView(s.World, s.Self, me, s.Table.Previous[s.Self].Position)
             || MedicalClock.InView(s.World, target, tc, targetAt);
     }
@@ -1818,7 +1941,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (s.FullTags || e.Base == SenseTag.None || e.Base == SenseTag.Enemy && OwnChained(ref s, c))
         {
             e.Base = Regards(ref s, slot, c, at, out bool diplomat) ? diplomat ? SenseTag.Neutral : EnemyUnlessOwnSlave(ref s, slot, c)
-                : c.Faction == s.Faction || s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Faction, c.Faction)
+                : c.Faction == s.Faction || s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Faction, c.Faction)
                     ? SenseTag.Ally
                     : SenseTag.Neutral;
         }
@@ -1872,7 +1995,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static bool Regards(ref Scan s, int slot, CharacterCold c, Vector3 at, out bool diplomat)
     {
         bool enemy = RegardsEnemy(ref s, slot, c, at);
-        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.World.Player.Includes(s.Cold));
+        diplomat = enemy && CharacterFacts.DiplomaticStatus(c, at, s.Towns, !s.Human);
         return enemy;
     }
 
@@ -1896,7 +2019,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     static bool EmployerSide(ref Scan s, CharacterCold c) =>
         s.Employer >= 0
-        && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Contains(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
+        && (c.Faction == s.Employer || s.EmployerAllies && s.Relations.Knows(c.Faction) && s.Relations.IsAlly(s.Employer, c.Faction));
 
     /// <summary>
     /// Slot 126 of the master squad on <paramref name="who"/> (<paramref name="c"/>; <c>FUN_1407923d0</c>, the rule of
@@ -1918,7 +2041,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         int seen = Crime.ArrestSystem.SeenFaction(c);
-        return relations.Contains(master.Faction) && relations.Contains(seen) && relations.IsAlly(master.Faction, seen);
+        return relations.Knows(master.Faction) && relations.Knows(seen) && relations.IsAlly(master.Faction, seen);
     }
 
     /// <summary>
@@ -1996,9 +2119,9 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     static int SenseLife(World world, FactionRelations relations, Dialogue.SquadMemory? memory, CharacterCold cold, int t, CharacterCold tc)
     {
         var squad = cold.SquadId >= 0 ? world.Squads.Find(cold.SquadId) : null;
-        bool real = !relations.Contains(cold.Faction) || !relations.Factions[cold.Faction].NotReal;
+        bool real = !relations.Knows(cold.Faction) || !relations.Record(cold.Faction).NotReal;
 
-        if (real && world.Player.Faction >= 0 && tc.Faction == world.Player.Faction && squad?.HomeBuilding is { } home
+        if (real && world.Players.Of(tc.Faction) is not null && squad?.HomeBuilding is { } home
             && world.Sight.BuildingOf(t) == home.Key)
         {
             return SenseLifeHomeUnits;
@@ -2072,7 +2195,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (finder == FoeFinder.MasterEnemies) return FindMasterFoe(world, slot, pending);
 
         if (!Settings.AttackOnSight || (uint)slot >= (uint)_slots.Length || _slots[slot].Senses is not { } own
-            || table.Cold(slot) is not { Medical: not null, SlaveState: not 1, Fighter.CanAttack: true } cold || !Relations.Contains(cold.Faction))
+            || table.Cold(slot) is not { Medical: not null, SlaveState: not 1, Fighter.CanAttack: true } cold || !Relations.Knows(cold.Faction))
         {
             return CharacterId.None;
         }
@@ -2112,7 +2235,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (slot >= _slots.Length || _slots[slot].Senses is not { } own
             || table.Cold(slot) is not { Medical: not null, SlaveState: 1, SlaveMaster: >= 0, Fighter.CanAttack: true } cold
-            || world.Squads.Find(cold.SlaveMaster) is not { } master || !Relations.Contains(master.Faction))
+            || world.Squads.Find(cold.SlaveMaster) is not { } master || !Relations.Knows(master.Faction))
         {
             return CharacterId.None;
         }
@@ -2272,7 +2395,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return false;
         }
 
-        if (victim.Faction == looker.Faction || Relations.Contains(victim.Faction) && Relations.IsAlly(looker.Faction, victim.Faction))
+        if (victim.Faction == looker.Faction || Relations.Knows(victim.Faction) && Relations.IsAlly(looker.Faction, victim.Faction))
             return true;
 
         return Innocent(world, l, looker, attacker, v.Slot, victim);
@@ -2293,8 +2416,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return false;
         }
 
-        if (Relations.Contains(attacker.Faction)
-            && Relations.Factions[attacker.Faction] is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
+        if (Relations.Knows(attacker.Faction)
+            && Relations.Record(attacker.Faction) is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
         {
             return true;
         }
@@ -2352,7 +2475,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
 
         if (c.SlaveState == 1
             && (s.Finder == FoeFinder.Territory
-                ? s.Relations.Contains(c.SlaveOwner) && s.Relations.IsAlly(s.Faction, c.SlaveOwner)
+                ? s.Relations.Knows(c.SlaveOwner) && s.Relations.IsAlly(s.Faction, c.SlaveOwner)
                 : !IsEnemy(s.Relations, s.Faction, c.SlaveOwner)))
         {
             return false;
@@ -2380,8 +2503,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         bool enemy = RegardsEnemy(ref s, slot, c, other.Position);
         bool taken = s.Finder == FoeFinder.EnemiesAndNeutrals
             ? enemy || !TempAlly(ref s, slot, other.Generation) && IsNeutral(s.Relations, s.Faction, Crime.ArrestSystem.SeenFaction(c))
-            : enemy && !CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.World.Player.Includes(s.Cold));
-        if (!taken || s.Relations.Contains(c.Faction) && s.Relations.Coexists(s.Faction, c.Faction)) return false;
+            : enemy && !CharacterFacts.DiplomaticStatus(c, other.Position, s.Towns, !s.Human);
+        if (!taken || s.Relations.Knows(c.Faction) && s.Relations.Coexists(s.Faction, c.Faction)) return false;
 
         return !FinderDrops(ref s, c);
     }
@@ -2474,8 +2597,8 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         if (!war.IsSet || c.Faction == s.Faction) return false;
         if (c.Faction == war.Faction) return true;
 
-        if (!war.Everyone || c.Fighter?.IsAnimal == true || !s.Relations.Contains(c.Faction)
-            || s.Relations.Factions[c.Faction] is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
+        if (!war.Everyone || c.Fighter?.IsAnimal == true || !s.Relations.Knows(c.Faction)
+            || s.Relations.Record(c.Faction) is { NotReal: true } or { FundamentalType: FundamentalType.Bandit })
         {
             return false;
         }
@@ -2491,7 +2614,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// Verified): whom ATTACK_ENEMIES_AND_NEUTRALS adds to the enemies.
     /// </summary>
     public static bool IsNeutral(FactionRelations relations, int mine, int theirs) =>
-        relations.Contains(theirs) && !relations.IsAlly(mine, theirs) && !relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
+        relations.Knows(theirs) && !relations.IsAlly(mine, theirs) && !relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
 
     /// <summary>
     /// Whether a looker of faction <paramref name="mine"/> takes a sensed character of <paramref name="theirs"/> for an attack-on-sight target by the
@@ -2500,7 +2623,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// coexistence, docs/game/perception.md). Same faction and allies are never hostile.
     /// </summary>
     public static bool AttacksOnSight(FactionRelations relations, int mine, int theirs) =>
-        relations.Contains(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
+        relations.Knows(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs);
 
     /// <summary>
     /// Whether the factions are enemies in either direction's coexistence sense: hostile mine to theirs and neither lists the other in
@@ -2508,7 +2631,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// the original's attack on sight reads the looker's side only (<see cref="AttacksOnSight"/>).
     /// </summary>
     public static bool IsEnemy(FactionRelations relations, int mine, int theirs) =>
-        relations.Contains(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs) && !relations.Coexists(theirs, mine);
+        relations.Knows(theirs) && relations.IsHostile(mine, theirs) && !relations.Coexists(mine, theirs) && !relations.Coexists(theirs, mine);
 
     #endregion
 
@@ -2921,10 +3044,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     /// </summary>
     internal bool Takes(World world, int slot, CharacterCold cold, int target, CharacterCold targetCold)
     {
-        if (cold.SlaveState == 1 || !Relations.Contains(cold.Faction)) return false;
+        if (cold.SlaveState == 1 || !Relations.Knows(cold.Faction)) return false;
 
         // Asked before the slots hold the character (no tick's Schedule yet): take the table as the next Schedule will.
-        if ((uint)slot >= (uint)_slots.Length) Sync(world.Characters);
+        if ((uint)slot >= (uint)_slots.Length) Sync(world);
 
         var war = cold.SquadId >= 0 && world.Squads.Find(cold.SquadId) is { War.IsSet: true } assaulting ? assaulting.War : WarTargets.None;
         var scan = NewScan(world, slot, cold, war, MathF.Max(0, RangeOf(cold, Settings.SightRange)), null, keepSenses: false);
@@ -2978,7 +3101,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     public void SlowWorld(World world)
     {
         var table = world.Characters;
-        Sync(table);   // characters spawned this tick
+        Sync(world);   // characters spawned this tick
         if (!Settings.AttackOnSight) return;
 
         var next = table.Next;
@@ -3148,6 +3271,36 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
                     hasher.Add(b);
                 }
             }
+        }
+
+        if (Relations.ClanCount > 0 || Relations.Treaties.Count > 0) HashClans(ref hasher);
+    }
+
+    /// <summary>
+    /// Hashes the clans' rows (every faction's view of each, its wars, the clan's trust and rank) and the treaties, which a single player's game has
+    /// none of.
+    /// </summary>
+    void HashClans(ref StateHasher hasher)
+    {
+        int n = Relations.Count;
+        hasher.Add(Relations.ClanCount);
+        for (int clan = n; clan < Relations.Total; clan++)
+        {
+            for (int a = 0; a < n; a++)
+            {
+                hasher.Add(Relations.Get(a, clan));
+                hasher.Add(Relations.AtWar(a, clan) ? 1 : 0);
+                hasher.Add(Relations.GlobalTrustOf(clan, a));
+                hasher.Add(Relations.RankOf(clan, a));
+            }
+        }
+
+        hasher.Add(Relations.Treaties.Count);
+        foreach (var ((a, b), treaty) in Relations.Treaties.OrderBy(t => t.Key))
+        {
+            hasher.Add(a);
+            hasher.Add(b);
+            hasher.Add((int)treaty);
         }
     }
 

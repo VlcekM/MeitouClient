@@ -89,9 +89,9 @@ sealed class BattleScenario(GameHost host)
     /// </summary>
     long _battleCountedAt = -1;
     /// <summary>
-    /// The world the counts were taken in (a restart makes a new one).
+    /// The epoch of the world the counts were taken in (a restart makes a new one).
     /// </summary>
-    World? _battleCountedIn;
+    long _battleCountedIn;
 
     /// <summary>
     /// Finds the two records and their factions and fills the session's world; returns where the camera starts.
@@ -111,8 +111,8 @@ sealed class BattleScenario(GameHost host)
 
         BattleFactions();
         var spot = host.GameOptions.BattleFlat ? Vector2.Zero : host.GameOptions.BattleAt is { } at ? new Vector2(at.X, at.Z) : BattleSpot;
-        _battleSpot = new Vector3(spot.X, host.Session.World.Walkability.GroundHeight(spot.X, spot.Y), spot.Y);
-        BattleSetup(host.Session.World, host.Population!);
+        _battleSpot = new Vector3(spot.X, host.LocalSession.World.Walkability.GroundHeight(spot.X, spot.Y), spot.Y);
+        BattleSetup(host.LocalSession.World, host.Population!);
         host.Session.Ticked += _ => BattleTick();
         CountWetStarts();
         string floor = host.GameOptions.BattleFlat ? " (sandbox floor)" : "";
@@ -125,7 +125,7 @@ sealed class BattleScenario(GameHost host)
     /// </summary>
     void CountWetStarts()
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         int wet = _battleFighters.SelectMany(f => f).Count(id => !IsWalkableAt(world, id));
         if (wet > 0) Console.Error.WriteLine($"battle    {wet} fighter(s) start under water: pick another spot with --battle-map x,z");
     }
@@ -212,9 +212,10 @@ sealed class BattleScenario(GameHost host)
     /// </summary>
     void BattleTick()
     {
-        var world = host.Session.World;
-        if (BattleOver || world.Tick < BattleOrderTick || world.Tick == _battleOrderedAt) return;
-        _battleOrderedAt = world.Tick;
+        var world = host.LocalSession.World;
+        long tick = host.Session.CommandTick;
+        if (BattleOver || tick < BattleOrderTick || tick == _battleOrderedAt) return;
+        _battleOrderedAt = tick;
         // The world and its combat system are new after each restart.
         if (world.Systems.OfType<CombatSystem>().FirstOrDefault() is not { } combat) return;
         var table = world.Characters;
@@ -228,7 +229,7 @@ sealed class BattleScenario(GameHost host)
             string result = winner < 0
                 ? "nobody left standing"
                 : $"{_battleSides[winner].Name} win, {standing[winner].Count} of {_battleSides[winner].Count} standing";
-            Console.WriteLine($"battle    {BattleSide(0)} vs {BattleSide(1)}: {result} after {world.Tick * world.TickSeconds:0.0} s");
+            Console.WriteLine($"battle    {BattleSide(0)} vs {BattleSide(1)}: {result} after {tick * world.TickSeconds:0.0} s");
             host.Player.Notice($"Battle over: {result} (Backspace restarts)");
             return;
         }
@@ -238,9 +239,9 @@ sealed class BattleScenario(GameHost host)
                 if (combat.StateOf(id).TargetSlot >= 0) continue;
                 var at = At(id);
                 var foe = standing[1 - side].MinBy(e => Vector2.DistanceSquared(new Vector2(at.X, at.Z), new Vector2(At(e).X, At(e).Z)));
-                world.Commands.Enqueue(new AttackOrder([id], foe) { Tick = world.Tick });
+                host.Session.Enqueue(new AttackOrder([id], foe) { Tick = host.Session.CommandTick });
             }
-        if (world.Tick % BattleRetargetTicks == 0) BattleRetarget(world, combat, standing);
+        if (tick % BattleRetargetTicks == 0) BattleRetarget(world, combat, standing);
     }
 
     /// <summary>
@@ -278,7 +279,7 @@ sealed class BattleScenario(GameHost host)
                 if (best is not { } foe) continue;
                 at[st.TargetSlot]--;
                 at[foe.Slot] = at.GetValueOrDefault(foe.Slot) + 1;
-                world.Commands.Enqueue(new AttackOrder([id], foe) { Tick = world.Tick });
+                host.Session.Enqueue(new AttackOrder([id], foe) { Tick = host.Session.CommandTick });
             }
     }
 
@@ -288,11 +289,11 @@ sealed class BattleScenario(GameHost host)
     /// </summary>
     internal void DrawBattleCounter(DebugOverlay o, int width, int height)
     {
-        var world = host.Session.World;
-        if (_battleCountedAt != world.Tick || _battleCountedIn != world)
+        long tick = host.Session.CommandTick;
+        if (_battleCountedAt != tick || _battleCountedIn != host.Session.Epoch)
         {
-            (_battleCountedAt, _battleCountedIn) = (world.Tick, world);
-            var table = world.Characters;
+            (_battleCountedAt, _battleCountedIn) = (tick, host.Session.Epoch);
+            var table = host.LocalSession.World.Characters;
             for (int side = 0; side < 2; side++)
             {
                 int standing = 0, alive = 0;
@@ -326,7 +327,7 @@ sealed class BattleScenario(GameHost host)
         if (!IsBattle || !BattleRestartRequested) return;
         BattleRestartRequested = false;
         var built = host.Saves.BuildSystems(interactive: true);
-        host.Session.ReplaceWorld(built.Systems, world => BattleSetup(world, built.Population!));
+        host.LocalSession.ReplaceWorld(built.Systems, world => BattleSetup(world, built.Population!));
         host.Population = built.Population;
         host.Saves.WorldEpoch++;
         host.Characters.IndexedFor = null;

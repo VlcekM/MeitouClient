@@ -1,0 +1,81 @@
+using System.Runtime.InteropServices;
+using Meitou.Content;
+using Meitou.Data;
+using Meitou.Simulation.Replication;
+using Meitou.Simulation.Replication.Bots;
+using Meitou.Simulation.Replication.Transport;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// <c>--connect &lt;address&gt; --bots &lt;n&gt;</c> (docs/replication.md "Transport and fan-out", "Bots"): the process runs n bot clients against a hub
+/// and no world, window or sound. They need the game data (the records a frame names), so the install and its mods are loaded.
+/// </summary>
+static class BotMode
+{
+    /// <summary>
+    /// The seconds between the bots' connections (a stagger, so a hundred do not arrive in one tick).
+    /// </summary>
+    const double ConnectGap = 0.02;
+
+    /// <summary>
+    /// Connects the bots and runs them until <c>--quit-after</c> or SIGINT or SIGTERM; returns the exit code (2 when the address is bad, 3 when no
+    /// bot could connect).
+    /// </summary>
+    public static int Run(GameInstall install, GameOptions options)
+    {
+        if (!TransportAddress.TryParse(options.Connect!, options.EffectiveTransport, out var address))
+        {
+            Console.Error.WriteLine("--connect needs host:port, udp://host:port or tcp://host:port");
+            return 2;
+        }
+
+        // Read as the server does (the code mods' data phase included, the ground repair configured as a game run configures it), so the bots'
+        // mod manifest is the server's.
+        Data.World.HeightmapRepair.Configure(install, UserConfig.Load().FixGround);
+        var db = new Modding.ModDataPhase(install).LoadData();
+        Replica.ModParityLocal.Of(install, db);
+        using var swarm = new BotSwarm(Math.Clamp(Environment.ProcessorCount / 2, 1, 4));
+        if (!Connect(swarm, options, address, new DatabaseRecords(db))) return 3;
+
+        using var cancel = new CancellationTokenSource();
+        using var term = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Stop(context, cancel));
+        using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Stop(context, cancel));
+        TimeSpan? duration = options.QuitAfter is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
+        swarm.Run(duration, cancel.Token, line => Console.WriteLine(line));
+        return 0;
+    }
+
+    /// <summary>
+    /// Connects <c>--bots</c> bots, one every <see cref="ConnectGap"/>; false when none connected.
+    /// </summary>
+    static bool Connect(BotSwarm swarm, GameOptions options, TransportAddress address, IWireRecords records)
+    {
+        for (int i = 0; i < options.Bots; i++)
+        {
+            try
+            {
+                var connection = Transports.ConnectAsync(address).GetAwaiter().GetResult();
+                swarm.Add(connection, $"bot-{i:D4}", records, options.BotOrderSeconds);
+            }
+            catch (Exception e) when (Transports.IsConnectFailure(e))
+            {
+                Console.Error.WriteLine($"bot {i}: cannot connect to {address}: {e.Message}");
+            }
+
+            Thread.Sleep(TimeSpan.FromSeconds(ConnectGap));
+        }
+
+        Console.WriteLine($"bots      {swarm.Bots.Count} of {options.Bots} connected to {address}");
+        return swarm.Bots.Count > 0;
+    }
+
+    /// <summary>
+    /// A signal ends the run instead of the process.
+    /// </summary>
+    static void Stop(PosixSignalContext context, CancellationTokenSource cancel)
+    {
+        context.Cancel = true;
+        cancel.Cancel();
+    }
+}

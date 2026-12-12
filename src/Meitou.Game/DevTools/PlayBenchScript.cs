@@ -257,7 +257,7 @@ sealed class PlayBenchScript
     {
         _host.Session.Simulation.SetSpeed(1);
         _talkee = Nearest("talker", _host.Session.CurrentSnapshot.Characters.Where(c => !c.IsPlayer && Alive(c)
-            && _host.Session.World.CanTalk(c.Id, _leader)).ToList(), c => c.Position);
+            && _host.LocalSession.World.CanTalk(c.Id, _leader)).ToList(), c => c.Position);
         if (_talkee is not null) Order(new Simulation.Dialogue.TalkOrder(_leader, _talkee.Id) { Tick = 0 });
     }
 
@@ -360,8 +360,8 @@ sealed class PlayBenchScript
     {
         _host.Session.Simulation.SetSpeed(1);
         var at = LeaderAt();
-        _host.Session.World.Commands.Enqueue(new MoveOrder(Squad(),
-            at + new Vector3(_direction.X * 600, 0, _direction.Y * 600)) { Tick = _host.Session.World.Tick });
+        _host.Session.Enqueue(new MoveOrder(Squad(),
+            at + new Vector3(_direction.X * 600, 0, _direction.Y * 600)) { Tick = _host.Session.CommandTick });
     }
 
     /// <summary>
@@ -369,7 +369,6 @@ sealed class PlayBenchScript
     /// </summary>
     void FightBegin()
     {
-        var world = _host.Session.World;
         var at = LeaderAt();
         if (_host.DebugMenu.DebugRecord(_host.GameOptions.SceneNpc, character: true) is not { } npc)
         {
@@ -379,8 +378,8 @@ sealed class PlayBenchScript
 
         for (int k = 0; k < 6; k++)
         {
-            world.Commands.Enqueue(new DebugSpawn(npc.Id,
-                new Vector2(at.X + 50 + 15 * (k % 3), at.Z - 20 + 20 * (k / 3))) { Tick = world.Tick });
+            _host.Session.Enqueue(new DebugSpawn(npc.Id,
+                new Vector2(at.X + 50 + 15 * (k % 3), at.Z - 20 + 20 * (k / 3))) { Tick = _host.Session.CommandTick });
         }
         Console.WriteLine($"bench     fight: six {npc.Name} spawned beside the squad");
     }
@@ -394,7 +393,7 @@ sealed class PlayBenchScript
         if (_host.Session.CurrentSnapshot.Characters.Where(c => !c.IsPlayer && Vector3.Distance(c.Position, at) < 150)
             .OrderBy(c => Vector3.DistanceSquared(c.Position, at))
             .FirstOrDefault() is { } enemy)
-            _host.Session.World.Commands.Enqueue(new Simulation.Combat.AttackOrder(Squad(), enemy.Id) { Tick = _host.Session.World.Tick });
+            _host.Session.Enqueue(new Simulation.Combat.AttackOrder(Squad(), enemy.Id) { Tick = _host.Session.CommandTick });
     }
 
     /// <summary>
@@ -518,7 +517,7 @@ sealed class PlayBenchScript
     /// <summary>
     /// Queues <paramref name="command"/> for the current tick.
     /// </summary>
-    void Order(SimCommand command) => _host.Session.World.Commands.Enqueue(command with { Tick = _host.Session.World.Tick });
+    void Order(SimCommand command) => _host.Session.Enqueue(command with { Tick = _host.Session.CommandTick });
 
     /// <summary>
     /// The nearest of what the script interacts with, said on the console (or that there is none within reach, 1500 units).

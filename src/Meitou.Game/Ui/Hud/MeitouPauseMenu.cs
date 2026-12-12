@@ -36,6 +36,12 @@ internal sealed class MeitouPauseMenu
     ];
 
     /// <summary>
+    /// The host's extra button after Load game, as the original-style menu shows it (<see cref="Multiplayer.MultiplayerLayouts.WithMenuButton"/>).
+    /// </summary>
+    static readonly (string Widget, string Label, bool Danger, bool DividerBefore)[] HostItems =
+        [.. Items[..2], (Multiplayer.MultiplayerLayouts.MenuButton, "Host menu", false, false), .. Items[2..]];
+
+    /// <summary>
     /// Current open/close animation progress (<c>0..1</c>) for the Escape menu.
     /// </summary>
     float _openProgress;
@@ -97,9 +103,25 @@ internal sealed class MeitouPauseMenu
         canvas.Renderer.Rect(innerRimR, Vector4.Zero, 4f * s, canvas.Tokens.BrassLight with { W = 0.24f }, 1f);
 
         canvas.Renderer.DrawBannerText(Loc.Tr("PAUSED"), bannerR, 52f * s, canvas.Tokens.PaperLight, letterSpacing: 2.5f * s);
+        if (!editPreview && ClockVotes.PausedBy(player.Session.CurrentSnapshot.Clock) is { } pausedBy) DrawPausedBy(canvas, bannerR, pausedBy, s);
 
         canvas.Scale = prevScale;
         return true;
+    }
+
+    /// <summary>
+    /// The small plate under the banner <paramref name="bannerR"/> naming the players of a shared game who hold the pause
+    /// (<see cref="ClockVotes.PausedBy"/>), as wide as its line needs and centred on the banner.
+    /// </summary>
+    static void DrawPausedBy(KitCanvas canvas, UiRect bannerR, string line, float s)
+    {
+        float textSize = 13f * s;
+        float width = MathF.Max(bannerR.Width * 0.6f, canvas.Renderer.MeasureText(line, textSize) + 24f * s);
+        float height = 22f * s;
+        var lineR = new UiRect(bannerR.X + (bannerR.Width - width) * 0.5f, bannerR.Y + bannerR.Height + 3f * s, width, height);
+
+        canvas.Plate(lineR, 4f);
+        canvas.DrawCenteredText(line, lineR, textSize, canvas.Tokens.PaperLight);
     }
 
     #endregion
@@ -142,8 +164,9 @@ internal sealed class MeitouPauseMenu
         float btnH = ButtonHeight * s;
         float gap = ButtonGap * s;
         float dividerSpace = 12f * s;
+        var items = player.HostMenu.IsHost ? HostItems : Items;
         float totalH = pad + bannerH + 10f * s + resumeH + 10f * s
-            + Items.Length * btnH + (Items.Length - 1) * gap + dividerSpace + pad;
+            + items.Length * btnH + (items.Length - 1) * gap + dividerSpace + pad;
 
         float slideY = (1f - ease) * 12f * s;
         var winR = new UiRect(MathF.Round((viewportW - w) * 0.5f), MathF.Round((viewportH - totalH) * 0.48f + slideY), w, totalH);
@@ -166,9 +189,9 @@ internal sealed class MeitouPauseMenu
         y += resumeH + 10f * s;
 
         // Forged menu buttons below.
-        for (int i = 0; i < Items.Length; i++)
+        for (int i = 0; i < items.Length; i++)
         {
-            var (widget, label, danger, dividerBefore) = Items[i];
+            var (widget, label, danger, dividerBefore) = items[i];
             if (dividerBefore)
             {
                 canvas.Rule(winR.X + pad, y + 3f * s, innerW, soft: false);

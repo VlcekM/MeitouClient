@@ -196,6 +196,8 @@ folder containing `data/gamedata.base`. DepotDownloader is not bundled or automa
 - On, for Kenshi installs that include `steam_api64.dll` (the Steam copy; on Linux too, as Steam installs the Windows build), Play writes `steam_appid.txt` (`233860`) in the working directory and beside the Meitou executable and sets `SteamAppId`/`SteamGameId` for the game, then removes the files when Meitou exits (or on the next Play, if the launcher closed first). If either place already holds another ID, it writes nothing and sets no variables. The game (not for `--screenshot` or a start listing) loads the Steam API library (`SteamApiLibrary`: the install's `steam_api64.dll` on Windows, [below](#linux-steam-api-library) on Linux) and calls `SteamAPI_InitFlat` when exported, else `SteamAPI_Init`, before creating its graphics device, and `SteamAPI_Shutdown` on exit. Other platforms, and a missing library, skip it with a `Steamworks: skipped (...)` log line.
 - **Unknown** (from the [Steamworks API](https://partner.steamgames.com/doc/sdk/api) and [overlay](https://partner.steamgames.com/doc/features/overlay) docs, not yet checked against a Steam run): a direct launch with `steam_appid.txt` counts as Kenshi play time, needs a Kenshi licence and a running Steam client, and gets the overlay on Vulkan, whose FPS counter is under Steam Settings → In Game.
 
+- Multiplayer through the Steam client (lobbies, Rich Presence, Join Game, `meitou://` links) is [replication](replication.md#steam); it needs the same App ID.
+
 ### Linux Steam API library
 
 Kenshi ships only the Windows `steam_api64.dll`, so on Linux the game loads `libsteam_api.so` from the Steamworks SDK
@@ -488,8 +490,8 @@ folders; `SubscribeItem` alone downloads an item within a second (11 KB), `Unsub
   DLL exports `SteamAPI_Init`, `SteamClient`, `SteamAPI_GetHSteamUser`/`Pipe`, `SteamAPI_ISteamClient_GetISteamUGC`/`Utils`,
   `SteamAPI_ISteamUGC_SubscribeItem`/`GetItemState`/`DownloadItem` and `SteamAPI_ISteamUtils_IsAPICallCompleted`/`GetAPICallResult`.
   A current library's accessors (`SteamAPI_SteamUGC_v0NN`, `SteamAPI_SteamUtils_v0NN`) are found by trying the version numbers.
-- It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeChild`,
-  `WorkshopSubscribeRunner`), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher
+- It runs in a child process, the launcher started with `--workshop-subscribe <library> <id>...` (`WorkshopSubscribeProcess` in `Meitou.Core/Steam`, shared with
+  the game's mod sync), for the reason the sync does and so a library that misbehaves cannot take the launcher down; the launcher
   ends it after 4 minutes. Steam is not started.
 - Per item: one already subscribed is left; else `SubscribeItem`, then up to 20 s for its call result
   (`RemoteStorageSubscribePublishedFileResult_t`, callback 1313: an `EResult`, then the id; 16 bytes on Windows, 12 elsewhere). The item

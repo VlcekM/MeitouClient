@@ -321,10 +321,10 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        long before = host.Session.World.Tick;
-        long after = host.Session.Step(n);
+        long before = host.Session.CommandTick;
+        long after = host.LocalSession.Step(n);
         host.AgentChannel.ControlData = JsonSerializer.Serialize(new { ticksRun = after - before, tick = after,
-            gameHours = Math.Round(host.Session.World.GameHours, 3) });
+            gameHours = Math.Round(host.LocalSession.World.GameHours, 3) });
         con.Print($"stepped {after - before} ticks to {after}");
     }
 
@@ -459,7 +459,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        host.Session.World.Commands.Enqueue(new DebugDamage(who, cut, rest.Count == 2 ? rest[1] : null) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugDamage(who, cut, rest.Count == 2 ? rest[1] : null) { Tick = host.Session.CommandTick });
         con.Print($"hurt {who.Length} by {cut:0.#}");
     }
 
@@ -645,7 +645,7 @@ sealed class AgentPlay(GameHost host)
 
             (cx, cz) = (lead.Position.X, lead.Position.Z);
         }
-        int own = host.Session.World.Player.Faction;
+        int own = host.Player.Viewer.Faction;
         var ids = new List<CharacterId>();
         foreach (var c in snap.Characters)
         {
@@ -653,7 +653,7 @@ sealed class AgentPlay(GameHost host)
             if (Vector2.Distance(new Vector2(c.Position.X, c.Position.Z), new Vector2(cx, cz)) > radius) continue;
             ids.Add(c.Id);
         }
-        if (ids.Count > 0) host.Session.World.Commands.Enqueue(new DebugKill(ids) { Tick = host.Session.World.Tick });
+        if (ids.Count > 0) host.Session.Enqueue(new DebugKill(ids) { Tick = host.Session.CommandTick });
         var shown = ids.Take(20).Select(i => $"\"c:{i.Slot}.{i.Generation}\"");
         con.Print($"{{\"killed\":{ids.Count},\"radius\":{radius.ToString(CultureInfo.InvariantCulture)},\"ids\":[{string.Join(",", shown)}],"
             + $"\"idsTruncated\":{(ids.Count > 20 ? "true" : "false")}}}");
@@ -842,7 +842,7 @@ sealed class AgentPlay(GameHost host)
 
             who = lead.Id;
         }
-        host.Session.World.Commands.Enqueue(new DebugSay(who, text) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugSay(who, text) { Tick = host.Session.CommandTick });
         con.Print($"said as c:{who.Slot}.{who.Generation}: {text}");
     }
 
@@ -900,13 +900,6 @@ sealed class AgentPlay(GameHost host)
             return;
         }
         if (!ControlTargets(args, con, "look", out var who, out var rest)) return;
-        var looks = host.Session.World.DebugLooks;
-        if (rest is ["off"])
-        {
-            foreach (var id in who) looks.TryRemove(id, out _);
-            con.Print($"look off for {who.Length}");
-            return;
-        }
         if (rest is ["talk", var key])
         {
             // The right-click's Talk order (order 12): the first selected character walks up to the target, looking at it as it goes.
@@ -915,8 +908,15 @@ sealed class AgentPlay(GameHost host)
                 con.Error("usage: look talk <c:slot.gen>");
                 return;
             }
-            host.Session.World.Commands.Enqueue(new Simulation.Dialogue.TalkOrder(who[0], target) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new Simulation.Dialogue.TalkOrder(who[0], target) { Tick = host.Session.CommandTick });
             con.Print($"talk order to {key}");
+            return;
+        }
+        var looks = host.LocalSession.World.DebugLooks;
+        if (rest is ["off"])
+        {
+            foreach (var id in who) looks.TryRemove(id, out _);
+            con.Print($"look off for {who.Length}");
             return;
         }
         if (rest.Count != 2 || !AgentWorld.Num(rest[0], out float x) || !AgentWorld.Num(rest[1], out float z))
@@ -943,7 +943,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        host.Session.World.Commands.Enqueue(new DebugKnockOut(who, seconds) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugKnockOut(who, seconds) { Tick = host.Session.CommandTick });
         con.Print($"knocked out {who.Length} for {seconds:0.#} s");
     }
 
@@ -961,8 +961,9 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        var rag = host.Session.World.Systems.OfType<Simulation.Ragdolls.RagdollSystem>().FirstOrDefault();
-        string? text = rag?.Describe(who[0]);
+        string? text = host.Session is Host.Replica.ReplicaSession replica
+            ? replica.Ragdolls?.Describe(who[0])
+            : host.LocalSession.World.Systems.OfType<Simulation.Ragdolls.RagdollSystem>().FirstOrDefault()?.Describe(who[0]);
         if (text is null)
         {
             con.Error("ragdoll-dump: no ragdoll");
@@ -1005,7 +1006,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        host.Session.World.Commands.Enqueue(new DebugWake(down) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugWake(down) { Tick = host.Session.CommandTick });
         con.Print($"woke {down.Count}");
     }
 
@@ -1016,16 +1017,16 @@ sealed class AgentPlay(GameHost host)
     {
         if (!Loaded(con)) return;
         if (args.Count == 1 && args[0].Equals("on", StringComparison.OrdinalIgnoreCase))
-            host.Session.World.Player.BanditsLoot = true;
+            host.LocalSession.World.Player.BanditsLoot = true;
         else if (args.Count == 1 && args[0].Equals("off", StringComparison.OrdinalIgnoreCase))
-            host.Session.World.Player.BanditsLoot = false;
+            host.LocalSession.World.Player.BanditsLoot = false;
         else if (args.Count != 0)
         {
             con.Error("usage: bandits-loot [on|off]");
             return;
         }
 
-        con.Print($"bandits-loot {(host.Session.World.Player.BanditsLoot ? "on" : "off")}");
+        con.Print($"bandits-loot {(host.LocalSession.World.Player.BanditsLoot ? "on" : "off")}");
     }
 
     /// <summary>
@@ -1058,8 +1059,8 @@ sealed class AgentPlay(GameHost host)
         if (!SpawnAtRace(flags.RaceName, con, out string? raceId)) return;
 
         var before = new HashSet<CharacterId>(host.Player.AgentOrders.ControlCharactersNear(x, z).Select(c => c.Id));
-        var spawn = new DebugSpawn(npc.Id, new System.Numerics.Vector2(x, z), flags.FactionName, raceId) { Tick = host.Session.World.Tick };
-        host.Session.World.Commands.Enqueue(spawn);
+        var spawn = new DebugSpawn(npc.Id, new System.Numerics.Vector2(x, z), flags.FactionName, raceId) { Tick = host.Session.CommandTick };
+        host.Session.Enqueue(spawn);
         var pending = new ControlSpawn(host.AgentChannel.CurrentControlId ?? "0", before, x, z, ko, dead,
             Stopwatch.GetTimestamp() + 5 * Stopwatch.Frequency) { Aggro = aggro, Weapon = weaponId };
         if (host.Session.Simulation.IsPaused)
@@ -1155,7 +1156,7 @@ sealed class AgentPlay(GameHost host)
     /// </summary>
     void SpawnAtPaused(ControlSpawn pending, string name, DevConsole con)
     {
-        for (int k = 0; k < 6 && !ControlSpawnProgress(pending, out _, out _); k++) host.Session.Step(1);
+        for (int k = 0; k < 6 && !ControlSpawnProgress(pending, out _, out _); k++) host.LocalSession.Step(1);
         if (!ControlSpawnProgress(pending, out string json, out string error))
         {
             con.Error($"spawn-at: {error}");
@@ -1217,13 +1218,13 @@ sealed class AgentPlay(GameHost host)
         if (s.Aggro && !s.Armed && host.Player.AgentOrders.ControlSquad() is { Count: > 0 } squad)
         {
             s.Armed = true;
-            host.Session.World.Commands.Enqueue(new DebugGiveItem(s.Found, s.Weapon!, 1) { Tick = host.Session.World.Tick });
-            host.Session.World.Commands.Enqueue(new Simulation.Combat.AttackOrder([s.Found], squad[0]) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new DebugGiveItem(s.Found, s.Weapon!, 1) { Tick = host.Session.CommandTick });
+            host.Session.Enqueue(new Simulation.Combat.AttackOrder([s.Found], squad[0]) { Tick = host.Session.CommandTick });
         }
         if ((s.Ko || s.Dead) && !s.Downed)
         {
-            host.Session.World.Commands.Enqueue(s.Dead ? new DebugKill([s.Found]) { Tick = host.Session.World.Tick } : new DebugKnockOut([s.Found],
-                600) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(s.Dead ? new DebugKill([s.Found]) { Tick = host.Session.CommandTick } : new DebugKnockOut([s.Found],
+                600) { Tick = host.Session.CommandTick });
             s.Downed = true;
             error = "the character did not go down";
             return false;
@@ -1345,8 +1346,8 @@ sealed class AgentPlay(GameHost host)
         add("root-log", "root-log on|off|dump", "log every root-motion step that was shortened (wall slide, body, end-point refusal) by character, "
             + "then dump and clear the log", ControlRootLog);
 
-        add("anim-layers", "anim-layers [--id c:slot.gen]", "debug: the animation layers (name, clip time, weight) of the selected characters (or the one "
-            + "given) as the last tick published them, as JSON; read-only", ControlAnimLayers);
+        add("anim-layers", "anim-layers [--id c:slot.gen | --actions]", "debug: the animation layers (name, library definition, clip time and length, weight) of the selected characters "
+            + "(or the one given) as the last tick published them, as JSON; --actions: every character with a one-shot layer, those layers only; read-only", ControlAnimLayers);
     }
 
     /// <summary>
@@ -1355,14 +1356,23 @@ sealed class AgentPlay(GameHost host)
     void ControlAnimLayers(IReadOnlyList<string> args, DevConsole con)
     {
         if (!Loaded(con)) return;
-        if (!ControlTargets(args, con, "anim-layers", out var who, out var rest) || rest.Count != 0) return;
+        bool actions = args.Contains("--actions", StringComparer.OrdinalIgnoreCase);
+        var words = args.Where(a => !a.Equals("--actions", StringComparison.OrdinalIgnoreCase)).ToList();
+        CharacterId[] who = [];
+        if (!actions && (!ControlTargets(words, con, "anim-layers", out who, out var rest) || rest.Count != 0)) return;
 
         var snapshot = host.Session.CurrentSnapshot;
-        var listed = who.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).Where(c => c is not null).Select(c => new
+        var shown = actions ? snapshot.Characters.Where(c => c.Animations.Any(l => !l.Loops)).ToList()
+            : who.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).Where(c => c is not null).Select(c => c!).ToList();
+        var listed = shown.Select(c => new
         {
-            id = $"c:{c!.Id.Slot}.{c.Id.Generation}",
+            id = $"c:{c.Id.Slot}.{c.Id.Generation}",
             tick = snapshot.Tick,
-            layers = c.Animations.Select(l => new { name = l.Name, time = MathF.Round(l.Time, 3), weight = MathF.Round(l.Weight, 3) }).ToArray(),
+            layers = c.Animations.Where(l => !actions || !l.Loops).Select(l => new
+            {
+                name = l.Name, definition = l.Definition, time = MathF.Round(l.Time, 3), length = MathF.Round(l.Length, 3), loops = l.Loops,
+                weight = MathF.Round(l.Weight, 3),
+            }).ToArray(),
         }).ToArray();
         host.AgentChannel.PrintData(con, JsonSerializer.Serialize(new { characters = listed }));
     }
@@ -1410,7 +1420,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        foreach (string line in AnimationSystem.ProbeRoot(host.Session.World, who, length, n, at)) con.Print(line);
+        foreach (string line in AnimationSystem.ProbeRoot(host.LocalSession.World, who, length, n, at)) con.Print(line);
     }
 
     /// <summary>
@@ -1435,7 +1445,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        foreach (string line in AnimationSystem.ScanRoot(host.Session.World, squad[0], x, z, r, spacing, length)) con.Print(line);
+        foreach (string line in AnimationSystem.ScanRoot(host.LocalSession.World, squad[0], x, z, r, spacing, length)) con.Print(line);
     }
 
     /// <summary>
@@ -1474,7 +1484,7 @@ sealed class AgentPlay(GameHost host)
 
         if (_rootLog.Count < 4000)
         {
-            _rootLog.Enqueue($"t{host.Session.World.Tick} c{who} at {at.X:0.0},{at.Z:0.0} want {want.Length():0.00} got {got.Length():0.00} "
+            _rootLog.Enqueue($"t{host.Session.CommandTick} c{who} at {at.X:0.0},{at.Z:0.0} want {want.Length():0.00} got {got.Length():0.00} "
                 + $"{(refused ? "REFUSED-END" : why)}");
         }
     }
@@ -1557,7 +1567,7 @@ sealed class AgentPlay(GameHost host)
                 return;
             }
 
-            host.Session.World.Commands.Enqueue(new DebugStripItems(who[0], true) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new DebugStripItems(who[0], true) { Tick = host.Session.CommandTick });
             host.Session.ApplyPausedCommandsNow();
             con.Print("unequip backpack: the worn backpack is removed and destroyed with its contents (it is never dropped and "
                 + "never put into the grids)");
@@ -1580,7 +1590,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        host.Session.World.Commands.Enqueue(new DebugStripItems(who[0], false) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugStripItems(who[0], false) { Tick = host.Session.CommandTick });
         host.Session.ApplyPausedCommandsNow();
         con.Print($"strip-inventory: every carried item of {who[0]} destroyed (nothing dropped)");
     }
@@ -1765,7 +1775,7 @@ sealed class AgentPlay(GameHost host)
             return;
         }
 
-        var w = new ControlMoveWait(host.AgentChannel.CurrentControlId ?? "0", who[0], x, z, host.Session.World.Tick,
+        var w = new ControlMoveWait(host.AgentChannel.CurrentControlId ?? "0", who[0], x, z, host.Session.CommandTick,
             (int)MathF.Ceiling(waitSeconds * MoveWaitTicksPerSecond), (int)MathF.Ceiling(stuckSeconds * MoveWaitTicksPerSecond),
             Vector2.Distance(new Vector2(p0.X, p0.Z), new Vector2(x, z)));
         if (host.Session.Simulation.IsPaused)
@@ -1774,7 +1784,7 @@ sealed class AgentPlay(GameHost host)
             int steps = 0, cap = Math.Min(w.TimeoutTicks + 2, MoveWaitPausedTickCap);
             while (steps < cap && !ControlMoveWaitProgress(w, out _))
             {
-                host.Session.Step(1);
+                host.LocalSession.Step(1);
                 steps++;
             }
 
@@ -1801,7 +1811,7 @@ sealed class AgentPlay(GameHost host)
     {
         json = "";
         var p = host.Player.AgentOrders.ControlPosition($"c:{w.Who.Slot}.{w.Who.Generation}");
-        long ticks = host.Session.World.Tick - w.StartTick;
+        long ticks = host.Session.CommandTick - w.StartTick;
         string result;
         float dist;
         if (p is not { } pos)
@@ -1818,10 +1828,10 @@ sealed class AgentPlay(GameHost host)
                 if (dist <= w.BestDist - MoveWaitProgressStep)
                 {
                     w.BestDist = dist;
-                    w.ProgressTick = host.Session.World.Tick;
+                    w.ProgressTick = host.Session.CommandTick;
                 }
 
-                if (host.Session.World.Tick - w.ProgressTick >= w.StuckTicks) result = "stuck";
+                if (host.Session.CommandTick - w.ProgressTick >= w.StuckTicks) result = "stuck";
                 else if (ticks >= w.TimeoutTicks) result = "timeout";
                 else return false;
             }

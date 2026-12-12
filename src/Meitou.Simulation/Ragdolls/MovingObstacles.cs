@@ -216,6 +216,47 @@ public sealed class MovingObstacles
     }
 
     /// <summary>
+    /// The highest top face of an obstacle's boxes that the vertical line through <paramref name="at"/> crosses within <paramref name="reach"/> under
+    /// it (and no more than <paramref name="reach"/> over it): the deck a falling root lands on, a tilted obstacle's plane taken along the line. False
+    /// when it crosses none; <paramref name="owner"/> is then 0. Geometry only: the obstacles' bodies are not stepped.
+    /// </summary>
+    internal bool DeckUnder(Vector3 at, float reach, out int owner, out float height)
+    {
+        (owner, height) = (0, float.NegativeInfinity);
+        foreach (var (number, placed) in _bodies)
+        {
+            var turn = Quaternion.Conjugate(placed.Pose.Orientation);
+            var local = Vector3.Transform(at - placed.Pose.Position, turn);
+            var up = Vector3.Transform(Vector3.UnitY, turn);
+            if (up.Y < 0.2f) continue;
+
+            foreach (var part in placed.Parts)
+            {
+                if (!Top(part, local, up, out float rise)) continue;
+
+                float y = at.Y + rise;
+                if (MathF.Abs(rise) <= reach && y > height) (owner, height) = (number, y);
+            }
+        }
+
+        return owner != 0;
+    }
+
+    /// <summary>
+    /// How far up (negative: down) the line through <paramref name="local"/> along <paramref name="up"/> (both in the obstacle's space) crosses the top
+    /// face of <paramref name="part"/>; false when it passes beside it.
+    /// </summary>
+    static bool Top(Part part, Vector3 local, Vector3 up, out float rise)
+    {
+        float top = part.Centre.Y + part.Size.Y / 2;
+        rise = (top - local.Y) / up.Y;
+        var hit = local + up * rise - part.Centre;
+        var half = part.Size / 2;
+
+        return MathF.Abs(hit.X) <= half.X && MathF.Abs(hit.Z) <= half.Z;
+    }
+
+    /// <summary>
     /// Takes the body numbered <paramref name="owner"/> out of the scene.
     /// </summary>
     void Remove(int owner)

@@ -12,6 +12,53 @@ public sealed class FcsRecord
     /// </summary>
     public const string RemovedKey = "REMOVED";
 
+    // The tables are made when first asked for: most records use few of them, and a save makes a record for every item and character state.
+
+    /// <summary>
+    /// The table behind <see cref="Bools"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, bool>? _bools;
+
+    /// <summary>
+    /// The table behind <see cref="Floats"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, float>? _floats;
+
+    /// <summary>
+    /// The table behind <see cref="Ints"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, int>? _ints;
+
+    /// <summary>
+    /// The table behind <see cref="Vector3S"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, Vector3>? _vector3S;
+
+    /// <summary>
+    /// The table behind <see cref="Vector4S"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, Vector4>? _vector4S;
+
+    /// <summary>
+    /// The table behind <see cref="Strings"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, string>? _strings;
+
+    /// <summary>
+    /// The table behind <see cref="Filenames"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, string>? _filenames;
+
+    /// <summary>
+    /// The table behind <see cref="References"/>; null until it is first asked for.
+    /// </summary>
+    OrderedDictionary<string, List<FcsReference>>? _references;
+
+    /// <summary>
+    /// The table behind <see cref="Instances"/>; null until it is first asked for.
+    /// </summary>
+    List<FcsInstance>? _instances;
+
     /// <summary>
     /// Size of the serialized record in bytes, including this field. Older editor versions wrote 0, and
     /// readers ignore it. <see cref="FcsWriter"/> writes the real size unless this is 0.
@@ -48,6 +95,16 @@ public sealed class FcsRecord
     public string StringId { get; set; } = "";
 
     /// <summary>
+    /// The string id <see cref="NumberMemo"/> was worked out from (compared by reference: a string never changes).
+    /// </summary>
+    internal string? NumberMemoFor;
+
+    /// <summary>
+    /// The number in the front of <see cref="NumberMemoFor"/> (<c>Save.SaveGame.NumberOf</c>), kept so a scan of many records parses each id once.
+    /// </summary>
+    internal int NumberMemo;
+
+    /// <summary>
     /// Raw flags: <see cref="IsModified"/>, <see cref="IsRenamed"/> and <see cref="SaveCounter"/>.
     /// </summary>
     public uint Flags { get; set; }
@@ -77,47 +134,68 @@ public sealed class FcsRecord
     /// <summary>
     /// Bool fields by key, in file order (stored as a byte, 0 or 1).
     /// </summary>
-    public OrderedDictionary<string, bool> Bools { get; } = [];
+    public OrderedDictionary<string, bool> Bools => _bools ?? Make(ref _bools);
 
     /// <summary>
     /// Float fields by key, in file order.
     /// </summary>
-    public OrderedDictionary<string, float> Floats { get; } = [];
+    public OrderedDictionary<string, float> Floats => _floats ?? Make(ref _floats);
 
     /// <summary>
     /// Int fields by key, in file order.
     /// </summary>
-    public OrderedDictionary<string, int> Ints { get; } = [];
+    public OrderedDictionary<string, int> Ints => _ints ?? Make(ref _ints);
 
     /// <summary>
     /// Vector fields (three floats) by key, in file order.
     /// </summary>
-    public OrderedDictionary<string, Vector3> Vector3S { get; } = [];
+    public OrderedDictionary<string, Vector3> Vector3S => _vector3S ?? Make(ref _vector3S);
 
     /// <summary>
     /// Quaternion-valued fields, stored x, y, z, w.
     /// </summary>
-    public OrderedDictionary<string, Vector4> Vector4S { get; } = [];
+    public OrderedDictionary<string, Vector4> Vector4S => _vector4S ?? Make(ref _vector4S);
 
     /// <summary>
     /// String fields by key, in file order.
     /// </summary>
-    public OrderedDictionary<string, string> Strings { get; } = [];
+    public OrderedDictionary<string, string> Strings => _strings ?? Make(ref _strings);
 
     /// <summary>
     /// Filename fields (paths to meshes, textures, ...) by key, in file order; stored as strings.
     /// </summary>
-    public OrderedDictionary<string, string> Filenames { get; } = [];
+    public OrderedDictionary<string, string> Filenames => _filenames ?? Make(ref _filenames);
 
     /// <summary>
     /// Links to other records, grouped by category (e.g. <c>conditions</c>).
     /// </summary>
-    public OrderedDictionary<string, List<FcsReference>> References { get; } = [];
+    public OrderedDictionary<string, List<FcsReference>> References => _references ?? Make(ref _references);
+
+    /// <summary>
+    /// Makes room for that many keys of each kind up front, so a record about to be filled (a save's) does not grow its tables one resize after
+    /// another. The order of the keys is untouched.
+    /// </summary>
+    public void Reserve(int ints = 0, int floats = 0, int bools = 0, int strings = 0)
+    {
+        if (ints > 0) Ints.EnsureCapacity(ints);
+        if (floats > 0) Floats.EnsureCapacity(floats);
+        if (bools > 0) Bools.EnsureCapacity(bools);
+        if (strings > 0) Strings.EnsureCapacity(strings);
+    }
 
     /// <summary>
     /// Other records placed inside this one (building interiors, towns, ...).
     /// </summary>
-    public List<FcsInstance> Instances { get; } = [];
+    public List<FcsInstance> Instances => _instances ?? Make(ref _instances);
+
+    /// <summary>
+    /// Makes the table <paramref name="table"/> holds when it is still null (one thread's table wins when several ask at once) and returns it.
+    /// </summary>
+    static T Make<T>(ref T? table) where T : class, new()
+    {
+        Interlocked.CompareExchange(ref table, new T(), null);
+        return table!;
+    }
 
     public override string ToString() => $"{StringId} {Name} ({RecordType})";
 }

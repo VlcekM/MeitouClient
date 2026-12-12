@@ -31,7 +31,20 @@ public sealed class WorldTerrain
     /// <summary>
     /// The patches in force, oldest first.
     /// </summary>
-    public TerrainPatches Patches { get; private set; } = TerrainPatches.Empty;
+    public TerrainPatches Patches
+    {
+        get;
+        private set
+        {
+            field = value;
+            Revision++;
+        }
+    } = TerrainPatches.Empty;
+
+    /// <summary>
+    /// How often <see cref="Patches"/> was replaced (a patch set or removed, a save loaded): the snapshot's revision of the patches.
+    /// </summary>
+    public long Revision { get; private set; }
 
     /// <summary>
     /// The layer the patches are published to, or null while the world is not the one in play.

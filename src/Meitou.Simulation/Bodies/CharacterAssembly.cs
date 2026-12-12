@@ -203,7 +203,7 @@ sealed class CharacterAssembly(PopulationData data)
     /// The FACTION record of the character's faction (null: none or not in the data).
     /// </summary>
     GameRecord? FactionRecord(CharacterCold cold) =>
-        (uint)cold.Faction < (uint)data.Factions.Count ? data.Db.Find(data.Factions[cold.Faction].Id) : null;
+        (uint)cold.Faction < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(cold.Faction).Id) : null;
 
     /// <summary>
     /// Gives what the character has on (any item outside the main grid and the bag) without a colour the wearer's scheme, which it keeps
@@ -445,7 +445,7 @@ sealed class CharacterAssembly(PopulationData data)
         // faction's uniform.
         if (record is { Type: FcsRecordType.Character } && record.GetBool("wears uniform") && (uint)cold.Faction < (uint)data.Factions.Count)
             foreach (var piece in cold.Inventory.Items)
-                if (piece.Type == FcsRecordType.Armour && piece.Section != "main") piece.Uniform = data.Factions[cold.Faction].Id;
+                if (piece.Type == FcsRecordType.Armour && piece.Section != "main") piece.Uniform = data.FactionRecord(cold.Faction).Id;
 
         // CHARACTER `shaved`: a character made shaven-headed (Character vslot 124 isHeadShaven); a loaded one takes its saved state instead
         // (Saving.SlaveSave).

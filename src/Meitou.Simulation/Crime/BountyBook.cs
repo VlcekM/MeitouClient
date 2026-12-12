@@ -67,7 +67,7 @@ sealed class BountyBook
         if (c.IsPlayer)
         {
             string wantedName = world.ShownName(c, ShownPlace.Notice);
-            world.Post(Loc.Tr("{1} is wanted by {2} for {3}: bounty c.{4}", wantedName, world.ShownFaction(entry.Faction, entry.FactionName),
+            world.PostAbout(c, Loc.Tr("{1} is wanted by {2} for {3}: bounty c.{4}", wantedName, world.ShownFaction(entry.Faction, entry.FactionName),
                 CrimeTable.Name(p.Code), entry.Amount));
         }
 
@@ -96,7 +96,7 @@ sealed class BountyBook
             if (c.IsPlayer)
             {
                 string clearedName = world.ShownName(c, ShownPlace.Notice);
-                world.Post(Loc.Tr("{1} is no longer wanted by {2}", clearedName, world.ShownFaction(e.Faction, e.FactionName)));
+                world.PostAbout(c, Loc.Tr("{1} is no longer wanted by {2}", clearedName, world.ShownFaction(e.Faction, e.FactionName)));
             }
         }
         if (ledger.Count == 0) c.Bounties = null;
@@ -116,7 +116,7 @@ sealed class BountyBook
             if (e.Amount > 0)
             {
                 lines.Add(new BountyLine(e.FactionName, e.Amount, CrimeTable.Names(e.Crimes),
-                    CrimeTable.LifetimeHours(e.Amount) - (tick - e.RaisedTick) * hoursPerTick, e.Faction == local));
+                    CrimeTable.LifetimeHours(e.Amount) - (tick - e.RaisedTick) * hoursPerTick, e.Faction == local) { FactionIndex = e.Faction });
             }
         }
         return lines;

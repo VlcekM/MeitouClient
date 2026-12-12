@@ -191,6 +191,10 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     /// </summary>
     public float? Facing { get; init; }
     /// <summary>
+    /// A remote player's proposed route for the move's first path request. Not saved.
+    /// </summary>
+    internal byte[]? MoveRoute { get; set; }
+    /// <summary>
     /// The owner's own data for the order (null: none); see <see cref="IOrderOwner.SaveKind"/> for how it is saved.
     /// </summary>
     public object? Detail { get; init; }
@@ -199,6 +203,11 @@ public sealed class OrderEntry(TaskType row, IOrderOwner owner)
     /// (<see cref="OrderOptions.Reach"/>). Read by 220 Eat target alive (the cannibal meal's <c>CaptiveSettings.Reach</c>).
     /// </summary>
     public float? Reach { get; init; }
+    /// <summary>
+    /// The seat that gave the order (<see cref="SimCommand.Seat"/>), for the window it opens (<see cref="PlayerSeat"/>); 0 for an order no seat gave.
+    /// Not saved.
+    /// </summary>
+    internal int Seat { get; init; }
     /// <summary>
     /// Whether the order's start ran: it then stands for the character's task.
     /// </summary>
@@ -301,6 +310,11 @@ public sealed class OrderQueue : IReadOnlyList<OrderEntry>
     /// Removes the front order.
     /// </summary>
     internal void PopFront() => _entries.RemoveAt(0);
+    /// <summary>
+    /// The first order whose start ran and that names <paramref name="site"/> (null: none): the one a task handler starting a walk to the site
+    /// belongs to.
+    /// </summary>
+    internal OrderEntry? StartedAt(string? site) => site is null ? null : _entries.Find(e => e.Started && e.Site == site);
     /// <summary>
     /// The orders from the front.
     /// </summary>
@@ -688,10 +702,10 @@ public static class PlayerOrders
     static void Show(World world, int slot, in OrderCheck check)
     {
         var cold = world.Characters.Cold(slot)!;
-        bool says = world.Player.Includes(cold) && !Factions.SquadRegistry.IsAnimal(cold);
+        bool says = world.Players.Includes(cold) && !Factions.SquadRegistry.IsAnimal(cold);
         if (check.Why is not { } why || !says) return;
 
-        if (check.Posted) world.Post(why);
+        if (check.Posted) world.PostAbout(world.Characters.Cold(slot), why);
         else
             world.Bark(world.Characters.IdOf(slot), why);
     }

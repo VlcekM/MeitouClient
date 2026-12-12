@@ -34,6 +34,17 @@ sealed class InventoryWindows(PlayerInterface player)
     internal long HeldSerial, HeldSentAt, HeldCounter;
 
     /// <summary>
+    /// The item just put on a window's cell, drawn there until the world shows it (<see cref="HeldSerial"/> is answered): a replica's echo of the
+    /// placement (<see cref="ClientSession.Predicts"/>), which the round trip would leave without the item. Null: none.
+    /// </summary>
+    internal PlacedItem? Placed;
+
+    /// <summary>
+    /// The held item as it was put down, and the cells it covers on the screen.
+    /// </summary>
+    internal readonly record struct PlacedItem(HeldItemView View, UiRect Area, UiRect? Clip);
+
+    /// <summary>
     /// Where the press that lifted the held item was, while the button is down (null otherwise).
     /// </summary>
     internal Vector2? LiftPress;
@@ -137,11 +148,6 @@ sealed class InventoryWindows(PlayerInterface player)
         : ProductionWindows.MachineKind(screen);
 
     /// <summary>
-    /// How long the interface waits for the world to apply a held command before it shows the world's held item again (engine choice).
-    /// </summary>
-    const double HeldWaitSeconds = 1;
-
-    /// <summary>
     /// The screens that show items: the held item goes back when none of them is open.
     /// </summary>
     static readonly string[] ItemScreens = ["inventory", "bag", "limbs", "loot", "loot-bag", "trader", .. ProductionWindows.MachineScreens];
@@ -235,7 +241,7 @@ sealed class InventoryWindows(PlayerInterface player)
 
         var shown = PinnedInventories.Values.ToArray();
         if (!shown.SequenceEqual(_pinnedSent))
-            player.Say(new ShowInventoryCommand(_pinnedSent = shown) { Tick = player.Session.World.Tick });
+            player.Say(new ShowInventoryCommand(_pinnedSent = shown) { Tick = player.Session.CommandTick });
     }
 
     /// <summary>
@@ -449,7 +455,7 @@ sealed class InventoryWindows(PlayerInterface player)
     {
         if (Held is null) return;
 
-        SayHeld(new ReturnHeld { Tick = player.Session.World.Tick });
+        SayHeld(new ReturnHeld { Tick = player.Session.CommandTick });
         Held = null;
     }
 
@@ -512,7 +518,7 @@ sealed class InventoryWindows(PlayerInterface player)
     {
         if (held.Width == held.Height) return false;
 
-        SayHeld(new RotateHeld { Tick = player.Session.World.Tick });
+        SayHeld(new RotateHeld { Tick = player.Session.CommandTick });
         Held = held.Turned();
         _heldGrab = ClampGrab(_heldGrab, Held);
         return true;
@@ -529,7 +535,7 @@ sealed class InventoryWindows(PlayerInterface player)
         if (!InventoryCommands.IsGridSection(item.Section) || item.Width == item.Height) return false;
 
         var token = InventoryItemToken.Of(item);
-        player.Say(new RotateItem(owner.Id, token) { Tick = player.Session.World.Tick });
+        player.Say(new RotateItem(owner.Id, token) { Tick = player.Session.CommandTick });
         return true;
     }
 
@@ -578,7 +584,7 @@ sealed class InventoryWindows(PlayerInterface player)
 
         count = Math.Clamp(count, 1, view.Quantity);
         bool whole = count >= view.Quantity;
-        var command = new LiftItem(actor, window, token, count) { Tick = player.Session.World.Tick };
+        var command = new LiftItem(actor, window, token, count) { Tick = player.Session.CommandTick };
         Hold(command, view with { Quantity = count }, cellBounds, p, held);
         Lifting = whole ? (window, code) : null;
     }
@@ -925,7 +931,7 @@ sealed class InventoryWindows(PlayerInterface player)
             if (h.From == ItemOwner.Of(member)) ReturnHeldItem();
             else
             {
-                SayHeld(new GiveHeld(member) { Tick = player.Session.World.Tick });
+                SayHeld(new GiveHeld(member) { Tick = player.Session.CommandTick });
                 Held = null;
             }
 
@@ -935,7 +941,7 @@ sealed class InventoryWindows(PlayerInterface player)
         // Meitou: let go over the debug menu's Items window, it is destroyed.
         if (player.ItemsWindow.Over(p))
         {
-            SayHeld(new DebugDestroyHeld { Tick = player.Session.World.Tick });
+            SayHeld(new DebugDestroyHeld { Tick = player.Session.CommandTick });
             Held = null;
             return;
         }
@@ -946,7 +952,7 @@ sealed class InventoryWindows(PlayerInterface player)
         {
             case DropKind.Section:
                 {
-                    var place = new PlaceHeld(spot.Window, spot.Section, spot.X, spot.Y) { Tick = player.Session.World.Tick };
+                    var place = new PlaceHeld(spot.Window, spot.Section, spot.X, spot.Y) { Tick = player.Session.CommandTick };
                     bool sale = h.From.Holder != ItemHolder.Stock && spot.Window.Holder == ItemHolder.Stock, exchange = sale
                         || h.From.Holder == ItemHolder.Stock && spot.Window.Holder != ItemHolder.Stock;
 
@@ -956,8 +962,9 @@ sealed class InventoryWindows(PlayerInterface player)
                         if (spot.Section == "backpack_attach" && spot.Window.Holder == ItemHolder.Character && h.BagItems >= 0)
                             BagOpen.Add(spot.Window.Character);
 
-                        SayHeld(place with { Tick = player.Session.World.Tick });
+                        SayHeld(place with { Tick = player.Session.CommandTick });
                         player.InterfaceSounds.Sound(exchange ? "Sell_Item" : "Item_Drop", item: h.Record);
+                        Placed = player.Session.Predicts && spot.Shows && !exchange ? new PlacedItem(h, spot.Area, spot.Clip) : null;
                         Held = null;
                     }
 
@@ -977,10 +984,10 @@ sealed class InventoryWindows(PlayerInterface player)
             default:
                 // Given to a character: no sound; dropped on the ground: Character_Drop_Ground (FUN_1407136a0).
                 if (player.Picking.PickWhere(p, _ => true) is { } who && h.From != ItemOwner.Of(who))
-                    SayHeld(new GiveHeld(who) { Tick = player.Session.World.Tick });
+                    SayHeld(new GiveHeld(who) { Tick = player.Session.CommandTick });
                 else
                 {
-                    SayHeld(new DropHeld { Tick = player.Session.World.Tick });
+                    SayHeld(new DropHeld { Tick = player.Session.CommandTick });
                     player.InterfaceSounds.Sound("Character_Drop_Ground", item: h.Record);
                 }
 
@@ -1011,7 +1018,20 @@ sealed class InventoryWindows(PlayerInterface player)
                 rotated: h.Rotated, tags: h.Tags);
         }
 
+        AddPlacedItem(controls);
         player.TradeWindows.AddFencePrompt(controls);
+    }
+
+    /// <summary>
+    /// The item just placed, on the cells it was put on (<see cref="Placed"/>).
+    /// </summary>
+    void AddPlacedItem(List<UiControl> controls)
+    {
+        if (Placed is not { } placed || !player.UiVisible) return;
+
+        var h = placed.View;
+        player.ItemCells.AddItemCell(controls, "placed-item", placed.Area, h.Record, h.Material, h.Name, h.Quantity, null, "PlacedItem", 0, placed.Clip,
+            pickable: false, charge: h.Charge, colour: h.Colour, rotated: h.Rotated, tags: h.Tags);
     }
 
     /// <summary>
@@ -1200,7 +1220,7 @@ sealed class InventoryWindows(PlayerInterface player)
     }
 
     /// <summary>
-    /// Once a frame: the held item is the world's again once its last command was applied (or after <see cref="HeldWaitSeconds"/>), and goes back
+    /// Once a frame: the held item is the world's again once its last command was applied (or after <see cref="ClientSession.HeldWaitSeconds"/>), and goes back
     /// when the window it came from is closed, whatever other item windows stay open (<c>FUN_1406e53d0</c>: removing the held item's source window
     /// returns it).
     /// </summary>
@@ -1208,11 +1228,11 @@ sealed class InventoryWindows(PlayerInterface player)
     {
         SyncBagScreen();
         var snapshot = player.Session.CurrentSnapshot;
-        if (HeldSerial != 0 && snapshot.HeldSerial != HeldSerial && Stopwatch.GetElapsedTime(HeldSentAt).TotalSeconds < HeldWaitSeconds)
+        if (HeldSerial != 0 && snapshot.HeldSerial != HeldSerial && Stopwatch.GetElapsedTime(HeldSentAt).TotalSeconds < player.Session.HeldWaitSeconds)
             return;
 
         HeldSerial = 0;
-        Lifting = null;
+        (Lifting, Placed) = (null, null);
         var was = Held;
         Held = snapshot.Held;
         if (Held is { } h && (was is null || was.Width != h.Width || was.Height != h.Height))

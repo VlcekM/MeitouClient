@@ -85,9 +85,9 @@ sealed class GroundSplashes(GameHost host)
     readonly Dictionary<long, Splasher> _splashers = [];
 
     /// <summary>
-    /// The world the splashers were made in; a new world clears them.
+    /// The epoch of the world the splashers were made in; a new world clears them.
     /// </summary>
-    World? _splashesFor;
+    long _splashesFor;
 
     /// <summary>
     /// The count of frames the splashes were updated in, which tells a cursor or splasher seen this frame from a stale one.
@@ -137,9 +137,9 @@ sealed class GroundSplashes(GameHost host)
             return;
 
         if (_definitionGround is null) LoadGroundEvents(db, library, particles);
-        if (!ReferenceEquals(_splashesFor, host.Session.World))
+        if (_splashesFor != host.Session.Epoch)
         {
-            _splashesFor = host.Session.World;
+            _splashesFor = host.Session.Epoch;
             _splashers.Clear();
         }
 
@@ -151,7 +151,7 @@ sealed class GroundSplashes(GameHost host)
 
         // The speed is the distance between the two snapshots over the time between them: a frame can follow more than one tick.
         long ticks = Math.Max(host.Session.CurrentSnapshot.Tick - host.Session.PreviousSnapshot.Tick, 1);
-        float alpha = host.Session.SimulationAlpha, tick = host.Session.World.TickSeconds * ticks;
+        float alpha = host.Session.SimulationAlpha, tick = (float)host.Session.Simulation.TickSeconds * ticks;
         foreach (var c in host.Session.CurrentSnapshot.Characters) SplashCharacter(particles, characters, library, c, eye, alpha, tick);
 
         if (_splashFrame % 256 == 0)

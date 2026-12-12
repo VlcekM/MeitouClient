@@ -1,0 +1,704 @@
+using System.Diagnostics;
+using System.Numerics;
+using Meitou.Game.Host.Input;
+using Meitou.Simulation;
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Replication;
+using Meitou.Simulation.Replication.Protocol;
+using Meitou.Simulation.Session;
+
+namespace Meitou.Game.Host.Replica;
+
+/// <summary>
+/// A session that shows a server's world and plays one seat of it (docs/replication.md "Replica session"): no world of its own, no ticks. The
+/// snapshots are rebuilt from the frames the server sends (<see cref="ReplicaConnection"/>), the frame is drawn between the last two of them
+/// slightly behind the newest, the commands go to the server, and the seat's inputs go up in one interest message. The clocks are the server's: the
+/// speed and pause buttons ask for a speed (<see cref="SetTimeScale"/>) and the clock shows what the snapshot says.
+/// </summary>
+public sealed class ReplicaSession : ClientSession
+{
+    #region Session
+
+    /// <summary>
+    /// The connection to the server.
+    /// </summary>
+    readonly ReplicaConnection _connection;
+
+    /// <summary>
+    /// The walkability of the client's own navmesh round the camera.
+    /// </summary>
+    readonly IWalkability _walkability;
+
+    /// <summary>
+    /// What the shown snapshot pair is made of; the newest the receive thread made until the game's thread takes it (<see cref="AdvanceSimulation"/>).
+    /// </summary>
+    ReplicaFrame _frame;
+
+    /// <summary>
+    /// The epoch of the world the camera was last placed in: a frame of another (the server loaded a game or started one) puts it on the seat's
+    /// characters again.
+    /// </summary>
+    long _cameraEpoch;
+
+    /// <summary>
+    /// A session that shows the server <paramref name="connection"/> holds, which has applied its first frame; the camera rig works over
+    /// <paramref name="ground"/> and the nearby picks ask <paramref name="walkability"/>.
+    /// </summary>
+    public ReplicaSession(ReplicaConnection connection, Vector3 focus, (double X0, double Z0, double X1, double Z1) region,
+        Func<float, float, float> ground, double tickRate, IWalkability walkability, InputBindings? bindings = null)
+        : base(focus, region, ground, tickRate, bindings)
+    {
+        _connection = connection;
+        _walkability = walkability;
+        _frame = connection.Latest ?? throw new InvalidOperationException("the replica has no frame yet");
+        (_cameraEpoch, _shownSequence, _fedEpoch) = (_frame.Epoch, _frame.Sequence, _frame.Epoch);
+        _events = new ReplicaSessionEvents(() => ShownTick);
+        connection.Events = _events.Feed;
+        _events.WantedChanged += _ => _interestDue = true;
+        Simulation = new SimulationClock();
+        Clock = _frame.Current.Clock.ToGameClock();
+        TakeClock(_frame.Current.Clock);
+    }
+
+    /// <summary>
+    /// The seat this session plays on the server.
+    /// </summary>
+    public int Seat => _connection.Welcome?.Seat ?? 0;
+
+    /// <summary>
+    /// The server's address.
+    /// </summary>
+    public string Remote => _connection.Remote;
+
+    /// <summary>
+    /// How late frames come (seconds), and how far behind the newest frame the picture is held (<see cref="ReplicaTimeline"/>).
+    /// </summary>
+    public (double Jitter, double Delay) Buffering => (_timeline.Jitter, _timeline.Delay);
+
+    /// <inheritdoc/>
+    public override string? NetStatusText => RoundTripSeconds is not { } rtt ? null : string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"ping {rtt * 1000:0} ms  buffer {_timeline.Delay * 1000:0} ms");
+
+    /// <inheritdoc/>
+    public override double? RoundTripSeconds => _connection.Pings.Samples > 0 ? _connection.Pings.Rtt : null;
+
+    /// <summary>
+    /// What the link counts (frames applied and failed, bytes), for the log.
+    /// </summary>
+    public ReplicaLink Link => _connection.Link;
+
+    /// <inheritdoc/>
+    public override void Dispose()
+    {
+        Ragdolls?.Dispose();
+        _connection.Dispose();
+    }
+
+    #endregion
+
+    #region Shown frame
+
+    /// <summary>
+    /// The server's terrain and map patches, put in the layer the readers follow.
+    /// </summary>
+    readonly ReplicaGround _ground = new();
+
+    /// <summary>
+    /// How far between the previous and the current snapshot the frame is (<see cref="_timeline"/>'s tick between them).
+    /// </summary>
+    float _alpha;
+
+    /// <summary>
+    /// Which tick of the server's the picture shows (<see cref="ReplicaTimeline"/>).
+    /// </summary>
+    readonly ReplicaTimeline _timeline = new();
+
+    /// <summary>
+    /// The sequence number of the last frame given to <see cref="_timeline"/>, and of the last one taken as the shown frame.
+    /// </summary>
+    long _fedSequence, _shownSequence;
+
+    /// <summary>
+    /// The process epoch of the frames the timeline was last given.
+    /// </summary>
+    long _fedEpoch;
+
+    /// <summary>
+    /// What the player's commands that the server has not shown yet change in the shown frame (<see cref="SeatEcho"/>).
+    /// </summary>
+    readonly SeatEcho _echo = new();
+
+    /// <summary>
+    /// <see cref="_frame"/> with the echo played over it; null when it has to be made again (a new frame, a command, a settled command).
+    /// </summary>
+    ReplicaFrame? _shown;
+
+    /// <summary>
+    /// The latest pending move and its ping and send time.
+    /// </summary>
+    (MovePrediction Move, uint Ping, long SentAt)? _prediction;
+
+    /// <summary>
+    /// The frame the interface and the effects read: the server's with the echo.
+    /// </summary>
+    ReplicaFrame Shown => _shown ??= ShowFrame();
+
+    /// <summary>
+    /// Keeps prediction entirely outside the authoritative snapshot pair.
+    /// </summary>
+    ReplicaFrame ShowFrame()
+    {
+        var frame = _echo.Apply(_frame);
+        if (_prediction is not { } prediction) return frame;
+
+        return frame with { Current = prediction.Move.Show(frame.Current, prediction.SentAt) };
+    }
+
+    /// <inheritdoc/>
+    public override WorldSnapshot CurrentSnapshot => Shown.Current;
+
+    /// <inheritdoc/>
+    public override WorldSnapshot PreviousSnapshot => Shown.Previous;
+
+    /// <summary>
+    /// The snapshot of the newest frame the server sent, without the echo and without the delay the picture is held back by.
+    /// </summary>
+    public override WorldSnapshot ServerSnapshot => _connection.Latest?.Current ?? _frame.Current;
+
+    /// <inheritdoc/>
+    public override bool Predicts => true;
+
+    /// <inheritdoc/>
+    public override long ShownTick => _frame.Tick;
+
+    /// <inheritdoc/>
+    public override float SimulationAlpha => _alpha;
+
+    /// <inheritdoc/>
+    public override long Epoch => _frame.Epoch;
+
+    /// <summary>
+    /// The replica's own ragdolls (docs/replication.md "Ragdolls on a replica"), which put the bones of every whole body, limb and carried body on
+    /// the snapshots shown; null: the server's bones are shown as they come.
+    /// </summary>
+    public ReplicaRagdolls? Ragdolls { get; set; }
+
+    /// <summary>
+    /// The snapshot last shown with the ragdolls' bones on it (the frame before the newest), and the epoch they belong to.
+    /// </summary>
+    WorldSnapshot? _shownBefore;
+
+    /// <summary>
+    /// The epoch of the frames the ragdolls last ran on.
+    /// </summary>
+    long _ragdollEpoch;
+
+    /// <summary>
+    /// Takes the frames the receive thread applied, shows the tick the timeline says (<see cref="ReplicaTimeline"/>: a little behind the newest) and
+    /// places the picture between the last two frames of it, lets go of the commands the server has shown, and sends the seat's interest. Returns 1
+    /// when the picture moved on to another frame, else 0.
+    /// </summary>
+    public override int AdvanceSimulation(double realSeconds)
+    {
+        var recent = _connection.Recent;
+        FeedTimeline(recent);
+        int moved = recent.Count == 0 ? 0 : ShowFrame(recent);
+
+        if (_prediction is { } prediction)
+        {
+            if (SeatEcho.Applied(prediction.Ping, prediction.SentAt, _frame.Tick, _connection.Pings, WaitSeconds)) _prediction = null;
+            _shown = null;
+        }
+
+        if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
+
+        SendInterest();
+        return moved;
+    }
+
+    /// <summary>
+    /// Gives the timeline the frames it has not seen, in order; a frame of another world starts it again.
+    /// </summary>
+    void FeedTimeline(IReadOnlyList<ReplicaFrame> recent)
+    {
+        foreach (var frame in recent)
+        {
+            if (frame.Sequence <= _fedSequence) continue;
+
+            if (frame.Epoch != _fedEpoch) _timeline.Reset();
+
+            var mode = frame.Current.Clock.Mode;
+            _timeline.Arrived(frame.Tick, frame.ArrivedAt, frame.Current.Clock.IsPaused ? 0 : mode.Speed, _connection.Pings.Rtt);
+            (_fedSequence, _fedEpoch) = (frame.Sequence, frame.Epoch);
+        }
+    }
+
+    /// <summary>
+    /// Picks the frame the picture is interpolating towards now and takes every frame up to it as shown, each once and in order; returns 1 when the
+    /// shown frame changed.
+    /// </summary>
+    int ShowFrame(IReadOnlyList<ReplicaFrame> recent)
+    {
+        int index = ChooseFrame(recent, _timeline.TickAt(Stopwatch.GetTimestamp()), out _alpha);
+        if (recent[index].Sequence <= _shownSequence) return 0;
+
+        foreach (var frame in recent.Where(f => f.Sequence > _shownSequence && f.Sequence <= recent[index].Sequence)) Take(frame);
+
+        _shownSequence = recent[index].Sequence;
+        return 1;
+    }
+
+    /// <summary>
+    /// The index of the frame the picture at server tick <paramref name="tick"/> is interpolating towards (the first at or after it; the newest when the
+    /// tick is past it or the newest repeats the tick before it, as a paused world's changes do), and how far from the one before it to it.
+    /// </summary>
+    static int ChooseFrame(IReadOnlyList<ReplicaFrame> recent, double tick, out float alpha)
+    {
+        int last = recent.Count - 1;
+        alpha = 1;
+        if (last == 0 || recent[last].Tick <= recent[last - 1].Tick) return last;
+
+        for (int i = 1; i <= last; i++)
+        {
+            if (recent[i].Tick < tick) continue;
+
+            double from = recent[i - 1].Tick, to = recent[i].Tick;
+            alpha = (float)Math.Clamp((tick - from) / Math.Max(to - from, 1), 0, 1);
+            return i;
+        }
+
+        return last;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="latest"/> the shown frame: its ragdolls, the clocks, the ground and the derived effects.
+    /// </summary>
+    void Take(ReplicaFrame latest)
+    {
+        _frame = WithRagdolls(latest);
+        _shown = null;
+        if (latest.Epoch != _cameraEpoch) FollowNewWorld(latest);
+
+        TakeClock(latest.Current.Clock);
+        _ground.Take(latest.Current, latest.Epoch);
+        _derived?.Derive(latest.Current, latest.Epoch);
+    }
+
+    /// <summary>
+    /// The server's world changed: the camera goes to the leader of the seat's active squad, keeping its heading, pitch and distance (as a load of
+    /// the host's does).
+    /// </summary>
+    void FollowNewWorld(ReplicaFrame latest)
+    {
+        _cameraEpoch = latest.Epoch;
+        _echo.Clear();
+        _prediction = null;
+        if (ReplicaStart.SeatLeader(latest.Current) is not { } lead) return;
+
+        var view = Camera.Current;
+        Camera.Place(new Vector2(lead.Position.X, lead.Position.Z), view.Yaw, view.Pitch, view.Distance, lead.Position.Y);
+    }
+
+    /// <summary>
+    /// <paramref name="latest"/> with the replica's own ragdolls stepped to its tick and their bones on its snapshot; the pair is the last snapshot shown
+    /// and this one. The frame itself without ragdolls (<see cref="Ragdolls"/>).
+    /// </summary>
+    ReplicaFrame WithRagdolls(ReplicaFrame latest)
+    {
+        if (Ragdolls is not { } ragdolls) return latest;
+
+        if (latest.Epoch != _ragdollEpoch)
+        {
+            ragdolls.Reset();
+            (_ragdollEpoch, _shownBefore) = (latest.Epoch, null);
+        }
+
+        var shown = ragdolls.Take(latest.Current, latest.Previous, ViewEye ?? Camera.Current.Target);
+        var before = _shownBefore ?? shown;
+        _shownBefore = shown;
+
+        return latest with { Previous = before, Current = shown };
+    }
+
+    /// <inheritdoc/>
+    public override long CommandTick => Math.Max(_connection.Latest?.Tick ?? 0, _frame.Tick);
+
+    /// <summary>
+    /// The world's events as the server sent them, released as the shown tick reaches them.
+    /// </summary>
+    readonly ReplicaSessionEvents _events;
+
+    /// <inheritdoc/>
+    public override ISessionEvents Events => _events;
+
+    /// <summary>
+    /// The effects made from the snapshots (null until <see cref="Derive"/>).
+    /// </summary>
+    ReplicaDerivedEvents? _derived;
+
+    /// <summary>
+    /// Makes the combat sounds, the parries' sparks and the blood of the characters in view from the snapshots instead of receiving them from the
+    /// server (docs/replication.md "Derived effects"); the game data and the animation library are read when they are loaded.
+    /// </summary>
+    public void Derive(Func<Meitou.Data.GameDatabase?> database, Func<Meitou.Data.Gameplay.AnimationLibrary?> library)
+    {
+        _derived = new ReplicaDerivedEvents(database, library, _events.FeedDerived, _events.Stats.Saw);
+        _events.Derives = true;
+        _events.WantedChangedByMode();
+    }
+
+    /// <summary>
+    /// Verification: the server sends the derived kinds too and the derived events are only logged, to be paired with them.
+    /// </summary>
+    public bool ComparingEvents
+    {
+        get => _events.Comparing;
+        set
+        {
+            _events.Comparing = value;
+            _events.WantedChangedByMode();
+        }
+    }
+
+    /// <summary>
+    /// What the event feed carried, by kind.
+    /// </summary>
+    public ReplicaEventStats EventStats => _events.Stats;
+
+    /// <summary>
+    /// The bytes of the Events segments received so far.
+    /// </summary>
+    public long EventBytes => _connection.EventBytes;
+
+    #endregion
+
+    #region Commands and clocks
+
+    /// <summary>
+    /// The command types that were dropped because a remote seat cannot send them (each is named once in the log).
+    /// </summary>
+    readonly HashSet<Type> _dropped = [];
+
+    /// <summary>
+    /// What this player last asked of the clock in this session (null: nothing yet): the vote its next pause or speed request starts from, ahead of
+    /// a snapshot that does not show it yet.
+    /// </summary>
+    PlayerSeat.ClockRequest? _asked;
+
+    /// <summary>
+    /// This player took its vote back (<see cref="Withdraw"/>) and has asked nothing since, whatever an older snapshot still shows of it.
+    /// </summary>
+    bool _withdrawn;
+
+    /// <summary>
+    /// The server's speed and pause as the snapshot says, kept in the clock the interface reads.
+    /// </summary>
+    public override SimulationClock Simulation { get; }
+
+    /// <summary>
+    /// The server's game time as the snapshot says.
+    /// </summary>
+    public override GameClock Clock { get; }
+
+    /// <summary>
+    /// Sends a command to the server unless a remote seat could not send it (a world-wide one: the server derives those; a debug one unless this
+    /// connection is an admin's).
+    /// </summary>
+    public override void Enqueue(SimCommand command)
+    {
+        if (!MaySend(command))
+        {
+            if (_dropped.Add(command.GetType())) Console.WriteLine($"replica   {command.GetType().Name} is not sent: a remote seat cannot give it");
+            return;
+        }
+
+        try
+        {
+            MovePrediction? prediction = null;
+            if (command is MoveOrder { Queued: false } move)
+            {
+                prediction = MovePrediction.Plan(move, ServerSnapshot, _frame.Current, _echo, _walkability);
+                if (prediction is not null) command = move with { Routes = prediction.Routes };
+            }
+
+            if (!_connection.Send(command)) return;
+            if (SeatEcho.Echoes(command)) Echo(command);
+            if (command is StopCommand or OrderCommand { Queued: false })
+            {
+                _prediction = prediction is null ? null : (prediction, _connection.SendPing(), Stopwatch.GetTimestamp());
+                _shown = null;
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException or WireException)
+        {
+            if (_dropped.Add(command.GetType())) Console.WriteLine($"replica   {command.GetType().Name} is not sent: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Whether this connection may give <paramref name="command"/>: a seat's command or a mod's, or a debug command over an admin's connection.
+    /// </summary>
+    bool MaySend(SimCommand command) => CommandWire.EntryOf(command.GetType()) is not { } entry
+        || entry.Access == CommandAccess.Seat
+        || entry.Access == CommandAccess.Debug && MayCheat;
+
+    /// <inheritdoc/>
+    public override bool MayCheat => _connection.IsAdmin;
+
+    /// <summary>
+    /// Shows the effect of <paramref name="command"/> at once: the server is pinged right after it, whose answer says which snapshot can show it.
+    /// </summary>
+    void Echo(SimCommand command)
+    {
+        _echo.Add(command, _connection.SendPing());
+        _shown = null;
+    }
+
+    /// <summary>
+    /// How long the interface waits for the server to show a command's effect before it takes the server's picture again: the round trip a few times
+    /// over and a margin, within bounds (seconds).
+    /// </summary>
+    double WaitSeconds => Math.Clamp(3 * (RoundTripSeconds ?? 0) + 0.5, 0.75, 4);
+
+    /// <inheritdoc/>
+    public override double HeldWaitSeconds => Math.Max(1, WaitSeconds);
+
+    /// <summary>
+    /// Puts the clocks at what the snapshot's view says.
+    /// </summary>
+    void TakeClock(ClockView view)
+    {
+        var mode = view.Mode;
+        var speeds = Simulation.Speeds;
+        if (mode.Speeds.Count >= 3 && (speeds[1] != mode.Speeds[1] || speeds[2] != mode.Speeds[2])) Simulation.SetFastSpeeds(mode.Speeds[1], mode.Speeds[2]);
+
+        Simulation.RestoreSpeeds(new SimulationClock.SpeedState(mode.Speed, mode.LastSpeed, mode.LastSpeed));
+        Simulation.RequestedPause = mode.RequestedPause;
+        Simulation.LoadingHold = mode.LoadingHold;
+        Clock.SetTotalHours(view.GameHours);
+    }
+
+    /// <inheritdoc/>
+    public override void RequestSpeed(double speed)
+    {
+        if (speed == 0) Ask(paused: true, OwnSpeed);
+        else if (OwnVote() is { Paused: false } vote && vote.Speed == speed) Withdraw();
+        else Ask(paused: false, speed);
+    }
+
+    /// <inheritdoc/>
+    public override void RequestPause() => Ask(paused: true, OwnSpeed);
+
+    /// <summary>
+    /// Takes back this player's pause, or holds the pause, whatever the others ask: the world stays paused while any other player holds it.
+    /// </summary>
+    public override void RequestTogglePause()
+    {
+        bool holdsPause = OwnVote() is { Paused: true };
+        Ask(!holdsPause, OwnSpeed);
+    }
+
+    /// <summary>
+    /// This player's vote on the clock: what it last asked in this session, else what the snapshot shows of its seat; null when it never asked or took
+    /// its vote back.
+    /// </summary>
+    PlayerSeat.ClockRequest? OwnVote()
+    {
+        if (_withdrawn) return null;
+        if (_asked is not null) return _asked;
+
+        int seat = CurrentSnapshot.Viewer.SeatId;
+        foreach (var vote in CurrentSnapshot.Clock.Votes)
+        {
+            if (vote.Seat == seat) return new(vote.Paused, vote.Speed);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The speed this player asks for (kept through its pause): its vote's, else the clock's last running speed.
+    /// </summary>
+    double OwnSpeed => OwnVote()?.Speed ?? Simulation.LastNonZeroSpeed;
+
+    /// <summary>
+    /// Asks the server for <paramref name="paused"/> at <paramref name="speed"/> (<see cref="SetTimeScale"/>), the seat's whole vote.
+    /// </summary>
+    void Ask(bool paused, double speed)
+    {
+        (_asked, _withdrawn) = (new(paused, speed), false);
+        Enqueue(new SetTimeScale(paused, speed) { Tick = CommandTick });
+    }
+
+    /// <summary>
+    /// Takes this player's vote back (its own speed pressed again): it asks the clock for nothing, and the other players' votes set it.
+    /// </summary>
+    void Withdraw()
+    {
+        (_asked, _withdrawn) = (null, true);
+        Enqueue(new SetTimeScale(false, Simulation.LastNonZeroSpeed) { Withdraw = true, Tick = CommandTick });
+    }
+
+    /// <inheritdoc/>
+    public override bool PausesForWindows => false;
+
+    /// <summary>
+    /// No menu or build mode holds the server's game (a shared game is not paused for one player's window); the flag reads false.
+    /// </summary>
+    public override bool MenuPauseRequested
+    {
+        get => false;
+        set { }
+    }
+
+    /// <summary>
+    /// The pause and speed keys ask the server for the speed.
+    /// </summary>
+    protected override void TakeClockActions(ActionState actions)
+    {
+        if (actions.Pressed(InputAction.Pause)) RequestTogglePause();
+        if (actions.Pressed(InputAction.Speed1)) RequestSpeed(1);
+        if (actions.Pressed(InputAction.Speed2)) RequestSpeed(Simulation.Speeds[1]);
+        if (actions.Pressed(InputAction.Speed3)) RequestSpeed(Simulation.Speeds[2]);
+        if (actions.Pressed(InputAction.TimeFaster)) RequestSpeed(Simulation.Speeds.FirstOrDefault(s => s > OwnSpeed, Simulation.Speeds[^1]));
+        if (actions.Pressed(InputAction.TimeSlower)) RequestSpeed(Simulation.Speeds.LastOrDefault(s => s < OwnSpeed, Simulation.Speeds[0]));
+    }
+
+    #endregion
+
+    #region Seat interest
+
+    /// <summary>
+    /// The least seconds between interest messages.
+    /// </summary>
+    const double InterestEvery = 0.05;
+
+    /// <summary>
+    /// The message last sent.
+    /// </summary>
+    SeatInterestMessage? _sent;
+
+    /// <summary>
+    /// The clock the last message was sent at (<see cref="Stopwatch.GetTimestamp"/>).
+    /// </summary>
+    long _sentAt;
+
+    /// <summary>
+    /// Whether something that is not part of the message changed that the server should hear of at once.
+    /// </summary>
+    bool _interestDue;
+
+    /// <inheritdoc/>
+    public override CharacterId Pointed { get; set; } = CharacterId.None;
+
+    /// <inheritdoc/>
+    public override Vector3? HighlightCentre { get; set; }
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<string> ShownMachines { get; set; } = [];
+
+    /// <inheritdoc/>
+    public override bool AllSelectedGrids { get; set; }
+
+    /// <inheritdoc/>
+    public override Vector3? ViewEye { get; set; }
+
+    /// <inheritdoc/>
+    public override IReadOnlySet<string>? ShownInteriors { get; set; }
+
+    /// <inheritdoc/>
+    public override bool StorageLevelsApply { get; set; } = true;
+
+    /// <inheritdoc/>
+    public override Func<(float Near, float Gigantic)?>? NearReach { get; set; }
+
+    /// <inheritdoc/>
+    public override bool FormationDrag { get; set; }
+
+    /// <inheritdoc/>
+    public override bool SquadFormations { get; set; }
+
+    /// <summary>
+    /// Sends the interest message when it differs from the last one (at most every <see cref="InterestEvery"/> seconds).
+    /// </summary>
+    void SendInterest()
+    {
+        if (Stopwatch.GetElapsedTime(_sentAt).TotalSeconds < InterestEvery) return;
+
+        var message = InterestNow();
+        if (message.Says(_sent) && !_interestDue) return;
+
+        (_sent, _sentAt, _interestDue) = (message, Stopwatch.GetTimestamp(), false);
+        _connection.Send(message);
+    }
+
+    /// <summary>
+    /// What the seat looks at and wants now.
+    /// </summary>
+    SeatInterestMessage InterestNow()
+    {
+        var near = NearReach?.Invoke();
+        var view = ViewEye ?? Camera.Current.Target;
+        return new SeatInterestMessage(view, Pointed, HighlightCentre, ShownMachines, AllSelectedGrids, ShownInteriors, near?.Near ?? 0,
+            near?.Gigantic ?? 0, FormationDrag, SquadFormations, _events.ServerWanted);
+    }
+
+    #endregion
+
+    #region Host settings and answers
+
+    /// <summary>
+    /// The seconds between the Faction tab's questions while it is open.
+    /// </summary>
+    const double FactionInfoEvery = 1;
+
+    /// <summary>
+    /// When the Faction tab's lists were asked for last (<see cref="Stopwatch.GetTimestamp"/>).
+    /// </summary>
+    long _askedAt;
+
+    /// <inheritdoc/>
+    public override IWalkability Walkability => _walkability;
+
+    /// <inheritdoc/>
+    public override bool InsideCutRoom(Vector3 at) => false;
+
+    /// <summary>
+    /// The server's Luckyren rule; a write is ignored.
+    /// </summary>
+    public override bool Luckyren
+    {
+        get => CurrentSnapshot.Rules.Luckyren;
+        set { }
+    }
+
+    /// <summary>
+    /// A server rule: ignored.
+    /// </summary>
+    public override int GroundItemLimit
+    {
+        set { }
+    }
+
+    /// <summary>
+    /// The server's own setting: ignored.
+    /// </summary>
+    public override bool InteriorLampsAllDay
+    {
+        set { }
+    }
+
+    /// <inheritdoc/>
+    public override (IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events) FactionInfo(Func<int, string?> factionName)
+    {
+        if (Stopwatch.GetElapsedTime(_askedAt).TotalSeconds >= FactionInfoEvery)
+        {
+            _askedAt = Stopwatch.GetTimestamp();
+            _connection.AskFactionInfo();
+        }
+
+        return _connection.FactionInfo ?? ([], []);
+    }
+
+    #endregion
+}

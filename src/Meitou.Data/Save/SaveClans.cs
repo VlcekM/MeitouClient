@@ -1,0 +1,492 @@
+using System.Text.Json;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
+
+namespace Meitou.Data.Save;
+
+/// <summary>
+/// The clans of a save (Meitou-only, docs/formats/save.md "Clans"): the players' mode, the human factions beyond the game data's, with their
+/// treaties and the squads and characters they hold, kept in <see cref="SaveFolder.ClansDirectory"/> beside the original's files, which never name
+/// one. The squads are platoons whose records and files are written by the same writer as the player's (<see cref="Platoons"/>), kept out of
+/// <c>quick.save</c> and <c>platoon/</c>; the rest is <see cref="SaveFolder.ClansName"/>, UTF-8 JSON keyed by faction id strings, never by the
+/// indexes of a mod list.
+/// </summary>
+public sealed class SaveClans
+{
+    #region Contents
+
+    /// <summary>
+    /// The format this code writes and reads; any other reads as unreadable.
+    /// </summary>
+    const int Format = 1;
+
+    /// <summary>
+    /// How the human players share the world (<c>PlayerMode</c>: 0 shared coop, 1 free clans), so a free clans game reloads as one even before it
+    /// has a clan.
+    /// </summary>
+    public int Mode { get; set; }
+
+    /// <summary>
+    /// The clans in the order they were founded (the order they are numbered in).
+    /// </summary>
+    public List<SaveClan> Clans { get; } = [];
+
+    /// <summary>
+    /// The treaties between human factions that are not neutral.
+    /// </summary>
+    public List<SaveTreaty> Treaties { get; } = [];
+
+    /// <summary>
+    /// The ids of the clans the player faction (the game data's) has met: its own met list in <c>quick.save</c> is the original's, which knows no clan.
+    /// </summary>
+    public List<string> PlayerKnown { get; } = [];
+
+    /// <summary>
+    /// The clans' squads: PLATOON records (outside <c>quick.save</c>, in <see cref="SaveFolder.ClansSquadsName"/>) with their files and characters.
+    /// A capture holds them in <see cref="SaveGame.Platoons"/> while it writes and files them back here (<see cref="SaveGame.ShelveClanPlatoons"/>).
+    /// </summary>
+    public List<SavePlatoon> Platoons { get; } = [];
+
+    /// <summary>
+    /// The player ids bound to a faction (the game data's player faction's id, or a clan's): a player who joins again with a known id is seated on
+    /// that faction as it stands.
+    /// </summary>
+    public List<SaveBinding> Bindings { get; } = [];
+
+    /// <summary>
+    /// The slaves a clan owns: the original's files cannot name the clan or its characters, so each owner is kept here by the slave's handle.
+    /// </summary>
+    public List<SaveClanSlave> SlaveOwners { get; } = [];
+
+    /// <summary>
+    /// What squads keep for a clan (the squad's entry for it and its TEMP_ALLY flag), by platoon record id; the player faction's is on the platoon's
+    /// own record.
+    /// </summary>
+    public List<SaveClanMemory> Memory { get; } = [];
+
+    #endregion
+
+    #region Files
+
+    /// <summary>
+    /// The clans of the save folder (<see cref="SaveFolder.ClansName"/>) with their squads; null when it has none, or when the file cannot be read
+    /// (noted in <paramref name="problems"/>: a damaged file never fails a load). A squad whose files cannot be read is left out, with a note.
+    /// </summary>
+    public static SaveClans? Read(SaveFolder folder, List<string> problems)
+    {
+        if (!folder.Exists(SaveFolder.ClansName)) return null;
+
+        var clans = ReadJson(folder.ReadAllBytes(SaveFolder.ClansName));
+        if (clans is null)
+        {
+            problems.Add($"{SaveFolder.ClansName} could not be read; the save has no clans.");
+            return null;
+        }
+
+        clans.ReadSquads(folder, problems);
+        return clans;
+    }
+
+    /// <summary>
+    /// The clans' platoons of the save folder: the records of <see cref="SaveFolder.ClansSquadsName"/> and each one's file.
+    /// </summary>
+    void ReadSquads(SaveFolder folder, List<string> problems)
+    {
+        if (!folder.Exists(SaveFolder.ClansSquadsName)) return;
+
+        try
+        {
+            foreach (var record in folder.ReadFile(SaveFolder.ClansSquadsName).Records.Where(r => r.RecordType == FcsRecordType.Platoon))
+            {
+                var platoon = new SavePlatoon(record, null);
+                platoon.File = platoon.FileName is { } name && folder.Exists(PathOf(name)) ? SaveFile.Read(folder.ReadAllBytes(PathOf(name))) : null;
+                SaveGame.BuildCharacters(platoon);
+                Platoons.Add(platoon);
+            }
+        }
+        catch (FcsFormatException e)
+        {
+            problems.Add($"The clans' squads could not be read ({e.Message}); the clans have none.");
+            Platoons.Clear();
+        }
+    }
+
+    /// <summary>
+    /// The name of a clan platoon's file in the save folder: its <c>content file</c> (<c>platoon/&lt;name&gt;.platoon</c>) under
+    /// <see cref="SaveFolder.ClansDirectory"/>.
+    /// </summary>
+    static string PathOf(string contentFile) => SaveFolder.ClansDirectory + "/" + contentFile;
+
+    /// <summary>
+    /// The files of the clans' platoons as (name in the save folder, file).
+    /// </summary>
+    public IEnumerable<(string Name, SaveFile File)> PlatoonFiles()
+    {
+        foreach (var platoon in Platoons)
+            if (platoon.File is not null && platoon.FileName is { } name)
+                yield return (PathOf(name), platoon.File);
+    }
+
+    /// <summary>
+    /// The file of the clans' PLATOON records (<see cref="SaveFolder.ClansSquadsName"/>), numbered from 1.
+    /// </summary>
+    public SaveFile SquadsFile()
+    {
+        var file = new SaveFile();
+        foreach (var platoon in Platoons)
+        {
+            platoon.Record.Id = file.Records.Count + 1;
+            file.Records.Add(platoon.Record);
+        }
+
+        file.Data.NextId = file.Records.Count;
+        return file;
+    }
+
+    /// <summary>
+    /// A deep copy: nothing is shared with this one.
+    /// </summary>
+    public SaveClans Clone()
+    {
+        var copy = ReadJson(WriteJson())!;
+        var squads = SaveFile.Read(SquadsFile().ToBytes());
+        var byId = squads.Records.ToDictionary(r => r.StringId, StringComparer.Ordinal);
+        foreach (var platoon in Platoons)
+        {
+            var file = platoon.File is { } own ? SaveFile.Read(own.ToBytes()) : null;
+            var clone = new SavePlatoon(byId[platoon.Record.StringId], file);
+            SaveGame.BuildCharacters(clone);
+            copy.Platoons.Add(clone);
+        }
+
+        return copy;
+    }
+
+    #endregion
+
+    #region Writing
+
+    /// <summary>
+    /// The bytes of <see cref="SaveFolder.ClansName"/>.
+    /// </summary>
+    public byte[] WriteJson()
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("format", Format);
+            w.WriteNumber("mode", Mode);
+            w.WriteStartArray("clans");
+            foreach (var clan in Clans) WriteClan(w, clan);
+            w.WriteEndArray();
+            w.WriteStartArray("treaties");
+            foreach (var treaty in Treaties) WriteTreaty(w, treaty);
+            w.WriteEndArray();
+            WriteIds(w, "playerKnown", PlayerKnown);
+            ClanStateJson.WriteTop(w, this);
+            w.WriteEndObject();
+        }
+
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// One clan's object.
+    /// </summary>
+    static void WriteClan(Utf8JsonWriter w, SaveClan clan)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", clan.Id);
+        w.WriteString("name", clan.Name);
+        if (clan.FactionName is { } renamed) w.WriteString("factionName", renamed);
+        w.WriteNumber("money", clan.Money);
+        w.WriteNumber("squadAi", clan.SquadAi);
+        w.WriteBoolean("banditsLoot", clan.BanditsLoot);
+        WriteIds(w, "known", clan.Known);
+        w.WriteStartArray("towns");
+        foreach (var town in clan.Towns) WriteTown(w, town);
+        w.WriteEndArray();
+        w.WriteStartArray("factions");
+        foreach (var row in clan.Rows) WriteRow(w, row);
+        w.WriteEndArray();
+        ClanStateJson.WriteClan(w, clan);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// A list of faction ids as an array.
+    /// </summary>
+    static void WriteIds(Utf8JsonWriter w, string name, List<string> ids)
+    {
+        w.WriteStartArray(name);
+        foreach (string id in ids) w.WriteStringValue(id);
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// One town's knowledge as an object.
+    /// </summary>
+    static void WriteTown(Utf8JsonWriter w, SaveClanTown town)
+    {
+        w.WriteStartObject();
+        w.WriteString("instance", town.Instance);
+        w.WriteNumber("flags", town.Flags);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// One game data faction's row of a clan as an object.
+    /// </summary>
+    static void WriteRow(Utf8JsonWriter w, SaveClanRow row)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", row.Faction);
+        w.WriteNumber("relation", row.Relation);
+        w.WriteBoolean("war", row.War);
+        w.WriteNumber("trust", row.Trust);
+        w.WriteNumber("rank", row.Rank);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// One treaty as an object.
+    /// </summary>
+    static void WriteTreaty(Utf8JsonWriter w, SaveTreaty treaty)
+    {
+        w.WriteStartObject();
+        w.WriteString("a", treaty.A);
+        w.WriteString("b", treaty.B);
+        w.WriteNumber("treaty", (int)treaty.Treaty);
+        w.WriteEndObject();
+    }
+
+    #endregion
+
+    #region Reading
+
+    /// <summary>
+    /// The clans of <paramref name="json"/> (without their squads); null for a file that is not JSON of this format (a damaged file never fails a
+    /// load). A clan or treaty that is malformed, or whose id an earlier clan has, is dropped alone.
+    /// </summary>
+    public static SaveClans? ReadJson(byte[] json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || Int(root, "format") is not Format) return null;
+
+            var clans = new SaveClans { Mode = Int(root, "mode") ?? 0 };
+            foreach (var item in Items(root, "clans"))
+                if (ReadClan(item) is { } clan && clans.Clans.TrueForAll(c => c.Id != clan.Id)) clans.Clans.Add(clan);
+
+            foreach (var item in Items(root, "treaties"))
+                if (ReadTreaty(item) is { } treaty) clans.Treaties.Add(treaty);
+
+            clans.PlayerKnown.AddRange(Strings(root, "playerKnown"));
+            ClanStateJson.ReadTop(root, clans);
+            return clans;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// One clan; null for a malformed one (no id or name).
+    /// </summary>
+    static SaveClan? ReadClan(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object || Text(item, "id") is not { Length: > 0 } id || Text(item, "name") is not { } name) return null;
+
+        var clan = new SaveClan
+        {
+            Id = id,
+            Name = name,
+            FactionName = Text(item, "factionName"),
+            Money = Long(item, "money"),
+            SquadAi = Int(item, "squadAi") ?? 0,
+            BanditsLoot = !item.TryGetProperty("banditsLoot", out var loot) || loot.ValueKind != JsonValueKind.False,
+        };
+        clan.Known.AddRange(Strings(item, "known"));
+        foreach (var town in Items(item, "towns"))
+            if (Text(town, "instance") is { Length: > 0 } instance) clan.Towns.Add(new SaveClanTown(instance, Int(town, "flags") ?? 0));
+
+        foreach (var row in Items(item, "factions"))
+            if (ReadRow(row) is { } read) clan.Rows.Add(read);
+
+        ClanStateJson.ReadClan(item, clan);
+        return clan;
+    }
+
+    /// <summary>
+    /// One faction row; null for a malformed one (no id).
+    /// </summary>
+    static SaveClanRow? ReadRow(JsonElement row)
+    {
+        if (Text(row, "id") is not { Length: > 0 } id) return null;
+
+        return new SaveClanRow(id, Float(row, "relation"), row.TryGetProperty("war", out var war) && war.ValueKind == JsonValueKind.True,
+            Float(row, "trust"), Int(row, "rank") ?? 0);
+    }
+
+    /// <summary>
+    /// One treaty; null for a malformed one (a missing id, or a treaty number that is neither allied nor at war).
+    /// </summary>
+    static SaveTreaty? ReadTreaty(JsonElement item)
+    {
+        if (Text(item, "a") is not { Length: > 0 } a || Text(item, "b") is not { Length: > 0 } b || Int(item, "treaty") is not { } kind) return null;
+
+        var treaty = (FactionTreaty)kind;
+        return treaty is FactionTreaty.Allied or FactionTreaty.War ? new SaveTreaty(a, b, treaty) : null;
+    }
+
+    /// <summary>
+    /// The elements of the array property <paramref name="name"/> of an object (none when it has none).
+    /// </summary>
+    internal static IEnumerable<JsonElement> Items(JsonElement parent, string name) =>
+        parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array
+            ? array.EnumerateArray()
+            : [];
+
+    /// <summary>
+    /// The non-empty strings of the array property <paramref name="name"/>.
+    /// </summary>
+    internal static IEnumerable<string> Strings(JsonElement parent, string name) =>
+        Items(parent, name).Where(e => e.ValueKind == JsonValueKind.String && e.GetString() is { Length: > 0 }).Select(e => e.GetString()!);
+
+    /// <summary>
+    /// The string property <paramref name="name"/> of an object; null when it is not there or not a string.
+    /// </summary>
+    internal static string? Text(JsonElement parent, string name) =>
+        parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String
+            ? e.GetString()
+            : null;
+
+    /// <summary>
+    /// The whole number property <paramref name="name"/> of an object that fits an int; null for anything else.
+    /// </summary>
+    internal static int? Int(JsonElement parent, string name) =>
+        parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out int v)
+            ? v
+            : null;
+
+    /// <summary>
+    /// The whole number property <paramref name="name"/> of an object that fits a long (0 when it is not there).
+    /// </summary>
+    internal static long Long(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long v) ? v : 0;
+
+    /// <summary>
+    /// The number property <paramref name="name"/> of an object as a float (0 when it is not there).
+    /// </summary>
+    internal static float Float(JsonElement parent, string name) =>
+        parent.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetSingle(out float v) ? v : 0;
+
+    #endregion
+}
+
+/// <summary>
+/// One clan of a save (<see cref="SaveClans"/>): its id and name, what its players share (<c>PlayerFaction</c>'s money, rename, squad AI options,
+/// factions met and town knowledge, as the player faction's are kept in the original's files) and its row per game data faction.
+/// </summary>
+public sealed class SaveClan
+{
+    /// <summary>
+    /// The clan's faction id, never one the game data has.
+    /// </summary>
+    public required string Id { get; init; }
+
+    /// <summary>
+    /// The name the clan was founded with.
+    /// </summary>
+    public required string Name { get; init; }
+
+    /// <summary>
+    /// The name the faction tab shows once renamed; null: <see cref="Name"/>.
+    /// </summary>
+    public string? FactionName { get; init; }
+
+    /// <summary>
+    /// The clan's money in cats.
+    /// </summary>
+    public long Money { get; init; }
+
+    /// <summary>
+    /// The squad AI options (the flags of <c>SquadAi</c>).
+    /// </summary>
+    public int SquadAi { get; init; }
+
+    /// <summary>
+    /// The "Bandits loot the player" option.
+    /// </summary>
+    public bool BanditsLoot { get; init; } = true;
+
+    /// <summary>
+    /// The ids of the factions the clan has met (game data factions and clans).
+    /// </summary>
+    public List<string> Known { get; } = [];
+
+    /// <summary>
+    /// What the clan knows of the placed towns, by instance id.
+    /// </summary>
+    public List<SaveClanTown> Towns { get; } = [];
+
+    /// <summary>
+    /// The clan's row for each game data faction: their view of it, its war flag, and its global trust and rank with them.
+    /// </summary>
+    public List<SaveClanRow> Rows { get; } = [];
+
+    /// <summary>
+    /// The clan's research; null: none.
+    /// </summary>
+    public SaveClanResearch? Research { get; set; }
+
+    /// <summary>
+    /// The formation of the clan's squads (<c>SquadFormation</c>); null: the default.
+    /// </summary>
+    public int? Formation { get; set; }
+
+    /// <summary>
+    /// The camps and nests the clan knows.
+    /// </summary>
+    public List<SaveClanCamp> Camps { get; } = [];
+
+    /// <summary>
+    /// The outposts of the clan.
+    /// </summary>
+    public List<SaveClanOutpost> Outposts { get; } = [];
+
+    /// <summary>
+    /// The buildings the clan built.
+    /// </summary>
+    public List<SaveClanSite> Sites { get; } = [];
+
+    /// <summary>
+    /// The level buildings the clan owns.
+    /// </summary>
+    public List<SaveClanProperty> Properties { get; } = [];
+
+    /// <summary>
+    /// The clan's claimed rocks and their machines, as the rock machine keys (<c>RockMachineSave</c>); null: none.
+    /// </summary>
+    public SaveKeys? Rocks { get; set; }
+}
+
+/// <summary>
+/// What a clan knows of a placed town: the town's instance id and the knowledge flags (<c>TownKnowledge</c>).
+/// </summary>
+public readonly record struct SaveClanTown(string Instance, int Flags);
+
+/// <summary>
+/// A clan's row for the game data faction <paramref name="Faction"/> (its id): that faction's relation towards the clan, the war flag, and the clan's
+/// global trust and rank with it.
+/// </summary>
+public readonly record struct SaveClanRow(string Faction, float Relation, bool War, float Trust, int Rank);
+
+/// <summary>
+/// A treaty between two human factions (<paramref name="A"/> and <paramref name="B"/> are faction ids, the game data's player faction's or a clan's).
+/// </summary>
+public readonly record struct SaveTreaty(string A, string B, FactionTreaty Treaty);

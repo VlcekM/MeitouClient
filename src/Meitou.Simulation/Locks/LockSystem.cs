@@ -4,6 +4,7 @@ using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -54,10 +55,6 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     /// </summary>
     public Crime.CrimeSystem? Crimes { get; set; }
 
-    /// <summary>
-    /// The characters an order names, else the player's selection.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
 
     /// <summary>
     /// The lock orders: buying a house, picking and forcing locks, cages, shackles, doors and the gate regions.
@@ -133,7 +130,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
         }
 
         if (cage is null) return;
-        foreach (var id in Who(world, pick.Characters))
+        foreach (var id in world.Ordered(pick, pick.Characters))
         {
             if (!table.TryResolveNext(id, out int s) || table.Cold(s) is not { Medical.Incapacitated: false } c
                     || !c.CarriedBy.IsNone)
@@ -183,7 +180,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     void GetOutInput(World world, GetOutOrder getOut)
     {
         var table = world.Characters;
-        foreach (var id in Who(world, getOut.Characters))
+        foreach (var id in world.Ordered(getOut, getOut.Characters))
             if (table.TryResolveNext(id, out int s) && table.Cold(s) is { IsPlayer: true })
                 PlayerOrders.Give(world, s, CageEscape.Order(world, s), getOut.Queued);
     }
@@ -196,8 +193,9 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     void CageClickInput(World world, CageClickOrder click)
     {
         var table = world.Characters;
+        if (world.Players.SeatOf(click)?.Faction is not { } seat) return;
         if (!table.TryResolveNext(click.Occupant, out int o) || table.Cold(o) is not { IsPlayer: true, IsImprisoned: true, InWhat: { } where }
-            || world.Fixtures.Find(where) is not { Kind: FixtureKind.Cage } cage || cage.Owner == world.Player.Faction)
+            || world.Fixtures.Find(where) is not { Kind: FixtureKind.Cage } cage || cage.Owner == seat.Index)
         {
             return;
         }
@@ -205,13 +203,19 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
         bool locked = cage.Lock is { EffectivelyLocked: true };
         if (!click.Alt)
         {
-            world.Post(locked ? "Hold down the ALT key to pick the lock." : "Hold down the ALT key to escape the cage.");
+            world.Post(click, locked ? "Hold down the ALT key to pick the lock." : "Hold down the ALT key to escape the cage.");
             return;
         }
 
-        if (locked) PickLockInput(world, new PickLockOrder(click.Characters, click.Occupant) { Tick = click.Tick, Clicked = click.Clicked });
-        else GetOutInput(world, new GetOutOrder(click.Characters) { Tick = click.Tick });
+        if (locked) PickLockInput(world, PickOf(click));
+        else GetOutInput(world, new GetOutOrder(click.Characters) { Tick = click.Tick, Seat = click.Seat });
     }
+
+    /// <summary>
+    /// The pick-lock order a quick click on a locked cage stands for, given by the same seat.
+    /// </summary>
+    static PickLockOrder PickOf(CageClickOrder click) =>
+        new(click.Characters, click.Occupant) { Tick = click.Tick, Seat = click.Seat, Clicked = click.Clicked };
 
     /// <summary>
     /// The play speed of the picking clip: the lerp 0.55 to 2.0 over 0.01 x skill (<c>FUN_140015b63</c>, Verified literals).
@@ -344,13 +348,13 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
     /// </summary>
     static void PickFloater(World world, int s, bool success)
     {
-        var text = Loc.Tr(success ? "Pick success!" : "Pick failed");
-        world.Floaters?.Enqueue(Floater.Pick(world.Characters.IdOf(s), world.Characters.Next[s].Position, text, success));
+        world.Floaters?.Enqueue(Floater.Pick(world.Characters.IdOf(s), world.Characters.Next[s].Position, success));
     }
 
     /// <summary>
     /// Posts a character's own line as "name: line" (a lock worker's "It's locked."). The line is a game msgid looked up on its own, so every
     /// language with a game catalogue shows it translated; the "{1}: {2}" frame is Meitou's.
     /// </summary>
-    static void Say(World world, CharacterCold c, string line) => world.Post(Loc.Tr("{1}: {2}", world.ShownName(c, ShownPlace.Notice), Loc.Tr(line)));
+    static void Say(World world, CharacterCold c, string line) =>
+        world.PostAbout(c, Loc.Tr("{1}: {2}", world.ShownName(c, ShownPlace.Notice), Loc.Tr(line)));
 }

@@ -42,8 +42,8 @@ public sealed partial class PopulationSystem
             relations.PlayerFaction = data.PlayerFaction;
             ApplyStartRelations(relations, start);
             candidates = [.. data.Sites.Where(site => site.Town.Type is TownType.Town or TownType.Village && site.Index < data.SiteFactions.Count
-                && data.SiteFactions[site.Index] is var f and >= 0 && !data.Factions[f].NotReal
-                && data.Factions[f].FundamentalType != FundamentalType.Bandit
+                && data.SiteFactions[site.Index] is var f and >= 0 && !data.FactionRecord(f).NotReal
+                && data.FactionRecord(f).FundamentalType != FundamentalType.Bandit
                 && relations.Get(f, data.PlayerFaction) > FactionRelations.HostileThreshold)];
         }
 
@@ -61,10 +61,18 @@ public sealed partial class PopulationSystem
     static void ApplyStartRelations(FactionRelations relations, NewGameStart start)
     {
         relations.Reset();
+        SetStartRelations(relations, start, relations.PlayerFaction);
+    }
+
+    /// <summary>
+    /// Sets each faction <paramref name="start"/>'s <c>faction relations</c> list names to its v0 towards <paramref name="faction"/>.
+    /// </summary>
+    static void SetStartRelations(FactionRelations relations, NewGameStart start, int faction)
+    {
         foreach (var link in start.FactionRelations)
         {
             int other = relations.IndexOf(link.Id);
-            if (other >= 0) relations.Add(other, relations.PlayerFaction, link.V0 - relations.Get(other, relations.PlayerFaction));
+            if (other >= 0) relations.Add(other, faction, link.V0 - relations.Get(other, faction));
         }
     }
 
@@ -89,22 +97,55 @@ public sealed partial class PopulationSystem
         if (missing) world.Post(Loc.Tr("Cannot find any towns from the game start town list."));
 
         var at = StandingPlace(world, centre, key);
-        DiscoverBiomeTowns(world, centre);
+        DiscoverBiomeTowns(world, centre, world.Players.Seats[0].Faction);
         using var setup = world.BeginCharacterSetup();
-        var squads = SpawnStartSquads(world, start, key, at, town);
-
-        // A player squad reads like its platoon, the faction's name and its number ("Nameless_0", docs/game/ui-screens.md "Squad tabs").
-        string faction = _data.Factions[_data.PlayerFaction].Name is { Length: > 0 } f ? f : "Nameless";
-        for (int i = 0; i < squads.Count; i++)
-        {
-            SetStartSlaves(world, squads[i], town);
-            squads[i].Name = $"{faction}_{i}";
-            squads[i].Index = i;
-        }
+        var squads = SpawnStartSquads(world, start, key, at, town, _data.PlayerFaction);
+        NameStartSquads(world, squads, town, _data.PlayerFaction);
 
         SetStartPlayer(world, start, squads[0]);
         setup.Complete();
         return squads[0];
+    }
+
+    /// <summary>
+    /// Starts the clan <paramref name="clan"/>, played by <paramref name="seat"/>, from <paramref name="start"/> as <see cref="StartPlayer"/> starts
+    /// the player (docs/simulation.md "Players", <b>Engine</b>): its squads at the start's place, its money, known factions and the start's
+    /// relations towards it, the start's research, its first squad active on the seat and that squad's first member selected. What is the world's
+    /// (the relation table's reset, the replacements) is left as the game has it, and the clan skips the character editor. Returns the first squad.
+    /// </summary>
+    public Squad StartClan(World world, NewGameStart start, PlayerFaction clan, PlayerSeat seat)
+    {
+        string clanId = _data.FactionRecord(clan.Index).Id;
+        ulong key = Rng.Mix(SeedSalts.PlayerStart ^ Rng.StableHash(start.Id) ^ Rng.StableHash(clanId));   // two clans of one start look apart
+        SetStartRelations(_data.Relations, start, clan.Index);
+        var (centre, town, _) = StartPlace(_data, world.Seed, start);
+
+        var at = StandingPlace(world, centre, key);
+        DiscoverBiomeTowns(world, centre, clan);
+        using var setup = world.BeginCharacterSetup();
+        var squads = SpawnStartSquads(world, start, key, at, town, clan.Index);
+        NameStartSquads(world, squads, town, clan.Index);
+
+        SetStartFaction(start, clan);
+        clan.Research.Set(_data.Db, Meitou.Data.Gameplay.Construction.ResearchGate.StartResearch(_data.Db, start));
+        SelectStartSquad(seat, squads[0]);
+        setup.Complete();
+        return squads[0];
+    }
+
+    /// <summary>
+    /// Sets the start slaves of <paramref name="squads"/> and names and numbers them: a player squad reads like its platoon, the faction's name
+    /// and its number ("Nameless_0", docs/game/ui-screens.md "Squad tabs").
+    /// </summary>
+    void NameStartSquads(World world, List<Squad> squads, TownSite? town, int faction)
+    {
+        string name = _data.FactionRecord(faction).Name is { Length: > 0 } f ? f : "Nameless";
+        for (int i = 0; i < squads.Count; i++)
+        {
+            SetStartSlaves(world, squads[i], town);
+            squads[i].Name = $"{name}_{i}";
+            squads[i].Index = i;
+        }
     }
 
     /// <summary>
@@ -115,16 +156,16 @@ public sealed partial class PopulationSystem
         Movement.CharacterPlacement.WalkableNear(world, centre, key) ?? centre;   // the original stands the squad at the place itself
 
     /// <summary>
-    /// The towns of the biome group the start place is in are known to the player.
+    /// The towns of the biome group the start place is in are known to <paramref name="faction"/>.
     /// </summary>
-    void DiscoverBiomeTowns(World world, Vector2 centre)
+    void DiscoverBiomeTowns(World world, Vector2 centre, PlayerFaction faction)
     {
         if (_data.BiomeGroupAt(centre) is not { } group) return;
 
         foreach (var site in _data.Sites)
         {
             if (site.Town.Type == TownType.Town && _data.BiomeGroupAt(new Vector2(site.Position.X, site.Position.Z)) == group)
-                world.Player.Know(site.Index, TownKnowledge.Discovered);
+                faction.Know(site.Index, TownKnowledge.Discovered);
         }
     }
 
@@ -149,15 +190,15 @@ public sealed partial class PopulationSystem
     /// <summary>
     /// Makes the start's squads (docs/game/ui-screens.md "New game"): the first SQUAD_TEMPLATE's squad, which every CHARACTER entry's characters join
     /// after its members (a squad of their own when the start lists no template), then a squad for each further template in list order. Each member
-    /// has its rolled look.
+    /// has its rolled look, in <paramref name="faction"/>.
     /// </summary>
-    List<Squad> SpawnStartSquads(World world, NewGameStart start, ulong key, Vector2 at, TownSite? town)
+    List<Squad> SpawnStartSquads(World world, NewGameStart start, ulong key, Vector2 at, TownSite? town, int faction)
     {
         var groups = PlanStartGroups(world, start, key);
         float radius = town is null ? 100 : town.Town.SizeRadius * town.Town.TownRadiusMult;
         var squads = new List<Squad>();
         foreach (var group in groups)
-            squads.Add(SpawnStartGroup(world, start, key, at, radius, group));
+            squads.Add(SpawnStartGroup(world, start, key, at, radius, group, faction));
 
         return squads;
     }
@@ -221,10 +262,10 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Makes one planned start squad at <paramref name="at"/>: its members numbered in creation order, the first leading when none is (each template
-    /// keeps its own layout), each with its rolled look.
+    /// Makes one planned start squad at <paramref name="at"/> in <paramref name="faction"/>: its members numbered in creation order, the first
+    /// leading when none is (each template keeps its own layout), each with its rolled look.
     /// </summary>
-    Squad SpawnStartGroup(World world, NewGameStart start, ulong key, Vector2 at, float radius, StartGroup group)
+    Squad SpawnStartGroup(World world, NewGameStart start, ulong key, Vector2 at, float radius, StartGroup group, int faction)
     {
         var plans = new List<MemberPlan>();
         bool hasLeader = group.Members.Any(m => m.Plan.Role == SquadRole.Leader);
@@ -234,7 +275,7 @@ public sealed partial class PopulationSystem
             plans.Add(plan with { Index = i, Role = !hasLeader && i == 0 ? SquadRole.Leader : plan.Role });
         }
 
-        var factionId = _data.Factions[_data.PlayerFaction].Id;
+        var factionId = _data.FactionRecord(faction).Id;
         var members = new List<BuiltMember>();
         for (int i = 0; i < plans.Count; i++)
         {
@@ -244,7 +285,7 @@ public sealed partial class PopulationSystem
         }
 
         var squadPlan = new SquadPlan(group.Template ?? new SquadTemplate { Id = start.Id, Name = start.Name }, plans, [], []);
-        var built = new BuiltSquad(squadPlan, at, _data.PlayerFaction, members);
+        var built = new BuiltSquad(squadPlan, at, faction, members);
         return SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate);
     }
 
@@ -288,15 +329,32 @@ public sealed partial class PopulationSystem
     void SetStartPlayer(World world, NewGameStart start, Squad squad)
     {
         world.Player.Faction = _data.PlayerFaction;
-        var known = _data.KnownAtNewGame();
-        known.UnionWith(start.FactionRelations.Select(link => _data.FactionIndex(link.Id)).Where(f => f >= 0));
-        world.Player.KnownFactions = known;
-        world.Player.Money = start.Money;
+        SetStartFaction(start, world.Players.Seats[0].Faction);
         world.Research.Set(_data.Db, Meitou.Data.Gameplay.Construction.ResearchGate.StartResearch(_data.Db, start));
-        world.Player.Squad = squad.Id;
         world.Player.CreationRaces = [.. start.ForceRace.Select(r => r.Id)];
         world.Player.InCreation = true;   // the character editor may remake them until it is confirmed (docs/characters.md "Character editor")
-        world.Player.Selection.Clear();
-        if (squad.Members.Count > 0) world.Player.Selection.Add(squad.Members[0]);
+        SelectStartSquad(world.Players.Seats[0], squad);
+    }
+
+    /// <summary>
+    /// Sets the known factions (a new game's and the start's relation list's) and the money <paramref name="start"/> gives
+    /// <paramref name="faction"/>.
+    /// </summary>
+    void SetStartFaction(NewGameStart start, PlayerFaction faction)
+    {
+        var known = _data.KnownAtNewGame();
+        known.UnionWith(start.FactionRelations.Select(link => _data.FactionIndex(link.Id)).Where(f => f >= 0));
+        faction.KnownFactions = known;
+        faction.Money = start.Money;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="squad"/> the seat's active squad, its first member the one selected.
+    /// </summary>
+    static void SelectStartSquad(PlayerSeat seat, Squad squad)
+    {
+        seat.Squad = squad.Id;
+        seat.Selection.Clear();
+        if (squad.Members.Count > 0) seat.Selection.Add(squad.Members[0]);
     }
 }

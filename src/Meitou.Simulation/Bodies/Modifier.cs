@@ -233,6 +233,17 @@ public readonly record struct ModifierTarget
     internal bool IsValid => _kind != TargetKind.None;
 
     /// <summary>
+    /// The target as its kind number, value and food, which the wire codec writes (<see cref="FromParts"/> makes it again).
+    /// </summary>
+    internal (int Kind, int Value, string? Food) Parts => ((int)_kind, _value, _food);
+
+    /// <summary>
+    /// The target <see cref="Parts"/> described; null when the kind number is not one.
+    /// </summary>
+    internal static ModifierTarget? FromParts(int kind, int value, string? food) =>
+        Enum.IsDefined((TargetKind)kind) ? new ModifierTarget((TargetKind)kind, value, food) : null;
+
+    /// <summary>
     /// A stat, or a code mod's skill by its number. A stat sharing another's storage is that stat (<see cref="StatsEnumerated.Vet"/> and
     /// <see cref="StatsEnumerated.HiveMedic"/> are <see cref="StatsEnumerated.Medic"/>); throws for one with no storage (0, Weapons, Survival).
     /// </summary>

@@ -3,6 +3,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Save;
 using Meitou.Data.World;
 using Meitou.Simulation.Population;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation.Locks;
 
@@ -25,7 +26,7 @@ public sealed partial class FixtureRegistry
         if (Saved is null) return;
 
         var resident = save is not null && handles is not null ? ResidentLayouts(save, handles, data) : null;
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        int player = data.PlayerFactionOf(world);
         foreach (var site in data.Sites)
         {
             foreach (var b in site.Buildings.ToList())
@@ -99,9 +100,9 @@ public sealed partial class FixtureRegistry
     {
         var town = data.Sites[site];
         int factionIndex = data.FactionOfSite(site);
-        var faction = factionIndex >= 0 ? data.Factions[factionIndex] : null;
-        string? playerId = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction;
+        var faction = factionIndex >= 0 ? data.FactionRecord(factionIndex) : null;
+        string? playerId = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
+        int player = data.PlayerFactionOf(world);
         var homes = ResidentRuins.HomeTemplates(data.Db, town.Town, faction, town.Buildings, playerId, PlayerOwnedIn(data, site, player),
             data.ResidentAdmit(site, player));
         foreach (var b in town.Buildings.ToList())

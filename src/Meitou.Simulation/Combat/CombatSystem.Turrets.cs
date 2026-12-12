@@ -572,10 +572,10 @@ public sealed partial class CombatSystem
             var prev = table.Previous;
             foreach (int o in found)
             {
-                if (o == g || !prev[o].Alive || table.Cold(o) is not { } oc || !relations.Contains(oc.Faction)) continue;
+                if (o == g || !prev[o].Alive || table.Cold(o) is not { } oc || !relations.Knows(oc.Faction)) continue;
                 if (!senses.Holds(table, o, SenseTag.Neutral, out float seen)) continue;
 
-                var faction = relations.Factions[oc.Faction];
+                var faction = relations.Record(oc.Faction);
                 if (!SquadAiRules.ShootsFirstAt(options, (int)faction.FundamentalType, faction.DefaultRelation)) continue;
 
                 float s = Filtered(o, Score(o, TurretFormulas.ShootFirstRange, current) * seen, current);
@@ -598,7 +598,7 @@ public sealed partial class CombatSystem
             {
                 if (o == g || !prev[o].Alive || table.Cold(o) is not { } oc) continue;
 
-                bool hostile = relations.Contains(oc.Faction) && relations.Factions[oc.Faction].DefaultRelation < FactionRelations.HostileThreshold;
+                bool hostile = relations.Knows(oc.Faction) && relations.Record(oc.Faction).DefaultRelation < FactionRelations.HostileThreshold;
                 int their = read[o].TargetSlot;
                 bool attacksFriend = their >= 0 && their < prev.Length && prev[their].Alive
                     && table.Cold(their) is { } victim && victim.Faction == gc.Faction;
@@ -751,7 +751,7 @@ public sealed partial class CombatSystem
         var tc = world.Characters.Cold(target);
         if (tc?.Medical is not { } med || med.Incapacitated || med.PlayingDead || !tc.CarriedBy.IsNone) return true;
         if (tc.InSomething != global::Meitou.Simulation.Locks.HeldState.None) return true;
-        if (!world.Player.Includes(gunner) && med.Prone) return true;
+        if (world.Players.OfCharacter(gunner) is null && med.Prone) return true;
 
         return SparedDiplomat(world, towns, gunner, target, tc);
     }
@@ -765,7 +765,7 @@ public sealed partial class CombatSystem
     static bool SparedDiplomat(World world, PopulationData? towns, CharacterCold gunner, int target, CharacterCold tc)
     {
         var at = world.Characters.Previous[target].Position;
-        bool withPlayer = world.Player.Includes(gunner);
+        bool withPlayer = world.Players.OfCharacter(gunner) is not null;
 
         return CharacterFacts.DiplomaticStatus(tc, at, towns, !withPlayer) && Ai.TaskAggression.OfGoal(tc) <= 0;
     }

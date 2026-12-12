@@ -33,6 +33,12 @@ sealed class NewGameLaunch(GameHost host)
         if (!MainMenuRequested) return;
 
         MainMenuRequested = false;
+        if (host.Replica is not null)
+        {
+            LeaveServerForTitle();
+            return;
+        }
+
         if (!host.Saves.SavesAvailable(out string why) || host.Saves.Busy())
         {
             host.Player.Notice(why.Length > 0 ? why : "Save or load still in progress", true);
@@ -40,6 +46,21 @@ sealed class NewGameLaunch(GameHost host)
         }
 
         LeaveForMainMenu();
+    }
+
+    /// <summary>
+    /// The main menu on a server's client, which has no world of its own to swap: the game starts again at its title and this run ends, closing the
+    /// connection (the host's closing ends its server, <c>--stop-with-host</c>).
+    /// </summary>
+    void LeaveServerForTitle()
+    {
+        if (!Multiplayer.GameRelaunch.StartTitle([]))
+        {
+            host.Player.Notice(Loc.Tr("The game could not be started again."), true);
+            return;
+        }
+
+        host.Player.RaiseScreenAction(new("menu", "ExitGameButton", "exit"));
     }
 
     /// <summary>
@@ -53,8 +74,8 @@ sealed class NewGameLaunch(GameHost host)
             var built = host.Saves.BuildSystems(interactive: true);
             // Unload any loaded zones that held the old world's base before clearing Nav.Runtime so their on-disk cache files stay intact.
             host.Saves.PrepareEmptyNavmesh(null, out _);
-            host.Session.ReplaceWorld(built.Systems);
-            host.BuildingSync.AdoptPreparedNav(host.Session.World);
+            host.LocalSession.ReplaceWorld(built.Systems);
+            host.BuildingSync.AdoptPreparedNav(host.LocalSession.World);
             host.Population = built.Population;
             host.PlayerSquad = null;
             if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
@@ -120,7 +141,7 @@ sealed class NewGameLaunch(GameHost host)
                 Squad? spawned = null;
                 try
                 {
-                    host.Session.ReplaceWorld(built!.Systems, world =>
+                    host.LocalSession.ReplaceWorld(built!.Systems, world =>
                     {
                         world.RestoreSeed(seed);
                         world.Player.BanditsLoot = nextDifficulty.BanditsLoot;
@@ -136,9 +157,9 @@ sealed class NewGameLaunch(GameHost host)
                 }
 
                 if (host.Transitions.ActiveSceneLoad is { } activeLoad) activeLoad.Rollback = null;
-                host.BuildingSync.AdoptPreparedNav(host.Session.World);
+                host.BuildingSync.AdoptPreparedNav(host.LocalSession.World);
 
-                host.Session.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));   // after the swap, as a load's (GameSaves.SwapInSave)
+                host.LocalSession.World.TellReady(new Simulation.WorldStart(Simulation.WorldStartKind.NewGame));   // after the swap, as a load's (GameSaves.SwapInSave)
 
                 host.PopData = nextData;
                 host.Saves.Difficulty = nextDifficulty;
@@ -153,7 +174,7 @@ sealed class NewGameLaunch(GameHost host)
                 host.Saves.WorldEpoch++;
                 host.Session.Clock.SetTime(Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
 
-                var lead = host.Session.World.Characters.Previous[spawned!.Leader.Slot].Position;
+                var lead = host.LocalSession.World.Characters.Previous[spawned!.Leader.Slot].Position;
                 var view = host.Session.Camera.Current;
                 host.Session.Camera.Place(new Vector2(lead.X, lead.Z), view.Yaw, view.Pitch, view.Distance, lead.Y);
                 host.Transitions.SettleNewWorld();
@@ -161,7 +182,7 @@ sealed class NewGameLaunch(GameHost host)
                 if (Rendering.Display.SoftwareRendererNotice.Text is { } software) host.Player.Notice(software, true);
                 ShowStartHints();
                 // The start's characters, of every start squad, are made in the editor first (docs/characters.md "Character editor").
-                host.CharacterEditor.PendingCreation = [.. SquadManagement.PlayerSquads(host.Session.World).SelectMany(s => s.Members)];
+                host.CharacterEditor.PendingCreation = [.. SquadManagement.PlayerSquads(host.LocalSession.World).SelectMany(s => s.Members)];
                 return null;
             }));
         host.Transitions.SkyArrival?.ClimbAtOnce();

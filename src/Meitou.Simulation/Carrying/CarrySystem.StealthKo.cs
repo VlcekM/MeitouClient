@@ -146,7 +146,7 @@ public sealed partial class CarrySystem
 
         // The first that can go, in the order given (the selection's order), so the chance the interface showed is the one rolled.
         var entry = new OrderEntry(Meitou.Data.Gameplay.Ai.TaskType.StealthKnockout, this) { Target = order.Target };
-        foreach (var id in Who(world, order.Attackers))
+        foreach (var id in world.Ordered(order, order.Attackers))
             if (table.TryResolveNext(id, out int attacker) && PlayerOrders.CanRun(world, attacker, entry).CanRun)
             {
                 PlayerOrders.Give(world, attacker, entry, order.Queued);
@@ -422,8 +422,7 @@ public sealed partial class CarrySystem
         else if (!target.Medical!.Incapacitated) Missed(world, i, t, attackerId, targetId);
 
         // The floater over the attacker, shown to anyone (Verified): "*Thunk*" or "Failed!" + " (No XP)".
-        world.Floaters?.Enqueue(Floater.Strike(attackerId, table.Next[i].Position,
-            success ? Loc.Tr("*Thunk*") : Loc.Tr("Failed!") + (noXp ? Loc.Tr(" (No XP)") : ""), success));
+        world.Floaters?.Enqueue(Floater.Strike(attackerId, table.Next[i].Position, success, noXp));
         _knockouts.Add(new StealthKoEntry(world.Tick, attackerId, targetId, chance, success, noXp));
     }
 

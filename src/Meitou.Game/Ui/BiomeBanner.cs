@@ -26,9 +26,9 @@ sealed class BiomeBanner(PlayerInterface player)
     public Func<float, float, (string Id, string Name)?>? RegionAt { get; set; }
 
     /// <summary>
-    /// The world the banner follows; another one only takes the group under the pivot.
+    /// The epoch of the world the banner follows; another one only takes the group under the pivot.
     /// </summary>
-    object? _biomeWorld;
+    long _biomeWorld;
 
     /// <summary>
     /// The string id of the BIOME_GROUP tracked; null before the first.
@@ -88,9 +88,9 @@ sealed class BiomeBanner(PlayerInterface player)
 
         var pivot = player.Session.Camera.Current.Target;
         if (RegionAt(pivot.X, pivot.Z) is not { } here) return;
-        if (!ReferenceEquals(_biomeWorld, player.Session.World))
+        if (_biomeWorld != player.Session.Epoch)
         {
-            _biomeWorld = player.Session.World;
+            _biomeWorld = player.Session.Epoch;
             (_biomeGroup, BiomeShown, _biomeHold, _biomeCooldown, _pendingBiomeCooldown) = (here.Id, false, 0, _pendingBiomeCooldown, 0);
             return;
         }
@@ -167,7 +167,7 @@ sealed class BiomeBanner(PlayerInterface player)
     /// </summary>
     public void ReadBiome(SaveCamera camera)
     {
-        _biomeWorld = null;
+        _biomeWorld = 0;
         _pendingBiomeCooldown = camera.BiomeTextTimer;
     }
 

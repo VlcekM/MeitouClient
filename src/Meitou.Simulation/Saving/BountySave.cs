@@ -37,7 +37,7 @@ public static class BountySave
             int f = relations.IndexOf(factionId);
             if (f < 0) continue;
 
-            var entry = (ledger ??= new BountyLedger()).Get(f, relations.Factions[f].Name);
+            var entry = (ledger ??= new BountyLedger()).Get(f, relations.Record(f).Name);
             entry.Amount = state.Ints.GetValueOrDefault($"amount{k}");
             entry.Crimes = state.Ints.GetValueOrDefault($"crimes{k}");
             entry.Claimed = state.Ints.GetValueOrDefault($"claim{k}") != 0;
@@ -69,7 +69,7 @@ public static class BountySave
         {
             if (!relations.Contains(e.Faction)) continue;
 
-            state.Strings[$"bountyfac{n}"] = relations.Factions[e.Faction].Id;
+            state.Strings[$"bountyfac{n}"] = relations.Record(e.Faction).Id;
             state.Ints[$"bountyexp{n}"] = (int)Math.Floor(now - (tick - e.RaisedTick) * hoursPerTick + 1.0 / 60 + hoursPerTick);
             state.Ints[$"amount{n}"] = e.Amount;
             state.Ints[$"crimes{n}"] = e.Crimes;

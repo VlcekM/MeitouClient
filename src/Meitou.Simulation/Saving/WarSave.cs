@@ -387,7 +387,7 @@ internal static class WarSave
         /// <summary>
         /// A faction's string id; empty for none.
         /// </summary>
-        string FactionId(int f) => f >= 0 && f < data.Factions.Count ? data.Factions[f].Id : "";
+        string FactionId(int f) => f >= 0 && f < data.Factions.Count ? data.FactionRecord(f).Id : "";
     }
 
     /// <summary>

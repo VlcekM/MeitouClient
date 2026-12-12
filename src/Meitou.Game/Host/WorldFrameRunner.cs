@@ -111,7 +111,7 @@ sealed class WorldFrameRunner(GameHost host)
         if (host.Gpu is { } gpu) gpu.GameHours = host.Session.Clock.HoursSinceStart;
 
         // The sim's sight counts the interior lamps the renderer shows (the interiorlamps switch).
-        host.Session.World.Sight.InteriorLampsAllDay = host.ActiveLamps?.InteriorAllDay ?? host.WorldOptions.InteriorLamps;
+        host.Session.InteriorLampsAllDay = host.ActiveLamps?.InteriorAllDay ?? host.WorldOptions.InteriorLamps;
 
         // The weather's three time bases: the game day and time of day (the hour DrawFrame passes), the game speed (the last non-zero one while
         // paused) and the paused flag.
@@ -180,10 +180,21 @@ sealed class WorldFrameRunner(GameHost host)
     internal void StepBetweenTicks(double frameDt)
     {
         host.News.Pump();
-        host.Saves.HandleSaves(frameDt);   // a quicksave or quickload asked for by a key, the autosave: between ticks, none in flight
-        host.NewGame.HandleNewGame();
-        host.NewGame.HandleMainMenu();
-        host.Transitions.StepSceneLoad();
+        host.FeedbackCapture.HandleFeedback();   // a replica sends feedback too, without a save
+
+        // Saves, loads, new games and scene loads are the host's: a replica has no world of its own to save or swap; its main menu leaves the server.
+        if (host.Replica is null)
+        {
+            host.Saves.HandleSaves(frameDt);   // a quicksave or quickload asked for by a key, the autosave: between ticks, none in flight
+            host.NewGame.HandleNewGame();
+            host.NewGame.HandleMainMenu();
+            host.Transitions.StepSceneLoad();
+        }
+        else
+        {
+            host.NewGame.HandleMainMenu();
+        }
+
         host.AnimSeconds += frameDt;
         host.AnimClock = true;
         host.NavStreamer.UpdateNav();

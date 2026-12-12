@@ -1,6 +1,9 @@
 using Meitou.Simulation;
 using Meitou.Simulation.Construction;
+using System.Text;
+using System.Text.Json;
 using Meitou.Simulation.Navigation;
+using Meitou.Simulation.Player;
 using Meitou.Simulation.Towns;
 
 namespace Meitou.Game.DevTools.Agents;
@@ -49,7 +52,58 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        host.AgentChannel.PrintData(con, TownReport.ListJson(host.Session.World, host.PopData));
+        if (host.Session is not Host.WorldSession)
+        {
+            host.AgentChannel.PrintData(con, ListJsonOfSnapshot(host.Session.CurrentSnapshot));
+            return;
+        }
+
+        host.AgentChannel.PrintData(con, TownReport.ListJson(host.LocalSession.World, host.PopData));
+    }
+
+    /// <summary>
+    /// <c>towns</c> on a replica, which has no world: the viewer's outposts and the placed towns' sites with what the viewer knows of each.
+    /// </summary>
+    static string ListJsonOfSnapshot(WorldSnapshot snap)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartObject();
+            w.WriteBoolean("replica", true);
+            w.WriteStartArray("outposts");
+            foreach (var o in snap.OwnedTowns)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("number", o.Number);
+                w.WriteString("name", o.Name);
+                w.WriteNumber("x", o.Position.X);
+                w.WriteNumber("z", o.Position.Z);
+                w.WriteNumber("radius", o.Radius);
+                w.WriteNumber("owner", o.Owner);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteStartArray("sites");
+            for (int i = 0; i < snap.Sites.Count; i++)
+            {
+                var site = snap.Sites[i];
+                if (site.Secret) continue;
+                w.WriteStartObject();
+                w.WriteString("id", site.Id);
+                w.WriteString("name", site.Name);
+                w.WriteNumber("x", site.Position.X);
+                w.WriteNumber("z", site.Position.Z);
+                w.WriteString("known", (i < snap.Towns.Count ? snap.Towns[i] : TownKnowledge.None).ToString());
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     /// <summary>
@@ -65,13 +119,13 @@ sealed class AgentTowns(GameHost host)
         }
 
         string typed = string.Join(' ', args);
-        if (TownReport.Find(host.Session.World, host.PopData, typed, out _) is not { } town)
+        if (TownReport.Find(host.LocalSession.World, host.PopData, typed, out _) is not { } town)
         {
             con.Error($"no town matches '{typed}'");
             return;
         }
 
-        host.AgentChannel.PrintData(con, TownReport.TownJson(host.Session.World, host.PopData, town));
+        host.AgentChannel.PrintData(con, TownReport.TownJson(host.LocalSession.World, host.PopData, town));
     }
 
     /// <summary>
@@ -85,7 +139,7 @@ sealed class AgentTowns(GameHost host)
         if (args.Count > 0)
         {
             string typed = string.Join(' ', args);
-            town = TownReport.Find(host.Session.World, host.PopData, typed, out _);
+            town = TownReport.Find(host.LocalSession.World, host.PopData, typed, out _);
             if (town is null)
             {
                 con.Error($"no town matches '{typed}'");
@@ -93,7 +147,7 @@ sealed class AgentTowns(GameHost host)
             }
         }
 
-        host.AgentChannel.PrintData(con, TownReport.MachinesJson(host.Session.World, town));
+        host.AgentChannel.PrintData(con, TownReport.MachinesJson(host.LocalSession.World, town));
     }
 
     /// <summary>
@@ -109,7 +163,7 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         if (world.Buildings.Find(args[0]) is not { } site)
         {
             con.Error($"no site '{args[0]}' (ids: town <number|name>)");
@@ -122,7 +176,7 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        world.Commands.Enqueue(new ConfirmDismantle(site.Id) { Tick = world.Tick });
+        host.Session.Enqueue(new ConfirmDismantle(site.Id) { Tick = host.Session.CommandTick });
         con.Print($"dismantle of {site.Id} ({site.Record}, outpost {site.Town}) queued; it runs on the next tick");
     }
 
@@ -145,7 +199,7 @@ sealed class AgentTowns(GameHost host)
             return;
         }
 
-        host.AgentChannel.PrintData(con, NavNear.Json(host.Session.World.Walkability, x, z, Math.Min(radius, NavNear.MaxRadius)));
+        host.AgentChannel.PrintData(con, NavNear.Json(host.LocalSession.World.Walkability, x, z, Math.Min(radius, NavNear.MaxRadius)));
     }
 
     /// <summary>

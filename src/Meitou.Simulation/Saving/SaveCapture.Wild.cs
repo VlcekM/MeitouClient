@@ -249,7 +249,7 @@ public static partial class SaveCapture
                 state.Bools[k] = false;
 
             state.Bools["is nest"] = true;
-            state.Strings["faction"] = site.Faction >= 0 ? _data.Factions[site.Faction].Id : nest.Faction ?? "";
+            state.Strings["faction"] = site.Faction >= 0 ? _data.FactionRecord(site.Faction).Id : nest.Faction ?? "";
 
             // The pool keys as a full nest of the samples has them (popd2 = pop2 = nest resident population, town pools 0); its pool overwrites them
             // below.
@@ -378,11 +378,11 @@ public static partial class SaveCapture
             bool persistent = false, bool dead = false, Ai.Blackboard? board = null, AiSave? ai = null, int squadId = -1,
             bool canRegenerate = true)
         {
-            var faction = data.Factions[factionIndex];
+            var faction = data.FactionRecord(factionIndex);
             factions.TryGetValue(faction.Id, out var state);
             var at = members.First(m => m.Leader).Position;
             int platoonMoney = (int)Math.Clamp(money, int.MinValue, int.MaxValue);
-            var platoon = builder.AddPlatoon(FreshName(builder.Game, state, faction.Name), faction.Name, faction.Id, templateId, at, platoonMoney);
+            var platoon = builder.AddPlatoon(FreshName(builder, state, faction.Name), faction.Name, faction.Id, templateId, at, platoonMoney);
             var record = platoon.Record;
             record.Ints["sqt"] = 2;
 
@@ -405,7 +405,7 @@ public static partial class SaveCapture
             foreach (var m in members)
             {
                 int f = m.Cold.Faction;
-                string owner = f >= 0 && f < data.Factions.Count ? data.Factions[f].Id : faction.Id;
+                string owner = f >= 0 && f < data.Factions.Count ? data.FactionRecord(f).Id : faction.Id;
                 WriteCharacter(builder, world, data, options, clock, buildings, races, platoon, null, m.Cold, m.Position, m.Yaw, m.Id, owner,
                     m.Leader, orders: false);
             }
@@ -452,7 +452,7 @@ public static partial class SaveCapture
     /// </summary>
     static int NextQuickNumber(SaveFile file)
     {
-        int n = Math.Max(file.Data.NextId, file.Records.Count == 0 ? 0 : file.Records.Max(r => Math.Max(r.Id, SaveGame.NumberOf(r)))) + 1;
+        int n = SaveBuilder.NextNumber(file);
         file.Data.NextId = n;
         return n;
     }

@@ -43,17 +43,18 @@ public static class ContainerAccess
     public const float TradingRange = 60;
 
     /// <summary>
-    /// An <see cref="OpenContainerOrder"/>: the nearest character who may goes to the container with an order <paramref name="owner"/> gives.
+    /// An <see cref="OpenContainerOrder"/> of <paramref name="seat"/>: the nearest character who may goes to the container with an order
+    /// <paramref name="owner"/> gives.
     /// </summary>
-    internal static void OpenContainerInput(World world, Items.OpenContainerOrder order, IOrderOwner owner)
+    internal static void OpenContainerInput(World world, PlayerSeat seat, Items.OpenContainerOrder order, IOrderOwner owner)
     {
         if (GroundBags.Find(world, order.Fixture) is not { } fixture)
         {
-            OpenMachineInput(world, order, owner);
+            OpenMachineInput(world, seat, order, owner);
             return;
         }
 
-        bool own = fixture.Owner == world.Player.Faction;
+        bool own = fixture.Owner == seat.Faction.Index;
         bool theirs = fixture.Owner >= 0 && !own;
         bool locked = fixture.Lock is { EffectivelyLocked: true };
 
@@ -68,24 +69,24 @@ public static class ContainerAccess
         {
             if (own)
             {
-                world.Post($"{world.ShownName(walker, ShownPlace.Notice)}: It's locked.");
+                world.Post(seat.Faction, $"{world.ShownName(walker, ShownPlace.Notice)}: It's locked.");
                 return;
             }
 
             // Without Alt: the hint and a walk to it.
-            if (!order.Alt) world.Post("Hold down the ALT key to pick the lock.");
-            PlayerOrders.Give(world, best, ContainerOrder(world, owner, row, fixture, walkOnly: !order.Alt), order.Queued);
+            if (!order.Alt) world.Post(seat.Faction, "Hold down the ALT key to pick the lock.");
+            PlayerOrders.Give(world, best, ContainerOrder(world, seat, owner, row, fixture, walkOnly: !order.Alt), order.Queued);
             return;
         }
         if (fixture.Function == Meitou.Data.World.TownBuildings.ShopFunction && !order.Alt && theirs)
         {
             // Another faction's BF_SHOP container (9) without Alt: the original's hint and a move (FUN_1407fc6e0); with Alt (the menu's Loot) the
             // walker steals from it. Its other containers, a shop's stock ones too, open without Alt (#784).
-            world.Post("Hold down the ALT key to steal items");
-            PlayerOrders.Give(world, best, ContainerOrder(world, owner, row, fixture, walkOnly: true), order.Queued);
+            world.Post(seat.Faction, "Hold down the ALT key to steal items");
+            PlayerOrders.Give(world, best, ContainerOrder(world, seat, owner, row, fixture, walkOnly: true), order.Queued);
             return;
         }
-        PlayerOrders.Give(world, best, ContainerOrder(world, owner, row, fixture, walkOnly: false), order.Queued);
+        PlayerOrders.Give(world, best, ContainerOrder(world, seat, owner, row, fixture, walkOnly: false), order.Queued);
     }
 
     /// <summary>
@@ -94,7 +95,7 @@ public static class ContainerAccess
     /// (or Loot) verb of a building with an inventory is that order (<c>FUN_1407a6bc0</c>), whose task lasts until the window closes
     /// (docs/game/carry-loot.md "Loot order window").
     /// </summary>
-    static void OpenMachineInput(World world, Items.OpenContainerOrder order, IOrderOwner owner)
+    static void OpenMachineInput(World world, PlayerSeat seat, Items.OpenContainerOrder order, IOrderOwner owner)
     {
         if (world.SystemOf<Production.ProductionSystem>()?.MachineSite(world, order.Fixture) is not { } site) return;
         var row = Meitou.Data.Gameplay.Ai.TaskType.LootTarget;
@@ -102,7 +103,7 @@ public static class ContainerAccess
         if (best < 0) return;
 
         InventoryPause.Told(world, best);
-        PlayerOrders.Give(world, best, new OrderEntry(row, owner) { Site = site.Id, Point = site.Position }, order.Queued);
+        PlayerOrders.Give(world, best, new OrderEntry(row, owner) { Site = site.Id, Point = site.Position, Seat = seat.Id }, order.Queued);
     }
 
     /// <summary>
@@ -114,7 +115,7 @@ public static class ContainerAccess
         var table = world.Characters;
         int best = -1;
         float bestDistance = float.MaxValue;
-        foreach (var id in order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray())
+        foreach (var id in world.Ordered(order, order.Characters))
         {
             if (!table.TryResolveNext(id, out int s)
                     || table.Cold(s) is not { Medical.Incapacitated: false, Inventory: not null, IsImprisoned: false } c
@@ -128,13 +129,14 @@ public static class ContainerAccess
     }
 
     /// <summary>
-    /// The order to open (26) or pick (76) a container, given by <paramref name="owner"/>; or only to walk to it (<paramref name="walkOnly"/>): a
-    /// 29 move there (the original's walk without Alt, made at the zero point, <c>FUN_1407fc6e0</c>).
+    /// The order to open (26) or pick (76) a container, given by <paramref name="owner"/> for <paramref name="seat"/>; or only to walk to it
+    /// (<paramref name="walkOnly"/>): a 29 move there (the original's walk without Alt, made at the zero point, <c>FUN_1407fc6e0</c>).
     /// </summary>
-    static OrderEntry ContainerOrder(World world, IOrderOwner owner, Meitou.Data.Gameplay.Ai.TaskType row, Locks.Fixture fixture, bool walkOnly) =>
+    static OrderEntry ContainerOrder(World world, PlayerSeat seat, IOrderOwner owner, Meitou.Data.Gameplay.Ai.TaskType row, Locks.Fixture fixture,
+        bool walkOnly) =>
         walkOnly && world.SystemOf<MovementSystem>() is { } movement
             ? new(Meitou.Data.Gameplay.Ai.TaskType.MoveCusOrdered, movement) { Point = fixture.Position }
-            : new(row, owner) { Site = fixture.Id, Point = fixture.Position };
+            : new(row, owner) { Site = fixture.Id, Point = fixture.Position, Seat = seat.Id };
 
     /// <summary>
     /// The start of a container order: the walk to it, or, in reach on its floor, the opening where the character stands. A machine's walk goes
@@ -151,44 +153,106 @@ public static class ContainerAccess
         TaskStart.Start(world, slot, walk ? request : request with { Task = CharacterTask.Idle });
 
         // In reach the window opens at once, so also while paused (the order applies between ticks), as the original's loot task start opens it.
-        var player = world.Player;
-        if (!walk && player.OpeningContainer is { } wanted && wanted == order.Site && player.ContainerWalker == world.Characters.IdOf(slot))
-            Open(world, slot, wanted);
+        if (!walk && WalkerSeat(world, slot) is { OpeningContainer: { } wanted } seat && wanted == order.Site)
+            Open(world, seat, slot, wanted);
     }
 
     /// <summary>
-    /// Each tick: the walker in reach opens its container or machine; one given another order, downed or gone gives up. An open window stays until
-    /// the player closes it; it closes when its opener is down or gone.
+    /// Each tick, for every seat: the walker in reach opens its container or machine; one given another order, downed or gone gives up. An open
+    /// window stays until the player closes it; it closes when its opener is down or gone.
     /// </summary>
     internal static void ContainerWorkers(World world)
     {
-        var player = world.Player;
-        var table = world.Characters;
-        if (player.OpeningContainer is { } wanted)
+        foreach (var seat in world.Players.Seats)
         {
-            if (PlaceOf(world, wanted) is not { } place || !table.TryResolveNext(player.ContainerWalker, out int s)
-                    || table.Cold(s) is not { Medical.Incapacitated: false } || !table.Cold(s)!.CarriedBy.IsNone)
-                player.OpeningContainer = null;
-            else if (InReach(world, s, wanted, table.Next[s].Position, place))
-            {
-                if (table.Next[s].Task == (byte)CharacterTask.GoTo || WalkEnded(table.Cold(s)!, wanted)) Arrive(table, s, wanted);
-                Open(world, s, wanted);
-            }
-            else if (table.Next[s].Task != (byte)CharacterTask.GoTo || !WalksTo(world, s, wanted, place))
-                player.OpeningContainer = null;
+            WalkToContainer(world, seat);
+            KeepOpenContainer(world, seat);
         }
-        if (player.OpenContainer is { } open)
-        {
-            // The original has no walk-away test: the windows stay until the player closes them (docs/game/locks.md "Containers"); only an opener
-            // who is down or gone closes it here.
-            int o = -1;
-            bool keep = PlaceOf(world, open) is not null && table.TryResolveNext(player.ContainerOpener, out o)
-                    && table.Cold(o) is { Medical.Incapacitated: false };
-            if (!keep) player.OpenContainer = null;
+    }
 
-            // Its opener's pause ends when combat breaks it; the window stays open, as the original's.
-            else if (Holds(world, o, open) && InventoryPause.CombatEnds(world, o, table.Cold(o)!)) TaskStart.End(world, o, TaskEnd.Done);
+    /// <summary>
+    /// The walk of <paramref name="seat"/>'s walker to the container it opens: in reach the window opens; the walker given another order, downed,
+    /// carried or gone, or walking elsewhere, gives up.
+    /// </summary>
+    static void WalkToContainer(World world, PlayerSeat seat)
+    {
+        if (seat.OpeningContainer is not { } wanted) return;
+
+        var table = world.Characters;
+        if (PlaceOf(world, wanted) is not { } place || !table.TryResolveNext(seat.ContainerWalker, out int s)
+                || table.Cold(s) is not { Medical.Incapacitated: false } || !table.Cold(s)!.CarriedBy.IsNone)
+            seat.OpeningContainer = null;
+        else if (InReach(world, s, wanted, table.Next[s].Position, place))
+        {
+            if (table.Next[s].Task == (byte)CharacterTask.GoTo || WalkEnded(table.Cold(s)!, wanted)) Arrive(table, s, wanted);
+            Open(world, seat, s, wanted);
         }
+        else if (table.Next[s].Task != (byte)CharacterTask.GoTo || !WalksTo(world, s, wanted, place))
+            seat.OpeningContainer = null;
+    }
+
+    /// <summary>
+    /// <paramref name="seat"/>'s open window stays until the player closes it; it closes when its opener is down or gone, and the opener's pause ends
+    /// when combat breaks it.
+    /// </summary>
+    static void KeepOpenContainer(World world, PlayerSeat seat)
+    {
+        if (seat.OpenContainer is not { } open) return;
+
+        // The original has no walk-away test: the windows stay until the player closes them (docs/game/locks.md "Containers"); only an opener
+        // who is down or gone closes it here.
+        var table = world.Characters;
+        int o = -1;
+        bool keep = PlaceOf(world, open) is not null && table.TryResolveNext(seat.ContainerOpener, out o)
+                && table.Cold(o) is { Medical.Incapacitated: false };
+        if (!keep) seat.OpenContainer = null;
+
+        // Its opener's pause ends when combat breaks it; the window stays open, as the original's.
+        else if (Holds(world, o, open) && InventoryPause.CombatEnds(world, o, table.Cold(o)!)) TaskStart.End(world, o, TaskEnd.Done);
+    }
+
+    /// <summary>
+    /// The seat whose walker is the character in <paramref name="slot"/> (<see cref="PlayerSeat.ContainerWalker"/>) walking to open a container, or
+    /// null for none.
+    /// </summary>
+    static PlayerSeat? WalkerSeat(World world, int slot)
+    {
+        var id = world.Characters.IdOf(slot);
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.OpeningContainer is not null && seat.ContainerWalker == id) return seat;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> is walking to open a container for a seat (<see cref="PlayerSeat.OpeningContainer"/>).
+    /// </summary>
+    internal static bool Walks(World world, int slot) => WalkerSeat(world, slot) is not null;
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> holds a seat's open container (<see cref="Holds(World, int, string)"/>).
+    /// </summary>
+    internal static bool HoldsAny(World world, int slot)
+    {
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.OpenContainer is { } open && Holds(world, slot, open)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the character in <paramref name="slot"/> is the opener of a seat's open container <paramref name="id"/>.
+    /// </summary>
+    static bool OpensContainer(World world, int slot, string id)
+    {
+        var opener = world.Characters.IdOf(slot);
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.OpenContainer == id && seat.ContainerOpener == opener) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -232,7 +296,7 @@ public static class ContainerAccess
     /// in place): its pause (<see cref="InventoryPause"/>), which the order holds until the window closes.
     /// </summary>
     internal static bool Holds(World world, int slot, string id) =>
-        world.Player.OpenContainer == id && world.Player.ContainerOpener == world.Characters.IdOf(slot)
+        OpensContainer(world, slot, id)
         && world.Characters.Next[slot].Task == (byte)CharacterTask.Idle
         && OnOrder(world.Characters.Cold(slot)!, id);
 
@@ -264,15 +328,14 @@ public static class ContainerAccess
     }
 
     /// <summary>
-    /// The window of container <paramref name="id"/> opens for the walker in <paramref name="slot"/>.
+    /// The window of container <paramref name="id"/> opens for <paramref name="seat"/>, for its walker in <paramref name="slot"/>.
     /// </summary>
-    static void Open(World world, int slot, string id)
+    static void Open(World world, PlayerSeat seat, int slot, string id)
     {
-        var player = world.Player;
-        (player.OpenContainer, player.ContainerOpener, player.OpeningContainer) = (id, player.ContainerWalker, null);
-        player.ContainerOpenings++;
+        (seat.OpenContainer, seat.ContainerOpener, seat.OpeningContainer) = (id, seat.ContainerWalker, null);
+        seat.ContainerOpenings++;
         world.EmitSound(SoundKind.Inspected, slot, world.Characters.Next[slot].Position);
-        InventoryPause.Focus(world, slot);
+        InventoryPause.Focus(world, seat, slot);
     }
 
     /// <summary>
@@ -296,7 +359,7 @@ public static class ContainerAccess
             return f;
         if (Vector2.Distance(Flat(table.Next[slot].Position), Flat(f.Position)) > TradingRange)
         {
-            world.Post("Out of trading range.");
+            world.PostAbout(c, "Out of trading range.");
             return f;
         }
         cold = c;

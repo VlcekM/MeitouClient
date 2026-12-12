@@ -79,7 +79,7 @@ public sealed class WorldLevelData
     /// <summary>
     /// Merged <c>leveldata.level</c> files: town list, town states, roads.
     /// </summary>
-    public GameDatabase Level { get; } = new();
+    public GameDatabase Level { get; } = new() { LocalRecords = true };
 
     /// <summary>
     /// Merged <c>interiors.level</c> files, or null when not loaded.
@@ -115,7 +115,7 @@ public sealed class WorldLevelData
     /// </summary>
     public void ApplyEdit(ZoneCoordinate zone, FcsFile data, string name)
     {
-        if (!Zones.TryGetValue(zone, out var db)) Zones[zone] = db = new GameDatabase();
+        if (!Zones.TryGetValue(zone, out var db)) Zones[zone] = db = new GameDatabase { LocalRecords = true };
         db.Apply(data, name);
         if (!ZoneInfo.TryGetValue(zone, out var info)) ZoneInfo[zone] = info = new ZoneLevelInfo();
         info.NextId = Math.Max(info.NextId, data.NextId);
@@ -225,7 +225,7 @@ public sealed class WorldLevelData
                 world.Layers.Add(new WorldLevelLayer(name, sub));
         }
 
-        if (includeInteriors) world.Interiors = new GameDatabase();
+        if (includeInteriors) world.Interiors = new GameDatabase { LocalRecords = true };
 
         world.ApplyLayers();
         return world;
@@ -250,7 +250,7 @@ public sealed class WorldLevelData
             {
                 if (!ZoneCoordinate.TryParseFileName(path, out var zone)) continue;
                 if (!Zones.TryGetValue(zone, out var db))
-                    Zones[zone] = db = new GameDatabase();
+                    Zones[zone] = db = new GameDatabase { LocalRecords = true };
                 files.Add((db, path, layer, zone));
             }
 

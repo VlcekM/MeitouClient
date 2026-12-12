@@ -559,7 +559,7 @@ public sealed partial class AiSystem
     {
         var table = world.Characters;
         var prev = table.Previous;
-        bool player = me.IsPlayer || me.Faction == PlayerFactionOf(world);
+        bool player = me.IsPlayer || data.IsPlayerFaction(world, me.Faction);
         int best = -1;
         float value = 0, first = 0;
         bool slaveChecked = false, slaveAllowed = false;
@@ -614,14 +614,14 @@ public sealed partial class AiSystem
     {
         var relations = look.Relations;
         if (relations is null) return true;
-        if (relations.Contains(helper.Faction) && relations.Factions[helper.Faction].FundamentalType == Meitou.Data.Gameplay.FundamentalType.Bandit)
+        if (relations.Knows(helper.Faction) && relations.Record(helper.Faction).FundamentalType == Meitou.Data.Gameplay.FundamentalType.Bandit)
             return true;
 
         var town = TownAt(data, world, at);
         if (town.Site < 0) return true;
 
         int owner = data.FactionOfSite(town.Site);
-        return !(relations.Contains(owner) && relations.Factions[owner].BooksBounties);
+        return !(relations.Knows(owner) && relations.Record(owner).BooksBounties);
     }
 
     /// <summary>
@@ -692,7 +692,7 @@ public sealed partial class AiSystem
 
         if (target.Faction == me.Faction) return true;
 
-        return data.Relations.Contains(target.Faction) && data.Relations.Contains(me.Faction) && data.Relations.IsAlly(me.Faction, target.Faction);
+        return data.Relations.Knows(target.Faction) && data.Relations.Knows(me.Faction) && data.Relations.IsAlly(me.Faction, target.Faction);
     }
 
     /// <summary>
@@ -954,7 +954,7 @@ public sealed partial class AiSystem
         var status = me.StatusTown.IsNone ? StatusTownAt(data, world, here, CampaignTown.None) : me.StatusTown;
         var found = GuardCandidates(world, slot, me, mind, status);
         if (found.Count == 0) return null;
-        if (me.Faction == PlayerFactionOf(world)) return PlayerTurretPick(world, slot, me, found);
+        if (data.IsPlayerFaction(world, me.Faction)) return PlayerTurretPick(world, slot, me, found);
 
         var best = found[0];
         foreach (var t in found)
@@ -1058,10 +1058,10 @@ public sealed partial class AiSystem
 
     /// <summary>
     /// The key of the home building a character's Ownerships names (<c>Character::getOwnerships</c> <c>FUN_1407956a0</c>, its <c>+0x38</c> hand,
-    /// <b>Verified</b>): the player faction's for one of its characters (<see cref="Player.PlayerState.Home"/>), else its squad's; null with none.
+    /// <b>Verified</b>): the human faction's for one of its characters (<see cref="Player.PlayerFaction.Home"/>), else its squad's; null with none.
     /// </summary>
     static string? OwnershipsHome(World world, CharacterCold me, AiMind mind) =>
-        world.Player.Exists && me.Faction == world.Player.Faction ? world.Player.Home : mind.Squad.Ai?.Home?.Key;
+        world.Players.Of(me.Faction) is { } side ? side.Home : mind.Squad.Ai?.Home?.Key;
 
     /// <summary>
     /// The pick for a character of the player's faction (<c>FUN_1408db140</c>, <b>Verified</b>, decompile and constants): over its sensed

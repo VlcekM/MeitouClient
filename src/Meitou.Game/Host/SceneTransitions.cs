@@ -87,9 +87,9 @@ sealed class SceneTransitions(GameHost host)
         public readonly Stopwatch Clock = Stopwatch.StartNew();
 
         /// <summary>
-        /// The world running when the load started: a stage that fails after another was swapped in left that one half-made.
+        /// The epoch of the world running when the load started: a stage that fails after another was swapped in left that one half-made.
         /// </summary>
-        public required World From;
+        public required long From;
 
         /// <summary>
         /// The load is the main menu's (<see cref="NewGameLaunch.LeaveForMainMenu"/>).
@@ -179,7 +179,7 @@ sealed class SceneTransitions(GameHost host)
         if (ActiveSceneLoad is not null) return;
 
         host.DebugMenu.DebugMenuOpen = false;
-        ActiveSceneLoad = new() { From = host.Session.World };
+        ActiveSceneLoad = new() { From = host.Session.Epoch };
         // The sky arrival is a picture: a run without one (--no-gpu) loads at once.
         bool flies = host.Gpu is not null && (mainMenuTransition ? host.Player.MeitouMainMenu && host.Config.MainMenuTransitions
             : host.Player.UiMode == UiMode.Meitou && host.Config.InGameTransitions);
@@ -239,8 +239,8 @@ sealed class SceneTransitions(GameHost host)
 
             // A world swapped in before the failure (its first tick threw, #1198) stopped mid-phase: the main menu's world replaces it.
             // Otherwise restore any navmesh/terrain state pre-seeded for the failed load so the running world stays intact.
-            if (host.Session.World != load.From && !load.ToMainMenu) host.NewGame.LeaveForMainMenu();
-            else if (host.Session.World == load.From) load.Rollback?.Invoke();
+            if (host.Session.Epoch != load.From && !load.ToMainMenu) host.NewGame.LeaveForMainMenu();
+            else if (host.Session.Epoch == load.From) load.Rollback?.Invoke();
         }
     }
 
@@ -292,7 +292,7 @@ sealed class SceneTransitions(GameHost host)
         }
         // A ready character mesh alone is insufficient: finish terrain, scenery and deferred textures too.
         // Content readiness has no pacing timeout that can expose missing NPCs or white stand-ins.
-        bool populationReady = host.TitleScreen.TitleVisible || host.Session.World.PreparePopulation(host.Session.Camera.Current.Target);
+        bool populationReady = host.TitleScreen.TitleVisible || host.LocalWorld is not { } preparing || preparing.PreparePopulation(host.Session.Camera.Current.Target);
         // A game's view waits for the characters round the camera's focus only (CharacterRenderer.LoadingFocus); the rest are prepared once the
         // screen lifts.
         var focus = host.Session.Camera.Current.Target;
@@ -390,10 +390,10 @@ sealed class SceneTransitions(GameHost host)
         host.CameraSync.ResetFocusSent();
         host.CameraSync.SendFocus();
         host.CameraSync.SendView();
-        host.Session.World.GameHours = host.Session.Clock.TotalHours;
-        host.Session.World.Daytime = host.Session.Clock.IsDaytime;
+        host.LocalSession.World.GameHours = host.Session.Clock.TotalHours;
+        host.LocalSession.World.Daytime = host.Session.Clock.IsDaytime;
         host.Session.StorageLevelsApply = host.Player.UiMode == UiMode.Meitou;
-        host.Session.World.StorageLevelsApply = host.Session.StorageLevelsApply;
+        host.LocalSession.World.StorageLevelsApply = host.Session.StorageLevelsApply;
         RunCoveredTick();
         host.Characters.IndexedFor = null;
         host.Characters.PreviousById.Clear();
@@ -409,7 +409,7 @@ sealed class SceneTransitions(GameHost host)
     /// </summary>
     void RunCoveredTick()
     {
-        var world = host.Session.World;
+        var world = host.LocalSession.World;
         world.LoadingScreen = true;
         try
         {

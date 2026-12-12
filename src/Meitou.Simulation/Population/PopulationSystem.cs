@@ -87,6 +87,23 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     readonly HashSet<ZoneCoordinate> _boxZones = [];
 
     /// <summary>
+    /// Where the human factions' characters stand and the areas of their boxes (a server's world only, <see cref="WorldSettings.Server"/>).
+    /// </summary>
+    readonly ZoneAnchors _anchors = new();
+    /// <summary>
+    /// The seats' cameras and which of them count (a server's world only).
+    /// </summary>
+    readonly SeatCameras _cameras = new();
+    /// <summary>
+    /// The squads of the human factions no seat plays, put to sleep after a while (a server's world only).
+    /// </summary>
+    readonly OfflineSleepers _sleepers = new();
+    /// <summary>
+    /// The zones of the other seats' camera blocks (a scratch set, a server's world only).
+    /// </summary>
+    readonly HashSet<ZoneCoordinate> _seatBlockZones = [];
+
+    /// <summary>
     /// The original's loaded zones (ZoneLoad): each zone with the tick until which its latest request keeps it loaded (RefreshLoaded).
     /// </summary>
     readonly Dictionary<ZoneCoordinate, long> _loadedUntil = [];
@@ -257,7 +274,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void RefreshStates(World world)
     {
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : _data.PlayerFaction;
+        int player = _data.PlayerFactionOf(world);
         _live.Refresh(world.Uniques, player, world.ModStatesOrNull, world.Variables);
     }
 
@@ -287,6 +304,11 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public Vector3? Focus => _focus;
     /// <summary>
+    /// The focus of seat <paramref name="seat"/>'s camera (null: none yet): <see cref="Focus"/> for seat 0, the seat's own camera on a server for
+    /// another seat (<see cref="SeatCameras"/>).
+    /// </summary>
+    public Vector3? FocusOf(int seat) => seat == 0 ? _focus : _cameras.FocusOf(seat);
+    /// <summary>
     /// The camera's load is under way, as the original shows its <c>Loading...</c> panel: from a move of the loaded block
     /// (<see cref="Recentres"/>) until every requested zone is loaded (docs/game/game-loop.md "Loading pause").
     /// </summary>
@@ -305,10 +327,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.ForcedSpeeds ??= _data.Db.OfType(FcsRecordType.SquadTemplate).Concat(_data.Db.OfType(FcsRecordType.UniqueSquadTemplate))
             .Where(r => SquadTemplate.ForceSpeedOf(r) is >= 0 and < Squad.NoForceSpeed).ToDictionary(r => r.StringId,
                 r => (byte)SquadTemplate.ForceSpeedOf(r));
+        ClanMembership.Step(world);
         foreach (var c in commands)
         {
-            if (c is FocusCommand f) _focus = f.Position;
+            if (c is FocusCommand f) NoteFocus(world, f);
             else if (c is DebugSpawn spawn) SpawnDebug(world, spawn);
+            else if (SessionCommands.Is(c)) SessionCommands.Apply(world, this, _data, c);
+            else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
 
@@ -402,6 +427,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
         RefreshStates(world);
+        if (world.Settings.Server is { } server) _sleepers.Step(world, server);
         RefreshZones(world);
         StepOverrides(world);
         StepRoaming(world);
@@ -410,6 +436,37 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         StepWarManager(world);
         world.ItemSlots.Step(world, _data);
         _itemUnload.Step(world, _data, _active);
+    }
+
+    /// <summary>
+    /// Wakes the squads the server put to sleep for <paramref name="faction"/>, which a seat plays again (<see cref="OfflineSleepers"/>).
+    /// </summary>
+    internal void WakeSleepers(World world, PlayerFaction faction)
+    {
+        if (world.Settings.Server is not null) _sleepers.Wake(world, faction);
+    }
+
+    /// <summary>
+    /// Applies the host's session commands among <paramref name="commands"/>, in their order, and nothing else of the population's inputs: the paused
+    /// interface step's part (<see cref="World.ApplyPausedInterfaceCommands"/>).
+    /// </summary>
+    internal void ApplySessionCommands(World world, IReadOnlyList<SimCommand> commands)
+    {
+        foreach (var command in commands)
+        {
+            if (SessionCommands.Is(command)) SessionCommands.Apply(world, this, _data, command);
+        }
+    }
+
+    /// <summary>
+    /// Takes a camera's focus in. A single player's world has one camera. A server's keeps each seat's own (<see cref="SeatCameras"/>), and
+    /// <see cref="Focus"/> is seat 0's alone, so a seat's camera never moves what only the host's does (build levels, announcements); a seat's talks are
+    /// measured against its own camera (<see cref="FocusOf"/>).
+    /// </summary>
+    void NoteFocus(World world, FocusCommand focus)
+    {
+        if (world.Settings.Server is null || focus.Seat == 0) _focus = focus.Position;
+        if (world.Settings.Server is not null) _cameras.Note(focus.Seat, focus.Position);
     }
 
     /// <summary>
@@ -469,14 +526,52 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     void Discover(World world)
     {
+        foreach (var player in world.Players.Factions) Discover(world, player);
+    }
+
+    /// <summary>
+    /// <see cref="Discover(World)"/> for what faction <paramref name="player"/>'s characters find (the camera focus counts for the
+    /// first player's only).
+    /// </summary>
+    void Discover(World world, PlayerFaction player)
+    {
         // Not during the new game's character creation: the original's "Discovered" messages come after CONFIRM (its world waits for the editor).
-        if (!world.Player.Exists || world.Player.InCreation) return;
+        if (!player.Exists || player.InCreation) return;
+
+        GatherViewers(world, player);
+        DiscoverTowns(world, player);
+        DiscoverNests(world, player);
+
+        // A camp known from a save gets its place once its nest has loaded (never when the wild layout gives that site another nest).
+        foreach (var camp in player.Camps)
+        {
+            if (camp.Position is null && camp.Site >= 0 && camp.Site < _wildCentres.Length && WildSites[camp.Site].Nest?.Id == camp.TownId
+                && _wildCentres[camp.Site] is { } c)
+                player.KnowCamp(camp with { Position = new Vector3(c.X, 0, c.Y) }, TownKnowledge.None);
+        }
+    }
+
+    /// <summary>
+    /// Fills <see cref="_viewers"/> with where faction <paramref name="player"/>'s characters stand, and the camera focus for the first player's.
+    /// </summary>
+    void GatherViewers(World world, PlayerFaction player)
+    {
         var prev = world.Characters.Previous;
-        var player = world.Player;
         _viewers.Clear();
         for (int i = 0; i < prev.Length; i++)
-            if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true }) _viewers.Add(Viewer(prev[i].Position));
-        AddFocusViewer(world);
+        {
+            if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true } cold && world.Players.OfCharacter(cold) == player)
+                _viewers.Add(Viewer(prev[i].Position));
+        }
+
+        if (player == world.Players.Factions[0]) AddFocusViewer(world);
+    }
+
+    /// <summary>
+    /// The towns <paramref name="player"/>'s viewers discover and explore, their faction met (<see cref="Discover(World)"/>).
+    /// </summary>
+    void DiscoverTowns(World world, PlayerFaction player)
+    {
         foreach (var site in _data.Sites)
         {
             if (site.Town.Type is TownType.NestMarker) continue;   // the original skips only type 8
@@ -490,9 +585,15 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                     player.Meet(_data.SiteFactions[site.Index]);
             }
             else if (d2 < far * far && player.Know(site.Index, TownKnowledge.Discovered) && site.Town.Type != TownType.Nest)
-                world.Post(Loc.Tr("Discovered {1}", site.Town.ShownName(unexplored: site.Town.UnexploredName.Length > 0)));
+                world.Post(player, Loc.Tr("Discovered {1}", site.Town.ShownName(unexplored: site.Town.UnexploredName.Length > 0)));
         }
+    }
 
+    /// <summary>
+    /// The nests <paramref name="player"/>'s viewers discover and explore (<see cref="Discover(World)"/>).
+    /// </summary>
+    void DiscoverNests(World world, PlayerFaction player)
+    {
         var wild = WildSites;
         for (int w = 0; w < wild.Count && w < _wildCentres.Length; w++)
         {
@@ -502,20 +603,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 ? TownKnowledge.Discovered | TownKnowledge.Explored
                 : d2 < far * far ? TownKnowledge.Discovered : TownKnowledge.None;
             if (flags == TownKnowledge.None) continue;
-            var faction = site.Faction >= 0 && site.Faction < _data.Factions.Count ? _data.Factions[site.Faction] : null;
+            var faction = site.Faction >= 0 && site.Faction < _data.Factions.Count ? _data.FactionRecord(site.Faction) : null;
             if ((flags & TownKnowledge.Explored) != 0 && !player.Camps.Any(c => c.Site == w && (c.Known & TownKnowledge.Explored) != 0))
                 player.Meet(faction is null ? -1 : site.Faction);
 
             player.KnowCamp(new CampView(w, nest.Id, nest.Name, faction?.Id ?? nest.Faction ?? "", faction?.NotReal ?? false,
                 new Vector3(centre.X, 0, centre.Y), flags), flags);
-        }
-
-        // A camp known from a save gets its place once its nest has loaded (never when the wild layout gives that site another nest).
-        foreach (var camp in player.Camps)
-        {
-            if (camp.Position is null && camp.Site >= 0 && camp.Site < _wildCentres.Length && WildSites[camp.Site].Nest?.Id == camp.TownId
-                && _wildCentres[camp.Site] is { } c)
-                player.KnowCamp(camp with { Position = new Vector3(c.X, 0, c.Y) }, TownKnowledge.None);
         }
     }
 
@@ -541,15 +634,6 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// A sense update that finds this many characters in sight range also takes everyone within <see cref="CrowdReach"/> (<c>FUN_1407866d0</c>).
-    /// </summary>
-    const int CrowdCount = 40;
-    /// <summary>
-    /// The reach within which a crowded sense update also takes everyone (see <see cref="CrowdCount"/>).
-    /// </summary>
-    const float CrowdReach = 250;
-
-    /// <summary>
     /// The combat system, looked up on first need (a fight target is met too).
     /// </summary>
     Combat.CombatSystem? _fights;
@@ -559,51 +643,24 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     Locks.LockSystem? _locks;
 
     /// <summary>
+    /// The player's characters' look at the factions round them (<see cref="FactionsMet"/>).
+    /// </summary>
+    readonly FactionsMet _met = new();
+
+    /// <summary>
     /// One of the player's characters whose sense update runs, so it meets factions: not unconscious, dead or carried (<c>FUN_140598c20</c>).
     /// </summary>
     internal static bool MeetsFactions(CharacterCold c) =>
         c is { IsPlayer: true, DiedTick: < 0, CarriedBy.IsNone: true } && c.Medical?.Incapacitated != true;
 
     /// <summary>
-    /// The player's characters meet the factions round them (docs/game/factions-squads-towns.md "Factions met"; <c>FUN_14085a8d0</c>,
-    /// <c>FUN_1408593d0</c>): on its turn (one tick in <see cref="PopulationSettings.CheckEveryTicks"/>, by slot), each one not unconscious, dead or
-    /// carried meets the faction of every character within its sight range on the ground plane, seen or not, the dead, the down and animals too, and
-    /// of its fight target. Not during the character creation. Inside town walls (a gate code above 0, docs/game/pathfinding.md "Gate codes") 500
-    /// takes the place of the outdoor sight.
+    /// The player's characters meet the factions round them on their turns (<see cref="FactionsMet"/>); not during the character creation.
     /// </summary>
     void MeetFactions(World world)
     {
-        if (!world.Player.Exists || world.Player.InCreation) return;
-        var table = world.Characters;
-        var prev = table.Previous;
         _fights ??= world.Systems.OfType<Combat.CombatSystem>().FirstOrDefault();
         _locks ??= world.Systems.OfType<Locks.LockSystem>().FirstOrDefault();
-        int every = Math.Max(1, _settings.CheckEveryTicks);
-        for (int i = (int)(world.Tick % every); i < prev.Length; i += every)
-        {
-            if (!prev[i].Alive || table.Cold(i) is not { } cold || !MeetsFactions(cold)) continue;
-            var at = new Vector2(prev[i].Position.X, prev[i].Position.Z);
-            float range = (_locks?.Regions?.CodeAt(prev[i].Position) > 0
-                ? SightMap.IndoorSight * WeatherSystem.SightFactor(cold)
-                : AggroSystem.RangeOf(cold, AggroSystem.OutdoorSight))
-                * (0.5f + 0.5f * world.Sight.Daylight);
-            int found = 0;
-
-            // The count includes the character itself, as the grid lookup's does.
-            for (int j = 0; j < prev.Length && found < CrowdCount; j++)
-                if (prev[j].Alive && Vector2.DistanceSquared(at, new(prev[j].Position.X, prev[j].Position.Z)) < range * range) found++;
-            if (found >= CrowdCount) range = MathF.Max(range, CrowdReach);
-            for (int j = 0; j < prev.Length; j++)
-            {
-                if (j != i && prev[j].Alive && Vector2.DistanceSquared(at, new(prev[j].Position.X, prev[j].Position.Z)) < range * range
-                    && table.Cold(j) is { } other)
-                    world.Player.Meet(other.Faction);
-            }
-
-            if (_fights?.StateOf(new CharacterId(i, prev[i].Generation)) is { TargetSlot: >= 0 and var t } fight && t < prev.Length && prev[t].Alive
-                && prev[t].Generation == fight.TargetGeneration && table.Cold(t) is { } target)
-                world.Player.Meet(target.Faction);
-        }
+        _met.Run(world, _fights, _locks, _settings.CheckEveryTicks);
     }
 
     /// <summary>
@@ -639,34 +696,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// one more zone when Fast zone hopping is on; kept <see cref="ZoneActivation.BoxLingerSeconds"/> after). A zone stays loaded until the latest of
     /// its requests has run out.
     /// </summary>
-    void RefreshLoaded(World world, Vector3 camera)
+    void RefreshLoaded(World world, Vector3? camera)
     {
-        bool move = Recentres(camera);
-        if (move) _loadCentre = WorldLayout.ZoneOf(camera.X, camera.Z);
-        CameraLoading |= move;
         long now = world.Tick;
-        long until = now + (long)Math.Ceiling(ZoneActivation.LoadedLingerSeconds * LingerSpeed(world) / world.TickSeconds);
-        var centre = _loadCentre!.Value;
-        for (int x = centre.X - 1; x <= centre.X + 1; x++)
-        {
-            for (int y = centre.Y - 1; y <= centre.Y + 1; y++)
-                Ask(new ZoneCoordinate(x, y), until);
-        }
+        if (camera is { } eye) AskCameraBlock(world, eye, now);
 
-        long boxUntil = now + (long)Math.Ceiling(ZoneActivation.BoxLingerSeconds * LingerSpeed(world) / world.TickSeconds);
-        int ring = _settings.FastZoneHopping ? 1 : 0;
-        _boxZones.Clear();
-        foreach (var p in _players) ZoneActivation.AddZonesAround(p, ring, _boxZones);
-
-        // A platoon of the player's faction asks for the box round its place as a player character does, unloaded (FUN_1407ebf30) or loaded
-        // (FUN_1404ffad0, both call FUN_140a0f640), so it is made and stays active.
-        if (world.Platoons.Count > 0 && PlayerFactionOf(world) is >= 0 and var player)
-        {
-            foreach (var p in world.Platoons.All)
-                if (p.Faction == player) ZoneActivation.AddZonesAround(new Vector3(p.Position.X, 0, p.Position.Y), ring, _boxZones);
-        }
-
-        foreach (var zone in _boxZones) Ask(zone, boxUntil);
+        AskSeatBlocks(world, now);
+        AskPlayerBoxes(world, now);
         AskTownZones();
         List<ZoneCoordinate>? gone = null;
         foreach (var (zone, t) in _loadedUntil) if (t < now) (gone ??= []).Add(zone);
@@ -683,13 +719,88 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
+    /// The ticks a zone request of <paramref name="seconds"/> real seconds lasts (<see cref="LingerSpeed"/>).
+    /// </summary>
+    static long LingerTicks(World world, float seconds) => (long)Math.Ceiling(seconds * LingerSpeed(world) / world.TickSeconds);
+
+    /// <summary>
+    /// Asks for the 3 x 3 block round the camera's centre zone, which moves to the camera's zone once it strays (<see cref="Recentres"/>).
+    /// </summary>
+    void AskCameraBlock(World world, Vector3 camera, long now)
+    {
+        bool move = Recentres(camera);
+        if (move) _loadCentre = WorldLayout.ZoneOf(camera.X, camera.Z);
+        CameraLoading |= move;
+        long until = now + LingerTicks(world, ZoneActivation.LoadedLingerSeconds);
+        var centre = _loadCentre!.Value;
+        for (int x = centre.X - 1; x <= centre.X + 1; x++)
+        {
+            for (int y = centre.Y - 1; y <= centre.Y + 1; y++)
+                Ask(new ZoneCoordinate(x, y), until);
+        }
+    }
+
+    /// <summary>
+    /// A server's world: asks for the block round each other seat's camera that counts (<see cref="SeatCameras"/>), as the host's own is asked for.
+    /// </summary>
+    void AskSeatBlocks(World world, long now)
+    {
+        if (world.Settings.Server is null) return;
+
+        _seatBlockZones.Clear();
+        _cameras.AddBlocks(0, _seatBlockZones);
+        long until = now + LingerTicks(world, ZoneActivation.LoadedLingerSeconds);
+        foreach (var zone in _seatBlockZones) Ask(zone, until);
+    }
+
+    /// <summary>
+    /// Asks for the box round each player character (a ring of one more zone with Fast zone hopping) and each platoon of the player's faction. A
+    /// server's world asks once for each area, however many characters stand in it (<see cref="ZoneAnchors"/>), and not for a sleeping faction's
+    /// platoons (<see cref="OfflineSleepers"/>).
+    /// </summary>
+    void AskPlayerBoxes(World world, long now)
+    {
+        long boxUntil = now + LingerTicks(world, ZoneActivation.BoxLingerSeconds);
+        int ring = _settings.FastZoneHopping ? 1 : 0;
+        bool server = world.Settings.Server is not null;
+        _boxZones.Clear();
+        if (server) _anchors.BeginAsk();
+        foreach (var p in _players) AddBox(p, ring, server);
+
+        // A platoon of the player's faction asks for the box round its place as a player character does, unloaded (FUN_1407ebf30) or loaded
+        // (FUN_1404ffad0, both call FUN_140a0f640), so it is made and stays active.
+        if (world.Platoons.Count > 0 && _data.PlayerFactionOf(world) >= 0)
+        {
+            foreach (var p in world.Platoons.All)
+            {
+                if (!_data.IsPlayerFaction(world, p.Faction) || server && Sleeps(world, p)) continue;
+
+                AddBox(new Vector3(p.Position.X, 0, p.Position.Y), ring, server);
+            }
+        }
+
+        foreach (var zone in _boxZones) Ask(zone, boxUntil);
+    }
+
+    /// <summary>
+    /// Adds the zones of the box round <paramref name="at"/> to <see cref="_boxZones"/>, once per area when <paramref name="merged"/>.
+    /// </summary>
+    void AddBox(Vector3 at, int ring, bool merged)
+    {
+        if (merged) _anchors.AskAround(at, ring, _boxZones);
+        else ZoneActivation.AddZonesAround(at, ring, _boxZones);
+    }
+
+    /// <summary>
+    /// Whether a platoon of a human faction is one that sleeps: its faction put to sleep, or its squad a mod's sleeper.
+    /// </summary>
+    bool Sleeps(World world, Platoon platoon) => _sleepers.IsAsleep(platoon.Faction) || world.Squads.IsDormant(platoon.SquadId);
+
+    /// <summary>
     /// Whether the camera focus at <paramref name="camera"/> moves the loaded block: none yet, or more than
     /// <see cref="ZoneActivation.RecentreDistance"/> from the centre zone's middle on either axis (<c>FUN_140a0f820</c>, <b>Verified</b>).
     /// </summary>
-    bool Recentres(Vector3 camera) =>
-        _loadCentre is not { } c
-            || MathF.Abs(camera.X - ZoneActivation.CentreOf(c).X) > ZoneActivation.RecentreDistance
-            || MathF.Abs(camera.Z - ZoneActivation.CentreOf(c).Y) > ZoneActivation.RecentreDistance;
+    bool Recentres(Vector3 camera) => ZoneActivation.Recentres(_loadCentre, camera);
 
     /// <summary>
     /// The requested zones that are also ready (<see cref="Accepted"/>): the zones the original flags loaded (<c>FUN_140a0f820</c>:66-96 sets the
@@ -761,19 +872,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         // The player's characters ask for the box round them (the player's faction, docs/game/character-stats.md "Corpses"); the camera focus centres
         // the block, and alone it does without a player.
         _players.Clear();
-        if (world.Player.Exists)
-        {
-            // A squad a code mod put to sleep asks for no zones (Squad.Dormant).
-            var prev = world.Characters.Previous;
-            for (int i = 0; i < prev.Length; i++)
-            {
-                if (prev[i].Alive && world.Characters.Cold(i) is { IsPlayer: true } cold && !world.Squads.IsDormant(cold.SquadId))
-                    _players.Add(prev[i].Position);
-            }
-        }
+        _anchors.Clear();
+        if (world.Player.Exists) GatherPlayers(world);
 
-        if (_players.Count == 0 && _focus is null) return;
-        PublishZones(world, _focus ?? _players[0]);
+        var camera = CameraToLoad(world);
+        if (_players.Count == 0 && camera is null) return;
+
+        PublishZones(world, camera);
         long grace = (long)Math.Ceiling(_settings.UnloadGraceSeconds / world.TickSeconds);
         long townGrace = (long)Math.Ceiling(_settings.TownUnloadGraceSeconds / world.TickSeconds);
         foreach (var site in _data.Sites)
@@ -802,10 +907,40 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     }
 
     /// <summary>
-    /// The zones asked for round <paramref name="camera"/> and the player's characters (<see cref="RefreshLoaded"/>), published as
+    /// Lists the player's characters (<see cref="_players"/>, and by faction in <see cref="_anchors"/>): those of every human faction, but not a squad
+    /// a code mod or the server put to sleep (<see cref="Squad.Dormant"/>), which asks for no zones.
+    /// </summary>
+    void GatherPlayers(World world)
+    {
+        var prev = world.Characters.Previous;
+        bool server = world.Settings.Server is not null;
+        for (int i = 0; i < prev.Length; i++)
+        {
+            if (!prev[i].Alive || world.Characters.Cold(i) is not { IsPlayer: true } cold || world.Squads.IsDormant(cold.SquadId)) continue;
+
+            _players.Add(prev[i].Position);
+            if (server && world.Players.OfCharacter(cold) is { } faction) _anchors.Add(faction.Index, prev[i].Position);
+        }
+    }
+
+    /// <summary>
+    /// The camera whose 3 x 3 block is asked for at this look (null: none). A single player's world: the camera focus, else the first player
+    /// character. A server's: the host's own (seat 0's) when it counts, which is within the leash of its faction's characters
+    /// (<see cref="ServerScaling.CameraLeash"/>); the other seats' blocks are asked for apart (<see cref="AskSeatBlocks"/>).
+    /// </summary>
+    Vector3? CameraToLoad(World world)
+    {
+        if (world.Settings.Server is not { } server) return _focus ?? (_players.Count > 0 ? _players[0] : null);
+
+        _cameras.Look(world, _anchors, server.CameraLeash);
+        return _focus is { } focus && _cameras.Counts(0) ? focus : null;
+    }
+
+    /// <summary>
+    /// The zones asked for round <paramref name="camera"/> (none: no block) and the player's characters (<see cref="RefreshLoaded"/>), published as
     /// <see cref="ActiveZones"/> (the requested ones) and <see cref="World.ActiveZones"/> (the ready ones).
     /// </summary>
-    void PublishZones(World world, Vector3 camera)
+    void PublishZones(World world, Vector3? camera)
     {
         RefreshLoaded(world, camera);
         (_active, _spareActive) = (_spareActive, _active);
@@ -896,9 +1031,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
         // Taken here, not on the build thread: the buildings the player owns house no residents, nor does a town of the player's faction but a
         // code mod's guests (docs/game/factions-squads-towns.md "Town residents").
-        int player = PlayerFactionOf(world);
-        var owned = world.Fixtures.PlayerOwnedIn(_data, site.Index, player);
-        var admit = _data.ResidentAdmit(site.Index, player);
+        var owned = _data.PlayerOwnedIn(world, site.Index);
+        var admit = _data.ResidentAdmit(site.Index, _data.PlayerFactionAt(world, site.Index));
         if (_work is null)
         {
             CommitTown(world, BuildTown(site, loadId, seed, walk, held, owned, admit), state);
@@ -984,7 +1118,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// Whether <paramref name="site"/> belongs to the player's faction (the original never replaces such a town).
     /// </summary>
     bool PlayersTown(World world, TownSite site) =>
-        site.Index < _data.SiteFactions.Count && _data.SiteFactions[site.Index] is >= 0 and var f && f == PlayerFactionOf(world);
+        site.Index < _data.SiteFactions.Count && _data.SiteFactions[site.Index] is >= 0 and var f && _data.IsPlayerFaction(world, f);
 
     /// <summary>
     /// Puts <paramref name="version"/> in the town's place (null: back to its own record; the record itself, as an override naming its own TOWN
@@ -1651,7 +1785,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         if (_data.Db.Find(templateId) is not { } record || !SquadFactory.IsTemplate(record)) return null;
 
-        var faction = (uint)squad.Faction < (uint)_data.Factions.Count ? _data.Factions[squad.Faction] : null;
+        var faction = (uint)squad.Faction < (uint)_data.Factions.Count ? _data.FactionRecord(squad.Faction) : null;
         ulong key = Rng.Mix(SeedSalts.PrisonerSquad ^ homeKey ^ (ulong)entry << 48);
         var built = BuildOne(SquadTemplate.From(record), squad.Faction, faction, key, world.Seed, owner.Position);
         return built is null ? null : built with { NearY = owner.NearY };
@@ -1790,7 +1924,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             if (plan.Members.Count == 0) continue;
             int faction = plan.Template.Faction is { } tf && _data.FactionIndex(tf) is var fi and >= 0 ? fi : squad.Faction;
-            string? lookFaction = (uint)faction < (uint)_data.Factions.Count ? _data.Factions[faction].Id : null;
+            string? lookFaction = (uint)faction < (uint)_data.Factions.Count ? _data.FactionRecord(faction).Id : null;
             var members = new List<BuiltMember>();
             foreach (var m in plan.Members)
             {
@@ -2099,7 +2233,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             var replacements = record.GetReferences("unique replacement spawn");
             if (replacements.Count == 0 || _data.Db.Find(replacements[0].TargetStringId) is null) continue;
             string replacement = replacements[0].TargetStringId;
-            string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.Factions[built.Faction].Id : null;
+            string? faction = built.Faction >= 0 && built.Faction < _data.Factions.Count ? _data.FactionRecord(built.Faction).Id : null;
             var look = member.Plan.IsAnimal
                 ? member.Appearance
                 : _data.Appearances?.Create(replacement, faction,
@@ -2192,12 +2326,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
                 if (e.State != UniqueState.Imprisoned)
                 {
                     uniques.Captured(recordId,
-                        cold.InWhat is { } cage && world.Fixtures.Find(cage) is { } f && f.Owner >= 0 && f.Owner == playerFaction);
+                        cold.InWhat is { } cage && world.Fixtures.Find(cage) is { } f && f.Owner >= 0 && world.Players.IsPlayed(f.Owner));
                 }
             }
             else if (!cold.CarriedBy.IsNone && table.TryResolveNext(cold.CarriedBy, out int carrierSlot) && table.Cold(carrierSlot) is { } carrier)
             {
-                bool friend = carrier.Faction == cold.Faction || relations.Contains(carrier.Faction) && relations.Contains(cold.Faction)
+                bool friend = carrier.Faction == cold.Faction || relations.Knows(carrier.Faction) && relations.Knows(cold.Faction)
                     && relations.IsAlly(cold.Faction, carrier.Faction);
                 if (e.State == UniqueState.Alive && !friend) uniques.Captured(recordId, carrier.IsPlayer);
             }
@@ -2217,12 +2351,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     internal bool FreeAgain(World world, CharacterCold cold, Vector3 at, int playerFaction)
     {
-        if (playerFaction >= 0 && cold.Faction == playerFaction) return true;
+        if (playerFaction >= 0 && (cold.Faction == playerFaction || world.Players.Of(cold.Faction) is not null)) return true;
         var town = Ai.AiSystem.TownAt(_data, world, at);
         if (town.IsNone) return false;
         int owner = town.Owner(world, _data);
         var relations = _data.Relations;
-        if (owner == cold.Faction || owner >= 0 && relations.Contains(owner) && relations.Contains(cold.Faction)
+        if (owner == cold.Faction || owner >= 0 && relations.Knows(owner) && relations.Knows(cold.Faction)
             && relations.IsAlly(owner, cold.Faction))
             return true;
 

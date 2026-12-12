@@ -8,11 +8,17 @@ namespace Meitou.Game.Ui.Hud;
 
 /// <summary>
 /// Overview Tab 1 (FACTION): wider two-column Faction view with scrollable diverging relation bars on the left, and an editable parchment
-/// Faction Nameplate above a worn-parchment Information ledger (Active Contracts and Upcoming Events) on the right.
+/// Faction Nameplate, the clan section of a session of several players (<see cref="ClanSection"/>) and a worn-parchment Information ledger (Active
+/// Contracts and Upcoming Events) on the right.
 /// </summary>
 internal sealed class OverviewFactionTab
 {
     #region Drawing
+
+    /// <summary>
+    /// The clan section of the right pane.
+    /// </summary>
+    readonly OverviewClanSection _clan = new();
 
     /// <summary>
     /// Draws the Faction tab inside <paramref name="r"/>.
@@ -130,10 +136,20 @@ internal sealed class OverviewFactionTab
     }
 
     /// <summary>
-    /// Draws the right pane: editable Faction Name card on top, and the worn-parchment Information ledger (Active Contracts &amp; Upcoming Events)
-    /// below.
+    /// Draws the right pane: editable Faction Name card on top, the clan section while it shows, and the worn-parchment Information ledger (Active
+    /// Contracts &amp; Upcoming Events) below.
     /// </summary>
-    static void DrawInfoPane(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    void DrawInfoPane(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
+    {
+        float nameBottom = DrawNameCard(canvas, player, r, s);
+        float clanBottom = _clan.Draw(canvas, player, r, nameBottom, s);
+        DrawInformation(canvas, player, r, clanBottom, s);
+    }
+
+    /// <summary>
+    /// Draws the Faction Name header and its editable card at the top of <paramref name="r"/>; returns the card's bottom.
+    /// </summary>
+    static float DrawNameCard(KitCanvas canvas, PlayerInterface player, UiRect r, float s)
     {
         float headH = 18f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Faction name"), new UiRect(r.X, r.Y, r.Width, headH), s);
@@ -142,13 +158,22 @@ internal sealed class OverviewFactionTab
         var nameCardR = new UiRect(r.X, r.Y + headH + 5f * s, r.Width, nameH);
         canvas.PaperCard(nameCardR, 4f, dropShadow: false);
 
-        string factionName = player.FactionName?.Invoke(player.Session.World.Player.Faction) ?? "Nameless";
+        string factionName = player.FactionName?.Invoke(player.Viewer.Faction) ?? "Nameless";
         var editR = new UiRect(nameCardR.X + 8f * s, nameCardR.Y + 4f * s, nameCardR.Width - 16f * s, nameCardR.Height - 8f * s);
         ulong nameId = KitMotion.Id(0x7310u);
         if (canvas.EditableLabel(nameId, editR, factionName, canEdit: true, fontSize: 15f, colour: canvas.Tokens.Secondary) is { } renamed)
             player.FactionWindow.SubmitFactionName(renamed);
 
-        float infoHeadY = nameCardR.Y + nameCardR.Height + 12f * s;
+        return nameCardR.Y + nameCardR.Height;
+    }
+
+    /// <summary>
+    /// Draws the Information ledger (Active Contracts &amp; Upcoming Events) from <paramref name="top"/> to the bottom of <paramref name="r"/>.
+    /// </summary>
+    static void DrawInformation(KitCanvas canvas, PlayerInterface player, UiRect r, float top, float s)
+    {
+        float headH = 18f * s;
+        float infoHeadY = top + 12f * s;
         MeitouPanelHelpers.DrawSectionHeader(canvas, Loc.Tr("Information"), new UiRect(r.X, infoHeadY, r.Width, headH), s);
 
         var infoCardR = new UiRect(r.X, infoHeadY + headH + 5f * s, r.Width, r.Y + r.Height - (infoHeadY + headH + 5f * s));

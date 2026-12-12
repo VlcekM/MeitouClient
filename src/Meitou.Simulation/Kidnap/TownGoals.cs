@@ -100,6 +100,22 @@ internal sealed class TownGoals(TownDutySystem owner)
     readonly SortedDictionary<int, WatchPick> _raids = [];
 
     /// <summary>
+    /// The slots a look has run for since their picks were last forgotten: the only ones that may hold a pick, so forgetting any other is a flag test
+    /// (the look forgets every slot it does not serve, every tick).
+    /// </summary>
+    bool[] _looked = [];
+
+    /// <summary>
+    /// Notes that the slot's look runs, so its picks are dropped when it is forgotten.
+    /// </summary>
+    void MarkLooked(int slot)
+    {
+        if (slot >= _looked.Length) Array.Resize(ref _looked, Math.Max(slot + 1, _looked.Length * 2));
+
+        _looked[slot] = true;
+    }
+
+    /// <summary>
     /// The finders' look (serial, the town duty step), for each NPC with a full mind of its own in a squad on its slot's turn every
     /// <paramref name="every"/> ticks, and every tick for a carrier no goal holds (it chooses its body's goal at once): the finders of the goals its
     /// role, slave or race list holds in the hour (<see cref="AiSystem.WeighsGoal"/>) keep what they find; the think's desire, finder and states read
@@ -108,17 +124,25 @@ internal sealed class TownGoals(TownDutySystem owner)
     internal void Look(World world, int every)
     {
         var table = world.Characters;
-        for (int s = 0; s < table.HighWater; s++)
+        owner.BeginCorpseLook(world);
+        try
         {
-            var cold = Minded(world, s);
-            if (cold is null)
+            for (int s = 0; s < table.HighWater; s++)
             {
-                Forget(s);
-                continue;
-            }
+                var cold = Minded(world, s);
+                if (cold is null)
+                {
+                    Forget(s);
+                    continue;
+                }
 
-            bool choosing = !cold.Carrying.IsNone && cold.Ai!.Duty is null;
-            if (choosing || world.Turn(s, every)) LookAt(world, s, cold);
+                bool choosing = !cold.Carrying.IsNone && cold.Ai!.Duty is null;
+                if (choosing || world.Turn(s, every)) LookAt(world, s, cold);
+            }
+        }
+        finally
+        {
+            owner.EndCorpseLook();
         }
 
         PruneAll(table);
@@ -151,6 +175,7 @@ internal sealed class TownGoals(TownDutySystem owner)
     /// </summary>
     void LookAt(World world, int slot, CharacterCold cold)
     {
+        MarkLooked(slot);
         var squad = cold.Ai!.Squad;
         var id = world.Characters.IdOf(slot);
         var at = world.Characters.Next[slot].Position;
@@ -307,6 +332,9 @@ internal sealed class TownGoals(TownDutySystem owner)
     /// </summary>
     void Forget(int slot)
     {
+        if (slot >= _looked.Length || !_looked[slot]) return;
+
+        _looked[slot] = false;
         _intruders.Remove(slot);
         _guests.Remove(slot);
         _corpses.Remove(slot);

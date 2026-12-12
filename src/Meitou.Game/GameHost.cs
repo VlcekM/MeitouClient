@@ -70,6 +70,16 @@ sealed partial class GameHost(
     public Data.Save.SaveGame? StartSave { get; init; }
 
     /// <summary>
+    /// The connection of a <c>--connect</c> run, made and seated before the scene loaded; null for a game with a world of its own.
+    /// </summary>
+    internal Host.Replica.ReplicaConnection? Replica { get; init; }
+
+    /// <summary>
+    /// Why the replica's link ended during the run, which ends the run (<see cref="RunStopping"/>); null while it holds and in a game with no replica.
+    /// </summary>
+    internal string? ReplicaEndReason { get; private set; }
+
+    /// <summary>
     /// Reads the world in the interactive run, on a worker behind the loading screen (the host owns the scene then); null: the scene was given.
     /// </summary>
     public Func<WorldScene?>? LoadScene { get; init; }
@@ -270,13 +280,29 @@ sealed partial class GameHost(
     /// </summary>
     internal AgentPlay AgentPlay = null!;
     /// <summary>
+    /// The agent control channel's seat commands.
+    /// </summary>
+    internal AgentSeats AgentSeats = null!;
+    /// <summary>
+    /// The agent control channel's latency measurement.
+    /// </summary>
+    internal AgentLatency AgentLatency = null!;
+    /// <summary>
     /// The agent control channel's town commands.
     /// </summary>
     internal AgentTowns AgentTowns = null!;
     /// <summary>
+    /// The agent control channel's dialogue command.
+    /// </summary>
+    internal AgentDialogue AgentDialogue = null!;
+    /// <summary>
     /// The agent control channel's world commands.
     /// </summary>
     internal AgentWorld AgentWorld = null!;
+    /// <summary>
+    /// The agent control channel's world-event counter.
+    /// </summary>
+    internal AgentEvents AgentEvents = null!;
     /// <summary>
     /// The agent control channel's graphics commands.
     /// </summary>
@@ -356,7 +382,11 @@ sealed partial class GameHost(
         AgentChannel = new(this);
         AgentPlay = new(this);
         AgentTowns = new(this);
+        AgentDialogue = new(this);
+        AgentSeats = new(this);
+        AgentLatency = new(this);
         AgentWorld = new(this);
+        AgentEvents = new(this);
         AgentGraphics = new(this);
         AgentInterior = new(this);
         AgentSpawns = new(this);
@@ -370,9 +400,22 @@ sealed partial class GameHost(
     #region World state
 
     /// <summary>
-    /// The world, its clocks, camera rig and input; disposed with the host (Run).
+    /// The session the game shows: a world's (<see cref="WorldSession"/>) or a server's replica; its clocks, camera rig and input. Disposed with the host
+    /// (Run).
     /// </summary>
-    internal WorldSession Session = null!;
+    internal ClientSession Session = null!;
+
+    /// <summary>
+    /// The session as a world's: what the saves, loads, scenes, editors and the server's hub do. Throws on a replica, which has no world; the code
+    /// that asks it is host-only (docs/replication.md "Remaining direct World uses").
+    /// </summary>
+    internal WorldSession LocalSession =>
+        Session as WorldSession ?? throw new InvalidOperationException("this session has no world: it is a replica's");
+
+    /// <summary>
+    /// The world of a session that has one; null on a replica. For the host's own bookkeeping (the profiler, the logs) that a replica simply lacks.
+    /// </summary>
+    internal World? LocalWorld => (Session as WorldSession)?.World;
     /// <summary>
     /// The action log the session's worlds follow characters with (log_actions.txt; <c>--action-log</c>, F10 "Action log").
     /// </summary>
@@ -630,6 +673,24 @@ sealed partial class GameHost(
     /// Runs the game: the features, then the Metal loop, a screenshot run or the game loop; the world, the navmesh, the ragdolls and an owned scene
     /// are disposed after. Returns the exit code.
     /// </summary>
+    /// <summary>
+    /// Whether the loop ends this frame: the control channel's quit, or the replica's link gone (a kick, the server stopped, the network lost), whose
+    /// reason is logged and kept in <see cref="ReplicaEndReason"/> once.
+    /// </summary>
+    internal bool RunStopping()
+    {
+        if (DevConsoleHost.ControlQuit) return true;
+        if (Replica is not { Ended: true } replica) return false;
+
+        if (ReplicaEndReason is null)
+        {
+            ReplicaEndReason = replica.EndReason;
+            Console.WriteLine($"replica   {ReplicaEndReason}");
+        }
+
+        return true;
+    }
+
     public int Run()
     {
         CreateFeatures();
@@ -670,7 +731,7 @@ sealed partial class GameHost(
     {
         if (GameOptions.TitlePreview) return true;
 
-        bool startAsked = start is not null || StartSave is not null || Sandbox.IsSandbox || Duel.IsDuel || Battle.IsBattle;
+        bool startAsked = start is not null || StartSave is not null || Replica is not null || Sandbox.IsSandbox || Duel.IsDuel || Battle.IsBattle;
         return interactive && !startAsked && !GameOptions.NoPopulation;
     }
 

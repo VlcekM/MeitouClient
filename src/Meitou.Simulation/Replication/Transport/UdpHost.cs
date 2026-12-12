@@ -1,0 +1,276 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using LiteNetLib;
+
+namespace Meitou.Simulation.Replication.Transport;
+
+/// <summary>
+/// One LiteNetLib manager with its sockets and threads: a listener's (many peers) or a client's (one). It turns the library's events into the
+/// <see cref="UdpConnection"/> of each peer. Events arrive on the library's own threads (<c>UnsyncedEvents</c>), so each handler only touches
+/// thread-safe state.
+/// </summary>
+sealed class UdpHost : IDisposable
+{
+    #region State
+
+    /// <summary>
+    /// The key a connection request must carry: a client of another program or kind of link is refused.
+    /// </summary>
+    const string ConnectionKey = "Meitou.Replication";
+
+    /// <summary>
+    /// How long a client's manager runs on after its link ended, so the disconnect packet is sent again if it was lost.
+    /// </summary>
+    static readonly TimeSpan ShutdownLinger = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>
+    /// The bounds and timings.
+    /// </summary>
+    readonly UdpOptions _options;
+
+    /// <summary>
+    /// The library's manager.
+    /// </summary>
+    readonly NetManager _manager;
+
+    /// <summary>
+    /// Whether this host takes connection requests (a listener's) or makes one connection (a client's).
+    /// </summary>
+    readonly bool _accepting;
+
+    /// <summary>
+    /// The accepted connections not yet taken.
+    /// </summary>
+    readonly ConcurrentQueue<UdpConnection> _waiting = new();
+
+    /// <summary>
+    /// The connections that are up, by id.
+    /// </summary>
+    readonly ConcurrentDictionary<int, UdpConnection> _live = new();
+
+    /// <summary>
+    /// Completed with the connection when a client's attempt succeeds, or with the failure.
+    /// </summary>
+    readonly TaskCompletionSource<UdpConnection> _connecting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// 1 once <see cref="Dispose"/> ran.
+    /// </summary>
+    int _disposed;
+
+    /// <summary>
+    /// A host for a listener (<paramref name="accepting"/>) or a client.
+    /// </summary>
+    public UdpHost(UdpOptions options, bool accepting)
+    {
+        _options = options;
+        _accepting = accepting;
+        _manager = new NetManager(CreateListener());
+        Configure(_manager, options);
+    }
+
+    /// <summary>
+    /// The port the sockets are bound to.
+    /// </summary>
+    public int Port => _manager.LocalPort;
+
+    /// <summary>
+    /// Sets the manager's timings and bounds from <paramref name="options"/>.
+    /// </summary>
+    static void Configure(NetManager manager, UdpOptions options)
+    {
+        manager.UnsyncedEvents = true;
+        manager.UnsyncedReceiveEvent = true;
+        manager.UnsyncedDeliveryEvent = true;
+        manager.AutoRecycle = true;
+        manager.UpdateTime = (int)options.UpdateInterval.TotalMilliseconds;
+        manager.PingInterval = (int)options.PingInterval.TotalMilliseconds;
+        manager.DisconnectTimeout = (int)options.DisconnectTimeout.TotalMilliseconds;
+        manager.MtuDiscovery = options.MtuDiscovery;
+        manager.ReconnectDelay = 500;
+        manager.MaxConnectAttempts = Math.Max(1, (int)(options.ConnectTimeout.TotalMilliseconds / manager.ReconnectDelay));
+        manager.MaxFragmentsCount = (ushort)(IConnection.MaxMessageBytes / (NetConstants.InitialMtu - NetConstants.FragmentedHeaderTotalSize) + 1);
+    }
+
+    /// <summary>
+    /// The listener the manager reports its events to.
+    /// </summary>
+    EventBasedNetListener CreateListener()
+    {
+        var listener = new EventBasedNetListener();
+        listener.ConnectionRequestEvent += OnConnectionRequest;
+        listener.PeerConnectedEvent += OnPeerConnected;
+        listener.PeerDisconnectedEvent += OnPeerDisconnected;
+        listener.NetworkReceiveEvent += OnNetworkReceive;
+        listener.DeliveryEvent += OnMessageDelivered;
+        listener.NetworkLatencyUpdateEvent += OnLatencyUpdate;
+        return listener;
+    }
+
+    #endregion
+
+    #region Listening
+
+    /// <summary>
+    /// Binds the sockets to <paramref name="port"/> (0: any free port) on every address and starts the library's threads.
+    /// </summary>
+    public void Listen(int port)
+    {
+        if (!_manager.Start(port)) throw new IOException($"cannot open UDP port {port}");
+    }
+
+    /// <summary>
+    /// Takes the next accepted connection.
+    /// </summary>
+    public bool TryAccept(out IConnection connection)
+    {
+        bool taken = _waiting.TryDequeue(out var accepted);
+        connection = accepted!;
+        return taken;
+    }
+
+    /// <summary>
+    /// Takes the request when it carries the key and there is room, else refuses it.
+    /// </summary>
+    void OnConnectionRequest(ConnectionRequest request)
+    {
+        if (!_accepting || _manager.ConnectedPeersCount >= _options.MaxConnections)
+        {
+            request.Reject();
+            return;
+        }
+
+        request.AcceptIfKey(ConnectionKey);
+    }
+
+    #endregion
+
+    #region Connecting
+
+    /// <summary>
+    /// Connects to <paramref name="host"/> and <paramref name="port"/> and returns the connection once the server accepted; throws when it did not
+    /// within the options' time, refused, or could not be reached.
+    /// </summary>
+    public async Task<UdpConnection> ConnectAsync(string host, int port, CancellationToken cancel)
+    {
+        var address = await Resolve(host, cancel).ConfigureAwait(false);
+        Listen(0);
+        _manager.Connect(new IPEndPoint(address, port), ConnectionKey);
+
+        return await _connecting.Task.WaitAsync(_options.ConnectTimeout + TimeSpan.FromSeconds(1), cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The address of <paramref name="host"/>: a literal as it is, a name as its first IPv4 address (else its first address).
+    /// </summary>
+    static async Task<IPAddress> Resolve(string host, CancellationToken cancel)
+    {
+        if (IPAddress.TryParse(host, out var literal)) return literal;
+
+        var addresses = await Dns.GetHostAddressesAsync(host, cancel).ConfigureAwait(false);
+        return addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
+            ?? addresses.FirstOrDefault()
+            ?? throw new SocketException((int)SocketError.HostNotFound);
+    }
+
+    #endregion
+
+    #region Events
+
+    /// <summary>
+    /// A peer is up: its connection goes to the client that is connecting, or to the accept queue.
+    /// </summary>
+    void OnPeerConnected(NetPeer peer)
+    {
+        var connection = new UdpConnection(peer, _options);
+        peer.Tag = connection;
+        peer.ResendRttMultiplier = _options.ResendRttMultiplier;
+        _live[connection.Id] = connection;
+
+        if (_accepting) _waiting.Enqueue(connection);
+        else _connecting.TrySetResult(connection);
+    }
+
+    /// <summary>
+    /// A peer is gone (closed, timed out, refused): its connection ends, or the client's attempt fails.
+    /// </summary>
+    void OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
+    {
+        string reason = Describe(info);
+        if (peer.Tag is UdpConnection connection)
+        {
+            _live.TryRemove(connection.Id, out _);
+            connection.OnPeerGone(reason);
+        }
+        else
+        {
+            _connecting.TrySetException(ConnectFailure(info.Reason, reason));
+        }
+
+        if (!_accepting) _ = Task.Delay(ShutdownLinger).ContinueWith(_ => Dispose(), TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// A message arrived from <paramref name="peer"/>.
+    /// </summary>
+    static void OnNetworkReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod method) =>
+        (peer.Tag as UdpConnection)?.OnMessage(reader, channel, method);
+
+    /// <summary>
+    /// The peer acknowledged a message (<paramref name="userData"/> is its length).
+    /// </summary>
+    static void OnMessageDelivered(NetPeer peer, object userData) => (peer.Tag as UdpConnection)?.OnDelivered((int)userData);
+
+    /// <summary>
+    /// The round trip to <paramref name="peer"/> was measured.
+    /// </summary>
+    static void OnLatencyUpdate(NetPeer peer, int latency) => (peer.Tag as UdpConnection)?.OnRoundTrip(latency);
+
+    /// <summary>
+    /// The exception a failed attempt throws: no answer is a timeout, anything else an I/O failure naming the reason.
+    /// </summary>
+    static Exception ConnectFailure(DisconnectReason reason, string text) => reason is DisconnectReason.ConnectionFailed or DisconnectReason.Timeout
+        ? new TimeoutException("no answer from the server")
+        : new IOException($"cannot connect: {text}");
+
+    /// <summary>
+    /// The reason a peer left in words: the text the other end gave when it closed, else the library's reason.
+    /// </summary>
+    static string Describe(DisconnectInfo info)
+    {
+        if (info.AdditionalData is { AvailableBytes: > 0 } data) return Encoding.UTF8.GetString(data.GetRemainingBytesSpan());
+
+        return info.Reason switch
+        {
+            DisconnectReason.Timeout => "timed out",
+            DisconnectReason.ConnectionRejected => "rejected",
+            DisconnectReason.RemoteConnectionClose => "closed by the peer",
+            DisconnectReason.DisconnectPeerCalled => "closed",
+            DisconnectReason.HostUnreachable or DisconnectReason.NetworkUnreachable => "unreachable",
+            _ => info.Reason.ToString(),
+        };
+    }
+
+    #endregion
+
+    #region Stopping
+
+    /// <summary>
+    /// Stops the library's threads and sockets, ends every connection that is up and drops those not yet taken.
+    /// </summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
+
+        _manager.Stop();
+        foreach (var connection in _live.Values) connection.OnPeerGone("stopped");
+
+        _live.Clear();
+        _connecting.TrySetException(new ObjectDisposedException(nameof(UdpHost)));
+        while (_waiting.TryDequeue(out var waiting)) waiting.Dispose();
+    }
+
+    #endregion
+}

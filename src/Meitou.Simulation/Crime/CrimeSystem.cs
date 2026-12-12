@@ -94,7 +94,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// A faction regards another as friendly: the same, or allied (relation 50 or more), as the carry system reads the game's "regards as friendly".
     /// </summary>
-    public bool Friendly(int a, int b) => a == b || (Relations.Contains(a) && Relations.Contains(b) && Relations.IsAlly(a, b));
+    public bool Friendly(int a, int b) => a == b || (Relations.Knows(a) && Relations.Knows(b) && Relations.IsAlly(a, b));
 
     /// <summary>
     /// The character has an unclaimed bounty of <paramref name="faction"/> (what a police-like NPC of that faction attacks it for).
@@ -510,7 +510,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     bool MindsFreedSlave(World world, int w, CharacterCold wc, CharacterCold body, int bodySlot)
     {
         int wf = wc.Faction;
-        if (wf != world.Player.Faction && !Relations.Factions[wf].AntiSlavery) return false;
+        if (!world.Players.IsPlayed(wf) && !Relations.Record(wf).AntiSlavery) return false;
         if (!RegardsFriendly(world, w, bodySlot)) return false;
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
 
@@ -573,7 +573,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false } wc) return null;
         if (!wc.CarriedBy.IsNone || wc.Pending is not null) return null;
 
-        return wc.Faction == c.Faction || !Relations.Contains(wc.Faction) ? null : wc;
+        return wc.Faction == c.Faction || !Relations.Knows(wc.Faction) ? null : wc;
     }
 
     /// <summary>
@@ -628,7 +628,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             // The loot already says "was seen looting".
             if (c.IsPlayer && p.Code != CrimeCode.Looting)
             {
-                world.Post(Loc.Tr("{1} has been caught committing {2}!", world.ShownName(c, ShownPlace.Notice), CrimeTable.Name(p.Code)));
+                world.PostAbout(c, Loc.Tr("{1} has been caught committing {2}!", world.ShownName(c, ShownPlace.Notice), CrimeTable.Name(p.Code)));
             }
         }
         // The original fires the event on every reacting run, whoever the culprit (docs/game/dialogue.md "Witnesses"). Meitou fires it once per
@@ -859,7 +859,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         if (towns is null) return false;
 
         int owner = town.Owner(world, towns);
-        return Relations.Contains(faction) && Relations.Contains(owner) && Relations.IsHostile(faction, owner);
+        return Relations.Knows(faction) && Relations.Knows(owner) && Relations.IsHostile(faction, owner);
     }
 
     /// <summary>
@@ -887,7 +887,7 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
         {
             _lastAlarmHours = world.GameHours;
             world.CloseInventories();   // the raise queues system message 9, close all inventories, with the message (Verified)
-            world.Post(Loc.Tr("Alarm raised"));
+            world.PostAbout(t, Loc.Tr("Alarm raised"));
         }
 
         var at = table.Next[target].Position;
@@ -1154,14 +1154,14 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     bool Reacts(World world, int ws, CharacterCold w, CharacterCold culprit, PendingCrime p, bool friendlySuspect)
     {
         int wf = w.Faction, vf = p.VictimFaction;
-        if (!Relations.Contains(vf) || Relations.IsHostile(wf, vf) || Factions.Lawless(vf)) return false;
+        if (!Relations.Knows(vf) || Relations.IsHostile(wf, vf) || Factions.Lawless(vf)) return false;
         if (Factions.Books(wf) && Factions.Bandit(vf)) return false;
         if (friendlySuspect && vf != wf) return false;
         bool cares = Friendly(wf, vf);
         var victim = world.Characters.TryResolveNext(p.Victim, out int v) ? world.Characters.Cold(v) : null;
         return p.Code switch
         {
-            CrimeCode.Burglary => !friendlySuspect && (culprit.SlaveState == 0 || !Relations.Factions[wf].AntiSlavery),
+            CrimeCode.Burglary => !friendlySuspect && (culprit.SlaveState == 0 || !Relations.Record(wf).AntiSlavery),
             CrimeCode.Theft or CrimeCode.Fencing => cares,
             CrimeCode.Looting => cares && !friendlySuspect,
             CrimeCode.Kidnapping => victim is not null && cares,

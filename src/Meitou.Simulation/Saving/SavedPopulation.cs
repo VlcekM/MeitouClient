@@ -292,6 +292,16 @@ public sealed class SavedPopulation
     /// </summary>
     public Dictionary<(int C, int I), CharacterId> Spawned { get; } = [];
     /// <summary>
+    /// The clan-owned slaves the clans' sidecar names, by the slave's handle (container and slot): the owning clan's faction number and the owner
+    /// character's handle (<see cref="ClanSave"/>; the original's files cannot name a clan).
+    /// </summary>
+    public Dictionary<(int C, int I), (int Faction, Hand Slaver)> ClanSlaves { get; } = [];
+    /// <summary>
+    /// What squads remember of the clans, by platoon record id, from the clans' sidecar: the rows are merged into the memory read from the platoon.
+    /// </summary>
+    public Dictionary<string, List<Dialogue.SquadMemoryData.FactionItem>> ClanMemory { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The character a handle of the save names, when it is in the world (null otherwise).
     /// </summary>
     public CharacterId? CharacterOf(Hand h) => !h.IsNull && Spawned.TryGetValue((h.C, h.I), out var id) ? id : null;
@@ -318,6 +328,35 @@ public sealed class SavedPopulation
         member.Gone = true;
         member.Cold = null;
         member.Live = CharacterId.None;
+    }
+
+    /// <summary>
+    /// What a platoon record's squad remembers: the record's keys (<see cref="MemorySave.Read"/>) and, from the sidecar, its memory of the clans.
+    /// </summary>
+    public Dialogue.SquadMemoryData? ReadMemory(FcsRecord platoon)
+    {
+        var data = MemorySave.Read(platoon, CharacterOf);
+        if (!ClanMemory.TryGetValue(platoon.StringId, out var others)) return data;
+
+        data ??= new();
+        data.Others.AddRange(others);
+        return data;
+    }
+
+    /// <summary>
+    /// Makes a slave whose owner is a clan one again: the owner faction and, once it is in the world, the owner character (the original's file
+    /// names neither). Nothing for a character the sidecar does not list.
+    /// </summary>
+    public void ApplyClanSlave(SaveCharacter sc, CharacterCold cold)
+    {
+        if (cold.SlaveState == 0 || !ClanSlaves.TryGetValue((sc.Handle.C, sc.Handle.I), out var owned)) return;
+
+        cold.SlaveOwner = owned.Faction;
+        if (cold.Save is not { } link) return;
+
+        // As SlaveSave.Read does for an owner it knows: the owner character when the row names one, else it is looked for among the squads.
+        link.SlaverLost = owned.Slaver.IsNull && cold.SlaveState == 1;
+        if (!owned.Slaver.IsNull) link.Slaver = owned.Slaver;
     }
 
     /// <summary>
@@ -635,6 +674,7 @@ internal static class SavedCharacters
         cold.Bounties = bounties ?? BountySave.Read(sc.GameState, data.Relations, context.Clock, 0, world.TickSeconds);
         CrimeSave.Read(sc.GameState, cold);
         SlaveSave.Read(sc.GameState, cold, data);
+        context.ApplyClanSlave(sc, cold);
 
         // Without a state record the shave is the CHARACTER's own, as a new character's (CharacterAssembly.Attach).
         if (sc.GameState is null && data.Db.Find(sc.RecordId) is { Type: FcsRecordType.Character } made)
@@ -931,7 +971,7 @@ internal static class SavedCharacters
         // What the squad remembered: the save's, else what it kept when it last left the world.
         if (context.Memory is { } memory)
         {
-            memory.Restore(squad.Id, sp.MemorySet ? sp.Memory : MemorySave.Read(sp.Source.Record, context.CharacterOf));
+            memory.Restore(squad.Id, sp.MemorySet ? sp.Memory : context.ReadMemory(sp.Source.Record));
             (sp.Memory, sp.MemorySet) = (null, false);
         }
 

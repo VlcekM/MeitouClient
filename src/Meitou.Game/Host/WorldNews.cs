@@ -1,6 +1,5 @@
 using Meitou.Game.Rendering.Profiling;
 using Meitou.Game.Ui;
-using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Population;
 
 namespace Meitou.Game.Host;
@@ -21,8 +20,7 @@ sealed class WorldNews(GameHost host)
     /// </summary>
     internal void NoteAheadTick()
     {
-        if (!SpikeLog.Enabled || host.Session.AheadMs <= SpikeSimMs) return;
-        var world = host.Session.World;
+        if (!SpikeLog.Enabled || host.Session.AheadMs <= SpikeSimMs || host.LocalWorld is not { } world) return;
         var profile = world.Profile;
         SpikeLog.Note("sim ahead tick", ms: host.Session.AheadMs);
         for (int k = 0; k < profile.SystemMs.Length && k < world.Systems.Count; k++)
@@ -37,8 +35,8 @@ sealed class WorldNews(GameHost host)
     /// </summary>
     internal void Pump()
     {
-        var world = host.Session.World;
-        foreach (string message in world.TakeMessages())
+        var events = host.Session.Events;
+        foreach (string message in events.TakeMessages())
         {
             Console.WriteLine($"relations {message}");
             host.Player.Notice(message);
@@ -49,22 +47,20 @@ sealed class WorldNews(GameHost host)
                 host.DevConsoleHost.ExplodeAsker = null;
             }
         }
-        foreach (string line in world.Events.Take()) Console.WriteLine(line);
-        host.ActionLogs.WriteDialogue(world.DialogueLines.Take());
-        foreach (var line in world.TakeSaid())
+        if (host.LocalWorld is { } world)
+        {
+            foreach (string line in world.Events.Take()) Console.WriteLine(line);
+            host.ActionLogs.WriteDialogue(world.DialogueLines.Take());
+        }
+
+        foreach (var line in events.TakeSaid())
             host.Player.DialogueLog.LogMessage(line.Owner, line.Text, line.Player ? MessageTone.Player : MessageTone.Normal);
         // Stealth knock-outs: the original's floating "*Thunk*" (a hit) or "Failed!" over the attacker, here as a notice.
-        if (world.Systems.OfType<CarrySystem>().FirstOrDefault() is { Knockouts.Count: > 0 } carry)
+        foreach (var k in events.TakeKnockouts())
         {
-            foreach (var k in carry.TakeKnockouts())
-            {
-                if (world.Characters.IsAlive(k.Attacker) && world.Characters.Cold(k.Attacker.Slot) is { IsPlayer: true } attacker)
-                {
-                    string name = host.Player.ShownName("character", attacker.RecordId, attacker.Name, attacker.LastingId.Value, ShownPlace.Notice);
-                    host.Player.Notice($"{name}: {Loc.Tr(k.Success ? "*Thunk*" : "Failed!")}{(k.NoXp ? Loc.Tr(" (No XP)") : "")} "
-                        + $"({Math.Clamp(k.Chance, 0, 100):0}%)", !k.Success);
-                }
-            }
+            string name = host.Player.ShownName("character", k.RecordId, k.Name, k.LastingId, ShownPlace.Notice);
+            host.Player.Notice($"{name}: {Loc.Tr(k.Success ? "*Thunk*" : "Failed!")}{(k.NoXp ? Loc.Tr(" (No XP)") : "")} "
+                + $"({Math.Clamp(k.Chance, 0, 100):0}%)", !k.Success);
         }
         if (host.Population is not null)
             foreach (var line in host.Population.TakeTownLog()) Console.WriteLine($"town      {line}");

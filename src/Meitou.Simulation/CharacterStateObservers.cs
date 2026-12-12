@@ -3,6 +3,7 @@ using Meitou.Simulation.Carrying;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Items;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Towns;
 
 namespace Meitou.Simulation;
 
@@ -351,16 +352,17 @@ sealed class CharacterStateObservers : IHookHolder
 
         if (!_recruit.Active) return;
 
-        int player = world.Player.Faction;
-        if (after == player && before != player)
-        {
-            var joined = new RecruitChange(world.Tick, id, before, Joined: true);
-            _recruit.Notify(world, joined, static (obs, w, in value) => obs.RecruitChanged(w, value));
-        }
-        else if (before == player && after != player)
+        // Leaving one human faction for another (the faction changed, so each side's test differs) is a leave and a join.
+        if (world.Players.IsPlayed(before))
         {
             var left = new RecruitChange(world.Tick, id, after, Joined: false);
             _recruit.Notify(world, left, static (obs, w, in value) => obs.RecruitChanged(w, value));
+        }
+
+        if (world.Players.IsPlayed(after))
+        {
+            var joined = new RecruitChange(world.Tick, id, before, Joined: true);
+            _recruit.Notify(world, joined, static (obs, w, in value) => obs.RecruitChanged(w, value));
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Gameplay.Ai;
 using Meitou.Simulation.Locks;
+using Meitou.Simulation.Population;
 
 namespace Meitou.Simulation.Ai;
 
@@ -102,7 +103,7 @@ public static class DestinationAccess
         if (BuildingAt(world, point) is not { } building) return false;
 
         var cold = world.Characters.Cold(slot)!;
-        bool restricted = !world.Player.Includes(cold);
+        bool restricted = world.Players.OfCharacter(cold) is null;
         return !Accessible(world, slot, building, animalDefault: false, restricted);
     }
 
@@ -110,7 +111,7 @@ public static class DestinationAccess
     /// Whether the character is of the player's side (one of the player's, or of the player's faction): the restricted rows are closed to its plans
     /// outside an order's search (<c>FUN_14051bae0</c>, <b>Verified</b>).
     /// </summary>
-    public static bool PlayerSide(World world, CharacterCold cold) => world.Player.Includes(cold);
+    public static bool PlayerSide(World world, CharacterCold cold) => world.Players.OfCharacter(cold) is not null;
 
     /// <summary>
     /// Every row whose plan walks to a place (<see cref="Walks"/>).

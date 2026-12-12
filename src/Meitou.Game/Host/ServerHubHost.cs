@@ -1,0 +1,142 @@
+using System.Diagnostics;
+using Meitou.Game.Host.Steamworks;
+using Meitou.Data.Parity;
+using Meitou.Game.Multiplayer;
+using Meitou.Modding;
+using Meitou.Simulation;
+using Meitou.Simulation.Replication.Hub;
+using Meitou.Simulation.Replication.Transport;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// The replication hub of a <c>--server --listen &lt;port&gt;</c> run (docs/replication.md "Transport and fan-out"): listens on the port and is given the
+/// world once per loop frame, after the world's ticks. Logs the hub's figures and the world's tick time every <see cref="LogEvery"/>.
+/// </summary>
+sealed class ServerHubHost : IDisposable
+{
+    /// <summary>
+    /// The environment variable holding the host token (not a command line argument, which log.txt records).
+    /// </summary>
+    public const string HostTokenVariable = "MEITOU_HOST_TOKEN";
+
+    /// <summary>
+    /// The environment variable holding the admin password a player logs in with to use the cheats (not a command line argument, which log.txt
+    /// records).
+    /// </summary>
+    public const string AdminPasswordVariable = "MEITOU_ADMIN_PASSWORD";
+
+    /// <summary>
+    /// The start of the line logged once the hub accepts connections (the Host dialog's <c>HostLauncher</c> waits for it in the server's log).
+    /// </summary>
+    public const string ListeningLine = "hub       listening on";
+
+    /// <summary>
+    /// The seconds between the log lines.
+    /// </summary>
+    static readonly TimeSpan LogEvery = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// The hub.
+    /// </summary>
+    readonly ReplicationHub _hub;
+
+    /// <summary>
+    /// The lobby and presence of a hub that listens over Steam (null otherwise).
+    /// </summary>
+    readonly SteamHosting? _hosting;
+
+    /// <summary>
+    /// Ends the server with its host (<c>--stop-with-host</c>); null without it.
+    /// </summary>
+    readonly HostWatchdog? _watchdog;
+
+    /// <summary>
+    /// The clock at the last log line.
+    /// </summary>
+    long _loggedAt = Stopwatch.GetTimestamp();
+
+    /// <summary>
+    /// A host for a hub accepting on <paramref name="port"/> over the transport of <paramref name="options"/>, with the roster put in its player mode before
+    /// the first client joins and the loose sound files of <paramref name="mods"/> named on the wire.
+    /// </summary>
+    ServerHubHost(GameOptions options, int port, Func<IReadOnlyList<LoadedMod>> mods, ModParityManifest parity, IHubHostActions hostActions)
+    {
+        var listener = OpenListener(options, port);
+        var settings = new HubSettings
+        {
+            Mode = options.PlayerMode,
+            ModParity = parity,
+            HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
+            AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),
+        };
+        _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
+        if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
+        Console.WriteLine($"{ListeningLine} {_hub.Endpoint}{SecretsNote(settings)}");
+        if (SteamTransports.Wanted(options)) _hosting = SteamHosting.Start(port);
+    }
+
+    /// <summary>
+    /// What the listening line says of the host token and the admin password: whether each is set, never its value.
+    /// </summary>
+    static string SecretsNote(HubSettings settings)
+    {
+        string note = settings.HostToken is { Length: > 0 } ? ", host token set" : "";
+        return settings.AdminPassword is { Length: > 0 } ? note + ", admin password set" : note;
+    }
+
+    /// <summary>
+    /// The listener of <c>--transport</c>: UDP (the default) or TCP on <paramref name="port"/>, or the Steam peer-to-peer one on that virtual port. Throws when
+    /// Steam refuses.
+    /// </summary>
+    static IListener OpenListener(GameOptions options, int port)
+    {
+        if (!SteamTransports.Wanted(options)) return Transports.Listen(options.EffectiveTransport, port);
+
+        return SteamTransports.Listen(port, out string? problem) ?? throw new InvalidOperationException($"--transport steam cannot listen: {problem}");
+    }
+
+    /// <summary>
+    /// Starts the hub of <paramref name="options"/>; null without <c>--listen</c>. <paramref name="parity"/> makes the server's mod manifest (docs/replication.md
+    /// "Mod parity") once the hub is to listen: a client whose mods differ is refused with it. <paramref name="hostActions"/> carry out the host's saves and
+    /// loads.
+    /// </summary>
+    public static ServerHubHost? Start(GameOptions options, Func<IReadOnlyList<LoadedMod>> mods, Func<ModParityManifest> parity, IHubHostActions hostActions) =>
+        options.Listen is { } port ? new ServerHubHost(options, port, mods, parity(), hostActions) : null;
+
+    /// <summary>
+    /// Whether the server's host is gone (<c>--stop-with-host</c>) and the run is to end.
+    /// </summary>
+    public bool StopRequested => _watchdog?.Expired == true;
+
+    /// <summary>
+    /// What the hub measures.
+    /// </summary>
+    public HubStats Stats => _hub.Stats;
+
+    /// <summary>
+    /// One loop frame: the hub takes the clients' messages and sends the state when it is due. <paramref name="tickMs"/> is the world's average
+    /// tick time, for the log.
+    /// </summary>
+    public void Frame(World world, double tickMs)
+    {
+        _hub.Frame(world);
+        _watchdog?.Observe(_hub.HostConnected);
+        if (Stopwatch.GetElapsedTime(_loggedAt) < LogEvery) return;
+
+        _loggedAt = Stopwatch.GetTimestamp();
+        var paths = world.SystemOf<Meitou.Simulation.Movement.MovementSystem>()?.Paths;
+        string routes = $"routes {paths?.RoutesAccepted} accepted {paths?.RoutesRejected} rejected";
+        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{DateTime.Now:HH:mm:ss} {_hub.Stats.Summary()}; {routes}; world tick {tickMs:0.00} ms"));
+    }
+
+    /// <summary>
+    /// Closes the connections and stops listening.
+    /// </summary>
+    public void Dispose()
+    {
+        _hosting?.Dispose();
+        _hub.Dispose();
+    }
+}

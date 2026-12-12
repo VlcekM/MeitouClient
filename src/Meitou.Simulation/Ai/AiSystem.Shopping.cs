@@ -59,6 +59,13 @@ public sealed partial class AiSystem
     }
 
     /// <summary>
+    /// The player faction a shopper buys for: its own when a human plays it (its money, its shop counters), else the player's
+    /// (<see cref="PopulationData.PlayerFactionOf"/>), whose counters an NPC shopper buys from.
+    /// </summary>
+    int ShopperPlayerFaction(World world, int slot) =>
+        world.Characters.Cold(slot) is { } cold && world.Players.Of(cold.Faction) is { } side ? side.Index : data.PlayerFactionOf(world);
+
+    /// <summary>
     /// One call of the buying step (<c>FUN_1409a14b0</c>, <b>Verified</b>): the first open entry of the list; each attempt counts a unit of it before
     /// the sale, and a sale that fails (cannot pay, no room) tries again while the entry has units left; a function no seller has an item of is set
     /// aside for the call and the next open entry is taken. True after the first unit bought; false when nothing was left to try.
@@ -70,6 +77,7 @@ public sealed partial class AiSystem
         var market = _trade.Market(world);
         var list = mind.Shopping;
         var id = world.Characters.IdOf(slot);
+        int playerFaction = ShopperPlayerFaction(world, slot);
         list.Begin(ShopTown(world, slot, mind.Squad.Ai?.Town ?? -1).Key, ShoppingList.DayOf(world.GameHours), world.Hour);
         Span<int> skipped = stackalloc int[list.Count];
         int skips = 0;
@@ -78,7 +86,7 @@ public sealed partial class AiSystem
         {
             int function = list.FunctionOf(k);
             ulong roll = Rng.Hash(world.Seed, Rng.Key(id), RngPurpose.Trade, SeedSalts.AiShop ^ (ulong)world.Tick << 8 ^ (ulong)attempt);
-            var sale = NpcTrade.Buy(world, market, world.Player.Faction >= 0 ? world.Player.Faction : data.PlayerFaction, slot, shop, function, roll);
+            var sale = NpcTrade.Buy(world, market, playerFaction, slot, shop, function, roll);
             if (sale == NpcSale.NoItem)
             {
                 skipped[skips++] = function;

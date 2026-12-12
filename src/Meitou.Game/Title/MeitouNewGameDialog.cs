@@ -213,20 +213,7 @@ internal sealed class MeitouNewGameDialog
     /// </summary>
     void DrawHeader(KitCanvas canvas, PlayerInterface player, UiRect winR, float s)
     {
-        var t = canvas.Tokens;
-        float headH = HeaderHeight * s;
-        var headR = new UiRect(winR.X, winR.Y, winR.Width, headH);
-        canvas.Renderer.Rect(headR, UiTokens.Rgba(12, 9, 8, 0.55f), t.RadiusCard * s);
-        canvas.Rule(winR.X + 1f, winR.Y + headH, winR.Width - 2f);
-
-        float titlePx = 18f * s;
-        string title = Loc.Tr("Choose your beginning");
-        canvas.Renderer.DrawText(title, winR.X + Pad * s, winR.Y + (headH - canvas.Renderer.LineHeight(titlePx)) * 0.5f,
-            titlePx, t.PaperLight, 1.0f * s, uppercase: true);
-
-        float closeSz = 26f * s;
-        var closeR = new UiRect(winR.X + winR.Width - Pad * s - closeSz, winR.Y + (headH - closeSz) * 0.5f, closeSz, closeSz);
-        if (MeitouDialogWidgets.DrawCloseButton(canvas, IdClose, closeR, s)) Close(player);
+        if (MeitouDialogWidgets.DrawDialogHeader(canvas, IdClose, Loc.Tr("Choose your beginning"), winR, HeaderHeight, Pad, s)) Close(player);
     }
 
     /// <summary>
@@ -278,7 +265,6 @@ internal sealed class MeitouNewGameDialog
     /// </summary>
     static void DrawStartRow(KitCanvas canvas, IReadOnlyList<NewGameStart> starts, int startIdx, UiRect rowR, bool selected, float s)
     {
-        var t = canvas.Tokens;
         string name, meta;
         if (startIdx == CustomRow)
         {
@@ -292,13 +278,7 @@ internal sealed class MeitouNewGameDialog
             meta = StartSummary(start);
         }
 
-        float textX = rowR.X + 9f * s;
-        float textW = rowR.Width - 16f * s;
-        float namePx = 12f * s;
-        float metaPx = 10.5f * s;
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(name, textW, namePx), textX, rowR.Y + 5f * s, namePx, selected ? t.PaperLight : t.Main);
-        canvas.Renderer.DrawText(canvas.Renderer.FitText(meta, textW, metaPx), textX, rowR.Y + 23f * s, metaPx,
-            selected ? t.BrassLight : t.GreyedBright);
+        MeitouDialogWidgets.DrawTwoLineRow(canvas, name, meta, rowR, selected, s);
     }
 
     /// <summary>

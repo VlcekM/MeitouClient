@@ -166,6 +166,11 @@ public sealed class SaveItem
     public const string ModTagKey = "meitou mod tag";
 
     /// <summary>
+    /// What a mod's own mark's key starts with: <see cref="ModTagKey"/>, a space and the mod id.
+    /// </summary>
+    const string ModTagKeyPrefix = ModTagKey + " ";
+
+    /// <summary>
     /// The marks record <paramref name="r"/> holds, as stored (<see cref="Meitou.Content.ItemTags"/>): the shared one and one key per mod.
     /// </summary>
     public static string TagsOf(FcsRecord r)
@@ -185,14 +190,18 @@ public sealed class SaveItem
     /// </summary>
     public static void WriteTags(FcsRecord r, string tags)
     {
-        var old = r.Strings.Keys.Where(k => k.StartsWith(ModTagKey + " ", StringComparison.Ordinal)).ToList();
-        foreach (string key in old) r.Strings.Remove(key);
+        List<string>? old = null;
+        foreach (string key in r.Strings.Keys)
+            if (key.StartsWith(ModTagKeyPrefix, StringComparison.Ordinal)) (old ??= []).Add(key);
+
+        if (old is not null)
+            foreach (string key in old) r.Strings.Remove(key);
 
         string shared = Meitou.Content.ItemTags.Shared(tags);
         if (shared.Length > 0) r.Strings[ModTagKey] = shared;
         else r.Strings.Remove(ModTagKey);
 
-        foreach (var (mod, mark) in Meitou.Content.ItemTags.Entries(tags)) r.Strings[ModTagKey + " " + mod] = mark;
+        foreach (var (mod, mark) in Meitou.Content.ItemTags.Entries(tags)) r.Strings[ModTagKeyPrefix + mod] = mark;
     }
 
     /// <summary>
@@ -352,6 +361,7 @@ public static class SaveInventory
     static FcsRecord RecordOf(SaveItem item)
     {
         var r = new FcsRecord { Type = (int)FcsRecordType.InventoryItemState, Name = "0" };
+        r.Reserve(ints: 16, floats: 3, bools: 3, strings: 8);
         if (item.Source is { } s)
         {
             foreach (var (k, v) in s.Strings) r.Strings[k] = v;
@@ -385,8 +395,9 @@ public static class SaveInventory
         r.Floats["charges"] = item.Charges;
         r.Floats["quality"] = item.Quality;
         // A prosthetic's condition: written where the record had it or it is not zero.
-        foreach (var (k, v) in new[] { ("dam", item.Damage), ("wear", item.Wear), ("stun", item.Stun) })
-            if (v != 0 || r.Floats.ContainsKey(k)) r.Floats[k] = v;
+        WriteCondition(r, "dam", item.Damage);
+        WriteCondition(r, "wear", item.Wear);
+        WriteCondition(r, "stun", item.Stun);
         if (item.Lock is { } l)
         {
             r.Ints["lock lvl"] = l.Level;
@@ -403,6 +414,14 @@ public static class SaveInventory
         SaveItem.WriteTags(r, item.ModTag);
         r.Bools["in inventory"] = true;
         return r;
+    }
+
+    /// <summary>
+    /// Writes a prosthetic's condition float <paramref name="key"/> where the record had it or <paramref name="value"/> is not zero.
+    /// </summary>
+    static void WriteCondition(FcsRecord r, string key, float value)
+    {
+        if (value != 0 || r.Floats.ContainsKey(key)) r.Floats[key] = value;
     }
 
     /// <summary>

@@ -46,7 +46,7 @@ sealed class FormationInput(PlayerInterface player)
     /// </summary>
     public bool Press(Vector2 pixel, bool queued)
     {
-        if (!player.FormationDrag || player.Session.World.Player.InstantMove) return false;
+        if (!player.FormationDrag || player.InstantMove) return false;
 
         return _drag.PressSquads(pixel, queued, Squads(player.SelectedIds(), player.Session.CurrentSnapshot, player.SquadFormations));
     }
@@ -96,7 +96,6 @@ sealed class FormationInput(PlayerInterface player)
     /// </summary>
     void Act(FormationStep step)
     {
-        var world = player.Session.World;
         switch (step.Kind)
         {
             case FormationStepKind.Preview:
@@ -110,9 +109,9 @@ sealed class FormationInput(PlayerInterface player)
             case FormationStepKind.Formation:
                 _markers.Show([.. step.Places.Select(p => OnGround(p.Place))], step.Facing, step.Radii, step.Facings);
                 _markers.Fade();
-                player.Say(Order(step, world.Tick));
+                player.Say(Order(step, player.Session.CommandTick));
                 foreach (var (squad, gap) in Spacing(step, SquadOf(player.Session.CurrentSnapshot)))
-                    player.Say(new SquadShapeCommand(squad, Gap: gap) { Tick = world.Tick });
+                    player.Say(new SquadShapeCommand(squad, Gap: gap) { Tick = player.Session.CommandTick });
                 break;
         }
     }
@@ -126,7 +125,7 @@ sealed class FormationInput(PlayerInterface player)
     /// A place lifted onto the ground where the dragged line runs under it (the line's own height stands on a floor or over a dip).
     /// </summary>
     Vector3 OnGround(Vector3 place) =>
-        place with { Y = MathF.Max(place.Y, player.Session.World.Walkability.GroundHeight(place.X, place.Z, place.Y)) };
+        place with { Y = MathF.Max(place.Y, player.Session.Walkability.GroundHeight(place.X, place.Z, place.Y)) };
 
     /// <summary>
     /// The one move order of an ended drag (docs/game/formations.md "Orders"): every character with its own point (<see cref="MoveOrder.Points"/>),

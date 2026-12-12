@@ -674,7 +674,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
                 if (w == s || !next[w].Alive) continue;
                 // An animal looker never recognises (FUN_140856f00 returns at once, economy.md 11.8).
                 if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false, CarriedBy.IsNone: true } wc
-                    || !Crimes.Relations.Contains(wc.Faction) || SquadRegistry.IsAnimal(wc))
+                    || !Crimes.Relations.Knows(wc.Faction) || SquadRegistry.IsAnimal(wc))
                 {
                     continue;
                 }
@@ -1077,7 +1077,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         {
             string guardName = world.ShownName(table.Cold(g)!, ShownPlace.Notice);
             string targetName = world.ShownName(table.Cold(t)!, ShownPlace.Notice);
-            world.Post(Loc.Tr("{1} is arresting {2}!", guardName, targetName));
+            world.PostAbout(table.Cold(t), Loc.Tr("{1} is arresting {2}!", guardName, targetName));
         }
         Note(world, ArrestEventKind.Arrest, arrest.Guard, arrest.Target, arrest.Faction,
             table.Cold(t)!.Bounties?.BookedAmount(Crimes.Factions.Relations, arrest.Faction) ?? 0);
@@ -1393,7 +1393,7 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
         else if (tc.IsPlayer)
         {
             string by = world.ShownFaction(a.Faction, Crimes.Factions.NameOf(a.Faction));
-            world.Post(Loc.Tr("{1} has been imprisoned by {2}", world.ShownName(tc, ShownPlace.Notice), by));
+            world.PostAbout(tc, Loc.Tr("{1} has been imprisoned by {2}", world.ShownName(tc, ShownPlace.Notice), by));
         }
         return End(world, a, ArrestEventKind.Jailed);
     }
@@ -1491,16 +1491,31 @@ public sealed partial class ArrestSystem(CrimeSystem crimes, GameConstants const
     {
         var table = world.Characters;
         var gc = table.Cold(g)!;
-        var at = table.Next[g].Position;
-        var candidate = Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, at) : null;
 
         // His squad's own home, not the bar a bar package has it sitting in: the finder reads the ownerships' home (economy.md 11.7).
         string? home = FixtureRegistry.HomeOf(world, gc);
+        return world.Fixtures.FindCage(world, gc, table.Next[g].Position, home, CageSkip(world, g, self));
+    }
 
+    /// <summary>
+    /// Whether <see cref="GuardCage"/> finds a cage, without choosing the best of them.
+    /// </summary>
+    internal bool HasGuardCage(World world, int g, Arrest? self) =>
+        world.Fixtures.AnyCage(world, world.Characters.Cold(g)!, CageSkip(world, g, self));
+
+    /// <summary>
+    /// The cages the guard's finder leaves out (<see cref="GuardCage"/>): those beyond his town candidates, reserved, ignored or taken by a town
+    /// errand.
+    /// </summary>
+    Func<Fixture, bool> CageSkip(World world, int g, Arrest? self)
+    {
+        var table = world.Characters;
+        var gc = table.Cold(g)!;
+        var candidate = Towns is { } data ? world.Fixtures.CageCandidates(world, data, gc, table.Next[g].Position) : null;
         var guard = table.IdOf(g);
         _townDuties ??= world.SystemOf<Kidnap.TownDutySystem>();
-        return world.Fixtures.FindCage(world, gc, at, home, f => candidate?.Invoke(f) == false || Reserved(world, f, self, gc.SquadId)
-            || gc.IsIgnored(CageKey(f), world.Tick) || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true);
+        return f => candidate?.Invoke(f) == false || Reserved(world, f, self, gc.SquadId)
+            || gc.IsIgnored(CageKey(f), world.Tick) || _townDuties?.CageTaken(world, f.Id, guard, gc.SquadId) == true;
     }
 
     /// <summary>

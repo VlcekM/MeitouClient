@@ -21,9 +21,10 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal readonly LevelEdits LevelEdits = new();
     /// <summary>
-    /// The world the edits belong to; on another world they are taken back out of the level data and dropped (<see cref="LevelEditsFollowWorld"/>).
+    /// The epoch of the world the edits belong to; on another world they are taken back out of the level data and dropped
+    /// (<see cref="LevelEditsFollowWorld"/>).
     /// </summary>
-    World? _levelEditsWorld;
+    long _levelEditsWorld;
     /// <summary>
     /// The edits of the game save just loaded, until the host has met the new world.
     /// </summary>
@@ -38,6 +39,12 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal void OpenLevelEditor()
     {
+        if (host.Replica is not null)
+        {
+            host.Player.Notice(Host.Replica.ReplicaRefusals.HostOnly(), true);
+            return;
+        }
+
         host.DebugMenu.DebugMenuOpen = false;
         host.Player.LevelEditorPanel.OpenLevelEditor();
     }
@@ -56,7 +63,7 @@ sealed class LevelEditorHost(GameHost host)
         },
         Clear = LevelClear,
         ClearPlayerBuilding = LevelClearPlayerBuilding,
-        IsCleared = key => ReferenceEquals(_levelEditsWorld, host.Session.World) && LevelEdits.IsCleared(key),
+        IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
         Save = LevelSave,
     };
 
@@ -68,8 +75,8 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal void LevelEditsFollowWorld()
     {
-        if (ReferenceEquals(_levelEditsWorld, host.Session.World)) return;
-        _levelEditsWorld = host.Session.World;
+        if (_levelEditsWorld == host.Session.Epoch) return;
+        _levelEditsWorld = host.Session.Epoch;
         // The level data (and the town lists of the shared population data) outlive the world: take the edits back out of them.
         if (host.Scene.Objects is { } objects)
         {
@@ -80,7 +87,7 @@ sealed class LevelEditorHost(GameHost host)
                 host.Nav?.LevelChanged(added.Position);
                 host.ActiveLamps?.RemoveRuntime(added.InstanceId);
                 host.ActiveEffects?.RemoveBuildingEffects(added.InstanceId);
-                host.Session.World.Commands.Enqueue(new DebugClearBuilding(added.Key) { Tick = host.Session.World.Tick });
+                host.Session.Enqueue(new DebugClearBuilding(added.Key) { Tick = host.Session.CommandTick });
             }
             foreach (var cleared in LevelEdits.Cleared)
             {
@@ -138,7 +145,7 @@ sealed class LevelEditorHost(GameHost host)
     internal void WriteLevelEdits(SaveGame game)
     {
         game.LevelEdits.Clear();
-        if (!ReferenceEquals(_levelEditsWorld, host.Session.World) || LevelEdits.IsEmpty || host.Scene.Objects is not { } objects) return;
+        if (_levelEditsWorld != host.Session.Epoch || LevelEdits.IsEmpty || host.Scene.Objects is not { } objects) return;
         foreach (var (zone, bytes) in LevelEdits.Snapshot(objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id))
             game.LevelEdits[zone] = bytes;
     }
@@ -188,7 +195,7 @@ sealed class LevelEditorHost(GameHost host)
         }
 
         if (playerPlans is { Count: > 0 })
-            host.Session.World.Commands.Enqueue(new DebugPlacePlayerBuildings(playerPlans) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new DebugPlacePlayerBuildings(playerPlans) { Tick = host.Session.CommandTick });
     }
 
     /// <summary>
@@ -199,7 +206,7 @@ sealed class LevelEditorHost(GameHost host)
     bool IsPlayerOutpostTarget(QueuedGhost ghost)
     {
         var snapshot = host.Session.CurrentSnapshot;
-        int playerFaction = host.Session.World.Player.Faction;
+        int playerFaction = snapshot.Viewer.Faction;
         if (playerFaction < 0) return false;
 
         if (ghost.Parent is { } parent)
@@ -274,12 +281,12 @@ sealed class LevelEditorHost(GameHost host)
     /// </summary>
     internal bool LevelClearPlayerBuilding(string siteId)
     {
-        int playerFaction = host.Session.World.Player.Faction;
+        int playerFaction = host.Session.CurrentSnapshot.Viewer.Faction;
         foreach (var b in host.Session.CurrentSnapshot.Buildings)
         {
             if (b.Id == siteId && b.LevelPlacement is null && b.Owner == playerFaction)
             {
-                host.Session.World.Commands.Enqueue(new DebugRemovePlayerBuilding(siteId) { Tick = host.Session.World.Tick });
+                host.Session.Enqueue(new DebugRemovePlayerBuilding(siteId) { Tick = host.Session.CommandTick });
                 return true;
             }
         }
@@ -310,7 +317,7 @@ sealed class LevelEditorHost(GameHost host)
     void TownPlaced(TownBuildingBuilder? builder, BuildingPlacement placement)
     {
         if (builder?.Build(placement) is not var (town, building)) return;
-        host.Session.World.Commands.Enqueue(new DebugPlaceBuilding(town, building) { Tick = host.Session.World.Tick });
+        host.Session.Enqueue(new DebugPlaceBuilding(town, building) { Tick = host.Session.CommandTick });
     }
 
     /// <summary>
@@ -342,7 +349,7 @@ sealed class LevelEditorHost(GameHost host)
         var result = LevelEdits.Clear(placement);
         // Out of its town's list and registries.
         if (result is not null)
-            host.Session.World.Commands.Enqueue(new DebugClearBuilding(placement.Key) { Tick = host.Session.World.Tick });
+            host.Session.Enqueue(new DebugClearBuilding(placement.Key) { Tick = host.Session.CommandTick });
         switch (result)
         {
             case true:

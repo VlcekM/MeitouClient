@@ -55,7 +55,7 @@ public sealed class InteriorSave
         var cages = Cages(data, OccupiedCages(world, waiting));
         if (cages.Count == 0) return;
 
-        string? player = data.PlayerFaction >= 0 ? data.Factions[data.PlayerFaction].Id : null;
+        string? player = data.PlayerFaction >= 0 ? data.FactionRecord(data.PlayerFaction).Id : null;
         foreach (var b in cages.Select(c => c.House).Distinct())
             if (buildings.TryGetValue(b.Key, out var house) && CanFurnish(world, b, house, player)) Furnish(game, world, data.Db, b, house, seed);
 

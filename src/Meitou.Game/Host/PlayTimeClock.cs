@@ -34,7 +34,7 @@ sealed class PlayTimeClock(GameHost host)
     internal void Advance(double realDt)
     {
         FollowWorld();
-        if (host.Transitions.Covered || host.Player.TitleOpen || !host.Session.World.Player.Exists) return;
+        if (host.Transitions.Covered || host.Player.TitleOpen || !host.Player.Viewer.Exists) return;
 
         _seconds += realDt;
     }

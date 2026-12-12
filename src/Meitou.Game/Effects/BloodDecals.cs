@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Ogre;
@@ -10,6 +9,7 @@ using Meitou.Game.Rendering.Objects;
 using Meitou.Game.Rendering.Particles;
 using Meitou.Game.Rendering.Terrain;
 using Meitou.Simulation;
+using Meitou.Simulation.Replication;
 
 namespace Meitou.Game.Effects;
 
@@ -38,9 +38,9 @@ sealed partial class BloodDecals(GameHost host)
     /// </summary>
     internal TerrainDecalStore? DecalStore;
     /// <summary>
-    /// The world the store was emptied and hooked for (<see cref="BloodForNewWorld"/>); another starts afresh.
+    /// The epoch of the world the store was emptied and hooked for (<see cref="BloodForNewWorld"/>); another starts afresh.
     /// </summary>
-    World? _bloodFor;
+    long _bloodFor;
     /// <summary>
     /// The world tick the decals were last aged to.
     /// </summary>
@@ -49,10 +49,6 @@ sealed partial class BloodDecals(GameHost host)
     /// The shown game time (ticks plus the simulation's alpha) the debris last moved to.
     /// </summary>
     double _debrisClock;
-    /// <summary>
-    /// The world's blood marks, queued by the simulation (<see cref="World.BloodMarks"/>) and taken each frame.
-    /// </summary>
-    readonly ConcurrentQueue<BloodMark> _bloodQueue = new();
     /// <summary>
     /// The blood picked up from terrain pools and carried a few steps.
     /// </summary>
@@ -116,28 +112,27 @@ sealed partial class BloodDecals(GameHost host)
     /// </summary>
     internal void UpdateBlood()
     {
-        var world = host.Session.World;
-        world.Luckyren = host.Config.LuckyrenMode;
-        UpdateBlockSparks(world);
+        float tick = (float)host.Session.Simulation.TickSeconds;
+        host.Session.Luckyren = host.Config.LuckyrenMode;
+        UpdateBlockSparks();
         if (DecalStore is null && !host.Config.LuckyrenMode && host.Debris.Pieces.Count == 0)
         {
-            world.BloodMarks = null;
+            host.Session.Events.Want(EventStreams.Blood, false);
             host.Gpu.DebrisPieces.Clear();
             host.Debris.AddBolts();   // the bolts are drawn whatever the Blood setting
-            host.Debris.AddTracers(world);   // with their tracers
-            host.Debris.UpdateFalls(world);   // and the severed limbs falling
+            host.Debris.AddTracers(tick);   // with their tracers
+            host.Debris.UpdateFalls(tick);   // and the severed limbs falling
             return;
         }
-        if (!ReferenceEquals(_bloodFor, world)) BloodForNewWorld(null);
-        world.BloodMarks = _bloodQueue;
-        float tick = world.TickSeconds;
-        while (_bloodQueue.TryDequeue(out var m))
+        if (_bloodFor != host.Session.Epoch) BloodForNewWorld(null);
+        host.Session.Events.Want(EventStreams.Blood, true);
+        while (host.Session.Events.TryTakeBloodMark(out var m))
         {
             if (m.Kind == BloodMarkKind.Splash && m.Attacker is { } attacker && host.Gpu.Characters is { } crowd)
                 crowd.WeaponHit(host.Characters.DrawKey(attacker), m.Colour, m.Amount);
             if (m.Kind == BloodMarkKind.Explosion)
             {
-                host.Debris.Burst(m, world);
+                host.Debris.Burst(m);
                 continue;
             }
             if (DecalStore is not { } store) continue;
@@ -165,8 +160,8 @@ sealed partial class BloodDecals(GameHost host)
         }
 
         RetryPendingWeapons();
-        long ticks = world.Tick - _bloodTick;
-        _bloodTick = world.Tick;
+        long ticks = host.Session.CommandTick - _bloodTick;
+        _bloodTick = host.Session.CommandTick;
         if (ticks > 0 && DecalStore is { } aging && host.Gpu.Decals is { } decals)
         {
             aging.Age(ticks * tick, decals.Drawn);
@@ -176,7 +171,7 @@ sealed partial class BloodDecals(GameHost host)
         // The pieces move by the game time between frames, the tick count plus the simulation's alpha, so they fly smoothly at the display rate, not
         // in tick steps.
         double clock = host.Session.ShownTick + host.Session.SimulationAlpha;   // the shown tick: one run ahead is not on screen yet
-        host.Debris.UpdateDebris(world, (float)Math.Clamp((clock - _debrisClock) * tick, 0, 0.5));
+        host.Debris.UpdateDebris(tick, (float)Math.Clamp((clock - _debrisClock) * tick, 0, 0.5));
         _debrisClock = clock;
     }
 
@@ -209,20 +204,19 @@ sealed partial class BloodDecals(GameHost host)
     /// </summary>
     internal void BloodForNewWorld(FcsRecord? saved)
     {
-        var world = host.Session.World;
         host.Debris.Pieces.Clear();
         if (host.Gpu is not null) host.Gpu.DebrisPieces.Clear();
-        _bloodQueue.Clear();
+        host.Session.Events.Clear(EventStreams.Blood);
         _footprints.Clear();
-        _bloodFor = world;
+        _bloodFor = host.Session.Epoch;
         _pendingWeapons = [];
-        _bloodTick = world.Tick;
+        _bloodTick = host.Session.CommandTick;
         _debrisClock = host.Session.ShownTick + host.Session.SimulationAlpha;
         if (DecalStore is not { } store) return;
         store.Clear();
         host.Gpu?.Decals?.ClearFootprints();
         host.Gpu?.Decals?.ClearSurfaces();
-        world.BloodMarks = _bloodQueue;
+        host.Session.Events.Want(EventStreams.Blood, true);
         if (saved is null) return;
         store.Load(SaveDecals.Read(saved));
         host.Gpu?.Decals?.LoadSurfaces(SaveSurfaceDecals.Read(saved));   // the bloodsurfaces switch's marks (Meitou-only keys)
@@ -296,28 +290,29 @@ sealed partial class BloodDecals(GameHost host)
     /// </summary>
     const string SparksSystem = "kenshi_sparks";
     /// <summary>
-    /// The parrying characters, queued by the simulation (<see cref="World.BlockSparks"/>) and taken each frame.
+    /// The epoch of the session's world whose parries are taken (0: none yet).
     /// </summary>
-    readonly ConcurrentQueue<CharacterId> _sparkQueue = new();
+    long _sparksFor;
 
     /// <summary>
     /// Once a frame: the parries of the ticks since the last frame throw <see cref="SparksSystem"/> at the parrying character's <c>Bip01 Prop2</c>
     /// (its weapon), 0 or 1 unit higher at random, when that character is drawn (the original's <c>FUN_1404394f0</c>: only for a character on screen;
     /// docs/game/combat.md "Block sparks").
     /// </summary>
-    void UpdateBlockSparks(World world)
+    void UpdateBlockSparks()
     {
         if (host.Gpu.Particles is not { } particles || host.Gpu.Characters is not { } characters)
         {
-            world.BlockSparks = null;
+            host.Session.Events.Want(EventStreams.Sparks, false);
             return;
         }
-        if (!ReferenceEquals(world.BlockSparks, _sparkQueue))
+        if ((host.Session.Events.Wanted & EventStreams.Sparks) == 0 || _sparksFor != host.Session.Epoch)
         {
-            _sparkQueue.Clear();
-            world.BlockSparks = _sparkQueue;
+            host.Session.Events.Clear(EventStreams.Sparks);
+            host.Session.Events.Want(EventStreams.Sparks, true);
+            _sparksFor = host.Session.Epoch;
         }
-        while (_sparkQueue.TryDequeue(out var who))
+        while (host.Session.Events.TryTakeBlockSpark(out var who))
             if (characters.BonePosition(host.Characters.DrawKey(who), "Bip01 Prop2") is { } at)
                 particles.Burst(SparksSystem, at + new Vector3(0, BloodRandom.Next(2), 0), Quaternion.Identity, 0.1f);
     }

@@ -170,7 +170,7 @@ internal sealed class OverviewCraftTab
                     {
                         player.Production.CraftFocus = opt.Key;
                         if (opt.Unlocked)
-                            player.Say(new QueueCraft(site, opt.Key) { Tick = player.Session.World.Tick });
+                            player.Say(new QueueCraft(site, opt.Key) { Tick = player.Session.CommandTick });
                     }
 
                     var col = !opt.Unlocked ? canvas.Tokens.BadBright : hovered ? canvas.Tokens.PaperLight : canvas.Tokens.Main;
@@ -265,7 +265,7 @@ internal sealed class OverviewCraftTab
                         {
                             player.Say(new MoveCraft(site, i, i - 1, craft.Queue.Select(q => q.Key).ToArray())
                             {
-                                Tick = player.Session.World.Tick,
+                                Tick = player.Session.CommandTick,
                                 ExpectedRevision = craft.QueueRevision,
                             });
                         }
@@ -273,7 +273,7 @@ internal sealed class OverviewCraftTab
 
                     var delR = new UiRect(rowR.X + rowR.Width - miniW - 3f * s, my, miniW, miniH);
                     if (site is not null && canvas.ForgedButton(KitMotion.Id(0x7480u, i), delR, "x", danger: true, fontSize: 10f, uppercase: false))
-                        player.Say(new CancelCraft(site, i) { Tick = player.Session.World.Tick });
+                        player.Say(new CancelCraft(site, i) { Tick = player.Session.CommandTick });
                 }
 
                 y += rowH + rowGap;
@@ -285,7 +285,7 @@ internal sealed class OverviewCraftTab
                 {
                     player.Say(new MoveCraft(site, _dragIndex, dropTarget, _dragRecipes)
                     {
-                        Tick = player.Session.World.Tick,
+                        Tick = player.Session.CommandTick,
                         ExpectedRevision = _dragRevision,
                     });
                 }
@@ -304,7 +304,7 @@ internal sealed class OverviewCraftTab
         bool rowClick = site is not null && canvas.Input.Interact(KitMotion.Id(0x7490u), repeatR, focusable: true).Clicked;
         bool tickClick = site is not null && canvas.TickBox(KitMotion.Id(0x7491u), tickR, repeat);
         if ((rowClick || tickClick) && site is not null)
-            player.Say(new RepeatCrafts(site, !repeat) { Tick = player.Session.World.Tick });
+            player.Say(new RepeatCrafts(site, !repeat) { Tick = player.Session.CommandTick });
 
         float rpx = 12.5f * s;
         float rty = repeatR.Y + (repeatR.Height - canvas.Renderer.LineHeight(rpx)) * 0.5f;

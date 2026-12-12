@@ -1462,12 +1462,13 @@ sealed class GameLoop(GameHost host)
     bool Frame()
     {
         Rendering.Frame.FrameTick.Advance();
+        SteamSession.Current?.Frame();
         host.PlayBench.BenchLap(PlayBench.BenchTail);
         _display.BeginLatencyFrame();   // DLSS frame generation's Reflex: before the input is read
         _window?.DoEvents();
         if (_window?.IsClosing == true) return false;
         ApplyModeOnFocus();
-        if (host.DevConsoleHost.ControlQuit)
+        if (host.RunStopping())
         {
             _quit = true;
             return false;
@@ -1535,6 +1536,7 @@ sealed class GameLoop(GameHost host)
         if (_fpsWindow >= 0.1)
         {
             _fpsText = FrameGenerationSetup.FpsCounterText(_fpsWindowFrames, _fpsWindow, _frameGen);
+            if (host.Session.NetStatusText is { } net) _fpsText += "  " + net;
             _fpsWindow = 0;
             _fpsWindowFrames = 0;
         }
@@ -1569,8 +1571,12 @@ sealed class GameLoop(GameHost host)
             || _cinemaHolds || _cinema.EditorVisible;
         host.Session.Camera.Strategy.EdgePointer = edgeOff ? null : _window is null ? null : WindowPointer.InWindow(_window);
         host.CameraSync.UpdateCameraLeash(_cinemaHolds || _tour.Active);
-        host.Session.World.Profile.Enabled = host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off }
-            || host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+        if (host.LocalWorld is { } world)
+        {
+            world.Profile.Enabled = host.DebugMenu.Profiler is { Showing: not FrameProfiler.Mode.Off }
+                || host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
+        }
+
         host.CameraSync.UpdateLoadingPause();
 
         // TICKS HAPPEN HERE!
@@ -1782,6 +1788,7 @@ sealed class GameLoop(GameHost host)
         bool highlighting = _highlightHeld && _windowFocused && !host.Transitions.Covered && !host.Session.Camera.IsFree &&
             _panel?.Modal != true && !host.AgentChannel.InterfaceHidden && !_cinema.Clean && !_cinemaHolds && !_cinema.EditorVisible;
         if (host.Gpu.Objects is { } signObjects) signObjects.HighlightSigns = highlighting;
+        host.Session.HighlightCentre = highlighting && host.Config.HoverOutline ? host.Camera.Target : null;   // the outline colours' talk facts
         host.Player.GroundItemPicks.HighlightFocus = highlighting && !host.ScreenshotRequested && takeFile is null ? host.Camera.Target : null;
         return highlighting;
     }
@@ -2549,6 +2556,7 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     void SaveSettings()
     {
+        host.Modding.FlushLuaSettings();
         if (_display.VSync != _savedVSync) host.Config.VSync = _display.VSync;
         if (_fpsLimit != _initialFpsLimit) host.Config.FpsLimit = _fpsLimit;
         if (FullScreenOn() != _savedFullScreen) host.Config.FullScreen = FullScreenOn();

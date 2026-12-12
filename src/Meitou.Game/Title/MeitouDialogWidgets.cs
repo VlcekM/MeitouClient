@@ -97,6 +97,47 @@ internal static class MeitouDialogWidgets
 
     #endregion
 
+    #region Header and Rows
+
+    /// <summary>
+    /// Draws a dialog's dark header bar <paramref name="headerH"/> tall over the top of <paramref name="winR"/>: <paramref name="title"/> in capitals
+    /// from <paramref name="pad"/> and the close button at the right. Returns whether the close button was clicked.
+    /// </summary>
+    public static bool DrawDialogHeader(KitCanvas canvas, ulong closeId, string title, UiRect winR, float headerH, float pad, float s)
+    {
+        var t = canvas.Tokens;
+        float headH = headerH * s;
+        canvas.Renderer.Rect(new UiRect(winR.X, winR.Y, winR.Width, headH), UiTokens.Rgba(12, 9, 8, 0.55f), t.RadiusCard * s);
+        canvas.Rule(winR.X + 1f, winR.Y + headH, winR.Width - 2f);
+
+        float titlePx = 18f * s;
+        float titleY = winR.Y + (headH - canvas.Renderer.LineHeight(titlePx)) * 0.5f;
+        canvas.Renderer.DrawText(title, winR.X + pad * s, titleY, titlePx, t.PaperLight, 1.0f * s, uppercase: true);
+
+        float closeSz = 26f * s;
+        var closeR = new UiRect(winR.X + winR.Width - pad * s - closeSz, winR.Y + (headH - closeSz) * 0.5f, closeSz, closeSz);
+        return DrawCloseButton(canvas, closeId, closeR, s);
+    }
+
+    /// <summary>
+    /// Draws a list row's text: <paramref name="name"/> over the smaller <paramref name="meta"/> line (none when empty), brighter when selected.
+    /// </summary>
+    public static void DrawTwoLineRow(KitCanvas canvas, string name, string meta, UiRect rowR, bool selected, float s)
+    {
+        var t = canvas.Tokens;
+        float textX = rowR.X + 9f * s;
+        float textW = rowR.Width - 16f * s;
+        float namePx = 12f * s;
+        float metaPx = 10.5f * s;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(name, textW, namePx), textX, rowR.Y + 5f * s, namePx, selected ? t.PaperLight : t.Main);
+        if (meta.Length == 0) return;
+
+        var metaColour = selected ? t.BrassLight : t.GreyedBright;
+        canvas.Renderer.DrawText(canvas.Renderer.FitText(meta, textW, metaPx), textX, rowR.Y + 23f * s, metaPx, metaColour);
+    }
+
+    #endregion
+
     #region Selectable Lists
 
     /// <summary>
@@ -201,9 +242,11 @@ internal static class MeitouDialogWidgets
     }
 
     /// <summary>
-    /// Draws a standalone single-line text input box (e.g. for folder naming or delete confirmation), returning the live buffer value.
+    /// Draws a standalone single-line text input box (e.g. for folder naming or delete confirmation), returning the live buffer value; a
+    /// <paramref name="masked"/> one (a password) shows a star for each character.
     /// </summary>
-    public static string DrawTextInput(KitCanvas canvas, ulong boxId, UiRect r, string value, string placeholder, float s, float fontSize = 13f)
+    public static string DrawTextInput(KitCanvas canvas, ulong boxId, UiRect r, string value, string placeholder, float s, float fontSize = 13f,
+        bool masked = false)
     {
         var t = canvas.Tokens;
         bool editing = canvas.Input.EditingId == boxId;
@@ -213,13 +256,15 @@ internal static class MeitouDialogWidgets
         if (editing) canvas.Renderer.Rect(r, Vector4.Zero, 5f * s, t.BrassLight with { W = 0.78f }, 1.4f * s);
 
         var fieldR = new UiRect(r.X + 8f * s, r.Y, MathF.Max(10f, r.Width - 16f * s), r.Height);
-        return DrawInlineFieldBody(canvas, boxId, fieldR, shown, placeholder, fontSize, s);
+        return DrawInlineFieldBody(canvas, boxId, fieldR, shown, placeholder, fontSize, s, masked);
     }
 
     /// <summary>
-    /// Renders text, selection highlight, caret, and pointer hit-testing for an inline <see cref="KitInput"/> text field.
+    /// Renders text, selection highlight, caret, and pointer hit-testing for an inline <see cref="KitInput"/> text field; a <paramref name="masked"/>
+    /// one draws and measures a star per character.
     /// </summary>
-    static string DrawInlineFieldBody(KitCanvas canvas, ulong boxId, UiRect fieldR, string shown, string placeholder, float fontSize, float s)
+    static string DrawInlineFieldBody(KitCanvas canvas, ulong boxId, UiRect fieldR, string shown, string placeholder, float fontSize, float s,
+        bool masked = false)
     {
         var t = canvas.Tokens;
         bool editing = canvas.Input.EditingId == boxId;
@@ -228,29 +273,31 @@ internal static class MeitouDialogWidgets
         float textX = fieldR.X + 2f * s;
         float textY = fieldR.Y + (fieldR.Height - lh) * 0.5f;
 
+        string Display(string text) => masked ? new string('*', text.Length) : text;
+
         var (hov, _, _, dbl, _) = canvas.Input.Interact(boxId, fieldR, null, focusable: true, silent: true);
         if (editing)
         {
             canvas.Input.SetEditRect(fieldR);
             if (dbl)
             {
-                canvas.Input.SelectEditWord(canvas.Renderer.HitCharIndex(shown, px, canvas.Input.Pointer.X - textX));
+                canvas.Input.SelectEditWord(canvas.Renderer.HitCharIndex(Display(shown), px, canvas.Input.Pointer.X - textX));
             }
             else if (canvas.Input.LeftJustPressed && fieldR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
             {
-                int idx = canvas.Renderer.HitCharIndex(shown, px, canvas.Input.Pointer.X - textX);
+                int idx = canvas.Renderer.HitCharIndex(Display(shown), px, canvas.Input.Pointer.X - textX);
                 canvas.Input.PlaceEditCaret(idx, canvas.Input.ShiftHeld, startDrag: true);
             }
             else if (canvas.Input.EditDragging && canvas.Input.LeftDown)
             {
-                int idx = canvas.Renderer.HitCharIndex(shown, px, canvas.Input.Pointer.X - textX);
+                int idx = canvas.Renderer.HitCharIndex(Display(shown), px, canvas.Input.Pointer.X - textX);
                 canvas.Input.PlaceEditCaret(idx, extend: true);
             }
         }
         else if (canvas.Input.LeftJustPressed && !canvas.Input.BlockedByWindow && fieldR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y))
         {
             canvas.Input.BeginEdit(boxId, shown, fieldR);
-            int idx = canvas.Renderer.HitCharIndex(shown, px, canvas.Input.Pointer.X - textX);
+            int idx = canvas.Renderer.HitCharIndex(Display(shown), px, canvas.Input.Pointer.X - textX);
             if (dbl) canvas.Input.SelectEditWord(idx);
             else canvas.Input.PlaceEditCaret(idx, extend: false, startDrag: true);
             editing = true;
@@ -264,25 +311,25 @@ internal static class MeitouDialogWidgets
         {
             if (canvas.Input.EditSelectionLength > 0)
             {
-                float s0 = canvas.Renderer.MeasureText(shown[..canvas.Input.EditSelectionStart], px);
-                float s1 = canvas.Renderer.MeasureText(shown[..(canvas.Input.EditSelectionStart + canvas.Input.EditSelectionLength)], px);
+                float s0 = canvas.Renderer.MeasureText(Display(shown)[..canvas.Input.EditSelectionStart], px);
+                float s1 = canvas.Renderer.MeasureText(Display(shown)[..(canvas.Input.EditSelectionStart + canvas.Input.EditSelectionLength)], px);
                 canvas.Renderer.Rect(new UiRect(textX + s0, textY, MathF.Max(1f, s1 - s0), lh), t.Brass with { W = 0.55f }, 2f * s);
             }
 
             if (shown.Length > 0)
-                canvas.Renderer.DrawText(shown, textX, textY, px, t.PaperLight);
+                canvas.Renderer.DrawText(Display(shown), textX, textY, px, t.PaperLight);
             else
                 canvas.Renderer.DrawText(placeholder, textX, textY, px, t.GreyedBright with { W = 0.55f });
 
             if (((int)(canvas.Motion.Time * 2f) & 1) == 0)
             {
-                float caretX = textX + canvas.Renderer.MeasureText(shown[..canvas.Input.EditCaret], px);
+                float caretX = textX + canvas.Renderer.MeasureText(Display(shown)[..canvas.Input.EditCaret], px);
                 canvas.Renderer.Rect(new UiRect(caretX, textY, 1.5f * s, lh), t.PaperLight);
             }
         }
         else if (shown.Length > 0)
         {
-            canvas.Renderer.DrawText(shown, textX, textY, px, t.PaperLight);
+            canvas.Renderer.DrawText(Display(shown), textX, textY, px, t.PaperLight);
         }
         else
         {

@@ -133,12 +133,13 @@ public sealed partial class PopulationSystem
         var list = _townArtifacts![town.Site];
         if (list.Count == 0 || town.Homes.Count == 0) return;
 
-        int player = world.Player.Faction >= 0 ? world.Player.Faction : _data.PlayerFaction;
-        if (player >= 0 && town.Site < _data.SiteFactions.Count && _data.SiteFactions[town.Site] == player) return;
+        int player = _data.PlayerFactionOf(world);
+        if (town.Site < _data.SiteFactions.Count && _data.SiteFactions[town.Site] is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
+            return;
 
-        string? playerId = player >= 0 && player < _data.Factions.Count ? _data.Factions[player].Id : null;
+        string? playerId = player >= 0 && player < _data.Factions.Count ? _data.FactionRecord(player).Id : null;
         var site = _data.Sites[town.Site];
-        var (itemHomes, gearHomes) = ArtifactHomes(world, town, site, player, playerId);
+        var (itemHomes, gearHomes) = ArtifactHomes(world, town, site, playerId);
         if (itemHomes.Count == 0 && gearHomes.Count == 0) return;
 
         var (items, gear) = MakeArtifacts(list);
@@ -156,7 +157,7 @@ public sealed partial class PopulationSystem
     /// and not the player's.
     /// </summary>
     (List<(uint Base, TownBuilding Building)> Items, List<(uint Base, TownBuilding Building)> Gear) ArtifactHomes(World world, BuiltTown town,
-        TownSite site, int player, string? playerId)
+        TownSite site, string? playerId)
     {
         var templateOf = new Dictionary<TownBuilding, SquadTemplate>(ReferenceEqualityComparer.Instance);
         foreach (var (b, t) in town.Homes) templateOf.TryAdd(b, t);
@@ -164,7 +165,7 @@ public sealed partial class PopulationSystem
         var gearHomes = new List<(uint Base, TownBuilding Building)>();
         foreach (var b in site.Buildings)
         {
-            bool keptOut = world.Fixtures.KeepsResidentsOut(_data, town.Site, b.Key, player);
+            bool keptOut = _data.KeepsResidentsOut(world, town.Site, b.Key);
             if (!b.Furnished || playerId is not null && b.OwnerFactionId == playerId || keptOut || !templateOf.TryGetValue(b, out var t))
                 continue;
 

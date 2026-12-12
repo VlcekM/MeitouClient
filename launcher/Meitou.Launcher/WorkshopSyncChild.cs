@@ -18,7 +18,7 @@ static class WorkshopSyncChild
     /// <summary>
     /// Starts every line meant for the runner; Steam's own library prints lines of its own to the same output.
     /// </summary>
-    public const string Prefix = "meitou-sync:";
+    public const string Prefix = WorkshopSubscribeProcess.Prefix;
 
     /// <summary>
     /// Runs the sync and prints <c>progress &lt;installed&gt; &lt;total&gt;</c> lines, then an <c>unsubscribed &lt;id&gt;...</c> line (the folders

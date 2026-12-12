@@ -355,16 +355,45 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         && (!AsksFilters(world, world.Characters.IdOf(looter)) || AccessOf(world, world.Characters.IdOf(looter), target).Open);
 
     /// <summary>
-    /// Whether slot <paramref name="i"/>'s loot task is the walk of an <see cref="OpenLootOrder"/> (it opens the window instead of taking all).
+    /// The seat whose <see cref="OpenLootOrder"/> the loot task of slot <paramref name="i"/> walks (it opens the window instead of taking all), or
+    /// null for a task that is no such walk.
     /// </summary>
-    static bool Opening(World world, int i) =>
-        world.Player.LootWalker == world.Characters.IdOf(i) && world.Player.OpeningLoot == world.Characters.Cold(i)!.CarryTarget;
+    static PlayerSeat? OpeningSeat(World world, int i)
+    {
+        var id = world.Characters.IdOf(i);
+        var target = world.Characters.Cold(i)!.CarryTarget;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.LootWalker == id && seat.OpeningLoot == target) return seat;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The seat whose open loot window slot <paramref name="i"/>'s loot task holds (<see cref="LootStart.WindowHeld"/>), or null for none.
+    /// </summary>
+    static PlayerSeat? HoldingSeat(World world, int i)
+    {
+        var id = world.Characters.IdOf(i);
+        var target = world.Characters.Cold(i)!.CarryTarget;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.OpenLoot == target && seat.LootOpener == id) return seat;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Whether the body is of a human faction that keeps NPCs from looting it (its option <see cref="PlayerFaction.BanditsLoot"/> is off).
+    /// </summary>
+    static bool KeptFromBandits(World world, CharacterCold body) => world.Players.OfCharacter(body) is { BanditsLoot: false };
 
     /// <summary>
     /// Whether slot <paramref name="i"/>'s loot is an <see cref="OpenLootOrder"/>'s, walking to the window or holding it open: its target stays
     /// valid while <see cref="Openable"/> (a standing own character or pickpocket target too), not only while lootable (#511).
     /// </summary>
-    static bool OpensOrHolds(World world, int i, CharacterCold cold) => Opening(world, i) || (cold.LootFlags & LootStart.WindowHeld) != 0;
+    static bool OpensOrHolds(World world, int i, CharacterCold cold) =>
+        OpeningSeat(world, i) is not null || (cold.LootFlags & LootStart.WindowHeld) != 0;
 
     /// <summary>
     /// Whether <paramref name="a"/> regards <paramref name="b"/> as friendly for the put-down KO: the same faction, or allied factions (relation 50
@@ -412,10 +441,6 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     static float FloorUnder(World world, Vector3 body) => world.Walkability.GroundHeight(body.X, body.Z, body.Y);
 
-    /// <summary>
-    /// The characters an order names, or the player's selection when it names none.
-    /// </summary>
-    static IReadOnlyList<CharacterId> Who(World world, IReadOnlyList<CharacterId> ids) => ids.Count > 0 ? ids : world.Player.Selection.ToArray();
     #endregion
 
     #region Orders
@@ -445,14 +470,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 case OpenLootOrder open:
                     GiveOpenLoot(world, open);
                     break;
-                case TakeLootItem take:
-                    TakeLoot(world, take);
+                case TakeLootItem take when world.Players.SeatOf(command) is { } seat:
+                    TakeLoot(world, seat, take);
                     break;
-                case PutLootItem put:
-                    PutLoot(world, put);
+                case PutLootItem put when world.Players.SeatOf(command) is { } seat:
+                    PutLoot(world, seat, put);
                     break;
-                case CloseContainer:
-                    world.Player.OpenLoot = world.Player.OpeningLoot = CharacterId.None;
+                case CloseContainer when world.Players.SeatOf(command) is { } seat:
+                    seat.OpenLoot = seat.OpeningLoot = CharacterId.None;
                     break;
                 case StealthKoOrder ko:
                     BeginKnockOut(world, ko);
@@ -483,12 +508,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
         if (InLockedCage(world, table.Cold(body)!))
         {
-            world.Post(Loc.Tr("The cage is locked."));
+            world.Post(order, Loc.Tr("The cage is locked."));
             return;
         }
 
         // The order's checks test the body against each carrier (a standing friend regards one carrier, not another).
-        if (Nearest(table, Who(world, order.Carriers), body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
+        if (Nearest(table, world.Ordered(order, order.Carriers), body, s => PlayerOrders.CanRun(world, s, lift).CanRun) is int carrier)
             PlayerOrders.Give(world, carrier, lift, order.Queued);
     }
 
@@ -500,7 +525,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         var table = world.Characters;
         var entry = new OrderEntry(TaskType.LootTarget, this) { Target = loot.Target };
         if (table.TryResolveNext(loot.Target, out int victim) && CanBeLooted(table.Cold(victim)!)
-            && Nearest(table, Who(world, loot.Looters), victim, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int looter)
+            && Nearest(table, world.Ordered(loot, loot.Looters), victim, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int looter)
         {
             PlayerOrders.Give(world, looter, entry, loot.Queued);
         }
@@ -512,9 +537,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void GiveOpenLoot(World world, OpenLootOrder open)
     {
         var table = world.Characters;
-        var entry = new OrderEntry(TaskType.LootTarget, this) { Target = open.Target, Detail = OpenInventory };
+        var entry = new OrderEntry(TaskType.LootTarget, this) { Target = open.Target, Detail = OpenInventory, Seat = open.Seat };
         if (table.TryResolveNext(open.Target, out int body2) && Openable(world, body2, CharacterId.None)
-            && Nearest(table, Who(world, open.Looters), body2, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int opener)
+            && Nearest(table, world.Ordered(open, open.Looters), body2, s => PlayerOrders.CanRun(world, s, entry).CanRun) is int opener)
         {
             InventoryPause.Told(world, opener);
             PlayerOrders.Give(world, opener, entry, open.Queued);
@@ -527,7 +552,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void GivePutDown(World world, PutDownOrder put)
     {
         var table = world.Characters;
-        foreach (var id in Who(world, put.Carriers))
+        foreach (var id in world.Ordered(put, put.Carriers))
         {
             if (table.TryResolveNext(id, out int slot) && table.Cold(slot) is { Carrying.IsNone: false } c)
                 PlayerOrders.Give(world, slot, new OrderEntry(TaskType.PutDownObject, this) { Target = c.Carrying }, put.Queued);
@@ -540,7 +565,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     void GiveRescueJob(World world, RescueJobCommand job)
     {
         var table = world.Characters;
-        foreach (var id in Who(world, job.Characters))
+        foreach (var id in world.Ordered(job, job.Characters))
         {
             if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
 
@@ -651,11 +676,12 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                 break;
             case TaskType.LootTarget when order.Detail == OpenInventory:
                 Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle);
-                (world.Player.OpenLoot, world.Player.OpeningLoot, world.Player.LootWalker) = (CharacterId.None, order.Target, table.IdOf(slot));
+                var walks = world.Players.Seat(order.Seat) ?? world.Players.SeatOrFirst(cold);
+                (walks.OpenLoot, walks.OpeningLoot, walks.LootWalker) = (CharacterId.None, order.Target, table.IdOf(slot));
                 OpenAtBody(world, slot);
                 break;
             case TaskType.LootTarget:
-                if (world.Player.LootWalker == table.IdOf(slot)) world.Player.OpeningLoot = CharacterId.None;
+                ForgetLootWalk(world, table.IdOf(slot));
                 Start(world, slot, CharacterTask.Loot, TaskType.LootTarget, TaskSource.Order, order.Target, CharacterTask.Idle);
                 break;
             case TaskType.LootAnimalsJob:
@@ -1084,7 +1110,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             bool mutual = SameCharacterHandle(partnerSave.CarryPartner, link.Source.Handle) && partnerSave.CarryIsCarrier != link.CarryIsCarrier;
             var (carrier, body) = link.CarryIsCarrier ? (i, b) : (b, i);
             if (mutual) partnerSave.CarryPartner = Meitou.Data.Save.Hand.Null;
-            else if (world.Player.Includes(cold) || world.Player.Includes(partnerCold)) continue;
+            else if (world.Players.Includes(cold) || world.Players.Includes(partnerCold)) continue;
             else if (SameCharacterHandle(partnerSave.CarryPartner, link.Source.Handle)) partnerSave.CarryPartner = Meitou.Data.Save.Hand.Null;
 
             Relink(world, carrier, body);
@@ -1125,7 +1151,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             var (carrier, body) = cold.CarryRelinkIsCarrier ? (i, p) : (p, i);
             cold.CarryRelink = null;
             if (mutual) partner.CarryRelink = null;
-            else if (world.Player.Includes(cold) || world.Player.Includes(partner)) continue;
+            else if (world.Players.Includes(cold) || world.Players.Includes(partner)) continue;
             else if (ReferenceEquals(partner.CarryRelink, cold)) partner.CarryRelink = null;
 
             Relink(world, carrier, body);
@@ -1377,9 +1403,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     #region Looting
 
     /// <summary>
-    /// The open loot whose looting was already seen (see <see cref="TakeLoot"/>).
+    /// The open loot of each seat (by <see cref="PlayerSeat.Id"/>) whose looting was already seen (see <see cref="TakeLoot"/>).
     /// </summary>
-    CharacterId _seenLoot = CharacterId.None;
+    readonly Dictionary<int, CharacterId> _seenLoot = [];
 
     /// <summary>
     /// One tick of a loot once the looter is in reach: a held loot window is kept, a forager takes, an NPC loots over time, an open-loot order opens
@@ -1397,8 +1423,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (!table.TryResolveNext(cold.CarryTarget, out int t) || !InReach(world, table.Next[i], table.Next[t], LootReach(world, i, t)))
             return;
         var victim = table.Cold(t)!;
-        bool opening = Opening(world, i);
-        if (cold.Inventory is not { } bag || !(opening ? Openable(world, t, table.IdOf(i)) : Lootable(world, i, t)))
+        var opening = OpeningSeat(world, i);
+        if (cold.Inventory is not { } bag || !(opening is not null ? Openable(world, t, table.IdOf(i)) : Lootable(world, i, t)))
         {
             End(world, i);
             return;
@@ -1409,19 +1435,18 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             return;
         }
         // A goal's loot is Task_Loot_AI for anyone (a player animal's 259 on a body); the player's own loot is an order's take-all.
-        if ((!cold.IsPlayer || cold.Running is { Source: Ai.TaskSource.Goal }) && !opening)
+        if ((!cold.IsPlayer || cold.Running is { Source: Ai.TaskSource.Goal }) && opening is null)
         {
             NpcLoot(world, table, i, t, dt);
             return;
         }
-        var player = world.Player;
-        if (opening)
+        if (opening is not null)
         {
-            OpenWindow(world, i, cold);   // an open-loot order: the window opens instead of a take-all
+            OpenWindow(world, opening, i, cold);   // an open-loot order: the window opens instead of a take-all
             return;
         }
         int death = DeathUnits(victim.Inventory!);
-        int cashed = cold.Faction == player.Faction ? CashMoney(world, victim.Inventory!) : 0;
+        int cashed = world.Players.Played(cold.Faction) is { } faction ? CashMoney(world, faction, victim.Inventory!) : 0;
         var (taken, left) = TakeAll(bag, victim.Inventory!,
             Crime.CrimeSystem.MarksTheft(world, cold, victim) ? StolenMark.Of(victim, world.Characters.IdOf(t)) : null);
         taken += cashed;
@@ -1433,22 +1458,32 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
             string report = left > 0
                 ? $"{looter} took {taken} items from {body}; {left} did not fit"
                 : $"{looter} took {taken} items from {body}";
-            world.Post(report);
-            if (seen) world.Post($"{looter} was seen looting {body}");
+            world.PostAbout(cold, report);
+            if (seen) world.PostAbout(cold, $"{looter} was seen looting {body}");
         }
         End(world, i);
     }
 
     /// <summary>
-    /// The open-loot walker's window opens: <see cref="PlayerState.OpenLoot"/> is its body, the looter holds it
+    /// The open-loot walker's window opens for <paramref name="seat"/>: <see cref="PlayerSeat.OpenLoot"/> is its body, the looter holds it
     /// (<see cref="LootStart.WindowHeld"/>) and, the player's, is selected (<see cref="InventoryPause.Focus"/>).
     /// </summary>
-    static void OpenWindow(World world, int slot, CharacterCold cold)
+    static void OpenWindow(World world, PlayerSeat seat, int slot, CharacterCold cold)
     {
-        var player = world.Player;
-        (player.OpenLoot, player.LootOpener, player.OpeningLoot) = (player.OpeningLoot, player.LootWalker, CharacterId.None);
+        (seat.OpenLoot, seat.LootOpener, seat.OpeningLoot) = (seat.OpeningLoot, seat.LootWalker, CharacterId.None);
         cold.LootFlags |= LootStart.WindowHeld;
-        InventoryPause.Focus(world, slot);
+        InventoryPause.Focus(world, seat, slot);
+    }
+
+    /// <summary>
+    /// The walk to open a loot window that the character <paramref name="walker"/> was on ends: no seat waits for it any more.
+    /// </summary>
+    static void ForgetLootWalk(World world, CharacterId walker)
+    {
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.LootWalker == walker) seat.OpeningLoot = CharacterId.None;
+        }
     }
 
     /// <summary>
@@ -1460,9 +1495,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     {
         var table = world.Characters;
         var cold = table.Cold(i)!;
-        if (table.Next[i].Task != (byte)CharacterTask.Loot || !Opening(world, i) || cold.Inventory is null) return;
+        if (table.Next[i].Task != (byte)CharacterTask.Loot || OpeningSeat(world, i) is not { } seat || cold.Inventory is null) return;
         if (!table.TryResolveNext(cold.CarryTarget, out int t) || !Openable(world, t, table.IdOf(i))) return;
-        if (InReach(world, table.Next[i], table.Next[t], LootReach(world, i, t))) OpenWindow(world, i, cold);
+        if (InReach(world, table.Next[i], table.Next[t], LootReach(world, i, t))) OpenWindow(world, seat, i, cold);
     }
 
     /// <summary>
@@ -1474,7 +1509,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     static void HoldWindow(World world, int i, CharacterCold cold)
     {
-        bool open = world.Player.OpenLoot == cold.CarryTarget && world.Player.LootOpener == world.Characters.IdOf(i);
+        bool open = HoldingSeat(world, i) is not null;
         if (open && !InventoryPause.CombatEnds(world, i, cold)) return;
         End(world, i);
     }
@@ -1486,8 +1521,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     static void CloseHeldWindow(World world, int slot, CharacterCold cold)
     {
         if ((cold.LootFlags & LootStart.WindowHeld) == 0) return;
-        var player = world.Player;
-        if (player.OpenLoot == cold.CarryTarget && player.LootOpener == world.Characters.IdOf(slot)) player.OpenLoot = CharacterId.None;
+
+        if (HoldingSeat(world, slot) is { } seat) seat.OpenLoot = CharacterId.None;
     }
 
     /// <summary>
@@ -1506,31 +1541,40 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     }
 
     /// <summary>
-    /// The open loot window (<see cref="PlayerState.OpenLoot"/>, engine choices): a walk to open one is dropped when the walker gets another task; an
-    /// open one closes when the body can no longer be opened (it came round, or is gone; a carried body stays lootable) or the looter is down,
-    /// carried, gone or farther than 1.5 x <see cref="LootReach"/>.
+    /// The open loot window of every seat (<see cref="PlayerSeat.OpenLoot"/>, engine choices): a walk to open one is dropped when the walker gets
+    /// another task; an open one closes when the body can no longer be opened (it came round, or is gone; a carried body stays lootable) or the
+    /// looter is down, carried, gone or farther than 1.5 x <see cref="LootReach"/>.
     /// </summary>
     void LootWindow(World world)
     {
-        var player = world.Player;
-        var table = world.Characters;
-        if (!player.OpeningLoot.IsNone
-            && (!table.TryResolveNext(player.LootWalker, out int w) || table.Next[w].Task != (byte)CharacterTask.Loot
-                || table.Cold(w)!.CarryTarget != player.OpeningLoot))
-            player.OpeningLoot = CharacterId.None;
-        if (!player.OpenLoot.IsNone && OpenLootPair(world) is null) player.OpenLoot = CharacterId.None;
-        if (player.OpenLoot.IsNone) _seenLoot = CharacterId.None;
+        foreach (var seat in world.Players.Seats)
+        {
+            KeepLootWindow(world, seat);
+        }
     }
 
     /// <summary>
-    /// The open loot's looter and body slots while it may stay open (see <see cref="LootWindow"/>), else null.
+    /// <see cref="LootWindow"/> for one seat.
     /// </summary>
-    (int Looter, int Body)? OpenLootPair(World world)
+    void KeepLootWindow(World world, PlayerSeat seat)
     {
-        var player = world.Player;
         var table = world.Characters;
-        return table.TryResolveNext(player.OpenLoot, out int t) && Openable(world, t, player.LootOpener)
-            && table.TryResolveNext(player.LootOpener, out int o)
+        if (!seat.OpeningLoot.IsNone
+            && (!table.TryResolveNext(seat.LootWalker, out int w) || table.Next[w].Task != (byte)CharacterTask.Loot
+                || table.Cold(w)!.CarryTarget != seat.OpeningLoot))
+            seat.OpeningLoot = CharacterId.None;
+        if (!seat.OpenLoot.IsNone && OpenLootPair(world, seat) is null) seat.OpenLoot = CharacterId.None;
+        if (seat.OpenLoot.IsNone) _seenLoot.Remove(seat.Id);
+    }
+
+    /// <summary>
+    /// The open loot's looter and body slots for <paramref name="seat"/> while it may stay open (see <see cref="LootWindow"/>), else null.
+    /// </summary>
+    (int Looter, int Body)? OpenLootPair(World world, PlayerSeat seat)
+    {
+        var table = world.Characters;
+        return table.TryResolveNext(seat.OpenLoot, out int t) && Openable(world, t, seat.LootOpener)
+            && table.TryResolveNext(seat.LootOpener, out int o)
             && table.Cold(o) is { Medical.Incapacitated: false, Inventory: not null } looter && looter.CarriedBy.IsNone
             && InReach(world, table.Next[o], table.Next[t], LootReach(world, o, t) * 1.5f) ? (o, t) : null;
     }
@@ -1540,9 +1584,9 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <see cref="TakeLootItem.Receiver"/>'s (<see cref="InventoryCommands.MoveInto"/>; what does not fit stays), marked stolen when the looter's
     /// take marks (<see cref="Crime.CrimeSystem.MarksTheft"/>, an unmarked item only). Gear changing hands re-dresses both.
     /// </summary>
-    void TakeLoot(World world, TakeLootItem take)
+    void TakeLoot(World world, PlayerSeat seat, TakeLootItem take)
     {
-        if (OpenLootPair(world) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } cold) return;
+        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, take.Receiver, i, t) is not { } cold) return;
         var table = world.Characters;
         var looter = table.Cold(i)!;
         var victim = table.Cold(t)!;
@@ -1555,7 +1599,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (item.LockedOn)
         {
             if (cold.IsPlayer)
-                world.Post("This item is locked in place and cannot be removed. "
+                world.Post(seat.Faction, "This item is locked in place and cannot be removed. "
                     + "You can try to pick the lock, find a saw, or use brute strength.");
             return;
         }
@@ -1576,14 +1620,14 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         item.Mark = arriving;
         var owner = from.Items.Contains(item) ? from : from.Backpack?.Contents ?? from;
 
-        if (TakeLootMoney(world, i, t, owner, item, mark, death)) return;
+        if (TakeLootMoney(world, seat, i, t, owner, item, mark, death)) return;
 
         string record = item.Record;
         int moved = InventoryCommands.MoveInto(owner, item, units, cold.Inventory!, bagFirst, out bool wear, cold);
         if (owner.Items.Contains(item)) item.Mark = mark;   // what stays keeps its mark
         if (moved == 0)
         {
-            if (cold.IsPlayer) world.Post($"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+            if (cold.IsPlayer) world.Post(seat.Faction, $"{world.ShownName(cold, ShownPlace.Notice)} has no room for {item.ShownName()}.");
             return;
         }
         Crime.GoodsTakenObservers.Report(world, table.IdOf(i), victim.Faction, table.IdOf(t), "", record, moved, caught: false);
@@ -1592,7 +1636,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         Butcher(world, i, t, death);
         if (worn) Assembly?.RefreshEquipment(victim);
         if (wear) Assembly?.RefreshEquipment(cold);
-        Seen(world, i, t, owner.Items.Contains(item) ? 1 : 0);
+        Seen(world, seat, i, t, owner.Items.Contains(item) ? 1 : 0);
     }
 
     /// <summary>
@@ -1615,7 +1659,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         }
 
         if (npcOwner) Crimes?.PendPickpocket(world, looter, body, kind);
-        if (receiver.IsPlayer) world.Post($"{world.ShownName(receiver, ShownPlace.Notice)} has no room for {item.ShownName()}.");
+        if (receiver.IsPlayer) world.PostAbout(receiver, $"{world.ShownName(receiver, ShownPlace.Notice)} has no room for {item.ShownName()}.");
         return true;
     }
 
@@ -1625,7 +1669,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     bool LootRoom(World world, CharacterCold cold, ItemInstance item, StolenMark arriving, bool bagFirst)
     {
-        if (item.ItemFunction == PlayerSystem.MoneyFunction && cold.Faction == world.Player.Faction && Data is not null) return true;
+        if (item.ItemFunction == PlayerSystem.MoneyFunction && world.Players.IsPlayed(cold.Faction) && Data is not null) return true;
 
         var mark = item.Mark;
         item.Mark = arriving;
@@ -1637,19 +1681,19 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// Converts money taken by the player's faction to cats; false for an ordinary inventory transfer.
     /// </summary>
-    bool TakeLootMoney(World world, int looter, int body, Inventory owner, ItemInstance item, StolenMark mark, int death)
+    bool TakeLootMoney(World world, PlayerSeat seat, int looter, int body, Inventory owner, ItemInstance item, StolenMark mark, int death)
     {
-        if (item.ItemFunction != PlayerSystem.MoneyFunction || world.Characters.Cold(looter)!.Faction != world.Player.Faction || Data is null)
-            return false;
+        var faction = world.Players.Played(world.Characters.Cold(looter)!.Faction);
+        if (item.ItemFunction != PlayerSystem.MoneyFunction || faction is null || Data is null) return false;
 
         int units = item.Quantity;   // money is never split (InventoryCommands.ClickCount)
-        PlayerSystem.Cash(world, Data, item, units);
+        PlayerSystem.Cash(world, Data, faction, item, units);
         if (units >= item.Quantity) owner.Remove(item);
         else item.Quantity -= units;
 
         item.Mark = mark;
         Butcher(world, looter, body, death);
-        Seen(world, looter, body, owner.Items.Contains(item) ? 1 : 0);
+        Seen(world, seat, looter, body, owner.Items.Contains(item) ? 1 : 0);
 
         return true;
     }
@@ -1657,44 +1701,45 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// Seen taking from one open window: one message, as a take-all (engine choice).
     /// </summary>
-    void Seen(World world, int looter, int body, int left)
+    void Seen(World world, PlayerSeat seat, int looter, int body, int left)
     {
         var table = world.Characters;
-        bool first = _seenLoot != world.Player.OpenLoot;
+        bool first = _seenLoot.GetValueOrDefault(seat.Id, CharacterId.None) != seat.OpenLoot;
         if (Looted(world, table, looter, body, 1, left, crime: false))
         {
             if (first && table.Cold(looter)!.IsPlayer)
             {
                 string looterName = world.ShownName(table.Cold(looter)!, ShownPlace.Notice);
                 string bodyName = world.ShownName(table.Cold(body)!, ShownPlace.Notice);
-                world.Post($"{looterName} was seen looting {bodyName}");
+                world.Post(seat.Faction, $"{looterName} was seen looting {bodyName}");
             }
-            _seenLoot = world.Player.OpenLoot;
+            _seenLoot[seat.Id] = seat.OpenLoot;
         }
     }
 
     /// <summary>
-    /// The open loot's looter and body while it may stay open, for the held item (<see cref="PlayerState.Held"/>); null when none is open.
+    /// The open loot's looter and body for <paramref name="seat"/> while it may stay open, for its held item (<see cref="PlayerSeat.Held"/>); null
+    /// when none is open.
     /// </summary>
-    internal (CharacterId Looter, CharacterId Body)? OpenLoot(World world) =>
-        OpenLootPair(world) is var (i, t) ? (world.Characters.IdOf(i), world.Characters.IdOf(t)) : null;
+    internal (CharacterId Looter, CharacterId Body)? OpenLoot(World world, PlayerSeat seat) =>
+        OpenLootPair(world, seat) is var (i, t) ? (world.Characters.IdOf(i), world.Characters.IdOf(t)) : null;
 
     /// <summary>
-    /// A held item that came out of the open loot's body went to someone else (placed in a window or given; its stolen mark is the held item's,
-    /// <see cref="PlayerState.Held"/>): a death item butchers a live body (<paramref name="death"/>: it was one), and the looting may be seen
-    /// (<see cref="Looted"/>), as a right click's take.
+    /// A held item of <paramref name="seat"/> that came out of its open loot's body went to someone else (placed in a window or given; its stolen
+    /// mark is the held item's, <see cref="PlayerSeat.Held"/>): a death item butchers a live body (<paramref name="death"/>: it was one), and the
+    /// looting may be seen (<see cref="Looted"/>), as a right click's take.
     /// </summary>
-    internal void TookHeld(World world, bool death)
+    internal void TookHeld(World world, PlayerSeat seat, bool death)
     {
-        if (OpenLootPair(world) is not var (i, t)) return;
+        if (OpenLootPair(world, seat) is not var (i, t)) return;
         var victim = world.Characters.Cold(t)!;
         if (death && victim.Medical is { Dead: false } medical && CharacterFacts.Down(victim))
         {
             medical.Butcher();
             DeathObservers.Report(world, t, world.Characters.IdOf(i), DeathSite.Butchered);
-            world.Post($"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+            world.Post(seat.Faction, $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
         }
-        Seen(world, i, t, 0);
+        Seen(world, seat, i, t, 0);
     }
 
     /// <summary>
@@ -1720,7 +1765,8 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         medical.Butcher();
         DeathObservers.Report(world, body, table.IdOf(looter), DeathSite.Butchered);
         if (table.Cold(looter)!.IsPlayer || victim.IsPlayer)
-            world.Post($"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
+            world.PostAbout(world.Players.Includes(table.Cold(looter)) ? table.Cold(looter) : victim,
+                $"{world.ShownName(victim, ShownPlace.Notice)} has been butchered");
     }
 
     /// <summary>
@@ -1738,7 +1784,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
 
     /// <summary>
     /// Whether <paramref name="who"/> may take from and put into the open loot of <paramref name="body"/> that <paramref name="looter"/> opened: the
-    /// looter, or (the original keeps the loot open when the selection changes, <b>Observed</b>) another of the player's characters with an
+    /// looter, or (the original keeps the loot open when the selection changes, <b>Observed</b>) another character of the looter's faction with an
     /// inventory that is not the body and that may open it itself (<see cref="Openable(World, int, CharacterId)"/>, the inventory access filters
     /// asked for it). The one test of who works an open loot; the take and put commands and a held item's windows ask it.
     /// </summary>
@@ -1748,18 +1794,26 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
         if (who == body) return false;
 
         var table = world.Characters;
-        if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { IsPlayer: true, Inventory: not null }) return false;
+        if (!table.TryResolveNext(who, out int slot) || table.Cold(slot) is not { IsPlayer: true, Inventory: not null } partner) return false;
+        if (!SameSide(world, partner, table.TryResolveNext(looter, out int l) ? table.Cold(l) : null)) return false;
 
         return table.TryResolveNext(body, out int b) && Openable(world, b, who);
     }
 
     /// <summary>
+    /// Whether the player character <paramref name="partner"/> is of the faction of the looter (a seat's windows are its own faction's): a looter of
+    /// no human faction (an NPC at a window) counts as the first player's.
+    /// </summary>
+    static bool SameSide(World world, CharacterCold partner, CharacterCold? looter) =>
+        world.Players.OfCharacter(partner) == world.Players.OfOrFirst(looter);
+
+    /// <summary>
     /// A right click on one of the looter's items (or the shown character's, <see cref="LootPartner"/>): units into the open loot
     /// (<see cref="InventoryCommands.MoveInto"/>); a worn bag with contents stays.
     /// </summary>
-    void PutLoot(World world, PutLootItem put)
+    void PutLoot(World world, PlayerSeat seat, PutLootItem put)
     {
-        if (OpenLootPair(world) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } looter) return;
+        if (OpenLootPair(world, seat) is not var (i, t) || LootPartner(world, put.Character, i, t) is not { } looter) return;
         var table = world.Characters;
         var body = table.Cold(t)!;
         var item = looter.Inventory!.All().ElementAtOrDefault(put.Item.Index);
@@ -1781,7 +1835,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// <summary>
     /// The money items of a loot's grid and bag into the player's purse (a take-all by the player's own); the number of stacks taken.
     /// </summary>
-    int CashMoney(World world, Inventory from)
+    int CashMoney(World world, PlayerFaction faction, Inventory from)
     {
         if (Data is null) return 0;
         int n = 0;
@@ -1792,7 +1846,7 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
                          .Where(x => x.ItemFunction == PlayerSystem.MoneyFunction && (holder != from || x.Section == "main"))
                          .ToList())
             {
-                PlayerSystem.Cash(world, Data, item, item.Quantity);
+                PlayerSystem.Cash(world, Data, faction, item, item.Quantity);
                 holder.Remove(item);
                 n++;
             }

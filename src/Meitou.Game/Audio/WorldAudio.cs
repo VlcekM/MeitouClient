@@ -42,9 +42,9 @@ sealed class WorldAudio(GameHost host)
     readonly FoliageEmitters _foliageEmitters = new(host);
 
     /// <summary>
-    /// The world the door sounds follow.
+    /// The epoch of the world the door sounds follow (0: none).
     /// </summary>
-    object? _doorSoundsFor;
+    long _doorSoundsFor;
 
     /// <summary>
     /// Each door record's `door type` (DoorMaterial).
@@ -64,7 +64,7 @@ sealed class WorldAudio(GameHost host)
             _interiorSounds = new InteriorSounds(sound.Player);
             Emitters = new WorldEmitters(sound.Player);
             _doorSounds = new DoorSounds(sound.Player);
-            _doorSoundsFor = null;
+            _doorSoundsFor = 0;
             ForgetEmitters();
         }
 
@@ -91,7 +91,7 @@ sealed class WorldAudio(GameHost host)
         Emitters?.Clear();
         _foliageEmitters.Forget();
         _doorSounds?.Clear();
-        _doorSoundsFor = null;
+        _doorSoundsFor = 0;
         ForgetEmitters();
     }
 
@@ -117,11 +117,11 @@ sealed class WorldAudio(GameHost host)
     void UpdateDoorSounds(Vector3 eye)
     {
         var sounds = _doorSounds!;
-        if (!ReferenceEquals(_doorSoundsFor, host.Session.World))
+        if (_doorSoundsFor != host.Session.Epoch)
         {
             sounds.Clear();
             _doorTypes.Clear();
-            _doorSoundsFor = host.Session.World;
+            _doorSoundsFor = host.Session.Epoch;
         }
 
         var db = host.Scene.Database;
@@ -143,9 +143,9 @@ sealed class WorldAudio(GameHost host)
     #region Building emitters
 
     /// <summary>
-    /// The world the emitters were made for.
+    /// The epoch of the world the emitters were made for (0: none).
     /// </summary>
-    object? _emittersFor;
+    long _emittersFor;
 
     /// <summary>
     /// The level's emitters (read on a worker: every building with sounds, positioned on the heightmap).
@@ -183,11 +183,11 @@ sealed class WorldAudio(GameHost host)
     void UpdateEmitters()
     {
         var emitters = Emitters!;
-        if (!ReferenceEquals(_emittersFor, host.Session.World))
+        if (_emittersFor != host.Session.Epoch)
         {
             emitters.Clear();
             ForgetEmitters();
-            _emittersFor = host.Session.World;
+            _emittersFor = host.Session.Epoch;
             _levelEmitters = host.Scene.Objects is { } objects ? Task.Run(objects.Emitters) : null;
         }
 
@@ -299,7 +299,7 @@ sealed class WorldAudio(GameHost host)
     {
         _levelMachines.Clear();
         _levelWind.Clear();
-        _emittersFor = null;
+        _emittersFor = 0;
         _levelEmitters = null;
         _levelEmittersAdded = false;
         _runtimeEmitters.Clear();

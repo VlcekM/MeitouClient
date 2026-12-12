@@ -285,7 +285,7 @@ internal sealed class TownTravel(PopulationData data)
 
     /// <summary>
     /// The traveller's Ownerships list (<c>FUN_1407956a0</c>, <b>Verified</b>: a player-faction character's is the player's ownerships, anyone else's
-    /// its platoon's): the living characters of the player's faction, or the slaves its squad owns (<see cref="Kidnap.CaptiveSystem.SlavesOf"/>; what
+    /// its platoon's): the living characters of its human faction, or the slaves its squad owns (<see cref="Kidnap.CaptiveSystem.SlavesOf"/>; what
     /// fills a platoon's list is <b>Observed</b>). An NPC's own squad mates are not on it, so a crippled one does not slow the travellers to its
     /// crawl (<b>Verified</b> in the original 1.0.65
     /// through the Kenshi harness, #1697: a Dust Bandit travelling on row 130 kept its walk cap of 15 while two crawlers of its platoon had a stats
@@ -293,10 +293,10 @@ internal sealed class TownTravel(PopulationData data)
     /// </summary>
     static IEnumerable<int> Ownerships(World world, CharacterCold cold, Squad squad)
     {
-        if (!world.Player.Includes(cold)) return Kidnap.CaptiveSystem.SlavesOf(world, squad);
+        if (world.Players.OfCharacter(cold) is not { } side) return Kidnap.CaptiveSystem.SlavesOf(world, squad);
 
         var table = world.Characters;
-        return Enumerable.Range(0, table.HighWater).Where(s => table.Next[s].Alive && table.Cold(s) is { } c && world.Player.Includes(c));
+        return Enumerable.Range(0, table.HighWater).Where(s => table.Next[s].Alive && world.Players.OfCharacter(table.Cold(s)) == side);
     }
 
     /// <summary>

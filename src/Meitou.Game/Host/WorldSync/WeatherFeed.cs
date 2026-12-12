@@ -30,6 +30,9 @@ sealed class WeatherFeed(GameHost host)
         public WeatherHere? Forced;
 
         /// <inheritdoc/>
+        public IReadOnlyList<WeatherRegionSnapshot> Regions => weather()?.World.Snapshot() ?? [];
+
+        /// <inheritdoc/>
         public WeatherHere? At(float x, float z)
         {
             if (Forced is { } forced) return forced;
@@ -46,6 +49,24 @@ sealed class WeatherFeed(GameHost host)
     internal HostWeather? WeatherSource;
 
     /// <summary>
+    /// The session epoch whose weather a replica took from the server (0: none yet).
+    /// </summary>
+    long _replicaWeatherEpoch;
+
+    /// <summary>
+    /// A replica's scheduler starts from the weather regions the server shows (the schedule is the same, so it goes on alike from there): once for
+    /// each world the session shows, as a load of a save does it.
+    /// </summary>
+    void TakeServerWeather()
+    {
+        if (host.Replica is null || host.ActiveWeather is not { } weather || _replicaWeatherEpoch == host.Session.Epoch) return;
+
+        var clock = host.Session.Clock;
+        weather.Restore(host.Session.CurrentSnapshot.WeatherRegions, (int)clock.Day, clock.HourOfDay);
+        _replicaWeatherEpoch = host.Session.Epoch;
+    }
+
+    /// <summary>
     /// Once a frame, before the simulation's ticks: hands the weather to the world and collects the affecting units of the particle groups (units
     /// whose life is over do not act; an effect without an <c>effect radius</c> is left out, an engine choice: the original then takes 0.375 x the
     /// width of its particle bounds, which Meitou does not keep).
@@ -53,7 +74,8 @@ sealed class WeatherFeed(GameHost host)
     internal void UpdateWeatherSource()
     {
         WeatherSource ??= new HostWeather(() => host.ActiveWeather);
-        host.Session.World.Weather = WeatherSource;
+        if (host.Session is WorldSession local) local.World.Weather = WeatherSource;
+        TakeServerWeather();
         var zones = WeatherSource.ZoneList;
         zones.Clear();
         if (host.ActiveEffects is not { } effects) return;

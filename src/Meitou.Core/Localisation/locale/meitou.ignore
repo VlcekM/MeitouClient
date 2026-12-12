@@ -1088,6 +1088,9 @@ Work for Cats - Get Hired at NPC Workbenches
 Workcamp
 Yellow
 [Desktop Entry]\nType=Application\nName=Meitou Launcher\nCategories=Game;\n
+[Desktop Entry]\nType=Application\nName=Meitou join link\nNoDisplay=true\n
+URL Protocol
+URL:Meitou join link
 [Meitou Client] Action RPG Port
 [Meitou Client] Advanced Medic AI Port
 [Meitou Client] Arcane Magic Port

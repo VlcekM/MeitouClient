@@ -532,6 +532,26 @@
                 <Button Grid.Column="1" x:Name="AppMenuButton" HorizontalAlignment="Stretch" Click="AppMenu_Click" />
               </Grid>
             </Border>
+            <!-- Windows and Linux: the meitou:// join link handler (JoinLinkHandler.cs) -->
+            <Border x:Name="JoinLinksRow" Classes="row" IsVisible="False">
+              <Grid ColumnDefinitions="*,150">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="name" Text="Join links" />
+                  <TextBlock x:Name="JoinLinksStatus" Classes="desc" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="JoinLinksButton" HorizontalAlignment="Stretch" Click="JoinLinks_Click" />
+              </Grid>
+            </Border>
+            <!-- The invite link of the game that is hosting now (written by the game, InviteFile.cs) -->
+            <Border x:Name="InviteRow" Classes="row">
+              <Grid ColumnDefinitions="*,150">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Classes="name" Text="Invite link" />
+                  <TextBlock Classes="desc" Text="Copy the link of the game you are hosting now. Friends who open it join your game." TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy invite link" HorizontalAlignment="Stretch" Click="CopyInvite_Click" />
+              </Grid>
+            </Border>
             <!-- macOS: Auto prefers Vulkan when MoltenVK exists, else native Metal. No Homebrew is needed for Metal. -->
             <Border x:Name="RendererRow" Classes="row" IsVisible="False">
               <Grid ColumnDefinitions="*,460">

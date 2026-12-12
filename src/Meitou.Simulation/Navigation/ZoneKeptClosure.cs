@@ -36,19 +36,7 @@ internal static class ZoneKeptClosure
         NavBuildSettings s,
         IReadOnlyDictionary<ZoneCoordinate, List<Vector3>>? standing = null)
     {
-        var keep = full.ToDictionary(kv => kv.Key, kv => (bool[])kv.Value.Kept.Clone());
-        foreach (var (zone, mesh) in full)
-        {
-            if (standing?.GetValueOrDefault(zone) is { Count: > 0 } points)
-                SeedPruner.ExtendAcross(mesh, keep[zone], points, s);
-
-            foreach (var (dx, dz) in Sides)
-            {
-                if (!full.ContainsKey(new ZoneCoordinate(zone.X + dx, zone.Y + dz)))
-                    SeedPruner.ExtendBorder(mesh, keep[zone], dx, dz);
-            }
-        }
-
+        var keep = full.ToDictionary(kv => kv.Key, kv => BaseKept(full, kv.Key, kv.Value, s, standing));
         bool grew = true;
         while (grew)
         {
@@ -58,9 +46,7 @@ internal static class ZoneKeptClosure
                 foreach (var (dx, dz) in Sides)
                 {
                     var b = new ZoneCoordinate(a.X + dx, a.Y + dz);
-                    if (!full.TryGetValue(b, out var mb)) continue;
-
-                    grew |= SeedPruner.ExtendAcross(mb, keep[b], BorderSeeds(ma, keep[a], dx, dz, s.SeedDistance), s);
+                    if (full.TryGetValue(b, out var mb)) grew |= GrowAcross(ma, keep[a], mb, keep[b], dx, dz, s);
                 }
             }
         }
@@ -69,17 +55,58 @@ internal static class ZoneKeptClosure
     }
 
     /// <summary>
+    /// The kept set of <paramref name="mesh"/> (zone <paramref name="zone"/>) before anything grows across its borders: its own, the regions
+    /// <paramref name="standing"/> points stand on, and the regions reaching the border toward each side whose neighbour is not in
+    /// <paramref name="full"/> (<see cref="SeedPruner.ExtendBorder"/>). <see cref="Resolve"/> and <see cref="ZoneKeptSolver"/> both start from it.
+    /// </summary>
+    public static bool[] BaseKept(
+        IReadOnlyDictionary<ZoneCoordinate, ZoneNavMesh> full,
+        ZoneCoordinate zone,
+        ZoneNavMesh mesh,
+        NavBuildSettings s,
+        IReadOnlyDictionary<ZoneCoordinate, List<Vector3>>? standing)
+    {
+        var keep = (bool[])mesh.Kept.Clone();
+        if (standing?.GetValueOrDefault(zone) is { Count: > 0 } points)
+            SeedPruner.ExtendAcross(mesh, keep, points, s);
+
+        foreach (var (dx, dz) in Sides)
+        {
+            if (!full.ContainsKey(new ZoneCoordinate(zone.X + dx, zone.Y + dz)))
+                SeedPruner.ExtendBorder(mesh, keep, dx, dz);
+        }
+
+        return keep;
+    }
+
+    /// <summary>
+    /// What the kept border edges of <paramref name="from"/> on its side toward (<paramref name="dx"/>, <paramref name="dz"/>) reach in the
+    /// neighbour <paramref name="to"/> is kept there too: true when <paramref name="keepTo"/> grew.
+    /// </summary>
+    public static bool GrowAcross(
+        ZoneNavMesh from, bool[] keepFrom, ZoneNavMesh to, bool[] keepTo, int dx, int dz, NavBuildSettings s) =>
+        SeedPruner.ExtendAcross(to, keepTo, BorderSeeds(from, keepFrom, dx, dz, s.SeedDistance), s);
+
+    /// <summary>
+    /// The four sides of a zone as (dx, dz): -X, +X, -Z, +Z.
+    /// </summary>
+    public static IReadOnlyList<(int Dx, int Dz)> SideOffsets => Sides;
+
+    /// <summary>
     /// Whether any polygon kept in <paramref name="after"/> and not in <paramref name="before"/> has an open edge on a zone border whose neighbour
-    /// is inside the world grid and not in <paramref name="full"/>: a pruned region that reaches no unloaded border is a closed island (a parapet,
+    /// is inside the world grid and not in <paramref name="full"/> (only <paramref name="zones"/> are looked at when given, the others' sets
+    /// being the same in both): a pruned region that reaches no unloaded border is a closed island (a parapet,
     /// wall top or rock), not ground waiting for an unloaded neighbour's seed (#1891).
     /// </summary>
     public static bool ReachesUnloadedBorder(
         IReadOnlyDictionary<ZoneCoordinate, ZoneNavMesh> full,
         IReadOnlyDictionary<ZoneCoordinate, bool[]> before,
-        IReadOnlyDictionary<ZoneCoordinate, bool[]> after)
+        IReadOnlyDictionary<ZoneCoordinate, bool[]> after,
+        IEnumerable<ZoneCoordinate>? zones = null)
     {
-        foreach (var (zone, mesh) in full)
+        foreach (var zone in zones ?? full.Keys)
         {
+            var mesh = full[zone];
             var prev = before.GetValueOrDefault(zone);
             var next = after[zone];
             foreach (var (dx, dz) in Sides)

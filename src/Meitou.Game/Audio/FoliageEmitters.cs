@@ -24,7 +24,7 @@ sealed class FoliageEmitters(GameHost host)
     /// <summary>
     /// The world and the emitters the zones were placed for; another of either starts over.
     /// </summary>
-    (object? World, WorldEmitters? Emitters) _for;
+    (long Epoch, WorldEmitters? Emitters) _for;
 
     /// <summary>
     /// The foliage catalog, read on a worker; null in the result when no mesh has a sound.
@@ -102,12 +102,12 @@ sealed class FoliageEmitters(GameHost host)
     /// </summary>
     bool Ready(WorldEmitters emitters)
     {
-        var world = host.Session.World;
-        if (!ReferenceEquals(_for.World, world) || !ReferenceEquals(_for.Emitters, emitters))
+        long epoch = host.Session.Epoch;
+        if (_for.Epoch != epoch || !ReferenceEquals(_for.Emitters, emitters))
         {
             if (ReferenceEquals(_for.Emitters, emitters)) RemoveAll(emitters);
             _zones.Clear();
-            _for = (world, emitters);
+            _for = (epoch, emitters);
             _generation++;
         }
 

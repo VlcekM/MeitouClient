@@ -87,7 +87,7 @@ sealed class TownPanel(PlayerInterface player)
             return;
         }
 
-        bool own = town.Number > 0 && town.Owner == player.Session.World.Player.Faction;
+        bool own = town.Number > 0 && town.Owner == player.Viewer.Faction;
         if (own)
         {
             b.Disabled.Remove(TownPublicTick);
@@ -134,7 +134,7 @@ sealed class TownPanel(PlayerInterface player)
     /// </summary>
     OutpostSnapshot? NearestPanelTown(Simulation.WorldSnapshot snapshot, Vector3 pivot)
     {
-        int faction = player.Session.World.Player.Faction;
+        int faction = player.Viewer.Faction;
         var nearest = snapshot.Outposts.Where(t => t.Owner == faction)
             .Concat(snapshot.OwnedTowns)
             .MinBy(t => (t.Position.X - pivot.X) * (t.Position.X - pivot.X) + (t.Position.Z - pivot.Z) * (t.Position.Z - pivot.Z));
@@ -168,10 +168,10 @@ sealed class TownPanel(PlayerInterface player)
         }
         else if (e.Widget == TownPublicTick && ShownTown > 0
             && player.Session.CurrentSnapshot.Outposts.FirstOrDefault(t => t.Number == ShownTown) is { } town
-            && town.Owner == player.Session.World.Player.Faction)
+            && town.Owner == player.Viewer.Faction)
         {
             player.InterfaceSounds.Sound("General_Click");
-            player.Say(new SetTownPublic(town.Number, !town.Public) { Tick = player.Session.World.Tick });
+            player.Say(new SetTownPublic(town.Number, !town.Public) { Tick = player.Session.CommandTick });
         }
     }
 
@@ -184,6 +184,6 @@ sealed class TownPanel(PlayerInterface player)
         if (player.FaithfulScreens.Focus is { Screen: TownScreen, Widget: TownNameBox }) return;
 
         _townDraft = null;
-        player.Say(new RenameTown(draft.Town, draft.Name) { Tick = player.Session.World.Tick });
+        player.Say(new RenameTown(draft.Town, draft.Name) { Tick = player.Session.CommandTick });
     }
 }

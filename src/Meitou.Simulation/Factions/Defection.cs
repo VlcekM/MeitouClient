@@ -146,7 +146,7 @@ public static class Defection
     {
         if (world.Characters.Phase == TablePhase.Parallel || !IsNpcFaction(world, data, faction)) return false;
         if (world.Squads.Find(squadId) is not { Dead: false } squad) return false;
-        if (squad.Faction == faction || squad.Faction == world.Player.Faction) return false;
+        if (squad.Faction == faction || world.Players.IsPlayed(squad.Faction)) return false;
         if (!squad.Members.Any(world.Characters.IsAlive)) return false;
 
         var platoon = squad.PlatoonId >= 0 ? world.Platoons.Find(squad.PlatoonId) : null;
@@ -186,8 +186,8 @@ public static class Defection
         cold.RoadPreference = data.RoadPreferenceOf(faction);
         if (cold.Inventory is not { } kit) return;
 
-        string from = data.Factions[old].Id;
-        string to = data.Factions[faction].Id;
+        string from = data.FactionRecord(old).Id;
+        string to = data.FactionRecord(faction).Id;
 
         foreach (var piece in kit.All())
         {
@@ -198,8 +198,8 @@ public static class Defection
     #endregion
 
     /// <summary>
-    /// Whether <paramref name="faction"/> is one of the data's factions and not the player's.
+    /// Whether <paramref name="faction"/> is one of the data's factions and no human faction's.
     /// </summary>
     static bool IsNpcFaction(World world, PopulationData data, int faction) =>
-        faction >= 0 && faction < data.Factions.Count && faction != world.Player.Faction && faction != data.PlayerFaction;
+        faction >= 0 && faction < data.Factions.Count && !world.Players.IsPlayed(faction) && faction != data.PlayerFaction;
 }

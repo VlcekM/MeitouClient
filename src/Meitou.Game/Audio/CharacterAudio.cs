@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Meitou.Data;
@@ -11,6 +10,7 @@ using Meitou.Game.Host.WorldSync;
 using Meitou.Simulation;
 using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Replication;
 
 namespace Meitou.Game.Audio;
 
@@ -106,14 +106,9 @@ sealed class CharacterAudio(GameHost host)
     int _soundFrame;
 
     /// <summary>
-    /// The world whose combat feeds <see cref="_soundQueue"/>.
+    /// The epoch of the session's world whose sounds are played (0: none yet).
     /// </summary>
-    World? _soundsFor;
-
-    /// <summary>
-    /// The combat's happenings, filled by the simulation and emptied each frame.
-    /// </summary>
-    readonly ConcurrentQueue<SoundEvent> _soundQueue = new();
+    long _soundsFor;
 
     /// <summary>
     /// Each appearance's sound profile.
@@ -178,24 +173,23 @@ sealed class CharacterAudio(GameHost host)
             _characterAudioFor = sound;
             _modPosts = null;
             Sounds = null;
-            _soundsFor = null;
+            _soundsFor = 0;
         }
 
         if (host.Scene.Database is not { } db || host.AnimationLibrary is not { } library) return;
         if (Sounds is null) CreateSounds(sound, db, library);
 
         var sounds = Sounds!;
-        var world = host.Session.World;
-        if (!ReferenceEquals(_soundsFor, world)) FollowWorld(sounds, world);
+        if (_soundsFor != host.Session.Epoch) FollowWorld(sounds);
 
         sounds.BeginFrame(eye);
         _soundFrame++;
         host.Characters.IndexPrevious();
-        UpdateCharacters(sounds, db, world);
+        UpdateCharacters(sounds, db);
         sounds.EndFrame();
         ForgetStaleMemos();
         _fedBodies!.Update(host.Session.Simulation.Speed);
-        while (_soundQueue.TryDequeue(out var happened)) PlayCombatSound(sounds, happened, eye);
+        while (host.Session.Events.TryTakeSound(out var happened)) PlayCombatSound(sounds, happened, eye);
     }
 
     /// <summary>
@@ -205,9 +199,9 @@ sealed class CharacterAudio(GameHost host)
     {
         Sounds?.Clear();
         _fedBodies?.Clear();
-        _soundQueue.Clear();
-        if (_soundsFor is { } world) world.Sounds = null;
-        _soundsFor = null;
+        host.Session.Events.Clear(EventStreams.Sounds);
+        host.Session.Events.Want(EventStreams.Sounds, false);
+        _soundsFor = 0;
     }
 
     /// <summary>
@@ -246,23 +240,23 @@ sealed class CharacterAudio(GameHost host)
     /// <summary>
     /// A new world: the old one's objects go, and its combat feeds this host's queue.
     /// </summary>
-    void FollowWorld(CharacterSounds sounds, World world)
+    void FollowWorld(CharacterSounds sounds)
     {
         sounds.Clear();
         _fedBodies?.Clear();
         _workLayers.Clear();
-        _soundQueue.Clear();
-        world.Sounds = _soundQueue;
-        _soundsFor = world;
+        host.Session.Events.Clear(EventStreams.Sounds);
+        host.Session.Events.Want(EventStreams.Sounds, true);
+        _soundsFor = host.Session.Epoch;
     }
 
     /// <summary>
     /// Hands every snapshot character with an appearance to its sound object at its drawn place, yaw and speed.
     /// </summary>
-    void UpdateCharacters(CharacterSounds sounds, GameDatabase db, World world)
+    void UpdateCharacters(CharacterSounds sounds, GameDatabase db)
     {
         float alpha = host.Session.SimulationAlpha;
-        float tick = world.TickSeconds;
+        float tick = (float)host.Session.Simulation.TickSeconds;
         foreach (var c in host.Session.CurrentSnapshot.Characters)
         {
             if (c.Appearance is not { } look) continue;
