@@ -121,6 +121,7 @@ internal static class NavTileKey
 
         h.Add(solid.Min);
         h.Add(solid.Max);
+        h.Add(solid.WalkableSlope);
     }
 
     /// <summary>

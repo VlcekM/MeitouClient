@@ -478,7 +478,7 @@ internal sealed partial class ZoneGeometryGatherer
             g.Solids.Add(solid);
             g.Stats.Solids++;
         }
-        if (meshSolid && !convex && MeshSolid(pts, idx, lo, hi) is { } mesh)
+        if (meshSolid && !convex && MeshSolid(pts, idx, lo, hi, walkableSlope) is { } mesh)
         {
             g.MeshSolids.Add(mesh);
             g.Stats.Solids++;

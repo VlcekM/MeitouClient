@@ -69,9 +69,9 @@ internal static class NavSolidCarving
     }
 
     /// <summary>
-    /// Removes the walkable spans inside a closed or bottom-open triangle mesh (<see cref="NavMeshSolid"/>): the nearest of its triangles above the
-    /// span's floor, at the middle of the cell and more than <see cref="SolidTopInset"/> over it, faces up, and the mesh walls the span in
-    /// (<see cref="Enclosed"/>; docs/game/pathfinding.md, "Map features").
+    /// Removes the walkable spans inside a closed or bottom-open triangle mesh (<see cref="NavMeshSolid"/>): the span does not stand on one of its
+    /// upward faces, the nearest of its triangles above the span's floor, at the middle of the cell and more than <see cref="SolidTopInset"/> over
+    /// it, faces up (<see cref="SeesBack"/>), and the mesh walls the span in (<see cref="Enclosed"/>; docs/game/pathfinding.md, "Map features").
     /// </summary>
     internal static void RemoveInside(NavMeshSolid solid, RcCompactHeightfield chf)
     {
@@ -87,13 +87,15 @@ internal static class NavSolidCarving
     }
 
     /// <summary>
-    /// The mesh's crossings of each cell's middle line in the box: height, and whether that triangle faces up.
+    /// The mesh's crossings of each cell's middle line in the box: height, whether that triangle faces up, and how far over it the floor of a span
+    /// standing on it can lie (<see cref="StandOver"/>).
     /// </summary>
-    static List<(float Y, bool Up)>?[] Crossings(NavMeshSolid solid, RcCompactHeightfield chf, int x0, int x1, int z0, int z1)
+    static List<(float Y, bool Up, float Over)>?[] Crossings(NavMeshSolid solid, RcCompactHeightfield chf, int x0, int x1, int z0, int z1)
     {
         float cs = chf.cs;
+        float walkableCos = StrictMathF.Cos(solid.WalkableSlope * MathF.PI / 180);
         int w = x1 - x0 + 1;
-        var hits = new List<(float Y, bool Up)>?[w * (z1 - z0 + 1)];
+        var hits = new List<(float Y, bool Up, float Over)>?[w * (z1 - z0 + 1)];
         var t = solid.Triangles;
         for (int i = 0; i < t.Length; i += 3)
         {
@@ -103,6 +105,7 @@ internal static class NavSolidCarving
 
             // Counter-clockwise seen from above (+Y) is a face whose normal points up.
             bool up = area < 0;
+            float over = up ? StandOver(a, b, c, walkableCos, chf) : -1;
             int cx0 = Math.Max(x0, (int)MathF.Ceiling((MathF.Min(a.X, MathF.Min(b.X, c.X)) - chf.bmin.X) / cs - 0.5f));
             int cx1 = Math.Min(x1, (int)MathF.Floor((MathF.Max(a.X, MathF.Max(b.X, c.X)) - chf.bmin.X) / cs - 0.5f));
             int cz0 = Math.Max(z0, (int)MathF.Ceiling((MathF.Min(a.Z, MathF.Min(b.Z, c.Z)) - chf.bmin.Z) / cs - 0.5f));
@@ -116,7 +119,7 @@ internal static class NavSolidCarving
                         continue;
 
                     ref var list = ref hits[(z - z0) * w + x - x0];
-                    (list ??= []).Add((u * a.Y + v * b.Y + wt * c.Y, up));
+                    (list ??= []).Add((u * a.Y + v * b.Y + wt * c.Y, up, over));
                 }
             }
         }
@@ -125,9 +128,24 @@ internal static class NavSolidCarving
     }
 
     /// <summary>
-    /// Removes the walkable spans of the box whose nearest crossing above faces up and walls them in.
+    /// How far over an upward face, at a cell's middle, the floor of a span standing on it can lie: Recast rounds a span's top up to the highest point
+    /// of its surface over the cell, half a cell's diagonal up the face's slope, plus one height cell. -1 for a face too steep to stand on.
     /// </summary>
-    static void RemoveCovered(NavMeshSolid solid, RcCompactHeightfield chf, List<(float Y, bool Up)>?[] hits, int x0, int x1, int z0, int z1)
+    static float StandOver(Vector3 a, Vector3 b, Vector3 c, float walkableCos, RcCompactHeightfield chf)
+    {
+        var n = Vector3.Cross(b - a, c - a);
+        float rise = MathF.Abs(n.Y);
+        float run = MathF.Sqrt(n.X * n.X + n.Z * n.Z);
+        if (rise < walkableCos * n.Length()) return -1;
+
+        return chf.cs * MathF.Sqrt(0.5f) * run / rise + chf.ch;
+    }
+
+    /// <summary>
+    /// Removes the walkable spans of the box that see the mesh's back (<see cref="SeesBack"/>) and that it walls in.
+    /// </summary>
+    static void RemoveCovered(NavMeshSolid solid, RcCompactHeightfield chf, List<(float Y, bool Up, float Over)>?[] hits, int x0, int x1, int z0,
+        int z1)
     {
         float cs = chf.cs, ch = chf.ch;
         int w = x1 - x0 + 1;
@@ -142,26 +160,39 @@ internal static class NavSolidCarving
                 {
                     if (chf.areas[i] == NavArea.Null) continue;
 
-                    float floor = chf.bmin.Y + chf.spans[i].y * ch, nearest = float.MaxValue;
-                    bool up = false;
-                    foreach (var (y, faceUp) in list)
-                    {
-                        if (y > floor + SolidTopInset && y < nearest)
-                        {
-                            nearest = y;
-                            up = faceUp;
-                        }
-                    }
+                    float floor = chf.bmin.Y + chf.spans[i].y * ch;
+                    if (!SeesBack(list, floor)) continue;
 
                     // Under a single-sided top (a trestle bridge's deck) the ground stays walkable unless the mesh walls it in.
-                    if (up && !Enclosed(solid.Triangles, new Vector3(
-                            chf.bmin.X + (x + 0.5f) * cs, floor + EncloseRayHeight, chf.bmin.Z + (z + 0.5f) * cs)))
-                        up = false;
-
-                    if (up) chf.areas[i] = NavArea.Null;
+                    var rayFrom = new Vector3(chf.bmin.X + (x + 0.5f) * cs, floor + EncloseRayHeight, chf.bmin.Z + (z + 0.5f) * cs);
+                    if (Enclosed(solid.Triangles, rayFrom)) chf.areas[i] = NavArea.Null;
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a span with this floor sees the mesh's back: its nearest crossing more than <see cref="SolidTopInset"/> over the floor faces up. A span
+    /// standing on an upward face of the mesh itself (a walkable one crossing from its <see cref="StandOver"/> under the floor to
+    /// <see cref="SolidTopInset"/> over it) is on the mesh, not in it, whatever lies above: a closed mesh is open air over each of its upward faces,
+    /// and a stair ramp's lower landings and flights lie under its upper ones (#2362).
+    /// </summary>
+    static bool SeesBack(List<(float Y, bool Up, float Over)> crossings, float floor)
+    {
+        float nearest = float.MaxValue;
+        bool up = false;
+        foreach (var (y, faceUp, over) in crossings)
+        {
+            if (over >= 0 && y >= floor - over && y <= floor + SolidTopInset) return false;
+
+            if (y > floor + SolidTopInset && y < nearest)
+            {
+                nearest = y;
+                up = faceUp;
+            }
+        }
+
+        return up;
     }
 
     /// <summary>

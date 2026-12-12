@@ -122,7 +122,7 @@ internal sealed partial class ZoneGeometryGatherer
     /// The triangles of a placed triangle mesh as a <see cref="NavMeshSolid"/> (null when none faces up or down). Vertical wall triangles are kept
     /// so <see cref="NavSolidCarving"/>'s horizontal enclosure rays hit them at every rotation, while <c>Crossings</c> skips them.
     /// </summary>
-    static NavMeshSolid? MeshSolid(Vector3[] pts, int[] idx, Vector3 lo, Vector3 hi)
+    static NavMeshSolid? MeshSolid(Vector3[] pts, int[] idx, Vector3 lo, Vector3 hi, float walkableSlope)
     {
         var tris = new List<Vector3>(idx.Length);
         bool hasHorizontal = false;
@@ -142,7 +142,7 @@ internal sealed partial class ZoneGeometryGatherer
             tris.Add(c);
         }
 
-        return !hasHorizontal ? null : new NavMeshSolid([.. tris], new Vector2(lo.X, lo.Z), new Vector2(hi.X, hi.Z));
+        return !hasHorizontal ? null : new NavMeshSolid([.. tris], new Vector2(lo.X, lo.Z), new Vector2(hi.X, hi.Z), walkableSlope);
     }
 
     #endregion

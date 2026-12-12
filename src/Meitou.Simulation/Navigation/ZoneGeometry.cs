@@ -161,8 +161,13 @@ internal sealed class NavSolid(Vector4[] planes, Vector2 min, Vector2 max)
 /// the nearest triangle above it faces up, i.e. the span sees its back: a rock sunk into the terrain is open at the bottom, so a parity count would
 /// not do; the underside of an overhang faces down and leaves the ground under it (docs/game/pathfinding.md, "Map features").
 /// </summary>
-internal sealed class NavMeshSolid(Vector3[] triangles, Vector2 min, Vector2 max)
+internal sealed class NavMeshSolid(Vector3[] triangles, Vector2 min, Vector2 max, float walkableSlope)
 {
+    /// <summary>
+    /// The steepest of its upward faces a span can stand on, in degrees (the shape's walkable slope).
+    /// </summary>
+    public float WalkableSlope { get; } = walkableSlope;
+
     /// <summary>
     /// The triangles, three points each, outward-facing.
     /// </summary>
