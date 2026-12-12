@@ -1171,8 +1171,8 @@ clans; a clan's loaded faction is in the roster with no seat until a join with i
 it again for every human faction from the buildings the load made, as for the player (**Verified** by `ClanSaveExtrasTests`). Not saved: what a
 clan's building holds (machine stock, items, interior contents). **Verified** by `ClanSaveTests` and `ClanSaveExtrasTests`.
 Human factions against each other (**Engine**, inert with one human faction): two human factions are on one side when the same or allied by treaty.
-A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does), and player characters keep
-spot meters on sneakers only while two human factions on different sides play (`AggroSystem`, worked out once per tick). Attack on sight, turret
+A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does; player characters keep spot
+meters as NPCs do, see [crimes](#crimes-and-bounties)). Attack on sight, turret
 targets and fights follow the relation table as for NPCs, so they fight only at war; no crime or bounty comes of a fight between human factions. A
 squad's shared sightings stop ageing once a member leaves, as in the original, so the squad a clan's founders left keeps seeing them.
 **Verified** by `PvpTests` (spotting, attack on sight, a turret aiming at a clan only at war, no bounty).
@@ -1709,7 +1709,7 @@ remaining uncertainties: [economy.md](game/economy.md). Expiry is paused while i
 [Arrest and jail](#arrest-and-jail).
 Witness sight: the original's sight test with places and light ([perception](game/perception.md#sight), `SightMap`); a
 sneaking culprit is seen only once the witness's spot meter is full ([perception](game/perception.md#spotting-a-sneaker);
-the aggro scan's meters, kept for every NPC looker, not saved).
+the aggro scan's meters, kept for every awake character, NPC or player, not saved). Player characters witness crimes through the same rules ([economy 11.6](game/economy.md#116-booking-factions-and-police-hits-observed)): a non-friendly culprit wronging the player's faction goes on the witness's threats list (`CrimeSystem.CriminalThreat`), and Crop Theft tags the eater TEMP_ENEMY (and stops before the tail while the player witness is Passive).
 NPC culprits: an NPC's non-defensive attack order, and each of its landed blows, sets a pending Assault (not an
 animal's; the victim may be a player character), a landed blow between it and a police-like NPC sets the police-hit Assault on it as on a player character
 (`CrimeSystem.Hit`), and an NPC looter its Looting ([NPC looting](#carrying-rescue-and-looting)); both are booked like a player's (**Verified**, the witness function `FUN_140854d10` ends in the booking call with no player test; a Bandit, Diplomat or LawEnforcement class is never booked).

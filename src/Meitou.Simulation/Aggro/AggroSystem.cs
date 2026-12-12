@@ -139,12 +139,6 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     readonly SharedSightings _shared = new();
 
     /// <summary>
-    /// Two human factions that are not allies play this tick (<see cref="Schedule"/>): then player characters keep spot meters on sneakers too
-    /// (<see cref="Watches"/>; <b>Engine</b>, the original has one human faction).
-    /// </summary>
-    bool _humanRivals;
-
-    /// <summary>
     /// The settings (the defaults when none were given).
     /// </summary>
     public AggroSettings Settings { get; } = settings ?? new AggroSettings();
@@ -188,23 +182,6 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         Sync(world);
         _shared.Prune(world);
-        _humanRivals = HumanRivals(world.Players);
-    }
-
-    /// <summary>
-    /// Whether two of the roster's human factions are on different sides (<see cref="SameSide(PlayerFaction?, PlayerFaction?)"/>).
-    /// </summary>
-    bool HumanRivals(PlayerRoster players)
-    {
-        var factions = players.Factions;
-        for (int a = 0; a < factions.Count; a++)
-        {
-            for (int b = a + 1; b < factions.Count; b++)
-            {
-                if (!SameSide(factions[a], factions[b])) return true;
-            }
-        }
-        return false;
     }
 
     /// <summary>
@@ -682,7 +659,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// Whether the NPC in slot <paramref name="looker"/> has spotted the sneaker <paramref name="target"/> (its spot meter is full; serial phases).
+    /// Whether the character in slot <paramref name="looker"/> has spotted the sneaker <paramref name="target"/> (its spot meter is full; serial phases).
     /// </summary>
     public bool Spotted(int looker, CharacterId target) => looker < _slots.Length && SpotOf(_slots[looker].Spots, target.Slot, target.Generation) > 1;
 
@@ -1017,10 +994,10 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             return;
         }
 
-        // Every awake NPC keeps spot meters on the sneakers it sees, not only those it would fight (the original's per-looker SpottingPeopleMgr):
-        // they feed the crime witnesses, the stealth knock-out and the sneaker's arrows.
+        // Every awake character (NPC or player) keeps spot meters on the sneakers it sees, not only those it would fight (the original's per-looker
+        // SpottingPeopleMgr): they feed the crime witnesses, the stealth knock-out and the sneaker's arrows.
         bool picks = targets || looks && cold.Ai is not null;
-        scan.Meters = _census.AnySneakers && (picks || Watches(cold, task, _humanRivals) && _census.SneakerWithin(prev[i].Position, scan.Range));
+        scan.Meters = _census.AnySneakers && (picks || Watches(cold, task) && _census.SneakerWithin(prev[i].Position, scan.Range));
         scan.Sightings!.Clear();
         scan.FullTags = (world.Tick / every + i) % FarLooks == 0;
         scan.Far = picks || cold.InCombat || scan.FullTags;
@@ -1060,14 +1037,13 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     }
 
     /// <summary>
-    /// An NPC that keeps spot meters without picking fights: awake, not held (carried, caged, in bed or asleep), not treating. A fighter keeps
-    /// them too: the sight test puts a sneaking enemy through the meter whatever the looker's own fight (<c>FUN_140857b10</c> →
+    /// A character (NPC or player) that keeps spot meters without picking fights: awake, not held (carried, caged, in bed or asleep), not treating.
+    /// A fighter keeps them too: the sight test puts a sneaking enemy through the meter whatever the looker's own fight (<c>FUN_140857b10</c> →
     /// <c>FUN_140856cb0</c>, <b>Verified</b>), so a failed stealth knock-out's target that fights the attacker spots it when the stagger restarts
-    /// the order, and the task ends (#1792). A player character keeps them only while <paramref name="humanRivals"/> (another human faction not
-    /// allied to it may sneak about; <b>Engine</b>).
+    /// the order, and the task ends (#1792).
     /// </summary>
-    static bool Watches(CharacterCold c, byte task, bool humanRivals) =>
-        (!c.IsPlayer || humanRivals) && c is { IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
+    static bool Watches(CharacterCold c, byte task) =>
+        c is { IsImprisoned: false, Medical.Incapacitated: false } && c.CarriedBy.IsNone
             && c.InSomething != Locks.HeldState.Bed
         && c.Ai is not { Behaviour: AiBehaviour.Sleep } && task != (byte)CharacterTask.Treat;
 

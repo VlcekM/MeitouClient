@@ -18,10 +18,10 @@ namespace Meitou.Simulation.Crime;
 /// <list type="bullet">
 /// <item><b>Pending</b> (<see cref="SetPending"/>, the game's <c>FUN_140852c80</c>): a deed first becomes a pending crime on the culprit, unless the
 /// culprit is police-like, the victim is of the culprit's own faction or of a lawless one. An Assault does not replace another pending crime.</item>
-/// <item><b>Witnesses</b> (<see cref="Sweep"/>, after <c>FUN_140854d10</c>): an awake NPC of another faction that sees the culprit and cares about
-/// the victim (by the crime) sets the timer to 20; only a police-like witness of a faction that books bounties books it (<see cref="Book"/>,
-/// <c>FUN_140853ec0</c>): the crime table's amount into the ledger entry of the
-/// <b>witness's</b> faction (<c>FUN_140852010</c>).</item>
+/// <item><b>Witnesses</b> (<see cref="Sweep"/>, after <c>FUN_140854d10</c>): an awake character (NPC or player) of another faction that sees the
+/// culprit and cares about the victim (by the crime) sets the timer to 20; a player witness of a crime against the player's faction puts the culprit
+/// on its threats list; only a police-like witness of a faction that books bounties books it (<see cref="Book"/>, <c>FUN_140853ec0</c>): the crime
+/// table's amount into the ledger entry of the <b>witness's</b> faction (<c>FUN_140852010</c>).</item>
 /// <item><b>Police</b>: a hit between a police-like character and another books an Assault on the other at once (<c>FUN_140665fa0</c>); police-like
 /// NPCs spot, fine and arrest a character wanted by their faction (<see cref="ArrestSystem"/>).</item>
 /// <item><b>Expiry</b>: an entry lasts 0.04 hours per cat since its last raise, for ever from 10000 (<see cref="CrimeTable.LifetimeHours"/>).</item>
@@ -509,30 +509,41 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// </summary>
     bool MindsFreedSlave(World world, int w, CharacterCold wc, CharacterCold body, int bodySlot)
     {
-        int wf = wc.Faction;
-        if (!world.Players.IsPlayed(wf) && !Relations.Record(wf).AntiSlavery) return false;
+        if (!OpposesSlavery(world, wc)) return false;
         if (!RegardsFriendly(world, w, bodySlot)) return false;
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return true;
 
         var town = AiSystem.StatusTownAt(data, world, world.Characters.Next[w].Position, wc.StatusTown);
-        return town.IsNone || Friendly(wf, town.Owner(world, data));
+        return town.IsNone || Friendly(wc.Faction, town.Owner(world, data));
     }
 
     /// <summary>
-    /// Every awake NPC that sees the culprit, in slot order, reacts as the game's witness function does (<c>FUN_140854d10</c>, <b>Observed</b>): not
-    /// of the culprit's faction, not carried, not imprisoned (nor is the culprit), with no pending crime of its own; nothing when its faction is hostile to the victim's, when the
-    /// victim's is lawless, when it books bounties and the victim's is a bandit faction, or when it regards the culprit as friendly and the victim is
-    /// of another faction. Theft and Looting need it to care about the victim (same faction or allied); Looting also that it does not regard the
-    /// culprit as friendly; Kidnapping a victim and that care; an Assault a victim that it does not regard as an enemy, a Treason none or such a
-    /// victim; a Murder nothing more. One
-    /// that regards the culprit as friendly costs it <see cref="BetrayalDelta"/>. A witness then sets the timer to 20 (not for a culprit that is
-    /// down) and, police-like of a faction that books bounties, books the crime. With <paramref name="carrying"/>, a witness that minds
-    /// the carried body first sets a pending Kidnapping or Terrorism (timer 20) on the carrier (<see cref="MindCarried"/>, the carrying check that runs before the crime check); with <paramref name="premises"/> (the culprit
-    /// inside premises while the sight pass does not run: <b>engine</b> fallback), a witness that does not regard it as an enemy (slot 125, as the
-    /// sight pass asks) and
-    /// <see cref="Trespasses"/> sets a pending Trespassing against its own faction. A culprit is seen by the sight test with the sight ray
-    /// (<see cref="SightRay.Sees"/>), a sneaking one only through a full spot meter (<see cref="Spotted"/>). A witness that is the crime's victim keeps
-    /// the culprit on its threats list for the sweep's period <paramref name="every"/>, until the next sweep renews it.
+    /// Whether a witness belongs to the player's faction or an <c>anti slavery</c> faction (<see cref="Data.Gameplay.FactionData.AntiSlavery"/>;
+    /// the original's <c>faction +0x250 != 0 || faction +8 != 0</c> test shared by <see cref="MindsFreedSlave"/> and the slavery cases of
+    /// <see cref="Reacts"/>).
+    /// </summary>
+    bool OpposesSlavery(World world, CharacterCold w) =>
+        w.IsPlayer || world.Players.IsPlayed(w.Faction) || Relations.Record(w.Faction).AntiSlavery;
+
+    /// <summary>
+    /// Every awake character (NPC or player) that sees the culprit, in slot order, reacts as the game's witness function does (<c>FUN_140854d10</c>,
+    /// <b>Verified</b>): not of the culprit's faction, not carried, imprisoned or a slave in state 1 or 2, with no pending crime of its own; nothing
+    /// when its faction is hostile to the victim's, when the victim's is lawless, when the victim's is its slave owner, when it books bounties and
+    /// the victim's is a bandit faction, or when it regards the culprit as friendly and the victim is of another faction. Before the per-crime switch,
+    /// a player witness that does not regard a standing culprit as friendly puts a culprit wronging the player's own faction on its threats list
+    /// (<see cref="CriminalThreat"/>). Theft and Looting need it to care about the victim (same faction or allied); Looting also that it does not
+    /// regard the culprit as friendly; Kidnapping a victim and that care; Enslaving a player or anti-slavery witness and that care; Slave freeing
+    /// (code 7) neither player nor anti-slavery; Trespassing not friendly; Uniform Theft care and not friendly; Crop Theft care and not friendly
+    /// (tagging TEMP_ENEMY; a Passive player witness stops before the tail); an Assault a victim that it does not regard as an enemy, a Treason none
+    /// or such a victim; a Murder nothing more. One that regards the
+    /// culprit as friendly costs it <see cref="BetrayalDelta"/> (not for a player witness). A witness then sets the timer to 20 (not for a culprit
+    /// that is down) and, police-like of a faction that books bounties, books the crime. With <paramref name="carrying"/>, a witness that minds the
+    /// carried body first sets a pending Kidnapping or Terrorism (timer 20) on the carrier (<see cref="MindCarried"/>, the carrying check that runs
+    /// before the crime check); with <paramref name="premises"/> (the culprit inside premises while the sight pass does not run: <b>engine</b>
+    /// fallback), a witness that does not regard it as an enemy (slot 125, as the sight pass asks) and <see cref="Trespasses"/> sets a pending
+    /// Trespassing against its own faction. A culprit is seen by the sight test with the sight ray (<see cref="SightRay.Sees"/>), a sneaking one only
+    /// through a full spot meter (<see cref="Spotted"/>). A witness that is the crime's victim keeps the culprit on its threats list for the sweep's
+    /// period <paramref name="every"/>, until the next sweep renews it.
     /// </summary>
     void Witnesses(World world, int culprit, CharacterCold c, bool carrying, bool premises, float seconds, int every)
     {
@@ -566,12 +577,13 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
 
     /// <summary>
     /// The character in slot <paramref name="w"/> as a witness of <paramref name="c"/>'s crime (<see cref="Witnesses"/>' tests on the witness): an
-    /// awake NPC, not carried or imprisoned, with no pending crime of its own, of another faction known to the relations; null when it is not one.
+    /// awake character (NPC or player), not carried, imprisoned or a slave in state 1 or 2, with no pending crime of its own, of another faction known
+    /// to the relations; null when it is not one.
     /// </summary>
     CharacterCold? MayWitness(CharacterTable table, int w, CharacterCold c)
     {
-        if (table.Cold(w) is not { IsPlayer: false, IsImprisoned: false, Medical.Incapacitated: false } wc) return null;
-        if (!wc.CarriedBy.IsNone || wc.Pending is not null) return null;
+        if (table.Cold(w) is not { IsImprisoned: false, Medical.Incapacitated: false } wc) return null;
+        if (!wc.CarriedBy.IsNone || wc.Pending is not null || wc.SlaveState is 1 or 2) return null;
 
         return wc.Faction == c.Faction || !Relations.Knows(wc.Faction) ? null : wc;
     }
@@ -592,16 +604,31 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
-    /// One witness's reaction to the culprit's pending crime <paramref name="p"/> (the game's witness function <c>FUN_140854d10</c>, <b>Observed</b>;
-    /// see <see cref="Witnesses"/>): the victim among the witnesses keeps the culprit on its threats list until <paramref name="until"/>.
+    /// One witness's reaction to the culprit's pending crime <paramref name="p"/> (the game's witness function <c>FUN_140854d10</c>, <b>Verified</b>;
+    /// see <see cref="Witnesses"/>): a player witness of a crime against the player's faction, and the victim among any witnesses, keeps the culprit
+    /// on its threats list until <paramref name="until"/>.
     /// </summary>
     void React(World world, int w, CharacterCold wc, int culprit, CharacterCold c, PendingCrime p, long until)
     {
         var table = world.Characters;
         var culpritId = table.IdOf(culprit);
-        int wf = wc.Faction;
+        int wf = wc.Faction, vf = p.VictimFaction;
+        if (!Relations.Knows(vf) || Relations.IsHostile(wf, vf) || Factions.Lawless(vf)) return;
+        if (Factions.Books(wf) && Factions.Bandit(vf)) return;
+        if (wc.SlaveOwner >= 0 && wc.SlaveOwner == vf) return;
+
         bool friendly = RegardsFriendly(world, w, culprit);
-        if (!Reacts(world, w, wc, c, p, friendly)) return;
+        if (friendly && vf != wf) return;
+
+        bool cares = Friendly(wf, vf);
+        var victim = table.TryResolveNext(p.Victim, out int v) ? table.Cold(v) : null;
+
+        // Player-faction witness (SensoryData::assessCrimes, Verified): before the per-crime switch, a non-friendly, non-down culprit wronging the
+        // player's own faction goes on the witness's threats list (SensoryData::notifyCriminalThreat).
+        if (wc.IsPlayer && !friendly && !Bodies.CharacterFacts.Down(c) && vf == wf)
+            CriminalThreat(world, w, wc, culprit, until);
+
+        if (!Reacts(world, w, wc, culprit, c, p, friendly, cares, v, victim, until)) return;
         if (SlaveBurglary(world, w, wf, culprit, c, p.Code)) return;
 
         if (friendly && Betrays(p.Code)) Betrayed(world, wc, culpritId, c.Faction, p.Code);
@@ -802,8 +829,9 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// <summary>
     /// The witness function's ally branch (<c>FUN_140854d10</c>, <b>Verified</b>): the witness's squad drops TEMP_ALLY on the culprit and tags it
     /// TEMP_ENEMY, so the squad no longer regards it as friendly (slot 126) and the branch does not run again on the next sweep, then its faction
-    /// loses <see cref="BetrayalDelta"/> towards the culprit's. Without the tag every witness took 20 off on every sweep, and a town's allies went
-    /// hostile to it within seconds of one of them hitting a townsman (#948).
+    /// loses <see cref="BetrayalDelta"/> towards the culprit's (not for a player witness: <c>PlayerFactionRelations::affectRelations</c> slot 4 is
+    /// empty). Without the tag every witness took 20 off on every sweep, and a town's allies went hostile to it within seconds of one of them hitting a
+    /// townsman (#948).
     /// </summary>
     void Betrayed(World world, CharacterCold witness, CharacterId culprit, int culpritFaction, CrimeCode code)
     {
@@ -812,6 +840,8 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
             talk.Memory.ClearTempAlly(world, witness.SquadId, culprit);
             talk.Memory.Flag(world, witness.SquadId, culprit, Dialogue.MemoryTag.TempEnemy);
         }
+
+        if (witness.IsPlayer) return;
 
         var cause = new RelationCause(RelationCauseType.Crime, culprit);
         PlayerRelations.Add(world, Relations, witness.Faction, culpritFaction, BetrayalDelta, cause, $"a friend's crime witnessed ({code})");
@@ -1050,6 +1080,21 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     }
 
     /// <summary>
+    /// <c>SensoryData::notifyCriminalThreat</c> (<c>FUN_1405e4590</c>, <b>Verified</b>): puts <paramref name="target"/> on <paramref name="slot"/>'s
+    /// threats list until <paramref name="witnessedUntil"/> (<see cref="AggroSystem.Witness"/>; or <see cref="AggroSystem.Threaten"/> when negative)
+    /// and asks it to think, without tagging the target TEMP_ENEMY. Serial.
+    /// </summary>
+    static void CriminalThreat(World world, int slot, CharacterCold cold, int target, long witnessedUntil)
+    {
+        var aggro = world.SystemOf<AggroSystem>();
+        if (witnessedUntil >= 0) aggro?.Witness(world, slot, target, witnessedUntil);
+        else
+            aggro?.Threaten(world, slot, target);
+        Ai.DecisionSystem.Request(cold);
+        if (cold.Ai is { } mind) mind.Replan = true;
+    }
+
+    /// <summary>
     /// <c>Character::attackTarget</c> (<c>FUN_1405cb0a0</c>, <b>Verified</b>): <paramref name="target"/> goes on <paramref name="slot"/>'s threats
     /// list (AI <c>+0x78</c>, SensoryData <c>+0x50</c>; <see cref="AggroSystem.Threaten"/>: forced sense, the entry), its squad tags the target
     /// TEMP_ENEMY, and its AI is updated at once (Meitou: it thinks at the next tick). No order and no fight start: the list's readers are 32 Self
@@ -1059,15 +1104,10 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     /// </summary>
     static void AttackTarget(World world, int slot, int target, long witnessedUntil = -1)
     {
-        var aggro = world.SystemOf<AggroSystem>();
-        if (witnessedUntil >= 0) aggro?.Witness(world, slot, target, witnessedUntil);
-        else
-            aggro?.Threaten(world, slot, target);
         world.SystemOf<Dialogue.DialogueSystem>()?.TagEnemy(world, slot, target);
         if (world.Characters.Cold(slot) is not { } cold) return;
 
-        Ai.DecisionSystem.Request(cold);
-        if (cold.Ai is { } mind) mind.Replan = true;
+        CriminalThreat(world, slot, cold, target, witnessedUntil);
     }
 
     /// <summary>
@@ -1147,28 +1187,63 @@ public sealed partial class CrimeSystem(FactionRelations relations, CrimeSetting
     };
 
     /// <summary>
-    /// The witness function's tests for one witness <paramref name="ws"/> (<paramref name="w"/>) and one pending crime (see
-    /// <see cref="Witnesses"/>); an assault's or a treason's victim the witness regards as an enemy is no one's business (<see cref="HatesVictim"/>;
-    /// <c>FUN_140854d10</c>, <b>Verified</b> by decompile: case 5 needs a victim, then falls through into case 6's test).
+    /// The witness function's per-crime switch for one witness <paramref name="ws"/> (<paramref name="w"/>) and one pending crime (see
+    /// <see cref="Witnesses"/>; <c>FUN_140854d10</c>, <b>Verified</b> by decompile): carries out the Burglary and Crop Theft side effects (TEMP_ENEMY
+    /// tags and the non-Passive player crop-theft threat push) and returns whether the reaction reaches the common tail.
     /// </summary>
-    bool Reacts(World world, int ws, CharacterCold w, CharacterCold culprit, PendingCrime p, bool friendlySuspect)
+    bool Reacts(World world, int ws, CharacterCold w, int culpritSlot, CharacterCold culprit, PendingCrime p, bool friendlySuspect, bool cares,
+        int victimSlot, CharacterCold? victim, long until)
     {
-        int wf = w.Faction, vf = p.VictimFaction;
-        if (!Relations.Knows(vf) || Relations.IsHostile(wf, vf) || Factions.Lawless(vf)) return false;
-        if (Factions.Books(wf) && Factions.Bandit(vf)) return false;
-        if (friendlySuspect && vf != wf) return false;
-        bool cares = Friendly(wf, vf);
-        var victim = world.Characters.TryResolveNext(p.Victim, out int v) ? world.Characters.Cold(v) : null;
-        return p.Code switch
+        switch (p.Code)
         {
-            CrimeCode.Burglary => !friendlySuspect && (culprit.SlaveState == 0 || !Relations.Record(wf).AntiSlavery),
-            CrimeCode.Theft or CrimeCode.Fencing => cares,
-            CrimeCode.Looting => cares && !friendlySuspect,
-            CrimeCode.Kidnapping => victim is not null && cares,
-            CrimeCode.Assault => victim is not null && !HatesVictim(world, ws, w, v, victim),
-            CrimeCode.Treason => !HatesVictim(world, ws, w, v, victim),
-            _ => true,
-        };
+            case CrimeCode.Enslaving:
+                return OpposesSlavery(world, w) && cares;
+            case CrimeCode.Burglary:
+                if (friendlySuspect) return false;
+                if (w.IsPlayer && cares && (Factions.Bandit(culprit.Faction) || Factions.Lawless(culprit.Faction)))
+                    world.SystemOf<Dialogue.DialogueSystem>()?.TagEnemy(world, ws, culpritSlot);
+                return culprit.SlaveState == 0 || !OpposesSlavery(world, w);
+            case CrimeCode.Theft:
+            case CrimeCode.Fencing:
+                return cares;
+            case CrimeCode.Assault:
+                return victim is not null && !HatesVictim(world, ws, w, victimSlot, victim);
+            case CrimeCode.Treason:
+                return !HatesVictim(world, ws, w, victimSlot, victim);
+            case CrimeCode.Terrorism:
+                return !OpposesSlavery(world, w);
+            case CrimeCode.Looting:
+            case CrimeCode.UniformTheft:
+                return cares && !friendlySuspect;
+            case CrimeCode.Trespassing:
+                return !friendlySuspect;
+            case CrimeCode.CropTheft:
+                return CropTheftReacts(world, ws, w, culpritSlot, friendlySuspect, cares, until);
+            case CrimeCode.Kidnapping:
+                return victim is not null && cares;
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>
+    /// Crop Theft (<c>FUN_140854d10</c> case 0xe, <b>Verified</b>): needs care and a non-friendly culprit; tags the culprit TEMP_ENEMY for any
+    /// witness; for a player witness, stops early while Passive (the pre-switch threat push in <see cref="React"/> has no Passive test in the
+    /// original, so Passive skips only this allied-farm push and the common tail) and otherwise puts the culprit on its threats list; reaches the
+    /// common tail only while the culprit is eating crops (<see cref="Kidnap.CaptiveSystem.IsEatingCrops"/>).
+    /// </summary>
+    static bool CropTheftReacts(World world, int ws, CharacterCold w, int culpritSlot, bool friendlySuspect, bool cares, long until)
+    {
+        if (!cares || friendlySuspect) return false;
+
+        world.SystemOf<Dialogue.DialogueSystem>()?.TagEnemy(world, ws, culpritSlot);
+        if (w.IsPlayer)
+        {
+            if (Orders.Has(w, CharacterOrders.Passive)) return false;
+            CriminalThreat(world, ws, w, culpritSlot, until);
+        }
+
+        return world.SystemOf<Kidnap.CaptiveSystem>() is not { } captives || captives.IsEatingCrops(world.Characters.IdOf(culpritSlot));
     }
 
     /// <summary>
