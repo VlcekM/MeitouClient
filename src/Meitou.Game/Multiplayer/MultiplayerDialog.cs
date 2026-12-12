@@ -125,7 +125,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
         var screens = player.FaithfulScreens;
         screens.Open(MultiplayerLayouts.DialogScreen);
         SetText(PortBox, Settings.Port.ToString(CultureInfo.InvariantCulture));
-        SetText(NameBox, Settings.PlayerName.Length > 0 ? Settings.PlayerName : DefaultName());
+        SetText(NameBox, Settings.PlayerId);
         SetText(AddressBox, Settings.Address);
         player.UpdateMenuPause();
     }
@@ -152,9 +152,9 @@ sealed class MultiplayerDialog(PlayerInterface player)
     }
 
     /// <summary>
-    /// The player id a join uses: the name chosen on the window, else the default (<see cref="DefaultName"/>).
+    /// The player id a join uses (<see cref="MultiplayerSettings.PlayerId"/>).
     /// </summary>
-    internal string PlayerId => Settings.PlayerName.Length > 0 ? Settings.PlayerName : DefaultName();
+    internal string PlayerId => Settings.PlayerId;
 
     /// <summary>
     /// A join started outside the window (a friend's invite): the window opens on the Join page with it connecting and its Cancel (the first time, the
@@ -190,15 +190,6 @@ sealed class MultiplayerDialog(PlayerInterface player)
         player.UpdateMenuPause();
     }
 
-    /// <summary>
-    /// The name offered when the player has not chosen one: the user's name after <c>player-</c>, which is also what <c>--connect</c> plays as.
-    /// </summary>
-    static string DefaultName() => HubProtocolName("player-" + Environment.UserName);
-
-    /// <summary>
-    /// <paramref name="name"/> when it is a valid player id, else a plain one.
-    /// </summary>
-    static string HubProtocolName(string name) => HubProtocol.IsPlayerId(name) ? name : "player";
 
     #endregion
 
@@ -529,7 +520,7 @@ sealed class MultiplayerDialog(PlayerInterface player)
     bool TakeName(out string name)
     {
         name = Text(NameBox).Trim();
-        if (name.Length == 0) name = DefaultName();
+        if (name.Length == 0) name = MultiplayerSettings.DefaultPlayerName;
         if (!HubProtocol.IsPlayerId(name))
         {
             SetStatus(Loc.Tr("The name has 1 to 64 characters and no control characters."), true);

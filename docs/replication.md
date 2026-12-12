@@ -531,7 +531,8 @@ needs a command, H host only, Q request/response. After the retype every use bel
 
 `--connect <host:port>` without `--bots` starts the game as a player of a server (`--server --listen <port>`): the install, mods, terrain and level
 data load as for any game, but there is no `World`: no systems, population, saves or title screen. The seat is `--player-id <id>` (default
-`player-<user name>`; the same id takes the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
+the Multiplayer window's name, `MultiplayerSettings.PlayerId`, else `player-<user name>`; every join, an invite's included, plays as it; the same id takes
+the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
 
 - **`ReplicaConnection`**: client over `ReplicaLink` (UDP or TCP, `--transport`, "UDP transport") (the hub's protocol; receive thread `Meitou.Replica`, keep-alive every 5 s). It applies frames
   with `ReplicaAssembler` and publishes the newest pair `ReplicaFrame` (previous, current, epoch, arrival time, smoothed interval) whole; the process

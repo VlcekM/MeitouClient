@@ -43,7 +43,7 @@ sealed class AgentServers(GameHost host)
             return;
         }
 
-        string name = args is [_, "--name", var given] ? given : "player-" + Environment.UserName;
+        string name = args is [_, "--name", var given] ? given : host.Player.MultiplayerDialog.PlayerId;
         if (args.Count is not (1 or 3) || !JoinInput.TryParse(args[0], out var request))
         {
             con.Error("usage: join [<address> [--name <player id>] | --cancel]");

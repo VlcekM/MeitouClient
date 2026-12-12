@@ -79,7 +79,7 @@ static class ReplicaStart
         if (!TryAddress(game, out var address)) return Failed(AddressProblem, 2);
 
         bool steam = SteamTransports.Wanted(game);
-        string playerId = game.PlayerId ?? DefaultPlayerId();
+        string playerId = game.PlayerId ?? Multiplayer.MultiplayerSettings.DefaultPlayerName;
         var mods = ModParityLocal.Of(install, db);
         var (connection, problem) = steam
             ? ConnectSteam(game, playerId, records, hostToken)
@@ -208,15 +208,6 @@ static class ReplicaStart
         game.BootsToTitle = world.Screenshot is null;
         game.Connect = null;
         return null;
-    }
-
-    /// <summary>
-    /// The player id when none is given: the user's name.
-    /// </summary>
-    static string DefaultPlayerId()
-    {
-        string id = "player-" + Environment.UserName;
-        return HubProtocol.IsPlayerId(id) ? id : "player";
     }
 
     /// <summary>
