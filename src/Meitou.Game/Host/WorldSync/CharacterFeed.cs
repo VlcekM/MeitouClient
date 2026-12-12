@@ -194,6 +194,18 @@ sealed class CharacterFeed(GameHost host)
     internal HiddenHatLooks HatLooks => field ??= new(host);
 
     /// <summary>
+    /// Whether the character editor's scene draws <paramref name="id"/> while <paramref name="shown"/> is shown: the shown character, and in the
+    /// Meitou editor's bar the others it seats; no other character is drawn while the editor is open. <paramref name="inBar"/>: its place in the
+    /// bar (<see cref="EditorBarScene.EditorBarPlace"/>), null without the bar. The one test of who the editor's scene holds (the draw list and the
+    /// new game's loading cover); never list the editor's characters for it.
+    /// </summary>
+    internal bool EditorDraws(CharacterId id, CharacterId shown, out (Vector3 Position, float Yaw, string? Clip)? inBar)
+    {
+        inBar = host.CharacterEditor.Bar.EditorBarPlace(id, shown);
+        return id == shown || inBar is not null;
+    }
+
+    /// <summary>
     /// The looks of the CHARACTER records whose portraits code mods show.
     /// </summary>
     RecordPortraitLooks RecordLooks => field ??= new(host);
@@ -408,8 +420,8 @@ sealed class CharacterFeed(GameHost host)
         HatLooks.Begin();
         foreach (var c in current.Characters)
         {
-            var inBar = editing is { } shown ? host.CharacterEditor.Bar.EditorBarPlace(c.Id, shown) : null;
-            if (c.Appearance is null || editing is { } edited && c.Id != edited && inBar is null) continue;
+            (Vector3 Position, float Yaw, string? Clip)? inBar = null;
+            if (c.Appearance is null || editing is { } edited && !EditorDraws(c.Id, edited, out inBar)) continue;
             // The snapshot's place: a tick's motion is well inside InReach's margin.
             if (reachOf is not null && !reachOf.InReach(c.Position, eye, c.DrawDistanceScale) && !PortraitWanted(c.Id)
                     && c.Id != host.Sandbox.SandboxHero)

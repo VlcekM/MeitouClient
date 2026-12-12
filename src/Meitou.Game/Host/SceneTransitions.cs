@@ -316,12 +316,14 @@ sealed class SceneTransitions(GameHost host)
             || host.Player.CharacterEditor.EditorOpen && host.CharacterEditor.CreationWarmOwed;
         if (creationEditor && !host.TitleScreen.TitleVisible)
         {
-            // A new game shows the character editor before the world: keep the loading cover up until the edited squad is drawable (only editor
-            // characters are in the draw list while EditorOpen is true, so world NPCs must not block readiness) and, in the Meitou UI, the bar
-            // scene has finished streaming in.
-            bool editorCharactersReady = host.ActiveCharacters is not { } editorChars || !editorChars.ContentPending &&
-                !host.Player.CharacterEditor.EditorCharacters.Any(id =>
-                    host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is { } c && AwaitsLook(c, editorChars));
+            // A new game shows the character editor before the world: keep the loading cover up until the characters the editor's scene draws are
+            // listed and drawable (the shown one, and in the bar the seated others: the rest of the squad and the world's NPCs are not drawn, so
+            // they must not block readiness; the draw list holds the look and place each is drawn with) and, in the Meitou UI, the bar scene has
+            // finished streaming in.
+            bool editorCharactersReady = host.ActiveCharacters is not { } editorChars || !editorChars.ContentPending
+                && host.Player.CharacterEditor.EditorFocus is { } edited && host.Player.CharacterEditor.EditorCharacters.All(id =>
+                    !host.Characters.EditorDraws(id, edited.Character, out _) || editorChars.Lists(host.Characters.DrawKey(id))
+                    || host.Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == id) is not { Appearance: not null });
             if (host.CharacterEditor.PendingCreation is not null || !editorCharactersReady || host.CharacterEditor.Bar.EditorBarPending)
                 return;
             (Warming, SkyArrival, PresentationHour) = (false, null, null);
