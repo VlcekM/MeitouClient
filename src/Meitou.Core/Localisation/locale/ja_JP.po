@@ -7470,6 +7470,12 @@ msgstr "{1} に接続中…"
 msgid "Another join or a load is still running."
 msgstr "別の参加処理または読み込みがまだ実行中です。"
 
+msgid "Connection lost"
+msgstr "接続が切断されました"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "サーバーとの接続が切れました：{1}。再参加しています（{3}回中{2}回目）..."
+
 msgid "Hosted game {1}"
 msgstr "ホストしたゲーム {1}"
 

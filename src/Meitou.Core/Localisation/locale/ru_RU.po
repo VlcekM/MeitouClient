@@ -7476,6 +7476,12 @@ msgstr "Подключение к {1}..."
 msgid "Another join or a load is still running."
 msgstr "Другое подключение или загрузка ещё не завершены."
 
+msgid "Connection lost"
+msgstr "Соединение потеряно"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "Соединение с сервером потеряно: {1}. Повторное подключение, попытка {2} из {3}..."
+
 msgid "Hosted game {1}"
 msgstr "Размещённая игра {1}"
 

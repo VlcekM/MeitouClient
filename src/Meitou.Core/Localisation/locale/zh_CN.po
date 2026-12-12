@@ -8291,6 +8291,12 @@ msgstr "正在连接 {1}……"
 msgid "Another join or a load is still running."
 msgstr "另一个加入或加载仍在进行中。"
 
+msgid "Connection lost"
+msgstr "连接中断"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "与服务器的连接已中断：{1}。正在重新加入，第 {2} 次尝试，共 {3} 次..."
+
 msgid "Hosted game {1}"
 msgstr "主持的游戏 {1}"
 

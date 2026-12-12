@@ -251,7 +251,7 @@ sealed unsafe class SteamNetwork : IDisposable
         Receive();
         string detail = SteamInterface.ReadText(info + 184);
         string cause = state == 4 ? "closed by the peer" : "the connection failed";
-        connection.Close(detail.Length > 0 ? $"{cause}: {detail}" : $"{cause} (code {*(int*)(info + 180)})");
+        connection.Close(detail.Length > 0 ? $"{cause}: {detail}" : $"{cause} (code {*(int*)(info + 180)})", byPeer: state == 4);
     }
 
     #endregion

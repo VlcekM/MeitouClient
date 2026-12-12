@@ -598,11 +598,22 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes. <paramref name="large"/>: a warning drawn bigger
     /// (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
-    internal void MessageBox(string title, string text, Action? ok = null, bool large = false)
+    internal void MessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok")
     {
         Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), ok ?? (() => { }),
-            TitleMenu.UpperTr("Ok")) { OkOnly = true, Large = large };
+            TitleMenu.UpperTr(button)) { OkOnly = true, Large = large };
         FaithfulScreens.Open("message");
+    }
+
+    /// <summary>
+    /// Closes the message box when it is still <paramref name="box"/>: one the game put up and no longer needs (another box stays).
+    /// </summary>
+    internal void CloseMessageBox(Title.FrontendScreens.Confirmation? box)
+    {
+        if (box is null || !ReferenceEquals(Frontend.PendingConfirmation, box)) return;
+
+        Frontend.PendingConfirmation = null;
+        FaithfulScreens.Close("message");
     }
 
     /// <summary>

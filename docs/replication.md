@@ -970,7 +970,9 @@ closes. `ByteBudget` is also the count of `MessageQueue` (the TCP and loopback q
 **Lifecycle.** A request carries the key `Meitou.Replication` (another program is refused) and is refused over `MaxConnections` (256). `UdpConnection.ConnectAsync` tries for `ConnectTimeout` (5 s) and throws
 `TimeoutException` (no answer), `IOException` (refused) or `SocketException` (unknown name); `Transports.IsConnectFailure` names these. The library pings every `PingInterval` (1 s) and drops a peer silent for
 `DisconnectTimeout` (10 s): `CloseReason` "timed out" (the hub's own `IdleTimeout`, 60 s, counts messages, and the replica's keep-alive every 5 s feeds it). `Close(reason)` stops sends, waits up to `CloseGrace` (2 s)
-for what is queued to be acknowledged (a `Reject` reaches its client), then disconnects with the reason (64 characters at most), which the other end's `CloseReason` is. A client's manager runs 0.7 s past
+for what is queued to be acknowledged (a `Reject` reaches its client), then disconnects with the reason (64 characters at most), which the other end's `CloseReason` is. `IConnection.ClosedByPeer` says the other end
+closed on purpose: UDP the library's `RemoteConnectionClose` (a timeout is not), TCP the end of the stream (an error is not), Steam the state "closed by the peer" (4,
+not "problem detected locally", 5). A client's manager runs 0.7 s past
 the end of its link, so a lost disconnect datagram is repeated. MTU: a link starts at 1024 bytes and probes up to 1432 (`MtuDiscovery`). Each manager has the library's receive thread and logic thread
 (`UpdateInterval` 10 ms); events are raised on them, and the handlers only use thread-safe state. A listener is one manager on one port for IPv4 and IPv6. Datagrams not acknowledged within
 `ResendRttMultiplier` (1.0, the library's own 2.1) round trips after 25 ms are sent again.
@@ -1288,8 +1290,9 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   writes a `players` line to the server's log; when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, "<name> left the game.".
   A load re-seats the clients without announcing them again; a connection that replaces another on its seat announces neither.
 - **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
-  server joined from the title, or a game the Multiplayer window started (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to
-  the server ended: <reason>" in a message box; any other run ends with exit code 3.
+  server joined from the title first joins again when the link was lost ("Same process", reconnect); else it, or a game the Multiplayer window started
+  (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to the server ended: <reason>" in a message box; any other run ends with
+  exit code 3.
 
 **Verified** (2026-12-11, `--no-gpu --low-end --texture-quality 4` as systemd user units on a separate data folder holding a copy of the fixture mid-game save, vanilla, over
 loopback; driven through the control channel): Host on the title's Multiplayer window with the save started the server (`hub       listening on udp:27015, host token set`), the
@@ -1318,6 +1321,12 @@ notice.
   (`ServerSessions.AwaitHostedServerAtExit`): a UDP goodbye needs the process alive to be sent. A `--connect` run's Main menu leaves the same way.
 - **Epochs**: every world of every session takes the next number of one process-wide counter (`SessionEpochs`), so the caches keyed on `ClientSession.Epoch` start
   over at each swap.
+- **Reconnect** (a server joined from the title): a link that was lost (`ReplicaConnection.Lost`: neither refused, a kick, a ban, the mods, nor closed by the
+  server, `ClosedByPeer`: its stop, a cull, another connection of the same id taking the seat, so two games of one name never evict each other in turn) is joined
+  again with the same address, name and, for the server this game hosts while it still runs, host token. The world stays shown under a box with the reason, the
+  attempt and Cancel; attempts start 1, 2, 4, 8 and 15 s after the loss or the last failure (five). An attempt that seats enters as a join does, the camera where
+  it looked (its heading, pitch, distance), the seat's selection the server kept; a refusal, the hosted server gone or the fifth failure, Cancel and Main menu leave for
+  the title with the reason (a mod refusal with the mod prompt). The control channel's `join` shows `reconnecting`, `join --cancel` stops it.
 - **Per server**: the F10 admin login's field, status and answer numbers start over with each connection; a join whose title world another world
   replaced while it connected (a new game, a load) is given up; a join that cannot start says why in the window's status line.
 - **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a Steam lobby join or a live
@@ -1339,5 +1348,9 @@ loaded its world. Hosting (same setup, a separate data folder): a new game's lea
 and the server gone; hosting that save again and leaving rewrote it in place; hosting an original Kenshi save wrote a new save and left the Kenshi one unchanged; a
 killed host game left the save written and no server running after about 20 s (the 8 s grace), an Exit after about 4 s. The mod prompt's "Use the
 server's mods and join" with the server stopped meanwhile restarted the game, whose join failed into the title's message box (exit code 0). A server killed as
-the seat arrived: the game entered, then left for the title with the message box; one killed 0.3 s after a join began: the failure in the status line. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart, a loss
-during the seat wait itself.
+the seat arrived: the game entered, then left for the title with the message box; one killed 0.3 s after a join began: the failure in the status line.
+Reconnect (a server on a save, the client joined from the title): the server killed and started again on the same port and save, the client joined again about 23 s
+after the kill on its seat with its selection and the camera where it was, the box closed; a server `quit` ("closed by the peer") and a second process taking the
+same id ("replaced by a new connection") each went to the title without an attempt; `join --cancel` during the waits went to the title and no attempt followed; with
+the server gone for good, the fifth failed attempt went to the title 70 s after the kill. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart, a loss
+during the seat wait itself, the reconnect box's own Cancel button.

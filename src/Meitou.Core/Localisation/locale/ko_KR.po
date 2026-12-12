@@ -7470,6 +7470,12 @@ msgstr "{1}에 연결하는 중..."
 msgid "Another join or a load is still running."
 msgstr "다른 참가 또는 불러오기가 아직 진행 중입니다."
 
+msgid "Connection lost"
+msgstr "연결 끊김"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "서버와의 연결이 끊겼습니다: {1}. 다시 참가하는 중, {3}회 중 {2}번째 시도..."
+
 msgid "Hosted game {1}"
 msgstr "호스트한 게임 {1}"
 

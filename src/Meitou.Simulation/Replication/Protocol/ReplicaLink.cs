@@ -225,6 +225,11 @@ public sealed class ReplicaLink : IDisposable
     public string? CloseReason => _connection.CloseReason;
 
     /// <summary>
+    /// Whether the server closed the link on purpose (<see cref="IConnection.ClosedByPeer"/>).
+    /// </summary>
+    public bool ClosedByPeer => _connection.ClosedByPeer;
+
+    /// <summary>
     /// Message bytes received.
     /// </summary>
     public long BytesReceived => _connection.BytesReceived;

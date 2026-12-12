@@ -119,10 +119,11 @@ static class ReplicaStart
     {
         Console.Error.WriteLine(failure);
         var serverMods = connection.ServerManifest;
+        bool rejected = connection.State == LinkState.Rejected;
         connection.Dispose();
         var refusal = serverMods is null ? null : ModParityRefusal.TryCreate(serverMods, mods, game.Connect!, playerId, install);
         refusal?.Log();
-        return new(null, failure, 3, refusal);
+        return new(null, failure, 3, refusal) { Rejected = rejected };
     }
 
     /// <summary>
@@ -260,4 +261,9 @@ sealed record ReplicaAttempt(ReplicaConnection? Connection, string? Failure, int
     /// What the friends are shown once the game plays on the server (<see cref="ReplicaStart.Share"/>); null for nothing.
     /// </summary>
     public JoinTarget? Join { get; init; }
+
+    /// <summary>
+    /// Whether the server refused this client (a kick, a ban, its mods): joining again is not tried.
+    /// </summary>
+    public bool Rejected { get; init; }
 }

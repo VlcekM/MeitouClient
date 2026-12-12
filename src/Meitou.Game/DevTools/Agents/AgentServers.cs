@@ -29,13 +29,15 @@ sealed class AgentServers(GameHost host)
         if (args.Count == 0)
         {
             string server = host.Replica is { } replica ? replica.Remote + (replica.IsHost ? " as host" : "") : "none";
-            con.Print($"connecting {host.Servers.Connecting}, server {server}, last failure {host.Servers.LastFailure ?? "none"}");
+            con.Print($"connecting {host.Servers.Connecting}, reconnecting {host.Servers.Reconnecting}, server {server}, last failure {host.Servers.LastFailure ?? "none"}");
             return;
         }
 
         if (args is ["--cancel"])
         {
-            host.Servers.Cancel();
+            if (host.Servers.Reconnecting) host.Servers.CancelReconnect();
+            else host.Servers.Cancel();
+
             con.Print("cancelled");
             return;
         }

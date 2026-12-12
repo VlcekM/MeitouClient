@@ -156,6 +156,12 @@ public sealed class ReplicaConnection : IDisposable
     public bool Ended => State is LinkState.Closed or LinkState.Rejected;
 
     /// <summary>
+    /// Whether the link was lost rather than ended by the server: no refusal (a kick, a ban, the mods) and no close the server chose (it stopped, it
+    /// culled this client, another connection took the seat). A game that joined from its title connects again after a loss.
+    /// </summary>
+    public bool Lost => State == LinkState.Closed && !_link.ClosedByPeer;
+
+    /// <summary>
     /// Why the link ended, as the log and the title say it (meaningful once <see cref="Ended"/>).
     /// </summary>
     public string EndReason => State == LinkState.Rejected

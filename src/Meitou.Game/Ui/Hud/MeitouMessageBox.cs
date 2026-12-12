@@ -246,7 +246,7 @@ internal sealed class MeitouMessageBox
     {
         var list = new List<(string, string, bool)>(3)
         {
-            ("ButtonA", confirm.OkOnly ? TitleMenu.UpperTr("OK") : confirm.Yes, true),
+            ("ButtonA", confirm.Yes, true),
         };
         if (confirm.OkOnly) return list;
 

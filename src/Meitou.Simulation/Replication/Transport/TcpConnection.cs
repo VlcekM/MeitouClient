@@ -84,6 +84,11 @@ public sealed class TcpConnection : IConnection
     string? _reason;
 
     /// <summary>
+    /// Whether the other end closed the link on purpose (<see cref="IConnection.ClosedByPeer"/>); written before the reason.
+    /// </summary>
+    bool _closedByPeer;
+
+    /// <summary>
     /// Message bytes written to the socket.
     /// </summary>
     long _bytesSent;
@@ -167,6 +172,9 @@ public sealed class TcpConnection : IConnection
     /// Why the link closed (null while it is open).
     /// </summary>
     public string? CloseReason => Volatile.Read(ref _reason);
+
+    /// <inheritdoc />
+    public bool ClosedByPeer => Volatile.Read(ref _closedByPeer);
 
     /// <summary>
     /// The bytes queued for the socket.
@@ -252,6 +260,8 @@ public sealed class TcpConnection : IConnection
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
+            if (e is EndOfStreamException && IsOpen) Volatile.Write(ref _closedByPeer, true);   // the peer shut its end: a close it chose
+
             Close(Describe(e));
             _stop.Cancel();
         }

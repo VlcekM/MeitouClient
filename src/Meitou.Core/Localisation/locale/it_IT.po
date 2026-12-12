@@ -7473,6 +7473,12 @@ msgstr "Connessione a {1}..."
 msgid "Another join or a load is still running."
 msgstr "Un'altra connessione o un caricamento è ancora in corso."
 
+msgid "Connection lost"
+msgstr "Connessione persa"
+
+msgid "The connection to the server was lost: {1}. Joining it again, attempt {2} of {3}..."
+msgstr "La connessione al server è stata persa: {1}. Nuovo tentativo di accesso, tentativo {2} di {3}..."
+
 msgid "Hosted game {1}"
 msgstr "Partita ospitata {1}"
 
