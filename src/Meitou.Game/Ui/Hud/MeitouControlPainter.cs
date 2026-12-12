@@ -517,7 +517,7 @@ internal sealed class MeitouControlPainter
         {
             string plain = StripTags(c.Caption);
             float editW = layout.Widths.Length > 0 ? layout.Widths[0] : 0f;
-            float editX = AlignLineX(editW, content, align);
+            float editX = UiTextLayout.LineLeft(content, editW, align);
             _editBoxes.Add(new EditBoxRecord(content, editX, startY, px, plain, focused));
             if (focused) DrawEditSelectionAndCaret(canvas.Renderer, c, plain, editX, startY, px, lineH, baseColour);
         }
@@ -528,7 +528,7 @@ internal sealed class MeitouControlPainter
             float y = startY + i * lineH;
             if (y + lineH < content.Y - 2f || y > content.Y + content.Height + 2f) continue;
 
-            float x = AlignLineX(layout.Widths[i], content, align);
+            float x = UiTextLayout.LineLeft(content, layout.Widths[i], align);
             currentColour = DrawColouredLine(canvas.Renderer, layout.Lines[i], x, y, px, currentColour, baseColour.W, shadow, tooltipRemap);
         }
     }
@@ -696,18 +696,6 @@ internal sealed class MeitouControlPainter
         {
             _textCache.Clear();
         }
-    }
-
-    /// <summary>
-    /// Computes the horizontal starting coordinate for one line of width <paramref name="lineWidth"/> according to <paramref name="align"/>.
-    /// </summary>
-    static float AlignLineX(float lineWidth, UiRect content, string align)
-    {
-        if (align.Contains("Right", StringComparison.OrdinalIgnoreCase))
-            return content.X + content.Width - lineWidth;
-        if (align.Contains("HCenter", StringComparison.OrdinalIgnoreCase) || align.Equals("Center", StringComparison.OrdinalIgnoreCase))
-            return content.X + (content.Width - lineWidth) * 0.5f;
-        return content.X;
     }
 
     /// <summary>
