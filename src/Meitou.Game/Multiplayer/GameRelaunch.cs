@@ -81,13 +81,15 @@ static class GameRelaunch
     }
 
     /// <summary>
-    /// Starts the game again at its title with <paramref name="extra"/>, without this run's server or host token (a server's client leaving it);
-    /// false when it could not start.
+    /// Starts the game again at its title with <paramref name="extra"/>, without this run's server or host token (a server's client leaving it) and
+    /// on the player's own mods when this run used a server's (the session's list of a mod switch, docs/replication.md "Mod parity"); false when it
+    /// could not start.
     /// </summary>
     public static bool StartTitle(IEnumerable<string> extra)
     {
         var environment = new Dictionary<string, string?> { [ReturnToTitleVariable] = null, [Host.ServerHubHost.HostTokenVariable] = null };
-        if (Start(extra, environment) is not { } title) return false;
+        var arguments = WithoutSessionMods(KeptArguments()).Concat(extra);
+        if (StartProcess(arguments, environment, releaseLog: true) is not { } title) return false;
 
         title.Dispose();
         return true;
@@ -115,6 +117,20 @@ static class GameRelaunch
             if (DroppedWithValue.Contains(arg)) i++;
             else if (arg == "--new-game" && i + 1 < args.Length && !args[i + 1].StartsWith('-')) i++;
             else if (arg != "--new-game" && !Dropped.Contains(arg) && !Meitou.Join.JoinParser.IsLink(arg)) yield return arg;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="arguments"/> without a <c>--mods-cfg</c> that names the session's list (<see cref="Data.Parity.ModSession.IsSessionList"/>).
+    /// </summary>
+    static IEnumerable<string> WithoutSessionMods(IEnumerable<string> arguments)
+    {
+        var list = arguments.ToList();
+        for (int i = 0; i < list.Count; i++)
+        {
+            bool session = list[i] == "--mods-cfg" && i + 1 < list.Count && Data.Parity.ModSession.IsSessionList(list[i + 1]);
+            if (session) i++;
+            else yield return list[i];
         }
     }
 

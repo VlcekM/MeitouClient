@@ -1145,7 +1145,7 @@ not do. Code: `src/Meitou.Data/Parity` (manifest, builder, diff, plan, verifier,
   arguments, its `--mods-cfg`, `--connect` and `--player-id` replaced (`--mods-cfg <that file> --connect <address> --player-id <id>`), once this run has ended and its window is
   closed: on Linux and macOS `execve` replaces the process with .NET's view of the environment (same process id, so a unit that runs the game stays up; nothing of the old
   memory is kept), on Windows the log is closed, the memory collected and the new process started and waited for. A refusal to a join from the title restarts with
-  `MEITOU_RETURN_TO_TITLE=1` ("Host and join"), so a failed join or lost link goes back to the title; a refused `--connect` run's restart keeps exit code 3. The player's own `data/mods.cfg` is never written. A run already on the session list is not offered the
+  `MEITOU_RETURN_TO_TITLE=1` ("Host and join"), so a failed join or lost link goes back to the title, on the player's own mods; a refused `--connect` run's restart keeps exit code 3. The player's own `data/mods.cfg` is never written. A run already on the session list is not offered the
   switch again (no loop). The restarted game joins when the manifests now match, else shows the prompt again.
 - **Translations**: the prompt's texts are in every built-in catalog (`Loc.Tr`).
 
@@ -1331,8 +1331,9 @@ notice.
   the title with the reason (a mod refusal with the mod prompt). The control channel's `join` shows `reconnecting`, `join --cancel` stops it.
 - **Per server**: the F10 admin login's field, status and answer numbers start over with each connection; a join whose title world another world
   replaced while it connected (a new game, a load) is given up; a join that cannot start says why in the window's status line.
-- **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a mod switch or sync (`Relaunch`), whose
-  restart keeps the session's `--mods-cfg`, also at a title it returns to.
+- **What stays** for the process: the window, the device, the game data, the mods, Steamworks, the log. What still starts the game again: a mod switch or sync (`Relaunch`). A title
+  that restart's failed join or lost link starts (`GameRelaunch.StartTitle`) drops the session's `--mods-cfg` (`ModSession.IsSessionList`) and plays the player's own
+  list; its Main menu, in the same process, keeps the server's mods until the game is started again.
 
 **Verified** (2026-12-12, two `--server --no-gpu --new-game --listen` servers and one client from the title, `--no-gpu --low-end --texture-quality 4`, systemd user units,
 loopback UDP, driven through the control channel's `join` and `leave`): the window's Join seated the client in about 2 s; ten rounds of server A, title, server B, title

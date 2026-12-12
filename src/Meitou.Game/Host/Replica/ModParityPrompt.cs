@@ -55,8 +55,7 @@ static class ModParityPrompt
     /// <summary>
     /// Whether this run already uses the session's list (so switching to it again changes nothing).
     /// </summary>
-    static bool OnSessionList() =>
-        ModList.ModsCfgOverride is { } file && Path.GetFullPath(file) == Path.GetFullPath(ModSession.ModsCfgPath);
+    static bool OnSessionList() => ModList.ModsCfgOverride is { } file && ModSession.IsSessionList(file);
 
     /// <summary>
     /// The prompt: with a button when doing the plan makes the mods equal, else only the list of what differs.

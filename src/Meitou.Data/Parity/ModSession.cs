@@ -19,6 +19,11 @@ public static class ModSession
     public static string ModsCfgPath => DataFolder.Folder(Folder, "mods.cfg");
 
     /// <summary>
+    /// Whether <paramref name="modsCfg"/> is the session's list (<see cref="ModsCfgPath"/>), not the player's own.
+    /// </summary>
+    public static bool IsSessionList(string modsCfg) => Path.GetFullPath(modsCfg) == Path.GetFullPath(ModsCfgPath);
+
+    /// <summary>
     /// Writes the session's list for <paramref name="server"/>'s mods (the core files are the game's own and are not listed) and returns its path.
     /// </summary>
     public static string WriteModsCfg(ModParityManifest server) => WriteModsCfg(ModsCfgPath, server);
