@@ -86,10 +86,7 @@ sealed class NewGameLaunch(GameHost host)
         if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
 
         host.Saves.SnapshotPlayerTowns();
-        host.Saves.LoadedSave = null;
-        host.Saves.PreparedBase = null;
-        host.Saves.SaveInUse = null;
-        host.Saves.WorldEpoch++;
+        host.Saves.StartedNew();
         host.Transitions.SettleNewWorld();
     }
 
@@ -177,10 +174,7 @@ sealed class NewGameLaunch(GameHost host)
                 if (host.Nav is not null) host.Population!.ZoneGate = zone => host.Nav.Walkability.World.Contains(zone);
 
                 host.Saves.SnapshotPlayerTowns();
-                host.Saves.LoadedSave = null;
-                host.Saves.PreparedBase = null;
-                host.Saves.SaveInUse = null;
-                host.Saves.WorldEpoch++;
+                host.Saves.StartedNew();
                 host.Session.Clock.SetTime(Simulation.Session.GameClock.DefaultStartDay, Simulation.Session.GameClock.DefaultStartHour);
 
                 var lead = host.LocalSession.World.Characters.Previous[spawned!.Leader.Slot].Position;

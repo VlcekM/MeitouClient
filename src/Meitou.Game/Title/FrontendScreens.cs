@@ -603,7 +603,9 @@ sealed class FrontendScreens(PlayerInterface player)
                 break;
             // In play the Esc menu's Exit offers the main menu as well (engine choice: the original asks only "Are you sure you want to exit?").
             case "ExitGameButton":
-                player.Confirm("EXIT", player.Viewer.Exists
+                player.Confirm("EXIT", player.HostsServer
+                        ? "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+                        : player.Viewer.Exists
                         ? "Return to the main menu or quit the game? Unsaved progress will be lost."
                         : "Return to the main menu or quit the game?",
                     () => player.RaiseScreenAction(new("menu", "MainMenuButton", "main-menu")), "MAIN MENU",

@@ -7470,6 +7470,18 @@ msgstr "{1}에 연결하는 중..."
 msgid "Another join or a load is still running."
 msgstr "다른 참가 또는 불러오기가 아직 진행 중입니다."
 
+msgid "Hosted game {1}"
+msgstr "호스트한 게임 {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "서버가 게임을 저장한 뒤 종료되며, 다른 플레이어들의 연결이 끊깁니다."
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "정말 종료하시겠습니까? 서버가 게임을 저장한 뒤 종료되며, 다른 플레이어들의 연결이 끊깁니다."
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "메인 메뉴로 돌아가거나 게임을 종료하시겠습니까? 서버가 게임을 저장한 뒤 종료되며, 다른 플레이어들의 연결이 끊깁니다."
+
 msgid "The connection to the server ended: {1}"
 msgstr "서버와의 연결이 끊어졌습니다: {1}"
 

@@ -1271,8 +1271,11 @@ of 720; `--net-delay 0 / 100 / 100`, `--net-jitter 0 / 40 / 80`): before 542 / 5
   teleported and the other client's walked; the other client's console `give` failed with the reason, the admin's arrived. Single player (paused): a switch toggled on, off and on, Money
   and the console's heal, give, guard and maxstats worked as before. `AdminLoginTests` (a wrong password, none set, the lockout reaching a new connection, the address) and `SeatStateTests` (the gate refuses a seat's
   debug command unless admin; money and stats land on the seat's faction).
-- **`--stop-with-host`** (`HostWatchdog`, needs `--listen` and a token): the server ends when the host's connection has been gone 8 seconds, or when no host came within 3 minutes
-  of listening.
+- **`--stop-with-host`** (`HostWatchdog`, needs `--listen` and a token): the server ends at once when the host's connection said `Bye` (`HubHost.Left`, an orderly leave:
+  Main menu, Exit), when it has been gone 8 seconds (a lost link, a killed game), or when no host came within 3 minutes of listening. First it saves its game
+  (`HostedServerStop`) to the hosted save: the save it was last loaded from when that lies in Meitou's save folder (`GameSaves.LoadedFolder`, `SaveCatalog.IsUnder`), else
+  (a new game, an original Kenshi save, which is never written) a new save there, "Hosted game <date time>"; it stops when the write ended, after 60 s without it, and at
+  once when there is nothing to save. The Exit and Main menu confirmations of a hosting game say so (`PlayerInterface.HostsServer`).
 - **Host menu** (`HostMenuWindow`; the game menu's **Host menu**, shown to the host only; the Meitou UI draws it as `MeitouHostMenuWindow`): the players (seat, name, faction, ping, `away` for a seat with no connection), Kick,
   the mode, the server's saves with Save (a name or the quicksave) and Load. Each button is a `HostRequest` (`Save`, `Load`, `SetMode`, `Kick` and a text) answered by a
   `HostResult` (`Ok`, `NotHost`, `BadText`, `NoSuchSave`, `Busy`, `NoSuchPlayer`); the lists are `Query` kinds `HostPlayers` and `HostSaves`, answered to the host only. A save
@@ -1310,8 +1313,8 @@ notice.
   interface (`PlayerInterface.UseSession`), the control tick's handlers (`ClientSession.HandTo`) and the camera's settings follow; the population, squad and save in use
   are dropped; the camera goes to the seat's leader with the old heading, pitch and distance. From the Meitou title the sky flight climbs at once, as a new game's.
 - **Leaving** (the Main menu, a lost link): the main menu's title load (`LoadTitleWorld`) with a new `WorldSession` of freshly built systems in place of the replica's,
-  whose disposal closes the connection. Leaving a server this game hosts keeps the loading screen up until that server has stopped (its `--stop-with-host` watch, 8 s),
-  ending it after 15 s, so its port is free on the title. A `--connect` run's Main menu leaves the same way.
+  whose disposal closes the connection. Leaving a server this game hosts keeps the loading screen up until that server has saved and stopped (`--stop-with-host`),
+  ending it after 75 s, so its port is free on the title. A `--connect` run's Main menu leaves the same way.
 - **Epochs**: every world of every session takes the next number of one process-wide counter (`SessionEpochs`), so the caches keyed on `ClientSession.Epoch` start
   over at each swap.
 - **Per server**: the F10 admin login's field, status and answer numbers start over with each connection; a join whose title world another world
@@ -1331,4 +1334,6 @@ started ended it. `--connect` runs still exit with 2 for a bad address and 3 for
 drew the server's world with the HUD and the title after leaving. Windows (2026-12-12, the same setup as hidden processes): twenty rounds kept one process, 54-57
 threads and 541-738 handles, the live managed heap after a full collection 1086 MB at round 10 and 878 MB at round 20, private memory 1932 and 1931 MB; a wrong admin
 password on A, then on B, each showed "Wrong password." on a fresh status line; a join pending to an address that never answers was given up when the title's New game
-loaded its world. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart.
+loaded its world. Hosting (same setup, a separate data folder): a new game's leave reached the title in about 2 s with the server's save "Hosted game <time>" written
+and the server gone; hosting that save again and leaving rewrote it in place; hosting an original Kenshi save wrote a new save and left the Kenshi one unchanged; a
+killed host game and an Exit each left the save written and no server running. Not tried: a windowed client, macOS (the Metal build compiles), Steam joins and Rich Presence, the Linux `execve` restart.

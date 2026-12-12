@@ -104,6 +104,11 @@ public sealed class ReplicationHub : IDisposable
     public bool HostConnected => _clients.Any(c => c.IsHost && c.Connection.IsOpen);
 
     /// <summary>
+    /// Whether the host left in order (its connection said <see cref="ClientMessage.Bye"/>) and has not come back: no reconnect is coming.
+    /// </summary>
+    public bool HostLeft => _host.Left && !HostConnected;
+
+    /// <summary>
     /// What a loose sound file of a mod is called on the wire (set before the first frame; null: such sounds are not sent).
     /// </summary>
     public IModSoundAssets? SoundAssets { get; set; }

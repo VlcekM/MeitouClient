@@ -611,6 +611,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool TitleOpen => FaithfulScreens.IsOpen("title");
 
     /// <summary>
+    /// Whether leaving the game in play ends a server this game started for its host, its game saved first (the Exit and Main menu confirmations).
+    /// </summary>
+    internal bool HostsServer => MultiplayerDialog.Joins?.HostsServer == true;
+
+    /// <summary>
     /// A confirmation box: <paramref name="action"/> on <paramref name="yes"/>, an optional middle button, and <paramref name="cancel"/>.
     /// </summary>
     internal void Confirm(string title, string text, Action action, string yes = "YES",

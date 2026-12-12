@@ -121,7 +121,7 @@ sealed class ServerHubHost : IDisposable
     public void Frame(World world, double tickMs)
     {
         _hub.Frame(world);
-        _watchdog?.Observe(_hub.HostConnected);
+        _watchdog?.Observe(_hub.HostConnected, _hub.HostLeft);
         if (Stopwatch.GetElapsedTime(_loggedAt) < LogEvery) return;
 
         _loggedAt = Stopwatch.GetTimestamp();

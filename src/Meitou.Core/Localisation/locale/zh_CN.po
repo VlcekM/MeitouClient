@@ -8291,6 +8291,18 @@ msgstr "正在连接 {1}……"
 msgid "Another join or a load is still running."
 msgstr "另一个加入或加载仍在进行中。"
 
+msgid "Hosted game {1}"
+msgstr "主持的游戏 {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "确定要退出吗？服务器会保存游戏并停止，其他玩家将断开连接。"
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "返回主菜单还是退出游戏？服务器会保存游戏并停止，其他玩家将断开连接。"
+
 msgid "The connection to the server ended: {1}"
 msgstr "与服务器的连接已结束：{1}"
 

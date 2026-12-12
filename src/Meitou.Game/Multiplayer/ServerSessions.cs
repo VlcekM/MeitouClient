@@ -241,10 +241,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     {
         host.Population = null;
         host.PlayerSquad = null;
-        host.Saves.LoadedSave = null;
-        host.Saves.PreparedBase = null;
-        host.Saves.SaveInUse = null;
-        host.Saves.WorldEpoch++;
+        host.Saves.StartedNew();
     }
 
     /// <summary>
@@ -325,14 +322,18 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     #region Hosted server
 
     /// <summary>
-    /// How long a hosted server has to stop by itself once the host's connection closed (its <c>--stop-with-host</c> watch waits 8 s).
+    /// How long a hosted server has to stop by itself once the host's connection closed: it stops at once on the host's goodbye (8 s after a lost
+    /// link), saving its game first (<see cref="Multiplayer.HostedServerStop.SaveLimit"/>).
     /// </summary>
-    static readonly TimeSpan HostedServerStop = TimeSpan.FromSeconds(15);
+    static readonly TimeSpan HostedServerWait = Multiplayer.HostedServerStop.SaveLimit + TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// The server this game started and plays on as its host; null when none.
     /// </summary>
     Process? _hostedServer;
+
+    /// <inheritdoc/>
+    public bool HostsServer => _hostedServer is not null;
 
     /// <inheritdoc/>
     public bool StartHosted(JoinRequest request, string playerId, Process server, string hostToken)
@@ -345,8 +346,8 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     }
 
     /// <summary>
-    /// After leaving a server this game hosts, under the loading screen: waits for the server to stop (the host's connection is closed), ending it
-    /// after <see cref="HostedServerStop"/>; null when the game hosts none.
+    /// After leaving a server this game hosts, under the loading screen: waits for the server to save its game and stop (the host's connection said
+    /// goodbye), ending it after <see cref="HostedServerWait"/>; null when the game hosts none.
     /// </summary>
     Task? AwaitHostedServer()
     {
@@ -355,7 +356,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         _hostedServer = null;
         return Task.Run(() =>
         {
-            if (!server.WaitForExit(HostedServerStop)) HostLauncher.Kill(server);
+            if (!server.WaitForExit(HostedServerWait)) HostLauncher.Kill(server);
             Console.WriteLine("multiplayer  the hosted server stopped");
             server.Dispose();
         });

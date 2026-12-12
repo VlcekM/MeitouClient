@@ -7470,6 +7470,18 @@ msgstr "{1} に接続中…"
 msgid "Another join or a load is still running."
 msgstr "別の参加処理または読み込みがまだ実行中です。"
 
+msgid "Hosted game {1}"
+msgstr "ホストしたゲーム {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "サーバーはゲームを保存して停止し、他のプレイヤーは切断されます。"
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "本当に終了しますか？サーバーはゲームを保存して停止し、他のプレイヤーは切断されます。"
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "メインメニューに戻るか、ゲームを終了しますか？サーバーはゲームを保存して停止し、他のプレイヤーは切断されます。"
+
 msgid "The connection to the server ended: {1}"
 msgstr "サーバーとの接続が終了しました: {1}"
 

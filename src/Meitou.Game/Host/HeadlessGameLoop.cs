@@ -69,6 +69,11 @@ sealed class HeadlessGameLoop(GameHost host)
     ServerHubHost? _hub;
 
     /// <summary>
+    /// The end of a server whose host has gone (<c>--stop-with-host</c>): its game saved, then the run ends; null until then.
+    /// </summary>
+    Multiplayer.HostedServerStop? _hostedStop;
+
+    /// <summary>
     /// The server's clock as its players ask for it (null without a hub).
     /// </summary>
     ServerClockPolicy? _clockPolicy;
@@ -263,11 +268,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 
         if (!host.Transitions.Covered && host.LocalWorld is { } hubWorld) _hub?.Frame(hubWorld, host.Session.TickMs);
-        if (_hub?.StopRequested == true && !_quit)
-        {
-            Console.WriteLine("hub       the host has gone: the server stops (--stop-with-host)");
-            _quit = true;
-        }
+        if (_hub?.StopRequested == true && !_quit) _quit = (_hostedStop ??= new Multiplayer.HostedServerStop(host)).Step();   // saved first
 
         host.Duel.DuelHoldClock();
         double ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

@@ -7476,6 +7476,18 @@ msgstr "Подключение к {1}..."
 msgid "Another join or a load is still running."
 msgstr "Другое подключение или загрузка ещё не завершены."
 
+msgid "Hosted game {1}"
+msgstr "Размещённая игра {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "Вы уверены, что хотите выйти? Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "Вернуться в главное меню или выйти из игры? Сервер сохранит игру и остановится, а остальные игроки будут отключены."
+
 msgid "The connection to the server ended: {1}"
 msgstr "Соединение с сервером прервано: {1}"
 

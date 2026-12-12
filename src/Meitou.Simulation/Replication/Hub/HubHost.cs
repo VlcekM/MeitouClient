@@ -31,15 +31,28 @@ sealed class HubHost(HubSettings settings, HubReplies replies)
     public IHubHostActions? Actions { get; set; }
 
     /// <summary>
+    /// Whether the host's connection last ended with its <see cref="ClientMessage.Bye"/>, until a host proves the token again.
+    /// </summary>
+    public bool Left { get; private set; }
+
+    /// <summary>
     /// The host proof: the connection is the host's when the token equals the server's. A server without a token (none or empty) has no host.
     /// </summary>
     public void Authenticate(HubClient client, string? token)
     {
         bool granted = settings.HostToken is { Length: > 0 } expected && token is { Length: > 0 } && Same(expected, token);
         client.IsHost = granted;
-        if (granted) client.IsAdmin = true;   // the host owns the server: its connection may cheat as an admin's
+        if (granted) (client.IsAdmin, Left) = (true, false);   // the host owns the server: its connection may cheat as an admin's
 
         replies.HostGrant(client, granted);
+    }
+
+    /// <summary>
+    /// <paramref name="client"/> said <see cref="ClientMessage.Bye"/>: when it is the host's, the host left in order (<see cref="Left"/>).
+    /// </summary>
+    public void SaidBye(HubClient client)
+    {
+        if (client.IsHost) Left = true;
     }
 
     /// <summary>

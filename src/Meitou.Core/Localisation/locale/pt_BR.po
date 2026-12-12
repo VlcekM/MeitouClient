@@ -7897,6 +7897,18 @@ msgstr "Conectando a {1}..."
 msgid "Another join or a load is still running."
 msgstr "Outra entrada ou um carregamento ainda está em andamento."
 
+msgid "Hosted game {1}"
+msgstr "Jogo hospedado {1}"
+
+msgid "The server saves the game and stops, and the other players are disconnected."
+msgstr "O servidor salva o jogo e é encerrado, e os outros jogadores são desconectados."
+
+msgid "Are you sure you want to exit? The server saves the game and stops, and the other players are disconnected."
+msgstr "Tem certeza de que deseja sair? O servidor salva o jogo e é encerrado, e os outros jogadores são desconectados."
+
+msgid "Return to the main menu or quit the game? The server saves the game and stops, and the other players are disconnected."
+msgstr "Voltar ao menu principal ou sair do jogo? O servidor salva o jogo e é encerrado, e os outros jogadores são desconectados."
+
 msgid "The connection to the server ended: {1}"
 msgstr "A conexão com o servidor terminou: {1}"
 
