@@ -30,6 +30,11 @@ public sealed class LevelEdits
     /// </summary>
     readonly Dictionary<string, BuildingPlacement> _cleared = new(StringComparer.Ordinal);
     /// <summary>
+    /// The level-data buildings the editor moved within their zone, by placement key: where the level data had it before the first move, and where
+    /// it stands now (same instance id and state).
+    /// </summary>
+    readonly Dictionary<string, (BuildingPlacement Before, BuildingPlacement Now)> _moved = new(StringComparer.Ordinal);
+    /// <summary>
     /// Per zone, the number the next placed building's instance id takes (above the zone's highest <c>nextId</c>).
     /// </summary>
     readonly Dictionary<ZoneCoordinate, int> _nextId = [];
@@ -43,13 +48,29 @@ public sealed class LevelEdits
     /// </summary>
     public IReadOnlyCollection<BuildingPlacement> Cleared => _cleared.Values;
     /// <summary>
+    /// The level-data buildings the editor moved, where they stand now.
+    /// </summary>
+    public IEnumerable<BuildingPlacement> Moved => _moved.Values.Select(m => m.Now);
+    /// <summary>
+    /// The level-data buildings the editor moved: where each stood before its first move, and where it stands now.
+    /// </summary>
+    public IReadOnlyCollection<(BuildingPlacement Before, BuildingPlacement Now)> MovedEntries => _moved.Values;
+    /// <summary>
     /// Whether the level-data building with this key was cleared.
     /// </summary>
     public bool IsCleared(string key) => _cleared.ContainsKey(key);
     /// <summary>
-    /// Whether nothing was placed or cleared.
+    /// Whether the building of this key was placed in this session.
     /// </summary>
-    public bool IsEmpty => _added.Count == 0 && _cleared.Count == 0;
+    public bool IsAdded(string key) => _added.ContainsKey(key);
+    /// <summary>
+    /// Whether the level-data building of this key was moved in this session.
+    /// </summary>
+    public bool IsMoved(string key) => _moved.ContainsKey(key);
+    /// <summary>
+    /// Whether nothing was placed, cleared or moved.
+    /// </summary>
+    public bool IsEmpty => _added.Count == 0 && _cleared.Count == 0 && _moved.Count == 0;
 
     /// <summary>
     /// A new building at <paramref name="position"/> (absolute height): its instance id is <c>&lt;n&gt;-zone&lt;x&gt;.&lt;z&gt;-INGAME</c>, n
@@ -85,12 +106,34 @@ public sealed class LevelEdits
     }
 
     /// <summary>
+    /// Moves a building within its zone to <paramref name="now"/>: one placed here takes the new transform, a level-data one is noted with where it
+    /// stood before its first move (<paramref name="before"/>).
+    /// </summary>
+    public void Move(BuildingPlacement before, BuildingPlacement now)
+    {
+        if (_added.ContainsKey(now.Key))
+        {
+            _added[now.Key] = now;
+            return;
+        }
+
+        _moved[now.Key] = (_moved.TryGetValue(now.Key, out var earlier) ? earlier.Before : before, now);
+    }
+
+    /// <summary>
+    /// Forgets the move of a level-data building (REVERT, or a cross-zone move that clears it): where the level data had it before, null when it
+    /// was not moved.
+    /// </summary>
+    public BuildingPlacement? Unmove(string key) => _moved.Remove(key, out var moved) ? moved.Before : null;
+
+    /// <summary>
     /// Drops every edit (a new world or level data).
     /// </summary>
     public void Forget()
     {
         _added.Clear();
         _cleared.Clear();
+        _moved.Clear();
         _nextId.Clear();
     }
 
@@ -110,6 +153,12 @@ public sealed class LevelEdits
     /// The zone file that puts a level building cleared earlier back (its state record was never taken out of the zone).
     /// </summary>
     public static FcsFile RestoredFile(BuildingPlacement placement) => EditFile(placement, "", cleared: false, withState: false);
+
+    /// <summary>
+    /// The zone file that stands a level building at another transform in its zone: its building-list entry again (same id, target and state) at
+    /// the new position and rotation; its state record stays the level data's.
+    /// </summary>
+    public static FcsFile MovedFile(BuildingPlacement placement) => EditFile(placement, "", cleared: false, withState: false);
 
     /// <summary>
     /// A zone file with the building list entry of <paramref name="p"/>: no target when <paramref name="cleared"/>, else its building with its state
@@ -174,7 +223,7 @@ public sealed class LevelEdits
     /// The zones with an edit, by row, then column.
     /// </summary>
     List<ZoneCoordinate> EditedZones() =>
-        [.. _added.Values.Concat(_cleared.Values).Select(p => p.Zone).Distinct().OrderBy(z => z.Y).ThenBy(z => z.X)];
+        [.. _added.Values.Concat(_cleared.Values).Concat(Moved).Select(p => p.Zone).Distinct().OrderBy(z => z.Y).ThenBy(z => z.X)];
 
     /// <summary>
     /// A zone's file: <paramref name="data"/> with the zone's cleared entries and placed buildings (with their states) put in, the building list
@@ -192,6 +241,12 @@ public sealed class LevelEdits
         {
             Put(list, new FcsInstance { Id = p.InstanceId, Target = "", Position = p.Position, Rotation = p.Rotation });
             if (p.StateId is { } state) data.Records.RemoveAll(r => r.StringId == state);
+        }
+        foreach (var p in Moved.Where(p => p.Zone == zone))
+        {
+            var moved = new FcsInstance { Id = p.InstanceId, Target = p.BuildingId, Position = p.Position, Rotation = p.Rotation };
+            if (p.StateId is { } state) moved.States.Add(state);
+            Put(list, moved);
         }
         foreach (var p in _added.Values.Where(p => p.Zone == zone))
         {
@@ -227,13 +282,25 @@ public sealed class LevelEdits
     }
 
     /// <summary>
-    /// Reads a zone file made by <see cref="Snapshot"/>: the buildings it places (with the height from their state) and the keys of the level
-    /// buildings it clears. A file that does not read gives nothing.
+    /// The buildings a zone file made by <see cref="Snapshot"/> places and the keys of those it clears (<see cref="ReadEdits"/> without the moves).
     /// </summary>
     public static (List<BuildingPlacement> Placed, List<string> ClearedKeys) ReadSnapshot(ZoneCoordinate zone, byte[] bytes)
     {
+        var (placed, clearedKeys, _) = ReadEdits(zone, bytes);
+        return (placed, clearedKeys);
+    }
+
+    /// <summary>
+    /// Reads a zone file made by <see cref="Snapshot"/>: the buildings it places (with the height from their state), the keys of the level
+    /// buildings it clears and the level buildings it moves (an entry whose state the file does not hold: the level data keeps it). A file that does
+    /// not read gives nothing.
+    /// </summary>
+    public static (List<BuildingPlacement> Placed, List<string> ClearedKeys, List<BuildingPlacement> Moved) ReadEdits(ZoneCoordinate zone,
+        byte[] bytes)
+    {
         var placed = new List<BuildingPlacement>();
         var clearedKeys = new List<string>();
+        var moved = new List<BuildingPlacement>();
         FcsFile data;
         try
         {
@@ -241,7 +308,7 @@ public sealed class LevelEdits
         }
         catch (Exception e) when (e is FcsFormatException or EndOfStreamException or InvalidDataException)
         {
-            return (placed, clearedKeys);
+            return (placed, clearedKeys, moved);
         }
         var states = data.Records.ToDictionary(r => r.StringId, StringComparer.Ordinal);
         foreach (var list in data.Records.Where(r => r.StringId == WorldLevelData.BuildingListId))
@@ -253,6 +320,12 @@ public sealed class LevelEdits
                     continue;
                 }
                 string? stateId = i.States.FirstOrDefault();
+                if (stateId is null || !states.ContainsKey(stateId))
+                {
+                    moved.Add(new BuildingPlacement(zone, i.Id, i.Target, i.Position, i.Rotation, stateId, null));
+                    continue;
+                }
+
                 float? worldY = stateId is not null && states.TryGetValue(stateId, out var state)
                     && state.Floats.TryGetValue("world Y pos", out float y) ? y : null;
                 string? interior = stateId is not null && states.TryGetValue(stateId, out var layoutState)
@@ -265,7 +338,7 @@ public sealed class LevelEdits
                     ExteriorLayout = exterior,
                 });
             }
-        return (placed, clearedKeys);
+        return (placed, clearedKeys, moved);
     }
 
     /// <summary>

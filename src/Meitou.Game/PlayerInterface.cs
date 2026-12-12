@@ -709,6 +709,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             o.Line(from.X, Mouse.Y, from.X, from.Y, 1, edge);
         }
 
+        if (LevelEditorPanel.LevelEditor) LevelEditorPanel.Transform.Draw(o, Mouse);
         DrawGameUi(o, width, height, pass);
         o.Flush(width, height, null, pass);
     }
@@ -1299,6 +1300,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             GroundItemPicks.LabelPress = label;
             return true;
         }
+        if (LevelEditorPanel.LevelEditor && LevelEditorPanel.Transform.Press(p)) return true;
         if (Build.BuildClick()) return true;
         _dragFrom = p;
         Dragging = false;
@@ -1563,6 +1565,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     {
         Mouse = p;
         if (NativeMeitouHud) HudComposer!.MouseMove(p);
+        if (LevelEditorPanel.Transform.Drag(p)) return;
         Production.QueuePointerMove(p);
         if (CharacterEditor.EditorPointerMove(p)) return;
         if (ScrollBars.ScrollThumbMove(p)) return;
@@ -1595,6 +1598,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
             if (GroundItemPicks.LabelAt(p) == labelled) GroundItemPicks.LabelPickUp(labelled);
             return;
         }
+        if (button == MouseButton.Left && LevelEditorPanel.Transform.Release()) return;
         if (button == MouseButton.Left && Build.BuildRelease()) return;
         if (button == MouseButton.Left)
         {

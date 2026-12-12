@@ -33,6 +33,15 @@ sealed class LevelEditorHost(GameHost host)
     /// The level data's buildings by key (for the level data and revision they were read from), to find one to clear.
     /// </summary>
     (WorldLevelData Levels, int Revision, Dictionary<string, BuildingPlacement> ByKey)? _levelPlacements;
+    /// <summary>
+    /// The level editor's moves (made on first use: they work on this host's edits).
+    /// </summary>
+    LevelEditorMoves? _moves;
+
+    /// <summary>
+    /// The level editor's moves of buildings (the Transform window's).
+    /// </summary>
+    internal LevelEditorMoves Moves => _moves ??= new(host, this);
 
     /// <summary>
     /// Opens the level editor's top bar from the F10 menu's Tools, closing the menu.
@@ -65,6 +74,10 @@ sealed class LevelEditorHost(GameHost host)
         ClearPlayerBuilding = LevelClearPlayerBuilding,
         IsCleared = key => _levelEditsWorld == host.Session.Epoch && LevelEdits.IsCleared(key),
         Save = LevelSave,
+        Inspect = Moves.Inspect,
+        Move = Moves.Move,
+        Revert = Moves.Revert,
+        Ground = (x, z) => host.ActiveGround(x, z),
     };
 
     /// <summary>
@@ -96,6 +109,7 @@ sealed class LevelEditorHost(GameHost host)
                 host.ActiveLamps?.RemoveRuntime(cleared.InstanceId);   // the world's own lamps of it shine again
                 TownPlaced(townBuilder, cleared);
             }
+            Moves.Forget(objects, townBuilder);
         }
         foreach (var cleared in LevelEdits.Cleared) host.ObjectSpace?.SetCleared(cleared, false);
         LevelEdits.Forget();
@@ -104,7 +118,7 @@ sealed class LevelEditorHost(GameHost host)
     /// <summary>
     /// The builder of town buildings from placements (the boot pass's own), null without the population or the database.
     /// </summary>
-    TownBuildingBuilder? MakeTownBuilder(WorldObjects objects) =>
+    internal TownBuildingBuilder? MakeTownBuilder(WorldObjects objects) =>
         host.PopData is null || host.Scene.Database is not { } database ? null
             : new TownBuildingBuilder(database, objects.Levels, objects.Layouts, (x, z) => host.ActiveGround((float)x, (float)z));
 
@@ -119,10 +133,10 @@ sealed class LevelEditorHost(GameHost host)
         if (host.Scene.Objects is not { } objects || files.Count == 0) return;
         LevelEditsFollowWorld();
         var townBuilder = MakeTownBuilder(objects);
-        int placed = 0, cleared = 0;
+        int placed = 0, cleared = 0, moved = 0;
         foreach (var (zone, bytes) in files)
         {
-            var (adds, clearKeys) = LevelEdits.ReadSnapshot(zone, bytes);
+            var (adds, clearKeys, moves) = LevelEdits.ReadEdits(zone, bytes);
             foreach (var placement in adds)
             {
                 bool known = LevelBuildingsByKey(objects).TryGetValue(placement.Key, out var existing) && existing.BuildingId == placement.BuildingId;
@@ -134,8 +148,10 @@ sealed class LevelEditorHost(GameHost host)
             }
             foreach (string key in clearKeys)
                 if (LevelClear(key)) cleared++;
+            foreach (var move in moves)
+                if (Moves.Replay(move)) moved++;
         }
-        Console.WriteLine($"level     replayed {placed} placed and {cleared} cleared buildings from the save");
+        Console.WriteLine($"level     replayed {placed} placed, {cleared} cleared and {moved} moved buildings from the save");
     }
 
     /// <summary>
@@ -153,7 +169,7 @@ sealed class LevelEditorHost(GameHost host)
     /// <summary>
     /// The level data's buildings by key (made again when the level data changed).
     /// </summary>
-    Dictionary<string, BuildingPlacement> LevelBuildingsByKey(WorldObjects objects)
+    internal Dictionary<string, BuildingPlacement> LevelBuildingsByKey(WorldObjects objects)
     {
         if (_levelPlacements?.Levels != objects.Levels || _levelPlacements?.Revision != objects.Levels.EditRevision)
             _levelPlacements = (objects.Levels, objects.Levels.EditRevision,
@@ -298,7 +314,7 @@ sealed class LevelEditorHost(GameHost host)
     /// A placement (made in the session, or read from a game save) into the level data, the renderer, the navmesh, the lights and the town
     /// simulation.
     /// </summary>
-    void ApplyPlaced(WorldObjects objects, BuildingPlacement placement, int pathMode, TownBuildingBuilder? townBuilder)
+    internal void ApplyPlaced(WorldObjects objects, BuildingPlacement placement, int pathMode, TownBuildingBuilder? townBuilder)
     {
         objects.Levels.ApplyEdit(placement.Zone,
             LevelEdits.PlacedFile(placement, host.Scene.Database?.Find(placement.BuildingId)?.Name ?? placement.BuildingId), LevelEdits.ModName);
@@ -314,7 +330,7 @@ sealed class LevelEditorHost(GameHost host)
     /// simulation, which adds it to its town's list and registers its doors, beds, fixtures, item slots and sight like a loaded one's. A building no
     /// town takes is in no list, as a loaded one outside every town is not.
     /// </summary>
-    void TownPlaced(TownBuildingBuilder? builder, BuildingPlacement placement)
+    internal void TownPlaced(TownBuildingBuilder? builder, BuildingPlacement placement)
     {
         if (builder?.Build(placement) is not var (town, building)) return;
         host.Session.Enqueue(new DebugPlaceBuilding(town, building) { Tick = host.Session.CommandTick });
@@ -324,7 +340,7 @@ sealed class LevelEditorHost(GameHost host)
     /// The lamps and effects of a placed building: the world's were read from the level files once at load, so a building made since adds its own
     /// (keyed by its instance id, which names its lights).
     /// </summary>
-    void LightPlaced(WorldObjects objects, BuildingPlacement placement)
+    internal void LightPlaced(WorldObjects objects, BuildingPlacement placement)
     {
         if (host.Scene.Database is not { } db
                 || BuildingPlacements.Resolve(placement, db, objects.Levels,
@@ -346,6 +362,8 @@ sealed class LevelEditorHost(GameHost host)
         {
             if (!LevelBuildingsByKey(objects).TryGetValue(key, out placement)) return false;
         }
+        // A building moved in this session is cleared where the level data had it.
+        if (Moves.TakeBack(objects, key) is { } before) placement = before;
         var result = LevelEdits.Clear(placement);
         // Out of its town's list and registries.
         if (result is not null)
@@ -399,8 +417,8 @@ sealed class LevelEditorHost(GameHost host)
                 Data.Fcs.FcsWriter.WriteFile(new Data.Fcs.FcsFile { Author = "Meitou", Description = "Buildings placed with Meitou's level editor" },
                     data);
             var zones = LevelEdits.Save(Path.Combine(mod, "leveldata"), objects.Levels, id => host.Scene.Database?.Find(id)?.Name ?? id);
-            Console.WriteLine($"level     saved {LevelEdits.Added.Count} placed and {LevelEdits.Cleared.Count} cleared buildings "
-                + $"in {zones.Count} zones to {mod}");
+            Console.WriteLine($"level     saved {LevelEdits.Added.Count} placed, {LevelEdits.Cleared.Count} cleared and "
+                + $"{LevelEdits.MovedEntries.Count} moved buildings in {zones.Count} zones to {mod}");
             return $"Saved mod {LevelEdits.ModName}";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

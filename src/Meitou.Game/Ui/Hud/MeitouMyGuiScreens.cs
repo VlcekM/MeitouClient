@@ -36,7 +36,8 @@ internal sealed class MeitouMyGuiScreens
         || screenId == TradeWindows.CharacterTradeScreen
         || screenId == DevTools.DebugCharactersLayout.Screen
         || screenId == DevTools.DebugItemsLayout.Screen
-        || screenId == DevTools.DebugSpawnLayout.Screen;
+        || screenId == DevTools.DebugSpawnLayout.Screen
+        || screenId == Editor.LevelTransformWindow.Screen;
 
     /// <summary>
     /// Returns whether a non-screen overlay <paramref name="c"/> (left-edge tutorial strip or top-right Feedback button) is rendered natively by

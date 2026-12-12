@@ -305,6 +305,12 @@ sealed class WorldObjects : IDisposable
     }
 
     /// <summary>
+    /// Whether the level data laid out at load holds a building of <paramref name="key"/> in <paramref name="zone"/> (a runtime placement of that key
+    /// stands in its place: the level editor moved it).
+    /// </summary>
+    internal bool IsFixed(ZoneCoordinate zone, string key) => _buildingsByZone.GetValueOrDefault(zone)?.Any(b => b.Key == key) == true;
+
+    /// <summary>
     /// The level-data buildings of a zone that are not cleared.
     /// </summary>
     IEnumerable<BuildingPlacement> FixedIn(ZoneCoordinate zone)

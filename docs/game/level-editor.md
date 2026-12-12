@@ -75,13 +75,63 @@ F10 → Tools → "Level editor..." (`LevelEditorHost`, `LevelEditorPanel`, `Bui
   A building no town takes (`MemberOf`: no town radius holds it and it has no interior near a town, **Observed**, docs/formats/zones.md "Town membership") is in no list, as a loaded one outside every town is: no doors, beds or owner in Meitou.
   A placed building has the state `LevelEdits` writes (no owner, no interior layout name, no residents template): it belongs to its town's faction and takes the default layout, as a loaded building with such a state does.
   **Player outposts** (**Verified** in 1.0.68: `BuildModeWindow::confirm` `FUN_1404db5a0` -> `FUN_1404d72a0` -> `BuildingFactory::createBuilding` `FUN_14057cc70` looks up the containing town across all towns including player outposts and assigns the building to that town's faction): when a ghost confirmed in the editor's BUILDINGS tool is parented inside a player-owned building or stands inside a player outpost whose centre is closer than any containing non-nest static town, Meitou places it as an already-complete player `BuildSite` (`DebugPlacePlayerBuildings`, skipping research, material and town-block checks) instead of a level-data edit. It joins the outpost's faction, power grid, doors/fixtures and save-game buildings, and right-clicking a player-built site in the editor's BUILDINGS tool removes it (`DebugRemovePlayerBuilding`). A purchased or player-repaired level building cleared in the session keeps its construction site.
-- **In the game save** (Meitou's own, `meitou-level-edits/zone.<x>.<y>.zone` in the save folder, `SaveGame.LevelEdits`; the original ignores the folder, a save without it loads as before): a game save (F5, autosave, the menu) holds the session's placed and
-  cleared buildings in the form of the saved mod's zone files (`LevelEdits.Snapshot`: placed buildings with their state, cleared ones as entries with no target), so SAVE MOD is only the way to export edits as a mod. A load puts them back
+- **In the game save** (Meitou's own, `meitou-level-edits/zone.<x>.<y>.zone` in the save folder, `SaveGame.LevelEdits`; the original ignores the folder, a save without it loads as before): a game save (F5, autosave, the menu) holds the session's placed,
+  cleared and moved buildings in the form of the saved mod's zone files (`LevelEdits.Snapshot`: placed buildings with their state, cleared ones as entries with no
+  target, moved ones without a state record; a load moves them again, [Moving](#moving)), so SAVE MOD is only the way to export edits as a mod. A load puts them back
   through the live path (`ReplayLevelEdits`, run by `UpdateBuildings` when it meets the new world, after the renderer's runtime placements were dropped): placements go through `ApplyPlaced` (level data, renderer, navmesh, lights,
   `DebugPlaceBuilding`), cleared level buildings through the clear a click makes; both are among the session's edits again, so the next save and SAVE MOD keep them. The same step takes the previous world's edits back out first
   (level data, navmesh, renderer and the shared town lists outlive a world), also for a new game. A building the level data has already (the mod written by SAVE MOD is active) is noted only, not placed twice.
   Why a placed building vanished before: the save's zone file is made from the level data but nothing read it back as level data, and the loaded world dropped the edits (**Verified** by code); the mod's files are read only while the
   launcher has `Meitou Level Editor` active (Meitou never edits `mods.cfg`), so SAVE MOD alone does not bring the building back on a plain reload. **Observed** in play: not yet.
 - Level data is shared with worker threads: an edit is merged on the main thread while zones may be read elsewhere (editor only).
-- Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: the other top-bar tools, undo after CONFIRM, moving a building,
+- Edits of a world are dropped when another loads (a loaded save brings its own back, see above). Not done: the other top-bar tools, undo after CONFIRM,
   floors, the mod choice, confirming the save, residents for a building placed in a running town (see Simulation side).
+
+## Moving
+
+### Original
+
+**Verified** in the original (Kenshi harness, a loaded game in Sho-Battai: a Residential house and the General Shop, camera from above) and by the
+decompile (1.0.68 `TransformWindow` `FUN_14096f5c0`, its update `FUN_14096e060`, its state line `FUN_14096d7d0`):
+
+- With the editor open and no tool on, a left click on a building opens the Transform window, captioned with the building's name (the Layout
+  window of the [interior editor](interior-editor.md) opens with it). A click on another building switches to it; a click on the ground or Esc keeps it.
+- Lines: `state`; POSITION / ORIENTATION (the values relabel X Y Z / Yaw Pitch Roll, the orientation in degrees); GLOBAL / LOCAL (LOCAL turns the
+  gizmo with the building; a parented object has a third, parent, mode); the three values as edit boxes (typing applies; Ogre's text, six
+  significant digits: `53729.1`); RESET ("Reset the current transform to default values.\nSnaps to the ground if in movement mode."); REVERT
+  ("Clean any changes the active mod made to this object"), shown only when the layer that made the object is before the active mod and the object has
+  local changes or the active mod is the last to change it.
+- State, against the active mod's index: NEW `#80ff80` "New object that has been created this session"; LOCKED `#ff8000` "This object is modified by
+  a later mod. Your changes will be overridden" (a later layer changes it); OWNED `#00ff00` "This object was created by the current mod"; MODIFIED
+  `#0000ff` "This object has been changed by the current mod"; CHANGED `#0080ff` "This object has local changes"; else empty.
+- Gizmo: red, green and blue arrows in POSITION mode, three rings in ORIENTATION mode; a drag moves the building as it goes (a drag moved X by 48).
+  RESET in POSITION mode dropped the house onto the ground (Y 1040.05 to 1002.92, X and Z kept). The furniture inside does not follow (the shop's
+  barrels stayed at Y 1044).
+- A building dragged into another zone (the editor's update `FUN_140778980`, at the drag's end): it leaves the old zone's list for the new zone's, with
+  a new id, and the editor says "Moved building <name> [<id>] to a zone <zone>" in yellow.
+
+### Meitou
+
+`LevelTransformWindow` (window, gizmo, ghost) and `LevelEditorMoves` (the edits). The gizmo is photo mode's (`TransformGizmo`).
+
+- The window follows the original: a click on a level building (or one placed in the session) with no tool on opens it; the state line, the buttons,
+  the tooltips and the precision are the original's. Meitou's orientation values are yaw, pitch and roll in degrees, applied roll first, then pitch,
+  then yaw; RESET in ORIENTATION mode turns the building to no rotation.
+- A drag shows the building's ghost where it goes; the building moves on the release (the user's choice over moving it live), as does Enter in a box,
+  RESET and REVERT.
+- **Within a zone** the building keeps its id and state: a building-list entry of the same id at the new transform over the level data
+  (`LevelEdits.MovedFile`; SAVE MOD and the game save write it so, without a state record), stood at its new height (`WorldLevelData.StandAt`). Its stored
+  height counts from the ground at the new place when it stood on the ground (within 20 of it), else from the same reference (a parent). The renderer
+  draws it from a runtime placement of its key, the navmesh builds the old and new zones again, its lamps and effects are made again there, and the
+  town simulation takes it out and puts it back (`DebugClearBuilding`, then `DebugPlaceBuilding`: sleepers leave its beds, caged ones are let out).
+- **Into another zone**: cleared in the old zone and placed in the new one as a session building (new id, the same record and layouts), with the
+  original's message.
+- **REVERT** stands the building where the last layer before the editor's mod had it: a session move is forgotten; a move the saved mod holds becomes
+  an entry at the earlier transform (the mod keeps an entry for it).
+- State lines: NEW for a session building, CHANGED for one moved in the session, else from the layers (`WorldLevelData.LayerEntries`) against
+  `Meitou Level Editor`'s place in the load order (after every layer while it is not active).
+- Clearing a moved building clears it where the level data had it. A world replaced takes the moves back out of the level data, as the other edits.
+- A building whose parts have variants is laid out from its position, so a moved one can show another variant (a market stall's awning and barrels).
+- **Observed** (headless run, a new game's start in The Hub, camera over a market stall): a drag on the X arrow moved it 25 along X with its ghost
+  shown during the drag, state CHANGED and REVERT shown; RESET twice stood it on the ground (Y 1536.8 to 1536.3) both times; REVERT put it back with
+  the state empty; a drag on the green ring turned it (yaw 137.7 to 72.5); a save and load put the move back.

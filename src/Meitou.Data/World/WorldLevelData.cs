@@ -192,6 +192,17 @@ public sealed class WorldLevelData
     }
 
     /// <summary>
+    /// Stands the level building of <paramref name="key"/> at <paramref name="worldY"/> (the level editor moved it, docs/game/level-editor.md), as
+    /// <see cref="PlaceOnGround"/> stood it at load; null forgets that height, so it takes its state's again.
+    /// </summary>
+    public void StandAt(string key, float? worldY)
+    {
+        if (worldY is { } y) _groundHeights[key] = y;
+        else _groundHeights.Remove(key);
+        EditRevision++;
+    }
+
+    /// <summary>
     /// A mod's own world layer, under its folder (docs/formats/zones.md "Mods").
     /// </summary>
     public const string ModDirectory = "leveldata";
@@ -358,6 +369,43 @@ public sealed class WorldLevelData
                     TargetsZoneRecord = db.Find(instance.Target) is not null,
                 };
             }
+        }
+    }
+
+    /// <summary>
+    /// The layers whose zone file lists <paramref name="instanceId"/> in the zone's building list, in load order (indices into
+    /// <see cref="Layers"/>), each with the entry it gives (an empty target clears it): read from the files again, for the level editor's state line
+    /// and its REVERT (docs/game/level-editor.md). A file that does not read is left out.
+    /// </summary>
+    public List<(int Layer, FcsInstance Entry)> LayerEntries(ZoneCoordinate zone, string instanceId)
+    {
+        var entries = new List<(int, FcsInstance)>();
+        for (int i = 0; i < Layers.Count; i++)
+        {
+            string path = GameFiles.Resolve(Path.Combine(Layers[i].Directory, zone.FileName));
+            if (!File.Exists(path) || EntryIn(path, instanceId) is not { } entry) continue;
+
+            entries.Add((i, entry));
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// The building-list entry of <paramref name="instanceId"/> in the zone file at <paramref name="path"/>, null when it has none or does not read.
+    /// </summary>
+    static FcsInstance? EntryIn(string path, string instanceId)
+    {
+        try
+        {
+            return LevelFile.ReadFile(path).Data.Records
+                .Where(r => r.StringId == BuildingListId)
+                .SelectMany(r => r.Instances)
+                .LastOrDefault(i => i.Id == instanceId);
+        }
+        catch (Exception e) when (e is FcsFormatException or EndOfStreamException or InvalidDataException or IOException)
+        {
+            return null;
         }
     }
 

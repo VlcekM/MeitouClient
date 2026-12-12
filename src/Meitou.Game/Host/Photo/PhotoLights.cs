@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.World;
 using Meitou.Game.Rendering.Overlays;
+using Meitou.Game.Ui;
 
 namespace Meitou.Game.Host.Photo;
 

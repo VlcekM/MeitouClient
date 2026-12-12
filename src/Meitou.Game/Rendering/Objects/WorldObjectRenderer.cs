@@ -560,8 +560,8 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
 
     /// <summary>
     /// A building the player placed (or replaced in place): part of its zone from now on (laid out apart from the rest of an already loaded zone).
-    /// Moving an existing placement into another zone removes its old parts from the previous zone; changing one within its zone replaces its parts
-    /// once the new layout is ready.
+    /// Moving an existing placement into another zone removes its old parts from the previous zone; changing one within its zone, or standing a level
+    /// building elsewhere (the level editor's move), replaces its parts once the new layout is ready.
     /// </summary>
     public void AddRuntime(BuildingPlacement placement)
     {
@@ -571,7 +571,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
             if (previous.DestroyedOverride is not null) _streamer.Reload([previous.Zone]);
             else _streamer.RemoveRuntime(placement.Key, previous.InstanceId, previous.Zone);
         }
-        _streamer.AddRuntime(placement, replace: previous is not null && previous.Zone == placement.Zone);
+
+        bool replace = previous is not null ? previous.Zone == placement.Zone : _objects.IsFixed(placement.Zone, placement.Key);
+        _streamer.AddRuntime(placement, replace);
     }
 
     /// <summary>

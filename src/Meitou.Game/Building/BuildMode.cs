@@ -841,7 +841,7 @@ sealed class BuildMode(PlayerInterface player)
         if (!Active || Services is not { } host)
         {
             if (_blueNodesDrawn) ClearBlueNodes();
-            if (_ghostsDrawn) ShowGhosts();
+            if (_ghostsDrawn || player.LevelEditorPanel.Transform.WantsGhost) ShowGhosts();
             return;
         }
 
@@ -1663,6 +1663,7 @@ sealed class BuildMode(PlayerInterface player)
             _useNodeMarkers.Clear();
         }
 
+        player.LevelEditorPanel.Transform.AppendGhost(host, draws);
         host.DrawGhosts(draws);
         _ghostsDrawn = draws.Count > 0;
     }

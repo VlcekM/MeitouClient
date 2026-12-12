@@ -5,6 +5,7 @@ using Meitou.Game.Host.Cameras;
 using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Frame;
 using Meitou.Game.Rendering.Post;
+using Meitou.Game.Ui;
 using Meitou.Simulation;
 
 namespace Meitou.Game.Host.Photo;
@@ -224,7 +225,7 @@ sealed class PhotoMode
     /// <summary>
     /// The transform gizmo over the chosen light or character.
     /// </summary>
-    public PhotoGizmo Gizmo { get; } = new();
+    public TransformGizmo Gizmo { get; } = new();
 
     /// <summary>
     /// What the gizmo acts on now: the chosen light on the Light tab, the chosen character on the Pose tab; null elsewhere or with the panel hidden.
