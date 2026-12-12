@@ -31,7 +31,8 @@ public sealed record DoorOrder(IReadOnlyList<CharacterId> Characters, string Doo
 /// The context menu's Lock (77) or Unlock (140) on one of the player's doors, or Lock (77) / Unlock (78) on one of its cages (<c>FUN_1407a6bc0</c>):
 /// the nearest of the characters (the selection when empty) walks to it and works the lock for <see cref="LockSystem.LockWorkSeconds"/>
 /// (Task_LockDoor / Task_UnlockDoor, whose update closes the target's door only when it has one, <c>FUN_140337670</c>); not the panel's instant
-/// toggle (<see cref="ToggleDoorLocksOrder"/>). A cage's unlock runs row 140, whose conditions are 78's.
+/// toggle (<see cref="ToggleDoorLocksOrder"/>). A cage's unlock runs row 140, whose conditions are 78's. On an empty cage, a carrier puts the one
+/// it carries in instead (<see cref="LockSystem.CagesCarried"/>).
 /// </summary>
 public sealed record DoorLockOrder(IReadOnlyList<CharacterId> Characters, string Door, bool Lock) : OrderCommand;
 
@@ -271,7 +272,20 @@ public sealed partial class LockSystem
             if (d < bestDistance) (best, bestDistance) = (s, d);
         }
 
-        if (best >= 0) StartWork(world, best, CharacterTask.GoTo, row, door.Id, queued: order.Queued);
+        if (best < 0 || CagesCarried(world, best, door, order)) return;
+        StartWork(world, best, CharacterTask.GoTo, row, door.Id, queued: order.Queued);
+    }
+
+    /// <summary>
+    /// Lock or Unlock on the player's own empty cage given to a character carrying someone puts the carried one in, as Put in (108) does, and the
+    /// entry leaves the cage locked whichever was chosen (<b>Observed</b>, 1.0.68: a goat and a carried person, both caged and the cage locked
+    /// after Unlock too). So a carried animal, which the menu offers no Put in for, goes in by these rows (#2365). False when it is not that case,
+    /// or when the cage could not take the body (reserved, or another carrier's goal): then the lock work goes ahead.
+    /// </summary>
+    bool CagesCarried(World world, int slot, Fixture door, DoorLockOrder order)
+    {
+        if (door.Kind != FixtureKind.Cage || Arrests(world) is not { } arrests || !arrests.CageOpenTo(world, door.Id, slot)) return false;
+        return arrests.GiveCaging(world, slot, order, door.Id);
     }
 
     /// <summary>

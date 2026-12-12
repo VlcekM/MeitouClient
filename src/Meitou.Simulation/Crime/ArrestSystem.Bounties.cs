@@ -265,12 +265,31 @@ public sealed partial class ArrestSystem : IOrderOwner
     /// </summary>
     void StartCaging(World world, CharacterId carrier, PutInCageOrder put)
     {
-        var table = world.Characters;
-        if (Carry is null || !table.TryResolveNext(carrier, out int s) || table.Cold(s) is not { IsPlayer: true, Carrying.IsNone: false }) return;
+        if (!world.Characters.TryResolveNext(carrier, out int s)) return;
 
-        var point = put.Cage is { } id && world.Fixtures.Find(id) is { } cage ? OrderEntry.AtBuilding(world, put, cage.Position) : default;
-        PlayerOrders.Give(world, s, new OrderEntry(TaskType.PutInCage, this) { Site = put.Cage, TaskPoint = point }, put.Queued);
+        GiveCaging(world, s, put, put.Cage);
     }
+
+    /// <summary>
+    /// The one way to give a player character the put-in-cage order (row 108): to <paramref name="cage"/> (null: the nearest free one), its
+    /// <see cref="OrderEntry.TaskPoint"/> from <paramref name="order"/>'s click (<see cref="OrderEntry.AtBuilding"/>), queued behind its orders on
+    /// Shift. Put in gives it, and so does Lock or Unlock on the player's own empty cage given to a carrier (<see cref="Locks.DoorLockOrder"/>).
+    /// False, and nothing given, when the character carries nobody or no carry system runs.
+    /// </summary>
+    internal bool GiveCaging(World world, int slot, OrderCommand order, string? cage)
+    {
+        if (Carry is null || world.Characters.Cold(slot) is not { IsPlayer: true, Carrying.IsNone: false }) return false;
+
+        var point = cage is { } id && world.Fixtures.Find(id) is { } f ? OrderEntry.AtBuilding(world, order, f.Position) : default;
+        PlayerOrders.Give(world, slot, new OrderEntry(TaskType.PutInCage, this) { Site = cage, TaskPoint = point }, order.Queued);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a put-in-cage order from the character in <paramref name="slot"/> could take its body to <paramref name="cage"/> now: free, not
+    /// reserved and no other carrier's goal (<see cref="ChosenCage"/>).
+    /// </summary>
+    internal bool CageOpenTo(World world, string cage, int slot) => ChosenCage(world, cage, world.Characters.IdOf(slot)) is not null;
 
     /// <summary>
     /// The cage a put-in-cage order takes its body to: the one it named while free and nobody else's goal, else the nearest such one in reach; the
