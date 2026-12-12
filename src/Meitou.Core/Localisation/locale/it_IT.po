@@ -2793,8 +2793,8 @@ msgstr "Sonde in ray tracing, o le sonde spostate fuori dai muri con una cache f
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Ombre del sole in ray tracing: nitide al contatto, morbide con la distanza. Richiede il ray tracing."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "I raggi raccolgono la luce riflessa su ogni personaggio invece di quella delle sonde. Richiede GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "I raggi raccolgono la luce riflessa su ogni personaggio invece di quella delle sonde."
 
 msgid "Reach"
 msgstr "Portata"

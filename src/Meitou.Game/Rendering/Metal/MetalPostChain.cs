@@ -738,9 +738,9 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
     (Gi.MetalGiResolve.Pass Pass, SamplerSlot Traced, UniformHandle Strength, SamplerSlot Term, UniformHandle TermOn)? _characterApply;
 
     /// <summary>
-    /// The characters' gathered light runs this frame: its switch, GTAO and the GI resolve, as on Vulkan.
+    /// The characters' gathered light runs this frame: its switch and the GI resolve, as on Vulkan.
     /// </summary>
-    public bool CharacterOcclusionWanted => Options is { CharacterOcclusion: true, Ssao: true, Gtao: true } && GiResolve > 0 && GiShade;
+    public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GiResolve > 0 && GiShade;
 
     /// <summary>
     /// The characters' indirect light gathered by rays (docs/render-gi.md "Characters"), after the lamps' shadows: the gather, then the ambient light
@@ -752,7 +752,7 @@ sealed class MetalPostChain : IWorldPostChain, IDisposable
 
         int width = _sceneColour.Desc.Width, height = _sceneColour.Desc.Height;
         _screenRays ??= new Gi.MetalScreenRays(_ctx, probes);
-        if (_screenRays.GatherCharacters(_ctx.Depth, _ctx.Albedo, ScreenRayView(width, height)) is { } gathered)
+        if (_screenRays.GatherCharacters(_ctx.Depth, _ctx.Albedo, ScreenRayView(width, height), Options is { Ssao: true, Gtao: true }) is { } gathered)
             ApplyCharacterLight(gathered, width, height);
     }
 

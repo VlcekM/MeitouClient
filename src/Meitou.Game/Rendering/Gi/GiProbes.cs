@@ -1155,9 +1155,10 @@ internal sealed unsafe class GiProbes : IDisposable
     /// The characters' gathered light (docs/render-gi.md "Characters"): this frame's due surfels gathered (<see cref="CharacterLightShaders.Gather"/>)
     /// and spread over their parts' traced vertices (<see cref="CharacterLightShaders.Expand"/>), then each character pixel's light read at the
     /// traced triangle under it into <paramref name="frame"/>'s hit target (<see cref="CharacterLightShaders.Pixels"/>). False when no probe trace
-    /// ran this frame (its constants and images are this frame's): nothing is written.
+    /// ran this frame (its constants and images are this frame's): nothing is written. <paramref name="screenContact"/>: GTAO draws the contact
+    /// between a character's pieces (<see cref="CharacterLightShaders.ContactStart"/>).
     /// </summary>
-    public bool TraceCharacterLight(CommandList cmd, GiScene scene, in ReflectionFrame frame)
+    public bool TraceCharacterLight(CommandList cmd, GiScene scene, in ReflectionFrame frame, bool screenContact)
     {
         if (scene.Top is null || _traceFrame != _ctx.Frame.Number) return false;
 
@@ -1166,7 +1167,7 @@ internal sealed unsafe class GiProbes : IDisposable
         cmd.Barrier(BarrierBatch.Full);
         if (scene.People is { } people && people.LightCounts.Slots > 0)
         {
-            GatherSurfels(cmd, scene, people);
+            GatherSurfels(cmd, scene, people, screenContact);
             cmd.Barrier(BarrierBatch.Full);
             ExpandLight(cmd, people);
             cmd.Barrier(BarrierBatch.Full);
@@ -1204,7 +1205,7 @@ internal sealed unsafe class GiProbes : IDisposable
     /// <summary>
     /// The due surfels' gather: the scene, the trace's constants and images, the lamps' tiles, this frame's palettes and morphs and the jobs.
     /// </summary>
-    void GatherSurfels(CommandList cmd, GiScene scene, TracedCharacters people)
+    void GatherSurfels(CommandList cmd, GiScene scene, TracedCharacters people, bool screenContact)
     {
         var program = _surfelGather!.Value;
         var jobs = _ctx.Frame.Constants.Write<CharacterLightShaders.GatherJob>(people.GatherJobs, 256);
@@ -1231,7 +1232,10 @@ internal sealed unsafe class GiProbes : IDisposable
         for (int i = 0; i < 3; i++) writes[13 + i] = Buffer((uint)(19 + i), DescriptorType.StorageBuffer, &buffers[i]);
 
         float fill = InteriorEnabled ? Math.Clamp(InteriorGain - 1, 0, 1) : 0;
-        var push = new CharacterLightShaders.GatherPush { Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill };
+        var push = new CharacterLightShaders.GatherPush
+        {
+            Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill, Contact = screenContact ? 1u : 0u,
+        };
         var (x, y) = CharacterLightShaders.GatherGroups(people.LightCounts.Slots);
         cmd.BindPipeline(_surfelGatherPipeline);
         cmd.PushDescriptors(program, 0, new ReadOnlySpan<WriteDescriptorSet>(writes, 16), GpuBindPoint.Compute);

@@ -2793,8 +2793,8 @@ msgstr "Raytracing-Sonden oder die aus Wänden gerückten Sonden mit einem feine
 msgid "Ray-traced sun shadows: sharp at contact, soft with distance. Needs ray tracing."
 msgstr "Raytracing-Sonnenschatten: scharf am Kontakt, weich mit der Entfernung. Benötigt Raytracing."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Strahlen sammeln das reflektierte Licht an jeder Figur statt der Sonden. Benötigt GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Strahlen sammeln das reflektierte Licht an jeder Figur statt der Sonden."
 
 msgid "Reach"
 msgstr "Reichweite"

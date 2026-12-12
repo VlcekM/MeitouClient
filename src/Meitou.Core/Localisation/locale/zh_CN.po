@@ -4882,8 +4882,8 @@ msgstr "云遮挡反弹光和光束。"
 msgid "A traced cache adds fine indirect light near the camera."
 msgstr "追踪缓存在镜头附近增加精细的间接光。"
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "用光线收集每个角色上的反弹光，代替探针的光照。需要 GTAO。"
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "用光线收集每个角色上的反弹光，代替探针的光照。"
 
 msgid "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost."
 msgstr "每个光照探针追踪 64 条光线而不是 32 条：反弹光噪点更少，探针开销约为两倍。"

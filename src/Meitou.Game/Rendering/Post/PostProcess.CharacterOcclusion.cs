@@ -57,7 +57,7 @@ public sealed unsafe partial class PostProcess
     /// <summary>
     /// Whether this frame's characters should mark themselves as receivers for <see cref="RunCharacterOcclusion"/> (the surface target's bit 19).
     /// </summary>
-    public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GtaoOn && GiResolve > 0 && GiShade && SupportsStorage(InternalFormat.Rgba16F);
+    public bool CharacterOcclusionWanted => Options.CharacterOcclusion && GiResolve > 0 && GiShade && SupportsStorage(InternalFormat.Rgba16F);
 
     /// <summary>
     /// Releases the character occlusion gather targets when <see cref="PostOptions.CharacterOcclusion"/> (or its prerequisites) is off.
@@ -97,7 +97,7 @@ public sealed unsafe partial class PostProcess
             ViewWindow.Tan(tanY * _aspectNow, tanY), _planes, _width, _height, 1);
         if (rays is null) return;
 
-        if (!rays.TraceCharacterLight((CommandList)Segment(), scene, frame)) return;
+        if (!rays.TraceCharacterLight((CommandList)Segment(), scene, frame, GtaoOn)) return;
         CloseSegment();
 
         // The ambient light the rays found blocked, off the scene; then the floor, as the lamps' shadows (the stored albedo's rounding).

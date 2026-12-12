@@ -59,8 +59,8 @@ static class CharacterLightShaders
     /// <summary>
     /// World units: a ray meeting a character nearer than the first weighs nothing in the surfel's mean, from the second in full. Such occlusion
     /// (a scabbard on the back, a garment's own folds, a belt on the trousers) is finer than the surfels, which spread it over their whole share as
-    /// dark patches moving with the gait; the screen's occlusion draws it per pixel. A surfel whose rays nearly all meet such contact takes the
-    /// mean of every ray that left it.
+    /// dark patches moving with the gait; the screen's occlusion (GTAO) draws it per pixel. Without GTAO the rays weigh in full, so the contact
+    /// stays (<see cref="GatherPush.Contact"/>). A surfel whose rays nearly all meet such contact takes the mean of every ray that left it.
     /// </summary>
     public const float ContactStart = 0.1f, ContactEnd = 0.25f;
 
@@ -265,9 +265,9 @@ static class CharacterLightShaders
         public float Fill;
 
         /// <summary>
-        /// Padding.
+        /// 1 while GTAO draws the contact between a character's pieces (<see cref="ContactStart"/>), 0 when the rays keep it.
         /// </summary>
-        uint _pad;
+        public uint Contact;
     }
 
     /// <summary>
@@ -484,7 +484,7 @@ static class CharacterLightShaders
         layout(set = 0, binding = 20, std430) readonly buffer Morphs { vec4 deltas[]; };
         struct Job { mat4 model; vec4 anchor; uvec2 vertices; uvec2 list; uvec2 count; uvec2 light; uvec2 members; uint bound; uint boneBase; uint morphBase; uint flags; uint first; uint pad0; };
         layout(set = 0, binding = 21, std430) readonly buffer Jobs { Job jobs[]; };
-        layout(push_constant) uniform Push { uint jobCount; uint total; float fill; uint pad; } pc;
+        layout(push_constant) uniform Push { uint jobCount; uint total; float fill; uint contact; } pc;
         layout(buffer_reference, scalar, buffer_reference_align = 4) writeonly buffer SurfelLight { uvec2 v; };
         {{TracedCharacters.SkinVertex}}
         {{LightAt}}
@@ -614,8 +614,8 @@ static class CharacterLightShaders
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
                 Geometry g = geometries[record];
                 if (g.kind == {{GeometryRecord.Character}}u && t < {{GiShaders.F(CoverDistance)}}) covering = 1.0;
-                // A character met within contact range weighs that share of the ray alone in the mean (ContactStart): finer than the surfels.
-                if (g.kind == {{GeometryRecord.Character}}u) weight = smoothstep({{GiShaders.F(ContactStart)}}, {{GiShaders.F(ContactEnd)}}, t);
+                // A character met within contact range weighs that share of the ray alone in the mean while GTAO draws it (ContactStart).
+                if (g.kind == {{GeometryRecord.Character}}u && pc.contact != 0u) weight = smoothstep({{GiShaders.F(ContactStart)}}, {{GiShaders.F(ContactEnd)}}, t);
                 // The back of a body's or a garment's face (hair cards have two sides): the ray left from inside that piece (an animal's leg sunk
                 // into its body, a garment's layer), so it says nothing of the light there and the surfel is buried that way. It counts as covering.
                 bool inside = g.kind == {{GeometryRecord.Character}}u && (g.charTint >> 24) != 0u && !rayQueryGetIntersectionFrontFaceEXT(rq, true);

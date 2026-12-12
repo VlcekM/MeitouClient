@@ -54,9 +54,10 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
 
     /// <summary>
     /// The characters' light over <paramref name="depth"/> and <paramref name="surface"/> (rgb, alpha 1 on a character's pixel whose traced
-    /// triangle holds light), or null without a probe update this frame.
+    /// triangle holds light), or null without a probe update this frame. <paramref name="screenContact"/>: GTAO draws the contact between a
+    /// character's pieces (<see cref="CharacterLightShaders.ContactStart"/>).
     /// </summary>
-    public GpuTexture? GatherCharacters(GpuTexture depth, GpuTexture surface, in View v)
+    public GpuTexture? GatherCharacters(GpuTexture depth, GpuTexture surface, in View v, bool screenContact)
     {
         if (probes.Scene.Top is null || !probes.UpdatedThisFrame) return null;
 
@@ -67,7 +68,7 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
         if (probes.Scene.People is { LightCounts.Slots: > 0 } people)
         {
             var resident = people.LightResident();
-            Gather(cmd, people, constants, resident);
+            Gather(cmd, people, constants, resident, screenContact);
             Expand(cmd, people, resident);
         }
 
@@ -79,7 +80,7 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
     /// <summary>
     /// The due surfels' gather: the scene, the probes' constants and hit inputs, this frame's palettes and morphs and the jobs.
     /// </summary>
-    void Gather(MetalCommandList cmd, MetalTracedCharacters people, (MTLBuffer Buffer, ulong Offset) constants, nint[] resident)
+    void Gather(MetalCommandList cmd, MetalTracedCharacters people, (MTLBuffer Buffer, ulong Offset) constants, nint[] resident, bool screenContact)
     {
         var e = Scene(cmd, _gather, constants);
         var (bones, morphs) = people.Palettes;
@@ -91,7 +92,10 @@ sealed unsafe class MetalScreenRays(MetalContext ctx, MetalProbeGi probes) : IDi
         e.SetBuffer(jobs.Buffer, jobs.Offset, 21);
 
         float fill = probes.InteriorEnabled ? Math.Clamp(probes.InteriorGain - 1, 0, 1) : 0;
-        var push = new CharacterLightShaders.GatherPush { Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill };
+        var push = new CharacterLightShaders.GatherPush
+        {
+            Jobs = (uint)people.GatherJobs.Length, Total = (uint)people.LightCounts.Slots, Fill = fill, Contact = screenContact ? 1u : 0u,
+        };
         e.SetBytes((nint)(&push), (ulong)sizeof(CharacterLightShaders.GatherPush), MslTranslator.PushConstantBinding);
         cmd.UseResources(resident, resident.Length, MTLResourceUsage.Read | MTLResourceUsage.Write);
         var (x, y) = CharacterLightShaders.GatherGroups(people.LightCounts.Slots);

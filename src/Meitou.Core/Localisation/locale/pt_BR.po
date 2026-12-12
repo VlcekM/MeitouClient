@@ -4239,8 +4239,8 @@ msgstr "As nuvens sombreiam a luz refletida e os raios de luz."
 msgid "A traced cache adds fine indirect light near the camera."
 msgstr "Um cache traçado adiciona luz indireta fina perto da câmera."
 
-msgid "Rays gather the bounced light on each character instead of the probes'. Needs GTAO."
-msgstr "Raios captam a luz refletida em cada personagem em vez das sondas. Requer GTAO."
+msgid "Rays gather the bounced light on each character instead of the probes'."
+msgstr "Raios captam a luz refletida em cada personagem em vez das sondas."
 
 msgid "Each light probe traces 64 rays instead of 32: less noise in bounced light, about twice the probe cost."
 msgstr "Cada sonda de luz traça 64 raios em vez de 32: menos ruído na luz refletida, cerca do dobro do custo das sondas."
