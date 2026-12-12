@@ -92,13 +92,13 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
             if (!state[i].Alive || table.Cold(i) is not { Medical: { Dead: false } med, Race: { } race, Inventory: { } own } cold)
                 continue;
             bool animal = !med.HasStatsObject;
-            bool playerSide = world.Players.Includes(cold);
+            bool playerOwn = world.Players.Includes(cold);
 
             // A limb in the mouth is all it does (FUN_1405dc650): the usual look for food comes only when the mouth is empty, and the Feed Animals
             // option does not matter to it.
             if (cold.Mouth is { } held)
             {
-                if (MouthDue(world, cold, med, playerSide)) EatFromMouth(world, i, cold, med, held);
+                if (MouthDue(world, cold, med, playerOwn)) EatFromMouth(world, i, cold, med, held);
                 continue;
             }
 
@@ -108,7 +108,7 @@ public sealed class FeedSystem(ItemFactory items, FeedSettings? settings = null)
             var food = Best(own.Items, race, animal);
             if (food is null && own.Backpack?.Contents is { } bag && Best(bag.Items, race, animal) is { } packed)
                 (from, food) = (bag, packed);
-            if (food is null && playerSide && med.Hunger < ShareBelow && (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
+            if (food is null && world.Players.WithHuman(world, cold) && med.Hunger < ShareBelow && (SquadAiRules.For(world, cold) & SquadAi.Share) != 0)
                 (from, food) = FromMates(world, i, cold, race, animal);
             if (food is null || from is null) continue;
             Eat(world, i, med, from, food);

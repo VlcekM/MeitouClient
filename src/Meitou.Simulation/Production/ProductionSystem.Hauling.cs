@@ -644,12 +644,12 @@ public sealed partial class ProductionSystem
     }
 
     /// <summary>
-    /// The storage finder's owner test (<c>FUN_14059acd0</c>, <b>Verified</b>): a storage of the character's own faction, or, for one of the player's
-    /// side (<c>FUN_140856bc0</c>: the player's faction, or a squad whose AI contract the player's faction runs), of the player's faction.
+    /// The storage finder's owner test (<c>FUN_14059acd0</c>, <b>Verified</b>): a storage of the character's own faction, or, for one with a human
+    /// faction (<c>FUN_140856bc0</c>, <see cref="Player.PlayerRoster.WithWhom"/>), of that faction.
     /// </summary>
     static bool StoresFor(World world, CharacterCold by, BuildSite storage) =>
         storage.Owner == by.Faction
-        || world.Players.IsHuman(storage.Owner) && world.Players.SideOwns(by, storage.Owner) && Ai.DecisionSystem.Decides(by);
+        || world.Players.IsHuman(storage.Owner) && world.Players.WithWhom(world, by)?.Index == storage.Owner;
 
     /// <summary>
     /// Whether two points are within the squared 3D distance the original's storage and fill finders take in the default ROAM_FAR range mode

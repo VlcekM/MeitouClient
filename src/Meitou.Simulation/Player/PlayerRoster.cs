@@ -302,6 +302,36 @@ public sealed class PlayerRoster
     internal bool Includes(CharacterCold? c) => OfCharacter(c) is not null;
 
     /// <summary>
+    /// The human faction <paramref name="c"/> is with (<c>Character::isWithThePlayer</c>, <c>FUN_140856bc0</c>, <b>Verified</b>, for each human
+    /// faction): its own (<see cref="OfCharacter(CharacterCold?)"/>), else that of the employer of an AI contract its squad runs
+    /// (<see cref="ContractEmployer"/>); null for none. Safe in parallel phases.
+    /// </summary>
+    internal PlayerFaction? WithWhom(World world, CharacterCold? c)
+    {
+        if (OfCharacter(c) is { } own) return own;
+        if (c is null) return null;
+
+        return ContractEmployer(world, c) is { } employer ? OfCharacter(employer) : null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is with a human faction (<see cref="WithWhom"/>).
+    /// </summary>
+    internal bool WithHuman(World world, CharacterCold? c) => WithWhom(world, c) is not null;
+
+    /// <summary>
+    /// The employer of the AI contract <paramref name="c"/>'s squad runs (hired mercenaries, base-defence mercenaries, escaping slaves on a short
+    /// contract: the squad AI's <see cref="Ai.Blackboard.MissionEmployer"/> while it has a <see cref="Ai.Blackboard.Contract"/>), or null.
+    /// </summary>
+    internal static CharacterCold? ContractEmployer(World world, CharacterCold c)
+    {
+        var board = c.Ai?.Squad.Ai ?? (c.SquadId >= 0 ? world.Squads.Find(c.SquadId)?.Ai : null);
+        if (board is not { Contract: not null, MissionEmployer.IsNone: false }) return null;
+
+        return world.Characters.TryResolveNext(board.MissionEmployer, out int slot) ? world.Characters.Cold(slot) : null;
+    }
+
+    /// <summary>
     /// The first seat playing the faction <paramref name="c"/> is of, or null when it is of none or its faction has no seat.
     /// </summary>
     internal PlayerSeat? SeatFor(CharacterCold? c)

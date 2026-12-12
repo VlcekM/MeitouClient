@@ -765,7 +765,7 @@ public sealed partial class CombatSystem
     static bool SparedDiplomat(World world, PopulationData? towns, CharacterCold gunner, int target, CharacterCold tc)
     {
         var at = world.Characters.Previous[target].Position;
-        bool withPlayer = world.Players.OfCharacter(gunner) is not null;
+        bool withPlayer = world.Players.WithHuman(world, gunner);
 
         return CharacterFacts.DiplomaticStatus(tc, at, towns, !withPlayer) && Ai.TaskAggression.OfGoal(tc) <= 0;
     }

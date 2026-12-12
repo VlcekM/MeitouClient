@@ -1684,8 +1684,8 @@ public sealed partial class CaptiveSystem(PopulationData data, CombatSystem? com
         ApplyBodyEvents(world, c, medical, events, limbDrops: false);
         if (!wasDead) DeathObservers.Report(world, c, j.Worker, DeathSite.Eaten);   // the eater's bite killed it
 
-        // "{1} has been eaten alive." for the player's own (FUN_140856bc0: of the player's faction, or of a squad that is).
-        if (eaten && world.Players.Includes(cc))
+        // "{1} has been eaten alive." for anyone with a human faction (FUN_140856bc0: of it, or on an AI contract it employs).
+        if (eaten && world.Players.WithHuman(world, cc))
             world.PostAbout(cc, Loc.Tr("{1} has been eaten alive.", world.ShownName(cc, ShownPlace.Notice)));
 
         return wasDead ? eaten : medical.Dead;

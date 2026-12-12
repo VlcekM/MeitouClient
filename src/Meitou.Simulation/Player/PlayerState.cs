@@ -69,9 +69,24 @@ public sealed class PlayerState
     public bool Exists => Seat.Faction.Exists;
 
     /// <summary>
-    /// The faction's <see cref="PlayerFaction.Includes"/>.
+    /// Whether <paramref name="c"/> is of the seat's faction (<c>Character::isPlayerCharacter</c>, <c>FUN_1407916d0</c>, <b>Verified</b>;
+    /// <see cref="PlayerFaction.Includes"/>). False for none. Use this for faction-only rules; for "with the player" (including hired squads on a
+    /// player-employer AI contract) use <see cref="WithPlayer"/>.
     /// </summary>
-    public bool Includes(CharacterCold? c) => Seat.Faction.Includes(c);
+    public bool Owns(CharacterCold? c) => Seat.Faction.Includes(c);
+
+    /// <summary>
+    /// Whether <paramref name="c"/> is with the seat's faction (<c>Character::isWithThePlayer</c>, <c>FUN_140856bc0</c>, <b>Verified</b>): of it
+    /// (<see cref="Owns"/>), or in a squad running an AI contract whose employer is (<see cref="PlayerRoster.ContractEmployer"/>: hired mercenaries,
+    /// base-defence mercenaries, escaping slaves on a short contract). False for none. Safe in parallel phases.
+    /// </summary>
+    public bool WithPlayer(World world, CharacterCold? c) =>
+        Owns(c) || c is not null && PlayerRoster.ContractEmployer(world, c) is { } employer && Owns(employer);
+
+    /// <summary>
+    /// Compatibility alias for <see cref="Owns"/>, kept for code mods built against it (docs/modding.md "API compatibility").
+    /// </summary>
+    public bool Includes(CharacterCold? c) => Owns(c);
 
     /// <summary>
     /// The faction's <see cref="PlayerFaction.FactionName"/>.

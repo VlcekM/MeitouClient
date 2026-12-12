@@ -673,7 +673,7 @@ public sealed partial class CombatSystem
 
         ref readonly var o = ref _read[t];
         if (o.HitFrom == a) return true;
-        if (!tc.IsPlayer && !(ac.IsPlayer && o.TargetSlot != a)) return true;
+        if (!world.Players.Includes(tc) && !(world.Players.Includes(ac) && o.TargetSlot != a)) return true;
 
         var prev = table.Previous;
         if (world.Sight.PlaceOf(a) != world.Sight.PlaceOf(t)) return false;

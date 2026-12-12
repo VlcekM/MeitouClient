@@ -40,7 +40,8 @@ static class SightRay
 
     /// <summary>
     /// Whether can-see ends with the ray for this pair (<c>FUN_140857b10</c>, <b>Observed</b>): not when both are of the same human faction (two
-    /// human factions' characters get the ray as any two sides do); else when the target is the player's, the looker is, the target sneaks, or the
+    /// human factions' characters get the ray as any two sides do); else when the target is of a human faction, the looker is with one
+    /// (<see cref="Player.PlayerRoster.WithHuman"/>), the target sneaks, or the
     /// target (in <paramref name="targetSlot"/>, at <paramref name="targetAt"/>) is in view (<c>+0x1a9</c>, <see cref="MedicalClock.InView"/>;
     /// never in a world never told a camera). So an NPC on a roof, which sees into every building, does not see one shut inside a house on screen
     /// through its walls (#1262). The original also casts it for a target that is down or in a few other states, and skips it for a looker whose
@@ -48,8 +49,8 @@ static class SightRay
     /// </summary>
     public static bool Applies(World world, CharacterCold looker, int targetSlot, CharacterCold target, Vector3 targetAt)
     {
-        if (looker.IsPlayer && target.IsPlayer && world.Players.OfCharacter(looker) == world.Players.OfCharacter(target)) return false;
-        if (target.IsPlayer || looker.IsPlayer || (target.Orders & CharacterOrders.Sneak) != 0) return true;
+        if (world.Players.OfCharacter(looker) is { } side && side == world.Players.OfCharacter(target)) return false;
+        if (world.Players.Includes(target) || world.Players.WithHuman(world, looker) || (target.Orders & CharacterOrders.Sneak) != 0) return true;
 
         return world.View is not null && MedicalClock.InView(world, targetSlot, target, targetAt);
     }

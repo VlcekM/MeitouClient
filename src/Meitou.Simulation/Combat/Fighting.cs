@@ -803,7 +803,7 @@ public sealed class RetaliationSystem(CombatSystem combat) : ITickSystem
         // AI::underRangedAttack tests melee +0x130 alone (shooters replan and break off speech) with no moving exception (docs/game/combat.md
         // "Being targeted").
         bool fightOff = combat.FightOff(world.Characters, world.Characters.IdOf(t), tc, ranged: !melee);
-        if (fightOff && !gettingUp && !(melee && tc.IsPlayer && world.Characters.Next[t].Velocity.LengthSquared() > 1))
+        if (fightOff && !gettingUp && !(melee && world.Players.WithHuman(world, tc) && world.Characters.Next[t].Velocity.LengthSquared() > 1))
         {
             DecisionSystem.Replan(tc);
         }

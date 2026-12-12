@@ -367,7 +367,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         ref readonly var other = ref table.Previous[target];
         var tc = table.Cold(target);
         float d2 = Vector3.DistanceSquared(me.Position, other.Position);
-        if (world.Players.OfCharacter(table.Cold(listener)) is { } side && side == world.Players.OfCharacter(tc))
+        if (world.Players.WithWhom(world, table.Cold(listener)) is { } side && side == world.Players.WithWhom(world, tc))
             return d2 < PlayerHearRange * PlayerHearRange;
 
         float speed = new Vector2(other.Velocity.X, other.Velocity.Z).Length();
@@ -735,7 +735,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         /// </summary>
         public CharacterCold? Cold;
         /// <summary>
-        /// The looker is of a human side (<see cref="Player.PlayerRoster.OfCharacter(CharacterCold?)"/>), for the tests that ask it of every sensed one.
+        /// The looker is with a human side (<see cref="Player.PlayerRoster.WithHuman"/>), for the tests that ask it of every sensed one.
         /// </summary>
         public bool Human;
         /// <summary>
@@ -1088,7 +1088,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
             Eye = prev[i].Position,
             Cold = cold,
             Side = side,
-            Human = side is not null,
+            Human = world.Players.WithHuman(world, cold),
             Aggro = this,
             PlayerFaction = world.Players.IsPlayed(cold.Faction),
             Range = world.Sight.MaxRange(i, outdoor),
@@ -1468,7 +1468,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
         }
 
         Force(world, l, t);
-        if (watcher.Faction == sneaker.Faction || !sneaker.IsPlayer && world.Players.Of(sneaker.Faction) is null)
+        if (watcher.Faction == sneaker.Faction || !world.Players.WithHuman(world, sneaker))
             return;
 
         Watch(world, sneaker, looker, StealthExposure.Detected);
@@ -1894,7 +1894,7 @@ public sealed class AggroSystem(FactionRelations relations, AggroSettings? setti
     {
         if (s.World.View is null) return true;
 
-        return s.World.Players.OfCharacter(tc) is not null
+        return s.World.Players.WithHuman(s.World, tc)
             || s.Cold is { } me && MedicalClock.InView(s.World, s.Self, me, s.Table.Previous[s.Self].Position)
             || MedicalClock.InView(s.World, target, tc, targetAt);
     }
