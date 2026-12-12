@@ -82,6 +82,7 @@ sealed class PlayerInterfaceServices(GameHost host)
     /// </summary>
     void ConnectSaves(PlayerInterface ui)
     {
+        ui.Frontend.CanUseLocalSaves = host.Input.CanUseLocalSaves;
         ui.Frontend.FixLoadButton = host.Config.FixLoadButton;
         ui.Frontend.HideKenshiSaves = host.Config.HideKenshiSaves;
         ui.Frontend.HideKenshiSavesChanged = KeepHideKenshiSaves;

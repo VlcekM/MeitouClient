@@ -2342,21 +2342,26 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
     {
         const float rowH = 34, step = 38;
         bool host = Player.HostMenu.Offered;
-        float baseY = FooterTop - step * (host ? 6 : 5) - 12;
+        bool local = Player.Frontend.CanUseLocalSaves();
+        float baseY = FooterTop - step * ((local ? 5 : 3) + (host ? 1 : 0)) - 12;
         float Row(int index) => baseY + step * index;
         Canvas.Rect(Canvas.R(12, baseY - 10, SidebarWidth - 24, 1), SettingsCanvas.MainInk with { W = 0.16f });
 
-        Canvas.SidebarAction("Save game", Canvas.R(10, Row(0), SidebarWidth - 20, rowH), () =>
+        int next = 0;
+        if (local)
         {
-            Visible = false;
-            Player.Frontend.HandleFrontendAction(new("menu", "SaveGameButton", "save-menu"));
-        }, interactive: interactive);
-        Canvas.SidebarAction("Load game", Canvas.R(10, Row(1), SidebarWidth - 20, rowH), () =>
-        {
-            Visible = false;
-            Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
-        }, interactive: interactive);
-        int next = 2;
+            Canvas.SidebarAction("Save game", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            {
+                Visible = false;
+                Player.Frontend.HandleFrontendAction(new("menu", "SaveGameButton", "save-menu"));
+            }, interactive: interactive);
+            Canvas.SidebarAction("Load game", Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>
+            {
+                Visible = false;
+                Player.Frontend.HandleFrontendAction(new("menu", "LoadGameButton", "load-menu"));
+            }, interactive: interactive);
+        }
+
         if (host)
         {
             Canvas.SidebarAction(Player.HostMenu.MenuCaption, Canvas.R(10, Row(next++), SidebarWidth - 20, rowH), () =>

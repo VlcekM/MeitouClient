@@ -85,6 +85,11 @@ sealed class FrontendScreens(PlayerInterface player)
     bool _slotReadable;
 
     /// <summary>
+    /// Whether the current session allows local saves and loads.
+    /// </summary>
+    internal Func<bool> CanUseLocalSaves { get; set; } = static () => true;
+
+    /// <summary>
     /// The Faithful load window's Load button is live only with a readable save selected (Fixes settings); off, it is always live, as in the game.
     /// </summary>
     public bool FixLoadButton { get; set; } = true;
@@ -491,6 +496,8 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     internal void OpenSlots(string id)
     {
+        if (id is "save" or "load" && !CanUseLocalSaves()) return;
+
         RefreshSlots();
 
         if (id == "save" || id == "load" && player.UiMode == UiMode.Meitou)
@@ -853,13 +860,19 @@ sealed class FrontendScreens(PlayerInterface player)
     /// </summary>
     void BindTitle(string id, UiBindings b)
     {
-        Enable(b, "NewGameButton", "LoadGameButton", "OptionsButton");
+        Enable(b, "NewGameButton", "OptionsButton");
+        bool local = CanUseLocalSaves();
+        if (local) Enable(b, "LoadGameButton");
+        else b.Disabled.Add("LoadGameButton");
+
         if (_starts.Count == 0) b.Disabled.Add("NewGameButton");
 
         if (id == "menu")
         {
             Enable(b, "ExitGameButton", "ResumeButton");
-            if (player.Viewer.Exists) Enable(b, "SaveGameButton");
+            if (local && player.Viewer.Exists) Enable(b, "SaveGameButton");
+            else b.Disabled.Add("SaveGameButton");
+
             foreach (var (widget, caption) in TitleMenu.MenuCaptions) b.Text[widget] = UpperCaption(caption);
 
             BindHostMenuButton(b);

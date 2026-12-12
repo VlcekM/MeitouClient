@@ -173,8 +173,11 @@ internal sealed class MeitouPauseMenu
         var items = player.HostMenu.IsHost ? HostItems
             : player.HostMenu.Offered ? PlayerItems
             : Items;
+        // Save and Load are the first two entries in every menu.
+        int first = player.Frontend.CanUseLocalSaves() ? 0 : 2;
+        int count = items.Length - first;
         float totalH = pad + bannerH + 10f * s + resumeH + 10f * s
-            + items.Length * btnH + (items.Length - 1) * gap + dividerSpace + pad;
+            + count * btnH + (count - 1) * gap + dividerSpace + pad;
 
         float slideY = (1f - ease) * 12f * s;
         var winR = new UiRect(MathF.Round((viewportW - w) * 0.5f), MathF.Round((viewportH - totalH) * 0.48f + slideY), w, totalH);
@@ -197,7 +200,7 @@ internal sealed class MeitouPauseMenu
         y += resumeH + 10f * s;
 
         // Forged menu buttons below.
-        for (int i = 0; i < items.Length; i++)
+        for (int i = first; i < items.Length; i++)
         {
             var (widget, label, danger, dividerBefore) = items[i];
             if (dividerBefore)

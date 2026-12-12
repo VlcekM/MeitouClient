@@ -14,6 +14,11 @@ namespace Meitou.Game.Host.Input;
 sealed class HostInput(GameHost host)
 {
     /// <summary>
+    /// Only a single-player session can use the local save browser and quicksave or quickload keys.
+    /// </summary>
+    internal bool CanUseLocalSaves() => host.Replica is null && !host.GameOptions.Server;
+
+    /// <summary>
     /// What a game screen's action leaves to the loop (<see cref="TakeScreenAction"/>).
     /// </summary>
     internal enum ScreenActionRest
@@ -40,6 +45,8 @@ sealed class HostInput(GameHost host)
     /// </summary>
     internal ScreenActionRest TakeScreenAction(MyGuiEvent e)
     {
+        if (e.Action is "save" or "load" && !CanUseLocalSaves()) return ScreenActionRest.None;
+
         if (e.Action == "save") host.Saves.SaveRequestedFolder = SaveCatalog.SlotFolder(QuickSave.DefaultRoot, e.Text);
         else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, host.Player.Frontend.LoadResetsSquads(e));
         else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, host.Player.Frontend.ImportFlags);
@@ -56,7 +63,7 @@ sealed class HostInput(GameHost host)
     /// </summary>
     internal void TakeGameActions(ActionState actions)
     {
-        if (host.Replica is null && !host.GameOptions.Server)
+        if (CanUseLocalSaves())
         {
             if (actions.Pressed(InputAction.QuickSave)) host.Saves.QuickSaveRequested = true;
             if (actions.Pressed(InputAction.QuickLoad)) host.Saves.QuickLoadRequested = true;
