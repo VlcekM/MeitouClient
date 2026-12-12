@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Title;
@@ -32,11 +33,6 @@ internal sealed class MeitouMessageBox
     FrontendScreens.Confirmation? _lastConfirmation;
 
     /// <summary>
-    /// True while dragging the stack-split slider thumb.
-    /// </summary>
-    bool _draggingSlider;
-
-    /// <summary>
     /// Pop-in animation progress (<c>0..1</c>).
     /// </summary>
     float _openProgress;
@@ -55,7 +51,6 @@ internal sealed class MeitouMessageBox
         if (!isOpen || confirm is null)
         {
             _lastConfirmation = null;
-            _draggingSlider = false;
             _openProgress = 0f;
             return false;
         }
@@ -64,7 +59,6 @@ internal sealed class MeitouMessageBox
         if (firstFrame)
         {
             _lastConfirmation = confirm;
-            _draggingSlider = false;
             _openProgress = 0f;
         }
 
@@ -170,52 +164,24 @@ internal sealed class MeitouMessageBox
     }
 
     /// <summary>
-    /// Draws the interactive stack-split slider (<c>"Take N of M"</c>, <c>-</c>/<c>+</c> stepper buttons, and draggable brass slider track).
+    /// Draws the interactive stack-split amount: <c>"Take N of M"</c> over the Meitou slider control (<see cref="KitCanvas.SteppedSlider"/>).
     /// </summary>
-    void DrawSplitAmountBody(KitCanvas canvas, PlayerInterface player, UiRect wellR, float s)
+    static void DrawSplitAmountBody(KitCanvas canvas, PlayerInterface player, UiRect wellR, float s)
     {
         var split = player.StackSplitDialog;
         int max = Math.Max(1, split.Max);
         var labelR = new UiRect(wellR.X + 10f * s, wellR.Y + 10f * s, wellR.Width - 20f * s, 28f * s);
         canvas.DrawCenteredText(Loc.Tr("Take {1} of {2}", split.Amount, max), labelR, 14.5f * s, canvas.Tokens.PaperLight);
 
-        float rowY = wellR.Y + 48f * s;
-        float btnSz = 28f * s;
-        var lessR = new UiRect(wellR.X + 14f * s, rowY, btnSz, btnSz);
-        var moreR = new UiRect(wellR.X + wellR.Width - btnSz - 14f * s, rowY, btnSz, btnSz);
-        if (canvas.ForgedButton(KitMotion.Id(0x7D10u), lessR, "-", fontSize: 14f, uppercase: false))
-            split.Amount = Math.Clamp(split.Amount - 1, 1, max);
-        if (canvas.ForgedButton(KitMotion.Id(0x7D11u), moreR, "+", fontSize: 14f, uppercase: false))
-            split.Amount = Math.Clamp(split.Amount + 1, 1, max);
-
-        float trackX = lessR.X + btnSz + 10f * s;
-        float trackW = MathF.Max(40f, moreR.X - 10f * s - trackX);
-        var hitR = new UiRect(trackX, rowY, trackW, btnSz);
-        var (_, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7D12u), hitR, focusable: true, silent: true);
-        if (pressed) _draggingSlider = true;
-        if (_draggingSlider)
-        {
-            if (canvas.Input.LeftDown)
-            {
-                float frac = Math.Clamp((canvas.Input.Pointer.X - trackX) / MathF.Max(1f, trackW), 0f, 1f);
-                split.Amount = Math.Clamp(1 + (int)MathF.Round(frac * (max - 1)), 1, max);
-            }
-            else
-            {
-                _draggingSlider = false;
-            }
-        }
-
-        float barH = 8f * s;
-        var trackR = new UiRect(trackX, rowY + (btnSz - barH) * 0.5f, trackW, barH);
-        canvas.Renderer.Rect(trackR, UiTokens.Rgba(10, 8, 7, 0.92f), barH * 0.5f, canvas.Tokens.MetalEdge, 1f);
-        float t = max > 1 ? (split.Amount - 1f) / (max - 1f) : 1f;
-        canvas.Renderer.Rect(trackR with { Width = trackR.Width * t }, canvas.Tokens.BrassLight, barH * 0.5f);
-
-        float thumbW = 14f * s, thumbH = 24f * s;
-        var thumbR = new UiRect(trackX + t * trackW - thumbW * 0.5f, rowY + (btnSz - thumbH) * 0.5f, thumbW, thumbH);
-        canvas.Renderer.Rect(thumbR, canvas.Tokens.PaperLight, 3f * s, canvas.Tokens.Secondary, 1.2f);
+        var rowR = new UiRect(wellR.X + 14f * s, wellR.Y + 48f * s, wellR.Width - 28f * s, 28f * s);
+        float next = canvas.SteppedSlider(KitMotion.Id(0x7D10u), rowR, split.Amount, 1, max, 1f, FormatAmount);
+        split.Amount = Math.Clamp((int)next, 1, max);
     }
+
+    /// <summary>
+    /// The split amount as the slider's value box shows it.
+    /// </summary>
+    static string FormatAmount(float value) => ((int)value).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Draws the building rename prompt hint and live text input box.

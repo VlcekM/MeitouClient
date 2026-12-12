@@ -34,11 +34,6 @@ internal sealed class MeitouCharacterEditor
     float _openProgress;
 
     /// <summary>
-    /// Active slider index currently being dragged (<c>-1</c> when none).
-    /// </summary>
-    int _draggingSlider = -1;
-
-    /// <summary>
     /// What kind of Grid Picker dialog is currently open.
     /// </summary>
     enum GridPickerKind
@@ -129,7 +124,6 @@ internal sealed class MeitouCharacterEditor
         if (!isOpen || session is null)
         {
             _openProgress = 0f;
-            _draggingSlider = -1;
             CloseGridPicker();
             return false;
         }
@@ -138,7 +132,6 @@ internal sealed class MeitouCharacterEditor
         {
             _lastChar = session.Current;
             _lastTab = session.Tab;
-            _draggingSlider = -1;
             CloseGridPicker();
         }
 
@@ -191,8 +184,6 @@ internal sealed class MeitouCharacterEditor
             DrawGridPickerDialog(canvas, player, panel, session, draft, rightR,
                 portraitAtlas, portraitAtlasW, portraitAtlasH, s);
         }
-
-        if (!canvas.Input.LeftDown) _draggingSlider = -1;
 
         canvas.Input.BlockedByWindow = prevBlocked;
         canvas.Scale = prevScale;
@@ -635,7 +626,7 @@ internal sealed class MeitouCharacterEditor
             if (ctrl.IsPicker)
                 DrawPickerRow(canvas, player, draft, ctrl, i, rowR, s);
             else
-                DrawVanillaSliderRow(canvas, draft, ctrl, i, rowR, s);
+                DrawSliderRow(canvas, draft, ctrl, i, rowR, s);
         }
 
         canvas.Renderer.PopClip();
@@ -700,98 +691,26 @@ internal sealed class MeitouCharacterEditor
     }
 
     /// <summary>
-    /// Draws a vanilla-inspired rugged Kenshi slider row: carved dark iron recessed groove with midpoint notch, beveled metallic thumb using the
-    /// game's raised button atlas nine-slice, compact forged <c>&lt;</c>/<c>&gt;</c> steppers, and a recessed value readout box.
+    /// Draws a slider row: the label, then the Meitou slider control (<see cref="KitCanvas.SteppedSlider"/>) notched at the control's middle value.
     /// </summary>
-    void DrawVanillaSliderRow(KitCanvas canvas, CharacterDraft draft, EditorControl ctrl, int index, UiRect rowR, float s)
+    static void DrawSliderRow(KitCanvas canvas, CharacterDraft draft, EditorControl ctrl, int index, UiRect rowR, float s)
     {
-        int val = draft.Value(ctrl);
-        int range = Math.Max(1, ctrl.Max - ctrl.Min);
-        float t = Math.Clamp((float)(val - ctrl.Min) / range, 0f, 1f);
-
         float labelW = 134f * s;
         float px = 12.5f * s;
         string lbl = canvas.Renderer.FitText(Loc.Tr(ctrl.Label), labelW - 6f * s, px);
         canvas.Renderer.DrawText(lbl, rowR.X + 2f * s, rowR.Y + (rowR.Height - canvas.Renderer.LineHeight(px)) * 0.5f,
             px, canvas.Tokens.Main);
 
-        float valBoxW = 42f * s;
-        float arrowSz = 22f * s;
-        float btnY = rowR.Y + (rowR.Height - arrowSz) * 0.5f;
-
-        var valR = new UiRect(rowR.X + rowR.Width - valBoxW, btnY, valBoxW, arrowSz);
-        var rightArrowR = new UiRect(valR.X - arrowSz - 5f * s, btnY, arrowSz, arrowSz);
-        var leftArrowR = new UiRect(rowR.X + labelW, btnY, arrowSz, arrowSz);
-
-        if (canvas.ForgedButton(KitMotion.Id(0x7E80u, index * 3), leftArrowR, "<", fontSize: 10.5f, uppercase: false))
-            draft.Set(ctrl, val - 1);
-        if (canvas.ForgedButton(KitMotion.Id(0x7E80u, index * 3 + 1), rightArrowR, ">", fontSize: 10.5f, uppercase: false))
-            draft.Set(ctrl, val + 1);
-
-        float trackX = leftArrowR.X + arrowSz + 5f * s;
-        float trackW = MathF.Max(40f, rightArrowR.X - 5f * s - trackX);
-        var hitR = new UiRect(trackX, rowR.Y + 2f * s, trackW, rowR.Height - 4f * s);
-        var (hov, pressed, _, _, _) = canvas.Input.Interact(KitMotion.Id(0x7E80u, index * 3 + 2), hitR, null, focusable: false, silent: true);
-        if (pressed) _draggingSlider = index;
-
-        if (_draggingSlider == index && canvas.Input.LeftDown)
-        {
-            float frac = Math.Clamp((canvas.Input.Pointer.X - trackX) / trackW, 0f, 1f);
-            int nextVal = ctrl.Min + (int)MathF.Round(frac * range);
-            if (nextVal != val)
-            {
-                draft.Set(ctrl, nextVal);
-                val = nextVal;
-                t = Math.Clamp((float)(val - ctrl.Min) / range, 0f, 1f);
-            }
-        }
-
-        // Rugged vanilla-style carved iron groove with metallic rim and inner top shadow.
-        float grooveH = 10f * s;
-        var grooveR = new UiRect(trackX, rowR.Y + (rowR.Height - grooveH) * 0.5f, trackW, grooveH);
-        canvas.Renderer.Rect(grooveR, UiTokens.Rgba(12, 10, 9, 0.94f), 2f * s, canvas.Tokens.PlateRim, 1f);
-        canvas.Renderer.Rect(new UiRect(grooveR.X + 1f, grooveR.Y + 1f, MathF.Max(0f, grooveR.Width - 2f), 2f * s),
-            UiTokens.Rgba(0, 0, 0, 0.55f));
-
-        // Subtle warm-bronze fill up to thumb (restrained, tactile).
-        if (t > 0.005f)
-        {
-            var fillR = new UiRect(grooveR.X + 2f, grooveR.Y + 2f, MathF.Max(0f, (grooveR.Width - 4f) * t), MathF.Max(2f, grooveR.Height - 4f));
-            canvas.Renderer.Rect(fillR, UiTokens.Rgba(112, 92, 66, 0.65f), 1.5f * s);
-        }
-
-        // Midpoint notch (vanilla Kenshi center tick).
-        if (ctrl.Mid > ctrl.Min && ctrl.Mid < ctrl.Max)
-        {
-            float midT = (float)(ctrl.Mid - ctrl.Min) / range;
-            float midX = MathF.Round(trackX + midT * trackW);
-            canvas.Renderer.Rect(new UiRect(midX - 0.5f, grooveR.Y - 2f * s, MathF.Max(1.2f, 1.5f * s), grooveH + 4f * s),
-                canvas.Tokens.PlateRim with { W = 0.75f });
-        }
-
-        // Beveled metallic vanilla-style slider handle using atlas ButtonRaised nine-slice.
-        float thumbW = 13f * s;
-        float thumbH = 22f * s;
-        float thumbX = Math.Clamp(trackX + t * trackW - thumbW * 0.5f, trackX, trackX + trackW - thumbW);
-        var thumbR = new UiRect(thumbX, rowR.Y + (rowR.Height - thumbH) * 0.5f, thumbW, thumbH);
-        bool activeThumb = hov || _draggingSlider == index;
-        var atlas = canvas.Renderer.Atlas;
-        float bright = activeThumb ? 1.06f : 0.88f;
-        var rim = activeThumb ? canvas.Tokens.BrassLight : canvas.Tokens.Main with { W = 0.35f };
-        if (atlas.HasAtlas && atlas.ButtonRaised.Valid)
-            canvas.Renderer.NineSlice(atlas.ButtonRaised, thumbR, 3f * s, 3f * s, 2f * s, new Vector4(bright, bright, bright, 1f), rim, 1f, 0.14f);
-        else
-            canvas.Renderer.Rect(thumbR, activeThumb ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight, 2f * s, rim, 1f);
-
-        // Recessed vertical grip line on handle center.
-        canvas.Renderer.Rect(new UiRect(thumbR.X + thumbR.Width * 0.5f - 0.5f, thumbR.Y + 4f * s, 1f, thumbR.Height - 8f * s),
-            UiTokens.Rgba(14, 11, 9, 0.65f));
-
-        // Right recessed value box.
-        canvas.Renderer.Rect(valR, UiTokens.Rgba(14, 12, 10, 0.90f), 3f * s, canvas.Tokens.PlateRimSoft, 1f);
-        canvas.DrawCenteredText(val.ToString(CultureInfo.InvariantCulture), valR, 12f * s,
-            activeThumb ? canvas.Tokens.PaperLight : canvas.Tokens.Main);
+        int val = draft.Value(ctrl);
+        var controlR = new UiRect(rowR.X + labelW, rowR.Y + 2f * s, rowR.Width - labelW, rowR.Height - 4f * s);
+        float next = canvas.SteppedSlider(KitMotion.Id(0x7E80u, index), controlR, val, ctrl.Min, ctrl.Max, 1f, FormatWhole, ctrl.Mid);
+        if ((int)next != val) draft.Set(ctrl, (int)next);
     }
+
+    /// <summary>
+    /// A slider's whole-number value as its value box shows it.
+    /// </summary>
+    static string FormatWhole(float value) => ((int)value).ToString(CultureInfo.InvariantCulture);
 
     #endregion
 

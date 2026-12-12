@@ -5,6 +5,7 @@ using Meitou.Game.Host.Input;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Game.Settings;
 using Meitou.Game.Ui;
+using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Host.Photo;
 
@@ -22,11 +23,6 @@ sealed class PhotoPanel(PhotoMode mode)
     /// The ink of text on a paper surface (the primary button and the name field in the Meitou interface).
     /// </summary>
     Vector4 OnPaperInk => PaperInk.On(mode.Host.Player);
-
-    /// <summary>
-    /// A slider's empty track.
-    /// </summary>
-    static readonly Vector4 Groove = new(0.10f, 0.08f, 0.07f, 1);
 
     /// <summary>
     /// The outline of the character the Pose tab changes.
@@ -714,14 +710,14 @@ sealed class PhotoPanel(PhotoMode mode)
         else
             Text(PhotoMode.ValueText(p), R(x + width * 0.5f, y, width * 0.5f, 20), 13, SettingsCanvas.MutedInk, "Right VCenter", translate: false);
 
-        var track = R(x, y + 29, width, 3);
+        var track = R(x, y + 25.5f, width, SliderLook.GrooveHeight);
         float t = Fraction(p);
-        Fill(track, Groove);
-        Fill(track with { Width = track.Width * t }, enabled ? SettingsCanvas.Brass with { W = 0.75f } : SettingsCanvas.MutedInk with { W = 0.5f });
-        Fill(new(track.X + t * track.Width - 3 * _scale, track.Y - 4 * _scale, 6 * _scale, 11 * _scale),
-            enabled ? SettingsCanvas.LightInk : SettingsCanvas.MutedInk);
+        var hit = R(x, y + 18, width, 22);
+        bool hovered = enabled && hit.Contains(_pointer.X, _pointer.Y);
+        SliderControls.Groove(_controls, track, t, !enabled, _scale);
+        SliderControls.Knob(_controls, track, t, !enabled, hovered, _meitou, _scale);
 
-        if (enabled) _hits.Add(new Hit(R(x, y + 18, width, 22), () => { }, p, track.X, track.X + track.Width));
+        if (enabled) _hits.Add(new Hit(hit, () => { }, p, track.X, track.X + track.Width));
     }
 
     /// <summary>
@@ -857,8 +853,7 @@ sealed class PhotoPanel(PhotoMode mode)
     /// <summary>
     /// A flat rectangle of <paramref name="colour"/>.
     /// </summary>
-    void Fill(UiRect at, Vector4 colour) =>
-        _controls.Add(new("settings-fill", "Panel", at, "", "", "", true, new Dictionary<string, string>(), colour, Pickable: false));
+    void Fill(UiRect at, Vector4 colour) => ControlShapes.Fill(_controls, at, colour);
 
     /// <summary>
     /// A line of text in the interface's font at <paramref name="size"/> (settings-window units), translated unless <paramref name="translate"/> is

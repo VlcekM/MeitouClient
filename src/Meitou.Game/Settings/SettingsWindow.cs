@@ -277,8 +277,8 @@ sealed class SettingsWindow(SettingsMenu menu)
         var hit = canvas.R(trackX - 4, 7, trackW + 8, 22);
         bool hovered = hit.Contains(menu.Pointer.X, menu.Pointer.Y);
         var track = canvas.R(trackX, 14.5f, trackW, 7f);
-        canvas.DrawRuggedSliderGroove(track, slider.Fraction, locked: false, hovered);
-        canvas.DrawRuggedSliderThumb(track, slider.Fraction, locked: false, hovered, compact: true);
+        SliderControls.Groove(menu.Controls, track, slider.Fraction, locked: false, menu.Scale);
+        SliderControls.Knob(menu.Controls, track, slider.Fraction, locked: false, hovered, canvas.Meitou, menu.Scale, compact: true);
 
         string percent = ((int)MathF.Round(Opacity * 100)).ToString(CultureInfo.InvariantCulture) + "%";
         canvas.Text(percent, canvas.R(pctX, 7, pctW, 22), 12.5f, SettingsCanvas.MainInk, "Right VCenter", translate: false);

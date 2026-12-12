@@ -520,46 +520,33 @@ internal static class MeitouDialogWidgets
     }
 
     /// <summary>
-    /// Draws a single difficulty slider row: label, <c>-</c> step button, forged slider, <c>+</c> step button, and tabular value readout.
+    /// Draws a single difficulty slider row: the label, then the Meitou slider control (<see cref="KitCanvas.SteppedSlider"/>) in steps of 0.05,
+    /// notched at the default 1x, its value lit when changed from that.
     /// </summary>
     static void DrawSliderRow(KitCanvas canvas, AdvancedOptions adv, int index, NewGameSettings.Option opt, UiRect r, ulong id, bool focused, float s)
     {
         var t = canvas.Tokens;
         if (focused) canvas.Renderer.Rect(r, UiTokens.Rgba(40, 32, 26, 0.36f), 4f * s);
 
-        float val = adv.NewGameOptions[index];
         float labelW = MathF.Min(r.Width * 0.44f, 172f * s);
-        float btnSz = 20f * s;
-        float valW = 46f * s;
-        float gap = 5f * s;
-
         float lblPx = 12f * s;
         string fitted = canvas.Renderer.FitText(Loc.Tr(opt.Label), labelW - 6f * s, lblPx);
         canvas.Renderer.DrawText(fitted, r.X + 4f * s, r.Y + (r.Height - canvas.Renderer.LineHeight(lblPx)) * 0.5f,
             lblPx, focused ? t.PaperLight : t.Main);
 
-        float ctrlX = r.X + labelW;
-        var minusR = new UiRect(ctrlX, r.Y + (r.Height - btnSz) * 0.5f, btnSz, btnSz);
-        var valR = new UiRect(r.X + r.Width - valW - 2f * s, r.Y, valW, r.Height);
-        var plusR = new UiRect(valR.X - gap - btnSz, r.Y + (r.Height - btnSz) * 0.5f, btnSz, btnSz);
-        var trackR = new UiRect(minusR.X + minusR.Width + gap, r.Y + (r.Height - 18f * s) * 0.5f,
-            MathF.Max(24f * s, plusR.X - (minusR.X + minusR.Width) - gap * 2f), 18f * s);
-
-        if (canvas.ForgedButton(id ^ 0x11UL, minusR, "-", disabled: val <= opt.Min + 0.001f, fontSize: 11f, uppercase: false))
-            adv.NewGameOptions = adv.NewGameOptions.Set(index, MathF.Round((val - 0.05f) * 20f) / 20f);
-
-        float dragged = canvas.ForgedSlider(id ^ 0x22UL, trackR, val, opt.Min, opt.Max);
-        float snapped = MathF.Round(dragged * 20f) / 20f;
-        if (MathF.Abs(snapped - val) > 0.001f)
-            adv.NewGameOptions = adv.NewGameOptions.Set(index, snapped);
-
-        if (canvas.ForgedButton(id ^ 0x33UL, plusR, "+", disabled: val >= opt.Max - 0.001f, fontSize: 11f, uppercase: false))
-            adv.NewGameOptions = adv.NewGameOptions.Set(index, MathF.Round((val + 0.05f) * 20f) / 20f);
-
-        bool modified = MathF.Abs(adv.NewGameOptions[index] - 1f) > 0.001f;
-        string valText = adv.NewGameOptions[index].ToString("0.##", CultureInfo.InvariantCulture) + "x";
-        canvas.DrawRightText(valText, valR, 12f * s, modified ? t.BrassLight : t.PaperLight);
+        float val = adv.NewGameOptions[index];
+        bool modified = MathF.Abs(val - 1f) > 0.001f;
+        var controlR = new UiRect(r.X + labelW, r.Y, r.Width - labelW - 2f * s, r.Height);
+        float next = canvas.SteppedSlider(id, controlR, val, opt.Min, opt.Max, 0.05f, FormatMultiplier, mid: 1f,
+            valueInk: modified ? t.BrassLight : t.PaperLight, valueWidth: 46f);
+        if (MathF.Abs(next - val) > 0.001f)
+            adv.NewGameOptions = adv.NewGameOptions.Set(index, next);
     }
+
+    /// <summary>
+    /// A difficulty multiplier as its value box shows it (<c>1.25x</c>).
+    /// </summary>
+    static string FormatMultiplier(float value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "x";
 
     /// <summary>
     /// Draws a scrollable recessed help explanation box with a warm brass left accent rule.

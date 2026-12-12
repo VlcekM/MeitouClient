@@ -307,11 +307,11 @@ internal sealed class MeitouMyGuiScreens
             }
             else if (IsSliderTrack(c))
             {
-                DrawSliderTrack(canvas, c, s);
+                DrawSliderTrack(canvas, c);
             }
             else if (IsSliderThumb(c))
             {
-                DrawSliderThumb(canvas, c, ptr, s);
+                DrawSliderThumb(canvas, c, ptr);
             }
             else if (IsScrollPart(c))
             {
@@ -472,24 +472,14 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draws a recessed weathered dark iron slider track.
+    /// Draws a slider's track as the Meitou slider's groove (<see cref="SliderLook"/>); the knob is a control of its own.
     /// </summary>
-    static void DrawSliderTrack(KitCanvas canvas, UiControl c, float s)
-    {
-        float h = MathF.Min(c.Bounds.Height, 9f * s);
-        var r = new UiRect(c.Bounds.X, c.Bounds.Y + (c.Bounds.Height - h) * 0.5f, c.Bounds.Width, h);
-        canvas.Renderer.Rect(r, UiTokens.Rgba(12, 10, 9, 0.92f), h * 0.5f, canvas.Tokens.MetalEdge, 1f);
-    }
+    static void DrawSliderTrack(KitCanvas canvas, UiControl c) => canvas.SliderGroove(c.Bounds, 0f);
 
     /// <summary>
-    /// Draws a forged slider thumb with brass rim.
+    /// Draws a slider's thumb as the Meitou slider's knob, centred on the control.
     /// </summary>
-    static void DrawSliderThumb(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
-    {
-        bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
-        var fill = hov ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight;
-        canvas.Renderer.Rect(c.Bounds, fill, 3f * s, canvas.Tokens.Secondary, 1f);
-    }
+    static void DrawSliderThumb(KitCanvas canvas, UiControl c, Vector2 ptr) => canvas.SliderKnob(c.Bounds, 0.5f, c.Bounds.Contains(ptr.X, ptr.Y));
 
     /// <summary>
     /// Draws a weathered dark iron EditBox / ListBox / ScrollView well with text and optional caret.
@@ -505,67 +495,67 @@ internal sealed class MeitouMyGuiScreens
     }
 
     /// <summary>
-    /// Draws a sleek horizontal slider part (<c>FirstPart</c>, <c>SecondPart</c>, <c>Track</c>, <c>Start</c>, <c>End</c>) for MyGUI slider
-    /// templates such as the Character Editor morph bars.
+    /// Draws a horizontal slider part (<c>FirstPart</c>, <c>SecondPart</c>, <c>Track</c>, <c>Start</c>, <c>End</c>) of MyGUI slider templates such
+    /// as the Character Editor morph bars in the Meitou slider look: the groove filled left of the knob, the knob, the steppers.
     /// </summary>
     static void DrawHorizontalSliderPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
     {
         string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
-        float barH = 7f * s;
-        float barY = c.Bounds.Y + (c.Bounds.Height - barH) * 0.5f;
-
-        if (part == "FirstPart" || c.Name.Contains("@FirstPart", StringComparison.OrdinalIgnoreCase))
+        bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
+        if (IsPart(c, part, "FirstPart"))
         {
-            var r = new UiRect(c.Bounds.X, barY, c.Bounds.Width, barH);
-            canvas.Renderer.Rect(r, canvas.Tokens.Brass with { W = 0.85f }, barH * 0.5f);
+            canvas.SliderGroove(c.Bounds, 1f);
         }
-        else if (part == "SecondPart" || c.Name.Contains("@SecondPart", StringComparison.OrdinalIgnoreCase))
+        else if (IsPart(c, part, "SecondPart"))
         {
-            var r = new UiRect(c.Bounds.X, barY, c.Bounds.Width, barH);
-            canvas.Renderer.Rect(r, UiTokens.Rgba(10, 8, 7, 0.90f), barH * 0.5f, canvas.Tokens.MetalEdge, 1f);
+            canvas.SliderGroove(c.Bounds, 0f);
         }
-        else if (part == "Track" || c.Name.Contains("@Track", StringComparison.OrdinalIgnoreCase))
+        else if (IsPart(c, part, "Track"))
         {
-            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
-            float thumbW = MathF.Min(c.Bounds.Width, 12f * s);
-            float thumbH = MathF.Min(c.Bounds.Height, 22f * s);
-            var thumbR = new UiRect(c.Bounds.X + (c.Bounds.Width - thumbW) * 0.5f,
-                c.Bounds.Y + (c.Bounds.Height - thumbH) * 0.5f, thumbW, thumbH);
-            canvas.Renderer.Rect(thumbR, hov ? canvas.Tokens.PaperLight : canvas.Tokens.BrassLight, 3f * s, canvas.Tokens.Secondary, 1f);
+            canvas.SliderKnob(c.Bounds, 0.5f, hov);
         }
-        else if (string.Equals(part, "start", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(part, "end", StringComparison.OrdinalIgnoreCase)
-            || c.Name.Contains("@start", StringComparison.OrdinalIgnoreCase)
-            || c.Name.Contains("@end", StringComparison.OrdinalIgnoreCase))
+        else if (IsPart(c, part, "start") || IsPart(c, part, "end"))
         {
-            bool hov = c.Bounds.Contains(ptr.X, ptr.Y);
-            bool isStart = string.Equals(part, "start", StringComparison.OrdinalIgnoreCase)
-                || c.Name.Contains("@start", StringComparison.OrdinalIgnoreCase);
-            float sz = MathF.Min(MathF.Min(c.Bounds.Width, c.Bounds.Height), 18f * s);
+            float sz = MathF.Min(MathF.Min(c.Bounds.Width, c.Bounds.Height), SliderLook.StepperSize * s);
             var btnR = new UiRect(c.Bounds.X + (c.Bounds.Width - sz) * 0.5f, c.Bounds.Y + (c.Bounds.Height - sz) * 0.5f, sz, sz);
-            canvas.Renderer.Rect(btnR, hov ? UiTokens.Rgba(44, 36, 30, 0.92f) : UiTokens.Rgba(22, 18, 15, 0.85f),
-                3f * s, hov ? canvas.Tokens.BrassLight with { W = 0.7f } : canvas.Tokens.PlateRimSoft, 1f);
-            canvas.DrawCenteredText(isStart ? "<" : ">", btnR, 10f * s, hov ? canvas.Tokens.PaperLight : canvas.Tokens.GreyedBright);
+            canvas.SliderStepperFace(btnR, IsPart(c, part, "start") ? "<" : ">", hov);
         }
     }
 
     /// <summary>
-    /// Draws a forged scrollbar track or thumb: a slim pill along the bar, across it for a <paramref name="horizontal"/> one (a slider).
+    /// Whether <paramref name="c"/> is the slider template part <paramref name="name"/> (by its template part, else by its name).
+    /// </summary>
+    static bool IsPart(UiControl c, string part, string name) =>
+        string.Equals(part, name, StringComparison.OrdinalIgnoreCase) || c.Name.Contains("@" + name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Draws a forged scrollbar track or thumb: a slim pill along the bar; a <paramref name="horizontal"/> one (a slider) as the Meitou slider.
     /// </summary>
     static void DrawScrollPart(KitCanvas canvas, UiControl c, Vector2 ptr, float s, bool horizontal)
     {
         string part = c.Properties.GetValueOrDefault("TemplatePart") ?? "";
         var b = c.Bounds;
-        if (part == "Track" || c.Name.EndsWith("-thumb", StringComparison.Ordinal))
+        bool thumb = part == "Track" || c.Name.EndsWith("-thumb", StringComparison.Ordinal);
+        bool track = part == "TrackPlace" || c.Name.EndsWith("-track", StringComparison.Ordinal);
+
+        // A horizontal bar is a slider: the Meitou slider's knob and groove.
+        if (horizontal)
+        {
+            if (thumb) canvas.SliderKnob(b, 0.5f, b.Contains(ptr.X, ptr.Y));
+            else if (track) canvas.SliderGroove(b, 0f);
+            return;
+        }
+
+        if (thumb)
         {
             bool hov = b.Contains(ptr.X, ptr.Y);
-            var thumbR = horizontal ? Across(b, 9f * s, 14f) : Along(b, 7f * s, 14f);
+            var thumbR = Along(b, 7f * s, 14f);
             var col = hov ? canvas.Tokens.PaperLight with { W = 0.88f } : canvas.Tokens.BrassLight with { W = 0.62f };
             canvas.Renderer.Rect(thumbR, col, MathF.Min(thumbR.Width, thumbR.Height) * 0.5f);
         }
-        else if (part == "TrackPlace" || c.Name.EndsWith("-track", StringComparison.Ordinal))
+        else if (track)
         {
-            var trackR = horizontal ? Across(b, 5f * s, 0f) : Along(b, 5f * s, 0f);
+            var trackR = Along(b, 5f * s, 0f);
             canvas.Renderer.Rect(trackR, UiTokens.Rgba(8, 6, 5, 0.60f), MathF.Min(trackR.Width, trackR.Height) * 0.5f);
         }
     }
@@ -577,15 +567,6 @@ internal sealed class MeitouMyGuiScreens
     {
         float w = MathF.Max(3f, MathF.Min(b.Width - 2f, thickness));
         return new UiRect(b.X + (b.Width - w) * 0.5f, b.Y + 1f, w, MathF.Max(minLength, b.Height - 2f));
-    }
-
-    /// <summary>
-    /// A horizontal bar part's pill: at most <paramref name="thickness"/> tall, centred, the part's width (at least <paramref name="minLength"/>).
-    /// </summary>
-    static UiRect Across(UiRect b, float thickness, float minLength)
-    {
-        float h = MathF.Max(3f, MathF.Min(b.Height - 2f, thickness));
-        return new UiRect(b.X + 1f, b.Y + (b.Height - h) * 0.5f, MathF.Max(minLength, b.Width - 2f), h);
     }
 
     /// <summary>

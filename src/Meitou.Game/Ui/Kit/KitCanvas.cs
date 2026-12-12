@@ -359,34 +359,6 @@ internal sealed class KitCanvas
     }
 
     /// <summary>
-    /// Draws a draggable horizontal forged slider (<c>min..max</c>); returns the updated value.
-    /// </summary>
-    public float ForgedSlider(ulong id, UiRect r, float value, float min, float max, string? tooltip = null)
-    {
-        var (hovered, pressed, _, _, _) = Input.Interact(id, r, tooltip, focusable: true, silent: true);
-        float frac = max > min ? Math.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
-
-        float trackH = 6f * Scale;
-        var trackR = new UiRect(r.X, r.Y + (r.Height - trackH) * 0.5f, r.Width, trackH);
-        Well(trackR, 2f);
-        if (frac > 0.001f)
-            Renderer.Rect(new UiRect(trackR.X + 1f, trackR.Y + 1f, (trackR.Width - 2f) * frac, trackR.Height - 2f), Tokens.BrassLight, 1.5f * Scale);
-
-        float thumbW = 10f * Scale, thumbH = MathF.Min(r.Height, 16f * Scale);
-        float thumbX = r.X + frac * (r.Width - thumbW);
-        var thumbR = new UiRect(thumbX, r.Y + (r.Height - thumbH) * 0.5f, thumbW, thumbH);
-        Renderer.Rect(thumbR, hovered || pressed ? Tokens.PaperLight : Tokens.Main, 3f * Scale, Tokens.MetalEdge, 1f);
-
-        if (pressed && r.Width > thumbW)
-        {
-            float nextFrac = Math.Clamp((Input.Pointer.X - r.X - thumbW * 0.5f) / (r.Width - thumbW), 0f, 1f);
-            value = min + nextFrac * (max - min);
-        }
-
-        return value;
-    }
-
-    /// <summary>
     /// Draws the unified Meitou vertical scrollbar along the right edge of <paramref name="wellR"/>, smoothly expanding in width and brightness
     /// when hovered or dragged via <see cref="KitInput.Scroll"/>.
     /// </summary>
@@ -420,6 +392,168 @@ internal sealed class KitCanvas
         float rad = trackW * 0.5f;
         Renderer.Rect(new UiRect(trackX, trackY, trackW, trackH), trackCol, rad);
         Renderer.Rect(new UiRect(trackX, thumbY, trackW, thumbH), thumbCol, rad);
+    }
+
+    #endregion
+
+    #region Sliders
+
+    /// <summary>
+    /// Draws a draggable horizontal slider (<c>min..max</c>) in the Meitou slider look (<see cref="SliderLook"/>); returns the updated value.
+    /// </summary>
+    public float ForgedSlider(ulong id, UiRect r, float value, float min, float max, string? tooltip = null) =>
+        Slide(id, r, value, min, max, null, tooltip).Value;
+
+    /// <summary>
+    /// Draws the Meitou slider control across <paramref name="r"/>: <c>&lt;</c>/<c>&gt;</c> steppers around the slider (notched at
+    /// <paramref name="mid"/>, the default, when given) and the recessed value box at the right showing the value through <paramref name="format"/>.
+    /// Returns the value moved by a step or a drag, snapped to <paramref name="step"/> and kept in <c>min..max</c>; an untouched value comes back
+    /// as it was.
+    /// </summary>
+    internal float SteppedSlider(ulong id, UiRect r, float value, float min, float max, float step, Func<float, string> format,
+        float? mid = null, Vector4? valueInk = null, float valueWidth = SliderLook.ValueWidth)
+    {
+        var (lessR, trackR, moreR, valueR) = SteppedSliderLayout(r, valueWidth);
+        float next = value;
+        if (ForgedButton(id ^ 0x11UL, lessR, "<", disabled: value <= min, fontSize: 10.5f, uppercase: false)) next -= step;
+        if (ForgedButton(id ^ 0x33UL, moreR, ">", disabled: value >= max, fontSize: 10.5f, uppercase: false)) next += step;
+
+        var (moved, active) = Slide(id ^ 0x22UL, trackR, next, min, max, mid, null);
+        float result = moved == value ? value : Math.Clamp(SnapToStep(moved, step), min, max);
+
+        SliderValueBox(valueR, format(result), active ? Tokens.PaperLight : valueInk ?? Tokens.Main);
+        return result;
+    }
+
+    /// <summary>
+    /// Draws a slider's groove centred in <paramref name="r"/>, filled up to <paramref name="fraction"/>, with a notch at <paramref name="notch"/>
+    /// (a fraction of the track) when given.
+    /// </summary>
+    internal void SliderGroove(UiRect r, float fraction, float? notch = null)
+    {
+        float h = MathF.Min(r.Height, SliderLook.GrooveHeight * Scale);
+        var grooveR = new UiRect(r.X, r.Y + (r.Height - h) * 0.5f, r.Width, h);
+        Renderer.Rect(grooveR, SliderLook.GrooveFill, SliderLook.GrooveRadius * Scale, Tokens.PlateRim, 1f);
+        var shadowR = new UiRect(grooveR.X + 1f, grooveR.Y + 1f, MathF.Max(0f, grooveR.Width - 2f), SliderLook.GrooveShadowHeight * Scale);
+        Renderer.Rect(shadowR, SliderLook.GrooveShadow);
+
+        if (fraction > 0.005f) SliderFill(grooveR, fraction);
+        if (notch is { } n) SliderNotch(grooveR, n);
+    }
+
+    /// <summary>
+    /// Draws a slider's knob at <paramref name="fraction"/> of the track <paramref name="r"/>, centred on its value and kept inside the track.
+    /// </summary>
+    internal void SliderKnob(UiRect r, float fraction, bool active)
+    {
+        float w = SliderLook.KnobWidth * Scale;
+        float h = MathF.Min(r.Height, SliderLook.KnobHeight * Scale);
+        float x = SliderLook.KnobX(r.X, r.Width, fraction, w);
+        SliderKnobAt(new UiRect(x, r.Y + (r.Height - h) * 0.5f, w, h), active);
+    }
+
+    /// <summary>
+    /// Draws a slider knob filling <paramref name="knobR"/>: the raised button skin, brighter with a light rim when <paramref name="active"/>
+    /// (hovered or dragged), and a recessed grip line down its middle.
+    /// </summary>
+    internal void SliderKnobAt(UiRect knobR, bool active)
+    {
+        float bright = active ? SliderLook.KnobActive : SliderLook.KnobRest;
+        var rim = active ? Tokens.BrassLight : Tokens.Main with { W = 0.35f };
+        var atlas = Renderer.Atlas;
+        float slice = SliderLook.KnobSlice * Scale;
+        if (atlas.HasAtlas && atlas.ButtonRaised.Valid)
+            Renderer.NineSlice(atlas.ButtonRaised, knobR, slice, slice, 2f * Scale, new Vector4(bright, bright, bright, 1f), rim, 1f, 0.14f);
+        else
+            Renderer.Rect(knobR, active ? Tokens.PaperLight : Tokens.BrassLight, 2f * Scale, rim, 1f);
+
+        float inset = SliderLook.GripInset * Scale;
+        var gripR = new UiRect(knobR.X + knobR.Width * 0.5f - 0.5f, knobR.Y + inset, 1f, MathF.Max(0f, knobR.Height - inset * 2f));
+        Renderer.Rect(gripR, SliderLook.Grip);
+    }
+
+    /// <summary>
+    /// Draws a slider's recessed value box with <paramref name="text"/> centred in <paramref name="ink"/>.
+    /// </summary>
+    internal void SliderValueBox(UiRect r, string text, Vector4 ink)
+    {
+        Renderer.Rect(r, SliderLook.ValueFill, 3f * Scale, Tokens.PlateRimSoft, 1f);
+        DrawCenteredText(text, r, 12f * Scale, ink);
+    }
+
+    /// <summary>
+    /// Draws a slider stepper's face (<c>&lt;</c> or <c>&gt;</c>) for a control whose input is handled elsewhere (a MyGUI slider's ends).
+    /// </summary>
+    internal void SliderStepperFace(UiRect r, string label, bool hovered)
+    {
+        ForgedPlate(r, Tokens.RadiusButton * Scale, hovered ? 1f : 0f, hovered, sunk: false, danger: false, disabled: false);
+        DrawCenteredText(label, r, 10.5f * Scale, hovered ? Tokens.PaperLight : Tokens.Main);
+    }
+
+    /// <summary>
+    /// Handles a slider's drag across <paramref name="r"/> and draws its groove and knob; returns the dragged value and whether the slider is
+    /// hovered or dragged.
+    /// </summary>
+    (float Value, bool Active) Slide(ulong id, UiRect r, float value, float min, float max, float? mid, string? tooltip)
+    {
+        var (hovered, pressed, _, _, _) = Input.Interact(id, r, tooltip, focusable: true, silent: true);
+        if (pressed && r.Width > 0f && max > min)
+            value = min + Math.Clamp((Input.Pointer.X - r.X) / r.Width, 0f, 1f) * (max - min);
+
+        float fraction = SliderLook.Fraction(value, min, max);
+        float? notch = mid is { } m && m > min && m < max ? SliderLook.Fraction(m, min, max) : null;
+        SliderGroove(r, fraction, notch);
+        SliderKnob(r, fraction, hovered || pressed);
+        return (value, hovered || pressed);
+    }
+
+    /// <summary>
+    /// Splits a stepped slider's row into its left stepper, track, right stepper and value box (<paramref name="valueWidth"/> units wide).
+    /// </summary>
+    (UiRect Less, UiRect Track, UiRect More, UiRect Value) SteppedSliderLayout(UiRect r, float valueWidth)
+    {
+        float size = MathF.Min(r.Height, SliderLook.StepperSize * Scale);
+        float gap = SliderLook.Gap * Scale;
+        float y = r.Y + (r.Height - size) * 0.5f;
+        var valueR = new UiRect(r.X + r.Width - valueWidth * Scale, y, valueWidth * Scale, size);
+        var moreR = new UiRect(valueR.X - gap - size, y, size, size);
+        var lessR = new UiRect(r.X, y, size, size);
+
+        float trackX = lessR.X + size + gap;
+        var trackR = new UiRect(trackX, r.Y, MathF.Max(1f, moreR.X - gap - trackX), r.Height);
+        return (lessR, trackR, moreR, valueR);
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> rounded to a whole number of <paramref name="step"/>s (unchanged without a step).
+    /// </summary>
+    static float SnapToStep(float value, float step)
+    {
+        if (step <= 0f) return value;
+
+        // Multiplying by the steps per unit (20 for 0.05) rounds cleaner than dividing by the step.
+        float perUnit = 1f / step;
+        return MathF.Round(value * perUnit) / perUnit;
+    }
+
+    /// <summary>
+    /// Fills a slider's groove from its left end up to <paramref name="fraction"/>.
+    /// </summary>
+    void SliderFill(UiRect grooveR, float fraction)
+    {
+        float w = MathF.Max(0f, (grooveR.Width - 4f) * Math.Clamp(fraction, 0f, 1f));
+        var fillR = new UiRect(grooveR.X + 2f, grooveR.Y + 2f, w, MathF.Max(2f, grooveR.Height - 4f));
+        Renderer.Rect(fillR, SliderLook.Fill, 1.5f * Scale);
+    }
+
+    /// <summary>
+    /// Draws the notch across a slider's groove at <paramref name="fraction"/> marking the default value.
+    /// </summary>
+    void SliderNotch(UiRect grooveR, float fraction)
+    {
+        float x = MathF.Round(grooveR.X + fraction * grooveR.Width);
+        var notchR = new UiRect(x - 0.5f, grooveR.Y - 2f * Scale, MathF.Max(1.2f, 1.5f * Scale), grooveR.Height + 4f * Scale);
+        Renderer.Rect(notchR, Tokens.PlateRim with { W = SliderLook.NotchAlpha });
     }
 
     #endregion
