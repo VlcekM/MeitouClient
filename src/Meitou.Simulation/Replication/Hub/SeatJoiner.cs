@@ -40,9 +40,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         SetMode(world);
         foreach (var client in clients.Where(c => c.Phase == ClientPhase.Joining).ToList())
         {
-            var seat = FindSeat(world, client.PlayerId!);
-            if (Full(client, seat, clients)) replies.Reject(client, FullRefusal);
-            else if (seat is not null) Seat(world, client, seat, clients, epoch, sendTicks);
+            if (Full(client, clients)) replies.Reject(client, FullRefusal);
+            else if (FindSeat(world, client.PlayerId!) is { } seat) Seat(world, client, seat, clients, epoch, sendTicks);
             else AskJoin(world, client);
         }
 
@@ -61,20 +60,27 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
     }
 
     /// <summary>
-    /// Whether seating <paramref name="client"/> would go beyond <see cref="HubSettings.MaxPlayers"/>: the other connections' seats, its own
-    /// <paramref name="seat"/> (null for a new player) left out, already fill it. Never for the host.
+    /// Whether seating <paramref name="client"/> would go beyond <see cref="HubSettings.MaxPlayers"/>: the other players, seated or with their join
+    /// asked for, its own identity left out (a reconnect while its dropped connection lingers), already fill it. Never for the host.
     /// </summary>
-    bool Full(HubClient client, PlayerSeat? seat, IReadOnlyList<HubClient> clients)
+    bool Full(HubClient client, IReadOnlyList<HubClient> clients)
     {
         if (settings.MaxPlayers <= 0 || client.IsHost) return false;
 
-        int seated = clients
-            .Where(c => c != client && c.Phase == ClientPhase.Active && c.Seat is not null && c.Seat != seat)
-            .Select(c => c.Seat)
+        int players = clients
+            .Where(c => c != client && c.PlayerId != client.PlayerId && Counted(c))
+            .Select(c => c.PlayerId)
             .Distinct()
             .Count();
-        return seated >= settings.MaxPlayers;
+        return players >= settings.MaxPlayers;
     }
+
+    /// <summary>
+    /// Whether <paramref name="client"/> takes a place under <see cref="HubSettings.MaxPlayers"/>: seated, or joining with its seat asked for (so two
+    /// new players in one pump cannot both pass the last place).
+    /// </summary>
+    static bool Counted(HubClient client) =>
+        client.Phase == ClientPhase.Active && client.Seat is not null || client.Phase == ClientPhase.Joining && client.JoinRequested;
 
     /// <summary>
     /// The remote seat held by the identity <paramref name="playerId"/>, or null.
