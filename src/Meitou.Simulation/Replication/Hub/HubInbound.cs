@@ -12,7 +12,7 @@ namespace Meitou.Simulation.Replication.Hub;
 /// connections that closed, stalled or went quiet.
 /// </summary>
 sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, HubReplies replies, HubHost host, HubAdmins admins,
-    HubAllowlist allowlist)
+    HubAllowlist allowlist, HubModeration moderation)
 {
     #region Connections
 
@@ -290,7 +290,7 @@ sealed class HubInbound(HubSettings settings, HubStats stats, CommandWire wire, 
         }
 
         string identity = client.Connection.PeerIdentity ?? JoinProof.IdentityOf(client.PublicKey);
-        if (!client.IsHost && host.IsKicked(identity)) replies.Reject(client, "kicked by the host");
+        if (moderation.Refusal(client, identity) is { } refusal) replies.Reject(client, refusal);
         else if (!client.IsHost && !allowlist.Admits(identity)) replies.Reject(client, AllowlistRefusal(identity));
         else
         {

@@ -76,6 +76,12 @@ sealed partial class GameHost(
     internal Host.Replica.ReplicaConnection? Replica { get; set; }
 
     /// <summary>
+    /// The replication hub of a <c>--server --listen</c> run, for its operator's moderation commands (docs/replication.md "Moderation"); null in any
+    /// other run.
+    /// </summary>
+    internal Host.ServerHubHost? ServerHub { get; set; }
+
+    /// <summary>
     /// Why the replica's link ended during the run, which ends the run (<see cref="RunStopping"/>); null while it holds and in a game with no replica.
     /// </summary>
     internal string? ReplicaEndReason { get; private set; }

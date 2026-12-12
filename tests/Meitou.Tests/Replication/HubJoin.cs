@@ -6,7 +6,7 @@ namespace Meitou.Tests.Replication;
 
 /// <summary>
 /// A client's side of joining a hub, message by message as <see cref="ReplicaLink"/> does it (docs/replication.md "Identity"): the hello, the proof of
-/// the challenge, and what the hub answered.
+/// the challenge, the host and admin proofs and host requests, and what the hub answered.
 /// </summary>
 static class HubJoin
 {
@@ -29,6 +29,16 @@ static class HubJoin
         /// The reason of the refusal; null before one came.
         /// </summary>
         public string? Rejected { get; set; }
+
+        /// <summary>
+        /// The answers to the host requests, in order.
+        /// </summary>
+        public List<(HostRequestKind Kind, HostResult Result)> HostResults { get; } = [];
+
+        /// <summary>
+        /// The answer to the admin login; null before it came.
+        /// </summary>
+        public AdminAnswer? AdminGrant { get; set; }
     }
 
     /// <summary>
@@ -44,10 +54,25 @@ static class HubJoin
     /// <summary>
     /// Sends the proof <paramref name="signature"/>.
     /// </summary>
-    internal static void SendProof(IConnection connection, byte[] signature)
+    internal static void SendProof(IConnection connection, byte[] signature) => SendAnswer(connection, ClientMessage.Proof, signature);
+
+    /// <summary>
+    /// Sends the answer <paramref name="answer"/> of <paramref name="kind"/> (a proof, a host or an admin proof).
+    /// </summary>
+    internal static void SendAnswer(IConnection connection, ClientMessage kind, byte[] answer)
     {
         using var writer = new WireWriter();
-        HubProtocol.WriteAnswer(writer, ClientMessage.Proof, signature);
+        HubProtocol.WriteAnswer(writer, kind, answer);
+        Assert.True(connection.TrySend(writer.Written));
+    }
+
+    /// <summary>
+    /// Sends the host request <paramref name="kind"/> with <paramref name="text"/>.
+    /// </summary>
+    internal static void SendHostRequest(IConnection connection, HostRequestKind kind, string text)
+    {
+        using var writer = new WireWriter();
+        HubProtocol.WriteHostRequest(writer, kind, text);
         Assert.True(connection.TrySend(writer.Written));
     }
 
@@ -87,6 +112,12 @@ static class HubJoin
                 break;
             case ServerMessage.Reject:
                 answers.Rejected = reader.ReadString();
+                break;
+            case ServerMessage.HostResult:
+                answers.HostResults.Add(((HostRequestKind)reader.ReadByte(), (HostResult)reader.ReadByte()));
+                break;
+            case ServerMessage.AdminGrant:
+                answers.AdminGrant = (AdminAnswer)reader.ReadByte();
                 break;
         }
     }

@@ -88,4 +88,9 @@ public sealed record HubSettings
     /// Null: everyone may join.
     /// </summary>
     public string? AllowlistFile { get; init; }
+
+    /// <summary>
+    /// The server's moderation file, a JSON file of its bans and mutes (docs/replication.md "Moderation"); null keeps them in memory for the run.
+    /// </summary>
+    public string? ModerationFile { get; init; }
 }

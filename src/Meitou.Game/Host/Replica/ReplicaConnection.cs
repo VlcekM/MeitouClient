@@ -373,9 +373,14 @@ public sealed class ReplicaConnection : IDisposable
     public void AskFactionInfo() => _link.SendQuery(QueryKind.FactionInfo);
 
     /// <summary>
-    /// The host's last players list (null before one came; only the host's connection is answered).
+    /// The server's last players list (null before one came; only the host's and the admins' connections are answered).
     /// </summary>
     public IReadOnlyList<HostPlayer>? HostPlayers { get; private set; }
+
+    /// <summary>
+    /// The server's last bans list (null before one came; only the host's and the admins' connections are answered).
+    /// </summary>
+    public IReadOnlyList<HostBan>? HostBans { get; private set; }
 
     /// <summary>
     /// The host's last saves list (null before one came).
@@ -393,9 +398,14 @@ public sealed class ReplicaConnection : IDisposable
     int _hostReplies;
 
     /// <summary>
-    /// Asks the host's players list; the answer lands in <see cref="HostPlayers"/>.
+    /// Asks the server's players list; the answer lands in <see cref="HostPlayers"/>.
     /// </summary>
     public void AskHostPlayers() => _link.SendQuery(QueryKind.HostPlayers);
+
+    /// <summary>
+    /// Asks the server's bans list; the answer lands in <see cref="HostBans"/>.
+    /// </summary>
+    public void AskHostBans() => _link.SendQuery(QueryKind.HostBans);
 
     /// <summary>
     /// Asks the host's saves list; the answer lands in <see cref="HostSaves"/>.
@@ -403,7 +413,8 @@ public sealed class ReplicaConnection : IDisposable
     public void AskHostSaves() => _link.SendQuery(QueryKind.HostSaves);
 
     /// <summary>
-    /// Asks the server to carry out a host request (refused unless <see cref="IsHost"/>); the answer lands in <see cref="LastHostReply"/>.
+    /// Asks the server to carry out a host request (a moderation request refused unless <see cref="IsAdmin"/>, any other unless <see cref="IsHost"/>);
+    /// the answer lands in <see cref="LastHostReply"/>.
     /// </summary>
     public bool SendHostRequest(HostRequestKind kind, string text) => _link.SendHostRequest(kind, text);
 
@@ -415,6 +426,7 @@ public sealed class ReplicaConnection : IDisposable
         if (kind == QueryKind.FactionInfo) FactionInfo = QueryAnswers.ReadFactionInfo(answer);
         else if (kind == QueryKind.HostPlayers) HostPlayers = HostAnswers.ReadPlayers(answer);
         else if (kind == QueryKind.HostSaves) HostSaves = HostAnswers.ReadSaves(answer);
+        else if (kind == QueryKind.HostBans) HostBans = HostAnswers.ReadBans(answer);
     }
 
     /// <summary>

@@ -11,13 +11,13 @@ namespace Meitou.Simulation.Factions;
 public readonly record struct HumanFactionView(int Index, string Id, string? Name, bool Clan);
 
 /// <summary>
-/// A seat of the session as the interface lists it (<see cref="WorldSnapshot.Players"/>): who plays which faction.
+/// A seat of the session as the interface lists it (<see cref="WorldSnapshot.Players"/>): who plays which faction. The player's identity is left out:
+/// every client sees the listing (docs/replication.md "Moderation").
 /// </summary>
 /// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
 /// <param name="Faction">The faction it plays (<see cref="HumanFactionView.Index"/>).</param>
-/// <param name="PlayerId">The identity of the player the seat was given to (<see cref="Player.PlayerSeat.PlayerId"/>; null: the host's seat, or a join that gave none).</param>
 /// <param name="Away">Nobody holds the seat now (<see cref="Player.PlayerSeat.Away"/>).</param>
-public readonly record struct SeatListing(int Seat, int Faction, string? PlayerId, bool Away)
+public readonly record struct SeatListing(int Seat, int Faction, bool Away)
 {
     /// <summary>
     /// The name its player joined with (<see cref="Player.PlayerSeat.PlayerName"/>; null: none).
@@ -34,9 +34,8 @@ public readonly record struct SeatListing(int Seat, int Faction, string? PlayerI
 /// A present seat of the viewer's faction and the characters it selects (<see cref="WorldSnapshot.SeatSelections"/>).
 /// </summary>
 /// <param name="Seat">The seat's number (<see cref="Player.PlayerSeat.Id"/>).</param>
-/// <param name="PlayerId">The identity of the player the seat was given to (<see cref="Player.PlayerSeat.PlayerId"/>; null: the host's seat, or a join that gave none).</param>
 /// <param name="Selected">The characters it selects, in the order selected (<see cref="Player.PlayerSeat.Selection"/>).</param>
-public readonly record struct SeatSelection(int Seat, string? PlayerId, IReadOnlyList<CharacterId> Selected)
+public readonly record struct SeatSelection(int Seat, IReadOnlyList<CharacterId> Selected)
 {
     /// <summary>
     /// The name its player joined with (<see cref="Player.PlayerSeat.PlayerName"/>; null: none).

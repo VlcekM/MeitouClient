@@ -8067,6 +8067,117 @@ msgstr "{1}を{2}に渡しますか？これからはその勢力でプレイし
 msgid "The faction was given."
 msgstr "勢力を渡しました。"
 
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "プレイヤーのキック、BAN、ミュート、許可リストへの追加、勢力の受け渡しを行います。"
+
+msgid "{1} · muted"
+msgstr "{1} · ミュート中"
+
+msgid "Select a player"
+msgstr "プレイヤーを選択"
+
+msgid "Ban"
+msgstr "BAN"
+
+msgid "Kick (10 min)"
+msgstr "キック（10分）"
+
+msgid "Unmute"
+msgstr "ミュート解除"
+
+msgid "Mute"
+msgstr "ミュート"
+
+msgid "Reason"
+msgstr "理由"
+
+msgid "Give a faction: {1}"
+msgstr "勢力を渡す：{1}"
+
+msgid "Bans"
+msgstr "BAN一覧"
+
+msgid "Unban"
+msgstr "BAN解除"
+
+msgid "No bans."
+msgstr "BANはありません。"
+
+msgid "no reason given"
+msgstr "理由なし"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · 実行者 {3}"
+
+msgid "1 hour"
+msgstr "1時間"
+
+msgid "1 day"
+msgstr "1日"
+
+msgid "1 week"
+msgstr "1週間"
+
+msgid "30 days"
+msgstr "30日"
+
+msgid "For good"
+msgstr "無期限"
+
+msgid "Chat"
+msgstr "チャット"
+
+msgid "muted"
+msgstr "ミュート中"
+
+msgid "Ban for"
+msgstr "BAN期間"
+
+msgid "Until"
+msgstr "期限"
+
+msgid "Banned by"
+msgstr "実行者"
+
+msgid "for good"
+msgstr "無期限"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "プレイヤーを10分間キックしました。"
+
+msgid "The player was banned."
+msgstr "プレイヤーをBANしました。"
+
+msgid "The ban was lifted."
+msgstr "BANを解除しました。"
+
+msgid "The player was muted."
+msgstr "プレイヤーをミュートしました。"
+
+msgid "The player can chat again."
+msgstr "プレイヤーは再びチャットできます。"
+
+msgid "Only the server's host and its admins can do this."
+msgstr "これはサーバーのホストと管理者だけが行えます。"
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "ホストと自分自身はキック、BAN、ミュートできません。"
+
+msgid "The server's moderation file could not be read or written."
+msgstr "サーバーのモデレーションファイルを読み書きできませんでした。"
+
+msgid "That player is not banned or muted."
+msgstr "そのプレイヤーはBANもミュートもされていません。"
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "{1} を無期限でBANしますか？BANが解除されるまで再参加できません。"
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "{1} を {2} BANしますか？BANが終わるか解除されるまで再参加できません。"
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "{1} のBANを解除しますか？すぐに再参加できるようになります。"
+
 msgid "The host gave this faction to {1}."
 msgstr "ホストがこの勢力を{1}に渡しました。"
 

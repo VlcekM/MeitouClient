@@ -8067,6 +8067,117 @@ msgstr "{1}을(를) {2}에게 넘겨줄까요? 이제부터 그 세력으로 플
 msgid "The faction was given."
 msgstr "세력을 넘겨주었습니다."
 
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "플레이어를 추방, 차단, 음소거하거나 허용 목록에 추가하거나 세력을 넘겨줍니다."
+
+msgid "{1} · muted"
+msgstr "{1} · 음소거됨"
+
+msgid "Select a player"
+msgstr "플레이어를 선택하세요"
+
+msgid "Ban"
+msgstr "차단"
+
+msgid "Kick (10 min)"
+msgstr "추방 (10분)"
+
+msgid "Unmute"
+msgstr "음소거 해제"
+
+msgid "Mute"
+msgstr "음소거"
+
+msgid "Reason"
+msgstr "사유"
+
+msgid "Give a faction: {1}"
+msgstr "세력 넘겨주기: {1}"
+
+msgid "Bans"
+msgstr "차단 목록"
+
+msgid "Unban"
+msgstr "차단 해제"
+
+msgid "No bans."
+msgstr "차단된 플레이어가 없습니다."
+
+msgid "no reason given"
+msgstr "사유 없음"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · {3} 처리"
+
+msgid "1 hour"
+msgstr "1시간"
+
+msgid "1 day"
+msgstr "1일"
+
+msgid "1 week"
+msgstr "1주"
+
+msgid "30 days"
+msgstr "30일"
+
+msgid "For good"
+msgstr "영구"
+
+msgid "Chat"
+msgstr "채팅"
+
+msgid "muted"
+msgstr "음소거됨"
+
+msgid "Ban for"
+msgstr "차단 기간"
+
+msgid "Until"
+msgstr "기한"
+
+msgid "Banned by"
+msgstr "처리자"
+
+msgid "for good"
+msgstr "영구"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "플레이어를 10분 동안 추방했습니다."
+
+msgid "The player was banned."
+msgstr "플레이어를 차단했습니다."
+
+msgid "The ban was lifted."
+msgstr "차단을 해제했습니다."
+
+msgid "The player was muted."
+msgstr "플레이어를 음소거했습니다."
+
+msgid "The player can chat again."
+msgstr "플레이어가 다시 채팅할 수 있습니다."
+
+msgid "Only the server's host and its admins can do this."
+msgstr "서버 호스트와 관리자만 할 수 있습니다."
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "호스트와 자기 자신은 추방, 차단, 음소거할 수 없습니다."
+
+msgid "The server's moderation file could not be read or written."
+msgstr "서버의 관리 파일을 읽거나 쓸 수 없습니다."
+
+msgid "That player is not banned or muted."
+msgstr "그 플레이어는 차단되거나 음소거되지 않았습니다."
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "{1}을(를) 영구 차단할까요? 차단이 해제될 때까지 다시 접속할 수 없습니다."
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "{1}을(를) {2} 동안 차단할까요? 차단이 끝나거나 해제될 때까지 다시 접속할 수 없습니다."
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "{1}의 차단을 해제할까요? 바로 다시 접속할 수 있습니다."
+
 msgid "The host gave this faction to {1}."
 msgstr "호스트가 이 세력을 {1}에게 넘겨주었습니다."
 

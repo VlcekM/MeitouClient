@@ -1,0 +1,280 @@
+using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
+using Meitou.Game.Title;
+using Meitou.Game.Ui.Kit;
+using Meitou.Simulation.Replication.Protocol;
+
+namespace Meitou.Game.Multiplayer;
+
+/// <summary>
+/// The players window in the Meitou UI (docs/meitou-ui.md): the state and actions of <see cref="PlayersWindow"/> drawn on <see cref="KitCanvas"/> as a
+/// <see cref="MeitouServerPlate"/>. On the left the players (a ping coloured by how good it is, a muted mark) over what can be done to the one selected:
+/// Kick for 10 minutes, Mute or Unmute, the host's Allow, a ban's reason and length with Ban, and the host's faction recovery; on the right the bans in
+/// force, searched, with Unban. Kick, Ban, Unban, Allow and Give ask first.
+/// </summary>
+internal sealed class MeitouPlayersWindow
+{
+    #region Constants and state
+
+    /// <summary>
+    /// Logical window dimensions (the title dialogs' unit density, <see cref="MeitouDialogWidgets.ComputeScale"/>).
+    /// </summary>
+    const float LogicalWidth = 900f, LogicalHeight = 580f;
+
+    /// <summary>
+    /// Layout proportions in logical pixels.
+    /// </summary>
+    const float LeftWidth = 450f, ColumnGap = 16f, FieldHeight = 30f, RowHeight = 40f, RowGap = 8f;
+
+    /// <summary>
+    /// Pings up to the first are good, up to the second fair; slower ones are bad.
+    /// </summary>
+    const int GoodPingMs = 100, FairPingMs = 200;
+
+    /// <summary>
+    /// Stable widget ids for <see cref="KitInput"/>.
+    /// </summary>
+    static readonly ulong IdClose = KitMotion.Id(0x8E00u), IdCloseButton = KitMotion.Id(0x8E01u), IdPlayers = KitMotion.Id(0x8E02u),
+        IdKick = KitMotion.Id(0x8E03u), IdMute = KitMotion.Id(0x8E04u), IdAllow = KitMotion.Id(0x8E05u), IdReason = KitMotion.Id(0x8E06u),
+        IdDuration = KitMotion.Id(0x8E07u), IdBan = KitMotion.Id(0x8E08u), IdGiveFaction = KitMotion.Id(0x8E09u), IdGive = KitMotion.Id(0x8E0Au),
+        IdSearch = KitMotion.Id(0x8E0Bu), IdBans = KitMotion.Id(0x8E0Cu), IdUnban = KitMotion.Id(0x8E0Du);
+
+    /// <summary>
+    /// The scopes of the player rows and the ban rows.
+    /// </summary>
+    const uint PlayerRowScope = 0x8E10u, BanRowScope = 0x8E20u;
+
+    /// <summary>
+    /// The plate, its fades and its footer.
+    /// </summary>
+    readonly MeitouServerPlate _plate = new(LogicalWidth, LogicalHeight, IdClose, IdCloseButton);
+
+    #endregion
+
+    #region Entry points
+
+    /// <summary>
+    /// Draws the window while the players window is open (and its close fade after); true when drawn. Also asks the server for the lists.
+    /// </summary>
+    public bool Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH)
+    {
+        var window = player.Players;
+        bool isOpen = player.UiVisible && window.IsOpen;
+        if (!isOpen && canvas.Input.EditingId is { } editing && (editing == IdReason || editing == IdSearch)) canvas.Input.CancelEdit();
+        if (isOpen) window.Step();
+
+        return _plate.Draw(canvas, player, viewportW, viewportH, isOpen, Loc.Tr("Players"), window.Status.Shown, window.Close,
+            (bodyR, s) => DrawBody(canvas, window, bodyR, s));
+    }
+
+    /// <summary>
+    /// A key while the window is open: a box being edited takes Enter (keeps the text) and Esc (ends the editing); else Esc closes the window. True
+    /// when taken.
+    /// </summary>
+    public bool HandleKey(PlayerInterface player, KitInput input, Key key)
+    {
+        if (input.EditingId == IdReason || input.EditingId == IdSearch)
+        {
+            if (key == Key.Escape) input.CancelEdit();
+            else if (key == Key.Enter) input.CommitEdit();
+            else return false;
+
+            return true;
+        }
+
+        if (key != Key.Escape) return false;
+
+        player.Players.Close();
+        return true;
+    }
+
+    #endregion
+
+    #region Players
+
+    /// <summary>
+    /// The two columns: the players and their actions on the left, the bans on the right.
+    /// </summary>
+    static void DrawBody(KitCanvas canvas, PlayersWindow window, UiRect bodyR, float s)
+    {
+        float leftW = LeftWidth * s, gap = ColumnGap * s;
+        DrawPlayersColumn(canvas, window, new UiRect(bodyR.X, bodyR.Y, leftW, bodyR.Height), s);
+        DrawBansColumn(canvas, window, new UiRect(bodyR.X + leftW + gap, bodyR.Y, bodyR.Width - leftW - gap, bodyR.Height), s);
+    }
+
+    /// <summary>
+    /// The players' list over the actions on the one selected.
+    /// </summary>
+    static void DrawPlayersColumn(KitCanvas canvas, PlayersWindow window, UiRect r, float s)
+    {
+        bool recovery = window.IsHost && window.Recovery.Chosen is not null;
+        int rows = recovery ? 4 : 3;
+        float actionsH = (MeitouServerPlate.LabelHeight * 2f + FieldHeight * rows + RowGap * (rows - 1)) * s;
+        DrawPlayers(canvas, window, new UiRect(r.X, r.Y, r.Width, r.Height - actionsH - 12f * s), s);
+        DrawActions(canvas, window, new UiRect(r.X, r.Y + r.Height - actionsH, r.Width, actionsH), recovery, s);
+    }
+
+    /// <summary>
+    /// The players, a click selecting one: the name over the faction, the ping on the right in its colour, a muted player marked.
+    /// </summary>
+    static void DrawPlayers(KitCanvas canvas, PlayersWindow window, UiRect r, float s)
+    {
+        var players = window.Players;
+        var listR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Players"), r, s);
+        canvas.Well(listR, 6f);
+        var selected = window.SelectedPlayer;
+        var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdPlayers, PlayerRowScope, listR, players.Count, RowHeight * s,
+            i => players[i].PlayerId == selected?.PlayerId, (i, rowR, on) => DrawPlayer(canvas, players[i], rowR, on, s), s);
+
+        if (clicked >= 0) window.SelectPlayer(players[clicked].PlayerId);
+    }
+
+    /// <summary>
+    /// One player's row.
+    /// </summary>
+    static void DrawPlayer(KitCanvas canvas, HostPlayer p, UiRect rowR, bool selected, float s)
+    {
+        float pingW = 80f * s;
+        string faction = p.Muted ? Loc.Tr("{1} · muted", p.Faction) : p.Faction;
+        MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.ShownName(p), faction, rowR with { Width = rowR.Width - pingW }, selected, s);
+
+        var pingR = new UiRect(rowR.X + rowR.Width - pingW, rowR.Y, pingW, rowR.Height);
+        canvas.DrawCenteredText(PlayersWindow.PingText(p), pingR, 11.5f * s, PingColour(canvas, p));
+    }
+
+    /// <summary>
+    /// The ping's colour: good, fair or bad, greyed for a player who left.
+    /// </summary>
+    static System.Numerics.Vector4 PingColour(KitCanvas canvas, HostPlayer p) =>
+        !p.Connected || p.PingMs < 0 ? canvas.Tokens.GreyedBright
+        : p.PingMs <= GoodPingMs ? canvas.Tokens.Good
+        : p.PingMs <= FairPingMs ? canvas.Tokens.Main
+        : canvas.Tokens.BadBright;
+
+    #endregion
+
+    #region Actions
+
+    /// <summary>
+    /// What can be done to the player selected: Kick, Mute and (the host's) Allow; the ban's reason, length and Ban; (the host's) faction recovery.
+    /// </summary>
+    static void DrawActions(KitCanvas canvas, PlayersWindow window, UiRect r, bool recovery, float s)
+    {
+        var target = window.SelectedPlayer;
+        string caption = target is null ? Loc.Tr("Select a player") : PlayersWindow.ShownName(target);
+        var rowR = MeitouServerPlate.DrawLabel(canvas, caption, r, s) with { Height = FieldHeight * s };
+        float step = (FieldHeight + RowGap) * s;
+        DrawButtons(canvas, window, target, rowR, s);
+
+        var reasonR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Ban"), rowR with { Y = rowR.Y + step, Height = r.Height }, s) with
+        {
+            Height = FieldHeight * s,
+        };
+        DrawBan(canvas, window, target, reasonR, step, s);
+        if (recovery) DrawRecovery(canvas, window, target, reasonR with { Y = reasonR.Y + step * 2f }, s);
+    }
+
+    /// <summary>
+    /// Kick (10 minutes) for a connected player, Mute or Unmute, and the host's Allow; none for the host.
+    /// </summary>
+    static void DrawButtons(KitCanvas canvas, PlayersWindow window, HostPlayer? target, UiRect rowR, float s)
+    {
+        float gap = 8f * s, w = (rowR.Width - gap * 2f) / 3f;
+        bool other = target is { IsHost: false };
+        var kickR = rowR with { Width = w };
+        if (canvas.ForgedButton(IdKick, kickR, Loc.Tr("Kick (10 min)"), disabled: target is not { IsHost: false, Connected: true }, danger: true,
+            fontSize: 11f)) window.KickSelected();
+
+        string mute = target is { Muted: true } ? Loc.Tr("Unmute") : Loc.Tr("Mute");
+        if (canvas.ForgedButton(IdMute, kickR with { X = kickR.X + w + gap }, mute, disabled: !other, fontSize: 11f)) window.ToggleMuteSelected();
+        if (!window.IsHost) return;
+
+        var allowR = kickR with { X = kickR.X + (w + gap) * 2f };
+        if (canvas.ForgedButton(IdAllow, allowR, Loc.Tr("Allow"), disabled: !other, fontSize: 11f)) window.AllowSelected();
+    }
+
+    /// <summary>
+    /// The ban's reason box, and under it the length stepper with Ban.
+    /// </summary>
+    static void DrawBan(KitCanvas canvas, PlayersWindow window, HostPlayer? target, UiRect reasonR, float step, float s)
+    {
+        string typed = MeitouDialogWidgets.DrawTextInput(canvas, IdReason, reasonR, window.Reason, Loc.Tr("Reason"), s);
+        if (typed != window.Reason) window.Reason = typed;
+
+        float gap = 8f * s, banW = 96f * s;
+        var lengthR = new UiRect(reasonR.X, reasonR.Y + step, reasonR.Width - banW - gap, reasonR.Height);
+        int delta = canvas.StepperPill(IdDuration, lengthR, window.DurationName, true, true, null, uppercase: false);
+        if (delta != 0) window.StepDuration(delta);
+
+        var banR = new UiRect(lengthR.X + lengthR.Width + gap, lengthR.Y, banW, lengthR.Height);
+        if (canvas.ForgedButton(IdBan, banR, Loc.Tr("Ban"), disabled: target is not { IsHost: false }, danger: true, fontSize: 11f)) window.BanSelected();
+    }
+
+    /// <summary>
+    /// The host's faction recovery: an unclaimed faction, a stepper, and Give for the player selected.
+    /// </summary>
+    static void DrawRecovery(KitCanvas canvas, PlayersWindow window, HostPlayer? target, UiRect rowR, float s)
+    {
+        float gap = 8f * s, giveW = 96f * s;
+        var factionR = rowR with { Width = rowR.Width - giveW - gap };
+        string label = Loc.Tr("Give a faction: {1}", window.Recovery.ChosenName);
+        int delta = canvas.StepperPill(IdGiveFaction, factionR, label, true, true, null, uppercase: false);
+        if (delta != 0) window.Recovery.Step(delta);
+
+        var giveR = new UiRect(factionR.X + factionR.Width + gap, rowR.Y, giveW, rowR.Height);
+        if (canvas.ForgedButton(IdGive, giveR, Loc.Tr("Give"), disabled: target is not { IsHost: false }, fontSize: 11f)) window.GiveSelected();
+    }
+
+    #endregion
+
+    #region Bans
+
+    /// <summary>
+    /// The bans: the search box, the bans it finds (a click selecting one) and Unban.
+    /// </summary>
+    static void DrawBansColumn(KitCanvas canvas, PlayersWindow window, UiRect r, float s)
+    {
+        var searchR = MeitouServerPlate.DrawLabel(canvas, Loc.Tr("Bans"), r, s) with { Height = FieldHeight * s };
+        string typed = MeitouDialogWidgets.DrawTextInput(canvas, IdSearch, searchR, window.Search, Loc.Tr("Search"), s);
+        if (typed != window.Search) window.Search = typed;
+
+        float fieldH = FieldHeight * s, gap = RowGap * s;
+        var listR = new UiRect(r.X, searchR.Y + fieldH + gap, r.Width, r.Y + r.Height - (searchR.Y + fieldH + gap) - fieldH - gap);
+        DrawBans(canvas, window, listR, s);
+
+        var unbanR = new UiRect(r.X, r.Y + r.Height - fieldH, 120f * s, fieldH);
+        if (canvas.ForgedButton(IdUnban, unbanR, Loc.Tr("Unban"), disabled: window.SelectedBan is null, fontSize: 11.5f)) window.UnbanSelected();
+    }
+
+    /// <summary>
+    /// The bans the search finds: who over until when, why and by whom.
+    /// </summary>
+    static void DrawBans(KitCanvas canvas, PlayersWindow window, UiRect listR, float s)
+    {
+        var bans = window.Bans;
+        canvas.Well(listR, 6f);
+        if (bans.Count == 0)
+        {
+            canvas.DrawCenteredText(Loc.Tr("No bans."), listR, 12f * s, canvas.Tokens.GreyedBright);
+            return;
+        }
+
+        var selected = window.SelectedBan;
+        var (clicked, _) = MeitouDialogWidgets.DrawRowList(canvas, IdBans, BanRowScope, listR, bans.Count, RowHeight * s,
+            i => bans[i].PlayerId == selected?.PlayerId, (i, rowR, on) => DrawBan(canvas, bans[i], rowR, on, s), s);
+
+        if (clicked >= 0) window.SelectBan(bans[clicked].PlayerId);
+    }
+
+    /// <summary>
+    /// One ban's row.
+    /// </summary>
+    static void DrawBan(KitCanvas canvas, HostBan ban, UiRect rowR, bool selected, float s)
+    {
+        string reason = ban.Reason.Length > 0 ? ban.Reason : Loc.Tr("no reason given");
+        string meta = Loc.Tr("{1} · {2} · by {3}", PlayersWindow.Until(ban), reason, ban.ByName);
+        MeitouDialogWidgets.DrawTwoLineRow(canvas, PlayersWindow.BanName(ban), meta, rowR, selected, s);
+    }
+
+    #endregion
+}

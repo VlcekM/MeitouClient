@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Replication.Protocol;
 
@@ -6,22 +5,13 @@ namespace Meitou.Simulation.Replication.Hub;
 
 /// <summary>
 /// What only the host's connection may do (docs/replication.md "Host and join"), on the tick thread: proving itself with the host token (which also
-/// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode and kicking a player. The host flag is on the connection (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the
-/// seats again.
+/// makes it an admin's, <see cref="HubAdmins"/>), saving, loading, switching the players' mode, the allowlist and giving a faction; and the gate of the
+/// moderation requests, which an admin's connection may make too (<see cref="HubModeration"/>). The host flag is on the connection
+/// (<see cref="HubClient.IsHost"/>), not the seat: a load numbers the seats again.
 /// </summary>
-sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allowlist)
+sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allowlist, HubModeration moderation)
 {
     #region Authority
-
-    /// <summary>
-    /// Players the host kicked, by identity, and the clock until which each is refused.
-    /// </summary>
-    readonly Dictionary<string, long> _kickedUntil = [];
-
-    /// <summary>
-    /// How long a kicked identity is refused.
-    /// </summary>
-    static readonly TimeSpan KickFor = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// What the host's saves and loads go through (set by the game).
@@ -54,40 +44,39 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         if (client.IsHost) Left = true;
     }
 
-    /// <summary>
-    /// Whether the identity <paramref name="playerId"/> was kicked and is still refused.
-    /// </summary>
-    public bool IsKicked(string playerId)
-    {
-        if (!_kickedUntil.TryGetValue(playerId, out long until)) return false;
-        if (Stopwatch.GetTimestamp() < until) return true;
-
-        _kickedUntil.Remove(playerId);
-        return false;
-    }
-
     #endregion
 
     #region Requests
 
     /// <summary>
-    /// A host request: refused for a connection that is not the host's, else carried out; the client is told how it ended.
+    /// A host request: a moderation request is carried out for an admin's connection (the host's is one), any other for the host's alone; the client is
+    /// told how it ended.
     /// </summary>
     public void Request(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
     {
-        var result = !client.IsHost ? HostResult.NotHost : Carry(world, clients, kind, text);
-        replies.HostAnswered(client, kind, result);
+        replies.HostAnswered(client, kind, Authorized(world, client, clients, kind, text));
+    }
+
+    /// <summary>
+    /// Carries out the request when <paramref name="client"/> may make it; else why not.
+    /// </summary>
+    HostResult Authorized(World world, HubClient client, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text)
+    {
+        if (!HubModeration.Moderates(kind)) return client.IsHost ? Carry(world, kind, text) : HostResult.NotHost;
+        if (!client.IsAdmin) return HostResult.NotAdmin;
+
+        var actor = new ModerationActor(client.PlayerId!, client.PlayerName ?? "");
+        return moderation.Carry(world, clients, actor, kind, text);
     }
 
     /// <summary>
     /// Carries out a request of the host.
     /// </summary>
-    HostResult Carry(World world, IReadOnlyList<HubClient> clients, HostRequestKind kind, string text) => kind switch
+    HostResult Carry(World world, HostRequestKind kind, string text) => kind switch
     {
         HostRequestKind.Save => Actions?.Save(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.Load => Actions?.Load(text.Trim()) ?? HostResult.Busy,
         HostRequestKind.SetMode => SetMode(world, text),
-        HostRequestKind.Kick => Kick(clients, text),
         HostRequestKind.Allow => Allow(world, text),
         HostRequestKind.GiveFaction => GiveFaction(world, text),
         _ => HostResult.BadText,
@@ -102,20 +91,6 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
         if (mode is null) return HostResult.BadText;
 
         world.Commands.Enqueue(new PlayerModeCommand(mode.Value) { Tick = world.Tick });
-        return HostResult.Ok;
-    }
-
-    /// <summary>
-    /// Disconnects the player whose identity is <paramref name="playerId"/> and refuses the identity for <see cref="KickFor"/>; the host cannot kick
-    /// itself.
-    /// </summary>
-    HostResult Kick(IReadOnlyList<HubClient> clients, string playerId)
-    {
-        var target = clients.FirstOrDefault(c => c.PlayerId == playerId && !c.IsHost);
-        if (target is null) return HostResult.NoSuchPlayer;
-
-        _kickedUntil[playerId] = Stopwatch.GetTimestamp() + (long)(KickFor.TotalSeconds * Stopwatch.Frequency);
-        replies.Reject(target, "kicked by the host");
         return HostResult.Ok;
     }
 
@@ -150,48 +125,25 @@ sealed class HubHost(HubSettings settings, HubReplies replies, HubAllowlist allo
     #region Answers
 
     /// <summary>
-    /// Answers a host query to <paramref name="client"/>: the players or the saves; nothing for a connection that is not the host's.
+    /// Answers a host query to <paramref name="client"/>: the players and the bans to an admin's connection (the host's is one), the saves to the host's;
+    /// nothing to another.
     /// </summary>
     public bool Answer(World world, HubClient client, IReadOnlyList<HubClient> clients, QueryKind kind, WireWriter writer)
     {
-        if (!client.IsHost) return false;
-
         switch (kind)
         {
-            case QueryKind.HostPlayers:
-                HostAnswers.WritePlayers(writer, PlayersOf(world, clients));
+            case QueryKind.HostPlayers when client.IsAdmin:
+                HostAnswers.WritePlayers(writer, moderation.Players(world, clients));
                 return true;
-            case QueryKind.HostSaves:
+            case QueryKind.HostBans when client.IsAdmin:
+                HostAnswers.WriteBans(writer, moderation.Bans());
+                return true;
+            case QueryKind.HostSaves when client.IsHost:
                 HostAnswers.WriteSaves(writer, Actions?.Saves() ?? []);
                 return true;
             default:
                 return false;
         }
-    }
-
-    /// <summary>
-    /// The remote seats of the world with the connection that holds each.
-    /// </summary>
-    static List<HostPlayer> PlayersOf(World world, IReadOnlyList<HubClient> clients)
-    {
-        var players = new List<HostPlayer>();
-        foreach (var seat in world.Players.Seats.Where(s => s.Id >= 1))
-        {
-            var holder = clients.FirstOrDefault(c => c.Seat == seat);
-            players.Add(new HostPlayer(seat.Id, seat.PlayerId ?? "", FactionName(world, seat.Faction), holder?.PingMs ?? -1,
-                holder?.IsHost == true, holder is not null) { Name = seat.Name });
-        }
-
-        return players;
-    }
-
-    /// <summary>
-    /// The name of <paramref name="faction"/> the host's list shows: its players' name for it, else its record's from the last publish.
-    /// </summary>
-    static string FactionName(World world, PlayerFaction faction)
-    {
-        var directory = world.Snapshot.FactionDirectory;
-        return faction.FactionName ?? (faction.Index >= 0 && faction.Index < directory.Count ? directory[faction.Index].Name : "");
     }
 
     #endregion

@@ -589,7 +589,7 @@ sealed class FrontendScreens(PlayerInterface player)
             case Multiplayer.MultiplayerLayouts.TitleButton: player.MultiplayerDialog.Open(); break;
             case Multiplayer.MultiplayerLayouts.MenuButton:
                 player.FaithfulScreens.Close("menu");
-                player.HostMenu.Open();
+                player.HostMenu.OpenForRole();
                 break;
             case "CreditsButton":
                 ShowCredits = true;
@@ -894,13 +894,13 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
-    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server.
+    /// The game menu's Host menu button: shown and live only for the host of a multiplayer server, and as Players for an admin.
     /// </summary>
     void BindHostMenuButton(UiBindings b)
     {
         string button = Multiplayer.MultiplayerLayouts.MenuButton;
-        b.Text[button] = UpperCaption("Host menu");
-        if (player.HostMenu.IsHost) Enable(b, button);
+        b.Text[button] = UpperCaption(player.HostMenu.MenuCaption);
+        if (player.HostMenu.Offered) Enable(b, button);
         else b.Hidden.Add(button);
     }
 

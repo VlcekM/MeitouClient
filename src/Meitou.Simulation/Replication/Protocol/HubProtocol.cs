@@ -109,7 +109,8 @@ public enum AdminAnswer : byte
 }
 
 /// <summary>
-/// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>). Keys are append-only.
+/// What the host's connection may ask of the server (<see cref="ClientMessage.HostRequest"/>); the moderation kinds (<see cref="Kick"/>, <see cref="Ban"/>,
+/// <see cref="Unban"/>, <see cref="Mute"/>, <see cref="Unmute"/>) an admin's connection may ask too (docs/replication.md "Moderation"). Keys are append-only.
 /// </summary>
 public enum HostRequestKind : byte
 {
@@ -129,7 +130,7 @@ public enum HostRequestKind : byte
     SetMode = 3,
 
     /// <summary>
-    /// Disconnects the player whose identity is the text (<see cref="HostPlayer.PlayerId"/>), and refuses that identity for a while.
+    /// Disconnects the player whose identity is the text (<see cref="HostPlayer.PlayerId"/>), and refuses that identity for 10 minutes.
     /// </summary>
     Kick = 4,
 
@@ -144,6 +145,27 @@ public enum HostRequestKind : byte
     /// line break and the faction's id (<see cref="SeatFactionCommand"/>).
     /// </summary>
     GiveFaction = 6,
+
+    /// <summary>
+    /// Bans an identity: the text is the identity, a line break, the minutes the ban lasts (0: for good), a line break and the reason. The ban is
+    /// written to the server's moderation file before the player's connections are closed.
+    /// </summary>
+    Ban = 7,
+
+    /// <summary>
+    /// Lifts the ban of the identity that is the text.
+    /// </summary>
+    Unban = 8,
+
+    /// <summary>
+    /// Mutes the identity that is the text in the chat.
+    /// </summary>
+    Mute = 9,
+
+    /// <summary>
+    /// Lifts the mute of the identity that is the text.
+    /// </summary>
+    Unmute = 10,
 }
 
 /// <summary>
@@ -177,7 +199,7 @@ public enum HostResult : byte
     Busy = 4,
 
     /// <summary>
-    /// No such player is connected.
+    /// No such player is connected (a kick), plays a seat (the allowlist, a faction given), or is banned or muted (an unban or unmute).
     /// </summary>
     NoSuchPlayer = 5,
 
@@ -185,6 +207,21 @@ public enum HostResult : byte
     /// The server's allowlist could not be written (or the server keeps none).
     /// </summary>
     NoAllowlist = 6,
+
+    /// <summary>
+    /// A moderation request from a connection that is neither an admin's nor the host's.
+    /// </summary>
+    NotAdmin = 7,
+
+    /// <summary>
+    /// The target is the host or the one asking: neither is kicked, banned or muted.
+    /// </summary>
+    Protected = 8,
+
+    /// <summary>
+    /// The server's moderation file could not be read or written: nothing was changed.
+    /// </summary>
+    NoModerationFile = 9,
 }
 
 /// <summary>
@@ -198,7 +235,7 @@ public enum QueryKind : byte
     FactionInfo = 1,
 
     /// <summary>
-    /// The host's list of the players (no fields; see <see cref="HostAnswers.WritePlayers"/>); answered to the host's connection only.
+    /// The server's list of the players (no fields; see <see cref="HostAnswers.WritePlayers"/>); answered to the host's and the admins' connections.
     /// </summary>
     HostPlayers = 32,
 
@@ -206,6 +243,11 @@ public enum QueryKind : byte
     /// The host's list of the saves the server can load (no fields; see <see cref="HostAnswers.WriteSaves"/>); answered to the host's connection only.
     /// </summary>
     HostSaves = 33,
+
+    /// <summary>
+    /// The server's bans in force (no fields; see <see cref="HostAnswers.WriteBans"/>); answered to the host's and the admins' connections.
+    /// </summary>
+    HostBans = 34,
 }
 
 /// <summary>

@@ -63,7 +63,8 @@ c help                                # one usage line per command; `c help <nam
 ### Seats
 Several players' seats in one world, driven headless (`AgentSeats`; the rules are in docs/simulation.md "Players"). `seats` replies one JSON: `mode`
 (`SharedCoop`, `FreeClans`), `seats[]` (seat, faction index, faction id and name, money, active squad, player name, identity, away, selected ids), `invites[]` (from, to, faction, ticks left), `bindings[]` (player id, faction) and `treaties[]` (a, b by
-faction id, treaty). The others queue the simulation's own commands: `seat-mode coop|clans` and
+faction id, treaty); on a replica its `players[]` carry no identity ("Moderation" in docs/replication.md). On a `--server --listen` run the
+`server-*` commands moderate as the server's operator (docs/replication.md "Moderation"). The others queue the simulation's own commands: `seat-mode coop|clans` and
 `treaty` are the host's; `seat-join` adds the next seat (in clans mode with `--clan <id> <name>`, which founds and starts the clan, or after a
 load seats the saved clan of that id); `seat-select` and `seat-move` are given as that seat, so the world refuses another faction's
 characters. Each replies with what the world did once it has applied the command (a paused game steps that one tick, as
@@ -182,6 +183,13 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `seat-move` | `seat-move <seat> <x> <z> <id...>` |
 | `seat-select` | `seat-select <seat> <id...> \| seat-select <seat> --none` |
 | `seats` | `seats` |
+| `server-ban` | `server-ban <identity> <minutes\|0> [reason...]` |
+| `server-bans` | `server-bans [search]` |
+| `server-kick` | `server-kick <identity>` |
+| `server-mute` | `server-mute <identity>` |
+| `server-players` | `server-players` |
+| `server-unban` | `server-unban <identity>` |
+| `server-unmute` | `server-unmute <identity>` |
 | `join` | `join [<address> [--name <player name>] \| --cancel]` (joins a server in this game as the Multiplayer window's Join does, from the title only: an address, an invite link, a `+connect` text or a Steam lobby; `state` shows the world once seated; `--cancel` gives the attempt up, or stops a reconnect after a lost link; without an address: connecting, reconnecting, the server played on (and whether as its host), the last failure) |
 | `leave` | `leave` (the game menu's Main menu: leaves the server or the game for the title) |
 | `select` | `select <id...> \| select --squad \| select --none  [--add]` |

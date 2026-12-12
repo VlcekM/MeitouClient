@@ -69,7 +69,8 @@ sealed class ServerHubHost : IDisposable
             ModParity = parity,
             HostToken = Environment.GetEnvironmentVariable(HostTokenVariable),
             AdminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable),
-            AllowlistFile = Multiplayer.ServerAllowlist.Path,
+            AllowlistFile = Multiplayer.ServerFiles.Allowlist,
+            ModerationFile = Multiplayer.ServerFiles.Moderation,
         };
         _hub = new ReplicationHub(listener, settings) { SoundAssets = new ModSoundAssets(mods), HostActions = hostActions };
         if (options.StopWithHost && settings.HostToken is { Length: > 0 }) _watchdog = new HostWatchdog();
@@ -115,6 +116,11 @@ sealed class ServerHubHost : IDisposable
     /// What the hub measures.
     /// </summary>
     public HubStats Stats => _hub.Stats;
+
+    /// <summary>
+    /// The hub, for its operator's moderation commands.
+    /// </summary>
+    public ReplicationHub Hub => _hub;
 
     /// <summary>
     /// One loop frame: the hub takes the clients' messages and sends the state when it is due. <paramref name="tickMs"/> is the world's average

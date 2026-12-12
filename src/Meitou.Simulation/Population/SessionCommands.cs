@@ -62,7 +62,7 @@ static class SessionCommands
 
     /// <summary>
     /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
-    /// loaded game's, as it stands), else on a clan founded and started for it.
+    /// loaded game's, as it stands), else on a clan founded and started for it (under a free id when it names none).
     /// </summary>
     static void JoinClan(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
@@ -77,7 +77,8 @@ static class SessionCommands
 
         if (StartOf(data, join.StartId) is not { } start) return;
         string? name = join.ClanName is { Length: > 0 } stem ? ClanMembership.FreeName(world, data, stem) : null;
-        if (Clans.Add(world, data, join.ClanId, name) is not { } clan) return;
+        string id = join.ClanId is { Length: > 0 } named ? named : ClanMembership.FreeId(data);
+        if (Clans.Add(world, data, id, name) is not { } clan) return;
 
         var seat = players.AddSeat(clan, join.PlayerId, join.PlayerName);
         population.StartClan(world, start, clan, seat);

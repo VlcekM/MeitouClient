@@ -94,6 +94,7 @@ sealed class HeadlessGameLoop(GameHost host)
         host.AgentChannel.InitControl();
         ConnectPlayBench();
         _hub = ServerHubHost.Start(host.GameOptions, () => host.Modding.Mods?.Mods ?? [], ServerParity, new Multiplayer.ServerHostActions(host));
+        host.ServerHub = _hub;
         if (_hub is not null) _clockPolicy = new ServerClockPolicy();
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
@@ -195,6 +196,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (SpikeLog.Enabled) SpikeLog.PrintSummary();
         host.Player.DisposeUi();
+        host.ServerHub = null;
         _hub?.Dispose();
         double seconds = Math.Max(_clock.Elapsed.TotalSeconds, 1e-3);
         Console.WriteLine($"no-gpu    {_frames} frames in {seconds:0.0} s: {_frames / seconds:0} fps on average, "

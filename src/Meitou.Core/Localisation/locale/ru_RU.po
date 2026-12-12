@@ -8073,6 +8073,117 @@ msgstr "Передать {1} игроку {2}? Теперь он будет иг
 msgid "The faction was given."
 msgstr "Фракция передана."
 
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "Выгнать, забанить и заглушить игроков, добавить их в список допуска или передать одному из них фракцию."
+
+msgid "{1} · muted"
+msgstr "{1} · заглушён"
+
+msgid "Select a player"
+msgstr "Выберите игрока"
+
+msgid "Ban"
+msgstr "Забанить"
+
+msgid "Kick (10 min)"
+msgstr "Выгнать (10 мин)"
+
+msgid "Unmute"
+msgstr "Снять заглушку"
+
+msgid "Mute"
+msgstr "Заглушить"
+
+msgid "Reason"
+msgstr "Причина"
+
+msgid "Give a faction: {1}"
+msgstr "Передать фракцию: {1}"
+
+msgid "Bans"
+msgstr "Баны"
+
+msgid "Unban"
+msgstr "Снять бан"
+
+msgid "No bans."
+msgstr "Банов нет."
+
+msgid "no reason given"
+msgstr "причина не указана"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · выдал {3}"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "1 day"
+msgstr "1 день"
+
+msgid "1 week"
+msgstr "1 неделю"
+
+msgid "30 days"
+msgstr "30 дней"
+
+msgid "For good"
+msgstr "Навсегда"
+
+msgid "Chat"
+msgstr "Чат"
+
+msgid "muted"
+msgstr "заглушён"
+
+msgid "Ban for"
+msgstr "Бан на"
+
+msgid "Until"
+msgstr "До"
+
+msgid "Banned by"
+msgstr "Кто выдал"
+
+msgid "for good"
+msgstr "навсегда"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "Игрок выгнан на 10 минут."
+
+msgid "The player was banned."
+msgstr "Игрок забанен."
+
+msgid "The ban was lifted."
+msgstr "Бан снят."
+
+msgid "The player was muted."
+msgstr "Игрок заглушён."
+
+msgid "The player can chat again."
+msgstr "Игрок снова может писать в чат."
+
+msgid "Only the server's host and its admins can do this."
+msgstr "Это могут только хост сервера и его администраторы."
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "Ни хоста, ни самого себя нельзя выгнать, забанить или заглушить."
+
+msgid "The server's moderation file could not be read or written."
+msgstr "Не удалось прочитать или записать файл модерации сервера."
+
+msgid "That player is not banned or muted."
+msgstr "Этот игрок не забанен и не заглушён."
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "Забанить {1} навсегда? Игрок не сможет вернуться, пока бан не снимут."
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "Забанить {1} на {2}? Игрок не сможет вернуться, пока бан не закончится или его не снимут."
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "Снять бан с {1}? Игрок сможет сразу вернуться."
+
 msgid "The host gave this faction to {1}."
 msgstr "Хост передал эту фракцию игроку {1}."
 

@@ -8070,6 +8070,117 @@ msgstr "¿Entregar {1} a {2}? La jugará a partir de ahora; la facción que jueg
 msgid "The faction was given."
 msgstr "Se entregó la facción."
 
+msgid "Kick, ban and mute players, add them to the allowlist or give one a faction."
+msgstr "Expulsa, banea y silencia jugadores, añádelos a la lista de permitidos o entrega una facción a uno."
+
+msgid "{1} · muted"
+msgstr "{1} · silenciado"
+
+msgid "Select a player"
+msgstr "Elige un jugador"
+
+msgid "Ban"
+msgstr "Banear"
+
+msgid "Kick (10 min)"
+msgstr "Expulsar (10 min)"
+
+msgid "Unmute"
+msgstr "Quitar silencio"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Reason"
+msgstr "Motivo"
+
+msgid "Give a faction: {1}"
+msgstr "Entregar facción: {1}"
+
+msgid "Bans"
+msgstr "Baneos"
+
+msgid "Unban"
+msgstr "Levantar baneo"
+
+msgid "No bans."
+msgstr "No hay baneos."
+
+msgid "no reason given"
+msgstr "sin motivo"
+
+msgid "{1} · {2} · by {3}"
+msgstr "{1} · {2} · por {3}"
+
+msgid "1 hour"
+msgstr "1 hora"
+
+msgid "1 day"
+msgstr "1 día"
+
+msgid "1 week"
+msgstr "1 semana"
+
+msgid "30 days"
+msgstr "30 días"
+
+msgid "For good"
+msgstr "Para siempre"
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "muted"
+msgstr "silenciado"
+
+msgid "Ban for"
+msgstr "Banear durante"
+
+msgid "Until"
+msgstr "Hasta"
+
+msgid "Banned by"
+msgstr "Baneado por"
+
+msgid "for good"
+msgstr "para siempre"
+
+msgid "The player was kicked for 10 minutes."
+msgstr "El jugador fue expulsado durante 10 minutos."
+
+msgid "The player was banned."
+msgstr "El jugador fue baneado."
+
+msgid "The ban was lifted."
+msgstr "Se levantó el baneo."
+
+msgid "The player was muted."
+msgstr "El jugador fue silenciado."
+
+msgid "The player can chat again."
+msgstr "El jugador puede volver a chatear."
+
+msgid "Only the server's host and its admins can do this."
+msgstr "Solo el anfitrión del servidor y sus administradores pueden hacer esto."
+
+msgid "Neither the host nor you yourself can be kicked, banned or muted."
+msgstr "Ni el anfitrión ni tú mismo podéis ser expulsados, baneados ni silenciados."
+
+msgid "The server's moderation file could not be read or written."
+msgstr "No se pudo leer ni escribir el archivo de moderación del servidor."
+
+msgid "That player is not banned or muted."
+msgstr "Ese jugador no está baneado ni silenciado."
+
+msgid "Ban {1} for good? They cannot rejoin until the ban is lifted."
+msgstr "¿Banear a {1} para siempre? No podrá volver a unirse hasta que se levante el baneo."
+
+msgid "Ban {1} for {2}? They cannot rejoin until the ban ends or is lifted."
+msgstr "¿Banear a {1} durante {2}? No podrá volver a unirse hasta que el baneo termine o se levante."
+
+msgid "Lift the ban of {1}? They can join again at once."
+msgstr "¿Levantar el baneo de {1}? Podrá volver a unirse de inmediato."
+
 msgid "The host gave this faction to {1}."
 msgstr "El anfitrión entregó esta facción a {1}."
 

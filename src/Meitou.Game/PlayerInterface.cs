@@ -281,6 +281,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// The host's menu in play, for the connection that proved the host token.
     /// </summary>
     internal Multiplayer.HostMenuWindow HostMenu => field ??= new(this);
+
+    /// <summary>
+    /// The players window, for the host and the admins of a server.
+    /// </summary>
+    internal Multiplayer.PlayersWindow Players => field ??= new(this);
     /// <summary>
     /// The level editor (docs/game/level-editor.md).
     /// </summary>

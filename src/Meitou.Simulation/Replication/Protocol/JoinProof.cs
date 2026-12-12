@@ -31,6 +31,11 @@ public static class JoinProof
     const int FingerprintBytes = 16;
 
     /// <summary>
+    /// The digits of a key identity's hex.
+    /// </summary>
+    static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789abcdef");
+
+    /// <summary>
     /// What a direct connection's identity starts with.
     /// </summary>
     public const string KeyPrefix = "key_";
@@ -71,6 +76,20 @@ public static class JoinProof
     /// The identity of the Steam user <paramref name="steamId"/>.
     /// </summary>
     public static string SteamIdentity(ulong steamId) => SteamPrefix + steamId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Whether <paramref name="text"/> has an identity's form: <see cref="KeyPrefix"/> and 32 lower-case hex digits, or <see cref="SteamPrefix"/> and a
+    /// number.
+    /// </summary>
+    public static bool IsIdentity(string text)
+    {
+        if (text.StartsWith(KeyPrefix, StringComparison.Ordinal))
+            return text.Length == KeyPrefix.Length + FingerprintBytes * 2 && !text.AsSpan(KeyPrefix.Length).ContainsAnyExcept(HexDigits);
+
+        var steamId = text.AsSpan(Math.Min(text.Length, SteamPrefix.Length));
+        bool number = ulong.TryParse(steamId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _);
+        return text.StartsWith(SteamPrefix, StringComparison.Ordinal) && number;
+    }
 
     /// <summary>
     /// The short form of <paramref name="identity"/> the logs show.
