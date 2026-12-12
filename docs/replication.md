@@ -1385,7 +1385,8 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
 - **Drawing**: at the left of the screen, the newest 8 lines, each full for 12 s, then fading over 3 s; while typing the panel is solid and shows the
   scrollback over the typing line (the channel, the draft and its caret, or a hint). Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
   `Kenshi_TextboxStandardText`) added to the frame's controls, never taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
-  the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is; the same code on Metal.
+  the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
+  resizes and hides (a hidden chat still shows while typing); the same code on Metal.
 
 Only built (Release, and the `MeitouMetal` build): nothing above has run against a live server, in either UI style or on Metal; the control channel has no chat
 command.

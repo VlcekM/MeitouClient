@@ -75,6 +75,11 @@ sealed class ChatBox(PlayerInterface player)
         && (player.NativeMeitouHud ? !Ui.Hud.HudComposer.DocksHidden(player) : player.UiVisible && !player.TitleOpen);
 
     /// <summary>
+    /// Whether the game plays on a server (the chat exists, whether or not it is shown now).
+    /// </summary>
+    public bool OnServer => Connection is not null;
+
+    /// <summary>
     /// What the typing line says while the draft is empty.
     /// </summary>
     public static string Hint => Loc.Tr("Enter sends, Tab changes the channel, Esc cancels.");

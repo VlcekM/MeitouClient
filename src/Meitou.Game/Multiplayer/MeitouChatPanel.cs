@@ -2,58 +2,94 @@ using System.Diagnostics;
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Rendering.Ui;
+using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The chat in the Meitou UI (docs/replication.md "Chat"): the state of <see cref="ChatBox"/> drawn on <see cref="KitCanvas"/> in
-/// the HUD's dock pass, at the left of the screen. A dark plate whose lines fade with their age; while typing it is solid and shows the scrollback over a
-/// well with the channel and the draft, the caret blinking. It never takes the mouse; the text is drawn as it is.
+/// The chat in the Meitou UI (docs/replication.md "Chat"): the state of <see cref="ChatBox"/> drawn on <see cref="KitCanvas"/> in the HUD's dock pass,
+/// in the <see cref="HudLayoutConfig.ChatId"/> dock's box (placed, scaled, resized and hidden in HUD Edit Mode). A dark plate at the box's bottom, as
+/// tall as its lines and capped by the box, whose lines fade with their age; while typing it is solid and shows the scrollback over a well with the
+/// channel and the draft, the caret blinking. It never takes the mouse; the text is drawn as it is.
 /// </summary>
 internal sealed class MeitouChatPanel
 {
     #region Drawing
 
     /// <summary>
-    /// Layout in logical pixels: the widest panel, the text size, the padding, the typing well's height, the gap between lines and the left margin.
+    /// Layout in logical pixels: the text size, the padding, the typing well's height and the gap between lines.
     /// </summary>
-    const float MaxWidth = 460f, FontSize = 13f, Pad = 8f, InputHeight = 26f, LineGap = 2f, Margin = 12f;
+    const float FontSize = 13f, Pad = 8f, InputHeight = 26f, LineGap = 2f;
 
     /// <summary>
-    /// The panel's bottom as a share of the viewport's height (above the squad bar).
+    /// The box's logical size while the player has not resized it.
     /// </summary>
-    const float BottomShare = 0.68f;
+    const float DefaultWidth = 460f, DefaultHeight = 300f;
 
     /// <summary>
-    /// The most wrapped lines drawn at once; the oldest go first.
+    /// The logical sizes the box can be resized between in HUD Edit Mode.
     /// </summary>
-    const int MaxRows = 14;
+    public const float MinLogicalWidth = 220f, MaxLogicalWidth = 1200f, MinLogicalHeight = 90f, MaxLogicalHeight = 600f;
 
     /// <summary>
-    /// Draws the panel when there is something to show.
+    /// The dock's box drawn last frame (empty when the chat was not drawn), for HUD Edit Mode's handle.
     /// </summary>
-    public void Draw(KitCanvas canvas, PlayerInterface player, float viewportW, float viewportH, float s)
+    public UiRect LastBounds { get; private set; }
+
+    /// <summary>
+    /// Draws the panel in <paramref name="placement"/>'s box when there is something to show; in HUD Edit Mode
+    /// (<paramref name="editPreview"/>) the whole box is drawn while the game plays on a server. A hidden dock still shows while typing.
+    /// </summary>
+    public void Draw(KitCanvas canvas, PlayerInterface player, HudDockPlacement placement, float viewportW, float viewportH, float baseScale,
+        bool editPreview)
     {
+        LastBounds = default;
         var chat = player.Chat;
-        if (!chat.Shown) return;
+        if (!chat.OnServer || !(chat.Shown || editPreview)) return;
+        if (!placement.Visible && !chat.Typing && !editPreview) return;
 
+        var box = Box(placement, viewportW, viewportH, baseScale);
+        LastBounds = box;
         var entries = chat.ShownEntries;
-        if (entries.Count == 0 && !chat.Typing) return;
+        if (entries.Count == 0 && !chat.Typing && !editPreview) return;
 
+        float alpha = chat.Typing || editPreview ? 1f : entries.Max(chat.AlphaOf);
+        DrawPanel(canvas, chat, entries, box, alpha, baseScale * placement.Scale, editPreview);
+    }
+
+    /// <summary>
+    /// The dock's box on screen: the player's size, else the default.
+    /// </summary>
+    static UiRect Box(HudDockPlacement placement, float viewportW, float viewportH, float baseScale)
+    {
+        float w = Math.Clamp(placement.Width ?? DefaultWidth, MinLogicalWidth, MaxLogicalWidth);
+        float h = Math.Clamp(placement.Height ?? DefaultHeight, MinLogicalHeight, MaxLogicalHeight);
+        return placement.ResolveRect(viewportW, viewportH, w, h, baseScale);
+    }
+
+    /// <summary>
+    /// The plate at the bottom of <paramref name="box"/>, as tall as the rows that fit (all of the box in the edit preview), the rows and the typing well.
+    /// </summary>
+    static void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float alpha, float s, bool fill)
+    {
         var renderer = canvas.Renderer;
-        float px = FontSize * s, pad = Pad * s, width = MathF.Min(viewportW * 0.32f, MaxWidth * s);
-        var rows = Rows(renderer, chat, entries, width - pad * 2f, px);
+        float px = FontSize * s, pad = Pad * s;
         float rowH = renderer.LineHeight(px) + LineGap * s;
         float inputH = chat.Typing ? InputHeight * s + pad : 0f;
-        float height = rows.Count * rowH + inputH + pad * 2f;
-        var panel = new UiRect(Margin * s, viewportH * BottomShare - height, width, height);
+        int fits = Math.Max(0, (int)((box.Height - inputH - pad * 2f) / rowH));
+        var rows = Rows(renderer, chat, entries, box.Width - pad * 2f, px, fits);
 
-        DrawPlate(canvas, panel, chat.Typing ? 1f : entries.Max(chat.AlphaOf), s);
+        float height = fill ? box.Height : MathF.Min(box.Height, rows.Count * rowH + inputH + pad * 2f);
+        var panel = new UiRect(box.X, box.Y + box.Height - height, box.Width, height);
+        DrawPlate(canvas, panel, alpha, s);
+
         renderer.PushClip(panel);
-        DrawRows(renderer, rows, panel.X + pad, panel.Y + pad, rowH, px);
+        float rowsY = panel.Y + panel.Height - pad - inputH - rows.Count * rowH;
+        DrawRows(renderer, rows, panel.X + pad, rowsY, rowH, px);
         renderer.PopClip();
-        var well = new UiRect(panel.X + pad, panel.Y + height - pad - InputHeight * s, width - pad * 2f, InputHeight * s);
+
+        var well = new UiRect(panel.X + pad, panel.Y + height - pad - InputHeight * s, box.Width - pad * 2f, InputHeight * s);
         if (chat.Typing) DrawTyping(canvas, chat, well, px);
     }
 
@@ -83,14 +119,14 @@ internal sealed class MeitouChatPanel
     readonly record struct Row(string Text, Vector4 Ink, float Alpha, string Tag, Vector4 TagInk, string Name);
 
     /// <summary>
-    /// The entries wrapped to <paramref name="width"/>, at most <see cref="MaxRows"/> (the newest).
+    /// The entries wrapped to <paramref name="width"/>, at most <paramref name="maxRows"/> (the newest).
     /// </summary>
-    static List<Row> Rows(MeitouUiRenderer renderer, ChatBox chat, IReadOnlyList<ChatEntry> entries, float width, float px)
+    static List<Row> Rows(MeitouUiRenderer renderer, ChatBox chat, IReadOnlyList<ChatEntry> entries, float width, float px, int maxRows)
     {
         var rows = new List<Row>();
         foreach (var entry in entries) AddRows(renderer, rows, entry, chat.AlphaOf(entry), width, px);
 
-        return rows.Count > MaxRows ? rows.GetRange(rows.Count - MaxRows, MaxRows) : rows;
+        return rows.Count > maxRows ? rows.GetRange(rows.Count - maxRows, maxRows) : rows;
     }
 
     /// <summary>

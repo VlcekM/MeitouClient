@@ -190,6 +190,7 @@ internal sealed class HudComposer : IDisposable
     readonly List<MeitouDockOption> _outpostOptions = new(4);
     readonly List<MeitouDockOption> _bannersOptions = new(4);
     readonly List<MeitouDockOption> _pausedBannerOptions = new(4);
+    readonly List<MeitouDockOption> _chatOptions = new(2);
 
     /// <summary>
     /// Overlay-layer hovered tooltip carried to the next frame for floating mod panels.
@@ -523,7 +524,7 @@ internal sealed class HudComposer : IDisposable
             width, height, baseScale, editPreview: EditOverlay.Active);
         _banners.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.BannersId), width, height, baseScale,
             pausedDrawn ? _pauseMenu.LastBannerBounds : default);
-        _chat.Draw(_canvas, player, width, height, baseScale);
+        _chat.Draw(_canvas, player, layout.GetOrCreate(HudLayoutConfig.ChatId), width, height, baseScale, editPreview: EditOverlay.Active);
 
         // Mod-registered HUD docks
         ModHost.DrawDocks(_canvas, _modCanvas, ctx, layout, width, height, baseScale);
@@ -602,6 +603,15 @@ internal sealed class HudComposer : IDisposable
                     layout.GetOrCreate(HudLayoutConfig.BannersId), _bannersOptions));
                 _editableDocks.Add(new(HudLayoutConfig.PausedBannerId, Loc.Tr("Paused"), _pauseMenu.LastBannerBounds,
                     layout.GetOrCreate(HudLayoutConfig.PausedBannerId), _pausedBannerOptions));
+                if (player.Chat.OnServer)
+                {
+                    _editableDocks.Add(new(HudLayoutConfig.ChatId, Loc.Tr("Chat"), _chat.LastBounds,
+                        layout.GetOrCreate(HudLayoutConfig.ChatId), _chatOptions,
+                        Resizable: true,
+                        MinWidth: Multiplayer.MeitouChatPanel.MinLogicalWidth, MaxWidth: Multiplayer.MeitouChatPanel.MaxLogicalWidth,
+                        MinHeight: Multiplayer.MeitouChatPanel.MinLogicalHeight, MaxHeight: Multiplayer.MeitouChatPanel.MaxLogicalHeight));
+                }
+
                 for (int i = 0; i < ModHost.Docks.Count; i++)
                 {
                     var md = ModHost.Docks[i];
@@ -983,6 +993,7 @@ internal sealed class HudComposer : IDisposable
         _outpostOptions.Clear();
         _bannersOptions.Clear();
         _pausedBannerOptions.Clear();
+        _chatOptions.Clear();
 
         if (Config is { } cfg)
         {
@@ -1147,6 +1158,7 @@ internal sealed class HudComposer : IDisposable
         ModHost.AppendExtraDockOptions(HudLayoutConfig.OutpostId, _outpostOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.BannersId, _bannersOptions);
         ModHost.AppendExtraDockOptions(HudLayoutConfig.PausedBannerId, _pausedBannerOptions);
+        ModHost.AppendExtraDockOptions(HudLayoutConfig.ChatId, _chatOptions);
     }
 
     #endregion
