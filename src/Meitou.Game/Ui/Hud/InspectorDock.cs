@@ -92,12 +92,12 @@ internal sealed class InspectorDock
     /// The character the bars show (<see cref="ShowSubject"/>): its id, whether its selected-only figures (<see cref="CharacterSnapshot.Hud"/>)
     /// are there yet, and the world, as a load can give the same id again.
     /// </summary>
-    KitMotion.ShownSubject<(CharacterId Lead, bool Hud, int World)> _shownLead;
+    KitMotion.ShownSubject<(CharacterId Lead, bool Hud, long World)> _shownLead;
 
     /// <summary>
     /// The building the bars show (<see cref="ShowSubject"/>): its instance and the world.
     /// </summary>
-    KitMotion.ShownSubject<(string Instance, int World)> _shownBuilding;
+    KitMotion.ShownSubject<(string Instance, long World)> _shownBuilding;
 
     /// <summary>
     /// Stable retained-slice ID for the left inspector dock.
@@ -194,7 +194,7 @@ internal sealed class InspectorDock
     /// </summary>
     bool ShowSubject(PlayerInterface player, BuildingSelection.SelectedBuilding? building, CharacterSnapshot? lead)
     {
-        int world = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.World);
+        long world = player.Session.Epoch;
         if (building is not null)
         {
             _shownLead.Hide();

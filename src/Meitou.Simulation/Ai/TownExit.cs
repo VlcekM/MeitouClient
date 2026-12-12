@@ -307,8 +307,11 @@ public static class TownExit
     /// </summary>
     static Dictionary<string, GameRecord?> GatesCache(GameDatabase db)
     {
-        if (s_gates is null || !ReferenceEquals(s_gatesOf, db)) (s_gates, s_playerGates, s_gatesOf) = (new(StringComparer.Ordinal), new(StringComparer.Ordinal), db);
+        if (s_gates is not null && ReferenceEquals(s_gatesOf, db)) return s_gates;
 
+        s_gates = new(StringComparer.Ordinal);
+        s_playerGates = new(StringComparer.Ordinal);
+        s_gatesOf = db;
         return s_gates;
     }
 

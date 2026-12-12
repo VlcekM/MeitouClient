@@ -35,7 +35,7 @@ internal sealed class OutpostDock
     /// The town the meters show (<see cref="KitMotion.ShownSubject{T}"/>): its number and place, as owned-property towns share number 0, and the
     /// world, as a load can give the same number again.
     /// </summary>
-    KitMotion.ShownSubject<(int Number, System.Numerics.Vector3 Position, int World)> _shownTown;
+    KitMotion.ShownSubject<(int Number, System.Numerics.Vector3 Position, long World)> _shownTown;
 
     #endregion
 
@@ -120,7 +120,7 @@ internal sealed class OutpostDock
             canvas.TickBox(KitMotion.Id(0x404u), tickR, town.Public);
         y += checkRowH + 7f * s;
 
-        int world = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(player.Session.World);
+        long world = player.Session.Epoch;
         using (canvas.Motion.SnapBars(_shownTown.Show((town.Number, town.Position, world))))
         {
             // Research meter: a research takes game hours, so the bar alone barely moves; the percentage shows it advancing.
