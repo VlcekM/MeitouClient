@@ -255,6 +255,19 @@ public sealed partial class MedicalState
     }
 
     /// <summary>
+    /// Cuts limb <paramref name="part"/> off directly (debug menu's Remove limb): severs it, drops its flesh to the freshly severed stump level
+    /// (-M), and runs <see cref="LegCollapse"/> when a leg is lost while standing.
+    /// </summary>
+    internal void SeverLimb(int part, in MedicalContext ctx, List<MedicalEvent>? events = null)
+    {
+        Sever(part, LimbCause.Other, ctx, events);
+        var p = Parts[part];
+        p.Flesh = MathF.Min(p.Flesh, -p.MaxHp);
+        p.WasDown = true;
+        LegCollapse(events);
+    }
+
+    /// <summary>
     /// The KO time a leg going down at posture 0 writes, in seconds of character time (<b>Verified</b> in game for a leg cut off standing, #134): the
     /// collapse check (<c>FUN_140649320</c>) sets posture 2 for a leg down at posture 0, and the posture setter (<c>FUN_1405c7e20</c>) writes 3 over
     /// the KO timer on that change (docs/game/character-stats.md "Cut-off and leg loss"). The sever's own rolled time (<c>FUN_140644980</c> x a roll)

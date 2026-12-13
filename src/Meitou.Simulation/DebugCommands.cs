@@ -205,6 +205,12 @@ public static class DebugKillArea
 public sealed record DebugDamage(IReadOnlyList<CharacterId> Characters, float Cut, string? Part = null) : DebugCommand;
 
 /// <summary>
+/// Removes the limb whose template string id is <see cref="Part"/> (or every limb when null) on each character: an original or crushed limb is
+/// severed as a cut-off (<see cref="MedicalState.SeverLimb"/>), a fitted prosthetic is taken off and dropped, and a stump is skipped.
+/// </summary>
+public sealed record DebugRemoveLimb(IReadOnlyList<CharacterId> Characters, string? Part = null) : DebugCommand;
+
+/// <summary>
 /// Makes every blow land on <see cref="Part"/> (template string id, name) from now on, or as usual when null
 /// (<see cref="BodyOptions.ForcedHitPart"/>).
 /// </summary>
@@ -687,6 +693,66 @@ static class DebugCheats
     }
 
     /// <summary>
+    /// Removes the named limb (or every limb when <see cref="DebugRemoveLimb.Part"/> is null) on each target character.
+    /// </summary>
+    static void RemoveLimb(World world, PopulationData data, DebugRemoveLimb command)
+    {
+        var table = world.Characters;
+        foreach (var id in command.Characters)
+        {
+            if (Body(world, data, id) is not ({ } medical, var ctx) || !table.TryResolveNext(id, out int slot)) continue;
+            if (table.Cold(slot) is not { } cold) continue;
+
+            if (command.Part is { } partId)
+            {
+                int index = DamagePart(medical, ctx, partId);
+                if (index >= 0) RemoveLimbPart(world, slot, cold, medical, index, ctx);
+                continue;
+            }
+
+            for (int i = 0; i < medical.Parts.Count; i++)
+                RemoveLimbPart(world, slot, cold, medical, i, ctx);
+        }
+    }
+
+    /// <summary>
+    /// Removes one limb part: a prosthetic is unequipped and dropped, an original or crushed limb is severed, and a stump or non-limb is skipped.
+    /// </summary>
+    static void RemoveLimbPart(World world, int slot, CharacterCold cold, MedicalState medical, int partIndex, in MedicalContext ctx)
+    {
+        var part = medical.Parts[partIndex];
+        if (part.Template.LimbSlot < 0 || part.Limb == LimbState.Stump) return;
+
+        var table = world.Characters;
+        if (part.Limb == LimbState.Replaced)
+        {
+            if (medical.RemoveReplacement(part.Template.LimbSlot) is { } prosthetic)
+            {
+                cold.Inventory?.Items.Remove(prosthetic);
+                world.GroundItems.Drop(prosthetic, table.Next[slot].Position, 0);
+            }
+
+            table.LimbsChanged.Enqueue((slot, part.Template.LimbSlot, false));
+            return;
+        }
+
+        var events = new List<MedicalEvent>();
+        medical.SeverLimb(partIndex, ctx, events);
+        foreach (var e in events)
+        {
+            if (e.Kind is MedicalEventKind.Died or MedicalEventKind.KnockedOut)
+            {
+                TaskStart.Stand(table, slot);
+                table.Next[slot].Velocity = Vector3.Zero;
+            }
+            else if (e.Kind == MedicalEventKind.PartSevered)
+            {
+                LimbCut.Apply(world, slot, cold, medical, e, xp: null, limbDrops: true);
+            }
+        }
+    }
+
+    /// <summary>
     /// How long the explosion keeps a survivor out, in character seconds.
     /// </summary>
     const float ExplodeKnockOutSeconds = 30;
@@ -867,6 +933,9 @@ static class DebugCheats
                 break;
             case DebugDamage damage when data is not null:
                 foreach (var id in damage.Characters) Hurt(world, data, id, damage.Cut, damage.Part);
+                break;
+            case DebugRemoveLimb remove when data is not null:
+                RemoveLimb(world, data, remove);
                 break;
             case DebugExplode blast when data is not null:
                 Explode(world, data, blast);
