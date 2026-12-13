@@ -491,9 +491,6 @@
     <Style Selector="ScrollViewer.page">
       <Setter Property="VerticalScrollBarVisibility" Value="Visible" />
     </Style>
-    <Style Selector="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource Main}" />
-    </Style>
 
     <!-- Primary floating rust plate (KitCanvas.Plate): always keeps an opaque charcoal base so the window can never show gaps through transparent chrome -->
     <Style Selector="Border.plate">
@@ -684,8 +681,9 @@
       <Setter Property="MinHeight" Value="38" />
       <Setter Property="Padding" Value="13,0,12,0" />
       <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="FontSize" Value="13" />
     </Style>
-    <Style Selector="ToggleButton.nav Path">
+    <Style Selector="ToggleButton.nav > StackPanel > Path">
       <Setter Property="Width" Value="15" />
       <Setter Property="Height" Value="15" />
       <Setter Property="Stretch" Value="Uniform" />
@@ -693,19 +691,14 @@
       <Setter Property="Margin" Value="0,0,12,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="ToggleButton.nav TextBlock">
-      <Setter Property="FontSize" Value="13" />
+    <Style Selector="ToggleButton.nav > StackPanel > TextBlock">
       <Setter Property="LetterSpacing" Value="1.2" />
-      <Setter Property="Foreground" Value="{StaticResource Main}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="ToggleButton.nav:pointerover Path">
+    <Style Selector="ToggleButton.nav:pointerover > StackPanel > Path">
       <Setter Property="Fill" Value="{StaticResource PaperLight}" />
     </Style>
-    <Style Selector="ToggleButton.nav:pointerover TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
-    </Style>
-    <Style Selector="ToggleButton.nav:checked, ToggleButton.nav:checked:pointerover">
+    <Style Selector="ToggleButton.nav:checked, ToggleButton.nav:checked:pointerover, ToggleButton.nav:checked:pressed">
       <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
     </Style>
     <Style Selector="ToggleButton.nav:checked /template/ Border#PART_Frame, ToggleButton.nav:checked:pointerover /template/ Border#PART_Frame">
@@ -726,10 +719,7 @@
     <Style Selector="ToggleButton.nav:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.nav:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Padding" Value="10,0,10,0" />
     </Style>
-    <Style Selector="ToggleButton.nav:checked TextBlock, ToggleButton.nav:checked:pointerover TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
-    </Style>
-    <Style Selector="ToggleButton.nav:checked Path, ToggleButton.nav:checked:pointerover Path">
+    <Style Selector="ToggleButton.nav:checked > StackPanel > Path, ToggleButton.nav:checked:pointerover > StackPanel > Path, ToggleButton.nav:checked:pressed > StackPanel > Path">
       <Setter Property="Fill" Value="{DynamicResource PaperInk}" />
     </Style>
 
@@ -742,7 +732,7 @@
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="CornerRadius" Value="4" />
     </Style>
-    <Style Selector="ToggleButton.tab:checked, ToggleButton.tab:checked:pointerover">
+    <Style Selector="ToggleButton.tab:checked, ToggleButton.tab:checked:pointerover, ToggleButton.tab:checked:pressed">
       <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
     </Style>
     <Style Selector="ToggleButton.tab:checked /template/ Border#PART_Frame, ToggleButton.tab:checked:pointerover /template/ Border#PART_Frame">
@@ -762,9 +752,6 @@
     </Style>
     <Style Selector="ToggleButton.tab:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tab:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Padding" Value="10,2" />
-    </Style>
-    <Style Selector="ToggleButton.tab:checked TextBlock, ToggleButton.tab:checked:pointerover TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
     </Style>
 
     <!-- Danger forged button (Uninstall, Delete) -->
@@ -806,10 +793,10 @@
         </ControlTemplate>
       </Setter>
     </Style>
-    <Style Selector="Button.paper TextBlock">
+    <Style Selector="Button.paper:pointerover, Button.paper:pressed">
       <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
     </Style>
-    <Style Selector="Button.paper Path">
+    <Style Selector="Button.paper > StackPanel > Path">
       <Setter Property="Fill" Value="{DynamicResource PaperInk}" />
     </Style>
     <Style Selector="Button.paper:pointerover /template/ l|NineSliceSurface#PART_Paper">
@@ -836,8 +823,6 @@
       <Setter Property="Padding" Value="18,6,20,6" />
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="BorderBrush" Value="{StaticResource PlateRim}" />
-    </Style>
-    <Style Selector="Button.play-secondary TextBlock">
       <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
     </Style>
     <Style Selector="Button.play-secondary TextBlock.sub">
@@ -847,7 +832,6 @@
       <Setter Property="Fill" Value="{StaticResource BrassLight}" />
     </Style>
     <Style Selector="Button.paper TextBlock.sub">
-      <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
       <Setter Property="Opacity" Value="0.78" />
     </Style>
 
@@ -926,6 +910,7 @@
     </Style>
     <Style Selector="FlyoutPresenter">
       <Setter Property="Background" Value="{StaticResource Plate}" />
+      <Setter Property="Foreground" Value="{StaticResource Main}" />
       <Setter Property="BorderBrush" Value="{StaticResource PlateRim}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
@@ -934,6 +919,7 @@
     </Style>
     <Style Selector="MenuFlyoutPresenter">
       <Setter Property="Background" Value="{StaticResource Plate}" />
+      <Setter Property="Foreground" Value="{StaticResource Main}" />
       <Setter Property="BorderBrush" Value="{StaticResource PlateRim}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
@@ -1063,7 +1049,7 @@
     <Style Selector="Button.link:pointerover">
       <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
     </Style>
-    <Style Selector="Button.link:pointerover TextBlock">
+    <Style Selector="Button.link:pointerover > TextBlock">
       <Setter Property="TextDecorations" Value="Underline" />
     </Style>
     <Style Selector="Button.link:pressed">
@@ -1136,7 +1122,7 @@
     <Style Selector="Button.path-chip Path">
       <Setter Property="Fill" Value="{StaticResource BrassLight}" />
     </Style>
-    <Style Selector="Button.path-chip:pointerover TextBlock">
+    <Style Selector="Button.path-chip:pointerover TextBlock.desc">
       <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
     </Style>
 
@@ -1146,11 +1132,12 @@
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="CornerRadius" Value="14" />
       <Setter Property="BorderBrush" Value="#d9d2c5" />
-    </Style>
-    <Style Selector="Button.kofi TextBlock">
       <Setter Property="Foreground" Value="#140806" />
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.kofi:pointerover, Button.kofi:pressed">
+      <Setter Property="Foreground" Value="#140806" />
     </Style>
     <Style Selector="Button.kofi /template/ l|NineSliceSurface#PART_Surface">
       <Setter Property="IsVisible" Value="False" />
