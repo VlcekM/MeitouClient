@@ -70,6 +70,16 @@ internal sealed class MeitouUiShader : IDisposable
     public const float ModeRadial = 7f;
 
     /// <summary>
+    /// 2D HSV Saturation-Value colour plane for the hue in <c>vColor.x</c> (0..1), clipped to SDF rounded corners with optional rim.
+    /// </summary>
+    public const float ModeHsvPlane = 8f;
+
+    /// <summary>
+    /// Horizontal 0..360 degree HSV hue spectrum bar clipped to SDF rounded corners with optional rim.
+    /// </summary>
+    public const float ModeHueBar = 9f;
+
+    /// <summary>
     /// Vertex shader source.
     /// </summary>
     const string VertexSource = """
@@ -137,6 +147,13 @@ internal sealed class MeitouUiShader : IDisposable
             if (p > len - b) return 1.0 - ((len - p) / max(b, 0.001)) * srcBorder;
             float mid = max(len - 2.0 * b, 0.001);
             return srcBorder + ((p - b) / mid) * (1.0 - 2.0 * srcBorder);
+        }
+
+        vec3 hsvToRgb(vec3 c)
+        {
+            vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+            vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+            return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
         }
 
         void main()
@@ -269,6 +286,38 @@ internal sealed class MeitouUiShader : IDisposable
                 {
                     float normY = (vLocal.y + vHalfSize.y) / max(vHalfSize.y * 2.0, 1.0);
                     col.a *= smoothstep(0.0, vUv.w, normY);
+                }
+
+                fragColour = vec4(col.rgb, col.a * cov);
+                return;
+            }
+
+            if (mode == 8)
+            {
+                vec2 uv01 = clamp((vLocal + vHalfSize) / max(vHalfSize * 2.0, vec2(1.0)), 0.0, 1.0);
+                vec3 rgb = hsvToRgb(vec3(vColor.x, uv01.x, 1.0 - uv01.y));
+                vec4 col = vec4(rgb, vColor.a);
+                if (vParams.y > 0.01)
+                {
+                    float rim = smoothstep(-vParams.y - 0.5, -vParams.y + 0.5, d);
+                    col.rgb = mix(col.rgb, vColor2.rgb, rim * vColor2.a);
+                    col.a = max(col.a, rim * vColor2.a);
+                }
+
+                fragColour = vec4(col.rgb, col.a * cov);
+                return;
+            }
+
+            if (mode == 9)
+            {
+                float u01 = clamp((vLocal.x + vHalfSize.x) / max(vHalfSize.x * 2.0, 1.0), 0.0, 1.0);
+                vec3 rgb = hsvToRgb(vec3(u01, 1.0, 1.0));
+                vec4 col = vec4(rgb, vColor.a);
+                if (vParams.y > 0.01)
+                {
+                    float rim = smoothstep(-vParams.y - 0.5, -vParams.y + 0.5, d);
+                    col.rgb = mix(col.rgb, vColor2.rgb, rim * vColor2.a);
+                    col.a = max(col.a, rim * vColor2.a);
                 }
 
                 fragColour = vec4(col.rgb, col.a * cov);

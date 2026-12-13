@@ -499,6 +499,11 @@ static partial class WorldFrame
         StageClock.Part(StageClock.PartBolts);
 
         gpu.Characters?.DrawPortraits();   // the squad portraits, from this update's poses
+        if (gpu.Characters is { StageRequest: not null } staged)
+        {
+            staged.DrawStage();
+            staged.ResolveStage();
+        }
         StageClock.Part(StageClock.PartPortraits);
 
         // Before the colour pass, whose statistics stand.

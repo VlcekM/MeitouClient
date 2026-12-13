@@ -98,6 +98,15 @@ public sealed class PlayerState
     }
 
     /// <summary>
+    /// The faction's <see cref="PlayerFaction.FactionColour"/>.
+    /// </summary>
+    public string? FactionColour
+    {
+        get => Seat.Faction.FactionColour;
+        set => Seat.Faction.FactionColour = value;
+    }
+
+    /// <summary>
     /// The faction's <see cref="PlayerFaction.Money"/>.
     /// </summary>
     public long Money

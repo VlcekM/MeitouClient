@@ -8739,3 +8739,39 @@ msgstr "Benutzername festlegen"
 
 msgid "Choose a username for multiplayer."
 msgstr "Wähle einen Benutzernamen für den Mehrspielermodus."
+
+msgid "Faction colour"
+msgstr "Fraktionsfarbe"
+
+msgid "Primary"
+msgstr "Primär"
+
+msgid "Clear custom faction dye"
+msgstr "Benutzerdefinierte Fraktionsfarbe entfernen"
+
+msgid "Apply colour to faction uniforms"
+msgstr "Farbe auf Fraktionsuniformen anwenden"
+
+msgid "Drag to rotate preview"
+msgstr "Ziehen, um die Vorschau zu drehen"
+
+msgid "Random NPC"
+msgstr "Zufälliger NSC"
+
+msgid "Roll a random NPC and outfit"
+msgstr "Zufälligen NSC und Ausrüstung auswürfeln"
+
+msgid "Click to cycle preview item"
+msgstr "Klicken, um den Vorschaugegenstand zu wechseln"
+
+msgid "Next item"
+msgstr "Nächstes Teil"
+
+msgid "Preview another colourisable item"
+msgstr "Einen anderen färbbaren Gegenstand anzeigen"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "Ziehen, um Sättigung und Helligkeit anzupassen"
+
+msgid "Drag to adjust hue"
+msgstr "Ziehen, um den Farbton anzupassen"

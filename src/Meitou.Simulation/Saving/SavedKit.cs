@@ -368,8 +368,7 @@ public static class SavedKit
     /// <summary>
     /// The COLOR_DATA a saved or live item's <c>color sid</c> names (null: none or not in the data).
     /// </summary>
-    static GameRecord? ColourOf(GameDatabase db, string? colourId) =>
-        colourId is { Length: > 0 } && db.Find(colourId) is { Type: FcsRecordType.ColorData } colour ? colour : null;
+    static GameRecord? ColourOf(GameDatabase db, string? colourId) => ItemColours.Find(db, colourId);
 
     /// <summary>
     /// A copy of <paramref name="loadout"/> (to give it limbs without touching a look another character may share).
@@ -468,14 +467,14 @@ public static class SavedKit
             {
                 loadout.Clothing.Add(new LoadoutItem(record)
                 {
-                    Quality = (int)s.Quality, Material = Find(s.MaterialId), Colour = Find(s.ColourId),
+                    Quality = (int)s.Quality, Material = Find(s.MaterialId), Colour = ColourOf(db, s.ColourId),
                     Section = ModSlots.Of(s.Section) is not null ? s.Section : null,
                 });
             }
             else if (s.Section == "backpack_attach")
-                loadout.Backpack = new LoadoutItem(record) { Quality = (int)s.Quality, Colour = Find(s.ColourId) };
+                loadout.Backpack = new LoadoutItem(record) { Quality = (int)s.Quality, Colour = ColourOf(db, s.ColourId) };
             else if ((s.Section == "belt" || ModSlots.Of(s.Section) is not null) && record.Type == FcsRecordType.Item)
-                loadout.Carried.Add(new LoadoutItem(record) { Colour = Find(s.ColourId) });
+                loadout.Carried.Add(new LoadoutItem(record) { Colour = ColourOf(db, s.ColourId) });
             else if (s.Section is "hip" or "back" && record.Type is FcsRecordType.Weapon or FcsRecordType.Crossbow)
             {
                 var weapon = new LoadoutWeapon(record) { Section = s.Section, Row = s.Y, Level = s.Level, Manufacturer = Find(s.CompanyId),

@@ -9157,3 +9157,39 @@ msgstr "Definir nome de usuário"
 
 msgid "Choose a username for multiplayer."
 msgstr "Escolha um nome de usuário para o multijogador."
+
+msgid "Faction colour"
+msgstr "Cor da facção"
+
+msgid "Primary"
+msgstr "Primária"
+
+msgid "Clear custom faction dye"
+msgstr "Limpar tintura personalizada da facção"
+
+msgid "Apply colour to faction uniforms"
+msgstr "Aplicar cor aos uniformes da facção"
+
+msgid "Drag to rotate preview"
+msgstr "Arraste para girar a prévia"
+
+msgid "Random NPC"
+msgstr "NPC aleatório"
+
+msgid "Roll a random NPC and outfit"
+msgstr "Sortear um NPC e traje aleatórios"
+
+msgid "Click to cycle preview item"
+msgstr "Clique para alternar o item de prévia"
+
+msgid "Next item"
+msgstr "Próximo item"
+
+msgid "Preview another colourisable item"
+msgstr "Visualizar outro item tingível"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "Arraste para ajustar saturação e brilho"
+
+msgid "Drag to adjust hue"
+msgstr "Arraste para ajustar o matiz"

@@ -8736,3 +8736,39 @@ msgstr "사용자 이름 설정"
 
 msgid "Choose a username for multiplayer."
 msgstr "멀티플레이에서 사용할 사용자 이름을 입력하세요."
+
+msgid "Faction colour"
+msgstr "세력 색상"
+
+msgid "Primary"
+msgstr "주 색상"
+
+msgid "Clear custom faction dye"
+msgstr "사용자 지정 세력 염료 초기화"
+
+msgid "Apply colour to faction uniforms"
+msgstr "세력 제복에 색상 적용"
+
+msgid "Drag to rotate preview"
+msgstr "드래그하여 미리보기 회전"
+
+msgid "Random NPC"
+msgstr "무작위 NPC"
+
+msgid "Roll a random NPC and outfit"
+msgstr "무작위 NPC와 복장 생성"
+
+msgid "Click to cycle preview item"
+msgstr "클릭하여 미리보기 아이템 변경"
+
+msgid "Next item"
+msgstr "다음 아이템"
+
+msgid "Preview another colourisable item"
+msgstr "다른 염색 가능 아이템 미리보기"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "드래그하여 채도와 명도 조정"
+
+msgid "Drag to adjust hue"
+msgstr "드래그하여 색조 조정"

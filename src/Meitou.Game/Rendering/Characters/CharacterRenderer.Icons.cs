@@ -17,6 +17,12 @@ namespace Meitou.Game.Rendering.Characters;
 public readonly record struct IconKey(string Record, string Material, string Colour = "");
 
 /// <summary>
+/// A live-dyed inventory icon preview (<see cref="CharacterRenderer.LiveIcon"/>): drawn into a single reused texture with no disk cache writes,
+/// updating in place whenever <paramref name="Color1"/> or <paramref name="Color2"/> changes.
+/// </summary>
+public readonly record struct LiveIconRequest(string Record, string Material, int Color1, int Color2);
+
+/// <summary>
 /// The inventory icons the game would draw from an item's mesh (docs/game/ui-screens.md "Item icons"), made here when the game's saved picture is not
 /// at hand. An icon is the item's mesh drawn through the item shader into a texture of its own, from the camera <see cref="ItemIconStyle"/> describes
 /// and lit from the camera. Its mesh is read on a worker (<see cref="CharacterContent.IconMeshReady"/>); it is drawn each frame until the textures it
@@ -147,6 +153,27 @@ internal sealed unsafe partial class CharacterRenderer
     /// Every icon asked for, by key (any thread).
     /// </summary>
     readonly ConcurrentDictionary<IconKey, IconEntry> _icons = new();
+
+    /// <summary>
+    /// The live-dyed preview icon to render this frame (used by the Meitou UI faction colour picker); null clears and frees its targets.
+    /// </summary>
+    public LiveIconRequest? LiveIcon { get; set; }
+
+    /// <summary>
+    /// The live preview icon texture once drawn (RGBA8, rows bottom-first, draw with <c>flipV: true</c>); null before ready.
+    /// </summary>
+    public (GpuTexture Texture, SampledTexture Sampled)? LiveIconTexture =>
+        _liveIcon is { Drawn: true, Colour: not null } e ? (e.Colour, e.Sampled) : null;
+
+    /// <summary>
+    /// Reused entry for <see cref="LiveIcon"/> (never added to <see cref="_icons"/> and never saved to disk).
+    /// </summary>
+    IconEntry? _liveIcon;
+
+    /// <summary>
+    /// The last <see cref="LiveIconRequest"/> whose colours were rendered into <see cref="_liveIcon"/>.
+    /// </summary>
+    LiveIconRequest _liveIconDrawn;
     /// <summary>
     /// Icons asked for and not yet taken by the render thread's update.
     /// </summary>
@@ -245,6 +272,75 @@ internal sealed unsafe partial class CharacterRenderer
             attachCount += 1;
             gathered++;
         }
+
+        GatherLiveIcon(eye, ref attachCount);
+    }
+
+    /// <summary>
+    /// Updates and gathers the single reused <see cref="_liveIcon"/> preview entry when <see cref="LiveIcon"/> is set.
+    /// </summary>
+    void GatherLiveIcon(Vector3 eye, ref int attachCount)
+    {
+        if (LiveIcon is not { } req)
+        {
+            DisposeLiveIcon();
+            return;
+        }
+
+        bool itemChanged = _liveIcon is null
+            || _liveIcon.Key.Record != req.Record
+            || _liveIcon.Key.Material != req.Material;
+        if (itemChanged)
+        {
+            if (_content.Database.Find(req.Record) is not { } record || !_content.IconMeshReady(record)) return;
+
+            DisposeLiveIcon();
+            _liveIcon = new IconEntry { Key = new IconKey(req.Record, req.Material, ItemColours.CustomId(req.Color1, req.Color2)) };
+            BuildIconAsset(_liveIcon);
+            if (_liveIcon.Failed)
+            {
+                _liveIcon = null;
+                return;
+            }
+            _liveIconDrawn = default;
+        }
+
+        if (_liveIcon?.Asset is not { } asset) return;
+
+        bool colourChanged = !_liveIcon.Settled || _liveIconDrawn != req;
+        if (!colourChanged) return;
+
+        var mat = asset.Parts[0].Material;
+        mat.Colour1 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color1), 0f);
+        mat.Colour2 = new Vector4(Meitou.Data.Characters.CharacterAppearance.Rgb(req.Color2), 0f);
+        _liveIcon.TexturesReady = mat.Tex.All(t => t is null || t.Native is not null || t.State == WorldTexture.Residency.Missing);
+        _liveIcon.Settled = false;
+
+        if (_liveCount == _live.Length) Array.Resize(ref _live, _liveCount * 2);
+        ref var l = ref _live[_liveCount++];
+        l = default;
+        l.Asset = asset;
+        l.World = Matrix4x4.Identity;
+        l.Centre = eye;
+        l.Radius = 1;
+        l.PortraitOnly = true;
+        l.AttachBase = attachCount;
+        attachCount += 1;
+    }
+
+    /// <summary>
+    /// Releases the reused <see cref="_liveIcon"/> targets and removes its asset lookup.
+    /// </summary>
+    void DisposeLiveIcon()
+    {
+        if (_liveIcon is null) return;
+        if (_liveIcon.Asset is { } asset) _iconByAsset.Remove(asset);
+        _liveIcon.Colour?.Dispose();
+        _liveIcon.Depth?.Dispose();
+        _liveIcon.Large?.Dispose();
+        _liveIcon.LargeDepth?.Dispose();
+        _liveIcon = null;
+        _liveIconDrawn = default;
     }
 
     /// <summary>
@@ -262,7 +358,7 @@ internal sealed unsafe partial class CharacterRenderer
         var spec = _content.IconMaterialOf(item, entry.Key.Material);
         entry.MaterialId = spec?.StringId ?? "";
         entry.Style = ItemIconStyle.Of(item, spec);
-        entry.Asset = _content.BuildIcon(item, spec, entry.Key.Colour.Length > 0 ? _content.Database.Find(entry.Key.Colour) : null);
+        entry.Asset = _content.BuildIcon(item, spec, ItemColours.Find(_content.Database, entry.Key.Colour));
         if (entry.Asset is null)
         {
             entry.Failed = true;
@@ -295,16 +391,26 @@ internal sealed unsafe partial class CharacterRenderer
         {
             if (!_live[i].Asset.IsIcon) continue;
             var entry = _iconByAsset[_live[i].Asset];
+            bool isLive = ReferenceEquals(entry, _liveIcon);
 
             // The final drawing (everything resident) is also read back for its file.
             // An enhanced icon that gave up is drawn plainly from then on (see DrawIcon), so it is not saved among the supersampled ones.
             bool givenUp = entry.Frames > IconGiveUpFrames;
             DrawIcon(entry, i,
-                save: entry.TexturesReady && IconSaveDirectory is not null && entry.MaterialId.Length > 0 && !(EnhancedIcons && givenUp));
+                save: !isLive && entry.TexturesReady && IconSaveDirectory is not null && entry.MaterialId.Length > 0 && !(EnhancedIcons && givenUp));
 
             // Shown once its textures were all resident (before that it would show stand-ins), or after a while if they never are (the video memory
             // guard keeps them out).
             if (entry.TexturesReady || ++entry.Frames > IconGiveUpFrames) entry.Drawn = true;
+            if (isLive)
+            {
+                if (entry.TexturesReady && LiveIcon is { } req)
+                {
+                    entry.Settled = true;
+                    _liveIconDrawn = req;
+                }
+                continue;
+            }
             if (entry.Frames > IconGiveUpFrames && entry.Large is not null)
             {
                 entry.Large.Dispose();
@@ -437,6 +543,7 @@ internal sealed unsafe partial class CharacterRenderer
     {
         foreach (var save in _iconSaves) save.Buffer.Dispose();
         _iconSaves.Clear();
+        DisposeLiveIcon();
         foreach (var entry in _icons.Values)
         {
             entry.Colour?.Dispose();

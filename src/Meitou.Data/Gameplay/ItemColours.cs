@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Globalization;
 using Meitou.Data.Fcs;
 
 namespace Meitou.Data.Gameplay;
@@ -5,9 +7,79 @@ namespace Meitou.Data.Gameplay;
 /// <summary>
 /// The colour scheme (COLOR_DATA) an item instance is dyed with (docs/characters.md "Clothing colours"): a new item takes its record's <c>color</c>,
 /// an item put on without one takes the wearer's scheme (its CHARACTER's <c>color</c>, else its faction's) and keeps it from then on.
+/// Also resolves synthetic custom schemes (<see cref="CustomPrefix"/>) used by Meitou's player faction colour picker.
 /// </summary>
 public static class ItemColours
 {
+    /// <summary>
+    /// Prefix of a filename-safe synthetic COLOR_DATA id encoding custom primary and secondary RGB colours (<c>meitou-color-RRGGBB-RRGGBB</c>).
+    /// </summary>
+    public const string CustomPrefix = "meitou-color-";
+
+    /// <summary>
+    /// Cached synthetic COLOR_DATA records keyed by packed <c>((ulong)color1 &lt;&lt; 24) | (uint)color2</c>.
+    /// </summary>
+    static readonly ConcurrentDictionary<ulong, GameRecord> Custom = new();
+
+    /// <summary>
+    /// Builds a synthetic COLOR_DATA string id for the primary (<paramref name="color1"/>) and secondary (<paramref name="color2"/>) 24-bit RGB
+    /// colours (<c>0xRRGGBB</c>).
+    /// </summary>
+    public static string CustomId(int color1, int color2) =>
+        $"{CustomPrefix}{color1 & 0xFFFFFF:x6}-{color2 & 0xFFFFFF:x6}";
+
+    /// <summary>
+    /// Parses a synthetic colour id made by <see cref="CustomId"/> into its 24-bit RGB primary and secondary colours.
+    /// </summary>
+    public static bool TryParseCustom(string? colourId, out int color1, out int color2)
+    {
+        color1 = 0;
+        color2 = 0;
+        if (colourId is null || colourId.Length != CustomPrefix.Length + 13
+            || !colourId.StartsWith(CustomPrefix, StringComparison.Ordinal)
+            || colourId[CustomPrefix.Length + 6] != '-')
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> span = colourId.AsSpan(CustomPrefix.Length);
+        return int.TryParse(span[..6], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out color1)
+            && int.TryParse(span[7..13], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out color2);
+    }
+
+    /// <summary>
+    /// Returns a cached synthetic COLOR_DATA record carrying <paramref name="color1"/> (<c>color 1</c>) and <paramref name="color2"/> (<c>color 2</c>).
+    /// </summary>
+    public static GameRecord CustomRecord(int color1, int color2)
+    {
+        int c1 = color1 & 0xFFFFFF;
+        int c2 = color2 & 0xFFFFFF;
+        ulong key = ((ulong)(uint)c1 << 24) | (uint)c2;
+        return Custom.GetOrAdd(key, static (_, pair) =>
+        {
+            string id = CustomId(pair.c1, pair.c2);
+            var fcs = new FcsRecord
+            {
+                StringId = id,
+                RecordType = FcsRecordType.ColorData,
+                Name = id,
+            };
+            fcs.Ints["color 1"] = pair.c1;
+            fcs.Ints["color 2"] = pair.c2;
+            return GameRecord.Local(fcs, "");
+        }, (c1, c2));
+    }
+
+    /// <summary>
+    /// Resolves a COLOR_DATA record by string id: first from <paramref name="db"/>, then as a synthetic custom colour id (<see cref="CustomPrefix"/>).
+    /// </summary>
+    public static GameRecord? Find(GameDatabase db, string? colourId)
+    {
+        if (string.IsNullOrEmpty(colourId)) return null;
+        if (db.Find(colourId) is { Type: FcsRecordType.ColorData } record) return record;
+        return TryParseCustom(colourId, out int c1, out int c2) ? CustomRecord(c1, c2) : null;
+    }
+
     /// <summary>
     /// The COLOR_DATA of a record's first <c>color</c> reference (null: none).
     /// </summary>

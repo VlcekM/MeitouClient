@@ -1356,6 +1356,12 @@ public sealed record WorldSnapshot(
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Faction)]
     public SquadAi SquadAi { get; init; } = SquadAi.Defaults;
+
+    /// <summary>
+    /// The player faction's custom uniform dye COLOR_DATA id (<see cref="Player.PlayerFaction.FactionColour"/>), or null for default.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Faction)]
+    public string? FactionColour { get; init; }
     /// <summary>
     /// The player's squads the player leads, in order (<see cref="SquadManagement.LedSquads"/>), each with its members in squad order (the first
     /// leads).
@@ -1846,6 +1852,7 @@ public sealed record WorldSnapshot(
             Camps = faction.Camps,
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
+            FactionColour = faction.FactionColour,
             PlayerSquads = faction.PlayerSquads,
             IndependentSquads = faction.IndependentSquads,
             FactionHeads = faction.FactionHeads,

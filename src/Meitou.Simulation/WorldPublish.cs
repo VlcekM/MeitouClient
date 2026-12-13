@@ -485,6 +485,7 @@ public sealed partial class World
             Camps = faction.Camps,
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
+            FactionColour = faction.FactionColour,
             PlayerSquads = PublishSquads(census.LedSquads, faction),
             IndependentSquads = PublishIndependentSquads(census.IndependentSquads),
             FactionHeads = census.Heads,

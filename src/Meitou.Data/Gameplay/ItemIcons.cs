@@ -110,7 +110,7 @@ public sealed class ItemIcons(GameDatabase database, Func<string, string?> resol
     /// </summary>
     public static GameRecord? ColourOf(GameDatabase db, GameRecord item, GameRecord? material, string colourId = "") =>
         material?.GetPath("color map") is { Length: > 0 } && !item.GetBool("dont colorise")
-            ? colourId.Length > 0 ? db.Find(colourId) is { Type: FcsRecordType.ColorData } own ? own : null : ItemColours.Of(db, item)
+            ? colourId.Length > 0 ? ItemColours.Find(db, colourId) : ItemColours.Of(db, item)
             : null;
 }
 

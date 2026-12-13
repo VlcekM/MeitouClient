@@ -257,6 +257,11 @@ sealed partial class GameHost(
     /// The character editor's host side.
     /// </summary>
     internal CharacterEditorHost CharacterEditor = null!;
+
+    /// <summary>
+    /// Live NPC and inventory item dye previews for the Meitou UI Faction tab.
+    /// </summary>
+    internal FactionDyePreviewHost FactionDyePreview = null!;
     /// <summary>
     /// The level editor's host side.
     /// </summary>
@@ -385,6 +390,7 @@ sealed partial class GameHost(
         Wakes = new(this);
 
         CharacterEditor = new(this);
+        FactionDyePreview = new(this);
         LevelEditorHost = new(this);
         InteriorEditorHost = new(this);
 

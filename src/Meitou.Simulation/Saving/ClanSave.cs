@@ -186,6 +186,7 @@ static class ClanSave
             Id = record.Id,
             Name = record.Name,
             FactionName = faction.FactionName,
+            FactionColour = faction.FactionColour,
             Dissolved = faction.Dissolved,
             Money = faction.Money,
             SquadAi = (int)faction.SquadAi,
@@ -318,6 +319,7 @@ static class ClanSave
     static void RestoreOptions(SaveClan clan, PlayerFaction faction)
     {
         faction.FactionName = clan.FactionName;
+        faction.FactionColour = clan.FactionColour;
         faction.Dissolved = clan.Dissolved;
         faction.Money = clan.Money;
         faction.SquadAi = (SquadAi)clan.SquadAi;

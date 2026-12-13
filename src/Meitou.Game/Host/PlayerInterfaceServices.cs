@@ -357,6 +357,12 @@ sealed class PlayerInterfaceServices(GameHost host)
                 return ([], []);
             }
         };
+
+        ui.FactionWindow.FactionColour = () => host.Session.CurrentSnapshot.FactionColour;
+        ui.FactionWindow.RequestDyePreview = (c1, c2, yaw, w, h) => host.FactionDyePreview.RequestPreview(c1, c2, yaw, w, h);
+        ui.FactionWindow.RandomizeDyePreviewNpc = () => host.FactionDyePreview.RandomizeNpc();
+        ui.FactionWindow.NextDyePreviewItem = () => host.FactionDyePreview.NextPreviewItem();
+        ui.FactionWindow.DyePreviewItem = () => host.FactionDyePreview.CurrentPreviewItem();
     }
 
     /// <summary>

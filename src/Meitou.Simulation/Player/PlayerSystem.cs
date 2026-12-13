@@ -16,6 +16,12 @@ namespace Meitou.Simulation.Player;
 public sealed record RenameFactionCommand(string Name) : SimCommand;
 
 /// <summary>
+/// Sets or clears the player faction's custom uniform dye colour (Meitou UI faction colour picker): <paramref name="ColourId"/> is a
+/// <c>COLOR_DATA</c> id (including synthetic <see cref="Meitou.Data.Gameplay.ItemColours.CustomPrefix"/> ids), or null/empty to clear.
+/// </summary>
+public sealed record SetFactionColourCommand(string? ColourId) : SimCommand;
+
+/// <summary>
 /// Applies the player's selection and stop commands (step 1 of the tick). Move orders are the movement system's. The item on the mouse is
 /// <see cref="HeldItems"/>, a right click in an own window <see cref="ItemUses"/> (a mod's item) or <see cref="QuickMoves"/>.
 /// </summary>
@@ -109,6 +115,60 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
             return;
         }
         faction.FactionName = name == data?.FactionRecord(faction.Index).Name ? null : name;
+    }
+
+    /// <summary>
+    /// Sets or clears <paramref name="seat"/>'s faction custom uniform dye (<see cref="SetFactionColourCommand"/>), updating every faction
+    /// member's undyed or previously faction-dyed worn items and refreshing their looks.
+    /// </summary>
+    void SetFactionColour(World world, PlayerSeat seat, string? colourId)
+    {
+        var faction = seat.Faction;
+        if (!faction.Exists || data is null) return;
+
+        data.FactionColourOf ??= index => world.Players.Of(index)?.FactionColour;
+        string? next = string.IsNullOrWhiteSpace(colourId) ? null : colourId;
+        if (next is not null && Meitou.Data.Gameplay.ItemColours.Find(data.Db, next) is null) return;
+
+        string? oldCustom = faction.FactionColour;
+        if (string.Equals(oldCustom, next, StringComparison.Ordinal)) return;
+
+        var factionRecord = (uint)faction.Index < (uint)data.Factions.Count ? data.Db.Find(data.FactionRecord(faction.Index).Id) : null;
+        string fallback = Meitou.Data.Gameplay.ItemColours.Of(data.Db, factionRecord)?.StringId ?? "";
+        string oldEffective = oldCustom ?? fallback;
+        string newEffective = next ?? fallback;
+        faction.FactionColour = next;
+
+        RedyeFactionMembers(world, faction, oldEffective, newEffective);
+    }
+
+    /// <summary>
+    /// Re-dyes worn items of every non-animal member of <paramref name="faction"/> whose colour is empty or matches <paramref name="oldColour"/>,
+    /// then refreshes each changed character's look.
+    /// </summary>
+    void RedyeFactionMembers(World world, PlayerFaction faction, string oldColour, string newColour)
+    {
+        if (_assembly is null) return;
+
+        var table = world.Characters;
+        for (int slot = 0; slot < table.Count; slot++)
+        {
+            if (table.Cold(slot) is not { Animal: null, Inventory: { } inv } cold || !faction.Includes(cold)) continue;
+
+            bool changed = false;
+            foreach (var item in inv.Items)
+            {
+                if (item.Section == "main") continue;
+                if (item.ColourId.Length != 0 && (oldColour.Length == 0 || !string.Equals(item.ColourId, oldColour, StringComparison.Ordinal)))
+                    continue;
+                if (string.Equals(item.ColourId, newColour, StringComparison.Ordinal)) continue;
+
+                item.ColourId = newColour;
+                changed = true;
+            }
+
+            if (changed) _assembly.RefreshLook(cold);
+        }
     }
 
     #endregion
@@ -263,6 +323,9 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
                 break;
             case RenameFactionCommand rename:
                 RenameFaction(world, seat, rename.Name);
+                break;
+            case SetFactionColourCommand colour:
+                SetFactionColour(world, seat, colour.ColourId);
                 break;
             case SquadAiCommand option:
                 faction.SquadAi = option.On ? faction.SquadAi | option.Option : faction.SquadAi & ~option.Option;

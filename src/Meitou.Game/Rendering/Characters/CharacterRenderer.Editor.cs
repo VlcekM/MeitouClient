@@ -30,6 +30,38 @@ internal sealed unsafe partial class CharacterRenderer
     public EditorStageRequest? StageRequest { get; set; }
 
     /// <summary>
+    /// Live dye colour override for the stage preview character (<c>Key</c>, 24-bit <c>Color1</c>, 24-bit <c>Color2</c>): updates dyed parts and
+    /// coloured shirts in place before material upload so dragging the faction colour picker updates the 3D character preview with zero rebuilds.
+    /// </summary>
+    public (long Key, int Color1, int Color2)? StageDyeOverride { get; set; }
+
+    /// <summary>
+    /// Applies <see cref="StageDyeOverride"/> to the matching live character's dyed parts and coloured vest layer before material upload.
+    /// </summary>
+    void ApplyStageDye()
+    {
+        if (StageDyeOverride is not { } dye) return;
+
+        int index = StageLiveIndex(dye.Key);
+        if (index < 0) return;
+
+        var c1 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color1);
+        var c2 = Meitou.Data.Characters.CharacterAppearance.Rgb(dye.Color2);
+        foreach (var part in _live[index].Asset.Parts)
+        {
+            var m = part.Material;
+            if (m.Dyed)
+            {
+                m.Colour1 = new Vector4(c1, m.Colour1.W);
+                m.Colour2 = new Vector4(c2, m.Colour2.W);
+            }
+
+            if (part.IsBody && (m.VestColoured[0] || m.VestColoured[1] || m.VestColoured[2]))
+                m.ShirtColour = c1;
+        }
+    }
+
+    /// <summary>
     /// The stage picture (RGBA8 at the request's size) and its depth, remade when the size changes.
     /// </summary>
     GpuTexture? _stageColour, _stageDepth;

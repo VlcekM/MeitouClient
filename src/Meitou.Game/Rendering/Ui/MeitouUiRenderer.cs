@@ -772,6 +772,26 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws a GPU-rendered 2D HSV Saturation-Value colour plane for <paramref name="hue"/> (<c>0..1</c>) with optional rounded corners and rim.
+    /// </summary>
+    public void HsvPlane(UiRect r, float hue, float radius = 0f, Vector4? border = null, float borderWidth = 0f)
+    {
+        if (r.Width <= 0 || r.Height <= 0) return;
+        EmitQuad(Atlas.Atlas, r, r, Vector4.Zero, new Vector4(hue, 0f, 0f, 1f), border ?? Vector4.Zero,
+            new Vector4(radius, border.HasValue ? borderWidth : 0f, MeitouUiShader.ModeHsvPlane, 0f), Vector4.Zero);
+    }
+
+    /// <summary>
+    /// Draws a GPU-rendered horizontal HSV hue spectrum bar (<c>0..360</c> degrees) with optional rounded corners and rim.
+    /// </summary>
+    public void HueBar(UiRect r, float radius = 0f, Vector4? border = null, float borderWidth = 0f)
+    {
+        if (r.Width <= 0 || r.Height <= 0) return;
+        EmitQuad(Atlas.Atlas, r, r, Vector4.Zero, Vector4.One, border ?? Vector4.Zero,
+            new Vector4(radius, border.HasValue ? borderWidth : 0f, MeitouUiShader.ModeHueBar, 0f), Vector4.Zero);
+    }
+
+    /// <summary>
     /// Draws an analytical SDF anti-aliased rounded-cap line segment between <paramref name="a"/> and <paramref name="b"/>.
     /// </summary>
     public void Line(Vector2 a, Vector2 b, float thickness, Vector4 colour)

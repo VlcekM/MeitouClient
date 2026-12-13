@@ -9551,3 +9551,39 @@ msgstr "设置用户名"
 
 msgid "Choose a username for multiplayer."
 msgstr "请为多人游戏选择一个用户名。"
+
+msgid "Faction colour"
+msgstr "派系颜色"
+
+msgid "Primary"
+msgstr "主色"
+
+msgid "Clear custom faction dye"
+msgstr "清除自定义派系染料"
+
+msgid "Apply colour to faction uniforms"
+msgstr "将颜色应用到派系制服"
+
+msgid "Drag to rotate preview"
+msgstr "拖动以旋转预览"
+
+msgid "Random NPC"
+msgstr "随机NPC"
+
+msgid "Roll a random NPC and outfit"
+msgstr "随机生成NPC与装备"
+
+msgid "Click to cycle preview item"
+msgstr "点击切换预览物品"
+
+msgid "Next item"
+msgstr "下一件"
+
+msgid "Preview another colourisable item"
+msgstr "预览另一件可染色物品"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "拖动以调整饱和度和亮度"
+
+msgid "Drag to adjust hue"
+msgstr "拖动以调整色相"

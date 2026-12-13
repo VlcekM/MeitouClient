@@ -207,12 +207,17 @@ sealed class CharacterAssembly(PopulationData data)
 
     /// <summary>
     /// Gives what the character has on (any item outside the main grid and the bag) without a colour the wearer's scheme, which it keeps
-    /// (<c>AppearanceBase::createAttachedObject</c>, docs/characters.md "Clothing colours"): the CHARACTER's <c>color</c>, else its current
-    /// faction's.
+    /// (<c>AppearanceBase::createAttachedObject</c>, docs/characters.md "Clothing colours"): the player faction's custom colour when set, else the
+    /// CHARACTER's <c>color</c>, else its current faction's.
     /// </summary>
     void Dye(CharacterCold cold, Inventory inventory)
     {
-        if (cold.Animal is not null || ItemColours.Scheme(data.Db, data.Db.Find(cold.RecordId), FactionRecord(cold)) is not { } scheme) return;
+        if (cold.Animal is not null) return;
+
+        var custom = data.FactionColourOf?.Invoke(cold.Faction) is { Length: > 0 } id ? ItemColours.Find(data.Db, id) : null;
+        var scheme = custom ?? ItemColours.Scheme(data.Db, data.Db.Find(cold.RecordId), FactionRecord(cold));
+        if (scheme is null) return;
+
         foreach (var item in inventory.Items)
             if (item.ColourId.Length == 0 && item.Section != "main") item.ColourId = scheme.StringId;
     }

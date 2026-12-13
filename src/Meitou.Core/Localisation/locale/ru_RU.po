@@ -8742,3 +8742,39 @@ msgstr "Задать имя пользователя"
 
 msgid "Choose a username for multiplayer."
 msgstr "Выберите имя пользователя для сетевой игры."
+
+msgid "Faction colour"
+msgstr "Цвет фракции"
+
+msgid "Primary"
+msgstr "Основной"
+
+msgid "Clear custom faction dye"
+msgstr "Сбросить свой цвет фракции"
+
+msgid "Apply colour to faction uniforms"
+msgstr "Применить цвет к форме фракции"
+
+msgid "Drag to rotate preview"
+msgstr "Потяните, чтобы повернуть модель"
+
+msgid "Random NPC"
+msgstr "Случайный НИП"
+
+msgid "Roll a random NPC and outfit"
+msgstr "Выбрать случайного НИП и снаряжение"
+
+msgid "Click to cycle preview item"
+msgstr "Нажмите, чтобы сменить предмет"
+
+msgid "Next item"
+msgstr "След. предмет"
+
+msgid "Preview another colourisable item"
+msgstr "Показать другой окрашиваемый предмет"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "Потяните, чтобы изменить насыщенность и яркость"
+
+msgid "Drag to adjust hue"
+msgstr "Потяните, чтобы изменить оттенок"

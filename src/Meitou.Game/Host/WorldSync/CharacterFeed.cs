@@ -434,7 +434,11 @@ sealed class CharacterFeed(GameHost host)
         if (editing is null)
         {
             host.Decapitation.AddHeads(list);
-            if (host.Player.UiVisible && !host.Player.TitleOpen) RecordLooks.AddInstances(list, eye);
+            if (host.Player.UiVisible && !host.Player.TitleOpen)
+            {
+                RecordLooks.AddInstances(list, eye);
+                host.FactionDyePreview.AddInstances(list, eye);
+            }
         }
         else if (host.Player.UiVisible && !host.Player.TitleOpen)
         {

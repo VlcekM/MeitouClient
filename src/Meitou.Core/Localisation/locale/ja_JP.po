@@ -8736,3 +8736,39 @@ msgstr "ユーザー名を設定"
 
 msgid "Choose a username for multiplayer."
 msgstr "マルチプレイ用のユーザー名を入力してください。"
+
+msgid "Faction colour"
+msgstr "勢力カラー"
+
+msgid "Primary"
+msgstr "メイン"
+
+msgid "Clear custom faction dye"
+msgstr "カスタム勢力カラーを解除"
+
+msgid "Apply colour to faction uniforms"
+msgstr "勢力の制服に色を適用"
+
+msgid "Drag to rotate preview"
+msgstr "ドラッグしてプレビューを回転"
+
+msgid "Random NPC"
+msgstr "ランダムNPC"
+
+msgid "Roll a random NPC and outfit"
+msgstr "ランダムなNPCと装備を生成"
+
+msgid "Click to cycle preview item"
+msgstr "クリックしてプレビューアイテムを切替"
+
+msgid "Next item"
+msgstr "次の装備"
+
+msgid "Preview another colourisable item"
+msgstr "別の染色可能アイテムを表示"
+
+msgid "Drag to adjust saturation and brightness"
+msgstr "ドラッグして彩度と明度を調整"
+
+msgid "Drag to adjust hue"
+msgstr "ドラッグして色相を調整"

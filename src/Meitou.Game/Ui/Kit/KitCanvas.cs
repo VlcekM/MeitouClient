@@ -399,6 +399,13 @@ internal sealed class KitCanvas
         Renderer.Rect(new UiRect(trackX, thumbY, trackW, thumbH), thumbCol, rad);
     }
 
+    /// <summary>
+    /// Draws a user-friendly HSV colour picker (<see cref="KitColorPicker"/>) inside <paramref name="r"/> for 24-bit RGB colour
+    /// <paramref name="rgb"/> (<c>0xRRGGBB</c>).
+    /// </summary>
+    public ColorPickerResult ColorPicker(ulong id, UiRect r, int rgb, bool showPresets = true) =>
+        KitColorPicker.Draw(this, id, r, rgb, showPresets);
+
     #endregion
 
     #region Sliders

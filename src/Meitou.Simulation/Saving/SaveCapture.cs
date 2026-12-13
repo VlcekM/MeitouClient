@@ -223,6 +223,10 @@ public static partial class SaveCapture
         camera.Version = SaveGame.GameVersion;
         camera.SetMods(options.DataFiles);
         if (data.PlayerFaction >= 0) camera.PlayerFactionName = world.Player.FactionName ?? data.FactionRecord(data.PlayerFaction).Name;
+        if (world.Player.FactionColour is { Length: > 0 } factionColour)
+            camera.Record.Strings[SaveLoader.FactionColourKey] = factionColour;
+        else
+            camera.Record.Strings.Remove(SaveLoader.FactionColourKey);
         SquadAiKeys.Write(camera.Record, world.Player.SquadAi);
         camera.Record.Ints[SquadAiKeys.FormationKey] = SquadAiKeys.FormationOf(world, world.Player.Faction, data.Factions);
         camera.Record.Bools["bl"] = world.Player.BanditsLoot;

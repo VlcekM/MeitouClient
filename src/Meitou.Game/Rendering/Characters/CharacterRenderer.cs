@@ -1226,6 +1226,7 @@ internal sealed unsafe partial class CharacterRenderer : IDisposable
         // 2. The bone palettes, posed in parallel straight into the frame's memory.
         PoseLive(eye, boneTotal, partTotal);
         PoseIcons();
+        ApplyStageDye();
         StageClock.Part(StageClock.PartPose);
 
         // 3. The materials of the parts in range.

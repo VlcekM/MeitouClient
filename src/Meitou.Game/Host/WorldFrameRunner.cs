@@ -81,6 +81,7 @@ sealed class WorldFrameRunner(GameHost host)
     {
         FeedFrameClocks();
         UpdateFrameEffects(aspect);
+        host.FactionDyePreview.SyncFrame();
     }
 
     /// <summary>

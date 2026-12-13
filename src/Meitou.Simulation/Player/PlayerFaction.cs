@@ -80,6 +80,12 @@ public sealed class PlayerFaction
     public string? FactionName { get; set; }
 
     /// <summary>
+    /// The custom COLOR_DATA id chosen for the player faction's uniform dye (Meitou UI faction colour picker, <see cref="SetFactionColourCommand"/>);
+    /// null: the faction's own <c>color</c> reference from game data. Saved as CAMERA string <c>meitou faction color</c> and in the clans sidecar.
+    /// </summary>
+    public string? FactionColour { get; set; }
+
+    /// <summary>
     /// Money in cats (NEW_GAME_STARTOFF <c>money</c>; how it is spent is the economy stage).
     /// </summary>
     public long Money { get; set; }

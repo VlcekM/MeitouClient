@@ -354,6 +354,11 @@ public sealed class PopulationData
     public required GameDatabase Db { get; init; }
 
     /// <summary>
+    /// Custom COLOR_DATA id chosen for a human faction (indexed by faction number), or null when the faction uses its data record's own scheme.
+    /// </summary>
+    internal Func<int, string?>? FactionColourOf { get; set; }
+
+    /// <summary>
     /// The count behind <see cref="BuildingsRevision"/>.
     /// </summary>
     int _buildingsRevision;

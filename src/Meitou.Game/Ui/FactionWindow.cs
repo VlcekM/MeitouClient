@@ -75,6 +75,42 @@ sealed class FactionWindow(PlayerInterface player)
     /// </summary>
     public Func<(IReadOnlyList<FactionInfoLine> Contracts, IReadOnlyList<FactionInfoLine> Events)>? FactionInfo { get; set; }
 
+    #region Faction colour
+
+    /// <summary>
+    /// Current custom uniform dye COLOR_DATA id of the player's faction (null: faction default). Used by the Meitou UI Faction tab only.
+    /// </summary>
+    public Func<string?>? FactionColour { get; set; }
+
+    /// <summary>
+    /// Applies (or clears when null) the player faction's custom uniform dye colour. Used by the Meitou UI Faction tab only.
+    /// </summary>
+    internal void SubmitFactionColour(string? colourId) =>
+        player.Say(new SetFactionColourCommand(colourId) { Tick = player.Session.CommandTick });
+
+    /// <summary>
+    /// Requests the live 3D NPC and inventory item dye previews for the current frame (<c>color1</c>, <c>color2</c>, <c>yaw</c>, <c>width</c>,
+    /// <c>height</c>). Used by the Meitou UI Faction tab only.
+    /// </summary>
+    public Action<int, int, float, int, int>? RequestDyePreview { get; set; }
+
+    /// <summary>
+    /// Rolls a new random humanoid NPC and colourisable outfit for the Meitou UI Faction tab preview.
+    /// </summary>
+    public Action? RandomizeDyePreviewNpc { get; set; }
+
+    /// <summary>
+    /// Cycles to the next colourisable armour item in the Meitou UI Faction tab inventory preview.
+    /// </summary>
+    public Action? NextDyePreviewItem { get; set; }
+
+    /// <summary>
+    /// Returns the display name and inventory cell footprint (<c>Width</c> x <c>Height</c>) of the item shown in the inventory dye preview.
+    /// </summary>
+    public Func<(string Name, int Width, int Height)>? DyePreviewItem { get; set; }
+
+    #endregion
+
     /// <summary>
     /// The relations line layout; null before the UI is read.
     /// </summary>
