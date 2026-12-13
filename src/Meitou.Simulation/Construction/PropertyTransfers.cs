@@ -1,3 +1,4 @@
+using System.Numerics;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Player;
 using Meitou.Simulation.Population;
@@ -43,6 +44,9 @@ static class PropertyTransfers
                 break;
             case PropertyCancelCommand cancel:
                 Cancel(world, seat, cancel);
+                break;
+            case PropertyClaimCommand claim:
+                Claim(world, seat, claim);
                 break;
         }
     }
@@ -140,6 +144,93 @@ static class PropertyTransfers
         world.Players.Offers.Remove(offer.Id);
         Tell(world, offer, Loc.Tr("The offer of {1} was withdrawn.", offer.Name));
     }
+
+    #endregion
+
+    #region Claiming
+
+    /// <summary>
+    /// How near a building of an abandoned property a character of the claiming faction must stand, in world units (from the building's place).
+    /// </summary>
+    public const float ClaimReach = 1000;
+
+    /// <summary>
+    /// The abandoned property <paramref name="building"/> belongs to, as <paramref name="faction"/> may claim it, with what it includes; null for none
+    /// (a building no dissolved clan owns), and for a faction that is not a started human one.
+    /// </summary>
+    internal static PropertyListing? ClaimListingOf(World world, string? building, int faction)
+    {
+        if (building is null || world.Players.Of(faction) is not { Exists: true, Dissolved: false }) return null;
+        if (AbandonedOwner(world, building) is not { } owner) return null;
+        if (PropertyScope.RefOf(world, building, owner) is not { } property || PropertyScope.Of(world, property, owner) is not { } scope) return null;
+
+        return new PropertyListing(building, property, scope.Name, scope.Preview(world));
+    }
+
+    /// <summary>
+    /// Gives the seat's faction an abandoned property when a character of it stands near enough; else posts why not.
+    /// </summary>
+    static void Claim(World world, PlayerSeat seat, PropertyClaimCommand command)
+    {
+        if (seat.Faction is not { Exists: true, Dissolved: false } claimer || AbandonedScope(world, command.Property) is not { } scope)
+        {
+            world.Post(command, Loc.Tr("Nobody can claim that."));
+            return;
+        }
+        if (!Near(world, claimer.Index, scope))
+        {
+            world.Post(command, Loc.Tr("A character of your faction must be near it to claim it."));
+            return;
+        }
+
+        Give(world, scope, claimer.Index);
+        world.Post(claimer, Loc.Tr("{1} claimed {2}.", seat.Name, scope.Name));
+        world.Events.Line(world, "relations", $"{seat.Name} claimed {scope.Name} for faction {claimer.Index} from dissolved faction {scope.Owner}");
+    }
+
+    /// <summary>
+    /// The dissolved clan that owns <paramref name="building"/> (a site's owner, else a town house's), or null.
+    /// </summary>
+    static int? AbandonedOwner(World world, string building)
+    {
+        int owner = world.Buildings.Find(building) is { } site ? site.Owner : world.Fixtures.OwnerOf(building);
+        return world.Players.Of(owner) is { Dissolved: true } ? owner : null;
+    }
+
+    /// <summary>
+    /// The scope of <paramref name="property"/> while a dissolved clan owns it; null otherwise.
+    /// </summary>
+    static PropertyScope? AbandonedScope(World world, PropertyRef property)
+    {
+        int owner = property.IsOutpost ? world.Buildings.FindTown(property.Town)?.Owner ?? -1 : world.Fixtures.OwnerOf(property.Building);
+        return world.Players.Of(owner) is { Dissolved: true } ? PropertyScope.Of(world, property, owner) : null;
+    }
+
+    /// <summary>
+    /// Whether a living character of faction <paramref name="faction"/> stands within <see cref="ClaimReach"/> (on the ground plane) of the house or of
+    /// a building of <paramref name="scope"/>.
+    /// </summary>
+    static bool Near(World world, int faction, PropertyScope scope)
+    {
+        var places = scope.Sites.Select(static s => s.Position).ToList();
+        if (!scope.Property.IsOutpost && world.Fixtures.PropertyPosition(scope.Property.Building) is { } house) places.Add(house);
+
+        var table = world.Characters;
+        for (int i = 0; i < table.HighWater; i++)
+        {
+            if (!table.Next[i].Alive || table.Cold(i) is not { DiedTick: < 0 } cold || cold.Faction != faction) continue;
+
+            var at = table.Next[i].Position;
+            if (places.Exists(p => InReach(p, at))) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is within <see cref="ClaimReach"/> of <paramref name="place"/> on the ground plane.
+    /// </summary>
+    static bool InReach(Vector3 place, Vector3 at) => Vector2.DistanceSquared(new(place.X, place.Z), new(at.X, at.Z)) <= ClaimReach * ClaimReach;
 
     #endregion
 

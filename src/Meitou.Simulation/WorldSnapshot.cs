@@ -1588,6 +1588,12 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Seat)]
     public Construction.PropertyListing? InspectedProperty { get; init; }
     /// <summary>
+    /// The abandoned property (a dissolved clan's) the building the HUD shows belongs to, as the viewer's faction may claim it, with what it includes
+    /// (docs/simulation.md "Dissolved clans"); null for none.
+    /// </summary>
+    [SnapshotBucket(SnapshotBucket.Seat)]
+    public Construction.PropertyListing? ClaimableProperty { get; init; }
+    /// <summary>
     /// The power of the building the HUD shows when it is a level building of a town that draws power; null for others.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Seat)]
@@ -1875,6 +1881,7 @@ public sealed record WorldSnapshot(
             InspectedBuilding = seat.InspectedBuilding,
             InspectedRichness = seat.InspectedRichness,
             InspectedProperty = seat.InspectedProperty,
+            ClaimableProperty = seat.ClaimableProperty,
             InspectedLevelPower = seat.InspectedLevelPower,
             InspectedTownMachine = seat.InspectedTownMachine,
             InspectedOwnMachine = seat.InspectedOwnMachine,

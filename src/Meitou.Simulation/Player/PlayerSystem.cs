@@ -102,22 +102,14 @@ public sealed class PlayerSystem(PopulationData? data = null) : ITickSystem, ITa
         string name = text;   // FUN_1404923d0 keeps the text as typed (no trim)
         if (name.Length > FactionNameLength) name = name[..FactionNameLength];
         if (!faction.Exists || name == PlayerFactionName(faction)) return;
-        // FUN_1402e7950: any other faction already named so. (The data's names; the faction's own old name is free again.)
-        if (NameTaken(world, faction, name))
+        // FUN_1402e7950: any other faction already named so. (The faction's own old name is free again.)
+        if (ClanMembership.NameTaken(world, data?.Relations, name, faction))
         {
             world.Post(seat.Faction, "This faction name already exists");
             return;
         }
         faction.FactionName = name == data?.FactionRecord(faction.Index).Name ? null : name;
     }
-
-    /// <summary>
-    /// Whether a faction other than <paramref name="faction"/> already goes by <paramref name="name"/>: one of the data's, or another human
-    /// faction's rename.
-    /// </summary>
-    bool NameTaken(World world, PlayerFaction faction, string name) =>
-        data is not null && data.Factions.Where((f, i) => i != faction.Index).Any(f => f.Name == name)
-        || world.Players.Factions.Any(other => other != faction && other.FactionName == name);
 
     #endregion
 

@@ -204,11 +204,12 @@ public static class CommandTable
         new(123, typeof(Factions.ClanLeaveCommand), CommandAccess.Seat),
         new(208, typeof(RestartClanCommand), CommandAccess.Seat),
 
-        // Giving a property to another human faction
+        // Giving a property to another human faction, and claiming an abandoned one
         new(124, typeof(Construction.PropertyOfferCommand), CommandAccess.Seat),
         new(125, typeof(Construction.PropertyAcceptCommand), CommandAccess.Seat),
         new(126, typeof(Construction.PropertyDeclineCommand), CommandAccess.Seat),
         new(127, typeof(Construction.PropertyCancelCommand), CommandAccess.Seat),
+        new(214, typeof(Construction.PropertyClaimCommand), CommandAccess.Seat),
 
         // Session commands of the host (seat 0)
         new(128, typeof(SeatJoinCommand), CommandAccess.Host),

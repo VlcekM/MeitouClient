@@ -31,7 +31,7 @@ internal sealed class FactionViewCache(World world)
     public long FactionsRevision { get; private set; }
 
     /// <summary>
-    /// The human factions now, the list last published while they are the same.
+    /// The human factions now but the dissolved clans (<see cref="Factions.ClanDissolution"/>), the list last published while they are the same.
     /// </summary>
     public IReadOnlyList<HumanFactionView> Humans(PopulationData? population)
     {
@@ -39,7 +39,7 @@ internal sealed class FactionViewCache(World world)
         var roster = world.Players;
         if (HumansMatch(roster, relations) && TreatiesMatch(relations)) return _humans;
 
-        _humans = [.. roster.Factions.Select(f => HumanOf(roster, f, relations))];
+        _humans = [.. roster.Factions.Where(static f => !f.Dissolved).Select(f => HumanOf(roster, f, relations))];
         _treaties = relations is null ? [] : [.. relations.Treaties.Select(static t => new TreatyView(t.Key.Item1, t.Key.Item2, t.Value))];
         FactionsRevision++;
         return _humans;
@@ -118,19 +118,20 @@ internal sealed class FactionViewCache(World world)
         new(faction.Index, relations?.FactionOf(faction.Index)?.Id ?? "", faction.FactionName, roster.IsOtherHuman(faction.Index));
 
     /// <summary>
-    /// Whether <see cref="_humans"/> still says who the roster's factions are.
+    /// Whether <see cref="_humans"/> still says who the roster's factions are, the dissolved clans left out.
     /// </summary>
     bool HumansMatch(PlayerRoster roster, FactionRelations? relations)
     {
-        var factions = roster.Factions;
-        if (factions.Count != _humans.Count) return false;
-
-        for (int i = 0; i < factions.Count; i++)
+        int listed = 0;
+        foreach (var faction in roster.Factions)
         {
-            if (_humans[i] != HumanOf(roster, factions[i], relations)) return false;
+            if (faction.Dissolved) continue;
+            if (listed >= _humans.Count || _humans[listed] != HumanOf(roster, faction, relations)) return false;
+
+            listed++;
         }
 
-        return true;
+        return listed == _humans.Count;
     }
 
     /// <summary>

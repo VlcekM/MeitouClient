@@ -8612,3 +8612,24 @@ msgstr "Zona JcJ: {1}"
 
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "Los personajes que están en la zona JcJ pueden atacarse y robarse sin estar en guerra, y hacerlo no inicia ninguna."
+
+msgid "Nobody can claim that."
+msgstr "Nadie puede reclamar eso."
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "Un personaje de tu facción debe estar cerca para reclamarlo."
+
+msgid "{1} claimed {2}."
+msgstr "{1} reclamó {2}."
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "El clan {1} ya no existe. Lo que poseía queda abandonado para que cualquiera lo reclame."
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "Abandonado por un clan en el que no queda nadie. Reclámalo para tu facción: uno de tus personajes debe estar cerca."
+
+msgid "Abandoned:"
+msgstr "Abandonado:"
+
+msgid "Claim"
+msgstr "Reclamar"

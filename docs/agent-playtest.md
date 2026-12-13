@@ -83,7 +83,8 @@ and the seat stays.
 Property gifts (`AgentProperty`, docs/simulation.md "Property transfer"), with the same seat argument and replica wait: `property-offer [<seat>] town:<number>|house:<building key> <faction index>`,
 `property-accept [<seat>] <offer>`, `property-decline [<seat>] <offer>` and `property-cancel [<seat>] <offer>` send the `PropertyCommand`s; the answers reply once the offer is closed (the faction's
 messages say whether the gift went through). `property-offers [<seat>]` lists the open offers (id, property, name, from and to faction, offering seat, ticks left, `includes`); `seats` carries them as
-`propertyOffers[]` too.
+`propertyOffers[]` too. `property-claim [<seat>] [town:<number>|house:<building key>]` claims a property a [dissolved clan](simulation.md#dissolved-clans)
+abandoned (on a replica without a property: the one of the building its panel shows) and replies once it is the seat's faction's.
 
 On a replica (`--connect`, no world) `observe`, `money` (read), `seats`, `towns`, `doors`, `ground-items` and `dialogue` answer from the shown snapshot; the commands that need the
 world say "this session has no world: it is a replica's" ([replication](replication.md#replica-session)).
@@ -175,6 +176,7 @@ print one line every 5 s (seated, refused, closed, frames, KB/s a bot, failed fr
 | `root-scan` | `root-scan <x> <z> <radius> [spacing] [length]` (counts free/slid/cut/refused root steps over a grid) |
 | `property-accept` | `property-accept [<seat>] <offer>` |
 | `property-cancel` | `property-cancel [<seat>] <offer>` |
+| `property-claim` | `property-claim [<seat>] [town:<number>\|house:<building key>]` |
 | `property-decline` | `property-decline [<seat>] <offer>` |
 | `property-offer` | `property-offer [<seat>] town:<number>\|house:<building key> <faction index>` |
 | `property-offers` | `property-offers [<seat>]` |

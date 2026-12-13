@@ -51,3 +51,9 @@ public sealed record PropertyDeclineCommand(int Offer) : PropertyCommand;
 /// The seat withdraws offer <paramref name="Offer"/>, made by its faction.
 /// </summary>
 public sealed record PropertyCancelCommand(int Offer) : PropertyCommand;
+
+/// <summary>
+/// The seat claims <paramref name="Property"/>, abandoned by a dissolved clan (<see cref="Factions.ClanDissolution"/>), for its faction: refused unless
+/// a character of the faction stands near it (<see cref="PropertyTransfers.ClaimReach"/>).
+/// </summary>
+public sealed record PropertyClaimCommand(PropertyRef Property) : PropertyCommand;

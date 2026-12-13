@@ -2033,6 +2033,11 @@ public sealed class CharacterTable
         TryResolveNext(id, out slot) || _suspended.Contains(slot) && _next[slot].Generation == id.Generation;
 
     /// <summary>
+    /// Whether <paramref name="slot"/> holds a character in the world now or one suspended for the tick (<see cref="Suspend"/>).
+    /// </summary>
+    internal bool IsKept(int slot) => _next[slot].Alive || _suspended.Contains(slot);
+
+    /// <summary>
     /// Starts a tick: the state being computed becomes a copy of the last one.
     /// </summary>
     internal void BeginTick()

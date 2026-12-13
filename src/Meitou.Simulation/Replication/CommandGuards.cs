@@ -83,6 +83,7 @@ internal static class CommandGuards
         Factions.ClanInviteCommand c => (c.InviteePlayer?.Length ?? 0) <= MaxName ? c : null,
         PropertyOfferCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         PropertyAcceptCommand c => c.Property.Building.Length <= MaxKey ? c : null,
+        PropertyClaimCommand c => c.Property.Building.Length <= MaxKey ? c : null,
         _ => GuardSites(world, seat, command)
     };
 

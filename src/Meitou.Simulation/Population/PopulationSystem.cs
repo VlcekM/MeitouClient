@@ -341,6 +341,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         Construction.PropertyTransfers.Step(world);
         Diplomacy.Step(world, _data);
         Leadership.Step(world);
+        ClanDissolution.Step(world, _data);
         foreach (var c in commands)
         {
             if (c is FocusCommand f) NoteFocus(world, f);

@@ -221,6 +221,7 @@ public sealed class SaveClans
         w.WriteNumber("money", clan.Money);
         w.WriteNumber("squadAi", clan.SquadAi);
         w.WriteBoolean("banditsLoot", clan.BanditsLoot);
+        if (clan.Dissolved) w.WriteBoolean("dissolved", true);
         WriteIds(w, "known", clan.Known);
         w.WriteStartArray("towns");
         foreach (var town in clan.Towns) WriteTown(w, town);
@@ -328,6 +329,7 @@ public sealed class SaveClans
             Money = Long(item, "money"),
             SquadAi = Int(item, "squadAi") ?? 0,
             BanditsLoot = !item.TryGetProperty("banditsLoot", out var loot) || loot.ValueKind != JsonValueKind.False,
+            Dissolved = item.TryGetProperty("dissolved", out var dissolved) && dissolved.ValueKind == JsonValueKind.True,
         };
         clan.Known.AddRange(Strings(item, "known"));
         foreach (var town in Items(item, "towns"))
@@ -442,6 +444,11 @@ public sealed class SaveClan
     /// The "Bandits loot the player" option.
     /// </summary>
     public bool BanditsLoot { get; init; } = true;
+
+    /// <summary>
+    /// Whether the clan was dissolved: nobody is left in it and what it owns is abandoned (written only when true).
+    /// </summary>
+    public bool Dissolved { get; init; }
 
     /// <summary>
     /// The ids of the factions the clan has met (game data factions and clans).

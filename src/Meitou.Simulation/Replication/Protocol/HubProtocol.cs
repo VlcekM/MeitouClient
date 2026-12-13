@@ -442,8 +442,10 @@ public static class HubProtocol
     /// Version 22: the greeting is a message of its own (<see cref="ServerMessage.Motd"/>), no longer chat lines.
     /// Version 24: the seat's highlight reach (<see cref="SeatInterestMessage.HighlightReach"/>).
     /// Version 25: the PvP zone's names in the world rules (<see cref="Meitou.Simulation.Session.WorldRules.PvpZone"/>).
+    /// Version 26: dissolved clans' abandoned property, claimable (<see cref="WorldSnapshot.ClaimableProperty"/>,
+    /// <see cref="Construction.PropertyClaimCommand"/>).
     /// </summary>
-    public const int Version = 25;
+    public const int Version = 26;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

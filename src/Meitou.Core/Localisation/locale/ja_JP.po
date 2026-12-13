@@ -8609,3 +8609,24 @@ msgstr "PvPゾーン: {1}"
 
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "PvPゾーンにいるキャラクター同士は、戦争中でなくても互いに攻撃し強奪でき、それによって戦争は始まりません。"
+
+msgid "Nobody can claim that."
+msgstr "それは誰も所有権を主張できません。"
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "所有権を主張するには、あなたの勢力のキャラクターが近くにいる必要があります。"
+
+msgid "{1} claimed {2}."
+msgstr "{1}が{2}の所有権を主張しました。"
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "クラン{1}は消滅しました。その所有物は放棄され、誰でも所有権を主張できます。"
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "誰もいなくなったクランが放棄したものです。あなたの勢力のものにできます: あなたのキャラクターが近くにいる必要があります。"
+
+msgid "Abandoned:"
+msgstr "放棄:"
+
+msgid "Claim"
+msgstr "所有する"

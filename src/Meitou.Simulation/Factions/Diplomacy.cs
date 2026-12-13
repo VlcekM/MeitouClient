@@ -106,10 +106,10 @@ static class Diplomacy
     internal static void Step(World world, PopulationData data) => world.Players.Peace.Expire(world.Tick, o => Void(world, data, o));
 
     /// <summary>
-    /// The human faction at <paramref name="index"/> when it is started and not <paramref name="own"/>; null otherwise.
+    /// The human faction at <paramref name="index"/> when it is started, not dissolved and not <paramref name="own"/>; null otherwise.
     /// </summary>
     static PlayerFaction? Other(World world, PlayerFaction own, int index) =>
-        world.Players.Of(index) is { Exists: true } other && other != own ? other : null;
+        world.Players.Of(index) is { Exists: true, Dissolved: false } other && other != own ? other : null;
 
     /// <summary>
     /// Whether <paramref name="offer"/> no longer stands: a war offer between factions at war or without mutual war, a peace offer between factions

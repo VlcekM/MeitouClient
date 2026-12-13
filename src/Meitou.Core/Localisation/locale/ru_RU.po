@@ -8615,3 +8615,24 @@ msgstr "PvP-зона: {1}"
 
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "Персонажи в PvP-зоне могут нападать друг на друга и грабить без войны, и это не начинает войну."
+
+msgid "Nobody can claim that."
+msgstr "Никто не может это занять."
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "Чтобы занять это, рядом должен быть персонаж вашей фракции."
+
+msgid "{1} claimed {2}."
+msgstr "{1} занимает {2}."
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "Клана {1} больше нет. Всё, чем он владел, брошено, и любой может это занять."
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "Брошено кланом, в котором никого не осталось. Займите это для своей фракции: рядом должен быть ваш персонаж."
+
+msgid "Abandoned:"
+msgstr "Брошено:"
+
+msgid "Claim"
+msgstr "Занять"

@@ -133,26 +133,26 @@ static class SessionCommands
     }
 
     /// <summary>
-    /// The clan <paramref name="id"/> when it is in the game and no seat plays it (a loaded game's), else null.
+    /// The clan <paramref name="id"/> when it is in the game, not dissolved, and no seat plays it (a loaded game's), else null.
     /// </summary>
     static PlayerFaction? Unseated(World world, PopulationData data, string? id)
     {
         if (string.IsNullOrEmpty(id)) return null;
 
         int index = data.Relations.IndexOf(id);
-        if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { } clan) return null;
+        if (!data.Relations.IsClan(index) || world.Players.Of(index) is not { Dissolved: false } clan) return null;
 
         return world.Players.Seats.Any(seat => seat.Faction == clan) ? null : clan;
     }
 
     /// <summary>
-    /// Gives the faction <paramref name="give"/> names to its player when it is a human faction no present seat plays: the binding moves, and a seat of the
-    /// player's moves onto it (<see cref="PlayerRoster.MoveSeat"/>) with its sleepers woken and the faction told.
+    /// Gives the faction <paramref name="give"/> names to its player when it is a human faction, not dissolved, that no present seat plays: the binding
+    /// moves, and a seat of the player's moves onto it (<see cref="PlayerRoster.MoveSeat"/>) with its sleepers woken and the faction told.
     /// </summary>
     static void Give(World world, PopulationSystem population, PopulationData data, SeatFactionCommand give)
     {
         var players = world.Players;
-        if (players.Of(data.Relations.IndexOf(give.FactionId)) is not { } faction) return;
+        if (players.Of(data.Relations.IndexOf(give.FactionId)) is not { Dissolved: false } faction) return;
         if (players.Seats.Any(seat => seat.Faction == faction && !seat.Away)) return;
 
         if (players.Seats.FirstOrDefault(s => s.PlayerId == give.PlayerId) is not { } seat)

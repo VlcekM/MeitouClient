@@ -4,10 +4,12 @@ using Meitou.Simulation.Construction;
 namespace Meitou.Game.Building;
 
 /// <summary>
-/// The selected building panel's gift line (docs/simulation.md "Property transfer", <b>Engine</b>, Meitou only), in both UI modes: on a building of
+/// The selected building panel's property line (docs/simulation.md "Property transfer", <b>Engine</b>, Meitou only), in both UI modes: on a building of
 /// a property the viewer's faction may give (<see cref="WorldSnapshot.InspectedProperty"/>: a bought house or what stands in it, a building of an
 /// outpost the faction built) a Give button, which asks with a preview of what the gift includes and which faction gets it, and sends
-/// <see cref="PropertyOfferCommand"/>; while an offer of it is open, Withdraw. It reads the snapshot, so it works on a replica as in a world.
+/// <see cref="PropertyOfferCommand"/>; while an offer of it is open, Withdraw. On a building a dissolved clan abandoned
+/// (<see cref="WorldSnapshot.ClaimableProperty"/>, docs/simulation.md "Dissolved clans") a Claim button, which sends
+/// <see cref="PropertyClaimCommand"/>. It reads the snapshot, so it works on a replica as in a world.
 /// </summary>
 sealed class PropertyGifts(PlayerInterface player)
 {
@@ -24,12 +26,23 @@ sealed class PropertyGifts(PlayerInterface player)
     internal const string WithdrawAction = "building-give-withdraw";
 
     /// <summary>
-    /// Adds the gift line for the building <paramref name="instance"/> when the viewer's faction may give its property and another human faction
-    /// plays.
+    /// The action of the Claim button.
+    /// </summary>
+    internal const string ClaimAction = "building-claim";
+
+    /// <summary>
+    /// Adds the property line for the building <paramref name="instance"/>: Claim when a dissolved clan abandoned its property, else the gift line when
+    /// the viewer's faction may give its property and another human faction plays.
     /// </summary>
     internal void AddLines(string instance, List<PlayerInterface.HudLine> stats)
     {
         var snapshot = player.Session.CurrentSnapshot;
+        if (Claimable(snapshot, instance) is { } claimable)
+        {
+            AddClaimLine(claimable, stats);
+            return;
+        }
+
         if (Listing(snapshot, instance) is not { } listing || Recipients(snapshot).Count == 0) return;
 
         string label = listing.Property.IsOutpost ? Loc.Tr("Give outpost:") : Loc.Tr("Give house:");
@@ -44,6 +57,23 @@ sealed class PropertyGifts(PlayerInterface player)
         stats.Add(new(label, Loc.Tr("Give"), PlayerInterface.MainColour, PlayerInterface.MainColour, PreviewText(listing.Preview),
             "meitou:" + GiveAction, ButtonWidth: 0.4f));
     }
+
+    /// <summary>
+    /// Adds the Claim line for the abandoned property <paramref name="listing"/>, its tooltip saying what it includes.
+    /// </summary>
+    static void AddClaimLine(PropertyListing listing, List<PlayerInterface.HudLine> stats)
+    {
+        string tip = Loc.Tr("Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it.")
+            + "\n\n" + PreviewText(listing.Preview);
+        stats.Add(new(Loc.Tr("Abandoned:"), Loc.Tr("Claim"), PlayerInterface.MainColour, PlayerInterface.MainColour, tip, "meitou:" + ClaimAction,
+            ButtonWidth: 0.4f));
+    }
+
+    /// <summary>
+    /// The abandoned property of <paramref name="instance"/> the viewer's faction may claim, when the snapshot has it for that building.
+    /// </summary>
+    static PropertyListing? Claimable(WorldSnapshot snapshot, string instance) =>
+        snapshot.ClaimableProperty is { } listing && listing.Building == instance ? listing : null;
 
     /// <summary>
     /// The listing of the property of <paramref name="instance"/>, when the snapshot has it for that building.
@@ -96,6 +126,7 @@ sealed class PropertyGifts(PlayerInterface player)
     /// </summary>
     internal bool Press(string action, string instance)
     {
+        if (action == ClaimAction) return PressClaim(instance);
         if (action is not (GiveAction or WithdrawAction)) return false;
 
         var snapshot = player.Session.CurrentSnapshot;
@@ -110,6 +141,18 @@ sealed class PropertyGifts(PlayerInterface player)
         }
 
         Ask(listing, 0);
+        return true;
+    }
+
+    /// <summary>
+    /// A press of Claim on the building <paramref name="instance"/>: sends the claim of its abandoned property.
+    /// </summary>
+    bool PressClaim(string instance)
+    {
+        if (Claimable(player.Session.CurrentSnapshot, instance) is not { } listing) return true;
+
+        player.InterfaceSounds.Sound("General_Click");
+        player.Say(new PropertyClaimCommand(listing.Property) { Tick = player.Session.CommandTick });
         return true;
     }
 

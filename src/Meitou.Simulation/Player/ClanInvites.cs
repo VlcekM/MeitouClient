@@ -99,6 +99,14 @@ public sealed class ClanInvites
     }
 
     /// <summary>
+    /// Closes every invitation to play <paramref name="faction"/> (a faction list place).
+    /// </summary>
+    internal void RemoveFor(int faction)
+    {
+        _pending.RemoveAll(i => i.Faction == faction);
+    }
+
+    /// <summary>
     /// Closes the invitations that lapsed by <paramref name="tick"/>.
     /// </summary>
     internal void Expire(long tick)

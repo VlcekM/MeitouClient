@@ -9427,3 +9427,24 @@ msgstr "PvP 区域：{1}"
 
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "站在 PvP 区域内的角色可以在没有战争的情况下互相攻击和抢劫，这样做也不会引发战争。"
+
+msgid "Nobody can claim that."
+msgstr "没有人能认领它。"
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "你的势力必须有角色在附近才能认领它。"
+
+msgid "{1} claimed {2}."
+msgstr "{1}认领了{2}。"
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "氏族{1}已不复存在。它拥有的一切已被遗弃，任何人都可以认领。"
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "由一个已无人留下的氏族遗弃。为你的势力认领它：你的一名角色必须在附近。"
+
+msgid "Abandoned:"
+msgstr "遗弃："
+
+msgid "Claim"
+msgstr "认领"

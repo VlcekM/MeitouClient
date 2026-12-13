@@ -1352,6 +1352,26 @@ docs/agent-playtest.md "Seats". Saved by the writers that split by owner ([save]
 a gift to a clan loses its machines' stock, storages' items and interiors at the next load.
 Only built: no live run and no test covers it.
 
+#### Dissolved clans
+
+**Engine** (not in the original). Once a game second (`ClanDissolution.Step`, the population's inputs) a clan, never the first human faction, that no
+seat plays (present or away), no player id is bound to and no living player character of is in the table (in the world, out cold, captured, or
+suspended for the tick by `OfflineProtection`) is dissolved: `PlayerFaction.Dissolved`. It keeps its place in the relation table and the roster, so
+corpses, buildings and saves still name it, but it leaves the published human factions (`FactionViewCache.Humans`: the war and peace list, the
+host's Give faction, faction recovery), its names are free for founding and renaming (`ClanMembership.NameTaken`, the one test both ask), its treaties,
+peace and war offers, property offers and invitations end, no join, Give or diplomacy command takes it again, and every player is told. Every site it
+built gets the destroyed flag (a ruin without doors that needs Repair, as a beaten-down wall line); the town houses it bought stay as they are.
+Founding a clan of all of a faction's characters, a restart and the last death all reach it the same way.
+
+What it owned is abandoned: it stays the dissolved clan's (saved with it in the clans' sidecar, never the host's), and any other started human faction
+may claim it. The selected building panel, both styles, shows "Abandoned:" with Claim on a building of such a property (the snapshot's
+`ClaimableProperty`, made as `InspectedProperty` is, the tooltip the property's preview); Claim sends `PropertyClaimCommand`, which needs a living
+character of the claiming faction within `PropertyTransfers.ClaimReach` (1000, ground plane) of a building of the property (or the house), and then
+gives the whole property as an accepted gift does (`PropertyTransfers.Give`, free). A lone building of no outpost or house is no property, so it
+stays the dissolved clan's ruin. **Observed** on a local headless server (2026-12-13; new Wanderer game, a clan's Small Shack outpost about 6700
+east of The Hub): founding a clan of the clan's only character dissolved it and ruined the shack; a quicksave wrote it `dissolved` with the site and
+outpost, a server loaded from it kept both the dissolved clan's, and a new player's character walked up and claimed the outpost. No test covers it.
+
 ### Order toggles
 
 Passive/Hold/Block/Taunt/Jobs state belongs to the character (medic and rescue are job-list entries, [job lists](#production)) and relevant

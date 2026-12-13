@@ -186,6 +186,7 @@ static class ClanSave
             Id = record.Id,
             Name = record.Name,
             FactionName = faction.FactionName,
+            Dissolved = faction.Dissolved,
             Money = faction.Money,
             SquadAi = (int)faction.SquadAi,
             BanditsLoot = faction.BanditsLoot,
@@ -312,11 +313,12 @@ static class ClanSave
         data.FactionIndex(clanId) is var index && data.Relations.IsClan(index) ? world.Players.Of(index) : null;
 
     /// <summary>
-    /// The clan's money, rename, squad AI options and "Bandits loot the player" option.
+    /// The clan's money, rename, dissolution, squad AI options and "Bandits loot the player" option.
     /// </summary>
     static void RestoreOptions(SaveClan clan, PlayerFaction faction)
     {
         faction.FactionName = clan.FactionName;
+        faction.Dissolved = clan.Dissolved;
         faction.Money = clan.Money;
         faction.SquadAi = (SquadAi)clan.SquadAi;
         faction.BanditsLoot = clan.BanditsLoot;

@@ -8,7 +8,7 @@ namespace Meitou.Game.DevTools.Agents;
 
 /// <summary>
 /// Agent-playtest control channel, property gifts between human factions (docs/agent-playtest.md "Seats", docs/simulation.md "Property transfer"):
-/// <c>property-offer</c>, <c>property-accept</c>, <c>property-decline</c> and <c>property-cancel</c> send the simulation's
+/// <c>property-offer</c>, <c>property-accept</c>, <c>property-decline</c>, <c>property-cancel</c> and <c>property-claim</c> send the simulation's
 /// <see cref="PropertyCommand"/>s, <c>property-offers</c> lists the open offers. As the clan commands (<see cref="AgentClans"/>): in a world the first
 /// argument is the seat that gives the command; on a replica the commands are the connection's own seat's and go through the server's gate.
 /// </summary>
@@ -27,6 +27,8 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
             + "if nothing in it changed", ControlAccept);
         add("property-decline", "property-decline [<seat>] <offer>", "the seat turns down an offer made to its faction", ControlDecline);
         add("property-cancel", "property-cancel [<seat>] <offer>", "the seat withdraws an offer its faction made", ControlCancel);
+        add("property-claim", "property-claim [<seat>] [town:<number>|house:<building key>]", "the seat claims a property a dissolved clan "
+            + "abandoned (default on a replica: the one of the building its panel shows)", ControlClaim);
         add("property-offers", "property-offers [<seat>]", "JSON of the open property offers (in a world all of them, or the seat's faction's; on a "
             + "replica its own faction's): id, property, name, factions, ticks left and what it includes", ControlOffers);
     }
@@ -90,6 +92,38 @@ sealed class AgentProperty(GameHost host, AgentSeats seats, AgentClans clans)
 
         clans.Send(con, new PropertyCancelCommand(id) { Tick = seats.Tick, Seat = Math.Max(seat, 0) }, Closed(seat, id),
             "the offer is still open (see the faction's messages)");
+    }
+
+    /// <summary>
+    /// The <c>property-claim</c> command: replies once the property is the seat's faction's.
+    /// </summary>
+    void ControlClaim(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (!host.AgentWorld.Loaded(con) || !clans.TrySeat(args, con, out int seat, out int next)) return;
+
+        var shown = clans.InWorld ? null : host.Session.CurrentSnapshot.ClaimableProperty?.Property;
+        if (args.Count > next + 1 || (args.Count == next + 1 ? ParseProperty(args[next]) : shown) is not { } property)
+        {
+            con.Error("usage: property-claim [<seat>] [town:<number>|house:<building key>] (no claimable property shown)");
+            return;
+        }
+
+        int faction = clans.FactionOf(seat);
+        clans.Send(con, new PropertyClaimCommand(property) { Tick = seats.Tick, Seat = Math.Max(seat, 0) },
+            () => Owns(faction, property) ? "claimed" : null, "not claimed (see the faction's messages)");
+    }
+
+    /// <summary>
+    /// Whether faction <paramref name="faction"/> owns <paramref name="property"/>: the world's owner, or on a replica the property the panel's
+    /// building gives the viewer's faction (<see cref="WorldSnapshot.InspectedProperty"/>).
+    /// </summary>
+    bool Owns(int faction, PropertyRef property)
+    {
+        if (!clans.InWorld) return host.Session.CurrentSnapshot.InspectedProperty?.Property == property;
+
+        var world = host.LocalSession.World;
+        int owner = property.IsOutpost ? world.Buildings.FindTown(property.Town)?.Owner ?? -1 : world.Fixtures.OwnerOf(property.Building);
+        return owner == faction;
     }
 
     /// <summary>

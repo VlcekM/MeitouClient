@@ -9033,3 +9033,24 @@ msgstr "Zona PvP: {1}"
 
 msgid "Characters standing in the PvP zone may attack and rob each other without a war, and doing so starts none."
 msgstr "Personagens na zona PvP podem atacar e roubar uns aos outros sem estar em guerra, e isso não inicia nenhuma."
+
+msgid "Nobody can claim that."
+msgstr "Ninguém pode reivindicar isso."
+
+msgid "A character of your faction must be near it to claim it."
+msgstr "Um personagem da sua facção precisa estar por perto para reivindicá-lo."
+
+msgid "{1} claimed {2}."
+msgstr "{1} reivindicou {2}."
+
+msgid "The clan {1} is no more. What it owned lies abandoned for anyone to claim."
+msgstr "O clã {1} não existe mais. O que ele possuía está abandonado para quem quiser reivindicar."
+
+msgid "Abandoned by a clan nobody is left in. Claim it for your faction: a character of yours must be near it."
+msgstr "Abandonado por um clã em que não resta ninguém. Reivindique-o para a sua facção: um personagem seu precisa estar por perto."
+
+msgid "Abandoned:"
+msgstr "Abandonado:"
+
+msgid "Claim"
+msgstr "Reivindicar"

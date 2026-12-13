@@ -562,6 +562,7 @@ public sealed partial class World
                 ?? Fixtures.DetailOf(viewer.InspectedBuilding, viewer.Faction),
             InspectedRichness = _production?.RichnessOf(this, viewer.InspectedBuilding),
             InspectedProperty = Construction.PropertyTransfers.ListingOf(this, viewer.InspectedBuilding, viewer.Faction),
+            ClaimableProperty = Construction.PropertyTransfers.ClaimListingOf(this, viewer.InspectedBuilding, viewer.Faction),
             InspectedLevelPower = _production?.LevelPowerOf(this, viewer.InspectedBuilding),
             InspectedTownMachine = _production?.TownMachineOf(this, viewer.InspectedBuilding),
             InspectedOwnMachine = _production?.OwnTownMachineOf(this, viewer.InspectedBuilding, viewer.Faction),
