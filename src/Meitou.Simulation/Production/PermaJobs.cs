@@ -148,29 +148,55 @@ public static class PermaJobs
 
     /// <summary>
     /// Puts a saved job back at the end of the list: <see cref="Add"/> without the companion, since the saved list holds the companion in its own
-    /// place. <b>Engine rule</b>: the original's loader (<c>FUN_140508e10</c>) adds the companion too, so a Staying close the player moved away
-    /// from its Bodyguard comes back right after it and the saved one is refused as a duplicate (docs/game/ai-tasks.md "Perma-jobs").
+    /// place, and accepting companion-only types (<see cref="TaskType.TakeIntruderOutside"/>, <see cref="TaskType.TakeIntruderOutsideTown"/>) that
+    /// have no <see cref="Rules"/> entry of their own. <b>Engine rule</b>: the original's loader (<c>FUN_140508e10</c>) adds the companion too, so a
+    /// Staying close the player moved away from its Bodyguard comes back right after it and the saved one is refused as a duplicate
+    /// (docs/game/ai-tasks.md "Perma-jobs").
     /// </summary>
     public static bool Restore(CharacterCold cold, TaskType saved, PermaJob target) => Add(cold, saved, target, withCompanion: false);
+
+    /// <summary>
+    /// Companion job types whose own TaskData row has +4 clear (not orderable as a job on their own, appended unchecked by <see cref="Add"/>).
+    /// </summary>
+    static bool IsCompanionOnly(TaskType type) => type is TaskType.TakeIntruderOutside or TaskType.TakeIntruderOutsideTown;
 
     /// <summary>
     /// The add rule shared by <see cref="Add"/> and <see cref="Restore"/>; <paramref name="withCompanion"/> appends the row's companion job.
     /// </summary>
     static bool Add(CharacterCold cold, TaskType ordered, PermaJob target, bool withCompanion)
     {
-        if (JobOf(ordered) is not { } type) return false;
-        var rule = Rules[type];
+        TaskType type;
+        bool perTarget;
+        TaskType companion;
+        if (JobOf(ordered) is { } jobType)
+        {
+            type = jobType;
+            var rule = Rules[type];
+            perTarget = rule.PerTarget;
+            companion = withCompanion ? rule.Companion : 0;
+        }
+        else if (!withCompanion && IsCompanionOnly(ordered))
+        {
+            type = ordered;
+            perTarget = false;
+            companion = 0;
+        }
+        else
+        {
+            return false;
+        }
+
         foreach (var job in cold.Jobs)
-            if (job.Type == type && (!rule.PerTarget || SameTarget(job, target))) return false;
+            if (job.Type == type && (!perTarget || SameTarget(job, target))) return false;
         cold.Jobs.Add(target with { Type = type });
 
         // The companion's own row decides nothing here; 31 becomes 289 for an animal receiver (vfunc +0x248, asAnimal: FUN_1405e1f50 returns the
         // animal itself, FUN_1405e5950 of a person 0).
-        if (withCompanion && rule.Companion != 0)
+        if (companion != 0)
         {
-            cold.Jobs.Add(target with { Type = rule.Companion == TaskType.StayCloseToTarget && SquadRegistry.IsAnimal(cold)
+            cold.Jobs.Add(target with { Type = companion == TaskType.StayCloseToTarget && SquadRegistry.IsAnimal(cold)
                 ? TaskType.Unnamed289
-                : rule.Companion });
+                : companion });
         }
 
         cold.Orders |= CharacterOrders.Jobs;

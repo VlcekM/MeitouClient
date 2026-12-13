@@ -72,19 +72,21 @@ public sealed class Lockpicking(GameConstants constants, BodyOptions options)
     public static float RollChance(CharacterCold picker, int level) => Chance(level, Skill(picker) - (picker.IsImprisoned ? CagedPenalty : 0));
 
     /// <summary>
-    /// The skill condition (166/167): the chance without the cage penalty is above <c>minimum lockpick chance</c> (0.05, strict); and the engine's
-    /// conditions for the Unknown cases of locks.md: conscious, not carried or carrying, one arm working. A prisoner tied to a pole picks as a
-    /// caged one does: rows 76 and 201 are registered for the chained repertoire and the condition has no restraint test (<b>Verified</b>).
+    /// Whether <paramref name="picker"/> can work a lock (state 38 <c>hasOneWorkingArm</c>, <c>FUN_140998470</c>, <b>Verified</b>: conscious and at
+    /// least one arm working; not carried). Carrying another character does not stop lockpicking or cutting: rows 76, 201, 185, 285, 186 and 286
+    /// have no <c>!47</c> condition and none of their tasks test carrying. The one helper for lock-working eligibility.
     /// </summary>
-    public bool Allowed(CharacterCold picker, int level)
-    {
-        if (picker.Medical is { Incapacitated: true } || !picker.CarriedBy.IsNone || !picker.Carrying.IsNone)
-            return false;
+    internal static bool CanWork(CharacterCold picker) =>
+        picker.Medical is not { Incapacitated: true } && picker.CarriedBy.IsNone && picker.Medical?.Aggregates().BothArmsDisabled != true;
 
-        if (picker.Medical?.Aggregates().BothArmsDisabled == true) return false;
-
-        return Chance(level, Skill(picker)) > constants.MinimumLockpickChance;
-    }
+    /// <summary>
+    /// The skill condition (166/167, <c>FUN_1408ca230</c> / <c>FUN_1408ca120</c>, <b>Verified</b>): the chance without the cage penalty is above
+    /// <c>minimum lockpick chance</c> (0.05, strict), and <see cref="CanWork"/> holds (state 38 <c>hasOneWorkingArm</c>, conscious, not carried;
+    /// carrying another character is allowed). A prisoner tied to a pole picks as a caged one does: rows 76 and 201 are registered for the chained
+    /// repertoire and the condition has no restraint test (<b>Verified</b>).
+    /// </summary>
+    public bool Allowed(CharacterCold picker, int level) =>
+        CanWork(picker) && Chance(level, Skill(picker)) > constants.MinimumLockpickChance;
 
     /// <summary>
     /// Row 7 Sheathing weapon before a pick or a cut (docs/game/locks.md "Weapon away"): rows 76, 201, 185 and 285 need !157, no weapon of either

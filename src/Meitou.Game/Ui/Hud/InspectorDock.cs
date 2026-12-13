@@ -566,6 +566,7 @@ internal sealed class InspectorDock
 
         if (useRibCage)
         {
+            var ribHoles = canvas.Renderer.Atlas.RibHoles ?? RibHoles;
             float ribPadLeft = 6f * s, ribPadRight = 14f * s, ribPadY = 5f * s;
             float ribValW = 34f * s;
             var ribR = new UiRect(r.X + ribPadLeft, r.Y + ribPadY, r.Width - ribPadLeft - ribPadRight - ribValW - 4f * s, r.Height - ribPadY * 2f);
@@ -573,10 +574,10 @@ internal sealed class InspectorDock
             float ribTrackW = ribR.Width * (258f / 285f);
             float ribValX = ribR.X + ribR.Width + 4f * s;
 
-            for (int i = 0; i < _medicalRows.Count && i < RibHoles.Length; i++)
+            for (int i = 0; i < _medicalRows.Count && i < ribHoles.Length; i++)
             {
                 var row = _medicalRows[i];
-                var (topF, hF) = RibHoles[i];
+                var (topF, hF) = ribHoles[i];
                 float ry = ribR.Y + topF * ribR.Height - 1f;
                 float rh = hF * ribR.Height + 2f;
                 var trackR = new UiRect(ribTrackX, ry, ribTrackW, rh);
@@ -588,10 +589,10 @@ internal sealed class InspectorDock
             if (canvas.Renderer.Atlas.RibCage is { } ribTex)
                 canvas.Renderer.Texture(ribTex, ribR, new Vector4(0f, 0f, 1f, 1f), Vector4.One);
 
-            for (int i = 0; i < _medicalRows.Count && i < RibHoles.Length; i++)
+            for (int i = 0; i < _medicalRows.Count && i < ribHoles.Length; i++)
             {
                 var row = _medicalRows[i];
-                var (topF, hF) = RibHoles[i];
+                var (topF, hF) = ribHoles[i];
                 float ry = ribR.Y + topF * ribR.Height;
                 float rh = hF * ribR.Height;
                 var trackR = new UiRect(ribTrackX, ry, ribTrackW, rh);

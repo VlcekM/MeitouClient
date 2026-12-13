@@ -855,9 +855,9 @@ public static partial class SaveCapture
         var playerState = game.Factions.FirstOrDefault(f => f.Id == playerFactionId);
         var player = new SidePlatoons(world.Player.Faction, playerFactionId, playerFactionName, playerState,
             false, loaded?.SpawnedSlots ?? [], loaded?.PlayerPlatoons ?? [], SquadManagement.PlayerSquads(world), ClanSave.ClanIds(data));
-        var (squads, members) = WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, written);
-        game.Camera.Squads = squads;
-        game.Camera.Members = members;
+        WriteSide(builder, world, data, loaded, options, clock, buildings, races, player, written);
+        game.Camera.Squads = SquadManagement.LedSquads(world).Count;
+        game.Camera.Members = SquadManagement.FactionHeads(world);
 
         foreach (var clan in world.Players.Factions.Where(f => data.Relations.IsClan(f.Index)))
         {
@@ -879,16 +879,14 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id; returns how
-    /// many squads and characters.
+    /// The squads of one faction (<paramref name="side"/>) as platoons with their characters, written into <paramref name="written"/> by id.
     /// </summary>
-    static (int Squads, int Members) WriteSide(
+    static void WriteSide(
         SaveBuilder builder, World world, PopulationData data, LoadedSave? loaded, SaveCaptureOptions options, SaveClock clock,
         IReadOnlyDictionary<string, FcsRecord> buildings, Dictionary<string, RaceData?> races, SidePlatoons side,
         Dictionary<CharacterId, SaveCharacter> written)
     {
         var table = world.Characters;
-        int squads = 0, members = 0;
         var seen = new HashSet<(string Platoon, int Slot)>();
 
         // The faction's squads in order (their `squad index`), then any other squad holding characters of a loaded platoon (a prisoner or slave kept
@@ -907,12 +905,10 @@ public static partial class SaveCapture
 
             var alive = SideMembers(squad, table, side, data.Relations);
 
-            squads++;
             var platoon = PlayerPlatoon(builder, world, squad, alive, index, kept, side);
             var inOrder = new List<SaveCharacter>(alive.Count);
             foreach (var id in alive)
             {
-                members++;
                 var cold = table.Cold(id.Slot)!;
                 SaveCharacter? sc = null;
                 if (cold.Save is { } link && link.PlatoonName == platoon.Name)
@@ -936,7 +932,6 @@ public static partial class SaveCapture
 
         DropGone(builder, side.Spawned, seen);
         DropDeleted(builder, world, side.Loaded, kept);
-        return (squads, members);
     }
 
     /// <summary>

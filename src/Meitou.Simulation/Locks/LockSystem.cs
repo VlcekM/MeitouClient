@@ -338,9 +338,20 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
                 break;
             case PickOutcome.NotAllowed:
                 c.PickingLock = null;
-                if (c.IsPlayer) Say(world, c, "I'm not skilled enough...");
+                SayPickRefused(world, c);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Posts the original's failure line when a player character cannot pick a lock: state 38 (<c>hasOneWorkingArm</c>, <c>FUN_140998470</c>,
+    /// <b>Verified</b>) gives "My arms are messed up..."; states 166 and 167 (<c>FUN_1408ca230</c>, <c>FUN_1408ca120</c>) give "I'm not skilled
+    /// enough...".
+    /// </summary>
+    static void SayPickRefused(World world, CharacterCold c)
+    {
+        if (!c.IsPlayer) return;
+        Say(world, c, c.Medical?.Aggregates().BothArmsDisabled == true ? "My arms are messed up..." : "I'm not skilled enough...");
     }
 
     /// <summary>

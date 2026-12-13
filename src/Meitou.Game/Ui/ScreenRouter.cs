@@ -498,7 +498,7 @@ sealed class ScreenRouter(PlayerInterface player)
 
             // The name carries the character: the loot window's cells would otherwise take over the same names' tooltips in the player's window.
             string name = $"inventory-item-{lead.Id}-{item.Index}";
-            var tip = TooltipRuntime.ItemTip.Of(item, player.TradeWindows.SellTip(lead.Id, item.Index), player.WorldMap.MapItemCaption(item.Record))
+            var tip = TooltipRuntime.ItemTip.Of(item, player.TradeWindows.SellTip(lead.Id, item.Index))
                 with { Owner = Simulation.Items.ItemOwner.Of(lead.Id), Index = item.Index };
             var clip = slot.Bounds.Intersect(slot.Clip ?? slot.Bounds);
             player.ItemCells.AddItemCell(controls, name, area, item.Record, item.Material, item.Name, item.Quantity, tip, "InventoryItem",
