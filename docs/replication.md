@@ -1009,7 +1009,7 @@ the end of its link, so a lost disconnect datagram is repeated. MTU: a link star
 **Reconnect.** The hub does not know the link: a connection proving an identity that holds a seat takes the seat and closes the other connection on it, as for TCP. A client that vanished without a disconnect
 datagram (killed, cable pulled) is dropped by the timeout after 10 s, its seat stays `Away`, and a reconnect, from a new port, takes the seat.
 
-**Verified.** `UdpTransportTests` (two endpoints on 127.0.0.1, ephemeral port): a hello, 40 commands, frames of 60 B to 600 KB (1431, 1432, 1433 and 5000 B among them, across the MTU) arrive whole and in order both ways; a
+**Verified** (a test of two endpoints on 127.0.0.1, ephemeral port, removed since for waiting on wall-clock timeouts): a hello, 40 commands, frames of 60 B to 600 KB (1431, 1432, 1433 and 5000 B among them, across the MTU) arrive whole and in order both ways; a
 client that sends a message and closes is seen closed by the server with its reason after the message; a server that closes is seen closed by the client with its reason; through a `ReplicationHub` on a UDP
 listener over the synthetic server world, a client that dropped and said hello again as the same id gets the seat it had and another id gets another. Breaking the code made it fail: a received message cut short,
 the close without waiting for acknowledgement, the close reason left out. **Verified** (ad hoc test over a hub on a UDP listener with mod parity on): a hello with a wrong mods hash is answered with the server's `ModManifest` (about 40 KB, many datagrams) and then the `Reject`, both read by the client in
