@@ -12,7 +12,7 @@ namespace Meitou.Reports;
 sealed record FeedbackRow(
     long Id, DateTimeOffset At, string Token, string Title, string? Body, string Version, string? Commit, string Platform, string[] Mods,
     string[] Wants, long? ScreenshotSize, long? SaveSize, long? LogSize,
-    int? Issue, string? IssueUrl, string? Discord, long? NavmeshSize, string? Location, string[]? Workshop);
+    int? Issue, string? IssueUrl, string? Discord, long? NavmeshSize, string? Location, string[]? Workshop, string? Mode);
 
 /// <summary>
 /// A benchmark session to store: <paramref name="Machine"/> and <paramref name="Data"/> are JSON text, <paramref name="At"/> null for now.
@@ -57,6 +57,7 @@ sealed class Store(NpgsqlDataSource db)
             alter table feedback add column if not exists navmesh_size bigint;
             alter table feedback add column if not exists location text;
             alter table feedback add column if not exists workshop text[];
+            alter table feedback add column if not exists mode text;
             create table if not exists bench_session (
                 id bigserial primary key,
                 at timestamptz not null default now(),
@@ -167,11 +168,11 @@ sealed class Store(NpgsqlDataSource db)
     /// Stores a new feedback form under its token (not yet sent: no issue); <paramref name="workshop"/> holds each mod's workshop item id ("" none).
     /// </summary>
     public async Task AddFeedback(string token, string reporter, string title, string? body, string version, string? commit, string platform,
-        string[] mods, string[] workshop, string[] wants, string? discord, string? location)
+        string[] mods, string[] workshop, string[] wants, string? discord, string? location, string? mode)
     {
         await using var cmd = db.CreateCommand("""
-            insert into feedback (token, reporter, title, body, version, commit, platform, mods, wants, discord, location, workshop)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            insert into feedback (token, reporter, title, body, version, commit, platform, mods, wants, discord, location, workshop, mode)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             """);
         cmd.Parameters.Add(new() { Value = token });
         cmd.Parameters.Add(new() { Value = reporter });
@@ -185,6 +186,7 @@ sealed class Store(NpgsqlDataSource db)
         cmd.Parameters.Add(new() { Value = (object?)discord ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         cmd.Parameters.Add(new() { Value = (object?)location ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         cmd.Parameters.Add(new() { Value = workshop, NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text });
+        cmd.Parameters.Add(new() { Value = (object?)mode ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
         await cmd.ExecuteNonQueryAsync();
     }
 
@@ -206,7 +208,7 @@ sealed class Store(NpgsqlDataSource db)
     {
         await using var cmd = db.CreateCommand("""
             select id, at, title, body, version, commit, platform, mods, wants, screenshot_size, save_size, log_size, issue, issue_url, discord,
-                navmesh_size, location, workshop
+                navmesh_size, location, workshop, mode
             from feedback where token = $1
             """);
         cmd.Parameters.Add(new() { Value = token });
@@ -217,7 +219,8 @@ sealed class Store(NpgsqlDataSource db)
             r.IsDBNull(5) ? null : r.GetString(5), r.GetString(6), r.GetFieldValue<string[]>(7), r.GetFieldValue<string[]>(8),
             Size(9), Size(10), Size(11), r.IsDBNull(12) ? null : r.GetInt32(12), r.IsDBNull(13) ? null : r.GetString(13), r.IsDBNull(14) ? null
                     : r.GetString(14),
-            Size(15), r.IsDBNull(16) ? null : r.GetString(16), r.IsDBNull(17) ? null : r.GetFieldValue<string[]>(17));
+            Size(15), r.IsDBNull(16) ? null : r.GetString(16), r.IsDBNull(17) ? null : r.GetFieldValue<string[]>(17),
+            r.IsDBNull(18) ? null : r.GetString(18));
     }
 
     /// <summary>

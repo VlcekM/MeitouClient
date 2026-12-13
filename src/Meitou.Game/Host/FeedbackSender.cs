@@ -12,11 +12,12 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// One feedback report as the host hands it over: the form, the game's details (with each load order entry's workshop item, null when none), the
 /// screenshot and the navmesh screenshot being encoded, the camera's location and the save being written (a temporary folder), each null when not
-/// sent, and the paths of the logs sent (none, log.txt, the action and dialogue logs).
+/// sent, the paths of the logs sent (none, log.txt, the action and dialogue logs), and the session mode (singleplayer, multiplayer-host,
+/// multiplayer-client or title).
 /// </summary>
 sealed record FeedbackPackage(FeedbackForm Form, string Version, string Commit, string Platform, IReadOnlyList<string> Mods,
     IReadOnlyList<ulong?> Workshop, Task<byte[]>? Screenshot, Task<byte[]>? Navmesh, string? Location, string? SaveFolder, Task? SaveWritten,
-    IReadOnlyList<string> Logs);
+    IReadOnlyList<string> Logs, string? Mode = null);
 
 /// <summary>
 /// A sent report's GitHub issue, or why it was not sent.
@@ -120,6 +121,7 @@ static class FeedbackSender
             ["version"] = p.Version,
             ["commit"] = p.Commit,
             ["platform"] = p.Platform,
+            ["mode"] = p.Mode,
             ["discord"] = p.Form.Discord,
             ["mods"] = new JsonArray([.. p.Mods.Select(m => (JsonNode)m)]),
             ["workshop"] = new JsonArray([.. p.Workshop.Select(id => (JsonNode?)id?.ToString(CultureInfo.InvariantCulture))]),
