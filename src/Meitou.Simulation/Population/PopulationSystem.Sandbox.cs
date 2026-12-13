@@ -123,18 +123,32 @@ public sealed partial class PopulationSystem
     /// </summary>
     void SpawnPlayerDebug(World world, string record, Vector2 at, string? race, int variant)
     {
+        EnsurePlayerExists(world);
+        var look = SandboxLook(world.Seed, record, player: true, variant, world.Player.Faction, race);
+        AddPlayerDebugMember(world, record, at, look);
+    }
+
+    /// <summary>
+    /// Ensures the player faction is initialised before adding a debug member to a player squad.
+    /// </summary>
+    void EnsurePlayerExists(World world)
+    {
         if (_data.PlayerFaction < 0) throw new InvalidOperationException("the game data has no player faction (Nameless)");
+        if (world.Player.Exists) return;
 
-        if (!world.Player.Exists)
-        {
-            world.Player.Faction = _data.PlayerFaction;
-            world.Player.KnownFactions = _data.KnownAtNewGame();
-            world.Player.Selection.Clear();
-        }
+        world.Player.Faction = _data.PlayerFaction;
+        world.Player.KnownFactions = _data.KnownAtNewGame();
+        world.Player.Selection.Clear();
+    }
 
+    /// <summary>
+    /// Adds one debug-spawned <paramref name="record"/> with <paramref name="look"/> at <paramref name="at"/> to the player's active led squad
+    /// (else a led squad with room, else a new blank squad).
+    /// </summary>
+    void AddPlayerDebugMember(World world, string record, Vector2 at, CharacterAppearance? look)
+    {
         var squad = PlayerSpawnSquad(world, at);
         bool animal = _data.Db.Find(record) is { Type: FcsRecordType.AnimalCharacter };
-        var look = SandboxLook(world.Seed, record, player: true, variant, world.Player.Faction, race);
         var role = squad.Leader.IsNone ? SquadRole.Leader : SquadRole.Squad1;
         var next = world.Characters.PeekNextId();
         var member = new MemberPlan(record, role, next.Slot, default, animal, 1);
@@ -310,12 +324,15 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The members <paramref name="template"/> plans, each made a player character at its planned spot (<see cref="SpawnPlayerDebug"/>).
+    /// The members <paramref name="template"/> plans, built with the template's own faction and race overrides (<see cref="BuildOne"/>), each made a
+    /// player character at its planned spot (<see cref="AddPlayerDebugMember"/>).
     /// </summary>
     void SpawnDebugTemplateForPlayer(World world, SquadTemplate template, ulong key, Vector2 at)
     {
-        var plan = SquadFactory.Plan(_data.Db, template, _settings.SquadSizeMultiplier, world.Seed, key, States);
-        foreach (var member in plan.Members) SpawnPlayerDebug(world, member.RecordId, at + member.Offset, null, ++_debugSpawns);
+        EnsurePlayerExists(world);
+        if (BuildOne(template, _data.PlayerFaction, _data.FactionRecord(_data.PlayerFaction), key, world.Seed, at) is not { } built) return;
+
+        foreach (var member in built.Members) AddPlayerDebugMember(world, member.Plan.RecordId, at + member.Plan.Offset, member.Appearance);
     }
 
     /// <summary>

@@ -792,8 +792,8 @@ window placed as the Items window, not modal and not pausing; both UI modes and 
   pick characters and its animals, each a `RecordPortraits` record portrait; then a template's faction,
   leader, random picks with their count, and up to 7 lines of its squad, squad 2 and animal lists with each entry's v0 or v0-v1 count, the rest counted;
   a character's faction and race), and FACTION: Own faction (the template's or record's), Hostile to you (the
-  first faction hostile to the player's; the spawn gets the "Attack enemies" goal, as Spawn NPC), Your squad, then every listed faction by name (as the
-  relations editor lists them).
+  first faction hostile to the player's; the spawn gets the "Attack enemies" goal, as Spawn NPC), Your squad, then every named faction by name
+  (including `not real` factions such as Second Empire, Skeleton Legion and Wildlife, leaving out only `GENERATION_TEMPLATE_FACTION`).
 - Bottom: Count (1-30; typed, or - and +), SPAWN (enabled with a record picked) and a line saying what was spawned. The spawn is one `DebugSpawnSquad` at
   the camera's target; a paused world runs one tick to apply it. A template makes Count squads 30 m apart on a grid, each planned as the population plans
   one (`SquadFactory.Plan`; a template gated by a world state that does not hold makes nobody), in the picked faction and run by its template's AI. A

@@ -198,7 +198,8 @@ sealed class DebugSpawnWindow(PlayerInterface player)
     };
 
     /// <summary>
-    /// The factions list: <see cref="SpecialFactions"/>, then the factions worth listing whose name holds the faction search, by name.
+    /// The factions list: <see cref="SpecialFactions"/>, then every named faction (including <c>not real</c> ones such as Second Empire, Skeleton
+    /// Legion and Wildlife; only the generation template is left out) whose name holds the faction search, by name.
     /// </summary>
     void RebuildFactions()
     {
@@ -212,9 +213,12 @@ sealed class DebugSpawnWindow(PlayerInterface player)
         _factions =
         [
             .. SpecialFactions,
-            .. DebugRelationsEditor.ListedFactions(relations, -1)
-                .Select(i => relations.Factions[i])
-                .Where(f => f.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .. relations.Factions
+                .Where(f => f.Id != "GENERATION_TEMPLATE_FACTION"
+                    && f.Name.Length > 0
+                    && f.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Id, StringComparer.Ordinal)
                 .Select(f => new UiListItem(f.Id, f.Name)),
         ];
     }
