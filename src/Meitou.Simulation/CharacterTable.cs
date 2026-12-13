@@ -113,8 +113,8 @@ public sealed class CharacterCold
     /// </summary>
     public string Name { get; set; } = "";
     /// <summary>
-    /// The character's lasting id (<see cref="LastingIds"/>); none until a code mod asks for one. Given only by <see cref="LastingIds"/>, so two
-    /// characters never share one.
+    /// The character's lasting id (<see cref="LastingIds"/>); none until a code mod asks for one, or the server's vendor respawn notes a vanished
+    /// vendor by it (<see cref="Population.ShopVendorRespawn"/>). Given only by <see cref="LastingIds"/>, so two characters never share one.
     /// </summary>
     public LastingId LastingId { get; internal set; }
     /// <summary>
@@ -1382,6 +1382,18 @@ public sealed class CharacterCold
     public bool Kidnapped { get; set; }
 
     /// <summary>
+    /// A shop's vendor that was replaced by the server's vendor respawn (<see cref="Population.ShopVendorRespawn"/>): it trades no more and does not
+    /// go back to its shop squad. Meitou's own state, saved as <c>meitou former vendor</c>. Hashed only while set.
+    /// </summary>
+    public bool FormerVendor { get; set; }
+
+    /// <summary>
+    /// A unique character's old body after the server's boss respawn made the unique again (<see cref="Population.BossRespawn"/>): the unique table
+    /// no longer follows it, wherever it is, dead or alive. Meitou's own state, saved as <c>meitou former unique</c>. Hashed only while set.
+    /// </summary>
+    public bool FormerUnique { get; set; }
+
+    /// <summary>
     /// The original's kidnap victim flag (status <c>+0xe9</c>, docs/game/carry-loot.md "The kidnap victim flag"): set when a kidnap's roll takes
     /// this character, cleared in a bed in its own town or when someone it regards as friendly carries it. Saved as <c>kidn</c>. Hashed only
     /// while set.
@@ -2533,6 +2545,8 @@ public sealed class CharacterTable
 
         if (k.Escaped) hasher.Add(0x45736361);
         if (k.Kidnapped) hasher.Add(0x4B64706E);
+        if (k.FormerVendor) hasher.Add(0x46566E64);
+        if (k.FormerUnique) hasher.Add(0x46556E71);
         if (k.KidnapVictim) hasher.Add(0x4B696476);
         if (k.Freed) hasher.Add(0x46726564);
         if (k.Ordered) hasher.Add(0x4F72646E);

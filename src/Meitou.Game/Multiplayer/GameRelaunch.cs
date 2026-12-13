@@ -16,7 +16,7 @@ static class GameRelaunch
     [
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
         "--screenshot", "--screenshot-after", "--screenshot-out", "--send-ticks", "--bots", "--bot-order", "--transport", "--max-players",
-        "--interaction-time",
+        "--interaction-time", "--boss-respawn",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
     ];
 
@@ -25,7 +25,8 @@ static class GameRelaunch
     /// </summary>
     static readonly HashSet<string> Dropped =
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty",
-            "--freeze-offline", "--no-offline-raids", "--force-camera-leash", "--mutual-war", "--learn-in-place"];
+            "--freeze-offline", "--no-offline-raids", "--force-camera-leash", "--mutual-war", "--learn-in-place",
+            "--vendor-respawn", "--no-takeovers"];
 
     /// <summary>
     /// The options a hosted server takes over from this run: the plain flags, and the ones with a value.

@@ -1,9 +1,10 @@
 namespace Meitou.Simulation;
 
 /// <summary>
-/// A character's lasting id (docs/modding.md "Character ids"): given once, when a code mod first asks (<see cref="LastingIds.GetOrGive"/>), and
-/// kept for the character's life across saves and loads, squad moves, recruiting, renames and its squad leaving the world and coming back, unlike
-/// <see cref="CharacterId"/>, which is new for every world. Unique within one game's line of saves. Meitou-only, not in the original.
+/// A character's lasting id (docs/modding.md "Character ids"): given once, when a code mod first asks (<see cref="LastingIds.GetOrGive"/>) or the
+/// server's vendor respawn notes a vanished vendor, and kept for the character's life across saves and loads, squad moves, recruiting, renames and
+/// its squad leaving the world and coming back, unlike <see cref="CharacterId"/>, which is new for every world. Unique within one game's line of
+/// saves. Meitou-only, not in the original.
 /// </summary>
 public readonly record struct LastingId(ulong Value)
 {

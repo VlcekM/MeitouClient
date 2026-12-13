@@ -1147,6 +1147,8 @@ public static partial class SaveCapture
         g.Bools["is leader"] = isLeader;
         BountySave.Write(g, cold.Bounties, data.Relations, clock, world.Tick, world.TickSeconds);
         CrimeSave.Write(g, cold);
+        FormerVendorSave.Write(g, cold);
+        FormerUniqueSave.Write(g, cold);
         SlaveSave.Write(g, cold, data);
         if (cold.SlaveState != 0 && Kidnap.ObedientSlave.OwnerOf(world, cold) is { } owner) s_memoryPass?.Slavers.Add((g, owner));
         if (cold.SlaveState != 0 && world.Players.IsOtherHuman(cold.SlaveOwner))
@@ -2458,6 +2460,7 @@ public static partial class SaveCapture
             foreach (var part in new[] { "TYPE", "C", "CS", "I", "S" }) record.Ints.Remove($"usedUniques{k}handle{part}");
         }
 
+        ClearUniqueClocks(record);
         int n = 0;
         foreach (var (id, e) in world.Uniques.All)
         {
@@ -2469,10 +2472,32 @@ public static partial class SaveCapture
             var hand = !e.Handle.IsNone && written.TryGetValue(e.Handle, out var sc) && !sc.Handle.IsNull ? sc.Handle : e.SavedHandle;
             if (InClan(world, e.Handle)) hand = Hand.Null;   // a clan's character is in the clans' files, not the original's
             hand.Write(record, $"usedUniques{n}handle");
+            WriteUniqueClock(record, id, e);
             n++;
         }
 
         record.Ints["num usedUniques"] = n;
+    }
+
+    /// <summary>
+    /// Removes the boss respawn's clocks from the CAMERA record (Meitou's keys by CHARACTER id, docs/formats/save.md), before they are written again.
+    /// </summary>
+    static void ClearUniqueClocks(FcsRecord record)
+    {
+        static bool Away(string key) => key.StartsWith(UniqueCharacters.AwayKey, StringComparison.Ordinal);
+        static bool Own(string key) => key.StartsWith(UniqueCharacters.OwnKey, StringComparison.Ordinal);
+
+        foreach (string key in record.Floats.Keys.Where(Away).ToList()) record.Floats.Remove(key);
+        foreach (string key in record.Bools.Keys.Where(Own).ToList()) record.Bools.Remove(key);
+    }
+
+    /// <summary>
+    /// One written unique's boss respawn clock: the game hour it was found away (while it is) and that it was a human player's (while set).
+    /// </summary>
+    static void WriteUniqueClock(FcsRecord record, string id, UniqueEntry e)
+    {
+        if (e.AwaySince >= 0) record.Floats[UniqueCharacters.AwayKey + id] = (float)e.AwaySince;
+        if (e.PlayersOwn) record.Bools[UniqueCharacters.OwnKey + id] = true;
     }
 
     /// <summary>

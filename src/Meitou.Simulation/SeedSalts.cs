@@ -173,4 +173,9 @@ internal static class SeedSalts
     /// A squad of the debug menu's Spawn window (<c>PopulationSystem.SpawnDebugSquad</c>): the salt XORed into its key.
     /// </summary>
     public const ulong DebugSquad = 0xDEB50UL;
+
+    /// <summary>
+    /// A shop's new vendor (<c>PopulationSystem.SpawnResident</c>, the server's vendor respawn): the salt XORed into its look's and spot's key.
+    /// </summary>
+    public const ulong VendorRespawn = 0x5E4D0UL;
 }

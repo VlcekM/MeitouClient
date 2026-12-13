@@ -48,13 +48,28 @@ public sealed class UniqueEntry
     /// The handle a loaded save gave it, written back while its character has not been made in this world.
     /// </summary>
     public Hand SavedHandle { get; set; } = Hand.Null;
+    /// <summary>
+    /// The game hour the server's boss respawn first found it not alive (<see cref="Population.BossRespawn"/>; Meitou, saved as
+    /// <see cref="UniqueCharacters.AwayKey"/>); -1: alive, or not looked at since. Hashed only while set.
+    /// </summary>
+    public double AwaySince { get; set; } = -1;
+    /// <summary>
+    /// It was a human player's character when it was found not alive: the boss respawn never brings it back (Meitou, saved as
+    /// <see cref="UniqueCharacters.OwnKey"/>). Hashed only while set.
+    /// </summary>
+    public bool PlayersOwn { get; set; }
+    /// <summary>
+    /// Not alive: dead or imprisoned. The one test of a unique that is gone, the campaigns' for a <c>special leader</c> (<c>FUN_1409c4ed0</c>: state
+    /// 1 passes) and the boss respawn's.
+    /// </summary>
+    public bool Away => State != UniqueState.Alive;
 }
 
 /// <summary>
 /// The original's <c>UniqueNPCManager</c> (docs/game/factions-squads-towns.md "Unique characters"): one map from unique CHARACTER record to its
 /// <see cref="UniqueEntry"/>. Squad creation claims a free unique and makes the first <c>unique replacement spawn</c> (or nobody) for a claimed one;
-/// a dead unique stays claimed and never comes back. Changed in serial phases only. Saved in the CAMERA record (<c>usedUniques*</c>,
-/// docs/formats/save.md).
+/// a dead unique stays claimed and never comes back, but under a server's boss respawn (<see cref="Return"/>). Changed in serial phases only.
+/// Saved in the CAMERA record (<c>usedUniques*</c>, docs/formats/save.md).
 /// </summary>
 public sealed class UniqueCharacters
 {
@@ -74,6 +89,20 @@ public sealed class UniqueCharacters
     /// The factions of the dead uniques, queued for their prosperity drop (see <see cref="Died"/>).
     /// </summary>
     readonly List<int> _fallen = [];
+    /// <summary>
+    /// The uniques <see cref="SeedPrisoners"/> found in the templates' <c>prisoners</c>: imprisoned by the data, never brought back by the boss
+    /// respawn.
+    /// </summary>
+    readonly HashSet<string> _prisoners = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Meitou's CAMERA key of <see cref="UniqueEntry.AwaySince"/>, then the CHARACTER id (a float of game hours; docs/formats/save.md).
+    /// </summary>
+    internal const string AwayKey = "meitou unique away ";
+    /// <summary>
+    /// Meitou's CAMERA key of <see cref="UniqueEntry.PlayersOwn"/>, then the CHARACTER id (a bool, written only while set).
+    /// </summary>
+    internal const string OwnKey = "meitou unique own ";
 
     /// <summary>
     /// The number of entries.
@@ -95,6 +124,14 @@ public sealed class UniqueCharacters
     /// The state a query sees: an absent entry is alive (the original's default).
     /// </summary>
     public UniqueState StateOf(string recordId) => _entries.TryGetValue(recordId, out var e) ? e.State : UniqueState.Alive;
+    /// <summary>
+    /// Whether the unique is alive and free (<see cref="UniqueEntry.Away"/> false; an absent entry is).
+    /// </summary>
+    public bool IsAlive(string recordId) => !_entries.TryGetValue(recordId, out var e) || !e.Away;
+    /// <summary>
+    /// Whether the data imprisons the unique from the start (a template's <c>prisoners</c> unique, <see cref="SeedPrisoners"/>).
+    /// </summary>
+    public bool IsSeededPrisoner(string recordId) => _prisoners.Contains(recordId);
     /// <summary>
     /// Whether a squad made the unique (<see cref="UniqueEntry.Claimed"/>).
     /// </summary>
@@ -174,6 +211,20 @@ public sealed class UniqueCharacters
     }
 
     /// <summary>
+    /// The server's boss respawn (<see cref="Population.BossRespawn"/>; Meitou, not in the original): the unique is free to be made again whatever
+    /// its state was, its entry erased, so it counts as alive from now on. Its old body is the caller's to mark
+    /// (<see cref="CharacterCold.FormerUnique"/>).
+    /// </summary>
+    public void Return(string recordId)
+    {
+        if (!_entries.TryGetValue(recordId, out var e)) return;
+
+        Unbind(e);
+        _entries.Remove(recordId);
+        Version++;
+    }
+
+    /// <summary>
     /// Death (<c>FUN_1407a6200</c>): state 0; the player flag is set (never cleared here) when the killer is the player's. The faction of the dead
     /// character (<paramref name="faction"/>, -1: unknown) is queued, once per unique, for its prosperity drop (<see cref="TakeFallen"/>).
     /// </summary>
@@ -233,6 +284,17 @@ public sealed class UniqueCharacters
     }
 
     /// <summary>
+    /// A loaded save's boss respawn clock of an entry already loaded (<see cref="AwayKey"/>, <see cref="OwnKey"/>); nothing without the entry.
+    /// </summary>
+    public void LoadAway(string recordId, double since, bool playersOwn)
+    {
+        if (!_entries.TryGetValue(recordId, out var e)) return;
+
+        e.AwaySince = since;
+        e.PlayersOwn = playersOwn;
+    }
+
+    /// <summary>
     /// New game and load (<c>FUN_1409a8970</c>), once per world: the unique leader, squad and squad2 of every SQUAD_TEMPLATE's first <c>prisoners</c>
     /// template are imprisoned and unclaimed. An entry already there (a loaded save's) is kept.
     /// </summary>
@@ -247,9 +309,19 @@ public sealed class UniqueCharacters
             if (refs.Count == 0 || db.Find(refs[0].TargetStringId) is not { } prisoners) continue;
             foreach (var list in (string[])["leader", "squad", "squad2"])
                 foreach (var r in prisoners.GetReferences(list))
-                    if (!_entries.ContainsKey(r.TargetStringId) && IsUnique(db.Find(r.TargetStringId)))
-                        _entries[r.TargetStringId] = new UniqueEntry { State = UniqueState.Imprisoned };
+                    SeedPrisoner(db, r.TargetStringId);
         }
+    }
+
+    /// <summary>
+    /// One <c>prisoners</c> character: a unique is noted as the data's prisoner and, without an entry, gets one imprisoned and unclaimed.
+    /// </summary>
+    void SeedPrisoner(GameDatabase db, string recordId)
+    {
+        if (!IsUnique(db.Find(recordId))) return;
+
+        _prisoners.Add(recordId);
+        if (!_entries.ContainsKey(recordId)) _entries[recordId] = new UniqueEntry { State = UniqueState.Imprisoned };
     }
 
     /// <summary>
@@ -265,6 +337,8 @@ public sealed class UniqueCharacters
             h.Add((int)e.State);
             h.Add(e.Player);
             h.Add(e.Handle.IsNone);
+            if (e.AwaySince >= 0) h.Add((int)(e.AwaySince * 64));
+            if (e.PlayersOwn) h.Add(0x556E4F77);
         }
     }
 }

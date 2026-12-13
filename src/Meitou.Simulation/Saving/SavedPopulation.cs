@@ -679,6 +679,8 @@ internal static class SavedCharacters
         // left the world.
         cold.Bounties = bounties ?? BountySave.Read(sc.GameState, data.Relations, context.Clock, 0, world.TickSeconds);
         CrimeSave.Read(sc.GameState, cold);
+        FormerVendorSave.Read(sc.GameState, cold);
+        FormerUniqueSave.Read(sc.GameState, cold);
         SlaveSave.Read(sc.GameState, cold, data);
         context.ApplyClanSlave(sc, cold);
 
@@ -908,7 +910,8 @@ internal static class SavedCharacters
             hot.TaskTime = 0.5f + Rng.Float(Rng.Hash(world.Seed, (ulong)squad.Id << 8 | (uint)(m.Slot & 0xFF), RngPurpose.Think)) * 3;
             m.Live = id;
             context.Spawned[(m.Source.Handle.C, m.Source.Handle.I)] = id;
-            if (UniqueCharacters.IsUnique(data.Db.Find(p.Source.RecordId))) world.Uniques.Bind(p.Source.RecordId, id);
+            bool formerUnique = world.Characters.Cold(id.Slot) is { FormerUnique: true };
+            if (!formerUnique && UniqueCharacters.IsUnique(data.Db.Find(p.Source.RecordId))) world.Uniques.Bind(p.Source.RecordId, id);
 
             squad.Members.Add(id);
             if (leads && squad.Leader.IsNone) squad.Leader = id;

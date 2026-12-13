@@ -736,7 +736,7 @@ public sealed partial class PopulationSystem : IStateHashed
         if (c.SpecialLeaders.Count == 0) return true;
 
         foreach (var leader in c.SpecialLeaders)
-            if (world.Uniques.StateOf(leader) == UniqueState.Alive) return true;
+            if (world.Uniques.IsAlive(leader)) return true;
 
         return false;
     }

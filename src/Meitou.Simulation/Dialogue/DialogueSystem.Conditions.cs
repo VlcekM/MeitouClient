@@ -250,9 +250,10 @@ public sealed partial class DialogueSystem
     {
         switch (dc.Condition)
         {
-            // the template's flag, not its stock
+            // the template's flag, not its stock; a vendor the server's vendor respawn replaced is none (Meitou)
             case 9: return Bool(dc,
-                s.SquadId >= 0 && world.Squads.Find(s.SquadId) is { } sq && _data.Db.Find(sq.TemplateId)?.GetBool("is trader") == true);
+                !s.FormerVendor && s.SquadId >= 0 && world.Squads.Find(s.SquadId) is { } sq
+                && _data.Db.Find(sq.TemplateId)?.GetBool("is trader") == true);
             case 19: return Bool(dc, s.SquadId < 0 || world.Squads.Find(s.SquadId)?.Leader == subjectId);
             case 35: return Num3(dc, SquadOf(world, subjectId).Count(m => world.Characters.IsAlive(m)));
             case 37: return Num3(dc, SquadOf(world, subjectId).Count(m => Cold(world, m)?.Inventory?.Backpack is not null));

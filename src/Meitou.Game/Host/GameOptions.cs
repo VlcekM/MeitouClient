@@ -39,6 +39,24 @@ sealed class GameOptions
     public bool LearnInPlace { get; set; }
 
     /// <summary>
+    /// A town shop without its vendor for a game day gets a new one (<c>--vendor-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.VendorRespawn"/>).
+    /// </summary>
+    public bool VendorRespawn { get; set; }
+
+    /// <summary>
+    /// A unique character dead or imprisoned for this many game hours is made again (<c>--boss-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.BossRespawnHours"/>); 0: never.
+    /// </summary>
+    public float BossRespawn { get; set; }
+
+    /// <summary>
+    /// No town changes to one of its <c>override town</c> versions (<c>--no-takeovers</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.NoTakeovers"/>).
+    /// </summary>
+    public bool NoTakeovers { get; set; }
+
+    /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>, with
     /// <c>--server</c>; <see cref="Simulation.ServerScaling.InteractionTime"/>).
     /// </summary>
@@ -415,6 +433,9 @@ sealed class GameOptions
           --force-camera-leash       Keep each client camera near its own squads.
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
+          --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
+          --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
           --motd <text>              The greeting each joining player gets in a message box.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
@@ -663,6 +684,15 @@ sealed class GameOptions
             case "--learn-in-place":
                 g.LearnInPlace = true;
                 break;
+            case "--vendor-respawn":
+                g.VendorRespawn = true;
+                break;
+            case "--boss-respawn":
+                g.BossRespawn = ParseBossRespawn(Next());
+                break;
+            case "--no-takeovers":
+                g.NoTakeovers = true;
+                break;
             case "--interaction-time":
                 g.InteractionTime = ParseInteractionTime(Next());
                 break;
@@ -747,6 +777,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The game hours of <c>--boss-respawn</c> <paramref name="value"/>, from 0 (never) to
+    /// <see cref="Simulation.ServerScaling.MaxBossRespawnHours"/>.
+    /// </summary>
+    static float ParseBossRespawn(string value)
+    {
+        float hours = float.Parse(value, CultureInfo.InvariantCulture);
+        if (hours is >= 0 and <= Simulation.ServerScaling.MaxBossRespawnHours) return hours;
+
+        throw new ArgumentException("--boss-respawn must be from 0 to 2400");
+    }
+
+    /// <summary>
     /// The mode of <c>--player-mode</c> <paramref name="value"/>.
     /// </summary>
     static Simulation.Player.PlayerMode ParsePlayerMode(string value) => value switch
@@ -770,6 +812,9 @@ sealed class GameOptions
             NoOfflineRaids = NoOfflineRaids,
             ForceCameraLeash = ForceCameraLeash,
             LearnInPlace = LearnInPlace,
+            VendorRespawn = VendorRespawn,
+            BossRespawnHours = BossRespawn,
+            NoTakeovers = NoTakeovers,
             InteractionTime = InteractionTime,
             NavPrebake = NavPrebake ?? defaults.NavPrebake,
             NavPrebakeTownRadius = NavPrebakeRadius ?? defaults.NavPrebakeTownRadius,

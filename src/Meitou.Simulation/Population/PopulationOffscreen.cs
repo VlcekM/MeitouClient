@@ -246,13 +246,16 @@ public sealed partial class PopulationSystem
     void Kill(World world, Platoon p, object? member, int foeFaction)
     {
         string? recordId = null;
+        bool oldBody = false;   // a returned unique's old body is nobody's entry (BossRespawn)
         if (member is StoredMember sm)
         {
             p.Stored?.Members.Remove(sm);
             recordId = sm.Cold.RecordId;
+            oldBody = sm.Cold.FormerUnique;
         }
         else if (member is Saving.SavedMember saved)
         {
+            oldBody = Saving.FormerUniqueSave.Marked(saved);
             saved.Gone = true;
             saved.Cold = null;
             recordId = saved.Source.RecordId;
@@ -260,7 +263,7 @@ public sealed partial class PopulationSystem
 
         if (recordId is null) return;
 
-        if (UniqueCharacters.IsUnique(_data.Db.Find(recordId))) world.Uniques.Died(recordId, false, p.Faction);
+        if (!oldBody && UniqueCharacters.IsUnique(_data.Db.Find(recordId))) world.Uniques.Died(recordId, false, p.Faction);
         DeathObservers.ReportOffScreen(world, CharacterId.None, recordId, p.Faction, p.Id, foeFaction);
     }
 

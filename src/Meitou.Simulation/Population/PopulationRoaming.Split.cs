@@ -42,12 +42,29 @@ public sealed partial class PopulationSystem
         if (captive.IsPlayer || world.Squads.Find(captive.SquadId) is not { Members.Count: > 1 } squad) return;
         if (squad.Faction >= 0 && _data.IsPlayerFaction(world, squad.Faction)) return;
 
-        var from = world.Platoons.Find(squad.PlatoonId) is { } p
+        SplitCaptives(world, squad, FromOf(world, squad), unloading: false);
+    }
+
+    /// <summary>
+    /// A replaced shop vendor (the server's vendor respawn, <see cref="ShopVendorRespawn"/>) still in its shop squad, carried off or lying away,
+    /// leaves it as a captive leaves (<see cref="SplitOff"/>): a squad and platoon of its own where it is, with the captured NPC package. Serial.
+    /// </summary>
+    internal void SplitOffMember(World world, Squad squad, CharacterId id)
+    {
+        var table = world.Characters;
+        if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold || !squad.Members.Contains(id)) return;
+
+        SplitOff(world, squad, FromOf(world, squad), id, cold, table.Next[slot].Position);
+    }
+
+    /// <summary>
+    /// What a split off a squad in the world takes from it: its platoon's origin, template, faction, key and persistence, or without a platoon its
+    /// town, template, faction and pin.
+    /// </summary>
+    SplitFrom FromOf(World world, Squad squad) =>
+        world.Platoons.Find(squad.PlatoonId) is { } p
             ? new SplitFrom(p.Origin, p.TemplateId, p.Faction, p.Key, PersistentPlatoon(p))
             : new SplitFrom(squad.Town, squad.TemplateId, squad.Faction, 0, squad.Pinned);
-
-        SplitCaptives(world, squad, from, unloading: false);
-    }
 
     /// <summary>
     /// The split at unload (<c>FUN_14079c1c0</c>, <b>Verified</b>; a squad with 2 or more members): each imprisoned member, and each one carried
@@ -85,7 +102,7 @@ public sealed partial class PopulationSystem
     /// <c>0x3f0</c>; here the same faction or an allied one), or by one of the player's faction, whatever the relation. A squad mate carrying a
     /// wounded mate home is not split.
     /// </summary>
-    bool CarriedAway(World world, CharacterCold c)
+    internal bool CarriedAway(World world, CharacterCold c)
     {
         var table = world.Characters;
         if (c.CarriedBy.IsNone || !table.TryResolveNext(c.CarriedBy, out int slot) || table.Cold(slot) is not { } carrier) return false;
@@ -235,10 +252,13 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Whether a separated squad's member goes back (<c>FUN_1404ff060</c>, <b>Verified</b>): not carried, in nothing (<c>+0x2f8</c> = 0), not down
-    /// (<see cref="CharacterFacts.Down"/>) and no slave (state 1).
+    /// (<see cref="CharacterFacts.Down"/>) and no slave (state 1); nor (Meitou) a vendor the server's vendor respawn replaced, whose shop has a new one
+    /// (<see cref="CharacterCold.FormerVendor"/>), or a unique's old body the server's boss respawn replaced
+    /// (<see cref="CharacterCold.FormerUnique"/>).
     /// </summary>
     static bool Rejoins(CharacterCold cold) =>
-        cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && !CharacterFacts.Down(cold) && cold.SlaveState != 1;
+        cold.CarriedBy.IsNone && cold.InSomething == Locks.HeldState.None && !CharacterFacts.Down(cold) && cold.SlaveState != 1
+        && !cold.FormerVendor && !cold.FormerUnique;
 
     /// <summary>
     /// Moves a separated squad's member back into the squad it was split from, without its escaped-prisoner and kidnap victim flags; its AI mind

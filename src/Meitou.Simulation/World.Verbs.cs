@@ -101,7 +101,9 @@ public sealed partial class World
         // The ledger entry of the booking faction of the town's owner (FUN_140852010 with no faction given);
         // a caged target gets Pick Up whatever this says, so its prison owner is not asked.
         int bounty = tc.Bounties is { } ledger && owner >= 0 ? ledger.BookedAmount(data.Relations, owner) : 0;
-        bool squadTrader = tc.SquadId >= 0 && Squads.Find(tc.SquadId) is { } squad && data.Db.Find(squad.TemplateId)?.GetBool("is trader") == true;
+        // A vendor the server's vendor respawn replaced is no trader (CharacterCold.FormerVendor, Meitou).
+        bool squadTrader = !tc.FormerVendor && tc.SquadId >= 0 && Squads.Find(tc.SquadId) is { } squad
+            && data.Db.Find(squad.TemplateId)?.GetBool("is trader") == true;
         bool notReal = (uint)tc.Faction < (uint)data.Factions.Count && data.FactionRecord(tc.Faction).NotReal;
         bool inside = ownership != TownOwnership.None
             && (SystemOf<Kidnap.TownDutySystem>()?.AmInsideTownWalls(this, Characters.Next[t].Position) ?? false);

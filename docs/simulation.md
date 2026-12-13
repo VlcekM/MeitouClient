@@ -879,6 +879,7 @@ original's table (CHARACTER → claimed, live character, state 1/0/2, player fla
   save already has them).
 - **Save**: CAMERA `usedUniques*` as the original (claimed entries; prisoners derived again). Handles are the written character's for player
   squads, else the loaded save's, else null (NPC handles are not tracked back from the writer).
+- **Return**: only under a server's [boss respawn](#boss-respawn-meitou-only), which erases a dead or held unique's entry and retires its old body.
 - **Not built**, dead in the original: FACTION `special squads` (never spawned) and the `UniquePlatoon` missions that only they would run
   ([special squads](game/factions-squads-towns.md#unique-characters), **Verified**). Import is built ([save.md](formats/save.md#importing-a-game-savemanagerimportgame-fun_140378a30)).
 
@@ -2974,6 +2975,71 @@ stack, as the original's per-item count: moved units top up any stack of their k
 units at their coins and the rest at the market. A deal mixing the two lands its buy-back units first, so when only some fit, those placed are the ones paid for, and it is
 reported to trade observers as two sales. Closing or replacing the trade voids every receipt, moved items' too. Receipts are in the state hash but not saved, so a save made
 mid-trade reloads without them, with a different hash.
+
+### Vendor respawn (Meitou only)
+
+A dedicated server's rule, off by default (`--vendor-respawn`, `vendorRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.VendorRespawn`). The original never replaces a lost vendor: a started town keeps what is left of its residents, and only a squad that
+lost 60 % at the town's load is made afresh ([pools](#population)). Engine rules (`Population/ShopVendorRespawn`, each roam check, serial):
+
+- Watched: a squad in the world with a shop, a town and a home building, of a faction no player plays, not declared dead, its shop no code mod's.
+  Its vendor posts are the CHARACTERs its template plans (`leader` as leader, `choosefrom` as leader when it names none, else as members, `squad`,
+  `squad2`) that trade in that role (`is trader`, or their dialogue reaches a Trade line: `DialogueSystem.WouldTrade`); a template with none (a
+  bank) is not watched.
+- On duty: a member of a post's record, not replaced, alive, not caged and not carried off by a stranger (the captive split's `CarriedAway`);
+  knocked out at home counts. Without one the shop's wait starts (`Shop.VendorGoneHours`), naming the vendor that went (a post's member in the
+  squad, else in a squad split off it: given a [lasting id](formats/save.md#character-ids), its record noted); one back on duty ends it.
+- After 24 game hours (`GoneHours`; the wait runs on while the town is unloaded, the check needs the squad in its loaded town): a new vendor of
+  the missing one's post, else the template's first, is made at a node of the home (`SpawnResident`, a resident's look, body and kit), leading the
+  squad when its post is the leader's or it has no leader; a claimed unique record waits. A save's platoon first takes its squad as its own
+  (`AdoptSaved`, as a regenerated one: record and name kept, its characters written anew), so the new member is saved.
+- The old vendor is retired (`CharacterCold.FormerVendor`): no Trade line or verb, no trade opens with it (`TradeSystem.CanOpen`), `IS_A_TRADER`
+  false, never rejoins the shop squad (`Rejoins`). A living one still in the squad is split off as a captive is (`SplitOffMember`); one out of the
+  world is marked where it is kept (a stored squad, a save's platoon as it left or its record). A shop squad the town's regeneration remakes retires
+  the vendor its old shop waited for (`Remade`).
+- A shop squad with nobody left alive while its shop waits is kept to be made afresh, as a `regenerates` one (`KeptWiped`), but stays out of the
+  world until the day is up (`ShopVendorRespawn.Holds`); then its template remakes it, the vendor with it. A save before then loses that mark: the
+  load declares the squad dead.
+- Saved: the wait on the platoon, the mark on the character ([save keys](formats/save.md#npc-platoons-meitou-mapping)).
+
+### Boss respawn (Meitou only)
+
+A dedicated server's rule, off by default (`--boss-respawn <hours>`, `bossRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.BossRespawnHours`, 0 to 2400 game hours, 0 = off). The original never brings a dead unique back
+([unique characters](game/factions-squads-towns.md#unique-characters)). Engine rules (`Population/BossRespawn`, each population look, serial,
+after the unique states are refreshed):
+
+- Away: the unique's state is not alive (dead or imprisoned), the test the campaigns make of a `special leader` (`UniqueEntry.Away`). Its clock
+  (`UniqueEntry.AwaySince`) starts at the look that first finds it away and ends when it is alive again; a death while imprisoned does not
+  restart it.
+- Never timed: a unique that was a human player's character when found away (`PlayersOwn`: the body in the world is a played faction's), the
+  uniques of the templates' `prisoners` (imprisoned by the data), an ANIMAL_CHARACTER, and a unique whose `unique replacement spawn` is itself.
+- Due (away for the option's hours), in this order:
+  - a town's own NPC squad in the world whose template names it (`leader` as leader, `choosefrom` as leader when it names none, else as member,
+    `squad`, `squad2`; not a campaign's, a mod's guest or a captive's split-off squad): it is made there as the vendor respawn makes a vendor
+    (`AdoptSaved`, `SpawnResident` at a node of the home), leading the squad when its post is the leader's;
+  - else such a squad out of the world (an unloaded pinned platoon): it waits for the squad to come in, as a loose-item slot waits for its zone;
+  - else (roaming and campaign squads only, or a town taken over): its entry is erased, so the next squad made from a template naming it
+    makes it through the create gate.
+- It counts as alive from its return (made, or its entry erased), not from the hour it is due: while it waits for its squad it is still dead
+  or held for world states, campaigns and dialogue. A town replaced meanwhile stays replaced, and a town's load checks its `override town`
+  list before its residents come in, so a unique whose absence replaces its own town loses its home unless the server also runs
+  [no takeovers](#no-takeovers-meitou-only).
+- The old body, dead or held, in the world or out of it, is a unique no more (`CharacterCold.FormerUnique`): it stays where it is (a captive in
+  its cage, a corpse where it lies), the unique table neither binds nor releases it, and it never rejoins its squad; a living one still in the
+  home squad is split off as a captive is (`SplitOffMember`). So a held unique exists twice from its return. A `unique replacement spawn`
+  stand-in made meanwhile stays a member.
+- While a unique of its template is away and timed, a town squad with no one alive is kept to be made afresh as a `regenerates` one is
+  (`KeptWiped`: the unload's drop, `declareDead`, a save's platoon of only dead), so the unique has a squad to come back to.
+- Saved: the clock and the player mark in CAMERA, the old body's mark on the character ([save keys](formats/save.md)). A save without a clock
+  starts an away unique's at the first look after the load.
+
+### No takeovers (Meitou only)
+
+A dedicated server's rule, off by default (`--no-takeovers`, `noTakeovers` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.NoTakeovers`): no `override town` entry ever wins (`PopulationSystem.Winner`, asked by the town's load, the off-screen pass and
+a code mod's `CheckOverrides`), so no town changes version or owner through its world states. A town a save already replaced stays replaced,
+and one replaced but not repopulated yet still gets its new residents. World states themselves are answered as ever (dialogue, campaigns).
 
 ### Shopkeepers of the player's faction (Meitou only)
 

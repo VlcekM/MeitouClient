@@ -246,15 +246,24 @@ public sealed partial class PopulationSystem
         for (int s = 0; s < table.HighWater; s++)
             if (table.Cold(s) is { } c && c.SlaveMaster == from) c.SlaveMaster = to;
 
-        foreach (var p in world.Platoons.All)
-            if (p.Stored is { } stored) RepointStored(stored, from, to);
+        foreach (var stored in StoredSquads(world)) RepointStored(stored, from, to);
 
         foreach (var sp in world.Saved?.Platoons ?? [])
             foreach (var m in sp.Members)
                 if (m.Cold is { } left && left.SlaveMaster == from) left.SlaveMaster = to;
+    }
+
+    /// <summary>
+    /// Every squad kept out of the world as its characters: each platoon's stored squad, then the kept wild sites'. The one walk of them, for a
+    /// mark that must reach a character wherever it is kept.
+    /// </summary>
+    internal IEnumerable<StoredSquad> StoredSquads(World world)
+    {
+        foreach (var p in world.Platoons.All)
+            if (p.Stored is { } stored) yield return stored;
 
         foreach (var site in _keptWild.Values)
-            foreach (var k in site) RepointStored(k.Stored, from, to);
+            foreach (var k in site) yield return k.Stored;
     }
 
     /// <summary>
@@ -293,7 +302,7 @@ public sealed partial class PopulationSystem
             TaskTime = 0.5f + Rng.Float(Rng.Hash(world.Seed, (ulong)squad.Id << 8 | (uint)squad.Members.Count, RngPurpose.Think)) * 3,
         };
         var id = world.Characters.Spawn(hot, cold, world.Tick);
-        if (UniqueCharacters.IsUnique(_data.Db.Find(cold.RecordId))) world.Uniques.Bind(cold.RecordId, id);
+        if (!cold.FormerUnique && UniqueCharacters.IsUnique(_data.Db.Find(cold.RecordId))) world.Uniques.Bind(cold.RecordId, id);
 
         squad.Members.Add(id);
         if (leads && squad.Leader.IsNone) squad.Leader = id;

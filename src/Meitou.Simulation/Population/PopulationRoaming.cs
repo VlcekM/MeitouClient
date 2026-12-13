@@ -199,6 +199,7 @@ public sealed partial class PopulationSystem
             CheckTownWipes(world);
             FillPools(world);
             StepHomeless(world);
+            _vendors.Step(world);
             if (OffscreenFights) Fights(world);
         }
     }
@@ -748,7 +749,7 @@ public sealed partial class PopulationSystem
         {
             if (p.Stored is null) Saving.SavedCharacters.Store(world, gone, p.Position, leavingWorld: false);
             gone.PlatoonId = -1;
-            if (!Regenerates(p) && gone.Members.All(m => m.Gone)) gone.Despawned = true;
+            if (!KeptWiped(p) && gone.Members.All(m => m.Gone)) gone.Despawned = true;
         }
 
         if (squad is not null) { world.Squads.Remove(squad.Id); ForgetSquad(squad.Id); }
@@ -768,7 +769,7 @@ public sealed partial class PopulationSystem
         }
 
         p.Position = PlatoonPosition(world, squad, p.Position);
-        if (!p.Dead && (p.Faction < 0 || !_data.IsPlayerFaction(world, p.Faction)) && AllDead(world, squad)) DeclareDead(p);
+        if (!p.Dead && (p.Faction < 0 || !_data.IsPlayerFaction(world, p.Faction)) && AllDead(world, squad)) DeclareDead(world, p, squad);
 
         // Away from every active zone for long enough: only the stand-in goes on.
         if (Wanted(world, p) || SquadCarriesPlayer(world, squad) || MemberDownInZone(world, p, squad)) p.UnloadAtTick = -1;
@@ -1059,9 +1060,9 @@ public sealed partial class PopulationSystem
     /// only marked to be made afresh at its next activation (and may declare again); any other platoon is <see cref="Platoon.Dead"/>: out of its
     /// town's pools at once (<see cref="FillPools"/> no longer counts it), not kept, destroyed when it unloads. Its dead lie where they fell.
     /// </summary>
-    void DeclareDead(Platoon p)
+    void DeclareDead(World world, Platoon p, Squad squad)
     {
-        if (Regenerates(p)) p.Regenerate = true;
+        if (KeptWiped(world, p, squad)) p.Regenerate = true;
         else p.Dead = true;
     }
 
@@ -1187,11 +1188,12 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// Starts bringing a platoon's characters into the world: a stand-in that travelled comes back on walkable ground, and its characters are built
-    /// (on the build thread when there is one).
+    /// (on the build thread when there is one). A wiped shop squad kept for its new vendor stays out until its shop's day is up
+    /// (<see cref="ShopVendorRespawn.Holds"/>).
     /// </summary>
     void Activate(World world, Platoon p)
     {
-        if (DropOutdated(world, p) || RefuseReplacedHome(world, p)) return;
+        if (DropOutdated(world, p) || RefuseReplacedHome(world, p) || _vendors.Holds(world, p)) return;
         p.State = PlatoonState.Activating;
 
         // A stand-in that travelled comes back on walkable ground (it went in straight lines, over water and through buildings); one that did not
@@ -1382,7 +1384,7 @@ public sealed partial class PopulationSystem
     {
         if (p.Saved is not { Members.Count: > 0 } saved) return false;
 
-        bool regenerates = p.Origin >= 0 ? Regenerates(p.TemplateId, p.Origin) : saved.WildSite >= 0 && NestRegenerates(p.TemplateId, saved.WildSite);
+        bool regenerates = p.Origin >= 0 ? KeptWiped(p.TemplateId, p.Origin) : saved.WildSite >= 0 && NestRegenerates(p.TemplateId, saved.WildSite);
         if (!regenerates) return false;
 
         p.Regenerate = true;
@@ -1757,10 +1759,7 @@ public sealed partial class PopulationSystem
         ulong key = Rng.Mix(SeedSalts.ModMember ^ Rng.Key(next));
         var look = _data.Appearances?.Create(record.StringId, _data.FactionRecord(squad.Faction).Id,
             (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, SeedSalts.PlayerLook) & 0x7FFFFFFF));
-        var template = _data.Db.Find(squad.TemplateId) is { Type: FcsRecordType.SquadTemplate } t
-            ? SquadTemplate.From(t)
-            : new SquadTemplate { Id = squad.TemplateId, Name = squad.Name };
-        var plan = new SquadPlan(template, [member], [], []);
+        var plan = new SquadPlan(TemplateOf(squad), [member], [], []);
         return new BuiltSquad(plan, at, squad.Faction, [new BuiltMember(member, look)], Grounded: true);
     }
 

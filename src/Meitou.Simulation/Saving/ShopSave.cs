@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Simulation.Bodies;
@@ -29,6 +30,12 @@ internal static class ShopSave
     /// </summary>
     public const string PlayerRestockKey = "meitou shop restock", OwnerKey = "meitou shop owner", TemplateKey = "meitou shop template";
     /// <summary>
+    /// The PLATOON keys of a shop waiting for a new vendor (the server's vendor respawn, written only while it waits): since when in absolute game
+    /// hours (<see cref="Shop.VendorGoneHours"/>), the lasting id of the vendor that went as 16 hex digits (<see cref="Shop.MissingVendor"/>) and
+    /// its CHARACTER record (<see cref="Shop.MissingVendorRecord"/>).
+    /// </summary>
+    public const string VendorGoneKey = "meitou vendor gone", MissingVendorKey = "meitou vendor", MissingVendorRecordKey = "meitou vendor record";
+    /// <summary>
     /// The rows of the grid an older save's building shop stock is read into (its packed stock was at most a few hundred rows high).
     /// </summary>
     const int OldStockRows = 4096;
@@ -43,6 +50,40 @@ internal static class ShopSave
         platoon.Ints[FillsKey] = shop.Fills;
         bool own = shop.Building is null || shop.View.Pending;   // a building shop's goods are its containers', unless not handed over yet
         platoon.Strings[StockKey] = own ? ContainerSave.Write(shop.Stock) ?? "[]" : "[]";
+        WriteVendorWait(platoon, shop);
+    }
+
+    /// <summary>
+    /// Writes the shop's wait for a new vendor over the platoon's keys (<see cref="VendorGoneKey"/> and the next two), or removes them when it has
+    /// a vendor.
+    /// </summary>
+    static void WriteVendorWait(FcsRecord platoon, Shop shop)
+    {
+        if (!shop.VendorAway)
+        {
+            platoon.Floats.Remove(VendorGoneKey);
+            platoon.Strings.Remove(MissingVendorKey);
+            platoon.Strings.Remove(MissingVendorRecordKey);
+            return;
+        }
+
+        platoon.Floats[VendorGoneKey] = (float)shop.VendorGoneHours;
+        WriteName(platoon, MissingVendorKey, shop.MissingVendor.IsNone ? null : shop.MissingVendor.ToString());
+        WriteName(platoon, MissingVendorRecordKey, shop.MissingVendorRecord);
+    }
+
+    /// <summary>
+    /// Reads the shop's wait for a new vendor from the platoon's keys (<see cref="WriteVendorWait"/>); none without <see cref="VendorGoneKey"/>.
+    /// </summary>
+    static void ReadVendorWait(FcsRecord platoon, Shop shop)
+    {
+        if (!platoon.Floats.TryGetValue(VendorGoneKey, out float since)) return;
+
+        shop.VendorGoneHours = since;
+        string? vendor = platoon.Strings.GetValueOrDefault(MissingVendorKey);
+        if (ulong.TryParse(vendor, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong id))
+            shop.MissingVendor = new LastingId(id);
+        shop.MissingVendorRecord = platoon.Strings.GetValueOrDefault(MissingVendorRecordKey) is { Length: > 0 } record ? record : null;
     }
 
     /// <summary>
@@ -69,6 +110,7 @@ internal static class ShopSave
         ReadStock(text, shop, data);
         shop.Fills = platoon.Ints.GetValueOrDefault(FillsKey);
         SetRestock(world, platoon, shop, template);
+        ReadVendorWait(platoon, shop);
         return shop;
     }
 

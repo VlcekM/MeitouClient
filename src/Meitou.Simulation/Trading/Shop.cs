@@ -88,6 +88,34 @@ public sealed class Shop
     /// The trader window's state (<see cref="ShopView"/>).
     /// </summary>
     internal ShopView View { get; } = new();
+    /// <summary>
+    /// The game hour since which the shop has had no vendor on duty (the server's vendor respawn, <see cref="Population.ShopVendorRespawn"/>); NaN
+    /// while it has one. Saved as <c>meitou vendor gone</c>.
+    /// </summary>
+    public double VendorGoneHours { get; set; } = double.NaN;
+    /// <summary>
+    /// The vendor that went (its lasting id; none when it was not found), retired when a new one comes. Saved as <c>meitou vendor</c>.
+    /// </summary>
+    public LastingId MissingVendor { get; set; }
+    /// <summary>
+    /// The CHARACTER record of the vendor that went, the new one's (null: the squad template's). Saved as <c>meitou vendor record</c>.
+    /// </summary>
+    public string? MissingVendorRecord { get; set; }
+
+    /// <summary>
+    /// Whether the shop is waiting for a new vendor (<see cref="VendorGoneHours"/> set).
+    /// </summary>
+    public bool VendorAway => !double.IsNaN(VendorGoneHours);
+
+    /// <summary>
+    /// Ends the wait for a new vendor: one is on duty again.
+    /// </summary>
+    public void ClearVendorWait()
+    {
+        VendorGoneHours = double.NaN;
+        MissingVendor = LastingId.None;
+        MissingVendorRecord = null;
+    }
 
     /// <summary>
     /// A building shop of <paramref name="building"/> (the shop wrapper <c>FUN_140953850</c>, <b>Observed</b>): null when the building has no stock
@@ -119,14 +147,18 @@ public sealed class Shop
     public bool Holds(string fixture) => Containers.Contains(fixture);
 
     /// <summary>
-    /// Adds the next restock tick, the fill count and a squad shop's stock to the world hash (a building shop's goods are hashed with its
-    /// containers; its trader window is not state).
+    /// Adds the next restock tick, the fill count, a squad shop's stock and a vendor wait to the world hash (a building shop's goods are hashed with
+    /// its containers; its trader window is not state).
     /// </summary>
     internal void Hash(ref StateHasher h)
     {
         h.Add(NextRestockTick);
         h.Add(Fills);
         if (Building is null) Stock.Hash(ref h);
+        if (!VendorAway) return;
+
+        h.Add(VendorGoneHours);
+        h.Add(MissingVendor.Value);
     }
 }
 

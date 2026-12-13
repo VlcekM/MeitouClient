@@ -1,0 +1,338 @@
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
+using Meitou.Simulation.Factions;
+using Meitou.Simulation.Saving;
+using Meitou.Simulation.Trading;
+
+namespace Meitou.Simulation.Population;
+
+/// <summary>
+/// One place in a squad template where its vendor stands: the CHARACTER record and the squad role it is made in.
+/// </summary>
+internal readonly record struct VendorPost(string Record, SquadRole Role);
+
+/// <summary>
+/// The server's vendor respawn (<c>--vendor-respawn</c>, <see cref="World.VendorRespawn"/>; Meitou, not in the original, docs/simulation.md "Vendor
+/// respawn"): a town shop squad whose vendor is not on duty (dead, held in a cage, carried off by a stranger, or out of its squad) for
+/// <see cref="GoneHours"/> gets a new vendor of the same record at its home, and the old one, alive or dead, in the world or not, is a vendor no
+/// more (<see cref="CharacterCold.FormerVendor"/>): it trades with nobody and does not go back to the shop. The wait is the shop's
+/// (<see cref="Shop.VendorGoneHours"/>), so it goes on while the town is unloaded and is saved with it. Runs on the population's roam check, serial.
+/// </summary>
+internal sealed class ShopVendorRespawn(PopulationSystem population, PopulationData data)
+{
+    #region Watch
+
+    /// <summary>
+    /// How long, in game hours, a shop goes without its vendor before a new one comes: one game day.
+    /// </summary>
+    public const double GoneHours = 24;
+
+    /// <summary>
+    /// Each watched shop squad in the world (<see cref="Watched"/>), in squad id order: a vendor on duty ends its wait; without one its wait starts,
+    /// naming the vendor that went, and once <see cref="GoneHours"/> old a new vendor comes (<see cref="Respawn"/>).
+    /// </summary>
+    internal void Step(World world)
+    {
+        if (!world.VendorRespawn || world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return;
+
+        foreach (var squad in world.Squads.All.ToArray())
+        {
+            if (squad.Shop is not { } shop || !Watched(world, squad)) continue;
+
+            var posts = PostsOf(talk, squad.TemplateId);
+            if (posts.Count == 0) continue;
+
+            if (OnDuty(world, squad, posts)) shop.ClearVendorWait();
+            else if (!shop.VendorAway) StartWait(world, squad, shop, posts);
+            else if (world.GameHours - shop.VendorGoneHours >= GoneHours) Respawn(world, squad, shop, posts);
+        }
+    }
+
+    /// <summary>
+    /// Whether the squad is a town's housed NPC shop squad: of a town, with a home building, not declared dead, of a faction no player plays, and no
+    /// shop a code mod gave.
+    /// </summary>
+    bool Watched(World world, Squad squad) =>
+        squad is { Town: >= 0, HomeBuilding: not null, Dead: false, ShopOwner: null, Faction: >= 0 } && !data.IsPlayerFaction(world, squad.Faction);
+
+    /// <summary>
+    /// Whether a member of the squad stands at a vendor post (<see cref="IsVendor"/>) and is there: alive, not held in a cage and not carried off by
+    /// a stranger (<see cref="PopulationSystem.CarriedAway"/>). Knocked out at home is on duty.
+    /// </summary>
+    bool OnDuty(World world, Squad squad, IReadOnlyList<VendorPost> posts)
+    {
+        var table = world.Characters;
+        foreach (var id in squad.Members)
+        {
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold) continue;
+            if (IsVendor(cold, posts) && Present(world, cold)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a vendor is at its shop: alive, not in a cage, no slave and not carried off.
+    /// </summary>
+    bool Present(World world, CharacterCold cold) =>
+        cold.DiedTick < 0 && cold.Medical is not { Dead: true } && !cold.IsImprisoned && cold.SlaveState != 1 && !population.CarriedAway(world, cold);
+
+    /// <summary>
+    /// Whether a character is one of the squad's vendors: an NPC of a vendor post's record that was not replaced.
+    /// </summary>
+    static bool IsVendor(CharacterCold cold, IReadOnlyList<VendorPost> posts)
+    {
+        if (cold.IsPlayer || cold.FormerVendor) return false;
+
+        foreach (var post in posts)
+            if (post.Record == cold.RecordId) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// The shop's vendor has gone: its wait starts now, and it notes the vendor that went (<see cref="Missing"/>) by its lasting id and record.
+    /// </summary>
+    void StartWait(World world, Squad squad, Shop shop, IReadOnlyList<VendorPost> posts)
+    {
+        shop.VendorGoneHours = world.GameHours;
+        if (Missing(world, squad, posts) is not { } gone) return;
+
+        shop.MissingVendor = world.LastingIds.GetOrGive(gone);
+        shop.MissingVendorRecord = world.Characters.Cold(gone.Slot)?.RecordId;
+    }
+
+    /// <summary>
+    /// The vendor that went: one of the squad's own (dead, caged or carried off), else one of a squad split off it in the world (a captive moved into
+    /// a squad of its own, <see cref="PopulationSystem.SplitOnImprisonment"/>); null when it is in neither (out of the world, or bought by a player).
+    /// </summary>
+    CharacterId? Missing(World world, Squad squad, IReadOnlyList<VendorPost> posts)
+    {
+        if (VendorAmong(world, squad.Members, posts) is { } own) return own;
+
+        foreach (var p in world.Platoons.All)
+        {
+            if (!SplitFrom(p, squad) || world.Squads.Find(p.SquadId) is not { } split) continue;
+            if (VendorAmong(world, split.Members, posts) is { } away) return away;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether platoon <paramref name="p"/> was split off <paramref name="squad"/> this session (<see cref="Platoon.SeparatedFrom"/> its platoon, or
+    /// <see cref="Platoon.SeparatedFromSquad"/> the squad).
+    /// </summary>
+    static bool SplitFrom(Platoon p, Squad squad) =>
+        p.SeparatedFromSquad == squad.Id || squad.PlatoonId >= 0 && p.SeparatedFrom == squad.PlatoonId;
+
+    /// <summary>
+    /// The first of <paramref name="members"/> that is a vendor (<see cref="IsVendor"/>); null: none.
+    /// </summary>
+    static CharacterId? VendorAmong(World world, List<CharacterId> members, IReadOnlyList<VendorPost> posts)
+    {
+        var table = world.Characters;
+        foreach (var id in members)
+            if (table.TryResolveNext(id, out int slot) && table.Cold(slot) is { } cold && IsVendor(cold, posts)) return id;
+
+        return null;
+    }
+
+    #endregion
+
+    #region Vendor posts
+
+    /// <summary>
+    /// The vendor posts of each squad template, as <see cref="PostsOf"/> found them (the data does not change in a world).
+    /// </summary>
+    readonly Dictionary<string, IReadOnlyList<VendorPost>> _posts = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Where a squad template's vendors stand: each CHARACTER it plans (its <c>leader</c> as the leader, its <c>choosefrom</c> as the leader when it
+    /// names none, else as squad members, its <c>squad</c> and <c>squad2</c>) that trades in that role
+    /// (<see cref="Dialogue.DialogueSystem.WouldTrade"/>: <c>is trader</c>, or its dialogue reaches a Trade line), each record once, in that order.
+    /// Empty for a template with no vendor (a bank).
+    /// </summary>
+    IReadOnlyList<VendorPost> PostsOf(Dialogue.DialogueSystem talk, string templateId)
+    {
+        if (_posts.TryGetValue(templateId, out var known)) return known;
+
+        var posts = new List<VendorPost>();
+        if (data.Db.Find(templateId) is { } record && SquadFactory.IsTemplate(record))
+        {
+            var template = SquadTemplate.From(record);
+            if (template.Leader is { } leader) AddPost(talk, templateId, posts, leader.Id, SquadRole.Leader);
+
+            var chosen = template.Leader is null ? SquadRole.Leader : SquadRole.Squad1;
+            foreach (var entry in template.ChooseFrom) AddPost(talk, templateId, posts, entry.Id, chosen);
+            foreach (var entry in template.Squad) AddPost(talk, templateId, posts, entry.Id, SquadRole.Squad1);
+            foreach (var entry in template.Squad2) AddPost(talk, templateId, posts, entry.Id, SquadRole.Squad2);
+        }
+
+        _posts[templateId] = posts;
+        return posts;
+    }
+
+    /// <summary>
+    /// Adds the post of CHARACTER <paramref name="recordId"/> in <paramref name="role"/> when it trades there and is not listed yet.
+    /// </summary>
+    void AddPost(Dialogue.DialogueSystem talk, string templateId, List<VendorPost> posts, string recordId, SquadRole role)
+    {
+        if (data.Db.Find(recordId) is not { Type: FcsRecordType.Character }) return;
+        if (posts.Exists(p => p.Record == recordId)) return;
+        if (!talk.WouldTrade(recordId, templateId, role == SquadRole.Leader)) return;
+
+        posts.Add(new VendorPost(recordId, role));
+    }
+
+    #endregion
+
+    #region Wiped shops
+
+    /// <summary>
+    /// Whether a town shop squad with nobody left alive is kept to be made afresh instead of declared dead
+    /// (<see cref="PopulationSystem.KeptWiped(World, Platoon, Squad)"/>): the option on, a watched squad with vendor posts, whose vendor is then off
+    /// duty; its shop's wait starts now if no look started it yet (the last death can come between two looks).
+    /// </summary>
+    internal bool Awaits(World world, Squad squad)
+    {
+        if (!world.VendorRespawn || squad.Shop is not { } shop || !Watched(world, squad)) return false;
+        if (world.SystemOf<Dialogue.DialogueSystem>() is not { } talk) return false;
+
+        var posts = PostsOf(talk, squad.TemplateId);
+        if (posts.Count == 0) return false;
+
+        if (!shop.VendorAway) StartWait(world, squad, shop, posts);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a platoon marked to be made afresh stays out of the world for now: its shop (as it left the world) has waited for a new vendor less
+    /// than <see cref="GoneHours"/>. Made afresh from its template once the day is up, its new vendor with it, and the old one retired
+    /// (<see cref="Remade"/>).
+    /// </summary>
+    internal bool Holds(World world, Platoon p) =>
+        p.Regenerate && world.VendorRespawn && (p.Stored?.Shop ?? p.Saved?.Shop) is { VendorAway: true } shop
+        && world.GameHours - shop.VendorGoneHours < GoneHours;
+
+    #endregion
+
+    #region Respawn
+
+    /// <summary>
+    /// A new vendor for the shop: the post of the vendor that went, else the template's first (<see cref="NewPost"/>), made at the squad's home
+    /// (<see cref="PopulationSystem.SpawnResident"/>), leading it when its post is the leader's; a save's platoon first takes its squad as its own so
+    /// the new member is kept (<see cref="PopulationSystem.AdoptSaved"/>), and the old vendors are retired (<see cref="Retire"/>); a mark to be made
+    /// afresh that only the wait set is dropped (<see cref="PopulationSystem.VendorBack"/>). It waits while the squad's town is not loaded, and
+    /// while a unique record is claimed (its character still alive somewhere).
+    /// </summary>
+    void Respawn(World world, Squad squad, Shop shop, IReadOnlyList<VendorPost> posts)
+    {
+        // Only into its loaded town: a squad kept in the world away from home (one carried off with its lone vendor) waits.
+        if (population.StatusOf(squad.Town) != SiteStatus.Loaded) return;
+
+        var post = NewPost(shop, posts);
+        if (UniqueCharacters.IsUnique(data.Db.Find(post.Record)) && !world.Uniques.TryClaim(post.Record)) return;
+
+        population.AdoptSaved(world, squad);
+        Retire(world, squad, shop, posts);
+        var id = population.SpawnResident(world, squad, post.Record, post.Role);
+        if (post.Role == SquadRole.Leader) squad.Leader = id;
+        population.VendorBack(world, squad);
+        shop.ClearVendorWait();
+    }
+
+    /// <summary>
+    /// A shop squad the town's regeneration made afresh from its template (<c>PopulationSystem.Regenerate</c>): its new vendor replaces the one its
+    /// old shop <paramref name="old"/> waited for, which is retired (<see cref="RetireElsewhere"/>). Nothing while the option is off.
+    /// </summary>
+    internal void Remade(World world, Shop? old)
+    {
+        if (!world.VendorRespawn || old is not { VendorAway: true } || old.MissingVendor.IsNone) return;
+
+        RetireElsewhere(world, old.MissingVendor);
+    }
+
+    /// <summary>
+    /// The post of the vendor that went (<see cref="Shop.MissingVendorRecord"/>), else the template's first.
+    /// </summary>
+    static VendorPost NewPost(Shop shop, IReadOnlyList<VendorPost> posts)
+    {
+        foreach (var post in posts)
+            if (post.Record == shop.MissingVendorRecord) return post;
+
+        return posts[0];
+    }
+
+    /// <summary>
+    /// Retires the replaced vendors: each vendor still in the squad (none is on duty: dead, caged or carried off), a living one split off into a
+    /// squad of its own where it is (<see cref="PopulationSystem.SplitOffMember"/>); and the vendor that went (<see cref="Shop.MissingVendor"/>) wherever
+    /// it is (<see cref="RetireElsewhere"/>).
+    /// </summary>
+    void Retire(World world, Squad squad, Shop shop, IReadOnlyList<VendorPost> posts)
+    {
+        var table = world.Characters;
+        foreach (var id in squad.Members.ToArray())
+        {
+            if (!table.TryResolveNext(id, out int slot) || table.Cold(slot) is not { } cold || !IsVendor(cold, posts)) continue;
+
+            cold.FormerVendor = true;
+            if (cold.DiedTick < 0 && cold.Medical is not { Dead: true }) population.SplitOffMember(world, squad, id);
+        }
+
+        if (!shop.MissingVendor.IsNone) RetireElsewhere(world, shop.MissingVendor);
+    }
+
+    /// <summary>
+    /// Retires the vendor of lasting id <paramref name="vendor"/>: in the world, in a squad of its own (split off as a captive) or a player's; else
+    /// kept out of it (<see cref="RetireStored"/>).
+    /// </summary>
+    void RetireElsewhere(World world, LastingId vendor)
+    {
+        var table = world.Characters;
+        if (table.TryResolveNext(world.LastingIds.Find(vendor), out int slot) && table.Cold(slot) is { } cold)
+        {
+            cold.FormerVendor = true;
+            return;
+        }
+
+        RetireStored(world, vendor);
+    }
+
+    /// <summary>
+    /// Retires a vendor out of the world: a member of a platoon's stored squad (<see cref="StoredSquad"/>, living or dead), or of a save's platoon,
+    /// as it left the world or, never in it this session, in its save record (<see cref="FormerVendorSave.Mark"/>), which it is made from.
+    /// </summary>
+    static void RetireStored(World world, LastingId vendor)
+    {
+        foreach (var p in world.Platoons.All)
+        {
+            if (p.Stored is not { } stored) continue;
+
+            foreach (var m in stored.Members.Concat(stored.Dead))
+                if (m.Cold.LastingId == vendor) m.Cold.FormerVendor = true;
+        }
+
+        foreach (var sp in world.Saved?.Platoons ?? [])
+            foreach (var m in sp.Members)
+                RetireSaved(world, m, vendor);
+    }
+
+    /// <summary>
+    /// Retires a save's platoon member out of the world when it is the vendor: its state as it left, else its save record.
+    /// </summary>
+    static void RetireSaved(World world, SavedMember m, LastingId vendor)
+    {
+        if (m.Gone || !m.Live.IsNone) return;
+
+        if (m.Cold is { } left)
+        {
+            if (left.LastingId == vendor) left.FormerVendor = true;
+            return;
+        }
+
+        if (world.LastingIds.ForSaved(m.Source) == vendor && m.Source.GameState is { } state) FormerVendorSave.Mark(state);
+    }
+
+    #endregion
+}

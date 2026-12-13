@@ -563,6 +563,10 @@ public static class SaveLoader
             int state = camera.Ints.GetValueOrDefault($"usedUniquesState{k}", 1);
             uniques.Load(id, state is >= 0 and <= 2 ? (UniqueState)state : UniqueState.Alive, camera.Bools.GetValueOrDefault($"usedUniquesPlayer{k}"),
                 Hand.Read(camera, $"usedUniques{k}handle"));
+
+            // Meitou's boss respawn clock, by CHARACTER id; without one an away unique's starts at the first look after the load.
+            uniques.LoadAway(id, camera.Floats.GetValueOrDefault(UniqueCharacters.AwayKey + id, -1f),
+                camera.Bools.GetValueOrDefault(UniqueCharacters.OwnKey + id));
         }
     }
 

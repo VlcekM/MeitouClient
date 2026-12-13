@@ -1671,13 +1671,15 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
 
     /// <summary>
     /// Whether a trade may open: the customer alive and awake; the trader up, not asleep (a sleeper answers no Talk,
-    /// <see cref="Dialogue.DialogueSystem.SleepsThrough"/>), not held in a cage (engine choice, #641), not fighting nor an enemy.
+    /// <see cref="Dialogue.DialogueSystem.SleepsThrough"/>), not held in a cage (engine choice, #641), not fighting nor an enemy, and no vendor the
+    /// server's vendor respawn replaced (<see cref="CharacterCold.FormerVendor"/>).
     /// </summary>
     bool CanOpen(CharacterTable table, CharacterCold cc, int t)
     {
         var tc = table.Cold(t)!;
         if (cc.Medical is { Dead: true } or { Incapacitated: true }) return false;
-        if (tc.Medical is { Incapacitated: true } || tc.InCombat || tc.IsImprisoned || Carrying.CarrySystem.Asleep(table, t)) return false;
+        if (tc.Medical is { Incapacitated: true } || tc.InCombat || tc.IsImprisoned || tc.FormerVendor || Carrying.CarrySystem.Asleep(table, t))
+            return false;
 
         return !AggroSystem.IsEnemy(_data.Relations, cc.Faction, tc.Faction);
     }

@@ -99,6 +99,14 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly OfflineSleepers _sleepers = new();
     /// <summary>
+    /// The server's vendor respawn (<see cref="World.VendorRespawn"/>): town shops without their vendor for a game day get a new one.
+    /// </summary>
+    readonly ShopVendorRespawn _vendors;
+    /// <summary>
+    /// The server's boss respawn (<see cref="World.BossRespawnHours"/>): unique characters dead or held for that long are made again.
+    /// </summary>
+    readonly BossRespawn _bosses;
+    /// <summary>
     /// The zones of the other seats' camera blocks (a scratch set, a server's world only).
     /// </summary>
     readonly HashSet<ZoneCoordinate> _seatBlockZones = [];
@@ -212,6 +220,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _overrides = new TownOverrides(_data.Db);
         _levels = new TownLevels(_data);
         _live = new WorldStates(data.Db, data.Relations);
+        _vendors = new ShopVendorRespawn(this, data);
+        _bosses = new BossRespawn(this, data);
         if (!this._settings.Background) return;
         _work = [];
         _worker = new Thread(() => { foreach (var job in _work.GetConsumingEnumerable()) job(); }) { IsBackground = true,
@@ -437,6 +447,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         TownTwins.Make(world, _data);
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
+        _bosses.Step(world);
         RefreshStates(world);
         if (world.Settings.Server is { } server)
         {
@@ -1124,11 +1135,18 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         }
 
         if (gated || Held(site.Index)) return false;
-        if (_overrides.Choose(site, States) is not { } best) return false;
+        if (Winner(world, site) is not { } best) return false;
 
         ApplyVersion(world, site, best, offscreen: false);
         return true;
     }
+
+    /// <summary>
+    /// The town's winning <c>override town</c> now (<see cref="TownOverrides.Choose"/>); never one under the server's
+    /// <see cref="World.NoTakeovers"/> (Meitou): towns stay the version they are, whatever the world states say. Every check of a town's list asks
+    /// here.
+    /// </summary>
+    TownData? Winner(World world, TownSite site) => world.NoTakeovers ? null : _overrides.Choose(site, States);
 
     /// <summary>
     /// Whether <paramref name="site"/> belongs to the player's faction (the original never replaces such a town).
@@ -1238,7 +1256,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     public bool CheckOverrides(World world, int site)
     {
-        if (!Switchable(world, site) || _overrides.Choose(_data.Sites[site], States) is not { } best) return false;
+        if (!Switchable(world, site) || Winner(world, _data.Sites[site]) is not { } best) return false;
 
         SwitchOffscreen(world, _data.Sites[site], best);
         return true;
@@ -1438,7 +1456,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         {
             if (site.Town.OverrideTown.Count == 0 || _overrides.IsSettled(site.Index) || !Switchable(world, site.Index)) continue;
 
-            var best = _overrides.Choose(site, States);
+            var best = Winner(world, site);
             if (best is null || _overrides.Revisits(site.Index, best.Id)) _overrides.Settle(site.Index);
             else SwitchOffscreen(world, site, best);
         }
@@ -1562,7 +1580,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
 
             // A squad with no one alive left is declared dead, unless its template `regenerates` and its town lives: then it is made afresh next
             // time (CM_REFRESH).
-            bool refresh = stored.Members.Count == 0 && Regenerates(squad.TemplateId, site);
+            bool refresh = stored.Members.Count == 0 && KeptWiped(world, squad, site);
             if (stored.Members.Count == 0 && !refresh)
             {
                 if (squad.Shop is { } shop) Trading.TradeSystem.Settle(world, shop);
@@ -2274,11 +2292,18 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     {
         if (world.Squads.Find(p.SquadId) is { } squad) ReleaseUniques(world, squad, killed);
         else if (p.Stored is { } stored)
-            foreach (var m in stored.Members) ReleaseUnique(world, m.Cold.RecordId, CharacterId.None, m.Cold.Medical is { Dead: true } || killed);
+        {
+            foreach (var m in stored.Members)
+            {
+                if (m.Cold.FormerUnique) continue;   // a returned unique's old body is nobody's entry (BossRespawn)
+
+                ReleaseUnique(world, m.Cold.RecordId, CharacterId.None, m.Cold.Medical is { Dead: true } || killed);
+            }
+        }
         else if (p.Saved is { } saved)
         {
             foreach (var m in saved.Members)
-                if (!m.Gone) ReleaseUnique(world, m.Source.RecordId, CharacterId.None, m.Dead || killed);
+                if (!m.Gone && !Saving.FormerUniqueSave.Marked(m)) ReleaseUnique(world, m.Source.RecordId, CharacterId.None, m.Dead || killed);
         }
     }
 
@@ -2290,7 +2315,8 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         var table = world.Characters;
         foreach (var m in squad.Members)
         {
-            if (table.TryResolveNext(m, out int slot) && table.Cold(slot) is { } cold)
+            // A returned unique's old body is nobody's entry (BossRespawn).
+            if (table.TryResolveNext(m, out int slot) && table.Cold(slot) is { FormerUnique: false } cold)
                 ReleaseUnique(world, cold.RecordId, m, killed || cold.DiedTick >= 0 || cold.Medical is { Dead: true }, cold.Faction);
         }
     }

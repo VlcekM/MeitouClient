@@ -686,6 +686,22 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool LearnInPlace => Settings.Server?.LearnInPlace == true;
     /// <summary>
+    /// The server's vendor respawn (<c>--vendor-respawn</c>, Meitou, off by default; docs/simulation.md "Vendor respawn"): a town shop without its
+    /// vendor for a game day gets a new one (<see cref="Population.ShopVendorRespawn"/>); off, a lost vendor stays lost, as in the game.
+    /// </summary>
+    public bool VendorRespawn => Settings.Server?.VendorRespawn == true;
+    /// <summary>
+    /// The server's boss respawn (<c>--boss-respawn</c>, Meitou, off by default; docs/simulation.md "Boss respawn"): a unique character dead or
+    /// imprisoned for this many game hours is made again (<see cref="Population.BossRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float BossRespawnHours => Settings.Server?.BossRespawnHours ?? 0;
+    /// <summary>
+    /// The server's no takeovers (<c>--no-takeovers</c>, Meitou, off by default; docs/simulation.md "No takeovers"): no town changes to one of its
+    /// <c>override town</c> versions, whatever the world states say (<see cref="Population.PopulationSystem"/>); a town a save already replaced
+    /// stays replaced.
+    /// </summary>
+    public bool NoTakeovers => Settings.Server?.NoTakeovers == true;
+    /// <summary>
     /// The server's <see cref="ServerScaling.InteractionTime"/> (Meitou, <c>--interaction-time</c>): picking and cutting take this multiple of the
     /// game's time (<see cref="Locks.Lockpicking"/>); 1 without a server.
     /// </summary>

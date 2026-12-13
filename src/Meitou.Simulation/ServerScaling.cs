@@ -29,6 +29,29 @@ public sealed record ServerScaling
     public bool LearnInPlace { get; init; }
 
     /// <summary>
+    /// A town shop whose vendor has been dead, held captive or out of its squad for a game day gets a new one, and the old one trades no more
+    /// (<c>--vendor-respawn</c>; docs/simulation.md "Vendor respawn").
+    /// </summary>
+    public bool VendorRespawn { get; init; }
+
+    /// <summary>
+    /// A unique character dead or imprisoned for this many game hours is made again, and its old body is a unique no more (<c>--boss-respawn</c>;
+    /// docs/simulation.md "Boss respawn"); 0, the default: never, as in the game. From 0 to <see cref="MaxBossRespawnHours"/>.
+    /// </summary>
+    public float BossRespawnHours { get; init; }
+
+    /// <summary>
+    /// The most <see cref="BossRespawnHours"/> may be (engine choice: 100 game days).
+    /// </summary>
+    public const float MaxBossRespawnHours = 2400;
+
+    /// <summary>
+    /// No town changes to one of its <c>override town</c> versions, whatever the world states say (<c>--no-takeovers</c>; docs/simulation.md "No
+    /// takeovers"): a boss's death leaves its town as it is.
+    /// </summary>
+    public bool NoTakeovers { get; init; }
+
+    /// <summary>
     /// How long picking a lock and cutting a lock or shackles with a tool take, as a multiple of the game's time (<c>--interaction-time</c>; 0.5: half
     /// as long, 2: twice). From <see cref="MinInteractionTime"/> to <see cref="MaxInteractionTime"/>.
     /// </summary>
