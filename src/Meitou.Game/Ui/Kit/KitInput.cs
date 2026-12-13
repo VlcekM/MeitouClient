@@ -681,16 +681,20 @@ internal sealed class KitInput
             if (ActiveId == id) ActiveId = 0;
         }
 
-        if (_scrollDragId != id)
-        {
-            current += (target - current) * (1f - MathF.Exp(-_deltaTime * 20f));
-            if (MathF.Abs(target - current) < 0.15f) current = target;
-            current = Math.Clamp(current, 0f, maxScroll);
-        }
+        if (_scrollDragId != id) current = Math.Clamp(EaseScroll(current, target, _deltaTime), 0f, maxScroll);
 
         _scrollTargets[id] = target;
         _scrollOffsets[id] = current;
         return current;
+    }
+
+    /// <summary>
+    /// A shown scroll offset eased <paramref name="dt"/> seconds toward <paramref name="target"/>, landing on it within 0.15 px.
+    /// </summary>
+    internal static float EaseScroll(float current, float target, float dt)
+    {
+        current += (target - current) * (1f - MathF.Exp(-dt * 20f));
+        return MathF.Abs(target - current) < 0.15f ? target : current;
     }
 
     /// <summary>

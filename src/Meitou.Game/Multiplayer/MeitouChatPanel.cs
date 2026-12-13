@@ -10,8 +10,9 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The chat in the Meitou UI (docs/replication.md "Chat"): the state of <see cref="ChatBox"/> drawn on <see cref="KitCanvas"/> in the HUD's dock pass,
 /// in the <see cref="HudLayoutConfig.ChatId"/> dock's box (placed, scaled, resized and hidden in HUD Edit Mode). A dark plate at the box's bottom, as
-/// tall as its lines and capped by the box, whose lines fade with their age; while typing it is solid and shows the scrollback over a well with the
-/// channel and the draft, the caret blinking. It never takes the mouse; the text is drawn as it is.
+/// tall as its lines and capped by the box, whose lines fade with their age; while typing it is solid and shows the whole scrollback over a well with
+/// the channel and the draft, the caret blinking, gliding to where the wheel and page keys move it, with a scrollbar when it overflows. It never takes
+/// the mouse (the scrollbar only shows where the scrollback is); the text is drawn as it is.
 /// </summary>
 internal sealed class MeitouChatPanel
 {
@@ -38,6 +39,11 @@ internal sealed class MeitouChatPanel
     public UiRect LastBounds { get; private set; }
 
     /// <summary>
+    /// The scrollback's scroll and scrollbar while typing.
+    /// </summary>
+    readonly ChatScrollback _scrollback = new();
+
+    /// <summary>
     /// Draws the panel in <paramref name="placement"/>'s box when there is something to show; in HUD Edit Mode
     /// (<paramref name="editPreview"/>) the whole box is drawn while the game plays on a server. A hidden dock still shows while typing.
     /// </summary>
@@ -46,12 +52,13 @@ internal sealed class MeitouChatPanel
     {
         LastBounds = default;
         var chat = player.Chat;
+        _scrollback.Track(chat);
         if (!chat.OnServer || !(chat.Shown || editPreview)) return;
         if (!placement.Visible && !chat.Typing && !editPreview) return;
 
         var box = Box(placement, viewportW, viewportH, baseScale);
         LastBounds = box;
-        var entries = chat.ShownEntries;
+        var entries = chat.Typing ? chat.Log.Lines : chat.ShownEntries;
         if (entries.Count == 0 && !chat.Typing && !editPreview) return;
 
         float alpha = chat.Typing || editPreview ? 1f : entries.Max(chat.AlphaOf);
@@ -69,28 +76,34 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// The plate at the bottom of <paramref name="box"/>, as tall as the rows that fit (all of the box in the edit preview), the rows and the typing well.
+    /// The plate at the bottom of <paramref name="box"/>, as tall as its rows (all of the box in the edit preview), the rows (while typing the whole
+    /// scrollback, scrolled back and with a scrollbar when it overflows; else the newest that fit) and the typing well.
     /// </summary>
-    static void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float alpha, float s, bool fill)
+    void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float alpha, float s, bool fill)
     {
         var renderer = canvas.Renderer;
         float px = FontSize * s, pad = Pad * s;
         float rowH = renderer.LineHeight(px) + LineGap * s;
         float inputH = chat.Typing ? InputHeight * s + pad : 0f;
-        int fits = Math.Max(0, (int)((box.Height - inputH - pad * 2f) / rowH));
-        var rows = Rows(renderer, chat, entries, box.Width - pad * 2f, px, fits);
+        var rows = Rows(renderer, chat, entries, box.Width - pad * 2f, px);
+        if (!chat.Typing) rows = Newest(rows, (int)(MathF.Max(0f, box.Height - inputH - pad * 2f) / rowH));
 
-        float height = fill ? box.Height : MathF.Min(box.Height, rows.Count * rowH + inputH + pad * 2f);
+        float contentH = rows.Count * rowH;
+        float height = fill ? box.Height : MathF.Min(box.Height, contentH + inputH + pad * 2f);
         var panel = new UiRect(box.X, box.Y + box.Height - height, box.Width, height);
         DrawPlate(canvas, panel, alpha, s);
 
-        renderer.PushClip(panel);
-        float rowsY = panel.Y + panel.Height - pad - inputH - rows.Count * rowH;
-        DrawRows(renderer, rows, panel.X + pad, rowsY, rowH, px);
+        var view = new UiRect(panel.X, panel.Y + pad, panel.Width, MathF.Max(0f, height - inputH - pad * 2f));
+        float back = chat.Typing ? _scrollback.Back(canvas, chat, rows.ConvertAll(r => r.Entry), entries.Count, rowH, view.Height) : 0f;
+        renderer.PushClip(view);
+        DrawRows(renderer, rows, panel.X + pad, view.Y + view.Height - contentH + back, rowH, px);
         renderer.PopClip();
 
+        if (!chat.Typing) return;
+
         var well = new UiRect(panel.X + pad, panel.Y + height - pad - InputHeight * s, box.Width - pad * 2f, InputHeight * s);
-        if (chat.Typing) DrawTyping(canvas, chat, well, px);
+        _scrollback.DrawBar(canvas, view, contentH, pad);
+        DrawTyping(canvas, chat, well, px);
     }
 
     /// <summary>
@@ -117,28 +130,36 @@ internal sealed class MeitouChatPanel
     /// <param name="TagInk">The tag's colour.</param>
     /// <param name="Admin">The admin's tag (empty: none).</param>
     /// <param name="Name">The sender's name and its colon (empty: none).</param>
-    readonly record struct Row(string Text, Vector4 Ink, float Alpha, string Tag, Vector4 TagInk, string Admin, string Name);
+    /// <param name="Entry">The index of the entry it is of.</param>
+    readonly record struct Row(string Text, Vector4 Ink, float Alpha, string Tag, Vector4 TagInk, string Admin, string Name, int Entry);
 
     /// <summary>
-    /// The entries wrapped to <paramref name="width"/>, at most <paramref name="maxRows"/> (the newest).
+    /// The entries wrapped to <paramref name="width"/>.
     /// </summary>
-    static List<Row> Rows(MeitouUiRenderer renderer, ChatBox chat, IReadOnlyList<ChatEntry> entries, float width, float px, int maxRows)
+    static List<Row> Rows(MeitouUiRenderer renderer, ChatBox chat, IReadOnlyList<ChatEntry> entries, float width, float px)
     {
         var rows = new List<Row>();
-        foreach (var entry in entries) AddRows(renderer, rows, entry, chat.AlphaOf(entry), width, px);
+        for (int i = 0; i < entries.Count; i++) AddRows(renderer, rows, entries[i], i, chat.AlphaOf(entries[i]), width, px);
 
-        return rows.Count > maxRows ? rows.GetRange(rows.Count - maxRows, maxRows) : rows;
+        return rows;
     }
+
+    /// <summary>
+    /// The newest <paramref name="max"/> of <paramref name="rows"/>.
+    /// </summary>
+    static List<Row> Newest(List<Row> rows, int max) => rows.Count > max ? rows.GetRange(rows.Count - max, max) : rows;
 
     /// <summary>
     /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the channel's tag, an admin's tag and the sender's name when they fit on it.
     /// </summary>
-    static void AddRows(MeitouUiRenderer renderer, List<Row> rows, ChatEntry entry, float alpha, float width, float px)
+    static void AddRows(MeitouUiRenderer renderer, List<Row> rows, ChatEntry entry, int index, float alpha, float width, float px)
     {
         if (entry.Channel is not { } channel)
         {
             var noticeInk = Ink(ChatInk.Tag(null));
-            foreach (string line in renderer.WrapText(entry.Text, width, px)) rows.Add(new(line, noticeInk, alpha, "", noticeInk, "", ""));
+            foreach (string line in renderer.WrapText(entry.Text, width, px))
+                rows.Add(new(line, noticeInk, alpha, "", noticeInk, "", "", index));
+
             return;
         }
 
@@ -149,7 +170,8 @@ internal sealed class MeitouChatPanel
         {
             bool spans = i == 0 && lines[0].StartsWith(head, StringComparison.Ordinal);
             string text = spans ? lines[0][head.Length..] : lines[i];
-            rows.Add(new(text, Ink(ChatInk.Text), alpha, spans ? tag : "", Ink(ChatInk.Tag(channel)), spans ? admin : "", spans ? name : ""));
+            var tagInk = Ink(ChatInk.Tag(channel));
+            rows.Add(new(text, Ink(ChatInk.Text), alpha, spans ? tag : "", tagInk, spans ? admin : "", spans ? name : "", index));
         }
     }
 
