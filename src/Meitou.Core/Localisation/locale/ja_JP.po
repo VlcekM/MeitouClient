@@ -8217,6 +8217,9 @@ msgstr "Enterで送信、Tabでチャンネル切替、Escで取り消し。"
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "サーバーで: チャットメッセージを入力する（Enterで送信、Tabでチャンネル切替、Escで取り消し）。"
 
+msgid "On a server: open or close the players window."
+msgstr "サーバーで: プレイヤーウィンドウを開閉する。"
+
 msgid "Only the server's host and its admins can do this."
 msgstr "これはサーバーのホストと管理者だけが行えます。"
 

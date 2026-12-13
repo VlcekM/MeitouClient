@@ -8217,6 +8217,9 @@ msgstr "Enter로 보내기, Tab으로 채널 변경, Esc로 취소."
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "서버에서: 채팅 메시지 입력 시작 (Enter로 보내기, Tab으로 채널 변경, Esc로 취소)."
 
+msgid "On a server: open or close the players window."
+msgstr "서버에서: 플레이어 창 열기/닫기."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "서버 호스트와 관리자만 할 수 있습니다."
 

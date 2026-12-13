@@ -1306,7 +1306,8 @@ the server's (protocol 11, the server's 12): update the game to the server's ver
   The hub checks each `HostRequest`: `Kick`, `Ban`, `Unban`, `Mute` and `Unmute` need `HubClient.IsAdmin` (the host's connection is an admin's) or are answered
   `NotAdmin`; any other kind needs `IsHost` or is answered `NotHost`. The target is an identity (`key_` and 32 hex digits, or `steam_` and a number; else `BadText`);
   the host's (its connection's, or one that proved the host token this run) and the one asking are `Protected`. The host's connection is never refused at join.
-- **Public roster** (both UIs, **Observed** in `PlayersWindow` and `ChatBox`): **Esc > Players** or `/players` lists the session's players by name and faction,
+- **Public roster** (both UIs, **Observed** in `PlayersWindow` and `ChatBox`): **Esc > Players**, `/players` or `TogglePlayers` (Meitou's own input action,
+  default O, rebindable; on a server with no text box focused and no other modal window open; it closes the window too) lists the session's players by name and faction,
   connected first, disconnected marked away. It reads `WorldSnapshot.Players` without requesting moderation data. Seat zero runs the server and is omitted.
 - **Moderation** (`PlayersWindow`, the same window for admins, **Host menu > Players** for the host; the Meitou UI draws it as
   `MeitouPlayersWindow`; the original look has a Players and a Bans page): the remote seats (name, the host marked, faction, ping or `away`, muted) from the `Query`
@@ -1394,6 +1395,7 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
   goes. Any Unicode text, at most 300 characters.
 - **Lines** (`ChatLog`): arrivals cross from the receive thread through a queue (`ReplicaConnection.TryTakeChat`); the newest 200 are kept. The log and the
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
+- **Joins and leaves** show as notices ("Host and join", "Join and leave").
 - **Ignores** (this player's own, never sent): `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
 - **Drawing**: in the screen's top-left corner by default, the newest lines, which never fade (Faithful 8, Meitou as many as fit the box); while
@@ -1477,7 +1479,9 @@ command.
   A client that sends no pings (the bots) shows `-`.
 - **Join and leave** (`SeatAnnouncer`, **Engine**): a seated client whose seat no other connection held posts "<name> joined the game." to every human faction and
   writes a `players` line to the server's log; when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, "<name> left the game.".
-  A load re-seats the clients without announcing them again; a connection that replaces another on its seat announces neither.
+  A load re-seats the clients without announcing them again; a connection that replaces another on its seat announces neither. The chat shows the same
+  words as notices (`SeatPresence`, client side): each snapshot's `Players` against the last, a seat newly held (new, or back from away) joined, one no longer
+  held (away, or gone) left; the first snapshot of a server or of a loaded world only sets the comparison, and seat zero and the player's own seat are not told.
 - **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
   server joined from the title first joins again when the link was lost ("Same process", reconnect); else it, or a game the Multiplayer window started
   (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to the server ended: <reason>" in a message box; any other run ends with

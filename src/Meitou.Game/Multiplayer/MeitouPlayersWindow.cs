@@ -68,8 +68,8 @@ internal sealed class MeitouPlayersWindow
     }
 
     /// <summary>
-    /// A key while the window is open: a box being edited takes Enter (keeps the text) and Esc (ends the editing); else Esc closes the window. True
-    /// when taken.
+    /// A key while the window is open: a box being edited takes Enter (keeps the text) and Esc (ends the editing); else Esc and the players key
+    /// (<see cref="InputAction.TogglePlayers"/>) close the window. True when taken.
     /// </summary>
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
@@ -82,7 +82,7 @@ internal sealed class MeitouPlayersWindow
             return true;
         }
 
-        if (key != Key.Escape) return false;
+        if (key != Key.Escape && !player.GameHotkeys.Bound(InputAction.TogglePlayers, key)) return false;
 
         player.Players.Close();
         return true;

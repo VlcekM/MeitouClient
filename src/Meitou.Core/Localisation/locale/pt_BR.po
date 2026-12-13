@@ -8644,6 +8644,9 @@ msgstr "Enter envia, Tab muda o canal, Esc cancela."
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "Em um servidor: começar a escrever uma mensagem no chat (Enter envia, Tab muda o canal, Esc cancela)."
 
+msgid "On a server: open or close the players window."
+msgstr "Em um servidor: abrir ou fechar a janela de jogadores."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "Só o anfitrião do servidor e seus administradores podem fazer isso."
 

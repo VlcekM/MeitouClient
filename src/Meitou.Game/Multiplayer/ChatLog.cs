@@ -6,7 +6,7 @@ using Meitou.Simulation.Replication.Protocol;
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// A line of the chat as this game keeps it: a player's message, or a notice of the game's own (a refusal, an ignore).
+/// A line of the chat as this game keeps it: a player's message, or a notice of the game's own (a refusal, an ignore, a player joining or leaving).
 /// </summary>
 /// <param name="Channel">Where it was said; null for a notice.</param>
 /// <param name="Sender">The sender's name (empty for a notice).</param>
@@ -66,6 +66,11 @@ sealed class ChatLog
     string? _remote;
 
     /// <summary>
+    /// The players joining and leaving, told as notices.
+    /// </summary>
+    readonly SeatPresence _presence = new();
+
+    /// <summary>
     /// The lines, the oldest first.
     /// </summary>
     public IReadOnlyList<ChatEntry> Lines => _lines;
@@ -90,6 +95,8 @@ sealed class ChatLog
 
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
+
+        _presence.Compare(connection?.Latest, connection?.Welcome?.Seat ?? -1, Notice);
     }
 
     /// <summary>
@@ -108,7 +115,7 @@ sealed class ChatLog
     };
 
     /// <summary>
-    /// Forgets the lines and the ignores when the server is another than <paramref name="remote"/>'s.
+    /// Forgets the lines, the ignores and the players seen when the server is another than <paramref name="remote"/>'s.
     /// </summary>
     void Follow(string? remote)
     {
@@ -117,6 +124,7 @@ sealed class ChatLog
         _remote = remote;
         _lines.Clear();
         _ignored.Clear();
+        _presence.Forget();
     }
 
     /// <summary>

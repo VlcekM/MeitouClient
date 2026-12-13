@@ -8223,6 +8223,9 @@ msgstr "Enter — отправить, Tab — сменить канал, Esc —
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "На сервере: начать писать сообщение в чат (Enter — отправить, Tab — сменить канал, Esc — отмена)."
 
+msgid "On a server: open or close the players window."
+msgstr "На сервере: открыть или закрыть окно игроков."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "Это могут только хост сервера и его администраторы."
 

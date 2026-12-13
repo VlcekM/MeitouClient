@@ -9038,6 +9038,9 @@ msgstr "Enter 发送，Tab 切换频道，Esc 取消。"
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "在服务器上：开始输入聊天消息（Enter 发送，Tab 切换频道，Esc 取消）。"
 
+msgid "On a server: open or close the players window."
+msgstr "在服务器上：打开或关闭玩家窗口。"
+
 msgid "Only the server's host and its admins can do this."
 msgstr "只有服务器的主机和管理员才能这样做。"
 

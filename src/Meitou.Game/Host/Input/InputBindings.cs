@@ -343,6 +343,10 @@ public enum InputAction
     /// Meitou's own: starts typing a chat message on a server (default Enter; docs/replication.md "Chat").
     /// </summary>
     OpenChat,
+    /// <summary>
+    /// Meitou's own: opens or closes the players window on a server (default O; docs/replication.md "Moderation").
+    /// </summary>
+    TogglePlayers,
 }
 
 /// <summary>
@@ -770,6 +774,7 @@ public sealed class InputBindings
         Set(InputAction.CycleProfiler, Key.F12);
         Set(InputAction.Quit, Key.Escape);
         Set(InputAction.OpenChat, Key.Enter);   // only on a server, with no modal window or focused text box, after a window's own Enter
+        Set(InputAction.TogglePlayers, Key.O);   // only on a server, with no other modal window open or text box focused
     }
 
     /// <summary>

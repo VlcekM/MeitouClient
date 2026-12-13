@@ -8220,6 +8220,9 @@ msgstr "Enter sendet, Tab wechselt den Kanal, Esc bricht ab."
 msgid "On a server: start typing a chat message (Enter sends it, Tab changes the channel, Esc cancels)."
 msgstr "Auf einem Server: eine Chatnachricht schreiben (Enter sendet sie, Tab wechselt den Kanal, Esc bricht ab)."
 
+msgid "On a server: open or close the players window."
+msgstr "Auf einem Server: das Spielerfenster öffnen oder schließen."
+
 msgid "Only the server's host and its admins can do this."
 msgstr "Das können nur der Host des Servers und seine Admins."
 
