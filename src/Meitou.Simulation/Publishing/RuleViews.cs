@@ -80,7 +80,7 @@ internal sealed class RuleViews(World world)
     /// The vote <paramref name="seat"/>'s <paramref name="request"/> stands for.
     /// </summary>
     static ClockVote Vote(Player.PlayerSeat seat, Player.PlayerSeat.ClockRequest request) =>
-        new(seat.Id, request.Paused, request.Speed) { PlayerName = seat.PlayerName };
+        new(seat.Id, request.Paused, request.Speed) { PlayerName = seat.PlayerName, Forced = request.Forced };
 
     /// <summary>
     /// The rules now, <paramref name="population"/>'s body options in them.

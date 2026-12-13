@@ -2374,38 +2374,46 @@ sealed partial class PlayerInterface
     static readonly Vector4 SpeedVoteChip = new(0.08f, 0.06f, 0.05f, 0.9f);
 
     /// <summary>
-    /// In a shared game, the speed buttons' tooltips name the players who ask for each (<see cref="Ui.Hud.ClockVotes"/>).
+    /// The chip of the speed button an admin forces (<see cref="Ui.Hud.ClockVotes.ForcedButton"/>): a dark red.
+    /// </summary>
+    static readonly Vector4 SpeedForcedChip = new(0.45f, 0.08f, 0.06f, 0.95f);
+
+    /// <summary>
+    /// In a shared game, the speed buttons' tooltips name the admin who forces the clock, the players who ask for each, and tell an admin how to
+    /// force it (<see cref="Ui.Hud.ClockVotes.Tip"/>).
     /// </summary>
     void BindSpeedVoteTips(UiBindings b)
     {
         var clock = Session.CurrentSnapshot.Clock;
         for (int i = 0; i < SpeedButtons; i++)
         {
-            var voters = Ui.Hud.ClockVotes.NamesAt(clock, i);
-            if (voters.Count > 0) b.Properties[$"TimeSpeedButton{i + 1}"] = UiTooltips.TextProperties(Ui.Hud.ClockVotes.AskedBy(voters), "fixed");
+            string? tip = Ui.Hud.ClockVotes.Tip(clock, Ui.Hud.ClockVotes.NamesAt(clock, i), MayForceSpeed);
+            if (tip is not null) b.Properties[$"TimeSpeedButton{i + 1}"] = UiTooltips.TextProperties(tip, "fixed");
         }
     }
 
     /// <summary>
     /// In a shared game, how many players ask for each speed button (<see cref="Ui.Hud.ClockVotes"/>), on a small chip in the button's top right
-    /// corner, as the Meitou HUD's speed plate counts them.
+    /// corner, as the Meitou HUD's speed plate counts them; the chip of the button an admin forces is red.
     /// </summary>
     void AddSpeedVoteCounts(List<UiControl> controls)
     {
         var clock = Session.CurrentSnapshot.Clock;
         if (clock.Votes.Count == 0) return;
 
+        int forced = Ui.Hud.ClockVotes.ForcedButton(clock);
         for (int i = 0; i < SpeedButtons; i++)
         {
             int count = Ui.Hud.ClockVotes.NamesAt(clock, i).Count;
-            if (count > 0 && FindControl(controls, $"TimeSpeedButton{i + 1}") is { } button) AddSpeedVoteCount(controls, button, count);
+            if (count > 0 && FindControl(controls, $"TimeSpeedButton{i + 1}") is { } button) AddSpeedVoteCount(controls, button, count, i == forced);
         }
     }
 
     /// <summary>
-    /// The chip with <paramref name="count"/> over <paramref name="button"/>'s top right corner; it takes no clicks.
+    /// The chip with <paramref name="count"/> over <paramref name="button"/>'s top right corner, red when an admin <paramref name="forced"/> the
+    /// button; it takes no clicks.
     /// </summary>
-    static void AddSpeedVoteCount(List<UiControl> controls, UiControl button, int count)
+    static void AddSpeedVoteCount(List<UiControl> controls, UiControl button, int count, bool forced)
     {
         var at = button.Bounds;
         float size = MathF.Round(at.Height * 0.45f);
@@ -2413,8 +2421,8 @@ sealed partial class PlayerInterface
         string pixels = Math.Max(8, (int)MathF.Round(size * 0.8f)).ToString(CultureInfo.InvariantCulture);
         var text = new Dictionary<string, string> { ["FontPixels"] = pixels, ["TextAlign"] = "Center", ["TextColour"] = SpeedVoteInk };
 
-        controls.Add(new(button.Name + "-votes-chip", "Widget", chip, "", "", "", true, new Dictionary<string, string>(), SpeedVoteChip,
-            Pickable: false, Clip: button.Clip));
+        controls.Add(new(button.Name + "-votes-chip", "Widget", chip, "", "", "", true, new Dictionary<string, string>(),
+            forced ? SpeedForcedChip : SpeedVoteChip, Pickable: false, Clip: button.Clip));
         controls.Add(new(button.Name + "-votes", "TextBox", chip, count.ToString(CultureInfo.InvariantCulture), "", "", true, text, Vector4.Zero,
             Pickable: false, Clip: button.Clip));
     }
@@ -2424,6 +2432,8 @@ sealed partial class PlayerInterface
     /// </summary>
     void PressButton(int index)
     {
+        if (ForceSpeedButton(index, InventoryWindows.PressShift)) return;
+
         Session.RequestSpeed(ButtonSpeed(index));   // the pause button (0) never resumes; only the pause key does
     }
 
@@ -2431,6 +2441,23 @@ sealed partial class PlayerInterface
     /// The speed of speed button <paramref name="index"/>: 0 for the pause, else the clock's speed at that step.
     /// </summary>
     internal double ButtonSpeed(int index) => index == 0 ? 0 : Session.Simulation.Speeds[index - 1];
+
+    /// <summary>
+    /// Whether this player is an admin of a shared game, who forces the clock with Shift+click on a speed button.
+    /// </summary>
+    internal bool MayForceSpeed => Session is Host.Replica.ReplicaSession { MayCheat: true };
+
+    /// <summary>
+    /// A <paramref name="shift"/> click on speed button <paramref name="index"/> by an admin of a shared game forces the clock to it, or takes the
+    /// force back when it is the forced one (<see cref="Host.Replica.ReplicaSession.RequestForcedSpeed"/>); true when it did.
+    /// </summary>
+    internal bool ForceSpeedButton(int index, bool shift)
+    {
+        if (!shift || Session is not Host.Replica.ReplicaSession { MayCheat: true } replica) return false;
+
+        replica.RequestForcedSpeed(ButtonSpeed(index));
+        return true;
+    }
 
     /// <summary>
     /// The lit speed button's action: the button whose speed is the clock's (none for a console speed off the steps); the pause button while the

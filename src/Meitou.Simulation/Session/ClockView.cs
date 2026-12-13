@@ -176,6 +176,11 @@ public readonly record struct ClockVote(int Seat, bool Paused, double Speed)
     public string? PlayerName { get; init; }
 
     /// <summary>
+    /// An admin's vote, which the clock follows over every other (<see cref="Player.PlayerSeat.ClockRequest.Forced"/>).
+    /// </summary>
+    public bool Forced { get; init; }
+
+    /// <summary>
     /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
     /// </summary>
     public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);

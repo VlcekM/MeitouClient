@@ -8061,6 +8061,12 @@ msgstr "一時停止中: {1}"
 msgid "Asked for by {1}"
 msgstr "希望者: {1}"
 
+msgid "Speed forced by admin {1}"
+msgstr "管理者 {1} が速度を固定中"
+
+msgid "Shift+click: force it for everyone (again to release)"
+msgstr "Shift+クリック: 全員に固定 (もう一度で解除)"
+
 msgid "Host game"
 msgstr "ゲームをホスト"
 

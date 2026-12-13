@@ -209,10 +209,9 @@ public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
     public bool Withdraw { get; init; }
 
     /// <summary>
-    /// The request comes from an admin's connection, set by the server's gate (<see cref="Replication.CommandGate"/>) and never sent on the wire: the
-    /// clock follows it over every other seat's request.
+    /// An admin forces the clock (Shift+click on a speed button): it follows this request over every other seat's. The server's gate clears it on a
+    /// request from a connection that is no admin's (<see cref="Replication.CommandGate"/>).
     /// </summary>
-    [Replication.WireIgnore]
     public bool Forced { get; init; }
 }
 

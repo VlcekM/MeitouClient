@@ -8067,6 +8067,12 @@ msgstr "Пауза: {1}"
 msgid "Asked for by {1}"
 msgstr "Просят: {1}"
 
+msgid "Speed forced by admin {1}"
+msgstr "Скорость задана админом {1}"
+
+msgid "Shift+click: force it for everyone (again to release)"
+msgstr "Shift+щелчок: задать для всех (повторно, чтобы отменить)"
+
 msgid "Host game"
 msgstr "Создать игру"
 

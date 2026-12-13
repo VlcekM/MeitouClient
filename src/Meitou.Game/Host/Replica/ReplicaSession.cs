@@ -512,8 +512,25 @@ public sealed class ReplicaSession : ClientSession
     public override void RequestSpeed(double speed)
     {
         if (speed == 0) Ask(paused: true, OwnSpeed);
-        else if (OwnVote() is { Paused: false } vote && vote.Speed == speed) Withdraw();
+        else if (OwnVote() is { Paused: false, Forced: false } vote && vote.Speed == speed) Withdraw();
         else Ask(paused: false, speed);
+    }
+
+    /// <summary>
+    /// An admin forces the clock to <paramref name="speed"/> (0: the pause) over every vote (<see cref="SetTimeScale.Forced"/>); the speed it already
+    /// forces takes the force back. A player who is no admin asks as <see cref="RequestSpeed"/> does.
+    /// </summary>
+    public void RequestForcedSpeed(double speed)
+    {
+        if (!MayCheat)
+        {
+            RequestSpeed(speed);
+            return;
+        }
+
+        bool paused = speed == 0;
+        if (OwnVote() is { Forced: true } vote && vote.Paused == paused && (paused || vote.Speed == speed)) Withdraw();
+        else Ask(paused, paused ? OwnSpeed : speed, forced: true);
     }
 
     /// <inheritdoc/>
@@ -540,7 +557,7 @@ public sealed class ReplicaSession : ClientSession
         int seat = CurrentSnapshot.Viewer.SeatId;
         foreach (var vote in CurrentSnapshot.Clock.Votes)
         {
-            if (vote.Seat == seat) return new(vote.Paused, vote.Speed);
+            if (vote.Seat == seat) return new(vote.Paused, vote.Speed) { Forced = vote.Forced };
         }
 
         return null;
@@ -552,12 +569,13 @@ public sealed class ReplicaSession : ClientSession
     double OwnSpeed => OwnVote()?.Speed ?? Simulation.LastNonZeroSpeed;
 
     /// <summary>
-    /// Asks the server for <paramref name="paused"/> at <paramref name="speed"/> (<see cref="SetTimeScale"/>), the seat's whole vote.
+    /// Asks the server for <paramref name="paused"/> at <paramref name="speed"/> (<see cref="SetTimeScale"/>), the seat's whole vote; an admin's
+    /// <paramref name="forced"/> one sets the clock over every other.
     /// </summary>
-    void Ask(bool paused, double speed)
+    void Ask(bool paused, double speed, bool forced = false)
     {
-        (_asked, _withdrawn) = (new(paused, speed), false);
-        Enqueue(new SetTimeScale(paused, speed) { Tick = CommandTick });
+        (_asked, _withdrawn) = (new(paused, speed) { Forced = forced }, false);
+        Enqueue(new SetTimeScale(paused, speed) { Forced = forced, Tick = CommandTick });
     }
 
     /// <summary>

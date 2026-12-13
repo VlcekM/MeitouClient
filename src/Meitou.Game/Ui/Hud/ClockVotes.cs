@@ -53,6 +53,48 @@ internal static class ClockVotes
     public static string AskedBy(List<string> names) => Loc.Tr("Asked for by {1}", string.Join(", ", names));
 
     /// <summary>
+    /// The speed button an admin forces in <paramref name="clock"/> (<see cref="ClockVote.Forced"/>; 0 the pause), -1 when none does, as the clock
+    /// follows the first admin's.
+    /// </summary>
+    public static int ForcedButton(ClockView clock) =>
+        Forced(clock) is { } vote ? ButtonOf(vote, clock.Mode.Speeds) : -1;
+
+    /// <summary>
+    /// The tooltip line naming the admin who forces the clock in <paramref name="clock"/>; null when none does.
+    /// </summary>
+    public static string? ForcedBy(ClockView clock) =>
+        Forced(clock) is { } vote ? Loc.Tr("Speed forced by admin {1}", vote.Name) : null;
+
+    /// <summary>
+    /// A speed button's tooltip lines: the admin who forces the clock (on every button), who asks for it (<paramref name="voters"/>) and, for an
+    /// admin who <paramref name="mayForce"/>, how to force it; null when none.
+    /// </summary>
+    public static string? Tip(ClockView clock, List<string> voters, bool mayForce)
+    {
+        string?[] lines =
+        [
+            ForcedBy(clock),
+            voters.Count > 0 ? AskedBy(voters) : null,
+            mayForce ? Loc.Tr("Shift+click: force it for everyone (again to release)") : null
+        ];
+        var shown = lines.OfType<string>().ToList();
+        return shown.Count == 0 ? null : string.Join("\n", shown);
+    }
+
+    /// <summary>
+    /// The first admin's forced vote in <paramref name="clock"/>, the one the server's clock follows; null when none.
+    /// </summary>
+    static ClockVote? Forced(ClockView clock)
+    {
+        foreach (var vote in clock.Votes)
+        {
+            if (vote.Forced) return vote;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The name a vote is shown by: its player's id, else its seat's number.
     /// </summary>
     static string Name(ClockVote vote) => vote.Name;

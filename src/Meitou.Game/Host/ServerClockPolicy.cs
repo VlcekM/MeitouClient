@@ -9,8 +9,8 @@ namespace Meitou.Game.Host;
 /// <see cref="SetTimeScale"/>; in <see cref="PlayerMode.SharedCoop"/> the world runs at the slowest speed any present seat asks and is paused
 /// while any present seat holds pause; in <see cref="PlayerMode.FreeClans"/> the voters must agree: the slowest speed among the present seats that
 /// asked (one who asked nothing, or took the vote back, does not hold the others back), 1x while none asked, and paused while an admin holds pause
-/// (the hub takes the pause out of anyone else's request, <c>CommandGate</c>). An admin's request is forced: in either mode the clock follows it over
-/// every vote. A seat that is away or still making its character asks for nothing, so a player who leaves does not keep the world paused. With <c>--pause-when-empty</c> the clock stops while no player is connected, in either mode. Run once
+/// (the hub takes the pause out of anyone else's request, <c>CommandGate</c>). An admin's forced request (Shift+click, <see cref="SetTimeScale.Forced"/>):
+/// in either mode the clock follows it over every vote. A seat that is away or still making its character asks for nothing, so a player who leaves does not keep the world paused. With <c>--pause-when-empty</c> the clock stops while no player is connected, in either mode. Run once
 /// per loop frame, before the world's ticks.
 /// </summary>
 sealed class ServerClockPolicy(bool pauseWhenEmpty)

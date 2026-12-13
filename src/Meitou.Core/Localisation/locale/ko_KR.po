@@ -8061,6 +8061,12 @@ msgstr "일시 정지: {1}"
 msgid "Asked for by {1}"
 msgstr "요청: {1}"
 
+msgid "Speed forced by admin {1}"
+msgstr "관리자 {1}이(가) 속도를 고정함"
+
+msgid "Shift+click: force it for everyone (again to release)"
+msgstr "Shift+클릭: 모두에게 고정 (다시 누르면 해제)"
+
 msgid "Host game"
 msgstr "게임 호스트"
 

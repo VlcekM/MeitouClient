@@ -82,14 +82,13 @@ public sealed class CommandGate(CommandWire wire)
     }
 
     /// <summary>
-    /// <paramref name="command"/> as the clock takes it when it is a <see cref="SetTimeScale"/>: an admin's is forced (the clock follows it over every
-    /// other vote); a player who is not an admin is never forced and, in <see cref="Player.PlayerMode.FreeClans"/>, loses its pause (only an admin
-    /// pauses a clans server; the player's speed still counts).
+    /// <paramref name="command"/> as the clock takes it when it is a <see cref="SetTimeScale"/>: an admin's stands as sent (forced or a plain vote); a
+    /// player who is not an admin never forces it and, in <see cref="Player.PlayerMode.FreeClans"/>, loses its pause (only an admin pauses a clans
+    /// server; the player's speed still counts).
     /// </summary>
     static SimCommand AdminTime(World world, SimCommand command, bool admin)
     {
-        if (command is not SetTimeScale time) return command;
-        if (admin) return time with { Forced = true };
+        if (admin || command is not SetTimeScale time) return command;
 
         return time with { Forced = false, Paused = time.Paused && world.Players.Mode != Player.PlayerMode.FreeClans };
     }

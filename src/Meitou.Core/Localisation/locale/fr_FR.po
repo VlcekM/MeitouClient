@@ -8064,6 +8064,12 @@ msgstr "Mis en pause par {1}"
 msgid "Asked for by {1}"
 msgstr "Demandé par {1}"
 
+msgid "Speed forced by admin {1}"
+msgstr "Vitesse imposée par l'admin {1}"
+
+msgid "Shift+click: force it for everyone (again to release)"
+msgstr "Maj+clic : l'imposer à tous (à nouveau pour la libérer)"
+
 msgid "Host game"
 msgstr "Héberger une partie"
 

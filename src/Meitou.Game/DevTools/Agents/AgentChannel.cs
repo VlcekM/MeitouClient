@@ -714,7 +714,7 @@ sealed class AgentChannel(GameHost host)
     }
 
     /// <summary>
-    /// Writes <c>votes[]</c>, what each present player of a shared game asks of the clock (seat, player, paused, speed;
+    /// Writes <c>votes[]</c>, what each present player of a shared game asks of the clock (seat, player, paused, speed, forced by an admin;
     /// <see cref="Meitou.Simulation.Session.ClockView.Votes"/>); empty in a game of one's own.
     /// </summary>
     void WriteClockVotes(Utf8JsonWriter w)
@@ -727,6 +727,7 @@ sealed class AgentChannel(GameHost host)
             w.WriteString("player", vote.PlayerName);
             w.WriteBoolean("paused", vote.Paused);
             w.WriteNumber("speed", vote.Speed);
+            w.WriteBoolean("forced", vote.Forced);
             w.WriteEndObject();
         }
 

@@ -570,13 +570,14 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
   squad sent elsewhere stays in its snapshot.
 - **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
   `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests; a seat still
-  making its character (`OfflineProtection.Held`, e.g. after a clan restart) asks for nothing. An admin's request is forced (`CommandGate` marks an
-  admin connection's `SetTimeScale`, never sent on the wire): the clock follows it over every other vote, in either mode, until the admin takes it
-  back (presses its speed again) or leaves. Otherwise, in `SharedCoop` the
+  making its character (`OfflineProtection.Held`, e.g. after a clan restart) asks for nothing. An admin's plain click votes like anyone's;
+  an admin's Shift+click on a speed button forces it (`SetTimeScale.Forced`, which `CommandGate` clears from a connection that is no admin's): the clock follows it over every
+  other vote, in either mode, until the admin Shift+clicks it again, clicks another speed plainly, or leaves. Otherwise, in `SharedCoop` the
   slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
   slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
   (`PlayerRoster.AnyPresent`) and runs again at its last speed when one is, in either mode. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,
-  speed): the speed buttons of both HUDs count the players asking for each and name them in the tooltip, and the PAUSED banner (the original HUD's
+  speed, forced): the speed buttons of both HUDs count the players asking for each and name them in the tooltip (the forced button's count on a
+  red chip, every button's tooltip naming the forcing admin, an admin's telling the Shift+click), and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause
   toggles its own hold and keeps its speed, a speed button drops its hold, and the button of its own running speed takes its vote back (`SetTimeScale.Withdraw`:
   the seat asks for nothing). A paused world publishes again at the same tick when its interface changes (selection, windows, clock, the votes); `HubSender`

@@ -8882,6 +8882,12 @@ msgstr "暂停者：{1}"
 msgid "Asked for by {1}"
 msgstr "选择者：{1}"
 
+msgid "Speed forced by admin {1}"
+msgstr "管理员 {1} 已锁定速度"
+
+msgid "Shift+click: force it for everyone (again to release)"
+msgstr "Shift+单击：为所有人锁定（再次单击解除）"
+
 msgid "Host game"
 msgstr "主持游戏"
 
