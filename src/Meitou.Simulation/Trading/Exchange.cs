@@ -415,7 +415,7 @@ sealed class Offer(PlayerFaction owner)
         }
 
         foreach (var key in _property.Keys) PropertyTransfers.Give(world, PropertyScope.Of(world, key, owner.Index)!, target.Index);
-        if (_members.Count > 0) Clans.Join(world, data, target, ClanMembership.FactionLabel(data, target), [.. _members.Keys]);
+        if (_members.Count > 0) Clans.Join(world, data, target, [.. _members.Keys]);
     }
 }
 
