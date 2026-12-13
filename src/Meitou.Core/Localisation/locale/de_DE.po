@@ -9223,3 +9223,66 @@ msgstr "Profil löschen"
 
 msgid "Profile name..."
 msgstr "Profilname..."
+
+msgid "---Leave faction---"
+msgstr "---Fraktion verlassen---"
+
+msgid "---Characters to take---"
+msgstr "---Mitgenommene Charaktere---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Verlasse diese Fraktion und wähle aus, welche Charaktere du in deinen neuen Clan mitnimmst."
+
+msgid "Confirm leave"
+msgstr "Verlassen bestätigen"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Verlasse diese Fraktion mit den gewählten Charakteren und gründe deinen neuen Clan."
+
+msgid "Taking"
+msgstr "Mitnehmen"
+
+msgid "Take squad"
+msgstr "Trupp nehmen"
+
+msgid "In use"
+msgstr "Belegt"
+
+msgid "Selected by another player of your faction."
+msgstr "Von einem anderen Spieler deiner Fraktion ausgewählt."
+
+msgid "Your faction must keep at least one character."
+msgstr "Deine Fraktion muss mindestens einen Charakter behalten."
+
+msgid "Pick at least one character to take with you."
+msgstr "Wähle mindestens einen Charakter zum Mitnehmen aus."
+
+msgid "You can take at most {1} characters."
+msgstr "Du kannst höchstens {1} Charaktere mitnehmen."
+
+msgid "No characters available to take."
+msgstr "Keine Charaktere zum Mitnehmen verfügbar."
+
+msgid "No character matches the search."
+msgstr "Kein Charakter entspricht der Suche."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Wählt deine zugewiesenen Trupps oder deine ausgewählten Charaktere aus."
+
+msgid "Unpick every character."
+msgstr "Alle Charaktere abwählen."
+
+msgid "{1} (delegated)"
+msgstr "{1} (zugewiesen)"
+
+msgid "You are the only player of your faction."
+msgstr "Du bist der einzige Spieler deiner Fraktion."
+
+msgid "Search squad or character..."
+msgstr "Trupp oder Charakter suchen..."
+
+msgid "Highlight idle portraits"
+msgstr "Untätige Porträts hervorheben"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Hebt das Porträt eines Truppmitglieds hervor, wenn der Charakter untätig ist und keine aktive Aufgabe hat."

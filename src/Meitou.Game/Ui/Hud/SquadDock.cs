@@ -190,7 +190,7 @@ internal sealed class SquadDock
                 squads.Count, members.Count,
                 solidDock, tabMode, portraitEdgeMode);
             int h2 = HashCode.Combine(alignMode, vAlignMode, portraitAtlas.HasValue, atlasW, atlasH,
-                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize);
+                canvas.Input.ScrollOffset(squadScrollId), player.PortraitBar.PortraitSize, player.PortraitBar.HighlightIdlePortraits);
             ulong hash = (uint)HashCode.Combine(h1, h2, bounds, s, themeHash);
             if (canvas.Renderer.TryReplayOrBeginDock(DockCacheId, hash))
             {
@@ -271,6 +271,7 @@ internal sealed class SquadDock
             bool isDowned = m.Body is { Dead: true } or { Unconscious: true } || !m.CarriedBy.IsNone || m.InBed;
             bool isHurt = PortraitBar.InDangerAway(m, cam.Eye, cam.Target);
             bool isCombat = m.CombatMode;
+            bool isIdle = player.PortraitBar.HighlightIdlePortraits && !isHurt && PortraitBar.IsIdle(m);
 
             string shownName = player.ShownName(m, ShownPlace.Squad);
             bool inGrid = totalRows <= visibleRows || gridR.Contains(canvas.Input.Pointer.X, canvas.Input.Pointer.Y);
@@ -280,7 +281,7 @@ internal sealed class SquadDock
 
             var (clicked, dbl, _) = canvas.PortraitTile(
                 KitMotion.Id(0x220u, i), tileR, frameH * s, tex, uv, flipV: true,
-                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip);
+                shownName, m.Selected, solidDock, isHurt, isCombat, isDowned, portraitEdgeMode, portraitTip, isIdle);
 
             drawPortraitOverlay?.Invoke(m, new UiRect(tileR.X, tileR.Y, tileR.Width, frameH * s));
             _tiles.Add((totalRows > visibleRows ? tileR.Intersect(gridR) : tileR, m.Id));

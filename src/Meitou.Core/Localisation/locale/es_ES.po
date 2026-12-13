@@ -9223,3 +9223,66 @@ msgstr "Eliminar perfil"
 
 msgid "Profile name..."
 msgstr "Nombre del perfil..."
+
+msgid "---Leave faction---"
+msgstr "---Abandonar facción---"
+
+msgid "---Characters to take---"
+msgstr "---Personajes a llevar---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Abandona esta facción y elige qué personajes llevar a tu nuevo clan."
+
+msgid "Confirm leave"
+msgstr "Confirmar salida"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Abandona esta facción con los personajes elegidos y funda tu nuevo clan."
+
+msgid "Taking"
+msgstr "Llevando"
+
+msgid "Take squad"
+msgstr "Llevar escuadrón"
+
+msgid "In use"
+msgstr "En uso"
+
+msgid "Selected by another player of your faction."
+msgstr "Seleccionado por otro jugador de tu facción."
+
+msgid "Your faction must keep at least one character."
+msgstr "Tu facción debe conservar al menos un personaje."
+
+msgid "Pick at least one character to take with you."
+msgstr "Elige al menos un personaje para llevar contigo."
+
+msgid "You can take at most {1} characters."
+msgstr "Puedes llevar como máximo {1} personajes."
+
+msgid "No characters available to take."
+msgstr "No hay personajes disponibles para llevar."
+
+msgid "No character matches the search."
+msgstr "Ningún personaje coincide con la búsqueda."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Elige tus escuadrones delegados o tus personajes seleccionados."
+
+msgid "Unpick every character."
+msgstr "Desmarcar todos los personajes."
+
+msgid "{1} (delegated)"
+msgstr "{1} (delegado)"
+
+msgid "You are the only player of your faction."
+msgstr "Eres el único jugador de tu facción."
+
+msgid "Search squad or character..."
+msgstr "Buscar escuadrón o personaje..."
+
+msgid "Highlight idle portraits"
+msgstr "Resaltar retratos inactivos"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Resalta el retrato de un miembro del escuadrón cuando el personaje está inactivo sin ninguna tarea activa."

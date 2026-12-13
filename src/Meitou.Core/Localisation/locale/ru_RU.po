@@ -9226,3 +9226,66 @@ msgstr "Удалить профиль"
 
 msgid "Profile name..."
 msgstr "Название профиля..."
+
+msgid "---Leave faction---"
+msgstr "---Покинуть фракцию---"
+
+msgid "---Characters to take---"
+msgstr "---Кого забрать---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Покиньте эту фракцию и выберите, каких персонажей забрать в свой новый клан."
+
+msgid "Confirm leave"
+msgstr "Подтвердить выход"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Покинуть эту фракцию с выбранными персонажами и основать новый клан."
+
+msgid "Taking"
+msgstr "Выбран"
+
+msgid "Take squad"
+msgstr "Взять отряд"
+
+msgid "In use"
+msgstr "Занят"
+
+msgid "Selected by another player of your faction."
+msgstr "Выбран другим игроком вашей фракции."
+
+msgid "Your faction must keep at least one character."
+msgstr "Во фракции должен остаться хотя бы один персонаж."
+
+msgid "Pick at least one character to take with you."
+msgstr "Выберите хотя бы одного персонажа, чтобы забрать с собой."
+
+msgid "You can take at most {1} characters."
+msgstr "Можно забрать не более {1} персонажей."
+
+msgid "No characters available to take."
+msgstr "Нет доступных персонажей."
+
+msgid "No character matches the search."
+msgstr "Ни один персонаж не подходит под поиск."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Выбрать назначенные вам отряды или текущее выделение."
+
+msgid "Unpick every character."
+msgstr "Снять выбор со всех персонажей."
+
+msgid "{1} (delegated)"
+msgstr "{1} (назначен)"
+
+msgid "You are the only player of your faction."
+msgstr "Вы единственный игрок в этой фракции."
+
+msgid "Search squad or character..."
+msgstr "Поиск отряда или персонажа..."
+
+msgid "Highlight idle portraits"
+msgstr "Подсвечивать портреты бездействующих"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Подсвечивает портрет бойца отряда, когда персонаж бездействует и не занят задачей."

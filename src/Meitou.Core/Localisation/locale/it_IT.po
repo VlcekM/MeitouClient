@@ -9223,3 +9223,66 @@ msgstr "Elimina profilo"
 
 msgid "Profile name..."
 msgstr "Nome profilo..."
+
+msgid "---Leave faction---"
+msgstr "---Lascia fazione---"
+
+msgid "---Characters to take---"
+msgstr "---Personaggi da portare---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "Lascia questa fazione e scegli quali personaggi portare nel tuo nuovo clan."
+
+msgid "Confirm leave"
+msgstr "Conferma uscita"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "Lascia questa fazione con i personaggi scelti e fonda il tuo nuovo clan."
+
+msgid "Taking"
+msgstr "Scelto"
+
+msgid "Take squad"
+msgstr "Prendi squadra"
+
+msgid "In use"
+msgstr "In uso"
+
+msgid "Selected by another player of your faction."
+msgstr "Selezionato da un altro giocatore della tua fazione."
+
+msgid "Your faction must keep at least one character."
+msgstr "La tua fazione deve tenere almeno un personaggio."
+
+msgid "Pick at least one character to take with you."
+msgstr "Scegli almeno un personaggio da portare con te."
+
+msgid "You can take at most {1} characters."
+msgstr "Puoi portare al massimo {1} personaggi."
+
+msgid "No characters available to take."
+msgstr "Nessun personaggio disponibile da portare."
+
+msgid "No character matches the search."
+msgstr "Nessun personaggio corrisponde alla ricerca."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "Sceglie le squadre a te delegate oppure i personaggi selezionati."
+
+msgid "Unpick every character."
+msgstr "Deseleziona tutti i personaggi."
+
+msgid "{1} (delegated)"
+msgstr "{1} (delegata)"
+
+msgid "You are the only player of your faction."
+msgstr "Sei l'unico giocatore della tua fazione."
+
+msgid "Search squad or character..."
+msgstr "Cerca squadra o personaggio..."
+
+msgid "Highlight idle portraits"
+msgstr "Evidenzia ritratti inattivi"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "Evidenzia il ritratto di un membro della squadra quando il personaggio è inattivo senza alcun compito attivo."

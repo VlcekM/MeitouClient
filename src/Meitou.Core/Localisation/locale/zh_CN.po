@@ -10035,3 +10035,66 @@ msgstr "删除配置"
 
 msgid "Profile name..."
 msgstr "配置名称..."
+
+msgid "---Leave faction---"
+msgstr "---离开派系---"
+
+msgid "---Characters to take---"
+msgstr "---要带走的角色---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "离开此派系，并选择要带入新氏族的角色。"
+
+msgid "Confirm leave"
+msgstr "确认离开"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "带着所选角色离开此派系并建立你的新氏族。"
+
+msgid "Taking"
+msgstr "已选"
+
+msgid "Take squad"
+msgstr "选择小队"
+
+msgid "In use"
+msgstr "使用中"
+
+msgid "Selected by another player of your faction."
+msgstr "正被同派系的其他玩家选中。"
+
+msgid "Your faction must keep at least one character."
+msgstr "你的派系必须至少保留一名角色。"
+
+msgid "Pick at least one character to take with you."
+msgstr "请至少选择一名要带走的角色。"
+
+msgid "You can take at most {1} characters."
+msgstr "最多只能带走 {1} 名角色。"
+
+msgid "No characters available to take."
+msgstr "没有可带走的角色。"
+
+msgid "No character matches the search."
+msgstr "没有匹配搜索的角色。"
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "选择委派给你的小队，或你当前选中的角色。"
+
+msgid "Unpick every character."
+msgstr "取消选择所有角色。"
+
+msgid "{1} (delegated)"
+msgstr "{1}（委派）"
+
+msgid "You are the only player of your faction."
+msgstr "你是该派系中唯一的玩家。"
+
+msgid "Search squad or character..."
+msgstr "搜索小队或角色..."
+
+msgid "Highlight idle portraits"
+msgstr "高亮空闲角色头像"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "当小队成员处于空闲且没有进行中的任务时，高亮显示其头像。"

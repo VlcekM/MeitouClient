@@ -481,6 +481,11 @@ sealed class UserConfig
     /// </summary>
     public bool ShowNames { get; set; } = true;
     /// <summary>
+    /// Highlights a squad member's portrait while the character is idle (Interface settings, on by default).
+    /// </summary>
+    [BenchmarkNeutral]
+    public bool HighlightIdlePortraits { get; set; } = true;
+    /// <summary>
     /// The FEEDBACK button at the top right during play (Interface settings, default on); off, it shows only on the title and with the game menu
     /// open.
     /// </summary>

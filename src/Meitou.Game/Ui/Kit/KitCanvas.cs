@@ -930,7 +930,7 @@ internal sealed class KitCanvas
     public (bool Clicked, bool DoubleClicked, bool RightClicked) PortraitTile(
         ulong id, UiRect tileR, float frameH, SampledTexture? portraitTex, Vector4 portraitUv, bool flipV,
         string name, bool selected, bool solidDock, bool isHurt, bool isCombat, bool isDowned,
-        string portraitEdgeMode = "fade", string? tooltip = null)
+        string portraitEdgeMode = "fade", string? tooltip = null, bool isIdle = false)
     {
         var (hovered, _, clicked, dbl, right) = Input.Interact(id, tileR, tooltip, focusable: true);
         float hoverT = Motion.Approach(id, hovered ? 1f : 0f, KitMotion.HoverTau);
@@ -949,18 +949,24 @@ internal sealed class KitCanvas
                     ? UiTokens.Rgba(239, 90, 66, 0.72f + 0.28f * Motion.Pulse(2.0f))
                     : isHurt
                         ? Tokens.BadBright with { W = 0.65f }
-                        : hovered
-                            ? Tokens.PaperLight with { W = 0.45f }
-                            : Tokens.Main with { W = 0.20f };
+                        : isIdle
+                            ? UiTokens.Hex(0xe8a838, 0.92f)
+                            : hovered
+                                ? Tokens.PaperLight with { W = 0.45f }
+                                : Tokens.Main with { W = 0.20f };
+        float rimWidth = selected ? 2.2f * Scale : isIdle && !isCombat && !isHurt ? 1.8f * Scale : 1f;
 
         var atlas = Renderer.Atlas;
         if (solidDock)
         {
             var bgRegion = isHurt && atlas.PortraitBgHurt.Valid ? atlas.PortraitBgHurt : atlas.PortraitBgNormal;
             if (atlas.HasAtlas && bgRegion.Valid)
-                Renderer.Sprite(bgRegion, frameR, Vector4.One, rad, isOverflow ? rimCol : null, isOverflow ? (selected ? 2.2f * Scale : 1f) : 0f);
+                Renderer.Sprite(bgRegion, frameR, Vector4.One, rad, isOverflow ? rimCol : null, isOverflow ? rimWidth : 0f);
             else
                 Renderer.RadialGradient(frameR, UiTokens.Rgba(68, 58, 48, 0.94f), UiTokens.Rgba(38, 32, 26, 0.96f), rad);
+
+            if (isIdle && !isCombat && !isHurt)
+                Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 168, 56, 0.22f), UiTokens.Rgba(232, 168, 56, 0f), rad);
         }
         else if (isCombat)
         {
@@ -970,6 +976,10 @@ internal sealed class KitCanvas
         else if (selected)
         {
             Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 213, 168, 0.30f), UiTokens.Rgba(232, 213, 168, 0f));
+        }
+        else if (isIdle)
+        {
+            Renderer.RadialGradient(frameR, UiTokens.Rgba(232, 168, 56, 0.34f), UiTokens.Rgba(232, 168, 56, 0f));
         }
 
         if (portraitTex is { } tex)
@@ -1005,12 +1015,12 @@ internal sealed class KitCanvas
             var tint = isDowned ? new Vector4(0.55f, 0.52f, 0.50f, 0.85f) : Vector4.One;
             Renderer.Texture(tex, drawR, uv, tint, solidDock && !isOverflow ? rad : 0f, flipV,
                 solidDock && !isOverflow ? rimCol : null,
-                solidDock && !isOverflow ? (selected ? 2.2f * Scale : 1f) : 0f,
+                solidDock && !isOverflow ? rimWidth : 0f,
                 bottomFade: bottomFade, sideFade: sideFade, topFade: topFade);
         }
         else if (solidDock)
         {
-            Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, selected ? 2.2f * Scale : 1f);
+            Renderer.Rect(frameR, UiTokens.Rgba(44, 38, 32, 0.90f), rad, rimCol, rimWidth);
         }
 
         // Clear selection indicator bar beneath portrait
@@ -1023,10 +1033,10 @@ internal sealed class KitCanvas
             Renderer.Rect(new UiRect(barX, barY, barW, barH), UiTokens.Hex(0xe8d5a8, 0.94f), 1.25f * Scale);
         }
 
-        // Caption below portrait with optional hurt / combat pip
+        // Caption below portrait with optional hurt / combat / idle pip
         float capY = frameR.Y + frameR.Height + (solidDock ? 3f : 3f) * Scale;
         float fontPx = tileR.Width >= 90f * Scale ? 13f * Scale : 12f * Scale;
-        bool showPip = isCombat || isHurt;
+        bool showPip = isCombat || isHurt || isIdle;
         float pipSize = 5f * Scale;
         float pipSpace = showPip ? pipSize + 4f * Scale : 0f;
         string fitted = Renderer.FitText(name, MathF.Max(12f, tileR.Width - pipSpace), fontPx);
@@ -1037,7 +1047,7 @@ internal sealed class KitCanvas
         if (showPip)
         {
             float py = capY + (Renderer.LineHeight(fontPx) - pipSize) * 0.5f;
-            var pipCol = isCombat ? UiTokens.Hex(0xef5a42) : Tokens.BadBright;
+            var pipCol = isCombat ? UiTokens.Hex(0xef5a42) : isHurt ? Tokens.BadBright : UiTokens.Hex(0xe8a838);
             if (isCombat)
                 Renderer.RadialGradient(new UiRect(startX - 3f * Scale, py - 3f * Scale, pipSize + 6f * Scale, pipSize + 6f * Scale),
                     pipCol with { W = 0.7f }, pipCol with { W = 0f }, pipSize);
@@ -1045,7 +1055,7 @@ internal sealed class KitCanvas
             startX += pipSpace;
         }
 
-        var nameCol = selected ? UiTokens.Hex(0xfff5e0) : isHurt ? UiTokens.Hex(0xf2a291) : Tokens.Main;
+        var nameCol = selected ? UiTokens.Hex(0xfff5e0) : isHurt ? UiTokens.Hex(0xf2a291) : isIdle ? UiTokens.Hex(0xf2cf85) : Tokens.Main;
         Renderer.DrawText(fitted, startX, capY, fontPx, nameCol);
         FocusRingIfFocused(id, frameR, rad);
         return (clicked, dbl, right);

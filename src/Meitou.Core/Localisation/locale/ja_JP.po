@@ -9220,3 +9220,66 @@ msgstr "プロファイルを削除"
 
 msgid "Profile name..."
 msgstr "プロファイル名..."
+
+msgid "---Leave faction---"
+msgstr "---派閥を離脱---"
+
+msgid "---Characters to take---"
+msgstr "---連れて行くキャラクター---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "この派閥を離脱し、新しいクランに連れて行くキャラクターを選びます。"
+
+msgid "Confirm leave"
+msgstr "離脱を確定"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "選んだキャラクターを連れてこの派閥を離脱し、新しいクランを設立します。"
+
+msgid "Taking"
+msgstr "選択中"
+
+msgid "Take squad"
+msgstr "部隊を選択"
+
+msgid "In use"
+msgstr "使用中"
+
+msgid "Selected by another player of your faction."
+msgstr "派閥の他のプレイヤーが選択中です。"
+
+msgid "Your faction must keep at least one character."
+msgstr "派閥には少なくとも1人のキャラクターを残す必要があります。"
+
+msgid "Pick at least one character to take with you."
+msgstr "連れて行くキャラクターを少なくとも1人選んでください。"
+
+msgid "You can take at most {1} characters."
+msgstr "連れて行けるキャラクターは最大 {1} 人までです。"
+
+msgid "No characters available to take."
+msgstr "連れて行けるキャラクターがいません。"
+
+msgid "No character matches the search."
+msgstr "検索に一致するキャラクターがいません。"
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "委任された部隊、または選択中のキャラクターを選びます。"
+
+msgid "Unpick every character."
+msgstr "すべてのキャラクターの選択を解除します。"
+
+msgid "{1} (delegated)"
+msgstr "{1}（委任）"
+
+msgid "You are the only player of your faction."
+msgstr "この派閥にいるプレイヤーはあなただけです。"
+
+msgid "Search squad or character..."
+msgstr "部隊またはキャラクターを検索..."
+
+msgid "Highlight idle portraits"
+msgstr "待機中のポートレートを強調表示"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "キャラクターに作業がなく待機している間、部隊メンバーのポートレートを強調表示します。"

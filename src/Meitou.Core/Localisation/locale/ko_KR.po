@@ -9220,3 +9220,66 @@ msgstr "프로필 삭제"
 
 msgid "Profile name..."
 msgstr "프로필 이름..."
+
+msgid "---Leave faction---"
+msgstr "---세력 탈퇴---"
+
+msgid "---Characters to take---"
+msgstr "---데려갈 캐릭터---"
+
+msgid "Leave this faction and choose which characters to take into your new clan."
+msgstr "이 세력을 떠나 새 클랜으로 데려갈 캐릭터를 선택합니다."
+
+msgid "Confirm leave"
+msgstr "탈퇴 확인"
+
+msgid "Leave this faction with the picked characters and found your new clan."
+msgstr "선택한 캐릭터와 함께 이 세력을 떠나 새 클랜을 창설합니다."
+
+msgid "Taking"
+msgstr "선택됨"
+
+msgid "Take squad"
+msgstr "분대 선택"
+
+msgid "In use"
+msgstr "사용 중"
+
+msgid "Selected by another player of your faction."
+msgstr "같은 세력의 다른 플레이어가 선택 중입니다."
+
+msgid "Your faction must keep at least one character."
+msgstr "세력에 최소 한 명의 캐릭터가 남아야 합니다."
+
+msgid "Pick at least one character to take with you."
+msgstr "데려갈 캐릭터를 최소 한 명 선택하세요."
+
+msgid "You can take at most {1} characters."
+msgstr "최대 {1}명의 캐릭터만 데려갈 수 있습니다."
+
+msgid "No characters available to take."
+msgstr "데려갈 수 있는 캐릭터가 없습니다."
+
+msgid "No character matches the search."
+msgstr "검색과 일치하는 캐릭터가 없습니다."
+
+msgid "Pick your delegated squads, or your selected characters."
+msgstr "위임받은 분대 또는 현재 선택한 캐릭터를 선택합니다."
+
+msgid "Unpick every character."
+msgstr "모든 캐릭터 선택을 해제합니다."
+
+msgid "{1} (delegated)"
+msgstr "{1} (위임됨)"
+
+msgid "You are the only player of your faction."
+msgstr "이 세력의 유일한 플레이어입니다."
+
+msgid "Search squad or character..."
+msgstr "분대 또는 캐릭터 검색..."
+
+msgid "Highlight idle portraits"
+msgstr "대기 중인 초상화 강조"
+
+msgid "Highlights a squad member's portrait when the character is idle with no active task."
+msgstr "캐릭터가 진행 중인 작업 없이 대기 상태일 때 분대원의 초상화를 강조 표시합니다."
