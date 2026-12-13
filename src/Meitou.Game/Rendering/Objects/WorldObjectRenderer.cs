@@ -1707,6 +1707,11 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public InteriorVolume? InteriorFor(string placementId) => _streamer.Rooms.For(placementId);
 
     /// <summary>
+    /// The loaded mask of a building or one of its layout objects (building id / item id); includes ruins when <paramref name="ruins"/> is set.
+    /// </summary>
+    public InteriorVolume? InteriorFor(string placementId, bool ruins) => _streamer.Rooms.For(placementId, ruins);
+
+    /// <summary>
     /// The loaded mask of the building a placed fixture names as its parent: a site's id or a level building's bare instance id (what a fixture in
     /// a town building records), the nearest to <paramref name="near"/> of the buildings with that id (instance ids repeat between zone files).
     /// </summary>

@@ -206,12 +206,23 @@ sealed class LevelEditorHost(GameHost host)
 
             townBuilder ??= MakeTownBuilder(objects);
             var placement = LevelEdits.Add(ghost.Building.Id, ghost.Position, ghost.Rotation,
-                host.ActiveGround(ghost.Position.X, ghost.Position.Z), objects.Levels, PlaceInterior, PlaceExterior);
+                host.ActiveGround(ghost.Position.X, ghost.Position.Z), objects.Levels, PlaceInterior, PlaceExterior, BuildingIdTaken);
             ApplyPlaced(objects, placement, ghost.Building.PathMode, townBuilder);
         }
 
         if (playerPlans is { Count: > 0 })
             host.Session.Enqueue(new DebugPlacePlayerBuildings(playerPlans) { Tick = host.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// Whether <paramref name="instanceId"/> is already used by a live building in the current world snapshot (such as a player site loaded from a
+    /// save whose <c>&lt;n&gt;-zoneX.Z-INGAME</c> id is not in static level data).
+    /// </summary>
+    internal bool BuildingIdTaken(string instanceId)
+    {
+        foreach (var b in host.Session.CurrentSnapshot.Buildings)
+            if (b.Id == instanceId) return true;
+        return false;
     }
 
     /// <summary>

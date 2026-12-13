@@ -256,7 +256,7 @@ sealed class LevelEditorMoves(GameHost host, LevelEditorHost editor)
         editor.LevelClear(before.Key, town: false);
 
         var placement = editor.LevelEdits.Add(before.BuildingId, world, rotation, host.ActiveGround(world.X, world.Z), objects.Levels,
-            interior, exterior);
+            interior, exterior, editor.BuildingIdTaken);
         int pathMode = host.BuildingSync.BuildData().TryGetValue(placement.BuildingId, out var data) ? data.PathMode : 2;
         editor.ApplyPlaced(objects, placement, pathMode, townBuilder: null);
         TownMoved(objects, placement, before.Key);

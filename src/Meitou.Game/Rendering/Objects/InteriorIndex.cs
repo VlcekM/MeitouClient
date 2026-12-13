@@ -95,15 +95,21 @@ sealed class InteriorIndex(Dictionary<ZoneCoordinate, ObjectStreamer.Zone> zones
     }
 
     /// <summary>
-    /// The loaded volume of a building or one of its layout objects (building id / item id), or null.
+    /// The loaded volume of a building or one of its layout objects (building id / item id), or null; includes ruins (<see cref="ObjectStreamer.Zone.Ruins"/>)
+    /// when <paramref name="ruins"/> is set.
     /// </summary>
-    internal InteriorVolume? For(string placementId)
+    internal InteriorVolume? For(string placementId, bool ruins = false)
     {
         int slash = placementId.IndexOf('/');
         var owner = slash < 0 ? placementId.AsSpan() : placementId.AsSpan(0, slash);
         foreach (var zone in zones.Values)
+        {
             foreach (var room in zone.Interiors)
                 if (owner.SequenceEqual(room.PlacementId)) return room;
+            if (ruins)
+                foreach (var room in zone.Ruins)
+                    if (owner.SequenceEqual(room.PlacementId)) return room;
+        }
         return null;
     }
 

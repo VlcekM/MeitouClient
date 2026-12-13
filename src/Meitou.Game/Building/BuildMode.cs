@@ -993,7 +993,7 @@ sealed class BuildMode(PlayerInterface player)
         var origin = hit - Vector3.Transform(GhostCentre(host, building), Quaternion.CreateFromAxisAngle(Vector3.UnitY, _ghostYaw));
         var footprint = host.Placement.Footprint(building.Id);
         var box = footprint?.Bounds ?? (new Vector2(-4), new Vector2(4));
-        bool level = on is not null || surface is not null || PlacementCheck.SnappingGhost(building);
+        bool level = surface is not null || PlacementCheck.SnappingGhost(building);
 
         // A ceiling light hangs CeilingHang below the ceiling over the floor point (its mesh hangs below its origin, so on the floor it was buried
         // under it).
@@ -1007,7 +1007,8 @@ sealed class BuildMode(PlayerInterface player)
                 position = position with { Y = host.Placement.Ground(position.X, position.Z) + _ghostLift };
         }
 
-        var rotation = GhostTilt(host, building, level, new Vector2(position.X, position.Z), box);
+        // On a building's floor, tilt to the floor's own normal (FUN_1404daa20 runs indoors too; #2406: furniture in a tilted house stood upright).
+        var rotation = GhostTilt(host, building, level, on is not null ? on.Normal ?? Vector3.UnitY : null, new Vector2(position.X, position.Z), box);
 
         // On a raised walkway the walls under the ghost carry it (engine choice).
         var snapshot = player.Session.CurrentSnapshot;
@@ -1131,13 +1132,14 @@ sealed class BuildMode(PlayerInterface player)
     }
 
     /// <summary>
-    /// The ghost's turn: <see cref="_ghostYaw"/>, tilted to the ground under its footprint box at <paramref name="at"/> (none when it stands
-    /// <paramref name="level"/>: on a floor or walkway, or a snapping ghost, <see cref="PlacementCheck.SnappingGhost"/>), all the way for a building
-    /// that matches the slope, else by the player's tilt factor, never more than its slope limit.
+    /// The ghost's turn: <see cref="_ghostYaw"/>, tilted to <paramref name="floorNormal"/> on a building's floor or to the ground under its
+    /// footprint box at <paramref name="at"/> (none when <paramref name="level"/>: on a walkway, or a snapping ghost,
+    /// <see cref="PlacementCheck.SnappingGhost"/>), all the way for a building that matches the slope, else by the player's tilt factor, never more
+    /// than its slope limit.
     /// </summary>
-    Quaternion GhostTilt(BuildServices host, BuildingBuildData building, bool level, Vector2 at, (Vector2 Min, Vector2 Max) box)
+    Quaternion GhostTilt(BuildServices host, BuildingBuildData building, bool level, Vector3? floorNormal, Vector2 at, (Vector2 Min, Vector2 Max) box)
     {
-        var normal = level ? Vector3.UnitY : PlacementCheck.GroundNormal(host.Placement.Ground, at, _ghostYaw, box);
+        var normal = level ? Vector3.UnitY : floorNormal ?? PlacementCheck.GroundNormal(host.Placement.Ground, at, _ghostYaw, box);
         float angle = MathF.Acos(Math.Clamp(normal.Y, -1, 1)) * (building.GhostMatchesSlope ? 1 : _ghostTilt);
         if (building.MaxSlope > 0) angle = MathF.Min(angle, building.MaxSlope * MathF.PI / 180);
 
