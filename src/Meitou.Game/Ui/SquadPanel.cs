@@ -24,6 +24,11 @@ sealed class SquadPanel(PlayerInterface player)
     /// </summary>
     internal readonly Formations.SquadShapeControls Shapes = new(player);
 
+    /// <summary>
+    /// The owner's lists of who may control each squad, on the squad boxes.
+    /// </summary>
+    readonly SquadControlList _control = new(player);
+
     #region Squads tab
 
     /// <summary>
@@ -166,6 +171,7 @@ sealed class SquadPanel(PlayerInterface player)
         var focus = player.FaithfulScreens.Focus is { Screen: "overview" } f ? f : default((string, string, int, int, int)?);
         bool dragging = _portraitDrag is { } pressed && Vector2.Distance(pressed.From, player.Mouse) >= PlayerInterface.DragThreshold;
         Shapes.BeginBoxes();
+        _control.BeginBoxes();
 
         for (int i = 0; i < squads.Count; i++)
         {
@@ -180,9 +186,11 @@ sealed class SquadPanel(PlayerInterface player)
 
             AddSquadMembers(controls, squad, cellsArea, clip, squadId, byId, cells, dragging);
             Shapes.AddBox(controls, squad, box, clip);
+            _control.AddBox(controls, squad, box, clip);
         }
 
         Shapes.EndBoxes(controls);
+        _control.EndBoxes(controls);
 
         if (dragging && byId.TryGetValue(_portraitDrag!.Value.Character, out var held))
         {
@@ -588,7 +596,7 @@ sealed class SquadPanel(PlayerInterface player)
     /// </summary>
     internal void SquadsAction(MyGuiEvent e)
     {
-        if (Shapes.Action(e.Action)) return;
+        if (Shapes.Action(e.Action) || _control.Action(e.Action)) return;
         if (e.Action == "squad-new" || e.Widget == "NewSquadButton")
         {
             var view = player.Session.Camera.Current;

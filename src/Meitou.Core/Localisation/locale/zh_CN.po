@@ -9304,3 +9304,87 @@ msgstr "最后一份副本被毁到出现替代品之间的游戏天数（Meitou
 
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "蓝图留在原处。右键点击即可学习。"
+
+msgid "---Members---"
+msgstr "---成员---"
+
+msgid "A player"
+msgstr "一名玩家"
+
+msgid "CONTROL"
+msgstr "控制权"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "选择你的势力中哪些玩家可以控制这支小队。"
+
+msgid "Control:"
+msgstr "控制权："
+
+msgid "Demote"
+msgstr "降职"
+
+msgid "Leader"
+msgstr "首领"
+
+msgid "Leaders only"
+msgstr "仅限首领"
+
+msgid "Leave"
+msgstr "退出"
+
+msgid "Let {1} control this squad."
+msgstr "允许{1}控制这支小队。"
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "让该玩家成为首领：首领可以宣战。"
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "让该玩家重新成为成员：其将无法再宣战。"
+
+msgid "Member"
+msgstr "成员"
+
+msgid "Only the owner of your faction can do that."
+msgstr "只有你势力的所有者才能这样做。"
+
+msgid "Only your faction's leaders can declare war."
+msgstr "只有你势力的首领才能宣战。"
+
+msgid "Owner"
+msgstr "所有者"
+
+msgid "Promote"
+msgstr "晋升"
+
+msgid "That player is not another member of your faction."
+msgstr "该玩家不是你势力的其他成员。"
+
+msgid "That squad is not your faction's."
+msgstr "那支小队不属于你的势力。"
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "势力所有者不允许你控制这支小队。"
+
+msgid "You do not control that squad."
+msgstr "你无法控制那支小队。"
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "无人。请先选择要带走的角色。"
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1}不再是势力的首领。"
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1}现在是势力的首领。"
+
+msgid "{1} now owns the faction."
+msgstr "{1}现在拥有该势力。"
+
+msgid "{1}: may control"
+msgstr "{1}：可控制"
+
+msgid "{1}: may not control"
+msgstr "{1}：不可控制"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "你确定要退出该势力吗？\n你将带走：{1}"

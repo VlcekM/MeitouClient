@@ -19,7 +19,12 @@ static class Diplomacy
     /// </summary>
     internal static void Apply(World world, PopulationData data, DiplomacyCommand command)
     {
-        if (world.Players.SeatOf(command)?.Faction is not { Exists: true } own) return;
+        if (world.Players.SeatOf(command) is not { Faction: { Exists: true } own } seat) return;
+        if (command is DeclareWarCommand && !Leadership.MayDeclareWar(seat))
+        {
+            world.Post(command, Leadership.WarRefusal());
+            return;
+        }
 
         if (Other(world, own, command.Faction) is not { } other)
         {
@@ -69,6 +74,26 @@ static class Diplomacy
         if (world.SystemOf<PopulationSystem>() is not { Data: var data }) return;
 
         DeclareWar(world, data, own, other, automatic: true);
+    }
+
+    /// <summary>
+    /// Whether the attack <paramref name="order"/> on <paramref name="target"/> may go ahead: an unprovoked attack that would declare war
+    /// (<see cref="Provoke"/>) needs a seat that may declare it (<see cref="Leadership.MayDeclareWar"/>); refused, it is posted to the seat's faction.
+    /// </summary>
+    internal static bool MayProvoke(World world, SimCommand order, CharacterId target)
+    {
+        var players = world.Players;
+        if (players.Mode != PlayerMode.FreeClans || players.MutualWar) return true;
+        if (players.SeatOf(order) is not { } seat || Leadership.MayDeclareWar(seat)) return true;
+
+        var table = world.Characters;
+        if (!table.TryResolveNext(target, out int slot) || table.Cold(slot) is not { IsPlayer: true } victim) return true;
+        if (Other(world, seat.Faction, victim.Faction) is not { } other) return true;
+        if (world.SystemOf<PopulationSystem>() is not { Data: var data }) return true;
+        if (data.Relations.Treaty(seat.Faction.Index, other.Index) == FactionTreaty.War) return true;
+
+        world.Post(order, Leadership.WarRefusal());
+        return false;
     }
 
     /// <summary>

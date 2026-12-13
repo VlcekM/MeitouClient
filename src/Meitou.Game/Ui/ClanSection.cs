@@ -127,7 +127,7 @@ sealed class ClanSection(PlayerInterface player)
         var viewer = snapshot.Viewer;
         var lines = new List<PlayerInterface.HudLine> { new(Loc.Tr("---Clan---"), "", PlayerInterface.GreyColour) };
         lines.Add(new(Loc.Tr("Your faction"), FactionLabel(viewer.Faction)));
-        lines.Add(new(Loc.Tr("Players"), string.Join(", ", snapshot.Players.Where(p => p.Faction == viewer.Faction).Select(PlayerLabel))));
+        AddMembers(lines, snapshot);
         AddPropertyOffers(lines, snapshot);
 
         boxes = BoxLines.None;
@@ -148,6 +148,66 @@ sealed class ClanSection(PlayerInterface player)
 
         return lines;
     }
+
+    /// <summary>
+    /// The players of the viewer's faction, each with their role (docs/simulation.md "Ownership and leadership"); for the owner, Promote on a member
+    /// and Demote on a leader.
+    /// </summary>
+    static void AddMembers(List<PlayerInterface.HudLine> lines, WorldSnapshot snapshot)
+    {
+        var viewer = snapshot.Viewer;
+        bool owner = OwnsFaction(snapshot);
+        lines.Add(new(Loc.Tr("---Members---"), "", PlayerInterface.GreyColour));
+        foreach (var member in snapshot.Players.Where(p => p.Faction == viewer.Faction))
+        {
+            string label = PlayerLabel(member) + " | " + RoleName(member.Role);
+            string seat = member.Seat.ToString(CultureInfo.InvariantCulture);
+            if (!owner || member.Seat == viewer.SeatId || member.Role == FactionRole.Owner) lines.Add(new(label, ""));
+            else if (member.Role == FactionRole.Leader)
+                lines.Add(new(label, Loc.Tr("Demote"), Action: ActionPrefix + "demote:" + seat, ButtonWidth: 0.3f,
+                    Tooltip: Loc.Tr("Make this player a member again: they can no longer declare war.")));
+            else
+                lines.Add(new(label, Loc.Tr("Promote"), Action: ActionPrefix + "promote:" + seat, ButtonWidth: 0.3f,
+                    Tooltip: Loc.Tr("Make this player a leader: leaders can declare war.")));
+        }
+    }
+
+    /// <summary>
+    /// Whether the viewer owns its faction (its seat's role in <see cref="WorldSnapshot.Players"/>).
+    /// </summary>
+    internal static bool OwnsFaction(WorldSnapshot snapshot) => RoleOf(snapshot, snapshot.Viewer.SeatId) == FactionRole.Owner;
+
+    /// <summary>
+    /// The other players of the viewer's faction when the viewer owns it: the ones the squads' control ticks name (both UI styles); none otherwise.
+    /// </summary>
+    internal static List<SeatListing> ControlMembers(WorldSnapshot snapshot)
+    {
+        if (!OwnsFaction(snapshot)) return [];
+
+        var viewer = snapshot.Viewer;
+        return [.. snapshot.Players.Where(p => p.Faction == viewer.Faction && p.Seat != viewer.SeatId)];
+    }
+
+    /// <summary>
+    /// Whether the viewer may declare war for its faction: its owner or a leader (the server's test is <c>Leadership.MayDeclareWar</c>).
+    /// </summary>
+    internal static bool LeadsFaction(WorldSnapshot snapshot) =>
+        snapshot.Viewer.SeatId == 0 || RoleOf(snapshot, snapshot.Viewer.SeatId) != FactionRole.Member;
+
+    /// <summary>
+    /// The role of seat <paramref name="seat"/>'s player in its faction, as the snapshot lists it.
+    /// </summary>
+    static FactionRole RoleOf(WorldSnapshot snapshot, int seat) => snapshot.Players.FirstOrDefault(p => p.Seat == seat).Role;
+
+    /// <summary>
+    /// How a role is named.
+    /// </summary>
+    static string RoleName(FactionRole role) => role switch
+    {
+        FactionRole.Owner => Loc.Tr("Owner"),
+        FactionRole.Leader => Loc.Tr("Leader"),
+        _ => Loc.Tr("Member"),
+    };
 
     /// <summary>
     /// Leave, for a faction the viewer shares with another seat (the host's seat never leaves).
@@ -420,7 +480,13 @@ sealed class ClanSection(PlayerInterface player)
                 player.Say(new ClanFoundCommand(clanName, Selected()) { Tick = tick });
                 return true;
             case "leave":
-                player.Say(new ClanLeaveCommand(Selected()) { Tick = tick });
+                ConfirmLeave();
+                break;
+            case "promote" when number >= 0:
+                player.Say(new FactionRoleCommand(number, true) { Tick = tick });
+                break;
+            case "demote" when number >= 0:
+                player.Say(new FactionRoleCommand(number, false) { Tick = tick });
                 break;
             case "invite" when number >= 0:
                 player.Say(new ClanInviteCommand(number) { Tick = tick });
@@ -462,6 +528,39 @@ sealed class ClanSection(PlayerInterface player)
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Asks whether the viewer means to leave its faction, naming the characters it would take; Leave sends <see cref="ClanLeaveCommand"/>.
+    /// </summary>
+    void ConfirmLeave()
+    {
+        var taken = LeaveTakes(player.Session.CurrentSnapshot);
+        string names = taken.Count > 0
+            ? string.Join(", ", taken.Select(c => c.Name))
+            : Loc.Tr("nobody. Select the characters to take with you first.");
+        string text = Loc.Tr("Are you sure you want to exit the faction?\nYou will take: {1}", names);
+        var ids = taken.Select(c => c.Id).ToList();
+
+        player.Confirm(Loc.Tr("Leave faction"), text, () => player.Say(new ClanLeaveCommand(ids) { Tick = player.Session.CommandTick }),
+            yes: Loc.Tr("Leave"), cancel: Loc.Tr("Cancel"));
+    }
+
+    /// <summary>
+    /// The characters leaving would take, as the server picks them (<c>ClanMembership.Movers</c>): the viewer's selected living characters of its
+    /// faction that no other present player of it selects, at most a squad's size, one staying behind when it would take them all.
+    /// </summary>
+    List<CharacterSnapshot> LeaveTakes(WorldSnapshot snapshot)
+    {
+        var viewer = snapshot.Viewer;
+        var held = snapshot.SeatSelections.Where(s => s.Seat != viewer.SeatId).SelectMany(s => s.Selected).ToHashSet();
+        int squadSize = player.SquadWindows.SquadLimits?.Invoke()?.MaxSquadSize ?? int.MaxValue;
+        var taken = snapshot.Characters
+            .Where(c => c.IsPlayer && c.Selected && c.Faction == viewer.Faction && c.Body is not { Dead: true } && !held.Contains(c.Id))
+            .Take(squadSize)
+            .ToList();
+
+        return taken.Count >= snapshot.FactionHeads ? [.. taken.Take(Math.Max(0, snapshot.FactionHeads - 1))] : taken;
     }
 
     /// <summary>

@@ -90,6 +90,12 @@ public sealed class PlayerFaction
     /// </summary>
     public bool BanditsLoot { get; set; } = true;
 
+    /// <summary>
+    /// Who owns and leads the faction and who may control each of its squads (docs/simulation.md "Ownership and leadership"). Saved in the clans'
+    /// sidecar; hashed only when it says more than a single player's game.
+    /// </summary>
+    public FactionRoles Roles { get; } = new();
+
     #endregion
 
     #region Research and messages

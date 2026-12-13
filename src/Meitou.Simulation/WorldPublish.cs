@@ -484,7 +484,7 @@ public sealed partial class World
             Camps = faction.Camps,
             KnownFactions = faction.KnownFactions,
             SquadAi = faction.SquadAi,
-            PlayerSquads = PublishSquads(census.LedSquads),
+            PlayerSquads = PublishSquads(census.LedSquads, faction),
             IndependentSquads = PublishIndependentSquads(census.IndependentSquads),
             FactionHeads = census.Heads,
             CappedHeads = census.Capped,
@@ -627,9 +627,20 @@ public sealed partial class World
     /// <summary>
     /// The squads the faction leads, for <see cref="WorldSnapshot.PlayerSquads"/>.
     /// </summary>
-    static SquadView[] PublishSquads(IEnumerable<Squad> led) =>
+    SquadView[] PublishSquads(IEnumerable<Squad> led, PlayerFaction faction) =>
         [.. led.Select(s => new SquadView(s.Id, s.Name, [.. s.Members])
-            { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader })];
+            { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader, Controllers = ControllersOf(s, faction) })];
+
+    /// <summary>
+    /// The seats of <paramref name="faction"/> whose players may control <paramref name="squad"/> besides the owner, or null when every player may
+    /// (<see cref="SquadView.Controllers"/>).
+    /// </summary>
+    int[]? ControllersOf(Squad squad, PlayerFaction faction)
+    {
+        if (faction.Roles.ControllersOf(squad.Id) is not { } keys) return null;
+
+        return [.. Players.Seats.Where(seat => seat.Faction == faction && keys.Contains(seat.MemberKey)).Select(seat => seat.Id)];
+    }
 
     /// <summary>
     /// The squads of a faction it does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>.

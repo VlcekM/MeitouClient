@@ -710,6 +710,7 @@ public static class SaveLoader
         AutonomySave.Read(platoon.Record, squad);
         FormationSave.Read(platoon.Record, squad);
         ModSquadSave.Read(platoon.Record, squad);
+        SquadControlSave.Read(platoon.Record, world, squad);
         if (squad.OwnOptions is not null) world.Squads.OwnOptionsSeen = true;
         squad.Shop = ShopSave.ReadPlayer(world, squad, platoon.Record, data);
         ModTagSave.Read(platoon.Record, squad.ModTags);

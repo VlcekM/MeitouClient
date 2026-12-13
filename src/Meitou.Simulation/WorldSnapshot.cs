@@ -1954,6 +1954,18 @@ public sealed record SquadView(int Id, string Name, IReadOnlyList<CharacterId> M
     /// Whether the squad's leader walks ahead of its shape (<see cref="Factions.Squad.LeaderAhead"/>).
     /// </summary>
     public bool LeaderAhead { get; init; }
+
+    /// <summary>
+    /// The seats whose players may control the squad besides the faction's owner (<see cref="Player.FactionRoles.ControllersOf"/>; docs/simulation.md
+    /// "Ownership and leadership"); null: every player of the faction.
+    /// </summary>
+    public IReadOnlyList<int>? Controllers { get; init; }
+
+    /// <summary>
+    /// Whether the player of <paramref name="seat"/>, of the squad's faction, may control it: its owner (<paramref name="owner"/>), else one the
+    /// squad is open to (<see cref="Controllers"/>).
+    /// </summary>
+    public bool ControlledBy(int seat, bool owner) => owner || Controllers is null || Controllers.Contains(seat);
 }
 
 /// <summary>

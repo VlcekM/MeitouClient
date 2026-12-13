@@ -69,6 +69,11 @@ public sealed class SaveClans
     /// </summary>
     public List<SaveClanMemory> Memory { get; } = [];
 
+    /// <summary>
+    /// Who runs each human faction that has more than its first player as owner: its owner and leaders (<c>FactionRoles</c>), by faction id.
+    /// </summary>
+    public List<SaveFactionRoles> Roles { get; } = [];
+
     #endregion
 
     #region Files

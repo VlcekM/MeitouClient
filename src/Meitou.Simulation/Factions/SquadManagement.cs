@@ -278,7 +278,8 @@ public static class SquadManagement
 
     /// <summary>
     /// Keeps the seat's active squad one of its faction's with members: when it is gone, or has none, the first in order with members (the squad
-    /// tab refresh, <c>FUN_140416140</c>, <b>Verified</b>); when no squad has members the active one stays, or the first when it is gone.
+    /// tab refresh, <c>FUN_140416140</c>, <b>Verified</b>); when no squad has members the active one stays, or the first when it is gone. Only a
+    /// squad the seat's player may control counts (<see cref="PlayerSeat.MayControl"/>, Meitou: docs/simulation.md "Ownership and leadership").
     /// </summary>
     static void KeepActive(World world, PlayerSeat seat)
     {
@@ -286,11 +287,12 @@ public static class SquadManagement
         if (!faction.Exists) return;
 
         var active = Own(world, faction, seat.Squad);
-        if (active is { Members.Count: > 0 }) return;
+        bool controlled = active is not null && seat.MayControl(active.Id);
+        if (controlled && active!.Members.Count > 0) return;
 
-        var squads = LedSquads(world, faction);
+        var squads = LedSquads(world, faction).Where(q => seat.MayControl(q.Id)).ToList();
         var next = squads.FirstOrDefault(q => q.Members.Count > 0);
-        if (next is not null || active is null) seat.Squad = (next ?? squads.FirstOrDefault())?.Id ?? -1;
+        if (next is not null || !controlled) seat.Squad = (next ?? squads.FirstOrDefault())?.Id ?? -1;
     }
 
     /// <summary>
@@ -300,6 +302,11 @@ public static class SquadManagement
     internal static void Apply(World world, PopulationData? data, SquadCommand command)
     {
         if (world.Players.SeatOf(command) is not { Faction.Exists: true } seat) return;
+        if (!Controls(world, seat, command))
+        {
+            world.Post(command, Loc.Tr("You do not control that squad."));
+            return;
+        }
 
         switch (command)
         {
@@ -337,6 +344,28 @@ public static class SquadManagement
                 break;
         }
     }
+
+    /// <summary>
+    /// Whether the seat's player may control every squad <paramref name="command"/> changes (<see cref="PlayerSeat.MayControl"/>): the one it names
+    /// and, for a move or a dismissal, the character's own.
+    /// </summary>
+    static bool Controls(World world, PlayerSeat seat, SquadCommand command) => command switch
+    {
+        RenameSquadCommand c => seat.MayControl(c.Squad),
+        SquadShapeCommand c => seat.MayControl(c.Squad),
+        RemoveSquadCommand c => seat.MayControl(c.Squad),
+        MoveToSquadCommand c => seat.MayControl(c.Squad) && seat.MayControl(SquadOf(world, c.Character)),
+        ReorderSquadCommand c => seat.MayControl(c.Squad),
+        ActiveSquadCommand c => c.Squad < 0 || seat.MayControl(c.Squad),
+        DismissCommand c => seat.MayControl(SquadOf(world, c.Character)),
+        _ => true,
+    };
+
+    /// <summary>
+    /// The squad of the character <paramref name="id"/>; -1 for none.
+    /// </summary>
+    internal static int SquadOf(World world, CharacterId id) =>
+        world.Characters.TryResolveNext(id, out int slot) && world.Characters.Cold(slot) is { } c ? c.SquadId : -1;
 
     /// <summary>
     /// A code mod's squad setting (uncounted, own options, own purse, dormant).
@@ -701,7 +730,7 @@ public static class SquadManagement
         for (int k = 1; k < squads.Count; k++)
         {
             var next = squads[(at + k + squads.Count) % squads.Count];
-            if (next.Members.Count > 0)
+            if (next.Members.Count > 0 && seat.MayControl(next.Id))
             {
                 seat.Squad = next.Id;
                 return;

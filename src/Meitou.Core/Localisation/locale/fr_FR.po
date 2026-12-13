@@ -8489,3 +8489,87 @@ msgstr "Jours de jeu entre la destruction de la dernière copie et son remplacem
 
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Les plans restent là où ils sont. Faites un clic droit sur l'un d'eux pour l'apprendre."
+
+msgid "---Members---"
+msgstr "---Membres---"
+
+msgid "A player"
+msgstr "Un joueur"
+
+msgid "CONTROL"
+msgstr "CONTRÔLE"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "Choisissez quels joueurs de votre faction peuvent contrôler cette escouade."
+
+msgid "Control:"
+msgstr "Contrôle :"
+
+msgid "Demote"
+msgstr "Rétrograder"
+
+msgid "Leader"
+msgstr "Chef"
+
+msgid "Leaders only"
+msgstr "Chefs seulement"
+
+msgid "Leave"
+msgstr "Quitter"
+
+msgid "Let {1} control this squad."
+msgstr "Laisser {1} contrôler cette escouade."
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "Faire de ce joueur un chef : les chefs peuvent déclarer la guerre."
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "Refaire de ce joueur un simple membre : il ne pourra plus déclarer la guerre."
+
+msgid "Member"
+msgstr "Membre"
+
+msgid "Only the owner of your faction can do that."
+msgstr "Seul le propriétaire de votre faction peut faire cela."
+
+msgid "Only your faction's leaders can declare war."
+msgstr "Seuls les chefs de votre faction peuvent déclarer la guerre."
+
+msgid "Owner"
+msgstr "Propriétaire"
+
+msgid "Promote"
+msgstr "Promouvoir"
+
+msgid "That player is not another member of your faction."
+msgstr "Ce joueur n'est pas un autre membre de votre faction."
+
+msgid "That squad is not your faction's."
+msgstr "Cette escouade n'appartient pas à votre faction."
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "Le propriétaire de la faction ne vous laisse pas contrôler cette escouade."
+
+msgid "You do not control that squad."
+msgstr "Vous ne contrôlez pas cette escouade."
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "personne. Sélectionnez d'abord les personnages à emmener."
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1} n'est plus chef de la faction."
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1} est désormais chef de la faction."
+
+msgid "{1} now owns the faction."
+msgstr "{1} est désormais propriétaire de la faction."
+
+msgid "{1}: may control"
+msgstr "{1} : peut contrôler"
+
+msgid "{1}: may not control"
+msgstr "{1} : ne peut pas contrôler"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "Voulez-vous vraiment quitter la faction ?\nVous emmènerez : {1}"

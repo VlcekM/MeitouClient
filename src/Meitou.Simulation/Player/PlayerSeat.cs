@@ -94,11 +94,29 @@ public sealed class PlayerSeat
     }
 
     /// <summary>
-    /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's (seat 0 is not asked:
-    /// <see cref="PlayerRoster.Ordered"/>).
+    /// Whether the seat may order the character in <paramref name="id"/>'s slot: one of the faction's, in a squad its player may control
+    /// (<see cref="FactionRoles.MayControl"/>; seat 0 is not asked: <see cref="PlayerRoster.Ordered"/>).
     /// </summary>
     internal bool MayOrder(CharacterTable table, CharacterId id) =>
-        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot)?.Faction == Faction.Index;
+        Faction.Exists && id.Slot >= 0 && id.Slot < table.HighWater && table.Cold(id.Slot) is { } c && c.Faction == Faction.Index
+        && MayControl(c.SquadId);
+
+    /// <summary>
+    /// Whether the seat's player may control the faction's squad <paramref name="squad"/> (<see cref="FactionRoles.MayControl"/>); seat 0, the host's
+    /// and the world's own, always.
+    /// </summary>
+    internal bool MayControl(int squad) => Id == 0 || Faction.Roles.MayControl(squad, MemberKey);
+
+    /// <summary>
+    /// The prefix of the member key of a seat whose player has no id (<see cref="MemberKey"/>).
+    /// </summary>
+    internal const string SeatKeyPrefix = "#";
+
+    /// <summary>
+    /// What names the seat's player in its faction's roles (<see cref="FactionRoles"/>): its player id, else "#" and the seat's number (the host's
+    /// seat 0 is "#0" in every game).
+    /// </summary>
+    public string MemberKey => PlayerId ?? SeatKeyPrefix + Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     #endregion
 

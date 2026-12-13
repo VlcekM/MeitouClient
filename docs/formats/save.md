@@ -330,7 +330,8 @@ naming a character of the reloaded save; a hand-made file with a non-object entr
 ### Clans
 
 **Engine**, Meitou only ([players](../simulation.md#players)): `meitou-factions/` at the save folder's root (`SaveFolder.ClansDirectory`, `SaveClans`,
-`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction, is in the `FreeClans` mode or has mutual war on
+`SaveGame.Clans`), written with the other files only while the game has a clan, a player id bound to a faction, is in the `FreeClans` mode, has mutual war on
+or has a faction whose owner is not the host's seat or that has leaders
 (otherwise the save is byte for byte what it was without clans); kept out of `meitou-mods/` (that is per code mod) and copied by a clone. The original's files (`quick.save`, `platoon/`,
 `zone/`) never name a clan or hold a clan's character. Three parts:
 
@@ -347,7 +348,8 @@ naming a character of the reloaded save; a hand-made file with a non-object entr
   Optional keys (a reader that lacks one finds none; the format stays 1), each left out while empty. At the root: `bindings` (`{ player, faction }`:
   an opaque player id, on a server the player's identity (`key_…`, `steam_…`; docs/replication.md "Identity"), and the id of the faction it plays), `slaveOwners` (`{ slave, clan, slaver }`: a clan-owned slave's handle as five ints, the
   clan's id and the owner character's handle) and `memory` (`{ platoon, clan, time?, long?, short?, tempAlly? }`: what the squad of the platoon
-  record with that string id remembers of the clan, the keys of `SquadMemory`). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
+  record with that string id remembers of the clan, the keys of `SquadMemory`) and `roles` (`{ faction, owner?, leaders }`: a human faction's id, its owner's
+  and its other leaders' member keys; [ownership and leadership](../simulation.md#ownership-and-leadership)). Per clan: `research` (`finished`, `queue` of `{ id, seconds }`,
   `paid`, the lists of the original's research record), `formation` (`SquadFormation`), `camps` (`{ site, town, flags }`: the wild site, its TOWN
   record and the `TownKnowledge` flags), `outposts` (`{ instance, target, position, state }`), `sites` (`{ id, target, position, rotation, state, items? }`,
   the buildings the clan built; `items` what its machine holds, each `{ keys, contents? }`: the key bag of the INVENTORY_ITEM_STATE the original's
@@ -642,6 +644,8 @@ has one; its purse is `meitou purse`. Each code mod's tag on the squad (`Squad.M
 `meitou mod tag <mod id>` (string), one key per mod, only while set.
 A squad's [formation](../game/formations.md) (`Saving/FormationSave`): `meitou formation` (int: `FormationShape`, a value not known loads as a line),
 `meitou formation ahead` (bool) and `meitou formation gap` (float: 0 to 32), each only while not the default (Line, false, none).
+Who may control a human faction's squad ([ownership and leadership](../simulation.md#ownership-and-leadership), `Saving/SquadControlSave`): `meitou controlled`
+(bool) and `meitou controllers` (string: the member keys on its list, one per line; empty: the owner alone), only while the squad has a list.
 
 ### Missing character records
 

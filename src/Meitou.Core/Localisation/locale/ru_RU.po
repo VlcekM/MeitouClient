@@ -8492,3 +8492,87 @@ msgstr "Игровые дни между уничтожением последн
 
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Чертежи остаются на месте. Щёлкните по одному правой кнопкой, чтобы изучить его."
+
+msgid "---Members---"
+msgstr "---Участники---"
+
+msgid "A player"
+msgstr "Игрок"
+
+msgid "CONTROL"
+msgstr "УПРАВЛЕНИЕ"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "Выберите, какие игроки вашей фракции могут управлять этим отрядом."
+
+msgid "Control:"
+msgstr "Управление:"
+
+msgid "Demote"
+msgstr "Понизить"
+
+msgid "Leader"
+msgstr "Лидер"
+
+msgid "Leaders only"
+msgstr "Только лидеры"
+
+msgid "Leave"
+msgstr "Выйти"
+
+msgid "Let {1} control this squad."
+msgstr "Разрешить {1} управлять этим отрядом."
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "Сделать этого игрока лидером: лидеры могут объявлять войну."
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "Снова сделать этого игрока участником: он больше не сможет объявлять войну."
+
+msgid "Member"
+msgstr "Участник"
+
+msgid "Only the owner of your faction can do that."
+msgstr "Это может сделать только владелец вашей фракции."
+
+msgid "Only your faction's leaders can declare war."
+msgstr "Объявлять войну могут только лидеры вашей фракции."
+
+msgid "Owner"
+msgstr "Владелец"
+
+msgid "Promote"
+msgstr "Повысить"
+
+msgid "That player is not another member of your faction."
+msgstr "Этот игрок не является другим участником вашей фракции."
+
+msgid "That squad is not your faction's."
+msgstr "Этот отряд не принадлежит вашей фракции."
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "Владелец фракции не разрешил вам управлять этим отрядом."
+
+msgid "You do not control that squad."
+msgstr "Вы не управляете этим отрядом."
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "никого. Сначала выберите персонажей, которых возьмёте с собой."
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1} больше не лидер фракции."
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1} теперь лидер фракции."
+
+msgid "{1} now owns the faction."
+msgstr "{1} теперь владеет фракцией."
+
+msgid "{1}: may control"
+msgstr "{1}: может управлять"
+
+msgid "{1}: may not control"
+msgstr "{1}: не может управлять"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "Вы уверены, что хотите выйти из фракции?\nВы возьмёте с собой: {1}"

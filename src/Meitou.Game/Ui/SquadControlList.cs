@@ -1,0 +1,138 @@
+using System.Globalization;
+using System.Numerics;
+using Meitou.Data.Ui;
+using Meitou.Game.Formations;
+using Meitou.Localisation;
+using Meitou.Simulation;
+using Meitou.Simulation.Factions;
+
+namespace Meitou.Game.Ui;
+
+/// <summary>
+/// Who may control each squad, on the squad boxes of the faithful overview's Squads tab (docs/simulation.md "Ownership and leadership"; Meitou
+/// only): for the faction's owner, a CONTROL button in the box's lower right corner opens a list of the faction's other players over the portraits,
+/// each row saying whether they may control the squad; a click on a row lets them or stops them (<see cref="SquadControlCommand"/>). One list at a
+/// time; a second click on the button closes it. Host thread.
+/// </summary>
+sealed class SquadControlList(PlayerInterface player)
+{
+    /// <summary>
+    /// The actions: the button and a row of the list (<c>squad:seat</c>), each followed by the squad id.
+    /// </summary>
+    const string ToggleAction = "squad-control:", PickAction = "squad-control-pick:";
+
+    /// <summary>
+    /// How long (milliseconds) the list stays open while no squad box is drawn: past it the Squads tab was left and the list closes.
+    /// </summary>
+    const long ForgetMilliseconds = 500;
+
+    /// <summary>
+    /// Where the button sits in a squad box, as shares of its width and height (left, top, width, height): its lower right corner.
+    /// </summary>
+    static readonly Vector4 ButtonShare = new(0.79f, 0.79f, 0.19f, 0.17f);
+
+    /// <summary>
+    /// Where the open list sits: above the button, over the portraits.
+    /// </summary>
+    static readonly Vector4 ListShare = new(0.55f, 0.08f, 0.43f, 0.7f);
+
+    /// <summary>
+    /// The squad whose list is open, null for none.
+    /// </summary>
+    int? _open;
+
+    /// <summary>
+    /// When a squad box was last drawn (<see cref="Environment.TickCount64"/>).
+    /// </summary>
+    long _drawn;
+
+    /// <summary>
+    /// The open list's controls, added over every box once the boxes are laid out.
+    /// </summary>
+    readonly List<UiControl> _list = [];
+
+    /// <summary>
+    /// Before the boxes are laid out: forgets a list left open on a tab no longer shown.
+    /// </summary>
+    public void BeginBoxes()
+    {
+        long now = Environment.TickCount64;
+        if (_open is not null && now - _drawn > ForgetMilliseconds) _open = null;
+
+        _drawn = now;
+        _list.Clear();
+    }
+
+    /// <summary>
+    /// The button of <paramref name="squad"/>'s box at <paramref name="box"/> (clipped to <paramref name="clip"/>) and its list kept for
+    /// <see cref="EndBoxes"/> when open. Nothing unless the viewer owns a faction with other players.
+    /// </summary>
+    public void AddBox(List<UiControl> controls, SquadView squad, UiRect box, UiRect clip)
+    {
+        var others = ClanSection.ControlMembers(player.Session.CurrentSnapshot);
+        if (others.Count == 0) return;
+
+        string id = squad.Id.ToString(CultureInfo.InvariantCulture);
+        controls.Add(SquadShapeControls.Button($"squad-{id}-control", SquadShapeControls.Part(box, ButtonShare), Loc.Tr("CONTROL"),
+            ToggleAction + id, clip, Loc.Tr("Choose which players of your faction may control this squad.")));
+        if (_open == squad.Id) AddList(squad, others, SquadShapeControls.Part(box, ListShare), id, clip);
+    }
+
+    /// <summary>
+    /// After the boxes: the open list, over them all.
+    /// </summary>
+    public void EndBoxes(List<UiControl> controls) => controls.AddRange(_list);
+
+    /// <summary>
+    /// A Squads tab event: true when it was one of these controls'.
+    /// </summary>
+    public bool Action(string action)
+    {
+        if (SquadShapeControls.Squad(action, ToggleAction) is { } toggled)
+        {
+            _open = _open == toggled ? null : toggled;
+            return true;
+        }
+
+        if (!action.StartsWith(PickAction, StringComparison.Ordinal)) return false;
+
+        Pick(action[PickAction.Length..]);
+        return true;
+    }
+
+    /// <summary>
+    /// A row of the list clicked (<c>squad:seat</c>): lets that player control the squad, or stops them.
+    /// </summary>
+    void Pick(string argument)
+    {
+        var parts = argument.Split(':');
+        if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int squad)) return;
+        if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int seat)) return;
+        if (player.Session.CurrentSnapshot.PlayerSquads.FirstOrDefault(s => s.Id == squad) is not { } view) return;
+
+        bool allowed = view.ControlledBy(seat, false);
+        player.Say(new SquadControlCommand(squad, seat, !allowed) { Tick = player.Session.CommandTick });
+    }
+
+    /// <summary>
+    /// The open list of <paramref name="squad"/> at <paramref name="area"/>: a backing and a row per other player, the ones who may control it in the
+    /// checked colour.
+    /// </summary>
+    void AddList(SquadView squad, List<SeatListing> others, UiRect area, string id, UiRect clip)
+    {
+        _list.Add(new($"squad-{id}-control-list", "Widget", area, "", "", SquadShapeControls.ListSkin, true, new Dictionary<string, string>(),
+            Vector4.Zero, Clip: clip));
+
+        float row = (area.Height - 4) / Math.Max(others.Count, 4);
+        for (int k = 0; k < others.Count; k++)
+        {
+            var member = others[k];
+            bool allowed = squad.ControlledBy(member.Seat, false);
+            var rect = new UiRect(area.X + 2, area.Y + 2 + k * row, area.Width - 4, row);
+            string caption = allowed ? Loc.Tr("{1}: may control", member.Name) : Loc.Tr("{1}: may not control", member.Name);
+            string seat = member.Seat.ToString(CultureInfo.InvariantCulture);
+            var colour = allowed ? SquadShapeControls.ChosenColour : SquadShapeControls.TextColour;
+            _list.Add(SquadShapeControls.Button($"squad-{id}-control-{seat}", rect, caption, $"{PickAction}{id}:{seat}", clip, "", colour));
+        }
+    }
+}

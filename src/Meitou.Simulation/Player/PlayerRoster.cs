@@ -432,6 +432,7 @@ public sealed class PlayerRoster
         _seats.Add(added);
         _views.Add(new PlayerState(added));
         if (playerId is not null) Bind(playerId, faction);
+        Membership++;
 
         return added;
     }
@@ -464,6 +465,7 @@ public sealed class PlayerRoster
         if (FactionOfPlayer(playerId) is not null) return false;
 
         _bindings.Add((playerId, faction));
+        Membership++;
         return true;
     }
 
@@ -490,9 +492,12 @@ public sealed class PlayerRoster
     /// </summary>
     internal void MoveSeat(PlayerSeat seat, PlayerFaction faction)
     {
+        seat.Faction.Roles.Forget(seat.MemberKey);
+        faction.Roles.Owner ??= seat.MemberKey;
         seat.Rehome(faction);
         Invites.RemoveGivenBy(seat.Id);
         if (seat.PlayerId is { } playerId) Rebind(playerId, faction);
+        Membership++;
     }
 
     /// <summary>
@@ -503,6 +508,38 @@ public sealed class PlayerRoster
         int at = _bindings.FindIndex(b => b.PlayerId == playerId);
         if (at < 0) _bindings.Add((playerId, faction));
         else _bindings[at] = (playerId, faction);
+
+        Membership++;
+    }
+
+    /// <summary>
+    /// How many times a seat was added or moved or a player id bound: <see cref="Factions.Leadership"/> checks the owners again when it changes.
+    /// </summary>
+    internal int Membership { get; private set; } = 1;
+
+    /// <summary>
+    /// The <see cref="Membership"/> the owners were last checked at (<see cref="Factions.Leadership.Step"/>).
+    /// </summary>
+    internal int RolesChecked { get; set; }
+
+    /// <summary>
+    /// The member keys of <paramref name="faction"/>'s players (<see cref="PlayerSeat.MemberKey"/>): its seats' that a player plays or may come back
+    /// to (the host's seat 0 only when <paramref name="hostPlays"/>: not a dedicated server's), then the player ids bound to it, each once.
+    /// </summary>
+    internal List<string> MembersOf(PlayerFaction faction, bool hostPlays)
+    {
+        var keys = new List<string>();
+        foreach (var seat in _seats)
+        {
+            if (seat.Faction == faction && (seat.Id > 0 || hostPlays) && !keys.Contains(seat.MemberKey)) keys.Add(seat.MemberKey);
+        }
+
+        foreach (var (playerId, bound) in _bindings)
+        {
+            if (bound == faction && !keys.Contains(playerId)) keys.Add(playerId);
+        }
+
+        return keys;
     }
 
     /// <summary>
@@ -525,6 +562,11 @@ public sealed class PlayerRoster
         foreach (var seat in _seats)
         {
             seat.Prune(table, squads);
+        }
+
+        foreach (var faction in _factions)
+        {
+            faction.Roles.PruneSquads(id => squads.Find(id) is not null);
         }
     }
 
@@ -574,6 +616,23 @@ public sealed class PlayerRoster
         {
             h.Add(Rng.StableHash(playerId));
             h.Add(_factions.IndexOf(faction));
+        }
+
+        HashRoles(ref h);
+    }
+
+    /// <summary>
+    /// Adds each faction's roles that say more than a single player's game (<see cref="FactionRoles.Hash"/>): the first faction owned by the host's
+    /// seat, any other by nobody yet.
+    /// </summary>
+    void HashRoles(ref StateHasher h)
+    {
+        for (int i = 0; i < _factions.Count; i++)
+        {
+            if (!_factions[i].Roles.Changed(i == 0 ? _seats[0].MemberKey : null)) continue;
+
+            h.Add(i);
+            _factions[i].Roles.Hash(ref h, i == 0 ? _seats[0].MemberKey : null);
         }
     }
 }

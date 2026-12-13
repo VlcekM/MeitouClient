@@ -1222,8 +1222,8 @@ dialogue window commands are refused), the UI's messages and the snapshot (`Worl
 #### War and peace
 
 **Engine** (not in the original). Human factions set their own treaty (`Diplomacy`, `PeaceOffers` in `Factions/`; keys in docs/replication.md
-"Commands"); the host's `TreatyCommand` still sets any. A seat declares war for its faction on another started human faction alone (`DeclareWarCommand`,
-any treaty before, allied too): their treaty becomes war at once and the peace offers between them close. In clans mode, **Attack Unprovoked** also declares war when the attack starts
+"Commands"); the host's `TreatyCommand` still sets any. A seat of a faction's [leaders](#ownership-and-leadership) declares war for its faction on another
+started human faction alone (`DeclareWarCommand`, any treaty before, allied too): their treaty becomes war at once and the peace offers between them close. In clans mode, **Attack Unprovoked** also declares war when the attack starts
 against another human faction (not with [mutual war](#mutual-war)) (**Observed** in `CombatSystem.Engage` and `Diplomacy.Provoke`). Queuing or cancelling before it starts has no effect on relations.
 Peace takes both: a seat of a faction at war
 offers it (`OfferPeaceCommand`), and a seat of the other faction accepts by offering it back, or declines (`DeclinePeaceCommand`); the offering side may
@@ -1249,6 +1249,32 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
   kept apart too. The way into the other's locked building plans no bash, cut or pick (`LockSystem.WayIn`). Picking a downed character up and healing it stay open; a stray bolt still hurts.
 - **Get dropped** (`ReleaseCarriedCommand`, seat key 210): a seat of a character's faction has its carrier let go of it (`CarrySystem.LetGo`) when
   the carrier is of a human faction the option keeps from it. UI: the War and peace rows list each such carried character with Get dropped.
+
+#### Ownership and leadership
+
+**Engine** (not in the original). Each human faction has an owner, leaders and per-squad control lists (`PlayerFaction.Roles`, `FactionRoles`;
+`Leadership` in `Factions/`). A player is named by a member key (`PlayerSeat.MemberKey`): their player id, else `#` and the seat number (the host's seat is `#0`).
+- **Owner.** A seat moving to a faction without an owner (a clan it founds, `PlayerRoster.MoveSeat`) owns it. Whenever seats or bindings change, a faction whose
+  owner left it, or that has none (a new game, an old save), gets its first leader still in it, else its first seat a player plays, else its first bound player
+  id; the faction is told when the owner changes. The members are the faction's seats (seat 0 only when the world is not a dedicated server's) and the player
+  ids bound to it. So the host owns the first faction; on a dedicated server the first player to join it does. Leaving drops a player's owner and leader roles.
+- **Leaders.** The owner promotes a member to leader or demotes a leader (`FactionRoleCommand(seat, leader)`). The owner and leaders declare war
+  (`DeclareWarCommand`, also Declare war back with mutual war); a member's is refused with "Only your faction's leaders can declare war.", and so is a
+  member's Attack Unprovoked that would declare war (clans mode without mutual war, on another human faction's character not at war: `Diplomacy.MayProvoke`,
+  checked when the order comes in). Peace, withdrawing and declining stay open to every member.
+- **Squad control.** The owner lets each other member control each squad or not (`SquadControlCommand(squad, seat, allowed)`). A squad with no list is open
+  to every member; the first untick makes its list every member but that one, and a list holding every member again is dropped. The owner always controls
+  every squad, and seat 0 every squad as the world's own. `PlayerSeat.MayOrder` (orders, talk, trade, inventory, jobs, the command gate) and selection
+  take only characters of squads the seat's player may control; the squad commands (rename, shape, delete, move a member, reorder, make active, dismiss)
+  refuse a squad they may not control with a message; a seat's active squad is one it controls. Losing control drops the squad from that seat's selection.
+  A player who leaves keeps their place on the lists, so they control what they did when they come back. Lists of removed squads are dropped.
+- **Saved and hashed.** Owners and leaders are in the clans' sidecar's `roles` and a squad's list on its PLATOON record ([save](formats/save.md#clans)); the
+  state hash adds a faction's roles only when they say more than a single player's game (the host's seat owning the first faction, no leader, no list).
+- **UI, both styles.** The faction window's clan section lists the faction's players with their role, the owner seeing Promote and Demote
+  (`ClanSection`); a member's War and peace rows show "Leaders only" instead of Declare war. Leave faction asks "Are you sure you want to exit the faction?"
+  and names the characters it would take (the selected ones no other present player of the faction selects, at most a squad's size, one staying behind).
+  For the owner, each squad of the Meitou Squads tab has a strip of ticks, one per other player (`OverviewSquadsTab`), and each faithful squad box a CONTROL
+  button opening that list (`SquadControlList`); a squad the viewer may not control has its Select button off.
 
 #### Property transfer
 

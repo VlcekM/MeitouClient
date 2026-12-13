@@ -330,6 +330,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         ClanMembership.Step(world);
         Construction.PropertyTransfers.Step(world);
         Diplomacy.Step(world, _data);
+        Leadership.Step(world);
         foreach (var c in commands)
         {
             if (c is FocusCommand f) NoteFocus(world, f);
@@ -339,9 +340,13 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
             else if (c is ClanCommand clan) ClanMembership.Apply(world, _data, clan);
             else if (c is Construction.PropertyCommand property) Construction.PropertyTransfers.Apply(world, _data, property);
             else if (c is DiplomacyCommand diplomacy) Diplomacy.Apply(world, _data, diplomacy);
+            else if (c is LeadershipCommand leadership) Leadership.Apply(world, leadership);
             else if (c is ReleaseCarriedCommand release) ClanShield.Release(world, release);
             else if (c is Construction.BuildModeClosed) _buildModeClosed = true;
         }
+
+        // A clan the commands founded or seated has its owner from this tick on.
+        Leadership.Step(world);
 
         var ready = new List<BuiltTown>();
         while (_built.TryDequeue(out var b)) ready.Add(b);

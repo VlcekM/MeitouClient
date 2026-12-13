@@ -25,6 +25,11 @@ public readonly record struct SeatListing(int Seat, int Faction, bool Away)
     public string? PlayerName { get; init; }
 
     /// <summary>
+    /// The seat's player's standing in its faction (<see cref="Player.FactionRoles"/>; docs/simulation.md "Ownership and leadership").
+    /// </summary>
+    public Player.FactionRole Role { get; init; }
+
+    /// <summary>
     /// How the seat is named to players (<see cref="Player.PlayerSeat.NameOf"/>).
     /// </summary>
     public string Name => Player.PlayerSeat.NameOf(PlayerName, Seat);

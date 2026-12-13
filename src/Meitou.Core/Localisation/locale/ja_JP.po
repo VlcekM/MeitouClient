@@ -8486,3 +8486,87 @@ msgstr "最後の写しが破壊されてから代わりが現れるまでのゲ
 
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "設計図はその場に残ります。右クリックで習得します。"
+
+msgid "---Members---"
+msgstr "---メンバー---"
+
+msgid "A player"
+msgstr "あるプレイヤー"
+
+msgid "CONTROL"
+msgstr "操作権"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "この部隊を操作できる勢力のプレイヤーを選びます。"
+
+msgid "Control:"
+msgstr "操作権:"
+
+msgid "Demote"
+msgstr "降格"
+
+msgid "Leader"
+msgstr "リーダー"
+
+msgid "Leaders only"
+msgstr "リーダーのみ"
+
+msgid "Leave"
+msgstr "脱退"
+
+msgid "Let {1} control this squad."
+msgstr "{1}にこの部隊を操作させます。"
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "このプレイヤーをリーダーにします。リーダーは宣戦布告できます。"
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "このプレイヤーをメンバーに戻します。宣戦布告はできなくなります。"
+
+msgid "Member"
+msgstr "メンバー"
+
+msgid "Only the owner of your faction can do that."
+msgstr "それができるのは勢力の所有者だけです。"
+
+msgid "Only your faction's leaders can declare war."
+msgstr "宣戦布告できるのは勢力のリーダーだけです。"
+
+msgid "Owner"
+msgstr "所有者"
+
+msgid "Promote"
+msgstr "昇格"
+
+msgid "That player is not another member of your faction."
+msgstr "そのプレイヤーはあなたの勢力の他のメンバーではありません。"
+
+msgid "That squad is not your faction's."
+msgstr "その部隊はあなたの勢力のものではありません。"
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "勢力の所有者はあなたにこの部隊の操作を許可していません。"
+
+msgid "You do not control that squad."
+msgstr "あなたはその部隊を操作できません。"
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "誰もいません。先に連れて行くキャラクターを選択してください。"
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1}は勢力のリーダーではなくなりました。"
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1}が勢力のリーダーになりました。"
+
+msgid "{1} now owns the faction."
+msgstr "{1}が勢力の所有者になりました。"
+
+msgid "{1}: may control"
+msgstr "{1}: 操作可"
+
+msgid "{1}: may not control"
+msgstr "{1}: 操作不可"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "本当に勢力を脱退しますか?\n連れて行くキャラクター: {1}"

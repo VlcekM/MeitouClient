@@ -1,0 +1,149 @@
+using Meitou.Simulation.Player;
+using Meitou.Simulation.Population;
+
+namespace Meitou.Simulation.Factions;
+
+/// <summary>
+/// Who runs each human faction (<see cref="FactionRoles"/>; docs/simulation.md "Ownership and leadership", <b>Engine</b>): the owner promotes and
+/// demotes leaders and picks who controls each squad (<see cref="LeadershipCommand"/>), only leaders declare war, and a faction without an owner
+/// gets one. Inputs phase; a refusal is posted to the seat's faction, a change to the whole faction.
+/// </summary>
+static class Leadership
+{
+    #region Owners
+
+    /// <summary>
+    /// Names an owner for each human faction whose owner left it, or that never had one, once the seats or bindings changed since the last check
+    /// (<see cref="PlayerRoster.Membership"/>): its first leader still in it, else its first seat a player plays, else its first member.
+    /// </summary>
+    internal static void Step(World world)
+    {
+        var players = world.Players;
+        if (players.RolesChecked == players.Membership) return;
+
+        players.RolesChecked = players.Membership;
+        bool hostPlays = ClanMembership.IsPlayed(world, players.Seats[0]);
+        foreach (var faction in players.Factions)
+        {
+            KeepOwner(world, faction, players.MembersOf(faction, hostPlays));
+        }
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="faction"/>'s owner while it is one of <paramref name="members"/>, else names the next and tells the faction.
+    /// </summary>
+    static void KeepOwner(World world, PlayerFaction faction, List<string> members)
+    {
+        var roles = faction.Roles;
+        string? gone = roles.Owner;
+        if (gone is not null && members.Contains(gone)) return;
+
+        if (gone is not null) roles.Forget(gone);
+        string? next = roles.Leaders.FirstOrDefault(members.Contains) ?? FirstPlayed(world, faction) ?? members.FirstOrDefault();
+        if (next is null) return;
+
+        roles.Owner = next;
+        roles.Demote(next);
+        if (gone is not null) world.Post(faction, Loc.Tr("{1} now owns the faction.", NameOf(world, next)));
+    }
+
+    /// <summary>
+    /// The member key of the first seat of <paramref name="faction"/> a player plays now (<see cref="ClanMembership.IsPlayed"/>), or null.
+    /// </summary>
+    static string? FirstPlayed(World world, PlayerFaction faction) =>
+        world.Players.Seats.FirstOrDefault(s => s.Faction == faction && ClanMembership.IsPlayed(world, s))?.MemberKey;
+
+    #endregion
+
+    #region Commands
+
+    /// <summary>
+    /// Applies the owner's <paramref name="command"/>: a promotion or demotion, or a squad's control.
+    /// </summary>
+    internal static void Apply(World world, LeadershipCommand command)
+    {
+        var players = world.Players;
+        if (players.SeatOf(command) is not { Faction.Exists: true } seat) return;
+
+        if (!Owns(world, seat))
+        {
+            world.Post(command, Loc.Tr("Only the owner of your faction can do that."));
+            return;
+        }
+
+        int member = command is FactionRoleCommand role ? role.Member : ((SquadControlCommand)command).Member;
+        if (players.Seat(member) is not { } other || other.Faction != seat.Faction || other == seat)
+        {
+            world.Post(command, Loc.Tr("That player is not another member of your faction."));
+            return;
+        }
+
+        if (command is FactionRoleCommand change) SetRole(world, seat.Faction, other, change.Leader);
+        else Control(world, seat, other, (SquadControlCommand)command);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="seat"/>'s player owns its faction; the host's seat 0 counts as the owner of every faction it plays, as the world's own
+    /// and the code mods' seat.
+    /// </summary>
+    static bool Owns(World world, PlayerSeat seat) => seat.Id == 0 || seat.Faction.Roles.Owner == seat.MemberKey;
+
+    /// <summary>
+    /// Makes <paramref name="member"/> a leader or a member again and tells the faction.
+    /// </summary>
+    static void SetRole(World world, PlayerFaction faction, PlayerSeat member, bool leader)
+    {
+        var roles = faction.Roles;
+        bool changed = leader ? roles.Promote(member.MemberKey) : roles.Demote(member.MemberKey);
+        if (!changed) return;
+
+        world.Post(faction, leader
+            ? Loc.Tr("{1} is now a leader of the faction.", member.Name)
+            : Loc.Tr("{1} is no longer a leader of the faction.", member.Name));
+    }
+
+    /// <summary>
+    /// Lets <paramref name="member"/> control the faction's squad the command names, or not.
+    /// </summary>
+    static void Control(World world, PlayerSeat owner, PlayerSeat member, SquadControlCommand command)
+    {
+        var faction = owner.Faction;
+        if (world.Squads.Find(command.Squad) is not { } squad || squad.Faction != faction.Index)
+        {
+            world.Post(command, Loc.Tr("That squad is not your faction's."));
+            return;
+        }
+
+        var members = world.Players.MembersOf(faction, ClanMembership.IsPlayed(world, world.Players.Seats[0]));
+        if (!faction.Roles.SetControl(squad.Id, member.MemberKey, command.Allowed, members)) return;
+
+        if (!command.Allowed) member.Selection.RemoveAll(id => SquadManagement.SquadOf(world, id) == squad.Id);
+        if (!command.Allowed && member.Squad == squad.Id) SquadManagement.KeepActive(world);
+    }
+
+    #endregion
+
+    #region War
+
+    /// <summary>
+    /// Whether <paramref name="seat"/>'s player may declare war for its faction: a leader, the owner, or the host's seat 0.
+    /// </summary>
+    internal static bool MayDeclareWar(PlayerSeat seat) => seat.Id == 0 || seat.Faction.Roles.Leads(seat.MemberKey);
+
+    /// <summary>
+    /// What a player who may not declare war is told.
+    /// </summary>
+    internal static string WarRefusal() => Loc.Tr("Only your faction's leaders can declare war.");
+
+    #endregion
+
+    #region Names
+
+    /// <summary>
+    /// How the player <paramref name="key"/> names is shown: the name of a seat they hold, else "A player".
+    /// </summary>
+    static string NameOf(World world, string key) =>
+        world.Players.Seats.FirstOrDefault(s => s.MemberKey == key)?.Name ?? Loc.Tr("A player");
+
+    #endregion
+}

@@ -7,9 +7,9 @@ namespace Meitou.Game.Ui;
 
 /// <summary>
 /// The war and peace rows of the clan section (<see cref="ClanSection"/>; docs/simulation.md "War and peace", <b>Engine</b>): each other human
-/// faction with its treaty and the one button it allows: Declare war (pressed twice, as it cannot be undone alone), Offer peace, Withdraw offer, or
-/// Accept peace and Decline for an offer made to the viewer's faction; with mutual war the same for war (Declare war back and Decline, Withdraw war),
-/// and Get dropped for each of the viewer's characters a faction not at war with it carries. It reads the snapshot
+/// faction with its treaty and the one button it allows: Declare war (pressed twice, as it cannot be undone alone; "Leaders only" for a member),
+/// Offer peace, Withdraw offer, or Accept peace and Decline for an offer made to the viewer's faction; with mutual war the same for war (Declare war
+/// back and Decline, Withdraw war), and Get dropped for each of the viewer's characters a faction not at war with it carries. It reads the snapshot
 /// (<see cref="WorldSnapshot.HumanFactions"/>, <see cref="WorldSnapshot.Treaties"/>, <see cref="SeatView.PeaceOffers"/>) and sends
 /// <see cref="DiplomacyCommand"/>s and <see cref="ReleaseCarriedCommand"/>s.
 /// </summary>
@@ -68,6 +68,13 @@ sealed class DiplomacySection(PlayerInterface player)
         }
 
         bool offered = Offered(snapshot, other, own, war: true);
+        if (!ClanSection.LeadsFaction(snapshot))
+        {
+            lines.Add(new(label, Loc.Tr("Leaders only"), ValueColour: PlayerInterface.GreyColour, Tooltip: Leadership.WarRefusal()));
+            if (offered) lines.Add(new(boxLabel, Loc.Tr("Decline"), Action: Verb(action, "peace-decline"), ButtonWidth: 0.3f));
+            return;
+        }
+
         string caption = _armedWar == other
             ? Loc.Tr("Confirm war")
             : offered

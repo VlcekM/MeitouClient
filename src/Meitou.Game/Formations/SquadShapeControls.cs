@@ -31,7 +31,7 @@ sealed class SquadShapeControls(PlayerInterface player)
     /// <summary>
     /// The open list's backing: the box's own text-box skin.
     /// </summary>
-    const string ListSkin = "Kenshi_GenericTextBoxSkin";
+    internal const string ListSkin = "Kenshi_GenericTextBoxSkin";
     /// <summary>
     /// How long (milliseconds) the list stays open while no squad box is drawn: past it the Squads tab was left and the list closes.
     /// </summary>
@@ -54,7 +54,7 @@ sealed class SquadShapeControls(PlayerInterface player)
     /// <summary>
     /// The DELETE button's text colours (normal, highlighted, pushed, disabled) and the checked colour the shape the squad has is shown in.
     /// </summary>
-    static readonly Vector4 TextColour = new(0.4f, 0.380392f, 0.356863f, 1), HoverColour = new(0.505882f, 0.4f, 0.207843f, 1),
+    internal static readonly Vector4 TextColour = new(0.4f, 0.380392f, 0.356863f, 1), HoverColour = new(0.505882f, 0.4f, 0.207843f, 1),
         PushedColour = new(0.247059f, 0.211765f, 0.176471f, 1), ChosenColour = new(0.690196f, 0.678431f, 0.596078f, 1);
 
     /// <summary>
@@ -177,7 +177,7 @@ sealed class SquadShapeControls(PlayerInterface player)
     /// <summary>
     /// The squad id after <paramref name="prefix"/> in <paramref name="action"/>, null for another action.
     /// </summary>
-    static int? Squad(string action, string prefix) =>
+    internal static int? Squad(string action, string prefix) =>
         action.StartsWith(prefix, StringComparison.Ordinal)
             && int.TryParse(action.AsSpan(prefix.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out int squad)
             ? squad
@@ -186,13 +186,13 @@ sealed class SquadShapeControls(PlayerInterface player)
     /// <summary>
     /// The part of <paramref name="box"/> at <paramref name="share"/> (left, top, width, height as shares of it).
     /// </summary>
-    static UiRect Part(UiRect box, Vector4 share) =>
+    internal static UiRect Part(UiRect box, Vector4 share) =>
         new(box.X + box.Width * share.X, box.Y + box.Height * share.Y, box.Width * share.Z, box.Height * share.W);
 
     /// <summary>
     /// A button in the DELETE button's look: its skin, painted font, centred text and colours.
     /// </summary>
-    static UiControl Button(string name, UiRect bounds, string caption, string action, UiRect clip, string tooltip, Vector4? colour = null)
+    internal static UiControl Button(string name, UiRect bounds, string caption, string action, UiRect clip, string tooltip, Vector4? colour = null)
     {
         var properties = new Dictionary<string, string> { ["FontName"] = "Kenshi_PaintedTextFont_Medium", ["TextAlign"] = "Center" };
         if (tooltip.Length > 0) (properties[Ui.UiTooltips.Type], properties[Ui.UiTooltips.Text]) = ("0", tooltip);

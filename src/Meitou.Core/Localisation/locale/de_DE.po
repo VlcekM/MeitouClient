@@ -8489,3 +8489,87 @@ msgstr "Spieltage zwischen der Zerstörung der letzten Kopie und ihrem Ersatz (M
 
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Baupläne bleiben, wo sie liegen. Rechtsklicke einen, um ihn zu lernen."
+
+msgid "---Members---"
+msgstr "---Mitglieder---"
+
+msgid "A player"
+msgstr "Ein Spieler"
+
+msgid "CONTROL"
+msgstr "KONTROLLE"
+
+msgid "Choose which players of your faction may control this squad."
+msgstr "Wähle, welche Spieler deiner Fraktion diesen Trupp steuern dürfen."
+
+msgid "Control:"
+msgstr "Kontrolle:"
+
+msgid "Demote"
+msgstr "Herabstufen"
+
+msgid "Leader"
+msgstr "Anführer"
+
+msgid "Leaders only"
+msgstr "Nur Anführer"
+
+msgid "Leave"
+msgstr "Verlassen"
+
+msgid "Let {1} control this squad."
+msgstr "{1} diesen Trupp steuern lassen."
+
+msgid "Make this player a leader: leaders can declare war."
+msgstr "Diesen Spieler zum Anführer machen: Anführer können Krieg erklären."
+
+msgid "Make this player a member again: they can no longer declare war."
+msgstr "Diesen Spieler wieder zum Mitglied machen: Er kann keinen Krieg mehr erklären."
+
+msgid "Member"
+msgstr "Mitglied"
+
+msgid "Only the owner of your faction can do that."
+msgstr "Nur der Besitzer deiner Fraktion kann das tun."
+
+msgid "Only your faction's leaders can declare war."
+msgstr "Nur die Anführer deiner Fraktion können Krieg erklären."
+
+msgid "Owner"
+msgstr "Besitzer"
+
+msgid "Promote"
+msgstr "Befördern"
+
+msgid "That player is not another member of your faction."
+msgstr "Dieser Spieler ist kein anderes Mitglied deiner Fraktion."
+
+msgid "That squad is not your faction's."
+msgstr "Dieser Trupp gehört nicht deiner Fraktion."
+
+msgid "The faction's owner has not let you control this squad."
+msgstr "Der Besitzer der Fraktion lässt dich diesen Trupp nicht steuern."
+
+msgid "You do not control that squad."
+msgstr "Du steuerst diesen Trupp nicht."
+
+msgid "nobody. Select the characters to take with you first."
+msgstr "niemanden. Wähle zuerst die Charaktere aus, die du mitnehmen willst."
+
+msgid "{1} is no longer a leader of the faction."
+msgstr "{1} ist kein Anführer der Fraktion mehr."
+
+msgid "{1} is now a leader of the faction."
+msgstr "{1} ist jetzt ein Anführer der Fraktion."
+
+msgid "{1} now owns the faction."
+msgstr "{1} besitzt jetzt die Fraktion."
+
+msgid "{1}: may control"
+msgstr "{1}: darf steuern"
+
+msgid "{1}: may not control"
+msgstr "{1}: darf nicht steuern"
+
+msgid "Are you sure you want to exit the faction?\nYou will take: {1}"
+msgstr "Willst du die Fraktion wirklich verlassen?\nDu nimmst mit: {1}"

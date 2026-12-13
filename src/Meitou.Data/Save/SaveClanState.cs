@@ -69,6 +69,11 @@ public sealed class SaveKeys
 public readonly record struct SaveBinding(string PlayerId, string Faction);
 
 /// <summary>
+/// Who runs a human faction (<c>FactionRoles</c>): the faction's id, its owner's member key (null: none) and its leaders' other than the owner.
+/// </summary>
+public sealed record SaveFactionRoles(string Faction, string? Owner, IReadOnlyList<string> Leaders);
+
+/// <summary>
 /// A clan-owned slave: the slave's handle, the clan that owns it and the handle of the owner character (null: none). The original's files cannot name
 /// the clan or its character, so a slave's owner is kept here.
 /// </summary>
@@ -303,6 +308,26 @@ static class ClanStateJson
         }
 
         if (clans.Memory.Count > 0) WriteMemory(w, clans.Memory);
+        if (clans.Roles.Count > 0) WriteRoles(w, clans.Roles);
+    }
+
+    /// <summary>
+    /// The human factions' owners and leaders.
+    /// </summary>
+    static void WriteRoles(Utf8JsonWriter w, List<SaveFactionRoles> roles)
+    {
+        w.WriteStartArray("roles");
+        foreach (var r in roles)
+        {
+            w.WriteStartObject();
+            w.WriteString("faction", r.Faction);
+            if (r.Owner is { } owner) w.WriteString("owner", owner);
+            w.WriteStartArray("leaders");
+            foreach (string leader in r.Leaders) w.WriteStringValue(leader);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -500,6 +525,14 @@ static class ClanStateJson
             bool tempAlly = item.TryGetProperty("tempAlly", out var ally) && ally.ValueKind == JsonValueKind.True;
             clans.Memory.Add(new SaveClanMemory(platoon, clan, entry, Double(item, "time"), unchecked((uint)SaveClans.Long(item, "long")),
                 unchecked((uint)SaveClans.Long(item, "short")), tempAlly));
+        }
+
+        foreach (var item in SaveClans.Items(root, "roles"))
+        {
+            if (SaveClans.Text(item, "faction") is not { Length: > 0 } faction) continue;
+
+            string? owner = SaveClans.Text(item, "owner") is { Length: > 0 } named ? named : null;
+            clans.Roles.Add(new SaveFactionRoles(faction, owner, [.. SaveClans.Strings(item, "leaders")]));
         }
     }
 
