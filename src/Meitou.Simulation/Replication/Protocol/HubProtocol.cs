@@ -448,8 +448,9 @@ public static class HubProtocol
     /// Version 28: multiplayer faction barter and player shop counters (<see cref="Trading.ExchangeCommand"/>, <see cref="Player.SeatView.Exchange"/>).
     /// Version 29: structured trade view rows and terms (<see cref="Trading.ExchangeRowKind"/>, <see cref="Trading.ExchangeTerm"/>).
     /// Version 30: the trader window's time to the shop's daily restock (<see cref="Trading.TradeView.RestockHours"/>).
+    /// Version 31: the hour a container's building is filled again (<see cref="Locks.ContainerSpot.RefillDue"/>).
     /// </summary>
-    public const int Version = 30;
+    public const int Version = 31;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.

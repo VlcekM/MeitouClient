@@ -374,6 +374,44 @@ sealed class PointerView(PlayerInterface player)
 
     #endregion
 
+    #region Refill label
+
+    /// <summary>
+    /// How far left of the mouse the refill label ends, in pixels at 1080: clear of the chance label, which is centred over the mouse.
+    /// </summary>
+    const float PointerRefillGap = 40;
+
+    /// <summary>
+    /// The label beside the pointer over a container the server's loot respawn fills again (<see cref="ContainerSpot.RefillDue"/>; Meitou,
+    /// docs/simulation.md "Loot respawn"): the time left, and that what lies in it is cleared then.
+    /// </summary>
+    internal void AddPointerRefill(List<UiControl> controls)
+    {
+        if (!player.CanMeasureUiText || PointedRefillHours() is not { } hours) return;
+
+        var lines = new List<TooltipLine>
+        {
+            new(Loc.Tr("Refills in:"), FactionWindow.TotalTime(hours)),
+            new(Loc.Tr("Items left inside are removed."), Paragraph: true),
+        };
+        var corner = new Vector2(player.Mouse.X - PointerRefillGap * player.UiScale, player.Mouse.Y);
+        player.TooltipRuntime.PlaceTooltip(controls, lines, TooltipKind.Floating, null, "pointer-refill", corner);
+    }
+
+    /// <summary>
+    /// The game hours until the container under a container pointer is filled again (never below 0: a due refill waits while a player is at the
+    /// building); null over anything else, or when no refill is coming.
+    /// </summary>
+    double? PointedRefillHours()
+    {
+        if (Point().Name is not ("scavenge" or "lockpick" or "use")) return null;
+        if (player.Furniture.PickContainer(player.Mouse) is not { RefillDue: > 0 } container) return null;
+
+        return Math.Max(0, container.RefillDue - player.Session.CurrentSnapshot.Clock.GameHours);
+    }
+
+    #endregion
+
     #region Drawing
 
     /// <summary>

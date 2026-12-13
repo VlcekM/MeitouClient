@@ -3119,6 +3119,35 @@ Engine rules (`Population/NestRespawn`, each roam check, serial, loaded or not):
 - Saved: the clock in the nest's state ([save keys](formats/save.md)). A save without it starts a `ded` nest's clock at the first check after
   the load.
 
+### Loot respawn (Meitou only)
+
+A dedicated server's rule, off by default (`--loot-respawn <hours>`, `lootRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.LootRespawnHours`, 0 to 2400 game hours, 0 = off). The original lays a camp's items once
+([nest debris and loot](formats/zones.md#nest-debris-and-loot)) and fills a home once ([building shops](game/economy.md#building-shops-observed-decompile));
+loose-item slots and trader shops respawn by themselves and are not touched.
+
+- **Camp loot** (`Population/CampLootRespawn`, one standing camp a roam check, serial): a camp's items are the ground items it laid
+  (`GroundItem.Camp`); a loaded save's, read with a `persist` handle and lying within 2 (X/Z) of a place the camp lays at (a `debris` item of
+  that record), are its again. The site's clock (`SitePools.LootSince`) starts at the check that first counts fewer items than the camp lays and
+  ends when none is missing; once the option's hours old, as many places as items are missing, each with none of its items at it, get a new
+  item (the `loot spawn` rolls salted by the hour). A nest's clock waits while it is unloaded. The places of a home's nest go when a player buys
+  the home; places in a zone the save has a file of (`NestDrop.Fresh` false) are laid by this rule only.
+- **Homes** (`Trading/HomeRefill`, `TradeSystem.RefillHomes`, each trade check, serial): a player's window opening on a town building's
+  container starts the building's clock unless one runs; the option's hours later the building is filled again and the clock ends.
+  - Filled again: every stock container is emptied of all but its unique items, whatever a player left there, then the template the building
+    carries (`FixtureRegistry.ResidentsTemplate`) rolls its vendor lists and spreads them as a home's first fill does, without its special
+    items, for the faction owning the containers; the used containers holding something are locked again. No squad is needed: a home whose
+    residents are dead fills too.
+  - It waits while a player character is in or on the building, a player has one of its containers open, or one of its containers is not
+    registered.
+  - Never filled, the clock ending at the next check with nothing done: a building with no stock container, a human faction's, a bought or
+    ruined one, a trader's shop (it restocks itself) and a template that stocks nothing.
+  - Each container of a building whose clock runs publishes the hour (`ContainerSpot.RefillDue`, protocol 31); the pointer over it shows
+    "Refills in:" with the time left and "Items left inside are removed." (`PointerView.AddPointerRefill`).
+- A refill destroys the [lost blueprint recovery](game/loot-recovery.md#recovery)'s tracked copies in the cleared containers as a shop fill
+  does, and its own blueprints are not tracked.
+- Saved: the camp clock in the nest's or town's state, the home clock in the building's state ([save keys](formats/save.md)).
+
 ### No takeovers (Meitou only)
 
 A dedicated server's rule, off by default (`--no-takeovers`, `noTakeovers` in [`meitou.server.json`](dedicated-server.md#server-config);

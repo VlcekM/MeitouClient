@@ -8727,3 +8727,9 @@ msgstr "Placez des marchandises dans le comptoir ou sélectionnez un personnage 
 
 msgid "Restock in:"
 msgstr "Réassort dans :"
+
+msgid "Refills in:"
+msgstr "Réapprovisionnement dans :"
+
+msgid "Items left inside are removed."
+msgstr "Les objets laissés à l'intérieur sont retirés."

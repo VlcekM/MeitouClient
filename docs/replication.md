@@ -1376,6 +1376,9 @@ Whatever the rules, the characters of players who are not there leave the world 
   many game hours ([boss respawn](simulation.md#boss-respawn-meitou-only)); server only, not in `WorldRules`: clients see the new character.
 - `nestRespawn` (`--nest-respawn <hours>`, 0-2400, default 0 = never) makes a wiped-out nest stand again as a new one after that many game
   hours ([nest respawn](simulation.md#nest-respawn-meitou-only)); server only, not in `WorldRules`: clients see its squads.
+- `lootRespawn` (`--loot-respawn <hours>`, 0-2400, default 0 = never) lays a camp's missing items again and fills a town building's containers
+  again, that many game hours after an item was first missed or a container first opened ([loot respawn](simulation.md#loot-respawn-meitou-only));
+  server only, not in `WorldRules`: clients get the hour of a container's refill with its spot (protocol 31).
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say

@@ -8730,3 +8730,9 @@ msgstr "Положите товары на прилавок или выбери�
 
 msgid "Restock in:"
 msgstr "Пополнение через:"
+
+msgid "Refills in:"
+msgstr "Пополнится через:"
+
+msgid "Items left inside are removed."
+msgstr "Оставленные внутри предметы будут удалены."

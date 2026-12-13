@@ -16,7 +16,7 @@ static class GameRelaunch
     [
         "--load", "--connect", "--player-id", "--title-notice", "--listen", "--player-mode", "--motd", "--exec", "--setup", "--quit-after",
         "--screenshot", "--screenshot-after", "--screenshot-out", "--send-ticks", "--bots", "--bot-order", "--transport", "--max-players",
-        "--interaction-time", "--boss-respawn", "--nest-respawn", "--blueprint-recovery", "--pvp-zone",
+        "--interaction-time", "--boss-respawn", "--nest-respawn", "--loot-respawn", "--blueprint-recovery", "--pvp-zone",
         Meitou.Join.JoinParser.ConnectSwitch, Meitou.Join.JoinParser.ConnectLobbySwitch,
     ];
 

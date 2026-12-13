@@ -300,7 +300,8 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Where the containers with an inventory stand, for the host's picking; the list is gathered again (serial phases) when a building registers
-    /// or goes, the spots whenever a container's lock, level or owner changed, whoever changed it (a pick, a cut, a shop's restock relocking, #833).
+    /// or goes, the spots whenever a container's lock, level, owner or coming refill changed, whoever changed it (a pick, a cut, a shop's restock
+    /// relocking, #833).
     /// </summary>
     public IReadOnlyList<ContainerSpot> ContainerSpots
     {
@@ -316,12 +317,13 @@ public sealed partial class FixtureRegistry
                     => new ContainerSpot(f.Id, f.RecordId, f.Position, f.Owner, f.Lock is { EffectivelyLocked: true }, f.Lock?.Level ?? 0, f.Yaw)
                     {
                         Town = FixtureTown.Of(f),
+                        RefillDue = f.RefillDue,
                     })];
         }
     }
 
     /// <summary>
-    /// A key over what a container spot publishes that can change in place: each container's effective lock, lock level and owner.
+    /// A key over what a container spot publishes that can change in place: each container's effective lock, lock level, owner and coming refill.
     /// </summary>
     static ulong ContainerLockKey(List<Fixture> containers)
     {
@@ -330,7 +332,7 @@ public sealed partial class FixtureRegistry
         {
             var f = containers[i];
             key = Rng.Mix(key ^ (ulong)i) ^ ((ulong)(uint)(f.Lock?.Level ?? 0) << 16) ^ ((ulong)(uint)f.Owner << 40)
-                ^ (f.Lock is { EffectivelyLocked: true } ? 1UL << 62 : 0);
+                ^ (f.Lock is { EffectivelyLocked: true } ? 1UL << 62 : 0) ^ Rng.Mix(BitConverter.SingleToUInt32Bits(f.RefillDue));
         }
 
         return key;

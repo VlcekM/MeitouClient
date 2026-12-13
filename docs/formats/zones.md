@@ -267,6 +267,7 @@ one it read in the zone that lies in its zone, keeps the 1819, and draws a place
 
 ## Nest debris and loot
 
+Meitou lays the items again only under a server's [loot respawn](../simulation.md#loot-respawn-meitou-only).
 A TOWN with `debris`, `debris building` or `loot spawn` lists lays them out when its zone is populated: the TOWN virtual +0x388 (`FUN_140938440`; reached by the vtable of
 TownBase, Town, Nest and TownNull), which seeds `rand()` from the town's position xor `0xdeadbeef` (a layout fixed by the place). **Verified** (decompile):
 - `debris` (NEST_ITEM link, v0..v1 the count, v2 the scale per cent, 0 = 1): `FUN_140937510`. An item **with a `physics file`** is a real item (3 records in the base game: Beak Thing

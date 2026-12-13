@@ -19,7 +19,19 @@ public sealed record NestMesh(string Record, string Mesh, Vector3 Position, floa
 /// An item a nest lays down in a fresh zone: a <c>debris</c> item with a <c>physics file</c> (<paramref name="List"/> false), or a roll of a <c>loot
 /// spawn</c> VENDOR_LIST.
 /// </summary>
-public sealed record NestDrop(string Record, bool List, Vector3 Position, float Yaw);
+public sealed record NestDrop(string Record, bool List, Vector3 Position, float Yaw)
+{
+    /// <summary>
+    /// The town building whose nest lays the item; null for a camp's own nest.
+    /// </summary>
+    public string? Home { get; init; }
+
+    /// <summary>
+    /// Whether the camp's first lay puts it down: false for one in a zone the loaded save has a file of (the original lays items only in a zone
+    /// loaded fresh), which only the server's loot respawn lays (<see cref="CampLootRespawn"/>).
+    /// </summary>
+    public bool Fresh { get; init; } = true;
+}
 
 /// <summary>
 /// A nest's <c>debris</c> and <c>loot spawn</c> (docs/game/factions-squads-towns.md "Nest furniture"; <c>TownBase::spawnDebris</c>

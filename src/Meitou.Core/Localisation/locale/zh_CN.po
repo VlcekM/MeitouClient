@@ -9539,3 +9539,9 @@ msgstr "将商品放入柜台，或选择携带物品的角色。"
 
 msgid "Restock in:"
 msgstr "补货倒计时："
+
+msgid "Refills in:"
+msgstr "补充倒计时："
+
+msgid "Items left inside are removed."
+msgstr "留在里面的物品会被清除。"

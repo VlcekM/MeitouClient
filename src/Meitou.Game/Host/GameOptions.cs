@@ -74,6 +74,12 @@ sealed class GameOptions
     public float NestRespawn { get; set; }
 
     /// <summary>
+    /// Camp loot and home container stock come back after this many game hours (<c>--loot-respawn</c>, with <c>--server</c>;
+    /// <see cref="Simulation.ServerScaling.LootRespawnHours"/>); 0: never.
+    /// </summary>
+    public float LootRespawn { get; set; }
+
+    /// <summary>
     /// A lost one-time-loot blueprint comes back once this many game days after its last copy went (<c>--blueprint-recovery</c>, with
     /// <c>--server</c>; <see cref="Simulation.ServerScaling.BlueprintRecoveryDays"/>); 0: never.
     /// </summary>
@@ -467,6 +473,7 @@ sealed class GameOptions
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
+          --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
@@ -734,6 +741,9 @@ sealed class GameOptions
             case "--nest-respawn":
                 g.NestRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--loot-respawn":
+                g.LootRespawn = ParseRespawnHours(Next(), a);
+                break;
             case "--blueprint-recovery":
                 g.BlueprintRecovery = ParseBlueprintRecovery(Next());
                 break;
@@ -890,6 +900,7 @@ sealed class GameOptions
             DailyRestock = DailyRestock,
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
+            LootRespawnHours = LootRespawn,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             PvpZone = PvpZone,

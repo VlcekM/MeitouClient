@@ -64,6 +64,13 @@ public sealed record ServerScaling
     public float NestRespawnHours { get; init; }
 
     /// <summary>
+    /// Loot comes back after this many game hours (<c>--loot-respawn</c>; docs/simulation.md "Loot respawn"): a camp's laid items after one was
+    /// first found gone, a home's container stock after a player first opened one of its containers; 0, the default: never, as in the game. From
+    /// 0 to <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float LootRespawnHours { get; init; }
+
+    /// <summary>
     /// The most the nest, loot and unique respawn hours may be (engine choice: 100 game days, as <see cref="MaxBossRespawnHours"/>).
     /// </summary>
     public const float MaxRespawnHours = 2400;

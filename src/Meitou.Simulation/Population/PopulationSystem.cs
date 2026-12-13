@@ -111,6 +111,10 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
     /// </summary>
     readonly NestRespawn _nestRespawn;
     /// <summary>
+    /// The server's loot respawn for camps (<see cref="World.LootRespawnHours"/>): a camp's items that are gone are laid again.
+    /// </summary>
+    readonly CampLootRespawn _campLoot;
+    /// <summary>
     /// The zones of the other seats' camera blocks (a scratch set, a server's world only).
     /// </summary>
     readonly HashSet<ZoneCoordinate> _seatBlockZones = [];
@@ -227,6 +231,7 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         _vendors = new ShopVendorRespawn(this, data);
         _bosses = new BossRespawn(this, data);
         _nestRespawn = new NestRespawn(this, data, this._settings);
+        _campLoot = new CampLootRespawn(this);
         if (!this._settings.Background) return;
         _work = [];
         _worker = new Thread(() => { foreach (var job in _work.GetConsumingEnumerable()) job(); }) { IsBackground = true,

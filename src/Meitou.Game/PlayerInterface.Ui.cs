@@ -1351,6 +1351,7 @@ sealed partial class PlayerInterface
 
         Build.AddBuildReadout(controls);
         PointerPanel.AddPointerChance(controls);
+        PointerPanel.AddPointerRefill(controls);
         ContextMenuWindow.AddContextMenu(controls);
         FeedbackPanel.AddFeedbackButton(controls);
         MemoryWarning.AddMemoryWarning(controls);

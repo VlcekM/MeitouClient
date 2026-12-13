@@ -707,6 +707,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float NestRespawnHours => Settings.Server?.NestRespawnHours ?? 0;
     /// <summary>
+    /// The server's loot respawn (<c>--loot-respawn</c>, Meitou, off by default; docs/simulation.md "Loot respawn"): a camp's laid items that are
+    /// gone are laid again this many game hours after one was first missed (<see cref="Population.CampLootRespawn"/>), and a home's containers are
+    /// filled again this many game hours after a player first opened one (<see cref="Trading.HomeRefill"/>); 0: never, as in the game.
+    /// </summary>
+    public float LootRespawnHours => Settings.Server?.LootRespawnHours ?? 0;
+    /// <summary>
     /// The server's lost blueprint recovery delay in game days (<c>--blueprint-recovery</c>, Meitou, off by default; docs/game/loot-recovery.md):
     /// <see cref="LootRecovery"/> replaces a lost one-time-loot blueprint this long after its last copy went; 0: never, as in the game.
     /// </summary>
@@ -731,6 +737,10 @@ public sealed partial class World : IDisposable
     /// (docs/game/loot-recovery.md).
     /// </summary>
     public Trading.LootRecovery LootRecovery { get; } = new();
+    /// <summary>
+    /// The clocks of the server's loot respawn for homes (<see cref="LootRespawnHours"/>; docs/simulation.md "Loot respawn").
+    /// </summary>
+    public Trading.HomeRefill HomeRefill { get; } = new();
     /// <summary>
     /// A shopkeeper at its counter is talked to and traded with from the counter's front (Gameplay settings, Meitou): its talk reach is
     /// <see cref="Dialogue.DialogueSystem.CounterTalkReach"/>; off, the game's reach, so the customer walks round behind the counter

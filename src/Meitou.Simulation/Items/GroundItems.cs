@@ -232,6 +232,18 @@ public sealed class GroundItems
     }
 
     /// <summary>
+    /// Binds a lying item to the camp that laid it (a loaded save's item found where the camp lays one, <see cref="GroundItem.Camp"/>).
+    /// </summary>
+    public void ClaimCamp(int id, int camp)
+    {
+        int k = _items.FindIndex(i => i.Id == id);
+        if (k < 0) return;
+
+        _items[k] = _items[k] with { Camp = camp };
+        Revision++;
+    }
+
+    /// <summary>
     /// Puts a saved item back where the save had it (no limit), owned by <paramref name="ownedBy"/> (<see cref="GroundItem.OwnedBy"/>). The original
     /// keeps a loaded item's saved pose (docs/game/carry-loot.md "Dropped item placement"); a WEAPON, ARMOUR or CONTAINER saved turned about Y only
     /// was never placed (a save of an older Meitou wrote its drops so), so it is laid as a dropped one (<see cref="NeverPlaced"/>).

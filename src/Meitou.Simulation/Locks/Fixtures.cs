@@ -137,6 +137,12 @@ public sealed record ContainerSpot(string Id, string Record, Vector3 Position, i
     /// Its town (<see cref="FixtureTown"/>).
     /// </summary>
     public FixtureTown Town { get; init; } = FixtureTown.None;
+
+    /// <summary>
+    /// The game hour its building's stock is filled again and what lies in it is cleared (the server's loot respawn,
+    /// <see cref="Fixture.RefillDue"/>); 0: no refill is coming.
+    /// </summary>
+    public float RefillDue { get; init; }
 }
 
 /// <summary>
@@ -386,6 +392,11 @@ public sealed class Fixture
     /// save holds for it.
     /// </summary>
     public Items.Inventory? Contents { get; init; }
+    /// <summary>
+    /// A town container: the game hour (<see cref="World.GameHours"/>) its building's stock is filled again by the server's loot respawn
+    /// (<see cref="Trading.HomeRefill"/>), published with its spot; 0: no refill is coming. Derived from the building's clock, so not saved or hashed.
+    /// </summary>
+    public float RefillDue { get; internal set; }
     /// <summary>
     /// The items a town container held as saved once the original's entry of it was read (<c>Saving/FurnitureInventorySave</c>; null: none
     /// read); a save that finds them unchanged leaves that entry's inventory as it was. Not hashed: it only mirrors the save.

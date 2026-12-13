@@ -2364,7 +2364,7 @@ public static partial class SaveCapture
         {
             if (!buildings.TryGetValue(b, out var state))
             {
-                if (levels is null || !world.Fixtures.HasContents(b)) continue;
+                if (levels is null || !world.Fixtures.HasContents(b) && !world.HomeRefill.Runs(b)) continue;
 
                 placements ??= levels.Buildings().GroupBy(p => p.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(),
                     StringComparer.Ordinal);
@@ -2381,6 +2381,7 @@ public static partial class SaveCapture
         }
 
         world.ItemSlots.WriteDue(world, buildings);
+        world.HomeRefill.Write(world, buildings);
     }
 
     /// <summary>

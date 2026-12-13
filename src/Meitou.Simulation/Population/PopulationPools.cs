@@ -83,6 +83,17 @@ public sealed class SitePools
     public const string WipedSinceKey = "meitou wiped since";
 
     /// <summary>
+    /// The game hour (<see cref="World.GameHours"/>) the server's loot respawn first found one of the site's camp items gone
+    /// (<see cref="CampLootRespawn"/>; Meitou, saved as <see cref="LootSinceKey"/> while set); below 0: none is missing, or not looked at yet.
+    /// </summary>
+    public double LootSince { get; set; } = -1;
+
+    /// <summary>
+    /// The save key of <see cref="LootSince"/> in a nest's or town's state (float, Meitou's own; docs/formats/save.md).
+    /// </summary>
+    public const string LootSinceKey = "meitou loot since";
+
+    /// <summary>
     /// Both pools as the original grows them (<c>FUN_1408f6760</c>): residents, then roaming once the residents are within 1 of full. A roaming pool
     /// not grown keeps its stamp, so the time it waited is credited when it grows again (<b>Verified</b>, <c>FUN_1408f4c20</c>).
     /// </summary>
@@ -104,6 +115,7 @@ public sealed class SitePools
             Ded = state.Bools.GetValueOrDefault("ded"),
             DiedAt = state.Floats.GetValueOrDefault("tod"),
             WipedSince = state.Floats.TryGetValue(WipedSinceKey, out float since) ? since : -1,
+            LootSince = state.Floats.TryGetValue(LootSinceKey, out float loot) ? loot : -1,
         };
         p.Residents.Current = state.Floats.GetValueOrDefault("pop");
         p.Residents.Desired = (int)state.Floats.GetValueOrDefault("popd");
@@ -125,9 +137,18 @@ public sealed class SitePools
         state.Floats["tod"] = DiedAt;
         state.Bools["ded"] = Ded;
 
-        // Written only while the nest respawn times it.
-        if (WipedSince >= 0) state.Floats[WipedSinceKey] = (float)WipedSince;
-        else state.Floats.Remove(WipedSinceKey);
+        // Each written only while its respawn times it.
+        WriteClock(state, WipedSinceKey, WipedSince);
+        WriteClock(state, LootSinceKey, LootSince);
+    }
+
+    /// <summary>
+    /// Writes a respawn clock under <paramref name="key"/> while it runs (<paramref name="since"/> at least 0), and takes the key out otherwise.
+    /// </summary>
+    static void WriteClock(FcsRecord state, string key, double since)
+    {
+        if (since >= 0) state.Floats[key] = (float)since;
+        else state.Floats.Remove(key);
     }
 }
 
@@ -862,6 +883,12 @@ public sealed partial class PopulationSystem
     /// A nest site's pools (null: not set up yet).
     /// </summary>
     public SitePools? NestPoolsOf(int wildSite) => _nestPools.GetValueOrDefault(wildSite);
+
+    /// <summary>
+    /// The pools of the site a camp stands for (<see cref="NestBuildings"/>' key: a wild site, else <see cref="NestBuildings.TownCamp"/>); null:
+    /// none set up.
+    /// </summary>
+    internal SitePools? CampPools(int camp) => camp >= 0 ? NestPoolsOf(camp) : PoolsOf(-1 - camp);
 
     /// <summary>
     /// The regeneration pass of a nest's load (<c>FUN_14092a020</c>, slot 5 of <c>NestPopulationManager</c> as of the town's manager, run by

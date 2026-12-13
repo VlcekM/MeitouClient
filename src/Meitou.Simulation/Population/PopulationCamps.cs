@@ -16,7 +16,8 @@ public sealed partial class PopulationSystem
 {
     /// <summary>
     /// A camp's buildings and meshes go up (the old ones of the camp come down first), their cages and locks registered as its faction's, and its
-    /// items laid when due: <paramref name="fresh"/> (laid only in a zone the save has no file of) and the camp's first time.
+    /// items laid when due: <paramref name="fresh"/> (laid only in a zone the save has no file of), the camp's first time, and only its
+    /// <see cref="NestDrop.Fresh"/> ones; the server's loot respawn lays the missing ones again later (<see cref="CampLootRespawn"/>).
     /// <paramref name="furniture"/> is what its pieces give the homes they stand round.
     /// </summary>
     void StandCamp(World world, int camp, NestLayout layout, int owner, Vector2 centre, string record, int site, bool fresh,
@@ -25,8 +26,8 @@ public sealed partial class PopulationSystem
         FoldCamp(world, camp);
         world.NestBuildings.Set(camp, layout, owner, centre, record, furniture);
         foreach (var piece in layout.Pieces) world.Fixtures.RegisterNestBuilding(world, _data, piece, owner, site, camp >= 0 ? camp : -1);
-        if (layout.Drops.Count > 0 && fresh && world.NestBuildings.Stock(camp))
-            LayItems(world, camp, layout.Drops, owner, centre, site);
+        if (fresh && layout.Drops.Exists(static d => d.Fresh) && world.NestBuildings.Stock(camp))
+            LayItems(world, camp, layout.Drops.FindAll(static d => d.Fresh), owner, centre, site);
     }
 
     /// <summary>
@@ -55,7 +56,7 @@ public sealed partial class PopulationSystem
         var layout = town.SpawnInTownCentre
             ? NestFurniture.Scatter(_data.Db, town, at, world.Walkability, world.Seed, $"town{site.Index}:")
             : new NestLayout([], [], []);
-        if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) layout.Drops.Clear();
+        if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) Stale(layout.Drops);
 
         var furniture = ResidentNests(world, site, layout);
         if (!layout.IsEmpty) StandCamp(world, camp, layout, owner, at, town.Id, site.Index, fresh: true, furniture);
@@ -105,14 +106,15 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// Adds a home's nest scatter to the town's camp: its pieces (marked as <paramref name="home"/>'s) and meshes, its items when
-    /// <paramref name="fresh"/>, and each piece that is a seat or a workstation to the home's <paramref name="furniture"/>.
+    /// Adds a home's nest scatter to the town's camp: its pieces, meshes and items (marked as <paramref name="home"/>'s, the items
+    /// <see cref="NestDrop.Fresh"/> when <paramref name="fresh"/>), and each piece that is a seat or a workstation to the home's
+    /// <paramref name="furniture"/>.
     /// </summary>
     void Merge(NestLayout layout, NestLayout nest, bool fresh, TownBuilding home, List<HomeSpot> furniture)
     {
         layout.Pieces.AddRange(nest.Pieces.Select(p => p with { Home = home.Key }));
         layout.Meshes.AddRange(nest.Meshes.Select(m => m with { Home = home.Key }));
-        if (fresh) layout.Drops.AddRange(nest.Drops);
+        layout.Drops.AddRange(nest.Drops.Select(d => d with { Home = home.Key, Fresh = fresh }));
 
         foreach (var piece in nest.Pieces)
         {
@@ -240,13 +242,13 @@ public sealed partial class PopulationSystem
 
     /// <summary>
     /// The nests of the town's resident templates that none of its buildings houses (<paramref name="housed"/>: the templates housed), rolled
-    /// round the town's centre (<b>engine choice</b>: where the original lays these is Unknown); none in a zone the save has a file of.
+    /// round the town's centre (<b>engine choice</b>: where the original lays these is Unknown); not <see cref="NestDrop.Fresh"/> in a zone the
+    /// save has a file of.
     /// </summary>
     List<NestDrop> HomelessNestDrops(World world, TownSite site, HashSet<string> housed)
     {
         var drops = new List<NestDrop>();
         var at = new Vector2(site.Position.X, site.Position.Z);
-        if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) return drops;
 
         var nests = site.Town.Residents
             .Where(r => !housed.Contains(r.Id))
@@ -256,8 +258,18 @@ public sealed partial class PopulationSystem
             .Select(n => n.TargetStringId)
             .Distinct(StringComparer.Ordinal);
         foreach (string id in nests) drops.AddRange(NestAt(world, site.Position, id, $"town{site.Index}:{id}:")?.Drops ?? []);
+        if (world.SavedZones.Contains(WorldLayout.ZoneOf(at.X, at.Y))) Stale(drops);
 
         return drops;
+    }
+
+    /// <summary>
+    /// Marks <paramref name="drops"/> as lying in a zone the save has a file of: the camp's first lay passes them over
+    /// (<see cref="NestDrop.Fresh"/>).
+    /// </summary>
+    static void Stale(List<NestDrop> drops)
+    {
+        for (int i = 0; i < drops.Count; i++) drops[i] = drops[i] with { Fresh = false };
     }
 
     /// <summary>
@@ -289,10 +301,11 @@ public sealed partial class PopulationSystem
     /// The camp's items on the ground: a <c>debris</c> item as it is, a <c>loot spawn</c> entry rolled from its VENDOR_LIST as an item slot's is
     /// (<see cref="Items.ItemSlots.Roll"/>, with the camp's faction for the grade). Loose, owned by nobody, tagged as the camp's (kept past the
     /// dropped-item limit, saved with its <c>persist</c> handle), told to the item-created observers with the camp's town <paramref name="site"/>.
+    /// <paramref name="salt"/> sets a later lay's rolls apart from the first's.
     /// </summary>
-    void LayItems(World world, int camp, List<NestDrop> drops, int owner, Vector2 centre, int site)
+    internal void LayItems(World world, int camp, List<NestDrop> drops, int owner, Vector2 centre, int site, ulong salt = 0)
     {
-        ulong key = Rng.Mix(SeedSalts.NestFurniture ^ (ulong)(uint)(int)centre.X ^ (ulong)(uint)(int)centre.Y << 32 ^ 0x1007UL);
+        ulong key = Rng.Mix(SeedSalts.NestFurniture ^ (ulong)(uint)(int)centre.X ^ (ulong)(uint)(int)centre.Y << 32 ^ 0x1007UL) ^ salt;
         var rng = new RandomStream(world.Seed, key, RngPurpose.Loot);
 
         foreach (var drop in drops)

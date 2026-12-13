@@ -8724,3 +8724,9 @@ msgstr "カウンターに商品を置くか、アイテムを持つキャラク
 
 msgid "Restock in:"
 msgstr "入荷まで:"
+
+msgid "Refills in:"
+msgstr "補充まで:"
+
+msgid "Items left inside are removed."
+msgstr "中に残したアイテムは消去されます。"

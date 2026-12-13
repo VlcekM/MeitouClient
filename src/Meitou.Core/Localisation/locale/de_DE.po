@@ -8727,3 +8727,9 @@ msgstr "Lege Waren in die Theke oder wähle einen Charakter mit Gegenständen au
 
 msgid "Restock in:"
 msgstr "Nachschub in:"
+
+msgid "Refills in:"
+msgstr "Wird aufgefüllt in:"
+
+msgid "Items left inside are removed."
+msgstr "Zurückgelassene Gegenstände werden entfernt."

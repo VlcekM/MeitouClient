@@ -201,6 +201,7 @@ public sealed partial class PopulationSystem
             FillPools(world);
             StepHomeless(world);
             _vendors.Step(world);
+            _campLoot.Step(world);
             if (OffscreenFights) Fights(world);
         }
     }

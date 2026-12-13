@@ -8727,3 +8727,9 @@ msgstr "Coloca mercancía en el mostrador o selecciona un personaje que lleve ob
 
 msgid "Restock in:"
 msgstr "Reposición en:"
+
+msgid "Refills in:"
+msgstr "Se repone en:"
+
+msgid "Items left inside are removed."
+msgstr "Los objetos que queden dentro se eliminan."

@@ -17,7 +17,8 @@ the container it lay in, the delay after its last copy anywhere was destroyed. T
   through every move, save and load. The site is noted per research: building key, container fixture, vendor list, the container's owner.
 - **Destroyed.** A copy is destroyed when the item leaves the world for good: a ground item taken off with its zone or past the dropped-items
   limit, a corpse that decays, is eaten or is fed to a disposal, a despawned squad's carried items (in the world, stored, or in the save's record
-  of a platoon not made since the load), a shop fill clearing a container or a squad shop's stock. Missing a path only costs a replacement.
+  of a platoon not made since the load), a shop fill or a [loot respawn](../simulation.md#loot-respawn-meitou-only) refill clearing a container,
+  or a squad shop's stock. Missing a path only costs a replacement.
 - **Not destroyed.** Selling marks the copy sold: its later destruction (shop cleanup included) starts nothing. Reading it ends recovery of
   that research for good (outside Learn in place). Containers in unloaded towns stay registered, so unloading destroys nothing.
 - **Counting copies.** A timer starts only when, after the tick's moves, no blueprint of the research is left anywhere: every character in the

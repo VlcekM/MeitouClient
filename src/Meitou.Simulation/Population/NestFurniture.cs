@@ -403,6 +403,7 @@ public sealed class NestBuildings
             gone.AddRange(camp.Layout.Pieces.Where(p => p.OnHome && p.Home == home));
             camp.Layout.Pieces.RemoveAll(p => p.OnHome && p.Home == home);
             camp.Layout.Meshes.RemoveAll(m => Vector2.DistanceSquared(new Vector2(m.Position.X, m.Position.Z), centre) < radius * radius);
+            camp.Layout.Drops.RemoveAll(d => d.Home == home);
         }
 
         _furniture.Remove(home);
@@ -429,6 +430,7 @@ public sealed class NestBuildings
         var gone = c.Layout.Pieces.Where(p => Bought(p.Home, homes)).ToList();
         int meshes = c.Layout.Meshes.RemoveAll(m => Bought(m.Home, homes));
         c.Layout.Pieces.RemoveAll(p => Bought(p.Home, homes));
+        c.Layout.Drops.RemoveAll(d => Bought(d.Home, homes));
         if (gone.Count > 0 || meshes > 0) Changed();
         return gone;
     }
@@ -437,6 +439,17 @@ public sealed class NestBuildings
     /// Whether <paramref name="home"/> is one of <paramref name="homes"/>.
     /// </summary>
     static bool Bought(string? home, IReadOnlySet<string> homes) => home is not null && homes.Contains(home);
+
+    /// <summary>
+    /// The camps standing whose layout lays items, in key order.
+    /// </summary>
+    public List<int> Laying() => [.. _camps.Where(static kv => kv.Value.Layout.Drops.Count > 0).Select(static kv => kv.Key)];
+
+    /// <summary>
+    /// The items camp <paramref name="camp"/> lays, its owner faction and its centre; null when it stands nothing.
+    /// </summary>
+    public (IReadOnlyList<NestDrop> Drops, int Owner, Vector2 Centre)? LootOf(int camp) =>
+        _camps.TryGetValue(camp, out var c) ? (c.Layout.Drops, c.Owner, c.Centre) : null;
 
     /// <summary>
     /// True the first time a camp asks in this world (it lays its items now; the caller asks only for a zone the loaded save has no file of).

@@ -9145,3 +9145,9 @@ msgstr "Coloque mercadorias no balcão ou selecione um personagem carregando ite
 
 msgid "Restock in:"
 msgstr "Reposição em:"
+
+msgid "Refills in:"
+msgstr "Reabastece em:"
+
+msgid "Items left inside are removed."
+msgstr "Os itens deixados dentro são removidos."

@@ -328,12 +328,14 @@ public static class ContainerAccess
     }
 
     /// <summary>
-    /// The window of container <paramref name="id"/> opens for <paramref name="seat"/>, for its walker in <paramref name="slot"/>.
+    /// The window of container <paramref name="id"/> opens for <paramref name="seat"/>, for its walker in <paramref name="slot"/>; a town
+    /// container's opening starts its building's refill clock under the server's loot respawn (<see cref="Trading.HomeRefill"/>).
     /// </summary>
     static void Open(World world, PlayerSeat seat, int slot, string id)
     {
         (seat.OpenContainer, seat.ContainerOpener, seat.OpeningContainer) = (id, seat.ContainerWalker, null);
         seat.ContainerOpenings++;
+        if (GroundBags.Find(world, id) is { } opened) world.HomeRefill.Opened(world, opened);
         world.EmitSound(SoundKind.Inspected, slot, world.Characters.Next[slot].Position);
         InventoryPause.Focus(world, seat, slot);
     }

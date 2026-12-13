@@ -8727,3 +8727,9 @@ msgstr "Metti merci nel bancone o seleziona un personaggio che trasporta oggetti
 
 msgid "Restock in:"
 msgstr "Rifornimento tra:"
+
+msgid "Refills in:"
+msgstr "Si riempie tra:"
+
+msgid "Items left inside are removed."
+msgstr "Gli oggetti lasciati all'interno vengono rimossi."
