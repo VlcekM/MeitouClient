@@ -963,7 +963,7 @@ public sealed partial class UiPainter : IDisposable
     /// Whether <paramref name="c"/> draws the text of an editable box: either an <c>EditBox</c> itself (without <c>SkipCaption</c>) or a
     /// template's client part carrying an <c>EditBox</c>'s caption (<c>EditCaption</c>).
     /// </summary>
-    static bool IsEditCaption(UiControl c) =>
+    internal static bool IsEditCaption(UiControl c) =>
         c.Type == "EditBox" && c.Properties.GetValueOrDefault("SkipCaption") != "true"
         || c.Properties.GetValueOrDefault("EditCaption") == "true";
 

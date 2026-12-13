@@ -158,7 +158,7 @@ internal sealed class HudComposer : IDisposable
     /// <summary>
     /// Native Meitou renderer for remaining MyGUI screens and overlays with pop-in and slide-in animations.
     /// </summary>
-    readonly MeitouMyGuiScreens _myGuiScreens = new();
+    readonly MeitouMyGuiScreens _myGuiScreens;
 
     /// <summary>
     /// Direct <see cref="UiControl"/> painter onto <see cref="MeitouUiRenderer"/> for world overlays, tooltips, drag ghosts, title, and
@@ -297,6 +297,7 @@ internal sealed class HudComposer : IDisposable
         ModHost = new ModHudHost(Themes);
         _canvas = new KitCanvas(_renderer, new UiTokens(), _motion, _input);
         _modCanvas = new ModKitCanvasAdapter(_canvas);
+        _myGuiScreens = new MeitouMyGuiScreens(_controlPainter);
         _lastTimestamp = Stopwatch.GetTimestamp();
     }
 

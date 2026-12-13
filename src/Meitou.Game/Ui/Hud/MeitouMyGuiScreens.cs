@@ -1,6 +1,7 @@
 using System.Numerics;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
+using Meitou.Game.Rendering.Ui;
 
 namespace Meitou.Game.Ui.Hud;
 
@@ -28,6 +29,16 @@ internal sealed class MeitouMyGuiScreens
     /// Reusable set of active screen/pill keys seen this frame for pruning closed entries.
     /// </summary>
     readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The control painter that records the edit boxes drawn here for click-to-caret and draws their caret and selection.
+    /// </summary>
+    readonly MeitouControlPainter _painter;
+
+    /// <summary>
+    /// A renderer whose edit boxes go through <paramref name="painter"/>.
+    /// </summary>
+    public MeitouMyGuiScreens(MeitouControlPainter painter) => _painter = painter;
 
     /// <summary>
     /// Returns whether <paramref name="screenId"/> is rendered natively by this class in Meitou UI mode.
@@ -229,7 +240,7 @@ internal sealed class MeitouMyGuiScreens
     /// Renders one arranged MyGUI screen onto <paramref name="canvas"/> using unified Meitou rust plates, folded parchment headers, dark iron
     /// wells, forged buttons, Kenshi tickboxes, and forged sliders.
     /// </summary>
-    static void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr,
+    void DrawScreen(KitCanvas canvas, PlayerInterface player, string screenId, IReadOnlyList<UiControl> controls, Vector2 ptr,
         bool mouseDown, float s)
     {
         var textures = player.UiTextures;
@@ -276,7 +287,9 @@ internal sealed class MeitouMyGuiScreens
 
             if (IsHiddenChrome(c))
             {
-                if (!string.IsNullOrWhiteSpace(c.Caption) && c.Properties.GetValueOrDefault("TemplatePart") == "Client")
+                if (UiPainter.IsEditCaption(c))
+                    DrawEditText(canvas, c, s);
+                else if (!string.IsNullOrWhiteSpace(c.Caption) && c.Properties.GetValueOrDefault("TemplatePart") == "Client")
                     DrawControlText(canvas, c, onPaper: false, s);
                 continue;
             }
@@ -487,14 +500,55 @@ internal sealed class MeitouMyGuiScreens
     /// <summary>
     /// Draws a weathered dark iron EditBox / ListBox / ScrollView well with text and optional caret.
     /// </summary>
-    static void DrawWellControl(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
+    void DrawWellControl(KitCanvas canvas, UiControl c, Vector2 ptr, float s)
     {
         MeitouPanelHelpers.DrawWarmWell(canvas, c.Bounds, 4f);
         if (c.Properties.GetValueOrDefault("Focused") == "true")
             canvas.Renderer.Rect(c.Bounds, Vector4.Zero, 4f * s, canvas.Tokens.BrassLight with { W = 0.65f }, 1.2f);
-        if (!string.IsNullOrEmpty(c.Caption))
+
+        if (UiPainter.IsEditCaption(c))
+            DrawEditText(canvas, c, s);
+        else if (!string.IsNullOrEmpty(c.Caption))
             DrawControlText(canvas, c, onPaper: false, s);
         _ = ptr;
+    }
+
+    /// <summary>
+    /// Draws an edit box's text unshortened on its one line, then hands it to <see cref="MeitouControlPainter.PaintEditCaret"/> for its caret,
+    /// selection and click-to-caret; a wrapped box is drawn as plain text.
+    /// </summary>
+    void DrawEditText(KitCanvas canvas, UiControl c, float s)
+    {
+        var (plain, inlineHex) = MeitouPanelHelpers.StripMyGuiTags(c.Caption);
+        if (IsWrapped(c, plain))
+        {
+            DrawControlText(canvas, c, onPaper: false, s);
+            return;
+        }
+
+        var colour = TextColour(canvas, c, onPaper: false, inlineHex);
+        float px = TextPixels(c, s);
+        float lineH = canvas.Renderer.LineHeight(px);
+        var origin = new Vector2(EditTextLeft(canvas, c, plain, px, s), c.Bounds.Y + (c.Bounds.Height - lineH) * 0.5f);
+
+        canvas.Renderer.PushClip(c.Bounds);
+        canvas.Renderer.DrawText(plain, origin.X, origin.Y, px, colour);
+        _painter.PaintEditCaret(canvas.Renderer, c, plain, c.Bounds, origin, px, lineH, colour);
+        canvas.Renderer.PopClip();
+    }
+
+    /// <summary>
+    /// Where an edit box's one line of <paramref name="plain"/> text starts, by its <c>TextAlign</c>.
+    /// </summary>
+    static float EditTextLeft(KitCanvas canvas, UiControl c, string plain, float px, float s)
+    {
+        string align = c.Properties.GetValueOrDefault("TextAlign") ?? "Left VCenter";
+        float padX = 6f * s;
+        float width = canvas.Renderer.MeasureText(plain, px);
+        if (align.Contains("Right", StringComparison.OrdinalIgnoreCase)) return c.Bounds.X + c.Bounds.Width - padX - width;
+        if (align.Contains("Left", StringComparison.OrdinalIgnoreCase)) return c.Bounds.X + padX;
+
+        return c.Bounds.X + (c.Bounds.Width - width) * 0.5f;
     }
 
     /// <summary>
@@ -601,31 +655,11 @@ internal sealed class MeitouMyGuiScreens
         var (plain, inlineHex) = MeitouPanelHelpers.StripMyGuiTags(c.Caption);
         if (string.IsNullOrWhiteSpace(plain)) return;
 
-        Vector4 col;
-        if (onPaper)
-        {
-            col = MeitouPanelHelpers.PaperInkFor(canvas.Tokens, inlineHex);
-        }
-        else if (inlineHex is not null)
-        {
-            col = MeitouPanelHelpers.DarkInkFor(canvas.Tokens, inlineHex);
-        }
-        else if (c.TextColour is { } tc)
-        {
-            // Kenshi's parchment EditBoxes carry dark Secondary ink; lift dark ink onto warm off-white for dark iron wells.
-            float luma = tc.X * 0.299f + tc.Y * 0.587f + tc.Z * 0.114f;
-            col = luma < 0.35f ? canvas.Tokens.Main : tc;
-        }
-        else
-        {
-            col = canvas.Tokens.Main;
-        }
-
-        float px = Math.Clamp(12.5f * s * (c.TextScale is { } ts and > 0.01f ? ts : 1f), 10f * s, 16f * s);
-        bool wrap = c.Properties.GetValueOrDefault("WordWrap") == "true" || plain.Contains('\n');
+        var col = TextColour(canvas, c, onPaper, inlineHex);
+        float px = TextPixels(c, s);
         float padX = 6f * s, padY = 4f * s;
 
-        if (wrap)
+        if (IsWrapped(c, plain))
         {
             canvas.Renderer.DrawWrappedText(plain, c.Bounds.X + padX, c.Bounds.Y + padY, MathF.Max(16f, c.Bounds.Width - padX * 2f), px, col);
             return;
@@ -639,6 +673,30 @@ internal sealed class MeitouMyGuiScreens
             canvas.DrawRightText(fitted, new UiRect(c.Bounds.X, c.Bounds.Y, c.Bounds.Width - padX, c.Bounds.Height), px, col);
         else
             canvas.Renderer.DrawText(fitted, c.Bounds.X + padX, c.Bounds.Y + (c.Bounds.Height - canvas.Renderer.LineHeight(px)) * 0.5f, px, col);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s text (<paramref name="plain"/>) is drawn wrapped over several lines.
+    /// </summary>
+    static bool IsWrapped(UiControl c, string plain) => c.Properties.GetValueOrDefault("WordWrap") == "true" || plain.Contains('\n');
+
+    /// <summary>
+    /// The pixel size of <paramref name="c"/>'s text at scale <paramref name="s"/>.
+    /// </summary>
+    static float TextPixels(UiControl c, float s) => Math.Clamp(12.5f * s * (c.TextScale is { } ts and > 0.01f ? ts : 1f), 10f * s, 16f * s);
+
+    /// <summary>
+    /// The ink of <paramref name="c"/>'s text: its inline colour (<paramref name="inlineHex"/>) or its own, mapped onto parchment or a dark well.
+    /// </summary>
+    static Vector4 TextColour(KitCanvas canvas, UiControl c, bool onPaper, string? inlineHex)
+    {
+        if (onPaper) return MeitouPanelHelpers.PaperInkFor(canvas.Tokens, inlineHex);
+        if (inlineHex is not null) return MeitouPanelHelpers.DarkInkFor(canvas.Tokens, inlineHex);
+        if (c.TextColour is not { } tc) return canvas.Tokens.Main;
+
+        // Kenshi's parchment EditBoxes carry dark Secondary ink; lift dark ink onto warm off-white for dark iron wells.
+        float luma = tc.X * 0.299f + tc.Y * 0.587f + tc.Z * 0.114f;
+        return luma < 0.35f ? canvas.Tokens.Main : tc;
     }
 
     #endregion

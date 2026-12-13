@@ -481,8 +481,7 @@ internal sealed class MeitouControlPainter
         float minimumTextPixels, Vector2 mouse, string? active)
     {
         bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
-        bool isEdit = c.Type == "EditBox" && c.Properties.GetValueOrDefault("SkipCaption") != "true"
-            || c.Properties.GetValueOrDefault("EditCaption") == "true";
+        bool isEdit = UiPainter.IsEditCaption(c);
         if (string.IsNullOrEmpty(c.Caption) && !(isEdit && focused)) return;
 
         string fontName = c.Properties.GetValueOrDefault("FontName") ?? UiPainter.TemplateFont(resources, c.Skin) ?? "Kenshi_StandardFont_Medium";
@@ -519,8 +518,7 @@ internal sealed class MeitouControlPainter
             string plain = StripTags(c.Caption);
             float editW = layout.Widths.Length > 0 ? layout.Widths[0] : 0f;
             float editX = UiTextLayout.LineLeft(content, editW, align);
-            _editBoxes.Add(new EditBoxRecord(content, editX, startY, px, plain, focused));
-            if (focused) DrawEditSelectionAndCaret(canvas.Renderer, c, plain, editX, startY, px, lineH, baseColour);
+            PaintEditCaret(canvas.Renderer, c, plain, content, new Vector2(editX, startY), px, lineH, baseColour);
         }
 
         Vector4 currentColour = baseColour;
@@ -532,6 +530,20 @@ internal sealed class MeitouControlPainter
             float x = UiTextLayout.LineLeft(content, layout.Widths[i], align);
             currentColour = DrawColouredLine(canvas.Renderer, layout.Lines[i], x, y, px, currentColour, baseColour.W, shadow, tooltipRemap);
         }
+    }
+
+    /// <summary>
+    /// Records an edit box's single-line <paramref name="plain"/> text, drawn from <paramref name="origin"/> inside <paramref name="box"/>, for
+    /// <see cref="EditCaretAt"/>, and draws its selection and caret while it is focused. The native MyGUI screens (<see cref="MeitouMyGuiScreens"/>)
+    /// call it for the boxes they draw themselves.
+    /// </summary>
+    internal void PaintEditCaret(MeitouUiRenderer renderer, UiControl c, string plain, UiRect box, Vector2 origin, float px, float lineH,
+        Vector4 caretColour)
+    {
+        bool focused = c.Properties.GetValueOrDefault("Focused") == "true";
+        _lastRenderer = renderer;
+        _editBoxes.Add(new EditBoxRecord(box, origin.X, origin.Y, px, plain, focused));
+        if (focused) DrawEditSelectionAndCaret(renderer, c, plain, origin.X, origin.Y, px, lineH, caretColour);
     }
 
     /// <summary>
