@@ -233,7 +233,7 @@ sealed class HeadlessObjects : IObjectSpace
     public InteriorVolume? InteriorUnder(float x, float z) => _rooms.Under(x, z);
 
     /// <inheritdoc/>
-    public InteriorVolume? InteriorFor(string placementId) => _rooms.For(placementId);
+    public InteriorVolume? InteriorFor(string placementId, bool ruins = false) => _rooms.For(placementId, ruins);
 
     /// <inheritdoc/>
     public int FloorMaterialUnder(Vector3 feet, bool inside) => _objects.Floors.MaterialUnder(feet, inside);

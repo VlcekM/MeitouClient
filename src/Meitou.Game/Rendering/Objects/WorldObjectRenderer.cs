@@ -1702,9 +1702,9 @@ public sealed unsafe partial class WorldObjectRenderer : IObjectSpace, IDisposab
     public float? FeatureHeightBelow(float x, float z, float top) => _objects.FeatureFloors.HighestBelow(x, z, top);
 
     /// <summary>
-    /// The loaded mask of a building or one of its layout objects (building id / item id).
+    /// The loaded mask of a building or one of its layout objects (building id / item id); includes ruins when <paramref name="ruins"/> is set.
     /// </summary>
-    public InteriorVolume? InteriorFor(string placementId) => _streamer.Rooms.For(placementId);
+    public InteriorVolume? InteriorFor(string placementId, bool ruins = false) => _streamer.Rooms.For(placementId, ruins);
 
     /// <summary>
     /// The loaded mask of the building a placed fixture names as its parent: a site's id or a level building's bare instance id (what a fixture in
