@@ -94,6 +94,18 @@ public sealed class SitePools
     public const string LootSinceKey = "meitou loot since";
 
     /// <summary>
+    /// The game hour (<see cref="World.GameHours"/>) the server's unique respawn first found one of the town's unique items gone from its
+    /// containers (<see cref="Trading.UniqueRespawn"/>; Meitou, saved as <see cref="UniquesSinceKey"/> while set); below 0: none is missing, or
+    /// not looked at yet.
+    /// </summary>
+    public double UniquesSince { get; set; } = -1;
+
+    /// <summary>
+    /// The save key of <see cref="UniquesSince"/> in a town's state (float, Meitou's own; docs/formats/save.md).
+    /// </summary>
+    public const string UniquesSinceKey = "meitou uniques since";
+
+    /// <summary>
     /// Both pools as the original grows them (<c>FUN_1408f6760</c>): residents, then roaming once the residents are within 1 of full. A roaming pool
     /// not grown keeps its stamp, so the time it waited is credited when it grows again (<b>Verified</b>, <c>FUN_1408f4c20</c>).
     /// </summary>
@@ -116,6 +128,7 @@ public sealed class SitePools
             DiedAt = state.Floats.GetValueOrDefault("tod"),
             WipedSince = state.Floats.TryGetValue(WipedSinceKey, out float since) ? since : -1,
             LootSince = state.Floats.TryGetValue(LootSinceKey, out float loot) ? loot : -1,
+            UniquesSince = state.Floats.TryGetValue(UniquesSinceKey, out float uniques) ? uniques : -1,
         };
         p.Residents.Current = state.Floats.GetValueOrDefault("pop");
         p.Residents.Desired = (int)state.Floats.GetValueOrDefault("popd");
@@ -140,6 +153,7 @@ public sealed class SitePools
         // Each written only while its respawn times it.
         WriteClock(state, WipedSinceKey, WipedSince);
         WriteClock(state, LootSinceKey, LootSince);
+        WriteClock(state, UniquesSinceKey, UniquesSince);
     }
 
     /// <summary>

@@ -713,6 +713,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float LootRespawnHours => Settings.Server?.LootRespawnHours ?? 0;
     /// <summary>
+    /// The server's unique respawn (<c>--unique-respawn</c>, Meitou, off by default; docs/simulation.md "Unique respawn"): a town's artifacts
+    /// and its homes' special items that are gone from its containers are put back this many game hours after one was first missed
+    /// (<see cref="Trading.UniqueRespawn"/>); 0: never, as in the game.
+    /// </summary>
+    public float UniqueRespawnHours => Settings.Server?.UniqueRespawnHours ?? 0;
+    /// <summary>
     /// The server's lost blueprint recovery delay in game days (<c>--blueprint-recovery</c>, Meitou, off by default; docs/game/loot-recovery.md):
     /// <see cref="LootRecovery"/> replaces a lost one-time-loot blueprint this long after its last copy went; 0: never, as in the game.
     /// </summary>

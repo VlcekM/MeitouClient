@@ -133,13 +133,13 @@ public sealed partial class PopulationSystem
         var list = _townArtifacts![town.Site];
         if (list.Count == 0 || town.Homes.Count == 0) return;
 
-        int player = _data.PlayerFactionOf(world);
         if (town.Site < _data.SiteFactions.Count && _data.SiteFactions[town.Site] is >= 0 and var owner && _data.IsPlayerFaction(world, owner))
             return;
 
-        string? playerId = player >= 0 && player < _data.Factions.Count ? _data.FactionRecord(player).Id : null;
         var site = _data.Sites[town.Site];
-        var (itemHomes, gearHomes) = ArtifactHomes(world, town, site, playerId);
+        var templateOf = new Dictionary<TownBuilding, SquadTemplate>(ReferenceEqualityComparer.Instance);
+        foreach (var (b, t) in town.Homes) templateOf.TryAdd(b, t);
+        var (itemHomes, gearHomes) = ArtifactHomes(world, site, templateOf.GetValueOrDefault);
         if (itemHomes.Count == 0 && gearHomes.Count == 0) return;
 
         var (items, gear) = MakeArtifacts(list);
@@ -153,21 +153,20 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The buildings of a town that take item and gear artifacts, the first worth most first: those Meitou housed a template in, that are furnished
-    /// and not the player's.
+    /// The buildings of a town that take item and gear artifacts, the first worth most first: those with a template
+    /// (<paramref name="templateOf"/>: the one Meitou housed there), that are furnished and not the player's.
     /// </summary>
-    (List<(uint Base, TownBuilding Building)> Items, List<(uint Base, TownBuilding Building)> Gear) ArtifactHomes(World world, BuiltTown town,
-        TownSite site, string? playerId)
+    (List<(uint Base, TownBuilding Building)> Items, List<(uint Base, TownBuilding Building)> Gear) ArtifactHomes(World world, TownSite site,
+        Func<TownBuilding, SquadTemplate?> templateOf)
     {
-        var templateOf = new Dictionary<TownBuilding, SquadTemplate>(ReferenceEqualityComparer.Instance);
-        foreach (var (b, t) in town.Homes) templateOf.TryAdd(b, t);
+        int player = _data.PlayerFactionOf(world);
+        string? playerId = player >= 0 && player < _data.Factions.Count ? _data.FactionRecord(player).Id : null;
         var itemHomes = new List<(uint Base, TownBuilding Building)>();
         var gearHomes = new List<(uint Base, TownBuilding Building)>();
         foreach (var b in site.Buildings)
         {
-            bool keptOut = _data.KeepsResidentsOut(world, town.Site, b.Key);
-            if (!b.Furnished || playerId is not null && b.OwnerFactionId == playerId || keptOut || !templateOf.TryGetValue(b, out var t))
-                continue;
+            bool keptOut = _data.KeepsResidentsOut(world, site.Index, b.Key);
+            if (!b.Furnished || playerId is not null && b.OwnerFactionId == playerId || keptOut || templateOf(b) is not { } t) continue;
 
             if (t.ItemArtifactsBaseValue != 0) itemHomes.Add(((uint)t.ItemArtifactsBaseValue, b));
             if (t.GearArtifactsBaseValue != 0) gearHomes.Add(((uint)t.GearArtifactsBaseValue, b));
@@ -227,7 +226,7 @@ public sealed partial class PopulationSystem
         {
             if (!given.TryGetValue(b, out var mine)) continue;
 
-            var boxes = StockBoxes(world, b);
+            var boxes = StockBoxes(world, b, empty: true);
             if (boxes.Count == 0) continue;
 
             foreach (var (item, box) in PutInBoxes(boxes, mine, rng, shuffler))
@@ -238,16 +237,17 @@ public sealed partial class PopulationSystem
     }
 
     /// <summary>
-    /// The building's stock containers, emptied, strongest lock first.
+    /// The building's stock containers, strongest lock first; emptied when <paramref name="empty"/> (the distribution's clear, which spares
+    /// nothing).
     /// </summary>
-    List<(int Lock, Locks.Fixture Box)> StockBoxes(World world, TownBuilding b)
+    List<(int Lock, Locks.Fixture Box)> StockBoxes(World world, TownBuilding b, bool empty)
     {
         var boxes = new List<(int Lock, Locks.Fixture Box)>();
         foreach (var f in b.Fixtures)
         {
             if (f.HoldsShopStock && world.Fixtures.Find(f.Id) is { Contents: { } grid } box)
             {
-                grid.Items.Clear();
+                if (empty) grid.Items.Clear();
                 boxes.Add((box.Lock?.Level ?? 0, box));
             }
         }
@@ -330,6 +330,58 @@ public sealed partial class PopulationSystem
         item.Unique = true;
         return item;
     }
+
+    /// <summary>
+    /// The towns' share of the data's artifacts as a new game gives them out (<see cref="PlanArtifacts"/>), made on first use: what the server's
+    /// unique respawn holds each town's containers against (<see cref="Trading.UniqueRespawn"/>).
+    /// </summary>
+    Dictionary<int, List<ArtifactStack>>? _artifactPlan;
+
+    /// <summary>
+    /// The artifacts town <paramref name="site"/> was given in a new game; none while its own list is still to be given out, or for a town
+    /// that got none.
+    /// </summary>
+    internal IReadOnlyList<ArtifactStack> GivenArtifacts(World world, int site)
+    {
+        if (ArtifactsOf(world, site).Count > 0) return [];
+
+        _artifactPlan ??= PlanArtifacts(_data);
+        return _artifactPlan.TryGetValue(site, out var list) ? list : [];
+    }
+
+    /// <summary>
+    /// The server's unique respawn puts one unit of a town's artifact back (<see cref="Trading.UniqueRespawn"/>): made as the distribution makes
+    /// it, for a building drawn by <paramref name="roll"/> among the first ones worth at least as much (the buildings by the template each
+    /// carries now, <see cref="Locks.FixtureRegistry.ResidentsTemplate"/>), into its first stock container, strongest lock first, that takes
+    /// it; nothing is cleared, and the container is locked. False when no building or container takes it: the unit is not made.
+    /// </summary>
+    internal bool PutBackArtifact(World world, int site, ArtifactStack s, ulong roll)
+    {
+        if (MakeArtifact(s) is not { } item) return false;
+
+        _prices ??= PriceConstants.FromDatabase(_data.Db);
+        uint value = (uint)Artifacts.ValueOf(_data.Db, s, _prices);
+        var town = _data.Sites[site];
+        var (itemHomes, gearHomes) = ArtifactHomes(world, town, b => CarriedTemplate(world, b));
+        var homes = item.Type == FcsRecordType.Item ? itemHomes : gearHomes;
+        int worth = homes.FindIndex(h => value > h.Base);
+        int last = (worth < 0 ? homes.Count : worth) - 1;
+        if (last < 0) return false;
+
+        var boxes = StockBoxes(world, homes[(int)(roll % (ulong)(last + 1))].Building, empty: false);
+        int taken = boxes.FindIndex(x => x.Box.Contents!.AddTo("main", item));
+        if (taken < 0) return false;
+
+        ItemCreatedObservers.ReportLoot(world, item, ItemCreatedPlace.Container, boxes[taken].Box.Id, site);
+        LockFilledBoxes(world, boxes);
+        return true;
+    }
+
+    /// <summary>
+    /// The squad template a building carries now; null when it names none the data has.
+    /// </summary>
+    SquadTemplate? CarriedTemplate(World world, TownBuilding b) =>
+        _data.Db.Find(world.Fixtures.ResidentsTemplate(b)) is { } r && Factions.SquadFactory.IsTemplate(r) ? SquadTemplate.From(r) : null;
 
     /// <summary>
     /// The lists while any town has artifacts left (so worlds without hash as before).

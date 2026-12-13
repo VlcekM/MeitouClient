@@ -27,7 +27,7 @@ static class ServerConfigFile
         ("--mutual-war", false), ("--pvp-zone", true), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
         ("--nav-prebake-radius", true), ("--ragdoll-proxy", true), ("--vendor-respawn", false),
         ("--daily-restock", false), ("--boss-respawn", true), ("--nest-respawn", true), ("--loot-respawn", true),
-        ("--blueprint-recovery", true), ("--no-takeovers", false), ("--no-player-shops", false),
+        ("--unique-respawn", true), ("--blueprint-recovery", true), ("--no-takeovers", false), ("--no-player-shops", false),
     ];
 
     /// <summary>

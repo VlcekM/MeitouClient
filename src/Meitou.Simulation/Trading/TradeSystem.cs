@@ -344,6 +344,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
         _assembly = new(data);
         Settings = settings ?? new TradeSettings();
         _wages = new(data);
+        _uniques = new(this, data);
     }
 
     /// <summary>
@@ -454,7 +455,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// Every tick the homes a player character shows (<see cref="MarkShownHomes"/>); every <see cref="TradeSettings.CheckEveryTicks"/> the wages and
     /// the shops; then each open trade follows its seat's selection and lasts while its parties are there (<see cref="Parties"/>); last, with the
     /// tick's moves settled, the lost blueprint recovery (<see cref="LootRecovery"/>). The server's loot respawn fills the due homes again after
-    /// the shops (<see cref="RefillHomes"/>).
+    /// the shops (<see cref="RefillHomes"/>), and its unique respawn looks at a town (<see cref="UniqueRespawn"/>).
     /// </summary>
     public void SlowWorld(World world)
     {
@@ -467,6 +468,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             _wages.Pay(world);
             Stock(world);
             RefillHomes(world);
+            _uniques.Step(world);
         }
 
         foreach (var w in _windows)
@@ -844,7 +846,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// Whether <paramref name="faction"/> is the player's (the world's or the data's).
     /// </summary>
-    bool PlayersFaction(World world, int faction) => faction >= 0 && (world.Players.Of(faction) is not null || faction == _data.PlayerFaction);
+    internal bool PlayersFaction(World world, int faction) => faction >= 0 && (world.Players.Of(faction) is not null || faction == _data.PlayerFaction);
 
     /// <summary>
     /// Tracks the squads whose standing home building a player character is in or on, or left within
@@ -1154,7 +1156,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// <summary>
     /// The filler locks each container it used that holds something (<c>FUN_1409565e0</c>, #328).
     /// </summary>
-    static void LockFilled(List<StockBox> usable)
+    internal static void LockFilled(List<StockBox> usable)
     {
         foreach (var box in usable)
             if (box.Fixture?.Lock is { } l) l.Locked = box.Grid.Items.Count > 0;
@@ -1164,7 +1166,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// The home's stock containers (<see cref="Meitou.Data.World.TownFixture.HoldsShopStock"/>) with their records' storage rules;
     /// <paramref name="all"/> false when some are not registered.
     /// </summary>
-    List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home, out bool all)
+    internal List<StockBox> StockBoxes(World world, Meitou.Data.World.TownBuilding home, out bool all)
     {
         var boxes = new List<StockBox>();
         all = true;
@@ -1339,6 +1341,11 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     #region Home refills (Meitou only)
 
     /// <summary>
+    /// The server's unique respawn (<see cref="World.UniqueRespawnHours"/>): a town's unique items gone from its containers are put back.
+    /// </summary>
+    readonly UniqueRespawn _uniques;
+
+    /// <summary>
     /// The towns' buildings by key with their town's site, listed again at each <see cref="RefillHomes"/> pass with a clock running (a town's
     /// override replaces its buildings).
     /// </summary>
@@ -1414,8 +1421,7 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
     /// </summary>
     bool RefillHome(World world, Meitou.Data.World.TownBuilding home, int site, List<StockBox> boxes, SquadTemplate template)
     {
-        if (_playerBuildings.Contains(home.Key) || ContainerOpenIn(world, home.Key)) return false;
-        if (world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return false;
+        if (PlayerAt(world, home.Key) || world.Squads.All.Any(s => s.Shop?.Building == home.Key)) return false;
 
         ClearBoxes(world, boxes);
         int faction = boxes[0].Fixture!.Owner;
@@ -1438,6 +1444,12 @@ public sealed class TradeSystem : ITickSystem, ITradeSource
             ? template
             : null;
     }
+
+    /// <summary>
+    /// Whether a player is at <paramref name="building"/>: a player character stands in or on it, or a player's window is open on one of its
+    /// containers. Nothing is put into its containers meanwhile (<see cref="RefillHome"/>, <see cref="UniqueRespawn"/>).
+    /// </summary>
+    internal bool PlayerAt(World world, string building) => _playerBuildings.Contains(building) || ContainerOpenIn(world, building);
 
     /// <summary>
     /// Whether a player's window is open on a container of <paramref name="building"/>.

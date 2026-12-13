@@ -805,7 +805,8 @@ TOWN has `type` 0 becomes a nest at the entry's position; its handle is the `han
 `pop2` (≤ it), `popd`, `pop`, `tod` (0); some have `zzX0` / `zzY0`; Meitou's `meitou wiped since` (float, the game hour the server's
 [nest respawn](../simulation.md#nest-respawn-meitou-only) first found it `ded`, written only while it waits) and `meitou loot since` (float, the
 game hour the server's [loot respawn](../simulation.md#loot-respawn-meitou-only) first found a camp item gone, written only while one is missing;
-a level town's state has it too). The states sit before the list. A save holds only the nests made so far (the first: 13; the original
+a level town's state has it too, and `meitou uniques since`, float, the game hour the server's
+[unique respawn](../simulation.md#unique-respawn-meitou-only) first found one of its unique items gone). The states sit before the list. A save holds only the nests made so far (the first: 13; the original
 adds them as areas tick). Meitou takes a save's nests first and rolls the rest of each group's count from the world seed (CAMERA `meitou seed`, restored on load).
 A Meitou save likewise holds only the nests made so far: the save's own plus the rolled ones that have loaded (a squad made, or a saved one at it), at the spot they
 loaded at, with its pool's `pop2` / `popd2` / `ded` / `tod` (a new nest: `popd2` = `nest resident population`, `pop2` 0.7 of it, grown since), `started` true and the player's knowledge as `discovered` / `explored`. On load the roll runs in its

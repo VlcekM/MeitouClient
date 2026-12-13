@@ -3148,6 +3148,26 @@ loose-item slots and trader shops respawn by themselves and are not touched.
   does, and its own blueprints are not tracked.
 - Saved: the camp clock in the nest's or town's state, the home clock in the building's state ([save keys](formats/save.md)).
 
+### Unique respawn (Meitou only)
+
+A dedicated server's rule, off by default (`--unique-respawn <hours>`, `uniqueRespawn` in [`meitou.server.json`](dedicated-server.md#server-config);
+`ServerScaling.UniqueRespawnHours`, 0 to 2400 game hours, 0 = off). The original gives a town's [artifacts](game/economy.md#artifacts) out once
+and stocks a template's special items on a first fill only. Engine rules (`Trading/UniqueRespawn`, one town a trade check in turn, serial):
+
+- Should hold: the artifacts a new game gives the town (`PopulationSystem.GivenArtifacts`; none while its own list is still to be given out),
+  and the `special items` / `special map items` of the template each building carries. Holds: the unique items in the stock containers of its
+  buildings that no human faction owns (not a bought or ruined one's). Units are counted over the whole town by kind (the record; a weapon's
+  model and maker too), the special items first, then the artifacts from the lowest level up; so a unit moved between the town's containers
+  is not missing, and a kind short of units gets its lesser ones back.
+- A town is looked at only while loaded with every stock container registered and no trade open on one of its building shops.
+- The town's clock (`SitePools.UniquesSince`) starts at the look that first finds a unit missing and ends when none is. Once the option's
+  hours old, and no player character is in or on one of those buildings nor has one of their containers open, each missing unit is made and
+  put back with nothing cleared: an artifact for a building drawn among the first ones worth at least as much, by the template each carries
+  now, into its first stock container that takes it, strongest lock first (`PutBackArtifact`); a special item into its home's containers, a
+  shuffled one first. The containers holding something are locked. A unit no container takes is not made and is found missing again.
+- A unit a player took and still holds is missing all the same, so uniques multiply under this rule, by one set each period at most.
+- Saved: the clock in the town's state ([save keys](formats/save.md)).
+
 ### No takeovers (Meitou only)
 
 A dedicated server's rule, off by default (`--no-takeovers`, `noTakeovers` in [`meitou.server.json`](dedicated-server.md#server-config);

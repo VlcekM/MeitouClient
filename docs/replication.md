@@ -1379,6 +1379,9 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `lootRespawn` (`--loot-respawn <hours>`, 0-2400, default 0 = never) lays a camp's missing items again and fills a town building's containers
   again, that many game hours after an item was first missed or a container first opened ([loot respawn](simulation.md#loot-respawn-meitou-only));
   server only, not in `WorldRules`: clients get the hour of a container's refill with its spot (protocol 31).
+- `uniqueRespawn` (`--unique-respawn <hours>`, 0-2400, default 0 = never) puts a town's artifacts and its homes' special items back into its
+  containers that many game hours after one was first missed ([unique respawn](simulation.md#unique-respawn-meitou-only)); server only, not in
+  `WorldRules`.
 - `blueprintRecovery` (`--blueprint-recovery <days>`, 0 or 1-60, default 0 = never) brings a lost one-time-loot blueprint back once that many
   game days after its last copy went ([recovery](game/loot-recovery.md#recovery)); server only, not in `WorldRules`.
 - `noTakeovers` (`--no-takeovers`) keeps every town the version it is, whatever the world states say

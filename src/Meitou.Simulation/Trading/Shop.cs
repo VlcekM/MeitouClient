@@ -384,7 +384,7 @@ public static class ShopFiller
     /// both only when both are empty). Each entry's v0 items in stacks of at most the record's raw <c>stackable</c> (at least 1: a 0 loops forever in
     /// the original), also for a map item whose stack limit elsewhere is 1, each flagged unique (<c>Item::isUnique</c>), so no fill clears them.
     /// </summary>
-    static List<ItemInstance> Specials(string templateId, GameDatabase db, Market market)
+    internal static List<ItemInstance> Specials(string templateId, GameDatabase db, Market market)
     {
         var specials = new List<ItemInstance>();
         if (db.Find(templateId) is not { } template) return specials;

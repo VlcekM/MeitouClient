@@ -80,6 +80,12 @@ sealed class GameOptions
     public float LootRespawn { get; set; }
 
     /// <summary>
+    /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
+    /// (<c>--unique-respawn</c>, with <c>--server</c>; <see cref="Simulation.ServerScaling.UniqueRespawnHours"/>); 0: never.
+    /// </summary>
+    public float UniqueRespawn { get; set; }
+
+    /// <summary>
     /// A lost one-time-loot blueprint comes back once this many game days after its last copy went (<c>--blueprint-recovery</c>, with
     /// <c>--server</c>; <see cref="Simulation.ServerScaling.BlueprintRecoveryDays"/>); 0: never.
     /// </summary>
@@ -474,6 +480,7 @@ sealed class GameOptions
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
           --nest-respawn <hours>     with --server: a nest wiped out for that many game hours stands again as a new one (default 0: never)
           --loot-respawn <hours>     with --server: nest loot and town container stock come back that many game hours after being taken or opened (default 0: never)
+          --unique-respawn <hours>   with --server: a town's artifacts and special items gone from its containers are put back after that many game hours (default 0: never)
           --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
@@ -744,6 +751,9 @@ sealed class GameOptions
             case "--loot-respawn":
                 g.LootRespawn = ParseRespawnHours(Next(), a);
                 break;
+            case "--unique-respawn":
+                g.UniqueRespawn = ParseRespawnHours(Next(), a);
+                break;
             case "--blueprint-recovery":
                 g.BlueprintRecovery = ParseBlueprintRecovery(Next());
                 break;
@@ -901,6 +911,7 @@ sealed class GameOptions
             BossRespawnHours = BossRespawn,
             NestRespawnHours = NestRespawn,
             LootRespawnHours = LootRespawn,
+            UniqueRespawnHours = UniqueRespawn,
             BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             PvpZone = PvpZone,

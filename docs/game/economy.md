@@ -327,7 +327,7 @@ Ties (equal base values, item values or lock levels) and the order in which the 
 
 **Afterwards.** The resident chooser only records each building's squads (`FUN_14057f4c0` makes no characters); a squad is built when it first loads (`FUN_1404ffad0`), and only
 then does a shop stock its home ([building shops](#building-shops-observed-decompile)), on top of the artifacts. That fill and every restock (`FUN_14095b9d0`) clear their containers with
-`FUN_14074a5b0`, which spares unique items, so artifacts stay until taken; the distribution's clear (`FUN_140749c20`) spares nothing. The trade window lists the first section of every
+`FUN_14074a5b0`, which spares unique items, so artifacts stay until taken (a server's [unique respawn](../simulation.md#unique-respawn-meitou-only) puts taken ones back); the distribution's clear (`FUN_140749c20`) spares nothing. The trade window lists the first section of every
 interior object with an inventory of the trader's home (`FUN_140953850`, `FUN_1409528d0`), unique items included: a shop sells its artifacts. An item's flag is saved as the bool
 `unique`, written only when set (`FUN_1407609e0` / `FUN_140761550`).
 

@@ -54,7 +54,7 @@ a file that is not JSON (comments and trailing commas are allowed) ends the star
 Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`,
 `forceCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
 `vendorRespawn`, `dailyRestock`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
-`blueprintRecovery`, `noTakeovers`, `noPlayerShops` ([launch options](launch-options.md)).
+`uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops` ([launch options](launch-options.md)).
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }

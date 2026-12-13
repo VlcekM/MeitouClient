@@ -71,6 +71,13 @@ public sealed record ServerScaling
     public float LootRespawnHours { get; init; }
 
     /// <summary>
+    /// A town's artifacts and its homes' special items gone from its containers are put back after this many game hours
+    /// (<c>--unique-respawn</c>; docs/simulation.md "Unique respawn"); 0, the default: never, as in the game. From 0 to
+    /// <see cref="MaxRespawnHours"/>.
+    /// </summary>
+    public float UniqueRespawnHours { get; init; }
+
+    /// <summary>
     /// The most the nest, loot and unique respawn hours may be (engine choice: 100 game days, as <see cref="MaxBossRespawnHours"/>).
     /// </summary>
     public const float MaxRespawnHours = 2400;
