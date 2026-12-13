@@ -32,14 +32,14 @@ static class MeitouSkin
     static readonly PixelRect PaperDeckledCrop = new(344, 449, 180, 96);
 
     /// <summary>
-    /// Raised forged button skin (<c>Kenshi_Button1Skin</c> normal).
+    /// Raised forged button skin (<c>Kenshi_Button1Skin</c> normal, 1px inset to drop the outer black fringe while keeping its bevel).
     /// </summary>
-    static readonly PixelRect ButtonRaisedCrop = new(612, 766, 118, 45);
+    static readonly PixelRect ButtonRaisedCrop = new(613, 767, 116, 43);
 
     /// <summary>
-    /// Sunken forged button skin (<c>Kenshi_Button1Skin</c> pushed).
+    /// Sunken forged button skin (<c>Kenshi_Button1Skin</c> pushed, 1px inset to drop the outer black fringe).
     /// </summary>
-    static readonly PixelRect ButtonPressedCrop = new(741, 766, 118, 45);
+    static readonly PixelRect ButtonPressedCrop = new(742, 767, 116, 43);
 
     /// <summary>
     /// Unchecked and checked <c>Kenshi_TickBoxSkin</c> sprites.
@@ -141,11 +141,11 @@ static class MeitouSkin
         var paperHover = BuildPaperBitmap(atlas, 1.15f, 1.14f, 1.11f);
         var paperPressed = BuildPaperBitmap(atlas, 0.94f, 0.93f, 0.91f);
 
-        var forgedRest = BuildTintedCrop(atlas, ButtonRaisedCrop, 0.76f, 0.76f, 0.76f);
-        var forgedHover = BuildTintedCrop(atlas, ButtonRaisedCrop, 0.94f, 0.93f, 0.91f);
-        var forgedPressed = BuildTintedCrop(atlas, ButtonPressedCrop, 0.88f, 0.87f, 0.85f);
-        var forgedSelected = BuildTintedCrop(atlas, ButtonPressedCrop, 1.04f, 0.95f, 0.82f);
-        var forgedDanger = BuildTintedCrop(atlas, ButtonRaisedCrop, 1.02f, 0.78f, 0.75f);
+        var forgedRest = BuildTintedCrop(atlas, ButtonRaisedCrop, 0.88f, 0.88f, 0.88f);
+        var forgedHover = BuildTintedCrop(atlas, ButtonRaisedCrop, 1.06f, 1.05f, 1.03f);
+        var forgedPressed = BuildTintedCrop(atlas, ButtonPressedCrop, 0.96f, 0.95f, 0.93f);
+        var forgedSelected = BuildTintedCrop(atlas, ButtonPressedCrop, 1.04f, 0.99f, 0.91f);
+        var forgedDanger = BuildTintedCrop(atlas, ButtonRaisedCrop, 1.08f, 0.82f, 0.79f);
 
         var tickOff = BuildTintedCrop(atlas, TickOffCrop, 0.96f, 0.96f, 0.96f);
         var tickOn = BuildTintedCrop(atlas, TickOnCrop, 1.04f, 1.02f, 0.98f);

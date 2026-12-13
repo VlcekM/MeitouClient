@@ -45,9 +45,10 @@
       <SolidColorBrush x:Key="HeaderBand" Color="#8c0c0908" />
       <SolidColorBrush x:Key="FooterBand" Color="#7a0b0908" />
       <SolidColorBrush x:Key="TabTrackFill" Color="#b8090706" />
-      <SolidColorBrush x:Key="ButtonRim" Color="#29afa68b" />
+      <SolidColorBrush x:Key="ButtonRim" Color="#2eafa68b" />
       <SolidColorBrush x:Key="ButtonRimHover" Color="#4ad9ceb8" />
-      <SolidColorBrush x:Key="ButtonRimActive" Color="#a6c4a062" />
+      <SolidColorBrush x:Key="ButtonRimPressed" Color="#59d9ceb8" />
+      <SolidColorBrush x:Key="ButtonRimActive" Color="#b8c4a062" />
       <SolidColorBrush x:Key="BronzeWash" Color="#33785e38" />
       <SolidColorBrush x:Key="FaithfulWash" Color="#3d6c7a88" />
 
@@ -135,26 +136,26 @@
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#ffffff" />
       <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#ffffff" />
 
-      <!-- Forged 9-slice Button theme (KitCanvas.ForgedButton) -->
+      <!-- Forged 9-slice Button theme (exact KitCanvas.ForgedButton / MeitouUiShader Mode 4: single overlaid 1px inner rim + top bevel highlight) -->
       <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource PlateButton}" />
         <Setter Property="Foreground" Value="{StaticResource Main}" />
         <Setter Property="BorderBrush" Value="{StaticResource ButtonRim}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Padding" Value="14,6" />
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="13,6" />
+        <Setter Property="MinHeight" Value="31" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Name="PART_Frame" CornerRadius="{TemplateBinding CornerRadius}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" BoxShadow="0 1 3 0 #8C000000">
+            <Border Name="PART_Frame" CornerRadius="{TemplateBinding CornerRadius}" Background="Transparent">
               <Panel>
                 <l:NineSliceSurface Name="PART_Surface" Source="{DynamicResource ForgedRestBitmap}"
-                                    FallbackBrush="{TemplateBinding Background}" TintOverlay="{StaticResource ForgedSheen}"
-                                    CornerRadius="{TemplateBinding CornerRadius}" SliceX="6" SliceY="6" IsHitTestVisible="False" />
+                                    FallbackBrush="{TemplateBinding Background}" RimBrush="{TemplateBinding BorderBrush}"
+                                    TopHighlightOpacity="0.09" CornerRadius="{TemplateBinding CornerRadius}"
+                                    SliceX="5" SliceY="5" IsHitTestVisible="False" />
                 <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                                   ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
                                   HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -171,19 +172,17 @@
         <Style Selector="^:pointerover /template/ l|NineSliceSurface#PART_Surface">
           <Setter Property="Source" Value="{DynamicResource ForgedHoverBitmap}" />
           <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonHover}" />
+          <Setter Property="TopHighlightOpacity" Value="0.13" />
         </Style>
         <Style Selector="^:pressed">
           <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
-          <Setter Property="BorderBrush" Value="{StaticResource ButtonRimHover}" />
+          <Setter Property="BorderBrush" Value="{StaticResource ButtonRimPressed}" />
           <Setter Property="RenderTransform" Value="translateY(1px)" />
-        </Style>
-        <Style Selector="^:pressed /template/ Border#PART_Frame">
-          <Setter Property="BoxShadow" Value="inset 0 2 4 0 #CC000000" />
         </Style>
         <Style Selector="^:pressed /template/ l|NineSliceSurface#PART_Surface">
           <Setter Property="Source" Value="{DynamicResource ForgedPressedBitmap}" />
           <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonPressed}" />
-          <Setter Property="TintOverlay" Value="{x:Null}" />
+          <Setter Property="TopHighlightOpacity" Value="0" />
         </Style>
         <Style Selector="^:disabled">
           <Setter Property="Opacity" Value="0.48" />
@@ -191,26 +190,26 @@
         </Style>
       </ControlTheme>
 
-      <!-- Forged 9-slice ToggleButton theme -->
+      <!-- Forged 9-slice ToggleButton theme (KitCanvas.ForgedButton raised/sunken) -->
       <ControlTheme x:Key="{x:Type ToggleButton}" TargetType="ToggleButton">
         <Setter Property="Background" Value="{StaticResource PlateButton}" />
         <Setter Property="Foreground" Value="{StaticResource Main}" />
         <Setter Property="BorderBrush" Value="{StaticResource ButtonRim}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Padding" Value="14,6" />
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="13,6" />
+        <Setter Property="MinHeight" Value="31" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
           <ControlTemplate>
-            <Border Name="PART_Frame" CornerRadius="{TemplateBinding CornerRadius}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" BoxShadow="0 1 3 0 #8C000000">
+            <Border Name="PART_Frame" CornerRadius="{TemplateBinding CornerRadius}" Background="Transparent">
               <Panel>
                 <l:NineSliceSurface Name="PART_Surface" Source="{DynamicResource ForgedRestBitmap}"
-                                    FallbackBrush="{TemplateBinding Background}" TintOverlay="{StaticResource ForgedSheen}"
-                                    CornerRadius="{TemplateBinding CornerRadius}" SliceX="6" SliceY="6" IsHitTestVisible="False" />
+                                    FallbackBrush="{TemplateBinding Background}" RimBrush="{TemplateBinding BorderBrush}"
+                                    TopHighlightOpacity="0.09" CornerRadius="{TemplateBinding CornerRadius}"
+                                    SliceX="5" SliceY="5" IsHitTestVisible="False" />
                 <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                                   ContentTemplate="{TemplateBinding ContentTemplate}" Padding="{TemplateBinding Padding}"
                                   HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -227,18 +226,16 @@
         <Style Selector="^:pointerover /template/ l|NineSliceSurface#PART_Surface">
           <Setter Property="Source" Value="{DynamicResource ForgedHoverBitmap}" />
           <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonHover}" />
+          <Setter Property="TopHighlightOpacity" Value="0.13" />
         </Style>
         <Style Selector="^:checked, ^:pressed">
           <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
-          <Setter Property="BorderBrush" Value="{StaticResource ButtonRimActive}" />
-        </Style>
-        <Style Selector="^:checked /template/ Border#PART_Frame, ^:pressed /template/ Border#PART_Frame">
-          <Setter Property="BoxShadow" Value="inset 0 2 4 0 #B3000000" />
+          <Setter Property="BorderBrush" Value="{StaticResource ButtonRimPressed}" />
         </Style>
         <Style Selector="^:checked /template/ l|NineSliceSurface#PART_Surface, ^:pressed /template/ l|NineSliceSurface#PART_Surface">
-          <Setter Property="Source" Value="{DynamicResource ForgedSelectedBitmap}" />
-          <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonSelected}" />
-          <Setter Property="TintOverlay" Value="{StaticResource BronzeWash}" />
+          <Setter Property="Source" Value="{DynamicResource ForgedPressedBitmap}" />
+          <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonPressed}" />
+          <Setter Property="TopHighlightOpacity" Value="0" />
         </Style>
         <Style Selector="^:disabled">
           <Setter Property="Opacity" Value="0.48" />
@@ -333,28 +330,22 @@
                 </Track.IncreaseButton>
                 <Thumb Name="thumb" Width="13" Height="22" VerticalAlignment="Center" Cursor="Hand">
                   <Thumb.Styles>
-                    <Style Selector="Thumb /template/ Border#KnobBorder">
-                      <Setter Property="BorderBrush" Value="#59afa68b" />
-                    </Style>
-                    <Style Selector="Thumb:pointerover /template/ Border#KnobBorder, Thumb:pressed /template/ Border#KnobBorder">
-                      <Setter Property="BorderBrush" Value="{StaticResource BrassLight}" />
-                    </Style>
                     <Style Selector="Thumb /template/ l|NineSliceSurface#KnobSurface">
                       <Setter Property="Source" Value="{DynamicResource ForgedRestBitmap}" />
+                      <Setter Property="RimBrush" Value="#59afa68b" />
                     </Style>
                     <Style Selector="Thumb:pointerover /template/ l|NineSliceSurface#KnobSurface, Thumb:pressed /template/ l|NineSliceSurface#KnobSurface">
                       <Setter Property="Source" Value="{DynamicResource ForgedHoverBitmap}" />
+                      <Setter Property="RimBrush" Value="{StaticResource BrassLight}" />
                     </Style>
                   </Thumb.Styles>
                   <Thumb.Template>
                     <ControlTemplate>
-                      <Border Name="KnobBorder" CornerRadius="2" BorderThickness="1" BoxShadow="0 1 3 0 #B3000000">
-                        <Panel>
-                          <l:NineSliceSurface Name="KnobSurface" FallbackBrush="{StaticResource PlateButtonHover}"
-                                              TintOverlay="{StaticResource ForgedSheen}" CornerRadius="2" SliceX="3" SliceY="3" />
-                          <Border Width="1" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#a60e0b09" />
-                        </Panel>
-                      </Border>
+                      <Panel>
+                        <l:NineSliceSurface Name="KnobSurface" FallbackBrush="{StaticResource PlateButtonHover}"
+                                            TopHighlightOpacity="0.14" CornerRadius="2" SliceX="3" SliceY="3" />
+                        <Border Width="1" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#a60e0b09" />
+                      </Panel>
                     </ControlTemplate>
                   </Thumb.Template>
                 </Thumb>
@@ -386,12 +377,11 @@
         <Setter Property="Template">
           <ControlTemplate>
             <Grid ColumnDefinitions="*,30">
-              <Border Name="Background" Grid.ColumnSpan="2" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
-                      BoxShadow="0 1 3 0 #8C000000">
+              <Border Name="Background" Grid.ColumnSpan="2" CornerRadius="{TemplateBinding CornerRadius}">
                 <l:NineSliceSurface Name="ComboSurface" Source="{DynamicResource ForgedRestBitmap}"
-                                    FallbackBrush="{TemplateBinding Background}" TintOverlay="{StaticResource ForgedSheen}"
-                                    CornerRadius="{TemplateBinding CornerRadius}" SliceX="6" SliceY="6" IsHitTestVisible="False" />
+                                    FallbackBrush="{TemplateBinding Background}" RimBrush="{TemplateBinding BorderBrush}"
+                                    TopHighlightOpacity="0.09" CornerRadius="{TemplateBinding CornerRadius}"
+                                    SliceX="5" SliceY="5" IsHitTestVisible="False" />
               </Border>
               <TextBlock Name="PlaceholderTextBlock" Margin="{TemplateBinding Padding}" Text="{TemplateBinding PlaceholderText}"
                          Foreground="{TemplateBinding PlaceholderForeground}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -686,20 +676,13 @@
       <Setter Property="Padding" Value="9,4" />
     </Style>
 
-    <!-- Navigation rail items (no vertical left accent bar; selection shown via forged bronze fill, full perimeter brass rim, and bright ink) -->
+    <!-- Navigation rail items (MeitouOverviewWindow / MeitouCharacterEditor: forged plates for inactive pages, worn parchment card for active page; no vertical left bar) -->
     <Style Selector="ToggleButton.nav">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="MinHeight" Value="38" />
       <Setter Property="Padding" Value="13,0,12,0" />
       <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="BorderBrush" Value="{StaticResource PlateRimSoft}" />
-    </Style>
-    <Style Selector="ToggleButton.nav /template/ l|NineSliceSurface#PART_Surface">
-      <Setter Property="Opacity" Value="0.82" />
-    </Style>
-    <Style Selector="ToggleButton.nav:pointerover /template/ l|NineSliceSurface#PART_Surface, ToggleButton.nav:checked /template/ l|NineSliceSurface#PART_Surface">
-      <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="ToggleButton.nav Path">
       <Setter Property="Width" Value="15" />
@@ -711,57 +694,76 @@
     </Style>
     <Style Selector="ToggleButton.nav TextBlock">
       <Setter Property="FontSize" Value="13" />
-      <Setter Property="LetterSpacing" Value="1.3" />
+      <Setter Property="LetterSpacing" Value="1.2" />
       <Setter Property="Foreground" Value="{StaticResource Main}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="ToggleButton.nav:pointerover Path">
       <Setter Property="Fill" Value="{StaticResource PaperLight}" />
     </Style>
-    <Style Selector="ToggleButton.nav:pointerover TextBlock, ToggleButton.nav:checked TextBlock">
+    <Style Selector="ToggleButton.nav:pointerover TextBlock">
       <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
     </Style>
-    <Style Selector="ToggleButton.nav:checked Path">
-      <Setter Property="Fill" Value="{StaticResource BrassLight}" />
+    <Style Selector="ToggleButton.nav:checked, ToggleButton.nav:checked:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
     </Style>
-    <Style Selector="ToggleButton.nav:checked">
-      <Setter Property="BorderBrush" Value="{StaticResource ButtonRimActive}" />
+    <Style Selector="ToggleButton.nav:checked /template/ Border#PART_Frame, ToggleButton.nav:checked:pointerover /template/ Border#PART_Frame">
+      <Setter Property="Background" Value="#160d0a" />
+      <Setter Property="BorderBrush" Value="#733c281e" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="2" />
     </Style>
-    <Style Selector="ToggleButton.nav:checked /template/ Border#PART_Frame">
-      <Setter Property="BoxShadow" Value="inset 0 1 0 0 #2ed9ceb8, 0 2 8 0 #8C000000" />
+    <Style Selector="ToggleButton.nav:checked /template/ l|NineSliceSurface#PART_Surface, ToggleButton.nav:checked:pointerover /template/ l|NineSliceSurface#PART_Surface">
+      <Setter Property="Source" Value="{DynamicResource PaperRestBitmap}" />
+      <Setter Property="FallbackBrush" Value="{StaticResource PaperButton}" />
+      <Setter Property="RimBrush" Value="{x:Null}" />
+      <Setter Property="TopHighlightOpacity" Value="0" />
+      <Setter Property="SliceX" Value="12" />
+      <Setter Property="SliceY" Value="7" />
+      <Setter Property="CornerRadius" Value="2.5" />
+    </Style>
+    <Style Selector="ToggleButton.nav:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.nav:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Padding" Value="10,0,10,0" />
+    </Style>
+    <Style Selector="ToggleButton.nav:checked TextBlock, ToggleButton.nav:checked:pointerover TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
+    </Style>
+    <Style Selector="ToggleButton.nav:checked Path, ToggleButton.nav:checked:pointerover Path">
+      <Setter Property="Fill" Value="{DynamicResource PaperInk}" />
     </Style>
 
-    <!-- Segmented tabs (Versions All/Nightly/Stable, Graphics categories, Benchmark series) -->
+    <!-- Segmented tabs (MeitouOverviewWindow.DrawTabStrip / MeitouCharacterEditor: forged plates inactive, worn parchment active) -->
     <Style Selector="ToggleButton.tab">
-      <Setter Property="Foreground" Value="{StaticResource Quiet}" />
-      <Setter Property="MinWidth" Value="78" />
-      <Setter Property="MinHeight" Value="28" />
-      <Setter Property="Padding" Value="13,4" />
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Main}" />
+      <Setter Property="MinWidth" Value="74" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="FontSize" Value="12.5" />
       <Setter Property="CornerRadius" Value="4" />
     </Style>
-    <Style Selector="ToggleButton.tab /template/ Border#PART_Frame">
-      <Setter Property="BoxShadow" Value="none" />
+    <Style Selector="ToggleButton.tab:checked, ToggleButton.tab:checked:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
     </Style>
-    <Style Selector="ToggleButton.tab /template/ l|NineSliceSurface#PART_Surface">
-      <Setter Property="Opacity" Value="0" />
-    </Style>
-    <Style Selector="ToggleButton.tab:pointerover /template/ l|NineSliceSurface#PART_Surface">
-      <Setter Property="Opacity" Value="0.45" />
+    <Style Selector="ToggleButton.tab:checked /template/ Border#PART_Frame, ToggleButton.tab:checked:pointerover /template/ Border#PART_Frame">
+      <Setter Property="Background" Value="#160d0a" />
+      <Setter Property="BorderBrush" Value="#733c281e" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="2" />
     </Style>
     <Style Selector="ToggleButton.tab:checked /template/ l|NineSliceSurface#PART_Surface, ToggleButton.tab:checked:pointerover /template/ l|NineSliceSurface#PART_Surface">
-      <Setter Property="Opacity" Value="1" />
-      <Setter Property="Source" Value="{DynamicResource ForgedSelectedBitmap}" />
-      <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonSelected}" />
-      <Setter Property="TintOverlay" Value="{StaticResource BronzeWash}" />
+      <Setter Property="Source" Value="{DynamicResource PaperRestBitmap}" />
+      <Setter Property="FallbackBrush" Value="{StaticResource PaperButton}" />
+      <Setter Property="RimBrush" Value="{x:Null}" />
+      <Setter Property="TopHighlightOpacity" Value="0" />
+      <Setter Property="SliceX" Value="12" />
+      <Setter Property="SliceY" Value="7" />
+      <Setter Property="CornerRadius" Value="2.5" />
     </Style>
-    <Style Selector="ToggleButton.tab:checked, ToggleButton.tab:checked:pointerover">
-      <Setter Property="Foreground" Value="{StaticResource PaperLight}" />
-      <Setter Property="BorderBrush" Value="{StaticResource ButtonRimActive}" />
+    <Style Selector="ToggleButton.tab:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tab:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Padding" Value="10,2" />
     </Style>
-    <Style Selector="ToggleButton.tab:checked /template/ Border#PART_Frame">
-      <Setter Property="BoxShadow" Value="inset 0 1 0 0 #26d9ceb8, 0 1 4 0 #80000000" />
+    <Style Selector="ToggleButton.tab:checked TextBlock, ToggleButton.tab:checked:pointerover TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource PaperInk}" />
     </Style>
 
     <!-- Danger forged button (Uninstall, Delete) -->
@@ -1119,16 +1121,16 @@
     </Style>
     <Style Selector="Button.path-chip /template/ Border#PART_Frame">
       <Setter Property="Background" Value="{StaticResource WellFill}" />
+      <Setter Property="BorderBrush" Value="{StaticResource PlateRimSoft}" />
+      <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BoxShadow" Value="inset 0 1 3 0 #66000000" />
     </Style>
     <Style Selector="Button.path-chip /template/ l|NineSliceSurface#PART_Surface">
       <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="Button.path-chip:pointerover">
-      <Setter Property="BorderBrush" Value="{StaticResource ButtonRimActive}" />
-    </Style>
     <Style Selector="Button.path-chip:pointerover /template/ Border#PART_Frame">
       <Setter Property="Background" Value="#e01e1813" />
+      <Setter Property="BorderBrush" Value="{StaticResource ButtonRimActive}" />
     </Style>
     <Style Selector="Button.path-chip Path">
       <Setter Property="Fill" Value="{StaticResource BrassLight}" />
@@ -1154,6 +1156,8 @@
     </Style>
     <Style Selector="Button.kofi /template/ Border#PART_Frame">
       <Setter Property="Background" Value="#f5f0e6" />
+      <Setter Property="BorderBrush" Value="#d9d2c5" />
+      <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BoxShadow" Value="0 1 4 0 #A6000000" />
     </Style>
     <Style Selector="Button.kofi:pointerover /template/ Border#PART_Frame">
@@ -1165,7 +1169,7 @@
       <Setter Property="BoxShadow" Value="none" />
     </Style>
 
-    <!-- On/off segmented toggle halves (Faithful | Meitou, Off | On) -->
+    <!-- On/off segmented toggle halves (Faithful | Meitou, Off | On): authentic forged plates, sunken with crisp rim when active -->
     <Style Selector="ToggleButton.half">
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="12,4" />
@@ -1176,7 +1180,7 @@
       <Setter Property="BorderBrush" Value="{StaticResource PlateRimSoft}" />
     </Style>
     <Style Selector="ToggleButton.half:not(:checked) /template/ l|NineSliceSurface#PART_Surface">
-      <Setter Property="Opacity" Value="0.65" />
+      <Setter Property="Opacity" Value="0.72" />
     </Style>
     <Style Selector="ToggleButton.half:checked, ToggleButton.half:checked:pointerover">
       <Setter Property="BorderBrush" Value="{StaticResource BrassLight}" />
@@ -1186,6 +1190,7 @@
       <Setter Property="Source" Value="{DynamicResource ForgedSelectedBitmap}" />
       <Setter Property="FallbackBrush" Value="{StaticResource PlateButtonSelected}" />
       <Setter Property="TintOverlay" Value="{StaticResource BronzeWash}" />
+      <Setter Property="TopHighlightOpacity" Value="0" />
     </Style>
     <Style Selector="ToggleButton.half.faithful:checked, ToggleButton.half.faithful:checked:pointerover">
       <Setter Property="BorderBrush" Value="#9ea8b3" />
@@ -1195,6 +1200,7 @@
       <Setter Property="Source" Value="{DynamicResource ForgedPressedBitmap}" />
       <Setter Property="FallbackBrush" Value="#2e353d" />
       <Setter Property="TintOverlay" Value="{StaticResource FaithfulWash}" />
+      <Setter Property="TopHighlightOpacity" Value="0" />
     </Style>
 
     <!-- Benchmark results table -->

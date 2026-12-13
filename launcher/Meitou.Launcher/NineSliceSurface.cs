@@ -6,8 +6,9 @@ using Avalonia.Media.Imaging;
 namespace Meitou.Launcher;
 
 /// <summary>
-/// Draws a 9-sliced <see cref="Bitmap"/> clipped to <see cref="CornerRadius"/> (matching Meitou UI's GPU 9-slice forged buttons and deckled
-/// parchment cards), falling back to <see cref="FallbackBrush"/> when no Kenshi atlas is loaded.
+/// Draws a 9-sliced <see cref="Bitmap"/> clipped to <see cref="CornerRadius"/> with an overlaid 1px inner rim and top bevel highlight
+/// (matching <c>MeitouUiShader</c> Mode 4 and <c>KitCanvas.ForgedPlate</c>), falling back to <see cref="FallbackBrush"/> when no Kenshi atlas
+/// is loaded.
 /// </summary>
 public sealed class NineSliceSurface : Control
 {
@@ -32,16 +33,28 @@ public sealed class NineSliceSurface : Control
         AvaloniaProperty.Register<NineSliceSurface, IBrush?>(nameof(TintOverlay));
 
     /// <summary>
+    /// Styled property for <see cref="RimBrush"/>.
+    /// </summary>
+    public static readonly StyledProperty<IBrush?> RimBrushProperty =
+        AvaloniaProperty.Register<NineSliceSurface, IBrush?>(nameof(RimBrush));
+
+    /// <summary>
+    /// Styled property for <see cref="TopHighlightOpacity"/>.
+    /// </summary>
+    public static readonly StyledProperty<double> TopHighlightOpacityProperty =
+        AvaloniaProperty.Register<NineSliceSurface, double>(nameof(TopHighlightOpacity), 0);
+
+    /// <summary>
     /// Styled property for <see cref="SliceX"/>.
     /// </summary>
     public static readonly StyledProperty<double> SliceXProperty =
-        AvaloniaProperty.Register<NineSliceSurface, double>(nameof(SliceX), 6);
+        AvaloniaProperty.Register<NineSliceSurface, double>(nameof(SliceX), 5);
 
     /// <summary>
     /// Styled property for <see cref="SliceY"/>.
     /// </summary>
     public static readonly StyledProperty<double> SliceYProperty =
-        AvaloniaProperty.Register<NineSliceSurface, double>(nameof(SliceY), 6);
+        AvaloniaProperty.Register<NineSliceSurface, double>(nameof(SliceY), 5);
 
     /// <summary>
     /// Styled property for <see cref="CornerRadius"/>.
@@ -50,12 +63,17 @@ public sealed class NineSliceSurface : Control
         AvaloniaProperty.Register<NineSliceSurface, CornerRadius>(nameof(CornerRadius));
 
     /// <summary>
+    /// Paper-light highlight colour used for the 1px top inner bevel sheen (<c>MeitouUiShader</c> <c>topLine</c>).
+    /// </summary>
+    static readonly Color TopHighlightColor = Color.FromRgb(217, 206, 184);
+
+    /// <summary>
     /// Registers visual-invalidation hooks for all rendering properties.
     /// </summary>
     static NineSliceSurface()
     {
-        AffectsRender<NineSliceSurface>(SourceProperty, FallbackBrushProperty, TintOverlayProperty, SliceXProperty, SliceYProperty,
-            CornerRadiusProperty);
+        AffectsRender<NineSliceSurface>(SourceProperty, FallbackBrushProperty, TintOverlayProperty, RimBrushProperty,
+            TopHighlightOpacityProperty, SliceXProperty, SliceYProperty, CornerRadiusProperty);
     }
 
     /// <summary>
@@ -77,12 +95,30 @@ public sealed class NineSliceSurface : Control
     }
 
     /// <summary>
-    /// Optional translucent overlay drawn over the sliced surface (e.g. a top bevel sheen or bronze selection wash).
+    /// Optional translucent overlay drawn over the sliced surface (e.g. a bronze or slate wash).
     /// </summary>
     public IBrush? TintOverlay
     {
         get => GetValue(TintOverlayProperty);
         set => SetValue(TintOverlayProperty, value);
+    }
+
+    /// <summary>
+    /// Optional 1px inner rim blended directly over the outer 1px edge of the surface (eliminating double borders).
+    /// </summary>
+    public IBrush? RimBrush
+    {
+        get => GetValue(RimBrushProperty);
+        set => SetValue(RimBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Opacity (<c>0..1</c>) of the 1px <c>PaperLight</c> top inner bevel hairline (matching <c>MeitouUiShader</c> Mode 4).
+    /// </summary>
+    public double TopHighlightOpacity
+    {
+        get => GetValue(TopHighlightOpacityProperty);
+        set => SetValue(TopHighlightOpacityProperty, value);
     }
 
     /// <summary>
@@ -131,6 +167,22 @@ public sealed class NineSliceSurface : Control
         else if (FallbackBrush is { } fallback) context.DrawRectangle(fallback, null, dst);
 
         if (TintOverlay is { } overlay) context.DrawRectangle(overlay, null, dst);
+
+        if (TopHighlightOpacity > 0.001 && w > 4 && h > 2)
+        {
+            byte alpha = (byte)Math.Clamp((int)Math.Round(TopHighlightOpacity * 255), 0, 255);
+            var sheen = new SolidColorBrush(Color.FromArgb(alpha, TopHighlightColor.R, TopHighlightColor.G, TopHighlightColor.B));
+            context.FillRectangle(sheen, new Rect(1, 1, Math.Max(0, w - 2), 1));
+        }
+
+        if (RimBrush is { } rim)
+        {
+            var inset = new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1));
+            var insetRound = new RoundedRect(inset,
+                Math.Max(0, CornerRadius.TopLeft - 0.5), Math.Max(0, CornerRadius.TopRight - 0.5),
+                Math.Max(0, CornerRadius.BottomRight - 0.5), Math.Max(0, CornerRadius.BottomLeft - 0.5));
+            context.DrawRectangle(null, new Pen(rim, 1), insetRound);
+        }
     }
 
     /// <summary>
