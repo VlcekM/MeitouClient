@@ -98,19 +98,32 @@ public sealed class CommandWire
     #region Encoding and decoding
 
     /// <summary>
-    /// The mods' command types (null: none).
+    /// The mods' command types, asked each time (null: none yet).
     /// </summary>
-    readonly ModCommands? _mods;
+    readonly Func<ModCommands?> _mods;
 
     /// <summary>
     /// A command wire over the built-in commands and the commands of <paramref name="mods"/> (the world's: <see cref="World.Commands"/>).
     /// </summary>
-    public CommandWire(ModCommands? mods = null) => _mods = mods;
+    public CommandWire(ModCommands? mods = null)
+        : this(() => mods)
+    {
+    }
+
+    /// <summary>
+    /// A command wire over the built-in commands and the commands <paramref name="mods"/> gives when asked: for a wire made before the mods are
+    /// loaded (a replica connects before it starts its code mods).
+    /// </summary>
+    public CommandWire(Func<ModCommands?> mods)
+    {
+        ArgumentNullException.ThrowIfNull(mods);
+        _mods = mods;
+    }
 
     /// <summary>
     /// The mods' command types this wire knows.
     /// </summary>
-    public ModCommands? Mods => _mods;
+    public ModCommands? Mods => _mods();
 
     /// <summary>
     /// Writes <paramref name="command"/>: its key, then its record (its tick included, its seat not). Throws <see cref="WireException"/> for a command
@@ -125,9 +138,9 @@ public sealed class CommandWire
             writer.WriteVarUInt((ulong)codec.Entry.Key);
             codec.Write(writer, command);
         }
-        else if (_mods?.Of(type) is not null)
+        else if (Mods is { } mods && mods.Of(type) is not null)
         {
-            var bytes = _mods.Encode(command);
+            var bytes = mods.Encode(command);
             writer.WriteVarUInt(ModKey);
             writer.WriteVarUInt((ulong)bytes.Length);
             writer.WriteBytes(bytes);
@@ -177,10 +190,10 @@ public sealed class CommandWire
     /// </summary>
     SimCommand DecodeMod(WireReader reader, int seat)
     {
-        if (_mods is null) throw new WireException("A mod's command arrived and no mod command is registered.");
+        if (Mods is not { } mods) throw new WireException("A mod's command arrived and no mod command is registered.");
 
         var bytes = reader.ReadBytes(reader.ReadCount(8)).ToArray();
-        if (!_mods.TryDecode(bytes, seat, out var command) || command is null) throw new WireException("A mod's command could not be read.");
+        if (!mods.TryDecode(bytes, seat, out var command) || command is null) throw new WireException("A mod's command could not be read.");
 
         return command;
     }
@@ -226,7 +239,7 @@ public sealed class CommandWire
     /// </summary>
     bool IsAccountedFor(Type type)
     {
-        if (ByType.ContainsKey(type) || _mods?.Of(type) is not null) return true;
+        if (ByType.ContainsKey(type) || Mods?.Of(type) is not null) return true;
 
         for (var t = type; t is not null; t = t.BaseType)
         {

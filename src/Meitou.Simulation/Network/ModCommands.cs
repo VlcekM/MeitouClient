@@ -90,13 +90,31 @@ public sealed class ModCommands
     }
 
     /// <summary>
-    /// <paramref name="command"/> as bytes: its key, its tick and its codec's payload. Throws for a type no mod registered.
+    /// <paramref name="command"/> as bytes: its key, its tick and its codec's payload. Throws <see cref="ArgumentException"/> for a type no mod
+    /// registered, and <see cref="InvalidOperationException"/> when its codec throws (logged under its mod, as <see cref="TryDecode"/> does).
     /// </summary>
     public byte[] Encode(SimCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
         var entry = Of(command.GetType()) ?? throw new ArgumentException($"{command.GetType().FullName} is not a registered command.", nameof(command));
 
+        try
+        {
+            return Bytes(entry, command);
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"mod       {entry.Owner}: command '{entry.Name}' could not be written: {e.Message}");
+            Content.CodeModFaults.Tell(entry.Owner, e);
+            throw new InvalidOperationException($"mod '{entry.Owner}' could not write its command '{entry.Name}'.", e);
+        }
+    }
+
+    /// <summary>
+    /// The bytes of <paramref name="command"/> through <paramref name="entry"/>'s codec.
+    /// </summary>
+    static byte[] Bytes(ModCommandType entry, SimCommand command)
+    {
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
         {
