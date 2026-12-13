@@ -361,7 +361,7 @@
                   <Border Classes="well">
                     <Panel>
                       <TextBlock x:Name="ModsEmpty" Classes="empty" IsVisible="False" />
-                      <ListBox x:Name="ModListBox" SelectionMode="Multiple" SelectionChanged="ModListBox_SelectionChanged" KeyDown="ModListBox_KeyDown">
+                      <ListBox x:Name="ModListBox" SelectionMode="Multiple" AutoScrollToSelectedItem="False" SelectionChanged="ModListBox_SelectionChanged" KeyDown="ModListBox_KeyDown">
                         <ListBox.Styles>
                           <Style Selector="ListBoxItem" x:DataType="l:ModRow">
                             <Setter Property="Padding" Value="8,4" />
