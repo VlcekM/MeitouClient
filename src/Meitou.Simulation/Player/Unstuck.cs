@@ -320,7 +320,7 @@ public sealed class CharacterUnstuck
         if (cold.Medical is { Dead: true }) return Loc.Tr("{1} cannot unstuck while dead.", name);
         if (cold.IsImprisoned) return Loc.Tr("{1} cannot unstuck while imprisoned.", name);
         if (!cold.CarriedBy.IsNone) return Loc.Tr("{1} cannot unstuck while being carried.", name);
-        if (IsInCombat(world, combat, id, slot, cold)) return Loc.Tr("{1} cannot unstuck while in combat.", name);
+        if (Bodies.CharacterFacts.InCombat(world, combat, id, slot, cold)) return Loc.Tr("{1} cannot unstuck while in combat.", name);
 
         if (checkCooldown && _cooldownUntil.TryGetValue(id, out long until) && world.Tick < until)
         {
@@ -330,14 +330,6 @@ public sealed class CharacterUnstuck
 
         return null;
     }
-
-    /// <summary>
-    /// Whether the character is actively engaged in melee or ranged combat.
-    /// </summary>
-    static bool IsInCombat(World world, CombatSystem? combat, CharacterId id, int slot, CharacterCold cold) =>
-        cold.InCombat
-        || world.Characters.Next[slot].Task == (byte)CharacterTask.Attack
-        || (combat is not null && combat.IsInCombatMode(world.Characters, id, cold, melee: true, ranged: true));
 
     /// <summary>
     /// Drops expired or dead entries from <see cref="_cooldownUntil"/>.

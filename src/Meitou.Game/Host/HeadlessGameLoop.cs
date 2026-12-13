@@ -114,7 +114,7 @@ sealed class HeadlessGameLoop(GameHost host)
         host.ServerHub = _hub;
         if (_hub is not null)
         {
-            _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty);
+            _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty, host.GameOptions.ReleaseNormalSpeed ?? true);
             _rcon = Multiplayer.RconServer.Start(host.GameOptions);
             _site = Administration.AdminSite.Start(host, _hub.Hub);
             if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions);
@@ -316,7 +316,7 @@ sealed class HeadlessGameLoop(GameHost host)
         if (host.LocalWorld is { } world) world.Profile.Enabled = host.GameOptions.PlayBench is not null || SpikeLog.Enabled;
         host.CameraSync.UpdateLoadingPause();
 
-        if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation);
+        if (host.LocalWorld is { } clockWorld) _clockPolicy?.Apply(clockWorld, host.Session.Simulation, host.Transitions.Covered ? 0 : dt);
 
         if (!host.Transitions.Covered) host.Session.Advance(dt);   // a load preserves the loaded world's exact time
 

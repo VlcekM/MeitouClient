@@ -192,6 +192,15 @@ public static class CharacterFacts
         combat.IsInCombatMode(table, id, cold, melee, ranged);
 
     /// <summary>
+    /// Whether the character in <paramref name="slot"/> is actively engaged in melee or ranged combat: in a fight
+    /// (<see cref="CharacterCold.InCombat"/>), on an attack task, or in combat mode (<see cref="CombatSystem.IsInCombatMode"/>).
+    /// </summary>
+    internal static bool InCombat(World world, CombatSystem? combat, CharacterId id, int slot, CharacterCold cold) =>
+        cold.InCombat
+        || world.Characters.Next[slot].Task == (byte)CharacterTask.Attack
+        || (combat is not null && combat.IsInCombatMode(world.Characters, id, cold, melee: true, ranged: true));
+
+    /// <summary>
     /// <c>Character::isStealthMode</c> (<c>FUN_1405c9750</c>, <b>Verified</b> disassembly: it calls <c>isInCombatMode(1, 1)</c> first): the Sneak
     /// order, and not in combat mode, melee or ranged.
     /// </summary>

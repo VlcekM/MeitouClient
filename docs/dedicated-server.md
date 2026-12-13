@@ -47,7 +47,7 @@ gives is skipped, so the command line wins. A switch set in the file cannot be t
 a file that is not JSON (comments and trailing commas are allowed) ends the start with exit code 2. A server the Host game window starts
 (`--stop-with-host`) does not read it. In the image, `--listen 27015` is always given, so the file's `listen` is skipped.
 
-Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
+Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `releaseNormalSpeed`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`, `offlineCagesOpen`,
 `forceCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
 `vendorRespawn`, `dailyRestock`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
 `uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).

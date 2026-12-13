@@ -221,6 +221,11 @@ sealed class GameOptions
     /// </summary>
     public bool PauseWhenEmpty;
     /// <summary>
+    /// <c>--release-normal-speed</c>: with <c>--listen</c>, withdraws a seat's non-forced 1x speed vote after 30 unpaused seconds out of combat;
+    /// null: the default (on).
+    /// </summary>
+    public bool? ReleaseNormalSpeed;
+    /// <summary>
     /// <c>--rcon-port</c>: with <c>--listen</c> and <c>MEITOU_RCON_PASSWORD</c>, the TCP port the Source RCON listener accepts on; null: disabled.
     /// </summary>
     public int? RconPort;
@@ -515,6 +520,7 @@ sealed class GameOptions
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)
           --pause-when-empty         with --listen: stop the clock while no player is connected
+          --release-normal-speed <on|off> with --listen: drop a seat's 1x speed vote after 30 s out of combat (default on)
           --title-notice <text>      show this text in a message box when the title opens
           --connect <address>        (host:port, udp://host:port or tcp://host:port) play on a replication hub's world as a replica client (a server run with --server --no-gpu --listen); with --bots: bots instead
           --transport <udp|tcp|steam> the links of --listen and --connect: udp (default), tcp or steam (peer to peer over Steam Datagram Relay: --listen <virtual port>, --connect <steamid64>[:<port>])
@@ -682,8 +688,8 @@ sealed class GameOptions
         if (g.StopWithHost && g.Listen is null) throw new ArgumentException("--stop-with-host needs --listen <port>");
         if (g.MutualWar && g.Listen is null) throw new ArgumentException("--mutual-war needs --listen <port>");
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
-        if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
-            throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
+        if ((g.MaxPlayers > 0 || g.PauseWhenEmpty || g.ReleaseNormalSpeed is not null) && g.Listen is null)
+            throw new ArgumentException("--max-players, --pause-when-empty and --release-normal-speed need --listen <port>");
         CheckListeners(g);
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
@@ -839,6 +845,9 @@ sealed class GameOptions
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
+                break;
+            case "--release-normal-speed":
+                g.ReleaseNormalSpeed = ParseOnOff(Next(), "--release-normal-speed");
                 break;
             case "--admin-port":
                 g.AdminPort = int.Parse(Next(), CultureInfo.InvariantCulture);

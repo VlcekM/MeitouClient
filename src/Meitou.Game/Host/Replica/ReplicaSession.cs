@@ -223,6 +223,7 @@ public sealed class ReplicaSession : ClientSession
         }
 
         if (_echo.Settle(_frame.Tick, _connection.Pings, WaitSeconds)) _shown = null;
+        SettleVote(CurrentSnapshot);
 
         SendInterest();
         return moved;
@@ -293,6 +294,7 @@ public sealed class ReplicaSession : ClientSession
         else if (latest.Current.Viewer.Faction != _cameraFaction) FollowNewFaction(latest.Current);
 
         TakeClock(latest.Current.Clock);
+        SettleVote(latest.Current);
         _ground.Take(latest.Current, latest.Epoch);
         _derived?.Derive(latest.Current, latest.Epoch);
     }
@@ -307,6 +309,7 @@ public sealed class ReplicaSession : ClientSession
         _cameraFaction = -1;
         _echo.Clear();
         _prediction = null;
+        (_asked, _withdrawn) = (null, false);
         FollowNewFaction(latest.Current);
     }
 
@@ -422,6 +425,12 @@ public sealed class ReplicaSession : ClientSession
     /// This player took its vote back (<see cref="Withdraw"/>) and has asked nothing since, whatever an older snapshot still shows of it.
     /// </summary>
     bool _withdrawn;
+
+    /// <summary>
+    /// When the last clock vote or withdrawal (<see cref="_asked"/>, <see cref="_withdrawn"/>) was sent (<see cref="Stopwatch.GetTimestamp"/>), so
+    /// the local override yields once the server's snapshot reflects it or the round-trip window passes.
+    /// </summary>
+    long _voteSentAt;
 
     /// <summary>
     /// The server's speed and pause as the snapshot says, kept in the clock the interface reads.
@@ -557,13 +566,34 @@ public sealed class ReplicaSession : ClientSession
         if (_withdrawn) return null;
         if (_asked is not null) return _asked;
 
-        int seat = CurrentSnapshot.Viewer.SeatId;
-        foreach (var vote in CurrentSnapshot.Clock.Votes)
+        return SnapshotVote(CurrentSnapshot);
+    }
+
+    /// <summary>
+    /// This seat's clock vote as <paramref name="snapshot"/> shows it, or null when the seat holds none.
+    /// </summary>
+    static PlayerSeat.ClockRequest? SnapshotVote(WorldSnapshot snapshot)
+    {
+        int seat = snapshot.Viewer.SeatId;
+        foreach (var vote in snapshot.Clock.Votes)
         {
             if (vote.Seat == seat) return new(vote.Paused, vote.Speed) { Forced = vote.Forced };
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Lets go of the local clock-vote override (<see cref="_asked"/>, <see cref="_withdrawn"/>) once <paramref name="snapshot"/> reflects it or
+    /// the round-trip window has passed, so a server-side withdrawal (such as the idle 1x timeout) takes effect for the next click.
+    /// </summary>
+    void SettleVote(WorldSnapshot snapshot)
+    {
+        if (!_withdrawn && _asked is null) return;
+
+        var live = SnapshotVote(snapshot);
+        bool matched = _withdrawn ? live is null : Equals(live, _asked);
+        if (matched || Stopwatch.GetElapsedTime(_voteSentAt).TotalSeconds > WaitSeconds) (_asked, _withdrawn) = (null, false);
     }
 
     /// <summary>
@@ -577,7 +607,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Ask(bool paused, double speed, bool forced = false)
     {
-        (_asked, _withdrawn) = (new(paused, speed) { Forced = forced }, false);
+        (_asked, _withdrawn, _voteSentAt) = (new(paused, speed) { Forced = forced }, false, Stopwatch.GetTimestamp());
         Enqueue(new SetTimeScale(paused, speed) { Forced = forced, Tick = CommandTick });
     }
 
@@ -586,7 +616,7 @@ public sealed class ReplicaSession : ClientSession
     /// </summary>
     void Withdraw()
     {
-        (_asked, _withdrawn) = (null, true);
+        (_asked, _withdrawn, _voteSentAt) = (null, true, Stopwatch.GetTimestamp());
         Enqueue(new SetTimeScale(false, Simulation.LastNonZeroSpeed) { Withdraw = true, Tick = CommandTick });
     }
 
