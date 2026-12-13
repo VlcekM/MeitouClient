@@ -35,9 +35,10 @@ sealed class GameHotkeys(PlayerInterface player)
     ];
 
     /// <summary>
-    /// Whether <paramref name="key"/> is one of <paramref name="action"/>'s bindings.
+    /// Whether <paramref name="key"/> (with the currently held modifiers) matches one of <paramref name="action"/>'s bindings.
     /// </summary>
-    internal bool Bound(InputAction action, EngineKey key) => player.Session.Bindings.Get(action).Contains(Binding.Of(key));
+    internal bool Bound(InputAction action, EngineKey key) =>
+        player.Session.Bindings.Matches(action, key, InputBindings.Modifiers(player.CtrlHeld, player.SlowModifier, player.AltHeld));
 
     /// <summary>
     /// Whether <paramref name="key"/> opens a window: inventory, character, help, map, faction, research or crafting.
@@ -50,7 +51,8 @@ sealed class GameHotkeys(PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="key"/> is bound to a game-view hotkey or a code mod's key action (the host then keeps it from the cinema's numpad keys).
     /// </summary>
-    public bool IsHotkey(EngineKey key) => HotkeyActions.Any(a => Bound(a, key)) || player.Session.Bindings.IsModBound(key);
+    public bool IsHotkey(EngineKey key) =>
+        HotkeyActions.Any(a => player.Session.Bindings.Get(a).Any(b => !b.IsMouse && b.Key == key)) || player.Session.Bindings.IsModBound(key);
 
     /// <summary>
     /// The order toggle an orders hotkey stands for (toggle_block .. toggle_taunt), or null.

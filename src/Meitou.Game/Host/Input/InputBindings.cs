@@ -538,7 +538,7 @@ public sealed class InputBindings
     /// Whether a host takes the chord <paramref name="binding"/> before the bindings: Alt+Enter (full screen), Alt+F4, Shift+F9 and Ctrl+F9 (the fps counter),
     /// Ctrl+C and Ctrl+V (the free camera's code) and Shift with F1, F2, F11 or F12 (the Vulkan host's debug keys).
     /// </summary>
-    static bool HostChord(Binding binding) => (binding.Modifiers, binding.Key) switch
+    internal static bool HostChord(Binding binding) => (binding.Modifiers, binding.Key) switch
     {
         (KeyModifiers.Alt, Key.Enter or Key.F4) => true,
         (KeyModifiers.Ctrl, Key.F9 or Key.C or Key.V) => true,
@@ -547,19 +547,55 @@ public sealed class InputBindings
     };
 
     /// <summary>
-    /// A key going down with <paramref name="held"/> in the game view (docs/modding.md "Key actions"): when a code mod's action has that chord, the
-    /// key is the chord's until it is released, so neither the game's handlers (the host skips them on true) nor a plain binding of the key see it.
-    /// False for no modifier or no such chord. Host thread.
+    /// Whether <paramref name="action"/> is resolved on the tick (<see cref="Resolve"/>) rather than handled synchronously on key-down by the host,
+    /// interface hotkeys, or build mode.
+    /// </summary>
+    static bool IsTickChordAction(InputAction action) => action >= FirstModAction || action is
+        InputAction.MoveForward or InputAction.MoveBack or InputAction.MoveLeft or InputAction.MoveRight
+        or InputAction.MoveUp or InputAction.MoveDown or InputAction.RotateLeft or InputAction.RotateRight
+        or InputAction.PitchUp or InputAction.PitchDown or InputAction.ZoomIn or InputAction.ZoomOut
+        or InputAction.Orbit or InputAction.Highlight or InputAction.ToggleFreeCamera or InputAction.Quit
+        or InputAction.Screenshot or InputAction.ToggleStats or InputAction.ToggleFps or InputAction.CycleProfiler
+        or InputAction.QuickSave or InputAction.QuickLoad or InputAction.EditHud
+        or InputAction.FloorUp or InputAction.FloorDown
+        or InputAction.Pause or InputAction.Speed1 or InputAction.Speed2 or InputAction.Speed3
+        or InputAction.TimeFaster or InputAction.TimeSlower;
+
+    /// <summary>
+    /// A key going down with <paramref name="held"/> in the game view (docs/modding.md "Key actions"): when a tick-resolved action (built-in or
+    /// code mod) has that chord, the key is the chord's until it is released, so neither the game's other handlers (the host skips them on true) nor
+    /// a plain binding of the key see it. False for no modifier or no such chord. Host thread.
     /// </summary>
     public bool TakeChord(Key key, KeyModifiers held)
     {
-        if (held == KeyModifiers.None || _mod is null) return false;
+        if (held == KeyModifiers.None) return false;
 
         var chord = Binding.Of(key).With(held);
-        if (!_mod.Actions.Any(a => Get(a.Action).Contains(chord))) return false;
+        foreach (var (action, list) in _map)
+        {
+            if (IsTickChordAction(action) && list.Contains(chord))
+            {
+                _chords[key] = held;
+                return true;
+            }
+        }
+        return false;
+    }
 
-        _chords[key] = held;
-        return true;
+    /// <summary>
+    /// Whether <paramref name="key"/> pressed with <paramref name="held"/> modifiers matches <paramref name="action"/> for synchronous key-down
+    /// handlers: an exact chord binding always matches; a plain binding matches unless another action in the same key map claims that exact chord.
+    /// </summary>
+    public bool Matches(InputAction action, Key key, KeyModifiers held)
+    {
+        var list = Get(action);
+        if (held != KeyModifiers.None)
+        {
+            var chord = Binding.Of(key).With(held);
+            if (list.Contains(chord)) return true;
+            if (Holder(chord, action) is not null) return false;
+        }
+        return list.Contains(Binding.Of(key));
     }
 
     /// <summary>
@@ -796,7 +832,7 @@ public sealed class InputBindings
             bool ok = true;
             foreach (var token in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                if (Binding.TryParse(token, out var b) && !b.IsChord) list.Add(b);
+                if (Binding.TryParse(token, out var b)) list.Add(b);
                 else
                 {
                     problems.Add($"Unknown binding '{token}' for {action}");
@@ -857,11 +893,7 @@ public sealed class InputBindings
     {
         var state = new ActionState(input, _mod?.Actions.Count ?? 0);
         foreach (var action in Enum.GetValues<InputAction>()) ResolveOne(state, input, action);
-        if (_mod is null)
-        {
-            return state;
-        }
-
+        if (_mod is not null)
         {
             foreach (var action in _mod.Actions) ResolveOne(state, input, action.Action);
         }

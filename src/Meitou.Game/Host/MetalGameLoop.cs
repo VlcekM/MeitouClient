@@ -1966,7 +1966,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
             return true;
         }
         if (_settings is not null && KeyMap.Map(key) is { } settingsToggle &&
-            host.Session.Bindings.Get(InputAction.ToggleSettings).Contains(Binding.Of(settingsToggle)))
+            host.Session.Bindings.Matches(InputAction.ToggleSettings, settingsToggle, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt())))
         {
             _settings.Toggle();
             return true;
@@ -2011,7 +2011,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
 
         // toggle_bar (F7, rebindable) hides the game's interface, except while a field of it is being edited.
         if (_hud is { UiEditing: false } && KeyMap.Map(key) is { } hideKey
-            && host.Session.Bindings.Get(InputAction.ToggleInterface).Contains(Binding.Of(hideKey)))
+            && host.Session.Bindings.Matches(InputAction.ToggleInterface, hideKey, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt())))
         {
             host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
             Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
@@ -2309,7 +2309,7 @@ sealed class MetalGameLoop(GameHost host, Data.Gameplay.NewGameStart? start)
     bool DebugToggle(SilkKey key) => key == SilkKey.F10
         ? Ctrl()
         : KeyMap.Map(key) is { } mapped && mapped != EngineKey.F10 &&
-          host.Session.Bindings.Get(InputAction.ToggleDebugMenu).Contains(Binding.Of(mapped));
+          host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, mapped, InputBindings.Modifiers(Ctrl(), _shiftDown, Alt()));
 
     #endregion
 

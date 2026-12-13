@@ -844,20 +844,24 @@ sealed class BuildMode(PlayerInterface player)
     public bool OwnsBuildNumpad(Key key) => Active && BuildAction(key) is not null;
 
     /// <summary>
-    /// The build map action <paramref name="key"/> is bound to, or null.
+    /// The build map action <paramref name="key"/> is bound to (matching chords first), or null.
     /// </summary>
     InputAction? BuildAction(Key key)
     {
-        var binding = Binding.Of(key);
+        var held = InputBindings.Modifiers(player.CtrlHeld, player.SlowModifier, player.AltHeld);
         foreach (var action in BuildActions)
-            if (player.Session.Bindings.Get(action).Contains(binding)) return action;
+            if (player.Session.Bindings.Matches(action, key, held)) return action;
         return null;
     }
 
     /// <summary>
-    /// Whether a key bound to <paramref name="action"/> is held.
+    /// Whether a key bound to <paramref name="action"/> is held (checking modifiers for chord bindings).
     /// </summary>
-    bool BuildHeld(InputAction action) => player.Session.Bindings.Get(action).Any(b => !b.IsMouse && _buildHeld.Contains(b.Key));
+    bool BuildHeld(InputAction action)
+    {
+        var held = InputBindings.Modifiers(player.CtrlHeld, player.SlowModifier, player.AltHeld);
+        return player.Session.Bindings.Get(action).Any(b => !b.IsMouse && _buildHeld.Contains(b.Key) && (!b.IsChord || b.Modifiers == held));
+    }
 
     /// <summary>
     /// A key went up: the build map's controls stop.

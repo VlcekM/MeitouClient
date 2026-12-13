@@ -1027,7 +1027,8 @@ sealed class GameLoop(GameHost host)
             return true;
         }
         // F10 (rebindable) opens the debug menu, which then takes every key until it closes.
-        if (KeyMap.Map(k) is { } mapped && host.Session.Bindings.Get(InputAction.ToggleDebugMenu).Contains(Binding.Of(mapped)))
+        if (KeyMap.Map(k) is { } mapped && host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, mapped,
+                InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard))))
         {
             host.DebugMenu.DebugMenuOpen = !host.DebugMenu.DebugMenuOpen;
             host.DebugMenu.DebugParts = null;
@@ -1090,10 +1091,11 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool InterfaceKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
+        var held = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
         // toggle_bar (F7, rebindable) hides the game's interface; F6 is the cinema's, and so is the numpad except the keys bound to the game's
         // hotkeys (Space, Delete and the lens keys too while its editor is open).
         if (KeyMap.Map(k) is { } hideKey && !host.Player.UiEditing
-                && host.Session.Bindings.Get(InputAction.ToggleInterface).Contains(Binding.Of(hideKey)))
+                && host.Session.Bindings.Matches(InputAction.ToggleInterface, hideKey, held))
         {
             host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
             Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
@@ -1106,7 +1108,7 @@ sealed class GameLoop(GameHost host)
             return true;
         }
         if (_panel is not null && KeyMap.Map(k) is { } settingsToggle
-                && host.Session.Bindings.Get(InputAction.ToggleSettings).Contains(Binding.Of(settingsToggle)))
+                && host.Session.Bindings.Matches(InputAction.ToggleSettings, settingsToggle, held))
         {
             _panel.Visible = true;
             return true;
