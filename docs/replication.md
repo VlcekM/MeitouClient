@@ -1356,8 +1356,8 @@ ban; after the host loaded an earlier autosave, a restart of the server and a re
 under `multiplayer` in `meitou.user.json`.
 All are opt-in. The server checks presence at tick start. A faction is offline when no connected player holds a seat in it.
 Seat 0 belongs to the server and never counts. One connected teammate keeps a shared faction active.
-
 Whatever the rules, the characters of players who are not there leave the world (docs/simulation.md "Logging off").
+
 - `freezeOffline` suspends characters during simulation and target resolution, restoring them before publication. Construction,
   door damage, machine work, farm growth and power consumption pause even with another player nearby.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
@@ -1508,8 +1508,8 @@ command.
   joined when it first shows held on a connection (a load does not tell it again) and left when that connection closes or a reconnect replaces it.
   These notices are yellow (`ChatInk.Notice`; other notices are the palette's BadBright). When the last held seat of a faction leaves, its living characters
   are given Rest in that seat's name (`AwayRest`): they sit where they can, as the order allows, and stay sat until a player orders them again.
-- **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
   Characters whose squad no present player commands then leave the world (docs/simulation.md "Logging off").
+- **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
   server joined from the title first joins again when the link was lost ("Same process", reconnect); else it, or a game the Multiplayer window started
   (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to the server ended: <reason>" in a message box; any other run ends with
   exit code 3.

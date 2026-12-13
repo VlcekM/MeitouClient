@@ -237,15 +237,15 @@ public sealed record ServerScaling
     public float OfflineSleepSeconds { get; init; } = 300;
 
     /// <summary>
-    /// The character cap of a human faction played by <paramref name="seats"/> seats: the clan's with more than one, else the solo cap.
-    /// </summary>
-    public int CharacterCap(int seats) => seats > 1 ? ClanCharacterCap : SoloCharacterCap;
-
-    #endregion
-    /// <summary>
     /// How long, in game seconds, a character outside every town and its own faction's bases waits before it leaves the world once no player who
     /// commands its squad is there (<see cref="Population.OfflineDepartures"/>); in a town or a base of its own it leaves at the next look.
     /// </summary>
     public float LogoutSeconds { get; init; } = 60;
 
+    /// <summary>
+    /// The character cap of a human faction played by <paramref name="seats"/> seats: the clan's with more than one, else the solo cap.
+    /// </summary>
+    public int CharacterCap(int seats) => seats > 1 ? ClanCharacterCap : SoloCharacterCap;
+
+    #endregion
 }
