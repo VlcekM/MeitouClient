@@ -821,13 +821,15 @@ sealed class ContextMenuWindow(PlayerInterface player)
             .Where(c => c.Id == clicked.Id
                 || player.PointerPanel.StandingHostile(c) && Vector3.Distance(c.Position, clicked.Position) <= AttackAllRadius)
             .ToList();
+        if (foes.Count == 0) return;
+
         var groups = new Dictionary<CharacterId, List<CharacterId>>();
 
         foreach (var id in selection)
         {
             if (snapshot.Characters.FirstOrDefault(c => c.Id == id) is not { } mine) continue;
+            if (foes.MinBy(f => Vector3.DistanceSquared(f.Position, mine.Position)) is not { } foe) continue;
 
-            var foe = foes.MinBy(f => Vector3.DistanceSquared(f.Position, mine.Position))!;
             if (!groups.TryGetValue(foe.Id, out var list)) groups[foe.Id] = list = [];
 
             list.Add(id);

@@ -1371,9 +1371,14 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// </summary>
     bool PortraitRightDown(Vector2 p, CharacterId member, bool shift)
     {
-        if (Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == member) is { } shown
-            && ContextMenuWindow.ContextPressOn(p, at => ContextMenuWindow.CharacterMenu(shown, at),
-                () => FocusMember(member, shift), ContextMenuWindow.PortraitHoldSeconds)) return true;
+        ContextMenuWindow.ContextMenu? PortraitMenu(Vector2 at) =>
+            Session.CurrentSnapshot.Characters.FirstOrDefault(c => c.Id == member) is { } shown
+                ? ContextMenuWindow.CharacterMenu(shown, at)
+                : null;
+
+        if (ContextMenuWindow.ContextPressOn(p, PortraitMenu, () => FocusMember(member, shift), ContextMenuWindow.PortraitHoldSeconds))
+            return true;
+
         _memberPress = member;
         return true;
     }
