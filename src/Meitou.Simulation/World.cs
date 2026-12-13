@@ -776,6 +776,12 @@ public sealed partial class World : IDisposable
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
+    /// A player's operator at a full mine, farm or machine whose output no storage takes carries it in its own inventory and works on until that is
+    /// full (Advanced settings, Meitou, on by default; <see cref="Production.ProductionSystem"/>'s unstored take); off, it stands idle at the full
+    /// machine, as the game does (#2428, docs/game/buildings-production.md "Hauling").
+    /// </summary>
+    public bool CarryUnstoredOutput { get; set; } = true;
+    /// <summary>
     /// The player: seat 0 of <see cref="Players"/> and its faction (money, selection).
     /// </summary>
     public PlayerState Player { get; } = new();

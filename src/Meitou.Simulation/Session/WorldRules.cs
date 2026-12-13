@@ -165,6 +165,11 @@ public sealed record WorldRules
     public bool FullHaulLoads { get; init; }
 
     /// <summary>
+    /// <see cref="World.CarryUnstoredOutput"/>.
+    /// </summary>
+    public bool CarryUnstoredOutput { get; init; }
+
+    /// <summary>
     /// <see cref="World.TakeIntoBackpack"/>.
     /// </summary>
     public bool TakeIntoBackpack { get; init; }
@@ -235,6 +240,7 @@ public sealed record WorldRules
         CounterTalk = world.CounterTalk,
         AnimalsEatLimbs = world.AnimalsEatLimbs,
         FullHaulLoads = world.FullHaulLoads,
+        CarryUnstoredOutput = world.CarryUnstoredOutput,
         TakeIntoBackpack = world.TakeIntoBackpack,
         DropFromLoot = world.DropFromLoot,
         Luckyren = world.Luckyren,

@@ -172,6 +172,12 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         w => w.FullHaulLoads, (w, on) => w.FullHaulLoads = on);
 
     /// <summary>
+    /// "Workers carry what no storage takes" (<see cref="UserConfig.CarryUnstoredOutput"/>, <see cref="World.CarryUnstoredOutput"/>).
+    /// </summary>
+    internal static readonly WorldSwitch CarryUnstoredOutput = new(c => c.CarryUnstoredOutput, (c, on) => c.CarryUnstoredOutput = on,
+        w => w.CarryUnstoredOutput, (w, on) => w.CarryUnstoredOutput = on);
+
+    /// <summary>
     /// "Loot into backpack" (<see cref="UserConfig.TakeIntoBackpack"/>, <see cref="World.TakeIntoBackpack"/>).
     /// </summary>
     internal static readonly WorldSwitch TakeIntoBackpack = new(c => c.TakeIntoBackpack, (c, on) => c.TakeIntoBackpack = on,
@@ -192,6 +198,7 @@ sealed class WorldSwitch(Func<UserConfig, bool> setting, Action<UserConfig, bool
         PickUpTheft, MissingMaterials, FetchAll, KeepMaterials, CoveredUpgrade, FreedSlaves,
         SleepersStay, ResearchOrder, AnimalStayClose, AnimalBed, RelaxWithLeader, TalkOverStarter, FreedThanks, HungerFloor, ShopRestockClear,
         CounterTalk, AnimalsEatLimbs, TakeIntoBackpack, DropFromLoot, FullHaulLoads,
+        CarryUnstoredOutput,
     ];
 
     /// <summary>

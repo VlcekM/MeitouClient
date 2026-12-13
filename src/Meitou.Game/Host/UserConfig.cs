@@ -981,6 +981,11 @@ sealed class UserConfig
     /// </summary>
     public bool FullHaulLoads { get; set; } = true;
     /// <summary>
+    /// An operator at a full machine whose output no storage takes carries it and works on (Advanced settings, a Faithful / Meitou switch;
+    /// Faithful: it stands idle, as the game does; <c>World.CarryUnstoredOutput</c>).
+    /// </summary>
+    public bool CarryUnstoredOutput { get; set; } = true;
+    /// <summary>
     /// Other buildings' parts (the Hub's wall in the Shinobi Thieves tower) are cut inside a building in the interior view (Fixes settings; off:
     /// drawn, as the game does; docs/render-interior-cut.md).
     /// </summary>

@@ -1312,6 +1312,11 @@ sealed class GamePages(SettingsMenu menu)
             + "Meitou: as much as the storage has room for and the worker can carry.",
             Toggle: new("Haulers carry full loads", () => menu.Config.FullHaulLoads,
                 v => menu.SetWorldSwitch(WorldSwitch.FullHaulLoads, v), Remaster: true)));
+        result.Add(new("Workers carry what no storage takes",
+            "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. "
+            + "Meitou: it carries the output and keeps working until its inventory is full.",
+            Toggle: new("Workers carry what no storage takes", () => menu.Config.CarryUnstoredOutput,
+                v => menu.SetWorldSwitch(WorldSwitch.CarryUnstoredOutput, v), Remaster: true)));
         result.Add(new("Clothes keep blood stains",
             "With Blood on weapons and gear on, blood soaks into worn clothes and armour slowly, stays when the wound heals, and washes out in "
             + "water and rain or fades with time. Off, the clothes show only the blood of the wound under them.",
