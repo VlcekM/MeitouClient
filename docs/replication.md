@@ -1369,6 +1369,8 @@ Whatever the rules, the characters of players who are not there leave the world 
 - `freezeOffline` suspends characters during simulation and target resolution, restoring them before publication. Construction,
   door damage, machine work, farm growth and power consumption pause even with another player nearby.
 - `noOfflineRaids` independently prevents hostile campaigns from targeting offline factions. Active raids retreat on their next manager update.
+- `offlineCagesOpen` (`--offline-cages-open`): an offline faction's locked cages, poles and peelers do not hold other factions' player characters
+  ([offline cages](simulation.md#server-scaling)); server only: clients see the cage unlocked.
 - `forceCameraLeash` makes clients use the camera leash with their own faction's characters as anchors, overriding the local switch.
 - `mutualWar` (`--mutual-war`) turns [mutual war](simulation.md#mutual-war) on at each world the server starts (`HubSettings.MutualWar`, a
   `MutualWarCommand` once per world); the host menu's Mutual war (`HostRequestKind.SetMutualWar`, `on` or `off`) switches it while playing.

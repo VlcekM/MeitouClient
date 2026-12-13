@@ -339,10 +339,16 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Every cage, for the host's picking; the list is rebuilt (serial phases) when a building registers or goes, the spots only when a cage's lock,
+    /// Every cage, for the host's picking, each locked by its lock alone.
+    /// </summary>
+    public IReadOnlyList<CageSpot> CageSpots(CharacterTable table) => CageSpots(table, null);
+
+    /// <summary>
+    /// Every cage, for the host's picking, locked while its lock keeps its occupant in (<see cref="OfflineProtection.CageLetsOut"/> by
+    /// <paramref name="offline"/>); the list is rebuilt (serial phases) when a building registers or goes, the spots only when a cage's lock,
     /// occupant or owner changed.
     /// </summary>
-    public IReadOnlyList<CageSpot> CageSpots(CharacterTable table)
+    internal IReadOnlyList<CageSpot> CageSpots(CharacterTable table, OfflineProtection? offline)
     {
         var cages = Cages;
         ulong key = 0x43616765 ^ (ulong)cages.Count;
@@ -352,14 +358,38 @@ public sealed partial class FixtureRegistry
             var held = IsFree(table, f) ? CharacterId.None : f.Occupant;
             key = Rng.Mix(key ^ (ulong)i) ^ (uint)held.Slot ^ ((ulong)(uint)held.Generation << 32) ^ ((ulong)(uint)(f.Lock?.Level ?? 0) << 16)
                     ^ ((ulong)(uint)f.Owner << 40)
-                ^ (f.Lock is { EffectivelyLocked: true } ? 1UL << 62 : 0) ^ (f.OccupantSelection ? 1UL << 63 : 0);
+                ^ (ShownLocked(table, offline, f, held) ? 1UL << 62 : 0) ^ (f.OccupantSelection ? 1UL << 63 : 0);
         }
 
         if (_publishedCages is not null && key == _publishedCagesKey) return _publishedCages;
         _publishedCagesKey = key;
-        return _publishedCages = [.. cages.Select(f
-                => new CageSpot(f.Id, f.RecordId, f.Position, f.Owner, f.Lock is { EffectivelyLocked: true }, IsFree(table, f) ? CharacterId.None
-                        : f.Occupant, f.Lock?.Level ?? 0, f.Yaw, f.OccupantSelection) { Town = FixtureTown.Of(f) })];
+        return _publishedCages = [.. cages.Select(f => CageSpotOf(table, offline, f))];
+    }
+
+    /// <summary>
+    /// The published spot of cage <paramref name="f"/>.
+    /// </summary>
+    static CageSpot CageSpotOf(CharacterTable table, OfflineProtection? offline, Fixture f)
+    {
+        var held = IsFree(table, f) ? CharacterId.None : f.Occupant;
+        bool locked = ShownLocked(table, offline, f, held);
+
+        return new CageSpot(f.Id, f.RecordId, f.Position, f.Owner, locked, held, f.Lock?.Level ?? 0, f.Yaw, f.OccupantSelection)
+        {
+            Town = FixtureTown.Of(f),
+        };
+    }
+
+    /// <summary>
+    /// Whether cage <paramref name="f"/> shows locked: its lock is effectively locked and does not let <paramref name="held"/> out
+    /// (<see cref="OfflineProtection.CageLetsOut"/>).
+    /// </summary>
+    static bool ShownLocked(CharacterTable table, OfflineProtection? offline, Fixture f, CharacterId held)
+    {
+        if (f.Lock is not { EffectivelyLocked: true }) return false;
+        if (offline is null || held.IsNone || !table.TryResolveNext(held, out int s) || table.Cold(s) is not { } prisoner) return true;
+
+        return !offline.CageLetsOut(f.Owner, prisoner);
     }
 
     /// <summary>
@@ -2324,8 +2354,8 @@ public sealed partial class FixtureRegistry
     /// The occupant of an unlocked cage is lifted out by the character in <paramref name="lifter"/> (locks.md "Cages and beds", <c>FUN_14034fbe0</c>,
     /// <b>Observed</b>): it is no longer held (the carry link is the caller's). Out of the cage of another faction than the lifter's, the lifter gets
     /// a pending code 7 against the cage owner and the freed one a pending Escaping Prison and the escaped flag. False when it is not imprisoned or
-    /// its cage is effectively locked. <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it stands at the cage's
-    /// <see cref="ExitSpot"/>, as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
+    /// its cage's lock keeps it in (<see cref="LocksIn"/>). <paramref name="stepOut"/>: no one carries it (a gatherer's take-out), so it stands at
+    /// the cage's <see cref="ExitSpot"/>, as every hold clear but the shoulder lift puts it (<c>FUN_140330600</c> -> <c>FUN_140661f90</c>).
     /// </summary>
     public bool LiftOut(World world, CharacterId prisoner, int lifter, CrimeSystem? crimes = null, bool stepOut = false)
     {
@@ -2334,7 +2364,7 @@ public sealed partial class FixtureRegistry
             return false;
 
         var cage = c.InWhat is { } id ? Find(id) : null;
-        if (cage?.Lock is { EffectivelyLocked: true }) return false;
+        if (cage is not null && LocksIn(world, cage, c)) return false;
         bool foreign = cage is { Owner: >= 0 } && cage.Owner != lc.Faction;
         if (foreign && crimes is not null)
         {
@@ -2434,12 +2464,13 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// Frees a prisoner (Task_ReleasePrisoner, economy.md 11.5, <b>Observed</b>): the cage is unlocked and emptied, the state and sentence cleared
-    /// (not the slave state: a slave released by a faction other than the player's becomes that faction's slave); when the releaser's faction books
-    /// bounties its entry and the jail's (the cage owner's) are erased. A <paramref name="jailer"/> release (Task_ReleasePrisoner and the engine's
-    /// stand-ins for it) of a player-faction prisoner that is no slave posts "{1} has been released from prison." (<c>FUN_1403570a0</c>, slave test
-    /// <c>FUN_1405c8aa0</c>, <b>Verified</b>); bail, trade, recruiting and liberators post nothing. The prisoner is put in front of the cage
-    /// (<see cref="ExitSpot"/>). False when the character is not imprisoned.
+    /// Frees a prisoner (Task_ReleasePrisoner, economy.md 11.5, <b>Observed</b>): the cage is unlocked (unless its lock let this prisoner out by
+    /// the server's offline rule, <see cref="LocksIn"/>) and emptied, the state and sentence cleared (not the slave state: a slave released by a
+    /// faction other than the player's becomes that faction's slave); when the releaser's faction books bounties its entry and the jail's (the cage
+    /// owner's) are erased. A <paramref name="jailer"/> release (Task_ReleasePrisoner and the engine's stand-ins for it) of a player-faction
+    /// prisoner that is no slave posts "{1} has been released from prison." (<c>FUN_1403570a0</c>, slave test <c>FUN_1405c8aa0</c>,
+    /// <b>Verified</b>); bail, trade, recruiting and liberators post nothing. The prisoner is put in front of the cage (<see cref="ExitSpot"/>).
+    /// False when the character is not imprisoned.
     /// </summary>
     public bool Release(World world, CharacterId prisoner, int releaserFaction = -1, CrimeSystem? crimes = null, bool jailer = false) =>
         Release(world, prisoner, releaserFaction, crimes, jailer, CrimeEndReason.Released);
@@ -2454,7 +2485,8 @@ public sealed partial class FixtureRegistry
         var cage = c.InWhat is { } id ? Find(id) : null;
         if (cage is not null)
         {
-            if (cage.Lock is { } l) l.Locked = false;
+            // A cage the server's offline rule opened for this prisoner keeps its lock (OfflineProtection.CageLetsOut).
+            if (cage.Lock is { } l && !world.Offline.CageLetsOut(cage.Owner, c)) l.Locked = false;
             if (cage.Occupant == prisoner) cage.Occupant = CharacterId.None;
             StepOut(table, s, cage);
         }
@@ -2486,14 +2518,22 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
+    /// Whether the lock of <paramref name="cage"/> keeps <paramref name="prisoner"/> in: effectively locked, unless the server's offline cages let
+    /// it out (<see cref="OfflineProtection.CageLetsOut"/>). The ways out ask this: escaping, Set Free, lifting out, and the views their verbs
+    /// are offered from; picking, forcing, the AI's escape goals, the wardens and dialogue read the lock itself.
+    /// </summary>
+    internal static bool LocksIn(World world, Fixture cage, CharacterCold prisoner) =>
+        cage.Lock is { EffectivelyLocked: true } && !world.Offline.CageLetsOut(cage.Owner, prisoner);
+
+    /// <summary>
     /// The prisoner leaves its cage by itself with the escape flag (Task_GetOutOfCage 207 and 256, the player's Get out and the opportunistic walk;
-    /// <see cref="LeaveCage"/>): refused while the cage is effectively locked. True when it got out.
+    /// <see cref="LeaveCage"/>): refused while the cage's lock keeps it in (<see cref="LocksIn"/>). True when it got out.
     /// </summary>
     public bool GetOut(World world, CharacterId prisoner, CrimeSystem? crimes = null)
     {
         var table = world.Characters;
         if (!table.TryResolveNext(prisoner, out int s) || table.Cold(s) is not { IsImprisoned: true } c) return false;
-        if (c.InWhat is { } id && Find(id)?.Lock is { EffectivelyLocked: true }) return false;
+        if (c.InWhat is { } id && Find(id) is { } cage && LocksIn(world, cage, c)) return false;
 
         LeaveCage(world, s, c, true, crimes);
         NoteHeld(world, prisoner, HeldCause.GotOut, CharacterId.None);

@@ -19,6 +19,12 @@ public sealed record ServerScaling
     public bool NoOfflineRaids { get; init; }
 
     /// <summary>
+    /// A locked cage, pole or peeler of a clan no connected player plays does not hold another clan's player character: it may escape, be set free
+    /// or lifted out as from an unlocked one (<c>--offline-cages-open</c>; docs/simulation.md "Offline cages").
+    /// </summary>
+    public bool OfflineCagesOpen { get; init; }
+
+    /// <summary>
     /// Keep each client camera near its own squads.
     /// </summary>
     public bool ForceCameraLeash { get; init; }

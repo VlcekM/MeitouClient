@@ -222,13 +222,13 @@ public sealed partial class CarrySystem(GameConstants constants, BodyOptions opt
     /// </summary>
     public static Locks.Fixture? InOpenCage(World world, CharacterCold cold) =>
         cold is { IsImprisoned: true, Race.Carriable: true, InWhat: { } id } && cold.CarriedBy.IsNone
-            && world.Fixtures.Find(id) is { } cage && cage.Lock is not { EffectivelyLocked: true } ? cage : null;
+            && world.Fixtures.Find(id) is { } cage && !Locks.FixtureRegistry.LocksIn(world, cage, cold) ? cage : null;
 
     /// <summary>
-    /// Whether the character sits in a cage whose lock holds (<see cref="Locks.LockState.EffectivelyLocked"/>): it cannot be lifted out.
+    /// Whether the character sits in a cage whose lock keeps it in (<see cref="Locks.FixtureRegistry.LocksIn"/>): it cannot be lifted out.
     /// </summary>
     static bool InLockedCage(World world, CharacterCold cold) =>
-        cold is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id)?.Lock is { EffectivelyLocked: true };
+        cold is { IsImprisoned: true, InWhat: { } id } && world.Fixtures.Find(id) is { } cage && Locks.FixtureRegistry.LocksIn(world, cage, cold);
 
     /// <summary>
     /// How near a carrier or looter must come to a body, the lift and loot rows' <c>isAtLocation</c> on a character (AI slot 11

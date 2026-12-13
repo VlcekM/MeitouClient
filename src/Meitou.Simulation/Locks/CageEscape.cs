@@ -25,13 +25,14 @@ internal sealed class CageEscape : IOrderOwner
     public static OrderEntry Order(World world, int slot) => new(TaskType.GetOutOfCageEscape, Instance) { Target = world.Characters.IdOf(slot) };
 
     /// <summary>
-    /// Gone for a character in no cage (list A <c>!79</c> holds); blocked while its cage is locked (list B <c>!54</c>); else it runs.
+    /// Gone for a character in no cage (list A <c>!79</c> holds); blocked while its cage's lock keeps it in (list B <c>!54</c>,
+    /// <see cref="FixtureRegistry.LocksIn"/>); else it runs.
     /// </summary>
     OrderCheck IOrderOwner.CanRun(World world, int slot, OrderEntry order)
     {
         var cold = world.Characters.Cold(slot)!;
         if (cold is not { InSomething: HeldState.Imprisoned, InWhat: { } cage }) return OrderCheck.Gone;
-        if (world.Fixtures.Find(cage)?.Lock is { EffectivelyLocked: true }) return OrderCheck.Blocked();
+        if (world.Fixtures.Find(cage) is { } held && FixtureRegistry.LocksIn(world, held, cold)) return OrderCheck.Blocked();
 
         return OrderCheck.Run;
     }

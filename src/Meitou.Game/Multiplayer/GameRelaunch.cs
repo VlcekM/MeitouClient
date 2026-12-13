@@ -26,7 +26,7 @@ static class GameRelaunch
     /// </summary>
     static readonly HashSet<string> Dropped =
         ["--continue", "--server", "--stop-with-host", "--title-preview", "--pause-when-empty",
-            "--freeze-offline", "--no-offline-raids", "--force-camera-leash", "--mutual-war", "--learn-in-place",
+            "--freeze-offline", "--no-offline-raids", "--offline-cages-open", "--force-camera-leash", "--mutual-war", "--learn-in-place",
             "--vendor-respawn", "--daily-restock", "--no-takeovers"];
 
     /// <summary>

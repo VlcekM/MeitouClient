@@ -455,7 +455,7 @@ public sealed partial class World
             Beds = Fixtures.BedSpots,
             Dummies = Fixtures.TrainingSpots,
             Seats = Fixtures.SeatSpots,
-            Cages = Fixtures.CageSpots(Characters),
+            Cages = Fixtures.CageSpots(Characters, Offline),
             DoorPicks = Fixtures.DoorPicks,
             MachinesVersion = Machines.Version,
             Outposts = _production?.OutpostView(this) ?? [],
@@ -852,7 +852,8 @@ public sealed partial class World
         s.Imprisoned = cold is { InSomething: Locks.HeldState.Imprisoned };
         s.HeldFloor = Fixtures.HeldFloor(cold);
         s.CageOpen = cold is { InSomething: Locks.HeldState.Imprisoned, InWhat: { } heldIn }
-            && Fixtures.Find(heldIn) is { Kind: Locks.FixtureKind.Cage, Lock: { EffectivelyLocked: false } };
+            && Fixtures.Find(heldIn) is { Kind: Locks.FixtureKind.Cage, Lock: not null } openCage
+            && !Locks.FixtureRegistry.LocksIn(this, openCage, cold);
         s.StayingLow = cold?.Medical is { StayingLow: true, Prone: true, Crawling: false };
     }
 
@@ -925,7 +926,7 @@ public sealed partial class World
             : null;
         s.Bar = ModBar(cold) ?? gameBar;
         s.Prison = cold is { IsImprisoned: true }
-            ? new PrisonView(!(cold.InWhat is { } cageId && Fixtures.Find(cageId) is { } cage && cage.Lock is not { EffectivelyLocked: true }),
+            ? new PrisonView(!(cold.InWhat is { } cageId && Fixtures.Find(cageId) is { } cage && !Locks.FixtureRegistry.LocksIn(this, cage, cold)),
                 cold.SentenceLength, cold.SentenceStart + cold.SentenceLength - GameHours)
             {
                 CageOwner = cold.InWhat is { } owned && Fixtures.Find(owned) is { } jail ? jail.Owner : -1,

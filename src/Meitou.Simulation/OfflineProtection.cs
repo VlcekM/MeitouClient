@@ -35,6 +35,11 @@ sealed class OfflineProtection
     bool _noRaids;
 
     /// <summary>
+    /// Whether an offline clan's locked cages let other clans' player characters out (<see cref="ServerScaling.OfflineCagesOpen"/>).
+    /// </summary>
+    bool _cagesOpen;
+
+    /// <summary>
     /// Whether the owner and its property are suspended.
     /// </summary>
     public bool Frozen(int owner) => _freeze && _offline.Contains(owner);
@@ -57,14 +62,23 @@ sealed class OfflineProtection
     public bool RaidBlocked(int owner) => _noRaids && _offline.Contains(owner);
 
     /// <summary>
+    /// Whether the locked cage, pole or peeler of <paramref name="owner"/> lets <paramref name="prisoner"/> out
+    /// (<see cref="ServerScaling.OfflineCagesOpen"/>): the owner is a human faction no connected player plays and the prisoner another faction's
+    /// player character.
+    /// </summary>
+    public bool CageLetsOut(int owner, CharacterCold prisoner) =>
+        _cagesOpen && prisoner.IsPlayer && prisoner.Faction != owner && _offline.Contains(owner);
+
+    /// <summary>
     /// Suspends offline characters even in zones kept loaded by another player, the characters of held clans and those gone with their players.
     /// </summary>
     public void Begin(World world)
     {
         _freeze = world.Settings.Server?.FreezeOffline == true;
         _noRaids = world.Settings.Server?.NoOfflineRaids == true;
+        _cagesOpen = world.Settings.Server?.OfflineCagesOpen == true;
         FindHeld(world);
-        if (_freeze || _noRaids) FindOffline(world);
+        if (_freeze || _noRaids || _cagesOpen) FindOffline(world);
 
         if (_held.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any) Suspend(world.Characters);
     }

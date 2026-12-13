@@ -200,7 +200,7 @@ public sealed partial class LockSystem(GameConstants constants, BodyOptions opti
             return;
         }
 
-        bool locked = cage.Lock is { EffectivelyLocked: true };
+        bool locked = FixtureRegistry.LocksIn(world, cage, table.Cold(o)!);
         if (!click.Alt)
         {
             world.Post(click, locked ? "Hold down the ALT key to pick the lock." : "Hold down the ALT key to escape the cage.");

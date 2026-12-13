@@ -24,6 +24,12 @@ sealed class GameOptions
     public bool NoOfflineRaids { get; set; }
 
     /// <summary>
+    /// An offline clan's locked cages, poles and peelers do not hold other clans' player characters (<c>--offline-cages-open</c>, with
+    /// <c>--server</c>; <see cref="Simulation.ServerScaling.OfflineCagesOpen"/>).
+    /// </summary>
+    public bool OfflineCagesOpen { get; set; }
+
+    /// <summary>
     /// Keep each client camera near its own squads.
     /// </summary>
     public bool ForceCameraLeash { get; set; }
@@ -489,6 +495,7 @@ sealed class GameOptions
           --send-ticks <n>           with --listen: ticks between the sends to the clients (default 2: 15 Hz)
           --freeze-offline           Suspend offline factions and protect their characters and buildings.
           --no-offline-raids         Prevent hostile campaigns against offline factions.
+          --offline-cages-open       with --server: an offline clan's locked cages, poles and peelers do not hold other clans' player characters
           --force-camera-leash       Keep each client camera near its own squads.
           --no-player-shops          disable multiplayer shop counters
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
@@ -767,6 +774,9 @@ sealed class GameOptions
             case "--no-offline-raids":
                 g.NoOfflineRaids = true;
                 break;
+            case "--offline-cages-open":
+                g.OfflineCagesOpen = true;
+                break;
             case "--force-camera-leash":
                 g.ForceCameraLeash = true;
                 break;
@@ -959,6 +969,7 @@ sealed class GameOptions
         {
             FreezeOffline = FreezeOffline,
             NoOfflineRaids = NoOfflineRaids,
+            OfflineCagesOpen = OfflineCagesOpen,
             ForceCameraLeash = ForceCameraLeash,
             LearnInPlace = LearnInPlace,
             VendorRespawn = VendorRespawn,

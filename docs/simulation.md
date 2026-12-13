@@ -241,6 +241,15 @@ faction's character cap. It is back at the first check after its squad is attend
 is, its hunger alone stopped while unattended (`MedicalContext.HungerStopped`). Nothing of this is saved: after a load everyone is in the world and
 leaves again by the same rules. Bases are not touched: machines run on ([`freezeOffline`](replication.md#server-rules) still pauses them).
 
+**Offline cages** (**Engine**, a server's rule, off by default: `--offline-cages-open`, `offlineCagesOpen` in
+[`meitou.server.json`](dedicated-server.md#server-config); `ServerScaling.OfflineCagesOpen`). Only a cage's owner can unlock it, and few characters
+can pick a player-built cage, pole or peeler (its lock takes the clan's door lock level), so a player character held in another clan's could wait
+for that clan's player. With the rule, while no connected player plays the owning human faction (`OfflineProtection.CageLetsOut`, the presence of
+[`freezeOffline`](replication.md#server-rules)), its locked cage, pole or peeler does not keep in a player character of another faction
+(`FixtureRegistry.LocksIn`): the prisoner's Escape, a Set Free and lifting it out work as from an unlocked cage, and the published cage and
+prison views show it unlocked, so the verbs are offered. The lock stays locked (a Set Free leaves it so, where it unlocks any other cage), and
+holds again once a player of the owner is back. NPC prisoners, picking, forcing, the AI's escape goals, wardens and dialogue read the lock itself.
+
 **Save capture** (**Engine**; no setting: a server saves through the single player's path, `GameSaves.QuickSaveNow`). **Observed** (probe bench, Release, 20 clan seats, 6 threads,
 shared 12-core machine at load 7-20, so only back-to-back runs compare; `CaptureState` with its base made ahead, ms; the first round of each run, JIT and caches cold, left out):
 ~2,200 characters 360-580 ms and 167 MiB allocated, of which NPC platoons 220-365, buildings (zones, locks, interiors, machines, ground items) 58-133, player and clan squads 7-25,
