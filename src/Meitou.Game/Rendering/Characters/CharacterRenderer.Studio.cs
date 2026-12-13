@@ -23,9 +23,9 @@ public static class PreviewStudio
     public static bool Sun { get; set; } = true;
 
     /// <summary>
-    /// The <c>editorbar</c> switch (Meitou, optional): the character editor shows the bar, drawn by the world's pipeline, instead of the platform.
+    /// The <c>editorbar</c> switch (Meitou): the character editor shows the bar, drawn by the world's pipeline, instead of the platform.
     /// </summary>
-    public static bool Bar { get; set; }
+    public static bool Bar { get; set; } = true;
 
     /// <summary>
     /// The studio's sun on the editor's stage, in the character's frame: from the right of its first view, about 55 degrees up (a brim shades the face under it).
