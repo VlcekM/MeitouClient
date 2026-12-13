@@ -114,7 +114,8 @@ sealed class TownChanges(GameHost host)
     internal readonly Dictionary<string, RuinedBuilding> ShownRuins = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Once a frame, before the player's sites are diffed (a ruin the player buys becomes one of them).
+    /// Once a frame, before the player's sites are diffed (a ruin the player buys becomes one of them). The navmesh takes the frame's ruins in one
+    /// update, each loaded zone they reach rebuilt once.
     /// </summary>
     internal void UpdateRuins(WorldSnapshot snapshot)
     {
@@ -123,28 +124,32 @@ sealed class TownChanges(GameHost host)
         _ruinsRevision = snapshot.RuinsRevision;
         var current = new Dictionary<string, RuinedBuilding>(StringComparer.Ordinal);
         foreach (var r in snapshot.Ruins) current[r.Building.Key] = r;
-        foreach (string key in ShownRuins.Keys.Where(k => !current.ContainsKey(k)).ToArray()) HideRuin(key);
+        var navRemoves = new List<string>();
+        var navAdds = new List<BuildingPlacement>();
+        foreach (string key in ShownRuins.Keys.Where(k => !current.ContainsKey(k)).ToArray()) HideRuin(key, navRemoves);
         foreach (var r in current.Values)
         {
             bool same = ShownRuins.TryGetValue(r.Building.Key, out var shown) && shown.Destroyed == r.Destroyed
                 && ReferenceEquals(shown.Building, r.Building);
-            if (!same) ShowRuin(r);
+            if (!same) ShowRuin(r, navRemoves, navAdds);
         }
+
+        host.Nav?.UpdateRuntimeBuildings(navRemoves, navAdds);
     }
 
     /// <summary>
     /// Shows a ruined or stood-up town building: its placement with <c>DestroyedOverride</c> to the renderer, the navmesh (when its <c>path mode</c>
-    /// is not 0) and the lamps, and its effects.
+    /// is not 0, into <paramref name="navAdds"/>) and the lamps, and its effects.
     /// </summary>
-    void ShowRuin(RuinedBuilding ruin)
+    void ShowRuin(RuinedBuilding ruin, List<string> navRemoves, List<BuildingPlacement> navAdds)
     {
         if (ruin.Building.Resolved is not { } resolved) return;
         string key = ruin.Building.Key;
-        if (ShownRuins.ContainsKey(key)) HideRuin(key);
+        if (ShownRuins.ContainsKey(key)) HideRuin(key, navRemoves);
         var placement = resolved.Placement with { DestroyedOverride = ruin.Destroyed };
         host.ObjectSpace?.AddRuntime(placement);
         if (host.Nav is not null && host.BuildingSync.BuildData().TryGetValue(resolved.Record.StringId, out var data) && data.PathMode != 0)
-            host.Nav.AddRuntimeBuilding(placement);
+            navAdds.Add(placement);
         if (host.ActiveLamps is { } lamps && host.Scene.Database is { } db && host.Scene.Objects is { } objects)
             lamps.SetRuntime(key,
                 WorldLights.ForBuilding(db, objects.Levels, resolved with { Placement = placement, Destroyed = ruin.Destroyed }, objects.Layouts));
@@ -153,17 +158,17 @@ sealed class TownChanges(GameHost host)
     }
 
     /// <summary>
-    /// Takes a ruin out of the renderer, the navmesh and the lamps and gives back the level's effects, unless a player site or a bought house now
-    /// draws it.
+    /// Takes a ruin out of the renderer, the navmesh (into <paramref name="navRemoves"/>) and the lamps and gives back the level's effects, unless a
+    /// player site or a bought house now draws it.
     /// </summary>
-    void HideRuin(string key)
+    void HideRuin(string key, List<string> navRemoves)
     {
         if (!ShownRuins.Remove(key, out var ruin)) return;
         if (host.BuildingSync.ShownBuildings.ContainsKey(key) || _shownEmptied.ContainsKey(key))
             return;   // the player's site or bought house now: its placement is its own
         RuinEffects(ruin.Building, ruin.Building.Destroyed);   // as the level data has it
         host.ObjectSpace?.RemoveRuntime(key);
-        host.Nav?.RemoveRuntimeBuilding(key);
+        navRemoves.Add(key);
         host.ActiveLamps?.RemoveRuntime(key);
     }
 

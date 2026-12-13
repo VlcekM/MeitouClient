@@ -5208,23 +5208,24 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// <summary>
     /// The squads living in a town house the player has bought move out (the original's purchase callback <c>FUN_1407ad6c0</c>, docs/simulation.md
     /// "Town house purchases"): each is given another house of its town that is for sale (<see cref="HouseForSale"/>), else none, and its members
-    /// plan again for it. A platoon away from the world (<see cref="StoredSquad"/>) only loses it.
+    /// plan again for it. A platoon away from the world (<see cref="StoredSquad"/>) only loses it. Also for a building a code mod took over or
+    /// ruined (<see cref="Locks.FixtureRegistry.TakeOverBuilding"/>, <see cref="Locks.FixtureRegistry.SetRuined"/>).
     /// </summary>
     public void Evict(World world, string building)
     {
         foreach (var squad in world.Squads.All)
-            if (!squad.Autonomous && (squad.HomeBuilding?.Key == building || squad.Ai?.OwnHome?.Key == building)) Rehome(world, squad);
+            if (!squad.Autonomous && (squad.HomeBuilding?.Key == building || squad.Ai?.OwnHome?.Key == building)) Rehome(world, squad, building);
         foreach (var platoon in world.Platoons.All)
             if (platoon.Stored is { } stored && stored.HomeBuilding?.Key == building) stored.HomeBuilding = null;
     }
 
     /// <summary>
-    /// Gives a squad moving out another house of its town that is for sale (<see cref="HouseForSale"/>, else none) as its own home and its home in
-    /// use, and its members their orders (<see cref="OrderMovedOut"/>).
+    /// Gives a squad moving out of <paramref name="leaving"/> another house of its town that is for sale (<see cref="HouseForSale"/>, else none) as
+    /// its own home and its home in use, and its members their orders (<see cref="OrderMovedOut"/>).
     /// </summary>
-    void Rehome(World world, Squad squad)
+    void Rehome(World world, Squad squad, string leaving)
     {
-        var home = HouseForSale(world, squad);
+        var home = HouseForSale(world, squad, leaving);
         squad.HomeBuilding = home;
         squad.MovedOut = home is null;
         if (squad.Ai is { } board)
@@ -5259,14 +5260,16 @@ public sealed partial class AiSystem(PopulationData data, AiSettings? settings =
     /// The home a squad moving out is given (<c>FUN_14099e6e0</c> through <c>FUN_1409fc2e0</c>, <b>Observed</b>): one of its town's buildings in
     /// <see cref="RehomeFunctions"/> that is for sale (the panel's test, slot 88 <c>FUN_14029c500</c>:
     /// <see cref="Locks.FixtureRegistry.SalePrice"/>), at random; null when there is none. The original also tests the squad against each
-    /// (<c>FUN_140621230</c>, meaning <b>Unknown</b>, not modelled).
+    /// (<c>FUN_140621230</c>, meaning <b>Unknown</b>, not modelled). Never <paramref name="leaving"/>, the building the squad moves out of (a bought
+    /// one is the player's and not for sale anyway; a ruin a code mod made is).
     /// </summary>
-    TownBuilding? HouseForSale(World world, Squad squad)
+    TownBuilding? HouseForSale(World world, Squad squad, string? leaving = null)
     {
         if ((uint)squad.Town >= (uint)data.Sites.Count) return null;
         static bool Searched(int function) => function < 0 || function < 32 && (RehomeFunctions >> function & 1) != 0;
         var houses = data.Sites[squad.Town].Buildings
-            .Where(b => Searched(b.Function) && ForSaleToPlayers(world, b.Key)).ToList();
+            .Where(b => b.Key != leaving && Searched(b.Function) && ForSaleToPlayers(world, b.Key)).ToList();
+
         if (houses.Count == 0) return null;
         ulong roll = Rng.Hash(world.Seed, (ulong)squad.Id, RngPurpose.Think, SeedSalts.AiRehome ^ (ulong)world.Tick << 8);
         return houses[Rng.Int(roll, houses.Count)];

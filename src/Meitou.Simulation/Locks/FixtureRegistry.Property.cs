@@ -459,9 +459,19 @@ public sealed partial class FixtureRegistry
 
         world.ItemSlots.TransferBuilding(world, p.Building, p.Owner);
         ClearCamp(world, p, ruin: false);
+        MoveResidentsOut(world, building);
+        return true;
+    }
+
+    /// <summary>
+    /// The squads living in a building that is no longer theirs move out (<see cref="Ai.AiSystem.Evict"/>: another house of their town for sale,
+    /// else none) and a shop over its stock containers moves to their new home's, else to a squad stock, its fill count and restock time kept
+    /// (<see cref="Trading.TradeSystem.LoseBuilding"/>): a building a code mod took over or ruined.
+    /// </summary>
+    void MoveResidentsOut(World world, string building)
+    {
         world.SystemOf<Ai.AiSystem>()?.Evict(world, building);
         Trading.TradeSystem.LoseBuilding(world, building);
-        return true;
     }
 
     /// <summary>
@@ -580,8 +590,8 @@ public sealed partial class FixtureRegistry
     }
 
     /// <summary>
-    /// The own zone's buildings <paramref name="reset"/> lose their saved state and their residents' stamps, and are listed as reset with their level
-    /// owner.
+    /// The own zone's buildings <paramref name="reset"/> lose their saved state, their residents' stamps and the condition code mods' damage left,
+    /// and are listed as reset with their level owner.
     /// </summary>
     void ResetState(PopulationData data, int site, HashSet<string> reset)
     {
@@ -589,7 +599,11 @@ public sealed partial class FixtureRegistry
         int townFaction = data.FactionOfSite(site);
         if (Saved is { } saved && reset.Any(saved.ContainsKey))
             Saved = saved.Where(s => !reset.Contains(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal);
-        foreach (string key in reset) _residentStamps.Remove(key);
+        foreach (string key in reset)
+        {
+            _residentStamps.Remove(key);
+            _conditions.Forget(key);
+        }
 
         foreach (var b in town.Buildings)
             if (reset.Contains(b.Key)) _resetBuildings[b.Key] = (b, data, data.LevelOwnerOf(b, townFaction));
@@ -717,7 +731,8 @@ public sealed partial class FixtureRegistry
 
     /// <summary>
     /// Writes <see cref="WriteReset"/>'s keys into the saved records of every reset building, by instance id: also those with no fixtures or whose
-    /// town was not registered, which <see cref="WriteBuilding"/> never sees.
+    /// town was not registered, which <see cref="WriteBuilding"/> never sees; then the ruins (<see cref="WriteRuins"/>) and every building's
+    /// condition (<see cref="Condition"/>).
     /// </summary>
     public void WriteResets(IReadOnlyDictionary<string, FcsRecord> states)
     {
@@ -728,6 +743,7 @@ public sealed partial class FixtureRegistry
         foreach (var building in _rebuilt)
             if (!_byBuilding.ContainsKey(building) && states.TryGetValue(building, out var state)) DropObjectState(building, state);
         WriteRuins(states);
+        _conditions.Write(states);
     }
 
     /// <summary>
@@ -736,10 +752,18 @@ public sealed partial class FixtureRegistry
     /// (docs/game/buildings-production.md "Ruined by residents") wrote those buildings intact. A saved level ruin its residents stand up is not one
     /// (<see cref="SavedLevelRuin"/>).
     /// </summary>
-    public bool SavedDestroyed(TownBuilding b)
+    public bool SavedDestroyed(TownBuilding b) => SavedDestroyed(b, Saved?.GetValueOrDefault(b.Key), SavedPlayer);
+
+    /// <summary>
+    /// <see cref="SavedDestroyed(TownBuilding)"/> from a saved state (null: none) and the save's player faction id, for readers that run before the
+    /// registry has the save (the navmesh seed): a level ruin stands only when the player's repair saved it or a code mod stood it up
+    /// (<see cref="BuildingConditions.StoodKey"/>).
+    /// </summary>
+    internal static bool SavedDestroyed(TownBuilding b, FcsRecord? saved, string? playerId)
     {
-        if (Saved?.GetValueOrDefault(b.Key) is not { } saved) return b.Destroyed;
-        if (b.Destroyed && !saved.Bools.GetValueOrDefault("meitou town construction") && !RepairedByPlayer(saved)) return true;
+        if (saved is null) return b.Destroyed;
+        bool kept = saved.Bools.GetValueOrDefault("meitou town construction") || saved.Bools.GetValueOrDefault(BuildingConditions.StoodKey);
+        if (b.Destroyed && !kept && !RepairedByPlayer(saved, playerId)) return true;
 
         return saved.Bools.GetValueOrDefault("destroyed", b.Destroyed) && !SavedLevelRuin(b, saved);
     }
@@ -748,8 +772,8 @@ public sealed partial class FixtureRegistry
     /// Whether a saved state is the original's repair of a level ruin: standing and the player's, with no Meitou construction keys (the original
     /// loads a building's saved <c>destroyed</c> as it is, docs/game/buildings-production.md "Ruined by residents").
     /// </summary>
-    bool RepairedByPlayer(FcsRecord saved) =>
-        SavedPlayer is { Length: > 0 } player && !saved.Bools.GetValueOrDefault("destroyed", true)
+    static bool RepairedByPlayer(FcsRecord saved, string? playerId) =>
+        playerId is { Length: > 0 } player && !saved.Bools.GetValueOrDefault("destroyed", true)
         && saved.Strings.GetValueOrDefault("owner faction ID") == player;
 
     /// <summary>

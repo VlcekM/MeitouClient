@@ -335,7 +335,7 @@ public static class SaveNavSeed
             var build = BuildDataOf(data.Db, resolved.Record.StringId, buildCache);
             if (build is null || build.PathMode == 0) continue;
 
-            bool savedDestroyed = SavedDestroyed(b, saved, playerId);
+            bool savedDestroyed = FixtureRegistry.SavedDestroyed(b, saved, playerId);
             bool destroyed = hasRuin ? ruinDestroyed : savedDestroyed;
             bool listed = destroyed != b.Destroyed || hasRelay || destroyed != savedDestroyed;
             if (!listed) continue;
@@ -379,7 +379,7 @@ public static class SaveNavSeed
         var build = BuildDataOf(data.Db, b.BuildingId, buildCache);
         if (build is null || build.PathMode == 0) return true;
 
-        bool destroyed = hasRuin ? ruinDestroyed : SavedDestroyed(b, saved, playerId);
+        bool destroyed = hasRuin ? ruinDestroyed : FixtureRegistry.SavedDestroyed(b, saved, playerId);
         bool complete = SavedBool(saved, b.LevelState, "is complete", true);
         float progress = Math.Clamp(SavedFloat(saved, b.LevelState, "construction progress", build.Target), 0, build.Target);
         bool isSite = destroyed || !complete || progress < build.Target || b.Destroyed
@@ -477,22 +477,7 @@ public static class SaveNavSeed
     /// Whether <paramref name="b"/> is currently ruined during read-only overlay evaluation.
     /// </summary>
     static bool IsDestroyedNow(TownBuilding b, FcsRecord? saved, Dictionary<string, bool> ruins, string? playerId) =>
-        ruins.TryGetValue(b.Key, out bool ruined) ? ruined : SavedDestroyed(b, saved, playerId);
-
-    /// <summary>
-    /// Whether <paramref name="b"/> is ruined in its saved state (matching <see cref="FixtureRegistry.SavedDestroyed"/>).
-    /// </summary>
-    static bool SavedDestroyed(TownBuilding b, FcsRecord? saved, string? playerId)
-    {
-        if (saved is null) return b.Destroyed;
-
-        bool repairedByPlayer = playerId is { Length: > 0 }
-            && !saved.Bools.GetValueOrDefault("destroyed", true)
-            && saved.Strings.GetValueOrDefault("owner faction ID") == playerId;
-        if (b.Destroyed && !saved.Bools.GetValueOrDefault("meitou town construction") && !repairedByPlayer) return true;
-
-        return saved.Bools.GetValueOrDefault("destroyed", b.Destroyed) && !FixtureRegistry.SavedLevelRuin(b, saved);
-    }
+        ruins.TryGetValue(b.Key, out bool ruined) ? ruined : FixtureRegistry.SavedDestroyed(b, saved, playerId);
 
     /// <summary>
     /// Whether the level data has <paramref name="placement"/> as a ruin (matching <c>TownChanges.LevelDestroyed</c>).

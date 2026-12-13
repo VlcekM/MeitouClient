@@ -1477,6 +1477,11 @@ public sealed record WorldSnapshot(
     [SnapshotBucket(SnapshotBucket.Public)]
     public long RuinsRevision { get; init; }
     /// <summary>
+    /// The town buildings' conditions below whole that code mods' damage left (<see cref="Locks.FixtureRegistry.Condition"/>), by building key.
+    /// </summary>
+    public IReadOnlyDictionary<string, float> TownBuildingConditions { get; init; } =
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, float>.Empty;
+    /// <summary>
     /// The bought town houses drawn without their interior layout (<see cref="Locks.FixtureRegistry.PublishedEmptied"/>), and their revision.
     /// </summary>
     [SnapshotBucket(SnapshotBucket.Public)]
