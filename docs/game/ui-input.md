@@ -37,6 +37,8 @@ choose verbs based on target type/state, faction, carrying and available interac
 Meitou selection commands retain the current selection when no valid player characters are
 targeted (empty ground or an empty drag box). Selecting valid members replaces or adds to it;
 inspecting another faction keeps the selection and shows that character in the panels (see [UI screens](ui-screens.md#4-hud-mainbargui)).
+**Observed** (the original 1.0.65 through the Kenshi harness, #2439's save, a bar): a click on a Trade Ninjas guard shows the guard in the
+left character panel only; the squad bar keeps the player's squad tab and portraits.
 While a selected character sneaks, an NPC that is up gets the verb "Stealth KO" with its chance beside it ([context menu](#context-menu-verbs)) and a quick right click on it gives
 that instead of an attack ([combat](combat.md#stealth-knock-out)); the first sneaking selected character goes.
 
