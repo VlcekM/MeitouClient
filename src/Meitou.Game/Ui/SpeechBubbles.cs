@@ -18,6 +18,11 @@ sealed class SpeechBubbles(PlayerInterface player)
     internal bool Hidden;
 
     /// <summary>
+    /// The bubble text's colour.
+    /// </summary>
+    const string TextColour = "0.902 0.902 0.902";
+
+    /// <summary>
     /// Most passes of the bubbles' push-apart.
     /// </summary>
     const int BubblePasses = 10;
@@ -62,13 +67,13 @@ sealed class SpeechBubbles(PlayerInterface player)
         if (shown.Count == 0) return;
 
         var panels = SeparateBubbles([.. shown.Select(b => b.Panel)]);
-        for (int n = 0; n < shown.Count; n++) AddBubble(controls, n, shown[n].Bubble, shown[n].Text, shown[n].Alpha, panels[n]);
+        for (int n = 0; n < shown.Count; n++) AddBubble(controls, n, shown[n], panels[n]);
     }
 
     /// <summary>
-    /// A visible dialogue or Local chat line before overlapping panels are separated.
+    /// A visible dialogue or Local chat line (<paramref name="Entry"/>, null for dialogue) before overlapping panels are separated.
     /// </summary>
-    readonly record struct PlacedSpeech(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel);
+    readonly record struct PlacedSpeech(SpeechBubble Bubble, FittedSpeech Text, float Alpha, UiRect Panel, ChatEntry? Entry);
 
     /// <summary>
     /// Project a line at the speaker's head. Local chat also respects character visibility, name tags and the chat clock.
@@ -97,7 +102,7 @@ sealed class SpeechBubbles(PlayerInterface player)
 
         var panel = new UiRect(at.X - w / 2, at.Y - 4 * player.UiScale - h - gap, w, h);
 
-        return new PlacedSpeech(bubble, text, alpha, bubble.Interrupting ? OnScreen(panel) : panel);
+        return new PlacedSpeech(bubble, text, alpha, bubble.Interrupting ? OnScreen(panel) : panel, entry);
     }
 
     /// <summary>
@@ -111,24 +116,39 @@ sealed class SpeechBubbles(PlayerInterface player)
         };
 
     /// <summary>
-    /// Adds bubble <paramref name="n"/>: its <c>Kenshi_SpeechPanelSkin</c> panel and its centred, shadowed text at <paramref name="alpha"/>.
+    /// Adds bubble <paramref name="n"/>, <paramref name="placed"/> at <paramref name="panel"/>: its <c>Kenshi_SpeechPanelSkin</c> panel and its
+    /// centred, shadowed text at the placed alpha.
     /// </summary>
-    void AddBubble(List<UiControl> controls, int n, SpeechBubble bubble, FittedSpeech text, float alpha, UiRect panel)
+    static void AddBubble(List<UiControl> controls, int n, PlacedSpeech placed, UiRect panel)
     {
         float w = panel.Width, h = panel.Height;
-        string a = alpha.ToString("R", CultureInfo.InvariantCulture);
+        string a = placed.Alpha.ToString("R", CultureInfo.InvariantCulture);
         controls.Add(new($"speech-{n}", "Widget", panel, "", "", "Kenshi_SpeechPanelSkin", true,
             new Dictionary<string, string> { ["Alpha"] = a }, Vector4.Zero, Pickable: false));
-        controls.Add(new($"speech-text-{n}", "TextBox", new(panel.X + w * 0.0688889f, panel.Y + h * 0.125f, w * 0.855556f, h * 0.75f), text.Lines,
+        controls.Add(new($"speech-text-{n}", "TextBox", new(panel.X + w * 0.0688889f, panel.Y + h * 0.125f, w * 0.855556f, h * 0.75f), Caption(placed),
             "", "", true,
             new Dictionary<string, string>
             {
-                ["FontName"] = SpeechFont(bubble),
+                ["FontName"] = SpeechFont(placed.Bubble),
                 ["TextAlign"] = "Center",
                 ["TextShadow"] = "true",
-                ["TextColour"] = "0.902 0.902 0.902",
+                ["TextColour"] = TextColour,
                 ["Alpha"] = a,
             }, Vector4.Zero, Pickable: false, TextScale: 1));
+    }
+
+    /// <summary>
+    /// The text box's caption: the fitted lines; an admin's Local chat line starts with its [Admin] tag in the chat's admin blue, the rest then drawn
+    /// literally (each <c>#</c> doubled) as the caption carries colour tags.
+    /// </summary>
+    static string Caption(PlacedSpeech placed)
+    {
+        string lines = placed.Text.Lines;
+        string admin = placed.Entry is { } entry ? ChatInk.AdminPrefix(entry) : "";
+        if (admin.Length == 0 || !lines.StartsWith(admin, StringComparison.Ordinal)) return lines;
+
+        string tag = PlayerInterface.Tag(ChatInk.AdminTag) + MyGuiColours.Literal(admin);
+        return tag + PlayerInterface.Tag(TextColour) + MyGuiColours.Literal(lines[admin.Length..]);
     }
 
     /// <summary>
