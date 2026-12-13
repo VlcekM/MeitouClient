@@ -294,7 +294,7 @@ public sealed partial class PopulationSystem
         int count = Math.Min(squad.Members.Count, group.Members.Count);
         for (int i = 0; i < count; i++)
         {
-            if (start.KitFor(group.Members[i].Serial) is { StatLevel: not null } kit
+            if (start.KitFor(group.Members[i].Serial) is { HasStats: true } kit
                 && world.Characters.Cold(squad.Members[i].Slot) is { } cold)
             {
                 StartKitDressing.ApplyStats(cold, kit);

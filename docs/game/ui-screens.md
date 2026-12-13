@@ -174,7 +174,7 @@ Empire Citizen and The Cannibal Hunters). The "Meitou" sentences are engine choi
 - **Meitou custom start** (`CustomStart`, the Meitou UI's new-game dialog): the Wanderer start with its squad made of its CHARACTER (the Wanderer squad's
   leader) once per squad member, the chosen cash, optional starting tech level (1 to 6 unlocks all non-blueprint RESEARCH records up to that level), and
   the chosen TOWN as its town list (none: the fallback draw above). Each member can carry its own `StartKit` (`NewGameStart.MemberKits`, falling back
-  to the shared `Kit`): optional playable RACE override, starting stat level (1 to 100 applied to all record stats except mass combat), armour grade
+  to the shared `Kit`): optional playable RACE override, individual stat levels (1-100, falling back to the shared level or roll), armour grade
   quality (armour, crossbow and `PLAYER_WEAPONS` weapon model), primary weapon (hip if <= 7 x 1 and no sidearm, else back), hip sidearm, crossbow (with
   bolts), armour slots (head, shirt, body, legs, boots) and backpack. Each chosen gear item goes into the character's rolled loadout before the look and
   inventory are made, replacing the rolled item of the same section; an item the race may not wear there (its race lists, a slot the race closes) keeps

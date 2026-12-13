@@ -1,3 +1,5 @@
+using Meitou.Data.Gameplay.Bodies;
+
 namespace Meitou.Data.Gameplay;
 
 /// <summary>
@@ -28,6 +30,16 @@ public sealed record StartKit
     public int? StatLevel { get; init; }
 
     /// <summary>
+    /// Individual starting levels that take precedence over the shared level.
+    /// </summary>
+    public IReadOnlyDictionary<StatsEnumerated, int>? StatLevels { get; init; }
+
+    /// <summary>
+    /// Whether spawning must apply any starting levels.
+    /// </summary>
+    public bool HasStats => StatLevel.HasValue || StatLevels is { Count: > 0 };
+
+    /// <summary>
     /// The primary WEAPON record worn in place of the rolled weapons; null keeps the rolled ones.
     /// </summary>
     public string? Weapon { get; init; }
@@ -56,7 +68,7 @@ public sealed record StartKit
     /// Whether the kit changes nothing.
     /// </summary>
     public bool IsEmpty => Race is null
-        && StatLevel is null
+        && !HasStats
         && Weapon is null
         && Sidearm is null
         && Crossbow is null

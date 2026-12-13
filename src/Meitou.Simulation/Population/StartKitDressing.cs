@@ -33,17 +33,16 @@ static class StartKitDressing
     }
 
     /// <summary>
-    /// Sets every record stat of <paramref name="cold"/> (except <see cref="StatsEnumerated.MassCombat"/>) to <see cref="StartKit.StatLevel"/> when
-    /// specified.
+    /// Applies individual levels first, falling back to the shared level or keeping the roll.
     /// </summary>
     public static void ApplyStats(CharacterCold cold, StartKit kit)
     {
-        if (kit.StatLevel is not { } raw || cold.Stats is not { } stats) return;
+        if (cold.Stats is not { } stats) return;
 
-        int level = Math.Clamp(raw, 1, 100);
         foreach (var stat in StatsInfo.RecordStats)
         {
-            if (stat != StatsEnumerated.MassCombat) stats[stat] = level;
+            int? level = kit.StatLevels?.TryGetValue(stat, out int value) == true ? value : kit.StatLevel;
+            if (level is { } raw) stats[stat] = Math.Clamp(raw, 1, 100);
         }
     }
 
