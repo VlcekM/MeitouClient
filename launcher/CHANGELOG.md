@@ -2,6 +2,11 @@
 
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
 
+## v1.26.0
+
+- New look in the Meitou UI style: forged buttons, parchment tabs and a redesigned layout, drawn with Kenshi's own interface textures from your install
+- Windows: Open folder buttons work for folders with non-ASCII names
+
 ## v1.25.0
 
 - Windows and Linux: **Sync workshop** asks the running Steam client to update subscribed mods and refreshes the mod list
