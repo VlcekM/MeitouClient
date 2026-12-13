@@ -548,7 +548,7 @@ internal sealed class MeitouAtlas : IDisposable
         if (bands is null) return null;
 
         int gap = Math.Max(0, bands[1].Top - (bands[0].Top + bands[0].Height));
-        int pad = Math.Clamp(gap * 3 / 4, 4, 8);
+        int pad = Math.Clamp(gap * 3 / 4, 4, Math.Max(8, srcH / 32));
         int cropX = (int)MathF.Round(srcW * (2f / 350f));
         int cropW = (int)MathF.Round(srcW * (285f / 350f));
         int cropY = Math.Max(0, bands[0].Top - pad);

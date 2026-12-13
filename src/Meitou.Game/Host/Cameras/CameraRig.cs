@@ -31,9 +31,9 @@ public sealed class CameraRig
     readonly Func<float, float, float> _ground;
 
     /// <summary>
-    /// The height the strategy camera's pivot keeps above: when viewing a basement floor (<see cref="BasementFloors"/>), that floor even below the
-    /// terrain; otherwise the ground or the sea, whichever is higher, raised by <see cref="Floors"/> (the game's pivot ray also hits buildings'
-    /// floors; docs/formats/camera.md "Height").
+    /// The height the strategy camera's pivot keeps above: when viewing a basement or sunken interior floor (<see cref="BasementFloors"/>), that floor
+    /// even below the terrain; otherwise the ground or the sea, whichever is higher, raised by <see cref="Floors"/> (the game's pivot ray also hits
+    /// buildings' floors; docs/formats/camera.md "Height").
     /// </summary>
     public float GroundAt(float x, float z) =>
         BasementFloors?.Invoke(x, z) is { } basement ? basement
@@ -41,8 +41,8 @@ public sealed class CameraRig
 
     /// <summary>
     /// <see cref="GroundAt(float, float)"/> raised by the map feature surfaces at or under <paramref name="top"/> (<see cref="Features"/>; the game's
-    /// group-14 ray, docs/formats/camera.md "Height"). When viewing a basement floor (<see cref="BasementFloors"/>), buried map features inside the
-    /// cut room do not push the pivot above the basement floor.
+    /// group-14 ray, docs/formats/camera.md "Height"). When viewing a basement or sunken interior floor (<see cref="BasementFloors"/>), buried map
+    /// features inside the cut room do not push the pivot above the floor.
     /// </summary>
     public float GroundAt(float x, float z, float top) =>
         BasementFloors?.Invoke(x, z) is { } basement ? basement
@@ -63,8 +63,8 @@ public sealed class CameraRig
     public Func<float, float, float?>? Floors { get; set; }
 
     /// <summary>
-    /// When a building at a point is viewed on a basement floor (below 0), that floor's height so the strategy camera's pivot can descend into it,
-    /// or null.
+    /// When a viewed or furnished building at a point shows a basement floor (below 0) or a floor below the terrain, that floor's height so the
+    /// strategy and free cameras can descend into it, or null.
     /// </summary>
     public Func<float, float, float?>? BasementFloors { get; set; }
 
