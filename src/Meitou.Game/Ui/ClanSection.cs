@@ -308,13 +308,16 @@ sealed class ClanSection(PlayerInterface player)
     /// <summary>
     /// Whether <paramref name="seat"/>'s player name or its faction's name contains the search text (any, when it is empty).
     /// </summary>
-    bool Matches(SeatListing seat)
-    {
-        string query = Search.Trim();
-        if (query.Length == 0) return true;
+    bool Matches(SeatListing seat) => Matches(Search, PlayerLabel(seat)) || Matches(Search, FactionLabel(seat.Faction));
 
-        return PlayerLabel(seat).Contains(query, StringComparison.OrdinalIgnoreCase)
-            || FactionLabel(seat.Faction).Contains(query, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Whether <paramref name="text"/> contains search box text <paramref name="search"/>, trimmed and in any case (any text, when it is empty): the
+    /// test of the tab's search boxes.
+    /// </summary>
+    internal static bool Matches(string search, string text)
+    {
+        string query = search.Trim();
+        return query.Length == 0 || text.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
     #endregion

@@ -55,7 +55,7 @@ sealed class ClanTab(PlayerInterface player)
     }
 
     /// <summary>
-    /// Appends the tab to the overview layout's <c>TabsMain</c> when the layout (read again, or replaced) lacks it.
+    /// Appends the tab to the overview layout's <c>TabsMain</c> when the layout (read again, or replaced) lacks it; its edit boxes are put again.
     /// </summary>
     void AddTab()
     {
@@ -70,6 +70,7 @@ sealed class ClanTab(PlayerInterface player)
             : w with { Children = [.. w.Children.Select(Put)] };
 
         player.FaithfulScreens.Replace("overview", layout with { Roots = [.. layout.Roots.Select(Put)] });
+        _boxPlace = null;
     }
 
     /// <summary>

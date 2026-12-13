@@ -76,14 +76,9 @@ sealed class DiplomacySection(PlayerInterface player)
     /// <summary>
     /// Whether faction <paramref name="faction"/>'s name, or the name of one of its players, contains the search text (any, when it is empty).
     /// </summary>
-    bool Matches(WorldSnapshot snapshot, int faction)
-    {
-        string query = Search.Trim();
-        if (query.Length == 0) return true;
-        if ((player.ShownFactionName(faction) ?? "").Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
-
-        return snapshot.Players.Any(p => p.Faction == faction && p.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
-    }
+    bool Matches(WorldSnapshot snapshot, int faction) =>
+        ClanSection.Matches(Search, player.ShownFactionName(faction) ?? "")
+        || snapshot.Players.Any(p => p.Faction == faction && ClanSection.Matches(Search, p.Name));
 
     /// <summary>
     /// The row of faction <paramref name="other"/>: its name and treaty with the button its state allows, and Decline under an offer made to the
