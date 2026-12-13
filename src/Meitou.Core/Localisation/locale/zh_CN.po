@@ -9605,3 +9605,18 @@ msgstr "没有仓库收的产出由工人自己带着"
 
 msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
 msgstr "Faithful（与游戏相同）：如果没有仓库收农场、矿井或机器的产出，工人会在已满的设施前停工。Meitou：工人自己带着产出继续干活，直到背包装满。"
+
+msgid "Race"
+msgstr "种族"
+
+msgid "Sidearm"
+msgstr "副武器"
+
+msgid "Crossbow"
+msgstr "弩"
+
+msgid "Cloth"
+msgstr "布甲"
+
+msgid "Character {1} of {2}"
+msgstr "角色 {1} / {2}"

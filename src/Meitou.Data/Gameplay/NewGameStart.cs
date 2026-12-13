@@ -99,6 +99,18 @@ public sealed record NewGameStart
     public StartKit? Kit { get; init; }
 
     /// <summary>
+    /// Meitou: per-character kits indexed by start member serial (a <see cref="CustomStart"/>'s); null or out-of-range entries fall back to
+    /// <see cref="Kit"/>.
+    /// </summary>
+    public IReadOnlyList<StartKit>? MemberKits { get; init; }
+
+    /// <summary>
+    /// The <see cref="StartKit"/> for start member <paramref name="serial"/>: <see cref="MemberKits"/> when in range, else <see cref="Kit"/>.
+    /// </summary>
+    public StartKit? KitFor(int serial) =>
+        MemberKits is not null && (uint)serial < (uint)MemberKits.Count ? MemberKits[serial] : Kit;
+
+    /// <summary>
     /// Reads a NEW_GAME_STARTOFF record.
     /// </summary>
     public static NewGameStart From(GameRecord r)

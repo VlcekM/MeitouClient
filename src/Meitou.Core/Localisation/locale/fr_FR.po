@@ -8793,3 +8793,18 @@ msgstr "Les ouvriers portent ce qu'aucun entrepôt ne prend"
 
 msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
 msgstr "Faithful, comme dans le jeu : un ouvrier s'arrête devant une ferme, une mine ou une machine pleine quand aucun entrepôt ne prend sa production. Meitou : il porte lui-même la production et continue de travailler jusqu'à ce que son inventaire soit plein."
+
+msgid "Race"
+msgstr "Race"
+
+msgid "Sidearm"
+msgstr "Arme secondaire"
+
+msgid "Crossbow"
+msgstr "Arbalète"
+
+msgid "Cloth"
+msgstr "Tissu"
+
+msgid "Character {1} of {2}"
+msgstr "Personnage {1} sur {2}"

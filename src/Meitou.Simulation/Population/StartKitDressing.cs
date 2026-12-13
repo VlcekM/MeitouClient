@@ -2,6 +2,7 @@ using Meitou.Data;
 using Meitou.Data.Characters;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
+using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Construction;
 using Meitou.Simulation.Items;
 
@@ -9,14 +10,14 @@ namespace Meitou.Simulation.Population;
 
 /// <summary>
 /// Meitou: puts a custom start's <see cref="StartKit"/> into a start character's rolled <see cref="Loadout"/> before its look and inventory are
-/// built from it, so the chosen gear sits in its slots as rolled gear does. An item the character's race may not wear in its slot (its race lists, a
-/// slot the race closes) is left out and the rolled one kept, as the generator would never roll it.
+/// built from it, and applies any starting stat level after spawning. An item the character's race may not wear in its slot (its race lists, a slot
+/// the race closes) is left out and the rolled one kept, as the generator would never roll it.
 /// </summary>
 static class StartKitDressing
 {
     /// <summary>
-    /// Puts <paramref name="kit"/>'s weapon, clothing and backpack into <paramref name="loadout"/>, each replacing what was rolled for its slot; a
-    /// loadout rolled from a RACE rather than a CHARACTER is left as it is.
+    /// Puts <paramref name="kit"/>'s weapons, crossbow, clothing and backpack into <paramref name="loadout"/>, each replacing what was rolled for
+    /// its slot; a loadout rolled from a RACE rather than a CHARACTER is left as it is.
     /// </summary>
     public static void Dress(GameDatabase db, Loadout loadout, StartKit kit)
     {
@@ -27,7 +28,23 @@ static class StartKitDressing
             DressClothing(db, loadout, character, id, quality);
 
         if (kit.Backpack is { } pack) DressBackpack(db, loadout, character, pack, quality);
-        if (kit.Weapon is { } weapon) DressWeapon(db, loadout, weapon, quality);
+        if (kit.Crossbow is { } bow) DressCrossbow(db, loadout, bow, quality);
+        if (kit.Weapon is not null || kit.Sidearm is not null) DressWeapons(db, loadout, kit.Weapon, kit.Sidearm, quality);
+    }
+
+    /// <summary>
+    /// Sets every record stat of <paramref name="cold"/> (except <see cref="StatsEnumerated.MassCombat"/>) to <see cref="StartKit.StatLevel"/> when
+    /// specified.
+    /// </summary>
+    public static void ApplyStats(CharacterCold cold, StartKit kit)
+    {
+        if (kit.StatLevel is not { } raw || cold.Stats is not { } stats) return;
+
+        int level = Math.Clamp(raw, 1, 100);
+        foreach (var stat in StatsInfo.RecordStats)
+        {
+            if (stat != StatsEnumerated.MassCombat) stats[stat] = level;
+        }
     }
 
     /// <summary>
@@ -74,28 +91,62 @@ static class StartKitDressing
     }
 
     /// <summary>
-    /// The WEAPON <paramref name="id"/> in place of the rolled weapons (a rolled crossbow is kept), made by <c>PLAYER_WEAPONS</c> at the model of
-    /// <paramref name="quality"/> (<see cref="DebugGiveItem.Grade"/>): at the hip when it fits there (7 x 1), else on the back below a crossbow.
+    /// The CROSSBOW <paramref name="id"/> in place of the rolled crossbow (placed on the back at <paramref name="quality"/>; ammo is added when the
+    /// inventory is built).
     /// </summary>
-    static void DressWeapon(GameDatabase db, Loadout loadout, string id, int quality)
+    static void DressCrossbow(GameDatabase db, Loadout loadout, string id, int quality)
     {
-        if (db.Find(id) is not { Type: FcsRecordType.Weapon } weapon) return;
+        if (db.Find(id) is not { Type: FcsRecordType.Crossbow } bow) return;
 
-        int width = Math.Max(weapon.GetInt("inventory footprint width", 1), 1);
-        int height = Math.Max(weapon.GetInt("inventory footprint height", 1), 1);
-        bool hip = width <= 7 && height <= 1;
-        int backRow = loadout.Crossbow is { } bow ? Math.Clamp(bow.Weapon.GetInt("inventory footprint height", 1), 1, 2) : 0;
+        loadout.Crossbow = new LoadoutWeapon(bow) { Section = "back", Level = quality };
+    }
+
+    /// <summary>
+    /// Puts the primary <paramref name="weaponId"/> and/or hip <paramref name="sidearmId"/> into <paramref name="loadout"/>, made by
+    /// <c>PLAYER_WEAPONS</c> at the model of <paramref name="quality"/> (<see cref="DebugGiveItem.Grade"/>). When both are set, the primary hangs
+    /// on the back and the sidearm takes the hip.
+    /// </summary>
+    static void DressWeapons(GameDatabase db, Loadout loadout, string? weaponId, string? sidearmId, int quality)
+    {
+        var primary = weaponId is not null && db.Find(weaponId) is { Type: FcsRecordType.Weapon } w ? w : null;
+        var sidearm = sidearmId is not null && db.Find(sidearmId) is { Type: FcsRecordType.Weapon } sw ? sw : null;
+        if (primary is null && sidearm is null) return;
+
         var grade = DebugGiveItem.Grade(db, quality);
+        var maker = grade is null ? null : db.Find(CraftBench.PlayerWeapons);
+        var model = grade is { } g ? db.Find(g.Model) : null;
+        int level = grade?.Level ?? 0;
 
-        loadout.Weapons.Clear();
-        loadout.Weapons.Add(new LoadoutWeapon(weapon)
+        if (primary is not null)
         {
-            Section = hip ? "hip" : "back",
-            Row = hip ? 0 : backRow,
-            Manufacturer = grade is null ? null : db.Find(CraftBench.PlayerWeapons),
-            Model = grade is { } g ? db.Find(g.Model) : null,
-            Level = grade?.Level ?? 0,
-        });
+            loadout.Weapons.Clear();
+            int width = Math.Max(primary.GetInt("inventory footprint width", 1), 1);
+            int height = Math.Max(primary.GetInt("inventory footprint height", 1), 1);
+            bool hip = sidearm is null && width <= 7 && height <= 1;
+            int backRow = loadout.Crossbow is { } bow ? Math.Clamp(bow.Weapon.GetInt("inventory footprint height", 1), 1, 2) : 0;
+
+            loadout.Weapons.Add(new LoadoutWeapon(primary)
+            {
+                Section = hip ? "hip" : "back",
+                Row = hip ? 0 : backRow,
+                Manufacturer = maker,
+                Model = model,
+                Level = level,
+            });
+        }
+
+        if (sidearm is not null)
+        {
+            loadout.Weapons.RemoveAll(existing => existing.Section == "hip");
+            loadout.Weapons.Add(new LoadoutWeapon(sidearm)
+            {
+                Section = "hip",
+                Row = 0,
+                Manufacturer = maker,
+                Model = model,
+                Level = level,
+            });
+        }
     }
 
     /// <summary>

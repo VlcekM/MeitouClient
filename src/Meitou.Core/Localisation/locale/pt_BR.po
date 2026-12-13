@@ -9211,3 +9211,18 @@ msgstr "Trabalhadores carregam o que nenhum depósito aceita"
 
 msgid "Faithful, as in the game: a worker stops at a full farm, mine or machine when no storage takes its output. Meitou: it carries the output and keeps working until its inventory is full."
 msgstr "Faithful, como no jogo: um trabalhador para diante de uma fazenda, mina ou máquina cheia quando nenhum depósito aceita sua produção. Meitou: ele mesmo carrega a produção e continua trabalhando até o inventário ficar cheio."
+
+msgid "Race"
+msgstr "Raça"
+
+msgid "Sidearm"
+msgstr "Arma secundária"
+
+msgid "Crossbow"
+msgstr "Besta"
+
+msgid "Cloth"
+msgstr "Tecido"
+
+msgid "Character {1} of {2}"
+msgstr "Personagem {1} de {2}"

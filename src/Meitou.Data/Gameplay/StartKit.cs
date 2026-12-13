@@ -1,21 +1,46 @@
 namespace Meitou.Data.Gameplay;
 
 /// <summary>
-/// Meitou: the gear a custom start (<see cref="CustomStart"/>) puts on every one of its characters, in place of what the character generator rolled
-/// for the same slot; a slot left unset keeps the rolled item.
+/// Meitou: the gear, race and starting stats a custom start (<see cref="CustomStart"/>) puts on a character, in place of what the character
+/// generator rolled for the same slot; a slot left unset keeps the rolled item.
 /// </summary>
 public sealed record StartKit
 {
     /// <summary>
-    /// The armour grade of the kit, 0 (Prototype) to 5 (Masterwork), as a CHARACTER's <c>armour grade</c>: the clothing's quality is its
-    /// <see cref="Characters.CharacterGenerator.QualityOfGrade"/>, the weapon's the <c>PLAYER_WEAPONS</c> model of that quality.
+    /// The highest <see cref="Grade"/>.
+    /// </summary>
+    public const int MaxGrade = 5;
+
+    /// <summary>
+    /// The armour grade of the kit, 0 (Prototype) to 5 (Masterwork), as a CHARACTER's <c>armour grade</c>: the clothing's and crossbow's quality is
+    /// its <see cref="Characters.CharacterGenerator.QualityOfGrade"/>, the weapons' the <c>PLAYER_WEAPONS</c> model of that quality.
     /// </summary>
     public int Grade { get; init; } = 2;
 
     /// <summary>
-    /// The WEAPON record worn in place of the rolled weapons; null: the rolled ones.
+    /// The playable RACE record id for this character; null keeps the rolled race.
+    /// </summary>
+    public string? Race { get; init; }
+
+    /// <summary>
+    /// The starting level applied to all record stats (1 to 100); null keeps the rolled stats.
+    /// </summary>
+    public int? StatLevel { get; init; }
+
+    /// <summary>
+    /// The primary WEAPON record worn in place of the rolled weapons; null keeps the rolled ones.
     /// </summary>
     public string? Weapon { get; init; }
+
+    /// <summary>
+    /// The hip-sized secondary WEAPON record worn at the hip; null for none.
+    /// </summary>
+    public string? Sidearm { get; init; }
+
+    /// <summary>
+    /// The CROSSBOW record worn on the back (with bolts); null keeps the rolled one.
+    /// </summary>
+    public string? Crossbow { get; init; }
 
     /// <summary>
     /// The ARMOUR records worn, each in place of the rolled item of its slot.
@@ -23,17 +48,18 @@ public sealed record StartKit
     public IReadOnlyList<string> Clothing { get; init; } = [];
 
     /// <summary>
-    /// The CONTAINER record worn as the backpack in place of the rolled one; null: the rolled one.
+    /// The CONTAINER record worn as the backpack in place of the rolled one; null keeps the rolled one.
     /// </summary>
     public string? Backpack { get; init; }
 
     /// <summary>
-    /// The highest <see cref="Grade"/>.
-    /// </summary>
-    public const int MaxGrade = 5;
-
-    /// <summary>
     /// Whether the kit changes nothing.
     /// </summary>
-    public bool IsEmpty => Weapon is null && Clothing.Count == 0 && Backpack is null;
+    public bool IsEmpty => Race is null
+        && StatLevel is null
+        && Weapon is null
+        && Sidearm is null
+        && Crossbow is null
+        && Clothing.Count == 0
+        && Backpack is null;
 }

@@ -281,14 +281,27 @@ public sealed partial class PopulationSystem
         var members = new List<BuiltMember>();
         for (int i = 0; i < plans.Count; i++)
         {
-            ulong salt = SeedSalts.PlayerLook + (ulong)group.Members[i].Serial;
+            int serial = group.Members[i].Serial;
+            ulong salt = SeedSalts.PlayerLook + (ulong)serial;
             int seed = (int)(Rng.Hash(world.Seed, key, RngPurpose.Spawn, salt) & 0x7FFFFFFF);
-            members.Add(new BuiltMember(plans[i], StartLook(plans[i].RecordId, factionId, seed, start.Kit)));
+            members.Add(new BuiltMember(plans[i], StartLook(plans[i].RecordId, factionId, seed, start.KitFor(serial))));
         }
 
         var squadPlan = new SquadPlan(group.Template ?? new SquadTemplate { Id = start.Id, Name = start.Name }, plans, [], []);
         var built = new BuiltSquad(squadPlan, at, faction, members);
-        return SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate);
+        var squad = SpawnSquad(world, built, null, radius, player: true, gated: group.FromTemplate);
+
+        int count = Math.Min(squad.Members.Count, group.Members.Count);
+        for (int i = 0; i < count; i++)
+        {
+            if (start.KitFor(group.Members[i].Serial) is { StatLevel: not null } kit
+                && world.Characters.Cold(squad.Members[i].Slot) is { } cold)
+            {
+                StartKitDressing.ApplyStats(cold, kit);
+            }
+        }
+
+        return squad;
     }
 
     /// <summary>
@@ -299,7 +312,9 @@ public sealed partial class PopulationSystem
     {
         if (_data.Appearances is not { } source) return null;
 
-        var look = source.Create(recordId, factionId, seed);
+        var look = kit?.Race is { } raceId
+            ? source.Create(recordId, factionId, seed, null, raceId)
+            : source.Create(recordId, factionId, seed);
         if (kit is null || look?.Loadout is not { } rolled) return look;
 
         StartKitDressing.Dress(_data.Db, rolled, kit);
