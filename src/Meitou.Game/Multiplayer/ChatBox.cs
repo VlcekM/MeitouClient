@@ -75,6 +75,16 @@ sealed class ChatBox(PlayerInterface player)
     public ChatChannel Channel { get; private set; } = ChatChannel.Global;
 
     /// <summary>
+    /// Which channel the chat window is filtered to (null: All, the default).
+    /// </summary>
+    public ChatChannel? ViewChannel { get; private set; }
+
+    /// <summary>
+    /// Entries arrived in the current <see cref="ViewChannel"/> view (used to keep the scrollback steady when new lines arrive).
+    /// </summary>
+    internal int VisibleReceived { get; private set; }
+
+    /// <summary>
     /// The message being typed.
     /// </summary>
     public string Draft => _draft.ToString();
@@ -107,9 +117,14 @@ sealed class ChatBox(PlayerInterface player)
     public int Scroll => _scroll;
 
     /// <summary>
+    /// The lines visible in the current <see cref="ViewChannel"/> view, oldest first.
+    /// </summary>
+    public IReadOnlyList<ChatEntry> VisibleLines => Log.LinesFor(ViewChannel);
+
+    /// <summary>
     /// The lines to draw now, the oldest first: the scrollback while typing, else the newest.
     /// </summary>
-    public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll) : Log.Recent();
+    public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll, ViewChannel) : Log.Recent(ViewChannel);
 
     /// <summary>
     /// The server's connection (the host menu's); null when the game plays no server.
@@ -130,9 +145,41 @@ sealed class ChatBox(PlayerInterface player)
         Log.Poll(Connection);
         int arrived = Log.Received - before;
         Pings.Check(Log.Lines, arrived, player.InterfaceSounds);
-        if (_scrollLimit is { } limit) _scrollLimit = limit + arrived;
-        if (_scroll > 0) ScrollBy(arrived);
+
+        int arrivedVisible = CountNewMatching(arrived, ViewChannel);
+        VisibleReceived += arrivedVisible;
+        if (_scrollLimit is { } limit) _scrollLimit = limit + arrivedVisible;
+        if (_scroll > 0) ScrollBy(arrivedVisible);
         if (Typing && !CanType) Close();
+    }
+
+    /// <summary>
+    /// Switches the chat window's visible channel (null: All). Picking a specific channel also sets it as the active sending channel.
+    /// </summary>
+    public void SetViewChannel(ChatChannel? channel)
+    {
+        ViewChannel = channel;
+        if (channel is { } ch) Channel = ch;
+
+        _scroll = 0;
+        _scrollLimit = null;
+    }
+
+    /// <summary>
+    /// Counts how many of the newest <paramref name="arrived"/> entries in <see cref="Log"/> match <paramref name="channel"/>.
+    /// </summary>
+    int CountNewMatching(int arrived, ChatChannel? channel)
+    {
+        if (arrived <= 0) return 0;
+        if (channel is null) return arrived;
+
+        var lines = Log.Lines;
+        int start = Math.Max(0, lines.Count - arrived);
+        int count = 0;
+        for (int i = start; i < lines.Count; i++)
+            if (ChatLog.MatchesChannel(lines[i], channel)) count++;
+
+        return count;
     }
 
     /// <summary>
@@ -265,8 +312,9 @@ sealed class ChatBox(PlayerInterface player)
     /// </summary>
     void ScrollBy(int lines)
     {
-        int limit = _scrollLimit ?? Log.Lines.Count - ChatLog.ShownLines;
-        _scroll = Math.Clamp(_scroll + lines, 0, Math.Clamp(limit, 0, Log.Lines.Count));
+        int count = VisibleLines.Count;
+        int limit = _scrollLimit ?? count - ChatLog.ShownLines;
+        _scroll = Math.Clamp(_scroll + lines, 0, Math.Clamp(limit, 0, count));
     }
 
     /// <summary>

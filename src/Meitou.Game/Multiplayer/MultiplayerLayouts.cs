@@ -167,17 +167,23 @@ static class MultiplayerLayouts
         Label("StatusText", 0.04, 0.75, 0.92, 0.1), Button("CancelButton", 0.76, 0.875, 0.2, 0.08))));
 
     /// <summary>
-    /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with the lines over the message being
-    /// typed. It is no window: it never takes the mouse.
+    /// The chat panel (<see cref="FaithfulChatPanel"/>): a floating panel in the top-left corner of the screen with channel filter buttons along the
+    /// top and the lines over the message being typed. Only the channel buttons take the mouse.
     /// </summary>
     public static MyGuiLayout Chat()
     {
         const string text = "Kenshi_TextboxStandardText";
-        string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.04, 0.94, 0.76, "TextAlign", "Left Bottom", "WordWrap", "true");
+        string tabs = string.Concat(
+            Button(FaithfulChatPanel.TabAll, 0.03, 0.03, 0.22, 0.11),
+            Button(FaithfulChatPanel.TabGlobal, 0.27, 0.03, 0.22, 0.11),
+            Button(FaithfulChatPanel.TabLocal, 0.51, 0.03, 0.22, 0.11),
+            Button(FaithfulChatPanel.TabFaction, 0.75, 0.03, 0.22, 0.11));
+        string lines = Widget("TextBox", text, FaithfulChatPanel.LinesBox, 0.03, 0.16, 0.94, 0.64, "TextAlign", "Left Bottom", "WordWrap", "true");
         string input = Widget("TextBox", text, FaithfulChatPanel.InputBox, 0.03, 0.82, 0.94, 0.14, "TextAlign", "Left VCenter");
         return MyGuiReader.ParseLayout($"""
             <MyGUI type="Layout">
               <Widget type="Widget" skin="Kenshi_FloatingPanelSkin" position_real="0.006 0.01 0.30 0.28" layer="Middle" name="{FaithfulChatPanel.RootName}">
+                {tabs}
                 {lines}
                 {input}
               </Widget>

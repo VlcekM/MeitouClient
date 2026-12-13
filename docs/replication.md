@@ -1448,22 +1448,24 @@ Whatever the rules, the characters of players who are not there leave the world 
 - **Ignores and local commands** (this player's own, never sent as chat): `/players` opens the roster, `/unstuck` triggers [Unstuck](#unstuck) for the
   selected character(s), `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
-- **Drawing**: in the screen's top-left corner by default, the newest lines, which never fade (Faithful 8, Meitou as many as fit the box); while
+- **Drawing**: in the screen's top-left corner by default, with compact channel filter buttons along the top (`All` by default, plus `Global`, `Local`,
+  `Faction`; clicking a channel also switches the active sending channel, and non-presence system notices stay visible in filtered views) over the newest
+  lines, which never fade (Faithful 8, Meitou as many as fit the box); while
   typing it shows the scrollback over the typing line (the channel, the draft and its caret, or a hint). An admin's line shows a blue `[Admin]` tag (`ChatInk.AdminTag`)
   between the channel's tag and the name. Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
-  `Kenshi_TextboxStandardText`) added to the frame's controls, never taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
+  `Kenshi_TextboxStandardText`, four `Kenshi_Button1` tabs) added to the frame's controls, only the channel buttons taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in
   the HUD's dock pass (hidden with the docks, so also in build mode), the text drawn as it is, in the `chat` dock's box that HUD Edit Mode places, scales,
   resizes and hides (a hidden chat still shows while typing); the same code on Metal. While typing, the Meitou panel holds the whole scrollback
   (as far back as puts the oldest line at its top), glides to each scroll (Kit's scroll easing, `ChatScrollback`) and shows Kit's scrollbar in its right padding when the
-  lines overflow; the bar takes no mouse. The Faithful panel pages the 8 lines without a bar.
+  lines overflow; only the channel buttons take the mouse. The Faithful panel pages the 8 lines without a bar.
 - **Pings** (`ChatPings`, **Observed**): a player's or the server's line holding `@` and this player's seat name (any case, the next character no
   letter or digit; the name from the own seat, `Welcome.Seat`, in the latest snapshot's seats) plays `Notifications`/`Thing_Complete` once per frame
   and flashes the chat for 1.5 s (Meitou: the plate warms toward paper in three pulses; Faithful: the panel is tinted gold). The player's own lines
   never ping. The mention is drawn bold and underlined in the Meitou panel and history, gold in the Faithful panel. Interface settings' Chat pings
   (`UserConfig.ChatPings`, default on) mutes them; an admin's line (`ChatLine.IsAdmin`, so also the server's) pings anyway. Client-side only.
 - **History** (Meitou UI, `MeitouChatHistory`): while the game plays on a server the Overview's DIALOGUE tab has a Dialogue / Chat switch; Chat lists
-  every line kept, laid out as in the panel (`ChatRows`), under a search box that keeps the lines whose sender or text holds the query (any case),
-  with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.
+  every line kept, laid out as in the panel (`ChatRows`), under a search box (keeping lines whose sender or text holds the query, any case) and the same
+  channel filter buttons (`All` by default), with the match count. It follows the newest line while scrolled to the end. The Faithful UI's DIALOGUE tab has no chat view.
 
 **Verified** for the server's line (2026-12-13, a `--server --no-gpu --new-game` run and a `--connect --headless` client, Faithful UI): `server-say`
 with a text was delivered to the one seated client, whose chat showed `[Global] [Admin] Server: <text>` and whose message box showed the text; with

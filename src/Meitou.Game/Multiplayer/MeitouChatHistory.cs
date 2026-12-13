@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Hud;
 using Meitou.Game.Ui.Kit;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -18,9 +19,14 @@ internal sealed class MeitouChatHistory
     static readonly ulong IdSearch = KitMotion.Id(0xC4B0u), IdSearchClear = KitMotion.Id(0xC4B1u), IdScroll = KitMotion.Id(0xC4B2u);
 
     /// <summary>
+    /// Base widget ID for the history panel's channel filter buttons (4 consecutive IDs).
+    /// </summary>
+    const uint ChannelTabIdBase = 0xC4B4u;
+
+    /// <summary>
     /// Layout in logical pixels: the text size, the gap between lines, the search box's height and the gap under it.
     /// </summary>
-    const float FontSize = 13f, LineGap = 2f, SearchHeight = 30f, Gap = 8f;
+    const float FontSize = 13f, LineGap = 2f, SearchHeight = 30f, Gap = 8f, TabHeight = 24f;
 
     /// <summary>
     /// The search as typed.
@@ -28,33 +34,46 @@ internal sealed class MeitouChatHistory
     string _query = "";
 
     /// <summary>
+    /// Active channel filter (null: All).
+    /// </summary>
+    ChatChannel? _viewChannel;
+
+    /// <summary>
     /// The list's furthest scroll as of the last frame (its newest line at the bottom).
     /// </summary>
     float _end;
 
     /// <summary>
-    /// Draws the search box, the match count while searching, and the lines that match in <paramref name="r"/>.
+    /// Draws the search box, the channel filter buttons, the match count while searching, and the lines that match in <paramref name="r"/>.
     /// </summary>
     public void Draw(KitCanvas canvas, ChatLog log, UiRect r, float s)
     {
-        var searchR = new UiRect(r.X, r.Y, MathF.Min(330f * s, r.Width), SearchHeight * s);
+        var searchR = new UiRect(r.X, r.Y, MathF.Min(280f * s, r.Width), SearchHeight * s);
         _query = MeitouPanelHelpers.DrawSearchBox(canvas, IdSearch, IdSearchClear, searchR, _query, Loc.Tr("Search chat..."), s);
 
+        float tabX = searchR.X + searchR.Width + 10f * s;
+        float tabW = MathF.Min(260f * s, MathF.Max(0f, r.X + r.Width - tabX));
+        float tabY = searchR.Y + (searchR.Height - TabHeight * s) * 0.5f;
+        var tabBar = new UiRect(tabX, tabY, tabW, TabHeight * s);
+        if (MeitouChatPanel.DrawChannelTabs(canvas, _viewChannel, tabBar, s, interactive: true, registerHitArea: false, ChannelTabIdBase, out var picked))
+            _viewChannel = picked;
+
         string query = _query.Trim();
-        var matches = Matching(log.Lines, query);
-        float countX = searchR.X + searchR.Width + 10f * s;
+        var matches = Matching(log.Lines, _viewChannel, query);
+        float countX = tabBar.X + tabBar.Width + 10f * s;
         var countR = new UiRect(countX, searchR.Y, MathF.Max(0f, r.X + r.Width - countX), searchR.Height);
-        if (query.Length > 0) MeitouPanelHelpers.DrawMatchCount(canvas, countR, matches.Count, s);
+        if (query.Length > 0 && countR.Width > 30f * s) MeitouPanelHelpers.DrawMatchCount(canvas, countR, matches.Count, s);
 
         float listY = searchR.Y + searchR.Height + Gap * s;
-        DrawList(canvas, matches, query.Length > 0, new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s);
+        DrawList(canvas, matches, query.Length > 0 || _viewChannel is not null,
+            new UiRect(r.X, listY, r.Width, MathF.Max(0f, r.Y + r.Height - listY)), s);
     }
 
     /// <summary>
-    /// The lines whose sender or text holds <paramref name="query"/> (any case); all of them for an empty query.
+    /// The lines matching <paramref name="channel"/> whose sender or text holds <paramref name="query"/> (any case).
     /// </summary>
-    static List<ChatEntry> Matching(IReadOnlyList<ChatEntry> lines, string query) =>
-        [.. lines.Where(e => query.Length == 0 || Holds(e.Sender, query) || Holds(e.Text, query))];
+    static List<ChatEntry> Matching(IReadOnlyList<ChatEntry> lines, ChatChannel? channel, string query) =>
+        [.. lines.Where(e => ChatLog.MatchesChannel(e, channel) && (query.Length == 0 || Holds(e.Sender, query) || Holds(e.Text, query)))];
 
     /// <summary>
     /// Whether <paramref name="text"/> holds <paramref name="query"/>, in any case.

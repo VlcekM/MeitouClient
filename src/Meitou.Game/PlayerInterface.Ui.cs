@@ -1507,6 +1507,7 @@ sealed partial class PlayerInterface
         if (c.Name != pressed.Name || c.Action != pressed.Action || c.Argument != pressed.Argument) return;
 
         if (SquadWindows.SquadTabClick(c)) return;
+        if (!NativeMeitouHud && ChatPanel.TryClick(c)) return;
         if (c.Action.StartsWith("faithful:", StringComparison.Ordinal))
         {
             ToggleOverviewTab(c);

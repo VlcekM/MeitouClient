@@ -1,5 +1,6 @@
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Kit;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
@@ -25,22 +26,36 @@ sealed class ChatScrollback
     float _back;
 
     /// <summary>
-    /// <see cref="ChatLog.Received"/> as of the last frame.
+    /// <see cref="ChatBox.VisibleReceived"/> as of the last frame.
     /// </summary>
     int _received;
 
     /// <summary>
-    /// The lines that arrived since the last frame.
+    /// The lines that arrived in the current view since the last frame.
     /// </summary>
     int _arrived;
 
     /// <summary>
-    /// Once a frame, whether or not the panel draws: counts the lines that arrived; the scroll back drops while not typing.
+    /// <see cref="ChatBox.ViewChannel"/> as of the last frame (switching resets smooth scrollback).
+    /// </summary>
+    ChatChannel? _viewChannel;
+
+    /// <summary>
+    /// Once a frame, whether or not the panel draws: counts the lines that arrived; the scroll back drops while not typing or on a view switch.
     /// </summary>
     public void Track(ChatBox chat)
     {
-        _arrived = chat.Log.Received - _received;
-        _received = chat.Log.Received;
+        if (chat.ViewChannel != _viewChannel)
+        {
+            _viewChannel = chat.ViewChannel;
+            _received = chat.VisibleReceived;
+            _arrived = 0;
+            _back = 0f;
+            return;
+        }
+
+        _arrived = chat.VisibleReceived - _received;
+        _received = chat.VisibleReceived;
         if (!chat.Typing) _back = 0f;
     }
 

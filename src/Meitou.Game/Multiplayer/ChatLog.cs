@@ -131,6 +131,24 @@ sealed class ChatLog
     };
 
     /// <summary>
+    /// The label of a chat view tab: the channel's name, or "All" when <paramref name="channel"/> is null.
+    /// </summary>
+    public static string ViewName(ChatChannel? channel) => channel is { } ch ? ChannelName(ch) : Loc.Tr("All");
+
+    /// <summary>
+    /// Whether <paramref name="entry"/> belongs in the <paramref name="channel"/> view: everything in All (null), else that channel's lines plus
+    /// non-presence system notices (refusals and local command responses).
+    /// </summary>
+    public static bool MatchesChannel(ChatEntry entry, ChatChannel? channel) =>
+        channel is null || entry.Channel == channel || (entry.IsNotice && !entry.IsPresence);
+
+    /// <summary>
+    /// The lines shown by the <paramref name="channel"/> view, oldest first (all lines for null).
+    /// </summary>
+    public IReadOnlyList<ChatEntry> LinesFor(ChatChannel? channel) =>
+        channel is null ? _lines : [.. _lines.Where(e => MatchesChannel(e, channel))];
+
+    /// <summary>
     /// Forgets the lines, the ignores and the players seen when the server is another than <paramref name="remote"/>'s.
     /// </summary>
     void Follow(string? remote)
@@ -200,18 +218,20 @@ sealed class ChatLog
     public const int ShownLines = 8;
 
     /// <summary>
-    /// The newest <see cref="ShownLines"/> lines, the oldest first.
+    /// The newest <see cref="ShownLines"/> lines matching <paramref name="channel"/> (null: all), the oldest first.
     /// </summary>
-    public IReadOnlyList<ChatEntry> Recent() => [.. _lines.TakeLast(ShownLines)];
+    public IReadOnlyList<ChatEntry> Recent(ChatChannel? channel = null) => [.. LinesFor(channel).TakeLast(ShownLines)];
 
     /// <summary>
-    /// <see cref="ShownLines"/> lines ending <paramref name="scroll"/> lines before the newest, the oldest first (the scrollback while typing).
+    /// <see cref="ShownLines"/> lines matching <paramref name="channel"/> (null: all) ending <paramref name="scroll"/> lines before the newest,
+    /// the oldest first (the scrollback while typing).
     /// </summary>
-    public IReadOnlyList<ChatEntry> Page(int scroll)
+    public IReadOnlyList<ChatEntry> Page(int scroll, ChatChannel? channel = null)
     {
-        int end = Math.Max(0, _lines.Count - scroll);
+        var source = LinesFor(channel);
+        int end = Math.Max(0, source.Count - scroll);
         int start = Math.Max(0, end - ShownLines);
-        return _lines.GetRange(start, end - start);
+        return [.. source.Skip(start).Take(end - start)];
     }
 
     #endregion
