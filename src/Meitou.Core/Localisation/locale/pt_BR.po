@@ -8506,8 +8506,8 @@ msgstr "Salvamento rápido"
 msgid "No saves yet."
 msgstr "Nenhum jogo salvo ainda."
 
-msgid "Each player can found a clan of their own; the clock stays at 1x."
-msgstr "Cada jogador pode fundar o próprio clã; o relógio fica em 1x."
+msgid "Each player can found a clan of their own; the game runs at the slowest speed anyone votes for."
+msgstr "Cada jogador pode fundar o próprio clã; o jogo roda na velocidade mais lenta que alguém votar."
 
 msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
 msgstr "Todos jogam uma única facção; o jogo roda na velocidade mais lenta escolhida."

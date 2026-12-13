@@ -8079,8 +8079,8 @@ msgstr "빠른 저장"
 msgid "No saves yet."
 msgstr "아직 저장된 게임이 없습니다."
 
-msgid "Each player can found a clan of their own; the clock stays at 1x."
-msgstr "플레이어마다 자기 클랜을 세울 수 있습니다. 시간은 1배속으로 고정됩니다."
+msgid "Each player can found a clan of their own; the game runs at the slowest speed anyone votes for."
+msgstr "플레이어마다 자기 클랜을 세울 수 있습니다. 게임은 투표된 속도 중 가장 느린 속도로 진행됩니다."
 
 msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
 msgstr "모두가 한 세력을 함께 플레이합니다. 게임은 누군가 고른 가장 느린 속도로 진행됩니다."

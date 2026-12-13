@@ -8900,8 +8900,8 @@ msgstr "快速存档"
 msgid "No saves yet."
 msgstr "还没有存档。"
 
-msgid "Each player can found a clan of their own; the clock stays at 1x."
-msgstr "每位玩家都可以创建自己的氏族；时间固定为 1 倍速。"
+msgid "Each player can found a clan of their own; the game runs at the slowest speed anyone votes for."
+msgstr "每位玩家都可以创建自己的氏族；游戏按投票中最慢的速度运行。"
 
 msgid "Everyone plays one faction; the game runs at the slowest speed anyone picks."
 msgstr "所有人共同操控一个派系；游戏以任何人所选的最慢速度运行。"

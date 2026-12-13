@@ -127,7 +127,7 @@ internal sealed class MeitouHostMenuWindow
         if (chosen != current) menu.SetMode(chosen == 1 ? PlayerMode.FreeClans : PlayerMode.SharedCoop);
 
         string meaning = current == 1
-            ? Loc.Tr("Each player can found a clan of their own; the clock stays at 1x.")
+            ? Loc.Tr("Each player can found a clan of their own; the game runs at the slowest speed anyone votes for.")
             : Loc.Tr("Everyone plays one faction; the game runs at the slowest speed anyone picks.");
         var meaningR = new UiRect(r.X, fieldR.Y + fieldR.Height + 6f * s, r.Width, 32f * s);
         MeitouServerPlate.DrawWrapped(canvas, meaning, meaningR, 11f * s, canvas.Tokens.GreyedBright);
