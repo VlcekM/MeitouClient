@@ -249,7 +249,7 @@ public static class UiTooltips
     #region Layout
 
     /// <summary>
-    /// MyGUI's <c>ToolTipManager</c> delay before a tooltip shows over a still pointer (<b>Verified</b>, MyGUI 3.2 source).
+    /// MyGUI's <c>ToolTipManager</c> default delay. The original shows its tooltips at once, so nothing waits it any more; kept for built mods.
     /// </summary>
     public const float ShowDelaySeconds = 0.5f;
 

@@ -60,26 +60,6 @@ sealed class TooltipRuntime(PlayerInterface player)
     internal const string PointerAnchor = "tooltip_at_pointer";
 
     /// <summary>
-    /// The control the pointer is over; null for none.
-    /// </summary>
-    string? _tipTarget;
-
-    /// <summary>
-    /// Where the pointer was when the delay last started.
-    /// </summary>
-    Vector2 _tipPoint;
-
-    /// <summary>
-    /// When the delay last started (Stopwatch).
-    /// </summary>
-    long _tipSince;
-
-    /// <summary>
-    /// The tooltip is showing.
-    /// </summary>
-    bool _tipShown;
-
-    /// <summary>
     /// The item tooltips by their <see cref="ItemTipKey"/>.
     /// </summary>
     internal readonly Dictionary<string, ItemTip> ItemTips = [];
@@ -105,15 +85,6 @@ sealed class TooltipRuntime(PlayerInterface player)
     IReadOnlyList<TooltipLine> _nativeLines = [];
 
     /// <summary>
-    /// A press hides the tooltip (MyGUI hides it while the mouse is captured) and the delay starts again.
-    /// </summary>
-    internal void HideTooltip()
-    {
-        _tipTarget = null;
-        _tipShown = false;
-    }
-
-    /// <summary>
     /// The mouse-over tooltip of the surface on top under the pointer (<see cref="Hud.HudComposer.TopSurface"/>): a native dock's or window's own,
     /// else the faithful control's. Characters get none: the original shows no name or goal over a character under the cursor (they appear in the
     /// information panel after a click; the character is only outlined, <see cref="PointerView.HoverTarget"/>).
@@ -123,10 +94,7 @@ sealed class TooltipRuntime(PlayerInterface player)
         // The HUD edit mode shows no tooltips.
         if (player.InventoryWindows.Held is not null || player.OrdersPanel.JobDrag is not null || player.Dragging
             || !player.CanMeasureUiText || player.NativeMeitouHud && player.HudComposer is { EditOverlay.Active: true })
-        {
-            HideTooltip();
             return;
-        }
 
         var top = player.NativeMeitouHud && player.HudComposer is { } hud ? hud.TopSurface : PointerSurface.None;
         if (top is not (PointerSurface.Dock or PointerSurface.Window) && TooltipTarget(controls) is { } hit)
@@ -135,7 +103,6 @@ sealed class TooltipRuntime(PlayerInterface player)
             return;
         }
 
-        HideTooltip();
         if (top != PointerSurface.Faithful) AddNativeTooltip(controls, top);
     }
 
@@ -180,33 +147,12 @@ sealed class TooltipRuntime(PlayerInterface player)
     }
 
     /// <summary>
-    /// The tooltip of faithful control <paramref name="hit"/>: after MyGUI's delay (at once for an item and in the Meitou UI), placed by its class.
+    /// The tooltip of faithful control <paramref name="hit"/>, shown at once (the original has no MyGUI tooltip delay,
+    /// <c>docs/game/ui-screens.md</c> "Timing") and placed by its class.
     /// </summary>
     void AddControlTooltip(List<UiControl> controls, UiControl hit)
     {
-        long now = Stopwatch.GetTimestamp();
-
-        if (hit.Name != _tipTarget)
-        {
-            (_tipTarget, _tipPoint, _tipSince, _tipShown) = (hit.Name, player.Mouse, now, false);
-        }
-        else if (!_tipShown && player.Mouse != _tipPoint)
-        {
-            // Moving before it shows starts the delay again; once shown it follows the pointer.
-            (_tipPoint, _tipSince) = (player.Mouse, now);
-        }
-
         if (ResolveTooltip(hit) is not var (lines, kind) || lines.Count == 0) return;
-
-        // An item's (ToolTipInventory) shows at once: the inventory's mouse-move hook shows it, not MyGUI's tooltip timer (ToolTipInventory::vfunc_6,
-        // Verified). The Meitou UI shows every one at once.
-        if (!_tipShown && (kind == TooltipKind.Inventory || player.UiMode == UiMode.Meitou
-            || Stopwatch.GetElapsedTime(_tipSince, now).TotalSeconds >= UiTooltips.ShowDelaySeconds))
-        {
-            _tipShown = true;
-        }
-
-        if (!_tipShown) return;
 
         // A static tooltip is shown in a widget of its own (the class names it: "static:AIToolTip"); an item's sits beside the window holding the
         // item.
