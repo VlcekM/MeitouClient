@@ -1349,7 +1349,8 @@ ban; after the host loaded an earlier autosave, a restart of the server and a re
 
 ## Server rules
 
-**Engine**. [Launch options](launch-options.md) or, for a game hosted from the title, keys under `multiplayer` in `meitou.user.json`.
+**Engine**. [Launch options](launch-options.md) or [`meitou.server.json`](dedicated-server.md#server-config); for a game hosted from the title, keys
+under `multiplayer` in `meitou.user.json`.
 All are opt-in. The server checks presence at tick start. A faction is offline when no connected player holds a seat in it.
 Seat 0 belongs to the server and never counts. One connected teammate keeps a shared faction active.
 

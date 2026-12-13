@@ -1,0 +1,124 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Meitou.Game.Host;
+
+/// <summary>
+/// <c>meitou.server.json</c> (docs/dedicated-server.md "Server config"): a dedicated server's launch options as a file. Each key is a server option's
+/// name in camelCase (<c>--freeze-offline</c> is <c>freezeOffline</c>); the file's options go on the command line ahead of the given ones, so
+/// <see cref="GameOptions.Split"/> reads and checks both and an option given on the command line wins.
+/// </summary>
+static class ServerConfigFile
+{
+    /// <summary>
+    /// The file's name, looked for as <see cref="UserConfig.FileName"/> is.
+    /// </summary>
+    public const string FileName = "meitou.server.json";
+
+    /// <summary>
+    /// The launch options the file may set, with whether each takes a value (false: a switch, set by <c>true</c>). Every server option is both a
+    /// launch option and a key of the file: a new one is added here (CLAUDE.md "Server options").
+    /// </summary>
+    static readonly (string Option, bool TakesValue)[] Options =
+    [
+        ("--listen", true), ("--transport", true), ("--player-mode", true), ("--max-players", true), ("--pause-when-empty", false),
+        ("--send-ticks", true), ("--motd", true), ("--freeze-offline", false), ("--no-offline-raids", false), ("--force-camera-leash", false),
+        ("--mutual-war", false), ("--learn-in-place", false), ("--interaction-time", true), ("--nav-prebake", true),
+        ("--nav-prebake-radius", true), ("--ragdoll-proxy", true),
+    ];
+
+    /// <summary>
+    /// <paramref name="args"/> with the file's options ahead of them, for a dedicated server (<c>--server</c>) when the file exists; a key whose
+    /// option <paramref name="args"/> give is skipped. A server the Host game window started (<c>--stop-with-host</c>) takes its options from that
+    /// window alone. An <see cref="ArgumentException"/> for a file that is not valid JSON or holds an unknown key or a wrong value.
+    /// </summary>
+    public static string[] Prepend(string[] args)
+    {
+        if (!args.Contains("--server") || args.Contains("--stop-with-host")) return args;
+        if (UserConfig.FindFile(FileName) is not { } file) return args;
+
+        return [.. Read(file, args), .. args];
+    }
+
+    /// <summary>
+    /// The launch options <paramref name="file"/> sets, in its order, but those <paramref name="given"/> on the command line.
+    /// </summary>
+    static List<string> Read(string file, string[] given)
+    {
+        var json = Parse(file);
+        var args = new List<string>();
+        int overridden = 0;
+        foreach (var (key, value) in json)
+        {
+            string[] option = Arguments(file, key, value);
+            if (given.Contains(OptionOf(key))) overridden++;
+            else args.AddRange(option);
+        }
+
+        Console.WriteLine($"config    {file}: {json.Count} server options, {overridden} given on the command line instead");
+        return args;
+    }
+
+    /// <summary>
+    /// <paramref name="file"/>'s JSON object; comments and trailing commas are allowed.
+    /// </summary>
+    static JsonObject Parse(string file)
+    {
+        JsonNode? json;
+        try
+        {
+            var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+            json = JsonNode.Parse(File.ReadAllText(file), documentOptions: options);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            throw new ArgumentException($"{file} is not valid: {e.Message}");
+        }
+
+        return json as JsonObject ?? throw new ArgumentException($"{file} is not a JSON object");
+    }
+
+    /// <summary>
+    /// The launch option of <paramref name="key"/> with <paramref name="value"/>: the option and its value, the switch for <c>true</c>, nothing for
+    /// <c>false</c>.
+    /// </summary>
+    static string[] Arguments(string file, string key, JsonNode? value)
+    {
+        string option = OptionOf(key);
+        var entry = Array.Find(Options, o => o.Option == option);
+        if (entry.Option is null) throw new ArgumentException($"{file}: unknown key {key}");
+
+        if (entry.TakesValue) return [option, Text(file, key, value)];
+        if (value is JsonValue v && v.TryGetValue(out bool on)) return on ? [option] : [];
+
+        throw new ArgumentException($"{file}: {key} must be true or false");
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> as the command line gives it: a string as it is, a number as JSON writes it.
+    /// </summary>
+    static string Text(string file, string key, JsonNode? value)
+    {
+        if (value is not JsonValue v) throw new ArgumentException($"{file}: {key} must be a string or a number");
+        if (v.TryGetValue(out string? text)) return text;
+        if (v.GetValueKind() == JsonValueKind.Number) return v.ToJsonString();
+
+        throw new ArgumentException($"{file}: {key} must be a string or a number");
+    }
+
+    /// <summary>
+    /// The launch option of a camelCase <paramref name="key"/>: <c>freezeOffline</c> is <c>--freeze-offline</c>.
+    /// </summary>
+    static string OptionOf(string key)
+    {
+        var option = new StringBuilder("--");
+        foreach (char ch in key)
+        {
+            if (char.IsUpper(ch)) option.Append('-').Append(char.ToLowerInvariant(ch));
+            else option.Append(ch);
+        }
+
+        return option.ToString();
+    }
+}

@@ -114,6 +114,12 @@ drop-in replacement that runs original content and mods unchanged.
 - Never draw vertical white or bright accent bars along the left edge of active/selected list rows or navigation items; indicate selection
   with the row's background fill, border rim, and text brightness instead.
 
+## Server options
+
+- Every dedicated-server option is both a launch flag and a key of `meitou.server.json` (the flag's name in camelCase), listed once in
+  `ServerConfigFile.Options`; a flag on the command line overrides the file's key. Add, rename or remove both together, with
+  [launch options](docs/launch-options.md) and [server config](docs/dedicated-server.md#server-config).
+
 ## Code mods
 
 - Contract: [docs/modding.md](docs/modding.md) and [docs/modding-dependencies.md](docs/modding-dependencies.md). A change to

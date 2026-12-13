@@ -1429,15 +1429,16 @@ sealed class UserConfig
     /// <summary>
     /// Reads the config from the working directory, else from next to the executable; without either file, the defaults, for the working directory.
     /// </summary>
-    public static UserConfig Load()
-    {
-        foreach (var dir in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
-        {
-            var file = System.IO.Path.Combine(dir, FileName);
-            if (File.Exists(file)) return Load(file);
-        }
-        return new UserConfig { Path = System.IO.Path.Combine(Directory.GetCurrentDirectory(), FileName) };
-    }
+    public static UserConfig Load() =>
+        FindFile(FileName) is { } file ? Load(file) : new UserConfig { Path = System.IO.Path.Combine(Directory.GetCurrentDirectory(), FileName) };
+
+    /// <summary>
+    /// The config file <paramref name="name"/> in the working directory, else next to the executable; null without either.
+    /// </summary>
+    internal static string? FindFile(string name) =>
+        new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory }
+            .Select(dir => System.IO.Path.Combine(dir, name))
+            .FirstOrDefault(File.Exists);
 
     /// <summary>
     /// Reads an existing <paramref name="file"/> (see <see cref="Read"/>); <see cref="Save"/> writes back to it.

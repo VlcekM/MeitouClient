@@ -4,7 +4,8 @@ Every command-line option and environment variable read by the project's executa
 
 ### How Meitou finds settings and your Kenshi install
 
-- User settings are saved in `meitou.user.json`.
+- User settings are saved in `meitou.user.json`; a dedicated server's options can also be kept in `meitou.server.json`
+  ([server config](dedicated-server.md#server-config)).
 - Meitou looks for your Kenshi installation in this order:
   1. The `KENSHI_PATH` environment variable.
   2. `meitou.local.json` in the current working directory, the executable's directory, or any parent directory.

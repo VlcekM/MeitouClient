@@ -72,7 +72,7 @@ static class Program
         WorldOptions? world;
         try
         {
-            (game, rest) = GameOptions.Split(args);
+            (game, rest) = GameOptions.Split(ServerConfigFile.Prepend(args));
             world = WorldOptions.Parse(rest);
         }
         catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException)
