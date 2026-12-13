@@ -561,36 +561,27 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Draws a single line of text with inline MyGUI <c>#RRGGBB</c> colour switches, returning the active colour at end of line.
+    /// Draws a single line of text with inline MyGUI <c>#RRGGBB</c> colour switches (<c>##</c> one <c>#</c>, as <see cref="MyGuiTextTags"/> reads
+    /// them), returning the active colour at end of line.
     /// </summary>
     static Vector4 DrawColouredLine(MeitouUiRenderer renderer, string line, float x, float y, float px, Vector4 colour,
         float alpha, bool shadow, bool tooltipRemap)
     {
+        var (plain, runs) = MyGuiTextTags.Parse(line);
         float cursorX = x;
         int pos = 0;
-
-        while (pos < line.Length)
+        foreach (var run in runs)
         {
-            int hash = line.IndexOf('#', pos);
-            if (hash < 0 || hash + 7 > line.Length || !TryParseHexRgb(line.AsSpan(hash + 1, 6), out var nextRgb))
-            {
-                string tail = line[pos..];
-                DrawSpan(renderer, tail, cursorX, y, px, colour, shadow);
-                break;
-            }
+            string segment = plain[pos..run.Start];
+            DrawSpan(renderer, segment, cursorX, y, px, colour, shadow);
+            cursorX += renderer.MeasureText(segment, px);
 
-            if (hash > pos)
-            {
-                string segment = line[pos..hash];
-                DrawSpan(renderer, segment, cursorX, y, px, colour, shadow);
-                cursorX += renderer.MeasureText(segment, px);
-            }
-
-            if (tooltipRemap) nextRgb = RemapTooltipPlateRgb(nextRgb);
-            colour = new Vector4(nextRgb.X, nextRgb.Y, nextRgb.Z, alpha);
-            pos = hash + 7;
+            var rgb = tooltipRemap ? RemapTooltipPlateRgb(run.Colour) : run.Colour;
+            colour = new Vector4(rgb, alpha);
+            pos = run.Start;
         }
 
+        DrawSpan(renderer, plain[pos..], cursorX, y, px, colour, shadow);
         return colour;
     }
 
@@ -795,26 +786,9 @@ internal sealed class MeitouControlPainter
     }
 
     /// <summary>
-    /// Strips all inline <c>#RRGGBB</c> colour tags from <paramref name="text"/>.
+    /// <paramref name="text"/> without its inline <c>#RRGGBB</c> colour tags, each <c>##</c> one <c>#</c> (<see cref="MyGuiTextTags.Strip"/>).
     /// </summary>
-    internal static string StripTags(string text)
-    {
-        if (!text.Contains('#')) return text;
-
-        var sb = new System.Text.StringBuilder(text.Length);
-        for (int i = 0; i < text.Length; i++)
-        {
-            if (text[i] == '#' && i + 7 <= text.Length && TryParseHexRgb(text.AsSpan(i + 1, 6), out _))
-            {
-                i += 6;
-                continue;
-            }
-
-            sb.Append(text[i]);
-        }
-
-        return sb.ToString();
-    }
+    internal static string StripTags(string text) => MyGuiTextTags.Strip(text);
 
     /// <summary>
     /// Remaps very dark tooltip ink colours onto Meitou's readable plate ink when drawn over a dark rust tooltip plate.

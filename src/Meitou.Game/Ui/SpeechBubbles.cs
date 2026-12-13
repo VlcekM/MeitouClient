@@ -95,7 +95,7 @@ sealed class SpeechBubbles(PlayerInterface player)
         if (entry is not null) alpha *= ChatLog.AlphaOf(entry);
         if (alpha <= 0 || player.Project(head) is not { } at) return null;
 
-        var text = SpeechText(bubble);
+        var text = SpeechText(bubble, entry is null ? bubble.Text : MyGuiColours.Literal(bubble.Text));
         float w = (text.Width + 4) / 0.855556f, h = MathF.Max(text.Height / 0.75f, player.Height * 0.0222222f);
         float gap = entry is null ? 0 : player.StealthView.TagClearance(who);
         if (anchor != who) gap += player.StealthView.TagClearance(anchor);
@@ -138,14 +138,16 @@ sealed class SpeechBubbles(PlayerInterface player)
     }
 
     /// <summary>
-    /// The text box's caption: the fitted lines; an admin's Local chat line starts with its [Admin] tag in the chat's admin blue, the rest then drawn
-    /// literally (each <c>#</c> doubled) as the caption carries colour tags.
+    /// The text box's caption: the fitted lines. A Local chat line is a player's text, drawn literally (each <c>#</c> doubled, so it never starts a
+    /// colour tag); an admin's starts with its [Admin] tag in the chat's admin blue.
     /// </summary>
     static string Caption(PlacedSpeech placed)
     {
         string lines = placed.Text.Lines;
-        string admin = placed.Entry is { } entry ? ChatInk.AdminPrefix(entry) : "";
-        if (admin.Length == 0 || !lines.StartsWith(admin, StringComparison.Ordinal)) return lines;
+        if (placed.Entry is not { } entry) return lines;
+
+        string admin = ChatInk.AdminPrefix(entry);
+        if (admin.Length == 0 || !lines.StartsWith(admin, StringComparison.Ordinal)) return MyGuiColours.Literal(lines);
 
         string tag = PlayerInterface.Tag(ChatInk.AdminTag) + MyGuiColours.Literal(admin);
         return tag + PlayerInterface.Tag(TextColour) + MyGuiColours.Literal(lines[admin.Length..]);
@@ -208,10 +210,11 @@ sealed class SpeechBubbles(PlayerInterface player)
     static string SpeechFont(SpeechBubble bubble) => bubble.Large ? "Kenshi_StandardFont_Large" : "Kenshi_StandardFont_Medium";
 
     /// <summary>
-    /// <paramref name="bubble"/>'s text wrapped to the layout's widest box and measured in the font it is drawn with, so its advances are the drawn
-    /// ones (CJK included, which breaks between characters as it has no spaces).
+    /// <paramref name="source"/> (<paramref name="bubble"/>'s text as a caption reads it: a chat line's with each <c>#</c> doubled) wrapped to the
+    /// layout's widest box and measured in the font it is drawn with, so its advances are the drawn ones (CJK included, which breaks between characters
+    /// as it has no spaces). The lines come back without tags, each <c>##</c> one <c>#</c>.
     /// </summary>
-    FittedSpeech SpeechText(SpeechBubble bubble)
+    FittedSpeech SpeechText(SpeechBubble bubble, string source)
     {
         float minimumPixels = player.TitleOpen ? 0 : player.StandardPixels;
         if (_fittedFor != (player.Width, player.Height, player.UiMode, minimumPixels) || _fittedSpeech.Count > 64)
@@ -220,12 +223,12 @@ sealed class SpeechBubbles(PlayerInterface player)
             _fittedFor = (player.Width, player.Height, player.UiMode, minimumPixels);
         }
 
-        if (_fittedSpeech.TryGetValue((bubble.Text, bubble.Large), out var fitted)) return fitted;
+        if (_fittedSpeech.TryGetValue((source, bubble.Large), out var fitted)) return fitted;
 
         float maxWidth = player.Width * 0.234375f * 0.855556f - 4;
-        var (lines, size) = player.WrapUiCaption(SpeechFont(bubble), bubble.Text, 1, maxWidth, minimumPixels)!.Value;
+        var (lines, size) = player.WrapUiCaption(SpeechFont(bubble), source, 1, maxWidth, minimumPixels)!.Value;
         fitted = new(string.Join('\n', lines), size.Width, size.Height);
-        _fittedSpeech[(bubble.Text, bubble.Large)] = fitted;
+        _fittedSpeech[(source, bubble.Large)] = fitted;
         return fitted;
     }
 }

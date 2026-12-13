@@ -718,7 +718,7 @@ The tab scrolls to the newest line when it shows an updated log. Manual scrollin
 ### Inline colour tags
 
 MyGUI 3.2's TextView (its source; **Observed**, no test): in any text widget `#rrggbb` colours the text after it and `##` prints one `#`. Meitou (`MyGuiTextTags`, drawn by
-`UiPainter`, measured without the tags): the same for every caption but a box being edited; a tag keeps the widget's alpha; a `#` before anything else stays as written (MyGUI
+`UiPainter` and in the Meitou UI by `MeitouControlPainter`, measured without the tags): the same for every caption but a box being edited; a tag keeps the widget's alpha; a `#` before anything else stays as written (MyGUI
 reads any six characters; engine choice).
 
 ### Prospecting
