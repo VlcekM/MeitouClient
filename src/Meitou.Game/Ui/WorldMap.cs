@@ -241,9 +241,10 @@ sealed class WorldMap(PlayerInterface player)
         player.FaithfulScreens.HitTest(p) is { } hit && hit.Control.Properties.ContainsKey(ScreenControls.OwnerProperty);
 
     /// <summary>
-    /// A press over the map handed to the code mods (<see cref="UiRegistration.AddMapInput"/>): true when one took it.
+    /// A press over the map handed to the code mods (<see cref="UiRegistration.AddMapInput"/>), from the Faithful map's pointer path and the
+    /// Meitou map tab's (<see cref="Hud.OverviewMapTab"/>): true when one took it.
     /// </summary>
-    bool ModMapPress(Vector2 p, MouseButton button)
+    internal bool ModMapPress(Vector2 p, MouseButton button)
     {
         if (!player.HasModMapInput || ModView is not { } view) return false;
 

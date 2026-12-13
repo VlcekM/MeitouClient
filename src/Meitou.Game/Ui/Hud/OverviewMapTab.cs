@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Meitou.Data.Ui;
+using Meitou.Game.Host.Input;
 using Meitou.Game.Ui.Kit;
 using Meitou.Localisation;
 
@@ -142,7 +143,7 @@ internal sealed class OverviewMapTab
 
     /// <summary>
     /// Handles pan dragging (left or middle button), wheel zooming, debug map picking, and right-click release move orders inside
-    /// <paramref name="viewport"/>.
+    /// <paramref name="viewport"/>, after the code mods' map input has had each press (<see cref="OwnPresses"/>).
     /// </summary>
     void HandleMapInput(KitCanvas canvas, WorldMap map, UiRect viewport, float s)
     {
@@ -153,10 +154,11 @@ internal sealed class OverviewMapTab
         float wheel = input.ConsumeWheel(viewport);
         if (MathF.Abs(wheel) > 0.001f) map.MapWheel(ptr, wheel);
 
-        if (inside && (input.LeftJustPressed || input.MiddleJustPressed))
+        var (left, middle, right) = OwnPresses(input, map, ptr, inside);
+        if (left || middle)
         {
             _panLast = ptr;
-            if (input.LeftJustPressed) _leftStart = ptr;
+            if (left) _leftStart = ptr;
         }
 
         if (_panLast is { } prev)
@@ -176,7 +178,7 @@ internal sealed class OverviewMapTab
             }
         }
 
-        if (inside && input.RightJustPressed) _rightPressed = true;
+        if (right) _rightPressed = true;
         if (_rightPressed && input.RightJustReleased)
         {
             _rightPressed = false;
@@ -186,6 +188,20 @@ internal sealed class OverviewMapTab
         {
             _rightPressed = false;
         }
+    }
+
+    /// <summary>
+    /// The buttons that went down over the map this frame and are the map's own: each press is handed to the code mods first
+    /// (<see cref="WorldMap.ModMapPress"/>, as on the Faithful map), and one a mod takes neither pans, picks nor gives a move order.
+    /// </summary>
+    static (bool Left, bool Middle, bool Right) OwnPresses(KitInput input, WorldMap map, Vector2 ptr, bool inside)
+    {
+        if (!inside) return default;
+
+        bool Own(bool pressed, MouseButton button) => pressed && !map.ModMapPress(ptr, button);
+
+        return (Own(input.LeftJustPressed, MouseButton.Left), Own(input.MiddleJustPressed, MouseButton.Middle),
+            Own(input.RightJustPressed, MouseButton.Right));
     }
 
     /// <summary>
