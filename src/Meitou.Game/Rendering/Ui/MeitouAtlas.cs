@@ -68,6 +68,11 @@ internal sealed class MeitouAtlas : IDisposable
     public SampledTexture? RibCage { get; }
 
     /// <summary>
+    /// Normalized (top, height) spans of the 9 transparent bar holes measured from <see cref="RibCage"/> (null if unavailable).
+    /// </summary>
+    public (float Top, float Height)[]? RibHoles { get; }
+
+    /// <summary>
     /// Sampled view of the derived katana header ornament (null if unavailable).
     /// </summary>
     public SampledTexture? Katana { get; }
@@ -403,11 +408,12 @@ internal sealed class MeitouAtlas : IDisposable
         PortraitBgHurt = ImageSetRegion(resources, w, h, "Kenshi_PortraitImage", "Background", "Hurt");
         if (!PortraitBgHurt.Valid) PortraitBgHurt = Region(w, h, 392, 335, 60, 60);
 
-        var ribCrop = BuildRibCageTexture(image, resources);
+        var ribCrop = BuildRibCageTexture(image, resources, out var ribHoles);
         if (ribCrop is not null)
         {
             _ribCageTexture = UploadRgba(gpu, ribCrop, "Meitou UI Rib Cage");
             RibCage = Sampled(gpu, _ribCageTexture);
+            RibHoles = ribHoles;
         }
 
         var katanaCrop = BuildKatanaTexture(image, resources);
@@ -513,11 +519,12 @@ internal sealed class MeitouAtlas : IDisposable
     }
 
     /// <summary>
-    /// Derives the rib-cage overlay from <c>Kenshi_HealthPanelTopSkin</c> (<c>240, 755, 350, 325</c>), fading out the right value column so
-    /// tabular HP values sit cleanly beside the rib bars.
+    /// Derives the rib-cage overlay from <c>Kenshi_HealthPanelTopSkin</c> (<c>240, 755, 350, 325</c>), measuring the 9 transparent bar cutouts from
+    /// the loaded texture so modded UI skins (such as Dark UI) stay aligned with their bars, or returning null when the skin has no 9-bar mask.
     /// </summary>
-    static RgbaImage? BuildRibCageTexture(RgbaImage atlas, MyGuiResources resources)
+    static RgbaImage? BuildRibCageTexture(RgbaImage atlas, MyGuiResources resources, out (float Top, float Height)[]? holes)
     {
+        holes = null;
         UiRect src = new(240, 755, 350, 325);
         if (resources.Skins.TryGetValue("Kenshi_HealthPanelTopSkin", out var skin))
         {
@@ -531,17 +538,30 @@ internal sealed class MeitouAtlas : IDisposable
             }
         }
 
-        // Crop the exact 9-bar rib-cage body including BOTH full left (x=4..22) and right (x=276..286) vertical iron rails
-        // (x=2..286, y=62..301 inside the 350x325 skin), cleanly excluding the top HealthText header and right tan value box.
-        int cropX = (int)MathF.Round(src.Width * (2f / 350f));
-        int cropW = (int)MathF.Round(src.Width * (285f / 350f));
-        int cropY = (int)MathF.Round(src.Height * (62f / 325f));
-        int cropH = (int)MathF.Round(src.Height * (240f / 325f));
-        int sx = Math.Clamp((int)src.X + cropX, 0, atlas.Width - 1);
-        int sy = Math.Clamp((int)src.Y + cropY, 0, atlas.Height - 1);
+        int srcX = Math.Clamp((int)src.X, 0, atlas.Width - 1);
+        int srcY = Math.Clamp((int)src.Y, 0, atlas.Height - 1);
+        int srcW = Math.Clamp((int)MathF.Round(src.Width), 0, atlas.Width - srcX);
+        int srcH = Math.Clamp((int)MathF.Round(src.Height), 0, atlas.Height - srcY);
+        if (srcW < 32 || srcH < 32) return null;
+
+        var bands = DetectRibBands(atlas, srcX, srcY, srcW, srcH);
+        if (bands is null) return null;
+
+        int gap = Math.Max(0, bands[1].Top - (bands[0].Top + bands[0].Height));
+        int pad = Math.Clamp(gap * 3 / 4, 4, 8);
+        int cropX = (int)MathF.Round(srcW * (2f / 350f));
+        int cropW = (int)MathF.Round(srcW * (285f / 350f));
+        int cropY = Math.Max(0, bands[0].Top - pad);
+        int cropBottom = Math.Min(srcH, bands[8].Top + bands[8].Height + pad);
+        int sx = Math.Clamp(srcX + cropX, 0, atlas.Width - 1);
+        int sy = Math.Clamp(srcY + cropY, 0, atlas.Height - 1);
         int sw = Math.Clamp(cropW, 1, atlas.Width - sx);
-        int sh = Math.Clamp(cropH, 1, atlas.Height - sy);
+        int sh = Math.Clamp(cropBottom - cropY, 1, atlas.Height - sy);
         if (sw < 16 || sh < 16) return null;
+
+        holes = new (float Top, float Height)[9];
+        for (int i = 0; i < 9; i++)
+            holes[i] = ((bands[i].Top - cropY) / (float)sh, bands[i].Height / (float)sh);
 
         var dest = new RgbaImage(sw, sh);
         for (int y = 0; y < sh; y++)
@@ -551,6 +571,71 @@ internal sealed class MeitouAtlas : IDisposable
         }
 
         return dest;
+    }
+
+    /// <summary>
+    /// Scans the alpha channel of <c>Kenshi_HealthPanelTopSkin</c> across the bar track width for 9 interior transparent bar cutouts.
+    /// Returns the 9 evenly-spaced bands in skin-local Y pixels, or null when the skin does not have 9 bar holes.
+    /// </summary>
+    static (int Top, int Height)[]? DetectRibBands(RgbaImage atlas, int srcX, int srcY, int srcW, int srcH)
+    {
+        int x0 = srcX + (int)(srcW * 0.18f);
+        int x1 = srcX + (int)(srcW * 0.68f);
+        if (x1 <= x0) return null;
+
+        int minH = Math.Max(8, srcH / 30);
+        var bands = new List<(int Top, int Height)>(12);
+        bool inHole = false;
+        int start = 0;
+        for (int y = 0; y < srcH; y++)
+        {
+            int rowOff = (srcY + y) * atlas.Width * 4;
+            int total = 0, trans = 0;
+            for (int x = x0; x < x1; x += 2)
+            {
+                total++;
+                if (atlas.Pixels[rowOff + x * 4 + 3] < 128) trans++;
+            }
+
+            bool isHole = total > 0 && trans * 10 >= total * 7;
+            if (isHole && !inHole)
+            {
+                inHole = true;
+                start = y;
+            }
+            else if (!isHole && inHole)
+            {
+                inHole = false;
+                if (start > 0 && y - start >= minH) bands.Add((start, y - start));
+            }
+        }
+
+        if (bands.Count < 9) return null;
+        if (bands.Count == 9) return [.. bands];
+
+        // More than 9 cutouts (e.g. a transparent header box above the bars): pick the 9 consecutive bands with the most uniform pitch.
+        int bestStart = bands.Count - 9;
+        float bestVar = float.PositiveInfinity;
+        for (int s = 0; s <= bands.Count - 9; s++)
+        {
+            float mean = (bands[s + 8].Top - bands[s].Top) / 8f;
+            float var = 0f;
+            for (int i = 0; i < 8; i++)
+            {
+                float d = (bands[s + i + 1].Top - bands[s + i].Top) - mean;
+                var += d * d;
+            }
+
+            if (var < bestVar)
+            {
+                bestVar = var;
+                bestStart = s;
+            }
+        }
+
+        var result = new (int Top, int Height)[9];
+        for (int i = 0; i < 9; i++) result[i] = bands[bestStart + i];
+        return result;
     }
 
     /// <summary>
