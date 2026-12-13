@@ -62,10 +62,11 @@ static class DebugCharactersLayout
     internal const string PickText = "PickText";
 
     /// <summary>
-    /// The buttons: the appearance editor, max out the attributes, max out the skills, and copy and paste the values.
+    /// The buttons: heal and heal fully (under the list), the appearance editor, max out the attributes, max out the skills, and copy and paste the
+    /// values.
     /// </summary>
-    internal const string AppearanceButton = "AppearanceButton", MaxAttributesButton = "MaxAttributesButton",
-        MaxSkillsButton = "MaxSkillsButton", CopyButton = "CopyButton", PasteButton = "PasteButton";
+    internal const string HealButton = "HealButton", HealFullyButton = "HealFullyButton", AppearanceButton = "AppearanceButton",
+        MaxAttributesButton = "MaxAttributesButton", MaxSkillsButton = "MaxSkillsButton", CopyButton = "CopyButton", PasteButton = "PasteButton";
 
     /// <summary>
     /// The widget names of a squad heading, a character button, a section heading and a stat row's parts; each is followed by its index.
@@ -164,6 +165,8 @@ static class DebugCharactersLayout
                 <Widget type="TextBox" skin="Kenshi_TextboxStandardText" position_real="0.25 0.4 0.738 0.1" name="{PickText}">
                   <Property key="TextAlign" value="Center"/><Property key="TextColour" value="{DebugWindowParts.LightInk}"/>
                 </Widget>
+                {Button(HealButton, "0.012 0.905 0.105 0.08")}
+                {Button(HealFullyButton, "0.127 0.905 0.105 0.08")}
                 {Button(AppearanceButton, "0.25 0.905 0.18 0.08")}
                 {Button(MaxAttributesButton, "0.46 0.905 0.14 0.08")}
                 {Button(MaxSkillsButton, "0.61 0.905 0.13 0.08")}

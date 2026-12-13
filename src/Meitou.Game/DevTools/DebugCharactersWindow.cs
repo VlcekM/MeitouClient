@@ -13,7 +13,8 @@ namespace Meitou.Game.DevTools;
 /// <summary>
 /// The debug menu's "Edit characters" window (docs/game/ui-input.md "Edit characters window"): a modal window in the middle of the screen, drawn over
 /// the interface, with the inspected character of another faction and the player's characters by squad on the left and the picked one's stats on
-/// the right, each with a slider (0 to 100) and a number box (attributes up to 1000), and buttons for its appearance, max attributes and max skills.
+/// the right, each with a slider (0 to 100) and a number box (attributes up to 1000), and buttons to heal it (limbs kept or given back), for its
+/// appearance, max attributes and max skills.
 /// It is a screen of the game's own window system (<see cref="MyGuiScreenHost"/>), so the mouse, the keyboard, the clipboard and the scroll bars
 /// work as they do in the other windows; the picked character is the window's own, not the game's selection. A slider's value is sent when the
 /// button is released, a number as it is typed. Layout: <see cref="DebugCharactersLayout"/>.
@@ -274,9 +275,9 @@ sealed class DebugCharactersWindow(PlayerInterface player)
         if (picked is null)
         {
             b.Text[DebugCharactersLayout.PickText] = _characters.Length == 0 ? "There are no characters." : "Pick a character on the left.";
-            foreach (string hidden in new[] { DebugCharactersLayout.StatView, DebugCharactersLayout.AppearanceButton,
-                DebugCharactersLayout.MaxAttributesButton, DebugCharactersLayout.MaxSkillsButton, DebugCharactersLayout.CopyButton,
-                DebugCharactersLayout.PasteButton })
+            foreach (string hidden in new[] { DebugCharactersLayout.StatView, DebugCharactersLayout.HealButton, DebugCharactersLayout.HealFullyButton,
+                DebugCharactersLayout.AppearanceButton, DebugCharactersLayout.MaxAttributesButton, DebugCharactersLayout.MaxSkillsButton,
+                DebugCharactersLayout.CopyButton, DebugCharactersLayout.PasteButton })
             {
                 b.Hidden.Add(hidden);
             }
@@ -285,13 +286,15 @@ sealed class DebugCharactersWindow(PlayerInterface player)
         }
 
         b.Hidden.Add(DebugCharactersLayout.PickText);
+        b.Text[DebugCharactersLayout.HealButton] = "HEAL";
+        b.Text[DebugCharactersLayout.HealFullyButton] = "HEAL FULLY";
         b.Text[DebugCharactersLayout.AppearanceButton] = "EDIT APPEARANCE";
         b.Text[DebugCharactersLayout.MaxAttributesButton] = "MAX ATTRIBUTES";
         b.Text[DebugCharactersLayout.MaxSkillsButton] = "MAX SKILLS";
         b.Text[DebugCharactersLayout.CopyButton] = "COPY VALUES";
         b.Text[DebugCharactersLayout.PasteButton] = "PASTE VALUES";
-        Enable(b, DebugCharactersLayout.AppearanceButton, DebugCharactersLayout.MaxAttributesButton, DebugCharactersLayout.MaxSkillsButton,
-            DebugCharactersLayout.CopyButton);
+        Enable(b, DebugCharactersLayout.HealButton, DebugCharactersLayout.HealFullyButton, DebugCharactersLayout.AppearanceButton,
+            DebugCharactersLayout.MaxAttributesButton, DebugCharactersLayout.MaxSkillsButton, DebugCharactersLayout.CopyButton);
         if (_copied is null) b.Disabled.Add(DebugCharactersLayout.PasteButton);
         else Enable(b, DebugCharactersLayout.PasteButton);
 
@@ -528,6 +531,12 @@ sealed class DebugCharactersWindow(PlayerInterface player)
 
         switch (e.Widget)
         {
+            case DebugCharactersLayout.HealButton:
+                Heal(limbs: false);
+                break;
+            case DebugCharactersLayout.HealFullyButton:
+                Heal(limbs: true);
+                break;
             case DebugCharactersLayout.AppearanceButton:
                 OpenAppearance();
                 break;
@@ -655,6 +664,18 @@ sealed class DebugCharactersWindow(PlayerInterface player)
         player.Session.Enqueue(stat.ModSkill is { } skill
             ? new DebugSetModSkills([_character], [skill], value) { Tick = player.Session.CommandTick }
             : new DebugSetStats([_character], [stat.Stat], value) { Tick = player.Session.CommandTick });
+        DebugWindowParts.ApplyWhilePaused(player.Session);
+    }
+
+    /// <summary>
+    /// Heals the character being edited as the debug menu's Heal does; with <paramref name="limbs"/> its stumps and crushed limbs are the original
+    /// again first, as Heal fully does.
+    /// </summary>
+    void Heal(bool limbs)
+    {
+        if (_character.IsNone) return;
+
+        player.Session.Enqueue(new DebugHeal([_character], limbs) { Tick = player.Session.CommandTick });
         DebugWindowParts.ApplyWhilePaused(player.Session);
     }
 
