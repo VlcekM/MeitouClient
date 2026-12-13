@@ -7,9 +7,9 @@ namespace Meitou.Game.Host;
 /// <summary>
 /// The clock of a server with players connected (docs/replication.md "Replica session"). A seat asks for a speed or a pause with
 /// <see cref="SetTimeScale"/>; in <see cref="PlayerMode.SharedCoop"/> the world runs at the slowest speed any present seat asks and is paused
-/// while any present seat holds pause; in <see cref="PlayerMode.FreeClans"/> every present player must agree: the slowest speed among them, one
-/// who asked nothing counting as 1x, and paused while an admin holds pause (the hub takes the pause out of anyone else's request,
-/// <c>CommandGate</c>). A seat that is away asks for nothing, so a player who leaves does not keep the world paused. With <c>--pause-when-empty</c> the clock stops while no player is connected, in either mode. Run once
+/// while any present seat holds pause; in <see cref="PlayerMode.FreeClans"/> the voters must agree: the slowest speed among the present seats that
+/// asked (one who asked nothing, or took the vote back, does not hold the others back), 1x while none asked, and paused while an admin holds pause
+/// (the hub takes the pause out of anyone else's request, <c>CommandGate</c>). A seat that is away asks for nothing, so a player who leaves does not keep the world paused. With <c>--pause-when-empty</c> the clock stops while no player is connected, in either mode. Run once
 /// per loop frame, before the world's ticks.
 /// </summary>
 sealed class ServerClockPolicy(bool pauseWhenEmpty)
@@ -80,19 +80,10 @@ sealed class ServerClockPolicy(bool pauseWhenEmpty)
     }
 
     /// <summary>
-    /// What every present player agrees on (<see cref="PlayerMode.FreeClans"/>): the slowest speed among them, one who asked nothing counting as 1x,
-    /// paused while any of them holds pause (only an admin's request keeps one); 1x while nobody is present.
+    /// What the voters agree on (<see cref="PlayerMode.FreeClans"/>): the slowest speed among the present seats that asked, paused while any of them
+    /// holds pause (only an admin's request keeps one); 1x while none asked.
     /// </summary>
-    static PlayerSeat.ClockRequest Agreed(PlayerRoster players)
-    {
-        var requests = players.Seats
-            .Where(static seat => seat.Id > 0 && !seat.Away)
-            .Select(static seat => seat.TimeRequest ?? new PlayerSeat.ClockRequest(false, 1))
-            .ToList();
-        if (requests.Count == 0) return new(false, 1);
-
-        return new(requests.Any(static r => r.Paused), requests.Min(static r => r.Speed));
-    }
+    static PlayerSeat.ClockRequest Agreed(PlayerRoster players) => Combined(players) ?? new(false, 1);
 
     /// <summary>
     /// Runs the clock at the requested speed, or pauses it (the speed kept for the resume).

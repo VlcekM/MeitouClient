@@ -570,8 +570,8 @@ the same seat again). Code: `src/Meitou.Game/Host/Replica/`.
   squad sent elsewhere stays in its snapshot.
 - **Clock**: the `SetTimeScale` seat command (`CommandTable` key 118, interface command, applied while paused) stores `PlayerSeat.TimeRequest`;
   `ServerClockPolicy` (run before each server frame's ticks) sets the world's clock from the present (not `Away`) seats' requests: in `SharedCoop` the
-  slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` every present player must agree: the
-  slowest speed among them (a player who asked nothing counts as 1x) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
+  slowest requested speed, paused while any seat holds pause (a seat that leaves stops asking); in `FreeClans` the voters must agree: the
+  slowest speed among the players who voted (one who asked nothing or took the vote back does not count; 1x while nobody voted) and only an admin pauses (`CommandGate` takes the pause out of anyone else's `SetTimeScale`, keeping its speed); 1x while nobody is present. With `--pause-when-empty` the clock stops (speed 0, so the paused interface step still seats a joiner) while no remote seat is present
   (`PlayerRoster.AnyPresent`) and runs again at its last speed when one is, in either mode. The replica reads speed and pause from `snapshot.Clock`. `ClockView.Votes` lists each present seat's request (seat, the player's name, paused,
   speed): the speed buttons of both HUDs count the players asking for each and name them in the tooltip, and the PAUSED banner (the original HUD's
   `LoadingPanel` under `PausedPanel`) names who holds the pause (`ClockVotes`). A replica's pause key and buttons change only its own vote: the pause

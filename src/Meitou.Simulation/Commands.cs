@@ -197,8 +197,8 @@ public sealed record SeatFactionCommand(string PlayerId, string FactionId) : Sim
 /// <summary>
 /// A seat asks for the game's clock (docs/replication.md "Replica session"; <b>Engine</b>): <paramref name="Paused"/> holds the game paused for as
 /// long as the seat is present, <paramref name="Speed"/> is the speed it runs at (the speed buttons' 1, 2, 5). In <see cref="PlayerMode.SharedCoop"/>
-/// the world runs at the slowest speed any present seat asks and pauses while any holds a pause; in <see cref="PlayerMode.FreeClans"/> every present
-/// player must agree on the speed (a seat that asked nothing counts as 1x) and only an admin's pause counts. Sent by a replica client; a single
+/// the world runs at the slowest speed any present seat asks and pauses while any holds a pause; in <see cref="PlayerMode.FreeClans"/> the seats
+/// that asked must agree on the speed (a seat that asked nothing does not count; 1x while none asked) and only an admin's pause counts. Sent by a replica client; a single
 /// player's session sets its own clock directly.
 /// </summary>
 public sealed record SetTimeScale(bool Paused, double Speed) : SimCommand
