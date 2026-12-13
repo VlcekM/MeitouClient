@@ -327,7 +327,7 @@ public sealed partial class LockSystem
                         break;
                     case PickOutcome.NotAllowed:
                         c.Shackles = null;
-                        if (c.IsPlayer) Say(world, c, "I'm not skilled enough...");
+                        SayPickRefused(world, c);
                         break;
                 }
 
