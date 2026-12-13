@@ -58,6 +58,11 @@ internal sealed class MeitouNewGameDialog
     readonly MeitouCustomStartPanel _customPanel = new();
 
     /// <summary>
+    /// The world / difficulty settings panel with profile picker and inline save.
+    /// </summary>
+    readonly MeitouDifficultyPanel _difficultyPanel = new(IdDifficultyPrefix);
+
+    /// <summary>
     /// Reusable list of filtered start indices matching <see cref="_searchQuery"/>; <see cref="CustomRow"/> for the custom start.
     /// </summary>
     readonly List<int> _filtered = [];
@@ -66,11 +71,6 @@ internal sealed class MeitouNewGameDialog
     /// Current live search query filtering the starts list.
     /// </summary>
     string _searchQuery = "";
-
-    /// <summary>
-    /// Last hovered or selected option index inside the advanced settings panel (<c>-1</c> for none).
-    /// </summary>
-    int _hoveredOption = -1;
 
     /// <summary>
     /// Open/close animation progress (<c>0..1</c>).
@@ -101,6 +101,12 @@ internal sealed class MeitouNewGameDialog
     /// </summary>
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
+        if (_difficultyPanel.HandleKey(player, input, key))
+            return true;
+
+        if (_difficultyPanel.OwnsEdit(input))
+            return false;
+
         if (input.EditingId == IdSearch || _customChosen && _customPanel.OwnsEdit(input))
         {
             if (key == Key.Escape)
@@ -150,11 +156,14 @@ internal sealed class MeitouNewGameDialog
         if (isOpen && !_wasOpen)
         {
             _searchQuery = "";
-            _hoveredOption = -1;
+            _difficultyPanel.Reset();
         }
 
-        if (!isOpen && _wasOpen && canvas.Input.EditingId == IdSearch)
-            canvas.Input.CancelEdit();
+        if (!isOpen && _wasOpen)
+        {
+            if (canvas.Input.EditingId == IdSearch) canvas.Input.CancelEdit();
+            _difficultyPanel.Reset(canvas.Input);
+        }
 
         _wasOpen = isOpen;
 
@@ -317,7 +326,7 @@ internal sealed class MeitouNewGameDialog
 
         float advY = sepY + 9f * s;
         var advR = new UiRect(r.X, advY, r.Width, MathF.Max(120f * s, r.Y + r.Height - advY));
-        MeitouDialogWidgets.DrawDifficultyPanel(canvas, player, advR, IdDifficultyPrefix, ref _hoveredOption, twoColumnSliders: true, s);
+        _difficultyPanel.Draw(canvas, player, advR, twoColumnSliders: true, s);
     }
 
     /// <summary>
@@ -332,7 +341,7 @@ internal sealed class MeitouNewGameDialog
         float bodyY = r.Y + tabsH + 10f * s;
         var bodyR = new UiRect(r.X, bodyY, r.Width, MathF.Max(120f * s, r.Y + r.Height - bodyY));
         if (_customTab == 0) _customPanel.Draw(canvas, player, bodyR, s);
-        else MeitouDialogWidgets.DrawDifficultyPanel(canvas, player, bodyR, IdDifficultyPrefix, ref _hoveredOption, twoColumnSliders: true, s);
+        else _difficultyPanel.Draw(canvas, player, bodyR, twoColumnSliders: true, s);
     }
 
     /// <summary>
@@ -412,7 +421,7 @@ internal sealed class MeitouNewGameDialog
         float footY = winR.Y + winR.Height - footH;
         canvas.Rule(winR.X + 1f, footY, winR.Width - 2f);
 
-        if (MeitouDialogWidgets.HasCustomDifficulty(player.AdvancedOptions.NewGameOptions))
+        if (MeitouDifficultyPanel.HasCustomDifficulty(player.AdvancedOptions.NewGameOptions))
         {
             float notePx = 11.5f * s;
             canvas.Renderer.DrawText(Loc.Tr("Custom difficulty settings active"), winR.X + Pad * s,

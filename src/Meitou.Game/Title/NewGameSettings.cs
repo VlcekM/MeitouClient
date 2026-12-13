@@ -108,6 +108,20 @@ internal sealed record NewGameSettings
     }
 
     /// <summary>
+    /// Whether all slider values (within <c>0.001</c>) and tick states equal <paramref name="other"/>.
+    /// </summary>
+    public bool Matches(NewGameSettings other)
+    {
+        for (int i = 0; i < Options.Length; i++)
+            if (MathF.Abs(_values[i] - other._values[i]) > 0.001f) return false;
+
+        for (int i = 0; i < Ticks.Length; i++)
+            if (_ticks[i] != other._ticks[i]) return false;
+
+        return true;
+    }
+
+    /// <summary>
     /// The body options of a new world: these and the Gameplay settings' <paramref name="dismemberment"/>.
     /// </summary>
     public PopulationData Apply(PopulationData data, Simulation.Bodies.Dismemberment dismemberment) => data.WithBodyOptions(data.BodyOptions with

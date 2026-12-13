@@ -9214,3 +9214,15 @@ msgstr "Минимальное или точное качество для за�
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "Разместить заявку на покупку {1} x {2} ({3}) по c.{4} за шт."
+
+msgid "Profile"
+msgstr "Профиль"
+
+msgid "Save profile"
+msgstr "Сохранить профиль"
+
+msgid "Delete profile"
+msgstr "Удалить профиль"
+
+msgid "Profile name..."
+msgstr "Название профиля..."

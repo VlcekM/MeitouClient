@@ -35,6 +35,11 @@ sealed class AdvancedOptions(PlayerInterface player)
     /// </summary>
     internal NewGameHelpCatalog AdvancedHelpCatalog = new();
 
+    /// <summary>
+    /// User-saved world-settings profiles shared between New Game and Import dialogs.
+    /// </summary>
+    internal WorldSettingsProfiles Profiles { get; } = new();
+
     #endregion
 
     #region Layout

@@ -9211,3 +9211,15 @@ msgstr "Qualité minimale ou exacte requise pour les ordres d'achat d'équipemen
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "Publier un ordre d'achat pour {1} x {2} ({3}) à c.{4} pièce."
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Save profile"
+msgstr "Enregistrer le profil"
+
+msgid "Delete profile"
+msgstr "Supprimer le profil"
+
+msgid "Profile name..."
+msgstr "Nom du profil..."

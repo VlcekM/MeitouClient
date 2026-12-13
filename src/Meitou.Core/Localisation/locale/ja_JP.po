@@ -9208,3 +9208,15 @@ msgstr "装備品の買付注文に必要な最低品質または指定品質（
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "{1} x {2}（{3}）を単価 c.{4} で買付注文します。"
+
+msgid "Profile"
+msgstr "プロファイル"
+
+msgid "Save profile"
+msgstr "プロファイルを保存"
+
+msgid "Delete profile"
+msgstr "プロファイルを削除"
+
+msgid "Profile name..."
+msgstr "プロファイル名..."

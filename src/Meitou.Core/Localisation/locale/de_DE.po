@@ -9211,3 +9211,15 @@ msgstr "Mindest- oder exakte Qualität für Ausrüstungs-Kaufaufträge (wird bei
 
 msgid "Post a buy order for {1} x {2} ({3}) at c.{4} each."
 msgstr "Kaufauftrag für {1} x {2} ({3}) zu je c.{4} erstellen."
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Save profile"
+msgstr "Profil speichern"
+
+msgid "Delete profile"
+msgstr "Profil löschen"
+
+msgid "Profile name..."
+msgstr "Profilname..."

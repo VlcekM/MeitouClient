@@ -50,9 +50,9 @@ internal sealed class MeitouImportModal
     SaveSlotInfo? _info;
 
     /// <summary>
-    /// Last hovered option index in the right-hand world/difficulty settings panel (<c>-1</c> for none).
+    /// Right-hand world/difficulty settings panel with profile picker and inline save.
     /// </summary>
-    int _hoveredOption = -1;
+    readonly MeitouDifficultyPanel _difficultyPanel = new(IdDifficultyPrefix);
 
     /// <summary>
     /// Whether the import options modal is currently open.
@@ -70,7 +70,7 @@ internal sealed class MeitouImportModal
     {
         _slot = slot;
         _info = info;
-        _hoveredOption = -1;
+        _difficultyPanel.Reset();
 
         Array.Copy(new[] { false, true, true, true, true }, _ticks, _ticks.Length);
         if (player.Frontend.IsOldImportSave(info)) Array.Fill(_ticks, false, 0, 4);
@@ -81,22 +81,29 @@ internal sealed class MeitouImportModal
     /// <summary>
     /// Closes the import options modal without importing.
     /// </summary>
-    public void Close()
+    public void Close(KitInput? input = null)
     {
         _slot = null;
         _info = null;
+        _difficultyPanel.Reset(input);
     }
 
     /// <summary>
-    /// Handles keyboard input while the import modal is open (Escape closes, Enter confirms).
+    /// Handles keyboard input while the import modal is open (Escape closes, Enter confirms; profile naming gets first priority).
     /// </summary>
-    public bool HandleKey(PlayerInterface player, Key key)
+    public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
         if (!IsOpen) return false;
 
+        if (_difficultyPanel.HandleKey(player, input, key))
+            return true;
+
+        if (_difficultyPanel.OwnsEdit(input))
+            return false;
+
         if (key == Key.Escape)
         {
-            Close();
+            Close(input);
             return true;
         }
 
@@ -144,7 +151,7 @@ internal sealed class MeitouImportModal
         var rightR = new UiRect(leftR.X + leftW + gap, bodyY, winR.Width - pad * 2f - leftW - gap, bodyH);
 
         DrawCarryOverColumn(canvas, player, leftR, s);
-        MeitouDialogWidgets.DrawDifficultyPanel(canvas, player, rightR, IdDifficultyPrefix, ref _hoveredOption, twoColumnSliders: false, s);
+        _difficultyPanel.Draw(canvas, player, rightR, twoColumnSliders: false, s);
         DrawFooter(canvas, player, winR, s);
 
         canvas.Scale = prevScale;

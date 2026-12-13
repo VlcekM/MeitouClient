@@ -250,7 +250,7 @@ internal sealed class MeitouLoadDialog : IDisposable
     public bool HandleKey(PlayerInterface player, KitInput input, Key key)
     {
         if (_subModals.IsOpen) return _subModals.HandleKey(player, input, key);
-        if (_importModal.IsOpen) return _importModal.HandleKey(player, key);
+        if (_importModal.IsOpen) return _importModal.HandleKey(player, input, key);
 
         if (input.EditingId == IdSearch)
         {
