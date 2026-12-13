@@ -38,7 +38,7 @@ sealed class GameHotkeys(PlayerInterface player)
     /// Whether <paramref name="key"/> (with the currently held modifiers) matches one of <paramref name="action"/>'s bindings.
     /// </summary>
     internal bool Bound(InputAction action, EngineKey key) =>
-        player.Session.Bindings.Matches(action, key, InputBindings.Modifiers(player.CtrlHeld, player.SlowModifier, player.AltHeld));
+        player.Session.Bindings.Matches(action, key, player.HeldModifiers);
 
     /// <summary>
     /// Whether <paramref name="key"/> opens a window: inventory, character, help, map, faction, research or crafting.

@@ -464,7 +464,7 @@ public sealed class InputBindings
     /// </summary>
     ModKeyBindings? _mod;
     /// <summary>
-    /// The keys a code mod's chord took as they went down (<see cref="TakeChord"/>), with the modifiers held then, until they are released: only
+    /// The keys a chord took as they went down (<see cref="TakeChord"/>), with the modifiers held then, until they are released: only
     /// that chord sees them, no plain binding of the key.
     /// </summary>
     readonly Dictionary<Key, KeyModifiers> _chords = [];
@@ -579,6 +579,31 @@ public sealed class InputBindings
                 return true;
             }
         }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether any action in the specified key map (<paramref name="buildMap"/>: build map vs general map) is bound to the chord
+    /// <paramref name="held"/>+<paramref name="key"/>.
+    /// </summary>
+    public bool HasChord(Key key, KeyModifiers held, bool buildMap)
+    {
+        if (held == KeyModifiers.None) return false;
+
+        var chord = Binding.Of(key).With(held);
+        foreach (var (action, list) in _map)
+            if (IsBuildMap(action) == buildMap && list.Contains(chord)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether any binding of <paramref name="action"/> is currently held on <paramref name="input"/>, respecting chords taken by
+    /// <see cref="TakeChord"/> so a taken chord does not also activate a plain binding on the same key.
+    /// </summary>
+    public bool IsHeld(InputAction action, InputState input)
+    {
+        foreach (var b in Get(action))
+            if (Sees(b) && input.IsHeld(b)) return true;
         return false;
     }
 

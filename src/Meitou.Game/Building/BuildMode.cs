@@ -848,7 +848,7 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     InputAction? BuildAction(Key key)
     {
-        var held = InputBindings.Modifiers(player.CtrlHeld, player.SlowModifier, player.AltHeld);
+        var held = player.HeldModifiers;
         foreach (var action in BuildActions)
             if (player.Session.Bindings.Matches(action, key, held)) return action;
         return null;
@@ -859,8 +859,8 @@ sealed class BuildMode(PlayerInterface player)
     /// </summary>
     bool BuildHeld(InputAction action)
     {
-        var held = InputBindings.Modifiers(player.CtrlHeld, player.SlowModifier, player.AltHeld);
-        return player.Session.Bindings.Get(action).Any(b => !b.IsMouse && _buildHeld.Contains(b.Key) && (!b.IsChord || b.Modifiers == held));
+        var held = player.HeldModifiers;
+        return _buildHeld.Any(k => player.Session.Bindings.Matches(action, k, held));
     }
 
     /// <summary>
