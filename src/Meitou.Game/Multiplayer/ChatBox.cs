@@ -95,11 +95,12 @@ sealed class ChatBox(PlayerInterface player)
     public int Caret => _caret;
 
     /// <summary>
-    /// Whether the chat is shown: the game plays on a server with its interface up, not on the title; in the Meitou UI only while the HUD's docks are
-    /// (not in build mode, a conversation or the character editor).
+    /// Whether the chat is shown: the game plays on a server with the HUD up (<see cref="Ui.Hud.HudComposer.HardHidden"/>: not hidden, on the title,
+    /// in the character editor, in a conversation or in settings over the HUD), and in the Meitou UI only while the HUD's docks are (not in build
+    /// mode).
     /// </summary>
     public bool Shown => Connection is not null
-        && (player.NativeMeitouHud ? !Ui.Hud.HudComposer.DocksHidden(player) : player.UiVisible && !player.TitleOpen);
+        && (player.NativeMeitouHud ? !Ui.Hud.HudComposer.DocksHidden(player) : !Ui.Hud.HudComposer.HardHidden(player));
 
     /// <summary>
     /// Whether the game plays on a server (the chat exists, whether or not it is shown now).

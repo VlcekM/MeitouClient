@@ -418,9 +418,9 @@ internal sealed class HudComposer : IDisposable
     }
 
     /// <summary>
-    /// Whether the dock pass draws nothing: the interface hidden, the title, the character editor, a conversation, the settings over the HUD.
+    /// Whether the HUD and chat are hard-hidden: the interface hidden, the title, the character editor, a conversation, or settings over the HUD.
     /// </summary>
-    static bool HardHidden(PlayerInterface player) =>
+    internal static bool HardHidden(PlayerInterface player) =>
         !player.UiVisible
         || player.TitleOpen
         || player.CharacterEditor.EditorOpen
