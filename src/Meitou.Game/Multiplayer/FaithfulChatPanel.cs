@@ -56,7 +56,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     /// </summary>
     static string Caption(ChatEntry entry)
     {
-        string text = PlayerInterface.Tag(entry.IsNotice ? ChatInk.Tag(null) : ChatInk.Text) + MyGuiColours.Literal(entry.Text);
+        string text = PlayerInterface.Tag(entry.IsNotice ? ChatInk.Notice(entry) : ChatInk.Text) + MyGuiColours.Literal(entry.Text);
         if (entry.Channel is not { } channel) return text;
 
         string tag = PlayerInterface.Tag(ChatInk.Tag(channel)) + MyGuiColours.Literal(ChatInk.Prefix(channel));

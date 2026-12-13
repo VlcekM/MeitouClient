@@ -24,6 +24,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     /// Whether this is a notice of the game's own.
     /// </summary>
     public bool IsNotice => Channel is null;
+
+    /// <summary>
+    /// Whether this is a notice of a player joining or leaving (<see cref="SeatPresence"/>), drawn yellow.
+    /// </summary>
+    public bool IsPresence { get; init; }
 }
 
 /// <summary>
@@ -96,13 +101,18 @@ sealed class ChatLog
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
 
-        _presence.Compare(connection, Notice);
+        _presence.Compare(connection, Presence);
     }
 
     /// <summary>
     /// Adds a notice of the game's own.
     /// </summary>
     public void Notice(string text) => Add(new ChatEntry(null, "", "", text, Stopwatch.GetTimestamp()));
+
+    /// <summary>
+    /// Adds a notice of a player joining or leaving.
+    /// </summary>
+    void Presence(string text) => Add(new ChatEntry(null, "", "", text, Stopwatch.GetTimestamp()) { IsPresence = true });
 
     /// <summary>
     /// The name a channel is shown by.

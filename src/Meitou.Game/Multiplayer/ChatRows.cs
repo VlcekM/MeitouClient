@@ -65,7 +65,7 @@ internal static class ChatRows
     {
         if (entry.Channel is not { } channel)
         {
-            var noticeInk = Ink(ChatInk.Tag(null));
+            var noticeInk = Ink(ChatInk.Notice(entry));
             foreach (string line in renderer.WrapText(entry.Text, width, px))
                 rows.Add(new(line, noticeInk, "", noticeInk, "", "", index));
 
