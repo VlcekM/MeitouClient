@@ -207,12 +207,14 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     {
         host.Player.MultiplayerDialog.Close();
         host.Sound.AudioGameStarts();
-        var focus = _reconnect?.Focus ?? ReplicaStart.SeatLeader(connection.Latest!.Current)?.Position;
+        var reconnectFocus = _reconnect?.Focus;
+        var focus = reconnectFocus ?? ReplicaStart.SeatLeader(connection.Latest!.Current)?.Position;
+        Vector3? FocusNow() => focus ?? ReplicaStart.SeatLeader(connection.Latest!.Current)?.Position;
         host.Transitions.StartSceneLoad(host.Player.TitleOpen, null,
-            SceneTransitions.Stage("navmesh", () => PrepareNavmesh(connection, focus)),
+            SceneTransitions.Stage("navmesh", () => PrepareNavmesh(connection, FocusNow())),
             SceneTransitions.Stage("build", () =>
             {
-                SwapToServer(connection, focus, played);
+                SwapToServer(connection, reconnectFocus, focus, played);
                 ShareJoin(join);
                 return null;
             }));
@@ -243,9 +245,10 @@ sealed class ServerSessions(GameHost host) : IServerJoin
 
     /// <summary>
     /// The swap: the replica session over <paramref name="connection"/> in place of the world in play, the host's world state dropped, the camera on
-    /// <paramref name="focus"/> (the seat's leader, or where a reconnect's camera looked) with the view's heading, pitch and distance.
+    /// <paramref name="reconnectFocus"/> (where a reconnect's camera looked), else the seat's leader in the latest snapshot (or
+    /// <paramref name="focus"/>), else kept at the current view until the seat's characters arrive.
     /// </summary>
-    void SwapToServer(ReplicaConnection connection, Vector3? focus, PlayedJoin played)
+    void SwapToServer(ReplicaConnection connection, Vector3? reconnectFocus, Vector3? focus, PlayedJoin played)
     {
         var view = host.Session.Camera.Current;
         var (ground, walkability) = host.BootHost.SessionBase;
@@ -261,7 +264,18 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         host.Player.HostMenu.Connection = connection;
         ForgetOwnWorld();
 
-        if (focus is { } at) host.Session.Camera.Place(new Vector2(at.X, at.Z), view.Yaw, view.Pitch, view.Distance, at.Y);
+        var target = reconnectFocus ?? ReplicaStart.SeatLeader(session.CurrentSnapshot)?.Position ?? focus;
+        if (target is { } at)
+        {
+            host.Session.Camera.Place(new Vector2(at.X, at.Z), view.Yaw, view.Pitch, view.Distance, at.Y);
+            session.MarkCameraPlaced();
+        }
+        else
+        {
+            // Keep the previous view rather than leaving the fresh rig at the origin (the Deadlands) until the seat's characters arrive.
+            host.Session.Camera.Place(new Vector2(view.Target.X, view.Target.Z), view.Yaw, view.Pitch, view.Distance, view.Target.Y);
+        }
+
         host.Transitions.SettleServerWorld();
         Console.WriteLine($"multiplayer  playing on {connection.Remote}");
     }
@@ -349,6 +363,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
     /// </summary>
     void InstallTitleSession(StandardSystemSet built)
     {
+        var view = host.Session.Camera.Current;
         var (ground, walkability) = host.BootHost.SessionBase;
         var constants = host.PopData?.Bodies.Constants;
         var session = host.BootHost.MakeWorldSession(ground, walkability, built.Systems, constants, host.Session.Bindings);
@@ -359,6 +374,7 @@ sealed class ServerSessions(GameHost host) : IServerJoin
         (_leaving, _joined, _played) = (false, false, null);
         SteamSession.Current?.Unshare();
         Swap(session);
+        host.Session.Camera.Place(new Vector2(view.Target.X, view.Target.Z), view.Yaw, view.Pitch, view.Distance, view.Target.Y);
         host.BootHost.ConfigureWorldSession();
         host.BootHost.ConfigureLevelEditor();
         Console.WriteLine("multiplayer  left the server");

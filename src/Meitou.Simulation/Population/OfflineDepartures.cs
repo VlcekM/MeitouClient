@@ -85,19 +85,33 @@ sealed class OfflineDepartures
     }
 
     /// <summary>
-    /// Puts back each departed character a present player commands again, and forgets the ones that are gone from the table or dead.
+    /// Puts back each departed character a present player commands again, and forgets the ones that are gone from the table or dead; returns true
+    /// when any character returned.
     /// </summary>
-    void Return(World world)
+    internal bool Return(World world)
     {
+        bool returned = false;
         var table = world.Characters;
         for (int g = _gone.Count - 1; g >= 0; g--)
         {
-            var cold = table.TryResolveKept(_gone[g], out int slot) ? table.Cold(slot) : null;
+            var id = _gone[g];
+            var cold = table.TryResolveKept(id, out int slot)
+                ? table.Cold(slot)
+                : table.IsAlive(id)
+                    ? table.Cold(id.Slot)
+                    : null;
             if (cold is { Departed: true, DiedTick: < 0 } && !ClanMembership.Attended(world, cold)) continue;
 
-            if (cold is not null) cold.Departed = false;
+            if (cold is not null)
+            {
+                returned |= cold.Departed;
+                cold.Departed = false;
+            }
+
             _gone.RemoveAt(g);
         }
+
+        return returned;
     }
 
     /// <summary>

@@ -240,6 +240,18 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// Puts back every departed character a present player commands again (<see cref="Population.OfflineDepartures.Return"/>), republishing the
+    /// snapshot when any returned so the seat's first frame already carries them.
+    /// </summary>
+    internal bool ReturnDeparted()
+    {
+        if (!Departures.Return(this)) return false;
+
+        PublishPaused();
+        return true;
+    }
+
+    /// <summary>
     /// Publishes the snapshot between ticks while paused, keeping the previous one the renderer interpolates from.
     /// </summary>
     void PublishPaused()

@@ -241,15 +241,25 @@ static class ReplicaStart
     }
 
     /// <summary>
-    /// The leader of the seat's active squad in <paramref name="snapshot"/> (else the first of its characters in it, else any player's); null when it
-    /// shows no player character. The camera goes there when the seat starts and when the server's world changes.
+    /// The leader of the seat's active squad in <paramref name="snapshot"/> (else another of its squads' characters, else any character of the seat's
+    /// faction); null when it shows none of the seat's characters. The camera goes there when the seat starts and when the server's world changes.
     /// </summary>
     internal static CharacterSnapshot? SeatLeader(WorldSnapshot snapshot)
     {
-        var squad = snapshot.PlayerSquads.FirstOrDefault(s => s.Id == snapshot.ActiveSquad) ?? snapshot.PlayerSquads.FirstOrDefault();
-        var wanted = squad is null ? [] : squad.Members.Prepend(squad.Leader).ToList();
-        return wanted.Select(id => snapshot.Characters.FirstOrDefault(c => c.Id == id)).FirstOrDefault(c => c is not null)
-            ?? snapshot.Characters.FirstOrDefault(c => c.IsPlayer);
+        var active = snapshot.PlayerSquads.FirstOrDefault(s => s.Id == snapshot.ActiveSquad);
+        var squads = active is null ? snapshot.PlayerSquads : snapshot.PlayerSquads.Prepend(active);
+        foreach (var squad in squads)
+        {
+            foreach (var id in squad.Members.Prepend(squad.Leader))
+            {
+                if (snapshot.Characters.FirstOrDefault(c => c.Id == id) is { } found) return found;
+            }
+        }
+
+        int faction = snapshot.Viewer.Faction;
+        return faction >= 0
+            ? snapshot.Characters.FirstOrDefault(c => c.IsPlayer && c.Faction == faction)
+            : snapshot.Characters.FirstOrDefault(c => c.IsPlayer);
     }
 }
 

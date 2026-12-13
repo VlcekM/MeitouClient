@@ -131,6 +131,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         client.Announced = true;
 
         seat.Away = false;
+        world.SystemOf<Population.PopulationSystem>()?.WakeSleepers(world, seat.Faction);
+        world.ReturnDeparted();
         client.Seat = seat;
         client.FactionIndex = seat.Faction.Index;
         client.NeedsResync = true;

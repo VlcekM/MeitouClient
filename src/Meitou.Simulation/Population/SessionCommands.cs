@@ -61,19 +61,25 @@ static class SessionCommands
         if (join.PlayerId is { } playerId && players.IsSeated(playerId)) return;
 
         if (players.FactionOfPlayer(join.PlayerId) is { } bound) SeatAsItStands(world, population, bound, join);
-        else if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
+        else if (players.Mode == PlayerMode.SharedCoop)
+        {
+            players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
+            population.WakeSleepers(world, players.Factions[0]);
+            world.Departures.Return(world);
+        }
         else if (NamesPlayerFaction(data, players, join)) SeatAsItStands(world, population, players.Factions[0], join);
         else JoinClan(world, population, data, join);
     }
 
     /// <summary>
-    /// Seats <paramref name="join"/> on <paramref name="faction"/> as it stands: nothing founded or started, its first squad's leader selected and
-    /// its sleepers woken.
+    /// Seats <paramref name="join"/> on <paramref name="faction"/> as it stands: nothing founded or started, its first squad's leader selected, its
+    /// sleepers woken and its departed characters returned.
     /// </summary>
     static void SeatAsItStands(World world, PopulationSystem population, PlayerFaction faction, SeatJoinCommand join)
     {
         SquadManagement.SelectLeader(world, world.Players.AddSeat(faction, join.PlayerId, join.PlayerName));
         population.WakeSleepers(world, faction);
+        world.Departures.Return(world);
     }
 
     /// <summary>
@@ -194,6 +200,7 @@ static class SessionCommands
         players.MoveSeat(seat, faction);
         SquadManagement.SelectLeader(world, seat);
         population.WakeSleepers(world, faction);
+        world.Departures.Return(world);
         world.Post(faction, Loc.Tr("The host gave this faction to {1}.", seat.Name));
     }
 
