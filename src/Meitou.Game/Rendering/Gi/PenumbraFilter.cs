@@ -18,23 +18,13 @@ readonly record struct PenumbraTargets(
 /// The penumbra filter of the traced shadows (docs/render-shadows.md "Traced sun", docs/render-lights.md "Traced lamp shadows"), the same every
 /// frame (no history): the rays' hard result (rgb) softened by its light's size. The rays write, where they are blocked, the penumbra's radius at the
 /// receiver in world units (alpha: the light's angular radius times the blocker's distance; -1 where the pixel is no receiver: it is kept and no
-/// neighbour reads it; <see cref="Kept"/> where it is kept but its neighbours read it). A horizontal pass finds the blockers' mean radius among taps on the pixel's own surface (its plane from the depth), takes it
-/// to pixels (at least <see cref="MinRadius"/>, which anti-aliases a contact edge), and averages along the row with a box whose ends are fractional;
-/// a vertical pass does the same along the column at that radius. The weights are continuous, so a wide penumbra is a smooth ramp, not a staircase
-/// of tap counts. Render thread only.
+/// neighbour reads it; <see cref="Kept"/> where it is kept but its neighbours read it). Each separable pass (rows, then columns) gathers the
+/// reaching blockers' distance-weighted mean radius along its axis out to <see cref="MaxRadius"/> on the pixel's own surface (its plane from the
+/// depth), takes it to pixels (at least <see cref="MinRadius"/>, which anti-aliases a contact edge), and averages with a smooth cubic bell whose
+/// value and slope both reach zero at the radius: no hard search-radius cutoff and no flat-box Mach-band outline. Render thread only.
 /// </summary>
 sealed unsafe class PenumbraFilter : IDisposable
 {
-    /// <summary>
-    /// Taps of the blocker search (a sunflower within <see cref="Search"/> pixels).
-    /// </summary>
-    const int SearchTaps = 16;
-
-    /// <summary>
-    /// Pixels: the blocker search's reach.
-    /// </summary>
-    const float Search = 12;
-
     /// <summary>
     /// Pixels: the narrowest radius.
     /// </summary>
@@ -53,9 +43,9 @@ sealed unsafe class PenumbraFilter : IDisposable
     const float MaxRadius = 16;
 
     /// <summary>
-    /// How far past a filtered area the rows' pass reads (the search and the widest radius).
+    /// How far past a filtered area the rows' pass reads.
     /// </summary>
-    public const int RowMargin = (int)(Search + MaxRadius) + 2;
+    public const int RowMargin = (int)MaxRadius + 2;
 
     /// <summary>
     /// How far past a filtered area the columns' pass reads.
@@ -192,22 +182,6 @@ sealed unsafe class PenumbraFilter : IDisposable
             return stepDist < 1e8 ? clamp(stepDist, footprint, footprint * 8.0) : footprint;
         }
 
-        // The penumbra's world-space radius from the blockers round the pixel (0: none within the search).
-        float searchSpread(ivec2 px, vec3 at, vec3 n, float footprint, float own)
-        {
-            float sum = own, count = own > 0.0 ? 1.0 : 0.0;
-            float tolerance = max(0.25, footprint * {{F(Search / step)}} * 0.5);
-            for (int k = 0; k < {{SearchTaps}}; k++)
-            {
-                float r = sqrt((float(k) + 0.5) / {{SearchTaps}}.0), a = float(k) * 2.39996323;
-                ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r * {{F(Search / step)}}));
-                if (!onSurface(q, at, n, tolerance)) continue;
-                float spread = inAt(q).a;
-                if (spread > 0.0) { sum += spread; count += 1.0; }
-            }
-            return count == 0.0 ? 0.0 : sum / count;
-        }
-
         float radiusFor(float worldSpread, float axisFp)
         {
             {{(step == 1 ? $"return clamp(worldSpread / axisFp, {F(MinRadius)}, {F(MaxRadius)});" : $"""
@@ -216,6 +190,32 @@ sealed unsafe class PenumbraFilter : IDisposable
             float wide = min(worldSpread / axisFp, {F(MaxRadius / step)});
             return sqrt(max(wide * wide - 0.5, {F(HalfMinRadius * HalfMinRadius)}));
             """)}}
+        }
+
+        // The penumbra's world-space radius from blockers along this pass's axis whose own radius reaches px (0: none on the surface).
+        // Each pass propagates the spread along its own axis up to MaxRadius, so the two separable passes cover the full 2D penumbra support with no
+        // hard search-radius cutoff or gaps on diagonal and thin shadows.
+        float searchAxisSpread(ivec2 px, ivec2 axis, vec3 at, vec3 n, float axisFp, float own)
+        {
+            float sum = own > 0.0 ? own : 0.0;
+            float weight = own > 0.0 ? 1.0 : 0.0;
+            for (int k = 1; k <= {{(int)MaxRadius / step}}; k++)
+            {
+                float tolerance = max(0.25, axisFp * (float(k) * 0.5 + 1.0));
+                float w = 1.0 / (1.0 + 0.5 * float(k));
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    ivec2 q = px + axis * (k * side);
+                    if (!inside(q)) continue;
+                    float spread = inAt(q).a;
+                    if (spread <= 0.0 || radiusFor(spread, axisFp) + 0.5 < float(k)) continue;
+                    if (!onSurface(q, at, n, tolerance)) continue;
+                    if (dot(texelFetch(uPlanes, fullOf(q), 0).xyz, n) < 0.35) continue;
+                    sum += spread * w;
+                    weight += w;
+                }
+            }
+            return weight > 0.0 ? sum / weight : 0.0;
         }
 
         void main()
@@ -239,33 +239,35 @@ sealed unsafe class PenumbraFilter : IDisposable
             ownName = c.b;
             bool rows = p.size.w < 0.5;
             if (c.a < 0.0) { outAt(px, c); return; }   // no receiver (left out of its neighbours) or Kept: as it is
-            if (!rows && c.a <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
-            if (rows && c.a <= 0.0)
+            ivec2 axis = rows ? ivec2(1, 0) : ivec2(0, 1);
+            if (c.a <= 0.0)
             {
                 bool blocker = false;
-                for (int k = 0; k < {{SearchTaps}} && !blocker; k++)
+                for (int k = 1; k <= {{(int)MaxRadius / step}} && !blocker; k++)
                 {
-                    float r = sqrt((float(k) + 0.5) / {{SearchTaps}}.0), a = float(k) * 2.39996323;
-                    ivec2 q = px + ivec2(round(vec2(cos(a), sin(a)) * r * {{F(Search / step)}}));
-                    blocker = inside(q) && inAt(q).a > 0.0;
+                    ivec2 q0 = px - axis * k, q1 = px + axis * k;
+                    blocker = (inside(q0) && inAt(q0).a > 0.0) || (inside(q1) && inAt(q1).a > 0.0);
                 }
                 if (!blocker) { outAt(px, vec4(c.rgb, 0.0)); return; }
             }
             vec3 at = pointAt(px);
             float footprint = length(at) * p.size.z;
             vec3 n = texelFetch(uPlanes, fullOf(px), 0).xyz;
-            ivec2 axis = rows ? ivec2(1, 0) : ivec2(0, 1);
             float axisFp = axisFootprint(px, axis, at, footprint);
-            float worldSpread = rows ? searchSpread(px, at, n, max(footprint, axisFp), c.a) : c.a;
+            float worldSpread = searchAxisSpread(px, axis, at, n, axisFp, c.a);
             if (worldSpread <= 0.0) { outAt(px, vec4(c.rgb, 0.0)); return; }
             float radius = radiusFor(worldSpread, axisFp);
             int reach = int(ceil(radius));
+            float invSupport = 1.0 / (radius + 0.5);
             vec3 sum = c.rgb;
             float weight = 1.0;
             for (int k = 1; k <= {{(int)MaxRadius / step}}; k++)
             {
                 if (k > reach) break;
-                float w = clamp(radius + 0.5 - float(k), 0.0, 1.0);
+                // Smooth cubic bell: both value and slope reach 0 at radius + 0.5, eliminating the C0 Mach-band outline of a flat box filter.
+                float t = clamp(1.0 - float(k) * invSupport, 0.0, 1.0);
+                float w = t * t * (3.0 - 2.0 * t);
+                if (w <= 0.0) break;
                 float tolerance = max(0.25, axisFp * (float(k) * 0.5 + 1.0));
                 for (int side = -1; side <= 1; side += 2)
                 {
