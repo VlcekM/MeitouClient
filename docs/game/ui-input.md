@@ -796,9 +796,9 @@ window placed as the Items window, not modal and not pausing; both UI modes and 
   the camera's target; a paused world runs one tick to apply it. A template makes Count squads 30 m apart on a grid, each planned as the population plans
   one (`SquadFactory.Plan`; a template gated by a world state that does not hold makes nobody), in the picked faction and run by its template's AI. A
   character or animal makes one squad of Count members, each with a look of its own, that roams as a wild patrol: its AI runs the base game's
-  "Patrol map (short range)" package (`2672-gamedata.base`; the leader patrols, the rest follow it, all attack enemies, so a faction hostile to the
-  player's attacks on sight; in a town the package waits its 8 hours there first) in place of the none its synthetic template lists (engine choice,
-  `Squad.DebugPatrol`, not saved). In the player's faction every member joins the active
+  "Patrol map (short range)" package (`2672-gamedata.base`; the leader walks sector to sector, the rest follow it, all attack enemies, so a faction
+  hostile to the player's attacks on sight) in place of the none its synthetic template lists (engine choice, `Squad.DebugPatrol`, not saved). As the
+  lone slot-0 package it starts at once, in a town too, and once finished stays the running one, its goals kept ([package classes](ai.md#package-classes)). In the player's faction every member joins the active
   squad, else a led squad with room, else a new one, as Spawn NPC with `player`. The title's X and Esc close the window.
 
 <a id="edit-characters-window"></a>
