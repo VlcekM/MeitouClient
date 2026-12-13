@@ -10,8 +10,8 @@ namespace Meitou.Game.Rendering.Characters;
 /// The character editor's view of the character being edited (<see cref="CharacterRenderer.StageRequest"/>): the character by its draw-list key, the
 /// size of the picture and the camera as the editor's orbit sets it. <paramref name="Yaw"/> turns the camera round the character (0: in front of it)
 /// and <paramref name="Elevation"/> lifts it, both in radians; <paramref name="Distance"/> is from the pivot, which is 12 units above the feet or,
-/// with <paramref name="Head"/>, the head; <paramref name="ShiftX"/> moves the pivot sideways on the picture (normalised device units, negative:
-/// left).
+/// with <paramref name="Head"/>, the head; <paramref name="FieldOfView"/> is vertical, in radians (under pi); <paramref name="ShiftX"/> moves the
+/// pivot sideways on the picture (normalised device units, negative: left).
 /// </summary>
 public readonly record struct EditorStageRequest(long Key, int Width, int Height, float Yaw, float Elevation, float Distance, bool Head,
     float FieldOfView, float ShiftX);

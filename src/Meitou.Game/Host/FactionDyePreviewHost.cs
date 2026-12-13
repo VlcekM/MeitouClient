@@ -33,6 +33,11 @@ internal sealed class FactionDyePreviewHost(GameHost host)
     internal const long DrawKeyBit = 1L << 54;
 
     /// <summary>
+    /// The NPC preview's vertical field of view: 38 degrees, in radians as <see cref="EditorStageRequest.FieldOfView"/> takes it.
+    /// </summary>
+    const float NpcFieldOfView = 38 * MathF.PI / 180;
+
+    /// <summary>
     /// Database the cached colourisable item and NPC pools were built from.
     /// </summary>
     GameDatabase? _database;
@@ -252,7 +257,7 @@ internal sealed class FactionDyePreviewHost(GameHost host)
         {
             long key = DrawKeyBit | _generation;
             characters.StageRequest = new EditorStageRequest(key, _width, _height, _yaw, Elevation: 0.08f, Distance: 25f,
-                Head: false, FieldOfView: 38f, ShiftX: 0f);
+                Head: false, FieldOfView: NpcFieldOfView, ShiftX: 0f);
             characters.StageDyeOverride = (key, _color1, _color2);
         }
 
