@@ -9,8 +9,9 @@
   <!-- No system frame: a floating Meitou rust plate with sculpted title and footer bands; the margin holds its drop shadow and resize grips. -->
   <Panel>
     <Border x:Name="Plate" Classes="plate" Margin="8" Padding="0">
-      <Border x:Name="PlateTintBorder" Background="{StaticResource PlateTintOverlay}" CornerRadius="7" ClipToBounds="True">
-        <DockPanel>
+      <Border x:Name="PlateTintBorder" Background="{DynamicResource PlateSurface}" CornerRadius="7" ClipToBounds="True">
+        <Border Background="{StaticResource PlateTintOverlay}">
+          <DockPanel>
           <!-- Title bar: sculpted dark-iron band; drag to move, double-click to maximise -->
           <Border x:Name="TitleBar" DockPanel.Dock="Top" Height="46" Background="{StaticResource HeaderBand}"
                   BorderBrush="{StaticResource PlateRim}" BorderThickness="0,0,0,1" Padding="14,0,8,0"
@@ -679,7 +680,8 @@
               </DockPanel>
             </Panel>
           </DockPanel>
-        </DockPanel>
+          </DockPanel>
+        </Border>
       </Border>
     </Border>
 

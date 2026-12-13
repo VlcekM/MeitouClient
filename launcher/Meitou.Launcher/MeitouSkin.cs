@@ -127,9 +127,10 @@ static class MeitouSkin
         var rustBrush = new ImageBrush(rustTile)
         {
             TileMode = TileMode.Tile,
-            Stretch = Stretch.None,
+            Stretch = Stretch.Fill,
             AlignmentX = AlignmentX.Left,
             AlignmentY = AlignmentY.Top,
+            SourceRect = RelativeRect.Fill,
             DestinationRect = new RelativeRect(0, 0, rustTile.PixelSize.Width, rustTile.PixelSize.Height, RelativeUnit.Absolute),
         };
 

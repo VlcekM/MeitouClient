@@ -58,11 +58,15 @@ public sealed partial class MainWindow
         var content = new StackPanel { Children = { header, bodyWell, row } };
         var tint = new Border
         {
-            Background = MarkdownView.Brush("PlateTintOverlay"), CornerRadius = new(7), Padding = new(18, 16), Child = content,
+            Background = MarkdownView.Brush("PlateTintOverlay"), Padding = new(18, 16), Child = content,
+        };
+        var rust = new Border
+        {
+            Background = MarkdownView.Brush("PlateSurface"), CornerRadius = new(7), ClipToBounds = true, Child = tint,
         };
         var plate = new Border
         {
-            Classes = { "plate" }, Width = 540, Padding = new(0), Opacity = 0, Child = tint,
+            Classes = { "plate" }, Width = 540, Padding = new(0), Opacity = 0, Child = rust,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         };
         plate.KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(cancel); };

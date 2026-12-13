@@ -3,8 +3,9 @@
              x:Class="Meitou.Launcher.SetupOverlay">
   <!-- First start, over the main window: floating Meitou rust plate with sculpted header, warm-well field cards and worn-parchment CTA. -->
   <Border Classes="plate" Width="690" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="0">
-    <Border Background="{StaticResource PlateTintOverlay}" CornerRadius="7" Padding="20,18">
-      <StackPanel Spacing="12">
+    <Border Background="{DynamicResource PlateSurface}" CornerRadius="7" ClipToBounds="True">
+      <Border Background="{StaticResource PlateTintOverlay}" Padding="20,18">
+        <StackPanel Spacing="12">
         <Border Classes="header">
           <TextBlock Text="Set up Meitou" />
         </Border>
@@ -76,7 +77,8 @@
           <TextBlock x:Name="Problem" Classes="warn" VerticalAlignment="Center" TextWrapping="Wrap" Margin="2,0,14,0"
                      Text="These can be changed later in Settings. You can install Meitou now and add Kenshi afterwards." />
         </DockPanel>
-      </StackPanel>
+        </StackPanel>
+      </Border>
     </Border>
   </Border>
 </UserControl>

@@ -494,9 +494,9 @@
       <Setter Property="Foreground" Value="{StaticResource Main}" />
     </Style>
 
-    <!-- Primary floating rust plate (KitCanvas.Plate) -->
+    <!-- Primary floating rust plate (KitCanvas.Plate): always keeps an opaque charcoal base so the window can never show gaps through transparent chrome -->
     <Style Selector="Border.plate">
-      <Setter Property="Background" Value="{DynamicResource PlateSurface}" />
+      <Setter Property="Background" Value="{StaticResource Plate}" />
       <Setter Property="BorderBrush" Value="{StaticResource PlateRim}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
