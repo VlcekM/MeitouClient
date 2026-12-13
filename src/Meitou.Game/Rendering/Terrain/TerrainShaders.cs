@@ -1390,7 +1390,7 @@ static partial class TerrainShaders
         // A layer from the near arrays where its pair has a slot there and the sample's level is under uFarLod, else from the far arrays: at uFarLod and
         // beyond the far arrays' levels are the near arrays' (docs/render-terrain.md, "Layer arrays").
         vec4 layerDiffuse(GradCoord c, float near, float far) { return near >= 0.0 && c.lod < uFarLod ? tex(uDiffuse, c, near) : tex(uDiffuseFar, c, far); }
-        // A layer's normal: both tiers hold BC5 (x and y of the unit vector, deblocked at load: TerrainTextures.LoadNearNormal; the far arrays the same
+        // A layer's normal: both tiers hold BC5 (x and y of the unit vector, decoded at load: TerrainTextures.LoadNearNormal; the far arrays the same
         // levels from FarShift down: LoadFarNormal), z is rebuilt here.
         vec4 layerNormal(GradCoord c, float near, float far)
         {
