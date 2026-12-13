@@ -2,6 +2,12 @@
 
 Released with tags `launcher-v<version>` by `.github/workflows/launcher-release.yml`; each release needs its `## v<version>` section.
 
+## v1.26.2
+
+- Mods page: fixed dragging a mod jumping the list scroll and undoing the move
+- Fixed dark text on dark tooltips and flyouts (#2418)
+- Combo boxes take clicks across their whole face, not only on the text
+
 ## v1.26.1
 
 - Fixed transparent stripes in the launcher background on scaled (high-DPI) displays
