@@ -38,8 +38,8 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
         add("clan-accept", "clan-accept [<seat>] [<from seat>] [id...]", "the seat takes the invitation of that seat (default: its oldest) and "
             + "plays the inviting faction, bringing the named characters (default: none)", ControlAccept);
         add("clan-decline", "clan-decline [<seat>] [<from seat>]", "the seat turns an invitation down", ControlDecline);
-        add("clan-leave", "clan-leave [<seat>] [id...]", "the seat leaves a faction it shares and founds a clan of its own of the characters "
-            + "(default: its selection)", ControlLeave);
+        add("clan-leave", "clan-leave [<seat>] [<name>] [id...]", "the seat leaves a faction it shares and founds a clan named <name> "
+            + "(default: after its player) of the characters (default: delegated squads, else its selection)", ControlLeave);
     }
 
     /// <summary>
@@ -127,10 +127,12 @@ sealed class AgentClans(GameHost host, AgentSeats seats)
     {
         if (!host.AgentWorld.Loaded(con)) return;
         if (!TrySeat(args, con, out int seat, out int next)) return;
+
+        string name = next < args.Count && !IsCharacter(args[next]) ? args[next++] : "";
         if (!AgentSeats.TryCharacters(args, next, con, out var ids)) return;
 
         int before = FactionOf(seat);
-        Send(con, new ClanLeaveCommand(ids) { Tick = seats.Tick, Seat = Math.Max(seat, 0) },
+        Send(con, new ClanLeaveCommand(ids) { Name = name, Tick = seats.Tick, Seat = Math.Max(seat, 0) },
             () => FactionOf(seat) != before ? $"seat left for faction {FactionOf(seat)}" : null, "nothing left (the seat must share its faction)");
     }
 
