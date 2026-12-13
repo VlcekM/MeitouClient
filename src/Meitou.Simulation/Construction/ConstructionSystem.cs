@@ -393,7 +393,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
 
                 break;
             case CancelSite cancel:
-                if (Root(reg, reg.Find(cancel.Site)) is not { Complete: false, LevelPlacement: null } cancelled) break;
+                if (Root(reg, reg.Find(cancel.Site)) is not { Complete: false, LevelPlacement: null } cancelled || cancelled.Owner != faction)
+                    break;
                 if (cancelled.Deliverable > 0) world.Post(command, "Dismantle it to get the materials back.");
                 else Remove(world, cancelled);
                 break;
@@ -462,7 +463,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     {
         if (!float.IsFinite(move.Position.X) || !float.IsFinite(move.Position.Y) || !float.IsFinite(move.Position.Z)) return;
         if (world.Buildings.Find(move.Site) is not { LevelPlacement: null } site || site.Owner != faction) return;
-        if (site.Destroyed || site.Carried is not null) return;
+        if (site.Destroyed || site.Carried is not null || ForeignParent(world, move.Parent, move.Position, faction)) return;
 
         var oldPos = site.Position;
         var oldRot = SoundRotation(site.Rotation) ? Quaternion.Normalize(site.Rotation) : Quaternion.Identity;
@@ -532,8 +533,8 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// lies inside. A plan's <see cref="PlannedBuilding.BoundsSize"/> moves a new outpost's centre as a ghost's does (zero: the building's
     /// position). Returns the sites in plan order (<see cref="BuildSite.Id"/> for <c>SetSquadHome</c> or a parent, <see cref="BuildSite.Town"/>
     /// for <see cref="BuildingRegistry.FindTown"/>), null for a plan refused: a record that is not a BUILDING, a position that is not finite, too
-    /// close to a town (<see cref="PlacementRules.TownBlock"/>), and every plan when the world has no player faction or during the parallel
-    /// phase. Serial phases and <see cref="IWorldReady"/>; costs as much as build mode's Confirm.
+    /// close to a town (<see cref="PlacementRules.TownBlock"/>) or in another player's faction's building, and every plan when the world has no
+    /// player faction or during the parallel phase. Serial phases and <see cref="IWorldReady"/>; costs as much as build mode's Confirm.
     /// </summary>
     public BuildSite?[] PlaceSites(World world, IReadOnlyList<PlannedBuilding> plans, bool complete)
     {
@@ -658,7 +659,7 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
         switch (command)
         {
             case PauseSite pause:
-                if (Root(reg, reg.Find(pause.Site)) is { } paused && paused.Paused != pause.Paused)
+                if (Root(reg, reg.Find(pause.Site)) is { } paused && paused.Owner == faction && paused.Paused != pause.Paused)
                 {
                     paused.Paused = pause.Paused;
                     reg.Touch();
@@ -886,11 +887,14 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     }
 
     /// <summary>
-    /// Whether a town keeps the plan off its ground (<see cref="PlacementRules.TownBlock"/>, the level's towns and the outposts made in play); a plan
-    /// with a parent stands in a building the host found ours.
+    /// Whether the plan stands in another player's faction's building (<see cref="ForeignParent"/>), or a town keeps it off its ground
+    /// (<see cref="PlacementRules.TownBlock"/>, the level's towns and the outposts made in play); a plan with any other parent stands in a building
+    /// the host found ours.
     /// </summary>
     PlacementFailure Blocked(World world, BuildingBuildData data, PlannedBuilding plan, int faction)
     {
+        if (ForeignParent(world, plan.Parent, plan.Position, faction)) return PlacementFailure.NotOwnedBuilding;
+
         // A carrier's open floor may be the player's own wherever it stands (Meitou, Carriers.CarrierSpaces.OpenAt): no town's ground.
         if (world.CarrierSpaces.OpenAt(plan.Position) is not null) return PlacementFailure.None;
 
@@ -1170,11 +1174,17 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
     /// no town. Instance ids are unique only within a zone (a mod's <c>19-rebirth-INGAME</c> is in dozens), so of the buildings with that id the one
     /// nearest <paramref name="near"/> (X/Z), where the site stands, is meant.
     /// </summary>
-    static Vector3? LevelTownOf(World world, string instance, Vector3 near)
+    static Vector3? LevelTownOf(World world, string instance, Vector3 near) => NearestLevelBuilding(world, instance, near)?.Town;
+
+    /// <summary>
+    /// Of the level buildings with instance id <paramref name="instance"/> (unique only within a zone), the one nearest <paramref name="near"/> (X/Z)
+    /// with its town's centre; null when no town has one.
+    /// </summary>
+    static (TownBuilding Building, Vector3 Town)? NearestLevelBuilding(World world, string instance, Vector3 near)
     {
         if (world.SystemOf<PopulationSystem>()?.Data is not { } data) return null;
 
-        Vector3? centre = null;
+        (TownBuilding, Vector3)? nearest = null;
         float best = float.MaxValue;
         foreach (var town in data.Sites)
         {
@@ -1183,11 +1193,26 @@ public sealed class ConstructionSystem : ITickSystem, ITaskOwner, ITaskHandler, 
                 if (b.InstanceId != instance) continue;
 
                 float d = DistanceXz(b.Position, near);
-                if (d < best) (best, centre) = (d, town.Position);
+                if (d < best) (best, nearest) = (d, (b, town.Position));
             }
         }
 
-        return centre;
+        return nearest;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="parent"/>, the building a plan or a moved site stands in at <paramref name="at"/>, is another player's faction's
+    /// (Meitou, multiplayer): a site it owns, or a level building (by instance id) whose town house it owns.
+    /// </summary>
+    static bool ForeignParent(World world, string? parent, Vector3 at, int faction)
+    {
+        if (parent is null) return false;
+        if (world.Buildings.Find(parent) is { } site) return site.Owner != faction && world.Players.IsPlayed(site.Owner);
+
+        return NearestLevelBuilding(world, parent, at) is { } level
+            && world.Fixtures.PropertyOwner(level.Building.Key) is { } owner
+            && owner != faction
+            && world.Players.IsPlayed(owner);
     }
 
     /// <summary>

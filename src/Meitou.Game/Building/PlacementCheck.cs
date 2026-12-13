@@ -173,6 +173,11 @@ public sealed class PlacementServices
     /// </summary>
     public Func<string, Vector3, int?> SnapNodeFloorAt { get; init; } = (_, _) => null;
     /// <summary>
+    /// Whether another player's faction owns the building a ghost stands in or on, by its site id or level building key (its bought town houses, its
+    /// sites): no ghost may stand there, whatever the building's own owner allows (Meitou, multiplayer).
+    /// </summary>
+    public Func<string, bool> Foreign { get; init; } = _ => false;
+    /// <summary>
     /// What a BUILDING's ghost reads of the world's resources at a position (<see cref="PlacementRules.Readout"/>); null without them.
     /// </summary>
     public Func<string, Vector3, PlacementReadout?> Readout { get; init; } = (_, _) => null;
@@ -471,10 +476,12 @@ public static class PlacementCheck
     }
 
     /// <summary>
-    /// Whether the ghost stands on a floor or snap node of a building it may not build in: a level building it does not own, or no site of ours.
+    /// Whether the ghost stands on a floor or snap node of a building it may not build in: another player's faction's, a level building it does not
+    /// own, or no site of ours.
     /// </summary>
     static bool NotOwned(PlacementQuery q, string? parent, bool mayBuildIn) =>
-        q.On is { Level: not null } && !mayBuildIn
+        parent is not null && q.Services.Foreign(parent)
+        || q.On is { Level: not null } && !mayBuildIn
         || q.On is { Level: null } && q.Sites.FirstOrDefault(s => s.Id == parent) is null
         || q.SnappedOn is { IsLevel: true } && !mayBuildIn
         || q.SnappedOn is { IsLevel: false } && q.Sites.FirstOrDefault(s => s.Id == parent) is null;

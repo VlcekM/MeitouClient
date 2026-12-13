@@ -618,7 +618,7 @@ public sealed partial class FixtureRegistry
         _publicFlags.Remove(building);
         _levelPublic.Remove(building);
         _nested.Remove(building);
-        _ownedProperties.Clear();
+        DropOwnedLists();
         world.Sight.Forget(building);
     }
 
@@ -1251,7 +1251,7 @@ public sealed partial class FixtureRegistry
     /// </summary>
     void DropDerivedLists()
     {
-        _ownedProperties.Clear();
+        DropOwnedLists();
         _containerSpots = null;
         _doorPicks = null;
         _doorsByBuilding = null;

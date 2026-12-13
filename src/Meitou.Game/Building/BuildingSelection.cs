@@ -489,9 +489,9 @@ sealed class BuildingSelection(PlayerInterface player)
         if (playerSite && site is { LevelPlacement: null }) AddUpgradeLines(site, state);
 
         // The construction buttons (Building slot 117, FUN_1402fea10): Dismantle in BadBright, and while unfinished PAUSE CONSTRUCTION,
-        // captioned [PAUSED] in #777777 while paused.
-        if (playerSite && site is { LevelPlacement: null })
-            AddConstructionButtons(site, site.Owner == player.Viewer.Faction, state);
+        // captioned [PAUSED] in #777777 while paused. Another player's faction's site has none.
+        if (playerSite && site is { LevelPlacement: null } && site.Owner == player.Viewer.Faction)
+            AddConstructionButtons(site, state);
         return inspected;
     }
 
@@ -698,14 +698,13 @@ sealed class BuildingSelection(PlayerInterface player)
     static string RenameTip => Loc.Tr("Give the building a name of your own, shown on its panel, its inventory and the jobs that use it.");
 
     /// <summary>
-    /// The construction buttons of a player's site without a level placement: Dismantle, Rename (Meitou) when the player's faction owns it (as
-    /// <see cref="Simulation.Construction.RenameSite"/> asks), and while unfinished PAUSE CONSTRUCTION (or its [PAUSED] caption).
+    /// The construction buttons of a site of the player's faction without a level placement: Dismantle, Rename (Meitou), and while unfinished PAUSE
+    /// CONSTRUCTION (or its [PAUSED] caption).
     /// </summary>
-    static void AddConstructionButtons(Simulation.Construction.BuildingSnapshot site, bool owned, List<PlayerInterface.HudLine> state)
+    static void AddConstructionButtons(Simulation.Construction.BuildingSnapshot site, List<PlayerInterface.HudLine> state)
     {
         state.Add(new("", Loc.Tr("Dismantle"), ValueColour: PlayerInterface.BadBrightColour, Action: "meitou:building-dismantle"));
-        if (owned)
-            state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: "meitou:building-rename"));
+        state.Add(new("", Loc.Tr("Rename"), ValueColour: PlayerInterface.MainColour, Tooltip: RenameTip, Action: "meitou:building-rename"));
         if (site.Complete) return;
 
         state.Add(site.Paused
@@ -1202,6 +1201,9 @@ sealed class BuildingSelection(PlayerInterface player)
     void SiteAction(string id, string action)
     {
         var site = player.Session.CurrentSnapshot.Buildings.FirstOrDefault(s => s.Id == id);
+
+        // Rename, dismantle and pause are the owning faction's alone.
+        bool own = site is not null && site.Owner == player.Viewer.Faction;
         if (action == "building-upgrade") player.Say(new Simulation.Construction.UpgradeSite(id) { Tick = player.Session.CommandTick });
         else if (action == "building-downgrade") player.Say(new Simulation.Construction.DowngradeSite(id) { Tick = player.Session.CommandTick });
         else if (action == "building-public" && site is not null)
@@ -1210,12 +1212,12 @@ sealed class BuildingSelection(PlayerInterface player)
             player.Say(new Simulation.Construction.SetBuildingPublic(id, !site.Public) { Tick = player.Session.CommandTick });
         }
 
-        if (action == "building-rename" && site is { LevelPlacement: null })
+        if (action == "building-rename" && own && site is { LevelPlacement: null })
         {
             player.InterfaceSounds.Sound("General_Click");
             player.RenameBuildingDialog.Ask(id, site.CustomName ?? player.Build.ShownSiteName(site));
         }
-        else if (action == "building-dismantle" && site?.LevelPlacement is null)
+        else if (action == "building-dismantle" && own && site is { LevelPlacement: null })
         {
             // Slot 84 (FUN_14054db30): with furniture in it the furniture warning, else "Are you sure?"; Yes dismantles it at once
             // (Building::confirmDismantle).
@@ -1236,7 +1238,7 @@ sealed class BuildingSelection(PlayerInterface player)
         else if (action == "machine-incinerate") player.Production.Incinerate(id);
         else if (action is "building-put-priority" or "building-take-priority" && player.Production.Machine(id) is { IsStorage: true } storage)
             SetPriority(id, storage, action == "building-put-priority", player.SlowModifier);
-        else if (action == "building-pause" && site is { Complete: false })
+        else if (action == "building-pause" && own && site is { Complete: false })
             player.Say(new Simulation.Construction.PauseSite(id, !site.Paused) { Tick = player.Session.CommandTick });
         else if (action == "building-doors") player.Say(new Simulation.Locks.ToggleDoorsOrder(id) { Tick = player.Session.CommandTick });
         else if (action == "building-locks") player.Say(new Simulation.Locks.ToggleDoorLocksOrder(id) { Tick = player.Session.CommandTick });

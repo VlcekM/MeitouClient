@@ -324,7 +324,9 @@ shows the first failing message in this order (**Verified** unless marked):
   faction (`+0x250`), or the ghost is not `creates player town` and the building is destroyed (slot `+0x330`, `+0x1a1`,
   the save's `destroyed`) or its owner faction is `not real` (`+0x1d0`, set from the record in `FUN_1407fe270`; `nofac`
   is, so ownerless buildings qualify). Else the ghost is refused, with "Can't place in a building you don't own." when a
-  town also blocks (Meitou shows the same). Meitou: `PlacementRules.MayBuildIn`.
+  town also blocks (Meitou shows the same). Meitou: `PlacementRules.MayBuildIn`. Multiplayer (Meitou): a building another player's faction owns
+  (its site, or a town house it bought, was given or took over) refuses every other faction's ghost with the same text, ruin or not; the host
+  refuses such a parent in `PlaceBuildings` and `MoveBuilding` too (`ConstructionSystem.ForeignParent`).
   The building holding a node is the one whose interior trigger holds it (`FUN_1409b2ba0`), which a ruin keeps, so furniture goes into
   a ruin (**Verified** in the original: a Camp Bed on the floor of the ruined Y-House of the Ruined Holy Outpost is placed and the town's
   panel opens, where one on open ground by the town's centre is refused "Can't build too close to another town."; the quicksave then

@@ -439,9 +439,10 @@ sealed class BuildingSync(GameHost host)
     /// </summary>
     int _levelOwnersRevision = -1;
     /// <summary>
-    /// The <see cref="WorldSnapshot.LevelBuildingsRevision"/> a replica's <see cref="_levelOwners"/> was made for.
+    /// The <see cref="WorldSnapshot.LevelBuildings"/> list a replica's <see cref="_levelOwners"/> was made from. A replica's list is put together
+    /// from the zones it holds, so it grows as zones stream in while the host's revision stays: the list, not the revision, says it changed.
     /// </summary>
-    long _replicaOwnersRevision = -1;
+    IReadOnlyList<LevelBuildingState>? _replicaOwnersList;
     /// <summary>
     /// The snapshot's level building states by key (<see cref="SavedLevelDestroyed"/>), with the list they were made from.
     /// </summary>
@@ -688,6 +689,7 @@ sealed class BuildingSync(GameHost host)
             FloorAlong = GhostFloorAlong,
             SnapNodeFloorAt = (building, at) => host.ObjectSpace?.InteriorFor(building)?.FloorAt(at),
             Readout = Readout,
+            Foreign = OtherPlayersBuilding,
             Waive = host.Modding.Mods is { HasPlacementRules: true } waivers ? (q, failure) => waivers.WaivePlacement(Ask(q), failure) : null,
             Refuse = host.Modding.Mods is { HasPlacementRules: true } refusers ? q => refusers.RefusePlacement(Ask(q)) : null,
         };
@@ -945,6 +947,21 @@ sealed class BuildingSync(GameHost host)
     }
 
     /// <summary>
+    /// Whether another player's faction owns <paramref name="id"/>, the building a ghost stands in (<see cref="Building.PlacementServices.Foreign"/>):
+    /// a town house it holds (a level building's key, <see cref="WorldSnapshot.PlayedTownBuildings"/>), or a site of another human faction's.
+    /// </summary>
+    bool OtherPlayersBuilding(string id)
+    {
+        var snapshot = host.Session.CurrentSnapshot;
+        if (snapshot.OwnedTownBuildings.Contains(id)) return false;
+        if (snapshot.PlayedTownBuildings.Contains(id)) return true;
+        if (!ShownBuildings.TryGetValue(id, out var shown) || shown.LevelPlacement is not null) return false;
+
+        int owner = shown.Owner;
+        return owner != snapshot.Viewer.Faction && snapshot.HumanFactions.Any(h => h.Index == owner);
+    }
+
+    /// <summary>
     /// The level buildings' instances, owners and town buildings (<see cref="_levelOwners"/>), made again when the population's buildings revision
     /// changes; null without population data.
     /// </summary>
@@ -966,14 +983,14 @@ sealed class BuildingSync(GameHost host)
 
     /// <summary>
     /// <see cref="LevelOwners"/> of a replica (no population data): from the snapshot's level building states and faction directory, made again when
-    /// <see cref="WorldSnapshot.LevelBuildingsRevision"/> changes.
+    /// the snapshot holds another <see cref="WorldSnapshot.LevelBuildings"/> list.
     /// </summary>
     Dictionary<string, (string Instance, string? Owner, bool Destroyed)>? ReplicaLevelOwners()
     {
         var snapshot = host.Session.CurrentSnapshot;
-        if (_levelOwners is not null && _replicaOwnersRevision == snapshot.LevelBuildingsRevision) return _levelOwners;
+        if (_levelOwners is not null && ReferenceEquals(_replicaOwnersList, snapshot.LevelBuildings)) return _levelOwners;
 
-        _replicaOwnersRevision = snapshot.LevelBuildingsRevision;
+        _replicaOwnersList = snapshot.LevelBuildings;
         var directory = snapshot.FactionDirectory;
         _levelOwners = new(StringComparer.Ordinal);
         foreach (var state in snapshot.LevelBuildings)

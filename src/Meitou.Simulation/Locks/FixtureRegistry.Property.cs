@@ -81,6 +81,10 @@ public sealed partial class FixtureRegistry
     /// The cache of <see cref="OwnedProperties"/>, by faction (cleared: made again).
     /// </summary>
     readonly Dictionary<int, IReadOnlySet<string>> _ownedProperties = [];
+    /// <summary>
+    /// The cache of <see cref="PlayedProperties"/> and the <see cref="PlayerRoster.Version"/> it was made for (null: made again).
+    /// </summary>
+    (IReadOnlySet<string> Keys, int Roster)? _playedProperties;
 
     /// <summary>
     /// Registers a town building as a property when it is a house (function 19, or no function and an interior), or any building taken over
@@ -93,7 +97,7 @@ public sealed partial class FixtureRegistry
         if (!takenOver && !IsHouse(data, record)) return;
 
         _properties[building.Key] = new(data, site, building, owner) { Purchased = purchased, TakenOver = takenOver };
-        _ownedProperties.Clear();
+        DropOwnedLists();
         RegisterTownConstruction(world, _properties[building.Key]);
     }
 
@@ -241,6 +245,31 @@ public sealed partial class FixtureRegistry
 
         var owned = _properties.Where(p => faction >= 0 && p.Value.Owner == faction).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
         return _ownedProperties[faction] = owned;
+    }
+
+    /// <summary>
+    /// The building keys of the properties a played faction owns, any player's (cached): what another player's faction may not build in.
+    /// </summary>
+    internal IReadOnlySet<string> PlayedProperties(World world)
+    {
+        int roster = world.Players.Version;
+        if (_playedProperties is { } cached && cached.Roster == roster) return cached.Keys;
+
+        var keys = _properties
+            .Where(p => world.Players.IsPlayed(p.Value.Owner))
+            .Select(p => p.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        _playedProperties = (keys, roster);
+        return keys;
+    }
+
+    /// <summary>
+    /// Drops the lists built from the properties' owners (<see cref="OwnedProperties"/>, <see cref="PlayedProperties"/>).
+    /// </summary>
+    void DropOwnedLists()
+    {
+        _ownedProperties.Clear();
+        _playedProperties = null;
     }
 
     /// <summary>

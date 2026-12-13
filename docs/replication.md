@@ -268,6 +268,7 @@ request are seat 0's only.
 | `UnlockedBuildings` | Faction | `faction.Research.Unlocked` |  |
 | `Doors` | Public | fixtures |  |
 | `OwnedTownBuildings` | Faction | `FixtureRegistry.OwnedProperties` of the faction |  |
+| `PlayedTownBuildings` | Public | `FixtureRegistry.PlayedProperties`: the town houses any human faction owns (a ghost refuses another's) | the same set while unchanged |
 | `InspectedBuilding` | Seat | the seat's inspected building: bed or fixture detail for the viewer's faction | neutral null |
 | `InspectedRichness` | Seat | the seat's inspected building | neutral null |
 | `InspectedProperty` | Seat | `PropertyTransfers.ListingOf`: the property the seat's inspected building belongs to as its faction may give it, with the preview (docs/simulation.md "Property transfer") | neutral null; null while the world has one human faction |
@@ -467,7 +468,7 @@ snapshot shows each seat's role (`SeatListing.Role`) and each squad's list as se
 Remaining trust, as the handlers stand (the gate does not cover it): `EditCharacter.Paid` is taken as sent (a surgeon's dialogue takes the money before the editor opens, and the server has no record of it);
 `Kind = Recruit` remakes a character of the seat's with no cost; a site that `ProductionSystem.Site` finds somewhere other than `world.Buildings` (a seat, a natural resource, a town's dummy or work site) is
 refused by the site-keyed production commands;
-`PlaceBuildings.Parent` and `MoveBuilding.Parent` are not checked against the world; `InspectCommand` and `ShowContainers` can name anything (they show, they do not change).
+`PlaceBuildings.Parent` and `MoveBuilding.Parent` are checked only against another human faction's buildings (`ConstructionSystem.ForeignParent`); `InspectCommand` and `ShowContainers` can name anything (they show, they do not change).
 
 **Observed** on the fixture save with a second seat on the player's faction: an attack naming one own and one foreign character is admitted with only the own one and its engine fields reset, one by a foreign
 character, a quick move into a foreign character and a craft at no owned site are refused, and Stop, Select, Buy, an edit of an own character, a craft, an arrange and a pause at an own site, an arrange of the seat's open

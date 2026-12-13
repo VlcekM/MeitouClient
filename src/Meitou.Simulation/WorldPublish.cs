@@ -416,6 +416,7 @@ public sealed partial class World
             MapPatchesRevision = GroundViews.MapPatchesRevision,
             LevelBuildings = LevelViews.States(population),
             LevelBuildingsRevision = LevelViews.Revision,
+            PlayedTownBuildings = Fixtures.PlayedProperties(this),
             Sites = LevelViews.Sites,
             NavShapes = GroundViews.NavShapes,
             NavShapesRevision = GroundViews.NavShapesRevision,
