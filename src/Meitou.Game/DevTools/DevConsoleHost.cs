@@ -499,7 +499,8 @@ sealed class DevConsoleHost(GameHost host)
         var names = d.Sites
             .Where(s => s.Town.Type is not (TownType.NestMarker or TownType.Null))
             .Select(s => s.Town.Name);
-        if (!host.Transitions.Covered && !host.Player.TitleOpen) names = names.Concat(host.LocalSession.World.Buildings.Towns.Select(t => t.Name));
+        if (!host.Transitions.Covered && !host.Player.TitleOpen && host.LocalWorld is { } world)
+            names = names.Concat(world.Buildings.Towns.Select(t => t.Name));
 
         var unique = names
             .Where(n => n.Length > 0)

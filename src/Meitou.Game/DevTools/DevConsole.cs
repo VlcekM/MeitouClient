@@ -379,23 +379,9 @@ public sealed class DevConsole
         if (fresh) tokens.Add(("", head.Length));
         int index = tokens.Count - 1;
         var (typed, start) = tokens[index];
-        IEnumerable<string> found;
-        if (index == 0)
-            found = _commands.Keys.Where(k => k.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal);
-        else
-        {
-            var command = _commands.GetValueOrDefault(tokens[0].Text);
-            CompletionArgs = [.. tokens.Skip(1).Take(index - 1).Select(t => t.Text)];
-            string previous = index >= 2 ? tokens[index - 1].Text : "";
-            if (command is null) found = [];
-            else if (typed.StartsWith('-'))
-                found = command.Flags.Where(f => f.StartsWith(typed, StringComparison.OrdinalIgnoreCase));
-            else if (previous.StartsWith("--", StringComparison.Ordinal) && FlagValues?.Invoke(previous, typed) is { } values && values.Any())
-                found = values;
-            else found = command.Complete?.Invoke(index - 1, typed) ?? [];
-            found = found.ToList();
-            CompletionArgs = [];
-        }
+        IEnumerable<string> found = index == 0
+            ? _commands.Keys.Where(k => k.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)
+            : ArgumentCandidates(tokens, index, typed);
         var candidates = found.Distinct().Take(500).ToList();
         if (candidates.Count == 0)
         {
@@ -413,6 +399,34 @@ public sealed class DevConsole
         }
         Input = head[..start] + fill + tail;
         Caret = start + fill.Length;
+    }
+
+    /// <summary>
+    /// The candidates for argument <paramref name="index"/> of the command in <paramref name="tokens"/>: a flag, a flag's value or what the command
+    /// offers. A completion that throws prints an error and offers nothing, as a failing command does in <see cref="Execute"/>.
+    /// </summary>
+    List<string> ArgumentCandidates(List<(string Text, int Start)> tokens, int index, string typed)
+    {
+        if (_commands.GetValueOrDefault(tokens[0].Text) is not { } command) return [];
+
+        CompletionArgs = [.. tokens.Skip(1).Take(index - 1).Select(t => t.Text)];
+        string previous = index >= 2 ? tokens[index - 1].Text : "";
+        try
+        {
+            if (typed.StartsWith('-')) return [.. command.Flags.Where(f => f.StartsWith(typed, StringComparison.OrdinalIgnoreCase))];
+            if (previous.StartsWith("--", StringComparison.Ordinal) && FlagValues?.Invoke(previous, typed) is { } values && values.Any())
+                return [.. values];
+            return [.. command.Complete?.Invoke(index - 1, typed) ?? []];
+        }
+        catch (Exception e)
+        {
+            Error($"{command.Name} completion failed: {e.Message}");
+            return [];
+        }
+        finally
+        {
+            CompletionArgs = [];
+        }
     }
 
     /// <summary>
