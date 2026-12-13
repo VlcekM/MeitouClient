@@ -107,16 +107,17 @@ internal sealed class MeitouChatPanel
     #region Lines
 
     /// <summary>
-    /// One wrapped line of an entry: its text, how strongly it shows, and the coloured spans it starts with (the channel's tag and the sender's name, on
-    /// an entry's first line).
+    /// One wrapped line of an entry: its text, how strongly it shows, and the coloured spans it starts with (the channel's tag, an admin's tag and the
+    /// sender's name, on an entry's first line).
     /// </summary>
     /// <param name="Text">The line's text after the spans.</param>
     /// <param name="Ink">The text's colour.</param>
     /// <param name="Alpha">How strongly it shows.</param>
     /// <param name="Tag">The channel's tag (empty: none).</param>
     /// <param name="TagInk">The tag's colour.</param>
+    /// <param name="Admin">The admin's tag (empty: none).</param>
     /// <param name="Name">The sender's name and its colon (empty: none).</param>
-    readonly record struct Row(string Text, Vector4 Ink, float Alpha, string Tag, Vector4 TagInk, string Name);
+    readonly record struct Row(string Text, Vector4 Ink, float Alpha, string Tag, Vector4 TagInk, string Admin, string Name);
 
     /// <summary>
     /// The entries wrapped to <paramref name="width"/>, at most <paramref name="maxRows"/> (the newest).
@@ -130,24 +131,25 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the channel's tag and the sender's name when they fit on it.
+    /// Adds <paramref name="entry"/>'s wrapped lines: the first starts with the channel's tag, an admin's tag and the sender's name when they fit on it.
     /// </summary>
     static void AddRows(MeitouUiRenderer renderer, List<Row> rows, ChatEntry entry, float alpha, float width, float px)
     {
         if (entry.Channel is not { } channel)
         {
             var noticeInk = Ink(ChatInk.Tag(null));
-            foreach (string line in renderer.WrapText(entry.Text, width, px)) rows.Add(new(line, noticeInk, alpha, "", noticeInk, ""));
+            foreach (string line in renderer.WrapText(entry.Text, width, px)) rows.Add(new(line, noticeInk, alpha, "", noticeInk, "", ""));
             return;
         }
 
-        string tag = ChatInk.Prefix(channel), name = entry.Sender + ": ";
-        var lines = renderer.WrapText(tag + name + entry.Text, width, px);
+        string tag = ChatInk.Prefix(channel), admin = ChatInk.AdminPrefix(entry), name = entry.Sender + ": ";
+        string head = tag + admin + name;
+        var lines = renderer.WrapText(head + entry.Text, width, px);
         for (int i = 0; i < lines.Count; i++)
         {
-            bool spans = i == 0 && lines[0].StartsWith(tag + name, StringComparison.Ordinal);
-            string text = spans ? lines[0][(tag.Length + name.Length)..] : lines[i];
-            rows.Add(new(text, Ink(ChatInk.Text), alpha, spans ? tag : "", Ink(ChatInk.Tag(channel)), spans ? name : ""));
+            bool spans = i == 0 && lines[0].StartsWith(head, StringComparison.Ordinal);
+            string text = spans ? lines[0][head.Length..] : lines[i];
+            rows.Add(new(text, Ink(ChatInk.Text), alpha, spans ? tag : "", Ink(ChatInk.Tag(channel)), spans ? admin : "", spans ? name : ""));
         }
     }
 
@@ -161,6 +163,8 @@ internal sealed class MeitouChatPanel
             float at = x;
             renderer.DrawText(row.Tag, at, y, px, row.TagInk with { W = row.Alpha });
             at += renderer.MeasureText(row.Tag, px);
+            renderer.DrawText(row.Admin, at, y, px, Ink(ChatInk.AdminTag) with { W = row.Alpha });
+            at += renderer.MeasureText(row.Admin, px);
             renderer.DrawText(row.Name, at, y, px, Ink(ChatInk.Name) with { W = row.Alpha });
             at += renderer.MeasureText(row.Name, px);
             renderer.DrawText(row.Text, at, y, px, row.Ink with { W = row.Alpha });

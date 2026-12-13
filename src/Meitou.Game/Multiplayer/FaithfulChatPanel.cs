@@ -55,7 +55,7 @@ sealed class FaithfulChatPanel(PlayerInterface player)
     }
 
     /// <summary>
-    /// A line as a caption: a notice in its colour, else the channel's tag, the sender's name and the text.
+    /// A line as a caption: a notice in its colour, else the channel's tag, an admin's tag, the sender's name and the text.
     /// </summary>
     static string Caption(ChatEntry entry)
     {
@@ -63,7 +63,8 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (entry.Channel is not { } channel) return text;
 
         string tag = PlayerInterface.Tag(ChatInk.Tag(channel)) + MyGuiColours.Literal(ChatInk.Prefix(channel));
-        return tag + PlayerInterface.Tag(ChatInk.Name) + MyGuiColours.Literal(entry.Sender) + ": " + text;
+        string admin = entry.IsAdmin ? PlayerInterface.Tag(ChatInk.AdminTag) + MyGuiColours.Literal(ChatInk.AdminPrefix(entry)) : "";
+        return tag + admin + PlayerInterface.Tag(ChatInk.Name) + MyGuiColours.Literal(entry.Sender) + ": " + text;
     }
 
     /// <summary>

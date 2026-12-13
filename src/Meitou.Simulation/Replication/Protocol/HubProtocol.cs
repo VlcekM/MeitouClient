@@ -390,6 +390,11 @@ public sealed record ChatLine(ChatChannel Channel, string Sender, string SenderT
     /// The character the hub used to determine Local range. Other channels carry no speaker.
     /// </summary>
     public CharacterId Speaker { get; init; } = CharacterId.None;
+
+    /// <summary>
+    /// Whether the sender's connection is an admin's (the host's is) when the hub delivered the line; the chat shows an [Admin] tag before the name.
+    /// </summary>
+    public bool IsAdmin { get; init; }
 }
 
 /// <summary>
@@ -417,7 +422,7 @@ public static class HubProtocol
     /// identities. Version 13: the chat (<see cref="ClientMessage.Chat"/>, <see cref="ServerMessage.Chat"/>, <see cref="ServerMessage.ChatRefused"/>) and the
     /// seats' property offers. Version 14: war and peace between human factions (<see cref="Factions.DiplomacyCommand"/>, the seats' peace offers).
     /// Version 15 adds the forced camera leash to the replicated world rules. Version 16 adds the first-join character to the seat view.
-    /// Version 17 includes the speaker in Local chat deliveries.
+    /// Version 17 includes the speaker in Local chat deliveries and whether the sender is an admin in every one.
     /// </summary>
     public const int Version = 17;
 
@@ -683,6 +688,7 @@ public static class HubProtocol
         writer.WriteString(line.Sender);
         writer.WriteString(line.SenderTag);
         writer.WriteString(line.Text);
+        writer.WriteByte(line.IsAdmin ? (byte)1 : (byte)0);
         if (line.Channel == ChatChannel.Local) writer.WriteCharacterId(line.Speaker);
     }
 
@@ -693,6 +699,7 @@ public static class HubProtocol
     {
         var channel = (ChatChannel)reader.ReadByte();
         var line = new ChatLine(channel, reader.ReadString() ?? "", reader.ReadString() ?? "", reader.ReadString() ?? "");
+        line = line with { IsAdmin = reader.ReadByte() != 0 };
 
         return channel == ChatChannel.Local ? line with { Speaker = reader.ReadCharacterId() } : line;
     }

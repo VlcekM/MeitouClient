@@ -7599,6 +7599,9 @@ msgstr "このセーブをすべてのプレイヤーに読み込みますか？
 msgid "Debug: admin login"
 msgstr "デバッグ: 管理者ログイン"
 
+msgid "Admin"
+msgstr "管理者"
+
 msgid "Admin password"
 msgstr "管理者パスワード"
 

@@ -7602,6 +7602,9 @@ msgstr "Diesen Spielstand für alle Spieler laden? Nicht gespeicherter Fortschri
 msgid "Debug: admin login"
 msgstr "Debug: Admin-Anmeldung"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Admin-Passwort"
 

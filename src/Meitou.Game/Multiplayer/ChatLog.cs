@@ -16,6 +16,11 @@ namespace Meitou.Game.Multiplayer;
 sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, string Text, long At)
 {
     /// <summary>
+    /// Whether the sender was an admin when they said it (<see cref="ChatLine.IsAdmin"/>).
+    /// </summary>
+    public bool IsAdmin { get; init; }
+
+    /// <summary>
     /// Whether this is a notice of the game's own.
     /// </summary>
     public bool IsNotice => Channel is null;
@@ -127,7 +132,7 @@ sealed class ChatLog
 
         if (_ignored.ContainsKey(line.SenderTag)) return;
 
-        var entry = new ChatEntry(line.Channel, line.Sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp());
+        var entry = new ChatEntry(line.Channel, line.Sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin };
         Add(entry);
         if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 

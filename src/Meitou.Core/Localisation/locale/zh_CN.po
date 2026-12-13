@@ -8420,6 +8420,9 @@ msgstr "为所有玩家读取此存档？未保存的进度将会丢失。"
 msgid "Debug: admin login"
 msgstr "调试：管理员登录"
 
+msgid "Admin"
+msgstr "管理员"
+
 msgid "Admin password"
 msgstr "管理员密码"
 

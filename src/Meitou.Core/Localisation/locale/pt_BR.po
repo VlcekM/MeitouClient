@@ -8026,6 +8026,9 @@ msgstr "Carregar este jogo salvo para todos os jogadores? O progresso não salvo
 msgid "Debug: admin login"
 msgstr "Depuração: login de administrador"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Senha de administrador"
 

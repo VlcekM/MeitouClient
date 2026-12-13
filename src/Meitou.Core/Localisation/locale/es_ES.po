@@ -7602,6 +7602,9 @@ msgstr "¿Cargar esta partida para todos los jugadores? Se perderá el progreso 
 msgid "Debug: admin login"
 msgstr "Depuración: inicio de sesión de administrador"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Contraseña de administrador"
 

@@ -7605,6 +7605,9 @@ msgstr "Загрузить это сохранение для всех игро�
 msgid "Debug: admin login"
 msgstr "Отладка: вход администратора"
 
+msgid "Admin"
+msgstr "Админ"
+
 msgid "Admin password"
 msgstr "Пароль администратора"
 

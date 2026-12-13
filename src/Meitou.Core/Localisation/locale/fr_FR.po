@@ -7602,6 +7602,9 @@ msgstr "Charger cette sauvegarde pour tous les joueurs ? La progression non sauv
 msgid "Debug: admin login"
 msgstr "Débogage : connexion administrateur"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Mot de passe administrateur"
 

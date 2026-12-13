@@ -37,7 +37,7 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
         }
 
         var audience = Audience(world, seat, clients, channel, speaker);
-        var message = new ChatLine(channel, seat.Name, TagOf(identity), line) { Speaker = speaker?.Id ?? CharacterId.None };
+        var message = new ChatLine(channel, seat.Name, TagOf(identity), line) { Speaker = speaker?.Id ?? CharacterId.None, IsAdmin = client.IsAdmin };
         Send(message, audience);
         Console.WriteLine($"chat      {channel} {client.LogName} to {audience.Count}: {line}");
     }

@@ -7602,6 +7602,9 @@ msgstr "Caricare questo salvataggio per tutti i giocatori? I progressi non salva
 msgid "Debug: admin login"
 msgstr "Debug: accesso amministratore"
 
+msgid "Admin"
+msgstr "Admin"
+
 msgid "Admin password"
 msgstr "Password amministratore"
 
