@@ -1515,13 +1515,12 @@ public sealed partial class World
             .. Items.InventoryCommands.MainClosed(cold) ? MainGrid : []];
 
     /// <summary>
-    /// The health panel's rows: each body part's name as the mods' text sources show it, flesh, stun, bandage and rig. In the medical order, parts of
-    /// one place (chest, stomach) the one without a move-speed effect first, so the chest shows above the stomach (the original's order of those is
-    /// per character, docs/game/character-stats.md "Part order"); other ties keep the medical state's order.
+    /// The health panel's rows: each body part's name as the mods' text sources show it, flesh, stun, bandage and rig. In the medical state's order, as
+    /// the original's panel shows its part array (<see cref="BodyPartTemplate.PartOrder"/>: the chest above the stomach, docs/game/character-stats.md
+    /// "Part order"), so the rows read in the order bandaging treats them.
     /// </summary>
     static IReadOnlyList<HealthPartView> HealthPartsOf(MedicalState health, RaceData anatomy, Dismemberment dismemberment, bool hasStats) =>
         Array.AsReadOnly(health.Parts
-            .OrderBy(p => p.Template, BodyPartTemplate.PanelOrder)
             .Select(p => PartViewOf(health, p, anatomy, dismemberment, hasStats))
             .ToArray());
 

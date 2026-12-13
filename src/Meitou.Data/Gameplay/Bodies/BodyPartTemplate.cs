@@ -147,16 +147,32 @@ public sealed record BodyPartTemplate
         + (CollapsePart is 2 or 0x10 ? 1 : 0);
 
     /// <summary>
-    /// The health panel's row order (<see cref="MedicalOrder"/>, then the parts with no <see cref="AffectsMoveSpeed"/> first, so the chest shows above
-    /// the stomach, #2080). The armour tooltip's [Coverage] rows use it too (#2165).
+    /// The one order of a body's parts: <see cref="MedicalOrder"/> (the original's), then, among the torso's parts, those with no
+    /// <see cref="AffectsMoveSpeed"/> first, so the chest comes before the stomach (the original leaves those two in pointer order, which differs per
+    /// character); any other tie keeps the order the parts came in. Every <c>MedicalState</c> holds its parts in it, so bandaging, splinting's first
+    /// part, the hit table, the health panel, the blood on the body and saves follow it (#2080, #2401); the armour tooltip's [Coverage] rows use it
+    /// too (#2165). The torso has no limb slot, so the first part of each slot stays the one the race lists first. Sort parts with it, never by
+    /// <see cref="MedicalOrder"/> alone.
     /// </summary>
-    public static readonly IComparer<BodyPartTemplate> PanelOrder = Comparer<BodyPartTemplate>.Create(ComparePanel);
+    public static readonly IComparer<BodyPartTemplate> PartOrder = Comparer<BodyPartTemplate>.Create(CompareParts);
 
     /// <summary>
-    /// <see cref="PanelOrder"/> of two parts: by <see cref="MedicalOrder"/>, then by <see cref="AffectsMoveSpeed"/> (no effect first).
+    /// <see cref="PartOrder"/> under the name it first had, when it ordered the health panel's rows only.
     /// </summary>
-    static int ComparePanel(BodyPartTemplate a, BodyPartTemplate b) =>
-        a.MedicalOrder != b.MedicalOrder ? a.MedicalOrder.CompareTo(b.MedicalOrder) : a.AffectsMoveSpeed.CompareTo(b.AffectsMoveSpeed);
+    [Obsolete("Use PartOrder, the one order of a body's parts.")]
+    public static readonly IComparer<BodyPartTemplate> PanelOrder = PartOrder;
+
+    /// <summary>
+    /// <see cref="PartOrder"/> of two parts: by <see cref="MedicalOrder"/>, then two torso parts by whether they have an
+    /// <see cref="AffectsMoveSpeed"/> (none first).
+    /// </summary>
+    static int CompareParts(BodyPartTemplate a, BodyPartTemplate b)
+    {
+        if (a.MedicalOrder != b.MedicalOrder) return a.MedicalOrder.CompareTo(b.MedicalOrder);
+        if (a.Type != BodyPartType.Torso || b.Type != BodyPartType.Torso) return 0;
+
+        return (a.AffectsMoveSpeed != 0).CompareTo(b.AffectsMoveSpeed != 0);
+    }
 
     /// <summary>
     /// The limb slot of limb replacement and RACE <c>severed limbs</c>: 0 left arm, 1 right arm, 2 left leg, 3 right leg (<b>Verified</b>); -1 for
