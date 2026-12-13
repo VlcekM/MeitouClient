@@ -512,6 +512,9 @@ sealed class GamePages(SettingsMenu menu)
             "The FEEDBACK button at the top right during play. Off, it still shows on the title screen and in the Esc menu.",
             Toggle: new("Feedback button", () => menu.Config.FeedbackButton, v => menu.Player.FeedbackButtonInPlay = menu.Config.FeedbackButton = v,
                 OnOff: true)));
+        result.Add(new("Chat pings",
+            "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does.",
+            Toggle: new("Chat pings", () => menu.Config.ChatPings, v => menu.Player.Chat.Pings.Enabled = menu.Config.ChatPings = v, OnOff: true)));
         result.Add(new("Low video memory warning",
             "The warning at the top left when video memory runs low. Off, the game still lowers the draw distances to fit, without telling you.",
             Toggle: new("Low video memory warning", () => menu.Config.MemoryWarning,

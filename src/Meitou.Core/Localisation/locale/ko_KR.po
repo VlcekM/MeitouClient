@@ -8850,3 +8850,9 @@ msgstr "일부 습격은 티어가 충분히 높은 전초기지만 노립니다
 
 msgid "This town's tier is worked out again when you leave build mode."
 msgstr "이 마을의 티어는 건설 모드를 나갈 때 다시 계산됩니다."
+
+msgid "Chat pings"
+msgstr "채팅 멘션 알림"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "멀티플레이 채팅에서 @와 당신의 이름이 들어간 메시지가 오면 소리가 나고 채팅창이 깜박입니다. 끄면 관리자의 메시지만 알립니다."

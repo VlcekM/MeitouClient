@@ -462,6 +462,7 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.FeedbackButtonInPlay = host.Config.FeedbackButton;
         host.Player.MemoryWarning.GuardActive = () => host.Gpu?.Guard?.Active == true;
         host.Player.MemoryWarning.Enabled = host.Config.MemoryWarning;
+        host.Player.Chat.Pings.Enabled = host.Config.ChatPings;
         host.Player.Frontend.FixLoadButton = host.Config.FixLoadButton;
         host.Player.BuildingSelection.DeselectBuildings = host.Config.DeselectBuildings;
         host.Player.InventoryWindows.RotateItems = host.Config.RotateItems;

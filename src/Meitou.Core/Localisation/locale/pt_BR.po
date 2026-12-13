@@ -9271,3 +9271,9 @@ msgstr "Alguns ataques só vêm para postos avançados de nível alto o bastante
 
 msgid "This town's tier is worked out again when you leave build mode."
 msgstr "O nível desta cidade é recalculado quando você sai do modo de construção."
+
+msgid "Chat pings"
+msgstr "Menções no chat"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Uma mensagem do chat multijogador com @ e o seu nome toca um som e faz o chat piscar. Desligado, só as de um administrador ainda fazem isso."

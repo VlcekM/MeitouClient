@@ -490,6 +490,11 @@ sealed class UserConfig
     /// </summary>
     public bool MemoryWarning { get; set; } = true;
     /// <summary>
+    /// The multiplayer chat's pings (Interface settings, default on): a line naming this player with <c>@</c> plays a sound and flashes the chat; off,
+    /// only an admin's still does.
+    /// </summary>
+    public bool ChatPings { get; set; } = true;
+    /// <summary>
     /// The Meitou load window's Hide Kenshi saves tick: the base game's saves are left out of the list (off by default).
     /// </summary>
     [BenchmarkNeutral]

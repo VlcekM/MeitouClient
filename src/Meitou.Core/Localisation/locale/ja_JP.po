@@ -8850,3 +8850,9 @@ msgstr "一部の襲撃は、ティアが十分に高い拠点にしか来ませ
 
 msgid "This town's tier is worked out again when you leave build mode."
 msgstr "この町のティアは建設モードを終了したときに再計算されます。"
+
+msgid "Chat pings"
+msgstr "チャットのメンション"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "マルチプレイのチャットで @ とあなたの名前を含むメッセージが届くと、音が鳴りチャットが点滅します。オフにすると、管理者のメッセージだけが通知されます。"

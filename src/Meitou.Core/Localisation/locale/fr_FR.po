@@ -8853,3 +8853,9 @@ msgstr "Certains raids ne visent que les avant-postes d'un rang suffisant."
 
 msgid "This town's tier is worked out again when you leave build mode."
 msgstr "Le rang de cette ville est recalculé quand vous quittez le mode construction."
+
+msgid "Chat pings"
+msgstr "Mentions du chat"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Un message du chat multijoueur contenant @ et votre nom joue un son et fait clignoter le chat. Désactivé, seuls ceux d'un administrateur le font encore."

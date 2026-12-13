@@ -2174,6 +2174,7 @@ sealed class SettingsMenu(PlayerInterface player, SettingsPanel values, InputBin
         Player.ShowNames = Config.ShowNames = true;
         Player.FeedbackButtonInPlay = Config.FeedbackButton = true;
         Player.MemoryWarning.Enabled = Config.MemoryWarning = true;
+        Player.Chat.Pings.Enabled = Config.ChatPings = true;
         Config.TickAhead = TickAheadMode.Always;
         Bindings.ResetToDefaults();
         Config.LookPreset = null;

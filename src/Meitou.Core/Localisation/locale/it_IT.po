@@ -8853,3 +8853,9 @@ msgstr "Alcune incursioni prendono di mira solo avamposti di livello sufficiente
 
 msgid "This town's tier is worked out again when you leave build mode."
 msgstr "Il livello di questa città viene ricalcolato quando esci dalla modalità costruzione."
+
+msgid "Chat pings"
+msgstr "Menzioni in chat"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Un messaggio della chat multigiocatore con @ e il tuo nome riproduce un suono e fa lampeggiare la chat. Disattivato, lo fanno solo quelli di un amministratore."

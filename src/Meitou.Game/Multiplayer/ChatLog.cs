@@ -29,6 +29,11 @@ sealed record ChatEntry(ChatChannel? Channel, string Sender, string SenderTag, s
     /// Whether this is a notice of a player joining or leaving (<see cref="SeatPresence"/>), drawn yellow.
     /// </summary>
     public bool IsPresence { get; init; }
+
+    /// <summary>
+    /// Where <see cref="Text"/> names this player with <c>@</c> (<see cref="ChatPings.Find"/>); length 0 when it does not.
+    /// </summary>
+    public (int Start, int Length) Mention { get; init; }
 }
 
 /// <summary>
@@ -99,7 +104,8 @@ sealed class ChatLog
         }
 
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
-        while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
+        string? ownName = ChatPings.OwnName(connection);
+        while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival, ownName);
 
         _presence.Compare(connection, Presence);
     }
@@ -138,9 +144,10 @@ sealed class ChatLog
     }
 
     /// <summary>
-    /// What the server delivered: a line (unless its sender is ignored), or a refusal as a notice.
+    /// What the server delivered: a line (unless its sender is ignored), marked where it names <paramref name="ownName"/> unless it is this player's own,
+    /// or a refusal as a notice.
     /// </summary>
-    void Arrive(ChatArrival arrival)
+    void Arrive(ChatArrival arrival, string? ownName)
     {
         if (arrival.Line is not { } line)
         {
@@ -153,7 +160,8 @@ sealed class ChatLog
         if (!server && _ignored.ContainsKey(line.SenderTag)) return;
 
         string sender = server ? Loc.Tr("Server") : line.Sender;
-        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin };
+        var mention = !server && line.Sender == ownName ? default : ChatPings.Find(line.Text, ownName);
+        var entry = new ChatEntry(line.Channel, sender, line.SenderTag, line.Text, Stopwatch.GetTimestamp()) { IsAdmin = line.IsAdmin, Mention = mention };
         Add(entry);
         if (line.Channel != ChatChannel.Local || line.Speaker.IsNone || arrival.Epoch != _speechEpoch) return;
 

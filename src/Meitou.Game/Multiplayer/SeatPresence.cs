@@ -137,16 +137,26 @@ sealed class SeatPresence
     /// </summary>
     void TellOwnJoined(IReadOnlyList<SeatListing> seats, int ownSeat, Action<string> notice)
     {
-        if (_own is not null || ownSeat <= 0) return;
+        if (_own is not null || HeldName(seats, ownSeat) is not { } name) return;
 
-        foreach (var seat in seats)
+        _own = name;
+        notice(SeatAnnouncer.JoinedText(_own));
+    }
+
+    /// <summary>
+    /// The name of seat <paramref name="seat"/> while it is held (not away) in <paramref name="seats"/>; null when it is not, and for the server's
+    /// seat or none.
+    /// </summary>
+    internal static string? HeldName(IReadOnlyList<SeatListing> seats, int seat)
+    {
+        if (seat <= 0) return null;
+
+        foreach (var listing in seats)
         {
-            if (seat.Seat != ownSeat || seat.Away) continue;
-
-            _own = seat.Name;
-            notice(SeatAnnouncer.JoinedText(_own));
-            return;
+            if (listing.Seat == seat && !listing.Away) return listing.Name;
         }
+
+        return null;
     }
 
     /// <summary>

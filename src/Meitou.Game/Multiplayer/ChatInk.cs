@@ -24,6 +24,11 @@ static class ChatInk
     public const string AdminTag = "0.38 0.62 1";
 
     /// <summary>
+    /// A mention of this player in the Faithful panel (warm gold), which cannot draw it bold.
+    /// </summary>
+    public const string Mention = "1 0.84 0.45";
+
+    /// <summary>
     /// The Faction channel's tag (the dialogue log's system colour).
     /// </summary>
     const string FactionTag = "0.776 0.675 0.416";

@@ -54,6 +54,11 @@ sealed class ChatBox(PlayerInterface player)
     public ChatLog Log { get; } = new();
 
     /// <summary>
+    /// The pings: the sound and the panel's flash when a line names this player.
+    /// </summary>
+    public ChatPings Pings { get; } = new();
+
+    /// <summary>
     /// Whether the player is typing a message (the chat has the keys).
     /// </summary>
     public bool Typing { get; private set; }
@@ -111,13 +116,14 @@ sealed class ChatBox(PlayerInterface player)
     bool CanType => Shown && Connection is { State: LinkState.Seated } && !player.ModalOpen;
 
     /// <summary>
-    /// Once a frame: the lines the server delivered; typing ends when it no longer can (a window opened, the link went).
+    /// Once a frame: the lines the server delivered, ringing a ping among them; typing ends when it no longer can (a window opened, the link went).
     /// </summary>
     public void Poll()
     {
         int before = Log.Received;
         Log.Poll(Connection);
         int arrived = Log.Received - before;
+        Pings.Check(Log.Lines, arrived, player.InterfaceSounds);
         if (_scrollLimit is { } limit) _scrollLimit = limit + arrived;
         if (_scroll > 0) ScrollBy(arrived);
         if (Typing && !CanType) Close();

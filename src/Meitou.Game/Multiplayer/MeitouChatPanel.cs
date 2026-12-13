@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Data.Ui;
 using Meitou.Game.Ui.Hud;
@@ -12,7 +13,7 @@ namespace Meitou.Game.Multiplayer;
 /// edge (its top when the dock is anchored to the screen's top, else its bottom), as tall as its lines and capped by the box, with the newest lines
 /// that fit (they never fade); while typing it shows the whole scrollback over a well with the channel and the draft, the caret blinking, gliding to
 /// where the wheel and page keys move it, with a scrollbar when it overflows. It never takes the mouse (the scrollbar only shows where the scrollback
-/// is); the text is drawn as it is.
+/// is); the text is drawn as it is. A ping (<see cref="ChatPings"/>) flashes the plate.
 /// </summary>
 internal sealed class MeitouChatPanel
 {
@@ -98,7 +99,7 @@ internal sealed class MeitouChatPanel
         float height = fill ? box.Height : MathF.Min(box.Height, contentH + inputH + pad * 2f);
         float top = fromTop ? box.Y : box.Y + box.Height - height;
         var panel = new UiRect(box.X, top, box.Width, height);
-        DrawPlate(canvas, panel, s);
+        DrawPlate(canvas, panel, s, chat.Pings.Flash());
 
         var view = new UiRect(panel.X, panel.Y + pad, panel.Width, MathF.Max(0f, height - inputH - pad * 2f));
         float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, rowH, view.Height) : 0f;
@@ -114,12 +115,14 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// The panel's plate.
+    /// The panel's plate, its fill and rim warmed toward paper by a ping's <paramref name="flash"/> (0: none).
     /// </summary>
-    static void DrawPlate(KitCanvas canvas, UiRect r, float s)
+    static void DrawPlate(KitCanvas canvas, UiRect r, float s, float flash)
     {
         var tokens = canvas.Tokens;
-        canvas.Renderer.Rect(r, tokens.Plate with { W = 0.78f }, 6f * s, tokens.PlateRim);
+        var fill = Vector4.Lerp(tokens.Plate with { W = 0.78f }, tokens.Paper with { W = 0.9f }, flash);
+        var rim = Vector4.Lerp(tokens.PlateRim, tokens.PaperLight, flash);
+        canvas.Renderer.Rect(r, fill, 6f * s, rim);
     }
 
     /// <summary>

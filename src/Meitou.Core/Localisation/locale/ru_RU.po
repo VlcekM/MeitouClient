@@ -8856,3 +8856,9 @@ msgstr "Некоторые набеги идут только на аванпо�
 
 msgid "This town's tier is worked out again when you leave build mode."
 msgstr "Уровень этого города пересчитывается при выходе из режима строительства."
+
+msgid "Chat pings"
+msgstr "Упоминания в чате"
+
+msgid "A multiplayer chat message with @ and your name plays a sound and flashes the chat. Off, only an admin's still does."
+msgstr "Сообщение в сетевом чате с @ и вашим именем издаёт звук и заставляет чат мигать. Если выключено, так делают только сообщения администратора."
