@@ -86,8 +86,7 @@ the one-at-a-time results, in 1,365 comparisons, and a deliberately flipped `Sel
 
 A server's world keeps the machines' view cache for the neutral views and puts each seat's shown storages on top; `World.Snapshot` is still the
 first player's view. `IDialogueSource` and `ITradeSource` gained seat-taking members (default: seat 0's only; `DialogueSystem` and `TradeSystem`
-answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its views are Host). The character trading window and the dialogue
-request are seat 0's only.
+answer for any seat); `ISnapshotSource.Publish(world)` keeps its signature (its views are Host).
 
 ### Member tables
 
@@ -222,9 +221,9 @@ request are seat 0's only.
 | `Extras` | Host | code mods' `ISnapshotSource.Publish(world)` | built by a mod from the world as it sees it (its signature is the mods', left as it is), not typed: not split by seat; crosses the wire as `ModExtras` |
 | `Trade` | Seat | the seat's trade window (`ITradeSource.PublishTrade(world, seat)`) | neutral null |
 | `Conversation` | Seat | the seat's open conversation (`IDialogueSource.PublishConversation(world, seat)`) | neutral null |
-| `CharacterTrade` | Seat | the character trading window: seat 0's only | neutral null |
+| `CharacterTrade` | Seat | the seat's open character trading window (`IDialogueSource.PublishCharacterTrade(seat)`) | neutral null |
 | `Speech` | Public | speech bubbles and barks |  |
-| `DialogueRequest` | Seat | the last request to the host: seat 0's only | neutral null |
+| `DialogueRequest` | Seat | the last request to the host for the seat (`IDialogueSource.PublishRequest(seat)`) | neutral null |
 | `CameraCut` | Public | announcement camera cut of the dialogue system | the one cut the host shows: not per seat |
 | `Towns` | Faction | `PlayerFaction.Towns` |  |
 | `Camps` | Faction | `PlayerFaction.Camps` |  |

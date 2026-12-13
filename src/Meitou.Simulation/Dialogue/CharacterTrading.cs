@@ -55,9 +55,10 @@ public sealed record ConfirmCharacterTrade(IReadOnlyList<CharacterId> Selected) 
 public sealed record CloseCharacterTrade : SimCommand;
 
 /// <summary>
-/// DA 41 <c>CHOOSE_SLAVES_SELLING</c> and DA 42 <c>CHOOSE_SLAVES_BUYING</c> (<c>FUN_140680560</c>, docs/game/economy.md section 12): the character
-/// trading window (<c>FUN_14072a880</c>), opened as the conversation closes, with the speaker as the slaver and the player character as the customer.
-/// One window at a time; it closes on confirm, cancel, or when the slaver or the customer is no longer awake (engine choice).
+/// DA 41 <c>CHOOSE_SLAVES_SELLING</c>, DA 42 <c>CHOOSE_SLAVES_BUYING</c> and DA 48 <c>CHOOSE_ANIMALS_BUYING</c> (<c>FUN_140680560</c>,
+/// docs/game/economy.md section 12): the character trading window (<c>FUN_14072a880</c>), opened as the conversation closes, with the speaker as the
+/// slaver or animal seller and the player character as the customer. At most one window per seat; it closes on confirm, cancel, or when its seat is
+/// gone or the seller or customer is no longer awake (engine choice).
 /// </summary>
 sealed class CharacterTrading(DialogueSystem system, PopulationData data)
 {
@@ -88,19 +89,19 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     sealed record CharacterTrade(long Id, CharacterTradeKind Kind, CharacterId Slaver, CharacterId Player, IReadOnlyList<CharacterTradeRow> Rows);
 
     /// <summary>
-    /// The window to open when the conversation ends (val0 the price override).
+    /// The window to open for each seat when its conversation ends (val0 the price override).
     /// </summary>
-    (CharacterTradeKind Kind, CharacterId Slaver, CharacterId Player, int Price)? _characterTradeAfter;
+    readonly SortedDictionary<int, (CharacterTradeKind Kind, CharacterId Slaver, CharacterId Player, int Price)> _characterTradeAfter = [];
 
     /// <summary>
-    /// The open window.
+    /// The open windows, by seat.
     /// </summary>
-    CharacterTrade? _characterTrade;
+    readonly SortedDictionary<int, CharacterTrade> _characterTrades = [];
 
     /// <summary>
-    /// The open window's published view.
+    /// The open windows' published views, by seat.
     /// </summary>
-    CharacterTradeView? _characterTradeView;
+    readonly SortedDictionary<int, CharacterTradeView> _characterTradeViews = [];
 
     /// <summary>
     /// The last window's <see cref="CharacterTradeView.Id"/>.
@@ -113,20 +114,26 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     CharacterAssembly? _chainAssembly;
 
     /// <summary>
-    /// The open window as the UI shows it (null: none).
+    /// Seat 0's open window as the UI shows it (null: none).
     /// </summary>
-    public CharacterTradeView? View => _characterTradeView;
+    public CharacterTradeView? View => _characterTradeViews.GetValueOrDefault(0);
 
     /// <summary>
-    /// Asks for the window a DA 41 / 42 / 48 line chose, opened by <see cref="OpenCharacterTrade"/> (val0 the price override).
+    /// The open window of <paramref name="seat"/> as the UI shows it (null: none).
     /// </summary>
-    public void OpenAfter(CharacterTradeKind kind, CharacterId slaver, CharacterId player, int price) =>
-        _characterTradeAfter = (kind, slaver, player, price);
+    public CharacterTradeView? ViewOf(int seat) => _characterTradeViews.GetValueOrDefault(seat);
 
     /// <summary>
-    /// Closes the window without a trade.
+    /// Asks for the window a DA 41 / 42 / 48 line chose for <paramref name="seat"/>, opened by <see cref="OpenCharacterTrade"/> (val0 the price
+    /// override).
     /// </summary>
-    public void Close() => _characterTrade = null;
+    public void OpenAfter(int seat, CharacterTradeKind kind, CharacterId slaver, CharacterId player, int price) =>
+        _characterTradeAfter[seat] = (kind, slaver, player, price);
+
+    /// <summary>
+    /// Closes <paramref name="seat"/>'s window without a trade.
+    /// </summary>
+    public void Close(int seat) => _characterTrades.Remove(seat);
 
     /// <summary>
     /// A slave's base price (<c>FUN_1406751f0</c>, economy.md section 12): clamp(trunc(strength x k + melee attack + dexterity x k) x RACE <c>buy
@@ -157,14 +164,15 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     }
 
     /// <summary>
-    /// Opens the window a DA 41 / 42 line asked for (as the conversation ends), when the customer is a player character. Selling lists the customer's
-    /// squad members that are not dead and within 300 units of the slaver, the customer included; buying lists every character in slave state 1 owned
-    /// by the slaver's faction that is not dead (engine reading of the original's per-owner slave set).
+    /// Opens the window a DA 41 / 42 / 48 line asked for on <paramref name="seat"/> (as the conversation ends), when the customer is a player
+    /// character. Selling lists the customer's squad members that are not dead and within 300 units of the slaver, the customer included; buying
+    /// lists every character in slave state 1 owned by the slaver's faction that is not dead (engine reading of the original's per-owner slave set);
+    /// animal buying lists the seller's town and squad animals in range.
     /// </summary>
-    public void OpenCharacterTrade(World world)
+    public void OpenCharacterTrade(World world, int seat)
     {
-        if (_characterTradeAfter is not { } t) return;
-        _characterTradeAfter = null;
+        if (!_characterTradeAfter.Remove(seat, out var t)) return;
+
         var table = world.Characters;
         if (!table.TryResolveNext(t.Slaver, out int s) || !table.TryResolveNext(t.Player, out int p) || table.Cold(s) is not { } sc
             || table.Cold(p) is not { IsPlayer: true } pc)
@@ -205,7 +213,8 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
                     StatLines(c, StatsEnumerated.Labouring, StatsEnumerated.Farming, StatsEnumerated.Cooking, StatsEnumerated.Engineering,
                         StatsEnumerated.Medic)));
         }
-        _characterTrade = new(++_characterTradeId, t.Kind, t.Slaver, t.Player, rows);
+
+        _characterTrades[seat] = new(++_characterTradeId, t.Kind, t.Slaver, t.Player, rows);
     }
 
     /// <summary>
@@ -311,64 +320,103 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
         : world.Characters.TryResolveNext(t.Slaver, out int s) && world.Squads.Find(world.Characters.Cold(s)!.SquadId) is { } squad ? squad.Money : 0;
 
     /// <summary>
-    /// Closes the window when the slaver or the customer is no longer awake (engine choice).
+    /// Closes any open window whose seat is gone or whose slaver or customer is no longer awake (engine choice).
     /// </summary>
     public void KeepCharacterTrade(World world)
     {
-        if (_characterTrade is not { } t) return;
+        if (_characterTrades.Count == 0) return;
+
         var table = world.Characters;
-        if (!table.TryResolveNext(t.Slaver, out int s) || !table.TryResolveNext(t.Player, out int p) || !DialogueSystem.Awake(table, s)
-            || !DialogueSystem.Awake(table, p)) _characterTrade = null;
+        List<int>? closed = null;
+
+        foreach (var (seat, t) in _characterTrades)
+        {
+            if (world.Players.Seat(seat) is null || !table.TryResolveNext(t.Slaver, out int s) || !table.TryResolveNext(t.Player, out int p)
+                || !DialogueSystem.Awake(table, s) || !DialogueSystem.Awake(table, p))
+            {
+                (closed ??= []).Add(seat);
+            }
+        }
+
+        if (closed is null) return;
+
+        foreach (int seat in closed) _characterTrades.Remove(seat);
     }
 
     /// <summary>
-    /// Rebuilds the published view of the open window (none: no view).
+    /// Rebuilds the published views of all open windows.
     /// </summary>
     public void RefreshCharacterTrade(World world)
     {
-        if (_characterTrade is not { } t)
+        _characterTradeViews.Clear();
+
+        foreach (var (seat, t) in _characterTrades)
         {
-            _characterTradeView = null;
-            return;
+            bool buying = t.Kind != CharacterTradeKind.SlaveSelling;
+            string title = t.Kind switch
+            {
+                CharacterTradeKind.SlaveBuying => "Buying Slaves",
+                CharacterTradeKind.AnimalBuying => "Buying Animals",
+                _ => "Selling Slaves",
+            };
+            _characterTradeViews[seat] = new(t.Id, t.Kind, t.Slaver, t.Player, Loc.Tr(title), Loc.Tr(buying ? "Buy" : "Sell"),
+                BuyerMoney(world, t), t.Rows);
         }
-        bool buying = t.Kind != CharacterTradeKind.SlaveSelling;
-        string title = t.Kind switch { CharacterTradeKind.SlaveBuying => "Buying Slaves", CharacterTradeKind.AnimalBuying => "Buying Animals",
-            _ => "Selling Slaves" };
-        _characterTradeView = new(t.Id, t.Kind, t.Slaver, t.Player, Loc.Tr(title), Loc.Tr(buying ? "Buy" : "Sell"), BuyerMoney(world, t), t.Rows);
     }
 
     /// <summary>
-    /// The confirm (<c>FUN_1406add20</c> buying, <c>FUN_1406a7740</c> selling): the ticked rows whose characters are not dead are traded and the
-    /// window closes. The window's gate (<c>FUN_1407281c0</c>: a row ticked, the total within the buyer's money) is checked again here, as the money
-    /// may have moved since the click.
+    /// The confirm (<c>FUN_1406add20</c> buying, <c>FUN_1406a7740</c> selling): the ticked rows whose characters are still eligible and not dead are
+    /// traded and the window closes. The window's gate (<c>FUN_1407281c0</c>: a row ticked, the total within the buyer's money) is checked again here,
+    /// as the money may have moved since the click.
     /// </summary>
-    public void ConfirmTrade(World world, IReadOnlyList<CharacterId> selected)
+    public void ConfirmTrade(World world, PlayerSeat seat, IReadOnlyList<CharacterId> selected)
     {
-        if (_characterTrade is not { } t) return;
+        if (!_characterTrades.Remove(seat.Id, out var t)) return;
+
         long buyerMoney = BuyerMoney(world, t);
-        _characterTrade = null;
         var table = world.Characters;
         if (!table.TryResolveNext(t.Slaver, out int s) || table.Cold(s) is not { } sc) return;
+
+        var customer = CustomerFaction(world, t);
         var chosen = new List<(int Slot, CharacterCold Cold, long Price)>();
+
         foreach (var row in t.Rows)
-            if (selected.Contains(row.Character) && table.TryResolveNext(row.Character, out int c) && table.Cold(c) is { Medical.Dead: false } cc)
+        {
+            if (selected.Contains(row.Character) && table.TryResolveNext(row.Character, out int c)
+                && table.Cold(c) is { Medical.Dead: false } cc && StillEligible(t.Kind, cc, customer))
+            {
                 chosen.Add((c, cc, row.Price));
+            }
+        }
+
         long total = chosen.Sum(x => x.Price);
         if (chosen.Count == 0 || total > buyerMoney) return;
+
         if (t.Kind == CharacterTradeKind.AnimalBuying)
         {
-            BuyAnimals(world, t, s, chosen, total);
+            BuyAnimals(world, seat, t, s, chosen, total);
             return;
         }
+
         foreach (var (slot, c, _) in chosen)
         {
             if (t.Kind == CharacterTradeKind.SlaveBuying) BuyFree(world, slot, c, sc, t.Player);
             else Sell(world, c, sc, t.Player);
         }
-        var customer = CustomerFaction(world, t);
+
         if (t.Kind == CharacterTradeKind.SlaveSelling) customer.Money += total;   // the slaver's purse is not touched
         else if (customer.Money >= total) customer.Money -= total;
     }
+
+    /// <summary>
+    /// Whether a listed row's character is still eligible at confirm time (guards against another seat buying the same animal or slave first).
+    /// </summary>
+    static bool StillEligible(CharacterTradeKind kind, CharacterCold c, PlayerFaction customer) => kind switch
+    {
+        CharacterTradeKind.AnimalBuying => !c.IsPlayer && c.Animal is not null,
+        CharacterTradeKind.SlaveBuying => c.SlaveState == 1,
+        _ => c.IsPlayer && c.Faction == customer.Index,
+    };
 
     /// <summary>
     /// The human faction of the window's customer, whose money the window shows and trades with (the first's when the customer is gone).
@@ -415,34 +463,43 @@ sealed class CharacterTrading(DialogueSystem system, PopulationData data)
     /// player's money. The original then opens the in-play character editor (mode 1) on the animals bought, none when none was
     /// (<see cref="DialogueSystem.OpenAnimalEditor"/>).
     /// </summary>
-    void BuyAnimals(World world, CharacterTrade t, int seller, List<(int Slot, CharacterCold Cold, long Price)> chosen, long total)
+    void BuyAnimals(World world, PlayerSeat seat, CharacterTrade t, int seller, List<(int Slot, CharacterCold Cold, long Price)> chosen, long total)
     {
         var table = world.Characters;
         var customerFaction = CustomerFaction(world, t);
         int free = SquadManagement.HeadCap(world, customerFaction, data.Bodies.MaxFactionSize) - SquadManagement.CappedHeads(world, customerFaction);
+
         if (chosen.Count > free)
         {
-            _characterTrade = t;   // the original returns before closing
-            world.Post(CustomerFaction(world, t), free <= 0 ? Loc.Tr("You cannot hire any more characters")
+            _characterTrades[seat.Id] = t;   // the original returns before closing
+            world.Post(customerFaction, free <= 0 ? Loc.Tr("You cannot hire any more characters")
                 : free == 1 ? Loc.Tr("You can only hire {1} more character", free) : Loc.Tr("You can only hire {1} more characters", free));
             return;
         }
-        if (!table.TryResolveNext(t.Player, out int p) || table.Cold(p) is not { IsPlayer: true } buyer) return;
+
+        if (!table.TryResolveNext(t.Player, out int p) || table.Cold(p) is not { IsPlayer: true }) return;
+
         var sellerSquad = world.Squads.Find(table.Cold(seller)!.SquadId);
+        var buyerSeat = seat.Faction == customerFaction ? seat : world.Players.SeatOrFirst(customerFaction);
         var bought = new List<CharacterId>();
+
         foreach (var (slot, c, _) in chosen)
         {
             c.Ai = null;
             if (c.Stats is { } stats) foreach (var stat in TamedStats) stats[stat] = stats.Stored(stat) * 0.25f;
+
             var packed = c.Inventory?.Backpack?.Contents is { } bag ? bag.All().ToList() : [];
             foreach (var item in packed) c.Inventory!.Remove(item);
-            if (!system.JoinPlayer(world, slot, buyer)) continue;
+
+            if (!DialogueSystem.JoinPlayer(world, data, slot, buyerSeat)) continue;
+
             foreach (var item in packed) GiveBack(world, sellerSquad, item);
             bought.Add(table.IdOf(slot));
         }
-        var customer = CustomerFaction(world, t);
-        if (customer.Money >= total) customer.Money -= total;
-        system.OpenAnimalEditor(t.Slaver, bought);
+
+        if (customerFaction.Money >= total) customerFaction.Money -= total;
+
+        system.OpenAnimalEditor(seat.Id, t.Slaver, bought);
     }
 
     /// <summary>

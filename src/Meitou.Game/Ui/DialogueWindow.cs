@@ -25,10 +25,16 @@ sealed class DialogueWindow(PlayerInterface player)
     internal bool ConversationShown, ConversationEndSent;
 
     /// <summary>
-    /// The last dialogue request handled. Kept by reference, not by id: a loaded or new world numbers its requests from 1 again, so an id seen in
-    /// the world before would hide its first ones (the surgeon's editor after a load, #1047).
+    /// The last dialogue request handled. Kept by reference on a local world, not by id: a loaded or new world numbers its requests from 1 again,
+    /// so an id seen in the world before would hide its first ones (the surgeon's editor after a load, #1047).
     /// </summary>
     DialogueRequest? _dialogueRequestHandled;
+
+    /// <summary>
+    /// The session <see cref="_dialogueRequestHandled"/> came from, so a replica keyframe that decodes the same request id again does not reopen
+    /// the editor.
+    /// </summary>
+    Host.ClientSession? _dialogueRequestSession;
 
     /// <summary>
     /// The last announcement camera cut handled, kept by reference as <see cref="_dialogueRequestHandled"/> is.
@@ -82,9 +88,10 @@ sealed class DialogueWindow(PlayerInterface player)
             player.UpdateMenuPause();
         }
 
-        if (snapshot.DialogueRequest is { } request && !ReferenceEquals(request, _dialogueRequestHandled))
+        if (snapshot.DialogueRequest is { } request && !RequestHandled(request))
         {
             _dialogueRequestHandled = request;
+            _dialogueRequestSession = player.Session;
             if (request.Kind == DialogueRequestKind.CharacterEditor)
                 player.CharacterEditor.OpenEditor(Simulation.Editing.EditKind.Surgery, [request.Player], request.Npc, paid: true);
             else if (request.Kind == DialogueRequestKind.RecruitEditor)
@@ -95,6 +102,15 @@ sealed class DialogueWindow(PlayerInterface player)
 
         CutToAnnouncer(snapshot);
     }
+
+    /// <summary>
+    /// Whether <paramref name="request"/> was already acted on: by reference on a local world (where a reload resets ids from 1), and also by id
+    /// within the same replica session (where a keyframe decodes a fresh object for the same request).
+    /// </summary>
+    bool RequestHandled(DialogueRequest request) =>
+        ReferenceEquals(request, _dialogueRequestHandled)
+        || (player.Session is not Host.WorldSession && ReferenceEquals(player.Session, _dialogueRequestSession)
+            && _dialogueRequestHandled?.Id == request.Id);
 
     /// <summary>
     /// A new announcement camera cut puts the camera's pivot on the announcer, keeping the view, and stops following (<c>CameraClass::teleport</c>:

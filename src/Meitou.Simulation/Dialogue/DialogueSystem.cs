@@ -248,9 +248,9 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// </summary>
     ConversationView? _view;
     /// <summary>
-    /// The last request to the host.
+    /// The last request to the host, by seat.
     /// </summary>
-    DialogueRequest? _request;
+    readonly SortedDictionary<int, DialogueRequest> _requests = [];
     /// <summary>
     /// The camera cuts of announcements' starts.
     /// </summary>
@@ -418,12 +418,6 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     static bool IsSeatWindowCommand(SimCommand command) => command is TalkOrder or DialogueChoice or EndConversation;
 
     /// <summary>
-    /// Whether <paramref name="command"/> acts on the character trade window, which is one for the world, seat 0's: another seat's such commands are
-    /// refused (docs/simulation.md "Players").
-    /// </summary>
-    static bool IsCharacterTradeCommand(SimCommand command) => command is ConfirmCharacterTrade or CloseCharacterTrade;
-
-    /// <summary>
     /// Takes the Talk orders, the choices and ends of the open conversation, the character trade window, arrivals and dialogue events; then says
     /// bubbles a choice started and refreshes the view.
     /// </summary>
@@ -431,18 +425,19 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     {
         foreach (var command in commands)
         {
-            if (command.Seat != 0 && IsCharacterTradeCommand(command)) continue;
-
             switch (command)
             {
                 case TalkOrder or DialogueChoice or EndConversation:
                     if (world.Players.SeatOf(command) is { } seat) ApplyToWindow(world, seat, command);
                     break;
+                case Editing.InPlayEditorOpened:
+                    if (world.Players.SeatOf(command) is { } opener) _requests.Remove(opener.Id);
+                    break;
                 case ConfirmCharacterTrade confirm:
-                    _characterTrading.ConfirmTrade(world, confirm.Selected);
+                    if (world.Players.SeatOf(command) is { } tradeSeat) _characterTrading.ConfirmTrade(world, tradeSeat, confirm.Selected);
                     break;
                 case CloseCharacterTrade:
-                    _characterTrading.Close();
+                    if (world.Players.SeatOf(command) is { } closeSeat) _characterTrading.Close(closeSeat.Id);
                     break;
                 case AreaArrival arrival:
                     _arrival.Arrive(world, arrival);
@@ -1015,7 +1010,7 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <summary>
     /// Ends the open conversation <paramref name="c"/> (<c>FUN_140674830</c>): the event counter and its time, the speaker squad's memory of the
-    /// partner; nobody's AI is reset. The windows an ending conversation goes on to open (bail list, character trading) are seat 0's only.
+    /// partner; nobody's AI is reset. Opens the seat's character trading window (if queued) and seat 0's bail list.
     /// </summary>
     void End(World world, Conversation c)
     {
@@ -1039,10 +1034,9 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
             && world.Characters.Cold(n) is { SquadId: >= 0 } nc)
             Memory.Remember(world, nc.SquadId, c.Player, MemoryTag.None);
 
-        if (c.Seat != 0) return;
+        if (c.Seat == 0) OpenBail(world);
 
-        OpenBail(world);
-        _characterTrading.OpenCharacterTrade(world);
+        _characterTrading.OpenCharacterTrade(world, c.Seat);
     }
 
     /// <summary>
@@ -1136,9 +1130,13 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
     /// <inheritdoc/>
     public ConversationView? PublishConversation(World world, PlayerSeat seat) => seat.Id == 0 ? _view : ViewOf(world, seat.Id);
     /// <inheritdoc/>
-    public DialogueRequest? PublishRequest() => _request;
+    public DialogueRequest? PublishRequest() => _requests.GetValueOrDefault(0);
+    /// <inheritdoc/>
+    public DialogueRequest? PublishRequest(PlayerSeat seat) => _requests.GetValueOrDefault(seat.Id);
     /// <inheritdoc/>
     public CharacterTradeView? PublishCharacterTrade() => _characterTrading.View;
+    /// <inheritdoc/>
+    public CharacterTradeView? PublishCharacterTrade(PlayerSeat seat) => _characterTrading.ViewOf(seat.Id);
     /// <inheritdoc/>
     public CameraCut? PublishCut() => _cuts.Published;
 
@@ -1149,13 +1147,14 @@ public sealed partial class DialogueSystem : ITickSystem, IStateHashed, IDialogu
 
     /// <summary>
     /// The end of the animal buying confirm (<c>FUN_1406aac20</c> -> <c>FUN_1406e32f0</c>, <b>Verified</b>): the character editor opens in mode 1 on
-    /// the animals that were bought, after the money is taken, and not at all when none was. The host acts on the request (it names them: the
-    /// editor's animal page, <see cref="Editing.CharacterEditing"/>'s name-only edit).
+    /// the animals that were bought, after the money is taken, and not at all when none was. The buying seat's host acts on the request (it names
+    /// them: the editor's animal page, <see cref="Editing.CharacterEditing"/>'s name-only edit).
     /// </summary>
-    internal void OpenAnimalEditor(CharacterId slaver, List<CharacterId> bought)
+    internal void OpenAnimalEditor(int seat, CharacterId slaver, List<CharacterId> bought)
     {
         if (bought.Count == 0) return;
-        _request = new DialogueRequest(++_requestId, DialogueRequestKind.AnimalEditor, bought[0], slaver) { Characters = bought };
+
+        _requests[seat] = new DialogueRequest(++_requestId, DialogueRequestKind.AnimalEditor, bought[0], slaver) { Characters = bought };
     }
 
     /// <summary>

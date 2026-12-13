@@ -175,15 +175,16 @@ public sealed partial class DialogueSystem
                     world.Defer(new Trading.OpenTradeNow(target, me) { Tick = world.Tick + 1, Seat = SeatOf(world, c, target) });
 
                 return true;
-            case DialogueActions.CharacterEditor when c.Seat == 0:
+            case DialogueActions.CharacterEditor:
                 c.Ended = true;
-                _request = new DialogueRequest(++_requestId, DialogueRequestKind.CharacterEditor, target, me);
+                _requests[SeatOf(world, c, target)] = new DialogueRequest(++_requestId, DialogueRequestKind.CharacterEditor, target, me);
                 return true;
             case DialogueActions.ChooseSlavesSelling or DialogueActions.ChooseSlavesBuying or DialogueActions.ChooseAnimalsBuying
-                when target != me && c.Seat == 0:
+                when target != me:
                 // The character trading window opens as the conversation closes (OpenCharacterTrade), a speech bubble's at once; val0 is the
                 // price override.
-                _characterTrading.OpenAfter(effect.Action switch
+                int seat = SeatOf(world, c, target);
+                _characterTrading.OpenAfter(seat, effect.Action switch
                 {
                     DialogueActions.ChooseSlavesSelling => CharacterTradeKind.SlaveSelling,
                     DialogueActions.ChooseSlavesBuying => CharacterTradeKind.SlaveBuying,
@@ -191,7 +192,7 @@ public sealed partial class DialogueSystem
                 }, me, target, effect.Value);
                 if (!IsOpen(c))
                 {
-                    _characterTrading.OpenCharacterTrade(world);
+                    _characterTrading.OpenCharacterTrade(world, seat);
                     return false;
                 }
 
