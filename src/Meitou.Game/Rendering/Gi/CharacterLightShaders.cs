@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Meitou.Game.Rendering.Characters;
@@ -26,13 +27,17 @@ static class CharacterLightShaders
     public const int Spread = 4;
 
     /// <summary>
-    /// A surfel is covered (a garment over skin, a layer under another, the inside of a thigh against the other) when at least
-    /// <see cref="CoverShare"/> of its rays meet a character within <see cref="CoverDistance"/> units: it keeps its light at
-    /// <see cref="CoveredShare"/>, so the vertices round it take their open surfels' (a covered one's darkness spread onto the skin beside a hem
-    /// in patches), and a surface covered all over (a seat, a belt's pouch) still has its own. Kept at none, such surfaces took the probes' light
-    /// in patches with hard edges.
+    /// A surfel is covered (a garment over skin, a layer under another, the inside of a thigh against the other) as the share of its rays meeting a
+    /// character round <see cref="CoverDistance"/> units rises across <see cref="CoverShare"/>: its share fades log-linearly down to
+    /// <see cref="CoveredShare"/>, so the vertices round it take their open surfels' without popping when a limb swings across the threshold, and a
+    /// surface covered all over (a seat, a belt's pouch) still has its own.
     /// </summary>
     public const float CoverDistance = 0.5f, CoverShare = 0.6f;
+
+    /// <summary>
+    /// Half-width of the smooth transitions round <see cref="CoverDistance"/> (as a fraction of it) and <see cref="CoverShare"/>.
+    /// </summary>
+    public const float CoverDistanceBand = 0.3f, CoverShareBand = 0.15f;
 
     /// <summary>
     /// The share of its light a covered surfel keeps (<see cref="CoverShare"/>).
@@ -178,6 +183,42 @@ static class CharacterLightShaders
         return Due(key, frame, gathered, Period(radius, distance, held));
     }
     /// <summary>
+    /// Time constants (seconds) for the surfels' temporal blend (<see cref="BlendFactor"/>): steady motion, and fast travel past 4 units between
+    /// gathers so shadow boundaries never trail behind.
+    /// </summary>
+    public const float TemporalTau = 0.14f, FastMoveTau = 0.04f;
+
+    /// <summary>
+    /// Updates <paramref name="frameSeconds"/> with an exponential moving average of elapsed time since <paramref name="lastTick"/>.
+    /// </summary>
+    public static void StepFrameTime(ref long lastTick, ref float frameSeconds)
+    {
+        long now = Stopwatch.GetTimestamp();
+        if (lastTick != 0)
+        {
+            float dt = (float)Stopwatch.GetElapsedTime(lastTick, now).TotalSeconds;
+            if (dt is > 0f and < 0.5f) frameSeconds += (dt - frameSeconds) * 0.1f;
+        }
+
+        lastTick = now;
+    }
+
+    /// <summary>
+    /// Temporal blend weight for a character's surfels: 1 on its first gather or after a large jump, faster when it moved past 4 units since its
+    /// last gather, and a frame-rate-independent decay (<see cref="TemporalTau"/>) otherwise so 32-ray sampling variance and pose changes do not
+    /// pop in motion while still scenes converge cleanly to their exact deterministic value.
+    /// </summary>
+    public static float BlendFactor(long frame, long gathered, float frameSeconds, float movedSq)
+    {
+        if (gathered < 0 || movedSq > 256f) return 1f;
+
+        long elapsed = Math.Max(frame - gathered, 1);
+        float dt = elapsed * Math.Clamp(frameSeconds, 1f / 240f, 1f / 20f);
+        float tau = movedSq > 16f ? FastMoveTau : TemporalTau;
+        return Math.Clamp(1f - MathF.Exp(-dt / tau), 0.08f, 1f);
+    }
+
+    /// <summary>
     /// The map kernels' push constants.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -221,9 +262,9 @@ static class CharacterLightShaders
         public uint Bound, BoneBase, MorphBase, Flags, First;
 
         /// <summary>
-        /// Padding to 16 bytes.
+        /// Temporal blend weight for this gather (<see cref="BlendFactor"/>).
         /// </summary>
-        uint _pad0;
+        public float Blend;
     }
 
     /// <summary>
@@ -320,9 +361,10 @@ static class CharacterLightShaders
 
     /// <summary>
     /// Each vertex's surfels (once a part and level): the <see cref="Spread"/> nearest in the bind pose that face its way, weighted down to nothing at
-    /// the distance of the next one, so the light changes smoothly along the surface where the nearest change; a vertex that is a surfel takes its
-    /// own. Writes a vertex's slots (16 bits each) and weights (8 bits) at <c>mapBase</c>, and the vertex into its nearest surfel's members
-    /// (<see cref="MembersBase"/>, <see cref="Rays"/> slots a surfel). One invocation a vertex, the surfels read in tiles.
+    /// the distance of the next one, so the light changes smoothly along the surface where the nearest change (including at surfel vertices, avoiding
+    /// point spikes and letting covered surfels yield cleanly to open neighbours). Writes a vertex's slots (16 bits each) and weights (8 bits) at
+    /// <c>mapBase</c>, and the vertex into its nearest surfel's members (<see cref="MembersBase"/>, <see cref="Rays"/> slots a surfel). One
+    /// invocation a vertex, the surfels read in tiles.
     /// </summary>
     public static readonly string SurfelWeights = $$"""
         #version 460
@@ -391,7 +433,6 @@ static class CharacterLightShaders
             vec4 w = vec4(0.0);
             for (int j = 0; j < 4; j++)
                 if (near[j] < 1e29) w[j] = pow(max(1.0 - sqrt(near[j]) / reach, 0.0), 2.0);
-            if (near[0] < 1e-10) w = vec4(1.0, 0.0, 0.0, 0.0);
             float total = w.x + w.y + w.z + w.w;
             uvec4 packedWeights = total > 0.0 ? uvec4(round(w / total * 255.0)) : uvec4(0u);
             uint at = pc.mapBase + v * 4u;
@@ -482,10 +523,10 @@ static class CharacterLightShaders
         {{GiShaders.TraceShared}}
         layout(set = 0, binding = 19, std430) readonly buffer Palettes { mat4 bones[]; };
         layout(set = 0, binding = 20, std430) readonly buffer Morphs { vec4 deltas[]; };
-        struct Job { mat4 model; vec4 anchor; uvec2 vertices; uvec2 list; uvec2 count; uvec2 light; uvec2 members; uint bound; uint boneBase; uint morphBase; uint flags; uint first; uint pad0; };
+        struct Job { mat4 model; vec4 anchor; uvec2 vertices; uvec2 list; uvec2 count; uvec2 light; uvec2 members; uint bound; uint boneBase; uint morphBase; uint flags; uint first; float blend; };
         layout(set = 0, binding = 21, std430) readonly buffer Jobs { Job jobs[]; };
         layout(push_constant) uniform Push { uint jobCount; uint total; float fill; uint contact; } pc;
-        layout(buffer_reference, scalar, buffer_reference_align = 4) writeonly buffer SurfelLight { uvec2 v; };
+        layout(buffer_reference, scalar, buffer_reference_align = 4) buffer SurfelLight { uvec2 v; };
         {{TracedCharacters.SkinVertex}}
         {{LightAt}}
 
@@ -500,16 +541,33 @@ static class CharacterLightShaders
         shared uint members[{{Rays}}];
         shared uint memberCount;
 
-        // The surfel's light over its open ambient, premultiplied by its share known: its rays' light over theirs weighed by contact, or where that
-        // weight is too little, of every ray that left it. One left on too few rays (the rest start inside another piece) is buried and keeps none.
-        // A covered one keeps its light at a small share, so its neighbours' stand in where they have any and it lights the vertices that have
-        // nothing else.
-        uvec2 surfelLight(vec4 sums, vec4 seen, vec4 kept, vec3 opened)
+        // The surfel's light over its open ambient, premultiplied by its share known and temporally blended with the surfel's previous value:
+        // smooth transitions across the buried (seen.a), contact-filtered (kept.a) and covered (sums.a) bands prevent 32-ray patches from popping
+        // in motion while still scenes converge to their exact deterministic value.
+        uvec2 surfelLight(vec4 sums, vec4 seen, vec4 kept, vec3 opened, vec4 prev, float blend)
         {
-            if (seen.a < {{MinSeenRays}}.0) return uvec2(0u);
-            vec3 light = kept.a >= {{MinSeenRays}}.0 ? sums.rgb / max(kept.rgb, vec3(1e-6)) : seen.rgb / max(opened, vec3(1e-6));
-            light = min(light, vec3({{GiShaders.F(MaxRatio)}}));
-            float share = sums.a >= {{GiShaders.F(CoverShare * Rays)}} ? {{GiShaders.F(CoveredShare)}} : 1.0;
+            float seenT = smoothstep(1.0, {{MinSeenRays + 2}}.0, seen.a);
+            float coverT = smoothstep({{GiShaders.F(CoverShare - CoverShareBand)}}, {{GiShaders.F(CoverShare + CoverShareBand)}}, sums.a / {{Rays}}.0);
+            float currShare = seenT * pow({{GiShaders.F(CoveredShare)}}, coverT);
+            vec3 keptLight = sums.rgb / max(kept.rgb, vec3(1e-6));
+            vec3 seenLight = seen.rgb / max(opened, vec3(1e-6));
+            vec3 currLight = mix(seenLight, keptLight, smoothstep({{MinSeenRays - 2}}.0, {{MinSeenRays + 2}}.0, kept.a));
+            currLight = min(currLight, vec3({{GiShaders.F(MaxRatio)}}));
+
+            vec3 light = currLight;
+            float share = currShare;
+            if (blend < 0.999)
+            {
+                if (prev.a > {{GiShaders.F(KnownShare)}})
+                {
+                    vec3 prevLight = prev.rgb / prev.a;
+                    light = currShare > {{GiShaders.F(KnownShare)}} ? mix(prevLight, currLight, blend) : prevLight;
+                    share = mix(prev.a, currShare, blend);
+                }
+                else
+                    share = currShare * blend;
+            }
+            if (share <= {{GiShaders.F(KnownShare)}}) return uvec2(0u);
             return uvec2(packHalf2x16(light.rg * share), packHalf2x16(vec2(light.b * share, share)));
         }
 
@@ -613,7 +671,8 @@ static class CharacterLightShaders
                 float t = rayQueryGetIntersectionTEXT(rq, true);
                 int record = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
                 Geometry g = geometries[record];
-                if (g.kind == {{GeometryRecord.Character}}u && t < {{GiShaders.F(CoverDistance)}}) covering = 1.0;
+                if (g.kind == {{GeometryRecord.Character}}u)
+                    covering = 1.0 - smoothstep({{GiShaders.F(CoverDistance * (1f - CoverDistanceBand))}}, {{GiShaders.F(CoverDistance * (1f + CoverDistanceBand))}}, t);
                 // A character met within contact range weighs that share of the ray alone in the mean while GTAO draws it (ContactStart).
                 if (g.kind == {{GeometryRecord.Character}}u && pc.contact != 0u) weight = smoothstep({{GiShaders.F(ContactStart)}}, {{GiShaders.F(ContactEnd)}}, t);
                 // The back of a body's or a garment's face (hair cards have two sides): the ray left from inside that piece (an animal's leg sunk
@@ -656,7 +715,13 @@ static class CharacterLightShaders
                 }
                 barrier();
             }
-            if (i == 0u) SurfelLight(offsetBy(job.light, s * 8u)).v = surfelLight(sums[0], seen[0], kept[0], opened[0]);
+            if (i == 0u)
+            {
+                uvec2 addr = offsetBy(job.light, s * 8u);
+                uvec2 packedPrev = SurfelLight(addr).v;
+                vec4 prev = vec4(unpackHalf2x16(packedPrev.x), unpackHalf2x16(packedPrev.y));
+                SurfelLight(addr).v = surfelLight(sums[0], seen[0], kept[0], opened[0], prev, job.blend);
+            }
         }
         """;
 

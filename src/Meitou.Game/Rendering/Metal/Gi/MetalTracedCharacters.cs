@@ -476,6 +476,16 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     GpuBufferBinding _bones, _morphs;
 
     /// <summary>
+    /// Timestamp of the previous <see cref="PlanLight"/> call, for frame-rate-independent surfel temporal blending.
+    /// </summary>
+    long _lastPlanTick;
+
+    /// <summary>
+    /// Smoothed seconds between <see cref="PlanLight"/> calls (<see cref="CharacterLightShaders.StepFrameTime"/>).
+    /// </summary>
+    float _frameSeconds = 1f / 60f;
+
+    /// <summary>
     /// This update's surfels to gather.
     /// </summary>
     public ReadOnlySpan<CharacterLightShaders.GatherJob> GatherJobs => CollectionsMarshal.AsSpan(_gatherJobs);
@@ -513,13 +523,16 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
         (_gatherSlots, _expandCorners) = (0, 0);
         _bones = people.RayBones;
         _morphs = people.RayMorphs is { Size: > 0 } m ? m : _bones;
+        CharacterLightShaders.StepFrameTime(ref _lastPlanTick, ref _frameSeconds);
 
         foreach (var (c, entry, _, skin) in _shown)
         {
             if (entry.Structure is null) continue;
             if (!CharacterLightShaders.ShouldGather(c.Key, _frame, entry.Gathered, c.Anchor, entry.GatheredAnchor, c.Radius, c.Distance, skin))
                 continue;
-            if (AddLightJobs(c, entry))
+            float blend = CharacterLightShaders.BlendFactor(_frame, entry.Gathered, _frameSeconds,
+                Vector3.DistanceSquared(c.Anchor, entry.GatheredAnchor));
+            if (AddLightJobs(c, entry, blend))
             {
                 entry.Gathered = _frame;
                 entry.GatheredAnchor = c.Anchor;
@@ -530,7 +543,7 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
     /// <summary>
     /// A character's parts' jobs (hair takes none: its pixels are not lit by the gather, a hit on it keeps the probes'); false while a map is to make.
     /// </summary>
-    bool AddLightJobs(CharacterRenderer.RayCharacter c, Entry entry)
+    bool AddLightJobs(CharacterRenderer.RayCharacter c, Entry entry, float blend)
     {
         bool complete = true;
         for (int i = 0; i < c.Parts.Count; i++)
@@ -560,6 +573,7 @@ sealed unsafe class MetalTracedCharacters(MetalContext ctx) : IDisposable
                 MorphBase = part.MorphBase,
                 Flags = part.Flags,
                 First = (uint)_gatherSlots,
+                Blend = blend,
             });
             _gatherSlots += map.Slots;
 

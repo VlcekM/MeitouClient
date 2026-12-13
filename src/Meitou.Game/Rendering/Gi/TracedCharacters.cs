@@ -902,6 +902,16 @@ sealed unsafe class TracedCharacters : IDisposable
     GpuBufferBinding _bones, _morphs;
 
     /// <summary>
+    /// Timestamp of the previous <see cref="PlanLight"/> call, for frame-rate-independent surfel temporal blending.
+    /// </summary>
+    long _lastPlanTick;
+
+    /// <summary>
+    /// Smoothed seconds between <see cref="PlanLight"/> calls (<see cref="CharacterLightShaders.StepFrameTime"/>).
+    /// </summary>
+    float _frameSeconds = 1f / 60f;
+
+    /// <summary>
     /// This frame's surfels to gather.
     /// </summary>
     public ReadOnlySpan<CharacterLightShaders.GatherJob> GatherJobs => CollectionsMarshal.AsSpan(_gatherJobs);
@@ -932,12 +942,15 @@ sealed unsafe class TracedCharacters : IDisposable
         (_gatherSlots, _expandVertices) = (0, 0);
         _bones = people.RayBones;
         _morphs = people.RayMorphs is { Size: > 0 } m ? m : _bones;
+        CharacterLightShaders.StepFrameTime(ref _lastPlanTick, ref _frameSeconds);
 
         foreach (var (c, entry, _, skin) in _shown)
         {
             if (!CharacterLightShaders.ShouldGather(c.Key, frame, entry.Gathered, c.Anchor, entry.GatheredAnchor, c.Radius, c.Distance, skin))
                 continue;
-            if (AddLightJobs(c, entry, frame))
+            float blend = CharacterLightShaders.BlendFactor(frame, entry.Gathered, _frameSeconds,
+                Vector3.DistanceSquared(c.Anchor, entry.GatheredAnchor));
+            if (AddLightJobs(c, entry, frame, blend))
             {
                 entry.Gathered = frame;
                 entry.GatheredAnchor = c.Anchor;
@@ -948,7 +961,7 @@ sealed unsafe class TracedCharacters : IDisposable
     /// <summary>
     /// A character's parts' jobs (hair takes none: its pixels are not lit by the gather, a hit on it keeps the probes'); false while a map is to make.
     /// </summary>
-    bool AddLightJobs(CharacterRenderer.RayCharacter c, Entry entry, long frame)
+    bool AddLightJobs(CharacterRenderer.RayCharacter c, Entry entry, long frame, float blend)
     {
         bool complete = true;
         for (int i = 0; i < c.Parts.Count; i++)
@@ -978,6 +991,7 @@ sealed unsafe class TracedCharacters : IDisposable
                 MorphBase = part.MorphBase,
                 Flags = part.Flags,
                 First = (uint)_gatherSlots,
+                Blend = blend,
             });
             _gatherSlots += map.Slots;
             _expandJobs.Add(new CharacterLightShaders.ExpandJob
