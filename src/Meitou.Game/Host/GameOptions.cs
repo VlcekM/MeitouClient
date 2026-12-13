@@ -222,6 +222,16 @@ sealed class GameOptions
     /// <c>--rcon-bind</c>: with <c>--rcon-port</c>, the IP address the Source RCON listener binds to (default <c>127.0.0.1</c>).
     /// </summary>
     public string? RconBind;
+
+    /// <summary>
+    /// Optional dedicated administration HTTP port.
+    /// </summary>
+    public int? AdminPort;
+
+    /// <summary>
+    /// Administration listener address, loopback by default.
+    /// </summary>
+    public string? AdminBind;
     /// <summary>
     /// <c>--title-notice</c>: a text the title shows in a message box when it opens (a connection that failed explains itself there).
     /// </summary>
@@ -667,7 +677,7 @@ sealed class GameOptions
         if (g.PvpZone is not null && g.Listen is null) throw new ArgumentException("--pvp-zone needs --listen <port>");
         if ((g.MaxPlayers > 0 || g.PauseWhenEmpty) && g.Listen is null)
             throw new ArgumentException("--max-players and --pause-when-empty need --listen <port>");
-        CheckRcon(g);
+        CheckListeners(g);
         if (g.Bots > 0 && g.Connect is null) throw new ArgumentException("--bots needs --connect <host:port>");
         if (g.PlayerId is not null && g.Connect is null) throw new ArgumentException("--player-id needs --connect <host:port>");
         CheckTransport(g);
@@ -678,20 +688,27 @@ sealed class GameOptions
     }
 
     /// <summary>
-    /// <c>--rcon-port</c> and <c>--rcon-bind</c>: need <c>--listen</c>, a valid TCP port (1-65535) and a parseable bind IP address.
+    /// RCON and web administration need <c>--listen</c>, a valid TCP port (1-65535) and a parseable bind IP address.
     /// </summary>
-    static void CheckRcon(GameOptions g)
+    static void CheckListeners(GameOptions g)
     {
-        if (g.RconPort is { } rconPort)
-        {
-            if (g.Listen is null) throw new ArgumentException("--rcon-port needs --listen <port>");
-            if (rconPort is < 1 or > 65535) throw new ArgumentException("--rcon-port must be 1 to 65535");
-        }
-        if (g.RconBind is { } bind)
-        {
-            if (g.RconPort is null) throw new ArgumentException("--rcon-bind needs --rcon-port <port>");
-            if (!System.Net.IPAddress.TryParse(bind, out _)) throw new ArgumentException($"--rcon-bind must be an IP address: {bind}");
-        }
+        CheckListener(g, "rcon", g.RconPort, g.RconBind);
+        CheckListener(g, "admin", g.AdminPort, g.AdminBind);
+
+        if (g.AdminPort is not null && g.StopWithHost) throw new ArgumentException("--admin-port requires a dedicated server");
+    }
+
+    /// <summary>
+    /// Both operator listeners require a running hub and a valid TCP endpoint.
+    /// </summary>
+    static void CheckListener(GameOptions g, string name, int? port, string? bind)
+    {
+        if (port is null && bind is null) return;
+        if (port is null) throw new ArgumentException($"--{name}-bind needs --{name}-port <port>");
+        if (g.Listen is null) throw new ArgumentException($"--{name}-port needs --listen <port>");
+        if (port is < 1 or > 65535) throw new ArgumentException($"--{name}-port must be 1 to 65535");
+        if (bind is not null && !System.Net.IPAddress.TryParse(bind, out _))
+            throw new ArgumentException($"--{name}-bind must be an IP address: {bind}");
     }
 
     /// <summary>
@@ -812,6 +829,12 @@ sealed class GameOptions
                 break;
             case "--pause-when-empty":
                 g.PauseWhenEmpty = true;
+                break;
+            case "--admin-port":
+                g.AdminPort = int.Parse(Next(), CultureInfo.InvariantCulture);
+                break;
+            case "--admin-bind":
+                g.AdminBind = Next();
                 break;
             case "--rcon-port":
                 g.RconPort = int.Parse(Next(), CultureInfo.InvariantCulture);

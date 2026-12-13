@@ -47,7 +47,12 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
     /// <summary>
     /// Executes one RCON command line and delivers its reply via <paramref name="reply"/> (immediately or once a deferred save completes).
     /// </summary>
-    public void Execute(string line, Action<string> reply)
+    public void Execute(string line, Action<string> reply) => Execute(line, reply, log: true);
+
+    /// <summary>
+    /// The dashboard polls read-only lists frequently. Keep those refreshes out of the server log.
+    /// </summary>
+    internal void Execute(string line, Action<string> reply, bool log)
     {
         string trimmed = line.Trim();
         if (trimmed.Length == 0)
@@ -58,7 +63,7 @@ sealed class RconCommands(GameHost host, ServerHostActions hostActions)
 
         string cmd = FirstWord(trimmed).ToLowerInvariant();
         string rest = trimmed.Length > cmd.Length ? trimmed[cmd.Length..].TrimStart() : "";
-        Console.WriteLine($"rcon      cmd: {trimmed}");
+        if (log) Console.WriteLine($"rcon      cmd: {trimmed}");
 
         switch (cmd)
         {

@@ -144,7 +144,8 @@ sealed class AgentChannel(GameHost host)
     /// </summary>
     internal void InitControl()
     {
-        ControlDir = host.GameOptions.ControlDir ?? Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR");
+        bool dedicated = host.GameOptions.Server && !host.GameOptions.StopWithHost;
+        ControlDir = dedicated ? null : host.GameOptions.ControlDir ?? Environment.GetEnvironmentVariable("MEITOU_CONTROL_DIR");
         if (string.IsNullOrEmpty(ControlDir)) ControlDir = null;
         else Directory.CreateDirectory(ControlDir);
         ExecPending = host.GameOptions.Exec;

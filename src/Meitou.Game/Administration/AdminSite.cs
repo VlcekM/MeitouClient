@@ -1,0 +1,189 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Channels;
+using Meitou.Game.Host;
+using Meitou.Game.Multiplayer;
+using Meitou.Simulation.Replication.Hub;
+using Meitou.Simulation.Replication.Protocol;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Meitou.Game.Administration;
+
+/// <summary>
+/// Dedicated server dashboard. Only the frame thread reads the hub or runs operator commands.
+/// </summary>
+sealed class AdminSite(WebApplication app, ReplicationHub hub) : IDisposable
+{
+    #region Hosting
+
+    /// <summary>
+    /// Starts only on explicit configuration, independently of Source RCON.
+    /// </summary>
+    internal static AdminSite? Start(GameOptions options, ReplicationHub hub)
+    {
+        if (!options.Server || options.StopWithHost || options.AdminPort is not { } port) return null;
+
+        string? password = Environment.GetEnvironmentVariable(ServerHubHost.AdminPasswordVariable);
+        if (string.IsNullOrEmpty(password))
+        {
+            Console.WriteLine("admin     disabled without MEITOU_ADMIN_PASSWORD");
+            return null;
+        }
+
+        var address = IPAddress.Parse(options.AdminBind ?? "127.0.0.1");
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = [],
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.WebHost.ConfigureKestrel(server => server.Listen(address, port));
+        builder.WebHost.ConfigureKestrel(server => server.Limits.MaxRequestBodySize = 8192);
+
+        var web = builder.Build();
+        var site = new AdminSite(web, hub);
+        var login = new OperatorLogin(password);
+        web.Use((context, next) => Authenticate(context, next, login));
+        web.MapGet("/", Page);
+        web.MapGet("/api/chat", site.Chat);
+        web.MapPost("/api/rcon", site.Command);
+        web.Start();
+
+        hub.Published = site.Record;
+        return site;
+    }
+
+    /// <summary>
+    /// Protects the page and API, including against cross-origin form submissions.
+    /// </summary>
+    static Task Authenticate(HttpContext context, RequestDelegate next, OperatorLogin login)
+    {
+        var request = context.Request;
+        var response = context.Response;
+        response.Headers.CacheControl = "no-store";
+        response.Headers.XFrameOptions = "DENY";
+        response.Headers.XContentTypeOptions = "nosniff";
+        string origin = request.Headers.Origin.ToString();
+        if (origin.Length > 0 && origin != $"{request.Scheme}://{request.Host}")
+        {
+            response.StatusCode = 403;
+            return Task.CompletedTask;
+        }
+
+        if (AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header)
+            && header.Scheme.Equals("Basic", StringComparison.OrdinalIgnoreCase) && header.Parameter is { } encoded)
+        {
+            byte[] buffer = new byte[encoded.Length];
+            if (Convert.TryFromBase64String(encoded, buffer, out int length))
+            {
+                string credentials = Encoding.UTF8.GetString(buffer, 0, length);
+                string address = context.Connection.RemoteIpAddress?.ToString() ?? "";
+                if (credentials.StartsWith("admin:", StringComparison.Ordinal)
+                    && login.CheckPassword(address, credentials[6..]) == OperatorLogin.AuthResult.Granted)
+                    return next(context);
+            }
+        }
+
+        response.Headers.WWWAuthenticate = "Basic realm=Meitou, charset=\"UTF-8\"";
+        response.StatusCode = 401;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Stop accepting commands before releasing the listener.
+    /// </summary>
+    public void Dispose()
+    {
+        hub.Published = null;
+        _pending.Writer.TryComplete();
+        while (_pending.Reader.TryRead(out var item)) item.Reply.TrySetCanceled();
+
+        app.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+        app.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
+    #endregion
+
+    #region Operator requests
+
+    /// <summary>
+    /// Bounded work shared by all browser sessions.
+    /// </summary>
+    readonly Channel<(string Line, TaskCompletionSource<string> Reply)> _pending =
+        Channel.CreateBounded<(string, TaskCompletionSource<string>)>(32);
+
+    /// <summary>
+    /// Recent accepted lines, newest last.
+    /// </summary>
+    readonly Queue<ChatLine> _chat = new();
+
+    /// <summary>
+    /// Serves only the embedded dashboard, independent of the working directory.
+    /// </summary>
+    static IResult Page() => Results.Stream(typeof(AdminSite).Assembly.GetManifestResourceStream("AdminPage")!, "text/html; charset=utf-8");
+
+    /// <summary>
+    /// Copy accepted lines under the same lock used by the hub callback.
+    /// </summary>
+    IResult Chat()
+    {
+        ChatLine[] lines;
+        lock (_chat) lines = [.. _chat.Reverse()];
+
+        return Results.Json(lines.Select(line => new
+        {
+            channel = line.Channel.ToString(),
+            line.Sender,
+            line.Text,
+            line.IsAdmin,
+        }));
+    }
+
+    /// <summary>
+    /// A JSON string is one RCON command. Require a custom header to exclude simple cross-origin requests.
+    /// </summary>
+    async Task<IResult> Command(HttpRequest request)
+    {
+        if (!request.HasJsonContentType() || request.Headers["X-Meitou"] != "admin") return Results.BadRequest();
+
+        string? line = await request.ReadFromJsonAsync<string>(request.HttpContext.RequestAborted);
+        if (string.IsNullOrWhiteSpace(line) || line.Contains('\n') || line.Contains('\r')) return Results.BadRequest();
+
+        var reply = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_pending.Writer.TryWrite((line, reply))) return Results.StatusCode(503);
+
+        return Results.Text(await reply.Task.WaitAsync(request.HttpContext.RequestAborted), "text/plain");
+    }
+
+    /// <summary>
+    /// Run a bounded batch of the same commands as the TCP listener.
+    /// </summary>
+    internal void Poll(RconCommands commands)
+    {
+        for (int i = 0; i < 4 && _pending.Reader.TryRead(out var item); i++)
+        {
+            var reply = item.Reply;
+            commands.Execute(item.Line, reply.SetResult, log: item.Line is not ("players --json" or "bans --json"));
+        }
+    }
+
+    /// <summary>
+    /// Keep a bounded, memory-only transcript.
+    /// </summary>
+    void Record(ChatLine line)
+    {
+        lock (_chat)
+        {
+            if (_chat.Count == 100) _chat.Dequeue();
+
+            _chat.Enqueue(line);
+        }
+    }
+
+    #endregion
+}

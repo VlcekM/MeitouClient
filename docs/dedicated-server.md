@@ -22,14 +22,7 @@ and the world viewer.
 
 - **Server config**: `/data/meitou.server.json` ([below](#server-config)) instead of, or with, the arguments.
 - **Persistence**: the server autosaves as a single player's game does (`Auto save`, every 10 minutes of unpaused play, `autosave0`-`2`). `docker stop` ends it
-  at once on SIGTERM (exit 143) without saving: play since the last save is lost. The host menu's Save saves at any time. A host script saves before a
-  stop through the [control channel](agent-playtest.md#4-the-control-channel) (`-e MEITOU_CONTROL_DIR=/data/control`, the command file readable by uid
-  1000): `quicksave <name>` replies once queued; the log's `save      /data/save/<name>: ... written` line says it is on disk, and the next start continues it.
-- **Announcements**: `server-say <text>` on the control channel shows the text to every player, as the server's line in the chat and as a message on
-  screen ([chat](replication.md#chat)). A host script that updates the server warns with it first ("Server restart in 5 minutes", ... "30 seconds"),
-  then saves and stops.
-- **Status**: `server-status` on the control channel replies one JSON for a status page: `version`, `players` (the connected players'
-  names), `maxPlayers` (0: no limit), the game's `day`, `clock` (`HH:MM`) and `daytime`, and `paused` (`pauseWhenEmpty` stops the clock while nobody plays).
+  at once on SIGTERM (exit 143) without saving: play since the last save is lost. The host menu's Save saves at any time. Use the web console or RCON `stop` to save before shutdown.
 
 **Verified** (2026-12-12, the image built from a linux-x64 publish of master on Docker Desktop, the install mounted read-only, `--player-mode clans`): the
 server started a new game and listened; 3 bots (`--connect --bots 3` in a second container through the published UDP port) were seated, 14-16 KB/s each,
@@ -57,7 +50,7 @@ a file that is not JSON (comments and trailing commas are allowed) ends the star
 Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `sendTicks`, `motd`, `freezeOffline`, `noOfflineRaids`,
 `forceCameraLeash`, `mutualWar`, `pvpZone`, `learnInPlace`, `interactionTime`, `navPrebake`, `navPrebakeRadius`, `ragdollProxy`,
 `vendorRespawn`, `dailyRestock`, `bossRespawn`, `nestRespawn`, `lootRespawn`,
-`uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
+`uniqueRespawn`, `blueprintRecovery`, `noTakeovers`, `noPlayerShops`, `adminPort`, `adminBind`, `rconPort`, `rconBind` ([launch options](launch-options.md)).
 
 ```json
 { "playerMode": "clans", "maxPlayers": 8, "freezeOffline": true, "interactionTime": 0.5, "motd": "Welcome!" }
@@ -66,6 +59,18 @@ Keys: `listen`, `transport`, `playerMode`, `maxPlayers`, `pauseWhenEmpty`, `send
 **Verified** (2026-12-13, a `--server --no-gpu` start in an empty working directory): the file's options applied (its `listen` and `maxPlayers` opened the
 hub's port with that limit); `--listen` and `--interaction-time` on the command line replaced the file's keys, an out-of-range file value among them; an unknown key
 and a string for a switch ended the start with exit code 2; with `--stop-with-host` the file was not read.
+
+## Web administration
+
+Set `MEITOU_ADMIN_PASSWORD` and add `--admin-port 8080` to a dedicated `--server --no-gpu --listen` run.
+Open `http://127.0.0.1:8080/` and sign in as `admin` with that password. HTTP Basic sends credentials in clear text.
+Keep the default loopback binding and use an SSH tunnel for remote access. In Docker use `--admin-bind 0.0.0.0`
+with `-p 127.0.0.1:8080:8080` on a trusted container network. Framework-dependent builds require the ASP.NET Core 11 runtime.
+
+The HTML dashboard shows the last 100 accepted lines across Global, Faction and Local chat in memory.
+Send announces to everyone as the server. Moderate by player identity or use any [RCON command](#rcon) in Console.
+The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
+Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the file control channel. Host-game sessions and client playtests retain it.
 
 ## RCON
 
@@ -78,7 +83,7 @@ idle timeout, and per-IP brute-force lockout (5 wrong passwords lock the IP for 
 frame thread and expose only operator actions (no debug cheats):
 
 - `help [command]`, `status [--json]`, `players [--json]`, `bans [search] [--json]`, `saves [--json]`
-- `say <text...>`: announces to every player in chat and on screen (same as `server-say`; admins in game can also type `/announce <text>` or `/say <text>`)
+- `say <text...>`: announces to every player in chat and on screen (admins in game can also type `/announce <text>` or `/say <text>`)
 - `kick <player|identity>`, `ban <player|identity> <minutes|0> [reason...]`, `unban <player|identity>`, `mute <player|identity>`, `unmute <player|identity>`: accepts `key_...`/`steam_...` or an unambiguous player name (quote names with spaces)
 - `save [name]`: saves (default: `quicksave`) and waits until written to disk before replying
 - `load [name]`: validates and queues a save load (default: `quicksave`)

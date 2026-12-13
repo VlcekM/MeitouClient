@@ -30,6 +30,8 @@ Parsed in `src/Meitou.Game/Host/GameOptions.cs` and `Program.cs`. Any flags not 
 | `--stop-with-host` | | off | With `--listen` and `MEITOU_HOST_TOKEN`: the server ends when its host's connection has been gone 8 s, or when no host came within 3 minutes (the title's Host page starts its servers so; [host and join](replication.md#host-and-join)). |
 | `--max-players <n>` | 0-200 | `0` (no limit) | With `--listen`: the most players seated at once, the host among them; a new player beyond it is refused ("the server is full"), a reconnect never ([joining](replication.md#transport-and-fan-out)). A Steam lobby is made that large. The Host window's *Max players* box passes it. |
 | `--pause-when-empty` | | off | With `--listen`: the clock stops while no player is connected (every remote seat away) and runs again when one joins, in either mode ([clock](replication.md#replica-session)). |
+| `--admin-port <port>` | 1-65535 | off | Dedicated [web administration](dedicated-server.md#web-administration) with `MEITOU_ADMIN_PASSWORD`. |
+| `--admin-bind <address>` | IP address | `127.0.0.1` | HTTP bind address for `--admin-port`. |
 | `--rcon-port <port>` | 1-65535 | off | With `--listen` and `MEITOU_RCON_PASSWORD`: opens a Source RCON TCP listener on this port ([RCON](dedicated-server.md#rcon)). |
 | `--rcon-bind <address>` | IP address | `127.0.0.1` | With `--rcon-port`: the IP address the Source RCON listener binds to ([RCON](dedicated-server.md#rcon)). |
 | `--freeze-offline` | | off | Suspend offline factions' characters and bases, including in loaded zones. See [server rules](replication.md#server-rules). |
@@ -92,7 +94,7 @@ Used by automated playtesting ([agent playtest](agent-playtest.md)); not intende
 
 | Option | Value | Default | What it does |
 |---|---|---|---|
-| `--control-dir <dir>` | folder | `MEITOU_CONTROL_DIR` | Watches `<dir>/cmd` for `<id> <console command>` lines and writes results to `<dir>/out`. |
+| `--control-dir <dir>` | folder | `MEITOU_CONTROL_DIR` | Ignored on dedicated servers. Watches `<dir>/cmd` for `<id> <console command>` lines and writes results to `<dir>/out`. |
 | `--exec "<cmd; cmd>"` | console commands | none | Runs console commands in order once the world loads and settles. If a command fails, prints `setup failed: ...`, skips the rest, and exits with code `3`. Alias: `--setup`. |
 | `--screenshot-after <s>` | seconds | none | Waits `s` seconds after setup, saves a screenshot, and exits (`0` ok, `3` setup failed, `4` screenshot failed). |
 | `--screenshot-out <png>` | file path | `<control-dir>/shot.png` or `./meitou-shot.png` | Output file for `--screenshot-after`. |

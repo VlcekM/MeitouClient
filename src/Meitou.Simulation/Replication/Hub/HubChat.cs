@@ -22,6 +22,11 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     readonly WireWriter _writer = new(512);
 
     /// <summary>
+    /// Optional dedicated operator feed of accepted messages on the tick thread.
+    /// </summary>
+    internal Action<ChatLine>? Published { get; set; }
+
+    /// <summary>
     /// The sender's name on the server's own lines (<see cref="Announce"/>), for a client that does not know them by their empty tag; one that does
     /// shows its own word for the server.
     /// </summary>
@@ -132,6 +137,8 @@ sealed class HubChat(HubSettings settings, HubModeration moderation) : IDisposab
     /// </summary>
     void Send(ChatLine line, List<HubClient> audience)
     {
+        Published?.Invoke(line);
+
         _writer.Reset();
         HubProtocol.WriteChatLine(_writer, line);
         foreach (var client in audience) client.Connection.TrySend(_writer.Written);

@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <Using Include="Meitou.Localisation" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="Administration/index.html" LogicalName="AdminPage" />
   </ItemGroup>
 
   <ItemGroup>

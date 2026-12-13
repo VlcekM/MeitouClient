@@ -74,6 +74,11 @@ sealed class HeadlessGameLoop(GameHost host)
     Multiplayer.RconServer? _rcon;
 
     /// <summary>
+    /// Dedicated HTTP listener and its frame-thread queue.
+    /// </summary>
+    Administration.AdminSite? _site;
+
+    /// <summary>
     /// Operator commands executed over <see cref="_rcon"/> (null when disabled).
     /// </summary>
     Multiplayer.RconCommands? _rconCommands;
@@ -111,7 +116,8 @@ sealed class HeadlessGameLoop(GameHost host)
         {
             _clockPolicy = new ServerClockPolicy(host.GameOptions.PauseWhenEmpty);
             _rcon = Multiplayer.RconServer.Start(host.GameOptions);
-            if (_rcon is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions);
+            _site = Administration.AdminSite.Start(host.GameOptions, _hub.Hub);
+            if (_rcon is not null || _site is not null) _rconCommands = new Multiplayer.RconCommands(host, hostActions);
         }
         _fpsLimit = host.GameOptions.FpsLimit ?? DefaultFpsLimit;
         Console.WriteLine($"no-gpu    world ready; frame limit {(_fpsLimit > 0 ? _fpsLimit + " fps" : "none")}, "
@@ -232,6 +238,7 @@ sealed class HeadlessGameLoop(GameHost host)
 
         if (SpikeLog.Enabled) SpikeLog.PrintSummary();
         host.Player.DisposeUi();
+        _site?.Dispose();
         _rcon?.Dispose();
         host.ServerHub = null;
         _hub?.Dispose();
@@ -263,9 +270,10 @@ sealed class HeadlessGameLoop(GameHost host)
         AdvanceWorld(dt);
         MoveCamera();
         host.AgentChannel.PollControl();
-        if (_rcon is not null && _rconCommands is not null)
+        if (_rconCommands is not null)
         {
-            _rcon.Poll(_rconCommands.Execute);
+            _site?.Poll(_rconCommands);
+            _rcon?.Poll(_rconCommands.Execute);
             _rconCommands.Tick();
             if (_rconCommands.StopRequested) _quit = true;
         }

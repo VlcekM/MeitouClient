@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meitou · Server</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f2;color:#1c302c;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:4vw 18px}
+header,form,article,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,article{justify-content:space-between}
+header{margin-bottom:20px}
+h1,h2,p{margin:0}
+h1{font-size:25px;letter-spacing:-.8px}
+h2{font-size:17px;margin-bottom:12px}
+small,header span{color:#56716b}
+section{padding:20px;background:white;border:1px solid #dfe4df;border-radius:12px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 16px}
+article,p{padding:10px 0;border-top:1px solid #edf0ed;overflow-wrap:anywhere}
+article div{flex:1;min-width:120px}
+input,button{font:inherit;padding:9px 13px;border:1px solid #ced8d4;border-radius:7px;background:white;color:inherit}
+input{flex:1;min-width:100px}
+button{cursor:pointer;font-weight:550;font-size:14px}
+button:hover{background:#edf4ef}
+button[type=submit]{background:#176859;color:white;border-color:transparent}
+button:disabled{opacity:.55}
+.danger{color:#a03928}
+.feed{height:310px;overflow:auto;margin-top:16px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#f4f6f4;border-radius:7px;padding:12px}
+nav{margin-bottom:12px}
+
+dialog{border:1px solid #ced8d4;border-radius:12px;width:min(420px,95vw);padding:24px;color:inherit}
+dialog::backdrop{background:#18352d55}
+dialog input{width:100%;flex:auto}
+</style>
+<main>
+<header><h1>Meitou <small> / Server</small></h1><span id="online">Connecting...</span></header>
+<div class="grid">
+<section>
+    <h2>Chat</h2>
+    <form id="announce">
+        <input aria-label="Announcement" placeholder="Announce to everyone" maxlength="300" required>
+        <button type="submit">Send</button>
+    </form>
+    <div class="feed" id="chat"></div>
+</section>
+<div>
+    <section><h2>Players</h2><div id="players"></div></section>
+    <section><h2>Bans</h2><div id="bans"></div></section>
+</div>
+</div>
+<section>
+    <h2>Console</h2>
+    <nav><button>status</button><button>saves</button><button>help</button></nav>
+    <form id="console">
+        <input aria-label="Command" placeholder="Enter a server command" autocomplete="off" required>
+        <button type="submit">Run</button>
+    </form>
+    <pre id="result" role="status">Run help to list commands.</pre>
+</section>
+</main>
+<dialog>
+    <h2 id="title"></h2>
+    <form id="moderate">
+        <div id="duration">
+            <label>Minutes (0 permanent)<input id="minutes" type="number" min="0" value="60" required></label>
+            <input id="reason" placeholder="Reason" aria-label="Reason">
+        </div>
+        <button type="submit">Confirm</button>
+        <button type="button" id="cancel">Cancel</button>
+    </form>
+</dialog>
+<script>
+"use strict";
+const find = selector => document.querySelector(selector);
+const dialog = find("dialog");
+const result = find("#result");
+
+async function request(path, options) {
+    const response = await fetch(path, options);
+    if (!response.ok) throw new Error("Request failed (" + response.status + ")");
+    return response.text();
+}
+
+function rcon(line) {
+    return request("/api/rcon", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-Meitou": "admin"},
+        body: JSON.stringify(line)
+    });
+}
+
+async function run(line) {
+    result.textContent = "Working...";
+    try {
+        result.textContent = await rcon(line);
+    } catch (error) {
+        result.textContent = error.message;
+    }
+}
+
+function bind(selector, prefix) {
+    find(selector).onsubmit = event => {
+        event.preventDefault();
+        const input = event.target.querySelector("input");
+        run(prefix + input.value);
+        input.value = "";
+    };
+}
+
+bind("#announce", "say ");
+bind("#console", "");
+for (const button of document.querySelectorAll("nav button")) {
+    button.onclick = () => run(button.textContent);
+}
+
+function moderate(player, ban) {
+    const form = find("#moderate");
+    form.reset();
+    find("#title").textContent = (ban ? "Ban " : "Kick for 10 minutes · ") + player.name + "?";
+    find("#duration").hidden = !ban;
+    form.onsubmit = event => {
+        event.preventDefault();
+        const args = player.identity + " " + find("#minutes").value + " " + find("#reason").value;
+        run(ban ? "ban " + args : "kick " + player.identity);
+        dialog.close();
+    };
+    dialog.showModal();
+}
+find("#cancel").onclick = () => dialog.close();
+
+function element(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+}
+
+function row(item, detail) {
+    const article = document.createElement("article");
+    const info = document.createElement("div");
+    info.title = item.identity;
+    info.append(element("strong", item.name), document.createElement("br"), element("small", detail));
+    article.append(info);
+    return article;
+}
+
+function action(label, handler) {
+    const button = element("button", label);
+    button.onclick = handler;
+    return button;
+}
+
+function playerRow(player) {
+    const state = player.connected ? player.ping + " ms" : "Away";
+    const article = row(player, player.faction + " · " + state);
+    const mute = player.muted ? "Unmute" : "Mute";
+    article.append(action(mute, () => run(mute.toLowerCase() + " " + player.identity)));
+    if (player.connected) article.append(action("Kick", () => moderate(player, false)));
+    const ban = action("Ban", () => moderate(player, true));
+    ban.className = "danger";
+    article.append(ban);
+    return article;
+}
+
+function banRow(ban) {
+    const until = ban.until ? new Date(ban.until).toLocaleString() : "Permanent";
+    const article = row(ban, [until, ban.reason].filter(Boolean).join(" · "));
+    article.append(action("Unban", () => run("unban " + ban.identity)));
+    return article;
+}
+
+function message(line) {
+    const p = document.createElement("p");
+    const label = line.channel + (line.isAdmin ? " · Admin" : "");
+    p.append(element("small", label), " ", element("strong", line.sender), document.createElement("br"), line.text);
+    return p;
+}
+
+const previous = new Map();
+function render(selector, items, makeRow, empty) {
+    const data = JSON.stringify(items);
+    if (previous.get(selector) === data) return;
+
+    const rows = items.length ? items.map(makeRow) : [element("small", empty)];
+    find(selector).replaceChildren(...rows);
+    previous.set(selector, data);
+}
+
+async function refresh() {
+    try {
+        const responses = await Promise.all([rcon("players --json"), rcon("bans --json"), request("/api/chat")]);
+        const [players, bans, chat] = responses.map(text => JSON.parse(text));
+        find("#online").textContent = players.filter(p => p.connected).length + " online";
+        render("#players", players, playerRow, "No players have joined");
+        render("#bans", bans, banRow, "No active bans");
+        render("#chat", chat, message, "No messages yet");
+    } catch {
+        find("#online").textContent = "Disconnected · retrying";
+    }
+    setTimeout(refresh, 1500);
+}
+refresh();
+</script>
+</html>

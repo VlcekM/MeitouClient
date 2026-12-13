@@ -61,6 +61,14 @@ public sealed class ReplicationHub : IDisposable
     readonly HubChat _chat;
 
     /// <summary>
+    /// Optional dedicated operator feed of accepted messages on the tick thread.
+    /// </summary>
+    internal Action<ChatLine>? Published
+    {
+        set => _chat.Published = value;
+    }
+
+    /// <summary>
     /// How clients get seats.
     /// </summary>
     readonly SeatJoiner _joiner;
