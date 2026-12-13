@@ -1481,7 +1481,8 @@ command.
   writes a `players` line to the server's log; when that client's connection is culled (closed, stalled, idle, kicked) and no other holds its seat, "<name> left the game.".
   A load re-seats the clients without announcing them again; a connection that replaces another on its seat announces neither. The chat shows the same
   words as notices (`SeatPresence`, client side): each snapshot's `Players` against the last, a seat newly held (new, or back from away) joined, one no longer
-  held (away, or gone) left; the first snapshot of a server or of a loaded world only sets the comparison, and seat zero and the player's own seat are not told.
+  held (away, or gone) left; the first snapshot of a server or of a loaded world only sets the comparison, and seat zero is not told. The player's own seat
+  joined when it first shows held on a connection (a load does not tell it again) and left when that connection closes or a reconnect replaces it.
 - **Link lost**: a replica whose link ends while it plays (a kick, the server stopped, the network lost) logs `replica   <reason>` (`GameHost.RunStopping`, every loop). A
   server joined from the title first joins again when the link was lost ("Same process", reconnect); else it, or a game the Multiplayer window started
   (`MEITOU_RETURN_TO_TITLE`), goes back to the title in the same process with "The connection to the server ended: <reason>" in a message box; any other run ends with

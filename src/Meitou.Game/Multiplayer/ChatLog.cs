@@ -96,7 +96,7 @@ sealed class ChatLog
         _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
 
-        _presence.Compare(connection?.Latest, connection?.Welcome?.Seat ?? -1, Notice);
+        _presence.Compare(connection, Notice);
     }
 
     /// <summary>

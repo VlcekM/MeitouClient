@@ -1,24 +1,26 @@
 using Meitou.Game.Host.Replica;
 using Meitou.Simulation.Factions;
 using Meitou.Simulation.Replication.Hub;
+using Meitou.Simulation.Replication.Protocol;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
-/// The chat's join and leave notices (docs/replication.md "Chat"): each snapshot's seats (<see cref="Simulation.WorldSnapshot.Players"/>) against the last
-/// ones seen. A seat that appears held, or comes back, joined; one that goes away, or is gone, left. The first snapshot of a server or of a world only
-/// sets what is compared with; seat zero (the server's) and this game's own seat are never told. The words are the server's message-log notices'
+/// The chat's join and leave notices (docs/replication.md "Join and leave"): each snapshot's seats (<see cref="Simulation.WorldSnapshot.Players"/>) against
+/// the last ones seen. A seat that appears held, or comes back, joined; one that goes away, or is gone, left. The first snapshot of a server or of a world
+/// only sets what is compared with, and seat zero (the server's) is never told. This game's own seat joined when it first shows held on a connection (a
+/// load does not tell it again) and left when that connection closes or another replaces it. The words are the server's message-log notices'
 /// (<see cref="SeatAnnouncer"/>).
 /// </summary>
 sealed class SeatPresence
 {
     /// <summary>
-    /// The names of the seats held at the last snapshot compared, by seat.
+    /// The names of the other seats held at the last snapshot compared, by seat.
     /// </summary>
     readonly Dictionary<int, string> _held = [];
 
     /// <summary>
-    /// The seats held now, filled per comparison (kept to spare an allocation).
+    /// The other seats held now, filled per comparison (kept to spare an allocation).
     /// </summary>
     readonly Dictionary<int, string> _now = [];
 
@@ -33,22 +35,61 @@ sealed class SeatPresence
     long _epoch;
 
     /// <summary>
-    /// Starts over: the next snapshot only sets what is compared with.
+    /// The connection compared; null when none.
+    /// </summary>
+    ReplicaConnection? _connection;
+
+    /// <summary>
+    /// The own seat's name once its join was told on <see cref="_connection"/>; null before, and after its leave was told.
+    /// </summary>
+    string? _own;
+
+    /// <summary>
+    /// Starts over: the next snapshot only sets what is compared with, and the own seat is told again.
     /// </summary>
     public void Forget()
     {
         _held.Clear();
         _last = null;
         _epoch = 0;
+        _connection = null;
+        _own = null;
     }
 
     /// <summary>
-    /// Tells <paramref name="notice"/> who joined and who left since the last snapshot compared; <paramref name="ownSeat"/> is this game's.
+    /// Tells <paramref name="notice"/> who joined and who left since the last snapshot of <paramref name="connection"/> compared.
     /// </summary>
-    public void Compare(ReplicaFrame? frame, int ownSeat, Action<string> notice)
+    public void Compare(ReplicaConnection? connection, Action<string> notice)
     {
-        if (frame is null || ReferenceEquals(frame.Current.Players, _last)) return;
+        if (!ReferenceEquals(connection, _connection)) Switch(connection, notice);
+        if (connection is null) return;
 
+        if (connection.State != LinkState.Seated)
+        {
+            TellOwnLeft(notice);
+            return;
+        }
+
+        if (connection.Latest is not { } frame || ReferenceEquals(frame.Current.Players, _last)) return;
+
+        CompareFrame(frame, connection.Welcome?.Seat ?? -1, notice);
+    }
+
+    /// <summary>
+    /// Another connection (or none): the own seat left the one before, and the next snapshot only sets what is compared with.
+    /// </summary>
+    void Switch(ReplicaConnection? connection, Action<string> notice)
+    {
+        TellOwnLeft(notice);
+        Forget();
+        _connection = connection;
+    }
+
+    /// <summary>
+    /// A snapshot's seats against the last: the others' joins and leaves (unless it is the first of its world), then the own seat's join.
+    /// </summary>
+    void CompareFrame(ReplicaFrame frame, int ownSeat, Action<string> notice)
+    {
         bool baseline = frame.Epoch != _epoch;
         _last = frame.Current.Players;
         _epoch = frame.Epoch;
@@ -57,10 +98,12 @@ sealed class SeatPresence
 
         _held.Clear();
         foreach (var (seat, name) in _now) _held[seat] = name;
+
+        TellOwnJoined(_last, ownSeat, notice);
     }
 
     /// <summary>
-    /// Fills <see cref="_now"/> with the seats held in <paramref name="seats"/>, leaving out the server's and <paramref name="ownSeat"/>.
+    /// Fills <see cref="_now"/> with the other seats held in <paramref name="seats"/>, leaving out the server's and <paramref name="ownSeat"/>.
     /// </summary>
     void Collect(IReadOnlyList<SeatListing> seats, int ownSeat)
     {
@@ -87,5 +130,33 @@ sealed class SeatPresence
         {
             if (!_now.ContainsKey(seat)) notice(SeatAnnouncer.LeftText(name));
         }
+    }
+
+    /// <summary>
+    /// The own seat's join, once per connection: when <paramref name="ownSeat"/> first shows held in <paramref name="seats"/>.
+    /// </summary>
+    void TellOwnJoined(IReadOnlyList<SeatListing> seats, int ownSeat, Action<string> notice)
+    {
+        if (_own is not null || ownSeat <= 0) return;
+
+        foreach (var seat in seats)
+        {
+            if (seat.Seat != ownSeat || seat.Away) continue;
+
+            _own = seat.Name;
+            notice(SeatAnnouncer.JoinedText(_own));
+            return;
+        }
+    }
+
+    /// <summary>
+    /// The own seat's leave, when its join was told.
+    /// </summary>
+    void TellOwnLeft(Action<string> notice)
+    {
+        if (_own is null) return;
+
+        notice(SeatAnnouncer.LeftText(_own));
+        _own = null;
     }
 }
