@@ -19,12 +19,13 @@ static class ClanShield
     #region Rule
 
     /// <summary>
-    /// Whether mutual war keeps <paramref name="a"/> and <paramref name="b"/> apart: it is on, both are started human factions, not the same one,
-    /// and not at war. Any thread.
+    /// Whether mutual war keeps <paramref name="a"/> and <paramref name="b"/> apart: it is on, both are started, undissolved human factions, not the
+    /// same one, and not at war. Any thread.
     /// </summary>
     internal static bool Shields(World world, PlayerFaction? a, PlayerFaction? b)
     {
-        if (!world.Players.MutualWar || a is not { Exists: true } || b is not { Exists: true } || a == b) return false;
+        if (!world.Players.MutualWar || a == b) return false;
+        if (a is not { Exists: true, Dissolved: false } || b is not { Exists: true, Dissolved: false }) return false;
 
         return world.SystemOf<PopulationSystem>() is { Data: var data } && data.Relations.Treaty(a.Index, b.Index) != FactionTreaty.War;
     }

@@ -10,9 +10,15 @@ namespace Meitou.Simulation;
 sealed class OfflineProtection
 {
     /// <summary>
-    /// Human factions without a connected player, excluding the server's local seat from the count.
+    /// Active human factions without a connected player, excluding the server's local seat from the count.
     /// </summary>
     readonly HashSet<int> _offline = [];
+
+    /// <summary>
+    /// Dissolved human factions (<see cref="Player.PlayerFaction.Dissolved"/>): abandoned rather than offline, so <see cref="Frozen"/> and
+    /// <see cref="RaidBlocked"/> leave them alone while <see cref="CageLetsOut"/> still opens their locked cages.
+    /// </summary>
+    readonly HashSet<int> _dissolved = [];
 
     /// <summary>
     /// The clans held out of the world this tick (<see cref="Held"/>), by faction index.
@@ -63,11 +69,11 @@ sealed class OfflineProtection
 
     /// <summary>
     /// Whether the locked cage, pole or peeler of <paramref name="owner"/> lets <paramref name="prisoner"/> out
-    /// (<see cref="ServerScaling.OfflineCagesOpen"/>): the owner is a human faction no connected player plays and the prisoner another faction's
+    /// (<see cref="ServerScaling.OfflineCagesOpen"/>): the owner is an offline or dissolved human faction and the prisoner another faction's
     /// player character.
     /// </summary>
     public bool CageLetsOut(int owner, CharacterCold prisoner) =>
-        _cagesOpen && prisoner.IsPlayer && prisoner.Faction != owner && _offline.Contains(owner);
+        _cagesOpen && prisoner.IsPlayer && prisoner.Faction != owner && (_offline.Contains(owner) || _dissolved.Contains(owner));
 
     /// <summary>
     /// Suspends offline characters even in zones kept loaded by another player, the characters of held clans and those gone with their players.
@@ -94,13 +100,18 @@ sealed class OfflineProtection
     }
 
     /// <summary>
-    /// The human factions no connected player plays.
+    /// The active human factions no connected player plays, and the dissolved ones.
     /// </summary>
     void FindOffline(World world)
     {
         _offline.Clear();
+        _dissolved.Clear();
         foreach (var faction in world.Players.Factions)
-            if (faction.Exists) _offline.Add(faction.Index);
+        {
+            if (!faction.Exists) continue;
+            if (faction.Dissolved) _dissolved.Add(faction.Index);
+            else _offline.Add(faction.Index);
+        }
 
         foreach (var seat in world.Players.Seats)
             if (ClanMembership.IsPlayed(world, seat)) _offline.Remove(seat.Faction.Index);

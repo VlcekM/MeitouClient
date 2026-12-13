@@ -1283,7 +1283,7 @@ Mutual war, both UI styles) or at each world a server starts by `--mutual-war` (
   declaring war back, or declines; the offering side may withdraw (`DeclinePeaceCommand` and `WithdrawPeaceCommand` act on either kind). War
   offers close at war or once the option is off. Attack Unprovoked no longer declares war. Wars already on stay; the host's `TreatyCommand` still sets any.
   Turning it on ends the fights between factions not at war (`CombatSystem.EndFightsBetween`).
-- **No harm without war** (`ClanShield`): between two different started human factions not at war, `CombatEngageFilters.Allows` refuses every fight
+- **No harm without war** (`ClanShield`): between two different started, undissolved human factions not at war, `CombatEngageFilters.Allows` refuses every fight
   start and target choice (melee, ranged, turrets, defence; before the mods' filters), and a player order waits blocked with "You are not at war with
   {1}." (`OrderQueue.CanRun`) when it attacks, shoots, knocks out, loots, kidnaps or snatches the other's character, cages it (the carried body), or
   loots, picks, cuts, brute-forces or bashes the other's container or door (owner of the fixture or site), or feeds its corpse to a machine. Allies are
@@ -1395,7 +1395,8 @@ peace and war offers, property offers and invitations end, its squads without me
 built gets the destroyed flag (a ruin without doors that needs Repair, as a beaten-down wall line); the town houses it bought stay as they are.
 Founding a clan of all of a faction's characters and the last death reach it at the next look; a restart dissolves the clan its player was alone in at once (`SessionCommands.Restart`).
 
-What it owned is abandoned: it stays the dissolved clan's (saved with it in the clans' sidecar, never the host's), and any other started human faction
+What it owned is abandoned: it stays the dissolved clan's (saved with it in the clans' sidecar, never the host's), is neither shielded by mutual war nor
+frozen or raid-blocked as offline (`offlineCagesOpen` still opens its locked cages), and any other started human faction
 may claim it. The selected building panel, both styles, shows "Abandoned:" with Claim on a building of such a property (the snapshot's
 `ClaimableProperty`, made as `InspectedProperty` is, the tooltip the property's preview); Claim sends `PropertyClaimCommand`, which needs a living
 character of the claiming faction within `PropertyTransfers.ClaimReach` (1000, ground plane) of a building of the property (or the house), and then
