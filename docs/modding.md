@@ -1723,12 +1723,17 @@ type 1000 (VARIABLE) refuse a mod as taken by `BFrizz_Extra_Extensions` ([dialog
   it takes no text, in the character editor, and for the mouse's extra buttons in photo mode, as the game's own actions do; a numpad key bound
   to one is not the cinema camera's. On the Metal host F7, F8, F11, F12 and Print Screen are the view's own keys and never reach an action.
   A plain binding is one key or button, as the game's own bindings are in Meitou: the action fires whatever Shift, Ctrl or Alt is held, and the
-  press tells which in its context. A mod's action may also take chords (`KeyModifiers`): `Binding.Of(Key.P).With(KeyModifiers.Ctrl |
-  KeyModifiers.Shift)` as a default, or on the Controls page its key pressed with the modifiers held (a modifier alone waits; the game's rows
-  stay plain). A chord fires only with exactly its modifiers held; its key going down that way is the chord's before photo mode, the
-  interface's keys and the game's bindings (Ctrl+Shift+P is not photo mode's P, Ctrl+J not Rescue's J), and while that key stays down no plain
-  binding of it fires. A chord is not taken while a text field has the keys, over the title or in photo mode. It is saved as `Ctrl+Shift+P`
-  (modifiers in any order when read); the game's own actions take no chord (one in `bindings` is skipped as unknown). The host's own
+  press tells which in its context. An action may also take chords (`KeyModifiers`): a mod's as a default
+  (`Binding.Of(Key.P).With(KeyModifiers.Ctrl | KeyModifiers.Shift)`), and a mod row or a game key row (not Select or Command, the pointer
+  buttons) on the Controls page by its key pressed with the modifiers held (a modifier alone waits). A chord fires only with exactly its
+  modifiers held. A chord of an action read on the control tick (a mod's, and the game's camera, time, speed, floor, save, screenshot,
+  stats, highlight, Edit HUD and quit keys) takes its key going down that way before photo mode, the interface's keys and the other
+  bindings (Ctrl+Shift+P is not photo mode's P, Ctrl+J not Rescue's J), and while that key stays down no plain binding of it fires; in build
+  mode it yields to a build key's chord. A chord of an action the game handles on key-down (the windows, orders, squad selection, build
+  mode's keys, settings, debug menu, hide interface, photo mode, chat, players, rotate item) is matched there instead: a plain binding of
+  the key gives way to a chord another action of its key map holds, and fires with modifiers held when none does (Shift+1 still adds the
+  first member). A chord is not taken while a text field has the keys, over the title or in photo mode. It is saved as `Ctrl+Shift+P`
+  (modifiers in any order when read), in `bindings` for a game action. The host's own
   combinations never reach the bindings: Alt+Enter, Alt+F4, Shift+F9 and its Ctrl+F9 alias, Ctrl+C, Ctrl+V and Shift with F1, F2, F11 or
   F12 are left out as defaults with a log line and refused on the page; on the Metal host a chord of F7, F8, F11, F12 or Print Screen never fires. **Observed** (scratch
   program on `InputBindings`: laying, taking, resolving against photo mode's P, saving and reading back); the hosts' key path and the Controls

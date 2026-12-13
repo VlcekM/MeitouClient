@@ -35,6 +35,12 @@ sealed class GameHotkeys(PlayerInterface player)
     ];
 
     /// <summary>
+    /// Whether <paramref name="action"/> is one this class handles on key-down (<see cref="HotkeyActions"/>), so its chords are matched here and
+    /// not taken for the tick (<c>InputBindings.TakeChord</c>).
+    /// </summary>
+    internal static bool Handles(InputAction action) => Array.IndexOf(HotkeyActions, action) >= 0;
+
+    /// <summary>
     /// Whether <paramref name="key"/> (with the currently held modifiers) matches one of <paramref name="action"/>'s bindings.
     /// </summary>
     internal bool Bound(InputAction action, EngineKey key) =>

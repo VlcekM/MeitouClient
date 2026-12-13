@@ -1,3 +1,5 @@
+using Meitou.Game.Ui;
+
 namespace Meitou.Game.Host.Input;
 
 /// <summary>
@@ -547,19 +549,17 @@ public sealed class InputBindings
     };
 
     /// <summary>
-    /// Whether <paramref name="action"/> is resolved on the tick (<see cref="Resolve"/>) rather than handled synchronously on key-down by the host,
-    /// interface hotkeys, or build mode.
+    /// Whether the game view's own handling of <paramref name="action"/> is a key-down handler (the interface hotkeys,
+    /// <see cref="GameHotkeys.Handles"/>; build mode's keys, <see cref="IsBuildMap"/>; the host's settings, debug menu, hide interface and photo
+    /// mode keys; chat and players on a server; rotate item) rather than a read of the tick's actions (<see cref="Resolve"/>), as every other
+    /// action's is, code mods' included. Select and Command are here because the host routes them as pointer buttons
+    /// (<c>HostInput.PlayerButton</c>). An action read on the tick stays out even when photo mode or the interface also checks its key (Screenshot,
+    /// Pause, QuickSave): its chord is taken at key-down for the tick. An action the game view handles only on key-down must be in one of these
+    /// sets, or its chord is taken for the tick and its handler never sees it.
     /// </summary>
-    static bool IsTickChordAction(InputAction action) => action >= FirstModAction || action is
-        InputAction.MoveForward or InputAction.MoveBack or InputAction.MoveLeft or InputAction.MoveRight
-        or InputAction.MoveUp or InputAction.MoveDown or InputAction.RotateLeft or InputAction.RotateRight
-        or InputAction.PitchUp or InputAction.PitchDown or InputAction.ZoomIn or InputAction.ZoomOut
-        or InputAction.Orbit or InputAction.Highlight or InputAction.ToggleFreeCamera or InputAction.Quit
-        or InputAction.Screenshot or InputAction.ToggleStats or InputAction.ToggleFps or InputAction.CycleProfiler
-        or InputAction.QuickSave or InputAction.QuickLoad or InputAction.EditHud
-        or InputAction.FloorUp or InputAction.FloorDown
-        or InputAction.Pause or InputAction.Speed1 or InputAction.Speed2 or InputAction.Speed3
-        or InputAction.TimeFaster or InputAction.TimeSlower;
+    static bool IsKeyDownAction(InputAction action) => GameHotkeys.Handles(action) || IsBuildMap(action) || action is
+        InputAction.Select or InputAction.Command or InputAction.ToggleSettings or InputAction.ToggleDebugMenu or InputAction.ToggleInterface
+        or InputAction.TogglePhotoMode or InputAction.RotateItem or InputAction.OpenChat or InputAction.TogglePlayers;
 
     /// <summary>
     /// A key going down with <paramref name="held"/> in the game view (docs/modding.md "Key actions"): when a tick-resolved action (built-in or
@@ -573,7 +573,7 @@ public sealed class InputBindings
         var chord = Binding.Of(key).With(held);
         foreach (var (action, list) in _map)
         {
-            if (IsTickChordAction(action) && list.Contains(chord))
+            if (!IsKeyDownAction(action) && list.Contains(chord))
             {
                 _chords[key] = held;
                 return true;
