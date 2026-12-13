@@ -807,8 +807,7 @@ public sealed partial class World
         s.Knockdown = cold?.Knockdown ?? default;
         s.RagdollInfo = cold?.RagdollView;
         s.Slave = cold is { SlaveState: >= 1 and <= 3 }
-            ? new SlaveView(cold.SlaveState,
-                population is { Factions: { } factions } && (uint)cold.SlaveOwner < (uint)factions.Count ? ShownName(factions[cold.SlaveOwner]) : "",
+            ? new SlaveView(cold.SlaveState, SlaveOwnerName(cold, population),
                 SystemOf<Kidnap.CaptiveSystem>()?.LooksLikeSlaveLevel(cold) ?? 0, Locks.FixtureRegistry.SlaveHoursLeft(this, cold),
                 cold.RecentlyWanted > 0)
             : null;
@@ -817,6 +816,15 @@ public sealed partial class World
                 && (uint)guilt.Faction < (uint)fl.Count && fl[guilt.Faction].NotReal);
         s.Body = cold?.Medical is { } med && cold.Race is { } race ? BodyOf(cold, med, race, state[i].Task, f.ExtraBloodLoss) : null;
     }
+
+    /// <summary>
+    /// The name of <paramref name="cold"/>'s owner faction as its slave text shows it: the player's rename for a played faction, else the data's;
+    /// empty without a known owner.
+    /// </summary>
+    string SlaveOwnerName(CharacterCold cold, PopulationData? population) =>
+        population is { Factions: { } factions } && (uint)cold.SlaveOwner < (uint)factions.Count
+            ? ShownFactionName(cold.SlaveOwner, factions[cold.SlaveOwner])
+            : "";
 
     /// <summary>
     /// The body and its task: build, carrying, tool, mouth, work events, held state and posture.
