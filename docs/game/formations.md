@@ -44,6 +44,8 @@ Adds to each squad box of the overview's Squads tab (`SquadShapeControls`) a `FO
 `Kenshi_Button1Skin`, painted font, its text colours), between the name box and the size count. A click opens the list of shapes over the
 portraits (the squad's own in the checked colour); a pick sets it and closes the list, as do a second click and leaving the tab. A tick box
 beside it (`Kenshi_TickBoxSkin`) puts the leader alone in front. Both are `SquadShapeCommand`s, applied while paused. A new squad is a Line.
+In the Meitou UI's Squads tab (`OverviewSquadsTab`) the list is a row of shape chips between the name and the button; the name and the
+drag handle narrow to end left of it, since the last widget drawn under a press takes it.
 
 The squad's shape is used for its drags (with several squads selected, each takes its own and they stand side by side along the drag,
 `FormationShapes.ArrangeSquads`) and while it follows (`FollowSlots`, bodies 4 apart, or the drag's gap). A Line squad with no gap and the
