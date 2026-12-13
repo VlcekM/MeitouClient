@@ -8505,18 +8505,6 @@ msgstr "Rechercher dans la discussion..."
 msgid "No chat messages yet"
 msgstr "Aucun message de discussion pour l'instant"
 
-msgid "Lost blueprint recovery"
-msgstr "Récupération des plans perdus"
-
-msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
-msgstr "Cette sauvegarde seulement. Un plan ordinaire d'un lieu de butin unique, comme une bibliothèque perdue, revient une fois dans le conteneur où il se trouvait, quelques jours après la destruction de sa dernière copie, où qu'elle soit. Le prendre, le cacher ou le vendre n'en fait jamais revenir (le jeu : désactivé)."
-
-msgid "Blueprint recovery delay"
-msgstr "Délai de récupération des plans"
-
-msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
-msgstr "Jours de jeu entre la destruction de la dernière copie et son remplacement (Meitou : 7)."
-
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "Les plans restent là où ils sont. Faites un clic droit sur l'un d'eux pour l'apprendre."
 

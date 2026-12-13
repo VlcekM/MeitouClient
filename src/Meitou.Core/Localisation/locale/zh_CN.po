@@ -9320,18 +9320,6 @@ msgstr "搜索聊天..."
 msgid "No chat messages yet"
 msgstr "暂无聊天消息"
 
-msgid "Lost blueprint recovery"
-msgstr "失落蓝图恢复"
-
-msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
-msgstr "仅限此存档。来自一次性战利品地点（例如失落的图书馆）的普通蓝图，会在其最后一份副本于任何地方被毁数天后，在原来所在的容器中重新出现一次。拿走、藏起或卖掉都不会让它重新出现（游戏：关）。"
-
-msgid "Blueprint recovery delay"
-msgstr "蓝图恢复延迟"
-
-msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
-msgstr "最后一份副本被毁到出现替代品之间的游戏天数（Meitou：7）。"
-
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "蓝图留在原处。右键点击即可学习。"
 

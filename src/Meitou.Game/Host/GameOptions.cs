@@ -68,6 +68,12 @@ sealed class GameOptions
     public float BossRespawn { get; set; }
 
     /// <summary>
+    /// A lost one-time-loot blueprint comes back once this many game days after its last copy went (<c>--blueprint-recovery</c>, with
+    /// <c>--server</c>; <see cref="Simulation.ServerScaling.BlueprintRecoveryDays"/>); 0: never.
+    /// </summary>
+    public float BlueprintRecovery { get; set; }
+
+    /// <summary>
     /// No town changes to one of its <c>override town</c> versions (<c>--no-takeovers</c>, with <c>--server</c>;
     /// <see cref="Simulation.ServerScaling.NoTakeovers"/>).
     /// </summary>
@@ -454,6 +460,7 @@ sealed class GameOptions
           --vendor-respawn           with --server: a town shop whose vendor is dead, held or gone for a game day gets a new one (docs/simulation.md)
           --daily-restock            with --server: traders restock 24 game hours after the first trade since their last restock (docs/simulation.md)
           --boss-respawn <hours>     with --server: a unique character dead or held for that many game hours is made again (default 0: never)
+          --blueprint-recovery <days> with --server: a lost one-time-loot blueprint comes back once, 1-60 game days after its last copy went (default 0: never)
           --no-takeovers             with --server: no town changes to its override version, whatever the world states say (docs/simulation.md)
           --pvp-zone <names>         with --listen: biome groups (comma-separated names or ids) where factions fight without a war (default Bast; off: none)
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
@@ -717,6 +724,9 @@ sealed class GameOptions
             case "--boss-respawn":
                 g.BossRespawn = ParseBossRespawn(Next());
                 break;
+            case "--blueprint-recovery":
+                g.BlueprintRecovery = ParseBlueprintRecovery(Next());
+                break;
             case "--no-takeovers":
                 g.NoTakeovers = true;
                 break;
@@ -819,6 +829,18 @@ sealed class GameOptions
     }
 
     /// <summary>
+    /// The game days of <c>--blueprint-recovery</c> <paramref name="value"/>: 0 (never) or from
+    /// <see cref="Simulation.Trading.LootRecovery.MinDelayDays"/> to <see cref="Simulation.Trading.LootRecovery.MaxDelayDays"/>.
+    /// </summary>
+    static float ParseBlueprintRecovery(string value)
+    {
+        float days = float.Parse(value, CultureInfo.InvariantCulture);
+        if (days is 0 or (>= Simulation.Trading.LootRecovery.MinDelayDays and <= Simulation.Trading.LootRecovery.MaxDelayDays)) return days;
+
+        throw new ArgumentException("--blueprint-recovery must be 0 or from 1 to 60");
+    }
+
+    /// <summary>
     /// The mode of <c>--player-mode</c> <paramref name="value"/>.
     /// </summary>
     static Simulation.Player.PlayerMode ParsePlayerMode(string value) => value switch
@@ -845,6 +867,7 @@ sealed class GameOptions
             VendorRespawn = VendorRespawn,
             DailyRestock = DailyRestock,
             BossRespawnHours = BossRespawn,
+            BlueprintRecoveryDays = BlueprintRecovery,
             NoTakeovers = NoTakeovers,
             PvpZone = PvpZone,
             InteractionTime = InteractionTime,

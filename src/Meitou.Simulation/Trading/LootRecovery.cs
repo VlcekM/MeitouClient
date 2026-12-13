@@ -11,20 +11,15 @@ using Meitou.Simulation.Population;
 namespace Meitou.Simulation.Trading;
 
 /// <summary>
-/// Meitou's lost blueprint recovery (docs/game/loot-recovery.md; not in the original), a per-save option, off by default: an ordinary blueprint a
-/// one-time loot site placed (<see cref="TradeSystem.StockEmptyHome"/>) gets one replacement in the container it was placed in, a delay after its
-/// last copy anywhere was destroyed. Taking, hiding or selling a copy never earns one; learning it ends recovery for that research (unless
-/// <see cref="World.LearnInPlace"/>). Placements are recorded even while the option is off; a world whose tracking did not run since it was made
-/// (an older save) never restores anything.
+/// Meitou's lost blueprint recovery (docs/game/loot-recovery.md; not in the original), a dedicated server's rule, off by default
+/// (<see cref="World.BlueprintRecoveryDays"/>): an ordinary blueprint a one-time loot site placed (<see cref="TradeSystem.StockEmptyHome"/>)
+/// gets one replacement in the container it was placed in, a delay after its last copy anywhere was destroyed. Taking, hiding or selling a copy
+/// never earns one; learning it ends recovery for that research (unless <see cref="World.LearnInPlace"/>). Placements are recorded even while the
+/// option is off; a world whose tracking did not run since it was made (an older save) never restores anything.
 /// </summary>
 public sealed class LootRecovery
 {
     #region Options and register
-
-    /// <summary>
-    /// The delay a new world starts with, in game days.
-    /// </summary>
-    public const float DefaultDelayDays = 7;
 
     /// <summary>
     /// The shortest and longest delay the option takes, in game days.
@@ -53,12 +48,7 @@ public sealed class LootRecovery
     readonly SortedDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The option as the settings last set it; <see cref="Step"/> applies a change on the simulation's thread.
-    /// </summary>
-    volatile bool _wanted;
-
-    /// <summary>
-    /// The option as the simulation applies it.
+    /// The option as the simulation last applied it (saved, so a load under another server setting applies the change on its first step).
     /// </summary>
     bool _enabled;
 
@@ -110,24 +100,20 @@ public sealed class LootRecovery
     }
 
     /// <summary>
-    /// The per-save option (off by default): replacements are made. Turning it off clears the pending timers; turning it on again starts none for
-    /// copies destroyed meanwhile. Settable from any thread.
+    /// Replacements are made: the server's <see cref="World.BlueprintRecoveryDays"/> is above 0, as last applied. Turning it off clears the
+    /// pending timers; turning it on again starts none for copies destroyed meanwhile.
     /// </summary>
-    public bool Enabled
-    {
-        get => _wanted;
-        set => _wanted = value;
-    }
+    public bool Enabled => _enabled;
 
     /// <summary>
-    /// The delay between the last copy's destruction and its replacement, in game days (<see cref="MinDelayDays"/> to <see cref="MaxDelayDays"/>).
-    /// A change applies to timers started from then on.
+    /// The delay between the last copy's destruction and its replacement, in game days (<see cref="MinDelayDays"/> to <see cref="MaxDelayDays"/>),
+    /// as last applied from the server. A change applies to timers started from then on.
     /// </summary>
     public float DelayDays
     {
         get;
-        set => field = float.IsFinite(value) ? Math.Clamp(value, MinDelayDays, MaxDelayDays) : DefaultDelayDays;
-    } = DefaultDelayDays;
+        private set => field = float.IsFinite(value) ? Math.Clamp(value, MinDelayDays, MaxDelayDays) : MinDelayDays;
+    } = MinDelayDays;
 
     /// <summary>
     /// Tracking has run since the world was made: false for a world loaded from a save without the recovery file, which never restores anything
@@ -323,17 +309,18 @@ public sealed class LootRecovery
     /// </summary>
     internal void Step(World world, PopulationData data)
     {
-        ApplyOption();
+        ApplyOption(world.BlueprintRecoveryDays);
         StartTimers(world);
         if (_enabled && world.GameHours >= _nextCheck) RestoreDue(world, data);
     }
 
     /// <summary>
-    /// Takes the option as the settings set it; turned off, every pending timer is cleared.
+    /// Takes the server's option, <paramref name="days"/> (0: off); turned off, every pending timer is cleared.
     /// </summary>
-    void ApplyOption()
+    void ApplyOption(float days)
     {
-        bool wanted = _wanted;
+        bool wanted = days > 0;
+        if (wanted) DelayDays = days;
         if (wanted == _enabled) return;
 
         _enabled = wanted;
@@ -495,7 +482,7 @@ public sealed class LootRecovery
         var entries = _entries
             .Select(e => new SaveLootRecovery.Research(e.Key, e.Value.Spent, e.Value.Retired, e.Value.Due, [.. e.Value.Sites]))
             .ToList();
-        return new SaveLootRecovery.Contents(_wanted, DelayDays, Complete, _nextCopy, copies, entries);
+        return new SaveLootRecovery.Contents(_enabled, DelayDays, Complete, _nextCopy, copies, entries);
     }
 
     /// <summary>
@@ -510,12 +497,10 @@ public sealed class LootRecovery
         if (contents is null)
         {
             Complete = false;
-            _wanted = false;
             _enabled = false;
             return;
         }
 
-        _wanted = contents.Enabled;
         _enabled = contents.Enabled;
         DelayDays = contents.DelayDays;
         Complete = contents.Complete;

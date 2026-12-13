@@ -8502,18 +8502,6 @@ msgstr "채팅 검색..."
 msgid "No chat messages yet"
 msgstr "아직 채팅 메시지가 없습니다"
 
-msgid "Lost blueprint recovery"
-msgstr "잃어버린 설계도 복구"
-
-msgid "This save only. An ordinary blueprint from a one-time loot site, such as a lost library, comes back once in the container it lay in, some days after its last copy anywhere was destroyed. Taking, hiding or selling it never brings one back (the game: off)."
-msgstr "이 저장 파일에만 적용됩니다. 잃어버린 도서관 같은 일회성 전리품 장소의 일반 설계도는 어디에 있든 마지막 사본이 파괴되고 며칠 뒤 놓여 있던 보관함에 한 번 돌아옵니다. 가져가거나 숨기거나 팔아서는 절대 돌아오지 않습니다(게임: 끔)."
-
-msgid "Blueprint recovery delay"
-msgstr "설계도 복구 지연"
-
-msgid "Game days between the last copy's destruction and its replacement (Meitou: 7)."
-msgstr "마지막 사본이 파괴된 뒤 대체품이 나올 때까지의 게임 일수(Meitou: 7)."
-
 msgid "Blueprints stay where they lie. Right-click one to learn it."
 msgstr "설계도는 놓인 자리에 남습니다. 오른쪽 클릭으로 습득하세요."
 

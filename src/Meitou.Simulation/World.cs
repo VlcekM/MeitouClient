@@ -702,6 +702,11 @@ public sealed partial class World : IDisposable
     /// </summary>
     public float BossRespawnHours => Settings.Server?.BossRespawnHours ?? 0;
     /// <summary>
+    /// The server's lost blueprint recovery delay in game days (<c>--blueprint-recovery</c>, Meitou, off by default; docs/game/loot-recovery.md):
+    /// <see cref="LootRecovery"/> replaces a lost one-time-loot blueprint this long after its last copy went; 0: never, as in the game.
+    /// </summary>
+    public float BlueprintRecoveryDays => Settings.Server?.BlueprintRecoveryDays ?? 0;
+    /// <summary>
     /// The server's no takeovers (<c>--no-takeovers</c>, Meitou, off by default; docs/simulation.md "No takeovers"): no town changes to one of its
     /// <c>override town</c> versions, whatever the world states say (<see cref="Population.PopulationSystem"/>); a town a save already replaced
     /// stays replaced.
@@ -717,7 +722,8 @@ public sealed partial class World : IDisposable
     /// </summary>
     public Factions.PvpZone? PvpZone { get; }
     /// <summary>
-    /// Meitou's lost blueprint recovery: its per-save option and the copies and sites it tracks (docs/game/loot-recovery.md).
+    /// Meitou's lost blueprint recovery: the copies and sites it tracks, restored under the server's <see cref="BlueprintRecoveryDays"/>
+    /// (docs/game/loot-recovery.md).
     /// </summary>
     public Trading.LootRecovery LootRecovery { get; } = new();
     /// <summary>

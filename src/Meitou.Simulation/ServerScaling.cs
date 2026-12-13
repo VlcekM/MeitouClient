@@ -58,6 +58,13 @@ public sealed record ServerScaling
     public const float MaxBossRespawnHours = 2400;
 
     /// <summary>
+    /// Lost blueprint recovery's delay in game days (<c>--blueprint-recovery</c>; docs/game/loot-recovery.md): an ordinary blueprint a one-time loot
+    /// site placed comes back once in its container this long after its last copy anywhere was destroyed; 0, the default: never, as in the game.
+    /// 0 or from <see cref="Trading.LootRecovery.MinDelayDays"/> to <see cref="Trading.LootRecovery.MaxDelayDays"/>.
+    /// </summary>
+    public float BlueprintRecoveryDays { get; init; }
+
+    /// <summary>
     /// No town changes to one of its <c>override town</c> versions, whatever the world states say (<c>--no-takeovers</c>; docs/simulation.md "No
     /// takeovers"): a boss's death leaves its town as it is.
     /// </summary>
