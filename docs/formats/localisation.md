@@ -32,9 +32,10 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   Order: core files, the user's `locale/<code>/<code>.translation`, mods, then the translation of the **first** mod that has one (not all
   mods' translations). **Observed** (en_GB vs de/ja/ru dumps): a translation record changes the name (and text fields) of the record with
   the same key; records of unloaded mods it names match nothing.
-- **Verified** (ru_RU `.translation` read with `FcsGameLoader`, 1.0.68 install): besides changes (flag MODIFIED) it defines 583 records of its own
-  (string ids `<n>-RU.mod`, MODIFIED clear): 96 WORD_SWAPS named after Russian gender endings with their DIALOGUE_LINEs and conditions. Names and
-  texts carry them as [tokens](../game/dialogue.md#tokens): `Трактирщи/кца1/` takes `кца1`'s line "к", or "ца" when IS_FEMALE (T_ME) holds.
+- **Observed** (the install's `.translation` files read with `FcsGameLoader`): besides changes (flag MODIFIED), de, es, fr, pt_BR and ru define
+  word swaps of their own (MODIFIED clear; WORD_SWAPS with their DIALOGUE_LINEs and DIALOG_ACTIONs, e.g. ru's 583 records `<n>-RU.mod`, de's
+  `__German Wordswaps.mod`), named after gendered endings. Names and texts carry them as [tokens](../game/dialogue.md#tokens):
+  ru `Трактирщи/кца1/` takes `кца1`'s line "к", or "ца" when IS_FEMALE (who 0, T_ME) holds.
 - **Verified** (tips `FUN_14091a280`, names `FUN_140641d80`): `tips.txt` and the `names*.txt` pools are resource lookups, so the language
   folder's copy replaces `data/`'s.
 - **Observed**: `factionNames.txt`, `tips_DE.txt` and `translated.txt` are not read by the game.
@@ -56,8 +57,8 @@ Addresses are `kenshi_x64.exe` (1.0.68).
   translation): GLOBAL CONSTANTS, the money item, "Nameless", the blank squad, default empire, faction/start/appearance/vendor-list/AI-package finds,
   title scenes, animation clips, and a level building state's `name` that is its record's ([name bar](../game/ui-screens.md)).
   A later data file's rename (a mod after the core translation) makes its name the `BaseName` again, as in English play, until a later
-  translation renames it. A translation's change (MODIFIED) to a record no data file defined is dropped after loading (Meitou choice: the
-  original keeps the placeholder); a record the translation defines itself stays (#2437).
+  translation renames it. A translation record no data file defined is dropped after loading (Meitou choice: the original keeps it), except
+  the word swaps the translation defines itself (above; `GameDatabase.OwnWordSwap`, #2437).
 - **UI strings**: strings that exist as msgids in `main.pot` go through the catalog at central sinks: UI bindings (`UiBindings.Coded`, captions and
   combo items), HUD `AddLines`, context-menu verbs, `Notice`, `Confirm`/`UpperTr`, `PlaceTooltip` (keys and values; bracketed headings by their
   inside), stat help (`StatHelpCatalog`), the loading tip, the day text, and the interpolated simulation messages (relations, bounties, research,
