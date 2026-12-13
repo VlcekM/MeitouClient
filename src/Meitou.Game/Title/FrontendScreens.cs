@@ -273,7 +273,7 @@ sealed class FrontendScreens(PlayerInterface player)
     internal string CancelButton => PendingConfirmation?.Middle is null ? "ButtonB" : "ButtonC";
 
     /// <summary>
-    /// Lists the saves again, selects the first and reads its info; an unreadable save folder leaves the list empty with the error as the info.
+    /// Lists the saves again, selects the first and reads its info; an unreadable save root leaves the list empty with the error as the info.
     /// </summary>
     void RefreshSlots()
     {
@@ -281,15 +281,19 @@ sealed class FrontendScreens(PlayerInterface player)
         {
             Slots = _saveSlots();
             SelectedSlot = Slots.FirstOrDefault();
-            ReadSlotDetails();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Slots = [];
             SelectedSlot = null;
+            _slotReadable = false;
+            _slotInfo = null;
             _slotDetails = e.Message;
+            ContinueSlot = FindContinueSlot();
+            return;
         }
 
+        ReadSlotDetails();
         ContinueSlot = FindContinueSlot();
     }
 
@@ -335,7 +339,7 @@ sealed class FrontendScreens(PlayerInterface player)
             _slotDetails = $"File version: {info.Version}\nFaction name: {info.Faction}\n"
                 + $"Funds: c.{info.Funds.ToString("N0", CultureInfo.InvariantCulture)}\nMembers size: {info.Members}\nLocation: {info.Area}";
         }
-        catch (Exception e) when (e is IOException or FormatException or ArgumentException)
+        catch (Exception e) when (SaveCatalog.IsReadError(e))
         {
             _slotDetails = "Unable to read save:\n" + e.Message;
         }
@@ -354,7 +358,7 @@ sealed class FrontendScreens(PlayerInterface player)
             player.AdvancedOptions.NewGameOptions = NewGameSettings.Read(new SaveGame(SaveFile.Read(File.ReadAllBytes(Path.Combine(slot.Folder,
                 SaveFolder.QuickSaveName)))).Camera);
         }
-        catch (Exception e) when (e is IOException or FormatException or ArgumentException or Data.Fcs.FcsFormatException)
+        catch (Exception e) when (SaveCatalog.IsReadError(e))
         {
             /* an unreadable save keeps the sliders as they are */
         }
@@ -803,21 +807,22 @@ sealed class FrontendScreens(PlayerInterface player)
     }
 
     /// <summary>
-    /// Validates <paramref name="name"/> and saves into playthrough folder <paramref name="relativeGroup"/> (empty for root), asking confirmation
-    /// when a writable save of that name already exists in the target folder. Returns a validation error message, or null when accepted.
+    /// Validates <paramref name="name"/> and <paramref name="relativeGroup"/> and saves into that playthrough folder (empty for root), asking
+    /// confirmation when a writable save of that name already exists in the target folder. Returns a validation error message, or null when accepted.
     /// </summary>
     internal string? SaveToSlot(string name, string relativeGroup)
     {
+        string relative;
         try
         {
             SaveCatalog.ValidateName(name);
+            relative = string.IsNullOrEmpty(relativeGroup) ? name : relativeGroup + "/" + name;
+            SaveCatalog.SlotFolder(SaveRoot is { Length: > 0 } saveRoot ? saveRoot : ".", relative);
         }
         catch (ArgumentException ex)
         {
             return ex.Message;
         }
-
-        string relative = string.IsNullOrEmpty(relativeGroup) ? name : relativeGroup + "/" + name;
 
         void Save()
         {

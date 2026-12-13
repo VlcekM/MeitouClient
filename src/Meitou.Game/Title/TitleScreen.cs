@@ -188,8 +188,7 @@ sealed class TitleScreen(GameHost host)
             var worn = SavedKit.Wear(generated, character.Appearance, db) ?? SavedKit.Copy(generated);
             return appearances.Create(character.RecordId, WithSavedLimbs(worn, character, db)) ?? rolled;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException
-            or Data.Fcs.FcsFormatException)
+        catch (Exception e) when (SaveCatalog.IsReadError(e))
         {
             return null;
         }

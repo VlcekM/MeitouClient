@@ -503,7 +503,7 @@ internal sealed class MeitouLoadDialog : IDisposable
                     var info = SaveCatalog.ReadInfo(slot);
                     _metaCache[key] = new CachedMeta(info, null, hasShot);
                 }
-                catch (Exception e) when (e is IOException or FormatException or ArgumentException)
+                catch (Exception e) when (SaveCatalog.IsReadError(e))
                 {
                     _metaCache[key] = new CachedMeta(null, e.Message, hasShot);
                 }
@@ -538,7 +538,7 @@ internal sealed class MeitouLoadDialog : IDisposable
                     {
                         return TextureLoader.LoadImage(File.ReadAllBytes(path));
                     }
-                    catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
                     {
                         return null;
                     }
@@ -1624,6 +1624,7 @@ internal sealed class MeitouLoadDialog : IDisposable
         if (string.Equals(_currentGroup, targetGroup, StringComparison.OrdinalIgnoreCase)) return;
 
         _currentGroup = targetGroup;
+        _saveError = "";
         _folderAnimProgress = 0f;
         _folderAnimDir = direction >= 0 ? 1 : -1;
         var (_, visible) = BuildVisibleItems(player);

@@ -157,10 +157,10 @@ public static class SaveCatalog
     {
         if (depth >= MaxGroupDepth) return;
 
-        IEnumerable<string> children;
+        string[] children;
         try
         {
-            children = Directory.EnumerateDirectories(directory);
+            children = Directory.GetDirectories(directory);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -200,10 +200,10 @@ public static class SaveCatalog
     /// </summary>
     static void ScanRoot(string directory, bool writable, int depth, Dictionary<string, SaveSlot> found)
     {
-        IEnumerable<string> children;
+        string[] children;
         try
         {
-            children = Directory.EnumerateDirectories(directory);
+            children = Directory.GetDirectories(directory);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -215,14 +215,28 @@ public static class SaveCatalog
             string name = Path.GetFileName(child);
             if (string.IsNullOrEmpty(name) || IsTempDirectory(name)) continue;
 
-            string folder = Path.GetFullPath(child);
-            string quick = Path.Combine(folder, SaveFolder.QuickSaveName);
-            if (File.Exists(quick))
-                found.TryAdd(folder, new(name, folder, File.GetLastWriteTimeUtc(quick), writable));
-            else if (writable && !name.StartsWith('.') && depth < MaxGroupDepth)
-                ScanRoot(folder, writable: true, depth + 1, found);
+            try
+            {
+                string folder = Path.GetFullPath(child);
+                string quick = Path.Combine(folder, SaveFolder.QuickSaveName);
+                if (File.Exists(quick))
+                    found.TryAdd(folder, new(name, folder, File.GetLastWriteTimeUtc(quick), writable));
+                else if (writable && !name.StartsWith('.') && depth < MaxGroupDepth)
+                    ScanRoot(folder, writable: true, depth + 1, found);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // Skip a single unreadable or inaccessible entry so sibling saves stay visible.
+            }
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="error"/> is an expected failure when reading a save slot from disk (I/O, permissions, malformed data, or invalid
+    /// path).
+    /// </summary>
+    public static bool IsReadError(Exception error) =>
+        error is IOException or UnauthorizedAccessException or FormatException or ArgumentException;
 
     /// <summary>
     /// Reads the menu details of <paramref name="slot"/> from its quick save.
@@ -248,8 +262,17 @@ public static class SaveCatalog
         var names = new HashSet<string>(dataMods.Where(m => !SaveModList.IsBaseGameEntry(m)), StringComparer.OrdinalIgnoreCase);
 
         string environmentPath = Path.Combine(folder, SaveFolder.ModEnvironmentName);
-        if (File.Exists(environmentPath) && CodeModEnvironment.TryRead(File.ReadAllBytes(environmentPath)) is { } environment)
-            names.UnionWith(environment.Mods.Select(m => m.Name));
+        if (File.Exists(environmentPath))
+        {
+            try
+            {
+                if (CodeModEnvironment.TryRead(File.ReadAllBytes(environmentPath)) is { } environment)
+                    names.UnionWith(environment.Mods.Select(m => m.Name));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
 
         return names.Count;
     }

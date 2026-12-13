@@ -399,7 +399,7 @@ sealed class TitleMenu(PlayerInterface player)
             {
                 info = SaveCatalog.ReadInfo(slot);
             }
-            catch (Exception e) when (e is IOException or FormatException or ArgumentException)
+            catch (Exception e) when (SaveCatalog.IsReadError(e))
             {
             }
 

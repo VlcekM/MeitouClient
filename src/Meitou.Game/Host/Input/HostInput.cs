@@ -47,7 +47,7 @@ sealed class HostInput(GameHost host)
     {
         if (e.Action is "save" or "load" && !CanUseLocalSaves()) return ScreenActionRest.None;
 
-        if (e.Action == "save") host.Saves.SaveRequestedFolder = SaveCatalog.SlotFolder(QuickSave.DefaultRoot, e.Text);
+        if (e.Action == "save") RequestSave(e.Text);
         else if (e.Action == "load") host.Saves.LoadRequested = (e.Text, host.Player.Frontend.LoadResetsSquads(e));
         else if (e.Action == "import") host.Saves.ImportRequested = (e.Text, host.Player.Frontend.ImportFlags);
         else if (e.Action == "new-game") host.NewGame.NewGameRequested = e.Text;
@@ -56,6 +56,22 @@ sealed class HostInput(GameHost host)
         else if (e.Widget == "OptionsButton") return ScreenActionRest.Options;
         else if (e.Widget == "ExitGameButton" || e.Action == "exit") return ScreenActionRest.Exit;
         return ScreenActionRest.None;
+    }
+
+    /// <summary>
+    /// Validates and queues a save request for <paramref name="relativeSlotPath"/>, notifying the player instead of throwing if any segment is
+    /// invalid.
+    /// </summary>
+    void RequestSave(string relativeSlotPath)
+    {
+        try
+        {
+            host.Saves.SaveRequestedFolder = SaveCatalog.SlotFolder(QuickSave.DefaultRoot, relativeSlotPath);
+        }
+        catch (ArgumentException ex)
+        {
+            host.Player.Notice(ex.Message, true);
+        }
     }
 
     /// <summary>

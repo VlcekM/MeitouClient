@@ -98,8 +98,7 @@ static class TitleSpots
             (world.X, world.Z) = TitleComposition.Focus;
             Console.WriteLine($"title     main menu scene: {spot.Region} {spot.Code} (where the squad was in {Path.GetFileName(folder)})");
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException
-            or Data.Fcs.FcsFormatException)
+        catch (Exception e) when (SaveCatalog.IsReadError(e))
         {
             Console.Error.WriteLine($"title     main menu scene: {Path.GetFileName(folder)} did not read ({e.Message}); Okran's Pride");
         }
