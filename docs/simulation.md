@@ -1174,12 +1174,12 @@ their treaties and their squads. A capture writes a clan's squads and characters
 unmodelled keys carried on), then files them out of `quick.save` and `platoon/` (`SaveGame.ShelveClanPlatoons`); the player side never takes a clan's
 character (`IsPlayer` is true for it too), so a founder leaves its old platoon slot. A handle in one side's file naming a character of the other is
 written as the handle of a character that is not written (null, `carrying` cleared), as for any character a save lacks. The sidecar also keeps a
-clan's research, formation, camps, outposts, buildings, level buildings and claimed rocks, the slaves it owns, what squads remember of it and the
-player ids bound to factions, none of which the original's files can name. The load restores the mode and the clans right after the relation table
+clan's research, formation, camps, outposts, buildings (with their machines' keys and items, containers and turrets' shots), level buildings and
+claimed rocks, the slaves it owns, what squads remember of it and the player ids bound to factions, none of which the original's files can name. The load restores the mode and the clans right after the relation table
 drops its own (before any faction id is resolved), through `Clans.Add` as founding does, then their state, their squads and the player faction's met
 clans; a clan's loaded faction is in the roster with no seat until a join with its bound id seats it. A clan's home is not saved: `PlayerHome` finds
-it again for every human faction from the buildings the load made, as for the player (**Verified** by `ClanSaveExtrasTests`). Not saved: what a
-clan's building holds (machine stock, items, interior contents). **Verified** by `ClanSaveTests` and `ClanSaveExtrasTests`.
+it again for every human faction from the buildings the load made, as for the player (**Verified** by `ClanSaveExtrasTests`). What a level building a
+clan owns holds stays in the zone files, as any town building's. **Verified** by `ClanSaveTests` and `ClanSaveExtrasTests`.
 Human factions against each other (**Engine**, inert with one human faction): two human factions are on one side when the same or allied by treaty.
 A player character's look puts a sneaking player character of another side through the spot meter (as an NPC's does; player characters keep spot
 meters as NPCs do, see [crimes](#crimes-and-bounties)). Attack on sight, turret
