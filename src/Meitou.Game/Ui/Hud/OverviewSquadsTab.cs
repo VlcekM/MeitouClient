@@ -385,12 +385,39 @@ internal sealed class OverviewSquadsTab
             player.Select(presentIds, canvas.Input.ShiftHeld);
 
         float rightLimit = selR.X - 6f * s;
-        if (player.SquadFormations) rightLimit = DrawFormationControls(canvas, player, squad, squadIndex, headerR, rightLimit, by, chevSz, s);
-
-        // Editable squad name next to the collapse chevron
         float nameX = chevR.X + chevR.Width + 6f * s;
-        float nameW = MathF.Min(230f * s, MathF.Max(80f * s, rightLimit - nameX - 6f * s));
+        UiRect[]? chips = null;
+        if (player.SquadFormations)
+        {
+            var shapeR = DrawFormationControls(canvas, player, squad, headerR, rightLimit, by, chevSz, s);
+            rightLimit = shapeR.X - 8f * s;
+            if (_openShapeSquad == squad.Id)
+            {
+                chips = ShapeChipRects(nameX, shapeR, FormationShapes.All.Count, s);
+                rightLimit = chips[0].X - 8f * s;
+            }
+        }
+
+        var nameR = DrawName(canvas, player, squad, headerR, nameX, rightLimit, keepNameWidth: chips is null, s);
+        float gripX = nameR.X + nameR.Width + 6f * s;
+        DrawGrip(canvas, squad, new UiRect(gripX, headerR.Y, rightLimit - gripX, headerR.Height), clipR, s);
+
+        // The picker last: the last widget drawn under a press takes it, and neither the name nor the drag handle may (they end left of it)
+        if (chips is not null) DrawShapeChips(canvas, player, squad, squadIndex, chips);
+    }
+
+    /// <summary>
+    /// Draws the squad's editable name from <paramref name="nameX"/>, ending by <paramref name="rightLimit"/>, and returns its rectangle. The name
+    /// keeps at least 80 (scaled) when <paramref name="keepNameWidth"/>; otherwise it shrinks, and is left out below 24.
+    /// </summary>
+    static UiRect DrawName(KitCanvas canvas, PlayerInterface player, SquadView squad, UiRect headerR, float nameX, float rightLimit,
+        bool keepNameWidth, float s)
+    {
+        float room = rightLimit - nameX - 6f * s;
+        float nameW = MathF.Min(230f * s, keepNameWidth ? MathF.Max(80f * s, room) : MathF.Max(0f, room));
         var nameR = new UiRect(nameX, headerR.Y + 3f * s, nameW, headerR.Height - 6f * s);
+        if (nameW < 24f * s) return nameR;
+
         if (canvas.EditableLabel(KitMotion.Id(0x7560u, squad.Id), nameR, squad.Name, canEdit: true, fontSize: 13.5f,
             colour: canvas.Tokens.Secondary) is { } renamed)
         {
@@ -398,8 +425,7 @@ internal sealed class OverviewSquadsTab
             player.Say(new RenameSquadCommand(squad.Id, trimmed) { Tick = player.Session.CommandTick });
         }
 
-        DrawGrip(canvas, squad, new UiRect(nameR.X + nameR.Width + 6f * s, headerR.Y, rightLimit - nameR.X - nameR.Width - 6f * s, headerR.Height),
-            clipR, s);
+        return nameR;
     }
 
     /// <summary>
@@ -458,11 +484,11 @@ internal sealed class OverviewSquadsTab
     }
 
     /// <summary>
-    /// Draws the header's formation controls left of <paramref name="rightLimit"/>: the leader-in-front tick and the shape picker with its chips
-    /// while open; returns the new right limit of the name.
+    /// Draws the squad's leader-ahead tick box and its <c>FORMATION</c> button left of <paramref name="rightLimit"/>, and returns the button's
+    /// rectangle. A click on the button opens or closes the squad's shape picker.
     /// </summary>
-    float DrawFormationControls(KitCanvas canvas, PlayerInterface player, SquadView squad, int squadIndex, UiRect headerR, float rightLimit,
-        float by, float chevSz, float s)
+    UiRect DrawFormationControls(KitCanvas canvas, PlayerInterface player, SquadView squad, UiRect headerR, float rightLimit, float by,
+        float chevSz, float s)
     {
         float tickSz = 18f * s;
         var leadR = new UiRect(rightLimit - tickSz, headerR.Y + (headerR.Height - tickSz) * 0.5f, tickSz, tickSz);
@@ -475,24 +501,44 @@ internal sealed class OverviewSquadsTab
         if (canvas.ForgedButton(KitMotion.Id(0x7540u, squad.Id), shapeR, SquadShapeControls.Caption(squad.Shape), fontSize: 10f))
             _openShapeSquad = _openShapeSquad == squad.Id ? null : squad.Id;
 
-        if (_openShapeSquad == squad.Id)
-        {
-            var shapes = FormationShapes.All;
-            float chipW = 58f * s;
-            float sx = shapeR.X - shapes.Count * (chipW + 3f * s) - 4f * s;
-            for (int k = 0; k < shapes.Count; k++)
-            {
-                var chipR = new UiRect(sx + k * (chipW + 3f * s), by, chipW, chevSz);
-                if (canvas.ForgedButton(KitMotion.Id(0x7550u, squadIndex * 16 + k), chipR, SquadShapeControls.Name(shapes[k]),
-                    selected: shapes[k] == squad.Shape, fontSize: 9.5f))
-                {
-                    player.Say(new SquadShapeCommand(squad.Id, Shape: shapes[k]) { Tick = player.Session.CommandTick });
-                    _openShapeSquad = null;
-                }
-            }
-        }
+        return shapeR;
+    }
 
-        return shapeR.X - 8f * s;
+    /// <summary>
+    /// The open shape picker's chips: <paramref name="count"/> in a row on the <c>FORMATION</c> button's line, ending 6 (scaled) left of the
+    /// button at <paramref name="shapeR"/> and starting no further left than <paramref name="left"/>; each 58 wide (scaled), narrower when the
+    /// room is short.
+    /// </summary>
+    internal static UiRect[] ShapeChipRects(float left, UiRect shapeR, int count, float s)
+    {
+        float gap = 3f * s;
+        float right = shapeR.X - 6f * s;
+        float room = MathF.Max(0f, right - left - gap * (count - 1));
+        float chipW = MathF.Min(58f * s, room / count);
+        float x = right - count * chipW - (count - 1) * gap;
+
+        var chips = new UiRect[count];
+        for (int k = 0; k < count; k++)
+            chips[k] = new UiRect(x + k * (chipW + gap), shapeR.Y, chipW, shapeR.Height);
+        return chips;
+    }
+
+    /// <summary>
+    /// Draws the open shape picker of <paramref name="squad"/>, a chip per shape at <paramref name="chips"/> (its own selected). A pick sets the
+    /// shape and closes the picker.
+    /// </summary>
+    void DrawShapeChips(KitCanvas canvas, PlayerInterface player, SquadView squad, int squadIndex, UiRect[] chips)
+    {
+        var shapes = FormationShapes.All;
+        for (int k = 0; k < shapes.Count; k++)
+        {
+            if (!canvas.ForgedButton(KitMotion.Id(0x7550u, squadIndex * 16 + k), chips[k], SquadShapeControls.Name(shapes[k]),
+                selected: shapes[k] == squad.Shape, fontSize: 9.5f))
+                continue;
+
+            player.Say(new SquadShapeCommand(squad.Id, Shape: shapes[k]) { Tick = player.Session.CommandTick });
+            _openShapeSquad = null;
+        }
     }
 
     /// <summary>
