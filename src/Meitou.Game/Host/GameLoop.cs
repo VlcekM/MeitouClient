@@ -934,7 +934,7 @@ sealed class GameLoop(GameHost host)
             _heldEditKey = Repeats(k) ? (keyboard, k, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2) : null;
             OnKeyDown(keyboard, k);
         };
-        kb.KeyUp += (_, k, _) =>
+        kb.KeyUp += (keyboard, k, _) =>
         {
             if (_heldEditKey?.Key == k) _heldEditKey = null;
             if (k is SilkKey.ShiftLeft or SilkKey.ShiftRight)
@@ -942,6 +942,7 @@ sealed class GameLoop(GameHost host)
                 _shiftDown = false;
                 host.Player.SlowModifier = false;
             }
+            host.Player.HeldModifiers = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
             if (KeyMap.Map(k) is { } key)
             {
                 host.Session.Input.SetKey(key, false);
@@ -977,6 +978,7 @@ sealed class GameLoop(GameHost host)
             _shiftDown = true;
             host.Player.SlowModifier = true;
         }
+        host.Player.HeldModifiers = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
         if (k == SilkKey.Enter && (keyboard.IsKeyPressed(SilkKey.AltLeft) || keyboard.IsKeyPressed(SilkKey.AltRight)))
         {
             ToggleFullScreen();
@@ -988,7 +990,7 @@ sealed class GameLoop(GameHost host)
             host.Loader.Screen?.SkipSplash();
             return;
         }
-        if (ModalKey(keyboard, k) || ChordKey(keyboard, k) || PhotoKey(k) || InterfaceKey(keyboard, k)) return;
+        if (ModalKey(keyboard, k) || ChordKey(keyboard, k) || PhotoKey(keyboard, k) || InterfaceKey(keyboard, k)) return;
         if (KeyMap.Map(k) is { } uiKey && host.Player.UiKey(uiKey, CtrlDown(keyboard), _shiftDown)) return;
         GameKey(keyboard, k);
     }
@@ -1027,7 +1029,8 @@ sealed class GameLoop(GameHost host)
             return true;
         }
         // F10 (rebindable) opens the debug menu, which then takes every key until it closes.
-        if (KeyMap.Map(k) is { } mapped && host.Session.Bindings.Get(InputAction.ToggleDebugMenu).Contains(Binding.Of(mapped)))
+        if (KeyMap.Map(k) is { } mapped && host.Session.Bindings.Matches(InputAction.ToggleDebugMenu, mapped,
+                InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard))))
         {
             host.DebugMenu.DebugMenuOpen = !host.DebugMenu.DebugMenuOpen;
             host.DebugMenu.DebugParts = null;
@@ -1057,15 +1060,16 @@ sealed class GameLoop(GameHost host)
     }
 
     /// <summary>
-    /// A key that goes down with modifiers held as a code mod's chord (<see cref="InputBindings.TakeChord"/>, docs/modding.md "Key actions"): it
-    /// reaches that key action only, before photo mode, the interface and the game's bindings. Not while a text field has the keys, over the
-    /// title or in photo mode.
+    /// A key that goes down with modifiers held as a tick-resolved chord (<see cref="InputBindings.TakeChord"/>): it reaches that key action only,
+    /// before photo mode, the interface and the game's other bindings (yielding to build-map chords while build mode is active). Not while a text
+    /// field has the keys, over the title or in photo mode.
     /// </summary>
     bool ChordKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
         if (host.Player.UiEditing || host.Player.TitleOpen || _photo.Active || KeyMap.Map(k) is not { } key) return false;
 
         var held = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
+        if (host.Player.Build.Active && host.Session.Bindings.HasChord(key, held, buildMap: true)) return false;
         if (!host.Session.Bindings.TakeChord(key, held)) return false;
 
         host.Session.Input.SetKey(key, true);
@@ -1076,12 +1080,12 @@ sealed class GameLoop(GameHost host)
     /// A key while photo mode is on or starts it (see <see cref="PhotoMode.KeyDown"/>); not while a text field has the keyboard, not in the terrain
     /// sandbox (P is its patrol key) or with a window open over the game.
     /// </summary>
-    bool PhotoKey(SilkKey k)
+    bool PhotoKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
         if (host.Player.UiEditing || host.GameOptions.NoPopulation) return false;
         if (ModalKeyOf(k) is not { } key) return _photo.Active;
         if (!_photo.Active && (host.Sandbox.IsSandbox || host.Player.ModalOpen)) return false;
-        return _photo.KeyDown(key, k == SilkKey.Escape);
+        return _photo.KeyDown(key, k == SilkKey.Escape, InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard)));
     }
 
     /// <summary>
@@ -1090,10 +1094,11 @@ sealed class GameLoop(GameHost host)
     /// </summary>
     bool InterfaceKey(Silk.NET.Input.IKeyboard keyboard, SilkKey k)
     {
+        var held = InputBindings.Modifiers(CtrlDown(keyboard), _shiftDown, AltDown(keyboard));
         // toggle_bar (F7, rebindable) hides the game's interface; F6 is the cinema's, and so is the numpad except the keys bound to the game's
         // hotkeys (Space, Delete and the lens keys too while its editor is open).
         if (KeyMap.Map(k) is { } hideKey && !host.Player.UiEditing
-                && host.Session.Bindings.Get(InputAction.ToggleInterface).Contains(Binding.Of(hideKey)))
+                && host.Session.Bindings.Matches(InputAction.ToggleInterface, hideKey, held))
         {
             host.AgentChannel.InterfaceHidden = !host.AgentChannel.InterfaceHidden;
             Console.WriteLine(host.AgentChannel.InterfaceHidden ? "interface hidden (F7 shows it)" : "interface shown");
@@ -1106,7 +1111,7 @@ sealed class GameLoop(GameHost host)
             return true;
         }
         if (_panel is not null && KeyMap.Map(k) is { } settingsToggle
-                && host.Session.Bindings.Get(InputAction.ToggleSettings).Contains(Binding.Of(settingsToggle)))
+                && host.Session.Bindings.Matches(InputAction.ToggleSettings, settingsToggle, held))
         {
             _panel.Visible = true;
             return true;
@@ -1161,21 +1166,26 @@ sealed class GameLoop(GameHost host)
             ToggleSquadTour();
             return;
         }
+        var mapped = KeyMap.Map(k);
+        var mods = host.Player.HeldModifiers;
+        bool boundChord = mods != KeyModifiers.None && mapped is { } chordKey
+            && (host.Session.Bindings.HasChord(chordKey, mods, buildMap: false)
+                || (host.Player.Build.Active && host.Session.Bindings.HasChord(chordKey, mods, buildMap: true)));
         // A numpad key bound to an action (the orders hotkeys, NUM0..NUM8 by default, or any the player binds, such as the speed keys) is the
-        // game's, except with Ctrl (saving a shot) or the cinema's editor open (F6).
-        bool hotkey = !host.Duel.IsDuel && !ctrl && !_cinema.EditorVisible && KeyMap.Map(k) is { } gameKey
-            && (host.Player.GameHotkeys.IsHotkey(gameKey) || host.Session.Bindings.IsNumpadBound(gameKey)
-                || host.Player.Build.OwnsBuildNumpad(gameKey));
+        // game's, except with Ctrl (saving a shot, unless that exact chord is bound) or the cinema's editor open (F6).
+        bool hotkey = !host.Duel.IsDuel && !_cinema.EditorVisible && mapped is { } gameKey
+            && (boundChord || (!ctrl && (host.Player.GameHotkeys.IsHotkey(gameKey) || host.Session.Bindings.IsNumpadBound(gameKey)
+                || host.Player.Build.OwnsBuildNumpad(gameKey))));
         if (!hotkey && Enum.TryParse(k.ToString(), out CinemaKey cinemaKey) && _cinema.OnKey(cinemaKey, ctrl, _shiftDown)) return;
-        // Consume the modified F9 before the quickload binding. Keep Ctrl+F9 where the desktop passes it through.
-        if (k == SilkKey.F9 && (_shiftDown || ctrl))
+        // Consume the modified F9 before the quickload binding (unless that exact chord is bound). Keep Ctrl+F9 where the desktop passes it through.
+        if (!boundChord && k == SilkKey.F9 && (_shiftDown || ctrl))
         {
             host.DebugMenu.FpsVisible = !host.DebugMenu.FpsVisible;
             return;
         }
-        if (KeyMap.Map(k) is not { } key || DebugKey(key, ctrl)) return;
+        if (mapped is not { } key || (!boundChord && DebugKey(key, ctrl))) return;
         if (host.Player.Build.BuildKey(key, _shiftDown)) return;
-        host.Session.Input.SetKey(key, true);
+        if (!host.Session.Bindings.HasChord(key, host.Player.HeldModifiers, buildMap: false)) host.Session.Input.SetKey(key, true);
         host.Player.GameHotkeys.Key(key, _shiftDown);
         host.Sandbox.SandboxKey(key);
         if (host.Duel.IsDuel && key == EngineKey.Backspace) host.Duel.DuelRestartRequested = true;

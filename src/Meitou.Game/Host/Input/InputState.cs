@@ -156,7 +156,17 @@ public sealed class InputState
     /// <summary>
     /// The binding's key or button is down as the host has reported so far (not as the last tick saw it).
     /// </summary>
-    public bool IsHeld(Binding b) => b.IsMouse ? _buttonHeld[(int)b.Button] : _keyHeld[(int)b.Key];
+    public bool IsHeld(Binding b) => b.IsMouse
+        ? _buttonHeld[(int)b.Button]
+        : _keyHeld[(int)b.Key] && (!b.IsChord || ModifiersHeld() == b.Modifiers);
+
+    /// <summary>
+    /// The modifier keys currently held (Ctrl, Shift, Alt from either side).
+    /// </summary>
+    public KeyModifiers ModifiersHeld() => InputBindings.Modifiers(
+        _keyHeld[(int)Key.LeftControl] || _keyHeld[(int)Key.RightControl],
+        _keyHeld[(int)Key.LeftShift] || _keyHeld[(int)Key.RightShift],
+        _keyHeld[(int)Key.LeftAlt] || _keyHeld[(int)Key.RightAlt]);
 
     /// <summary>
     /// A mouse button physically went down or up, whoever takes the press (the interface, the camera or nothing): <see cref="IsPointerHeld"/>.

@@ -729,10 +729,10 @@ sealed class PhotoMode
     /// panel, Enter and F8 take the picture, PageUp and PageDown set the lens, V levels the roll, the camera's keys go on to the free camera and the
     /// rest are dropped (no order, load or window opens under it). False when the key is not for photo mode.
     /// </summary>
-    public bool KeyDown(Key key, bool escape = false)
+    public bool KeyDown(Key key, bool escape = false, KeyModifiers held = KeyModifiers.None)
     {
         var bindings = _host.Session.Bindings;
-        bool toggle = bindings.Get(InputAction.TogglePhotoMode).Contains(Binding.Of(key));
+        bool toggle = bindings.Matches(InputAction.TogglePhotoMode, key, held);
         if (!Active) return toggle && Enter();
 
         if (Naming is not null)
@@ -754,13 +754,13 @@ sealed class PhotoMode
         }
 
         if (toggle || escape) Leave();
-        else if (bindings.Get(InputAction.ToggleInterface).Contains(Binding.Of(key))) PanelShown = !PanelShown;
-        else if (key == Key.Enter || bindings.Get(InputAction.Screenshot).Contains(Binding.Of(key))) TakePicture();
+        else if (bindings.Matches(InputAction.ToggleInterface, key, held)) PanelShown = !PanelShown;
+        else if (key == Key.Enter || bindings.Matches(InputAction.Screenshot, key, held)) TakePicture();
         else if (key is Key.PageUp or Key.PageDown) StepLens(key == Key.PageUp ? -2.5f : 2.5f);
         else if (key == Key.V) _host.Session.Camera.Free.Roll = 0;
         else if (key is Key.Tab or Key.H) PanelShown = !PanelShown;
         else if (key == Key.G) Grid = (PhotoGrid)(((int)Grid + 1) % 5);
-        else if (bindings.Get(InputAction.Pause).Contains(Binding.Of(key))) SetLive(Running ? 0 : 1);
+        else if (bindings.Matches(InputAction.Pause, key, held)) SetLive(Running ? 0 : 1);
         else if (FliesCamera(key)) _host.Session.Input.SetKey(key, true);
         return true;
     }

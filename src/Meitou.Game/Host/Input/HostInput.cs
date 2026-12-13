@@ -93,7 +93,7 @@ sealed class HostInput(GameHost host)
     internal bool OrbitHeld() => host.PhotoLook
         // Photo mode's own: Orbit's key is its slow modifier.
         ? host.Session.Input.IsHeld(Binding.Of(EngineButton.Right)) || host.Session.Input.IsHeld(Binding.Of(EngineButton.Middle))
-        : host.Session.Bindings.Get(InputAction.Orbit).Any(host.Session.Input.IsHeld);
+        : host.Session.Bindings.IsHeld(InputAction.Orbit, host.Session.Input);
 
     /// <summary>
     /// The pointer is pinned while adjusting a building, orbiting, or flying the free camera outside photo mode (mouse look alone, engine choice)
@@ -125,7 +125,7 @@ sealed class HostInput(GameHost host)
     /// A key or button bound to Highlight (either Alt by default) is down: the original's steal, pick-lock and loot modifier is that action's held
     /// flag (docs/game/ui-input.md "Building picking and selection"). A held building takes the modifier for mouse adjustment first.
     /// </summary>
-    internal bool HighlightHeld() => !BuildMouseHeld() && host.Session.Bindings.Get(InputAction.Highlight).Any(host.Session.Input.IsHeld);
+    internal bool HighlightHeld() => !BuildMouseHeld() && host.Session.Bindings.IsHeld(InputAction.Highlight, host.Session.Input);
 
     /// <summary>
     /// The button the interface sees for a physical one: the Select button is its left, the Command button its right (each falls back to its own

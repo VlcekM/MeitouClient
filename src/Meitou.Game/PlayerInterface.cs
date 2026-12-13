@@ -1208,6 +1208,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     public bool SlowModifier { get; set; }
 
     /// <summary>
+    /// Physical Ctrl/Shift/Alt modifiers held on the host keyboard, updated synchronously on key-down/up for chord matching.
+    /// </summary>
+    public Host.Input.KeyModifiers HeldModifiers { get; set; }
+
+    /// <summary>
     /// The character the strategy camera follows (a double tap of its number key, F, or a double click on its squad button); panning the camera lets
     /// go.
     /// </summary>
