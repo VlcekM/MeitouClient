@@ -1,11 +1,10 @@
-using System.Globalization;
 using Meitou.Data.Ui;
 
 namespace Meitou.Game.Multiplayer;
 
 /// <summary>
 /// The chat in the Faithful UI (docs/replication.md "Chat"): <see cref="MultiplayerLayouts.Chat"/> in the game's own panel and text skins, added to the
-/// frame's controls each frame while <see cref="ChatBox.Shown"/>. The lines fade with the newest; while typing the panel is solid and shows the
+/// frame's controls each frame while <see cref="ChatBox.Shown"/>. It shows the newest lines, which never fade; while typing it shows the
 /// scrollback over the message being typed with its channel. It never takes the mouse; the text is plain (a <c>#</c> never starts a colour).
 /// </summary>
 sealed class FaithfulChatPanel(PlayerInterface player)
@@ -32,22 +31,20 @@ sealed class FaithfulChatPanel(PlayerInterface player)
         if (entries.Count == 0 && !chat.Typing) return;
 
         _layout ??= MyGuiTemplates.Expand(MultiplayerLayouts.Chat(), player.UiResources);
-        float alpha = chat.Typing ? 1f : entries.Max(chat.AlphaOf);
-        var arranged = MyGuiPresentation.Arrange(_layout, player.Width, player.Height, Bind(chat, entries, alpha), player.UiResources.Layers);
+        var arranged = MyGuiPresentation.Arrange(_layout, player.Width, player.Height, Bind(chat, entries), player.UiResources.Layers);
         controls.AddRange(arranged.Select(c => c with { Pickable = false }));
     }
 
     /// <summary>
-    /// The panel's texts, its alpha and the typing line (hidden while not typing).
+    /// The panel's texts and the typing line (hidden while not typing).
     /// </summary>
-    UiBindings Bind(ChatBox chat, IReadOnlyList<ChatEntry> entries, float alpha)
+    UiBindings Bind(ChatBox chat, IReadOnlyList<ChatEntry> entries)
     {
         var b = new UiBindings();
         b.Text[LinesBox] = string.Join('\n', entries.Select(Caption));
         if (chat.Typing) b.Text[InputBox] = TypingCaption(chat);
         else b.Hidden.Add(InputBox);
 
-        b.Properties[RootName] = new Dictionary<string, string> { ["Alpha"] = alpha.ToString(CultureInfo.InvariantCulture) };
         foreach (string name in new[] { LinesBox, InputBox })
             b.Properties[name] = new Dictionary<string, string> { ["NeedMouse"] = "false" };
 

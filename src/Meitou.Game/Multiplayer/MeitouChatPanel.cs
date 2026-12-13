@@ -9,9 +9,9 @@ namespace Meitou.Game.Multiplayer;
 /// <summary>
 /// The chat in the Meitou UI (docs/replication.md "Chat"): the state of <see cref="ChatBox"/> drawn on <see cref="KitCanvas"/> in the HUD's dock pass,
 /// in the <see cref="HudLayoutConfig.ChatId"/> dock's box (placed, scaled, resized and hidden in HUD Edit Mode). A dark plate at the box's bottom, as
-/// tall as its lines and capped by the box, whose lines fade with their age; while typing it is solid and shows the whole scrollback over a well with
-/// the channel and the draft, the caret blinking, gliding to where the wheel and page keys move it, with a scrollbar when it overflows. It never takes
-/// the mouse (the scrollbar only shows where the scrollback is); the text is drawn as it is.
+/// tall as its lines and capped by the box, with the newest lines that fit (they never fade); while typing it shows the whole scrollback over a well
+/// with the channel and the draft, the caret blinking, gliding to where the wheel and page keys move it, with a scrollbar when it overflows. It never
+/// takes the mouse (the scrollbar only shows where the scrollback is); the text is drawn as it is.
 /// </summary>
 internal sealed class MeitouChatPanel
 {
@@ -57,11 +57,10 @@ internal sealed class MeitouChatPanel
 
         var box = Box(placement, viewportW, viewportH, baseScale);
         LastBounds = box;
-        var entries = chat.Typing ? chat.Log.Lines : chat.ShownEntries;
+        var entries = chat.Log.Lines;
         if (entries.Count == 0 && !chat.Typing && !editPreview) return;
 
-        float alpha = chat.Typing || editPreview ? 1f : entries.Max(chat.AlphaOf);
-        DrawPanel(canvas, chat, entries, box, alpha, baseScale * placement.Scale, editPreview);
+        DrawPanel(canvas, chat, entries, box, baseScale * placement.Scale, editPreview);
     }
 
     /// <summary>
@@ -78,19 +77,24 @@ internal sealed class MeitouChatPanel
     /// The plate at the bottom of <paramref name="box"/>, as tall as its rows (all of the box in the edit preview), the rows (while typing the whole
     /// scrollback, scrolled back and with a scrollbar when it overflows; else the newest that fit) and the typing well.
     /// </summary>
-    void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float alpha, float s, bool fill)
+    void DrawPanel(KitCanvas canvas, ChatBox chat, IReadOnlyList<ChatEntry> entries, UiRect box, float s, bool fill)
     {
         var renderer = canvas.Renderer;
         float px = FontSize * s, pad = Pad * s;
         float rowH = renderer.LineHeight(px) + LineGap * s;
         float inputH = chat.Typing ? InputHeight * s + pad : 0f;
-        var rows = ChatRows.Wrap(renderer, entries, chat.AlphaOf, box.Width - pad * 2f, px);
-        if (!chat.Typing) rows = Newest(rows, (int)(MathF.Max(0f, box.Height - inputH - pad * 2f) / rowH));
+        int fit = (int)(MathF.Max(0f, box.Height - inputH - pad * 2f) / rowH);
+
+        // Not typing, only the newest entries can fit: each is a row at least.
+        if (!chat.Typing) entries = Tail(entries, fit);
+
+        var rows = ChatRows.Wrap(renderer, entries, box.Width - pad * 2f, px);
+        if (!chat.Typing) rows = Tail(rows, fit);
 
         float contentH = rows.Count * rowH;
         float height = fill ? box.Height : MathF.Min(box.Height, contentH + inputH + pad * 2f);
         var panel = new UiRect(box.X, box.Y + box.Height - height, box.Width, height);
-        DrawPlate(canvas, panel, alpha, s);
+        DrawPlate(canvas, panel, s);
 
         var view = new UiRect(panel.X, panel.Y + pad, panel.Width, MathF.Max(0f, height - inputH - pad * 2f));
         float back = chat.Typing ? _scrollback.Back(canvas, chat, rows, entries.Count, rowH, view.Height) : 0f;
@@ -106,18 +110,18 @@ internal sealed class MeitouChatPanel
     }
 
     /// <summary>
-    /// The panel's plate at <paramref name="alpha"/>.
+    /// The panel's plate.
     /// </summary>
-    static void DrawPlate(KitCanvas canvas, UiRect r, float alpha, float s)
+    static void DrawPlate(KitCanvas canvas, UiRect r, float s)
     {
         var tokens = canvas.Tokens;
-        canvas.Renderer.Rect(r, tokens.Plate with { W = 0.78f * alpha }, 6f * s, tokens.PlateRim with { W = tokens.PlateRim.W * alpha });
+        canvas.Renderer.Rect(r, tokens.Plate with { W = 0.78f }, 6f * s, tokens.PlateRim);
     }
 
     /// <summary>
-    /// The newest <paramref name="max"/> of <paramref name="rows"/>.
+    /// The last <paramref name="max"/> of <paramref name="items"/>.
     /// </summary>
-    static List<ChatRow> Newest(List<ChatRow> rows, int max) => rows.Count > max ? rows.GetRange(rows.Count - max, max) : rows;
+    static List<T> Tail<T>(IReadOnlyList<T> items, int max) => [.. items.Skip(Math.Max(0, items.Count - max))];
 
     #endregion
 

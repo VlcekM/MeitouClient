@@ -92,7 +92,7 @@ sealed class SpeechBubbles(PlayerInterface player)
         var head = player.StealthView.TagAnchor(anchor, player.Where(anchor));
         float distance = Vector3.Distance(player.Eye, head) * (bubble.Large ? 0.5f : bubble.Interrupting ? 0.75f : 1);
         float alpha = Math.Clamp((2500 - distance) / 1500f, 0, 1);
-        if (entry is not null) alpha *= ChatLog.AlphaOf(entry);
+        if (entry is not null) alpha *= ChatLog.SpeechAlphaOf(entry);
         if (alpha <= 0 || player.Project(head) is not { } at) return null;
 
         var text = SpeechText(bubble, entry is null ? bubble.Text : MyGuiColours.Literal(bubble.Text));

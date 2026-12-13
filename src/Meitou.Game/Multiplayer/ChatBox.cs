@@ -96,7 +96,7 @@ sealed class ChatBox(PlayerInterface player)
     public int Scroll => _scroll;
 
     /// <summary>
-    /// The lines to draw now, the oldest first: the scrollback while typing, else the newest that have not faded.
+    /// The lines to draw now, the oldest first: the scrollback while typing, else the newest.
     /// </summary>
     public IReadOnlyList<ChatEntry> ShownEntries => Typing ? Log.Page(_scroll) : Log.Recent();
 
@@ -109,11 +109,6 @@ sealed class ChatBox(PlayerInterface player)
     /// Whether a message can be typed now: the chat is shown, the game seated on its server and no modal window open.
     /// </summary>
     bool CanType => Shown && Connection is { State: LinkState.Seated } && !player.ModalOpen;
-
-    /// <summary>
-    /// How strongly <paramref name="entry"/> is drawn: fully while typing, else as it fades.
-    /// </summary>
-    public float AlphaOf(ChatEntry entry) => Typing ? 1f : ChatLog.AlphaOf(entry);
 
     /// <summary>
     /// Once a frame: the lines the server delivered; typing ends when it no longer can (a window opened, the link went).

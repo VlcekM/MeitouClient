@@ -19,12 +19,12 @@ internal sealed class MeitouPlayersWindow
     /// <summary>
     /// Logical window dimensions (the title dialogs' unit density, <see cref="MeitouDialogWidgets.ComputeScale"/>).
     /// </summary>
-    const float LogicalWidth = 900f, LogicalHeight = 580f;
+    const float LogicalWidth = 1100f, LogicalHeight = 800f;
 
     /// <summary>
     /// Layout proportions in logical pixels.
     /// </summary>
-    const float LeftWidth = 450f, ColumnGap = 16f, FieldHeight = 30f, RowHeight = 40f, RowGap = 8f;
+    const float LeftWidth = 560f, ColumnGap = 16f, FieldHeight = 30f, RowHeight = 40f, RowGap = 8f;
 
     /// <summary>
     /// Pings up to the first are good, up to the second fair; slower ones are bad.

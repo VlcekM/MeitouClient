@@ -46,7 +46,7 @@ sealed class ChatLog
     readonly List<ChatEntry> _lines = [];
 
     /// <summary>
-    /// The most recent Local line per speaker, expiring with the chat panel's normal fade even while typing.
+    /// The most recent Local line per speaker, fading out after <see cref="HoldSeconds"/> (<see cref="SpeechAlphaOf"/>).
     /// </summary>
     readonly List<(SpeechBubble Bubble, ChatEntry Entry)> _speech = [];
 
@@ -88,7 +88,7 @@ sealed class ChatLog
             _speechEpoch = epoch;
         }
 
-        _speech.RemoveAll(static item => AlphaOf(item.Entry) <= 0);
+        _speech.RemoveAll(static item => SpeechAlphaOf(item.Entry) <= 0);
         while (connection is not null && connection.TryTakeChat(out var arrival)) Arrive(arrival);
     }
 
@@ -163,7 +163,7 @@ sealed class ChatLog
 
     #endregion
 
-    #region Fading
+    #region Showing
 
     /// <summary>
     /// The lines shown at once.
@@ -171,14 +171,9 @@ sealed class ChatLog
     public const int ShownLines = 8;
 
     /// <summary>
-    /// The seconds a line stays at full strength while the player is not typing, then the seconds it fades over.
+    /// The newest <see cref="ShownLines"/> lines, the oldest first.
     /// </summary>
-    const double HoldSeconds = 12, FadeSeconds = 3;
-
-    /// <summary>
-    /// The newest <see cref="ShownLines"/> lines still showing (not faded out), the oldest first.
-    /// </summary>
-    public IReadOnlyList<ChatEntry> Recent() => [.. _lines.TakeLast(ShownLines).Where(e => AlphaOf(e) > 0)];
+    public IReadOnlyList<ChatEntry> Recent() => [.. _lines.TakeLast(ShownLines)];
 
     /// <summary>
     /// <see cref="ShownLines"/> lines ending <paramref name="scroll"/> lines before the newest, the oldest first (the scrollback while typing).
@@ -190,10 +185,19 @@ sealed class ChatLog
         return _lines.GetRange(start, end - start);
     }
 
+    #endregion
+
+    #region Speech fade
+
     /// <summary>
-    /// How strongly <paramref name="entry"/> shows while the player is not typing: 1, then fading to 0.
+    /// The seconds a Local speech bubble stays at full strength, then the seconds it fades over.
     /// </summary>
-    public static float AlphaOf(ChatEntry entry)
+    const double HoldSeconds = 12, FadeSeconds = 3;
+
+    /// <summary>
+    /// How strongly <paramref name="entry"/>'s speech bubble shows: 1, then fading to 0.
+    /// </summary>
+    public static float SpeechAlphaOf(ChatEntry entry)
     {
         double age = Stopwatch.GetElapsedTime(entry.At).TotalSeconds;
         return (float)Math.Clamp(1 - (age - HoldSeconds) / FadeSeconds, 0, 1);

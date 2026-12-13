@@ -1378,7 +1378,7 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
   gets no payload. In `SharedCoop` every seat plays the player faction and the speaker is one of its characters, so Local reaches every seated player and
   differs from Global only in needing a speaker; it separates players in `FreeClans`.
 - **Local bubbles** (**Observed** in `HubChat`, `ChatLog` and `SpeechBubbles`): the server uses the same speaker for range and display. Each recipient
-  sees the latest Local line above that visible character, with the normal chat fade; its text is drawn literally (`#` doubled, never a colour tag), and an
+  sees the latest Local line above that visible character, full for 12 s, then fading over 3 s; its text is drawn literally (`#` doubled, never a colour tag), and an
   admin's starts with the chat's blue `[Admin]` tag. Ignoring the sender or loading a world clears the bubble.
   Global and Faction messages stay in the chat panel.
 - **Kept**: nothing on the server; a player sees what was said while seated. The server's log prints each delivered message with its channel, sender and
@@ -1394,7 +1394,7 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
   ignores start over when the game leaves its server or plays another (a reconnect to the same address keeps them). A refusal shows as a notice.
 - **Ignores** (this player's own, never sent): `/ignore <name>` ignores the senders of that name (any case) among the lines kept, by tag, and drops their
   lines; `/unignore <name>`; `/ignored` lists them. Any other text starting with `/` is sent as a message. A server restart gives new tags.
-- **Drawing**: at the left of the screen, the newest 8 lines, each full for 12 s, then fading over 3 s; while typing the panel is solid and shows the
+- **Drawing**: at the left of the screen, the newest lines, which never fade (Faithful 8, Meitou as many as fit the box); while typing it shows the
   scrollback over the typing line (the channel, the draft and its caret, or a hint). An admin's line shows a blue `[Admin]` tag (`ChatInk.AdminTag`)
   between the channel's tag and the name. Faithful: `MultiplayerLayouts.Chat` (`Kenshi_FloatingPanelSkin`,
   `Kenshi_TextboxStandardText`) added to the frame's controls, never taking the mouse, `#` doubled (`MyGuiColours.Literal`). Meitou: `MeitouChatPanel` in

@@ -79,7 +79,7 @@ internal sealed class MeitouChatHistory
         var renderer = canvas.Renderer;
         float px = FontSize * s;
         float rowH = renderer.LineHeight(px) + LineGap * s;
-        var rows = ChatRows.Wrap(renderer, entries, _ => 1f, inner.Width, px);
+        var rows = ChatRows.Wrap(renderer, entries, inner.Width, px);
         float contentH = rows.Count * rowH;
         FollowNewest(canvas.Input, contentH, inner.Height);
         float scroll = canvas.Input.Scroll(IdScroll, r, contentH, viewHeight: inner.Height, barPadY: 8f * s, barHitW: 14f * s);
