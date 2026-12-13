@@ -44,6 +44,11 @@ sealed class InterfaceSounds(PlayerInterface player)
     long _soundWorld;
 
     /// <summary>
+    /// The viewer's faction the research and building baselines belong to; -1 before a faction exists.
+    /// </summary>
+    int _soundFaction = -1;
+
+    /// <summary>
     /// The last running game speed.
     /// </summary>
     double _soundSpeed = 1;
@@ -93,8 +98,12 @@ sealed class InterfaceSounds(PlayerInterface player)
         SoundOverviewTab();
         SoundTitleHover();
         SoundSpeedKeys();
-        SoundFinishedResearch();
-        SoundFinishedBuildings();
+
+        var snapshot = player.Session.CurrentSnapshot;
+        if (!SyncNotificationBaseline(snapshot)) return;
+
+        SoundFinishedResearch(snapshot);
+        SoundFinishedBuildings(snapshot);
     }
 
     /// <summary>
@@ -195,46 +204,58 @@ sealed class InterfaceSounds(PlayerInterface player)
     }
 
     /// <summary>
-    /// A research finished (also one that unlocks nothing) or a blueprint read: "Research complete" (140834550). The first look only takes the
-    /// baseline.
+    /// Resets the research and building baselines whenever the world epoch or the viewer's faction changes. Returns false while the viewer has no
+    /// faction yet (before a game starts or before a replica receives its seat), so completion sounds wait for a real baseline.
     /// </summary>
-    void SoundFinishedResearch()
+    bool SyncNotificationBaseline(WorldSnapshot snapshot)
     {
-        if (_soundWorld != player.Session.Epoch) _soundUnlocked = -1;
-        int unlocked = player.Session.CurrentSnapshot.UnlockedBuildings.Count + player.Session.CurrentSnapshot.Research.Finished;
+        int faction = snapshot.Viewer.Faction;
+        if (_soundWorld != player.Session.Epoch || _soundFaction != faction)
+        {
+            _soundWorld = player.Session.Epoch;
+            _soundFaction = faction;
+            _soundUnlocked = -1;
+            _soundBuildingsRevision = -1;
+            _soundBuildings.Clear();
+        }
+
+        return faction >= 0;
+    }
+
+    /// <summary>
+    /// A research finished (also one that unlocks nothing) or a blueprint read for the viewer's faction: "Research complete" (140834550). The first
+    /// look after a world or faction change only takes the baseline.
+    /// </summary>
+    void SoundFinishedResearch(WorldSnapshot snapshot)
+    {
+        int unlocked = snapshot.UnlockedBuildings.Count + snapshot.Research.Finished;
         if (_soundUnlocked >= 0 && unlocked > _soundUnlocked) Sound("Notifications", "Notifications", "Thing_Complete");
         _soundUnlocked = unlocked;
     }
 
     /// <summary>
-    /// A building of the player's finishing: the notification (140559110). The first look only takes the baseline.
+    /// A building of the viewer's faction finishing: the notification (140559110). The first look after a world or faction change only takes the
+    /// baseline.
     /// </summary>
-    void SoundFinishedBuildings()
+    void SoundFinishedBuildings(WorldSnapshot snapshot)
     {
-        var snapshot = player.Session.CurrentSnapshot;
-        if (_soundWorld != player.Session.Epoch)
-        {
-            _soundWorld = player.Session.Epoch;
-            _soundBuildingsRevision = -1;
-            _soundBuildings.Clear();
-            _soundUnlocked = -1;
-        }
-
-        if (snapshot.BuildingsRevision != _soundBuildingsRevision || _soundBuildings.Count != snapshot.Buildings.Count)
-            NotifyFinishedBuildings(snapshot);
+        if (snapshot.BuildingsRevision != _soundBuildingsRevision) NotifyFinishedBuildings(snapshot);
     }
 
     /// <summary>
-    /// Plays the building notification when one of the player's buildings has just completed (the baseline is not a finish).
+    /// Plays the building notification when one of the viewer's faction's buildings has just completed (the baseline is not a finish).
     /// </summary>
     void NotifyFinishedBuildings(WorldSnapshot snapshot)
     {
         bool baseline = _soundBuildingsRevision < 0;
         _soundBuildingsRevision = snapshot.BuildingsRevision;
+        int faction = snapshot.Viewer.Faction;
         bool finished = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var site in snapshot.Buildings)
         {
+            if (site.Owner != faction) continue;
+
             seen.Add(site.Id);
             if (!baseline && site.Complete && _soundBuildings.TryGetValue(site.Id, out bool was) && !was) finished = true;
             _soundBuildings[site.Id] = site.Complete;

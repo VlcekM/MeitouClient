@@ -238,7 +238,8 @@ public sealed class WorldEventCollector
         if (sound.Posted is { Loose: true } loose && (Assets?.IdOf(loose.Event) is null)) return null;
         if (HandleIdOf(sound) is not { } handleId) return null;
 
-        if (IsInterfaceKind(sound.Kind)) return new SoundWorldEvent(stamp, InterfaceAudience(world, sound), in sound, handleId);
+        if (IsInterfaceKind(sound.Kind))
+            return InterfaceAudience(world, sound) is { } audience ? new SoundWorldEvent(stamp, audience, in sound, handleId) : null;
 
         var at = sound.Kind == SoundKind.Posted && !sound.Subject.IsNone ? PositionOf(world, sound.Subject) : sound.Position;
         return at is { } place ? new SoundWorldEvent(stamp, EventAudience.Public, place, in sound, handleId) : null;
@@ -256,10 +257,14 @@ public sealed class WorldEventCollector
     }
 
     /// <summary>
-    /// An interface sound goes to the human faction of its subject, to everyone when it has none.
+    /// The audience of an interface sound: the human faction of its subject; <see cref="EventAudience.Public"/> only for a code mod's
+    /// <see cref="SoundKind.PostedInterface"/> (which has no subject); null when a player-scoped interface sound has no live human faction subject,
+    /// so it is dropped rather than broadcast to every client.
     /// </summary>
-    static EventAudience InterfaceAudience(World world, in SoundEvent sound) =>
-        FactionOf(world, sound.Subject) is { } faction ? EventAudience.OfFaction(faction) : EventAudience.Public;
+    static EventAudience? InterfaceAudience(World world, in SoundEvent sound) =>
+        FactionOf(world, sound.Subject) is { } faction ? EventAudience.OfFaction(faction)
+        : sound.Kind == SoundKind.PostedInterface ? EventAudience.Public
+        : null;
 
     #endregion
 
