@@ -401,9 +401,11 @@ internal sealed class NavTileStitcher
 
     /// <summary>
     /// Whether the surfaces of the polygons behind two facing border edges (their own height samples, else the edge) are within the climb of each
-    /// other at every cell of the edges' overlap, with samples on at least one side. An edge simplified straight across a dip or a ramp's foot is
-    /// well off the ground in its middle, where the middle of the overlap alone told the two apart and left the seam shut for its whole length
-    /// (the dune before Squin's west gate, 18.35 at x -63936, #392; docs/game/pathfinding.md "Tile seams").
+    /// other at every cell of the edges' overlap where the edges themselves do not already meet, with samples on at least one side. An edge
+    /// simplified straight across a dip or a ramp's foot is well off the ground in its middle, where the middle of the overlap alone told the two
+    /// apart and left the seam shut for its whole length (the dune before Squin's west gate, 18.35 at x -63936, #392; docs/game/pathfinding.md
+    /// "Tile seams"). Where the edges themselves already meet within the climb (e.g. matched endpoints on a steep ramp, Squin police station
+    /// 18.35 at x -61632, #2382), coarse interior samples across the border need not reject the seam.
     /// </summary>
     bool BorderSurfacesMeet(BorderEdge a, (float From, float To, float YFrom, float YTo) spanA, BorderEdge b,
         (float From, float To, float YFrom, float YTo) spanB, bool alongX)
@@ -419,19 +421,19 @@ internal sealed class NavTileStitcher
         for (int k = 0; k <= cells; k++)
         {
             float t = float.Lerp(lo, hi, k / (float)cells);
+            float edgeA = NavGeometry.Lerp(spanA.From, spanA.To, spanA.YFrom, spanA.YTo, t);
+            float edgeB = NavGeometry.Lerp(spanB.From, spanB.To, spanB.YFrom, spanB.YTo, t);
+            if (MathF.Abs(edgeA - edgeB) <= _climb) continue;
+
             float x = alongX ? t : line;
             float z = alongX ? line : t;
-            if (MathF.Abs(BorderHeight(a, spanA, x, z, t) - BorderHeight(b, spanB, x, z, t)) > _climb) return false;
+            float ha = a.Grid?.Own is not null && OwnHeightAt(a.Grid, x, z, out float ownA) ? ownA : edgeA;
+            float hb = b.Grid?.Own is not null && OwnHeightAt(b.Grid, x, z, out float ownB) ? ownB : edgeB;
+            if (MathF.Abs(ha - hb) > _climb) return false;
         }
 
         return true;
     }
-
-    /// <summary>
-    /// The height of a border edge's polygon at (x, z) on the edge, <paramref name="t"/> along the border line: its own samples, else the edge's.
-    /// </summary>
-    static float BorderHeight(BorderEdge e, (float From, float To, float YFrom, float YTo) span, float x, float z, float t) =>
-        e.Grid?.Own is not null && OwnHeightAt(e.Grid, x, z, out float own) ? own : NavGeometry.Lerp(span.From, span.To, span.YFrom, span.YTo, t);
 
     /// <summary>
     /// The stitched zone mesh, every polygon kept.

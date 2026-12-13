@@ -238,6 +238,10 @@ public sealed class NavWorld
         for (int k = 0; k <= steps; k++)
         {
             float t = float.Lerp(lo, hi, k / (float)steps);
+            float edgeA = NavGeometry.Lerp(sa.From, sa.To, sa.YFrom, sa.YTo, t);
+            float edgeB = NavGeometry.Lerp(sb.From, sb.To, sb.YFrom, sb.YTo, t);
+            if (MathF.Abs(edgeA - edgeB) <= maxStep) continue;
+
             float x = alongX ? t : corner.X;
             float z = alongX ? corner.Z : t;
             if (MathF.Abs(ma.HeightAt(ea.Polygon, x, z) - mb.HeightAt(eb.Polygon, x, z)) > maxStep) return false;
