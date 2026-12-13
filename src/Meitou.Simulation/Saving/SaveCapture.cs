@@ -869,13 +869,21 @@ public static partial class SaveCapture
     }
 
     /// <summary>
-    /// The platoons of a clan in a capture: named after the clan (as renamed), with none of the player faction's state.
+    /// The platoons of a clan in a capture: named after the clan (as renamed), with none of the player faction's state, and only its own
+    /// loaded platoons and spawned slots (passing every clan's would copy other clans' squads into this one and drop their original slots).
     /// </summary>
     static SidePlatoons ClanSide(World world, PopulationData data, LoadedSave? loaded, PlayerFaction clan)
     {
         var record = data.Relations.Record(clan.Index);
-        return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, loaded?.ClanSpawnedSlots ?? [],
-            loaded?.ClanPlatoons ?? [], SquadManagement.PlayerSquads(world, clan), ClanSave.ClanIds(data));
+        List<LoadedPlatoon> clanLoaded = loaded is null
+            ? []
+            : [.. loaded.ClanPlatoons.Where(lp => lp.Platoon.FactionId == record.Id)];
+        var names = new HashSet<string>(clanLoaded.Select(lp => lp.Platoon.Name), StringComparer.Ordinal);
+        HashSet<(string Platoon, int Slot)> spawned = loaded is null || names.Count == 0
+            ? []
+            : [.. loaded.ClanSpawnedSlots.Where(s => names.Contains(s.Platoon))];
+        return new SidePlatoons(clan.Index, record.Id, clan.FactionName ?? record.Name, null, true, spawned,
+            clanLoaded, SquadManagement.PlayerSquads(world, clan), ClanSave.ClanIds(data));
     }
 
     /// <summary>
@@ -966,7 +974,7 @@ public static partial class SaveCapture
     static bool InSideFile(CharacterCold cold, SidePlatoons side, FactionRelations relations)
     {
         bool made = cold.Save is { } link && side.Spawned.Contains((link.PlatoonName, link.Slot));
-        if (side.IsClan) return cold.IsPlayer && cold.Faction == side.Faction || made;
+        if (side.IsClan) return cold.IsPlayer && cold.Faction == side.Faction || !cold.IsPlayer && made;
 
         // A founder of a clan is made from a player platoon's slot too, and belongs to the clan's file now.
         return !relations.IsClan(cold.Faction) && (cold.IsPlayer || made);
