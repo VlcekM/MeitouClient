@@ -17,7 +17,7 @@ namespace Meitou.Game.Administration;
 /// <summary>
 /// Dedicated server dashboard. Only the frame thread reads the hub or runs operator commands.
 /// </summary>
-sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map) : IDisposable
+sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map, CharacterHistory history) : IDisposable
 {
     #region Hosting
 
@@ -48,10 +48,12 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map) : I
 
         var web = builder.Build();
         var map = new AdminMap(host.Assets.Find("GUI_Map.dds"));
-        var site = new AdminSite(web, hub, map);
+        var history = new CharacterHistory(host.ActionLogs.Log);
+        var site = new AdminSite(web, hub, map, history);
         var login = new OperatorLogin(password);
         web.Use((context, next) => Authenticate(context, next, login));
         web.MapGet("/", Page);
+        web.MapGet("/api/history", history.Search);
         web.MapGet("/api/chat", site.Chat);
         web.MapGet("/api/map.png", map.Image);
         web.MapGet("/api/locations", map.Locations);
@@ -104,6 +106,7 @@ sealed class AdminSite(WebApplication app, ReplicationHub hub, AdminMap map) : I
     public void Dispose()
     {
         hub.Published = null;
+        history.Dispose();
         _pending.Writer.TryComplete();
         while (_pending.Reader.TryRead(out var item)) item.Reply.TrySetCanceled();
 

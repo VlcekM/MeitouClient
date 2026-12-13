@@ -88,6 +88,11 @@ public sealed class ActionLog
     public TextWriter? Writer { get; set; }
 
     /// <summary>
+    /// Dedicated character history follows tick boundaries independently of the diagnostic log's scope.
+    /// </summary>
+    internal Action<World>? History { get; set; }
+
+    /// <summary>
     /// Which characters are followed (<see cref="ActionLogScope.Off"/> by default).
     /// </summary>
     public ActionLogScope Scope
@@ -102,6 +107,8 @@ public sealed class ActionLog
     /// </summary>
     public void Observe(World world)
     {
+        History?.Invoke(world);
+
         var scope = _scope;
         world.Decisions.Tracing = scope == ActionLogScope.Squad;
         if (scope == ActionLogScope.Off || Writer is not { } writer)

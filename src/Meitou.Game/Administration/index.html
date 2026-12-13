@@ -6,7 +6,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#100d0b;color:#d9ceb8;font:15px/1.5 system-ui,sans-serif}
-main{max-width:1060px;margin:auto;padding:4vw 18px}
+main{max-width:1280px;margin:auto;padding:4vw 18px}
 header,form,article,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 header,article{justify-content:space-between}
 header{margin-bottom:20px}
@@ -33,7 +33,6 @@ dialog{border:1px solid #514539;border-radius:6px;width:min(420px,95vw);padding:
 dialog::backdrop{background:#080605bb}
 dialog input{width:100%;flex:auto}
 html{color-scheme:dark}
-body{background:radial-gradient(ellipse at top,#251c17,transparent 70%),#100d0b}
 input,pre{background:#0b0908}
 input:focus,button:focus-visible{outline:2px solid #baa87f}
 button[type=submit]{border-color:#9b4936}
@@ -50,20 +49,40 @@ dialog{background:#191412}
 #atlas img{width:100%;display:block;filter:brightness(.76) saturate(.8)}
 .pin{position:absolute;transform:translate(-50%,-50%);width:13px;height:13px;border:2px solid #191412;
     border-radius:50%;background:#a8b774;box-shadow:0 0 0 1px #f3f1ee;z-index:1}
-.camera{background:#baa87f}
+.camera{background:#baa87f;width:25px;height:25px;display:grid;place-items:center}
+.camera::before{content:"";width:13px;height:9px;border-radius:2px;background:#191412}
+.camera::after{content:"";position:absolute;width:4px;height:4px;border-radius:50%;background:#baa87f}
+@media(min-width:940px){.grid{grid-template-columns:1.35fr 1fr}.feed{height:min(45vw,580px)}}
+#mapPanel.large{grid-column:1/-1}
+#mapPanel.large #viewport{max-height:80vh}
+#saveMenu{max-width:100%;flex:1;min-width:160px}
+#saveTools{margin-bottom:10px}
+#saveStatus{display:block;margin-top:10px}
+#confirmText{margin:12px 0;overflow-wrap:anywhere}
 .pin span{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#100d0bee;padding:1px 5px;
     color:#f3f1ee;font-size:12px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;border-radius:3px}
 .pin:hover,.pin:focus{z-index:2}
 .pin:hover span,.pin:focus span{background:#59231a}
 #legend{display:block;margin-top:8px}
+select{font:inherit;background:#0b0908;color:inherit;padding:9px;border:1px solid #514539;border-radius:7px}
+#history h2{margin-bottom:4px}
+#history form{margin:14px 0}
+#historyList{max-height:430px;overflow:auto}
+#historyList article{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:12px}
+#historyList small{display:block}
+#historyList button{padding:0;border:none;color:#d9ceb8;text-align:left;background:transparent;overflow-wrap:anywhere}
+#historyList button:hover{text-decoration:underline}
+#historyTools{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+#historyTools small{margin-right:auto}
+@media(max-width:650px){#historyList article{grid-template-columns:1fr 1fr}#historyList time{grid-column:span 2}}
 </style>
 <main>
 <header><h1>Meitou <small> / Server</small></h1><span id="online">Connecting...</span></header>
 <div class="grid">
-<section>
+<section id="mapPanel">
     <div class="mapHead">
         <h2>World map</h2>
-        <nav class="zoom"><button id="out" aria-label="Zoom out">-</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></nav>
+        <nav class="zoom"><button id="expand">Expand</button><button id="out" aria-label="Zoom out">-</button><button id="fit">Fit</button><button id="in" aria-label="Zoom in">+</button></nav>
     </div>
     <div id="viewport">
         <div id="atlas"><img src="/api/map.png" alt="World map"><div id="markers"></div></div>
@@ -81,6 +100,39 @@ dialog{background:#191412}
     <section><h2>Players</h2><div id="players"></div></section>
     <section><h2>Bans</h2><div id="bans"></div></section>
 </div>
+<section id="saves">
+    <h2>Server saves</h2>
+    <form id="saveTools">
+        <input id="saveName" aria-label="Save name" placeholder="Save name" value="quicksave" required>
+        <button type="submit">Save</button>
+    </form>
+    <form id="loadTools">
+        <select id="saveMenu" aria-label="Saved worlds" required></select>
+        <button type="button" id="reloadSaves">Refresh</button>
+        <button type="submit" id="loadButton" disabled>Load</button>
+    </form>
+    <small id="saveStatus" role="status"></small>
+</section>
+<section id="history">
+    <h2>Character history</h2>
+    <small>Player characters across server sessions. Select a name to follow that character.</small>
+    <form id="filters">
+        <input type="search" id="query" placeholder="Name, faction, ID or event" aria-label="Search history" maxlength="160">
+        <select id="kind" aria-label="Event type">
+            <option value="">All events</option>
+            <option>Task</option><option>Combat</option><option>Health</option>
+            <option>Death</option><option>Name</option><option>Observed</option>
+        </select>
+        <button type="submit">Search</button>
+        <button type="button" id="reset">Clear</button>
+    </form>
+    <div id="historyList"></div>
+    <div id="historyTools">
+        <small id="historyStatus" role="status"></small>
+        <button id="latest">Latest</button>
+        <button id="older" disabled>Older</button>
+    </div>
+</section>
 <section>
     <h2>Console</h2>
     <nav><button>status</button><button>saves</button><button>help</button></nav>
@@ -100,6 +152,14 @@ dialog{background:#191412}
         </div>
         <button type="submit">Confirm</button>
         <button type="button" id="cancel">Cancel</button>
+    </form>
+</dialog>
+<dialog id="confirmation" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle">Are you sure?</h2>
+    <p id="confirmText"></p>
+    <form method="dialog">
+        <button value="cancel" autofocus>Cancel</button>
+        <button type="submit" id="confirmAction" value="yes">Confirm</button>
     </form>
 </dialog>
 <script>
@@ -122,7 +182,69 @@ function rcon(line) {
     });
 }
 
+const menu = find("#saveMenu");
+const saveStatus = find("#saveStatus");
+const confirmation = find("#confirmation");
+let saving = false;
+
+async function listSaves(preferred = menu.value) {
+    try {
+        const saves = JSON.parse(await rcon("saves --json"));
+        const options = saves.map(save => new Option(save.name + " / " + new Date(save.modifiedUtc).toLocaleString(), save.name));
+        menu.replaceChildren(...options);
+        if (saves.some(save => save.name === preferred)) menu.value = preferred;
+        if (!saves.length) menu.add(new Option("No saved worlds", ""));
+        find("#loadButton").disabled = !saves.length;
+    } catch {
+        saveStatus.textContent = "Could not retrieve saves. Try Refresh.";
+    }
+}
+
+function confirmWorld(command, name) {
+    if (saving || confirmation.open) return;
+    const load = command === "load";
+    const label = load ? "Load" : "Save";
+    const warning = load ? "Unsaved progress will be lost for everyone." : "An existing save with this name will be overwritten.";
+    find("#confirmText").textContent = label + ' "' + name + '"? ' + warning;
+    find("#confirmAction").textContent = label;
+    confirmation.returnValue = "";
+    confirmation.onclose = async () => {
+        if (confirmation.returnValue !== "yes") return;
+
+        saving = true;
+        saveStatus.textContent = result.textContent = load ? "Requesting load..." : "Saving...";
+        try {
+            const response = await rcon(command + " " + name);
+            saveStatus.textContent = result.textContent = response;
+            if (!load && response.startsWith("saved")) await listSaves(name);
+        } catch {
+            saveStatus.textContent = result.textContent = "No reply. Check server status before retrying.";
+        } finally {
+            saving = false;
+        }
+    };
+    confirmation.showModal();
+}
+
+find("#saveTools").onsubmit = event => {
+    event.preventDefault();
+    const name = find("#saveName").value.trim();
+    if (name) confirmWorld("save", name);
+};
+find("#loadTools").onsubmit = event => {
+    event.preventDefault();
+    if (menu.value) confirmWorld("load", menu.value);
+};
+find("#reloadSaves").onclick = () => listSaves();
+listSaves();
+
 async function run(line) {
+    const world = /^(save|load)(?:\s+(.*))?$/i.exec(line.trim());
+    if (world) {
+        confirmWorld(world[1].toLowerCase(), (world[2] || "").replace(/^"(.*)"$/, "$1").trim() || "quicksave");
+        return;
+    }
+
     result.textContent = "Working...";
     try {
         result.textContent = await rcon(line);
@@ -230,6 +352,11 @@ function scale(factor, x, y) {
     viewport.scrollTop = centreY * atlas.offsetHeight - viewport.clientHeight / 2;
 }
 
+find("#expand").onclick = event => {
+    const large = find("#mapPanel").classList.toggle("large");
+    event.target.textContent = large ? "Collapse" : "Expand";
+    scale(1, 0.5, 0.5);
+};
 find("#in").onclick = () => scale(zoom * 2);
 find("#out").onclick = () => scale(zoom / 2);
 find("#fit").onclick = () => scale(1);
@@ -263,12 +390,12 @@ function plot(locations) {
         const width = label.offsetWidth;
         const height = label.offsetHeight;
         const x = Math.max(0, Math.min(size - width, pin.offsetLeft - width / 2));
-        let y = pin.offsetTop - height - 11;
+        let y = pin.offsetTop - height - 17;
         const step = height + 2;
         const overlaps = box => x < box.right && x + width > box.x && Math.abs(y - box.y) < step;
         while (y >= 0 && occupied.some(overlaps)) y -= step;
         if (y < 0) {
-            y = pin.offsetTop + 11;
+            y = pin.offsetTop + 17;
             while (occupied.some(overlaps)) y += step;
         }
         occupied.push({x, right: x + width, y});
@@ -278,6 +405,79 @@ function plot(locations) {
         label.style.top = (y - pin.offsetTop + pin.clientHeight / 2) + "px";
     }
 }
+
+let character = "";
+let search = "";
+let kind = "";
+let before = "";
+let nextPage = "";
+let historyRequest = 0;
+
+function historyRow(entry) {
+    const article = document.createElement("article");
+    const who = document.createElement("div");
+    const name = action(entry.name || entry.character, () => {
+        character = entry.character;
+        find("#query").value = "";
+        applyFilters();
+    });
+    name.title = entry.character;
+    who.append(name, element("small", entry.faction));
+    const event = element("div", entry.detail);
+    event.append(element("small", entry.kind + " / X " + entry.x + " Z " + entry.z));
+    const when = element("time", new Date(entry.time).toLocaleString());
+    when.append(element("small", entry.stamp));
+    article.append(who, event, when);
+    return article;
+}
+
+async function historyPage(cursor = "") {
+    const ticket = ++historyRequest;
+    const params = new URLSearchParams({q: search, kind, character});
+    if (cursor) params.set("before", cursor);
+    const status = find("#historyStatus");
+    find("#older").disabled = true;
+    try {
+        const rows = JSON.parse(await request("/api/history?" + params));
+        if (ticket !== historyRequest) return;
+
+        before = cursor;
+        nextPage = rows.length > 50 ? rows[49].id : "";
+        const visible = rows.slice(0, 50);
+        render("#historyList", visible, historyRow, "No matching events");
+        status.textContent = (character ? "ID " + character + " / " : "") + visible.length + " shown";
+        find("#older").disabled = !nextPage;
+    } catch {
+        if (ticket === historyRequest) status.textContent = "History unavailable. Try again.";
+    }
+}
+
+function applyFilters() {
+    search = find("#query").value.trim();
+    kind = find("#kind").value;
+    find("#historyList").scrollTop = 0;
+    historyPage();
+}
+
+find("#filters").onsubmit = event => {
+    event.preventDefault();
+    applyFilters();
+};
+find("#kind").onchange = applyFilters;
+find("#reset").onclick = () => {
+    character = "";
+    find("#filters").reset();
+    applyFilters();
+};
+find("#latest").onclick = applyFilters;
+find("#older").onclick = () => {
+    find("#historyList").scrollTop = 0;
+    historyPage(nextPage);
+};
+historyPage();
+setInterval(() => {
+    if (!before && !document.hidden && !search && !character && !kind && !find("#historyList").scrollTop) historyPage();
+}, 5000);
 
 async function refresh() {
     try {

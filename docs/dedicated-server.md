@@ -75,6 +75,17 @@ Send announces to everyone as the server. Moderate by player identity or use any
 The page posts each line as a JSON string to `/api/rcon` with `X-Meitou: admin` and reads `/api/chat`.
 Both use the same HTTP login. Commands share the RCON dispatcher without opening a TCP RCON listener. Dedicated servers ignore the file control channel. Host-game sessions and client playtests retain it.
 
+### Character history
+
+Web administration records player characters from the first observed tick in `characters.sqlite3` under the server data folder.
+The initial entry describes the character at load or first sight. Later entries record tasks, names, combat entry and exit, loss and recovery
+of consciousness, and death. Each includes real time, game time, faction and X/Z. The server assigns saved `LastingId` values so selecting a
+name follows the same character across renames and subsequent saves. History spans saves in that folder and has no automatic expiry.
+
+`GET /api/history` accepts `q` (literal text, case-insensitive), `kind`, `character` (lasting ID) and `before` (exclusive row ID).
+The page shows 50 entries newest first. A 51st result indicates another page. Writes queue off the simulation thread and drain on graceful
+shutdown. An exhausted queue or repeated database errors can lose events and are logged.
+
 ## RCON
 
 **Engine** (not in the original). Code: `src/Meitou.Game/Multiplayer/RconServer.cs`, `src/Meitou.Game/Multiplayer/RconCommands.cs`.
