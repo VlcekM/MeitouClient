@@ -8597,3 +8597,6 @@ msgstr "Velocidad de curación"
 
 msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
 msgstr "Lo rápido que se recupera cada personaje: las heridas tratadas se curan, el aturdimiento pasa y la sangre perdida vuelve tantas veces más rápido (el juego: 1x). El sangrado, las heridas sin tratar y las camas de reparación no cambian."
+
+msgid "Message of the day"
+msgstr "Mensaje del día"

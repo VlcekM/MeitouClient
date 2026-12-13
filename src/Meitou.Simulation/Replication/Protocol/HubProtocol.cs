@@ -314,6 +314,12 @@ public enum ServerMessage : byte
     ChatRefused = 8,
 
     /// <summary>
+    /// The server's greeting (<c>--motd</c>), sent after the welcome on every join: a string of at most <see cref="HubProtocol.MaxMotdChars"/>, its
+    /// lines kept. The client shows it in a message box.
+    /// </summary>
+    Motd = 9,
+
+    /// <summary>
     /// The hello was refused because the client's mods are not the server's: the server's <c>ModParityManifest</c> (a length, then its bytes); a
     /// <see cref="Reject"/> with the reason follows and the connection closes. Clients that do not know this kind read the reject alone.
     /// </summary>
@@ -433,8 +439,9 @@ public static class HubProtocol
     /// (<see cref="Meitou.Simulation.Session.WorldRules.LearnInPlace"/>) and its read command (<see cref="Meitou.Simulation.Trading.ReadBlueprint"/>).
     /// Version 20: faction ownership and leadership (<see cref="Factions.LeadershipCommand"/>, the seats' roles and the squads' control lists).
     /// Version 21: the town houses human factions own (<see cref="WorldSnapshot.PlayedTownBuildings"/>).
+    /// Version 22: the greeting is a message of its own (<see cref="ServerMessage.Motd"/>), no longer chat lines.
     /// </summary>
-    public const int Version = 21;
+    public const int Version = 22;
 
     /// <summary>
     /// The longest round trip a ping reports (a minute), in milliseconds.
@@ -460,6 +467,11 @@ public static class HubProtocol
     /// The longest chat message (UTF-16 characters) the hub takes and a client sends.
     /// </summary>
     public const int MaxChatChars = 300;
+
+    /// <summary>
+    /// The longest greeting (UTF-16 characters) the hub sends; a longer one is cut.
+    /// </summary>
+    public const int MaxMotdChars = 4000;
 
     /// <summary>
     /// Writes a hello for the player named <paramref name="playerId"/> that says nothing of the client's mods (a server that checks them refuses it)
@@ -721,6 +733,18 @@ public static class HubProtocol
     {
         writer.WriteByte((byte)ServerMessage.ChatRefused);
         writer.WriteByte((byte)refusal);
+    }
+
+    /// <summary>
+    /// Writes the server's greeting, cut to <see cref="MaxMotdChars"/> (never between the halves of a surrogate pair).
+    /// </summary>
+    public static void WriteMotd(WireWriter writer, string text)
+    {
+        int count = Math.Min(MaxMotdChars, text.Length);
+        if (count < text.Length && char.IsHighSurrogate(text[count - 1])) count--;
+
+        writer.WriteByte((byte)ServerMessage.Motd);
+        writer.WriteString(text[..count]);
     }
 
     /// <summary>

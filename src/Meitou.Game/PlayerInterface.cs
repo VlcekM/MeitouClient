@@ -302,6 +302,11 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     internal Multiplayer.ChatBox Chat => field ??= new(this);
 
     /// <summary>
+    /// The server's greeting, shown in a message box after joining.
+    /// </summary>
+    internal Multiplayer.MotdPrompt Motd => field ??= new(this);
+
+    /// <summary>
     /// The chat's panel in the Faithful UI.
     /// </summary>
     internal Multiplayer.FaithfulChatPanel ChatPanel => field ??= new(this);
@@ -622,9 +627,15 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
     /// A message box with only an Ok button; <paramref name="ok"/> runs after it closes. <paramref name="large"/>: a warning drawn bigger
     /// (<see cref="FrontendScreens.Confirmation.Large"/>).
     /// </summary>
-    internal void MessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok")
+    internal void MessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok") =>
+        PlainMessageBox(title, Loc.Tr(text), ok, large, button);
+
+    /// <summary>
+    /// <see cref="MessageBox"/> with <paramref name="text"/> shown as given, untranslated (a server's greeting).
+    /// </summary>
+    internal void PlainMessageBox(string title, string text, Action? ok = null, bool large = false, string button = "Ok")
     {
-        Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), Loc.Tr(text), ok ?? (() => { }),
+        Frontend.PendingConfirmation = new(TitleMenu.UpperTr(title), text, ok ?? (() => { }),
             TitleMenu.UpperTr(button)) { OkOnly = true, Large = large };
         FaithfulScreens.Open("message");
     }
@@ -742,6 +753,7 @@ sealed partial class PlayerInterface(ClientSession session, Func<float, float, f
         BiomeBanner.PollBiome();
         MessageRoller.PollNotice();
         Chat.Poll();
+        Motd.Poll();
         CharacterEditor.PollStarter();
         Prospecting.PollProspect();
         TutorialWindow.PollTutorials();

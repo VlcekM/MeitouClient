@@ -1365,7 +1365,9 @@ Seat 0 belongs to the server and never counts. One connected teammate keeps a sh
 - `interactionTime` (`--interaction-time <x>`, 0.01-100, default 1) scales how long picking a lock and cutting a lock or shackles with a tool take:
   each update works the lock for its time over x (`ServerScaling.InteractionTime`, `Lockpicking.Worked`). The bar fills at the new pace; a pick
   still rolls and trains once per roll, so a faster pick also trains faster. Server only: clients see the published bar.
-- `motd` sends the new seat a greeting from Server after its welcome, including on reconnect. Blank lines are skipped and long lines split at the chat limit.
+- `motd` sends the new seat the greeting after its welcome on every join (`ServerMessage.Motd`, at most 4000 characters, protocol 22). The
+  client shows it in an Ok message box once the world shows and no other box is open; a lost link joined again shows it only when its text
+  changed (`MotdPrompt`).
 
 ## Chat
 

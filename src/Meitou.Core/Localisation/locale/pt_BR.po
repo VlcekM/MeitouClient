@@ -9018,3 +9018,6 @@ msgstr "Taxa de cura"
 
 msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
 msgstr "A rapidez com que cada personagem se recupera: feridas tratadas saram, o atordoamento passa e o sangue perdido volta esse número de vezes mais rápido (no jogo: 1x). Sangramentos, feridas não tratadas e camas de reparo não mudam."
+
+msgid "Message of the day"
+msgstr "Mensagem do dia"

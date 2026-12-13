@@ -206,6 +206,16 @@ public sealed class ReplicaLink : IDisposable
     public byte[]? ServerManifest { get; private set; }
 
     /// <summary>
+    /// The server's greeting (<see cref="ServerMessage.Motd"/>) when it sent one; null otherwise.
+    /// </summary>
+    public string? Motd => Volatile.Read(ref _motd);
+
+    /// <summary>
+    /// <see cref="Motd"/>'s value.
+    /// </summary>
+    string? _motd;
+
+    /// <summary>
     /// Frames applied.
     /// </summary>
     public long FramesApplied { get; private set; }
@@ -332,6 +342,9 @@ public sealed class ReplicaLink : IDisposable
                     return false;
                 case ServerMessage.ChatRefused:
                     ChatRefused?.Invoke((ChatRefusal)_reader.ReadByte());
+                    return false;
+                case ServerMessage.Motd:
+                    Volatile.Write(ref _motd, _reader.ReadString());
                     return false;
                 default:
                     return false;

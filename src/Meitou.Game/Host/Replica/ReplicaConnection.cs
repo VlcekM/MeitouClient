@@ -177,6 +177,11 @@ public sealed class ReplicaConnection : IDisposable
     public string? RejectReason => _link.RejectReason;
 
     /// <summary>
+    /// The server's greeting when it sent one (<c>--motd</c>); null otherwise.
+    /// </summary>
+    public string? Motd => _link.Motd;
+
+    /// <summary>
     /// Whether the link has ended: the server closed it or refused this client (a kick), or the network lost it.
     /// </summary>
     public bool Ended => State is LinkState.Closed or LinkState.Rejected;

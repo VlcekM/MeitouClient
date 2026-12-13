@@ -45,7 +45,7 @@ sealed class GameOptions
     public float InteractionTime { get; set; } = 1;
 
     /// <summary>
-    /// The private server greeting sent on each successful join.
+    /// The server greeting shown to each joining player in a message box.
     /// </summary>
     public string? Motd { get; set; }
 
@@ -416,7 +416,7 @@ sealed class GameOptions
           --mutual-war               with --listen: a war needs both factions to declare it; factions not at war cannot attack or rob each other
           --learn-in-place           Blueprints are read where they lie, for the reader's faction, and never move (docs/game/loot-recovery.md).
           --interaction-time <x>     with --server: picking a lock and cutting one or shackles with a tool take x times as long (default 1; 0.5: half)
-          --motd <text>              The private server greeting sent on each successful join.
+          --motd <text>              The greeting each joining player gets in a message box.
           --player-mode <coop|clans> with --listen: the seats' mode before the first client joins (default: as the world is)
           --stop-with-host           with --listen: end the server when its host (MEITOU_HOST_TOKEN) has gone (the Host game dialog starts servers so)
           --max-players <n>          with --listen: the most players at once, the host among them (default 0: no limit)

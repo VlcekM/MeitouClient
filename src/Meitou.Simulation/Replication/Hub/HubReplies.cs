@@ -23,24 +23,13 @@ sealed class HubReplies : IDisposable
     }
 
     /// <summary>
-    /// Sends the configured greeting to the new seat alone, respecting the chat line limit.
+    /// Sends the configured greeting to the new seat alone.
     /// </summary>
     public void Greet(HubClient client, string message)
     {
-        foreach (string line in message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            for (int start = 0; start < line.Length;)
-            {
-                int count = Math.Min(HubProtocol.MaxChatChars, line.Length - start);
-                if (count > 1 && char.IsHighSurrogate(line[start + count - 1])) count--;
-
-                _writer.Reset();
-                HubProtocol.WriteChatLine(_writer, new ChatLine(ChatChannel.Global, "Server", "", line.Substring(start, count)));
-                if (!client.Connection.TrySend(_writer.Written)) return;
-
-                start += count;
-            }
-        }
+        _writer.Reset();
+        HubProtocol.WriteMotd(_writer, message.ReplaceLineEndings("\n").Trim());
+        client.Connection.TrySend(_writer.Written);
     }
 
     /// <summary>

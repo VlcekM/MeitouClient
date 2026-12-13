@@ -9412,3 +9412,6 @@ msgstr "治疗速度"
 
 msgid "How fast every character recovers: treated wounds heal, stun wears off and lost blood comes back this many times faster (the game: 1x). Bleeding, untreated wounds and repair beds are unchanged."
 msgstr "每个角色恢复的速度：已处理的伤口愈合、眩晕消退、失去的血液恢复都按此倍数加快（游戏：1x）。流血、未处理的伤口和修理床不变。"
+
+msgid "Message of the day"
+msgstr "每日消息"
