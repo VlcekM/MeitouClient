@@ -258,7 +258,7 @@ sealed class HudPanels(PlayerInterface player)
     /// The state panel's "Current Skill" line: the job's skill by the editor's stat names (<c>FUN_140888440</c>) and its level
     /// (<c>{1,num=fix,p=0}</c>), Bad when penalised; a fallback keeps its own label; Swimming shows the swim speed like the run speed.
     /// </summary>
-    static PlayerInterface.HudLine SkillLine(CurrentSkillView skill, SpeedUnit unit)
+    internal static PlayerInterface.HudLine SkillLine(CurrentSkillView skill, SpeedUnit unit)
     {
         string label = SkillLabel(skill);
         string? colour = skill.Penalised ? PlayerInterface.BadColour : null;
