@@ -128,6 +128,12 @@ public readonly struct MedicalContext(GameConstants constants, BodyOptions optio
     public bool HoldHungerFloor { get; init; }
 
     /// <summary>
+    /// Whether hunger stands still: neither drained nor fed. Set for a character left in a server's world while no player who commands its squad
+    /// is there (<see cref="Population.OfflineDepartures.Unattended"/>, <b>engine</b>).
+    /// </summary>
+    public bool HungerStopped { get; init; }
+
+    /// <summary>
     /// The world whose need rate filters the character's rates go through (<see cref="INeedRateFilter"/>); null while none is registered.
     /// </summary>
     internal World? Needs { get; init; }

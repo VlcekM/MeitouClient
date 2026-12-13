@@ -1460,6 +1460,11 @@ public sealed partial class World : IDisposable
     internal OfflineProtection Offline { get; } = new();
 
     /// <summary>
+    /// The characters out of a server's world with their players, and who leaves and comes back (<see cref="Population.OfflineDepartures"/>).
+    /// </summary>
+    internal Population.OfflineDepartures Departures { get; } = new();
+
+    /// <summary>
     /// Called after each serial step of a tick with its name (inputs, schedule, think move and act, commit, slow world), so
     /// <c>meitou-tools mod-check</c> can hash the world part way through the tick that two runs first differ in; null in play.
     /// </summary>

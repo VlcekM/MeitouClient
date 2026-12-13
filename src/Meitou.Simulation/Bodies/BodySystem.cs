@@ -448,6 +448,7 @@ public sealed class BodySystem(GameConstants constants, BodyOptions? options = n
             Resting = bed != BedKind.None,
             HungerFloor = HungerFloor(world, cold, medical),
             HoldHungerFloor = world.HungerFloorFix,
+            HungerStopped = world.Departures.Unattended(cold),
             HealMult = cold.InSomething == Locks.HeldState.Imprisoned ? 2 : 1,
             PlayDead = i < _playDead.Length && _playDead[i],
             GetUpUnasked = i < _unasked.Length && _unasked[i],

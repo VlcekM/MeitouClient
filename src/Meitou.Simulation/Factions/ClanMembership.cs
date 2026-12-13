@@ -298,6 +298,26 @@ static class ClanMembership
     /// <summary>
     /// Lets go of what the seat has in hand from its old faction: the item on its mouse goes back where it came from, its inventory, loot and trade
     /// windows close.
+    /// <summary>
+    /// Whether a player who is there (<see cref="IsPlayed"/>) commands the squad of <paramref name="cold"/>, a human faction's character: one of the
+    /// players its squad is delegated to (<see cref="FactionRoles.ControllersOf"/>) while it has any; else any seat of the faction that may control
+    /// it, which is every seat for an open squad and the owner alone for a squad denied to all. The owner does not count for a squad delegated to
+    /// others: it goes with them (<see cref="OfflineDepartures"/>). True for a character of no human faction, which nobody leaves alone.
+    /// </summary>
+    internal static bool Attended(World world, CharacterCold cold)
+    {
+        if (world.Players.OfCharacter(cold) is not { } faction) return true;
+
+        var delegates = faction.Roles.ControllersOf(cold.SquadId) is { Count: > 0 } list ? list : null;
+        foreach (var seat in world.Players.Seats)
+        {
+            if (seat.Faction != faction || !IsPlayed(world, seat)) continue;
+            if (delegates?.Contains(seat.MemberKey) ?? seat.MayControl(cold.SquadId)) return true;
+        }
+
+        return false;
+    }
+
     /// </summary>
     static void Release(World world, PlayerSeat seat)
     {

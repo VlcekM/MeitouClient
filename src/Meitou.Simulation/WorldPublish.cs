@@ -217,7 +217,7 @@ public sealed partial class World
 
             for (int i = chunk * PublishChunk, end = Math.Min(state.Length, i + PublishChunk); i < end; i++)
             {
-                if (!state[i].Alive) continue;
+                if (!Shown(state, i)) continue;
 
                 if (kept is not null && !Steps(i) && i < kept.Length && kept[i] is { } last && last.Id == new CharacterId(i, state[i].Generation))
                 {
@@ -232,7 +232,7 @@ public sealed partial class World
         var list = buffer.List;
         list.Clear();
         for (int i = 0; i < state.Length; i++)
-            if (state[i].Alive) list.Add(slots[i]!);
+            if (Shown(state, i)) list.Add(slots[i]!);
 
         prof?.Part("publish characters");   // F12, in a tick only (a paused publish has no lap to measure from)
 
@@ -629,7 +629,7 @@ public sealed partial class World
     /// The squads the faction leads, for <see cref="WorldSnapshot.PlayerSquads"/>.
     /// </summary>
     SquadView[] PublishSquads(IEnumerable<Squad> led, PlayerFaction faction) =>
-        [.. led.Select(s => new SquadView(s.Id, s.Name, [.. s.Members])
+        [.. led.Select(s => new SquadView(s.Id, s.Name, ShownMembers(s))
             { TemplateId = s.TemplateId, Shape = s.Shape, LeaderAhead = s.LeaderAhead, Leader = s.Leader, Controllers = ControllersOf(s, faction) })];
 
     /// <summary>
@@ -646,8 +646,26 @@ public sealed partial class World
     /// <summary>
     /// The squads of a faction it does not lead, for <see cref="WorldSnapshot.IndependentSquads"/>.
     /// </summary>
-    static SquadView[] PublishIndependentSquads(IEnumerable<Squad> independent) =>
-        [.. independent.Select(s => new SquadView(s.Id, s.Name, [.. s.Members]) { TemplateId = s.TemplateId, Leader = s.Leader })];
+    SquadView[] PublishIndependentSquads(IEnumerable<Squad> independent) =>
+        [.. independent.Select(s => new SquadView(s.Id, s.Name, ShownMembers(s)) { TemplateId = s.TemplateId, Leader = s.Leader })];
+
+    /// <summary>
+    /// Whether the character in slot <paramref name="i"/> of <paramref name="state"/> is published: in the table and not out of the world with its
+    /// player (<see cref="CharacterCold.Departed"/>, which the tick's end puts back in the table like any suspended one).
+    /// </summary>
+    bool Shown(ReadOnlySpan<CharacterHot> state, int i) => state[i].Alive && Characters.Cold(i) is not { Departed: true };
+
+    /// <summary>
+    /// The members of <paramref name="squad"/> a squad view lists: all but the departed (<see cref="CharacterCold.Departed"/>), who are in no
+    /// snapshot.
+    /// </summary>
+    CharacterId[] ShownMembers(Squad squad)
+    {
+        if (!Departures.Any) return [.. squad.Members];
+
+        var table = Characters;
+        return [.. squad.Members.Where(id => (uint)id.Slot >= (uint)table.HighWater || table.Cold(id.Slot) is not { Departed: true })];
+    }
 
     #endregion
 

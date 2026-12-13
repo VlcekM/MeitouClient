@@ -536,6 +536,8 @@ public sealed partial class MedicalState
     /// </summary>
     void TickHunger(float hours, in MedicalContext ctx)
     {
+        if (ctx.HungerStopped) return;
+
         var c = ctx.Constants;
         if (ctx.HungerFloor > Hunger && Fed <= 0) Fed = Math.Clamp(ctx.HungerFloor - Hunger, 0, 0.04f);
         if (Hunger > MaxHunger) Hunger = MaxHunger;

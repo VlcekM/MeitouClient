@@ -4,7 +4,8 @@ namespace Meitou.Simulation;
 
 /// <summary>
 /// Captures server presence once before inputs so every simulation phase applies the same ownership rules, and holds the clans of seats still making
-/// their first character (<see cref="Held"/>) out of the world the same way.
+/// their first character (<see cref="Held"/>) and the characters gone with their players (<see cref="CharacterCold.Departed"/>) out of the world the
+/// same way.
 /// </summary>
 sealed class OfflineProtection
 {
@@ -56,7 +57,7 @@ sealed class OfflineProtection
     public bool RaidBlocked(int owner) => _noRaids && _offline.Contains(owner);
 
     /// <summary>
-    /// Suspends offline characters even in zones kept loaded by another player, and the characters of held clans.
+    /// Suspends offline characters even in zones kept loaded by another player, the characters of held clans and those gone with their players.
     /// </summary>
     public void Begin(World world)
     {
@@ -65,7 +66,7 @@ sealed class OfflineProtection
         FindHeld(world);
         if (_freeze || _noRaids) FindOffline(world);
 
-        if (_held.Count > 0 || _freeze && _offline.Count > 0) Suspend(world.Characters);
+        if (_held.Count > 0 || _freeze && _offline.Count > 0 || world.Departures.Any) Suspend(world.Characters);
     }
 
     /// <summary>
@@ -92,14 +93,14 @@ sealed class OfflineProtection
     }
 
     /// <summary>
-    /// Suspends the living characters of frozen and held factions.
+    /// Suspends the living characters of frozen and held factions, and the departed ones.
     /// </summary>
     void Suspend(CharacterTable table)
     {
         for (int i = 0; i < table.HighWater; i++)
         {
             if (!table.Previous[i].Alive || table.Cold(i) is not { } cold) continue;
-            if (!Frozen(cold.Faction) && !_held.Contains(cold.Faction)) continue;
+            if (!cold.Departed && !Frozen(cold.Faction) && !_held.Contains(cold.Faction)) continue;
 
             _slots.Add(i);
             table.Suspend(i);

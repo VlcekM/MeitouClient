@@ -438,7 +438,12 @@ public sealed partial class PopulationSystem : ITickSystem, Bodies.ICharacterDea
         world.Uniques.SeedPrisoners(_data.Db);
         RefreshUniques(world);
         RefreshStates(world);
-        if (world.Settings.Server is { } server) _sleepers.Step(world, server);
+        if (world.Settings.Server is { } server)
+        {
+            _sleepers.Step(world, server);
+            world.Departures.Step(world, _data, server);
+        }
+
         RefreshZones(world);
         StepOverrides(world);
         StepRoaming(world);

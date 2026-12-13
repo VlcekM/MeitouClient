@@ -284,7 +284,8 @@ sealed class StealthView(PlayerInterface player)
 
     /// <summary>
     /// The lines under a player character's tag (with the names shown): for the viewer's own, the other players who select it; for another player's,
-    /// its faction in brackets and the players who play it ("[Faction] names"), then "[disconnected]" when none of them is connected.
+    /// its faction in brackets and the players who play it ("[Faction] names"), then, on the one under the pointer, "[disconnected]" when none of
+    /// them is connected (such a character is still in the world only until it may leave, docs/simulation.md "Logging off").
     /// </summary>
     List<(string Text, string Colour)> Subtitles(CharacterSnapshot c)
     {
@@ -300,7 +301,7 @@ sealed class StealthView(PlayerInterface player)
         var (names, connected) = FactionPlayers(c.Faction);
         string faction = player.ShownFactionName(c.Faction) ?? "";
         lines.Add((names.Length == 0 ? "[" + faction + "]" : Loc.Tr("[{1}] {2}", faction, names), SelectorsColour));
-        if (!connected) lines.Add(("[" + Loc.Tr("disconnected") + "]", DisconnectedColour));
+        if (!connected && c.Id == player.Session.Pointed) lines.Add(("[" + Loc.Tr("disconnected") + "]", DisconnectedColour));
 
         return lines;
     }

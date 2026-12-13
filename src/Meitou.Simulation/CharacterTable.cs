@@ -318,6 +318,13 @@ public sealed class CharacterCold
     public bool IsPlayer { get; set; }
 
     /// <summary>
+    /// Out of a server's world while no player who commands its squad is there (<see cref="Population.OfflineDepartures"/>, <b>engine</b>): kept in
+    /// the table, suspended every tick (<see cref="OfflineProtection"/>) and left out of what is published. Not saved and not hashed: a load starts
+    /// with everyone in the world.
+    /// </summary>
+    public bool Departed { get; internal set; }
+
+    /// <summary>
     /// The order queue (<see cref="Meitou.Simulation.Player.OrderQueue"/>, <see cref="PlayerOrders"/>): the order in hand first, then the queued ones
     /// (Shift); changed only by the character's own partition or a serial phase.
     /// </summary>
