@@ -52,23 +52,35 @@ static class SessionCommands
 
     /// <summary>
     /// Adds the seat <paramref name="join"/> asks for: on the faction its player id is bound to, as that stands; else as the roster's mode has it,
-    /// on the player faction or on a clan founded and started for it.
+    /// on the player faction, or in <see cref="PlayerMode.FreeClans"/> on the player faction as it stands when the join names it (the host taking up
+    /// a loaded save's party) or on a clan.
     /// </summary>
     static void Join(World world, PopulationSystem population, PopulationData data, SeatJoinCommand join)
     {
         var players = world.Players;
         if (join.PlayerId is { } playerId && players.IsSeated(playerId)) return;
 
-        if (players.FactionOfPlayer(join.PlayerId) is { } bound)
-        {
-            SquadManagement.SelectLeader(world, players.AddSeat(bound, join.PlayerId, join.PlayerName));
-            population.WakeSleepers(world, bound);
-            return;
-        }
-
-        if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
+        if (players.FactionOfPlayer(join.PlayerId) is { } bound) SeatAsItStands(world, population, bound, join);
+        else if (players.Mode == PlayerMode.SharedCoop) players.AddSeat(players.Factions[0], join.PlayerId, join.PlayerName);
+        else if (NamesPlayerFaction(data, players, join)) SeatAsItStands(world, population, players.Factions[0], join);
         else JoinClan(world, population, data, join);
     }
+
+    /// <summary>
+    /// Seats <paramref name="join"/> on <paramref name="faction"/> as it stands: nothing founded or started, its first squad's leader selected and
+    /// its sleepers woken.
+    /// </summary>
+    static void SeatAsItStands(World world, PopulationSystem population, PlayerFaction faction, SeatJoinCommand join)
+    {
+        SquadManagement.SelectLeader(world, world.Players.AddSeat(faction, join.PlayerId, join.PlayerName));
+        population.WakeSleepers(world, faction);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="join"/>'s clan id is the player faction's record id.
+    /// </summary>
+    static bool NamesPlayerFaction(PopulationData data, PlayerRoster players, SeatJoinCommand join) =>
+        join.ClanId is { Length: > 0 } id && data.Relations.IndexOf(id) is >= 0 and var index && index == players.Factions[0].Index;
 
     /// <summary>
     /// Seats <paramref name="join"/> in <see cref="PlayerMode.FreeClans"/>: on the clan it names when it is in the game and no seat plays it (a
@@ -81,8 +93,7 @@ static class SessionCommands
         if (Unseated(world, data, join.ClanId) is { } existing)
         {
             // A loaded clan: seats are not saved, so its player takes it up again as it stands.
-            SquadManagement.SelectLeader(world, players.AddSeat(existing, join.PlayerId, join.PlayerName));
-            population.WakeSleepers(world, existing);
+            SeatAsItStands(world, population, existing, join);
             return;
         }
 

@@ -1146,7 +1146,9 @@ its place (in a clan each named after its first member, not `Nameless_0`; the st
 constructor leaves it null; on a server the player's verified identity, docs/replication.md "Identity") and a `PlayerName` (shown as the seat's `Name`,
 not saved): the seat keeps both (`PlayerSeat.PlayerId`, `PlayerName`) and the roster binds it to the faction the seat plays on its first join
 (`Bindings`, `FactionOfPlayer`). A join with an id already seated is refused; one with an id bound to a faction seats that faction as it stands, in
-either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
+either mode, founding and starting nothing (the seat's active squad is the faction's first with members, its first member selected). In `FreeClans` an
+unbound join whose clan id is the player faction's record id seats the player faction the same way, beside any seat already on it (the host's join on a loaded
+save, docs/replication.md "Transport and fan-out"). Without an id (or an unbound one) a join naming a clan no seat plays seats it as it stands, and one
 naming a clan a seat plays is refused (**Observed** in a live save and load through the control channel). The bindings are saved
 ([save](formats/save.md#clans)). **Verified** by `SeatJoinTests` and `ClanSaveExtrasTests` (a bound id seats its clan again after a load, unfounded
 and unstarted); **Observed** through the control channel's `seat-*` commands on a mid-game save (docs/agent-playtest.md "Seats").

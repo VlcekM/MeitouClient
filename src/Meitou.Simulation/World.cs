@@ -409,8 +409,8 @@ public sealed partial class World : IDisposable
 
     /// <summary>
     /// How the world came to be and the save folder it came from (<see cref="WorldStart"/>), as the host told it with
-    /// <see cref="TellReady(WorldStart)"/>; <see cref="WorldStartKind.Unknown"/> before. Display and file information only: never read by a system
-    /// of the engine, not saved, not hashed.
+    /// <see cref="TellReady(WorldStart)"/>; <see cref="WorldStartKind.Unknown"/> before. Display and file information, and the hub's choice of the
+    /// host's faction on a loaded save: never read by a system of the engine, not saved, not hashed.
     /// </summary>
     public WorldStart Start { get; private set; }
 

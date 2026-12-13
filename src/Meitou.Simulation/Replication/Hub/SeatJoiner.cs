@@ -92,7 +92,8 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
 
     /// <summary>
     /// Enqueues the host's join for the player, once; the seat shows up in a later pump. A clan founded for it is named after the player
-    /// (<see cref="Factions.ClanMembership.DefaultName"/>); its id is a free one, never the player's identity (which every player would see).
+    /// (<see cref="Factions.ClanMembership.DefaultName"/>); its id is a free one, never the player's identity (which every player would see). The
+    /// host's connection on a world loaded from a save names the player faction instead, so the host plays the save's own party.
     /// </summary>
     static void AskJoin(World world, HubClient client)
     {
@@ -102,8 +103,14 @@ sealed class SeatJoiner(HubSettings settings, HubReplies replies)
         string id = client.PlayerId!;
         string name = client.PlayerName!;
         string clanName = Factions.ClanMembership.DefaultName(name.Length > MaxClanName ? name[..MaxClanName] : name);
-        world.Commands.Enqueue(new SeatJoinCommand(null, clanName) { PlayerId = id, PlayerName = name, Tick = world.Tick });
+        string? clanId = client.IsHost && world.Start.FromSave ? PlayerFactionId(world) : null;
+        world.Commands.Enqueue(new SeatJoinCommand(clanId, clanName) { PlayerId = id, PlayerName = name, Tick = world.Tick });
     }
+
+    /// <summary>
+    /// The player faction's record id, or null when the world has no relation table or the table lacks it.
+    /// </summary>
+    static string? PlayerFactionId(World world) => EventLog.Relations(world)?.FactionOf(world.Players.Factions[0].Index)?.Id;
 
     /// <summary>
     /// Gives <paramref name="client"/> <paramref name="seat"/>: any other connection holding it is closed, the seat takes the name the player joined
