@@ -917,16 +917,7 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         string shown = text.ToUpperInvariant();
         font.CheckFallbacks();
         font.Ensure(shown);
-
-        float width = 0f;
-        int prev = -1;
-        foreach (var rune in MyGuiText.Runes(shown))
-        {
-            int cp = rune.Value;
-            if (prev >= 0) width += font.Kern(prev, cp) * scale + letterSpacing;
-            prev = cp;
-            width += font.Lookup(cp, 0).Advance * scale;
-        }
+        float width = BannerRunWidth(font, shown, scale, letterSpacing);
 
         // Fit inside bounds horizontally if localized text is wider than the banner plate.
         float maxW = MathF.Max(10f, bounds.Width - 16f);
@@ -945,6 +936,40 @@ internal sealed unsafe class MeitouUiRenderer : IDisposable
         if (shadow)
             DrawBannerRun(font, shown, startX + 2f, baseline + 2.5f, scale, letterSpacing, new Vector4(0f, 0f, 0f, colour.W * 0.65f));
         DrawBannerRun(font, shown, startX, baseline, scale, letterSpacing, colour);
+    }
+
+    /// <summary>
+    /// The width <see cref="DrawBannerText"/> gives <paramref name="text"/> at <paramref name="pixelSize"/> before any shrink to fit its bounds.
+    /// </summary>
+    public float MeasureBannerText(string text, float pixelSize, float letterSpacing = 0f)
+    {
+        if (string.IsNullOrEmpty(text)) return 0f;
+
+        var (font, scale) = ResolveBannerFont(pixelSize);
+        if (font is null) return 0f;
+
+        string shown = text.ToUpperInvariant();
+        font.CheckFallbacks();
+        font.Ensure(shown);
+        return BannerRunWidth(font, shown, scale, letterSpacing);
+    }
+
+    /// <summary>
+    /// The advance of the already-uppercased <paramref name="shown"/> in the banner font, kerned and letter-spaced.
+    /// </summary>
+    static float BannerRunWidth(UiFont font, string shown, float scale, float letterSpacing)
+    {
+        float width = 0f;
+        int prev = -1;
+        foreach (var rune in MyGuiText.Runes(shown))
+        {
+            int cp = rune.Value;
+            if (prev >= 0) width += font.Kern(prev, cp) * scale + letterSpacing;
+            prev = cp;
+            width += font.Lookup(cp, 0).Advance * scale;
+        }
+
+        return width;
     }
 
     /// <summary>

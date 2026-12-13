@@ -58,22 +58,23 @@ internal sealed class HudBanners
         // 2. Restart, while everyone of the player's clan is down
         if (RestartOffered(player)) cursorY = DrawRestart(canvas, player, centerX, cursorY, s);
 
-        // 3. BiomeBanner fade plate
+        // 3. BiomeBanner fade plate, in the Paused banner's stamp font and size
         if (player.BiomeBanner.BiomeShown && player.BiomeBanner.BiomeAlpha > 0.01f && !string.IsNullOrEmpty(player.BiomeBanner.BiomeName))
         {
             float a = Math.Clamp(player.BiomeBanner.BiomeAlpha, 0f, 1f);
             string biome = player.BiomeBanner.BiomeName;
-            float fontPx = 16f * s;
-            float textW = canvas.Renderer.MeasureText(biome, fontPx, 1.8f * s, uppercase: true);
-            float w = MathF.Max(180f * s, textW + 48f * s);
-            float h = 32f * s;
+            float fontPx = 52f * s;
+            float spacing = 2.5f * s;
+            float textW = canvas.Renderer.MeasureBannerText(biome, fontPx, spacing);
+            float w = MathF.Min(MathF.Max(256f * s, textW + 48f * s), viewportW * 0.9f);
+            float h = 64f * s;
             var r = new UiRect(centerX - w * 0.5f, cursorY + 6f * s, w, h);
 
             float prevPlateOpacity = canvas.Tokens.PlateOpacity;
             canvas.Tokens.PlateOpacity = prevPlateOpacity * a;
             canvas.Plate(r, dropShadow: a > 0.4f);
             canvas.Tokens.PlateOpacity = prevPlateOpacity;
-            canvas.DrawCenteredText(biome, r, fontPx, canvas.Tokens.PaperLight with { W = a }, 1.8f * s, uppercase: true);
+            canvas.Renderer.DrawBannerText(biome, r, fontPx, canvas.Tokens.PaperLight with { W = a }, letterSpacing: spacing);
             cursorY += h + 14f * s;
         }
 
