@@ -286,6 +286,7 @@ no stat (**Verified** by probe: `chair`, `chair-fixed`, `sit on floor (no chair)
 chairs (`sitting chair` is two near-equal keys 0.033 s apart at `play speed` 0.01); mods that animate the seat clip show it (#634: Immersive non-combat animations sets
 `sitting chair` to `play speed` 0.7 and links files with a `sitting chair` of 3.3 to 4.3 s, which replaces the base clip, [Animation files](#animation-files)).
 Meitou: `AnimationSystem.OperateRateOf` (`CharacterCold.OperateStat`); a seated NPC's seat is taken as one without a stat (engine choice).
+**Missing or crippled arms** (**Verified**, disassembly of `kenshi_x64.exe` 1.0.68 `FUN_14035b430` / `FUN_14035bc90`, `FUN_1405203b0` / `FUN_14051eab0`, and probe of the base data and `male_skeleton.skeleton`): neither `Task_OperateMachine` nor `playAction` reads the arm-working flags (`+0x5bd` right / `+0x5be` left), `special tool` always attaches to `hands` (`Bip01 Prop2`, child of `Bip01 R Hand`; `Bip01 Prop1` is never an attachment point in the exe), and the base data and skeletons have only the single `stonemine` clip (no one-handed or mirrored labouring variant; only the four pain-hold overlays have `-R` mirrors). A one-armed operator therefore plays the same clip with the tool on `Bip01 Prop2`.
 
 ### Head turning
 
